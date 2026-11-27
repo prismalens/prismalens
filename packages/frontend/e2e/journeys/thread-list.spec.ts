@@ -378,6 +378,9 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.keyboard.press("Control+k");
 		await page.getByTestId("thread-search-input").fill("retry");
 		const results = page.getByTestId("thread-search-result");
+		// All shows the first five; the Threads tab lists up to 30.
+		await expect(results).toHaveCount(5);
+		await page.getByRole("tab", { name: "Threads" }).click();
 		await expect(results).toHaveCount(30);
 		await expect(results.first()).toContainText("Retry thread 30");
 		await expect(results.nth(1)).toContainText("Retry thread 0");

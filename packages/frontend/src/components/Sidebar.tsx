@@ -665,7 +665,7 @@ function DoorLink({
 				<DoorLink door={door} on={on} />
 				<span
 					className={cn(
-						"absolute top-1 right-1 opacity-0 transition-opacity duration-(--dur-instant) group-hover/door:opacity-100 group-focus-within/door:opacity-100",
+						"absolute top-1 right-1 opacity-0 transition-opacity duration-(--dur-instant) group-hover/door:opacity-100 group-focus-within/door:opacity-100 pointer-coarse:opacity-100",
 						FULL_ONLY,
 					)}
 				>

@@ -14,7 +14,8 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
  */
 export function HeaderControls({ panel }: { panel?: ReactNode }) {
 	const phone = useMediaQuery(PHONE);
-	if (phone) return null;
+	// A phone has no bottom panel, so only the page's own panel toggle stays.
+	if (phone) return panel ?? null;
 	return (
 		<div
 			className="flex shrink-0 items-center gap-1"

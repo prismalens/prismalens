@@ -29,6 +29,8 @@ function headerHeading(page: Page) {
 async function searchIncidents(page: Page, text: string) {
 	await page.getByTestId("nav-search").click();
 	await page.getByTestId("thread-search-input").fill(text);
+	// All shows the first few per type; the Incidents tab lists every match.
+	await page.getByRole("tab", { name: "Incidents" }).click();
 	return page.getByTestId("thread-search-incident");
 }
 

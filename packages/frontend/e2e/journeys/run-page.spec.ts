@@ -295,14 +295,14 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		await expect(step2).toHaveAttribute("data-highlight", "");
 		await expect(step2.getByTestId("step-body")).toBeVisible();
 
-		// Arrow keys move between the panel's tabs (#1024): Incident, Thread, Changes.
-		const kindTab = page.getByTestId("panel-tab-kind");
-		await kindTab.click();
-		await expect(kindTab).toHaveAttribute("aria-selected", "true");
-		await kindTab.focus();
-		await expect(kindTab).toBeFocused();
+		// Arrow keys move between the panel's tabs (#1024): Details, Incident, Changes.
+		const first = page.getByTestId("panel-tab-thread");
+		await first.click();
+		await expect(first).toHaveAttribute("aria-selected", "true");
+		await first.focus();
+		await expect(first).toBeFocused();
 
-		for (const id of ["thread", "changes"]) {
+		for (const id of ["kind", "changes"]) {
 			await page.keyboard.press("ArrowRight");
 			await expect(page.getByTestId(`panel-tab-${id}`)).toHaveAttribute(
 				"aria-selected",
@@ -312,7 +312,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		}
 
 		await page.keyboard.press("ArrowLeft");
-		await expect(page.getByTestId("panel-tab-thread")).toHaveAttribute(
+		await expect(page.getByTestId("panel-tab-kind")).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);

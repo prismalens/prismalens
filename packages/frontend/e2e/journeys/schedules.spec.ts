@@ -69,8 +69,9 @@ test.describe("#979 - schedules", () => {
 		await page.goto("/schedules");
 		const empty = page.getByTestId("schedules-empty");
 		await expect(empty).toHaveText(/No schedules yet/, { timeout: 15_000 });
+		// The page's own; the sidebar's Triggers door carries one more.
 		await expect(
-			page.getByRole("button", { name: "New schedule" }),
+			page.getByRole("main").getByRole("button", { name: "New schedule" }),
 		).toHaveCount(1);
 		await expect(
 			empty.locator("xpath=following-sibling::*[1]"),

@@ -81,9 +81,19 @@ describe("HeaderControls (audit §4: the same controls on every page)", () => {
 		expect(ids).toEqual(["header-terminal", "panel-toggle"]);
 	});
 
-	it("draws nothing on a phone, which has no bottom panel", async () => {
+	it("on a phone, which has no bottom panel, draws only the page's panel toggle", async () => {
 		media.phone = true;
 		await act(async () => root.render(<HeaderControls />));
 		expect(container.innerHTML).toBe("");
+		await act(async () =>
+			root.render(
+				<HeaderControls
+					panel={<button type="button" data-testid="panel-toggle" />}
+				/>,
+			),
+		);
+		expect(container.innerHTML).toBe(
+			'<button type="button" data-testid="panel-toggle"></button>',
+		);
 	});
 });
