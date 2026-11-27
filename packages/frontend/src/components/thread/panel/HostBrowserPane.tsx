@@ -42,6 +42,7 @@ import {
 	useBrowserStatus,
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
+import { containedBox, toFrame } from "@/lib/browser-frame";
 import { desktopBridge } from "@/lib/desktop";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
@@ -382,10 +383,7 @@ export function LiveView({
 		const el = img.current;
 		if (!el || !view.frame) return null;
 		const r = el.getBoundingClientRect();
-		return {
-			x: Math.max(0, ((clientX - r.left) / r.width) * view.frame.width),
-			y: Math.max(0, ((clientY - r.top) / r.height) * view.frame.height),
-		};
+		return toFrame({ x: clientX - r.left, y: clientY - r.top }, r, view.frame);
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -513,19 +511,17 @@ function Flash({
 	img: HTMLImageElement | null;
 }) {
 	if (!img) return null;
-	// object-contain, top-aligned: the frame is scaled by the smaller ratio and centred across.
-	const scale = Math.min(
-		img.clientWidth / frame.width,
-		img.clientHeight / frame.height,
+	const { left, top, scale } = containedBox(
+		{ width: img.clientWidth, height: img.clientHeight },
+		frame,
 	);
-	const left = (img.clientWidth - frame.width * scale) / 2;
 	return (
 		<span
 			aria-hidden
 			className="pointer-events-none absolute rounded-control shadow-[0_0_0_2px_var(--accent)]"
 			style={{
 				left: left + box.x * scale,
-				top: box.y * scale,
+				top: top + box.y * scale,
 				width: box.width * scale,
 				height: box.height * scale,
 			}}
