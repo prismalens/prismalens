@@ -313,11 +313,11 @@ export class AttentionService
 			events.push(event);
 		}
 		if (!marks.length) return 0;
-		await this.readWhereSeen(events, now);
 		await this.prisma.$transaction([
 			...marks,
 			this.prisma.attentionEvent.createMany({ data: events }),
 		]);
+		await this.readWhereWatched(events, now);
 		// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
 		liveChanges.noteTopic("attention");
 		return events.length;
@@ -648,26 +648,38 @@ export class AttentionService
 	// ---- read positions ----
 
 	/**
-	 * A reader whose position already shows the thread's last entry saw what the new
-	 * events report, so they are recorded read; the finish is often written after the read.
+	 * A finish a device watched, whose reader's position already shows the last drawn entry,
+	 * was seen. Checked after the events commit, so a read landing mid-scan marks them itself.
 	 */
-	private async readWhereSeen(
+	private async readWhereWatched(
 		events: Prisma.AttentionEventCreateManyInput[],
 		now: Date,
 	): Promise<void> {
-		if (!events.length) return;
+		const ids = [
+			...new Set(
+				events
+					.filter((e) => e.kind === "finished" && e.silenced)
+					.map((e) => e.investigationId),
+			),
+		];
+		if (!ids.length) return;
 		const reads = await this.prisma.threadRead.findMany({
-			where: {
-				investigationId: {
-					in: [...new Set(events.map((e) => e.investigationId))],
-				},
-			},
+			where: { investigationId: { in: ids } },
 		});
-		const seen = new Set<string>();
+		const seen: string[] = [];
 		for (const r of reads)
 			if (await this.seenToEnd(r.investigationId, r))
-				seen.add(r.investigationId);
-		for (const e of events) if (seen.has(e.investigationId)) e.readAt = now;
+				seen.push(r.investigationId);
+		if (!seen.length) return;
+		await this.prisma.attentionEvent.updateMany({
+			where: {
+				investigationId: { in: seen },
+				kind: "finished",
+				readAt: null,
+				createdAt: now,
+			},
+			data: { readAt: now },
+		});
 	}
 
 	/** Whether a read position shows the thread's newest drawn entry, as `firstUnseen` counts. */
@@ -675,8 +687,10 @@ export class AttentionService
 		id: string,
 		read: { generation: number; ordinal: number },
 	): Promise<boolean> {
-		const p = await this.window.projection(id);
+		// A projection that cannot be read (a rewind mid-read) proves nothing was seen.
+		const p = await this.window.projection(id).catch(() => null);
 		return (
+			!!p &&
 			p.gen === read.generation &&
 			!p.entries.some((e) => e.entry && e.ordinal > read.ordinal)
 		);

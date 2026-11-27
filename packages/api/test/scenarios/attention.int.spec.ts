@@ -167,10 +167,31 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 		await prisma.threadAttention.deleteMany({ where: { investigationId: id } });
 		const key = await lastShownKey(id);
 		expect(await pl.api(`/threads/${id}/read`, { method: "POST", body: { key } })).toEqual({ advanced: true });
+		await pl.api("/attention/presence", { method: "POST", body: { threadId: id, visible: true } });
+		await (await attention()).scan();
+		await pl.api("/attention/presence", { method: "POST", body: { threadId: null, visible: false } });
+		const recorded = await prisma.attentionEvent.findMany({ where: { investigationId: id } });
+		expect(recorded.map((e) => [e.kind, e.silenced, e.readAt !== null])).toEqual([["finished", true, true]]);
+		expect((await unread()).events.filter((x) => x.threadId === id)).toEqual([]);
+	}, 30_000);
+
+	it("a finish recorded after the reader left, with no new reply since their read, stays in What changed (audit §5)", async () => {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+		});
+		await finished(id);
+		await eventually(unread, (e) => e.events.some((x) => x.threadId === id), "the finish to be recorded");
+		const prisma = await pl.prisma();
+		await prisma.attentionEvent.deleteMany({ where: { investigationId: id } });
+		await prisma.threadAttention.deleteMany({ where: { investigationId: id } });
+		const key = await lastShownKey(id);
+		expect(await pl.api(`/threads/${id}/read`, { method: "POST", body: { key } })).toEqual({ advanced: true });
+		// No device holds the thread when the scan records the finish: nobody watched it end.
 		await (await attention()).scan();
 		const recorded = await prisma.attentionEvent.findMany({ where: { investigationId: id } });
-		expect(recorded.map((e) => [e.kind, e.readAt !== null])).toEqual([["finished", true]]);
-		expect((await unread()).events.filter((x) => x.threadId === id)).toEqual([]);
+		expect(recorded.map((e) => [e.kind, e.silenced, e.readAt])).toEqual([["finished", false, null]]);
+		expect((await unread()).events.filter((x) => x.threadId === id).map((x) => x.kind)).toEqual(["finished"]);
 	}, 30_000);
 
 	it("reading the last shown reply marks the finish read, though events nobody sees follow it (audit §5)", async () => {
