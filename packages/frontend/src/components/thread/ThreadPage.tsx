@@ -149,6 +149,7 @@ import {
 	PANE_VIEW,
 	type PanelId,
 	type PanelSearch,
+	paneAvailability,
 	panelTabs,
 	rememberedTab,
 	rememberTab,
@@ -946,23 +947,29 @@ export function ThreadPage({ id }: { id: string }) {
 	const baseTabs = panelTabs({
 		kind: context.data?.kind ?? null,
 		thread: true,
-		changes: !!workspace,
-		files: !!workspace,
+		changes: false,
+		files: false,
 		browser: browserOpened,
 	});
 	const panes = useThreadPanes({
 		threadId: id,
 		tabs: baseTabs,
-		workspace: !!workspace && workspace.layout !== "folder",
+		workspace,
 		desktopBrowser: hasDesktopBrowser(),
 		onOpen: (t) => openPanel({ panel: t }),
 	});
+	// A workspace pane is a tab once opened (a key, `+`, a link), and only where it can open.
+	const hasTab = (t: "changes" | "files") =>
+		paneAvailability(t, workspace).ok &&
+		(panes.layout.opened.includes(t) ||
+			search.panel === t ||
+			search.split === t);
 	const tabs = arrangeTabs(
 		panelTabs({
 			kind: context.data?.kind ?? null,
 			thread: true,
-			changes: !!workspace,
-			files: !!workspace,
+			changes: hasTab("changes"),
+			files: hasTab("files"),
 			browser: browserOpened || panes.layout.opened.includes("browser"),
 			newTab: search.panel === "new",
 		}),
@@ -975,11 +982,20 @@ export function ThreadPage({ id }: { id: string }) {
 	useEffect(() => {
 		const asked = [search.panel, search.split].filter((p): p is PanelId => !!p);
 		const fresh = asked.filter((p) => !askedBefore.current.includes(p));
+		const opens = fresh.filter((p) => p !== "new");
 		askedBefore.current = asked;
 		if (fresh.length)
 			panes.setLayout((l) =>
-				l.closed.some((c) => fresh.includes(c))
-					? { ...l, closed: l.closed.filter((c) => !fresh.includes(c)) }
+				l.closed.some((c) => fresh.includes(c)) ||
+				opens.some((c) => !l.opened.includes(c))
+					? {
+							...l,
+							closed: l.closed.filter((c) => !fresh.includes(c)),
+							opened: [
+								...l.opened,
+								...opens.filter((c) => !l.opened.includes(c)),
+							],
+						}
 					: l,
 			);
 	}, [search.panel, search.split, panes.setLayout]);

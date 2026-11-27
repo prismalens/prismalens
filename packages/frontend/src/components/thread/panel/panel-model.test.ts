@@ -6,6 +6,7 @@ import {
 	afterClose,
 	type PanelTab,
 	panelSearchOf,
+	paneAvailability,
 	panelTabs,
 	shownTab,
 } from "./panel-model";
@@ -15,32 +16,32 @@ describe("panelTabs (#1024)", () => {
 		[
 			"incident",
 			[
-				{ id: "kind", label: "Incident" },
 				{ id: "thread", label: "Details" },
+				{ id: "kind", label: "Incident" },
 				{ id: "changes", label: "Changes" },
 			],
 		],
 		[
 			"schedule",
 			[
-				{ id: "kind", label: "Runs" },
 				{ id: "thread", label: "Details" },
+				{ id: "kind", label: "Runs" },
 				{ id: "changes", label: "Changes" },
 			],
 		],
 		[
 			"service",
 			[
-				{ id: "kind", label: "Service" },
 				{ id: "thread", label: "Details" },
+				{ id: "kind", label: "Service" },
 				{ id: "changes", label: "Changes" },
 			],
 		],
 		[
 			"project",
 			[
-				{ id: "kind", label: "Project" },
 				{ id: "thread", label: "Details" },
+				{ id: "kind", label: "Project" },
 				{ id: "changes", label: "Changes" },
 			],
 		],
@@ -74,8 +75,8 @@ describe("panelTabs (#1024)", () => {
 				browser: false,
 			}),
 		).toEqual([
-			{ id: "kind", label: "Incident" },
 			{ id: "thread", label: "Details" },
+			{ id: "kind", label: "Incident" },
 		]);
 	});
 
@@ -88,11 +89,33 @@ describe("panelTabs (#1024)", () => {
 				browser: true,
 			}),
 		).toEqual([
-			{ id: "kind", label: "Incident" },
 			{ id: "thread", label: "Details" },
+			{ id: "kind", label: "Incident" },
 			{ id: "changes", label: "Changes" },
 			{ id: "browser", label: "Browser" },
 		]);
+	});
+});
+
+describe("paneAvailability (audit §4: tabs exist once opened, where they can)", () => {
+	it("Changes and Files are unavailable for an unmapped workspace; Files is available for a folder; both for a single repo", () => {
+		const noCode = {
+			ok: false,
+			why: "This thread has no code worktree.",
+			next: "Start a thread from a project to get one.",
+		};
+		expect(paneAvailability("changes", { layout: "unmapped" })).toEqual(noCode);
+		expect(paneAvailability("files", { layout: "unmapped" })).toEqual(noCode);
+		expect(paneAvailability("changes", null)).toEqual(noCode);
+		expect(paneAvailability("files", undefined)).toEqual(noCode);
+		expect(paneAvailability("changes", { layout: "folder" })).toEqual({
+			ok: false,
+			why: "A plain folder has no git history to compare.",
+			next: "Start a thread from a project to get one.",
+		});
+		expect(paneAvailability("files", { layout: "folder" })).toEqual({ ok: true });
+		expect(paneAvailability("changes", { layout: "single" })).toEqual({ ok: true });
+		expect(paneAvailability("files", { layout: "single" })).toEqual({ ok: true });
 	});
 });
 

@@ -108,11 +108,11 @@ describe("Changes tab across runs (#975)", () => {
 		expect(state()).toBe("fresh");
 	});
 
-	it("shows exactly Incident, Details, Changes and Browser: the run page keeps Browser for its address bar and links (#1024)", async () => {
+	it("shows exactly Details, Incident, Changes and Browser: Details first, and the run page keeps Browser for its address bar and links (#1024)", async () => {
 		await act(async () => root.render(panel("run-1")));
 		const tabs = Array.from(
 			container.querySelectorAll('[data-testid^="panel-tab-"]'),
 		).map((t) => t.textContent);
-		expect(tabs).toEqual(["Incident", "Details", "Changes", "Browser"]);
+		expect(tabs).toEqual(["Details", "Incident", "Changes", "Browser"]);
 	});
 });

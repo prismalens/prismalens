@@ -138,13 +138,33 @@ export function panelTabs(o: {
 }): PanelTab[] {
 	const kind = o.kind ? KIND_TAB[o.kind] : null;
 	return [
-		...(kind ? [{ id: "kind" as const, label: kind }] : []),
 		...(o.thread ? [{ id: "thread" as const, label: "Details" }] : []),
+		...(kind ? [{ id: "kind" as const, label: kind }] : []),
 		...(o.changes ? [{ id: "changes" as const, label: "Changes" }] : []),
 		...(o.files ? [{ id: "files" as const, label: "Files" }] : []),
 		...(o.browser ? [{ id: "browser" as const, label: "Browser" }] : []),
 		...(o.newTab ? [{ id: "new" as const, label: "New tab" }] : []),
 	];
+}
+
+const NO_CODE = {
+	why: "This thread has no code worktree.",
+	next: "Start a thread from a project to get one.",
+};
+
+/** Whether a workspace pane can open here, and why not: the tab row and the New tab page agree. */
+export function paneAvailability(
+	id: "changes" | "files",
+	ws: { layout: string } | null | undefined,
+): { ok: true } | { ok: false; why: string; next: string } {
+	if (!ws || ws.layout === "unmapped") return { ok: false, ...NO_CODE };
+	if (id === "changes" && ws.layout === "folder")
+		return {
+			ok: false,
+			why: "A plain folder has no git history to compare.",
+			next: NO_CODE.next,
+		};
+	return { ok: true };
 }
 
 /** The tab to show: the asked one when it exists, else the first. */

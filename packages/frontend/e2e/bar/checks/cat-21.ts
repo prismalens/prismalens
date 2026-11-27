@@ -355,7 +355,15 @@ export default defineChecks([
 						els.map((e) => (e.getAttribute("data-testid") ?? "").slice(10)),
 					);
 			const files = page.getByTestId("panel-tab-files");
-			await expect(files).toBeVisible({ timeout: 30_000 });
+			// A workspace pane is a tab once opened: Details alone first, then each by its key.
+			await expect(page.getByTestId("thread-panel")).toBeVisible({
+				timeout: 30_000,
+			});
+			if (await files.count())
+				fails.push("Files was a tab before it was opened");
+			await page.keyboard.press("Alt+2");
+			await page.keyboard.press("Alt+3");
+			await expect(files).toBeVisible({ timeout: 15_000 });
 			const start = await tabNames();
 
 			// Move: Files one place left.

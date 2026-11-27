@@ -343,11 +343,11 @@ test.describe("Panel views (#973)", () => {
 			page,
 		}) => {
 			await setup(page, width, `${RUN_URL}&panel=browser`, 120);
-			// One panel (#1024): Incident, Details, Changes, and Browser for the run's links.
+			// One panel (#1024): Details, Incident, Changes, and Browser for the run's links.
 			const list = page.getByTestId("run-details").getByRole("tablist");
 			await expect(list.getByRole("tab")).toHaveText([
-				"Incident",
 				"Details",
+				"Incident",
 				"Changes",
 				"Browser",
 			]);

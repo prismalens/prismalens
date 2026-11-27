@@ -12,6 +12,7 @@ import {
 	type PaneLayout,
 	type PanelId,
 	type PanelTab,
+	paneAvailability,
 	rememberedLayout,
 	rememberLayout,
 } from "./panel-model";
@@ -41,7 +42,7 @@ const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
 export function useThreadPanes(o: {
 	threadId: string;
 	tabs: PanelTab[];
-	workspace: boolean;
+	workspace: { layout: string } | null | undefined;
 	/** Kept for callers; the host browser opens in every app (#1061). */
 	desktopBrowser?: boolean;
 	onOpen: (id: PanelId) => void;
@@ -63,12 +64,10 @@ export function useThreadPanes(o: {
 	);
 	const kind = tabs.find((t) => t.id === "kind");
 	const tools = useMemo<PaneTool[]>(() => {
-		const noCode = workspace
-			? undefined
-			: {
-					why: "This thread has no code worktree.",
-					next: "Start a thread from a project to get one.",
-				};
+		const why = (id: "changes" | "files") => {
+			const a = paneAvailability(id, workspace);
+			return a.ok ? {} : { unavailable: { why: a.why, next: a.next } };
+		};
 		return [
 			{
 				id: "thread",
@@ -81,14 +80,14 @@ export function useThreadPanes(o: {
 				label: "Changes",
 				detail: "The diff, by turn or against base",
 				keys: keysOf("app.paneChanges"),
-				...(noCode ? { unavailable: noCode } : {}),
+				...why("changes"),
 			},
 			{
 				id: "files",
 				label: "Files",
 				detail: "The worktree's files",
 				keys: keysOf("app.paneFiles"),
-				...(noCode ? { unavailable: noCode } : {}),
+				...why("files"),
 			},
 			{
 				id: "browser",
