@@ -14,8 +14,11 @@ export function HeaderToggle({
 	icon,
 	testId,
 	controls,
+	keys,
 }: {
 	label: string;
+	/** The shortcut the hint shows, as the registry binds it. */
+	keys?: string[];
 	pressed: boolean;
 	disabled: boolean;
 	onToggle: () => void;
@@ -24,7 +27,7 @@ export function HeaderToggle({
 	controls: string;
 }) {
 	return (
-		<Hint label={label}>
+		<Hint label={label} keys={keys}>
 			<button
 				type="button"
 				aria-label={label}

@@ -3,8 +3,12 @@
 
 import {
 	BellRing,
+	CalendarPlus,
+	ChevronsLeft,
+	ChevronsRight,
 	CircleHelp,
 	FileCode2,
+	FolderPlus,
 	FolderTree,
 	Globe,
 	Layers,
@@ -64,11 +68,43 @@ export const appNewIncident = define.action({
 
 export const appFoldSidebar = define.action({
 	id: "app.foldSidebar",
-	label: "Fold the sidebar",
+	label: "Hide or show the sidebar",
 	icon: PanelLeft,
-	keys: { combo: "[", label: "Fold the sidebar", group: "App" },
+	keys: { combo: "[", label: "Hide or show the sidebar", group: "App" },
 	when: (f) => !!f.is?.foldSidebar,
 	run: () => runAppCommand("foldSidebar"),
+});
+
+export const appSidebarStrip = define.action({
+	id: "app.sidebarStrip",
+	label: "Fold the sidebar to icons",
+	icon: ChevronsLeft,
+	when: (f) => !!f.is?.sidebarStrip,
+	run: () => runAppCommand("sidebarStrip"),
+});
+
+export const appSidebarFull = define.action({
+	id: "app.sidebarFull",
+	label: "Expand the sidebar",
+	icon: ChevronsRight,
+	when: (f) => !!f.is?.sidebarFull,
+	run: () => runAppCommand("sidebarFull"),
+});
+
+export const appAddProject = define.action({
+	id: "app.addProject",
+	label: "Add project",
+	icon: FolderPlus,
+	when: (f) => !!f.is?.addProject,
+	run: () => runAppCommand("addProject"),
+});
+
+export const appNewSchedule = define.action({
+	id: "app.newSchedule",
+	label: "New schedule",
+	icon: CalendarPlus,
+	when: (f) => !!f.is?.newSchedule,
+	run: () => runAppCommand("newSchedule"),
 });
 
 export const appTerminal = define.action({

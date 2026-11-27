@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { NewThreadSearch } from "@/components/home/HomeComposer";
 import { HomeStandIn } from "@/components/home/HomeStandIn";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { orpc } from "@/lib/api/orpc-client";
 import { markFirstContent } from "@/lib/first-paint";
@@ -69,9 +70,17 @@ function NewThread() {
 	const navigate = useNavigate();
 	return (
 		<div
-			className="flex h-full min-h-0 flex-col overflow-y-auto"
+			className="relative flex h-full min-h-0 flex-col overflow-y-auto"
 			data-testid="new-thread-page"
 		>
+			{/* Home has no title bar, so its workspace controls sit in a row of their own at the top right. */}
+			<div
+				data-title-row
+				className="absolute top-0 right-0 z-10 hidden items-center pr-3 md:flex"
+				style={{ height: "var(--header-h)" }}
+			>
+				<HeaderControls />
+			</div>
 			<HomeComposer
 				search={Route.useSearch()}
 				onSearch={(next) =>

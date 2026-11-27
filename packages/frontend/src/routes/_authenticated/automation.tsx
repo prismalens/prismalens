@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { AlertsBlank } from "@/components/alerts/AlertsBlank";
 import {
@@ -14,7 +14,11 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
 import { formatDayClock } from "@/lib/format-time";
 
+/** `?new=1` opens New schedule: the sidebar and the palette land here, as Projects' `?add=1`. */
 export const Route = createFileRoute("/_authenticated/automation")({
+	validateSearch: (search: Record<string, unknown>): { new?: true } => ({
+		new: [true, 1, "1", "true"].includes(search.new as never) || undefined,
+	}),
 	component: Automation,
 });
 
@@ -22,12 +26,15 @@ export const Route = createFileRoute("/_authenticated/automation")({
 function Automation() {
 	usePageTitle("Triggers");
 	const { data: last } = useLastDelivery();
+	const asked = !!Route.useSearch().new;
+	const navigate = useNavigate();
 	const now = Date.now();
 	return (
 		<div className="flex h-full min-h-0 flex-col" data-testid="automation-page">
 			<PageHeader title="Triggers" />
-			<div className="min-h-0 flex-1 overflow-y-auto">
-				<div className="flex flex-col gap-6 px-4 pt-3 pb-6">
+			{/* The reading column Projects uses, so the two pages start their body at the same x. */}
+			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+				<div className="mx-auto flex max-w-(--reading-w) flex-col gap-6 pt-4">
 					<section
 						aria-labelledby="auto-schedules"
 						className="flex flex-col gap-2"
@@ -46,7 +53,17 @@ function Automation() {
 								</h2>
 							</Hint>
 							<span className="ml-auto">
-								<NewScheduleAction />
+								<NewScheduleAction
+									openAtStart={asked}
+									onClosed={() =>
+										asked &&
+										void navigate({
+											to: "/automation",
+											search: {},
+											replace: true,
+										})
+									}
+								/>
 							</span>
 						</div>
 						<SchedulesSection />

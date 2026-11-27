@@ -95,7 +95,7 @@ describe("IncidentHeader", () => {
 			'[data-testid="panel-toggle"]',
 		);
 		expect(toggleBtn).not.toBeNull();
-		expect(toggleBtn?.getAttribute("aria-label")).toBe("Open the panel");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("Open Details");
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
 
 		await act(async () => {

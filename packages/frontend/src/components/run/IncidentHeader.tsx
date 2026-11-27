@@ -21,6 +21,7 @@ import { runAction } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import type { SurfaceSection } from "@/components/kit/SurfaceMenus";
 import { Hint } from "@/components/shared/Hint";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { type MenuThread, useThreadCtx } from "@/components/shell/ThreadMenu";
 import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import {
@@ -328,17 +329,6 @@ export function IncidentHeader({
 						Reopen
 					</Button>
 				)}
-				{details && (
-					<HeaderToggle
-						label={details.open ? "Close pane" : "Open the panel"}
-						pressed={details.open}
-						disabled={false}
-						onToggle={details.onToggle}
-						icon={<PanelRight className="size-4" aria-hidden />}
-						testId="panel-toggle"
-						controls="thread-panel"
-					/>
-				)}
 				<ThreadSection thread={thread}>
 					{(lead) => (
 						<SurfaceMore
@@ -377,6 +367,21 @@ export function IncidentHeader({
 						/>
 					)}
 				</ThreadSection>
+				<HeaderControls
+					panel={
+						details && (
+							<HeaderToggle
+								label={details.open ? "Close pane" : "Open Details"}
+								pressed={details.open}
+								disabled={false}
+								onToggle={details.onToggle}
+								icon={<PanelRight className="size-4" aria-hidden />}
+								testId="panel-toggle"
+								controls="thread-panel"
+							/>
+						)
+					}
+				/>
 				<NoteDialog open={noteOpen} onOpenChange={setNoteOpen} />
 				<StatusUpdateDialog
 					open={updateOpen}

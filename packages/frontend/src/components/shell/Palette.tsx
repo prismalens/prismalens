@@ -9,7 +9,6 @@ import {
 	CalendarClock,
 	FileText,
 	FolderGit2,
-	FolderPlus,
 	type LucideIcon,
 	MessageSquare,
 	MessageSquareText,
@@ -360,12 +359,6 @@ export function Palette({
 						],
 		),
 		...[
-			{
-				id: "add-project",
-				label: "Add project",
-				icon: FolderPlus,
-				run: () => void navigate({ to: "/projects", search: { add: true } }),
-			},
 			{
 				id: "theme",
 				label: theme === "dark" ? "Use the light theme" : "Use the dark theme",

@@ -30,6 +30,7 @@ import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
 import { Hint } from "@/components/shared/Hint";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { NotFound, Problem } from "@/components/shared/State";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { openNewThread } from "@/components/thread/composer/quote";
 import { Button } from "@/components/ui/button";
 import { backTarget, useBack } from "@/hooks/use-back";
@@ -230,6 +231,7 @@ function ServicePage() {
 					>
 						Delete
 					</Button>
+					<HeaderControls />
 				</header>
 			</Surface>
 			<div className="min-h-0 flex-1 overflow-y-auto">

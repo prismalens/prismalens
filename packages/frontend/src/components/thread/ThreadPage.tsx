@@ -61,6 +61,7 @@ import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { FaultBoundary } from "@/components/shell/Fault";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
 import { StatusLabel } from "@/components/shell/ThreadTree";
 import type {
@@ -1596,43 +1597,44 @@ export function ThreadPage({ id }: { id: string }) {
 				/>
 			)}
 			{!phone && (
-				<>
-					{ready && paneMenu}
-					{!panelOpen && !wide && detailRows ? (
-						<KitPopover
-							family="picker"
-							align="end"
-							label="Details"
-							hint="Details"
-							trigger={
-								<button
-									type="button"
-									aria-label="Details"
-									className="flex size-7 shrink-0 items-center justify-center rounded-control bg-surface-2 text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
-									data-testid="details-button"
-								>
-									<PanelRight className="size-4" aria-hidden />
-								</button>
-							}
-						>
-							<DetailsCard
-								rows={cardRows ?? []}
-								layout={boxLayout}
-								className="bg-transparent p-0"
+				<HeaderControls
+					panel={
+						!panelOpen && !wide && detailRows ? (
+							<KitPopover
+								family="picker"
+								align="end"
+								label="Details"
+								hint="Details"
+								trigger={
+									<button
+										type="button"
+										aria-label="Details"
+										className="flex size-7 shrink-0 items-center justify-center rounded-control bg-surface-2 text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
+										data-testid="details-button"
+									>
+										<PanelRight className="size-4" aria-hidden />
+									</button>
+								}
+							>
+								<DetailsCard
+									rows={cardRows ?? []}
+									layout={boxLayout}
+									className="bg-transparent p-0"
+								/>
+							</KitPopover>
+						) : (
+							<HeaderToggle
+								label={panelOpen ? "Close pane" : "Open Details"}
+								pressed={panelOpen}
+								disabled={!ready}
+								onToggle={toggleDetails}
+								icon={<PanelRight className="size-4" aria-hidden />}
+								testId="panel-toggle"
+								controls="thread-panel"
 							/>
-						</KitPopover>
-					) : (
-						<HeaderToggle
-							label={panelOpen ? "Close pane" : "Open the panel"}
-							pressed={panelOpen}
-							disabled={!ready}
-							onToggle={toggleDetails}
-							icon={<PanelRight className="size-4" aria-hidden />}
-							testId="panel-toggle"
-							controls="thread-panel"
-						/>
-					)}
-				</>
+						)
+					}
+				/>
 			)}
 		</header>
 	);

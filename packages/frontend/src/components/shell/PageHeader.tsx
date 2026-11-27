@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReactNode } from "react";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { cn } from "@/lib/utils";
 
 /**
@@ -37,6 +38,7 @@ export function PageHeader({
 			{children}
 			<span className="flex-1" />
 			{primary}
+			<HeaderControls />
 		</header>
 	);
 }

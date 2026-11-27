@@ -126,11 +126,6 @@ describe("the search palette (#1101 category 19)", () => {
 			document.querySelector('[data-testid="thread-search-filters"]'),
 		).toBeNull();
 		expect(
-			document.querySelector(
-				'[data-testid="thread-search-action-add-project"]',
-			),
-		).not.toBeNull();
-		expect(
 			document.querySelector('[data-testid="thread-search-action-theme"]')
 				?.textContent,
 		).toBe("Use the light theme");
@@ -260,9 +255,7 @@ describe("the palette's preview (#1101 category 19)", () => {
 			document.querySelector('[data-testid="palette-preview"]'),
 		).toBeNull();
 		expect(
-			document.querySelector(
-				'[data-testid="thread-search-action-add-project"]',
-			),
+			document.querySelector('[data-testid="thread-search-action-theme"]'),
 		).not.toBeNull();
 	});
 });

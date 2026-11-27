@@ -74,7 +74,7 @@ async function openRegistryChip(page: Page) {
 }
 
 test.describe("Terminal panel (#931)", () => {
-	test("Ctrl+`, the sidebar's Terminal button and the palette show and hide it, and it stays open across a reload", async ({
+	test("Ctrl+`, the header's Terminal button and the palette show and hide it, the button leaves the cursor in it, and it stays open across a reload", async ({
 		page,
 	}) => {
 		await openInbox(page, 1440);
@@ -86,10 +86,17 @@ test.describe("Terminal panel (#931)", () => {
 		await page.keyboard.press("Control+Backquote");
 		await expect(panel).toHaveCount(0);
 
-		const door = page.getByTestId("nav-terminal");
+		const door = page.getByTestId("header-terminal");
 		await door.click();
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 		await expect(door).toHaveAttribute("aria-expanded", "true");
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => !!document.activeElement?.closest("[data-testid=panel-bottom]"),
+				),
+			)
+			.toBe(true);
 		await door.click();
 		await expect(panel).toHaveCount(0);
 		await page.getByTestId("nav-search").click();

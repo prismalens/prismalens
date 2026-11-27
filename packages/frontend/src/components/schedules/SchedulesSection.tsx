@@ -4,7 +4,7 @@
 import type { BuiltInJob, Schedule } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Lock, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
@@ -26,9 +26,20 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { cadenceText } from "./schedule-form";
 
 /** Automation, Schedules: New schedule for the host, View only elsewhere (#979, #1020). */
-export function NewScheduleAction() {
+export function NewScheduleAction({
+	openAtStart = false,
+	onClosed,
+}: {
+	/** A deep link (`/automation?new=1`) opens the form as the page lands. */
+	openAtStart?: boolean;
+	onClosed?: () => void;
+} = {}) {
 	const { data } = useSchedules();
 	const [creating, setCreating] = useState(false);
+	const canEdit = !!data?.canEdit;
+	useEffect(() => {
+		if (openAtStart && canEdit) setCreating(true);
+	}, [openAtStart, canEdit]);
 	if (!data) return null;
 	if (!data.canEdit)
 		return (
@@ -45,7 +56,10 @@ export function NewScheduleAction() {
 			</Button>
 			<ScheduleDialog
 				open={creating}
-				onOpenChange={setCreating}
+				onOpenChange={(o) => {
+					setCreating(o);
+					if (!o) onClosed?.();
+				}}
 				canSetHostZone
 			/>
 		</>

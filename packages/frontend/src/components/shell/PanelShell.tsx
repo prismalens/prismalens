@@ -383,6 +383,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
 									>
 										<section
 											ref={setBottomHost}
+											id="panel-bottom"
 											aria-label={bottom.label}
 											className="flex h-full min-h-0 flex-col bg-surface-1"
 											data-testid="panel-bottom"

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading, Problem } from "@/components/shared/State";
+import { HeaderControls } from "@/components/shell/HeaderControls";
 import { PlaceTabs } from "@/components/shell/PlaceTabs";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
@@ -46,6 +47,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 						Add project
 					</Button>
 				)}
+				<HeaderControls />
 			</header>
 			{open && (
 				<AddProjectFlow

@@ -12,19 +12,23 @@ import {
 	type LinkComponentProps,
 	useHydrated,
 	useLocation,
+	useNavigate,
 	useRouter,
 } from "@tanstack/react-router";
 import {
 	ArrowUpCircle,
 	Bell,
+	CalendarPlus,
 	ChartColumn,
+	ChevronsLeft,
+	ChevronsRight,
+	FolderPlus,
 	Menu,
 	MessagesSquare,
 	PanelLeft,
 	Search,
 	SlidersHorizontal,
 	SquarePen,
-	SquareTerminal,
 } from "lucide-react";
 import {
 	type ComponentProps,
@@ -59,7 +63,7 @@ import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
 import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
-import { useAppCommand } from "@/lib/app-commands";
+import { runAppCommand, useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
 import { GO_SHORTCUTS, goCaps, PLACES, placeOf } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
@@ -205,13 +209,41 @@ const NavLink: LinkComponent<"a"> = (props) => {
 };
 
 function Shell({ pathname }: { pathname: string }) {
-	const { via } = useOperator();
+	const { via, managesPairing } = useOperator();
 	// The shell is prerendered with no session, so it hydrates signed out (React error #418).
 	const signedIn = useHydrated() && via !== null;
 	const doors = useDoors(signedIn);
-	const { sidebarHidden: hidden, toggleSidebar } = useLayoutPrefs();
+	const {
+		sidebar,
+		sidebarHidden: hidden,
+		toggleSidebar,
+		setSidebarRest,
+	} = useLayoutPrefs();
+	const navigate = useNavigate();
 	useBreathePhase();
 	useFoldKey(toggleSidebar, true);
+	useAppCommand(
+		"sidebarStrip",
+		() => setSidebarRest("folded"),
+		sidebar === "full",
+	);
+	useAppCommand(
+		"sidebarFull",
+		() => setSidebarRest("full"),
+		sidebar === "folded",
+	);
+	// One step from anywhere to the same forms the pages open (audit §5).
+	useAppCommand(
+		"addProject",
+		() => void navigate({ to: "/projects", search: { add: true } }),
+		signedIn,
+	);
+	// Only the host makes schedules (#979); a paired device is offered none.
+	useAppCommand(
+		"newSchedule",
+		() => void navigate({ to: "/automation", search: { new: true } }),
+		signedIn && managesPairing,
+	);
 	return (
 		<SearchHost enabled={signedIn}>
 			{hidden ? (
@@ -226,6 +258,8 @@ function Shell({ pathname }: { pathname: string }) {
 						doors={doors}
 						signedIn={signedIn}
 						onHide={toggleSidebar}
+						onRest={setSidebarRest}
+						canSchedule={signedIn && managesPairing}
 					/>
 				</aside>
 			)}
@@ -255,11 +289,16 @@ function MainBar({
 	doors,
 	signedIn,
 	onHide,
+	onRest,
+	canSchedule,
 }: {
 	pathname: string;
 	doors: Door[];
 	signedIn: boolean;
 	onHide: () => void;
+	/** Full or icons only: the sidebar's own steps, kept apart from the narrow-window rail. */
+	onRest: (rest: "full" | "folded") => void;
+	canSchedule: boolean;
 }) {
 	const openSearch = useOpenSearch();
 	const settingsDoor = doors.find((d) => d.to === "/settings");
@@ -285,7 +324,18 @@ function MainBar({
 						</Badge>
 					)}
 				</span>
-				<span className={cn("ml-auto", FULL_ONLY)}>
+				<span className={cn("ml-auto flex items-center", FULL_ONLY)}>
+					<Hint label="Fold the sidebar to icons" side="right">
+						<button
+							type="button"
+							onClick={() => onRest("folded")}
+							aria-label="Fold the sidebar to icons"
+							className={FOOT_BUTTON}
+							data-testid="sidebar-fold"
+						>
+							<ChevronsLeft className={ICON} />
+						</button>
+					</Hint>
 					<Hint label="Hide the sidebar" keys={["["]} side="right">
 						<button
 							type="button"
@@ -358,6 +408,13 @@ function MainBar({
 								<DoorLink
 									door={door}
 									on={!door.narrowOnly && isOn(pathname, door.to)}
+									create={
+										door.to === "/projects"
+											? CREATE.addProject
+											: door.to === "/automation" && canSchedule
+												? CREATE.newSchedule
+												: undefined
+									}
 								/>
 							</div>
 						),
@@ -380,8 +437,34 @@ function MainBar({
 			<div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 py-2 max-xl:justify-center [[data-sidebar-folded]_&]:justify-center">
 				{settingsDoor && <SettingsIcon door={settingsDoor} />}
 				<UsageDoor />
-				<TerminalDoor />
 				<ThemeToggle />
+				{/* The strip's own steps: back to full where the choice folded it, or away. */}
+				<span className="hidden xl:[[data-sidebar-folded]_&]:contents">
+					<Hint label="Expand the sidebar" side="right">
+						<button
+							type="button"
+							onClick={() => onRest("full")}
+							aria-label="Expand the sidebar"
+							className={FOOT_BUTTON}
+							data-testid="sidebar-expand"
+						>
+							<ChevronsRight className={ICON} />
+						</button>
+					</Hint>
+				</span>
+				<span className={RAIL_ONLY}>
+					<Hint label="Hide the sidebar" keys={["["]} side="right">
+						<button
+							type="button"
+							onClick={onHide}
+							aria-label="Hide the sidebar"
+							className={FOOT_BUTTON}
+							data-testid="sidebar-rail-hide"
+						>
+							<PanelLeft className={ICON} />
+						</button>
+					</Hint>
+				</span>
 			</div>
 		</>
 	);
@@ -432,28 +515,6 @@ function UsageDoor() {
 				<ChartColumn className={ICON} aria-hidden />
 				<span className={FULL_ONLY}>Usage</span>
 			</NavLink>
-		</Hint>
-	);
-}
-
-/** At the foot beside Settings: shows or hides the terminal panel. */
-function TerminalDoor() {
-	const { bottomPanel, setBottomPanel } = useLayoutPrefs();
-	return (
-		<Hint label="Terminal" keys={["Ctrl", "`"]} side="right">
-			<button
-				type="button"
-				aria-label="Terminal"
-				aria-expanded={bottomPanel}
-				onClick={() => setBottomPanel(!bottomPanel)}
-				className={cn(
-					"flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1",
-					bottomPanel && "bg-surface-3 text-text-1",
-				)}
-				data-testid="nav-terminal"
-			>
-				<SquareTerminal className={ICON} />
-			</button>
 		</Hint>
 	);
 }
@@ -512,6 +573,25 @@ function ShowButton({ onShow }: { onShow: () => void }) {
 	);
 }
 
+const FOOT_BUTTON =
+	"flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
+
+/** The create step beside a door at full width: the same command the palette runs. */
+const CREATE = {
+	addProject: {
+		command: "addProject",
+		label: "Add project",
+		icon: FolderPlus,
+		testId: "door-add-project",
+	},
+	newSchedule: {
+		command: "newSchedule",
+		label: "New schedule",
+		icon: CalendarPlus,
+		testId: "door-new-schedule",
+	},
+} as const;
+
 const DOOR =
 	"relative flex h-8 items-center gap-2.5 rounded-control px-2.5 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 max-xl:h-12 max-xl:flex-col max-xl:justify-center max-xl:gap-1 max-xl:px-0 [[data-sidebar-folded]_&]:h-12 [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:gap-1 [[data-sidebar-folded]_&]:px-0";
 // Full width (from 1280, not folded) and the rail are CSS, so the prerendered sidebar is
@@ -569,8 +649,40 @@ function ThreadsSheet({ door }: { door: Door }) {
 	);
 }
 
-function DoorLink({ door, on }: { door: Door; on: boolean }) {
+function DoorLink({
+	door,
+	on,
+	create,
+}: {
+	door: Door;
+	on: boolean;
+	create?: (typeof CREATE)[keyof typeof CREATE];
+}) {
 	const key = goKey(door.label);
+	if (create)
+		return (
+			<div className="group/door relative">
+				<DoorLink door={door} on={on} />
+				<span
+					className={cn(
+						"absolute top-1 right-1 opacity-0 transition-opacity duration-(--dur-instant) group-hover/door:opacity-100 group-focus-within/door:opacity-100",
+						FULL_ONLY,
+					)}
+				>
+					<Hint label={create.label} side="right">
+						<button
+							type="button"
+							aria-label={create.label}
+							onClick={() => runAppCommand(create.command)}
+							className="flex size-6 items-center justify-center rounded-control text-text-3 hover:bg-surface-4 hover:text-text-1"
+							data-testid={create.testId}
+						>
+							<create.icon className="size-3.5" aria-hidden />
+						</button>
+					</Hint>
+				</span>
+			</div>
+		);
 	return (
 		<Hint
 			label={door.hint ? `${door.label}: ${door.hint}` : door.label}
