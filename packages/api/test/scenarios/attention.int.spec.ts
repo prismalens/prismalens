@@ -28,6 +28,23 @@ async function unread(): Promise<AttentionEvents> {
 	return pl.api<AttentionEvents>("/attention/events?filter=unread&limit=50");
 }
 
+async function attention() {
+	const { AttentionService } = await import("../../src/modules/attention/attention.service.js");
+	return (pl as unknown as { app: { get<T>(t: new (...a: never[]) => T): T } }).app.get(AttentionService);
+}
+
+/** The key of the newest event the transcript draws, which is the one the reader posts. */
+async function lastShownKey(id: string): Promise<string> {
+	const { ThreadWindowService } = await import(
+		"../../src/modules/investigations/thread-window/thread-window.service.js"
+	);
+	const window = (pl as unknown as { app: { get<T>(t: new (...a: never[]) => T): T } }).app.get(ThreadWindowService);
+	const p = await window.projection(id);
+	const shown = p.entries.filter((e) => e.entry).at(-1);
+	if (!shown) throw new Error(`thread ${id} draws no entry`);
+	return shown.key;
+}
+
 beforeAll(async () => {
 	await pl.boot();
 	const started = await pl.api<{ investigationId: string }>("/threads", {
@@ -135,6 +152,51 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 
 		expect(page.events.filter((e) => e.threadId === id).map((e) => e.kind)).toEqual(["finished", "finished"]);
 		expect(page.unread).toBe(new Set(page.events.map((e) => e.threadId)).size);
+	}, 30_000);
+
+	it("a finish the scan records after the reader saw the last reply is not in What changed (audit §5)", async () => {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+		});
+		await finished(id);
+		await eventually(unread, (e) => e.events.some((x) => x.threadId === id), "the finish to be recorded");
+		// Replay the order the reader hit: the read lands first, the scan records the finish after it.
+		const prisma = await pl.prisma();
+		await prisma.attentionEvent.deleteMany({ where: { investigationId: id } });
+		await prisma.threadAttention.deleteMany({ where: { investigationId: id } });
+		const key = await lastShownKey(id);
+		expect(await pl.api(`/threads/${id}/read`, { method: "POST", body: { key } })).toEqual({ advanced: true });
+		await (await attention()).scan();
+		const recorded = await prisma.attentionEvent.findMany({ where: { investigationId: id } });
+		expect(recorded.map((e) => [e.kind, e.readAt !== null])).toEqual([["finished", true]]);
+		expect((await unread()).events.filter((x) => x.threadId === id)).toEqual([]);
+	}, 30_000);
+
+	it("reading the last shown reply marks the finish read, though events nobody sees follow it (audit §5)", async () => {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+		});
+		await finished(id);
+		await eventually(unread, (e) => e.events.some((x) => x.threadId === id), "the finish to be recorded");
+		const page = await pl.api<{ events: Array<{ seq: number; branchId: string }> }>(`/investigations/${id}/events`);
+		const last = page.events.at(-1);
+		const key = await lastShownKey(id);
+		// The condition under test: the newest event is one the transcript does not show.
+		expect(key).not.toBe(`${last?.branchId}:${last?.seq}`);
+		expect(await pl.api(`/threads/${id}/read`, { method: "POST", body: { key } })).toEqual({ advanced: true });
+		expect((await unread()).events.filter((x) => x.threadId === id)).toEqual([]);
+	}, 30_000);
+
+	it("a finish while the reader is away stays in What changed (audit §5)", async () => {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+		});
+		await finished(id);
+		const page = await eventually(unread, (e) => e.events.some((x) => x.threadId === id), "the finish to be recorded");
+		expect(page.events.filter((x) => x.threadId === id).map((x) => x.kind)).toEqual(["finished"]);
 	}, 30_000);
 
 	it("a visible tab after a long gap opens a long away view since the last visit", async () => {

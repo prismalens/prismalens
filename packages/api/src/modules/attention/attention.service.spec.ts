@@ -46,7 +46,13 @@ describe("AttentionService.markThreadRead (#1181)", () => {
 		service = new AttentionService(
 			prismaMock as unknown as PrismaService,
 			{} as never,
-			{} as never,
+			{
+				// A drawn entry after the read, so a read at ordinal 5 is not the tail.
+				projection: vi.fn().mockResolvedValue({
+					gen: 1,
+					entries: [{ key: "main:9", ordinal: 9, entry: {} }],
+				}),
+			} as never,
 		);
 	});
 

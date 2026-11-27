@@ -313,6 +313,7 @@ export class AttentionService
 			events.push(event);
 		}
 		if (!marks.length) return 0;
+		await this.readWhereSeen(events, now);
 		await this.prisma.$transaction([
 			...marks,
 			this.prisma.attentionEvent.createMany({ data: events }),
@@ -646,6 +647,41 @@ export class AttentionService
 
 	// ---- read positions ----
 
+	/**
+	 * A reader whose position already shows the thread's last entry saw what the new
+	 * events report, so they are recorded read; the finish is often written after the read.
+	 */
+	private async readWhereSeen(
+		events: Prisma.AttentionEventCreateManyInput[],
+		now: Date,
+	): Promise<void> {
+		if (!events.length) return;
+		const reads = await this.prisma.threadRead.findMany({
+			where: {
+				investigationId: {
+					in: [...new Set(events.map((e) => e.investigationId))],
+				},
+			},
+		});
+		const seen = new Set<string>();
+		for (const r of reads)
+			if (await this.seenToEnd(r.investigationId, r))
+				seen.add(r.investigationId);
+		for (const e of events) if (seen.has(e.investigationId)) e.readAt = now;
+	}
+
+	/** Whether a read position shows the thread's newest drawn entry, as `firstUnseen` counts. */
+	private async seenToEnd(
+		id: string,
+		read: { generation: number; ordinal: number },
+	): Promise<boolean> {
+		const p = await this.window.projection(id);
+		return (
+			p.gen === read.generation &&
+			!p.entries.some((e) => e.entry && e.ordinal > read.ordinal)
+		);
+	}
+
 	/** The first unseen message after the read position, and how many there are. */
 	private async firstUnseen(
 		id: string,
@@ -722,7 +758,9 @@ export class AttentionService
 			},
 			update: { generation: gen, ordinal: event.ordinal, readAt: now },
 		});
-		const tail = event.ordinal >= thread.eventOrdinal;
+		const tail =
+			event.ordinal >= thread.eventOrdinal ||
+			(await this.seenToEnd(id, { generation: gen, ordinal: event.ordinal }));
 		const marked = await this.prisma.attentionEvent.updateMany({
 			where: {
 				investigationId: id,
