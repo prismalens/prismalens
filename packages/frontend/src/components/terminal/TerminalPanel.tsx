@@ -43,20 +43,25 @@ export function TerminalPanel({
 		if (open && ready && terminalStore.get().tabs.length === 0)
 			terminalStore.newTab();
 	}, [open, ready]);
-	// The layout moves the panel into view after this commit, so focus waits a frame.
-	const focusLine = () =>
+	// The layout moves the panel into view after this commit, and a first open has no shell
+	// yet, so focus waits frames (up to a second) for the line to exist.
+	const focusLine = (tries = 60): number =>
 		requestAnimationFrame(() => {
 			const panel = self.current;
-			(
+			const line =
 				panel?.querySelector<HTMLElement>(
 					"[data-testid=terminal-draft] input",
-				) ?? panel?.querySelector<HTMLElement>(".xterm-helper-textarea")
-			)?.focus();
+				) ?? panel?.querySelector<HTMLElement>(".xterm-helper-textarea");
+			if (line) return line.focus();
+			// Until a shell starts, the panel itself holds focus, so keys land in the terminal.
+			if (panel && !panel.contains(document.activeElement)) panel.focus();
+			if (tries > 0) pending.current = focusLine(tries - 1);
 		});
+	const pending = useRef(0);
 	useEffect(() => {
 		if (!open) return;
-		const frame = focusLine();
-		return () => cancelAnimationFrame(frame);
+		pending.current = focusLine();
+		return () => cancelAnimationFrame(pending.current);
 	}, [open]);
 	// A command staged into a panel already open moves focus to its line too.
 	useEffect(() => {
@@ -72,7 +77,8 @@ export function TerminalPanel({
 		<section
 			ref={self}
 			aria-label="Terminal"
-			className="flex h-full min-h-0 flex-col bg-surface-1"
+			tabIndex={-1}
+			className="flex h-full min-h-0 flex-col bg-surface-1 outline-none"
 			data-testid="terminal-panel"
 		>
 			<div className="flex h-9 flex-none items-center gap-0.5 pr-1.5 pl-2">

@@ -51,8 +51,10 @@ export function NewTabPage({
 							<button
 								type="button"
 								onClick={() => onOpen(t.id)}
+								// A tool that cannot open here says why beside it, and opens nothing.
+								disabled={!!t.unavailable}
 								aria-keyshortcuts={t.keys.join("+").replace("Ctrl", "Control")}
-								className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+								className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-control px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
 								data-testid={`new-tab-open-${t.id}`}
 							>
 								<Icon aria-hidden className="size-4 shrink-0 text-text-2" />

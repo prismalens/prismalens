@@ -87,13 +87,26 @@ test.describe("Terminal panel (#931)", () => {
 		await expect(panel).toHaveCount(0);
 
 		const door = page.getByTestId("header-terminal");
+		// The suite's host starts no shell, so the line focus lands on can end; record that it landed.
+		await page.evaluate(() => {
+			const w = window as unknown as { __termFocus?: boolean };
+			w.__termFocus = false;
+			document.addEventListener(
+				"focusin",
+				(e) => {
+					if ((e.target as Element).closest("[data-testid=panel-bottom]"))
+						w.__termFocus = true;
+				},
+				true,
+			);
+		});
 		await door.click();
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 		await expect(door).toHaveAttribute("aria-expanded", "true");
 		await expect
 			.poll(() =>
 				page.evaluate(
-					() => !!document.activeElement?.closest("[data-testid=panel-bottom]"),
+					() => !!(window as unknown as { __termFocus?: boolean }).__termFocus,
 				),
 			)
 			.toBe(true);
@@ -106,7 +119,9 @@ test.describe("Terminal panel (#931)", () => {
 		await page.reload();
 		await inboxLoaded(page);
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
-		await page.getByRole("button", { name: "Hide the terminal" }).click();
+		await page
+			.getByRole("button", { name: "Hide the terminal", exact: true })
+			.click();
 		await expect(panel).toHaveCount(0);
 	});
 
