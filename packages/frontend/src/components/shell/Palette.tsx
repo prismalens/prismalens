@@ -96,7 +96,44 @@ interface Item {
 	testId: string;
 }
 
-const RECENT = 8;
+const RECENT = 5;
+
+/**
+ * All, before anything is typed: recent threads and these few actions (audit §5). The
+ * type tabs keep the rest one Tab away, and once typed each type shows its first few.
+ */
+const AT_REST = [
+	"action-app-newThread",
+	"action-app-addProject",
+	"action-app-newSchedule",
+	"action-app-terminal",
+	"action-app-help",
+];
+const TYPED_CAP: Record<Exclude<PaletteTab, "all">, number> = {
+	threads: 5,
+	prs: 3,
+	messages: 3,
+	incidents: 3,
+	alerts: 3,
+	projects: 3,
+	schedules: 3,
+	actions: 5,
+};
+
+/** All's short list: at rest the recents and AT_REST, typed the first few per type. */
+function shortList<T extends { key: string; tab: Exclude<PaletteTab, "all"> }>(
+	items: T[],
+	typed: boolean,
+): T[] {
+	if (!typed)
+		return items.filter((i) => i.tab === "threads" || AT_REST.includes(i.key));
+	const seen = new Map<string, number>();
+	return items.filter((i) => {
+		const n = (seen.get(i.tab) ?? 0) + 1;
+		seen.set(i.tab, n);
+		return n <= TYPED_CAP[i.tab];
+	});
+}
 
 /** The thread link with find set on a message hit (#1101 category 19 item 4). */
 function findLink(threadId: string, q: string, key: string) {
@@ -196,7 +233,7 @@ export function Palette({
 				Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt),
 		)
 		.slice(0, q || tab === "threads" ? 30 : RECENT);
-	const items: Item[] = [
+	const found: Item[] = [
 		...threads.map(
 			(t): Item => ({
 				key: `thread-${t.id}`,
@@ -388,6 +425,7 @@ export function Palette({
 				}),
 			),
 	].filter((i) => on(i.tab));
+	const items = tab === "all" ? shortList(found, !!q) : found;
 	const current = items.find((i) => i.key === active) ?? items[0];
 	// With no thread among the results the preview could only repeat a label; the list takes the room.
 	const previews = items.some((i) => i.thread);
@@ -523,7 +561,7 @@ export function Palette({
 				</CommandList>
 				{!phone && current && previews && !actionsFor && (
 					<aside
-						className="relative hidden w-60 shrink-0 p-3 before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-hairline min-[900px]:block"
+						className="relative hidden w-60 shrink-0 p-3 before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-hairline min-[1280px]:block"
 						aria-label="Preview"
 						data-testid="palette-preview"
 					>

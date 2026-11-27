@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppCommand } from "@/lib/app-commands";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
@@ -90,6 +91,21 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 Element.prototype.scrollIntoView ??= () => {};
 
+/** The app commands a signed-in page mounts, plus one that is not a rest action. */
+function Commands() {
+	// biome-ignore lint/correctness/useHookAtTopLevel: a fixed list, the same each render.
+	for (const id of [
+		"newThread",
+		"addProject",
+		"newSchedule",
+		"terminal",
+		"help",
+		"foldSidebar",
+	] as const)
+		useAppCommand(id, () => {});
+	return null;
+}
+
 let container: HTMLDivElement;
 let root: Root;
 const THREADS = [...h.threads];
@@ -105,19 +121,37 @@ afterEach(async () => {
 });
 
 describe("the search palette (#1101 category 19)", () => {
-	it("gives every item a mark, with Recent threads and Actions at rest", async () => {
+	it("at rest lists the recent threads and the five rest actions, each with a mark, and nothing else (audit §5)", async () => {
+		const many = Array.from({ length: 7 }, (_, i) => ({
+			id: `r${i}`,
+			title: `Recent ${i}`,
+			kind: "chat",
+		}));
+		h.threads = many;
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
-			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+			root.render(
+				<>
+					<Commands />
+					<ThreadSearch open onOpenChange={() => {}} />
+				</>,
+			),
 		);
 		// The palette loads on first open (#1101 category 12).
 		await act(async () => {
 			await vi.dynamicImportSettled();
 		});
 		const items = Array.from(document.querySelectorAll("[cmdk-item]"));
-		expect(items.length).toBeGreaterThan(5);
 		for (const item of items)
 			expect(item.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+		expect(items.map((i) => i.getAttribute("data-testid"))).toEqual([
+			...Array(5).fill("thread-search-result"),
+			"thread-search-action-newThread",
+			"thread-search-action-addProject",
+			"thread-search-action-newSchedule",
+			"thread-search-action-terminal",
+			"thread-search-action-help",
+		]);
 		const headings = Array.from(
 			document.querySelectorAll("[cmdk-group-heading]"),
 		).map((g) => g.textContent);
@@ -125,10 +159,41 @@ describe("the search palette (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[data-testid="thread-search-filters"]'),
 		).toBeNull();
-		expect(
-			document.querySelector('[data-testid="thread-search-action-theme"]')
-				?.textContent,
-		).toBe("Use the light theme");
+	});
+});
+
+describe("the palette's All list once typed (audit §5)", () => {
+	it("shows the first five matching threads on All, and every match on Threads", async () => {
+		h.threads = Array.from({ length: 7 }, (_, i) => ({
+			id: `r${i}`,
+			title: `Recent ${i}`,
+			kind: "chat",
+		}));
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		const set = Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			set?.call(input, "recent");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const results = () =>
+			document.querySelectorAll('[data-testid="thread-search-result"]').length;
+		expect(results()).toBe(5);
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+			);
+		});
+		expect(results()).toBe(7);
 	});
 });
 
@@ -254,8 +319,5 @@ describe("the palette's preview (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[data-testid="palette-preview"]'),
 		).toBeNull();
-		expect(
-			document.querySelector('[data-testid="thread-search-action-theme"]'),
-		).not.toBeNull();
 	});
 });
