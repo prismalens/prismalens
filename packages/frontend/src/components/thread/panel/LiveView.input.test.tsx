@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 /** A 1280×800 frame drawn into a 464×496 box: object-contain gives a 464×290 image at the top. */
-async function renderInBox() {
+async function renderInBox(box = { width: 464, height: 496 }) {
 	await act(async () =>
 		root.render(
 			<LiveView
@@ -60,15 +60,13 @@ async function renderInBox() {
 		({
 			left: 100,
 			top: 50,
-			width: 464,
-			height: 496,
-			right: 564,
-			bottom: 546,
+			width: box.width,
+			height: box.height,
 			x: 100,
 			y: 50,
 		}) as DOMRect;
-	Object.defineProperty(img, "clientWidth", { value: 464 });
-	Object.defineProperty(img, "clientHeight", { value: 496 });
+	Object.defineProperty(img, "clientWidth", { value: box.width });
+	Object.defineProperty(img, "clientHeight", { value: box.height });
 	return img;
 }
 
@@ -114,6 +112,32 @@ describe("LiveView pointer mapping (audit §4 browser viewport)", () => {
 			);
 		});
 		expect(onInput).not.toHaveBeenCalled();
+	});
+
+	it("in a wide box the frame is centred: a click on it maps through, one in a side gutter sends nothing", async () => {
+		// 1000×300: scale 0.375, a 480×300 image starting 260 px in.
+		const img = await renderInBox({ width: 1000, height: 300 });
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 100 + 100,
+					clientY: 50 + 150,
+					detail: 1,
+				}),
+			);
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 100 + 500,
+					clientY: 50 + 150,
+					detail: 1,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+		const sent = onInput.mock.calls[0][0];
+		expect([sent.kind, sent.x, sent.y]).toEqual(["click", 640, 400]);
 	});
 
 	it("draws the highlight over the same box the input maps to", async () => {
