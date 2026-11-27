@@ -47,6 +47,8 @@ export function TerminalView({
 	active: boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
+	const shown = useRef(active);
+	shown.current = active;
 	const term = useRef<Terminal | null>(null);
 	const fit = useRef<FitAddon | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
@@ -54,11 +56,12 @@ export function TerminalView({
 	useEffect(() => {
 		const el = host.current;
 		if (!el) return;
+		const family =
+			getComputedStyle(document.documentElement).getPropertyValue(
+				"--font-mono",
+			) || "monospace";
 		const xterm = new Terminal({
-			fontFamily:
-				getComputedStyle(document.documentElement).getPropertyValue(
-					"--font-mono",
-				) || "monospace",
+			fontFamily: family,
 			fontSize: 13,
 			cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
 			allowProposedApi: true,
@@ -70,8 +73,6 @@ export function TerminalView({
 		xterm.loadAddon(new WebLinksAddon());
 		xterm.loadAddon(new Unicode11Addon());
 		xterm.unicode.activeVersion = "11";
-		xterm.open(el);
-		fitter.fit();
 		term.current = xterm;
 		fit.current = fitter;
 
@@ -91,6 +92,20 @@ export function TerminalView({
 		);
 
 		void (async () => {
+			// xterm measures its cell once, at open: before the mono font loads that is a
+			// fallback's width, and letters then drift off the grid (terminal-glyphs.spec.ts).
+			await document.fonts
+				?.load(`13px ${family}`, "W─中")
+				.catch(() => undefined);
+			if (disposed) return;
+			xterm.open(el);
+			fitter.fit();
+			// The panel focused before xterm existed; the line takes it now, unless a staged command holds it.
+			if (
+				shown.current &&
+				!terminalStore.get().tabs.find((t) => t.id === tabId)?.draft
+			)
+				xterm.focus();
 			try {
 				const { ticket } = await client.terminal.ticket({ key: terminalKey() });
 				if (disposed) return;
@@ -132,7 +147,9 @@ export function TerminalView({
 			}
 		})();
 
-		const observer = new ResizeObserver(() => fitter.fit());
+		const observer = new ResizeObserver(() => {
+			if (xterm.element) fitter.fit();
+		});
 		observer.observe(el);
 		const retheme = new MutationObserver(() => {
 			xterm.options.theme = themeFromTokens();
