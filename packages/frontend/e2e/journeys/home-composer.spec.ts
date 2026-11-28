@@ -90,4 +90,99 @@ test.describe("Home on a new workspace", () => {
 			page.getByTestId("home").getByTestId("composer-input"),
 		).toBeVisible();
 	});
+
+	test("Severity Picker in /new?incident=true supports keyboard open, ArrowDown, Enter commit, Tab/Shift+Tab dismissal, and Escape", async ({
+		page,
+	}) => {
+		await visit(page, "/new?incident=true&none=true");
+		const trigger = page.getByTestId("composer-severity");
+		await expect(trigger).toBeVisible({ timeout: 15_000 });
+		await expect(trigger).toContainText("High");
+
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		const dialog = page.getByRole("dialog", { name: "Severity" });
+		await expect(dialog).toBeVisible();
+
+		// Current option is clearly indicated on open.
+		const highOption = dialog.getByTestId("severity-high");
+		await expect(highOption).toHaveAttribute("data-on", "true");
+		await expect(highOption.getByLabel("Current")).toBeVisible();
+
+		// ArrowDown works immediately on open and Enter commits the highlighted option.
+		await expect(dialog.getByTestId("severity-critical")).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await page.keyboard.press("ArrowDown");
+		await expect(highOption).toHaveAttribute("data-selected", "true");
+		await page.keyboard.press("ArrowDown");
+		await expect(dialog.getByTestId("severity-medium")).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await page.keyboard.press("Enter");
+		await expect(dialog).toHaveCount(0);
+		await expect(trigger).toContainText("Medium");
+		await expect(page).toHaveURL(/severity=medium/);
+
+		// Re-open (already loaded): Tab dismisses and moves focus forward to composer input.
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Tab");
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+
+		// Shift+Tab dismisses and moves focus backward to the Incident toggle.
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Shift+Tab");
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByTestId("composer-incident")).toBeFocused();
+
+		// Escape dismisses without changing the value and returns focus to the trigger.
+		await trigger.focus();
+		await page.keyboard.press("Enter");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+		await expect(trigger).toContainText("Medium");
+		await expect(trigger).toBeFocused();
+	});
+
+	test("Agent/model picker opens on search and supports rail-to-search keyboard navigation", async ({
+		page,
+		agents,
+	}) => {
+		agents.install(["opencode", "claude-agent-acp"], "opencode");
+		await page.request.post("/api/settings/harness/check", {
+			data: { id: "opencode" },
+		});
+		await page.request.post("/api/settings/harness/check", {
+			data: { id: "claude-code" },
+		});
+		await visit(page, "/new?incident=true&none=true");
+		const trigger = page.getByTestId("agent-picker");
+		await expect(trigger).toBeVisible({ timeout: 15_000 });
+
+		await trigger.click();
+		const search = page.getByTestId("picker-search");
+		await expect(search).toBeFocused();
+
+		// Left from empty search moves to the active rail tab; Right returns to search.
+		await page.keyboard.press("ArrowLeft");
+		const activeTab = page
+			.getByTestId("picker-rail")
+			.locator('[role="tab"][aria-selected="true"]');
+		await expect(activeTab).toBeFocused();
+		await page.keyboard.press("ArrowRight");
+		await expect(search).toBeFocused();
+
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
+		await expect(trigger).toBeFocused();
+	});
 });

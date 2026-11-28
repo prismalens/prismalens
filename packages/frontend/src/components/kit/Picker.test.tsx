@@ -366,4 +366,101 @@ describe("Picker", () => {
 		expect(add).toHaveBeenCalledTimes(1);
 		expect(onChange).toHaveBeenCalledTimes(2);
 	});
+
+	it("keeps opening focus on the list for a short Picker and supports ArrowDown/Enter, Tab/Shift+Tab dismissal, and Escape", async () => {
+		const options: PickerOption[] = [
+			{ id: "critical", name: "Critical" },
+			{ id: "high", name: "High" },
+			{ id: "medium", name: "Medium" },
+		];
+		const onChange = vi.fn();
+
+		await act(async () => {
+			root.render(
+				<div>
+					<button type="button" data-testid="before-trigger">
+						Before
+					</button>
+					<Picker
+						label="Severity"
+						options={options}
+						value="high"
+						onChange={onChange}
+						testId="severity-trigger"
+					/>
+					<button type="button" data-testid="after-trigger">
+						After
+					</button>
+				</div>,
+			);
+		});
+
+		const before = container.querySelector<HTMLButtonElement>(
+			'[data-testid="before-trigger"]',
+		);
+		const trigger = container.querySelector<HTMLButtonElement>(
+			'[data-testid="severity-trigger"]',
+		);
+		const after = container.querySelector<HTMLButtonElement>(
+			'[data-testid="after-trigger"]',
+		);
+
+		const press = async (
+			target: Element | null,
+			key: string,
+			shiftKey = false,
+		) => {
+			await act(async () => {
+				target?.dispatchEvent(
+					new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
+				);
+			});
+		};
+
+		// Open on click: focus lands on [cmdk-list], not PopoverContent.
+		await act(async () => {
+			trigger?.click();
+		});
+		const list = () => document.querySelector<HTMLElement>("[cmdk-list]");
+		expect(list()).not.toBeNull();
+		expect(document.activeElement).toBe(list());
+
+		// ArrowDown moves highlight immediately; Enter commits.
+		await press(document.activeElement, "ArrowDown");
+		await press(document.activeElement, "ArrowDown");
+		await press(document.activeElement, "Enter");
+		expect(onChange).toHaveBeenCalledWith("medium");
+		expect(list()).toBeNull();
+		await act(async () => new Promise((r) => setTimeout(r, 0)));
+
+		// Re-open (already loaded): Tab dismisses and moves focus forward.
+		await act(async () => {
+			trigger?.click();
+		});
+		expect(document.activeElement).toBe(list());
+		await press(document.activeElement, "Tab");
+		expect(list()).toBeNull();
+		expect(document.activeElement).toBe(after);
+		await act(async () => new Promise((r) => setTimeout(r, 0)));
+
+		// Re-open: Shift+Tab dismisses and moves focus backward.
+		await act(async () => {
+			trigger?.click();
+		});
+		await press(document.activeElement, "Tab", true);
+		expect(list()).toBeNull();
+		expect(document.activeElement).toBe(before);
+		await act(async () => new Promise((r) => setTimeout(r, 0)));
+
+		// Re-open: Escape dismisses without changing value and returns focus to trigger.
+		await act(async () => {
+			trigger?.click();
+		});
+		await press(document.activeElement, "ArrowDown");
+		await press(document.activeElement, "Escape");
+		expect(list()).toBeNull();
+		expect(onChange).toHaveBeenCalledTimes(1);
+		await act(async () => new Promise((r) => setTimeout(r, 0)));
+		expect(document.activeElement).toBe(trigger);
+	});
 });

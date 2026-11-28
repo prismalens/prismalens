@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronDown, Lock, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
@@ -117,6 +117,8 @@ export function Picker({
 	hint?: string;
 }) {
 	const [own, setOwn] = useState(false);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const tabOutRef = useRef(false);
 	// A click on a locked picker shows its reason, where a hover never comes (a tap, a key).
 	const [told, setTold] = useState(false);
 	useEffect(() => {
@@ -136,6 +138,7 @@ export function Picker({
 	const shown = display ?? current;
 	const trigger = (
 		<button
+			ref={triggerRef}
 			type="button"
 			aria-label={`${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`}
 			aria-disabled={locked ? true : undefined}
@@ -213,6 +216,27 @@ export function Picker({
 			hint={hint ? `${label}: ${shown?.name ?? "none"} · ${hint}` : undefined}
 			open={isOpen}
 			onOpenChange={setOpen}
+			contentProps={{
+				// PickerList owns opening focus (search or list); Radix would pull it to Content or Rail.
+				onOpenAutoFocus: (e) => e.preventDefault(),
+				onCloseAutoFocus: (e) => {
+					if (tabOutRef.current) {
+						tabOutRef.current = false;
+						e.preventDefault();
+					}
+				},
+				onKeyDown: (e) => {
+					if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+					e.preventDefault();
+					const next = adjacentFocusable(
+						triggerRef.current,
+						e.shiftKey ? -1 : 1,
+					);
+					tabOutRef.current = !!next;
+					setOpen(false);
+					next?.focus();
+				},
+			}}
 		>
 			{List && (
 				<List
@@ -244,4 +268,30 @@ export function OptionIcon({
 			<option.icon aria-hidden className="size-3.5 shrink-0 stroke-[1.75]" />
 		);
 	return null;
+}
+
+const TABBABLE_SELECTOR =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
+
+function adjacentFocusable(
+	from: HTMLElement | null,
+	dir: 1 | -1,
+): HTMLElement | null {
+	if (!from) return null;
+	const all = Array.from(
+		document.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR),
+	).filter((el) => {
+		if (el === from) return true;
+		if (el.closest('[data-float="pop"]') || el.closest("[hidden],[inert]"))
+			return false;
+		if (el.tabIndex < 0) return false;
+		if (typeof el.checkVisibility === "function") {
+			return el.checkVisibility({ checkVisibilityCSS: true });
+		}
+		const style = getComputedStyle(el);
+		return style.display !== "none" && style.visibility !== "hidden";
+	});
+	const idx = all.indexOf(from);
+	if (idx === -1) return null;
+	return all[idx + dir] ?? null;
 }
