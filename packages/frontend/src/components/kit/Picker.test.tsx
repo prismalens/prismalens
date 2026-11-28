@@ -377,32 +377,18 @@ describe("Picker", () => {
 
 		await act(async () => {
 			root.render(
-				<div>
-					<button type="button" data-testid="before-trigger">
-						Before
-					</button>
-					<Picker
-						label="Severity"
-						options={options}
-						value="high"
-						onChange={onChange}
-						testId="severity-trigger"
-					/>
-					<button type="button" data-testid="after-trigger">
-						After
-					</button>
-				</div>,
+				<Picker
+					label="Severity"
+					options={options}
+					value="high"
+					onChange={onChange}
+					testId="severity-trigger"
+				/>,
 			);
 		});
 
-		const before = container.querySelector<HTMLButtonElement>(
-			'[data-testid="before-trigger"]',
-		);
 		const trigger = container.querySelector<HTMLButtonElement>(
 			'[data-testid="severity-trigger"]',
-		);
-		const after = container.querySelector<HTMLButtonElement>(
-			'[data-testid="after-trigger"]',
 		);
 
 		const press = async (
@@ -433,23 +419,40 @@ describe("Picker", () => {
 		expect(list()).toBeNull();
 		await act(async () => new Promise((r) => setTimeout(r, 0)));
 
-		// Re-open (already loaded): Tab dismisses and moves focus forward.
+		// Re-open (already loaded): Tab dismisses without preventing default and stages focus on trigger.
 		await act(async () => {
 			trigger?.click();
 		});
 		expect(document.activeElement).toBe(list());
-		await press(document.activeElement, "Tab");
+		const tabForward = new KeyboardEvent("keydown", {
+			key: "Tab",
+			bubbles: true,
+			cancelable: true,
+		});
+		await act(async () => {
+			document.activeElement?.dispatchEvent(tabForward);
+		});
+		expect(tabForward.defaultPrevented).toBe(false);
 		expect(list()).toBeNull();
-		expect(document.activeElement).toBe(after);
+		expect(document.activeElement).toBe(trigger);
 		await act(async () => new Promise((r) => setTimeout(r, 0)));
 
-		// Re-open: Shift+Tab dismisses and moves focus backward.
+		// Re-open: Shift+Tab dismisses without preventing default and stages focus on trigger.
 		await act(async () => {
 			trigger?.click();
 		});
-		await press(document.activeElement, "Tab", true);
+		const tabBackward = new KeyboardEvent("keydown", {
+			key: "Tab",
+			shiftKey: true,
+			bubbles: true,
+			cancelable: true,
+		});
+		await act(async () => {
+			document.activeElement?.dispatchEvent(tabBackward);
+		});
+		expect(tabBackward.defaultPrevented).toBe(false);
 		expect(list()).toBeNull();
-		expect(document.activeElement).toBe(before);
+		expect(document.activeElement).toBe(trigger);
 		await act(async () => new Promise((r) => setTimeout(r, 0)));
 
 		// Re-open: Escape dismisses without changing value and returns focus to trigger.

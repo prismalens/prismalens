@@ -184,5 +184,21 @@ test.describe("Home on a new workspace", () => {
 		await page.keyboard.press("Escape");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(trigger).toBeFocused();
+
+		// Tab dismisses and moves focus forward to the next footer control (Effort).
+		await trigger.click();
+		await expect(search).toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
+		await expect(page.getByTestId("effort-chip")).toBeFocused();
+
+		// Shift+Tab dismisses and moves focus backward to Attach a file.
+		await trigger.click();
+		await expect(search).toBeFocused();
+		await page.keyboard.press("Shift+Tab");
+		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
+		await expect(
+			page.getByRole("button", { name: "Attach a file" }),
+		).toBeFocused();
 	});
 });

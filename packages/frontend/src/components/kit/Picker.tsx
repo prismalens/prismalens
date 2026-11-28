@@ -227,14 +227,10 @@ export function Picker({
 				},
 				onKeyDown: (e) => {
 					if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
-					e.preventDefault();
-					const next = adjacentFocusable(
-						triggerRef.current,
-						e.shiftKey ? -1 : 1,
-					);
-					tabOutRef.current = !!next;
+					tabOutRef.current = true;
+					// Move focus to the trigger without preventDefault so the browser tabs natively from there.
+					triggerRef.current?.focus({ preventScroll: true });
 					setOpen(false);
-					next?.focus();
 				},
 			}}
 		>
@@ -268,30 +264,4 @@ export function OptionIcon({
 			<option.icon aria-hidden className="size-3.5 shrink-0 stroke-[1.75]" />
 		);
 	return null;
-}
-
-const TABBABLE_SELECTOR =
-	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
-
-function adjacentFocusable(
-	from: HTMLElement | null,
-	dir: 1 | -1,
-): HTMLElement | null {
-	if (!from) return null;
-	const all = Array.from(
-		document.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR),
-	).filter((el) => {
-		if (el === from) return true;
-		if (el.closest('[data-float="pop"]') || el.closest("[hidden],[inert]"))
-			return false;
-		if (el.tabIndex < 0) return false;
-		if (typeof el.checkVisibility === "function") {
-			return el.checkVisibility({ checkVisibilityCSS: true });
-		}
-		const style = getComputedStyle(el);
-		return style.display !== "none" && style.visibility !== "hidden";
-	});
-	const idx = all.indexOf(from);
-	if (idx === -1) return null;
-	return all[idx + dir] ?? null;
 }
