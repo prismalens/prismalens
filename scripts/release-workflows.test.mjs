@@ -795,6 +795,13 @@ const needsPowerShell = {
 	skip: POWERSHELL ? false : "no pwsh or powershell on PATH to run the step",
 };
 
+const needsWindowsShortcut = {
+	skip:
+		process.platform === "win32" && POWERSHELL
+			? false
+			: "a .lnk shortcut needs Windows (WScript.Shell) and PowerShell",
+};
+
 const gateStep = (name) =>
 	workflow("release.yml").jobs["windows-draft-install"].steps.find(
 		(s) => s.name === name,
@@ -875,7 +882,10 @@ test(
 	"the gate stages every asset of the tagged release under v<version> and fails when the download does",
 	needsPowerShell,
 	() => {
-		const files = { "install.ps1": "installer" };
+		const files = {
+			"install.ps1": "installer",
+			"prismalens-0.5.7-win32-x64.zip": "archive",
+		};
 		const ok = stageDraft({ files });
 		assert.equal(ok.status, 0, ok.stderr);
 		assert.equal(
@@ -883,6 +893,13 @@ test(
 			`GH release download v0.5.7 -D ${join(ok.root, "v0.5.7")} --repo prismalens/prismalens`,
 		);
 		assert.equal(ok.stageDir, `STAGE_DIR=${ok.root}`);
+		const stageDir = ok.stageDir.slice("STAGE_DIR=".length);
+		assert.deepEqual(
+			Object.keys(files).map((name) =>
+				readFileSync(join(stageDir, "v0.5.7", name), "utf8"),
+			),
+			Object.values(files),
+		);
 		const bad = stageDraft({ files, ghExit: "1" });
 		assert.equal(bad.status, 1, bad.stderr);
 		assert.equal(
@@ -1105,35 +1122,123 @@ test(
 	},
 );
 
-// Reading the lines only: running them needs a real install and the user's Start menu.
-test("the gate's install step throws on a wrong version, a missing shortcut and a shortcut to another executable", () => {
-	const { run } = gateStep("Run install.ps1 against the staged draft assets");
-	const lines = run.split("\n").map((l) => l.trim());
-	const required = [
-		"if ($got -ne $env:VERSION) { throw \"pl --version printed '$got', expected '$env:VERSION'\" }",
-		'if (-not (Test-Path $lnk)) { throw "missing Start menu shortcut at $lnk (desktop app was not installed)" }',
-		'$exe = Join-Path $env:LOCALAPPDATA "prismalens\\desktop\\$env:VERSION\\PrismaLens.exe"',
-		"if (-not (Test-Path $exe) -or [IO.Path]::GetFullPath($target).ToLower() -ne [IO.Path]::GetFullPath($exe).ToLower()) {",
-		"throw \"shortcut target '$target' does not point to '$exe'\"",
-		'"SHORTCUT=$lnk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append',
-	];
-	assert.deepEqual(
-		required.filter((line) => !lines.includes(line)),
-		[],
-	);
-});
+// An install.ps1 that installs a pl.cmd printing $PL_PRINTS, the desktop exe, and a Start menu
+// shortcut to it ("exe"), to another file ("other") or none ("none").
+const SHORTCUT_INSTALLER = [
+	"param([string]$Version, [switch]$NoModifyPath)",
+	'$bin = Join-Path $env:LOCALAPPDATA "prismalens\\bin"',
+	'$desktop = Join-Path $env:LOCALAPPDATA "prismalens\\desktop\\$Version"',
+	"New-Item -ItemType Directory -Force -Path $bin, $desktop, $env:PROGRAMS_DIR | Out-Null",
+	'Set-Content -LiteralPath (Join-Path $bin "pl.cmd") -Value "@echo $env:PL_PRINTS" -Encoding ascii',
+	'Set-Content -LiteralPath (Join-Path $desktop "PrismaLens.exe") -Value "app"',
+	'Set-Content -LiteralPath $env:OTHER_EXE -Value "other"',
+	'if ($env:LNK_KIND -ne "none") {',
+	"  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:PROGRAMS_DIR 'PrismaLens.lnk'))",
+	'  $s.TargetPath = if ($env:LNK_KIND -eq "exe") { Join-Path $desktop "PrismaLens.exe" } else { $env:OTHER_EXE }',
+	"  $s.Save()",
+	"}",
+	"",
+].join("\n");
 
-// A batch file stands in for the app: it records how it was started, then writes, lingers and exits as told.
+/** Runs the install step with SHORTCUT_INSTALLER, its Start menu redirected to a scratch folder. */
+function installWithShortcut({ prints = "0.5.7", lnk = "exe" } = {}) {
+	// The long path, as the shortcut reports its target.
+	const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-lnk-")));
+	const stage = join(temp, "draft-stage");
+	mkdirSync(join(stage, "v0.5.7"), { recursive: true });
+	writeFileSync(join(stage, "v0.5.7", "install.ps1"), SHORTCUT_INSTALLER);
+	const localAppData = join(temp, "local");
+	const programs = join(temp, "programs");
+	const githubEnv = join(temp, "env");
+	const r = runPwsh(
+		gateStep(RUN_INSTALL),
+		{
+			DRY_RUN: "false",
+			GITHUB_WORKSPACE: temp,
+			GITHUB_ENV: githubEnv,
+			LOCALAPPDATA: localAppData,
+			STAGE_DIR: stage,
+			VERSION: "0.5.7",
+			PL_PRINTS: prints,
+			LNK_KIND: lnk,
+			PROGRAMS_DIR: programs,
+			OTHER_EXE: join(temp, "Other.exe"),
+		},
+		[
+			"function Join-Path { param($Path, $ChildPath)",
+			'  if ($Path -eq [Environment]::GetFolderPath("Programs")) { $Path = $env:PROGRAMS_DIR }',
+			"  Microsoft.PowerShell.Management\\Join-Path -Path $Path -ChildPath $ChildPath",
+			"}",
+		].join("\n"),
+	);
+	return {
+		...r,
+		lnk: join(programs, "PrismaLens.lnk"),
+		exe: join(localAppData, "prismalens", "desktop", "0.5.7", "PrismaLens.exe"),
+		other: join(temp, "Other.exe"),
+		githubEnv: existsSync(githubEnv)
+			? readFileSync(githubEnv, "utf8").replace(/^﻿/, "").trim()
+			: null,
+	};
+}
+
+test(
+	"the gate's install step passes on the pinned version and a Start menu shortcut to the installed exe, and exports SHORTCUT",
+	needsWindowsShortcut,
+	() => {
+		const r = installWithShortcut();
+		assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
+		assert.deepEqual(r.lines, []);
+		assert.equal(r.githubEnv, `SHORTCUT=${r.lnk}`);
+	},
+);
+
+test(
+	"the gate's install step throws on a wrong version, a missing shortcut and a shortcut to another executable",
+	needsWindowsShortcut,
+	() => {
+		const wrongVersion = installWithShortcut({ prints: "0.5.6" });
+		const noShortcut = installWithShortcut({ lnk: "none" });
+		const otherTarget = installWithShortcut({ lnk: "other" });
+		assert.deepEqual(
+			[wrongVersion, noShortcut, otherTarget].map((r) => [
+				r.status,
+				r.lines,
+				r.githubEnv,
+			]),
+			[
+				[1, ["THREW: pl --version printed '0.5.6', expected '0.5.7'"], null],
+				[
+					1,
+					[
+						`THREW: missing Start menu shortcut at ${noShortcut.lnk} (desktop app was not installed)`,
+					],
+					null,
+				],
+				[
+					1,
+					[
+						`THREW: shortcut target '${otherTarget.other}' does not point to '${otherTarget.exe}'`,
+					],
+					null,
+				],
+			],
+		);
+	},
+);
+
+// A batch file stands in for the app: it records how it was started, takes the workspace lock as
+// the app does, then writes, lingers and exits as told, releasing the lock unless KEEP_LOCK.
 const FAKE_APP = [
 	"@echo off",
 	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_WORKSPACE_DIR% cwd=%CD%',
+	'mkdir "%PRISMALENS_WORKSPACE_DIR%" 2>nul',
+	'>"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
+	'if exist "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
 	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
-	"if defined KEEP_LOCK (",
-	'  mkdir "%PRISMALENS_WORKSPACE_DIR%"',
-	'  >"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
-	")",
 	'>"%APP_READY%" echo ready',
 	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
+	'if not defined KEEP_LOCK del "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock"',
 	"exit %APP_EXIT%",
 	"",
 ].join("\r\n");
@@ -1149,13 +1254,6 @@ const WAIT_FOR_APP = [
 	"  $p",
 	"}",
 ].join("\n");
-
-const needsWindowsShortcut = {
-	skip:
-		process.platform === "win32" && POWERSHELL
-			? false
-			: "a .lnk shortcut needs Windows (WScript.Shell) and PowerShell",
-};
 
 /**
  * Runs the desktop step against a real shortcut to the fake app. `png` is the screenshot's
@@ -1233,9 +1331,10 @@ test(
 		assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
 		assert.equal(
 			r.started,
-			`smoke=${r.png} launcher=1 telemetry=off workspace=${r.workspace} cwd=${r.appDir}`,
+			`smoke=${r.png} launcher=1 telemetry=off workspace=${r.workspace} cwd=${r.appDir}\r\nlock taken`,
 		);
 		assert.deepEqual(r.lines, [passLine(r)]);
+		assert.equal(existsSync(join(r.workspace, "prismalens.lock")), false);
 	},
 );
 

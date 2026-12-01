@@ -65,10 +65,18 @@ describe("waitForPort, the readiness probe for an https bind", () => {
 		const open = await listenOnFreePort();
 		const port = open.port;
 		await new Promise<void>((r) => open.server.close(() => r()));
+		const started = Date.now();
 
-		await expect(
-			waitForPort(`https://127.0.0.1:${port}`, { timeoutMs: 50, intervalMs: 5 }),
-		).resolves.toBe(false);
+		const ready = await waitForPort(`https://127.0.0.1:${port}`, {
+			timeoutMs: 300,
+			intervalMs: 5,
+		});
+		const elapsed = Date.now() - started;
+
+		expect(ready).toBe(false);
+		expect(elapsed).toBeGreaterThanOrEqual(300);
+		// The deadline plus one last probe's socket timeout (4 intervals) and scheduling slack.
+		expect(elapsed).toBeLessThan(2_000);
 	});
 });
 
