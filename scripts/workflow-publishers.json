@@ -95,7 +95,8 @@
 			"with": {
 				"full": "${{ needs.changes.outputs.full == 'true' }}",
 				"agents": "${{ needs.changes.outputs.agents == 'true' }}",
-				"code": "${{ needs.changes.outputs.code == 'true' }}"
+				"code": "${{ needs.changes.outputs.code == 'true' }}",
+				"pull_request": "${{ github.event_name == 'pull_request' }}"
 			},
 			"secrets": null,
 			"permissions": {

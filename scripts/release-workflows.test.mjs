@@ -383,40 +383,23 @@ test("npm publishes the launcher the proofs ran, as packed", () => {
 });
 
 // Which failures count as never started or a network fault is `ci-gate-report.test.mjs`'s.
-test("the rerun workflow watches CI, Standalone CLI build and Nightly for failed runs with run_attempt < 4, passes RUN_ATTEMPT, EVENT, HEAD_BRANCH, WORKFLOW_ID and RERUN=1, and has actions:write, checks:read, contents:read permissions (#1085)", () => {
-	const { on, permissions, jobs } = workflow("ci-rerun-unstarted.yml");
+test("the rerun workflow watches the Nightly as it watches CI, for a failed first attempt only, and rerun-mode is on (#1085)", () => {
+	const { on, jobs } = workflow("ci-rerun-unstarted.yml");
 	assert.deepEqual(on.workflow_run.workflows, [
 		"CI",
 		"Standalone CLI build",
 		"Nightly",
 	]);
 	assert.equal(workflow("nightly.yml").name, "Nightly");
-	assert.deepEqual(permissions, {
-		actions: "write",
-		checks: "read",
-		contents: "read",
-	});
 	assert.equal(
 		jobs.rerun.if,
-		"github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4",
-	);
-	const reportStep = jobs.rerun.steps.find(
-		(s) => s.run === "node scripts/ci-gate-report.mjs",
+		"github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1",
 	);
 	assert.equal(
-		reportStep.env.RUN_ATTEMPT,
-		"${{ github.event.workflow_run.run_attempt }}",
+		jobs.rerun.steps.find((s) => s.run === "node scripts/ci-gate-report.mjs")
+			.env.RERUN,
+		"1",
 	);
-	assert.equal(reportStep.env.EVENT, "${{ github.event.workflow_run.event }}");
-	assert.equal(
-		reportStep.env.HEAD_BRANCH,
-		"${{ github.event.workflow_run.head_branch }}",
-	);
-	assert.equal(
-		reportStep.env.WORKFLOW_ID,
-		"${{ github.event.workflow_run.workflow_id }}",
-	);
-	assert.equal(reportStep.env.RERUN, "1");
 });
 
 test("the lint job may read the issues its quarantine check looks up (#1154)", () => {

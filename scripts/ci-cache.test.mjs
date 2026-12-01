@@ -302,9 +302,37 @@ test("e2e-browser.yml keys concurrency on the SHA for pushes and the ref otherwi
 	);
 });
 
-test("proofs.yml runs macOS tests on every code run, pull requests included", () => {
+test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proofs.yml while ci.yml passes pull_request and nightly.yml keeps the default false", () => {
+	const proofs = workflow("proofs.yml");
+	const prInput = proofs.on.workflow_call.inputs.pull_request;
+	assert.equal(prInput.type, "boolean");
+	assert.equal(prInput.required, false);
+	assert.equal(prInput.default, false);
+
 	assert.equal(
-		workflow("proofs.yml").jobs["macos-tests"].if,
-		"inputs.full || inputs.code",
+		proofs.jobs["macos-tests"].if,
+		"(inputs.full || inputs.code) && !inputs.pull_request",
 	);
+
+	const sideChecks = proofs.jobs["gate-side-checks"];
+	assert.equal(
+		sideChecks.if,
+		"inputs.full || (inputs.code && !inputs.pull_request)",
+	);
+	assert.equal(sideChecks.strategy["fail-fast"], false);
+	assert.equal(
+		sideChecks.strategy.matrix.os,
+		'${{ fromJSON(inputs.pull_request && \'["ubuntu-latest"]\' || \'["ubuntu-latest","macos-latest","windows-latest"]\') }}',
+	);
+
+	assert.deepEqual(ci().jobs.proofs.with, {
+		full: "${{ needs.changes.outputs.full == 'true' }}",
+		agents: "${{ needs.changes.outputs.agents == 'true' }}",
+		code: "${{ needs.changes.outputs.code == 'true' }}",
+		pull_request: "${{ github.event_name == 'pull_request' }}",
+	});
+
+	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
+	assert.equal(nightlyProofs.uses, "./.github/workflows/proofs.yml");
+	assert.equal(Object.hasOwn(nightlyProofs.with, "pull_request"), false);
 });

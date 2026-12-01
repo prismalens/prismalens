@@ -566,6 +566,7 @@ jobs:
       full: ${{ needs.changes.outputs.full == 'true' }}
       agents: ${{ needs.changes.outputs.agents == 'true' }}
       code: ${{ needs.changes.outputs.code == 'true' }}
+      pull_request: ${{ github.event_name == 'pull_request' }}
 
   # The single aggregating required status check. The branch ruleset requires
   # THIS context instead of enumerating every job above, so adding, renaming, or
@@ -615,7 +616,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           echo "Needed job results:"
           echo "$NEEDS_JSON"

@@ -46,7 +46,7 @@ A PR never waits on a live model, and nothing here spends money on one.
 
 | Check | Model | Runs |
 | --- | --- | --- |
-| `test`, `packed-intake`, `packed-upgrade-smoke`, `gate-side-checks` | the scripted ACP agent, `scripts/fakes/fake-acp-agent.mjs` | on a PR that changes what they read (`ci.yml`, `proofs.yml`); side checks nightly and on a release PR |
+| `test`, `packed-intake`, `packed-upgrade-smoke`, `gate-side-checks` | the scripted ACP agent, `scripts/fakes/fake-acp-agent.mjs` | on a PR that changes what they read (`ci.yml`, `proofs.yml`); side checks on three OSes nightly and on `main`, Linux only on a release PR |
 | `harness-admission`: the admission (R1-R11) and the behaviour matrix, one leg per agent | the real pinned agent, its model calls served by aimock from `scripts/fakes/scenarios/` | nightly, a release PR, and a PR that touches an agent's launch inputs (`proofs.yml`) |
 | protocol probe and pin bump | none | nightly and daily (`agent-release-watch.yml`) |
 | `harness-admission-live`, `packed-intake-live` | the real pinned OpenCode on its free model | on dispatch with `live`, and before a release (`nightly.yml`) |

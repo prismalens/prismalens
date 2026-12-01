@@ -1,6 +1,5 @@
-# Reruns a `CI`, standalone build or Nightly run when its only red jobs never got a runner (#1052), up
-# to 4 attempts, or once when they failed on a network fault: neither is a code failure, and the run's
-# other jobs keep their results.
+# Reruns a `CI`, standalone build or Nightly run once when its only red jobs never got a runner (#1052) or
+# failed on a network fault: neither is a code failure, and the run's other jobs keep their results.
 # `scripts/ci-gate-report.mjs` decides, from each failed job's log.
 name: CI rerun for jobs that never started or hit the network
 
@@ -11,7 +10,6 @@ on:
 
 permissions:
   actions: write
-  checks: read
   contents: read
 
 concurrency:
@@ -21,8 +19,8 @@ concurrency:
 jobs:
   rerun:
     name: Rerun jobs that never started or hit the network
-    # Only a run that failed: a run someone cancelled stays cancelled. The script caps the attempts.
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    # One retry per run, and only for a run that failed: a run someone cancelled stays cancelled.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -37,9 +35,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          EVENT: ${{ github.event.workflow_run.event }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           RERUN: "1"
         run: node scripts/ci-gate-report.mjs

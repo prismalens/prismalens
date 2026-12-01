@@ -29,6 +29,11 @@ on:
         required: false
         type: boolean
         default: true
+      pull_request:
+        description: A pull request run, which leaves the macOS unit tests and the macOS and Windows side checks to main and the nightly
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -72,11 +77,12 @@ jobs:
           path: /tmp/tarballs/*.tgz
           retention-days: 3
 
-  # macOS runs the unit tests on a code PR too: 5 of 11 timing failures in a month showed only here (#1085).
+  # Not on a pull request: a third of PR macOS jobs got no runner since 11-01, so these run on push
+  # to main and nightly, and a failure there gets a fix-forward PR (#1292).
   # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885).
   macos-tests:
     name: Unit tests (macos-latest)
-    if: inputs.full || inputs.code
+    if: (inputs.full || inputs.code) && !inputs.pull_request
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -142,15 +148,16 @@ jobs:
     # script runs on all three OSes and `--no-skip` makes a SKIP a failure (#920).
     #
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
+    # A pull request runs the Linux leg only; main and the nightly run all three, like `macos-tests`.
     name: "Tarball: release side checks (${{ matrix.os }})"
     needs: pack
-    if: inputs.full
+    if: inputs.full || (inputs.code && !inputs.pull_request)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.pull_request && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     defaults:
       run:
         shell: bash
