@@ -8,6 +8,11 @@ on:
       tag:
         description: "Tag of the draft release to finish, e.g. v0.5.2"
         required: true
+      dry-run:
+        description: "Run only the Windows draft-install gate against an existing release without publishing"
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency: release-${{ github.ref }}
@@ -80,8 +85,8 @@ jobs:
     name: Resolve the draft release
     needs: release-please
     if: >-
-      vars.RELEASE_ENABLED == 'true' &&
-      (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
+      (vars.RELEASE_ENABLED == 'true' && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.dry-run)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -95,9 +100,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")
-          if [ "$draft" != "true" ]; then echo "::error::$TAG is not a draft release"; exit 1; fi
+          if [ "$DRY_RUN" != "true" ] && [ "$draft" != "true" ]; then echo "::error::$TAG is not a draft release"; exit 1; fi
           version="${TAG#v}"
           current=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
           case "$current" in v[0-9]*) ;; *) current="" ;; esac
@@ -108,6 +114,7 @@ jobs:
 
   standalone:
     needs: draft
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-standalone-cli.yml
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
@@ -116,6 +123,7 @@ jobs:
 
   desktop:
     needs: draft
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-desktop-app.yml
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
@@ -127,24 +135,41 @@ jobs:
   sums:
     name: Checksums and provenance
     needs: [draft, standalone, desktop]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       id-token: write
       attestations: write
+    outputs:
+      sums-sha256: ${{ steps.sums-hash.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       - name: Download every asset
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
         run: gh release download "$TAG" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -D assets --repo "$GITHUB_REPOSITORY"
-      - name: Write SHA256SUMS
-        run: cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS
+      - id: sums-hash
+        name: Write SHA256SUMS
+        run: |
+          cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS
+          echo "sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # npm's launcher downloads these, so a release missing one never reaches npm (#717).
       - name: Every archive is attached and in SHA256SUMS
         env:
@@ -161,12 +186,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
         run: gh release upload "$TAG" assets/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Format the draft release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          gh release view "$TAG" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/raw-body.md"
+          node .release-tools/scripts/release-notes.mjs --version "$VERSION" --body-file "$RUNNER_TEMP/raw-body.md" --assets-dir assets --out "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
 
   # The npm launcher, packed once from the draft's own archives and SHA256SUMS. The proofs below
   # install this file and `npm` publishes it, so what is proved is what ships (#1154).
   launcher:
     name: Pack the npm launcher once
     needs: [draft, sums]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # A draft is visible to write access only.
@@ -285,6 +320,126 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
           node scripts/gate-side-checks.mjs --no-skip --archive "$(ls assets/prismalens-*-"$TARGET".*)" --launcher "$(ls launcher/prismalens-*.tgz)"
 
+  # Draft install gate (#1238): stage the draft's exact assets, install with install.ps1,
+  # and assert the desktop app window renders before publish-release can make anything public.
+  windows-draft-install:
+    name: "Draft install and desktop boot (windows-latest)"
+    needs: [draft, sums]
+    if: >-
+      always() && !cancelled() &&
+      needs.draft.result == 'success' &&
+      (needs.sums.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.dry-run && needs.sums.result == 'skipped'))
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run && github.sha || needs.draft.outputs.tag }}
+          persist-credentials: false
+      - name: Stage the draft release's exact assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS_SHA256: ${{ needs.sums.outputs.sums-sha256 }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $env:RUNNER_TEMP "draft-stage"
+          $verDir = Join-Path $stage "v$env:VERSION"
+          New-Item -ItemType Directory -Path $verDir -Force | Out-Null
+          gh release download $env:TAG -D $verDir --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with exit $LASTEXITCODE" }
+          $sumsFile = Join-Path $verDir "SHA256SUMS"
+          $stagedInstaller = Join-Path $verDir "install.ps1"
+          if (-not (Test-Path -LiteralPath $stagedInstaller)) { throw "missing staged install.ps1 in v$env:VERSION" }
+          if ($env:SUMS_SHA256) {
+            if (-not (Test-Path -LiteralPath $sumsFile)) { throw "missing SHA256SUMS in staged draft assets" }
+            $actualSums = (Get-FileHash -LiteralPath $sumsFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSums -ne $env:SUMS_SHA256) { throw "staged SHA256SUMS digest $actualSums != expected $env:SUMS_SHA256" }
+          }
+          if (Test-Path -LiteralPath $sumsFile) {
+            foreach ($line in Get-Content -LiteralPath $sumsFile) {
+              if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+                $target = Join-Path $verDir $Matches[2]
+                if (-not (Test-Path -LiteralPath $target)) { throw "missing staged asset listed in SHA256SUMS: $($Matches[2])" }
+                $got = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($got -ne $Matches[1].ToLowerInvariant()) { throw "staged asset $($Matches[2]) hash $got != $($Matches[1])" }
+              }
+            }
+          }
+          Get-ChildItem $verDir | Select-Object Name, Length
+          "STAGE_DIR=$stage" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run install.ps1 against the staged draft assets
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stagedInstaller = Join-Path $env:STAGE_DIR "v$env:VERSION\install.ps1"
+          if (-not (Test-Path -LiteralPath $stagedInstaller)) { throw "missing staged install.ps1 at $stagedInstaller" }
+          $installer = if ($env:DRY_RUN -eq "true") { "$env:GITHUB_WORKSPACE\scripts\install\install.ps1" } else { $stagedInstaller }
+          $env:PRISMALENS_RELEASE_BASE_URL = "file:///" + $env:STAGE_DIR.Replace('\', '/')
+          $env:PRISMALENS_VERSION = $env:VERSION
+          $env:PRISMALENS_DESKTOP = "1"
+          $env:PRISMALENS_NO_MODIFY_PATH = "1"
+          $env:NO_COLOR = "1"
+          & $installer -Version $env:VERSION -NoModifyPath
+          if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "install.ps1 exited with $LASTEXITCODE" }
+          $pl = Join-Path $env:LOCALAPPDATA "prismalens\bin\pl.cmd"
+          if (-not (Test-Path $pl)) { throw "missing installed CLI wrapper at $pl" }
+          $got = (& $pl --version).Trim()
+          if ($got -ne $env:VERSION) { throw "pl --version printed '$got', expected '$env:VERSION'" }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "PrismaLens.lnk"
+          if (-not (Test-Path $lnk)) { throw "missing Start menu shortcut at $lnk (desktop app was not installed)" }
+          $exe = Join-Path $env:LOCALAPPDATA "prismalens\desktop\$env:VERSION\PrismaLens.exe"
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          if (-not (Test-Path $exe) -or [IO.Path]::GetFullPath($target).ToLower() -ne [IO.Path]::GetFullPath($exe).ToLower()) {
+            throw "shortcut target '$target' does not point to '$exe'"
+          }
+          "SHORTCUT=$lnk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Open the installed desktop app and assert its window comes up
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $png = Join-Path $env:GITHUB_WORKSPACE "draft-desktop-smoke.png"
+          $ws = Join-Path $env:RUNNER_TEMP "draft-desktop-ws"
+          $env:PRISMALENS_DESKTOP_SMOKE = $png
+          $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
+          $env:PRISMALENS_WORKSPACE_DIR = $ws
+          $env:PRISMALENS_TELEMETRY = "off"
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT)
+          if (-not $shortcut.TargetPath -or -not (Test-Path -LiteralPath $shortcut.TargetPath)) {
+            throw "shortcut target missing: $($shortcut.TargetPath)"
+          }
+          $proc = Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $shortcut.WorkingDirectory -PassThru
+          for ($i = 0; $i -lt 180 -and -not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000); $i++) {
+            if ($proc.HasExited) { throw "desktop app exited prematurely (code $($proc.ExitCode)) before rendering screenshot" }
+            Start-Sleep -Seconds 1
+          }
+          if (-not (Test-Path $png)) { throw "desktop app did not render a smoke screenshot within 180s" }
+          $len = (Get-Item $png).Length
+          if ($len -le 10000) { throw "desktop screenshot is too small ($len bytes); window may be blank" }
+          $lock = Join-Path $ws "prismalens.lock"
+          $desktopRoot = Join-Path $env:LOCALAPPDATA "prismalens\desktop"
+          $alive = { Get-Process -Name PrismaLens -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($desktopRoot, [StringComparison]::OrdinalIgnoreCase) } }
+          if (-not $proc.WaitForExit(30000)) { throw "desktop app process (pid $($proc.Id)) did not exit within 30s" }
+          if ($proc.ExitCode -ne 0) { throw "desktop app exited with non-zero code $($proc.ExitCode)" }
+          for ($i = 0; $i -lt 30 -and ((Test-Path $lock) -or (& $alive)); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $lock) { throw "desktop app did not exit cleanly; $lock still exists" }
+          if (& $alive) { throw "desktop app process is still running after 30s" }
+          Write-Host "ok: desktop app rendered $png ($len bytes), exited 0, and released $lock"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: draft-install-desktop-smoke
+          path: draft-desktop-smoke.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   # After publishing, so an R2 outage never holds a release: until the mirror has it, clients fall back to GitHub.
   mirror:
     needs: [draft, publish-release]
@@ -295,10 +450,68 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
+  # Once the R2 mirror succeeds, switch the Install table links to downloads.prismalens.io.
+  mirror-notes:
+    name: Point release notes at the R2 mirror
+    needs: [draft, publish-release, mirror]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Update release notes to use mirrored URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          set -eu
+          update_release_links() {
+            local rtag="$1" rver="${1#v}"
+            local body_file="$RUNNER_TEMP/body-$rtag.md"
+            local out_file="$RUNNER_TEMP/notes-$rtag.md"
+            local assets_list="$RUNNER_TEMP/assets-$rtag.txt"
+            local assets_dir="$RUNNER_TEMP/assets-$rtag"
+            gh release view "$rtag" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$body_file"
+            gh release view "$rtag" --json assets --jq '.assets[].name' --repo "$GITHUB_REPOSITORY" > "$assets_list"
+            mkdir -p "$assets_dir"
+            while IFS= read -r name; do
+              [ -z "$name" ] || : > "$assets_dir/$name"
+            done < "$assets_list"
+            node scripts/release-notes.mjs --version "$rver" --body-file "$body_file" --assets-dir "$assets_dir" --check-mirror --out "$out_file"
+            if [ "$(cat "$body_file")" != "$(cat "$out_file")" ]; then
+              gh release edit "$rtag" --notes-file "$out_file" --repo "$GITHUB_REPOSITORY"
+            fi
+          }
+          update_release_links "$TAG"
+          # Restore GitHub download links on older releases once R2 mirror pruning removes their objects (#1238).
+          gh release list --limit 20 --json tagName,isDraft,isPrerelease --repo "$GITHUB_REPOSITORY" \
+            --jq '.[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName' > "$RUNNER_TEMP/published-tags.txt"
+          while IFS= read -r rtag; do
+            [ -z "$rtag" ] || [ "$rtag" = "$TAG" ] && continue
+            check_body="$RUNNER_TEMP/check-body-$rtag.md"
+            gh release view "$rtag" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$check_body"
+            if grep -q 'https://downloads\.prismalens\.io/' "$check_body"; then
+              update_release_links "$rtag"
+            fi
+          done < "$RUNNER_TEMP/published-tags.txt"
+
   # The release publishes once its proofs pass: npm's launcher downloads from it, and a draft's assets are not public (#717).
   publish-release:
     name: Publish the release
-    needs: [draft, sums, upgrade-chain, release-side-checks]
+    needs: [draft, sums, upgrade-chain, release-side-checks, windows-draft-install]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One release promotes at a time across every ref, and `latest` is decided then, not when
@@ -311,6 +524,37 @@ jobs:
     outputs:
       latest: ${{ steps.latest.outputs.latest }}
     steps:
+      - name: Verify draft assets still match attested SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          SUMS_SHA256: ${{ needs.sums.outputs.sums-sha256 }}
+        run: |
+          set -eu
+          test -n "$SUMS_SHA256" || { echo "missing sums sha256 output"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/verify-sums"
+          gh release download "$TAG" -p SHA256SUMS -D "$RUNNER_TEMP/verify-sums" --clobber --repo "$GITHUB_REPOSITORY"
+          actual=$(sha256sum "$RUNNER_TEMP/verify-sums/SHA256SUMS" | cut -d' ' -f1)
+          [ "$actual" = "$SUMS_SHA256" ] || { echo "SHA256SUMS changed after sums job: $actual != $SUMS_SHA256"; exit 1; }
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.digest // "")  \(.name)"' --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/verify-sums/live-digests.txt"
+          while IFS=' ' read -r hash name; do
+            [ -n "$hash" ] || continue
+            name="${name#\*}"
+            grep -Fqx "sha256:$hash  $name" "$RUNNER_TEMP/verify-sums/live-digests.txt" || {
+              echo "live draft asset digest mismatch for $name (expected sha256:$hash)"
+              exit 1
+            }
+          done < "$RUNNER_TEMP/verify-sums/SHA256SUMS"
+          grep -Fqx "sha256:$SUMS_SHA256  SHA256SUMS" "$RUNNER_TEMP/verify-sums/live-digests.txt" || {
+            echo "live draft SHA256SUMS digest mismatch (expected sha256:$SUMS_SHA256)"
+            exit 1
+          }
+          expected_count=$(grep -c '[^[:space:]]' "$RUNNER_TEMP/verify-sums/SHA256SUMS")
+          live_count=$(wc -l < "$RUNNER_TEMP/verify-sums/live-digests.txt" | tr -d ' ')
+          [ "$live_count" -eq "$((expected_count + 1))" ] || {
+            echo "unexpected extra or missing assets on live draft ($live_count != $((expected_count + 1)))"
+            exit 1
+          }
       - id: latest
         name: Is this the newest release now
         env:
