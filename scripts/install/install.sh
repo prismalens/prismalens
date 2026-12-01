@@ -447,18 +447,24 @@ desktop_skip() {
 	fi
 }
 
-# Ubuntu's user-namespace restriction with no profile for the app: its sandbox can't start.
+# Ubuntu's user-namespace restriction with no profile for this app: its sandbox can't start.
 userns_blocked() {
-	[ "$platform" = linux ] && [ "$(cat "$userns_sysctl" 2>/dev/null)" = 1 ] && [ ! -e "$apparmor_profile" ]
+	[ "$platform" = linux ] && [ "$(cat "$userns_sysctl" 2>/dev/null)" = 1 ] &&
+		! grep -qxF -- "$(apparmor_line "$data_root/desktop/app/prismalens")" "$apparmor_profile" 2>/dev/null
 }
 userns_skip="Ubuntu restricts the user namespaces the app's sandbox needs, and no AppArmor profile at $apparmor_profile allows them yet"
+
+# The profile line that allows <app binary>. AppArmor matches it by path, so a profile for
+# another data root doesn't count: `apparmor_line <app binary>`.
+apparmor_line() {
+	printf 'profile prismalens "%s" flags=(unconfined) {' "$(printf '%s' "$1" | sed -e 's/[][\\"*?{}^]/\\&/g')"
+}
 
 # Ubuntu's documented fix is a userns profile for the app (noble release notes, Security
 # Improvements); the sandbox stays on. `write_apparmor_profile <app binary>`.
 write_apparmor_profile() {
-	a_rule=$(printf '%s' "$1" | sed -e 's/[][\\"*?{}^]/\\&/g')
 	mkdir -p "$data_root/desktop" && printf '%s\n' "abi <abi/4.0>," "include <tunables/global>" "" \
-		"profile prismalens \"$a_rule\" flags=(unconfined) {" "  userns," "" "  include if exists <local/prismalens>" "}" \
+		"$(apparmor_line "$1")" "  userns," "" "  include if exists <local/prismalens>" "}" \
 		>"$data_root/desktop/apparmor-profile"
 }
 
@@ -641,7 +647,8 @@ write_launch() {
 	l_msg="Ubuntu's AppArmor stops the PrismaLens sandbox until the app has a profile. Run this once in a terminal, then open PrismaLens again: $(apparmor_command)"
 	{
 		printf '%s\n' "#!/bin/sh" "# Written by the PrismaLens installer; the app menu entry runs it."
-		printf 'if [ "$(cat %s 2>/dev/null)" = 1 ] && [ ! -e %s ]; then\n' "$(sh_quote "$userns_sysctl")" "$(sh_quote "$apparmor_profile")"
+		printf 'if [ "$(cat %s 2>/dev/null)" = 1 ] && ! grep -qxF -- %s %s 2>/dev/null; then\n' \
+			"$(sh_quote "$userns_sysctl")" "$(sh_quote "$(apparmor_line "$1")")" "$(sh_quote "$apparmor_profile")"
 		printf '\tmsg=%s\n' "$(sh_quote "$l_msg")"
 		cat <<'LAUNCH'
 	printf '%s\n' "$msg" >&2

@@ -66,9 +66,18 @@ cp "$zip" "$rel/PrismaLens-Linux-X64-unsigned.zip"
 home="$scratch/home"
 data="$home/.local/share/prismalens"
 entry="$home/.local/share/applications/prismalens.desktop"
+# A caller's installer overrides could aim the journey at a real data root, bin dir or test
+# seam, so every one install.sh or the app reads is pinned to the scratch directory or cleared.
+scratch_env() {
+	env -u PRISMALENS_ALLOW_DOWNGRADE -u PRISMALENS_APPARMOR_PROFILE -u PRISMALENS_USERNS_SYSCTL \
+		-u PRISMALENS_VERSION -u PRISMALENS_NO_MODIFY_PATH -u PRISMALENS_DESKTOP -u PRISMALENS_DESKTOP_BACKEND \
+		-u PRISMALENS_DESKTOP_DEV_URL -u PRISMALENS_RUN_MODE -u PRISMALENS_UPDATE_CHECK -u PRISMALENS_PROTOCOL \
+		-u CI -u ZDOTDIR HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" \
+		PRISMALENS_HOME="$data" PRISMALENS_INSTALL_BIN_DIR="$home/.local/bin" PRISMALENS_WORKSPACE_DIR="$scratch/workspace" \
+		PRISMALENS_RELEASE_BASE_URL="file://$scratch/release" "$@"
+}
 install_app() {
-	env HOME="$home" XDG_DATA_HOME="$home/.local/share" PRISMALENS_RELEASE_BASE_URL="file://$scratch/release" \
-		PRISMALENS_DESKTOP=1 NO_COLOR=1 sh "$installer" --version "$version" --no-modify-path
+	scratch_env PRISMALENS_DESKTOP=1 NO_COLOR=1 sh "$installer" --version "$version" --no-modify-path
 }
 
 reason="Ubuntu restricts the user namespaces the app's sandbox needs, and no AppArmor profile at $profile allows them yet"
@@ -97,8 +106,7 @@ pass "the rerun installed the app and its menu entry"
 exec_line=$(sed -n 's/^Exec=//p' "$entry")
 case "$exec_line" in *--no-sandbox*) fail "the entry opens the app unsandboxed: $exec_line" ;; esac
 rm -f "$out"
-env PRISMALENS_DESKTOP_SMOKE="$out" PRISMALENS_DESKTOP_SMOKE_LAUNCHER=1 PRISMALENS_WORKSPACE_DIR="$scratch/workspace" \
-	PRISMALENS_TELEMETRY=off HOME="$home" XDG_DATA_HOME="$home/.local/share" \
+scratch_env PRISMALENS_DESKTOP_SMOKE="$out" PRISMALENS_DESKTOP_SMOKE_LAUNCHER=1 PRISMALENS_TELEMETRY=off \
 	sh -c "exec $exec_line" >"$scratch/app.log" 2>&1 &
 app=$!
 i=0

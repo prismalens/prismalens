@@ -242,6 +242,11 @@ run_app_installer() {
 		PRISMALENS_HOME="${PL_HOME:-${APP_HOME:-$work/home}/.local/share/prismalens}" \
 		PRISMALENS_RELEASE_BASE_URL="${APP_BASE:-$app_base}" sh "$installer" --version "$new_version" --no-modify-path "$@"
 }
+# covering_profile <data root> <file>: the profile the printed command puts in place for that
+# data root's app, its path escaped as an AppArmor profile line needs (#1279).
+covering_profile() {
+	mkdir -p "$(dirname "$2")" && printf '%s\n' "profile prismalens \"$(printf '%s' "$1/desktop/app/prismalens" | sed -e 's/[][\\"*?{}^]/\\&/g')\" flags=(unconfined) {" "  userns," "}" >"$2"
+}
 rm -rf "$work/home" && mkdir -p "$work/home"
 entry="$work/home/.local/share/applications/prismalens.desktop"
 mac_app="$work/home/Applications/PrismaLens.app"
@@ -624,6 +629,27 @@ if [ "$(uname -s)" != Darwin ]; then
 	grep -qx "desktop_app=$app" "$data/receipt" || { cat "$data/receipt"; fail "a rerun without the profile forgot the installed app"; }
 	pass "userns restriction, profile removed: the installed app and its entry are left as they are"
 
+	# A profile loaded for another data root doesn't cover this one's app: it is treated as missing.
+	pl_odd="$work/aa root [1] {x}*" aa_home="$work/aa home"
+	odd_aa_app="$pl_odd/desktop/app"
+	rm -rf "$pl_odd" "$aa_home" "$work/apparmor.d" && mkdir -p "$aa_home" && covering_profile "$work/other root" "$aa_profile"
+	odd_step="sudo install -m 644 '$pl_odd/desktop/apparmor-profile' '$aa_profile' && sudo apparmor_parser -r '$aa_profile'"
+	out=$(USERNS="$work/userns-on" APP_HOME="$aa_home" PL_HOME="$pl_odd" run_app_installer 2>&1) || { echo "$out"; fail "install under another data root's profile"; }
+	case "$out" in *"Desktop app skipped: $aa_reason"*) ;; *) echo "$out"; fail "another data root's profile didn't skip the app with the missing-profile reason" ;; esac
+	case "$out" in *"$odd_step"*"installer again"*) ;; *) echo "$out"; fail "another data root's profile didn't print this root's profile step" ;; esac
+	[ ! -e "$odd_aa_app" ] || fail "the app was installed under another data root's profile"
+	grep -qxF "desktop_skip=$aa_reason" "$pl_odd/receipt" || { cat "$pl_odd/receipt"; fail "the receipt doesn't record the skip under another data root's profile"; }
+	covering_profile "$pl_odd" "$work/expected-profile"
+	grep -qxF "$(head -1 "$work/expected-profile")" "$pl_odd/desktop/apparmor-profile" || { cat "$pl_odd/desktop/apparmor-profile"; fail "the written profile's line doesn't escape $pl_odd"; }
+	pass "userns restriction, another data root's profile: the app is skipped and this root's step printed"
+
+	cp "$pl_odd/desktop/apparmor-profile" "$aa_profile"
+	out=$(USERNS="$work/userns-on" APP_HOME="$aa_home" PL_HOME="$pl_odd" run_app_installer 2>&1) || { echo "$out"; fail "rerun with this data root's profile"; }
+	case "$out" in *"Desktop app installed"*) ;; *) echo "$out"; fail "the rerun with this data root's profile didn't install the app" ;; esac
+	[ -x "$odd_aa_app/prismalens" ] && grep -qx "desktop_skip=" "$pl_odd/receipt" || { cat "$pl_odd/receipt"; fail "the rerun didn't install the app and clear the skip"; }
+	[ "$(/bin/sh "$pl_odd/desktop/launch")" = "stand-in app" ] || fail "the launcher doesn't open the app under this data root's profile"
+	pass "userns restriction, this data root's profile from the printed step: a rerun installs the app, its launcher opens it"
+
 	# --no-desktop and uninstall remove the profile the skip wrote.
 	rm -rf "$work/home" && mkdir -p "$work/home"
 	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the restriction before --no-desktop"
@@ -720,7 +746,7 @@ if [ "$(uname -s)" != Darwin ]; then
 
 	# A profile removed after install: the launcher still says why the app can't open until it is back.
 	rm -rf "$work/home" "$work/apparmor.d" && mkdir -p "$work/home" "$work/stub"
-	mkdir -p "$work/apparmor.d" && printf 'profile\n' >"$work/apparmor.d/prismalens"
+	covering_profile "$data" "$work/apparmor.d/prismalens"
 	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the userns restriction with the profile"
 	[ -x "$app/prismalens" ] || fail "the app wasn't installed with the profile in place"
 	rm -f "$work/apparmor.d/prismalens"
@@ -733,6 +759,16 @@ if [ "$(uname -s)" != Darwin ]; then
 	cp "$data/desktop/apparmor-profile" "$work/apparmor.d/prismalens"
 	[ "$("$launch")" = "stand-in app" ] || fail "the launcher doesn't open the app once the profile is there"
 	pass "userns restriction: a profile removed after install gets the launcher's explanation, and the app opens once it is back"
+
+	# A profile replaced by one for another data root: the launcher explains instead of opening.
+	covering_profile "$work/other root" "$work/apparmor.d/prismalens"
+	rm -f "$work/notified"
+	if PATH="$work/stub:$clean_path" "$launch" 2>"$work/launch.err"; then fail "the launcher opened the app under another data root's profile"; fi
+	grep -qF "Run this once in a terminal, then open PrismaLens again: $step_line" "$work/launch.err" || { cat "$work/launch.err"; fail "the launcher didn't explain another data root's profile"; }
+	grep -qF "PrismaLens can't open yet|" "$work/notified" || fail "the launcher showed no notification for another data root's profile"
+	cp "$data/desktop/apparmor-profile" "$work/apparmor.d/prismalens"
+	[ "$("$launch")" = "stand-in app" ] || fail "the launcher doesn't open the app once this data root's profile is back"
+	pass "userns restriction: a profile for another data root gets the launcher's explanation"
 
 	# An install path with the characters Exec escapes: GLib reads the entry and launches the app.
 	command -v gio >/dev/null 2>&1 || fail "gio (libglib2.0-bin) is needed to launch the entry the way a desktop does"
