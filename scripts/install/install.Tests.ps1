@@ -90,7 +90,16 @@ function global:Test-Path {
 '@
 
 	# Runs install.ps1 in its own powershell.exe; $Setup is PowerShell run there first.
-	function Invoke-Installer([string]$Work, [string]$BaseUrl, [string]$Setup = "", [string]$Arguments = "") {
+	# -NonInteractive fails any prompt instead of waiting on it, and returns every error the run
+	# raised, caught ones included, as Errors.
+	function Invoke-Installer([string]$Work, [string]$BaseUrl, [string]$Setup = "", [string]$Arguments = "", [switch]$NonInteractive) {
+		$call = "& '$installer' $Arguments"
+		$errorLog = Join-Path $Work "errors.txt"
+		$flags = @("-NoProfile", "-ExecutionPolicy", "Bypass")
+		if ($NonInteractive) {
+			$flags += "-NonInteractive"
+			$call = "try { $call } finally { `$global:Error | ForEach-Object { [string]`$_ } | Set-Content -LiteralPath '$errorLog' -Encoding UTF8 }"
+		}
 		$wrapper = Join-Path $Work "run.ps1"
 		Set-Content -Path $wrapper -Encoding UTF8 -Value @"
 `$ErrorActionPreference = 'Stop'
@@ -106,11 +115,11 @@ function global:Test-Path {
 `$env:PRISMALENS_SHORTCUT_DIR = '$Work\Programs'
 `$env:Path = '$system32'
 $Setup
-& '$installer' $Arguments
+$call
 "@
 		$err = Join-Path $Work "stderr.txt"
 		$p = Start-Process -FilePath (Join-Path $system32 "WindowsPowerShell\v1.0\powershell.exe") `
-			-ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$wrapper`"" `
+			-ArgumentList ($flags + @("-File", "`"$wrapper`"")) `
 			-RedirectStandardError $err -RedirectStandardOutput (Join-Path $Work "stdout.txt") -NoNewWindow -PassThru
 		$null = $p.Handle
 		# A size request with no time limit is still waiting here.
@@ -125,6 +134,7 @@ $Setup
 			Stderr = $stderr
 			Downloads = @([regex]::Matches($stderr, 'Downloading PrismaLens [^\r\n]*') | ForEach-Object { $_.Value })
 			Installed = if (Test-Path $pl) { [string](& $pl --version) } else { $null }
+			Errors = @(if ($NonInteractive) { Get-Content -LiteralPath $errorLog -Encoding UTF8 })
 		}
 	}
 
@@ -365,11 +375,19 @@ Describe "install.ps1 and the desktop app" {
 		Test-Path $app | Should -BeTrue
 	}
 
-	It "a user's shortcut to a folder in desktop\ the installer didn't make: left through install and uninstall" {
+	It "a user's shortcut to a folder in desktop\ the installer didn't make (<Folder>): left through install and uninstall" -ForEach @(
+		@{ Folder = "without an install ID"; Marked = $false },
+		@{ Folder = "a copy of the app, install ID and all"; Marked = $true }
+	) {
 		$null = Invoke-Installer $work $base $want
 		$mine = Join-Path $work "data\desktop\mine\PrismaLens.exe"
-		New-Item -ItemType Directory -Path (Split-Path $mine) -Force | Out-Null
-		Copy-Item (Join-Path $system32 "whoami.exe") $mine
+		if ($Marked) {
+			Copy-Item -LiteralPath (Split-Path $app) -Destination (Split-Path $mine) -Recurse
+		} else {
+			New-Item -ItemType Directory -Path (Split-Path $mine) -Force | Out-Null
+			Copy-Item (Join-Path $system32 "whoami.exe") $mine
+		}
+		$bytes = (Get-FileHash -LiteralPath $mine).Hash
 		$l = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 		$l.TargetPath = $mine
 		$l.Save()
@@ -378,12 +396,33 @@ Describe "install.ps1 and the desktop app" {
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Match ([regex]::Escape("Desktop app skipped: the Start menu's PrismaLens shortcut opens $mine, which isn't this installer's; it was left as it is"))
 		Get-Target $lnk | Should -BeExactly $mine
+		(Get-FileHash -LiteralPath $mine).Hash | Should -BeExactly $bytes
 
 		$run = Invoke-Installer $work $base "" "-Uninstall"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		Get-Target $lnk | Should -BeExactly $mine
+		(Get-FileHash -LiteralPath $mine).Hash | Should -BeExactly $bytes
 		$run.Stderr | Should -Not -Match "Removed the Start menu shortcut"
+	}
+
+	It "uninstall leaves a user's shortcut to their copy of the app in desktop\mine, install ID and all" {
+		$null = Invoke-Installer $work $base $want
+		$mine = Join-Path $work "data\desktop\mine\PrismaLens.exe"
+		Copy-Item -LiteralPath (Split-Path $app) -Destination (Split-Path $mine) -Recurse
+		$bytes = (Get-FileHash -LiteralPath $mine).Hash
+		$l = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+		$l.TargetPath = $mine
+		$l.Save()
+
+		$run = Invoke-Installer $work $base "" "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Test-Path -LiteralPath $lnk | Should -BeTrue
+		Get-Target $lnk | Should -BeExactly $mine
+		(Get-FileHash -LiteralPath $mine).Hash | Should -BeExactly $bytes
+		$run.Stderr | Should -Not -Match "Removed the Start menu shortcut"
+		Test-Path -LiteralPath $app | Should -BeFalse
 	}
 
 	It "a first install stopped after it unpacked the app: the next run deletes that copy as its own" {
@@ -492,6 +531,67 @@ function global:Move-Item {
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Not -Match "isn't the app this installer put there"
 		Test-Path $lnk | Should -BeFalse
+		Test-Path (Join-Path $work "data") | Should -BeFalse
+	}
+
+	It "uninstall takes a bin dir with [ ] in its name literally: its own wrappers go, those the pattern matches stay" {
+		$bin = Join-Path $work "[pl]\bin"
+		$custom = "$want`n`$env:PRISMALENS_INSTALL_BIN_DIR = '$bin'"
+		$installed = Invoke-Installer $work $base $custom
+		$installed.ExitCode | Should -Be 0 -Because $installed.Stderr
+		foreach ($name in "pl.cmd", "prismalens.cmd") { Test-Path -LiteralPath (Join-Path $bin $name) | Should -BeTrue }
+		# As a pattern, [pl] names the folders p and l. Written after the install, with the installer's
+		# marker, so only the literal path keeps them.
+		$content = "@echo off`r`nrem Added by the PrismaLens installer`r`n@echo another install's`r`n"
+		$theirs = foreach ($dir in "p", "l") {
+			New-Item -ItemType Directory -Path (Join-Path $work "$dir\bin") -Force | Out-Null
+			foreach ($name in "pl.cmd", "prismalens.cmd") {
+				$f = Join-Path $work "$dir\bin\$name"
+				[IO.File]::WriteAllText($f, $content)
+				$f
+			}
+		}
+
+		$run = Invoke-Installer $work $base $custom "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		@($theirs | Where-Object { -not (Test-Path -LiteralPath $_) }) | Should -BeExactly @()
+		foreach ($f in $theirs) { [IO.File]::ReadAllText($f) | Should -BeExactly $content }
+		foreach ($name in "pl.cmd", "prismalens.cmd") {
+			Test-Path -LiteralPath (Join-Path $bin $name) | Should -BeFalse
+			$run.Stderr | Should -Match ([regex]::Escape("Removed $(Join-Path $bin $name)"))
+		}
+	}
+
+	It "uninstall stopped by a file in an app subfolder fails without asking to delete the folder, and a rerun removes it" {
+		$null = Invoke-Installer $work $base $want
+		$sub = Join-Path (Split-Path $app) "resources"
+		New-Item -ItemType Directory -Path $sub | Out-Null
+		Set-Content -Path (Join-Path $sub "stuck-nested") -Value "stuck"
+		$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+		# Both denials: delete on the file alone is overruled by its folder's delete-child right.
+		& (Join-Path $system32 "icacls.exe") (Join-Path $sub "stuck-nested") /deny "${me}:(D)" | Out-Null
+		& (Join-Path $system32 "icacls.exe") $sub /deny "${me}:(DC)" | Out-Null
+		try {
+			$run = Invoke-Installer $work $base "" "-Uninstall" -NonInteractive
+
+			$run.ExitCode | Should -Not -Be 0
+			$run.Stderr | Should -Match ([regex]::Escape("Couldn't remove all of the desktop app; what's left is in $(Join-Path $work 'data\desktop'). Nothing else was removed."))
+			# NonInteractive turns a prompt into an error, which the installer's catch would hide.
+			@($run.Errors | Where-Object { $_ -match "NonInteractive mode" }) | Should -BeExactly @()
+			Test-Path (Join-Path $sub "stuck-nested") | Should -BeTrue
+			Test-Path (Join-Path (Split-Path $app) ".prismalens-install-id") | Should -BeTrue
+			Test-Path (Join-Path $work "bin\pl.cmd") | Should -BeTrue
+			Get-Target $lnk | Should -BeExactly $app
+		} finally {
+			Get-ChildItem (Join-Path $work "data") -Recurse -Force | Where-Object { $_.Name -eq "resources" -or $_.Name -eq "stuck-nested" } |
+				ForEach-Object { & (Join-Path $system32 "icacls.exe") $_.FullName /remove:d $me | Out-Null }
+		}
+		# The denial covers reading too, so the bytes are read once it is lifted.
+		@(Get-ChildItem (Join-Path $work "data") -Recurse -Force -Filter "stuck-nested" | Get-Content) | Should -BeExactly @("stuck")
+		$run = Invoke-Installer $work $base "" "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		Test-Path (Join-Path $work "data") | Should -BeFalse
 	}
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -318,6 +318,12 @@ describe("desktopAppHint", () => {
 		expect(desktopAppHint("version=0.5.7\ndesktop=0\n", rerun)).toBe(null);
 		expect(desktopAppHint(null, rerun)).toBe(null);
 	});
+	it("says the app isn't installed when the receipt wants it but records no copy", () => {
+		const hint = `The desktop app isn't installed beside this copy. Check the installer output if it was skipped, or run the installer again to add it: ${rerun}`;
+		const lf = "version=0.5.7\ndesktop=1\ndesktop_app=\ndesktop_version=\n";
+		for (const receipt of [lf, lf.replaceAll("\n", "\r\n")])
+			for (const there of [true, false]) expect(desktopAppHint(receipt, rerun, () => there)).toBe(hint);
+	});
 	it("says when the app the installer recorded is older than the CLI, or gone", () => {
 		const there = () => true;
 		const gone = () => false;
@@ -351,7 +357,12 @@ describe("desktopRollbackNote", () => {
 describe("settleUpgradeTrial (#1279)", () => {
 	const rerun = "curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.6";
 	const note = `The desktop app is still 0.5.7, and opening it would migrate the restored database again. Keep it closed and run: ${rerun}`;
-	const receiptAt = (version: string) => `version=${version}\nchannel=installer\ndesktop=1\ndesktop_version=0.5.7\n`;
+	const receiptAt = (version: string) =>
+		`version=${version}\nchannel=installer\ndesktop=1\ndesktop_app=${join(data, "desktop", "app")}\ndesktop_version=0.5.7\n`;
+	const appFiles = [
+		["prismalens", "0.5.7 app binary"],
+		[".prismalens-install-id", "own-id"],
+	] as const;
 	let root: string;
 	let ws: string;
 	let data: string;
@@ -380,6 +391,8 @@ exec "${target}" "$@"
 		for (const name of ["pl", "prismalens"]) {
 			writeFileSync(join(bin, name), wrapper(`${data}/runtime/0.5.7/bin/${name}`));
 		}
+		mkdirSync(join(data, "desktop", "app"), { recursive: true });
+		for (const [name, bytes] of appFiles) writeFileSync(join(data, "desktop", "app", name), bytes);
 		writeFileSync(join(data, "receipt"), receiptAt("0.5.7"));
 	});
 	afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -411,6 +424,8 @@ exec "${target}" "$@"
 		expect(read(bin, "pl")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "pl")));
 		expect(read(bin, "prismalens")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "prismalens")));
 		expect(read(data, "receipt")).toBe(receiptAt("0.5.6"));
+		expect(readdirSync(join(data, "desktop", "app")).sort()).toEqual([".prismalens-install-id", "prismalens"]);
+		for (const [name, bytes] of appFiles) expect(read(data, "desktop", "app", name)).toBe(bytes);
 		expect(run.start).toHaveBeenCalledTimes(1);
 		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
 		expect(run.warnings).toEqual([[note]]);

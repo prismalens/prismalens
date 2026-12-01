@@ -298,6 +298,8 @@ export function desktopAppHint(
 	const app = receiptField(receipt, "desktop_app");
 	const appVersion = receiptField(receipt, "desktop_version");
 	const cli = receiptField(receipt, "version");
+	if (/^desktop_app=\r?$/m.test(receipt))
+		return `The desktop app isn't installed beside this copy. Check the installer output if it was skipped, or run the installer again to add it: ${rerun}`;
 	if (app && !exists(app))
 		return `The desktop app isn't at ${app} any more. To put it back, run the installer again: ${rerun}`;
 	if (appVersion && cli && appVersion !== cli)

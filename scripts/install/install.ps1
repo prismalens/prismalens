@@ -128,7 +128,7 @@ function Fetch([string]$Url, [string]$OutFile, [switch]$Progress, [int]$Stall = 
 		[string[]]$flags = if ($Progress) { @("--progress-bar") } else { @("-s") }
 		if ($Stall -gt 0) { $flags += @("--speed-limit", "1024", "--speed-time", "$Stall") }
 		& $curl -f -L --retry 2 --connect-timeout 20 -A "prismalens-installer" @flags -o $OutFile $Url
-		if ($LASTEXITCODE -ne 0) { Remove-Item $OutFile -Force -ErrorAction SilentlyContinue; return $false }
+		if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue; return $false }
 		return $true
 	}
 	try {
@@ -225,8 +225,9 @@ function Test-OwnFolder([string]$Dir) {
 }
 
 function Test-Ours([string]$Path) {
-	[bool]($Path -and $ownId -and (Get-LongPath $Path).StartsWith("$(Get-LongPath $desktopRoot)\", [StringComparison]::OrdinalIgnoreCase) -and
-		(Get-InstallId (Split-Path -Parent $Path)) -eq $ownId)
+	if (-not $Path) { return $false }
+	$parent = Split-Path -Parent $Path
+	[bool]($parent -and (Test-OwnFolder $parent))
 }
 
 # Why the desktop app is skipped on this machine, or "" to install it. The receipt's desktop=0 keeps an earlier opt-out.
@@ -328,7 +329,7 @@ function Remove-OneItem([string]$Path) {
 	$i = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
 	if ($i) {
 		try {
-			if ($i.PSIsContainer -and ($i.Attributes -band [IO.FileAttributes]::ReparsePoint)) { [IO.Directory]::Delete($Path) }
+			if ($i.PSIsContainer) { [IO.Directory]::Delete($Path) }
 			else { Remove-Item -LiteralPath $Path -Force -ErrorAction Stop }
 		} catch {}
 	}
@@ -455,7 +456,7 @@ if ($Uninstall) {
 	foreach ($name in "pl.cmd", "prismalens.cmd") {
 		$f = Join-Path $dir $name
 		if ((Test-Path -LiteralPath $f) -and (Select-String -LiteralPath $f -SimpleMatch $marker -Quiet)) {
-			Remove-Item $f -Force
+			Remove-Item -LiteralPath $f -Force
 			Done "Removed $f"
 		}
 	}
