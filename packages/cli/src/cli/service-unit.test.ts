@@ -34,6 +34,23 @@ describe("buildPlan", () => {
 		expect(plan.logPath).toBe("/home/u/.prismalens/logs/service.log");
 	});
 
+	it("carries DO_NOT_TRACK verbatim beside PRISMALENS_TELEMETRY, and turns CI into PRISMALENS_TELEMETRY=off (#1243)", () => {
+		const off = (env: NodeJS.ProcessEnv) =>
+			buildPlan({ launcher: "/bin/pl", workspace: "/w", port: 1, path: "/bin", env }).env;
+		expect(off({ PRISMALENS_TELEMETRY: "off", DO_NOT_TRACK: "1" })).toMatchObject({
+			PRISMALENS_TELEMETRY: "off",
+			DO_NOT_TRACK: "1",
+		});
+		expect(off({ DO_NOT_TRACK: "true" }).DO_NOT_TRACK).toBe("true");
+		// CI is not carried (it seeds demo data); the unit keeps its meaning as an off switch.
+		const ci = off({ CI: "true", PRISMALENS_TELEMETRY: "internal" });
+		expect(ci.PRISMALENS_TELEMETRY).toBe("off");
+		expect(Object.keys(ci)).not.toContain("CI");
+		const ciOnly = off({ CI: "1" });
+		expect(ciOnly.PRISMALENS_TELEMETRY).toBe("off");
+		expect(Object.keys(ciOnly)).not.toContain("CI");
+	});
+
 	it("carries the launcher's proxy, CA file and cache dir, never a credential (#717)", () => {
 		const net = buildPlan({
 			launcher: "/usr/local/bin/pl",

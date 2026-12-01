@@ -27,13 +27,14 @@ const ALL = [
 	"hosts",
 	"upgrade",
 	"rollback",
+	"optout",
 ];
 
-test("rollback runs on Linux only; the other six run everywhere", () => {
+test("rollback and optout run on Linux only; the other six run everywhere", () => {
 	assert.deepEqual(checksFor(ALL, "linux"), ALL);
 	for (const platform of ["win32", "darwin"]) {
 		assert.deepEqual(checksFor(ALL, platform), ALL.slice(0, 6));
-		assert.deepEqual(notApplicable(ALL, platform), ["rollback"]);
+		assert.deepEqual(notApplicable(ALL, platform), ["rollback", "optout"]);
 	}
 	assert.deepEqual(notApplicable(ALL, "linux"), []);
 });

@@ -29,6 +29,9 @@
  *              holds no token. Needs a systemd user manager and no loaded
  *              prismalens.service, else SKIP. The unit stays in the sandbox,
  *              linked from $XDG_RUNTIME_DIR, memory-capped.
+ *   optout     (Linux) `pl service install` under DO_NOT_TRACK=1 keeps it in
+ *              the unit and sends nothing; after a Settings opt-out and
+ *              `pl service restart`, closing an incident sends nothing (#1243).
  *
  * PostHog and the GitHub releases endpoint are never reached: a preload
  * (NODE_OPTIONS=--import) points fetch() for those hosts at a local stub,
@@ -120,10 +123,10 @@ const { values: opts } = parseArgs({
 	},
 });
 if (opts.help) {
-	console.log(`Usage: gate-side-checks.mjs [--tarball <path> | --archive <path> [--launcher <path>]] [--only telemetry,update,lock,reset,hosts,upgrade,rollback] [--no-skip]
+	console.log(`Usage: gate-side-checks.mjs [--tarball <path> | --archive <path> [--launcher <path>]] [--only telemetry,update,lock,reset,hosts,upgrade,rollback,optout] [--no-skip]
   With neither, packs the built CLI (pack-cli.mjs --skip-build).
   --archive is a release's own archive for this OS; --launcher the launcher pinned to that release.
-  --no-skip fails the run when a check SKIPs. rollback is N/A off Linux.`);
+  --no-skip fails the run when a check SKIPs. rollback and optout are N/A off Linux.`);
 	process.exit(0);
 }
 
@@ -1040,7 +1043,8 @@ async function checkUpgrade() {
 	return `${current} -> ${next} through npm by pl upgrade; pl --version prints ${next}; an older version is refused`;
 }
 
-async function checkRollback() {
+/** The real systemctl, once a user manager runs and holds no prismalens.service of the operator's. */
+async function userSystemd(why) {
 	const sysd = await run(
 		"systemctl",
 		["--user", "show-environment"],
@@ -1048,7 +1052,7 @@ async function checkRollback() {
 	);
 	if (sysd.code !== 0)
 		throw new Skip(
-			`no systemd user manager (systemctl --user: ${sysd.out.trim().split("\n")[0]}); pl upgrade only trials and rolls back under pl service, which needs one (sudo loginctl enable-linger $USER, then a login session)`,
+			`no systemd user manager (systemctl --user: ${sysd.out.trim().split("\n")[0]}); ${why} (sudo loginctl enable-linger $USER, then a login session)`,
 		);
 	const loaded = await run(
 		"systemctl",
@@ -1061,6 +1065,13 @@ async function checkRollback() {
 		);
 	const systemctl = resolveOnPath("systemctl", process.env.PATH ?? "");
 	if (!systemctl) throw new Skip("systemctl is not on PATH");
+	return systemctl;
+}
+
+async function checkRollback() {
+	const systemctl = await userSystemd(
+		"pl upgrade only trials and rolls back under pl service, which needs one",
+	);
 	const verdaccioOk = await run(
 		"npx",
 		["-y", "verdaccio@6", "--version"],
@@ -1152,6 +1163,161 @@ async function checkRollback() {
 	}
 }
 
+/**
+ * Opt-out under `pl service` (#1243): the unit keeps the installing shell's DO_NOT_TRACK, and a
+ * Settings opt-out holds across a restart. A drop-in points the unit's fetch() at the stub.
+ */
+async function checkOptOut() {
+	const systemctl = await userSystemd(
+		"the opt-out check runs under pl service, which needs one",
+	);
+	const sb = await sandbox("optout");
+	const runtimeDir =
+		process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
+	const env = {
+		...sb.env,
+		XDG_RUNTIME_DIR: runtimeDir,
+		DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? "",
+		PRISMALENS_UPDATE_CHECK: "off",
+	};
+	const base = `http://127.0.0.1:${sb.port}`;
+	const mark = () => ctx.stub.state.captures.length;
+	const since = (n) => ctx.stub.state.captures.slice(n).map((c) => c.event);
+	const pl = (args, extra = {}) => runPl(args, { ...env, ...extra });
+	const healthy = async () => {
+		for (let i = 0; i < 240; i++) {
+			const ok = await fetch(`${base}/health`, {
+				signal: AbortSignal.timeout(2000),
+			}).then(
+				(r) => r.ok,
+				() => false,
+			);
+			if (ok) return;
+			await sleep(500);
+		}
+		throw new Error(`the service never answered ${base}/health`);
+	};
+	const install = async (extra) => {
+		const r = await pl(
+			[
+				"service",
+				"install",
+				"--workspace",
+				sb.workspace,
+				"--port",
+				String(sb.port),
+			],
+			extra,
+		);
+		assert(r.code === 0, `pl service install: ${r.out.slice(-400)}`);
+		await healthy();
+	};
+	const sent = async (event, from) => {
+		for (let i = 0; i < 80 && !since(from).includes(event); i++)
+			await sleep(250);
+		assert(
+			since(from).includes(event),
+			`the service sent no ${event}: ${JSON.stringify(since(from))}`,
+		);
+	};
+	const closeIncident = async (call, serviceId, title) => {
+		const made = await call("/api/incidents", {
+			method: "POST",
+			body: JSON.stringify({ title, serviceId }),
+		});
+		assert(made.status < 300, `POST /api/incidents ${made.status}`);
+		const r = await call(`/api/incidents/${made.body.id}`, {
+			method: "PATCH",
+			body: JSON.stringify({ status: "closed" }),
+		});
+		assert(r.status < 300, `PATCH /api/incidents closed ${r.status}`);
+	};
+
+	// The notice is shown first, so the service's own boots may send.
+	const first = up(sb, { tty: true, env });
+	await first.ready();
+	assert(NOTICE.test(first.out()), "first TTY start printed no usage notice");
+	await first.stop();
+
+	const service = isolateService({
+		configHome: sb.env.XDG_CONFIG_HOME,
+		runtimeDir,
+		tools: join(sb.dir, "tools"),
+		systemctl,
+	});
+	try {
+		writeFileSync(
+			join(
+				runtimeDir,
+				"systemd",
+				"user",
+				`${UNIT}.d`,
+				"60-gate-collector.conf",
+			),
+			`[Service]\nEnvironment="NODE_OPTIONS=--import=${ctx.preload}" "GATE_STUB_URL=${ctx.stub.url}"\n`,
+		);
+		const atDnt = mark();
+		await install({ DO_NOT_TRACK: "1" });
+		await sleep(5000);
+		assert(
+			readFileSync(service.unitPath, "utf8").includes("DO_NOT_TRACK=1"),
+			"the unit lacks DO_NOT_TRACK=1",
+		);
+		assert(
+			since(atDnt).length === 0,
+			`installed under DO_NOT_TRACK=1, the service sent ${JSON.stringify(since(atDnt))}`,
+		);
+
+		// Control: the same unit without it sends, so the silence above is the switch, not the stub.
+		const atOn = mark();
+		await install({});
+		await sent("install_active", atOn);
+		const call = api(base, await pairOperator(sb, base));
+		const project = await call("/api/services", {
+			method: "POST",
+			body: JSON.stringify({ name: "gate-optout" }),
+		});
+		assert(project.status < 300, `POST /api/services ${project.status}`);
+		await closeIncident(call, project.body.id, "gate opt-out: on");
+		await sent("incident_closed", atOn);
+
+		const off = await call("/api/settings/telemetry", {
+			method: "PUT",
+			body: JSON.stringify({ enabled: false }),
+		});
+		assert(
+			off.status === 200 && off.body?.enabled === false,
+			`PUT telemetry off: ${off.status} ${JSON.stringify(off.body).slice(0, 200)}`,
+		);
+		const atOff = mark();
+		const restart = await pl(["service", "restart"]);
+		assert(
+			restart.code === 0,
+			`pl service restart: ${restart.out.slice(-400)}`,
+		);
+		await healthy();
+		const after = api(base, await pairOperator(sb, base));
+		await closeIncident(after, project.body.id, "gate opt-out: off");
+		await sleep(5000);
+		assert(
+			since(atOff).length === 0,
+			`opted out and restarted, the service sent ${JSON.stringify(since(atOff))}`,
+		);
+		const settings = await after("/api/settings/telemetry");
+		assert(
+			settings.body?.enabled === false &&
+				settings.body?.recentlySent?.length === 0,
+			`Settings after the restart: ${JSON.stringify(settings.body).slice(0, 300)}`,
+		);
+		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and incident_closed arrive; opted out in Settings, restarted, closed an incident: 0 sent, Recently sent empty";
+	} finally {
+		await pl(["service", "uninstall"]);
+		await run(systemctl, ["--user", "stop", UNIT], env);
+		service.remove();
+		await run(systemctl, ["--user", "daemon-reload"], env);
+	}
+}
+
 const CHECKS = [
 	["telemetry", checkTelemetry],
 	["update", checkUpdate],
@@ -1160,6 +1326,7 @@ const CHECKS = [
 	["hosts", checkHosts],
 	["upgrade", checkUpgrade],
 	["rollback", checkRollback],
+	["optout", checkOptOut],
 ];
 
 function cleanup() {

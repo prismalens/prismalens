@@ -9,12 +9,14 @@ import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 
 /** Checks that apply to one platform alone; the rest run everywhere. */
-const PLATFORM_ONLY = { rollback: ["linux"] };
+const PLATFORM_ONLY = { rollback: ["linux"], optout: ["linux"] };
 
 /** Why a platform-only check does not apply elsewhere, for the report line. */
 export const NOT_APPLICABLE = {
 	rollback:
 		"N/A: a trial upgrade and its rollback run under `pl service`, which is systemd-only",
+	optout:
+		"N/A: the opt-out check runs under `pl service`, which is systemd-only",
 };
 
 /** @param {string[]} names @param {NodeJS.Platform} platform */
