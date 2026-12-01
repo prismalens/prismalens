@@ -13,12 +13,12 @@
  *                                                  write the pin, the adapter dependency and tested
  *   agent-bump.mjs package|probe|body --agent <id> its CLI package; the zero-token probe at its pin; its PR body
  *   agent-bump.mjs moves --agent <id> --base <ref>  what moved since <ref>, as agent-facts' MOVED list
- *   agent-bump.mjs gate --legs <dir> --digest <d>  verdict=publish only when every OS leg passed this candidate
+ *   agent-bump.mjs gate --legs <dir> --digest <d>  verdict=publish only when the candidate built and every OS leg passed it
  *   agent-bump.mjs hold --agent <id> [--cli <v>] [--adapter <v>] --legs <dir> --digest <d> --run <url>
  *                                                  edit or add the held candidate's comment on the pin-bump issue
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -162,6 +162,16 @@ export function gateVerdict(legs, digest, required = REQUIRED_LEGS) {
 	return { verdict: failing.length ? "hold" : "publish", failing };
 }
 
+/** What the candidate job leaves beside the legs when it could not build the candidate. */
+export const CANDIDATE_ERROR = "candidate-error.txt";
+
+/** The gate over everything the bump left: a candidate that never built holds, since no leg ran it. */
+export function bumpVerdict({ legs, digest, candidateError }) {
+	if (candidateError !== undefined)
+		return { verdict: "hold", failing: ["candidate"] };
+	return gateVerdict(legs, digest);
+}
+
 /** The probe's arguments for a pin: the adapter with its CLI as companion, or the CLI alone. */
 export const probeArgs = (pin) =>
 	pin.adapter
@@ -183,7 +193,19 @@ export const HELD_TITLE = "Agent pin bumps held";
 export const heldMarker = (pin) => `<!-- pin-held:${pinName(pin)} -->`;
 
 /** The one comment a held candidate keeps on the pin-bump issue, edited on each repeat. */
-export function heldComment(pin, failing, run) {
+export function heldComment(pin, failing, run, candidateError) {
+	if (candidateError !== undefined)
+		return [
+			heldMarker(pin),
+			`**${pinName(pin)} is held.** Its candidate could not be built, so no conformance leg ran, its pin.json stays where it was and no PR opens.`,
+			"",
+			// Indented, the error is a code block whatever fences its own text holds.
+			...(candidateError.trim() || "(the candidate job left no error text)")
+				.split("\n")
+				.map((l) => `    ${l}`),
+			"",
+			`Run: ${run}. The candidate job's log has the full output.`,
+		].join("\n");
 	return [
 		heldMarker(pin),
 		`**${pinName(pin)} is held.** It failed conformance on ${failing.join(", ")}, so its pin.json stays where it was and no PR opens.`,
@@ -205,10 +227,19 @@ export function prBody(pin) {
 	].join("\n");
 }
 
-const readLegs = (dir) =>
-	readdirSync(dir)
-		.filter((f) => /^leg-.+\.json$/.test(f))
-		.map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
+/** The legs and the candidate's error in the downloaded folder; a missing folder is no legs, so the gate holds. */
+export function readBump(dir) {
+	if (!existsSync(dir)) return { legs: [] };
+	const files = readdirSync(dir);
+	return {
+		legs: files
+			.filter((f) => /^leg-.+\.json$/.test(f))
+			.map((f) => JSON.parse(readFileSync(join(dir, f), "utf8"))),
+		...(files.includes(CANDIDATE_ERROR)
+			? { candidateError: readFileSync(join(dir, CANDIDATE_ERROR), "utf8") }
+			: {}),
+	};
+}
 
 function gh(args, input) {
 	return execFileSync("gh", args, {
@@ -222,13 +253,19 @@ function gh(args, input) {
  * Finds or files the held-bumps issue, then edits this candidate's comment or adds it. The
  * checkout still holds the old pin, so the candidate's versions come from the caller.
  */
-export function reportHeld(pin, legs, { cli, adapter, digest, run }, api = gh) {
+export function reportHeld(
+	pin,
+	legs,
+	{ cli, adapter, digest, run, candidateError },
+	api = gh,
+) {
 	const held = {
 		...pin,
 		cli: { ...pin.cli, version: cli ?? pin.cli.version },
 		...(adapter ? { adapter: { ...pin.adapter, version: adapter } } : {}),
 	};
-	const body = heldComment(held, gateVerdict(legs, digest).failing, run);
+	const { failing } = bumpVerdict({ legs, digest, candidateError });
+	const body = heldComment(held, failing, run, candidateError);
 	const found = JSON.parse(
 		api([
 			"issue",
@@ -301,14 +338,14 @@ async function main() {
 	if (command === "legs")
 		return console.log(JSON.stringify(admissionLegs(pins)));
 	if (command === "gate") {
-		const { verdict, failing } = gateVerdict(
-			readLegs(values.legs),
-			values.digest,
-		);
-		console.log(`verdict=${verdict}`);
-		console.error(
-			verdict === "hold" ? `held: ${failing.join(", ")}` : "every leg passed",
-		);
+		const { verdict, failing } = bumpVerdict({
+			...readBump(values.legs),
+			digest: values.digest,
+		});
+		const why =
+			verdict === "hold" ? `held: ${failing.join(", ")}` : "every leg passed";
+		console.log(`verdict=${verdict}\nwhy=${why}`);
+		console.error(why);
 		return;
 	}
 	const pin = pins.find((p) => p.agent === values.agent);
@@ -337,7 +374,10 @@ async function main() {
 		);
 		process.exit(r.status ?? 1);
 	}
-	if (command === "hold") return reportHeld(pin, readLegs(values.legs), values);
+	if (command === "hold") {
+		const { legs, candidateError } = readBump(values.legs);
+		return reportHeld(pin, legs, { ...values, candidateError });
+	}
 	if (command === "pick") return console.log(JSON.stringify(await pick(pin)));
 	if (command === "apply") {
 		const file = join(ROOT, ADAPTERS);

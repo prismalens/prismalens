@@ -214,11 +214,12 @@ jobs:
 
   # One bump per agent (#1082 P1): each runs its own candidate, conformance legs and publish gate,
   # so one agent's break holds only that agent.
+  # A dispatch from another branch runs every bump as a dry run, so a fix to the pipeline is proved before it merges.
   agents:
     name: Agents with a pin
     if: >-
-      github.repository == 'prismalens/prismalens' && github.event_name != 'pull_request' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      github.repository == 'prismalens/prismalens' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -249,7 +250,7 @@ jobs:
       issues: write
     with:
       agent: ${{ matrix.agent }}
-      dry-run: ${{ inputs.dry-run == true }}
+      dry-run: ${{ inputs.dry-run == true || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
     secrets:
       # A PR opened with GITHUB_TOKEN starts no checks, and the bump PR exists to run them.
       token: ${{ secrets.RELEASE_PAT }}
