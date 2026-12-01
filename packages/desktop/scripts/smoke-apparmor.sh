@@ -28,6 +28,21 @@ profile=/etc/apparmor.d/prismalens
 [ -n "${DISPLAY:-}" ] || fail "no DISPLAY; run it under xvfb-run"
 [ -f "$sysctl_file" ] || fail "$sysctl_file is missing; this kernel has no Ubuntu userns restriction"
 command -v apparmor_parser >/dev/null 2>&1 || fail "apparmor_parser is missing"
+# The run changes a host-wide sysctl, so the value found here comes back however it ends.
+sysctl_was=$(cat "$sysctl_file")
+scratch=$(mktemp -d)
+cleanup() {
+	status=$?
+	trap - EXIT INT TERM
+	[ ! -e "$profile" ] || { sudo apparmor_parser -R "$profile" 2>/dev/null || true; sudo rm -f "$profile"; }
+	rm -rf "$scratch"
+	[ "$(cat "$sysctl_file")" = "$sysctl_was" ] || sudo sysctl -w "kernel.apparmor_restrict_unprivileged_userns=$sysctl_was" >/dev/null ||
+		echo "SMOKE WARN: couldn't restore kernel.apparmor_restrict_unprivileged_userns=$sysctl_was" >&2
+	exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 [ "$(cat "$sysctl_file")" = 1 ] || sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 >/dev/null ||
 	fail "couldn't set kernel.apparmor_restrict_unprivileged_userns=1"
 [ "$(cat "$sysctl_file")" = 1 ] || fail "kernel.apparmor_restrict_unprivileged_userns is $(cat "$sysctl_file"), not 1"
@@ -46,13 +61,6 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 >/dev/null || fail
 [ "$(cat "$sysctl_file")" = 1 ] || fail "kernel.apparmor_restrict_unprivileged_userns is $(cat "$sysctl_file"), not 1"
 if userns_probe >/dev/null; then fail "a mount inside an unprivileged user namespace succeeded, so the restriction isn't in force"; fi
 pass "kernel.apparmor_restrict_unprivileged_userns=1, no $profile, and an unprofiled user namespace holds no capability"
-
-scratch=$(mktemp -d)
-cleanup() {
-	[ ! -e "$profile" ] || { sudo apparmor_parser -R "$profile" 2>/dev/null || true; sudo rm -f "$profile"; }
-	rm -rf "$scratch"
-}
-trap cleanup EXIT
 
 # A release-shaped tree with a stand-in CLI; the installer's own smokes cover the CLI.
 rel="$scratch/release/v$version"
