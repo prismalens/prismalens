@@ -65,13 +65,20 @@ const INTERNAL_SCOPES = new Set([
 const INTERNAL_NOISE =
 	/\b(coderabbit|review debt|review findings|sol implementation|re-baseline|stale ceilings|ui:budget|design kit, ui, shared|lib clients, hooks|lib helpers|registry kernel)\b/i;
 
-/** Extracts the inner changelog if the body is already wrapped in our <details> block. */
+/** The date on the version line of notes this script already formatted, else null. */
+function generatedDate(body) {
+	const header = /^\s*\*\*v[^*\s]+\*\* · (\d{4}-\d{2}-\d{2})\b/.exec(body);
+	return header ? header[1] : null;
+}
+
+/** The raw changelog: the <details> block's inside; formatted notes without one have none. */
 export function extractChangelog(body) {
 	const wrapped =
 		/<details>\s*<summary>Full changelog<\/summary>\s*([\s\S]*?)\s*<\/details>\s*$/i.exec(
 			body,
 		);
-	return (wrapped ? wrapped[1] : body).trim();
+	if (wrapped) return wrapped[1].trim();
+	return generatedDate(body) ? "" : body.trim();
 }
 
 function cleanDescription(raw) {
@@ -238,7 +245,10 @@ export function formatReleaseNotes({
 	const changelog = extractChangelog(body);
 	const parsed = parseChangelog(changelog);
 	const resolvedDate =
-		date || parsed.date || new Date().toISOString().slice(0, 10);
+		date ||
+		generatedDate(body) ||
+		parsed.date ||
+		new Date().toISOString().slice(0, 10);
 	const resolvedBase = (
 		baseUrl ||
 		`${mirrored ? MIRROR_DOWNLOAD_BASE : GITHUB_DOWNLOAD_BASE}/v${cleanVersion}`

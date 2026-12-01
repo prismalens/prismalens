@@ -498,14 +498,27 @@ jobs:
           # Restore GitHub download links on older releases once R2 mirror pruning removes their objects (#1238).
           gh release list --limit 20 --json tagName,isDraft,isPrerelease --repo "$GITHUB_REPOSITORY" \
             --jq '.[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName' > "$RUNNER_TEMP/published-tags.txt"
+          restore_release_links() {
+            local check_body="$RUNNER_TEMP/check-body-$1.md"
+            gh release view "$1" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$check_body"
+            if grep -q 'https://downloads\.prismalens\.io/' "$check_body"; then
+              update_release_links "$1"
+            fi
+          }
+          failed=""
           while IFS= read -r rtag; do
             [ -z "$rtag" ] || [ "$rtag" = "$TAG" ] && continue
-            check_body="$RUNNER_TEMP/check-body-$rtag.md"
-            gh release view "$rtag" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$check_body"
-            if grep -q 'https://downloads\.prismalens\.io/' "$check_body"; then
-              update_release_links "$rtag"
-            fi
+            # A subshell outside any condition keeps errexit on, so one tag's failure ends only that tag.
+            set +e
+            (set -e; restore_release_links "$rtag")
+            status=$?
+            set -e
+            [ "$status" -eq 0 ] || failed="$failed $rtag"
           done < "$RUNNER_TEMP/published-tags.txt"
+          if [ -n "$failed" ]; then
+            echo "::error::could not refresh release notes links for:$failed"
+            exit 1
+          fi
 
   # The release publishes once its proofs pass: npm's launcher downloads from it, and a draft's assets are not public (#717).
   publish-release:

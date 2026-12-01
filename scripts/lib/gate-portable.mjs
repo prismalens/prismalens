@@ -14,9 +14,8 @@ const PLATFORM_ONLY = { rollback: ["linux"], optout: ["linux"] };
 /** Why a platform-only check does not apply elsewhere, for the report line. */
 export const NOT_APPLICABLE = {
 	rollback:
-		"N/A: a trial upgrade and its rollback run under `pl service`, which is systemd-only",
-	optout:
-		"N/A: the opt-out check runs under `pl service`, which is systemd-only",
+		"N/A: this check runs a trial upgrade and its rollback in a systemd-only sandbox",
+	optout: "N/A: this check uses a systemd-only sandbox",
 };
 
 /** @param {string[]} names @param {NodeJS.Platform} platform */

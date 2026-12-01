@@ -74,6 +74,8 @@ async function exitWithError(
 	logger: Logger,
 	...messages: string[]
 ): Promise<never> {
+	// The flush may not hold the event loop open, so a drained loop must still exit 1.
+	process.exitCode = 1;
 	for (const message of messages) logger.error(message);
 	await Logger.flush();
 	process.exit(1);
