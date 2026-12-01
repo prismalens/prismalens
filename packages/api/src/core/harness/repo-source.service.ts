@@ -34,6 +34,7 @@ import {
 	spawnGit,
 } from "./git-spawn.js";
 import { mirrorRoot } from "./mirror-location.js";
+import { isRemotePath } from "./remote-path.js";
 import { addRunWorktree } from "./run-worktree.js";
 
 export { tokenUsernameFor } from "./git-credential.js";
@@ -108,8 +109,13 @@ export function classifySource(input: string): {
 			: trimmed.startsWith("~/")
 				? join(homedir(), trimmed.slice(2))
 				: trimmed;
-	if (isAbsolute(expanded))
+	if (isAbsolute(expanded)) {
+		if (isRemotePath(expanded))
+			throw new Error(
+				"Repository must be a folder on this computer, not a network share or device path",
+			);
 		return { kind: "folder", source: resolve(expanded) };
+	}
 	if (URL_LIKE.test(trimmed)) {
 		if (hasEmbeddedSecret(trimmed))
 			throw new Error(
@@ -208,6 +214,7 @@ export class RepoSourceService {
 
 	/** A folder may sit inside a repo; git clones only a top level, so the rest becomes the sub-path. */
 	async checkFolder(folder: string): Promise<FolderCheck> {
+		refuseRemoteFolder(folder);
 		if (!existsSync(folder)) throw new Error(`No such folder: ${folder}`);
 		if (!statSync(folder).isDirectory())
 			throw new Error(`Not a folder: ${folder}`);
@@ -255,6 +262,7 @@ export class RepoSourceService {
 		signal?.throwIfAborted();
 		// A URL is cloned once, into its mirror; each run gets a workspace of that (#925).
 		const mirror = src.kind === "url";
+		if (!mirror) refuseRemoteFolder(src.source);
 		const repo = mirror
 			? await abortable(this.ensureMirror(src), signal)
 			: src.source;
@@ -420,6 +428,12 @@ export class RepoSourceService {
 			throw err instanceof Error ? new Error(err.message) : err;
 		}
 	}
+}
+
+/** A folder row saved before shares were refused still never reaches another machine. */
+function refuseRemoteFolder(folder: string): void {
+	if (isRemotePath(folder))
+		throw new Error(`Not a folder on this computer: ${folder}`);
 }
 
 /** Stop waiting on `op` when `signal` aborts, without cancelling `op` for anyone else. */

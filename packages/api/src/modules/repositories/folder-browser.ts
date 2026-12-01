@@ -12,6 +12,7 @@ import {
 	type FolderEntry,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
+import { isRemotePath } from "../../core/harness/remote-path.js";
 import { sameAsDisk } from "../../infrastructure/dispatch/folder-lock.js";
 
 class ReadTimeout extends Error {}
@@ -115,8 +116,7 @@ export async function browseFolders(
 			: typed.startsWith("~/") || typed.startsWith("~\\")
 				? join(home, typed.slice(2))
 				: typed;
-	// UNC and device paths would reach other machines or raw devices.
-	if (!isAbsolute(expanded) || /^[\\/]{2}/.test(expanded))
+	if (!isAbsolute(expanded) || isRemotePath(expanded))
 		return { ok: false, path: typed, error: "not-absolute" };
 	const path = resolve(expanded);
 	if (outstanding >= (opts.maxReads ?? MAX_READS))
