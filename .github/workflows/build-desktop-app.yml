@@ -218,9 +218,10 @@ jobs:
           $png = "$env:GITHUB_WORKSPACE\desktop-scoop.png"
           $env:PRISMALENS_DESKTOP_SMOKE = $png; $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
           $env:PRISMALENS_WORKSPACE_DIR = "$env:RUNNER_TEMP\scoop-ws"; $env:PRISMALENS_TELEMETRY = "off"
+          Remove-Item $png -ErrorAction SilentlyContinue
           Start-Process $lnk
           for ($i = 0; $i -lt 180 -and -not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000); $i++) { Start-Sleep 1 }
-          if (-not (Test-Path $png)) { Write-Error "the app opened from Scoop's shortcut rendered nothing"; exit 1 }
+          if (-not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000)) { Write-Error "the app opened from Scoop's shortcut rendered no full screenshot"; exit 1 }
           Start-Sleep 10
           $own = Join-Path ([Environment]::GetFolderPath('Programs')) 'PrismaLens.lnk'
           if (Test-Path $own) { Write-Error "the app added $own beside Scoop's shortcut"; exit 1 }
@@ -232,6 +233,33 @@ jobs:
         with:
           name: desktop-${{ runner.os }}
           path: ${{ steps.zip.outputs.name }}
+          retention-days: 7
+
+  # Ubuntu's user-namespace restriction for real (#1279): no profile, the installer skips the app and
+  # says why; its printed command loads one; a rerun installs the app, whose entry opens it sandboxed.
+  apparmor:
+    name: AppArmor userns restriction (ubuntu-24.04)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-tag }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-Linux
+          path: app
+
+      - name: Install, load the printed profile, reinstall and open the app from its menu entry (xvfb)
+        run: xvfb-run --auto-servernum sh packages/desktop/scripts/smoke-apparmor.sh app/PrismaLens-Linux-X64-unsigned.zip "$GITHUB_WORKSPACE/desktop-apparmor.png"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-apparmor
+          path: desktop-apparmor.png
           retention-days: 7
 
   attach:

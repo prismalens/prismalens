@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,7 +10,7 @@ import {
 	readUpdateChannel,
 	writeUpdateChannel,
 } from "@prismalens/config";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	commandVersion,
 	pinnedVersionValid,
@@ -18,13 +18,16 @@ import {
 	launcherSteps,
 	rollbackSteps,
 	runSteps,
+	settleUpgradeTrial,
 	STEP_TIMEOUT_MS,
 	resolveUpdateChannel,
 	appPackageInstalled,
 	desktopAppHint,
+	desktopRollbackNote,
 	upgradeArgv,
 	upgradeEnv,
 } from "./upgrade.js";
+import { switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
 
 describe("launcherSteps (#717)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.6" };
@@ -314,5 +317,207 @@ describe("desktopAppHint", () => {
 		expect(desktopAppHint("version=0.5.7\r\ndesktop=1\r\n", rerun)).toBe(null);
 		expect(desktopAppHint("version=0.5.7\ndesktop=0\n", rerun)).toBe(null);
 		expect(desktopAppHint(null, rerun)).toBe(null);
+	});
+	const noCopy = "version=0.5.7\ndesktop=1\ndesktop_app=\ndesktop_version=\n";
+	const noCopyCrlf = noCopy.replaceAll("\n", "\r\n");
+	it.each([
+		{ form: "LF, no skip key", receipt: noCopy, there: true },
+		{ form: "LF, no skip key", receipt: noCopy, there: false },
+		{ form: "CRLF, no skip key", receipt: noCopyCrlf, there: true },
+		{ form: "CRLF, no skip key", receipt: noCopyCrlf, there: false },
+		{ form: "LF, empty skip", receipt: `${noCopy}desktop_skip=\n`, there: true },
+		{ form: "CRLF, empty skip", receipt: `${noCopyCrlf}desktop_skip=\r\n`, there: true },
+	])(
+		"says to run the installer again when the receipt wants the app but records no copy and no skip ($form, path exists: $there)",
+		({ receipt, there }) => {
+			expect(desktopAppHint(receipt, rerun, () => there)).toBe(
+				`The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`,
+			);
+		},
+	);
+	// A receipt as the installer writes it after a skip: desktop= stays empty unless the user asked.
+	const skipped = (skip: string, desktop: string, eol: string) =>
+		["version=0.5.7", `desktop=${desktop}`, "desktop_app=", "desktop_version=", `desktop_skip=${skip}`, ""].join(eol);
+	it.each([
+		{ form: "desktop= empty, LF", desktop: "", eol: "\n", skip: "this is CI" },
+		{ form: "desktop=1, CRLF", desktop: "1", eol: "\r\n", skip: "Scoop's prismalens-app is installed; it upgrades with scoop update" },
+		{ form: "desktop= empty, CRLF", desktop: "", eol: "\r\n", skip: "no display (DISPLAY and WAYLAND_DISPLAY are unset)" },
+		{
+			form: "desktop=1, LF",
+			desktop: "1",
+			eol: "\n",
+			skip: "/home/ada/.local/share/applications/prismalens.desktop opens another copy of PrismaLens, not the installer's; it was left as it is",
+		},
+		{ form: "a reason holding an =, LF", desktop: "1", eol: "\n", skip: "/home/ada/a=b has an =, which a menu entry's program path can't hold" },
+	])("names the recorded skip, then the rerun, when the receipt records no copy ($form)", ({ desktop, eol, skip }) => {
+		expect(desktopAppHint(skipped(skip, desktop, eol), rerun, () => false)).toBe(
+			`The last installer run skipped the desktop app: ${skip}. If that has changed, run the installer again: ${rerun}`,
+		);
+	});
+	it("names the recorded skip when a desktop=1 receipt has no desktop_app key", () => {
+		const receipt = "version=0.5.7\ndesktop=1\ndesktop_skip=this is CI\n";
+		expect(desktopAppHint(receipt, rerun)).toBe(
+			`The last installer run skipped the desktop app: this is CI. If that has changed, run the installer again: ${rerun}`,
+		);
+	});
+	it("stays quiet about a recorded skip once the app was declined", () => {
+		expect(desktopAppHint(skipped("this is CI", "0", "\n"), rerun)).toBe(null);
+	});
+	it("still says the recorded app is older, or gone, when a later run skipped it", () => {
+		const receipt = "version=0.5.7\ndesktop=1\ndesktop_app=/h/app\ndesktop_version=0.5.6\ndesktop_skip=this is CI\n";
+		expect(desktopAppHint(receipt, rerun, () => true)).toBe(
+			`The desktop app is still 0.5.6 beside PrismaLens 0.5.7. To update it, quit it and run the installer again: ${rerun}`,
+		);
+		expect(desktopAppHint(receipt, rerun, () => false)).toBe(
+			`The desktop app isn't at /h/app any more. To put it back, run the installer again: ${rerun}`,
+		);
+	});
+	it("says when the app the installer recorded is older than the CLI, or gone", () => {
+		const there = () => true;
+		const gone = () => false;
+		const stale = "version=0.5.7\ndesktop=1\ndesktop_app=/h/app\ndesktop_version=0.5.6\n";
+		expect(desktopAppHint(stale, rerun, there)).toBe(
+			`The desktop app is still 0.5.6 beside PrismaLens 0.5.7. To update it, quit it and run the installer again: ${rerun}`,
+		);
+		const current = "version=0.5.7\r\ndesktop=1\r\ndesktop_app=/h/app\r\ndesktop_version=0.5.7\r\n";
+		expect(desktopAppHint(current, rerun, gone)).toBe(
+			`The desktop app isn't at /h/app any more. To put it back, run the installer again: ${rerun}`,
+		);
+		expect(desktopAppHint(current, rerun, there)).toBe(null);
+	});
+});
+
+describe("desktopRollbackNote", () => {
+	const rerun = "curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.6";
+	it("says the app stayed at the version the rollback undid, and how to match it", () => {
+		const receipt = "version=0.5.6\ndesktop=1\ndesktop_app=/h/app\ndesktop_version=0.5.7\n";
+		expect(desktopRollbackNote(receipt, "0.5.6", rerun)).toBe(
+			`The desktop app is still 0.5.7, and opening it would migrate the restored database again. Keep it closed and run: ${rerun}`,
+		);
+	});
+	it("stays quiet when the app already matches, was never installed, or there is no receipt", () => {
+		expect(desktopRollbackNote("version=0.5.6\ndesktop=1\ndesktop_version=0.5.6\n", "0.5.6", rerun)).toBe(null);
+		expect(desktopRollbackNote("version=0.5.6\ndesktop=0\n", "0.5.6", rerun)).toBe(null);
+		expect(desktopRollbackNote(null, "0.5.6", rerun)).toBe(null);
+	});
+});
+
+describe("settleUpgradeTrial (#1279)", () => {
+	const rerun = "curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.6";
+	const note = `The desktop app is still 0.5.7, and opening it would migrate the restored database again. Keep it closed and run: ${rerun}`;
+	const receiptAt = (version: string) =>
+		`version=${version}\nchannel=installer\ndesktop=1\ndesktop_app=${join(data, "desktop", "app")}\ndesktop_version=0.5.7\n`;
+	const appFiles = [
+		["prismalens", "0.5.7 app binary"],
+		[".prismalens-install-id", "own-id"],
+	] as const;
+	let root: string;
+	let ws: string;
+	let data: string;
+	let bin: string;
+
+	const wrapper = (target: string) => `#!/bin/sh
+exec "${target}" "$@"
+`;
+	const read = (...path: string[]) => readFileSync(join(...path), "utf8");
+	const trialOn = (channel: string) => ({ from: "0.5.6", to: "0.5.7", channel, startedAt: "t" });
+
+	// An installer upgrade at the start of its trial: the database snapshotted, then the app and
+	// CLI replaced by 0.5.7 and the database migrated.
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "pl-settle-"));
+		ws = join(root, "ws");
+		data = join(root, "data");
+		bin = join(root, "bin");
+		mkdirSync(ws);
+		mkdirSync(join(data, "runtime", "0.5.6", "bin"), { recursive: true });
+		mkdirSync(bin);
+		writeFileSync(join(data, "runtime", "0.5.6", "bin", "pl"), "");
+		writeFileSync(join(ws, "prismalens.db"), "old-db");
+		takeSnapshot(ws, trialOn("installer"));
+		writeFileSync(join(ws, "prismalens.db"), "new-db");
+		for (const name of ["pl", "prismalens"]) {
+			writeFileSync(join(bin, name), wrapper(`${data}/runtime/0.5.7/bin/${name}`));
+		}
+		mkdirSync(join(data, "desktop", "app"), { recursive: true });
+		for (const [name, bytes] of appFiles) writeFileSync(join(data, "desktop", "app", name), bytes);
+		writeFileSync(join(data, "receipt"), receiptAt("0.5.7"));
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+	async function settle(over: Partial<TrialDeps> = {}) {
+		const log = { error: vi.fn(), warn: vi.fn() };
+		const start = vi.fn(() => true);
+		const ok = await settleUpgradeTrial({
+			deps: {
+				workspace: ws,
+				trial: trialOn("installer"),
+				check: async () => ({ ok: false, reason: "crashed" }),
+				stop: () => true,
+				start,
+				switchBack: () => switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.5.6" }),
+				...over,
+			},
+			receiptPath: join(data, "receipt"),
+			rerunCommand: rerun,
+			log,
+		});
+		return { ok, start, errors: log.error.mock.calls, warnings: log.warn.mock.calls };
+	}
+
+	it("restores the database and CLI, and warns that the desktop app stayed newer when a trial fails after replacement", async () => {
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(read(bin, "pl")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "pl")));
+		expect(read(bin, "prismalens")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "prismalens")));
+		expect(read(data, "receipt")).toBe(receiptAt("0.5.6"));
+		expect(readdirSync(join(data, "desktop", "app")).sort()).toEqual([".prismalens-install-id", "prismalens"]);
+		expect(read(data, "desktop", "app", "prismalens")).toBe("0.5.7 app binary");
+		expect(read(data, "desktop", "app", ".prismalens-install-id")).toBe("own-id");
+		expect(run.start).toHaveBeenCalledTimes(1);
+		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
+		expect(run.warnings).toEqual([[note]]);
+	});
+
+	it("still warns about the desktop app when the database is restored but the old CLI is gone", async () => {
+		rmSync(join(data, "runtime", "0.5.6"), { recursive: true });
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(run.start).not.toHaveBeenCalled();
+		expect(run.errors).toEqual([
+			[
+				"0.5.7 didn't come up. The database is restored to before the upgrade, but crashed; the installer no longer keeps 0.5.6, so the service is stopped.",
+			],
+		]);
+		expect(run.warnings).toEqual([[note]]);
+	});
+
+	it("says nothing is restored yet and skips the downgrade note when stopping the failed trial fails", async () => {
+		const run = await settle({ stop: () => false });
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(read(data, "receipt")).toBe(receiptAt("0.5.7"));
+		expect(run.start).not.toHaveBeenCalled();
+		expect(run.errors).toEqual([
+			["0.5.7 didn't come up (crashed; 0.5.7 couldn't be stopped, so nothing is restored yet and pl upgrade retries)."],
+		]);
+		expect(run.warnings).toEqual([]);
+	});
+
+	it("gives no desktop note outside the installer channel, even beside a receipt naming a newer app", async () => {
+		const run = await settle({ trial: trialOn("npm"), switchBack: () => null });
+		expect(run.ok).toBe(false);
+		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
+		expect(run.warnings).toEqual([]);
+	});
+
+	it("returns true, keeps the migrated database and logs nothing for a healthy trial", async () => {
+		const run = await settle({ check: async () => ({ ok: true }) });
+		expect(run.ok).toBe(true);
+		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(run.errors).toEqual([]);
+		expect(run.warnings).toEqual([]);
 	});
 });

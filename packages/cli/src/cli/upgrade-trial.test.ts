@@ -85,10 +85,10 @@ describe("settleTrial", () => {
 			},
 		});
 		expect(calls).toEqual(["stop", "switch:old-db", "start"]);
-		expect(outcome).toMatchObject({ result: "rolled-back", reason: "timed out" });
+		expect(outcome).toMatchObject({ result: "rolled-back", restored: true, reason: "timed out" });
 		expect(read("prismalens.db-wal")).toBe("old-wal");
 		expect(existsSync(join(ws, "prismalens.db-shm"))).toBe(false);
-		expect(readOutcome(ws)?.result).toBe("rolled-back");
+		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true });
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
 	});
 
@@ -105,8 +105,11 @@ describe("settleTrial", () => {
 			switchBack: () => "homebrew can't reinstall 0.5.1",
 		});
 		expect(start).not.toHaveBeenCalled();
-		expect(outcome.result).toBe("restored-only");
-		expect(outcome.reason).toContain("homebrew can't reinstall 0.5.1");
+		expect(outcome).toMatchObject({
+			result: "restored-only",
+			restored: true,
+			reason: "crashed; homebrew can't reinstall 0.5.1, so the service is stopped",
+		});
 		expect(read("prismalens.db")).toBe("old-db");
 	});
 
@@ -171,7 +174,7 @@ describe("snapshot", () => {
 		expect(read("prismalens.db-wal")).toBe("old-wal");
 		expect(existsSync(join(ws, "prismalens.db-shm"))).toBe(false);
 		expect(readTrial(ws)).toBe(null);
-		expect(readOutcome(ws)?.result).toBe("restored-only");
+		expect(readOutcome(ws)).toMatchObject({ result: "restored-only", restored: true });
 		expect(completePendingRestore(ws)).toBe(false);
 	});
 });
@@ -261,7 +264,13 @@ describe("switchInstallerRuntime", () => {
 		});
 		expect(start).not.toHaveBeenCalled();
 		expect(switchBack).not.toHaveBeenCalled();
-		expect(outcome.reason).toContain("couldn't be stopped");
+		const unrestored = {
+			result: "restored-only",
+			restored: false,
+			reason: "crashed; 0.5.2 couldn't be stopped, so nothing is restored yet and pl upgrade retries",
+		};
+		expect(outcome).toMatchObject(unrestored);
+		expect(readOutcome(ws)).toMatchObject(unrestored);
 		expect(read("prismalens.db")).toBe("new-db");
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(true);
 	});
