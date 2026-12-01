@@ -143,13 +143,15 @@ describe("resting on a row (#1020)", () => {
 		]);
 		const wrap = wrapOf("r");
 		await hover(wrap, "pointerover");
-		await vi.waitFor(() => expect(card("row-rest-card")).not.toBeNull(), {
-			timeout: 3000,
-		});
-		expect(
-			card("row-rest-card")?.querySelector('[data-testid="peek-counts"]')
-				?.textContent,
-		).toBe("3 commits");
+		// The card's box draws before its lazy body, so the wait is on the body.
+		await vi.waitFor(
+			() =>
+				expect(
+					card("row-rest-card")?.querySelector('[data-testid="peek-counts"]')
+						?.textContent,
+				).toBe("3 commits"),
+			{ timeout: 3000 },
+		);
 		expect(
 			card("row-rest-card")?.querySelector('[data-testid="row-place"]')
 				?.textContent,
