@@ -15,6 +15,7 @@ import {
 	configVar,
 	rootKeys,
 	scratchEnv,
+	seedPluginDeps,
 	seedProject,
 	seedUser,
 } from "../../../../scripts/fakes/markers/seed.mjs";
@@ -174,25 +175,23 @@ export async function runIsolationRow(
 				problem: `no positive control is declared for ${harness}`,
 				saw: "",
 			};
+		seedPluginDeps(harness, env);
 		const workspace = mkdtempSync(join(tmpdir(), "pl-matrix-iso-ws-"));
-		const control = async () => {
-			await on.session(
-				harness,
-				env,
-				workspace,
-				"own",
-				row.run.isolation === "clean",
-			);
-			await settle(1_000);
-		};
 		seed(workspace);
-		await control();
+		const failed = await on.session(
+			harness,
+			env,
+			workspace,
+			"own",
+			row.run.isolation === "clean",
+		);
+		await settle(1_000);
 		const fired = take(markers);
 		seen.push(`own: ${fired.join(",") || "none"}`);
 		const missing = controls.filter((m) => !fired.includes(m));
 		if (missing.length)
 			return {
-				problem: `the positive control did not fire ${missing.join(",")}`,
+				problem: `the positive control did not fire ${missing.join(",")}${failed ? `: ${failed}` : ""}`,
 				saw: seen.join("; "),
 			};
 
