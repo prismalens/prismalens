@@ -14,6 +14,9 @@
  *   agent-locks.mjs install <pin> [--into <dir>]
  *     install the pin from its lock; prints the folder holding its binaries on stdout
  *
+ * A pin.json `pluginDeps` gets a second lock in `plugin-deps/`: the tree the CLI installs into a
+ * config folder holding plugins, which `installPluginDeps` puts there so the CLI fetches nothing.
+ *
  * A pin bump runs `regen` before it merges; `check` is what stops it otherwise.
  */
 import { execFileSync } from "node:child_process";
@@ -33,6 +36,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
 	DEFAULT_RELEASE_AGE_DAYS,
+	pluginDeps,
 	pythonConstraints,
 	pythonPins,
 	readPins,
@@ -50,6 +54,17 @@ export const PYTHON_PINS = pythonPins();
 
 /** What a Python pin needs that its channel does not cap; each pin.json says why. */
 export const PYTHON_PIN_CONSTRAINTS = pythonConstraints();
+
+/** What each npm pin installs at its own version into a folder holding plugins. */
+export const PLUGIN_DEPS = pluginDeps();
+export const PLUGIN_DEPS_DIR = "plugin-deps";
+
+/** The manifest the CLI writes in a folder holding plugins; the lock's copy must be the same. */
+export const pluginDepsManifest = (pin, version) => ({
+	dependencies: Object.fromEntries(
+		(PLUGIN_DEPS[pin] ?? []).map((dep) => [dep, version]),
+	),
+});
 
 export { readPins };
 
@@ -97,35 +112,72 @@ export function lockProblems(pin, version, files) {
 					`requirements.lock has ${pin}==${locked ?? "nothing"}, the pin is ${version}`,
 				];
 	}
+	const deps = PLUGIN_DEPS[pin] ?? [];
+	return [
+		...npmLockProblems(files, "", [pin], version),
+		...(deps.length
+			? npmLockProblems(files, `${PLUGIN_DEPS_DIR}/`, deps, version)
+			: []),
+	];
+}
+
+/** Each of `wants` asked for and resolved at `version` by the npm lock under `at`. */
+function npmLockProblems(files, at, wants, version) {
 	const problems = [];
-	const manifest = files["package.json"];
-	const lock = files["package-lock.json"];
-	if (manifest === undefined) problems.push("package.json is missing");
-	else {
-		const wanted = JSON.parse(manifest).dependencies?.[pin];
-		if (wanted !== version)
-			problems.push(
-				`package.json wants ${pin}@${wanted ?? "nothing"}, the pin is ${version}`,
-			);
-	}
-	if (lock === undefined) problems.push("package-lock.json is missing");
+	const manifest = files[`${at}package.json`];
+	const lock = files[`${at}package-lock.json`];
+	if (manifest === undefined) problems.push(`${at}package.json is missing`);
+	else
+		for (const pkg of wants) {
+			const wanted = JSON.parse(manifest).dependencies?.[pkg];
+			if (wanted !== version)
+				problems.push(
+					`${at}package.json wants ${pkg}@${wanted ?? "nothing"}, the pin is ${version}`,
+				);
+		}
+	if (lock === undefined) problems.push(`${at}package-lock.json is missing`);
 	else {
 		const packages = JSON.parse(lock).packages ?? {};
-		const root = packages[""]?.dependencies?.[pin];
-		const locked = packages[`node_modules/${pin}`]?.version;
-		if (root !== version)
-			problems.push(
-				`package-lock.json asks for ${pin}@${root ?? "nothing"}, the pin is ${version}`,
-			);
-		if (locked !== version)
-			problems.push(
-				`package-lock.json resolves ${pin} to ${locked ?? "nothing"}, the pin is ${version}`,
-			);
+		for (const pkg of wants) {
+			const root = packages[""]?.dependencies?.[pkg];
+			const locked = packages[`node_modules/${pkg}`]?.version;
+			if (root !== version)
+				problems.push(
+					`${at}package-lock.json asks for ${pkg}@${root ?? "nothing"}, the pin is ${version}`,
+				);
+			if (locked !== version)
+				problems.push(
+					`${at}package-lock.json resolves ${pkg} to ${locked ?? "nothing"}, the pin is ${version}`,
+				);
+		}
 	}
 	return problems;
 }
 
-const FILES = ["package.json", "package-lock.json", "requirements.lock"];
+const FILES = [
+	"package.json",
+	"package-lock.json",
+	"requirements.lock",
+	`${PLUGIN_DEPS_DIR}/package.json`,
+	`${PLUGIN_DEPS_DIR}/package-lock.json`,
+];
+
+/** Writes a package-lock.json for `dir`'s package.json as npm resolved it at `asOf`. */
+const lockNpm = (dir, asOf) =>
+	runLoud(
+		"npm",
+		[
+			"install",
+			"--package-lock-only",
+			"--ignore-scripts",
+			"--no-audit",
+			"--no-fund",
+			"--loglevel=error",
+			"--before",
+			asOf,
+		],
+		{ cwd: dir },
+	);
 
 function readLockFiles(dir) {
 	const files = {};
@@ -206,20 +258,16 @@ async function regenOne(pin, version, locksDir) {
 			"\t",
 		)}\n`,
 	);
-	runLoud(
-		"npm",
-		[
-			"install",
-			"--package-lock-only",
-			"--ignore-scripts",
-			"--no-audit",
-			"--no-fund",
-			"--loglevel=error",
-			"--before",
-			asOf,
-		],
-		{ cwd: dir },
+	lockNpm(dir, asOf);
+	if (!PLUGIN_DEPS[pin]) return;
+	const deps = join(dir, PLUGIN_DEPS_DIR);
+	mkdirSync(deps);
+	writeFileSync(
+		join(deps, "package.json"),
+		`${JSON.stringify(pluginDepsManifest(pin, version), null, "	")}
+`,
 	);
+	lockNpm(deps, asOf);
 }
 
 /**
@@ -256,6 +304,34 @@ export function installLocked(pin, into, locksDir = LOCKS, pins = readPins()) {
 		cwd: into,
 	});
 	return join(into, "node_modules", ".bin");
+}
+
+/**
+ * Installs `pin`'s locked plugin deps into `into` (package.json, lock and node_modules), the tree
+ * the CLI would otherwise fetch before it answers ACP. A stale lock throws, as `installLocked` does.
+ */
+export function installPluginDeps(
+	pin,
+	into,
+	locksDir = LOCKS,
+	pins = readPins(),
+) {
+	if (!PLUGIN_DEPS[pin]) throw new Error(`${pin} declares no pluginDeps`);
+	const stale = pinStale(pin, pins[pin], locksDir);
+	if (stale.length)
+		throw new Error(
+			stale.map((s) => `agent-locks/${s.name}: ${s.problem}`).join("; "),
+		);
+	const src = join(locksDir, lockName(pin), PLUGIN_DEPS_DIR);
+	mkdirSync(into, { recursive: true });
+	for (const name of ["package.json", "package-lock.json"])
+		copyFileSync(join(src, name), join(into, name));
+	runLoud(
+		"npm",
+		["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"],
+		{ cwd: into },
+	);
+	return into;
 }
 
 async function main() {

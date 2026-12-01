@@ -51,6 +51,14 @@ export const pythonPins = (root = ROOT) =>
 			.map((p) => [p.cli.package, p.with ?? []]),
 	);
 
+/** What an npm CLI installs at its own version into a folder holding plugins: `{ [cli package]: packages }`. */
+export const pluginDeps = (root = ROOT) =>
+	Object.fromEntries(
+		agentPins(root)
+			.filter((p) => p.pluginDeps?.length)
+			.map((p) => [p.cli.package, p.pluginDeps]),
+	);
+
 /** What a Python pin needs that its channel does not cap: `{ [cli package]: constraints }`. */
 export const pythonConstraints = (root = ROOT) =>
 	Object.fromEntries(

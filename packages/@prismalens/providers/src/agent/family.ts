@@ -226,6 +226,8 @@ export interface AgentPin {
 	/** Packages a Python CLI installs beside it. */
 	with?: readonly string[];
 	constraints?: readonly string[];
+	/** Packages the CLI installs at its own version into a config folder holding plugins, before it answers ACP. */
+	pluginDeps?: readonly string[];
 	why?: string;
 	minimumReleaseAgeDays?: number;
 	tested?: { version: string; date: string; companion?: string };
