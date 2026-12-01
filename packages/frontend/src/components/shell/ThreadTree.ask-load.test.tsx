@@ -14,8 +14,10 @@ import { ThreadTreeView } from "./ThreadTree";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const chunk = vi.hoisted(() => ({ fails: true, navigate: vi.fn() }));
+
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => vi.fn(),
+	useNavigate: () => chunk.navigate,
 	Link: ({ children, ...props }: { children?: ReactNode }) =>
 		createElement("a", props, children),
 }));
@@ -30,9 +32,10 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnswerAsk: () => ({ mutate: vi.fn(), isPending: false }),
 	useAnsweredHere: () => [],
 }));
-// The ask card's chunk fails to load, as on a dropped link.
-vi.mock("./RowAskCard", () => {
-	throw new Error("chunk failed");
+// The ask card's chunk fails to load, as on a dropped link, until `chunk.fails` clears.
+vi.mock("./RowAskCard", async (importOriginal) => {
+	if (chunk.fails) throw new Error("chunk failed");
+	return importOriginal();
 });
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
@@ -116,5 +119,30 @@ describe("an ask card whose code fails to load (#1020)", () => {
 		expect(problem()?.textContent).toBe(
 			"The ask did not load.RetryOpen to answer",
 		);
+		const button = (name: string) =>
+			[...(problem()?.querySelectorAll("button") ?? [])].find(
+				(b) => b.textContent === name,
+			) as HTMLButtonElement;
+		chunk.navigate.mockClear();
+		await act(async () => button("Open to answer").click());
+		expect(chunk.navigate.mock.calls).toEqual([
+			[{ to: "/threads/$id", params: { id: "a" } }],
+		]);
+
+		chunk.fails = false;
+		await act(async () => button("Retry").click());
+		const card = () =>
+			document.body.querySelector(
+				'[data-testid="row-ask-card"] [data-testid="row-ask"]',
+			);
+		await vi.waitFor(() => expect(card()).not.toBeNull(), { timeout: 3000 });
+		expect(problem()).toBeNull();
+		expect(card()?.getAttribute("data-kind")).toBe("permission");
+		expect(card()?.querySelector("p.font-medium")?.textContent).toBe(
+			"Run the migration",
+		);
+		expect(
+			[...(card()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+		).toEqual(["Approve", "Decline", "Deny with reason"]);
 	});
 });

@@ -226,6 +226,7 @@ describe("resting on a row (#1020)", () => {
 		await vi.waitFor(() => expect(card("row-peek")).not.toBeNull(), {
 			timeout: 3000,
 		});
+		expect(card("row-rest-card")).toBeNull();
 		await key("Escape");
 		expect(card("row-peek")).toBeNull();
 		expect(card("row-rest-card")).toBeNull();
