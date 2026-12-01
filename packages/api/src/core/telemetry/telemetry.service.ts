@@ -610,7 +610,7 @@ export class TelemetryService
 		at?: Date,
 	): Promise<void> {
 		try {
-			await this.serial(() => this.send(event, props, at ?? this.now()));
+			await this.serial(() => this.send(event, props, at));
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
@@ -619,7 +619,7 @@ export class TelemetryService
 	private async send<E extends TelemetryEvent>(
 		event: E,
 		props: TelemetryEventProps[E],
-		at: Date,
+		at?: Date,
 	): Promise<void> {
 		const stored = await this.read();
 		if (!this.canSend(stored)) return;
@@ -629,7 +629,7 @@ export class TelemetryService
 			distinct_id: telemetryInternal(this.env)
 				? `internal-${stored.installId}`
 				: stored.installId,
-			timestamp: utcMidnightTimestamp(at),
+			timestamp: utcMidnightTimestamp(at ?? this.now()),
 			properties: {
 				...sanitize({
 					...props,
