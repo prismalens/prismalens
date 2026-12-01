@@ -2,7 +2,7 @@
 	"name": "prismalens-monorepo",
 	"version": "0.5.7",
 	"private": true,
-	"description": "Open-source AI-powered incident analysis and root cause detection",
+	"description": "Run the coding agents you already use, such as Claude Code, Codex and OpenCode, in threads and git worktrees on your machine.",
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",

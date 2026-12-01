@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PrismaLens is a local-first incident investigator: alerts come in by webhook, a coding agent the user already runs (Claude Code, Codex, OpenCode, Gemini CLI) investigates through ACP, and the user gets a report with a cause and a next command. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. [CONTRIBUTING.md](CONTRIBUTING.md) is the process; references under `docs/contributing/` hold the detail.
+PrismaLens is a local app that runs the user's own coding agents (`packages/@prismalens/providers/src/agent/`) over ACP in threads, each in a git worktree or the user's checkout; an alert can start an investigation with a ranked report. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. [CONTRIBUTING.md](CONTRIBUTING.md) is the process; references under `docs/contributing/` hold the detail.
 
 ## Commands
 
