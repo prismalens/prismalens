@@ -379,6 +379,19 @@ describe("the isolation rows (#1180 R1)", () => {
 		});
 	}, 20_000);
 
+	it("names the own session's failure when the positive control fires no marker", async () => {
+		const failing: RowPaths = {
+			...fakeAgent("answers-acp"),
+			session: async () => "the own session failed: ACP initialize timed out after 60000ms",
+		};
+		const result = await runIsolationRow(row, "claude-code", {}, failing);
+		expect(result).toEqual({
+			problem:
+				"the positive control did not fire user-hook: the own session failed: ACP initialize timed out after 60000ms",
+			saw: "own: none",
+		});
+	}, 20_000);
+
 	it("passes the row when every probe answered and no path fired a marker", async () => {
 		const result = await runIsolationRow(row, "claude-code", {}, fakeAgent("answers-acp"));
 		expect(result).toEqual({
