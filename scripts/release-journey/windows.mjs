@@ -215,9 +215,18 @@ async function pairBrowser() {
 }
 
 async function snapshotRef(role, name) {
-	return until(`${role} "${name}"`, 60000, () =>
-		refOf(ab("snapshot", "-i").out, role, name),
-	);
+	let last = "";
+	try {
+		return await until(`${role} "${name}"`, 60000, () => {
+			last = ab("snapshot", "-i").out;
+			return refOf(last, role, name);
+		});
+	} catch (error) {
+		throw new Error(
+			`${error.message}; the last snapshot ended: ${last.slice(-700)}`,
+			{ cause: error },
+		);
+	}
 }
 
 async function click(role, name) {
