@@ -32,6 +32,7 @@ const { values: flags } = parseArgs({
 	options: {
 		version: { type: "string" },
 		model: { type: "string", default: "Haiku 5.5" },
+		agent: { type: "string", default: "Claude Code" },
 		"cli-only": { type: "boolean", default: false },
 		out: { type: "string" },
 		keep: { type: "boolean", default: false },
@@ -369,7 +370,7 @@ async function main() {
 			ok(
 				ab(
 					"fill",
-					await snapshotRef("textbox", "Folder or git URL"),
+					await snapshotRef("textbox", /^Folder( or git URL| path)$/),
 					dirs.repo,
 				),
 				"fill the folder",
@@ -389,13 +390,18 @@ async function main() {
 			"Start a thread with a signed-in agent and have it make a known edit",
 			async () => {
 				await click("button", /^Model: /);
+				await snapshotRef("combobox", "Model");
+				const tab = refOf(ab("snapshot", "-i").out, "tab", flags.agent);
+				if (tab) ok(ab("click", tab), `click the ${flags.agent} tab`);
 				ok(
 					ab("fill", await snapshotRef("combobox", "Model"), flags.model),
 					"search the model",
 				);
 				await click(
 					"option",
-					new RegExp(`^${flags.model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `),
+					new RegExp(
+						`^(?:Claude )?${flags.model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `,
+					),
 				);
 				await click("button", /^Permission: /);
 				await click("option", "Auto-accept edits");
