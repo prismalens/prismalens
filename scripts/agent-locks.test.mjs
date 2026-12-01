@@ -248,8 +248,9 @@ test("a plugin-deps lock resolving the plugin to another version than the pin is
 });
 
 test("the plugin-deps manifest asks for each declared plugin dep at the pin's version", () => {
-	assert.deepEqual(pluginDepsManifest("opencode-ai", "1.19.6"), {
-		dependencies: { "@opencode-ai/plugin": "1.19.6" },
+	const version = readPins()["opencode-ai"];
+	assert.deepEqual(pluginDepsManifest("opencode-ai", version), {
+		dependencies: { "@opencode-ai/plugin": version },
 	});
 	assert.deepEqual(pluginDepsManifest("@anthropic-ai/claude-code", "2.0.0"), {
 		dependencies: {},
