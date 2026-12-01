@@ -473,7 +473,14 @@ describe("Picker", () => {
 		const add = vi.fn();
 		const star = vi.fn();
 		const starButton = (id: string) => (
-			<button type="button" data-testid={`star-${id}`} onClick={() => star(id)}>
+			<button
+				type="button"
+				data-testid={`star-${id}`}
+				onClick={(e) => {
+					e.stopPropagation();
+					star(id);
+				}}
+			>
 				Star
 			</button>
 		);
@@ -517,13 +524,20 @@ describe("Picker", () => {
 			document
 				.querySelector('[cmdk-item][data-selected="true"]')
 				?.getAttribute("data-testid");
-		const press = async (key: string, shiftKey = false) => {
+		const press = async (
+			key: string,
+			shiftKey = false,
+			composing: "isComposing" | "keyCode229" | null = null,
+		) => {
 			const e = new KeyboardEvent("keydown", {
 				key,
 				shiftKey,
+				isComposing: composing === "isComposing",
 				bubbles: true,
 				cancelable: true,
 			});
+			if (composing === "keyCode229")
+				Object.defineProperty(e, "keyCode", { value: 229 });
 			await act(async () => {
 				document.activeElement?.dispatchEvent(e);
 			});
@@ -624,14 +638,68 @@ describe("Picker", () => {
 			expect(highlighted()).toBe("picker-option-m2");
 		});
 
-		it("Enter on a focused row control picks nothing and leaves the list open", async () => {
+		it("Enter on a focused row control activates that control, picks nothing and leaves the list open", async () => {
 			await open();
 			await press("ArrowRight");
-			expect(document.activeElement).toBe(byId("star-m1"));
-			await press("Enter");
+			const control = byId("star-m1");
+			expect(document.activeElement).toBe(control);
+			const e = await press("Enter");
+			expect(e.defaultPrevented).toBe(false);
+			// happy-dom does not turn Enter into a click; model the browser's activation.
+			if (!e.defaultPrevented) await act(async () => control?.click());
+			expect(star.mock.calls).toEqual([["m1"]]);
 			expect(onChange).not.toHaveBeenCalled();
 			expect(document.querySelector("[cmdk-list]")).not.toBeNull();
 		});
+
+		describe.each([
+			["isComposing", "isComposing"],
+			["keyCode 229", "keyCode229"],
+		] as const)(
+			"during IME composition (%s), keys belong to the input method",
+			(_, signal) => {
+				const type = async (text: string) => {
+					const input = search() as HTMLInputElement;
+					await act(async () => {
+						Object.getOwnPropertyDescriptor(
+							HTMLInputElement.prototype,
+							"value",
+						)?.set?.call(input, text);
+						input.dispatchEvent(new Event("input", { bubbles: true }));
+					});
+					return input;
+				};
+
+				it("Right with the caret at the end stays in the search and is not prevented", async () => {
+					await open();
+					expect(highlighted()).toBe("picker-option-m1");
+					const input = search() as HTMLInputElement;
+					expect(input.selectionStart).toBe(input.value.length);
+					const e = await press("ArrowRight", false, signal);
+					expect(e.defaultPrevented).toBe(false);
+					expect(document.activeElement).toBe(input);
+				});
+
+				it("Left with the caret at the start stays in the search and is not prevented", async () => {
+					await open();
+					const input = await type("Mo");
+					input.setSelectionRange(0, 0);
+					const e = await press("ArrowLeft", false, signal);
+					expect(e.defaultPrevented).toBe(false);
+					expect(document.activeElement).toBe(input);
+				});
+
+				it.each([
+					["Tab", false],
+					["Shift+Tab", true],
+				] as const)("%s keeps the picker open", async (__, shiftKey) => {
+					await open();
+					await press("Tab", shiftKey, signal);
+					expect(document.querySelector("[cmdk-list]")).not.toBeNull();
+					expect(onChange).not.toHaveBeenCalled();
+				});
+			},
+		);
 
 		it.each([
 			["Tab", "the search", 0, false],
