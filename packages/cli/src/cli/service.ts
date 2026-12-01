@@ -213,7 +213,8 @@ function lingerHint(): string | null {
 const install = defineCommand({
 	meta: {
 		name: "install",
-		description: "Install and start the background service",
+		description:
+			"Install and start the background service. It keeps this shell's PRISMALENS_TELEMETRY, DO_NOT_TRACK and PRISMALENS_UPDATE_CHECK; CI turns its telemetry off",
 	},
 	args: {
 		port: {

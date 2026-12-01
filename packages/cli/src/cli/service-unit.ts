@@ -25,12 +25,13 @@ export interface ServicePlan {
 	warnings: string[];
 }
 
-/** PRISMALENS_* settings an install carries into the unit; never a secret. */
+/** Settings an install carries into the unit, every telemetry off switch among them; never a secret. */
 export const CARRIED_ENV = [
 	"PRISMALENS_ALLOWED_HOSTS",
 	"PRISMALENS_PUBLIC_URL",
 	"PRISMALENS_TELEMETRY",
 	"PRISMALENS_UPDATE_CHECK",
+	"DO_NOT_TRACK",
 ] as const;
 
 /** URLs npm's launcher downloads through; carried without any user:password (#717). */
@@ -115,6 +116,8 @@ export function buildPlan(input: {
 		const value = input.env?.[key];
 		if (value) env[key] = value;
 	}
+	// CI also seeds demo data, so the unit gets its telemetry meaning, not CI itself.
+	if (input.env?.CI) env.PRISMALENS_TELEMETRY = "off";
 	const network = carriedNetwork(input.env);
 	Object.assign(env, network.env);
 	return {

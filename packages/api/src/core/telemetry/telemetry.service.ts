@@ -374,6 +374,12 @@ export class TelemetryService
 	private readonly bootedAt: number;
 	/** This boot stamped `noticedAt`: `/health` says "notice" and nothing is sent. */
 	private noticeThisBoot = false;
+	/**
+	 * Every read-modify-write of the row, and every send decision, runs here in
+	 * call order, so a marker write never restores a stale `enabled` and nothing
+	 * is sent after an opt-out was saved (#1243).
+	 */
+	private queue: Promise<unknown> = Promise.resolve();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -407,7 +413,11 @@ export class TelemetryService
 	 * A fresh install gets a row that is on; `pl up` on a terminal passes
 	 * PRISMALENS_NOTICE_TTY=1 because it prints the notice this boot.
 	 */
-	private async ensureRow(): Promise<void> {
+	private ensureRow(): Promise<void> {
+		return this.serial(() => this.ensureRowNow());
+	}
+
+	private async ensureRowNow(): Promise<void> {
 		const stored = await this.read();
 		// Forced off, `pl up` prints nothing, so nothing was shown.
 		const tty =
@@ -432,21 +442,40 @@ export class TelemetryService
 
 	async checkInstallActive(): Promise<void> {
 		try {
-			let stored = await this.read();
-			if (!this.canSend(stored)) return;
 			// Setup finished before the notice could be shown, so it is reported at the first send.
-			if (!stored.setupReported) {
-				stored = { ...stored, setupReported: true };
-				await this.write(stored);
+			if (await this.mark((s) => !s.setupReported, { setupReported: true })) {
 				await this.capture("setup_completed", {});
 			}
 			const today = utcDayString(this.now());
-			if (stored.lastActiveDay === today) return;
-			await this.write({ ...stored, lastActiveDay: today });
-			await this.capture("install_active", {});
+			if (
+				await this.mark((s) => s.lastActiveDay !== today, {
+					lastActiveDay: today,
+				})
+			) {
+				await this.capture("install_active", {});
+			}
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
+	}
+
+	private serial<T>(task: () => Promise<T>): Promise<T> {
+		const run = this.queue.then(task, task);
+		this.queue = run.catch(() => undefined);
+		return run;
+	}
+
+	/** Writes only the marker fields, onto the row as it is now, while sending is allowed. */
+	private mark(
+		due: (stored: StoredTelemetry) => boolean,
+		marker: Partial<StoredTelemetry>,
+	): Promise<boolean> {
+		return this.serial(async () => {
+			const stored = await this.read();
+			if (!this.canSend(stored) || !due(stored)) return false;
+			await this.write({ ...stored, ...marker });
+			return true;
+		});
 	}
 
 	private async read(): Promise<StoredTelemetry | null> {
@@ -506,15 +535,18 @@ export class TelemetryService
 	}
 
 	async update(patch: UpdateTelemetrySettings): Promise<TelemetrySettings> {
-		const stored = await this.read();
-		const stamp = this.now().toISOString();
-		await this.write({
-			...stored,
-			enabled: patch.enabled ?? stored?.enabled ?? true,
-			installId: stored?.installId ?? randomUUID(),
-			noticedAt:
-				stored?.noticedAt ?? (patch.noticed || patch.dismissed ? stamp : null),
-			dismissedAt: stored?.dismissedAt ?? (patch.dismissed ? stamp : null),
+		await this.serial(async () => {
+			const stored = await this.read();
+			const stamp = this.now().toISOString();
+			await this.write({
+				...stored,
+				enabled: patch.enabled ?? stored?.enabled ?? true,
+				installId: stored?.installId ?? randomUUID(),
+				noticedAt:
+					stored?.noticedAt ??
+					(patch.noticed || patch.dismissed ? stamp : null),
+				dismissedAt: stored?.dismissedAt ?? (patch.dismissed ? stamp : null),
+			});
 		});
 		return this.getSettings();
 	}
@@ -549,10 +581,10 @@ export class TelemetryService
 	 */
 	async captureFirstWebhook(provider: WebhookProvider): Promise<void> {
 		try {
-			const stored = await this.read();
-			if (!this.canSend(stored) || stored.firstWebhookReported) return;
-			await this.write({ ...stored, firstWebhookReported: true });
-			await this.capture("first_webhook_received", { provider });
+			const due = await this.mark((s) => !s.firstWebhookReported, {
+				firstWebhookReported: true,
+			});
+			if (due) await this.capture("first_webhook_received", { provider });
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
@@ -569,52 +601,59 @@ export class TelemetryService
 		return true;
 	}
 
-	/** Never throws and never delays the caller by more than one settings read. */
+	/** Never throws; waits only for the row writes queued before it. */
 	async capture<E extends TelemetryEvent>(
 		event: E,
 		props: TelemetryEventProps[E],
 	): Promise<void> {
 		try {
-			const stored = await this.read();
-			if (!this.canSend(stored)) return;
-			const body = {
-				api_key: POSTHOG_KEY,
-				event,
-				distinct_id: telemetryInternal(this.env)
-					? `internal-${stored.installId}`
-					: stored.installId,
-				timestamp: utcMidnightTimestamp(this.now()),
-				properties: {
-					...sanitize({
-						...props,
-						run_mode: runMode(this.env),
-						build: build(this.version),
-						os: process.platform,
-						arch: process.arch,
-						node_major: Number.parseInt(process.versions.node, 10),
-					}),
-					app_version: this.version,
-					// Without this PostHog resolves the sender's IP to a city and
-					// attaches `$geoip_*` at ingest. The SDKs set it; raw fetch must.
-					$geoip_disable: true,
-					$process_person_profile: false,
-					$lib: LIB_NAME,
-					$lib_version: this.version,
-				},
-			};
-			const { api_key: _dropped, ...payloadWithoutKey } = body;
-			this.recentlySentBuffer.unshift({ payload: payloadWithoutKey });
-			if (this.recentlySentBuffer.length > 20) {
-				this.recentlySentBuffer.pop();
-			}
-			void this.fetchImpl(POSTHOG_CAPTURE_URL, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-				signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-			}).catch(() => undefined);
+			await this.serial(() => this.send(event, props));
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
+	}
+
+	private async send<E extends TelemetryEvent>(
+		event: E,
+		props: TelemetryEventProps[E],
+	): Promise<void> {
+		const stored = await this.read();
+		if (!this.canSend(stored)) return;
+		const body = {
+			api_key: POSTHOG_KEY,
+			event,
+			distinct_id: telemetryInternal(this.env)
+				? `internal-${stored.installId}`
+				: stored.installId,
+			timestamp: utcMidnightTimestamp(this.now()),
+			properties: {
+				...sanitize({
+					...props,
+					run_mode: runMode(this.env),
+					build: build(this.version),
+					os: process.platform,
+					arch: process.arch,
+					node_major: Number.parseInt(process.versions.node, 10),
+				}),
+				app_version: this.version,
+				// Without this PostHog resolves the sender's IP to a city and
+				// attaches `$geoip_*` at ingest. The SDKs set it; raw fetch must.
+				$geoip_disable: true,
+				$process_person_profile: false,
+				$lib: LIB_NAME,
+				$lib_version: this.version,
+			},
+		};
+		const { api_key: _dropped, ...payloadWithoutKey } = body;
+		this.recentlySentBuffer.unshift({ payload: payloadWithoutKey });
+		if (this.recentlySentBuffer.length > 20) {
+			this.recentlySentBuffer.pop();
+		}
+		void this.fetchImpl(POSTHOG_CAPTURE_URL, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+		}).catch(() => undefined);
 	}
 }
