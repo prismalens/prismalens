@@ -8,6 +8,7 @@ import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import {
+	composing,
 	OptionIcon,
 	type PickerOption,
 	type PickerRail,
@@ -70,7 +71,7 @@ export function PickerList({
 			data-testid={listTestId}
 			onKeyDown={(e) => {
 				// Tab leaves the picker, so Right at the caret's end reaches the highlighted row's control.
-				if (e.key !== "ArrowRight") return;
+				if (e.key !== "ArrowRight" || composing(e)) return;
 				if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 				const at = e.target;
 				if (at instanceof HTMLInputElement) {
@@ -95,7 +96,7 @@ export function PickerList({
 						onKeyDown={(e) => {
 							// Left at the start of the search goes back to the rail, as Right came from it.
 							const at = e.currentTarget.selectionStart === 0;
-							if (rail && e.key === "ArrowLeft" && at) {
+							if (rail && e.key === "ArrowLeft" && at && !composing(e)) {
 								e.preventDefault();
 								railRef.current
 									?.querySelector<HTMLElement>('[aria-selected="true"]')
