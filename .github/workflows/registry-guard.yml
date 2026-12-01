@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+# A PR restores main's caches and saves none.
+cache-mode: read
+
 concurrency:
   group: registry-guard-${{ github.event.pull_request.number }}
   cancel-in-progress: true

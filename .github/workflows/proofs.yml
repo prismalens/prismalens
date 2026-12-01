@@ -371,11 +371,30 @@ jobs:
       - name: Build monorepo packages
         run: pnpm build
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: packages/frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       # `pair` runs on Playwright's Chromium, the specs on Edge, which the runner image carries.
       - name: Install the browsers
         working-directory: packages/frontend
+        env:
+          BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
-          pnpm exec playwright install chromium
+          if [ "$BROWSERS_CACHED" != "true" ]; then
+            pnpm exec playwright install chromium
+          fi
+          if ! node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; then
+            pnpm exec playwright install-deps chromium
+          fi
           if ! node -e "require('@playwright/test').chromium.launch({ channel: 'msedge' }).then((b) => b.close())"; then
             pnpm exec playwright install msedge
           fi

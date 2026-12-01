@@ -35,8 +35,10 @@ concurrency:
 
 # One build per run (#885): `build` saves turbo's cache under this run's SHA, and the
 # jobs that `need` it restore it, so their `pnpm build` is a replay, not a compile.
+# Each save carries the restored entries forward, so turbo evicts the oldest beyond the cap.
 env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
+  TURBO_CACHE_MAX_SIZE: 50MB
 
 jobs:
   # What this run has to run (scripts/ci-plan.mjs, #1052, #1053). `CI gate` below lets exactly the
@@ -45,6 +47,7 @@ jobs:
     # `Plan (draft)` marks a draft run, which ci-plan.mjs never accepts as proof for a ready PR.
     name: ${{ github.event.pull_request.draft && 'Plan (draft)' || 'Plan this run' }}
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 5
     permissions:
       contents: read
@@ -101,6 +104,7 @@ jobs:
           ACTION: ${{ github.event.action }}
         run: node scripts/ci-plan.mjs
 
+  # The one job that writes caches; the others carry `cache-mode: read`, which takes no expression.
   build:
     name: Build & typecheck
     needs: changes
@@ -119,7 +123,21 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # Only main saves the pnpm store; this job may write caches, so elsewhere it restores by hand.
+          cache: ${{ github.ref == 'refs/heads/main' && 'pnpm' || '' }}
+
+      - name: Where pnpm keeps its store
+        id: store
+        if: github.ref != 'refs/heads/main'
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore main's pnpm store
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -141,11 +159,54 @@ jobs:
       - name: publint (publishable packages)
         run: pnpm publint
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: packages/frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # One download per Playwright version; the browser jobs only restore it. `lookup-only` skips the
+      # transfer here when the entry exists.
+      - name: Playwright browsers (saved for the jobs that run them)
+        id: browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          lookup-only: true
+
+      - name: Download Playwright's Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @prismalens/frontend exec playwright install chromium
+
+  # A run's turbo cache serves its own jobs and the next push's warm start, so older ones on the ref go.
+  # No repository code runs under `actions: write`; a fork's read-only token only warns.
+  prune-turbo-caches:
+    name: Drop superseded turbo caches
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this ref's older turbo caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          # main keeps a few, because its runs overlap.
+          KEEP: ${{ github.ref == 'refs/heads/main' && 3 || 1 }}
+        run: |
+          gh cache list -R "$REPO" --ref "$REF" --key turbo- --sort created_at --order desc --limit 100 --json id --jq ".[$KEEP:] | .[].id" |
+            while read -r id; do
+              gh cache delete "$id" -R "$REPO" || echo "::warning::could not delete cache $id"
+            done
+
   # Node is .nvmrc's, the engines.node floor `pl doctor` enforces (#673 s6). macOS runs in `proofs.yml`.
   test:
     name: Unit tests (ubuntu-latest)
     needs: build
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -198,6 +259,7 @@ jobs:
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,6 +310,7 @@ jobs:
     needs: [build, changes]
     if: needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -382,6 +445,7 @@ jobs:
     needs: [pack, changes]
     if: needs.changes.outputs.intake == 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -436,6 +500,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.skip != 'true'
     runs-on: ubuntu-latest
+    cache-mode: read
     timeout-minutes: 8
     permissions:
       contents: read
@@ -486,6 +551,7 @@ jobs:
       contents: read
       issues: write
     uses: ./.github/workflows/e2e-browser.yml
+    cache-mode: read
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:
@@ -495,6 +561,7 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/proofs.yml
+    cache-mode: read
     with:
       full: ${{ needs.changes.outputs.full == 'true' }}
       agents: ${{ needs.changes.outputs.agents == 'true' }}
