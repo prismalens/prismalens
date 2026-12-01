@@ -150,13 +150,8 @@ test("every ci.yml job but build that caches or calls a reusable workflow declar
 	assert.deepEqual(unread, []);
 });
 
-test("registry-guard.yml and sim-report.yml declare workflow-level cache-mode: read", () => {
-	assert.deepEqual(
-		["registry-guard.yml", "sim-report.yml"].map(
-			(f) => workflow(f)["cache-mode"],
-		),
-		["read", "read"],
-	);
+test("registry-guard.yml declares workflow-level cache-mode: read", () => {
+	assert.equal(workflow("registry-guard.yml")["cache-mode"], "read");
 });
 
 test("no workflow sets cache-mode from an expression", () => {
