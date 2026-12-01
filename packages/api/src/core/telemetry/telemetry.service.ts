@@ -446,13 +446,15 @@ export class TelemetryService
 			if (await this.mark((s) => !s.setupReported, { setupReported: true })) {
 				await this.capture("setup_completed", {});
 			}
-			const today = utcDayString(this.now());
+			// One clock read: a write that crosses midnight must stamp the day it marked.
+			const at = this.now();
+			const today = utcDayString(at);
 			if (
 				await this.mark((s) => s.lastActiveDay !== today, {
 					lastActiveDay: today,
 				})
 			) {
-				await this.capture("install_active", {});
+				await this.capture("install_active", {}, at);
 			}
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
@@ -605,9 +607,10 @@ export class TelemetryService
 	async capture<E extends TelemetryEvent>(
 		event: E,
 		props: TelemetryEventProps[E],
+		at?: Date,
 	): Promise<void> {
 		try {
-			await this.serial(() => this.send(event, props));
+			await this.serial(() => this.send(event, props, at ?? this.now()));
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
@@ -616,6 +619,7 @@ export class TelemetryService
 	private async send<E extends TelemetryEvent>(
 		event: E,
 		props: TelemetryEventProps[E],
+		at: Date,
 	): Promise<void> {
 		const stored = await this.read();
 		if (!this.canSend(stored)) return;
@@ -625,7 +629,7 @@ export class TelemetryService
 			distinct_id: telemetryInternal(this.env)
 				? `internal-${stored.installId}`
 				: stored.installId,
-			timestamp: utcMidnightTimestamp(this.now()),
+			timestamp: utcMidnightTimestamp(at),
 			properties: {
 				...sanitize({
 					...props,

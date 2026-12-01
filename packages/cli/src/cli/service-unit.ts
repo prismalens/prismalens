@@ -10,6 +10,7 @@
 import { resolve } from "node:path";
 import { dirname, join } from "node:path/posix";
 import {
+	doNotTrack,
 	LAUNCHD_LABEL,
 	type ServiceManagerKind,
 	SYSTEMD_UNIT_NAME,
@@ -25,13 +26,12 @@ export interface ServicePlan {
 	warnings: string[];
 }
 
-/** Settings an install carries into the unit, every telemetry off switch among them; never a secret. */
+/** PRISMALENS_* settings an install carries into the unit; never a secret. */
 export const CARRIED_ENV = [
 	"PRISMALENS_ALLOWED_HOSTS",
 	"PRISMALENS_PUBLIC_URL",
 	"PRISMALENS_TELEMETRY",
 	"PRISMALENS_UPDATE_CHECK",
-	"DO_NOT_TRACK",
 ] as const;
 
 /** URLs npm's launcher downloads through; carried without any user:password (#717). */
@@ -116,7 +116,9 @@ export function buildPlan(input: {
 		const value = input.env?.[key];
 		if (value) env[key] = value;
 	}
-	// CI also seeds demo data, so the unit gets its telemetry meaning, not CI itself.
+	// Only an opt-out is written: a DO_NOT_TRACK=0 in the unit would mask the manager's own (#1243).
+	if (doNotTrack(input.env ?? {})) env.DO_NOT_TRACK = "1";
+	// CI also skips alert pulls, so the unit gets its telemetry meaning, not CI itself.
 	if (input.env?.CI) env.PRISMALENS_TELEMETRY = "off";
 	const network = carriedNetwork(input.env);
 	Object.assign(env, network.env);
