@@ -94,7 +94,15 @@ export class AlertPullService implements OnApplicationBootstrap {
 		if (offline()) return;
 		void this.pull()
 			.then((result) => {
-				this.logger.log(
+				const level =
+					result.errors.length > 0
+						? "warn"
+						: result.processed > 0 ||
+								result.caughtUp > 0 ||
+								(result.resolvedByAbsence ?? 0) > 0
+							? "log"
+							: "debug";
+				this.logger[level](
 					`Boot pull: ${result.sources} source(s), ${result.received} received, ${result.processed} new, ${result.caughtUp} caught up, ${result.resolvedByAbsence ?? 0} resolved by absence, ${result.errors.length} error(s)`,
 				);
 			})
