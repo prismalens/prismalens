@@ -61,7 +61,7 @@ export const codex = {
 				note: "Codex decides: a stop interrupts its main conversation and every sub-agent turn running under it.",
 			},
 			via: "source",
-			verifiedAt: { cli: "0.171.0", adapter: "2.8.0" },
+			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
 			where:
 				"src/CodexAcpServer.ts cancel(), interruptSessionTurn, interruptStandardChildren",
 		},
@@ -69,7 +69,7 @@ export const codex = {
 		rewindVia: {
 			value: "replay",
 			via: "source",
-			verifiedAt: { cli: "0.171.0", adapter: "2.8.0" },
+			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
 			where: "dist/index.js resolveForkTurnId, readAirForkPoint",
 		},
 	},
