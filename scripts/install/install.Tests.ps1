@@ -969,16 +969,26 @@ Describe "install.ps1 and a nightly's desktop app" {
 		$want = "`$env:PRISMALENS_DESKTOP = '1'"
 		function Get-Target([string]$Path) { (New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath }
 		function Get-Folders { @(Get-ChildItem -LiteralPath $desktop -Directory -Force | ForEach-Object Name | Sort-Object) }
+		$genuine = (Get-FileHash -LiteralPath (Join-Path $system32 "whoami.exe")).Hash
+		# Makes the installed app identifiably old, keeping its install ID.
+		function Set-OldApp {
+			Set-Content -LiteralPath $app -Encoding ASCII -Value "old app"
+			Set-Content -LiteralPath (Join-Path (Split-Path $app) "old.txt") -Encoding ASCII -Value "old"
+		}
+		function Get-AppFiles { @(Get-ChildItem -LiteralPath (Split-Path $app) -Recurse -Force | ForEach-Object Name | Sort-Object) }
 	}
 
 	It "a same-version reinstall replaces the nightly's folder and removes its backup" {
 		$null = Invoke-Installer $work $base $want
+		Set-OldApp
 		$run = Invoke-Installer $work $base $want
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Not -Match "isn't the app this installer put there"
 		Get-Folders | Should -BeExactly @($nightly)
 		Get-Target $lnk | Should -BeExactly $app
+		(Get-FileHash -LiteralPath $app).Hash | Should -BeExactly $genuine
+		Get-AppFiles | Should -BeExactly @(".prismalens-install-id", "PrismaLens.exe")
 	}
 
 	It "uninstall removes the nightly's folder and its Start menu shortcut" {
@@ -994,6 +1004,7 @@ Describe "install.ps1 and a nightly's desktop app" {
 
 	It "puts back the nightly's copy an interrupted upgrade left as <nightly>.old-<id>" {
 		$null = Invoke-Installer $work $base $want
+		Set-OldApp
 		Rename-Item -LiteralPath (Split-Path $app) -NewName "$nightly.old-1234abcd"
 		$run = Invoke-Installer $work $base $want
 
@@ -1001,6 +1012,8 @@ Describe "install.ps1 and a nightly's desktop app" {
 		$run.Stderr | Should -Match "Put back the desktop app an interrupted install had moved aside"
 		Get-Folders | Should -BeExactly @($nightly)
 		Get-Target $lnk | Should -BeExactly $app
+		(Get-FileHash -LiteralPath $app).Hash | Should -BeExactly $genuine
+		Get-AppFiles | Should -BeExactly @(".prismalens-install-id", "PrismaLens.exe")
 	}
 
 	It "a later release over an installed nightly installs, and prunes the nightly's folder" {
