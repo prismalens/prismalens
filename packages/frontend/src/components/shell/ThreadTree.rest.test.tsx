@@ -153,12 +153,19 @@ describe("resting on a row (#1020)", () => {
 		container = document.createElement("div");
 		document.body.appendChild(container);
 		root = createRoot(container);
-		await render([thread({ id: "w", pr } as Partial<ThreadRow>)]);
+		await render([
+			thread({
+				id: "w",
+				serviceName: "checkout-api",
+				pr,
+			} as Partial<ThreadRow>),
+		]);
 		await hover(wrapOf("w"), "pointerover");
 		await vi.waitFor(
 			() =>
 				expect(
-					card("row-rest-card")?.querySelector('[data-testid="row-place"]'),
+					card("row-rest-card")?.querySelector('[data-testid="row-place"]') ??
+						null,
 				).not.toBeNull(),
 			{ timeout: 3000 },
 		);
@@ -169,7 +176,8 @@ describe("resting on a row (#1020)", () => {
 			row.querySelector('[data-testid="row-badge-pr"]'),
 		);
 		await vi.waitFor(
-			() => expect(card("row-pr-list")?.querySelector("li")).not.toBeNull(),
+			() =>
+				expect(card("row-pr-list")?.querySelector("li") ?? null).not.toBeNull(),
 			{ timeout: 3000 },
 		);
 		await act(async () => root.unmount());
