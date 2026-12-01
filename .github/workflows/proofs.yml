@@ -1,4 +1,4 @@
-# The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
+# Mostly the proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
 # systemd service, the npm upgrade chain, macOS unit tests, the sim's Playwright proof specs and the five
 # agent qualification legs.
 # `ci.yml` calls this when its plan says `full` or `agents` (a release PR, a path these read; #1052);
@@ -25,7 +25,7 @@ on:
         type: boolean
         default: true
       code:
-        description: Run the macOS unit tests and the sim's proof specs, which a code change needs on its PR (#1085)
+        description: Run the sim's proof specs, which a code change needs on its PR (#1085), and off a PR the macOS unit tests
         required: false
         type: boolean
         default: true
@@ -72,11 +72,12 @@ jobs:
           path: /tmp/tarballs/*.tgz
           retention-days: 3
 
-  # macOS runs the unit tests on a code PR too: 5 of 11 timing failures in a month showed only here (#1085).
+  # macOS runs the unit tests on a push to main, nightly and on a `full` PR, not on every code PR: it is
+  # the longest job of a run. Timing failures that show only here (#1085) now surface after the merge.
   # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885).
   macos-tests:
     name: Unit tests (macos-latest)
-    if: inputs.full || inputs.code
+    if: inputs.full || (inputs.code && github.event_name != 'pull_request')
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
