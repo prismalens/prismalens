@@ -46,7 +46,7 @@ export const deepagents = {
 		rewindVia: {
 			value: "replay",
 			via: "source",
-			verifiedAt: { cli: "0.2.1", adapter: null },
+			verifiedAt: { cli: "0.2.15", adapter: null },
 			where: "libs/acp/deepagents_acp/server.py initialize: load_session only",
 		},
 	},
