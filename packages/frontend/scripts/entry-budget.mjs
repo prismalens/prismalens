@@ -9,7 +9,7 @@
 // - `homeZod`, `threadZod`: zod's gzip bytes before that page's first content: 0, so no runtime
 //   schema loads before a first paint; a thread's schemas load beside it (lib/thread-schemas.ts).
 // Each budget ratchets: `--write` lowers it to 2% over a lower measure and never raises it;
-// a raise is the operator's call (the registry label check reads this file as a budget).
+// a raise is the operator's call.
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 

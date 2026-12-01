@@ -34,7 +34,7 @@ for (const [state, m] of Object.entries(now)) {
 }
 const missing = Object.keys(budget.states).filter((s) => !(s in now));
 if (missing.length) fails.push(`states not measured: ${missing.join(", ")}`);
-// Raising the row is an edit to registry.ratchet.tsv, which only the operator's label lets through.
+// Raising the row is an edit to registry.ratchet.tsv, the operator's call.
 const twice = factTotal(
 	JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8")).report,
 	factRules("."),
