@@ -39,7 +39,7 @@ signs your browser in; there is no account. Set up an agent in
 | `doctor` | Check the machine `pl up` will run on. |
 | `pair` | Print a one-time link that pairs another device. |
 | `reset` | Delete the workspace: database, secrets and logs. |
-| `upgrade` | Upgrade the way PrismaLens was installed: npm, the installer, Homebrew or Scoop. |
+| `upgrade` | Upgrade PrismaLens the same way it was installed: npm, the installer, Homebrew or Scoop. |
 | `service` | Run PrismaLens in the background for this user (`install`, `status`, `restart`, `uninstall`); Linux and macOS. |
 
 ## Documentation
@@ -49,4 +49,4 @@ https://docs.prismalens.io
 ## License
 
 Apache-2.0. The package also bundles the agent adapters, including the Claude
-Agent SDK under Anthropic's own terms; `NOTICE` lists them and their licences.
+Agent SDK under Anthropic's own terms; `NOTICE` lists them and their licenses.

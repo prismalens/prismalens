@@ -19,7 +19,7 @@ no account. Before you run it, read
 
 ```bash
 curl -fsSL https://prismalens.io/install.sh | sh   # macOS and Linux
-npm install -g prismalens                         # or with Node.js
+# or, with Node.js: npm install -g prismalens
 pl up
 ```
 
@@ -38,4 +38,4 @@ Homebrew, Scoop and the desktop app are on
 
 [Apache License 2.0](LICENSE). The npm package also bundles the agent adapters,
 including the Claude Agent SDK under Anthropic's own terms; [NOTICE](NOTICE)
-lists them and their licences.
+lists them and their licenses.
