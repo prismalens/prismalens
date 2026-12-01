@@ -12,8 +12,9 @@ permissions:
 env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
 
+# Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older run's shards.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,13 +60,29 @@ jobs:
       - name: Build monorepo packages
         run: pnpm build
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: packages/frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       # The runner image already carries Chromium's libraries; `--with-deps` only adds fonts and
       # xvfb, and twice in one day the apt mirror served them at 20-80 kB/s (#885). No test compares
       # pixels, so apt runs only when the browser cannot launch.
       - name: Install Playwright Chromium Browser
         working-directory: packages/frontend
+        env:
+          BROWSERS_CACHED: ${{ steps.browsers.outputs.cache-hit }}
         run: |
-          pnpm exec playwright install chromium
+          if [ "$BROWSERS_CACHED" != "true" ]; then
+            pnpm exec playwright install chromium
+          fi
           if ! node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; then
             pnpm exec playwright install-deps chromium
           fi

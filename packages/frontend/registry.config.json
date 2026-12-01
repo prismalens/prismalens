@@ -20,8 +20,7 @@
 		"packages/frontend/registry.ratchet.tsv",
 		"biome.json",
 		".github/CODEOWNERS",
-		".github/workflows/registry-guard.yml",
-		".github/workflows/registry-label.yml"
+		".github/workflows/registry-guard.yml"
 	],
 	"budgets": ["packages/frontend/entry-budget.json"],
 	"plugins": "biome-plugins/registry",
