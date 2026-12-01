@@ -8,6 +8,7 @@ const CI_ONLY = [
 	"adapter",
 	"constraints",
 	"minimumReleaseAgeDays",
+	"pluginDeps",
 	"tier",
 	"why",
 ];

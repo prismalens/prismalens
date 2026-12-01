@@ -9,5 +9,6 @@
 		"version": "1.19.6",
 		"date": "2026-11-21"
 	},
-	"tier": 1
+	"tier": 1,
+	"pluginDeps": ["@opencode-ai/plugin"]
 }
