@@ -152,17 +152,19 @@ export function runnerNotAcquired(/** @type {string[]} */ messages) {
 }
 
 /**
- * The gate's one-line verdict. When every red job only waited for a runner it says so, and that a
- * rerun is safe, instead of reading like a failed check. `bad` is the gate's own `job=result` list.
+ * The gate's one-line verdict. When every red job carries GitHub's no-runner annotation (`shortage`
+ * names them) it says so, and that a rerun is safe; a job merely cancelled before it started is not
+ * proof. `bad` is the gate's own `job=result` list.
  */
 export function headline(
 	/** @type {Red[]} */ reds,
 	/** @type {string} */ bad,
 	/** @type {string} */ runId,
+	/** @type {Set<string>} */ shortage,
 	gate = "CI gate",
 ) {
 	const rest = reds.filter((r) => r.name !== gate);
-	if (rest.length === 0 || rest.some((r) => r.kind !== "never started"))
+	if (rest.length === 0 || rest.some((r) => !shortage.has(r.name)))
 		return `::error::CI gate is red — these jobs did not succeed: ${bad}`;
 	const names = rest.map((r) => r.name).join(", ");
 	return `::error title=No runner, not a code failure::GitHub gave no runner to: ${names}. Nothing failed, and \`gh run rerun ${runId} --failed\` is safe.`;
@@ -218,7 +220,10 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		const messages = annotations(env, job.id);
 		if (runnerNotAcquired(messages)) shortage.set(job.name, messages.join(" "));
 	}
-	if (env.BAD) console.log(headline(reds, env.BAD, String(env.RUN_ID)));
+	if (env.BAD)
+		console.log(
+			headline(reds, env.BAD, String(env.RUN_ID), new Set(shortage.keys())),
+		);
 	const lines = reds.map(
 		(r) =>
 			`  ${r.kind}: ${r.name}${
