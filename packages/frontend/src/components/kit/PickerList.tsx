@@ -208,8 +208,9 @@ function Rail({
 			toSearch();
 		}
 	};
+	// The tablist scrolls, so an outline outside a tile would be clipped: draw it inside.
 	const look =
-		"relative flex size-9 shrink-0 items-center justify-center rounded-control text-text-2 hover:bg-surface-3 hover:text-text-1 data-[on]:bg-surface-3 data-[on]:text-text-1";
+		"relative flex size-9 shrink-0 items-center justify-center rounded-control focus-visible:-outline-offset-2 text-text-2 hover:bg-surface-3 hover:text-text-1 data-[on]:bg-surface-3 data-[on]:text-text-1";
 	const face = (t: PickerRailItem, on: boolean) => (
 		<>
 			{t.mark ??
