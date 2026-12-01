@@ -603,6 +603,36 @@ break"
 	case "$out" in *"has a line break, which a menu entry can't hold"*) ;; *) echo "$out"; fail "the line break wasn't caught" ;; esac
 	[ ! -e "$nl_home/.local/share/applications/prismalens.desktop" ] || fail "an entry was written for a path with a line break"
 	pass "line break in the path: the app is skipped, the CLI installed"
+	nl_receipt="$nl_home/.local/share/prismalens/receipt"
+	grep -q "^desktop_skip=$work/line break.*has a line break, which a menu entry can't hold" "$nl_receipt" || { cat "$nl_receipt"; fail "the line-break skip isn't recorded on one line"; }
+	! grep -q "^break/.local/share/prismalens has a line break" "$nl_receipt" || { cat "$nl_receipt"; fail "a skip reason added a receipt line"; }
+	pass "line break in the path: the receipt records the skip on one line"
+
+	# The receipt's desktop_skip says why the last run skipped the app, so pl upgrade can say it (#1279).
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	receipt="$work/home/.local/share/prismalens/receipt"
+	no_display() { env -i HOME="$work/home" PATH="$clean_path" SHELL=/bin/bash PRISMALENS_RELEASE_BASE_URL="$app_base" 		sh "$installer" --version "$new_version" --no-modify-path "$@"; }
+	out=$(no_display 2>&1) || { echo "$out"; fail "install without a display"; }
+	grep -qx "desktop_skip=no display (DISPLAY and WAYLAND_DISPLAY are unset)" "$receipt" || { cat "$receipt"; fail "the no-display skip isn't recorded"; }
+	out=$(run_app_installer 2>&1) || { echo "$out"; fail "install with a display after a skip"; }
+	grep -qx "desktop_app=$work/home/.local/share/prismalens/desktop/app" "$receipt" && grep -qx "desktop_skip=" "$receipt" || { cat "$receipt"; fail "installing the app didn't clear the skip"; }
+	pass "desktop_skip: a skip is recorded, and cleared once the app is installed"
+
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	no_display >/dev/null 2>&1 || fail "install without a display before --no-desktop"
+	out=$(no_display --no-desktop 2>&1) || { echo "$out"; fail "--no-desktop after a skip"; }
+	grep -qx "desktop=0" "$receipt" && grep -qx "desktop_skip=" "$receipt" || { cat "$receipt"; fail "--no-desktop didn't clear the skip"; }
+	pass "desktop_skip: --no-desktop clears a recorded skip"
+
+	# A zip whose bytes don't match SHA256SUMS: the download fails, which isn't a skip.
+	bad_dir="$work/base-bad-app/v$new_version"
+	mkdir -p "$bad_dir" && cp "$app_base_dir"/* "$bad_dir/" && printf 'not the app' >"$bad_dir/$app_zip"
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	no_display >/dev/null 2>&1 || fail "install without a display before the failed download"
+	out=$(APP_BASE="file://$work/base-bad-app" run_app_installer 2>&1) || { echo "$out"; fail "install with an app that fails its checksum"; }
+	case "$out" in *"The desktop app wasn't installed: "*) ;; *) echo "$out"; fail "the failed download wasn't reported" ;; esac
+	grep -qx "desktop_app=" "$receipt" && grep -qx "desktop_skip=" "$receipt" || { cat "$receipt"; fail "a failed download left a skip in the receipt"; }
+	pass "desktop_skip: empty after a failed download"
 fi
 
 # 10. Linux: the app's version through upgrades, the launcher under AppArmor, and GLib (#1279).

@@ -318,11 +318,59 @@ describe("desktopAppHint", () => {
 		expect(desktopAppHint("version=0.5.7\ndesktop=0\n", rerun)).toBe(null);
 		expect(desktopAppHint(null, rerun)).toBe(null);
 	});
-	it("says the app isn't installed when the receipt wants it but records no copy", () => {
-		const hint = `The desktop app isn't installed beside this copy. Check the installer output if it was skipped, or run the installer again to add it: ${rerun}`;
-		const lf = "version=0.5.7\ndesktop=1\ndesktop_app=\ndesktop_version=\n";
-		for (const receipt of [lf, lf.replaceAll("\n", "\r\n")])
-			for (const there of [true, false]) expect(desktopAppHint(receipt, rerun, () => there)).toBe(hint);
+	const noCopy = "version=0.5.7\ndesktop=1\ndesktop_app=\ndesktop_version=\n";
+	const noCopyCrlf = noCopy.replaceAll("\n", "\r\n");
+	it.each([
+		{ form: "LF, no skip key", receipt: noCopy, there: true },
+		{ form: "LF, no skip key", receipt: noCopy, there: false },
+		{ form: "CRLF, no skip key", receipt: noCopyCrlf, there: true },
+		{ form: "CRLF, no skip key", receipt: noCopyCrlf, there: false },
+		{ form: "LF, empty skip", receipt: `${noCopy}desktop_skip=\n`, there: true },
+		{ form: "CRLF, empty skip", receipt: `${noCopyCrlf}desktop_skip=\r\n`, there: true },
+	])(
+		"says to run the installer again when the receipt wants the app but records no copy and no skip ($form, path exists: $there)",
+		({ receipt, there }) => {
+			expect(desktopAppHint(receipt, rerun, () => there)).toBe(
+				`The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`,
+			);
+		},
+	);
+	// A receipt as the installer writes it after a skip: desktop= stays empty unless the user asked.
+	const skipped = (skip: string, desktop: string, eol: string) =>
+		["version=0.5.7", `desktop=${desktop}`, "desktop_app=", "desktop_version=", `desktop_skip=${skip}`, ""].join(eol);
+	it.each([
+		{ form: "desktop= empty, LF", desktop: "", eol: "\n", skip: "this is CI" },
+		{ form: "desktop=1, CRLF", desktop: "1", eol: "\r\n", skip: "Scoop's prismalens-app is installed; it upgrades with scoop update" },
+		{ form: "desktop= empty, CRLF", desktop: "", eol: "\r\n", skip: "no display (DISPLAY and WAYLAND_DISPLAY are unset)" },
+		{
+			form: "desktop=1, LF",
+			desktop: "1",
+			eol: "\n",
+			skip: "/home/ada/.local/share/applications/prismalens.desktop opens another copy of PrismaLens, not the installer's; it was left as it is",
+		},
+		{ form: "a reason holding an =, LF", desktop: "1", eol: "\n", skip: "/home/ada/a=b has an =, which a menu entry's program path can't hold" },
+	])("names the recorded skip, then the rerun, when the receipt records no copy ($form)", ({ desktop, eol, skip }) => {
+		expect(desktopAppHint(skipped(skip, desktop, eol), rerun, () => false)).toBe(
+			`The last installer run skipped the desktop app: ${skip}. If that has changed, run the installer again: ${rerun}`,
+		);
+	});
+	it("names the recorded skip when a desktop=1 receipt has no desktop_app key", () => {
+		const receipt = "version=0.5.7\ndesktop=1\ndesktop_skip=this is CI\n";
+		expect(desktopAppHint(receipt, rerun)).toBe(
+			`The last installer run skipped the desktop app: this is CI. If that has changed, run the installer again: ${rerun}`,
+		);
+	});
+	it("stays quiet about a recorded skip once the app was declined", () => {
+		expect(desktopAppHint(skipped("this is CI", "0", "\n"), rerun)).toBe(null);
+	});
+	it("still says the recorded app is older, or gone, when a later run skipped it", () => {
+		const receipt = "version=0.5.7\ndesktop=1\ndesktop_app=/h/app\ndesktop_version=0.5.6\ndesktop_skip=this is CI\n";
+		expect(desktopAppHint(receipt, rerun, () => true)).toBe(
+			`The desktop app is still 0.5.6 beside PrismaLens 0.5.7. To update it, quit it and run the installer again: ${rerun}`,
+		);
+		expect(desktopAppHint(receipt, rerun, () => false)).toBe(
+			`The desktop app isn't at /h/app any more. To put it back, run the installer again: ${rerun}`,
+		);
 	});
 	it("says when the app the installer recorded is older than the CLI, or gone", () => {
 		const there = () => true;
@@ -425,7 +473,8 @@ exec "${target}" "$@"
 		expect(read(bin, "prismalens")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "prismalens")));
 		expect(read(data, "receipt")).toBe(receiptAt("0.5.6"));
 		expect(readdirSync(join(data, "desktop", "app")).sort()).toEqual([".prismalens-install-id", "prismalens"]);
-		for (const [name, bytes] of appFiles) expect(read(data, "desktop", "app", name)).toBe(bytes);
+		expect(read(data, "desktop", "app", "prismalens")).toBe("0.5.7 app binary");
+		expect(read(data, "desktop", "app", ".prismalens-install-id")).toBe("own-id");
 		expect(run.start).toHaveBeenCalledTimes(1);
 		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
 		expect(run.warnings).toEqual([[note]]);

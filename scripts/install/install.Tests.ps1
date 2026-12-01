@@ -704,7 +704,9 @@ function global:Move-Item {
 		Test-Path "$work\data.install-lock" | Should -BeFalse
 	}
 
-	It "an app download that throws still records the CLI it installed" {
+	It "an app download that throws still records the CLI it installed, with no app and no earlier skip" {
+		$null = Invoke-Installer $work $base
+		Get-Receipt | Should -Contain "desktop_skip=this is CI"
 		$zip = Join-Path $work "release\v$version\PrismaLens-Windows-X64-unsigned.zip"
 		$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 		& (Join-Path $system32 "icacls.exe") $zip /deny "${me}:(R)" | Out-Null
@@ -715,6 +717,7 @@ function global:Move-Item {
 			$run.Stderr | Should -Match "The desktop app wasn't installed: "
 			Get-Receipt | Should -Contain "version=$version"
 			Get-Receipt | Should -Contain "desktop_app="
+			Get-Receipt | Should -Contain "desktop_skip="
 			Test-Path (Join-Path $work "bin\pl.cmd") | Should -BeTrue
 		} finally {
 			& (Join-Path $system32 "icacls.exe") $zip /remove:d $me | Out-Null
@@ -824,6 +827,85 @@ function global:Copy-Item {
 		$run.Stderr | Should -Match "Desktop app skipped: Scoop's prismalens-app is installed; it upgrades with scoop update"
 		Test-Path $lnk | Should -BeFalse
 		Test-Path (Join-Path $work "data\desktop") | Should -BeFalse
+	}
+
+	It "records why CI skipped the app in the receipt, and clears it once the app is installed" {
+		$run = Invoke-Installer $work $base
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Receipt | Should -Contain "desktop_skip=this is CI"
+		Get-Receipt | Should -Contain "desktop_app="
+
+		$added = Invoke-Installer $work $base $want
+		$added.ExitCode | Should -Be 0 -Because $added.Stderr
+		Get-Receipt | Should -Contain "desktop_app=$app"
+		Get-Receipt | Should -Contain "desktop_skip="
+	}
+
+	It "records a later run's skip beside the app an earlier run installed" {
+		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
+		$run = Invoke-Installer $work $base
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Receipt | Should -Contain "desktop_app=$app"
+		Get-Receipt | Should -Contain "desktop_skip=this is CI"
+	}
+
+	It "records in the receipt that Scoop's prismalens-app skipped the app" {
+		$scoopApp = Join-Path $work "scoop\apps\prismalens-app\current\PrismaLens.exe"
+		New-Item -ItemType Directory -Path (Split-Path $scoopApp), (Join-Path $work "Programs\Scoop Apps") -Force | Out-Null
+		Copy-Item (Join-Path $system32 "whoami.exe") $scoopApp
+		$link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $work "Programs\Scoop Apps\PrismaLens.lnk"))
+		$link.TargetPath = $scoopApp
+		$link.Save()
+
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Receipt | Should -Contain "desktop_skip=Scoop's prismalens-app is installed; it upgrades with scoop update"
+		Get-Receipt | Should -Contain "desktop_app="
+	}
+
+	It "records in the receipt that another copy's shortcut skipped the app" {
+		New-Item -ItemType Directory -Path (Join-Path $work "Programs") -Force | Out-Null
+		$link = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+		$link.TargetPath = Join-Path $system32 "whoami.exe"
+		$link.Save()
+		# As the shortcut stores it, which may differ from the path given in case.
+		$other = Get-Target $lnk
+
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Receipt | Should -Contain "desktop_skip=the Start menu's PrismaLens shortcut opens $other, which isn't this installer's; it was left as it is"
+		Get-Receipt | Should -Contain "desktop_app="
+	}
+
+	It "clears a recorded skip when <Name> leaves the app out" -ForEach @(
+		@{ Name = "-NoDesktop"; Setup = ""; Arguments = "-NoDesktop" },
+		@{ Name = "PRISMALENS_DESKTOP=0"; Setup = "`$env:PRISMALENS_DESKTOP = '0'"; Arguments = "" }
+	) {
+		$null = Invoke-Installer $work $base
+		Get-Receipt | Should -Contain "desktop_skip=this is CI"
+
+		$run = Invoke-Installer $work $base $Setup $Arguments
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Receipt | Should -Contain "desktop=0"
+		Get-Receipt | Should -Contain "desktop_skip="
+	}
+
+	It "records no skip when an earlier opt-out keeps the app out" {
+		$null = Invoke-Installer $work $base "" "-NoDesktop"
+
+		$run = Invoke-Installer $work $base
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match "Desktop app skipped: an earlier install left it out"
+		Get-Receipt | Should -Contain "desktop=0"
+		Get-Receipt | Should -Contain "desktop_skip="
+	}
+
+	It "writes a skip reason with a line break on one line (skipped: a Windows path can't hold CR or LF, so no install.ps1 reason can carry one)" -Skip {
 	}
 
 	It "-NoDesktop after an install removes the app and its shortcut, even with PRISMALENS_DESKTOP=1 set" {

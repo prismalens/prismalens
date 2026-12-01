@@ -293,13 +293,15 @@ export function desktopAppHint(
 	exists: (path: string) => boolean = existsSync,
 ): string | null {
 	if (receipt === null || /^desktop=0\r?$/m.test(receipt)) return null;
-	if (!/^desktop=1\r?$/m.test(receipt))
-		return `The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`;
 	const app = receiptField(receipt, "desktop_app");
 	const appVersion = receiptField(receipt, "desktop_version");
 	const cli = receiptField(receipt, "version");
-	if (/^desktop_app=\r?$/m.test(receipt))
-		return `The desktop app isn't installed beside this copy. Check the installer output if it was skipped, or run the installer again to add it: ${rerun}`;
+	const skip = receiptField(receipt, "desktop_skip");
+	// A rerun may skip again, so a recorded reason is shown rather than promising the app.
+	if (!app && skip)
+		return `The last installer run skipped the desktop app: ${skip}. If that has changed, run the installer again: ${rerun}`;
+	if (!/^desktop=1\r?$/m.test(receipt) || /^desktop_app=\r?$/m.test(receipt))
+		return `The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`;
 	if (app && !exists(app))
 		return `The desktop app isn't at ${app} any more. To put it back, run the installer again: ${rerun}`;
 	if (appVersion && cli && appVersion !== cli)

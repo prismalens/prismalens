@@ -604,6 +604,7 @@ desktop=$desktop
 desktop_app=$1
 desktop_app_id=$2
 desktop_version=$desktop_version
+desktop_skip=$(printf '%s' "${skip:-}" | tr '\r\n' '  ')
 installed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 EOF
 	mv -f "$receipt.new" "$receipt"
@@ -857,6 +858,8 @@ skip=$(desktop_skip)
 app_asset=$(desktop_asset)
 if [ -n "$skip" ]; then
 	step "Desktop app skipped: $skip"
+	# The receipt says why for pl upgrade; a declined app has no reason to give.
+	[ "$desktop" != 0 ] || skip=
 elif [ -z "$app_asset" ] || [ -z "$(sum_of "$app_asset")" ]; then
 	warn "PrismaLens ${version} has no desktop app for ${target}, so only the CLI was installed."
 elif [ -n "$owned" ] && desktop_running "$owned"; then

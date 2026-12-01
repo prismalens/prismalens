@@ -642,6 +642,8 @@ try {
 		"desktop_app=$desktopApp",
 		"desktop_version=$desktopVersion",
 		"desktop_app_id=$desktopAppId",
+		# Why this run skipped the app, for pl upgrade; a declined app has no reason to give.
+		"desktop_skip=$(if ($desktop -ne '0') { $skip -replace '[\r\n]', ' ' })",
 		"installed_at=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
 	)
 		# UTF-8 without a BOM, which the app and CLI read; renamed into place, so a short write or a link
