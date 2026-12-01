@@ -327,4 +327,30 @@ describe("admissionProblem known failures (#914)", () => {
 		expect(admissionProblem("claude-code", v, 1)).toBe("the admission failed");
 		expect(admissionProblem("claude-code", v, 0)).toBeNull();
 	});
+
+	describe("past the version the known failure holds through", () => {
+		const fixed = { ...v, pass: true, failedChecks: [] };
+
+		it("accepts a passing admission above the through version", () => {
+			expect(admissionProblem("gemini", fixed, 0, "0.71.1")).toBeNull();
+		});
+
+		it("names the persisting known failure and its through version", () => {
+			expect(admissionProblem("gemini", v, 1, "0.71.1")).toContain(
+				"persists at 0.71.1, past 0.65.0",
+			);
+		});
+
+		it("reports any other failure above the through version as a plain failure", () => {
+			expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1, "0.71.1")).toBe(
+				"the admission failed",
+			);
+		});
+
+		it("keeps the old behaviour at or below the through version", () => {
+			expect(admissionProblem("gemini", v, 1, "0.65.0")).toBeNull();
+			expect(admissionProblem("gemini", v, 1, "0.60.0")).toBeNull();
+			expect(admissionProblem("gemini", fixed, 0, "0.65.0")).toMatch(/fixed/);
+		});
+	});
 });
