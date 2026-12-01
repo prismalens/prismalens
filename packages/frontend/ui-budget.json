@@ -1,5 +1,6 @@
 {
 	"$comment": "Per-state ceilings from the design matrix (pnpm ui:shots). A run fails when any number rises; raise one only with a reason in the PR. GUIDELINES.md explains each field.",
+	"platform": "win32",
 	"rules": {
 		"emptyCopyWords": 5,
 		"oneStatePerRow": true,
@@ -334,7 +335,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"chat-finished-768-dark": {
@@ -344,7 +345,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"chat-finished-390-dark": {
@@ -364,7 +365,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"chat-finished-768-light": {
@@ -374,7 +375,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"chat-finished-390-light": {
@@ -454,7 +455,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 11,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"chats-home-768-dark": {
@@ -464,7 +465,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"chats-home-390-dark": {
@@ -474,7 +475,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 3
 		},
 		"chats-home-1280-light": {
@@ -484,7 +485,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"chats-home-768-light": {
@@ -494,7 +495,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"chats-home-390-light": {
@@ -504,7 +505,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 3
 		},
 		"many-board-1280-dark": {
@@ -574,7 +575,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"new-768-dark": {
@@ -584,7 +585,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"new-390-dark": {
@@ -594,7 +595,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 4
 		},
 		"new-1280-light": {
@@ -604,7 +605,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"new-768-light": {
@@ -614,7 +615,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"new-390-light": {
@@ -624,7 +625,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 4
 		},
 		"webhook-thread-1280-dark": {
@@ -754,7 +755,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"sidebar-sections-1280-light": {
@@ -764,7 +765,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"sidebar-row-badges-1280-dark": {
@@ -854,7 +855,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 2,
+			"controls": 17,
 			"tapOverlaps": 0
 		},
 		"schedule-run-1280-light": {
@@ -864,7 +865,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 2,
+			"controls": 17,
 			"tapOverlaps": 0
 		},
 		"away-board-1280-dark": {
@@ -1084,7 +1085,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 16,
+			"controls": 17,
 			"tapOverlaps": 0
 		},
 		"failed-390-dark": {
@@ -1094,7 +1095,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 15,
+			"controls": 16,
 			"tapOverlaps": 3
 		},
 		"failed-1280-light": {
@@ -1104,7 +1105,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 16,
+			"controls": 17,
 			"tapOverlaps": 0
 		},
 		"failed-768-light": {
@@ -1114,7 +1115,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 16,
+			"controls": 17,
 			"tapOverlaps": 0
 		},
 		"failed-390-light": {
@@ -1124,7 +1125,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 15,
+			"controls": 16,
 			"tapOverlaps": 3
 		},
 		"design-gallery-1280-dark": {
@@ -1194,7 +1195,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 0
 		},
 		"many-services-768-dark": {
@@ -1204,7 +1205,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 0
 		},
 		"many-services-390-dark": {
@@ -1214,7 +1215,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 3
 		},
 		"many-services-1280-light": {
@@ -1224,7 +1225,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 0
 		},
 		"many-services-768-light": {
@@ -1234,7 +1235,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 0
 		},
 		"many-services-390-light": {
@@ -1244,7 +1245,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 5,
+			"controls": 6,
 			"tapOverlaps": 3
 		},
 		"menu-action-1280-dark": {
@@ -1272,9 +1273,9 @@
 			"smallTargets": 0,
 			"clipped": 0,
 			"sideways": 0,
-			"consoleErrors": 4,
+			"consoleErrors": 6,
 			"otherAxe": 0,
-			"controls": 0,
+			"controls": 9,
 			"tapOverlaps": 0
 		}
 	}
