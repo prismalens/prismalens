@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ORPCError } from "@orpc/nest";
 import { ACCESS_SCOPE } from "@prismalens/auth";
 import { describe, expect, it, vi } from "vitest";
+import type { RepositoryIconService } from "./repository-icon.service.js";
 import { RepositoriesController } from "./repositories.controller.js";
+import type { RepositoriesService } from "./repositories.service.js";
 
 const REPO_ID = "11111111-1111-4111-8111-111111111111";
 const SHARE = "\\\\attacker\\share\\repo";
@@ -40,8 +41,8 @@ function setup() {
 		setCredential: vi.fn().mockRejectedValue(new Error("service reached")),
 	};
 	const routes = new RepositoriesController(
-		service as never,
-		{} as never,
+		service as unknown as RepositoriesService,
+		{} as RepositoryIconService,
 	).repositories();
 	return { service, routes };
 }
@@ -49,29 +50,25 @@ function setup() {
 describe("RepositoriesController owner-only source routes", () => {
 	it("addSource from a paired device rejects FORBIDDEN 'Only the owner points a project at its code.' and never reaches the service", async () => {
 		const { service, routes } = setup();
-		const err = await call(routes.addSource, { source: SHARE }, pairedRequest).catch(
-			(e: unknown) => e,
-		);
-		expect(err).toBeInstanceOf(ORPCError);
-		expect((err as ORPCError<string, unknown>).code).toBe("FORBIDDEN");
-		expect((err as Error).message).toBe(
-			"Only the owner points a project at its code.",
-		);
+		await expect(call(routes.addSource, { source: SHARE }, pairedRequest)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Only the owner points a project at its code.",
+		});
 		expect(service.addSource).toHaveBeenCalledTimes(0);
 	});
 
 	it("setCredential from a paired device rejects FORBIDDEN 'Only the owner can change source credentials.' and never reaches the service", async () => {
 		const { service, routes } = setup();
-		const err = await call(
-			routes.setCredential,
-			{ id: REPO_ID, connectionId: null },
-			pairedRequest,
-		).catch((e: unknown) => e);
-		expect(err).toBeInstanceOf(ORPCError);
-		expect((err as ORPCError<string, unknown>).code).toBe("FORBIDDEN");
-		expect((err as Error).message).toBe(
-			"Only the owner can change source credentials.",
-		);
+		await expect(
+			call(
+				routes.setCredential,
+				{ id: REPO_ID, connectionId: null },
+				pairedRequest,
+			),
+		).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Only the owner can change source credentials.",
+		});
 		expect(service.setCredential).toHaveBeenCalledTimes(0);
 	});
 
