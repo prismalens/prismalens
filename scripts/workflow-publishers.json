@@ -491,6 +491,13 @@
 				"env": null
 			},
 			{
+				"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+				"with": {
+					"node-version-file": ".nvmrc"
+				},
+				"env": null
+			},
+			{
 				"run": "gh release download \"$TAG\" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -D assets --repo \"$GITHUB_REPOSITORY\"",
 				"cwd": ".",
 				"env": {
@@ -530,6 +537,15 @@
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
 					"TAG": "${{ needs.draft.outputs.tag }}"
+				}
+			},
+			{
+				"run": "gh release view \"$TAG\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/raw-body.md\"\nnode scripts/release-notes.mjs --version \"$VERSION\" --body-file \"$RUNNER_TEMP/raw-body.md\" --assets-dir assets --out \"$RUNNER_TEMP/notes.md\"\ngh release edit \"$TAG\" --notes-file \"$RUNNER_TEMP/notes.md\" --repo \"$GITHUB_REPOSITORY\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}"
 				}
 			}
 		]
@@ -573,6 +589,39 @@
 			"permissions": null
 		},
 		"steps": []
+	},
+	{
+		"file": "release.yml",
+		"job": "mirror-notes",
+		"call": null,
+		"steps": [
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ needs.draft.outputs.tag }}",
+					"persist-credentials": false,
+					"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\n",
+					"sparse-checkout-cone-mode": false
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+				"with": {
+					"node-version-file": ".nvmrc"
+				},
+				"env": null
+			},
+			{
+				"run": "gh release view \"$TAG\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/current-body.md\"\ngh release view \"$TAG\" --json assets --jq '[.assets[].name] | join(\"\\n\")' --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/assets.txt\"\nmkdir -p \"$RUNNER_TEMP/assets\"\nwhile IFS= read -r name; do [ -z \"$name\" ] || : > \"$RUNNER_TEMP/assets/$name\"; done < \"$RUNNER_TEMP/assets.txt\"\nnode scripts/release-notes.mjs --version \"$VERSION\" --body-file \"$RUNNER_TEMP/current-body.md\" --assets-dir \"$RUNNER_TEMP/assets\" --check-mirror --out \"$RUNNER_TEMP/notes.md\"\ngh release edit \"$TAG\" --notes-file \"$RUNNER_TEMP/notes.md\" --repo \"$GITHUB_REPOSITORY\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}"
+				}
+			}
+		]
 	},
 	{
 		"file": "release.yml",

@@ -8,6 +8,11 @@ on:
       tag:
         description: "Tag of the draft release to finish, e.g. v0.5.2"
         required: true
+      dry-run:
+        description: "Run only the Windows draft-install gate against an existing release without publishing"
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency: release-${{ github.ref }}
@@ -95,9 +100,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")
-          if [ "$draft" != "true" ]; then echo "::error::$TAG is not a draft release"; exit 1; fi
+          if [ "$DRY_RUN" != "true" ] && [ "$draft" != "true" ]; then echo "::error::$TAG is not a draft release"; exit 1; fi
           version="${TAG#v}"
           current=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
           case "$current" in v[0-9]*) ;; *) current="" ;; esac
@@ -108,6 +114,7 @@ jobs:
 
   standalone:
     needs: draft
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-standalone-cli.yml
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
@@ -116,6 +123,7 @@ jobs:
 
   desktop:
     needs: draft
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-desktop-app.yml
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
@@ -127,6 +135,7 @@ jobs:
   sums:
     name: Checksums and provenance
     needs: [draft, standalone, desktop]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -138,6 +147,9 @@ jobs:
         with:
           ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       - name: Download every asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,12 +173,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
         run: gh release upload "$TAG" assets/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Format the draft release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          gh release view "$TAG" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/raw-body.md"
+          node scripts/release-notes.mjs --version "$VERSION" --body-file "$RUNNER_TEMP/raw-body.md" --assets-dir assets --out "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
 
   # The npm launcher, packed once from the draft's own archives and SHA256SUMS. The proofs below
   # install this file and `npm` publishes it, so what is proved is what ships (#1154).
   launcher:
     name: Pack the npm launcher once
     needs: [draft, sums]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # A draft is visible to write access only.
@@ -285,6 +307,96 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
           node scripts/gate-side-checks.mjs --no-skip --archive "$(ls assets/prismalens-*-"$TARGET".*)" --launcher "$(ls launcher/prismalens-*.tgz)"
 
+  # Draft install gate (#1238): stage the draft's exact assets, install with install.ps1,
+  # and assert the desktop app window renders before publish-release can make anything public.
+  windows-draft-install:
+    name: "Draft install and desktop boot (windows-latest)"
+    needs: [draft, sums]
+    if: >-
+      always() && !cancelled() &&
+      needs.draft.result == 'success' &&
+      (needs.sums.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.dry-run && needs.sums.result == 'skipped'))
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run && github.sha || needs.draft.outputs.tag }}
+          persist-credentials: false
+      - name: Stage the draft release's exact assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = Join-Path $env:RUNNER_TEMP "draft-stage"
+          $verDir = Join-Path $stage "v$env:VERSION"
+          New-Item -ItemType Directory -Path $verDir -Force | Out-Null
+          gh release download $env:TAG -D $verDir --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with exit $LASTEXITCODE" }
+          Get-ChildItem $verDir | Select-Object Name, Length
+          "STAGE_DIR=$stage" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run install.ps1 against the staged draft assets
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:PRISMALENS_RELEASE_BASE_URL = "file:///" + $env:STAGE_DIR.Replace('\', '/')
+          $env:PRISMALENS_VERSION = $env:VERSION
+          $env:PRISMALENS_DESKTOP = "1"
+          $env:PRISMALENS_NO_MODIFY_PATH = "1"
+          $env:NO_COLOR = "1"
+          & "$env:GITHUB_WORKSPACE\scripts\install\install.ps1" -Version $env:VERSION -NoModifyPath
+          if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "install.ps1 exited with $LASTEXITCODE" }
+          $pl = Join-Path $env:LOCALAPPDATA "prismalens\bin\pl.cmd"
+          if (-not (Test-Path $pl)) { throw "missing installed CLI wrapper at $pl" }
+          $got = (& $pl --version).Trim()
+          if ($got -ne $env:VERSION) { throw "pl --version printed '$got', expected '$env:VERSION'" }
+          $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "PrismaLens.lnk"
+          if (-not (Test-Path $lnk)) { throw "missing Start menu shortcut at $lnk (desktop app was not installed)" }
+          $exe = Join-Path $env:LOCALAPPDATA "prismalens\desktop\$env:VERSION\PrismaLens.exe"
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+          if (-not (Test-Path $exe) -or [IO.Path]::GetFullPath($target).ToLower() -ne [IO.Path]::GetFullPath($exe).ToLower()) {
+            throw "shortcut target '$target' does not point to '$exe'"
+          }
+          "SHORTCUT=$lnk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Open the installed desktop app and assert its window comes up
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $png = Join-Path $env:GITHUB_WORKSPACE "draft-desktop-smoke.png"
+          $ws = Join-Path $env:RUNNER_TEMP "draft-desktop-ws"
+          $env:PRISMALENS_DESKTOP_SMOKE = $png
+          $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
+          $env:PRISMALENS_WORKSPACE_DIR = $ws
+          $env:PRISMALENS_TELEMETRY = "off"
+          Start-Process $env:SHORTCUT
+          for ($i = 0; $i -lt 180 -and -not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000); $i++) {
+            Start-Sleep -Seconds 1
+          }
+          if (-not (Test-Path $png)) { throw "desktop app did not render a smoke screenshot within 180s" }
+          $len = (Get-Item $png).Length
+          if ($len -le 10000) { throw "desktop screenshot is too small ($len bytes); window may be blank" }
+          $lock = Join-Path $ws "prismalens.lock"
+          $desktopRoot = Join-Path $env:LOCALAPPDATA "prismalens\desktop"
+          $alive = { Get-Process -Name PrismaLens -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($desktopRoot, [StringComparison]::OrdinalIgnoreCase) } }
+          for ($i = 0; $i -lt 30 -and ((Test-Path $lock) -or (& $alive)); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $lock) { throw "desktop app did not exit cleanly; $lock still exists" }
+          if (& $alive) { throw "desktop app process is still running after 30s" }
+          Write-Host "ok: desktop app rendered $png ($len bytes) and released $lock"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: draft-install-desktop-smoke
+          path: draft-desktop-smoke.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   # After publishing, so an R2 outage never holds a release: until the mirror has it, clients fall back to GitHub.
   mirror:
     needs: [draft, publish-release]
@@ -295,10 +407,44 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
+  # Once the R2 mirror succeeds, switch the Install table links to downloads.prismalens.io.
+  mirror-notes:
+    name: Point release notes at the R2 mirror
+    needs: [draft, publish-release, mirror]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.draft.outputs.tag }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Update release notes to use mirrored URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          gh release view "$TAG" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/current-body.md"
+          gh release view "$TAG" --json assets --jq '[.assets[].name] | join("\n")' --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/assets.txt"
+          mkdir -p "$RUNNER_TEMP/assets"
+          while IFS= read -r name; do [ -z "$name" ] || : > "$RUNNER_TEMP/assets/$name"; done < "$RUNNER_TEMP/assets.txt"
+          node scripts/release-notes.mjs --version "$VERSION" --body-file "$RUNNER_TEMP/current-body.md" --assets-dir "$RUNNER_TEMP/assets" --check-mirror --out "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
+
   # The release publishes once its proofs pass: npm's launcher downloads from it, and a draft's assets are not public (#717).
   publish-release:
     name: Publish the release
-    needs: [draft, sums, upgrade-chain, release-side-checks]
+    needs: [draft, sums, upgrade-chain, release-side-checks, windows-draft-install]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One release promotes at a time across every ref, and `latest` is decided then, not when
