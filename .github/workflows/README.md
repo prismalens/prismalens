@@ -25,21 +25,11 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. A renamed file counts under both its names.
 - The `full-ci` label is read at the next push or re-run. To run the proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
-- macOS unit tests (`proofs.yml`, `macos-tests`) run on a push to `main`, nightly, and on a PR only when the plan says `full` (a release PR, `full-ci`, a CLI or gate-script change). Linux unit tests run on every code PR.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`: `lint`, `build` and the ubuntu `test` run; `e2e`, the tarball jobs, `test-later`, `proofs` and `installer` do not, and `CI gate` allows exactly those skips; marking it ready plans the rest. A draft run's plan job is named `Plan (draft)`; `scripts/ci-plan.mjs` never counts such a run as an earlier pass, so a green draft proves nothing for a ready PR.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
-- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it, and the next push starts warm from it. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
+- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build` or `Nightly` run once, when its only red jobs never got a runner or failed on a network fault their log names.
-
-## Caches
-
-The repository's caches share one 10 GB budget, and the oldest go first when it is full.
-
-- In `ci.yml`, `build` is the only job that writes caches; every other job declares `cache-mode: read`, and so do `registry-guard.yml` and `sim-report.yml`. A new job that uses a cache declares it too. The key takes a literal only: an expression stops the workflow from starting.
-- The pnpm store is saved from `main` only, by whichever job with write access finishes a miss first. A PR that changes the lockfile restores main's closest store in `build`; its other jobs download.
-- Turbo: `TURBO_CACHE_MAX_SIZE` bounds each save, and `prune-turbo-caches` keeps one entry per ref (3 on `main`).
-- Playwright's browsers are keyed on the resolved `@playwright/test` version; `build` saves them on a miss and the browser jobs restore them.
 
 ## `e2e-browser.yml`
 
