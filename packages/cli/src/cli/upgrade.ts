@@ -37,6 +37,7 @@ import {
 	settleTrial,
 	switchInstallerRuntime,
 	type Trial,
+	type TrialDeps,
 	takeSnapshot,
 } from "./upgrade-trial.js";
 
@@ -289,9 +290,39 @@ export function resolveUpdateChannel(
 export function desktopAppHint(
 	receipt: string | null,
 	rerun: string,
+	exists: (path: string) => boolean = existsSync,
 ): string | null {
-	if (receipt === null || /^desktop=[01]\r?$/m.test(receipt)) return null;
-	return `The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`;
+	if (receipt === null || /^desktop=0\r?$/m.test(receipt)) return null;
+	const app = receiptField(receipt, "desktop_app");
+	const appVersion = receiptField(receipt, "desktop_version");
+	const cli = receiptField(receipt, "version");
+	const skip = receiptField(receipt, "desktop_skip");
+	// A rerun may skip again, so a recorded reason is shown rather than promising the app.
+	if (!app && skip)
+		return `The last installer run skipped the desktop app: ${skip}. If that has changed, run the installer again: ${rerun}`;
+	if (!/^desktop=1\r?$/m.test(receipt) || /^desktop_app=\r?$/m.test(receipt))
+		return `The desktop app isn't installed beside this copy. To add it, run the installer again: ${rerun}`;
+	if (app && !exists(app))
+		return `The desktop app isn't at ${app} any more. To put it back, run the installer again: ${rerun}`;
+	if (appVersion && cli && appVersion !== cli)
+		return `The desktop app is still ${appVersion} beside PrismaLens ${cli}. To update it, quit it and run the installer again: ${rerun}`;
+	return null;
+}
+
+/** After a rollback: the installer's app stays at the version the trial installed. */
+export function desktopRollbackNote(
+	receipt: string | null,
+	from: string,
+	rerun: string,
+): string | null {
+	if (receipt === null || !/^desktop=1\r?$/m.test(receipt)) return null;
+	const appVersion = receiptField(receipt, "desktop_version");
+	if (!appVersion || appVersion === from) return null;
+	return `The desktop app is still ${appVersion}, and opening it would migrate the restored database again. Keep it closed and run: ${rerun}`;
+}
+
+function receiptField(receipt: string, key: string): string {
+	return new RegExp(`^${key}=(.*?)\\r?$`, "m").exec(receipt)?.[1] ?? "";
 }
 
 /**
@@ -351,6 +382,36 @@ export function upgradeArgv(
 		default:
 			return null;
 	}
+}
+
+/** Settles a service trial and reports the outcome plus any installer desktop-app rollback guidance. */
+export async function settleUpgradeTrial(input: {
+	deps: TrialDeps;
+	receiptPath: string;
+	rerunCommand: string;
+	log: { error: (message: string) => void; warn: (message: string) => void };
+}): Promise<boolean> {
+	const { deps, receiptPath, rerunCommand, log } = input;
+	const outcome = await settleTrial(deps);
+	if (outcome.result === "committed") return true;
+	const restored = outcome.restored !== false;
+	log.error(
+		outcome.result === "rolled-back"
+			? `${deps.trial.to} didn't come up (${outcome.reason}). The database is restored and ${deps.trial.from} runs again.`
+			: restored
+				? `${deps.trial.to} didn't come up. The database is restored to before the upgrade, but ${outcome.reason}.`
+				: `${deps.trial.to} didn't come up (${outcome.reason}).`,
+	);
+	const note =
+		restored && deps.trial.channel === "installer"
+			? desktopRollbackNote(
+					existsSync(receiptPath) ? readFileSync(receiptPath, "utf8") : null,
+					deps.trial.from,
+					rerunCommand,
+				)
+			: null;
+	if (note) log.warn(note);
+	return false;
 }
 
 export default defineCommand({
@@ -525,42 +586,48 @@ export default defineCommand({
 			consola.error("--trial-seconds takes a positive number.");
 			process.exit(1);
 		}
-		const settle = async (trial: Trial) => {
-			const outcome = await settleTrial({
-				workspace,
-				trial,
-				check: () =>
-					awaitTrial({
-						base: lockBase(service as { host?: string; port: number }),
-						instanceId: config.readInstanceFile(workspace)?.instanceId ?? "",
-						version: trial.to,
-						deadlineMs: trialMs,
-						logPath: join(workspace, "logs", "service.log"),
-						serviceProbe: viaService
-							? () => serviceFailed(kind, uid)
-							: undefined,
-					}),
-				stop: async () => {
-					if (
-						!runAction(kind as "systemd", "stop", service?.unitPath ?? "", uid)
-					)
-						return false;
-					const free = () =>
-						config.readWorkspaceLockState(workspace).kind !== "held";
-					await lockReleased(free);
-					return free();
+		const settle = (trial: Trial) =>
+			settleUpgradeTrial({
+				deps: {
+					workspace,
+					trial,
+					check: () =>
+						awaitTrial({
+							base: lockBase(service as { host?: string; port: number }),
+							instanceId: config.readInstanceFile(workspace)?.instanceId ?? "",
+							version: trial.to,
+							deadlineMs: trialMs,
+							logPath: join(workspace, "logs", "service.log"),
+							serviceProbe: viaService
+								? () => serviceFailed(kind, uid)
+								: undefined,
+						}),
+					stop: async () => {
+						if (
+							!runAction(
+								kind as "systemd",
+								"stop",
+								service?.unitPath ?? "",
+								uid,
+							)
+						)
+							return false;
+						const free = () =>
+							config.readWorkspaceLockState(workspace).kind !== "held";
+						await lockReleased(free);
+						return free();
+					},
+					start: startService,
+					switchBack: switchBackFor(config, trial),
 				},
-				start: startService,
-				switchBack: switchBackFor(config, trial),
+				receiptPath: join(config.installerDataDir(), "receipt"),
+				rerunCommand: config.upgradeCommand(
+					"installer",
+					process.platform,
+					trial.from,
+				),
+				log: consola,
 			});
-			if (outcome.result === "committed") return true;
-			consola.error(
-				outcome.result === "rolled-back"
-					? `${trial.to} didn't come up (${outcome.reason}). The database is restored and ${trial.from} runs again.`
-					: `${trial.to} didn't come up. The database is restored to before the upgrade, but ${outcome.reason}.`,
-			);
-			return false;
-		};
 		if (viaService) {
 			if (completePendingRestore(workspace)) {
 				consola.warn(

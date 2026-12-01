@@ -56,6 +56,8 @@ export interface Outcome {
 	from: string;
 	to: string;
 	result: "committed" | "rolled-back" | "restored-only";
+	/** False when stopping the failed trial failed, so no snapshot was restored yet. */
+	restored?: boolean;
 	reason?: string;
 	at: string;
 }
@@ -154,6 +156,7 @@ export function completePendingRestore(workspace: string): boolean {
 		from: trial?.from ?? "unknown",
 		to: trial?.to ?? "unknown",
 		result: "restored-only",
+		restored: true,
 		reason: "an interrupted rollback's database restore was completed",
 		at: new Date().toISOString(),
 	});
@@ -332,6 +335,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 		const outcome: Outcome = {
 			...pick(trial),
 			result: "restored-only",
+			restored: false,
 			reason: `${verdict.reason}; ${trial.to} couldn't be stopped, so nothing is restored yet and pl upgrade retries`,
 			at: at(),
 		};
@@ -344,6 +348,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	const outcome: Outcome = {
 		...pick(trial),
 		result: restarted ? "rolled-back" : "restored-only",
+		restored: true,
 		reason: restarted
 			? verdict.reason
 			: `${verdict.reason}; ${blocked ?? `${trial.from} didn't start again`}, so the service is stopped`,
