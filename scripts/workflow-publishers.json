@@ -815,9 +815,24 @@
 				"env": null
 			},
 			{
-				"run": "pnpm exec playwright install chromium\nif ! node -e \"require('@playwright/test').chromium.launch().then((b) => b.close())\"; then\n  pnpm exec playwright install-deps chromium\nfi",
+				"run": "echo \"version=$(node -p \"require('@playwright/test/package.json').version\")\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": "packages/frontend",
 				"env": null
+			},
+			{
+				"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+				"with": {
+					"path": "~/.cache/ms-playwright",
+					"key": "playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}"
+				},
+				"env": null
+			},
+			{
+				"run": "if [ \"$BROWSERS_CACHED\" != \"true\" ]; then\n  pnpm exec playwright install chromium\nfi\nif ! node -e \"require('@playwright/test').chromium.launch().then((b) => b.close())\"; then\n  pnpm exec playwright install-deps chromium\nfi",
+				"cwd": "packages/frontend",
+				"env": {
+					"BROWSERS_CACHED": "${{ steps.browsers.outputs.cache-hit }}"
+				}
 			},
 			{
 				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/4",

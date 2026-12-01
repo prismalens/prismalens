@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# A PR restores main's caches and saves none.
+cache-mode: read
+
 concurrency:
   group: sim-report-${{ github.ref }}
   cancel-in-progress: true
@@ -39,7 +42,20 @@ jobs:
       - name: Build monorepo packages
         run: pnpm build
 
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: packages/frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright's browsers
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
       - name: Install Playwright Chromium Browser
+        if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @prismalens/frontend exec playwright install chromium
 
       - name: Bring up the ci profile and measure it
