@@ -8,6 +8,7 @@ import {
 	channelPackage,
 	factsFor,
 	keyless,
+	PIN_CONSTRAINTS,
 	PROBE_FILES,
 	plan,
 	run,
@@ -233,46 +234,23 @@ test("native process arguments keep requirement operators literal on Windows", (
 	);
 });
 
-test("a probe at the pinned Deep Agents version installs under the ACP cap its channel leaves off, whatever its label (#1204)", () => {
+test("no pin declares a constraint, so a probe installs only its channel's packages at the pinned version, whatever its label (#1204)", () => {
 	const channel = { uv: ["deepagents-code", "extra-pkg"] };
 	const pins = { "deepagents-code": "0.1.9" };
-	const args = (version, label) =>
-		uvInstallArgs({ channel, version, label }, "py", pins);
-	const capped = [
+	const args = (version, label, atPins = pins) =>
+		uvInstallArgs({ channel, version, label }, "py", atPins);
+	const plain = (version) => [
 		"pip",
 		"install",
 		"--quiet",
 		"--python",
 		"py",
-		"deepagents-code==0.1.9",
+		`deepagents-code==${version}`,
 		"extra-pkg",
-		"agent-client-protocol<1",
 	];
-	assert.deepEqual(args("0.1.9", "pin"), capped);
-	assert.deepEqual(args("0.1.9", "latest, pin"), capped);
-	assert.deepEqual(args("0.2.2", "latest"), [
-		"pip",
-		"install",
-		"--quiet",
-		"--python",
-		"py",
-		"deepagents-code==0.2.2",
-		"extra-pkg",
-	]);
-	assert.deepEqual(
-		uvInstallArgs(
-			{ channel, version: "0.2.2", label: "latest, pin" },
-			"py",
-			{},
-		),
-		[
-			"pip",
-			"install",
-			"--quiet",
-			"--python",
-			"py",
-			"deepagents-code==0.2.2",
-			"extra-pkg",
-		],
-	);
+	assert.deepEqual(PIN_CONSTRAINTS, {});
+	assert.deepEqual(args("0.1.9", "pin"), plain("0.1.9"));
+	assert.deepEqual(args("0.1.9", "latest, pin"), plain("0.1.9"));
+	assert.deepEqual(args("0.2.2", "latest"), plain("0.2.2"));
+	assert.deepEqual(args("0.2.2", "latest, pin", {}), plain("0.2.2"));
 });
