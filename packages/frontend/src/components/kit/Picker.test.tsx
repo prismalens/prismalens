@@ -634,28 +634,28 @@ describe("Picker", () => {
 		});
 
 		it.each([
-			["the search", 0],
-			["a rail tile", 1],
-			["a row control", 2],
-		])(
-			"Tab and Shift+Tab from %s close the picker, leave the default move to the browser, change nothing and put focus back at the trigger",
-			async (_, where) => {
-				for (const shiftKey of [false, true]) {
-					await open();
-					if (where === 1) await press("ArrowLeft");
-					if (where === 2) await press("ArrowRight");
-					expect(document.activeElement).toBe(
-						[search(), byId("rail-a"), byId("star-m1")][where],
-					);
-					const e = await press("Tab", shiftKey);
-					expect(e.defaultPrevented).toBe(false);
-					expect(document.querySelector("[cmdk-list]")).toBeNull();
-					expect(document.activeElement).toBe(byId("model-trigger"));
-					expect(onChange).not.toHaveBeenCalled();
-					expect(onRail).not.toHaveBeenCalled();
-					expect(add).not.toHaveBeenCalled();
-					await act(async () => new Promise((r) => setTimeout(r, 0)));
-				}
+			["Tab", "the search", 0, false],
+			["Tab", "a rail tile", 1, false],
+			["Tab", "a row control", 2, false],
+			["Shift+Tab", "the search", 0, true],
+			["Shift+Tab", "a rail tile", 1, true],
+			["Shift+Tab", "a row control", 2, true],
+		] as const)(
+			"%s from %s closes the picker, leaves the default move to the browser, changes nothing and puts focus back at the trigger",
+			async (_, __, where, shiftKey) => {
+				await open();
+				const moves = ["", "ArrowLeft", "ArrowRight"] as const;
+				if (moves[where]) await press(moves[where]);
+				const start = document.activeElement;
+				expect(start).toBe([search(), byId("rail-a"), byId("star-m1")][where]);
+				const e = await press("Tab", shiftKey);
+				expect(e.defaultPrevented).toBe(false);
+				expect(document.querySelector("[cmdk-list]")).toBeNull();
+				expect(document.activeElement).toBe(byId("model-trigger"));
+				expect(onChange).not.toHaveBeenCalled();
+				expect(onRail).not.toHaveBeenCalled();
+				expect(add).not.toHaveBeenCalled();
+				await act(async () => new Promise((r) => setTimeout(r, 0)));
 			},
 		);
 	});

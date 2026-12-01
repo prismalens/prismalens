@@ -810,16 +810,28 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await page.keyboard.press("ArrowLeft");
 		await expect(shown).toBeFocused();
 		const tiles = await rail.getByRole("tab").all();
-		const from = (
-			await rail
-				.getByRole("tab")
-				.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))
-		).indexOf(shownName);
+		const labels = await rail
+			.getByRole("tab")
+			.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+		const from = labels.indexOf(shownName);
+		const walked: { label: string | null; selected: string | null }[] = [];
 		for (const t of tiles.slice(from + 1)) {
 			await page.keyboard.press("ArrowDown");
-			await expect(t).toBeFocused();
-			await expect(t).toHaveAttribute("aria-selected", "true");
+			await t
+				.locator(":scope:focus[aria-selected='true']")
+				.waitFor({ timeout: 5_000 })
+				.catch(() => undefined);
+			walked.push(
+				await page.evaluate(() => ({
+					label: document.activeElement?.getAttribute("aria-label") ?? null,
+					selected:
+						document.activeElement?.getAttribute("aria-selected") ?? null,
+				})),
+			);
 		}
+		expect(walked).toEqual(
+			labels.slice(from + 1).map((label) => ({ label, selected: "true" })),
+		);
 		const lastShown = await shown.getAttribute("aria-label");
 		const addTile = page.getByTestId("rail-add-agent");
 		await page.keyboard.press("ArrowDown");
