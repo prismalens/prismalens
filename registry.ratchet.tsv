@@ -387,7 +387,6 @@ packages/cli/src/cli/up-console.test.ts	T2	6
 packages/cli/src/cli/update-notice.test.ts	T2	1
 packages/cli/src/cli/upgrade-trial.test.ts	T2	1
 packages/cli/src/cli/upgrade.test.ts	T2	2
-packages/cli/src/cli/windows-spawn.test.ts	T2	1
 packages/desktop/src/browser.test.ts	T2	1
 packages/desktop/src/chrome.test.ts	T2	1
 packages/desktop/src/menu.test.ts	as-never	2

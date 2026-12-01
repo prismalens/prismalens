@@ -85,12 +85,10 @@ describe("windowsSpawnPlan matches cross-spawn 7.1.2 batch-file escaping", () =>
 		"trail\\\\",
 	];
 
-	for (const input of testCases) {
-		it(`matches cross-spawn's batchCommand/batchArgument line for ${JSON.stringify(input)}`, () => {
-			const plan = windowsSpawnPlan("test.cmd", [input], "win32");
-			expect(plan.args).toEqual([...CMD_FLAGS, crossSpawnLine("test.cmd", [input])]);
-		});
-	}
+	it.each(testCases)("matches cross-spawn's batchCommand/batchArgument line for %j", (input) => {
+		const plan = windowsSpawnPlan("test.cmd", [input], "win32");
+		expect(plan.args).toEqual([...CMD_FLAGS, crossSpawnLine("test.cmd", [input])]);
+	});
 
 	it("matches cross-spawn's line when all cases are combined in one command", () => {
 		const plan = windowsSpawnPlan("test.cmd", testCases, "win32");
@@ -109,11 +107,9 @@ describe("windowsSpawnPlan hand-derived cmd.exe lines", () => {
 		["!VAR!", '""test.cmd" "!VAR!""'],
 	];
 
-	for (const [input, line] of cases) {
-		it(`builds the literal line ${line} for ${JSON.stringify(input)}`, () => {
-			expect(windowsSpawnPlan("test.cmd", [input], "win32").args).toEqual([...CMD_FLAGS, line]);
-		});
-	}
+	it.each(cases)("builds the literal line for %j: %s", (input, line) => {
+		expect(windowsSpawnPlan("test.cmd", [input], "win32").args).toEqual([...CMD_FLAGS, line]);
+	});
 });
 
 describe("windowsSpawnPlan rejects input cmd.exe cannot carry", () => {
