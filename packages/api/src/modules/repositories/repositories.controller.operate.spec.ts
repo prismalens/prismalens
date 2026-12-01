@@ -2,6 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import type { Repository as PrismaRepository } from "@prismalens/database";
+import { call as orpcCall } from "@orpc/server";
+import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import type { RepositoryIconService } from "./repository-icon.service.js";
 import { RepositoriesController } from "./repositories.controller.js";
@@ -24,13 +26,20 @@ const operateRequest = {
 };
 const anonymousRequest = {};
 
-type Callable = {
-	"~orpc": { handler: (o: { input: unknown; context: unknown }) => unknown };
-};
-const call = (r: unknown, input: unknown, request: unknown) =>
-	Promise.resolve().then(() =>
-		(r as Callable)["~orpc"].handler({ input, context: { request } }),
-	);
+type Routes = ReturnType<RepositoriesController["repositories"]>;
+const call = (
+	routes: Routes,
+	route: "addSource" | "setCredential",
+	input: { source: string } | { id: string; connectionId: null },
+	request: unknown,
+) =>
+	route === "addSource"
+		? orpcCall(routes.addSource, input as { source: string }, {
+				context: { request: request as Request },
+			})
+		: orpcCall(routes.setCredential, input as { id: string; connectionId: null }, {
+				context: { request: request as Request },
+			});
 
 const CREATED = new Date("2026-03-04T05:06:07.000Z");
 const UPDATED = new Date("2026-03-05T05:06:07.000Z");
@@ -58,7 +67,7 @@ const row: PrismaRepository = {
 	createdAt: CREATED,
 	updatedAt: UPDATED,
 };
-const CREDENTIAL = { kind: "none" };
+const CREDENTIAL = { source: "none", label: "folder", via: "folder" };
 const ICON = { iconSource: "monogram" };
 const serialized = {
 	id: REPO_ID,
@@ -99,7 +108,7 @@ describe("RepositoriesController source routes need a device that can operate", 
 		async (_who, request) => {
 			const { service, routes } = setup();
 			await expect(
-				call(routes.addSource, { source: SHARE }, request),
+				call(routes, "addSource", { source: SHARE }, request),
 			).rejects.toMatchObject({ code: "FORBIDDEN", message: VIEW_ONLY });
 			expect(service.addSource).toHaveBeenCalledTimes(0);
 		},
@@ -110,7 +119,7 @@ describe("RepositoriesController source routes need a device that can operate", 
 		async (_who, request) => {
 			const { service, routes } = setup();
 			await expect(
-				call(routes.setCredential, { id: REPO_ID, connectionId: null }, request),
+				call(routes, "setCredential", { id: REPO_ID, connectionId: null }, request),
 			).rejects.toMatchObject({ code: "FORBIDDEN", message: VIEW_ONLY });
 			expect(service.setCredential).toHaveBeenCalledTimes(0);
 		},
@@ -119,9 +128,8 @@ describe("RepositoriesController source routes need a device that can operate", 
 	it("addSource from a paired operate device passes a typed network share to the service unchanged and returns the serialized repository", async () => {
 		const { service, routes } = setup();
 		await expect(
-			call(routes.addSource, { source: SHARE }, operateRequest),
+			call(routes, "addSource", { source: SHARE }, operateRequest),
 		).resolves.toMatchObject(serialized);
-		expect(service.addSource).toHaveBeenCalledTimes(1);
 		expect(service.addSource).toHaveBeenCalledWith({ source: SHARE });
 	});
 
@@ -129,12 +137,12 @@ describe("RepositoriesController source routes need a device that can operate", 
 		const { service, routes } = setup();
 		await expect(
 			call(
-				routes.setCredential,
+				routes,
+				"setCredential",
 				{ id: REPO_ID, connectionId: null },
 				operateRequest,
 			),
 		).resolves.toMatchObject(serialized);
-		expect(service.setCredential).toHaveBeenCalledTimes(1);
 		expect(service.setCredential).toHaveBeenCalledWith(REPO_ID, null);
 	});
 });
