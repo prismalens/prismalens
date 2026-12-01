@@ -6,11 +6,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	classify,
+	headline,
+	MAX_ATTEMPTS,
 	networkFailedJobs,
 	networkFailure,
 	onlyCancelled,
 	queueWaits,
 	rerunnable,
+	runnerNotAcquired,
+	shouldRerun,
 } from "./ci-gate-report.mjs";
 
 const job = (
@@ -179,4 +183,161 @@ test("a failed job whose log cannot be read is unknown, never a network fault, a
 		),
 		true,
 	);
+});
+
+test("shouldRerun retries never-started runs up to MAX_ATTEMPTS (4), network faults only on attempt 1, and blocks non-rerunnable reds", () => {
+	assert.equal(MAX_ATTEMPTS, 4);
+
+	const gate = job("CI gate", "failure", [["Assert", "failure"]]);
+	const neverReds = classify([job("proofs", "cancelled"), gate]);
+	assert.equal(shouldRerun(neverReds, 1), true);
+	assert.equal(shouldRerun(neverReds, 2), true);
+	assert.equal(shouldRerun(neverReds, 3), true);
+	assert.equal(shouldRerun(neverReds, 4), false);
+
+	const netSet = new Set(["Build & smoke (linux-x64)"]);
+	const netReds = classify([
+		job("Build & smoke (linux-x64)", "failure", [["smoke", "failure"]]),
+		gate,
+	]);
+	assert.equal(shouldRerun(netReds, 1, netSet), true);
+	assert.equal(shouldRerun(netReds, 2, netSet), false);
+
+	const mixedNetAndNever = classify([
+		job("proofs", "cancelled"),
+		job("Build & smoke (linux-x64)", "failure", [["smoke", "failure"]]),
+		gate,
+	]);
+	assert.equal(shouldRerun(mixedNetAndNever, 1, netSet), true);
+	assert.equal(shouldRerun(mixedNetAndNever, 2, netSet), false);
+
+	const gateOnly = classify([gate]);
+	assert.equal(shouldRerun(gateOnly, 1), false);
+
+	const failedReds = classify([
+		job("E2E", "failure", [["t", "failure"]]),
+		gate,
+	]);
+	assert.equal(shouldRerun(failedReds, 1), false);
+
+	const midCancelledReds = classify([
+		job("Pack", "cancelled", [["p", "cancelled"]]),
+		gate,
+	]);
+	assert.equal(shouldRerun(midCancelledReds, 1), false);
+
+	const customGateReds = classify([
+		job("proofs", "cancelled"),
+		job("Proof gate", "failure", [["Assert", "failure"]]),
+	]);
+	assert.equal(shouldRerun(customGateReds, 3, new Set(), "Proof gate"), true);
+	assert.equal(shouldRerun(customGateReds, 4, new Set(), "Proof gate"), false);
+});
+
+test("runnerNotAcquired detects hosted runner acquisition failure and ignores capacity notices or empty lists", () => {
+	const failureMsg =
+		"The job was not acquired by Runner of type hosted even after multiple attempts";
+	const noticeMsg =
+		"Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.";
+	assert.equal(runnerNotAcquired([noticeMsg, failureMsg]), true);
+	assert.equal(runnerNotAcquired([failureMsg]), true);
+	assert.equal(runnerNotAcquired([noticeMsg]), false);
+	assert.equal(runnerNotAcquired([]), false);
+});
+
+test("headline distinguishes no-runner cancellations before and after 4 attempts from real failures", () => {
+	const gate = job("CI gate", "failure", [["Assert", "failure"]]);
+	const oneNever = classify([job("proofs", "cancelled"), gate]);
+	assert.equal(
+		headline(oneNever, "proofs=abandoned", 1, 123456),
+		"::error title=No runner, not a code failure::GitHub gave no runner to: proofs. Nothing failed; ci-rerun-unstarted.yml reruns them (attempt 1 of 4), and `gh run rerun 123456 --failed` is safe.",
+	);
+
+	const twoNever = classify([
+		job("proofs", "cancelled"),
+		job("macOS side checks", "cancelled"),
+		gate,
+	]);
+	assert.equal(
+		headline(twoNever, "proofs=abandoned, macOS side checks=abandoned", 3, 999),
+		"::error title=No runner, not a code failure::GitHub gave no runner to: proofs, macOS side checks. Nothing failed; ci-rerun-unstarted.yml reruns them (attempt 3 of 4), and `gh run rerun 999 --failed` is safe.",
+	);
+
+	assert.equal(
+		headline(oneNever, "proofs=abandoned", 4, 123456),
+		"::error title=No runner, not a code failure::GitHub gave no runner to: proofs. Nothing failed; the 4 automatic attempts are spent, and `gh run rerun 123456 --failed` is safe.",
+	);
+	assert.equal(
+		headline(oneNever, "proofs=abandoned", 5, 123456),
+		"::error title=No runner, not a code failure::GitHub gave no runner to: proofs. Nothing failed; the 4 automatic attempts are spent, and `gh run rerun 123456 --failed` is safe.",
+	);
+
+	const gateOnly = classify([gate]);
+	assert.equal(
+		headline(gateOnly, "CI gate=failed", 1, 123456),
+		"::error::CI gate is red — these jobs did not succeed: CI gate=failed",
+	);
+
+	const mixedFailure = classify([
+		job("proofs", "cancelled"),
+		job("E2E", "failure", [["t", "failure"]]),
+		gate,
+	]);
+	assert.equal(
+		headline(mixedFailure, "proofs=abandoned, E2E=failure", 1, 123456),
+		"::error::CI gate is red — these jobs did not succeed: proofs=abandoned, E2E=failure",
+	);
+
+	const midCancelled = classify([
+		job("Pack", "cancelled", [["p", "cancelled"]]),
+		gate,
+	]);
+	assert.equal(
+		headline(midCancelled, "Pack=cancelled", 1, 123456),
+		"::error::CI gate is red — these jobs did not succeed: Pack=cancelled",
+	);
+
+	const customGateReds = classify([
+		job("proofs", "cancelled"),
+		job("Proof gate", "failure", [["Assert", "failure"]]),
+	]);
+	assert.equal(
+		headline(customGateReds, "proofs=abandoned", 2, 777, "Proof gate"),
+		"::error title=No runner, not a code failure::GitHub gave no runner to: proofs. Nothing failed; ci-rerun-unstarted.yml reruns them (attempt 2 of 4), and `gh run rerun 777 --failed` is safe.",
+	);
+});
+
+test("queueWaits measures cancelled unstarted jobs to completed_at even when started_at equals created_at while other jobs still use started_at", () => {
+	const unstartedWithStartedAt = {
+		name: "proofs",
+		conclusion: "cancelled",
+		created_at: "2026-12-01T16:08:01Z",
+		started_at: "2026-12-01T16:08:01Z",
+		completed_at: "2026-12-01T16:23:03Z",
+		steps: [],
+		runner_name: "",
+	};
+	const cancelledMidRun = {
+		name: "Pack",
+		conclusion: "cancelled",
+		created_at: "2026-12-01T16:00:00Z",
+		started_at: "2026-12-01T16:02:00Z",
+		completed_at: "2026-12-01T16:20:00Z",
+		steps: [{ name: "pack", conclusion: "cancelled" }],
+		runner_name: "GitHub Actions 1",
+	};
+	const finishedQuickStart = {
+		name: "Lint",
+		conclusion: "success",
+		created_at: "2026-12-01T16:00:00Z",
+		started_at: "2026-12-01T16:00:00Z",
+		completed_at: "2026-12-01T16:20:00Z",
+		steps: [{ name: "lint", conclusion: "success" }],
+		runner_name: "GitHub Actions 2",
+	};
+	assert.deepEqual(
+		queueWaits([unstartedWithStartedAt, cancelledMidRun, finishedQuickStart]),
+		[{ name: "proofs", minutes: 15 }],
+	);
+	assert.deepEqual(queueWaits([unstartedWithStartedAt], 16), []);
 });

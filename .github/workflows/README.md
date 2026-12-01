@@ -29,7 +29,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 - A draft PR plans `draft`: `lint`, `build` and the ubuntu `test` run; `e2e`, the tarball jobs, `test-later`, `proofs` and `installer` do not, and `CI gate` allows exactly those skips; marking it ready plans the rest. A draft run's plan job is named `Plan (draft)`; `scripts/ci-plan.mjs` never counts such a run as an earlier pass, so a green draft proves nothing for a ready PR.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
 - One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
-- `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build` or `Nightly` run once, when its only red jobs never got a runner or failed on a network fault their log names.
+- `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build` or `Nightly` run whose only red jobs got no runner (to attempt 4) or hit a network fault (once), unless superseded.
 
 ## `e2e-browser.yml`
 

@@ -132,13 +132,66 @@ export function queueWaits(/** @type {Job[]} */ jobs, minutes = 10) {
 	/** @type {{ name: string, minutes: number }[]} */
 	const waits = [];
 	for (const job of jobs) {
-		const began = job.started_at ?? job.completed_at;
+		// GitHub sets `started_at` to `created_at` on a job no runner ever took, so its wait ends at `completed_at`.
+		const neverRan =
+			job.conclusion === "cancelled" && (job.steps ?? []).length === 0;
+		const began = neverRan
+			? (job.completed_at ?? job.started_at)
+			: (job.started_at ?? job.completed_at);
 		if (!job.created_at || !began) continue;
 		const waited = (Date.parse(began) - Date.parse(job.created_at)) / 60000;
 		if (waited >= minutes)
 			waits.push({ name: job.name, minutes: Math.floor(waited) });
 	}
 	return waits.sort((a, b) => b.minutes - a.minutes);
+}
+
+/**
+ * How many attempts a run gets when only never-started jobs are red. GitHub cancels a job no hosted
+ * runner acquires after about 15 minutes, and a macOS capacity squeeze outlasts one retry (#1052).
+ */
+export const MAX_ATTEMPTS = 4;
+
+/**
+ * Whether attempt `attempt` of a run gets its red jobs rerun. A runner shortage is retried until
+ * attempt `MAX_ATTEMPTS`; a network fault once, since a second one is likely real.
+ */
+export function shouldRerun(
+	/** @type {Red[]} */ reds,
+	/** @type {number} */ attempt,
+	/** @type {Set<string>} */ network = new Set(),
+	gate = "CI gate",
+) {
+	if (!rerunnable(reds, gate, network)) return false;
+	const networkFaults = reds.some((r) => network.has(r.name));
+	return attempt < (networkFaults ? 2 : MAX_ATTEMPTS);
+}
+
+/** GitHub's annotation on a job whose hosted runner never came: a capacity shortage on its side. */
+export function runnerNotAcquired(/** @type {string[]} */ messages) {
+	return messages.some((m) => /not acquired by Runner of type hosted/.test(m));
+}
+
+/**
+ * The gate's one-line verdict. When every red job only waited for a runner it says so, and that a
+ * rerun is safe, instead of reading like a failed check. `bad` is the gate's own `job=result` list.
+ */
+export function headline(
+	/** @type {Red[]} */ reds,
+	/** @type {string} */ bad,
+	/** @type {number} */ attempt,
+	/** @type {string} */ runId,
+	gate = "CI gate",
+) {
+	const rest = reds.filter((r) => r.name !== gate);
+	if (rest.length === 0 || rest.some((r) => r.kind !== "never started"))
+		return `::error::CI gate is red — these jobs did not succeed: ${bad}`;
+	const names = rest.map((r) => r.name).join(", ");
+	const next =
+		attempt < MAX_ATTEMPTS
+			? `ci-rerun-unstarted.yml reruns them (attempt ${attempt} of ${MAX_ATTEMPTS})`
+			: `the ${MAX_ATTEMPTS} automatic attempts are spent`;
+	return `::error title=No runner, not a code failure::GitHub gave no runner to: ${names}. Nothing failed; ${next}, and \`gh run rerun ${runId} --failed\` is safe.`;
 }
 
 /** @param {string[]} args */
@@ -160,16 +213,61 @@ function listJobs(/** @type {NodeJS.ProcessEnv} */ env) {
 		.flatMap((line) => JSON.parse(line));
 }
 
+/** GitHub's annotations on a job's check run; none when they cannot be read. */
+function annotations(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {number} */ id,
+) {
+	try {
+		return gh([
+			"api",
+			`repos/${env.REPO}/check-runs/${id}/annotations`,
+			"--jq",
+			".[].message",
+		])
+			.split("\n")
+			.filter(Boolean);
+	} catch {
+		return [];
+	}
+}
+
+/** The newest run of this workflow on the PR's branch, when a newer push superseded this one. */
+function newerPullRequestRun(/** @type {NodeJS.ProcessEnv} */ env) {
+	if (env.EVENT !== "pull_request" || !env.WORKFLOW_ID || !env.HEAD_BRANCH)
+		return undefined;
+	const newest = gh([
+		"api",
+		`repos/${env.REPO}/actions/workflows/${env.WORKFLOW_ID}/runs?branch=${encodeURIComponent(env.HEAD_BRANCH)}&event=pull_request&per_page=1`,
+		"--jq",
+		".workflow_runs[0].id",
+	]).trim();
+	return newest && newest !== String(env.RUN_ID) ? newest : undefined;
+}
+
 function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	const jobs = listJobs(env);
 	const reds = classify(jobs);
 	const waits = queueWaits(jobs);
+	const attempt = Number(env.RUN_ATTEMPT ?? "1");
+	/** @type {Map<string, string>} */
+	const shortage = new Map();
+	for (const job of jobs) {
+		const red = reds.find((r) => r.name === job.name);
+		if (red?.kind !== "never started" || job.id === undefined) continue;
+		const messages = annotations(env, job.id);
+		if (runnerNotAcquired(messages)) shortage.set(job.name, messages.join(" "));
+	}
+	if (env.BAD)
+		console.log(headline(reds, env.BAD, attempt, String(env.RUN_ID)));
 	const lines = reds.map(
 		(r) =>
 			`  ${r.kind}: ${r.name}${
-				r.kind === "never started"
-					? " was cancelled before a runner took it (no runner free, or the run was cancelled), not a code failure"
-					: ` / ${r.step}`
+				r.kind !== "never started"
+					? ` / ${r.step}`
+					: shortage.has(r.name)
+						? ` got no runner from GitHub, not a code failure. GitHub said: ${shortage.get(r.name)}`
+						: " was cancelled before a runner took it (no runner free, or the run was cancelled), not a code failure"
 			} -> ${r.url}`,
 	);
 	for (const w of waits) lines.push(`  queued ${w.minutes} min: ${w.name}`);
@@ -203,11 +301,21 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			return console.log(
 				"not rerunning: a red job failed for a reason other than a network fault",
 			);
+		if (!shouldRerun(reds, attempt, network))
+			return console.log(
+				`not rerunning: attempt ${attempt} already used the automatic reruns for this kind of red`,
+			);
+		// Rerunning an older head would cancel the newer run in CI's concurrency group.
+		const newer = newerPullRequestRun(env);
+		if (newer)
+			return console.log(`not rerunning: run ${newer} superseded this run`);
 		if (env.DRY_RUN === "1")
 			return console.log(
 				`dry run: would rerun the failed jobs of run ${env.RUN_ID}`,
 			);
-		console.log(`rerunning the failed jobs of run ${env.RUN_ID} once`);
+		console.log(
+			`rerunning the failed jobs of run ${env.RUN_ID} (attempt ${attempt + 1} of at most ${MAX_ATTEMPTS})`,
+		);
 		gh([
 			"run",
 			"rerun",
