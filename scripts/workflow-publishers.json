@@ -6,7 +6,7 @@
 			"uses": "./.github/workflows/agent-bump.yml",
 			"with": {
 				"agent": "${{ matrix.agent }}",
-				"dry-run": "${{ inputs.dry-run == true }}"
+				"dry-run": "${{ inputs.dry-run == true || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}"
 			},
 			"secrets": {
 				"token": "${{ secrets.RELEASE_PAT }}"
