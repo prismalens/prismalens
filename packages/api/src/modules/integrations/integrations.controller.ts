@@ -38,8 +38,7 @@ import { SourcesService } from "./sources.service.js";
 import { TelemetrySnapshotService } from "./telemetry-snapshot.service.js";
 
 /** Source credentials are instance-wide: only the owner sets them. */
-export const CREDENTIALS_OWNER_ONLY =
-	"Only the owner can change source credentials.";
+const CREDENTIALS_OWNER_ONLY = "Only the owner can change source credentials.";
 @Controller()
 export class IntegrationsController {
 	private readonly logger = new Logger(IntegrationsController.name);

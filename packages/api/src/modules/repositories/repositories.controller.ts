@@ -12,9 +12,8 @@ import type {
 import type { Repository as PrismaRepository } from "@prismalens/database";
 import type { Request, Response } from "express";
 import { isHostOwner, requireHostOwner } from "../../core/auth/host.js";
-import { requireOwner } from "../../core/auth/owner.js";
+import { requireOperate, requireOwner } from "../../core/auth/owner.js";
 import { sendImage } from "../images/images.controller.js";
-import { CREDENTIALS_OWNER_ONLY } from "../integrations/integrations.controller.js";
 import { browseFolders } from "./folder-browser.js";
 import {
 	type DialogDeps,
@@ -28,8 +27,9 @@ import { RepositoryIconService } from "./repository-icon.service.js";
 import { serializeRepository } from "./serialize-repository.js";
 
 const SCRIPTS_OWNER = "Only the owner adds project scripts.";
-/** A source makes the host read a folder or clone with a saved token. */
-const SOURCE_OWNER = "Only the owner points a project at its code.";
+/** A paired device may set up a project's code; one paired to view only may not. */
+const SOURCE_VIEW_ONLY =
+	"This device can view and answer, not change projects.";
 
 @Controller()
 export class RepositoriesController {
@@ -83,7 +83,7 @@ export class RepositoriesController {
 			// POST /repositories/source - Folder or URL from the service form
 			addSource: implement(repositoriesContract.addSource).handler(
 				async ({ input, context }) => {
-					requireOwner(context.request, SOURCE_OWNER);
+					requireOperate(context.request, SOURCE_VIEW_ONLY);
 					const repo = await this.repositoriesService.addSource(input);
 					return this.serialize(repo);
 				},
@@ -127,7 +127,7 @@ export class RepositoriesController {
 			// PATCH /repositories/:id/credential - Pin a saved token, or Auto
 			setCredential: implement(repositoriesContract.setCredential).handler(
 				async ({ input, context }) => {
-					requireOwner(context.request, CREDENTIALS_OWNER_ONLY);
+					requireOperate(context.request, SOURCE_VIEW_ONLY);
 					const repo = await this.repositoriesService.setCredential(
 						input.id,
 						input.connectionId,

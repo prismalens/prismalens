@@ -4,9 +4,9 @@
 import { resolve } from "node:path";
 
 /**
- * A UNC share or device namespace (`\host\share`, `//host`, `\?\`, `\.\`): opening one reaches
- * another machine, and on Windows sends the user's NTLM hash. String work only, so the check itself
- * never touches the network. The raw input is tested too: `\h` alone resolves to `C:\h`.
+ * A UNC share or device namespace (`\\host\share`, `//host`, `\\?\`, `\\.\`): opening one makes
+ * Windows sign in to that host as the user. String work only, so the check never touches the network;
+ * the raw input is tested too, since `\\h` alone resolves to `C:\h`.
  */
 export function isRemotePath(p: string): boolean {
 	const twoSeparators = /^[\\/]{2}/;

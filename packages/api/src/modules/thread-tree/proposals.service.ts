@@ -13,6 +13,7 @@ import {
 } from "@prismalens/contracts";
 import type { Proposal as ProposalRow } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { isRemotePath } from "../../core/harness/remote-path.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { RepositoriesService } from "../repositories/repositories.service.js";
 import {
@@ -46,6 +47,9 @@ export function proposalView(row: ProposalRow): Proposal {
  * `pl_propose_action` (#1024 spec F, rank 7): the agent records a card, and only the host's
  * click applies it, through the same service the normal endpoint for that kind calls.
  */
+export const AGENT_SHARE =
+	"An agent can't add a network share as a project; add it yourself if you meant it.";
+
 @Injectable()
 export class ProposalsService implements OnApplicationBootstrap {
 	/** Cards whose change is running in this process now; any other `applying` card was cut off. */
@@ -87,6 +91,9 @@ export class ProposalsService implements OnApplicationBootstrap {
 					invalid: true,
 				};
 		}
+		// The user never chose an agent's share: opening it would hand their Windows sign-in to its host.
+		if (change.kind === "project_add" && isRemotePath(change.source))
+			return { error: AGENT_SHARE, invalid: true };
 		const open = await this.prisma.proposal.count({
 			where: { threadId, state: "open" },
 		});
@@ -231,6 +238,8 @@ export class ProposalsService implements OnApplicationBootstrap {
 				return "Linked.";
 			}
 			case "project_add": {
+				if (isRemotePath(change.source))
+					throw new ORPCError("BAD_REQUEST", { message: AGENT_SHARE });
 				const repo = await this.repositories.addSource({
 					source: change.source,
 				});
