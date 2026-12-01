@@ -479,6 +479,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.installer == 'true'
     runs-on: windows-latest
+    cache-mode: read
     timeout-minutes: 10
     permissions:
       contents: read
