@@ -6,12 +6,15 @@
 // overlapping releases never hand npm's `latest` back to the older one (#717).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -650,13 +653,56 @@ test("a dry run runs the Windows gate and nothing that builds, publishes or edit
 	assert.deepEqual(mutations, []);
 });
 
-test("a dry run still needs RELEASE_ENABLED and a resolved release before the gate runs", () => {
-	const dry = { event: "workflow_dispatch", inputs: { "dry-run": true } };
-	assert.deepEqual(ran(simulate({ ...dry, enabled: "" })), ["release-please"]);
-	assert.deepEqual(ran(simulate({ ...dry, ends: { draft: "failure" } })), [
-		"draft",
-		"release-please",
-	]);
+test("a dry run runs draft and the Windows gate with RELEASE_ENABLED unset or false", () => {
+	for (const enabled of ["", "false"])
+		assert.deepEqual(
+			ran(
+				simulate({
+					event: "workflow_dispatch",
+					inputs: { "dry-run": true },
+					enabled,
+				}),
+			),
+			["draft", "release-please", "windows-draft-install"],
+			`RELEASE_ENABLED=${enabled}`,
+		);
+});
+
+test("a push and a dispatch without dry-run run no release job while RELEASE_ENABLED is unset or false", () => {
+	for (const enabled of ["", "false"]) {
+		assert.deepEqual(
+			ran(simulate({ event: "push", enabled })),
+			["release-please"],
+			`push, RELEASE_ENABLED=${enabled}`,
+		);
+		assert.deepEqual(
+			ran(
+				simulate({
+					event: "workflow_dispatch",
+					inputs: { "dry-run": false },
+					enabled,
+				}),
+			),
+			["release-please"],
+			`dispatch, RELEASE_ENABLED=${enabled}`,
+		);
+	}
+});
+
+test("a dry run whose draft job fails does not run the Windows gate, with or without RELEASE_ENABLED", () => {
+	for (const enabled of ["", "true"])
+		assert.deepEqual(
+			ran(
+				simulate({
+					event: "workflow_dispatch",
+					inputs: { "dry-run": true },
+					enabled,
+					ends: { draft: "failure" },
+				}),
+			),
+			["draft", "release-please"],
+			`RELEASE_ENABLED=${enabled}`,
+		);
 });
 
 test("a failed Windows gate leaves publish-release, mirror, mirror-notes, npm, package-managers and verify-install skipped", () => {
@@ -783,47 +829,151 @@ function runPwsh(step, env, stubs) {
 	};
 }
 
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+/** Runs the staging step with a gh that copies `files` into the download directory. */
+function stageDraft({ files = {}, sumsSha256 = "", ghExit = "0" } = {}) {
+	const temp = mkdtempSync(join(tmpdir(), "pl-stage-"));
+	const fixture = join(temp, "fixture");
+	mkdirSync(fixture);
+	for (const [name, data] of Object.entries(files))
+		writeFileSync(join(fixture, name), data);
+	const envFile = join(temp, "env");
+	const r = runPwsh(
+		gateStep("Stage the draft release's exact assets"),
+		{
+			RUNNER_TEMP: temp,
+			GITHUB_ENV: envFile,
+			GITHUB_REPOSITORY: "prismalens/prismalens",
+			TAG: "v0.5.7",
+			VERSION: "0.5.7",
+			SUMS_SHA256: sumsSha256,
+			FIXTURE: fixture,
+			GH_EXIT: ghExit,
+		},
+		'function gh { [Console]::Out.WriteLine("GH " + ($args -join " ")); Copy-Item -Path (Join-Path $env:FIXTURE "*") -Destination $args[4]; $global:LASTEXITCODE = [int]$env:GH_EXIT }',
+	);
+	const root = join(temp, "draft-stage");
+	return {
+		...r,
+		root,
+		stageDir: existsSync(envFile)
+			? readFileSync(envFile, "utf8").replace(/^﻿/, "").trim()
+			: null,
+	};
+}
+
+const STAGED = {
+	"install.ps1": "installer",
+	"prismalens-0.5.7-win32-x64.zip": "archive",
+};
+// One text-mode line, and one binary-mode line with an upper-case digest.
+const STAGED_SUMS = `${sha256("installer")}  install.ps1\n${sha256("archive").toUpperCase()} *prismalens-0.5.7-win32-x64.zip\n`;
+const withSums = (files) => ({ ...files, SHA256SUMS: STAGED_SUMS });
+
 test(
 	"the gate stages every asset of the tagged release under v<version> and fails when the download does",
 	needsPowerShell,
 	() => {
-		const step = gateStep("Stage the draft release's exact assets");
-		const stage = (exit) => {
-			const temp = mkdtempSync(join(tmpdir(), "pl-stage-"));
-			const envFile = join(temp, "env");
-			const r = runPwsh(
-				step,
-				{
-					RUNNER_TEMP: temp,
-					GITHUB_ENV: envFile,
-					GITHUB_REPOSITORY: "prismalens/prismalens",
-					TAG: "v0.5.7",
-					VERSION: "0.5.7",
-					GH_EXIT: exit,
-				},
-				'function gh { [Console]::Out.WriteLine("GH " + ($args -join " ")); $global:LASTEXITCODE = [int]$env:GH_EXIT }',
-			);
-			return { ...r, temp, envFile };
-		};
-		const ok = stage("0");
-		const root = join(ok.temp, "draft-stage");
+		const ok = stageDraft();
 		assert.equal(ok.status, 0, ok.stderr);
 		assert.equal(
 			ok.lines[0],
-			`GH release download v0.5.7 -D ${join(root, "v0.5.7")} --repo prismalens/prismalens`,
+			`GH release download v0.5.7 -D ${join(ok.root, "v0.5.7")} --repo prismalens/prismalens`,
 		);
-		assert.equal(
-			readFileSync(ok.envFile, "utf8")
-				.replace(/^\ufeff/, "")
-				.trim(),
-			`STAGE_DIR=${root}`,
-		);
-		const bad = stage("1");
+		assert.equal(ok.stageDir, `STAGE_DIR=${ok.root}`);
+		const bad = stageDraft({ ghExit: "1" });
 		assert.equal(bad.status, 1, bad.stderr);
 		assert.equal(
 			bad.lines.at(-1),
 			"THREW: gh release download failed with exit 1",
 		);
+		assert.equal(bad.stageDir, null);
+	},
+);
+
+test("the gate's staging step takes the expected SHA256SUMS digest from the sums job", () => {
+	assert.equal(
+		gateStep("Stage the draft release's exact assets").env.SUMS_SHA256,
+		"${{ needs.sums.outputs.sums-sha256 }}",
+	);
+});
+
+test(
+	"the gate accepts staged assets that match SHA256SUMS, checked against the sums job's digest or without one",
+	needsPowerShell,
+	() => {
+		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
+			const r = stageDraft({ files: withSums(STAGED), sumsSha256 });
+			assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
+			assert.equal(r.stageDir, `STAGE_DIR=${r.root}`);
+		}
+	},
+);
+
+test(
+	"the gate fails when the staged SHA256SUMS is not the one the sums job hashed",
+	needsPowerShell,
+	() => {
+		const expected = sha256("another SHA256SUMS");
+		const r = stageDraft({ files: withSums(STAGED), sumsSha256: expected });
+		assert.equal(r.status, 1, r.stderr);
+		assert.equal(
+			r.lines.at(-1),
+			`THREW: staged SHA256SUMS digest ${sha256(STAGED_SUMS)} != expected ${expected}`,
+		);
+		assert.equal(r.stageDir, null);
+	},
+);
+
+test(
+	"the gate fails when the sums job published a digest and no SHA256SUMS was staged",
+	needsPowerShell,
+	() => {
+		const r = stageDraft({ files: STAGED, sumsSha256: sha256(STAGED_SUMS) });
+		assert.equal(r.status, 1, r.stderr);
+		assert.equal(
+			r.lines.at(-1),
+			"THREW: missing SHA256SUMS in staged draft assets",
+		);
+		assert.equal(r.stageDir, null);
+	},
+);
+
+test(
+	"the gate fails on a staged asset whose hash differs from its SHA256SUMS line, with or without the sums digest",
+	needsPowerShell,
+	() => {
+		const files = withSums({
+			...STAGED,
+			"prismalens-0.5.7-win32-x64.zip": "tampered",
+		});
+		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
+			const r = stageDraft({ files, sumsSha256 });
+			assert.equal(r.status, 1, r.stderr);
+			assert.equal(
+				r.lines.at(-1),
+				`THREW: staged asset prismalens-0.5.7-win32-x64.zip hash ${sha256("tampered")} != ${sha256("archive").toUpperCase()}`,
+			);
+			assert.equal(r.stageDir, null);
+		}
+	},
+);
+
+test(
+	"the gate fails when an asset listed in SHA256SUMS was not staged, with or without the sums digest",
+	needsPowerShell,
+	() => {
+		const files = withSums({ "install.ps1": "installer" });
+		for (const sumsSha256 of [sha256(STAGED_SUMS), ""]) {
+			const r = stageDraft({ files, sumsSha256 });
+			assert.equal(r.status, 1, r.stderr);
+			assert.equal(
+				r.lines.at(-1),
+				"THREW: missing staged asset listed in SHA256SUMS: prismalens-0.5.7-win32-x64.zip",
+			);
+			assert.equal(r.stageDir, null);
+		}
 	},
 );
 
@@ -876,79 +1026,236 @@ test("the gate's install step throws on a wrong version, a missing shortcut and 
 	);
 });
 
-/** Runs the desktop step against an app that writes `png` bytes (-1: none) and maybe keeps its lock. */
-function openApp(png, keepsLock) {
-	const temp = mkdtempSync(join(tmpdir(), "pl-smoke-"));
+// A batch file stands in for the app: it records how it was started, then writes, lingers and exits as told.
+const FAKE_APP = [
+	"@echo off",
+	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_WORKSPACE_DIR% cwd=%CD%',
+	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
+	"if defined KEEP_LOCK (",
+	'  mkdir "%PRISMALENS_WORKSPACE_DIR%"',
+	'  >"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
+	")",
+	'>"%APP_READY%" echo ready',
+	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
+	"exit %APP_EXIT%",
+	"",
+].join("\r\n");
+
+// Holds Start-Process until the app has done its writes, so a no-op Start-Sleep cannot outrun it.
+const WAIT_FOR_APP = [
+	"function Start-Sleep { }",
+	"function Start-Process {",
+	"  param($FilePath, $WorkingDirectory, [switch]$PassThru)",
+	"  $p = Microsoft.PowerShell.Management\\Start-Process @PSBoundParameters",
+	"  while (-not (Test-Path $env:APP_READY) -and -not $p.HasExited) { Microsoft.PowerShell.Utility\\Start-Sleep -Milliseconds 50 }",
+	'  if ($env:HANG) { [Console]::Out.WriteLine("PID $($p.Id)"); $p | Add-Member -Force -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) [Console]::Out.WriteLine("WAIT $ms"); $false } }',
+	"  $p",
+	"}",
+].join("\n");
+
+const needsWindowsShortcut = {
+	skip:
+		process.platform === "win32" && POWERSHELL
+			? false
+			: "a .lnk shortcut needs Windows (WScript.Shell) and PowerShell",
+};
+
+/**
+ * Runs the desktop step against a real shortcut to the fake app. `png` is the screenshot's
+ * size (-1: none); `shortcut` is "app", "dangling" (target absent) or "absent" (no .lnk).
+ */
+function openApp({
+	png = 10001,
+	exit = 0,
+	keepsLock = false,
+	linger = false,
+	hang = false,
+	leftover,
+	shortcut = "app",
+	stubs = "",
+} = {}) {
+	// The long path, as the shortcut and `%CD%` report it.
+	const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-smoke-")));
+	const appDir = join(temp, "app");
+	mkdirSync(appDir);
+	const app = join(temp, "PrismaLens.cmd");
+	if (shortcut === "app") writeFileSync(app, FAKE_APP);
+	const source = join(temp, "source.png");
+	if (png >= 0) writeFileSync(source, Buffer.alloc(png));
+	const localAppData = join(temp, "local");
+	const log = join(temp, "app.log");
+	const stop = join(temp, "stop");
 	const r = runPwsh(
 		gateStep("Open the installed desktop app and assert its window comes up"),
 		{
 			GITHUB_WORKSPACE: temp,
 			RUNNER_TEMP: temp,
-			SHORTCUT: "PrismaLens.lnk",
-			PNG_BYTES: String(png),
+			LOCALAPPDATA: localAppData,
+			SHORTCUT: join(temp, "PrismaLens.lnk"),
+			SHORTCUT_KIND: shortcut,
+			APP: app,
+			APP_DIR: appDir,
+			APP_LOG: log,
+			APP_READY: join(temp, "ready"),
+			APP_STOP: stop,
+			APP_EXIT: String(exit),
+			PNG_SOURCE: png >= 0 ? source : "",
 			KEEP_LOCK: keepsLock ? "1" : "",
+			LINGER: linger ? "60" : "0",
+			HANG: hang ? "1" : "",
+			LEFTOVER: leftover ? leftover(localAppData) : "",
 		},
 		[
-			"function Start-Sleep { }",
-			"function Start-Process {",
-			'  [Console]::Out.WriteLine("START $($args[0]) smoke=$env:PRISMALENS_DESKTOP_SMOKE launcher=$env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER workspace=$env:PRISMALENS_WORKSPACE_DIR")',
-			"  if ([int]$env:PNG_BYTES -ge 0) { [IO.File]::WriteAllBytes($env:PRISMALENS_DESKTOP_SMOKE, (New-Object byte[] ([int]$env:PNG_BYTES))) }",
-			'  if ($env:KEEP_LOCK) { New-Item -ItemType Directory -Force $env:PRISMALENS_WORKSPACE_DIR | Out-Null; Set-Content (Join-Path $env:PRISMALENS_WORKSPACE_DIR "prismalens.lock") "held" }',
+			'if ($env:SHORTCUT_KIND -ne "absent") {',
+			"  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT)",
+			"  $s.TargetPath = $env:APP; $s.WorkingDirectory = $env:APP_DIR; $s.Save()",
 			"}",
+			"function Get-Process { param($Name) if ($Name -eq 'PrismaLens' -and $env:LEFTOVER) { [pscustomobject]@{ Path = $env:LEFTOVER } } }",
+			stubs,
 		].join("\n"),
 	);
+	writeFileSync(stop, "");
 	return {
 		...r,
+		app,
+		appDir,
 		png: join(temp, "draft-desktop-smoke.png"),
 		workspace: join(temp, "draft-desktop-ws"),
+		started: existsSync(log) ? readFileSync(log, "utf8").trim() : null,
 	};
 }
 
+const passLine = (r) =>
+	`ok: desktop app rendered ${r.png} (10001 bytes), exited 0, and released ${join(r.workspace, "prismalens.lock")}`;
+
 test(
-	"the gate opens the installed shortcut in smoke mode and passes on a screenshot over 10000 bytes with the lock released",
-	needsPowerShell,
+	"the gate launches the shortcut's target in its working directory in smoke mode and passes on a screenshot over 10000 bytes, exit 0 and a released lock",
+	needsWindowsShortcut,
 	() => {
-		const r = openApp(10001, false);
-		assert.equal(r.status, 0, r.stderr);
+		const r = openApp();
+		assert.equal(r.status, 0, `${r.lines.join("\n")}\n${r.stderr}`);
+		assert.equal(
+			r.started,
+			`smoke=${r.png} launcher=1 telemetry=off workspace=${r.workspace} cwd=${r.appDir}`,
+		);
+		assert.deepEqual(r.lines, [passLine(r)]);
+	},
+);
+
+test(
+	"the gate fails when the shortcut's target does not exist",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ shortcut: "dangling" });
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, [`THREW: shortcut target missing: ${r.app}`]);
+	},
+);
+
+test(
+	"the gate fails when the shortcut has no target",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ shortcut: "absent" });
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, ["THREW: shortcut target missing: "]);
+	},
+);
+
+test(
+	"the gate fails when the app exits before writing a screenshot",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ png: -1, exit: 3 });
+		assert.equal(r.status, 1, r.stderr);
 		assert.deepEqual(r.lines, [
-			`START PrismaLens.lnk smoke=${r.png} launcher=1 workspace=${r.workspace}`,
-			`ok: desktop app rendered ${r.png} (10001 bytes) and released ${join(r.workspace, "prismalens.lock")}`,
+			"THREW: desktop app exited prematurely (code 3) before rendering screenshot",
 		]);
 	},
 );
 
 test(
-	"the gate fails when the app writes no screenshot",
-	needsPowerShell,
+	"the gate fails when a running app writes no screenshot",
+	needsWindowsShortcut,
 	() => {
-		const r = openApp(-1, false);
+		const r = openApp({ png: -1, linger: true, stubs: WAIT_FOR_APP });
 		assert.equal(r.status, 1, r.stderr);
-		assert.equal(
-			r.lines.at(-1),
+		assert.deepEqual(r.lines, [
 			"THREW: desktop app did not render a smoke screenshot within 180s",
-		);
+		]);
 	},
 );
 
-test("the gate fails on a screenshot of 10000 bytes", needsPowerShell, () => {
-	const r = openApp(10000, false);
-	assert.equal(r.status, 1, r.stderr);
-	assert.equal(
-		r.lines.at(-1),
-		"THREW: desktop screenshot is too small (10000 bytes); window may be blank",
-	);
-});
+test(
+	"the gate fails on a screenshot of 10000 bytes",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ png: 10000, linger: true, stubs: WAIT_FOR_APP });
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, [
+			"THREW: desktop screenshot is too small (10000 bytes); window may be blank",
+		]);
+	},
+);
 
 test(
-	"the gate fails when the app keeps prismalens.lock after its screenshot",
-	needsPowerShell,
+	"the gate fails when the app has not exited 30s after its screenshot",
+	needsWindowsShortcut,
 	() => {
-		const r = openApp(10001, true);
+		const r = openApp({ linger: true, hang: true, stubs: WAIT_FOR_APP });
 		assert.equal(r.status, 1, r.stderr);
-		assert.equal(
-			r.lines.at(-1),
+		const pid = /^PID (\d+)$/.exec(r.lines[0])?.[1];
+		assert.deepEqual(r.lines, [
+			`PID ${pid}`,
+			"WAIT 30000",
+			`THREW: desktop app process (pid ${pid}) did not exit within 30s`,
+		]);
+	},
+);
+
+test(
+	"the gate fails on a non-zero exit even with a screenshot over 10000 bytes and the lock released",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ exit: 7 });
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, [
+			"THREW: desktop app exited with non-zero code 7",
+		]);
+	},
+);
+
+test(
+	"the gate fails when the app keeps prismalens.lock after exiting 0",
+	needsWindowsShortcut,
+	() => {
+		const r = openApp({ keepsLock: true, stubs: WAIT_FOR_APP });
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, [
 			`THREW: desktop app did not exit cleanly; ${join(r.workspace, "prismalens.lock")} still exists`,
-		);
+		]);
+	},
+);
+
+test(
+	"the gate fails when a PrismaLens process from the desktop install is still running, and ignores one from elsewhere",
+	needsWindowsShortcut,
+	() => {
+		const installed = openApp({
+			leftover: (local) =>
+				join(local, "prismalens", "desktop", "0.5.7", "PrismaLens.exe"),
+			stubs: WAIT_FOR_APP,
+		});
+		assert.equal(installed.status, 1, installed.stderr);
+		assert.deepEqual(installed.lines, [
+			"THREW: desktop app process is still running after 30s",
+		]);
+		const other = openApp({
+			leftover: (local) => join(local, "elsewhere", "PrismaLens.exe"),
+			stubs: WAIT_FOR_APP,
+		});
+		assert.equal(other.status, 0, other.stderr);
+		assert.deepEqual(other.lines, [passLine(other)]);
 	},
 );
 
@@ -1005,84 +1312,267 @@ test("draft refuses a published release unless dry-run is true, and resolves it 
 	);
 });
 
-const RAW_NOTES =
-	"## [0.5.7](https://example.test/compare) (2026-12-02)\n\n### Bug Fixes\n\n* **cli:** fix a flag ([abcdef1](https://example.test/abcdef1))\n";
-const ATTACHED = ["SHA256SUMS", "prismalens-0.5.7-win32-x64.zip"];
+const stepNamed = (job, name) =>
+	workflow("release.yml").jobs[job].steps.find((s) => s.name === name);
 
-/** Runs a notes step against a release holding `body` and ATTACHED; returns the notes it saved. */
-function editNotes(job, name, body, mirrorUp) {
-	const step = workflow("release.yml").jobs[job].steps.find(
-		(s) => s.name === name,
-	);
-	const dir = mkdtempSync(join(tmpdir(), "pl-notes-"));
-	for (const sub of ["bin", "scripts", "assets", "runner"])
-		mkdirSync(join(dir, sub));
-	copyFileSync(
-		new URL("./release-notes.mjs", import.meta.url),
-		join(dir, "scripts", "release-notes.mjs"),
-	);
-	// `sums` downloads the assets in an earlier step; `mirror-notes` lists them itself.
-	for (const asset of job === "sums" ? ATTACHED : [])
-		writeFileSync(join(dir, "assets", asset), "");
-	writeFileSync(join(dir, "body.md"), body);
-	writeFileSync(
-		join(dir, "fetch.mjs"),
-		`globalThis.fetch = async () => ({ ok: ${mirrorUp} });\n`,
-	);
-	writeFileSync(
-		join(dir, "bin", "gh"),
-		`#!/usr/bin/env bash
-case "$2 $*" in
-view*"--json body"*) cat body.md ;;
-view*"--json assets"*) printf '%s\\n' ${ATTACHED.join(" ")} ;;
-edit*) [ "$3 $4" = "v0.5.7 --notes-file" ] && cp "$5" edited.md ;;
-*) exit 1 ;;
-esac
-`,
-	);
-	chmodSync(join(dir, "bin", "gh"), 0o755);
-	const r = spawnSync("bash", ["-e", "-c", step.run], {
-		cwd: dir,
-		encoding: "utf8",
-		env: {
-			...process.env,
-			TAG: "v0.5.7",
-			VERSION: "0.5.7",
-			GH_TOKEN: "x",
-			GITHUB_REPOSITORY: "prismalens/prismalens",
-			RUNNER_TEMP: join(dir, "runner"),
-			NODE_OPTIONS: `--import=${pathToFileURL(join(dir, "fetch.mjs")).href}`,
-			PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
-		},
-	});
-	assert.equal(r.status, 0, r.stderr);
-	return readFileSync(join(dir, "edited.md"), "utf8");
+/** A scratch directory with a `gh` stub on PATH; `run` runs a step's bash inside it. */
+function ghSandbox(script) {
+	const dir = mkdtempSync(join(tmpdir(), "pl-gh-"));
+	const bin = join(dir, "bin");
+	mkdirSync(bin);
+	mkdirSync(join(dir, "runner"));
+	writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\n${script}\n`);
+	chmodSync(join(bin, "gh"), 0o755);
+	const run = (step, env) =>
+		spawnSync("bash", ["-e", "-c", step.run], {
+			cwd: dir,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				GH_TOKEN: "x",
+				GITHUB_REPOSITORY: "prismalens/prismalens",
+				// Forward slashes: `sha256sum` escapes its output for a path with backslashes.
+				RUNNER_TEMP: `${dir.replaceAll("\\", "/")}/runner`,
+				...env,
+				PATH: `${bin}${delimiter}${process.env.PATH}`,
+			},
+		});
+	const log = (name) =>
+		existsSync(join(dir, name))
+			? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean)
+			: [];
+	return { dir, run, log };
 }
 
-const notes = (mirrored) =>
-	formatReleaseNotes({
-		version: "0.5.7",
-		body: RAW_NOTES,
-		mirrored,
-		assets: new Set(ATTACHED),
-	}).markdown;
-
-test("sums saves the draft's formatted notes with GitHub links for the assets it downloaded", () => {
-	assert.equal(
-		editNotes("sums", "Format the draft release notes", RAW_NOTES, true),
-		notes(false),
+test("sums checks out the release tag at the root and the dispatching commit's release-notes.mjs under .release-tools", () => {
+	const checkouts = workflow("release.yml").jobs.sums.steps.filter((s) =>
+		String(s.uses).startsWith("actions/checkout@"),
+	);
+	assert.deepEqual(
+		checkouts.map((s) => s.with),
+		[
+			{ ref: "${{ needs.draft.outputs.tag }}", "persist-credentials": false },
+			{
+				ref: "${{ github.sha }}",
+				path: ".release-tools",
+				"persist-credentials": false,
+				"sparse-checkout": "scripts/release-notes.mjs\n",
+				"sparse-checkout-cone-mode": false,
+			},
+		],
 	);
 });
 
-test("mirror-notes moves the formatted notes to downloads.prismalens.io once the mirror answers, and keeps GitHub links until then", () => {
-	const update = (up) =>
-		editNotes(
-			"mirror-notes",
-			"Update release notes to use mirrored URLs",
-			notes(false),
-			up,
+test("sums publishes the SHA-256 of the SHA256SUMS it wrote as the sums-sha256 output", () => {
+	const { sums } = workflow("release.yml").jobs;
+	assert.deepEqual(sums.outputs, {
+		"sums-sha256": "${{ steps.sums-hash.outputs.sha256 }}",
+	});
+	const step = sums.steps.find((s) => s.id === "sums-hash");
+	assert.equal(step.name, "Write SHA256SUMS");
+	const box = ghSandbox("exit 1");
+	mkdirSync(join(box.dir, "assets"));
+	const files = {
+		"PrismaLens-Windows-X64-unsigned.zip": "desktop",
+		"install.sh": "installer",
+		"prismalens-0.5.7-win32-x64.zip": "archive",
+	};
+	for (const [name, data] of Object.entries(files))
+		writeFileSync(join(box.dir, "assets", name), data);
+	const output = join(box.dir, "output");
+	writeFileSync(output, "");
+	const r = box.run(step, { GITHUB_OUTPUT: output });
+	assert.equal(r.status, 0, r.stderr);
+	const written = readFileSync(join(box.dir, "assets", "SHA256SUMS"));
+	// Git Bash marks each line binary (`*`); Linux writes two spaces.
+	assert.deepEqual(String(written).replaceAll(" *", "  ").split("\n"), [
+		...Object.entries(files).map(([name, data]) => `${sha256(data)}  ${name}`),
+		"",
+	]);
+	assert.equal(readFileSync(output, "utf8"), `sha256=${sha256(written)}\n`);
+});
+
+const rawNotes = (version) =>
+	`## [${version}](https://example.test/compare) (2026-12-02)\n\n### Bug Fixes\n\n* **cli:** fix a flag ([abcdef1](https://example.test/abcdef1))\n`;
+const attached = (version) => [
+	"SHA256SUMS",
+	`prismalens-${version}-win32-x64.zip`,
+];
+const notes = (mirrored, version = "0.5.7") =>
+	formatReleaseNotes({
+		version,
+		body: rawNotes(version),
+		mirrored,
+		assets: new Set(attached(version)),
+	}).markdown;
+
+test("sums saves the draft's notes, formatted by the .release-tools script and not the tag's, with GitHub links for the assets it downloaded", () => {
+	const box = ghSandbox(`case "$2 $*" in
+view*"--json body"*) cat body.md ;;
+edit*) [ "$3 $4" = "v0.5.7 --notes-file" ] && cp "$5" edited.md ;;
+*) exit 1 ;;
+esac`);
+	for (const sub of ["scripts", "assets", ".release-tools/scripts"])
+		mkdirSync(join(box.dir, sub), { recursive: true });
+	copyFileSync(
+		new URL("./release-notes.mjs", import.meta.url),
+		join(box.dir, ".release-tools", "scripts", "release-notes.mjs"),
+	);
+	writeFileSync(
+		join(box.dir, "scripts", "release-notes.mjs"),
+		"process.exit(9);\n",
+	);
+	for (const asset of attached("0.5.7"))
+		writeFileSync(join(box.dir, "assets", asset), "");
+	writeFileSync(join(box.dir, "body.md"), rawNotes("0.5.7"));
+	const r = box.run(stepNamed("sums", "Format the draft release notes"), {
+		TAG: "v0.5.7",
+		VERSION: "0.5.7",
+	});
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(readFileSync(join(box.dir, "edited.md"), "utf8"), notes(false));
+});
+
+// Applies the step's own `--jq` to JSON, as gh does: a string result ends in a newline.
+const GH_JQ = `all="$*" q=""
+verb=$2 tag=$3
+while [ $# -gt 0 ]; do
+  [ "$1" != --jq ] || q=$2
+  [ "$1" != --notes-file ] || file=$2
+  shift
+done`;
+
+/**
+ * Runs the mirror-notes step for v0.5.7 over `releases`, with a gh that stores edited notes
+ * verbatim and a mirror that holds the `mirrored` versions.
+ */
+function mirrorNotes(releases, mirrored) {
+	const box = ghSandbox(`${GH_JQ}
+echo "$verb $tag" >> calls
+case "$verb" in
+list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r' ;;
+view) jq -r "$q" "$tag.json" | tr -d '\\r' ;;
+edit) echo "$tag" >> edits; jq --rawfile b "$file" '.body = $b' "$tag.json" > next.json && mv next.json "$tag.json" ;;
+*) exit 1 ;;
+esac`);
+	mkdirSync(join(box.dir, "scripts"));
+	copyFileSync(
+		new URL("./release-notes.mjs", import.meta.url),
+		join(box.dir, "scripts", "release-notes.mjs"),
+	);
+	const save = (name, value) =>
+		writeFileSync(join(box.dir, name), JSON.stringify(value));
+	save(
+		"list.json",
+		releases.map((release) => ({
+			tagName: release.tag,
+			isDraft: Boolean(release.draft),
+			isPrerelease: Boolean(release.prerelease),
+		})),
+	);
+	for (const { tag, body } of releases)
+		save(`${tag}.json`, {
+			body,
+			assets: attached(tag.slice(1)).map((name) => ({ name })),
+		});
+	const up = mirrored.map(
+		(v) => `https://downloads.prismalens.io/v${v}/SHA256SUMS`,
+	);
+	writeFileSync(
+		join(box.dir, "fetch.mjs"),
+		`globalThis.fetch = async (url) => ({ ok: ${JSON.stringify(up)}.includes(String(url)) });\n`,
+	);
+	const r = box.run(
+		stepNamed("mirror-notes", "Update release notes to use mirrored URLs"),
+		{
+			TAG: "v0.5.7",
+			VERSION: "0.5.7",
+			NODE_OPTIONS: `--import=${pathToFileURL(join(box.dir, "fetch.mjs")).href}`,
+		},
+	);
+	assert.equal(r.status, 0, r.stderr);
+	const bodyOf = (tag) =>
+		JSON.parse(readFileSync(join(box.dir, `${tag}.json`), "utf8")).body;
+	return {
+		bodies: Object.fromEntries(releases.map((x) => [x.tag, bodyOf(x.tag)])),
+		edits: box.log("edits"),
+		calls: box.log("calls"),
+		listArgs: box.log("list-args"),
+	};
+}
+
+test("mirror-notes moves the formatted notes to downloads.prismalens.io once the mirror answers", () => {
+	const r = mirrorNotes([{ tag: "v0.5.7", body: notes(false) }], ["0.5.7"]);
+	assert.deepEqual(r.bodies, { "v0.5.7": notes(true) });
+	assert.deepEqual(r.edits, ["v0.5.7"]);
+});
+
+test("mirror-notes does not edit a release whose saved notes already match, with GitHub links or mirrored ones", () => {
+	const outcome = (mirrored) => {
+		const r = mirrorNotes(
+			[{ tag: "v0.5.7", body: notes(mirrored) }],
+			mirrored ? ["0.5.7"] : [],
 		);
-	assert.deepEqual([update(true), update(false)], [notes(true), notes(false)]);
+		return { bodies: r.bodies, edits: r.edits };
+	};
+	assert.deepEqual(
+		[outcome(false), outcome(true)],
+		[
+			{ bodies: { "v0.5.7": notes(false) }, edits: [] },
+			{ bodies: { "v0.5.7": notes(true) }, edits: [] },
+		],
+	);
+});
+
+test("mirror-notes does not edit a release whose matching notes were saved without a final newline", () => {
+	const body = notes(false).replace(/\n$/, "");
+	const r = mirrorNotes([{ tag: "v0.5.7", body }], []);
+	assert.deepEqual(r.bodies, { "v0.5.7": body });
+	assert.deepEqual(r.edits, []);
+});
+
+test("mirror-notes restores GitHub links on a published release the mirror pruned, keeps a mirrored one's notes, and skips drafts, prereleases and notes without mirror links", () => {
+	const others = [
+		{ tag: "v0.5.4", body: rawNotes("0.5.4") },
+		{ tag: "v0.5.3", body: notes(true, "0.5.3"), draft: true },
+		{ tag: "v0.5.2", body: notes(true, "0.5.2"), prerelease: true },
+	];
+	const r = mirrorNotes(
+		[
+			{ tag: "v0.5.7", body: notes(false) },
+			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
+			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
+			...others,
+		],
+		["0.5.7", "0.5.5"],
+	);
+	assert.deepEqual(r.bodies, {
+		"v0.5.7": notes(true),
+		"v0.5.6": notes(false, "0.5.6"),
+		"v0.5.5": notes(true, "0.5.5"),
+		...Object.fromEntries(others.map((x) => [x.tag, x.body])),
+	});
+	assert.deepEqual(r.listArgs, [
+		"release list --limit 20 --json tagName,isDraft,isPrerelease --repo prismalens/prismalens --jq .[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName",
+	]);
+	// An unchanged v0.5.5 being edited again is the no-op tests' subject.
+	assert.deepEqual(
+		r.edits.filter((tag) => tag !== "v0.5.5"),
+		["v0.5.7", "v0.5.6"],
+	);
+	assert.deepEqual(
+		r.calls.filter((call) => /v0\.5\.[23]$/.test(call)),
+		[],
+	);
+});
+
+test("mirror-notes checks out the dispatching commit's .nvmrc and release-notes.mjs only", () => {
+	assert.deepEqual(workflow("release.yml").jobs["mirror-notes"].steps[0].with, {
+		ref: "${{ github.sha }}",
+		"persist-credentials": false,
+		"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\n",
+		"sparse-checkout-cone-mode": false,
+	});
 });
 
 // A non-cone sparse checkout holds only the listed paths.
@@ -1102,4 +1592,113 @@ test("mirror-notes' sparse checkout holds every file its steps read", () => {
 		read.filter((file) => !checkedOut.includes(file)),
 		[],
 	);
+});
+
+const DRAFT_ASSETS = {
+	"install.sh": "installer",
+	"prismalens-0.5.7-win32-x64.zip": "archive",
+};
+const DRAFT_SUMS = `${sha256("installer")}  install.sh\n${sha256("archive")} *prismalens-0.5.7-win32-x64.zip\n`;
+const liveAssets = (files) =>
+	Object.entries(files).map(([name, data]) => ({
+		name,
+		digest: `sha256:${sha256(data)}`,
+	}));
+
+/** Runs publish-release's verification against a draft holding `sums` and the `live` assets. */
+function verifyDraft({
+	sums = DRAFT_SUMS,
+	expected = sha256(DRAFT_SUMS),
+	live = liveAssets({ ...DRAFT_ASSETS, SHA256SUMS: DRAFT_SUMS }),
+} = {}) {
+	const box = ghSandbox(`dir="$7"
+${GH_JQ}
+echo "$all" >> calls
+case "$verb" in
+download) cp SHA256SUMS "$dir/SHA256SUMS" ;;
+view) jq -r "$q" live.json | tr -d '\\r' ;;
+*) exit 1 ;;
+esac`);
+	writeFileSync(join(box.dir, "SHA256SUMS"), sums);
+	writeFileSync(join(box.dir, "live.json"), JSON.stringify({ assets: live }));
+	const r = box.run(
+		stepNamed(
+			"publish-release",
+			"Verify draft assets still match attested SHA256SUMS",
+		),
+		{ TAG: "v0.5.7", SUMS_SHA256: expected },
+	);
+	return {
+		status: r.status,
+		stdout: r.stdout.trim(),
+		stderr: r.stderr,
+		calls: box.log("calls"),
+	};
+}
+
+test("publish-release verifies the draft before it reads `latest` or publishes, and no step can be skipped or forgiven", () => {
+	const { steps } = workflow("release.yml").jobs["publish-release"];
+	assert.deepEqual(
+		steps.map((s) => s.name ?? s.id ?? s.run),
+		[
+			"Verify draft assets still match attested SHA256SUMS",
+			"Is this the newest release now",
+			'gh release edit "$TAG" --draft=false "--latest=$LATEST" --repo "$GITHUB_REPOSITORY"',
+		],
+	);
+	assert.deepEqual(
+		steps.filter((s) => "if" in s || "continue-on-error" in s),
+		[],
+	);
+	assert.deepEqual(steps[0].env, {
+		GH_TOKEN: "${{ github.token }}",
+		TAG: "${{ needs.draft.outputs.tag }}",
+		SUMS_SHA256: "${{ needs.sums.outputs.sums-sha256 }}",
+	});
+});
+
+test("publish-release passes a draft whose SHA256SUMS and live asset digests match", () => {
+	const r = verifyDraft();
+	assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+	assert.equal(r.stdout, "");
+	assert.equal(r.calls.length, 2);
+	assert.match(
+		r.calls[0],
+		/^release download v0\.5\.7 -p SHA256SUMS -D \S+\/runner\/verify-sums --clobber --repo prismalens\/prismalens$/,
+	);
+	assert.match(r.calls[1], /^release view v0\.5\.7 --json assets --jq /);
+});
+
+test("publish-release fails when the draft's SHA256SUMS changed after the sums job", () => {
+	const changed = `${DRAFT_SUMS}\n`;
+	const r = verifyDraft({ sums: changed });
+	assert.equal(r.status, 1, r.stderr);
+	assert.equal(
+		r.stdout,
+		`SHA256SUMS changed after sums job: ${sha256(changed)} != ${sha256(DRAFT_SUMS)}`,
+	);
+});
+
+test("publish-release fails without the sums job's digest, before it calls gh", () => {
+	const r = verifyDraft({ expected: "" });
+	assert.equal(r.status, 1, r.stderr);
+	assert.equal(r.stdout, "missing sums sha256 output");
+	assert.deepEqual(r.calls, []);
+});
+
+test("publish-release fails when a live draft asset was tampered with, has no digest or is gone", () => {
+	const name = "prismalens-0.5.7-win32-x64.zip";
+	const intact = liveAssets({ "install.sh": "installer" });
+	for (const live of [
+		liveAssets({ ...DRAFT_ASSETS, [name]: "tampered" }),
+		[...intact, { name, digest: null }],
+		intact,
+	]) {
+		const r = verifyDraft({ live });
+		assert.equal(r.status, 1, r.stderr);
+		assert.equal(
+			r.stdout,
+			`live draft asset digest mismatch for ${name} (expected sha256:${sha256("archive")})`,
+		);
+	}
 });
