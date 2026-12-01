@@ -988,8 +988,13 @@ test("design coverage matrix", async ({
 				["row-badge-alerts", "3 alerts"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
-			// The row starts off-screen and a list scroll cancels a rest (useRest), so the row is
-			// scrolled into view and its scroll event delivered (two frames) before the one hover.
+			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a
+			// list scroll cancels a rest (useRest): wait for both before the one hover.
+			await expect(
+				p.locator(
+					`[data-testid="thread-row-wrap"][data-surface="thread.row"]:has([data-id="${badged.id}"])`,
+				),
+			).toHaveCount(1);
 			await row.scrollIntoViewIfNeeded();
 			await p.evaluate(
 				() =>
