@@ -419,14 +419,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Pester
-        shell: powershell
-        run: |
-          "PowerShell $($PSVersionTable.PSVersion)"
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
-          Import-Module Pester -RequiredVersion 5.7.1
-          Invoke-Pester scripts/install -Output Detailed -CI
-
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -442,6 +434,14 @@ jobs:
       # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
       - name: Release workflow tests on Windows
         run: node --test --test-timeout=300000 scripts/release-workflows.test.mjs
+
+      - name: Pester
+        shell: powershell
+        run: |
+          "PowerShell $($PSVersionTable.PSVersion)"
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -RequiredVersion 5.7.1
+          Invoke-Pester scripts/install -Output Detailed -CI
 
   lint:
     name: Lint (Biome)
