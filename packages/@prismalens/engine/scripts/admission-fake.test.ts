@@ -9,6 +9,7 @@ import {
 	admissionProblem,
 	agentEnv,
 	FAKE_MODEL,
+	KNOWN_ADMISSION_FAILURES,
 	matrixSignature,
 	parseArgs,
 	signature,
@@ -330,27 +331,31 @@ describe("admissionProblem known failures (#914)", () => {
 
 	describe("past the version the known failure holds through", () => {
 		const fixed = { ...v, pass: true, failedChecks: [] };
+		const through = KNOWN_ADMISSION_FAILURES.gemini.through;
+		const [major, minor, patch] = through.split(".").map(Number);
+		const above = `${major}.${minor + 1}.${patch}`;
+		const below = `${major}.${minor - 1}.${patch}`;
 
 		it("accepts a passing admission above the through version", () => {
-			expect(admissionProblem("gemini", fixed, 0, "0.71.1")).toBeNull();
+			expect(admissionProblem("gemini", fixed, 0, above)).toBeNull();
 		});
 
 		it("names the persisting known failure and its through version", () => {
-			expect(admissionProblem("gemini", v, 1, "0.71.1")).toContain(
-				"persists at 0.71.1, past 0.65.0",
+			expect(admissionProblem("gemini", v, 1, above)).toContain(
+				`persists at ${above}, past ${through}`,
 			);
 		});
 
 		it("reports any other failure above the through version as a plain failure", () => {
-			expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1, "0.71.1")).toBe(
+			expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1, above)).toBe(
 				"the admission failed",
 			);
 		});
 
 		it("keeps the old behaviour at or below the through version", () => {
-			expect(admissionProblem("gemini", v, 1, "0.65.0")).toBeNull();
-			expect(admissionProblem("gemini", v, 1, "0.60.0")).toBeNull();
-			expect(admissionProblem("gemini", fixed, 0, "0.65.0")).toMatch(/fixed/);
+			expect(admissionProblem("gemini", v, 1, through)).toBeNull();
+			expect(admissionProblem("gemini", v, 1, below)).toBeNull();
+			expect(admissionProblem("gemini", fixed, 0, through)).toMatch(/fixed/);
 		});
 	});
 });
