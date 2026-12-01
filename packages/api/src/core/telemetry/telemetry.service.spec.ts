@@ -575,6 +575,46 @@ describe("TelemetryService (#602)", () => {
 		});
 	});
 
+	it("stamps install_active with the UTC midnight of the day it marked, even when the marker write crosses midnight (#1243)", async () => {
+		let now = new Date("2026-09-25T12:00:00.000Z");
+		const { prisma, service, optIn, fetchImpl, sent } = setup(() => now);
+		await optIn();
+		fetchImpl.mockClear();
+
+		now = new Date("2026-09-26T23:59:59.900Z");
+		const realUpsert = prisma.setting.upsert.getMockImplementation();
+		let release = () => {};
+		let paused = () => {};
+		const markerPaused = new Promise<void>((r) => {
+			paused = r;
+		});
+		prisma.setting.upsert.mockImplementationOnce(async (args) => {
+			paused();
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return realUpsert?.(args);
+		});
+
+		const marker = service.checkInstallActive();
+		await markerPaused;
+		now = new Date("2026-09-27T00:00:00.100Z");
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		release();
+		await marker;
+		await service.checkInstallActive();
+
+		expect(sent().map((e) => e.event)).toEqual([
+			"install_active",
+			"install_active",
+		]);
+		expect(
+			sent()
+				.filter((e) => e.event === "install_active")
+				.map((e) => e.timestamp),
+		).toEqual(["2026-09-26T00:00:00.000Z", "2026-09-27T00:00:00.000Z"]);
+	});
+
 	it("maintains a recentlySent ring buffer of the last 20 posted payloads without api_key, newest first", async () => {
 		const { service, optIn, fetchImpl } = setup();
 		expect((await service.getSettings()).recentlySent).toEqual([]);
