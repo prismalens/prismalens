@@ -36,9 +36,16 @@ if [ -e "$profile" ]; then
 	sudo rm -f "$profile"
 fi
 [ ! -e "$profile" ] || fail "$profile is still there"
-# Without a profile, an unprivileged user namespace is refused: the restriction is live.
-if unshare -U true 2>/dev/null; then fail "unshare -U succeeded, so the restriction isn't in force"; fi
-pass "kernel.apparmor_restrict_unprivileged_userns=1, no $profile, and unshare -U is refused"
+# On 24.04 an unprofiled process may create the namespace but holds no capability in it
+# (Ubuntu's unprivileged_userns profile: "deny capability"), so the probe mounts inside one.
+# It must pass with the sysctl at 0, or its failure at 1 proves nothing.
+userns_probe() { unshare --user --map-root-user --mount sh -c 'mount -t tmpfs none /mnt' 2>&1; }
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null || fail "couldn't set the sysctl to 0 for the control"
+control=$(userns_probe) || fail "the userns probe fails even unrestricted, so it can't show the restriction: $control"
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 >/dev/null || fail "couldn't set the sysctl back to 1"
+[ "$(cat "$sysctl_file")" = 1 ] || fail "kernel.apparmor_restrict_unprivileged_userns is $(cat "$sysctl_file"), not 1"
+if userns_probe >/dev/null; then fail "a mount inside an unprivileged user namespace succeeded, so the restriction isn't in force"; fi
+pass "kernel.apparmor_restrict_unprivileged_userns=1, no $profile, and an unprofiled user namespace holds no capability"
 
 scratch=$(mktemp -d)
 cleanup() {
