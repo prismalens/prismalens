@@ -347,6 +347,7 @@ Describe "install.ps1 and the desktop app" {
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Match ([regex]::Escape("$theirs isn't the app this installer put there; it and the folders that hold it were left as they are"))
 		$run.Stderr | Should -Match ([regex]::Escape("$(Join-Path $work 'data') stays, holding only what this installer didn't put there"))
+		$run.Stderr | Should -Not -Match "Removed the desktop app"
 		Get-Content (Join-Path $theirs "marker.txt") | Should -BeExactly "theirs"
 		Test-Path (Join-Path $work "data\receipt") | Should -BeFalse
 		Test-Path (Join-Path $work "data\runtime") | Should -BeFalse
@@ -494,7 +495,7 @@ function global:Move-Item {
 		Test-Path (Join-Path $work "data") | Should -BeFalse
 	}
 
-	It "uninstall waits for a file the app's last process holds for a moment after it quits" {
+	It "uninstall waits for a file the app's last process holds for a moment after it quits, then says the app is removed" {
 		$null = Invoke-Installer $work $base $want
 		$ready = Join-Path $work "held"
 		$holder = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-Command",
@@ -504,6 +505,7 @@ function global:Move-Item {
 		$holder.WaitForExit()
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match "Removed the desktop app"
 		Test-Path (Join-Path $work "data") | Should -BeFalse
 		Test-Path $lnk | Should -BeFalse
 	}

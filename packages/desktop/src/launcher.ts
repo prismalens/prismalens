@@ -163,13 +163,17 @@ export function planLauncher(
 	}
 	if (env.platform === "linux") {
 		const path = desktopEntryPath(env);
-		if (/[\r\n]/.test(env.execPath))
-			return {
-				kind: "none",
-				reason: `${env.execPath} has a line break, which a desktop entry can't hold`,
-				notice:
-					"PrismaLens can't add itself to your app menu: its folder's path has a line break, which a menu entry can't hold. Move the app to a folder without one to get its menu entry.",
-			};
+		for (const [pattern, what, where] of [
+			[/[\r\n]/, "a line break", "entry"],
+			[/=/, "an =", "entry's program path"],
+		] as const) {
+			if (pattern.test(env.execPath))
+				return {
+					kind: "none",
+					reason: `${env.execPath} has ${what}, which a desktop ${where} can't hold`,
+					notice: `PrismaLens can't add itself to your app menu: its folder's path has ${what}, which a menu ${where} can't hold. Move the app to a folder without one to get its menu entry.`,
+				};
+		}
 		const icon = posix.join(env.resourcesPath, "icon.png");
 		const contents = desktopEntry(env.execPath, env.exists(icon) ? icon : null);
 		if (env.isLink(path)) return { kind: "none", reason: `${path} isn't ours` };

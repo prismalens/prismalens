@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,7 +10,7 @@ import {
 	readUpdateChannel,
 	writeUpdateChannel,
 } from "@prismalens/config";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	commandVersion,
 	pinnedVersionValid,
@@ -18,6 +18,7 @@ import {
 	launcherSteps,
 	rollbackSteps,
 	runSteps,
+	settleUpgradeTrial,
 	STEP_TIMEOUT_MS,
 	resolveUpdateChannel,
 	appPackageInstalled,
@@ -26,6 +27,7 @@ import {
 	upgradeArgv,
 	upgradeEnv,
 } from "./upgrade.js";
+import { switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-trial.js";
 
 describe("launcherSteps (#717)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.6" };
@@ -343,5 +345,115 @@ describe("desktopRollbackNote", () => {
 		expect(desktopRollbackNote("version=0.5.6\ndesktop=1\ndesktop_version=0.5.6\n", "0.5.6", rerun)).toBe(null);
 		expect(desktopRollbackNote("version=0.5.6\ndesktop=0\n", "0.5.6", rerun)).toBe(null);
 		expect(desktopRollbackNote(null, "0.5.6", rerun)).toBe(null);
+	});
+});
+
+describe("settleUpgradeTrial (#1279)", () => {
+	const rerun = "curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.6";
+	const note = `The desktop app is still 0.5.7, and opening it would migrate the restored database again. Keep it closed and run: ${rerun}`;
+	const receiptAt = (version: string) => `version=${version}\nchannel=installer\ndesktop=1\ndesktop_version=0.5.7\n`;
+	let root: string;
+	let ws: string;
+	let data: string;
+	let bin: string;
+
+	const wrapper = (target: string) => `#!/bin/sh
+exec "${target}" "$@"
+`;
+	const read = (...path: string[]) => readFileSync(join(...path), "utf8");
+	const trialOn = (channel: string) => ({ from: "0.5.6", to: "0.5.7", channel, startedAt: "t" });
+
+	// An installer upgrade at the start of its trial: the database snapshotted, then the app and
+	// CLI replaced by 0.5.7 and the database migrated.
+	beforeEach(() => {
+		root = mkdtempSync(join(tmpdir(), "pl-settle-"));
+		ws = join(root, "ws");
+		data = join(root, "data");
+		bin = join(root, "bin");
+		mkdirSync(ws);
+		mkdirSync(join(data, "runtime", "0.5.6", "bin"), { recursive: true });
+		mkdirSync(bin);
+		writeFileSync(join(data, "runtime", "0.5.6", "bin", "pl"), "");
+		writeFileSync(join(ws, "prismalens.db"), "old-db");
+		takeSnapshot(ws, trialOn("installer"));
+		writeFileSync(join(ws, "prismalens.db"), "new-db");
+		for (const name of ["pl", "prismalens"]) {
+			writeFileSync(join(bin, name), wrapper(`${data}/runtime/0.5.7/bin/${name}`));
+		}
+		writeFileSync(join(data, "receipt"), receiptAt("0.5.7"));
+	});
+	afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+	async function settle(over: Partial<TrialDeps> = {}) {
+		const log = { error: vi.fn(), warn: vi.fn() };
+		const start = vi.fn(() => true);
+		const ok = await settleUpgradeTrial({
+			deps: {
+				workspace: ws,
+				trial: trialOn("installer"),
+				check: async () => ({ ok: false, reason: "crashed" }),
+				stop: () => true,
+				start,
+				switchBack: () => switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.5.6" }),
+				...over,
+			},
+			receiptPath: join(data, "receipt"),
+			rerunCommand: rerun,
+			log,
+		});
+		return { ok, start, errors: log.error.mock.calls, warnings: log.warn.mock.calls };
+	}
+
+	it("restores the database and CLI, and warns that the desktop app stayed newer when a trial fails after replacement", async () => {
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(read(bin, "pl")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "pl")));
+		expect(read(bin, "prismalens")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "prismalens")));
+		expect(read(data, "receipt")).toBe(receiptAt("0.5.6"));
+		expect(run.start).toHaveBeenCalledTimes(1);
+		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
+		expect(run.warnings).toEqual([[note]]);
+	});
+
+	it("still warns about the desktop app when the database is restored but the old CLI is gone", async () => {
+		rmSync(join(data, "runtime", "0.5.6"), { recursive: true });
+		const run = await settle();
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(run.start).not.toHaveBeenCalled();
+		expect(run.errors).toEqual([
+			[
+				"0.5.7 didn't come up. The database is restored to before the upgrade, but crashed; the installer no longer keeps 0.5.6, so the service is stopped.",
+			],
+		]);
+		expect(run.warnings).toEqual([[note]]);
+	});
+
+	it("says nothing is restored yet and skips the downgrade note when stopping the failed trial fails", async () => {
+		const run = await settle({ stop: () => false });
+		expect(run.ok).toBe(false);
+		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(read(data, "receipt")).toBe(receiptAt("0.5.7"));
+		expect(run.start).not.toHaveBeenCalled();
+		expect(run.errors).toEqual([
+			["0.5.7 didn't come up (crashed; 0.5.7 couldn't be stopped, so nothing is restored yet and pl upgrade retries)."],
+		]);
+		expect(run.warnings).toEqual([]);
+	});
+
+	it("gives no desktop note outside the installer channel, even beside a receipt naming a newer app", async () => {
+		const run = await settle({ trial: trialOn("npm"), switchBack: () => null });
+		expect(run.ok).toBe(false);
+		expect(run.errors).toEqual([["0.5.7 didn't come up (crashed). The database is restored and 0.5.6 runs again."]]);
+		expect(run.warnings).toEqual([]);
+	});
+
+	it("returns true, keeps the migrated database and logs nothing for a healthy trial", async () => {
+		const run = await settle({ check: async () => ({ ok: true }) });
+		expect(run.ok).toBe(true);
+		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(run.errors).toEqual([]);
+		expect(run.warnings).toEqual([]);
 	});
 });

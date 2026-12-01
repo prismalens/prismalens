@@ -349,7 +349,7 @@ function Remove-Desktop {
 		Remove-Item -LiteralPath $shortcut -Force
 		Done "Removed the Start menu shortcut $shortcut"
 	}
-	if ($hadApp) { Done "Removed the desktop app" }
+	if ($hadApp -and -not (Test-Path -LiteralPath $desktopRoot)) { Done "Removed the desktop app" }
 }
 
 # Unpacks the verified app zip to desktop\<version> and points the Start menu shortcut at it. Returns the shortcut path.

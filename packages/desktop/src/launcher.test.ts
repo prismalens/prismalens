@@ -139,6 +139,15 @@ describe("planLauncher on Linux", () => {
 			reason: `${entryPath} opens ${installed}`,
 		});
 	});
+
+	it("leaves the installer's /bin/sh launch entry alone when its launch script exists", () => {
+		const launch = "/home/ada/.local/share/prismalens/desktop/launch";
+		const entry = `[Desktop Entry]\nExec=/bin/sh "${launch}"\nX-PrismaLens-Installer=true\n`;
+		expect(planLauncher(env("linux", { [entryPath]: entry, [launch]: "" }), noShortcut)).toEqual({
+			kind: "none",
+			reason: `${entryPath} opens ${launch}`,
+		});
+	});
 });
 
 describe("planLauncher on macOS", () => {
@@ -198,6 +207,16 @@ describe("planLauncher beside a package manager or a launcher it can't read", ()
 			reason: "/home/ada/a\nb/prismalens has a line break, which a desktop entry can't hold",
 			notice:
 				"PrismaLens can't add itself to your app menu: its folder's path has a line break, which a menu entry can't hold. Move the app to a folder without one to get its menu entry.",
+		});
+	});
+
+	it("writes no entry for a path with an =, which env treats as an assignment", () => {
+		const eq = env("linux", {}, { execPath: "/home/ada/a=b/prismalens" });
+		expect(planLauncher(eq, noShortcut)).toEqual({
+			kind: "none",
+			reason: "/home/ada/a=b/prismalens has an =, which a desktop entry's program path can't hold",
+			notice:
+				"PrismaLens can't add itself to your app menu: its folder's path has an =, which a menu entry's program path can't hold. Move the app to a folder without one to get its menu entry.",
 		});
 	});
 });
