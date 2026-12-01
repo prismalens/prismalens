@@ -7,7 +7,10 @@ import { join } from "node:path";
 import { getConfig, resetConfig } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logger } from "./index.js";
-import { LoggerService } from "./integrations/nestjs/index.js";
+import {
+	FRAMEWORK_BOOTSTRAP_CONTEXTS,
+	LoggerService,
+} from "./integrations/nestjs/index.js";
 
 // pino-roll writes from a worker thread whose cold start grows with runner load.
 const FILE_WAIT_MS = 20_000;
@@ -96,6 +99,12 @@ describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 	}
 
 	describe("LoggerService framework contexts", () => {
+		it("exports every NestJS bootstrap context as framework", () => {
+			expect([...FRAMEWORK_BOOTSTRAP_CONTEXTS].sort()).toEqual(
+				[...FRAMEWORK_CONTEXTS].sort(),
+			);
+		});
+
 		it.each(FRAMEWORK_CONTEXTS)(
 			"writes %s log() at debug and keeps its warn and error, when Nest passes the context",
 			async (context) => {
