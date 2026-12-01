@@ -36,13 +36,18 @@ function runChecks(args, platform) {
 	);
 }
 
-test("--only rollback is N/A on Windows and macOS: no SKIP, no FAIL, exit 0", () => {
+test("--only rollback and optout are N/A on Windows and macOS: no SKIP, no FAIL, exit 0", () => {
 	for (const platform of ["win32", "darwin"]) {
-		const res = runChecks(["--only", "rollback", "--no-skip"], platform);
-		assert.equal(res.status, 0, res.stderr);
-		assert.match(res.stdout, /^N\/A\s+rollback\s+N\/A: .*systemd-only/m);
-		assert.equal(/^SKIP/m.test(res.stdout), false);
-		assert.equal(res.stdout.includes("FAIL"), false);
+		for (const name of ["rollback", "optout"]) {
+			const res = runChecks(["--only", name, "--no-skip"], platform);
+			assert.equal(res.status, 0, res.stderr);
+			assert.match(
+				res.stdout,
+				new RegExp(`^N/A\\s+${name}\\s+N/A: .*systemd-only`, "m"),
+			);
+			assert.equal(/^SKIP/m.test(res.stdout), false);
+			assert.equal(res.stdout.includes("FAIL"), false);
+		}
 	}
 });
 
@@ -51,13 +56,13 @@ test("--only with a name it does not know exits 1 and names the known checks", (
 	assert.equal(res.status, 1);
 	assert.match(
 		res.stderr,
-		/--only takes telemetry, update, lock, reset, hosts, upgrade, rollback/,
+		/--only takes telemetry, update, lock, reset, hosts, upgrade, rollback, optout/,
 	);
 });
 
 test("--help lists every check and --no-skip", () => {
 	const res = runChecks(["--help"]);
 	assert.equal(res.status, 0);
-	for (const word of ["telemetry", "rollback", "--no-skip"])
+	for (const word of ["telemetry", "rollback", "optout", "--no-skip"])
 		assert.ok(res.stdout.includes(word), word);
 });

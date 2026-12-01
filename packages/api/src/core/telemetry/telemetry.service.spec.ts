@@ -536,6 +536,45 @@ describe("TelemetryService (#602)", () => {
 		restarted.onModuleDestroy();
 	});
 
+	it("an opt-out saved while the daily marker's write is in flight stays off, and nothing is sent or listed (#1243)", async () => {
+		let now = new Date("2026-09-25T12:00:00.000Z");
+		const { prisma, service, optIn, fetchImpl, stored } = setup(() => now);
+		await optIn();
+		fetchImpl.mockClear();
+		const listedBefore = (await service.getSettings()).recentlySent;
+		now = new Date("2026-09-26T12:00:00.000Z");
+
+		const realUpsert = prisma.setting.upsert.getMockImplementation();
+		let release = () => {};
+		let paused = () => {};
+		const markerPaused = new Promise<void>((r) => {
+			paused = r;
+		});
+		prisma.setting.upsert.mockImplementationOnce(async (args) => {
+			paused();
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return realUpsert?.(args);
+		});
+		const marker = service.checkInstallActive();
+		await markerPaused;
+		const saved = service.update({ enabled: false });
+		// Let the save run as far as it can before the marker's write lands.
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		release();
+		const settings = await saved;
+		await marker;
+
+		expect(settings.enabled).toBe(false);
+		expect(stored()?.enabled).toBe(false);
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(await service.getSettings()).toMatchObject({
+			enabled: false,
+			recentlySent: listedBefore,
+		});
+	});
+
 	it("maintains a recentlySent ring buffer of the last 20 posted payloads without api_key, newest first", async () => {
 		const { service, optIn, fetchImpl } = setup();
 		expect((await service.getSettings()).recentlySent).toEqual([]);
