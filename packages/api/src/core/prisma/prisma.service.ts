@@ -275,7 +275,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 	async onModuleInit(): Promise<void> {
 		try {
 			await prisma.$connect();
-			this.logger.log("Database connection established");
+			this.logger.debug("Database connection established");
 		} catch (error) {
 			this.logger.error("Database connection failed!");
 			this.logger.error('Run "pnpm db:init" to initialize the database');
@@ -285,6 +285,6 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
 	async onModuleDestroy(): Promise<void> {
 		await prisma.$disconnect();
-		this.logger.log("Database connection closed");
+		this.logger.debug("Database connection closed");
 	}
 }

@@ -9,7 +9,7 @@
 
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, isIP } from "node:net";
+import { connect, createServer, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -129,6 +129,38 @@ export async function waitForReady(
 		} catch {
 			// not listening yet
 		}
+		await sleep(intervalMs);
+	}
+	return false;
+}
+
+/**
+ * Poll the URL's host and port until a TCP connection opens: https readiness,
+ * where no certificate has to be trusted. False on timeout.
+ */
+export async function waitForPort(
+	url: string,
+	opts: Omit<WaitForReadyOptions, "fetchImpl"> = {},
+): Promise<boolean> {
+	const { hostname, port } = new URL(url);
+	const host = hostname.replace(/^\[|\]$/g, "");
+	const intervalMs = opts.intervalMs ?? 250;
+	const sleep =
+		opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+	const deadline = Date.now() + (opts.timeoutMs ?? 60_000);
+	while (Date.now() < deadline) {
+		const open = await new Promise<boolean>((resolve) => {
+			// `URL` drops a scheme's default port.
+			const socket = connect({ host, port: Number(port || 443) });
+			const done = (result: boolean) => {
+				socket.destroy();
+				resolve(result);
+			};
+			socket.setTimeout(intervalMs * 4, () => done(false));
+			socket.once("connect", () => done(true));
+			socket.once("error", () => done(false));
+		});
+		if (open) return true;
 		await sleep(intervalMs);
 	}
 	return false;

@@ -27,7 +27,7 @@ export class CredentialsService {
 		}
 
 		this.vault = TokenVault.fromHex(keyHex);
-		this.logger.log("TokenVault initialized successfully");
+		this.logger.debug("TokenVault initialized successfully");
 	}
 
 	getVault(): TokenVault {

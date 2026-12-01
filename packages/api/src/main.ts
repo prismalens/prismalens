@@ -70,6 +70,21 @@ process.on("message", (message) => {
 	else process.exit(143);
 });
 
+async function exitWithError(
+	logger: Logger,
+	...messages: string[]
+): Promise<never> {
+	// The flush may not hold the event loop open, so a drained loop must still exit 1.
+	process.exitCode = 1;
+	for (const message of messages) logger.error(message);
+	await Logger.flush();
+	process.exit(1);
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 async function bootstrap() {
 	/**
 	 * PRE-BOOTSTRAP VALIDATION (Fail Fast)
@@ -98,13 +113,13 @@ async function bootstrap() {
 		acquireWorkspaceLock(ensureAppDataDir(), { port, host });
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
-		logger.error(
+		await exitWithError(
+			logger,
 			serviceOwnsWorkspace(ensureAppDataDir()) &&
 				process.env.PRISMALENS_SERVICE !== "1"
 				? `${error.message} A background service runs on this workspace: see \`pl service status\`.`
 				: error.message,
 		);
-		process.exit(1);
 	}
 
 	/**
@@ -114,7 +129,7 @@ async function bootstrap() {
 	 */
 	try {
 		const migration = await runMigrations({
-			log: (message) => logger.info(message),
+			log: (message) => logger.debug(message),
 		});
 		if (migration.status === "applied") {
 			logger.info(
@@ -125,14 +140,16 @@ async function bootstrap() {
 		}
 	} catch (error) {
 		if (error instanceof MigrationError) {
-			logger.error(`Database migration refused [${error.code}]`);
-			logger.error(error.message);
-		} else {
-			logger.error(
-				`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
+			await exitWithError(
+				logger,
+				`Database migration refused [${error.code}]`,
+				error.message,
 			);
 		}
-		process.exit(1);
+		await exitWithError(
+			logger,
+			`Database migration failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
 	}
 
 	// Create an initial context to read config before creating the full app (optional pattern)
@@ -155,16 +172,16 @@ async function bootstrap() {
 					cert: fs.readFileSync(certPath),
 				};
 			} else {
-				logger.error(
+				await exitWithError(
+					logger,
 					`SSL Key or Cert file not found. Key: ${keyPath}, Cert: ${certPath}`,
 				);
-				process.exit(1);
 			}
 		} else {
-			logger.error(
+			await exitWithError(
+				logger,
 				"PRISMALENS_PROTOCOL is https but PRISMALENS_SSL_KEY or PRISMALENS_SSL_CERT is missing.",
 			);
-			process.exit(1);
 		}
 	}
 
@@ -174,20 +191,21 @@ async function bootstrap() {
 		process.env.PRISMALENS_LAN === "1",
 	);
 	if (refusal) {
-		logger.error(refusal);
-		process.exit(1);
+		await exitWithError(logger, refusal);
 	}
 
 	const app = await NestFactory.create(AppModule, {
 		httpsOptions,
 		bodyParser: false, // Required for oRPC to handle body parsing
-		bufferLogs: true,
+		// Set at creation so a provider that fails to construct reaches the log file;
+		// abortOnError off lets that record flush before the exit.
+		logger: new LoggerService(),
+		abortOnError: false,
 		// A browser holding an event stream open would otherwise keep close() waiting forever (walk f20).
 		forceCloseConnections: true,
-	});
-
-	// LoggerService is transient-scoped, so get() throws InvalidClassScopeException.
-	app.useLogger(await app.resolve(LoggerService));
+	}).catch((error: unknown) =>
+		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
+	);
 
 	const configService = app.get(ConfigService);
 
@@ -199,11 +217,11 @@ async function bootstrap() {
 	// Refused before anything reads it: a wildcard with credentials is a
 	// vulnerability, not a configuration.
 	if (corsOrigins?.trim() === "*") {
-		logger.error(
+		await exitWithError(
+			logger,
 			'PRISMALENS_CORS_ORIGIN="*" is not allowed with credentials. ' +
 				'Use specific origins like "https://example.com,https://app.example.com"',
 		);
-		process.exit(1);
 	}
 
 	// Security response headers. Registered first so every response carries
@@ -293,9 +311,9 @@ async function bootstrap() {
 			allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
 		});
 
-		logger.info(`CORS enabled for origins: ${allowedOrigins.join(", ")}`);
+		logger.debug(`CORS enabled for origins: ${allowedOrigins.join(", ")}`);
 	} else {
-		logger.info(
+		logger.debug(
 			"CORS disabled (single-origin serving). Set PRISMALENS_CORS_ORIGIN to " +
 				"allow a specific external origin.",
 		);
@@ -367,10 +385,10 @@ async function bootstrap() {
 		await app.listen(port, host);
 	} catch (error: unknown) {
 		if (isEaddrinuseError(error)) {
-			logger.error(
+			await exitWithError(
+				logger,
 				`Port ${port} on ${host} is already in use. Specify a different port with --port or PRISMALENS_PORT.`,
 			);
-			process.exit(1);
 		}
 		throw error;
 	}
@@ -379,9 +397,17 @@ async function bootstrap() {
 	app.get(TerminalService).attach(app.getHttpServer());
 
 	const protocolDisplay = httpsOptions ? "https" : "http";
-	logger.info(`PrismaLens API running on ${protocolDisplay}://${host}:${port}`);
-	logger.info(`Health check: ${protocolDisplay}://${host}:${port}/health`);
-	logger.info(`API endpoints: ${protocolDisplay}://${host}:${port}/api`);
+	const urlHost = host.includes(":") ? `[${host}]` : host;
+	const readyMessage = `PrismaLens API running on ${protocolDisplay}://${urlHost}:${port} (v${resolveServiceVersion()}, data: ${ensureAppDataDir()}, logs: ${getConfig().PRISMALENS_LOG_FILE_LOCATION})`;
+	logger.info(readyMessage);
+	// Electron's backend spawn ignores stdout and pipes stderr (`desktop/src/backend.ts`),
+	// so quiet mode emits the single ready line to stderr there without duplicating verbose output.
+	if (
+		process.env.PRISMALENS_RUN_MODE === "electron" &&
+		getConfig().PRISMALENS_LOG_CONSOLE === "quiet"
+	) {
+		process.stderr.write(`INFO: ${readyMessage}\n`);
+	}
 
 	// `pl up` mints the host's startup link itself (ADR 0004 §8). In dev
 	// nothing else does, and the browser is Vite's, so the API prints one.

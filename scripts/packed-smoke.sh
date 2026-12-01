@@ -11,9 +11,8 @@
 # Since #237 this is also the `pl up` gate: the tarball carries the NestJS API,
 # the forked investigation child and the built SPA, so the smoke boots the whole
 # application from the INSTALLED package and drives it over HTTP. A boot log
-# without `[RouterExplorer] Mapped` lines means it did not boot — every HTTP
-# assertion below is worthless in that case, so the route count is asserted
-# FIRST and hard.
+# without the `PrismaLens API running` ready record means it never listened, so
+# that record is asserted FIRST and hard, before any HTTP assertion.
 #
 # Usage: packed-smoke.sh <dir-with-tarball>
 #   The dir must hold the app tarball from `node scripts/pack-cli.mjs`:
@@ -229,29 +228,23 @@ while [ "$i" -lt 120 ]; do
 	sleep 1
 done
 
-# THE gate. #327 reported HTTP assertions for an artifact that never booted; the
-# route table is the only thing that distinguishes the two, so it is checked
-# before any probe and the boot log is dumped when it fails.
-# NB: match on `Mapped {` alone. Nest colourises, so ANSI escapes sit between
-# the `[RouterExplorer]` tag and the message and a combined pattern silently
-# counts zero — which is indistinguishable from "did not boot".
-# Nest's own start line, not a route count: #628 deleted routes and 95 fell under a floor of 100.
-ROUTES=$(grep -c "Mapped {" "$UP_LOG" 2>/dev/null) || ROUTES=0
-if [ "$ROUTES" -lt 1 ] || ! grep -q "Nest application successfully started" "$UP_LOG"; then
+# THE gate (#327): the ready record is written only once the server listens, and
+# Nest's route and start records are debug, absent at the default level.
+if ! grep -q "PrismaLens API running" "$UP_LOG" 2>/dev/null; then
 	echo "----- boot log -----" >&2
 	tail -60 "$UP_LOG" >&2
-	fail "pl up mapped $ROUTES routes — it did not boot, so no HTTP assertion below means anything"
+	fail "pl up never logged 'PrismaLens API running' — it died or never listened, so no HTTP assertion below means anything"
 fi
-echo "    mapped routes: $ROUTES"
+echo "    ready: $(grep -m1 "PrismaLens API running" "$UP_LOG")"
 
 APP_LOG="$UP_DIR/workspace/logs/prismalens.1.log"
 # The file transport writes from a worker thread, so it may trail the console.
 i=0
-until grep -q "Mapped {" "$APP_LOG" 2>/dev/null || [ "$i" -ge 10 ]; do
+until grep -q "PrismaLens API running" "$APP_LOG" 2>/dev/null || [ "$i" -ge 10 ]; do
 	i=$((i + 1))
 	sleep 1
 done
-grep -q "Mapped {" "$APP_LOG" 2>/dev/null || fail "the API log file $APP_LOG is missing or has no route records"
+grep -q "PrismaLens API running" "$APP_LOG" 2>/dev/null || fail "the API log file $APP_LOG is missing or has no ready record"
 # Started under NODE_ENV=development above: pl up must run the packaged app as production anyway.
 grep -q '"environment":"production"' "$APP_LOG" || fail "pl up did not run as production under an inherited NODE_ENV=development"
 [ -L "$UP_DIR/workspace/logs/prismalens.log" ] && fail "a log symlink is back; it needs admin on Windows"

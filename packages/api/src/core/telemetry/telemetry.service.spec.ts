@@ -98,6 +98,31 @@ function setup(
 }
 
 /**
+ * Holds the next row upsert until `release()`. Race `reached` against the caller,
+ * then check `row()`: it stays undefined if the caller finished without writing.
+ */
+function pauseNextUpsert(prisma: ReturnType<typeof fakePrisma>) {
+	const write = prisma.setting.upsert.getMockImplementation();
+	if (!write) throw new Error("fakePrisma has no upsert to pause");
+	let release = () => {};
+	const gate = new Promise<void>((r) => {
+		release = r;
+	});
+	let signal = () => {};
+	const reached = new Promise<void>((r) => {
+		signal = r;
+	});
+	let row: Record<string, unknown> | undefined;
+	prisma.setting.upsert.mockImplementationOnce(async (args) => {
+		row = JSON.parse(args.create.value) as Record<string, unknown>;
+		signal();
+		await gate;
+		return write(args);
+	});
+	return { reached, release: () => release(), row: () => row };
+}
+
+/**
  * Pin every force-off input, so what these tests assert depends on the code
  * rather than on the shell that started them.
  *
@@ -534,6 +559,85 @@ describe("TelemetryService (#602)", () => {
 		// Clean up interval
 		service.onModuleDestroy();
 		restarted.onModuleDestroy();
+	});
+
+	it("an opt-out saved while the daily marker's write is in flight stays off, and nothing is sent or listed (#1243)", async () => {
+		let now = new Date("2026-09-25T12:00:00.000Z");
+		const { prisma, service, optIn, fetchImpl, events, stored } = setup(
+			() => now,
+		);
+		await optIn();
+		expect(events()).toEqual(["setup_completed", "install_active"]);
+		const listedBefore = (await service.getSettings()).recentlySent;
+		expect(listedBefore.map((e) => e.payload.event)).toEqual([
+			"install_active",
+			"setup_completed",
+		]);
+		fetchImpl.mockClear();
+
+		now = new Date("2026-09-26T12:00:00.000Z");
+		const held = pauseNextUpsert(prisma);
+		const marker = service.checkInstallActive();
+		await Promise.race([held.reached, marker]);
+		// The held write is the day's marker, carrying consent as it was before the save.
+		expect(held.row()).toMatchObject({
+			enabled: true,
+			lastActiveDay: "2026-09-26",
+		});
+
+		const saved = service.update({ enabled: false });
+		// Let the save run as far as it can before the marker's write lands.
+		for (let i = 0; i < 50; i++) await Promise.resolve();
+		held.release();
+		const [acknowledged] = await Promise.all([saved, marker]);
+
+		expect(acknowledged.enabled).toBe(false);
+		expect(acknowledged.recentlySent).toEqual(listedBefore);
+		expect(stored()?.enabled).toBe(false);
+		expect(fetchImpl).not.toHaveBeenCalled();
+		const after = await service.getSettings();
+		expect(after.enabled).toBe(false);
+		expect(after.recentlySent).toEqual(listedBefore);
+
+		// Still off on the next day's check.
+		now = new Date("2026-09-27T12:00:00.000Z");
+		await service.checkInstallActive();
+		expect(stored()?.enabled).toBe(false);
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect((await service.getSettings()).recentlySent).toEqual(listedBefore);
+	});
+
+	it("stamps install_active with the UTC midnight of the day it marked, even when the marker write crosses midnight (#1243)", async () => {
+		let now = new Date("2026-09-25T12:00:00.000Z");
+		const { prisma, service, optIn, fetchImpl, sent, stored } = setup(
+			() => now,
+		);
+		await optIn();
+		fetchImpl.mockClear();
+		const stamps = () => sent().map((e) => [e.event, e.timestamp]);
+
+		now = new Date("2026-09-26T23:59:59.900Z");
+		const held = pauseNextUpsert(prisma);
+		const marker = service.checkInstallActive();
+		await Promise.race([held.reached, marker]);
+		expect(held.row()).toMatchObject({ lastActiveDay: "2026-09-26" });
+		// Nothing has gone out yet, so the send happens after the clock has crossed.
+		expect(stamps()).toEqual([]);
+
+		now = new Date("2026-09-27T00:00:00.100Z");
+		held.release();
+		await marker;
+		expect(stored()?.lastActiveDay).toBe("2026-09-26");
+		expect(stamps()).toEqual([["install_active", "2026-09-26T00:00:00.000Z"]]);
+
+		// The new day is still unmarked: it goes out once, however often it is checked.
+		await service.checkInstallActive();
+		await service.checkInstallActive();
+		expect(stored()?.lastActiveDay).toBe("2026-09-27");
+		expect(stamps()).toEqual([
+			["install_active", "2026-09-26T00:00:00.000Z"],
+			["install_active", "2026-09-27T00:00:00.000Z"],
+		]);
 	});
 
 	it("maintains a recentlySent ring buffer of the last 20 posted payloads without api_key, newest first", async () => {

@@ -487,6 +487,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install the script tests' dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+
+      # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
+      - name: Release workflow tests on Windows
+        run: node --test --test-timeout=300000 scripts/release-workflows.test.mjs
+
       - name: Pester
         shell: powershell
         run: |

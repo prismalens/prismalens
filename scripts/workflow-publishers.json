@@ -492,6 +492,24 @@
 				"env": null
 			},
 			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"path": ".release-tools",
+					"persist-credentials": false,
+					"sparse-checkout": "scripts/release-notes.mjs\n",
+					"sparse-checkout-cone-mode": false
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+				"with": {
+					"node-version-file": ".nvmrc"
+				},
+				"env": null
+			},
+			{
 				"run": "gh release download \"$TAG\" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -D assets --repo \"$GITHUB_REPOSITORY\"",
 				"cwd": ".",
 				"env": {
@@ -500,7 +518,7 @@
 				}
 			},
 			{
-				"run": "cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS",
+				"run": "cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS\necho \"sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": null
 			},
@@ -532,6 +550,15 @@
 					"GH_TOKEN": "${{ github.token }}",
 					"TAG": "${{ needs.draft.outputs.tag }}"
 				}
+			},
+			{
+				"run": "gh release view \"$TAG\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/raw-body.md\"\nnode .release-tools/scripts/release-notes.mjs --version \"$VERSION\" --body-file \"$RUNNER_TEMP/raw-body.md\" --assets-dir assets --out \"$RUNNER_TEMP/notes.md\"\ngh release edit \"$TAG\" --notes-file \"$RUNNER_TEMP/notes.md\" --repo \"$GITHUB_REPOSITORY\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}"
+				}
 			}
 		]
 	},
@@ -540,6 +567,15 @@
 		"job": "publish-release",
 		"call": null,
 		"steps": [
+			{
+				"run": "set -eu\ntest -n \"$SUMS_SHA256\" || { echo \"missing sums sha256 output\"; exit 1; }\nmkdir -p \"$RUNNER_TEMP/verify-sums\"\ngh release download \"$TAG\" -p SHA256SUMS -D \"$RUNNER_TEMP/verify-sums\" --clobber --repo \"$GITHUB_REPOSITORY\"\nactual=$(sha256sum \"$RUNNER_TEMP/verify-sums/SHA256SUMS\" | cut -d' ' -f1)\n[ \"$actual\" = \"$SUMS_SHA256\" ] || { echo \"SHA256SUMS changed after sums job: $actual != $SUMS_SHA256\"; exit 1; }\ngh release view \"$TAG\" --json assets --jq '.assets[] | \"\\(.digest // \"\")  \\(.name)\"' --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/verify-sums/live-digests.txt\"\nwhile IFS=' ' read -r hash name; do\n  [ -n \"$hash\" ] || continue\n  name=\"${name#\\*}\"\n  grep -Fqx \"sha256:$hash  $name\" \"$RUNNER_TEMP/verify-sums/live-digests.txt\" || {\n    echo \"live draft asset digest mismatch for $name (expected sha256:$hash)\"\n    exit 1\n  }\ndone < \"$RUNNER_TEMP/verify-sums/SHA256SUMS\"\ngrep -Fqx \"sha256:$SUMS_SHA256  SHA256SUMS\" \"$RUNNER_TEMP/verify-sums/live-digests.txt\" || {\n  echo \"live draft SHA256SUMS digest mismatch (expected sha256:$SUMS_SHA256)\"\n  exit 1\n}\nexpected_count=$(grep -c '[^[:space:]]' \"$RUNNER_TEMP/verify-sums/SHA256SUMS\")\nlive_count=$(wc -l < \"$RUNNER_TEMP/verify-sums/live-digests.txt\" | tr -d ' ')\n[ \"$live_count\" -eq \"$((expected_count + 1))\" ] || {\n  echo \"unexpected extra or missing assets on live draft ($live_count != $((expected_count + 1)))\"\n  exit 1\n}",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"SUMS_SHA256": "${{ needs.sums.outputs.sums-sha256 }}"
+				}
+			},
 			{
 				"run": "current=$(gh api \"repos/$GITHUB_REPOSITORY/releases/latest\" --jq .tag_name 2>/dev/null || true)\ncase \"$current\" in v[0-9]*) ;; *) current=\"\" ;; esac\nnewest=$(printf '%s\\n%s\\n' \"${current#v}\" \"$VERSION\" | sort -V | tail -1)\nlatest=$([ \"$newest\" = \"$VERSION\" ] && echo true || echo false)\necho \"$VERSION: current latest ${current:-none}, becomes latest: $latest\"\necho \"latest=$latest\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
@@ -574,6 +610,39 @@
 			"permissions": null
 		},
 		"steps": []
+	},
+	{
+		"file": "release.yml",
+		"job": "mirror-notes",
+		"call": null,
+		"steps": [
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"persist-credentials": false,
+					"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\n",
+					"sparse-checkout-cone-mode": false
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+				"with": {
+					"node-version-file": ".nvmrc"
+				},
+				"env": null
+			},
+			{
+				"run": "set -eu\nupdate_release_links() {\n  local rtag=\"$1\" rver=\"${1#v}\"\n  local body_file=\"$RUNNER_TEMP/body-$rtag.md\"\n  local out_file=\"$RUNNER_TEMP/notes-$rtag.md\"\n  local assets_list=\"$RUNNER_TEMP/assets-$rtag.txt\"\n  local assets_dir=\"$RUNNER_TEMP/assets-$rtag\"\n  gh release view \"$rtag\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" > \"$body_file\"\n  gh release view \"$rtag\" --json assets --jq '.assets[].name' --repo \"$GITHUB_REPOSITORY\" > \"$assets_list\"\n  mkdir -p \"$assets_dir\"\n  while IFS= read -r name; do\n    [ -z \"$name\" ] || : > \"$assets_dir/$name\"\n  done < \"$assets_list\"\n  node scripts/release-notes.mjs --version \"$rver\" --body-file \"$body_file\" --assets-dir \"$assets_dir\" --check-mirror --out \"$out_file\"\n  if [ \"$(cat \"$body_file\")\" != \"$(cat \"$out_file\")\" ]; then\n    gh release edit \"$rtag\" --notes-file \"$out_file\" --repo \"$GITHUB_REPOSITORY\"\n  fi\n}\nupdate_release_links \"$TAG\"\n# Restore GitHub download links on older releases once R2 mirror pruning removes their objects (#1238).\ngh release list --limit 20 --json tagName,isDraft,isPrerelease --repo \"$GITHUB_REPOSITORY\" \\\n  --jq '.[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName' > \"$RUNNER_TEMP/published-tags.txt\"\nrestore_release_links() {\n  local check_body=\"$RUNNER_TEMP/check-body-$1.md\"\n  gh release view \"$1\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" > \"$check_body\"\n  if grep -q 'https://downloads\\.prismalens\\.io/' \"$check_body\"; then\n    update_release_links \"$1\"\n  fi\n}\nfailed=\"\"\nwhile IFS= read -r rtag; do\n  [ -z \"$rtag\" ] || [ \"$rtag\" = \"$TAG\" ] && continue\n  # A subshell outside any condition keeps errexit on, so one tag's failure ends only that tag.\n  set +e\n  (set -e; restore_release_links \"$rtag\")\n  status=$?\n  set -e\n  [ \"$status\" -eq 0 ] || failed=\"$failed $rtag\"\ndone < \"$RUNNER_TEMP/published-tags.txt\"\nif [ -n \"$failed\" ]; then\n  echo \"::error::could not refresh release notes links for:$failed\"\n  exit 1\nfi",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}"
+				}
+			}
+		]
 	},
 	{
 		"file": "release.yml",

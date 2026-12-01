@@ -28,7 +28,13 @@ export const REDACT_PATHS = [
 	]),
 ];
 
+interface FlushableStream {
+	flush?: (cb?: (err?: Error) => void) => void;
+	flushSync?: () => void;
+}
+
 let rootPino: PinoLogger | null = null;
+let fileTransportStream: FlushableStream | null = null;
 let currentServiceInfo: ServiceInfo | null = null;
 let defaultInstance: Logger | null = null;
 
@@ -54,6 +60,7 @@ export function getRootPino(): PinoLogger {
 			limit: { count: cfg.PRISMALENS_LOG_FILE_COUNT_MAX },
 		},
 	});
+	fileTransportStream = fileTransport as FlushableStream;
 
 	const pretty = prettyFactory({
 		ignore: "pid,hostname,time",
@@ -64,8 +71,12 @@ export function getRootPino(): PinoLogger {
 		write(c: string | Buffer) {
 			const s = pretty(c.toString());
 			if (s) {
-				if (isQuiet) process.stderr.write(s);
-				else process.stdout.write(s);
+				// Electron's backend spawn ignores stdout and pipes stderr (`desktop/src/backend.ts`).
+				if (isQuiet || process.env.PRISMALENS_RUN_MODE === "electron") {
+					process.stderr.write(s);
+				} else {
+					process.stdout.write(s);
+				}
 			}
 		},
 	};
@@ -104,7 +115,22 @@ export class Logger {
 	static resetInstance() {
 		defaultInstance = null;
 		rootPino = null;
+		fileTransportStream = null;
 		currentServiceInfo = null;
+	}
+
+	/** Wait for the file transport worker to finish writing buffered records before exiting. */
+	static flush(): Promise<void> {
+		const stream = fileTransportStream;
+		if (!stream) return Promise.resolve();
+		return new Promise((resolve) => {
+			if (typeof stream.flush === "function") {
+				stream.flush(() => resolve());
+			} else {
+				stream.flushSync?.();
+				resolve();
+			}
+		});
 	}
 
 	child(ctx: string) {
