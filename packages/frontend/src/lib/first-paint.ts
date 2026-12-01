@@ -162,15 +162,18 @@ const pump = () => {
 };
 
 /**
- * Lane turns start in a task of their own: a mount's effects queue a dozen loads, and each
- * import's preload links cost the render's long task 50 ms on a slowed CPU (#1130).
+ * Lane turns start one per task: a mount's effects queue a dozen loads, and each import's
+ * preload links cost 50 ms on a slowed CPU, so several in one task make a long one (#1130,
+ * #1193 bar 1.8).
  */
 const starting: (() => void)[] = [];
+const startNext = () =>
+	setTimeout(() => {
+		starting.shift()?.();
+		if (starting.length) startNext();
+	}, 0);
 const startApart = (run: () => void) => {
-	if (starting.push(run) === 1)
-		setTimeout(() => {
-			for (const go of starting.splice(0)) go();
-		}, 0);
+	if (starting.push(run) === 1) startNext();
 };
 
 /** Starts `start` in the lane, in its class; `now` starts a queued one at once. */

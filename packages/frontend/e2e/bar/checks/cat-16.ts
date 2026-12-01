@@ -96,7 +96,7 @@ export default defineChecks([
 
 			// Split and unified on one file's patch, with expandable context
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			const pane = page.getByTestId("diff-file-pane");
 			await expect(pane).toBeVisible();
@@ -113,7 +113,7 @@ export default defineChecks([
 			// Unified automatically when narrow (on a 390 px phone)
 			const phone = await device({ width: 390, height: 844 });
 			await phone.goto(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(phone.getByTestId("diff-file-pane")).toHaveAttribute(
 				"data-split",
@@ -174,7 +174,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			// Open diff for PR #412 with specific path loaded in patch
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(page.getByTestId("diff-surface")).toBeVisible({
 				timeout: 45_000,
@@ -232,7 +232,7 @@ export default defineChecks([
 		async run({ page, open, sim }) {
 			// Open PR thread diff with loaded patch to check per-file and per-hunk revert
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			await expect(page.getByTestId("diff-surface")).toBeVisible();
 			// In the narrow panel the tree and the patch take turns: a pick opens the file (#1101 cat 16).
@@ -460,7 +460,7 @@ export default defineChecks([
 		async run({ page, open, sim, context }) {
 			await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 			await open(
-				`${sim.thread("huge.diff", 2)}?panel=changes&path=shop:src/orders/query.ts`,
+				`${sim.thread("huge.diff", 2)}?panel=changes&path=${QUERY_TS}`,
 			);
 			const fails: string[] = [];
 			const patch = page.getByTestId("diff-patch");

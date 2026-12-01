@@ -839,10 +839,15 @@ export function Composer({
 		if (root.current?.closest("[role=dialog]")) return;
 		return takeComposeText((text) => {
 			const ed = editorNow.current;
+			// The box's document now, not at the next render: a draft restored in this same
+			// commit appends what it holds (#1193 bar 7.k16).
 			if (ed) {
 				ed.chain().focus("end").insertContent(text).run();
+				docNow.current = readDoc(ed.state.doc);
 				return;
 			}
+			const d = docNow.current;
+			if (!docHasChips(d)) docNow.current = textDoc(docText(d) + text);
 			setDoc((d) => (docHasChips(d) ? d : textDoc(docText(d) + text)));
 			handOff.current = true;
 			root.current

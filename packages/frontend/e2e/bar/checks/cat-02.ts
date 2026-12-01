@@ -244,10 +244,15 @@ export default defineChecks([
 			};
 
 			// A thread opened a moment ago may still be settling its read mark on one device.
+			const ids = (u: { id: string }[]) =>
+				u
+					.map((x) => x.id)
+					.sort()
+					.join(",");
 			let desktopUnread = await getUnread(page);
 			let secondUnread = await getUnread(secondDevice);
 			for (let i = 0; i < 6; i++) {
-				if (desktopUnread.length === secondUnread.length) break;
+				if (ids(desktopUnread) === ids(secondUnread)) break;
 				await page.waitForTimeout(2000);
 				await secondDevice.reload();
 				await page.reload();
@@ -271,7 +276,7 @@ export default defineChecks([
 
 			if (desktopIds.join(",") !== secondIds.join(",")) {
 				fails.push(
-					`device 1 (${desktopIds.length} unread) and device 2 (${secondIds.length} unread) disagree on unread threads`,
+					`device 1 (${desktopIds.length} unread) and device 2 (${secondIds.length} unread) disagree on unread threads: only on 1 [${desktopIds.filter((x) => !secondIds.includes(x)).join(", ")}], only on 2 [${secondIds.filter((x) => !desktopIds.includes(x)).join(", ")}]`,
 				);
 			}
 

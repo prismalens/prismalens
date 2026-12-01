@@ -250,3 +250,31 @@ describe("the shortcut runner's one key listener (L6)", () => {
 		expect(fold).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe("type to compose and a focused control's own keys (#1193 bar 14.6)", () => {
+	it("leaves a letter pressed on a focused slider to the slider, never typed into the message box", async () => {
+		history.replaceState(null, "", "/threads/t1");
+		await act(async () => root.render(createElement(Probe)));
+		const rail = document.createElement("div");
+		rail.setAttribute("role", "slider");
+		rail.tabIndex = 0;
+		const got: string[] = [];
+		rail.addEventListener("keydown", (e) => {
+			got.push(e.key);
+			e.preventDefault();
+		});
+		document.body.appendChild(rail);
+		rail.focus();
+
+		const e = new KeyboardEvent("keydown", {
+			key: "f",
+			bubbles: true,
+			cancelable: true,
+		});
+		rail.dispatchEvent(e);
+		rail.remove();
+		history.replaceState(null, "", "/");
+
+		expect(got).toEqual(["f"]);
+	});
+});

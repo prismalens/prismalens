@@ -34,3 +34,28 @@ describe("a thread landing's first paint (#1193)", () => {
 		expect(run).toHaveBeenCalledTimes(0);
 	});
 });
+
+describe("the load lane (#1193 bar 1.8)", () => {
+	it("starts each queued load in a task of its own, so their preload work never joins into one long task", async () => {
+		vi.useFakeTimers();
+		try {
+			const started: string[] = [];
+			const load = (name: string) => () => {
+				started.push(name);
+				return new Promise<never>(() => {});
+			};
+			fp.later(load("a"));
+			fp.later(load("b"), "soon");
+			fp.later(load("c"), "soon");
+			const perTask: number[] = [];
+			for (let i = 0; i < 4; i++) {
+				await vi.advanceTimersToNextTimerAsync();
+				perTask.push(started.length);
+			}
+
+			expect([perTask, started]).toEqual([[1, 2, 3, 3], ["a", "b", "c"]]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});

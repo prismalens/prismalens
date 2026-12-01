@@ -133,20 +133,31 @@ export default defineChecks([
 				timeout: 30_000,
 			});
 
-			// Check CSS Custom Highlight API
-			const hl = await page.evaluate(() => {
-				type Painted = Iterable<Range> & { size: number; priority?: number };
-				const css = window.CSS as unknown as {
-					highlights?: { get: (name: string) => Painted | undefined };
-				};
-				const all = css.highlights?.get("pl-find");
-				const active = css.highlights?.get("pl-find-active");
-				return {
-					hits: all ? all.size : 0,
-					activeText: active ? Array.from(active).map((r) => r.toString()) : [],
-					priority: active ? active.priority : null,
-				};
-			});
+			// Check CSS Custom Highlight API. The painter loads on demand, so the hits can land a
+			// frame or two after the row scrolls in (#1193 bar 13.3).
+			const paintedHits = () =>
+				page.evaluate(() => {
+					type Painted = Iterable<Range> & { size: number; priority?: number };
+					const css = window.CSS as unknown as {
+						highlights?: { get: (name: string) => Painted | undefined };
+					};
+					const all = css.highlights?.get("pl-find");
+					const active = css.highlights?.get("pl-find-active");
+					return {
+						hits: all ? all.size : 0,
+						activeText: active
+							? Array.from(active).map((r) => r.toString())
+							: [],
+						priority: active ? active.priority : null,
+					};
+				});
+			await expect
+				.poll(async () => (await paintedHits()).activeText.join("|"), {
+					timeout: 5_000,
+				})
+				.toBe("Turn 5:")
+				.catch(() => undefined);
+			const hl = await paintedHits();
 
 			if (hl.hits === 0)
 				fails.push("no ranges painted under CSS highlight 'pl-find'");
