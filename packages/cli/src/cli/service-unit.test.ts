@@ -34,15 +34,20 @@ describe("buildPlan", () => {
 		expect(plan.logPath).toBe("/home/u/.prismalens/logs/service.log");
 	});
 
-	it("carries DO_NOT_TRACK verbatim beside PRISMALENS_TELEMETRY, and turns CI into PRISMALENS_TELEMETRY=off (#1243)", () => {
+	it("normalizes set DO_NOT_TRACK to 1 beside PRISMALENS_TELEMETRY, drops unset values, and turns CI into PRISMALENS_TELEMETRY=off (#1243)", () => {
 		const off = (env: NodeJS.ProcessEnv) =>
 			buildPlan({ launcher: "/bin/pl", workspace: "/w", port: 1, path: "/bin", env }).env;
 		expect(off({ PRISMALENS_TELEMETRY: "off", DO_NOT_TRACK: "1" })).toMatchObject({
 			PRISMALENS_TELEMETRY: "off",
 			DO_NOT_TRACK: "1",
 		});
-		expect(off({ DO_NOT_TRACK: "true" }).DO_NOT_TRACK).toBe("true");
-		// CI is not carried (it seeds demo data); the unit keeps its meaning as an off switch.
+		expect(off({ DO_NOT_TRACK: "true" }).DO_NOT_TRACK).toBe("1");
+		expect(off({ DO_NOT_TRACK: "1\n" }).DO_NOT_TRACK).toBe("1");
+		expect(Object.keys(off({ DO_NOT_TRACK: "0" }))).not.toContain("DO_NOT_TRACK");
+		expect(Object.keys(off({ DO_NOT_TRACK: "false" }))).not.toContain("DO_NOT_TRACK");
+		expect(Object.keys(off({ DO_NOT_TRACK: "off" }))).not.toContain("DO_NOT_TRACK");
+		expect(Object.keys(off({ DO_NOT_TRACK: "" }))).not.toContain("DO_NOT_TRACK");
+		// CI is not carried (it also skips alert pulls in AlertPullService); the unit keeps its meaning as an off switch.
 		const ci = off({ CI: "true", PRISMALENS_TELEMETRY: "internal" });
 		expect(ci.PRISMALENS_TELEMETRY).toBe("off");
 		expect(Object.keys(ci)).not.toContain("CI");
