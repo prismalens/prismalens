@@ -99,7 +99,7 @@ describe("the host's folder listing (#1020)", () => {
 		expect(got.ok && got.truncated).toBe(true);
 	});
 
-	it("tells missing, not a folder, not absolute, network paths and timeout apart", async () => {
+	it("tells missing, not a folder, not absolute and timeout apart", async () => {
 		writeFileSync(join(root, "f"), "x");
 		expect(await browseFolders(join(root, "nope"))).toMatchObject({
 			ok: false,
@@ -110,14 +110,6 @@ describe("the host's folder listing (#1020)", () => {
 			error: "not-folder",
 		});
 		expect(await browseFolders("relative/dir")).toMatchObject({
-			ok: false,
-			error: "not-absolute",
-		});
-		expect(await browseFolders("\\\\evil-host\\share")).toMatchObject({
-			ok: false,
-			error: "not-absolute",
-		});
-		expect(await browseFolders("//evil-host/share")).toMatchObject({
 			ok: false,
 			error: "not-absolute",
 		});

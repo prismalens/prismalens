@@ -21,11 +21,11 @@ export function isOwner(request: unknown): boolean {
 
 export const VIEW_ONLY = "This device can view and answer, not start runs.";
 
-/** Refuses a device paired to view and answer from starting, continuing or stopping a run. */
-export function requireOperate(request: unknown): void {
+/** Refuses a device paired to view and answer from starting, continuing or stopping a run, or what `message` names. */
+export function requireOperate(request: unknown, message = VIEW_ONLY): void {
 	const scopes = (request as Request | undefined)?.operator?.device.scopes;
 	if (!scopes?.includes(OPERATE_SCOPE))
-		throw new ORPCError("FORBIDDEN", { message: VIEW_ONLY });
+		throw new ORPCError("FORBIDDEN", { message });
 }
 
 /** Refuses anyone but the owner; answers the owner's device id. */
