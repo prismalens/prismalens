@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { Repository as PrismaRepository } from "@prismalens/database";
 import { describe, expect, it, vi } from "vitest";
 import type { RepositoryIconService } from "./repository-icon.service.js";
 import { RepositoriesController } from "./repositories.controller.js";
@@ -31,14 +32,58 @@ const call = (r: unknown, input: unknown, request: unknown) =>
 		(r as Callable)["~orpc"].handler({ input, context: { request } }),
 	);
 
+const CREATED = new Date("2026-03-04T05:06:07.000Z");
+const UPDATED = new Date("2026-03-05T05:06:07.000Z");
+const row: PrismaRepository = {
+	id: REPO_ID,
+	tenantId: null,
+	connectionId: null,
+	sourceKind: "folder",
+	fullName: "repo",
+	url: SHARE,
+	subPath: null,
+	plain: false,
+	workIn: null,
+	description: null,
+	language: null,
+	defaultBranch: "main",
+	isPrivate: false,
+	metadata: null,
+	syncBranch: null,
+	syncHead: null,
+	syncError: null,
+	syncedAt: null,
+	iconKey: null,
+	iconCheckedAt: null,
+	createdAt: CREATED,
+	updatedAt: UPDATED,
+};
+const CREDENTIAL = { kind: "none" };
+const ICON = { iconSource: "monogram" };
+const serialized = {
+	id: REPO_ID,
+	sourceKind: "folder",
+	url: SHARE,
+	fullName: "repo",
+	connectionId: null,
+	createdAt: "2026-03-04T05:06:07.000Z",
+	updatedAt: "2026-03-05T05:06:07.000Z",
+	syncedAt: null,
+	metadata: null,
+	credential: CREDENTIAL,
+	iconSource: "monogram",
+};
+
 function setup() {
 	const service = {
-		addSource: vi.fn().mockRejectedValue(new Error("service reached")),
-		setCredential: vi.fn().mockRejectedValue(new Error("service reached")),
+		addSource: vi.fn().mockResolvedValue(row),
+		setCredential: vi.fn().mockResolvedValue(row),
+		credentialFor: vi.fn().mockResolvedValue(CREDENTIAL),
 	};
+	const icons = { view: vi.fn().mockReturnValue(ICON) };
 	const routes = new RepositoriesController(
 		service as unknown as RepositoriesService,
-		{} as RepositoryIconService,
+		icons as unknown as RepositoryIconService,
 	).repositories();
 	return { service, routes };
 }
@@ -71,16 +116,16 @@ describe("RepositoriesController source routes need a device that can operate", 
 		},
 	);
 
-	it("addSource from a paired operate device passes a typed network share to the service unchanged", async () => {
+	it("addSource from a paired operate device passes a typed network share to the service unchanged and returns the serialized repository", async () => {
 		const { service, routes } = setup();
 		await expect(
 			call(routes.addSource, { source: SHARE }, operateRequest),
-		).rejects.toThrow("service reached");
+		).resolves.toMatchObject(serialized);
 		expect(service.addSource).toHaveBeenCalledTimes(1);
 		expect(service.addSource).toHaveBeenCalledWith({ source: SHARE });
 	});
 
-	it("setCredential from a paired operate device reaches the service with the id and connection", async () => {
+	it("setCredential from a paired operate device reaches the service with the id and connection and returns the serialized repository", async () => {
 		const { service, routes } = setup();
 		await expect(
 			call(
@@ -88,7 +133,7 @@ describe("RepositoriesController source routes need a device that can operate", 
 				{ id: REPO_ID, connectionId: null },
 				operateRequest,
 			),
-		).rejects.toThrow("service reached");
+		).resolves.toMatchObject(serialized);
 		expect(service.setCredential).toHaveBeenCalledTimes(1);
 		expect(service.setCredential).toHaveBeenCalledWith(REPO_ID, null);
 	});
