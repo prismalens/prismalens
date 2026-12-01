@@ -353,6 +353,8 @@ jobs:
           gh release download $env:TAG -D $verDir --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw "gh release download failed with exit $LASTEXITCODE" }
           $sumsFile = Join-Path $verDir "SHA256SUMS"
+          $stagedInstaller = Join-Path $verDir "install.ps1"
+          if (-not (Test-Path -LiteralPath $stagedInstaller)) { throw "missing staged install.ps1 in v$env:VERSION" }
           if ($env:SUMS_SHA256) {
             if (-not (Test-Path -LiteralPath $sumsFile)) { throw "missing SHA256SUMS in staged draft assets" }
             $actualSums = (Get-FileHash -LiteralPath $sumsFile -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -374,14 +376,18 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.draft.outputs.version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |
           $ErrorActionPreference = "Stop"
+          $stagedInstaller = Join-Path $env:STAGE_DIR "v$env:VERSION\install.ps1"
+          if (-not (Test-Path -LiteralPath $stagedInstaller)) { throw "missing staged install.ps1 at $stagedInstaller" }
+          $installer = if ($env:DRY_RUN -eq "true") { "$env:GITHUB_WORKSPACE\scripts\install\install.ps1" } else { $stagedInstaller }
           $env:PRISMALENS_RELEASE_BASE_URL = "file:///" + $env:STAGE_DIR.Replace('\', '/')
           $env:PRISMALENS_VERSION = $env:VERSION
           $env:PRISMALENS_DESKTOP = "1"
           $env:PRISMALENS_NO_MODIFY_PATH = "1"
           $env:NO_COLOR = "1"
-          & "$env:GITHUB_WORKSPACE\scripts\install\install.ps1" -Version $env:VERSION -NoModifyPath
+          & $installer -Version $env:VERSION -NoModifyPath
           if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "install.ps1 exited with $LASTEXITCODE" }
           $pl = Join-Path $env:LOCALAPPDATA "prismalens\bin\pl.cmd"
           if (-not (Test-Path $pl)) { throw "missing installed CLI wrapper at $pl" }
@@ -539,6 +545,16 @@ jobs:
               exit 1
             }
           done < "$RUNNER_TEMP/verify-sums/SHA256SUMS"
+          grep -Fqx "sha256:$SUMS_SHA256  SHA256SUMS" "$RUNNER_TEMP/verify-sums/live-digests.txt" || {
+            echo "live draft SHA256SUMS digest mismatch (expected sha256:$SUMS_SHA256)"
+            exit 1
+          }
+          expected_count=$(grep -c '[^[:space:]]' "$RUNNER_TEMP/verify-sums/SHA256SUMS")
+          live_count=$(wc -l < "$RUNNER_TEMP/verify-sums/live-digests.txt" | tr -d ' ')
+          [ "$live_count" -eq "$((expected_count + 1))" ] || {
+            echo "unexpected extra or missing assets on live draft ($live_count != $((expected_count + 1)))"
+            exit 1
+          }
       - id: latest
         name: Is this the newest release now
         env:

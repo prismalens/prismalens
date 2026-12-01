@@ -18,7 +18,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
@@ -875,14 +875,15 @@ test(
 	"the gate stages every asset of the tagged release under v<version> and fails when the download does",
 	needsPowerShell,
 	() => {
-		const ok = stageDraft();
+		const files = { "install.ps1": "installer" };
+		const ok = stageDraft({ files });
 		assert.equal(ok.status, 0, ok.stderr);
 		assert.equal(
 			ok.lines[0],
 			`GH release download v0.5.7 -D ${join(ok.root, "v0.5.7")} --repo prismalens/prismalens`,
 		);
 		assert.equal(ok.stageDir, `STAGE_DIR=${ok.root}`);
-		const bad = stageDraft({ ghExit: "1" });
+		const bad = stageDraft({ files, ghExit: "1" });
 		assert.equal(bad.status, 1, bad.stderr);
 		assert.equal(
 			bad.lines.at(-1),
@@ -978,33 +979,129 @@ test(
 );
 
 test(
-	"the gate runs install.ps1 on the staged assets at the pinned version and fails when no CLI was installed",
+	"the gate fails when no install.ps1 was staged under v<version>, with the sums digest or on a dry run without one",
 	needsPowerShell,
 	() => {
-		const temp = mkdtempSync(join(tmpdir(), "pl-install-"));
-		const installer = join(temp, "scripts", "install");
-		mkdirSync(installer, { recursive: true });
-		writeFileSync(
-			join(installer, "install.ps1"),
-			'param([string]$Version, [switch]$NoModifyPath)\n[Console]::Out.WriteLine("INSTALL version=$Version nomodify=$NoModifyPath base=$env:PRISMALENS_RELEASE_BASE_URL pinned=$env:PRISMALENS_VERSION desktop=$env:PRISMALENS_DESKTOP")\n',
-		);
-		const localAppData = join(temp, "local");
-		const r = runPwsh(
-			gateStep("Run install.ps1 against the staged draft assets"),
-			{
-				GITHUB_WORKSPACE: temp,
-				GITHUB_ENV: join(temp, "env"),
-				LOCALAPPDATA: localAppData,
-				STAGE_DIR: "C:\\temp\\draft-stage",
-				VERSION: "0.5.7",
-			},
-			"",
-		);
+		const archive = { "prismalens-0.5.7-win32-x64.zip": "archive" };
+		for (const [files, sumsSha256] of [
+			[{ ...archive }, ""],
+			[withSums(archive), ""],
+			[withSums(archive), sha256(STAGED_SUMS)],
+		]) {
+			const r = stageDraft({ files, sumsSha256 });
+			assert.equal(r.status, 1, r.stderr);
+			assert.equal(
+				r.lines.at(-1),
+				"THREW: missing staged install.ps1 in v0.5.7",
+			);
+			assert.equal(r.stageDir, null);
+		}
+	},
+);
+
+const RUN_INSTALL = "Run install.ps1 against the staged draft assets";
+
+/** An install.ps1 that says which copy ran and with what, then exits `exit` when it is not 0. */
+const fakeInstaller = (copy, exit = 0) =>
+	`param([string]$Version, [switch]$NoModifyPath)\n[Console]::Out.WriteLine("INSTALL ${copy} version=$Version nomodify=$NoModifyPath base=$env:PRISMALENS_RELEASE_BASE_URL pinned=$env:PRISMALENS_VERSION desktop=$env:PRISMALENS_DESKTOP")\n${exit ? `exit ${exit}\n` : ""}`;
+
+/** Runs the install step with a staged and a checked-out install.ps1; a `null` one is absent. */
+function runInstall({
+	dryRun,
+	staged = fakeInstaller("staged"),
+	checkout = fakeInstaller("checkout"),
+}) {
+	const temp = mkdtempSync(join(tmpdir(), "pl-install-"));
+	const stage = join(temp, "draft-stage");
+	const stagedPath = join(stage, "v0.5.7", "install.ps1");
+	for (const [path, script] of [
+		[stagedPath, staged],
+		[join(temp, "scripts", "install", "install.ps1"), checkout],
+	]) {
+		mkdirSync(dirname(path), { recursive: true });
+		if (script !== null) writeFileSync(path, script);
+	}
+	const localAppData = join(temp, "local");
+	const r = runPwsh(
+		gateStep(RUN_INSTALL),
+		{
+			DRY_RUN: dryRun,
+			GITHUB_WORKSPACE: temp,
+			GITHUB_ENV: join(temp, "env"),
+			LOCALAPPDATA: localAppData,
+			STAGE_DIR: stage,
+			VERSION: "0.5.7",
+		},
+		"",
+	);
+	return {
+		...r,
+		stagedPath,
+		ranLine: (copy) =>
+			`INSTALL ${copy} version=0.5.7 nomodify=True base=file:///${stage.replaceAll("\\", "/")} pinned=0.5.7 desktop=1`,
+		noWrapper: `THREW: missing installed CLI wrapper at ${join(localAppData, "prismalens", "bin", "pl.cmd")}`,
+	};
+}
+
+test("the gate's install step is told whether the run is a dry run", () => {
+	assert.equal(
+		gateStep(RUN_INSTALL).env.DRY_RUN,
+		"${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}",
+	);
+});
+
+test(
+	"a real release runs the staged install.ps1 on the staged assets at the pinned version and fails when no CLI was installed",
+	needsPowerShell,
+	() => {
+		for (const dryRun of ["false", ""]) {
+			const r = runInstall({ dryRun });
+			assert.equal(r.status, 1, r.stderr);
+			assert.deepEqual(r.lines, [r.ranLine("staged"), r.noWrapper]);
+		}
+	},
+);
+
+test(
+	"a real release fails when the staged install.ps1 exits non-zero, though the checkout's would succeed",
+	needsPowerShell,
+	() => {
+		const r = runInstall({
+			dryRun: "false",
+			staged: fakeInstaller("staged", 4),
+		});
 		assert.equal(r.status, 1, r.stderr);
 		assert.deepEqual(r.lines, [
-			"INSTALL version=0.5.7 nomodify=True base=file:///C:/temp/draft-stage pinned=0.5.7 desktop=1",
-			`THREW: missing installed CLI wrapper at ${join(localAppData, "prismalens", "bin", "pl.cmd")}`,
+			r.ranLine("staged"),
+			"THREW: install.ps1 exited with 4",
 		]);
+	},
+);
+
+test(
+	"a dry run runs the checkout's install.ps1 and not the staged one",
+	needsPowerShell,
+	() => {
+		const r = runInstall({
+			dryRun: "true",
+			staged: fakeInstaller("staged", 4),
+		});
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual(r.lines, [r.ranLine("checkout"), r.noWrapper]);
+	},
+);
+
+test(
+	"the install step fails without a staged install.ps1, on a real release and on a dry run, and runs no installer",
+	needsPowerShell,
+	() => {
+		for (const dryRun of ["false", "true"]) {
+			const r = runInstall({ dryRun, staged: null });
+			assert.equal(r.status, 1, r.stderr);
+			assert.deepEqual(r.lines, [
+				`THREW: missing staged install.ps1 at ${r.stagedPath}`,
+			]);
+		}
 	},
 );
 
@@ -1444,14 +1541,15 @@ done`;
 
 /**
  * Runs the mirror-notes step for v0.5.7 over `releases`, with a gh that stores edited notes
- * verbatim and a mirror that holds the `mirrored` versions.
+ * verbatim and a mirror that holds the `mirrored` versions. `fail` names a gh read that prints
+ * its answer and exits 7: "assets" or "list".
  */
-function mirrorNotes(releases, mirrored) {
+function mirrorNotes(releases, mirrored, fail = "") {
 	const box = ghSandbox(`${GH_JQ}
 echo "$verb $tag" >> calls
 case "$verb" in
-list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r' ;;
-view) jq -r "$q" "$tag.json" | tr -d '\\r' ;;
+list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r'; [ "$FAIL" != list ] || exit 7 ;;
+view) jq -r "$q" "$tag.json" | tr -d '\\r'; case "$FAIL $all" in "assets "*"--json assets"*) exit 7 ;; esac ;;
 edit) echo "$tag" >> edits; jq --rawfile b "$file" '.body = $b' "$tag.json" > next.json && mv next.json "$tag.json" ;;
 *) exit 1 ;;
 esac`);
@@ -1487,10 +1585,11 @@ esac`);
 		{
 			TAG: "v0.5.7",
 			VERSION: "0.5.7",
+			FAIL: fail,
 			NODE_OPTIONS: `--import=${pathToFileURL(join(box.dir, "fetch.mjs")).href}`,
 		},
 	);
-	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.status, fail ? 7 : 0, r.stderr);
 	const bodyOf = (tag) =>
 		JSON.parse(readFileSync(join(box.dir, `${tag}.json`), "utf8")).body;
 	return {
@@ -1564,6 +1663,32 @@ test("mirror-notes restores GitHub links on a published release the mirror prune
 		r.calls.filter((call) => /v0\.5\.[23]$/.test(call)),
 		[],
 	);
+});
+
+test("mirror-notes exits with gh's status and edits no notes when reading a release's assets fails", () => {
+	const body = notes(false);
+	const r = mirrorNotes([{ tag: "v0.5.7", body }], ["0.5.7"], "assets");
+	assert.deepEqual(r.bodies, { "v0.5.7": body });
+	assert.deepEqual(r.edits, []);
+	assert.deepEqual(r.calls, ["view v0.5.7", "view v0.5.7"]);
+});
+
+test("mirror-notes exits with gh's status and edits no older release when listing releases fails", () => {
+	// The tagged release is already current; v0.5.6 would be edited if the listing were trusted.
+	const r = mirrorNotes(
+		[
+			{ tag: "v0.5.7", body: notes(false) },
+			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
+		],
+		[],
+		"list",
+	);
+	assert.deepEqual(r.bodies, {
+		"v0.5.7": notes(false),
+		"v0.5.6": notes(true, "0.5.6"),
+	});
+	assert.deepEqual(r.edits, []);
+	assert.deepEqual(r.calls, ["view v0.5.7", "view v0.5.7", "list --limit"]);
 });
 
 test("mirror-notes checks out the dispatching commit's .nvmrc and release-notes.mjs only", () => {
@@ -1657,7 +1782,7 @@ test("publish-release verifies the draft before it reads `latest` or publishes, 
 	});
 });
 
-test("publish-release passes a draft whose SHA256SUMS and live asset digests match", () => {
+test("publish-release passes a draft whose live assets are SHA256SUMS and each asset it lists, one to one, with matching digests", () => {
 	const r = verifyDraft();
 	assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
 	assert.equal(r.stdout, "");
@@ -1684,6 +1809,37 @@ test("publish-release fails without the sums job's digest, before it calls gh", 
 	assert.equal(r.status, 1, r.stderr);
 	assert.equal(r.stdout, "missing sums sha256 output");
 	assert.deepEqual(r.calls, []);
+});
+
+test("publish-release fails when the live draft holds an asset SHA256SUMS does not list", () => {
+	const r = verifyDraft({
+		live: liveAssets({
+			...DRAFT_ASSETS,
+			SHA256SUMS: DRAFT_SUMS,
+			"unattested.exe": "extra",
+		}),
+	});
+	assert.equal(r.status, 1, r.stderr);
+	assert.equal(
+		r.stdout,
+		"unexpected extra or missing assets on live draft (4 != 3)",
+	);
+});
+
+test("publish-release fails when the live SHA256SUMS has another digest, no digest or is gone", () => {
+	const listed = liveAssets(DRAFT_ASSETS);
+	for (const live of [
+		liveAssets({ ...DRAFT_ASSETS, SHA256SUMS: "replaced" }),
+		[...listed, { name: "SHA256SUMS", digest: null }],
+		listed,
+	]) {
+		const r = verifyDraft({ live });
+		assert.equal(r.status, 1, r.stderr);
+		assert.equal(
+			r.stdout,
+			`live draft SHA256SUMS digest mismatch (expected sha256:${sha256(DRAFT_SUMS)})`,
+		);
+	}
 });
 
 test("publish-release fails when a live draft asset was tampered with, has no digest or is gone", () => {
