@@ -77,13 +77,12 @@ test("prune-turbo-caches needs build, holds only actions: write, runs no uses: s
 
 test("prune-turbo-caches keeps 3 turbo entries on main and 1 elsewhere, reading GH_TOKEN, REPO and REF", () => {
 	const step = ci().jobs["prune-turbo-caches"].steps.find((s) => s.run);
-	assert.equal(step.env.KEEP, MAIN);
-	assert.deepEqual(Object.keys(step.env).sort(), [
-		"GH_TOKEN",
-		"KEEP",
-		"REF",
-		"REPO",
-	]);
+	assert.deepEqual(step.env, {
+		GH_TOKEN: "${{ github.token }}",
+		KEEP: MAIN,
+		REF: "${{ github.ref }}",
+		REPO: "${{ github.repository }}",
+	});
 });
 
 test("prune-turbo-caches lists the ref's newest 100 turbo- entries past KEEP and deletes each, warning on a failed delete and exiting 0", () => {
@@ -250,12 +249,15 @@ for (const [file, jobId] of RESTORERS) {
 	});
 
 	// fake node: exit 0 means chromium launches.
-	const install = (cached, launches) =>
-		runStep(
+	const install = (cached, launches) => {
+		const r = runStep(
 			installStep(),
 			{ BROWSERS_CACHED: cached },
 			{ pnpm: "exit 0", node: `exit ${launches ? 0 : 1}` },
-		).calls.filter((c) => c.startsWith("pnpm "));
+		);
+		assert.equal(r.status, 0, r.stderr);
+		return r.calls.filter((c) => c.startsWith("pnpm "));
+	};
 
 	test(`${file} ${jobId} skips the chromium download and apt when the cache hit and chromium launches`, () => {
 		assert.deepEqual(
@@ -289,6 +291,7 @@ test("proofs.yml sim-specs still installs msedge when Edge fails to launch", () 
 		{ BROWSERS_CACHED: "true" },
 		{ pnpm: "exit 0", node: "exit 1" },
 	);
+	assert.equal(r.status, 0, r.stderr);
 	assert.equal(r.calls.includes("pnpm exec playwright install msedge"), true);
 });
 
