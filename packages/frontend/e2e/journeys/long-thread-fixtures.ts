@@ -30,7 +30,9 @@ export function seedLongThread(items?: number): { id: string; root: string } {
 
 /**
  * Read a finished thread as live, and answer its stream once with one live frame
- * when `release` is called; the response then ends, which the browser reads as a drop.
+ * when `release` is called and the page reads the reader as away from the tail; the
+ * response then ends, which the browser reads as a drop. A frame that beat the scroll
+ * event counted as seen, so "N new" never drew (#1238).
  */
 export async function liveStreamOnce(
 	page: Page,
@@ -47,11 +49,20 @@ export async function liveStreamOnce(
 		});
 	});
 	let release: () => void = () => {};
+	let answered = false;
 	const held = new Promise<void>((r) => {
 		release = r;
 	});
 	await page.route(`**/api/investigations/${id}/stream?**`, async (route) => {
 		await held;
+		// Only the first answer waits; a reconnect after the reader went back to the tail must not.
+		// Past the wait it goes anyway, so the caller's own assertion names what is missing.
+		if (!answered)
+			await page
+				.getByTestId("transcript-to-end")
+				.waitFor({ state: "visible", timeout: 20_000 })
+				.catch(() => {});
+		answered = true;
 		const event = {
 			kind: "agent_step",
 			runId: id,
