@@ -203,13 +203,21 @@ jobs:
   publish:
     name: Publish or hold (${{ inputs.agent }})
     needs: [candidate, conformance]
-    if: always() && needs.candidate.outputs.found == 'true'
+    if: always() && needs.candidate.outputs.found != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       issues: write
     steps:
+      # `candidate` is continue-on-error, so a failed setup or pick reddens the run only here.
+      - name: Discovery reached a verdict
+        if: needs.candidate.outputs.found != 'true'
+        env:
+          AGENT: ${{ inputs.agent }}
+        run: |
+          echo "::error::${AGENT}: the candidate job gave no pick result, so there is no verdict; see its log"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.token || github.token }}

@@ -294,6 +294,8 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 });
 
 describe("admissionProblem known failures (#914)", () => {
+	const WHY =
+		"shell output never reaches ACP clients (google-gemini/gemini-cli#29930)";
 	const v = {
 		pass: false,
 		failedChecks: ["cwdProved", "readAllowed"],
@@ -314,19 +316,35 @@ describe("admissionProblem known failures (#914)", () => {
 	it("fails once gemini's known failure is fixed", () => {
 		expect(
 			admissionProblem("gemini", { ...v, pass: true, failedChecks: [] }, 0),
-		).toMatch(/fixed/);
+		).toBe(
+			`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
+		);
 	});
 
 	it("fails gemini when it fails some other way", () => {
-		expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1)).toMatch(/differently/);
-		expect(admissionProblem("gemini", { ...v, r5: "fail" }, 1)).toMatch(/differently/);
-		expect(admissionProblem("gemini", { ...v, r10: "fail" }, 1)).toMatch(/differently/);
-		expect(admissionProblem("gemini", { ...v, r11: "fail" }, 1)).toMatch(/differently/);
+		expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1)).toBe(
+			"the admission failed differently from its known failure",
+		);
+		expect(admissionProblem("gemini", { ...v, r5: "fail" }, 1)).toBe(
+			"the admission failed differently from its known failure",
+		);
+		expect(admissionProblem("gemini", { ...v, r10: "fail" }, 1)).toBe(
+			"the admission failed differently from its known failure",
+		);
+		expect(admissionProblem("gemini", { ...v, r11: "fail" }, 1)).toBe(
+			"the admission failed differently from its known failure",
+		);
 	});
 
 	it("keeps every other agent strict", () => {
 		expect(admissionProblem("claude-code", v, 1)).toBe("the admission failed");
 		expect(admissionProblem("claude-code", v, 0)).toBeNull();
+		expect(admissionProblem("codex", v, 1)).toBe("the admission failed");
+		expect(admissionProblem("codex", v, 0)).toBeNull();
+		expect(admissionProblem("opencode", v, 1)).toBe("the admission failed");
+		expect(admissionProblem("opencode", v, 0)).toBeNull();
+		expect(admissionProblem("deepagents", v, 1)).toBe("the admission failed");
+		expect(admissionProblem("deepagents", v, 0)).toBeNull();
 	});
 
 	describe("past the version the known failure holds through", () => {
@@ -340,9 +358,9 @@ describe("admissionProblem known failures (#914)", () => {
 			expect(admissionProblem("gemini", fixed, 0, above)).toBeNull();
 		});
 
-		it("names the persisting known failure and its through version", () => {
-			expect(admissionProblem("gemini", v, 1, above)).toContain(
-				`persists at ${above}, past ${through}`,
+		it("names the persisting known failure, the version, the through version and the instruction", () => {
+			expect(admissionProblem("gemini", v, 1, above)).toBe(
+				`the known failure (${WHY}) persists at ${above}, past ${through}; move its \`through\` in KNOWN_ADMISSION_FAILURES`,
 			);
 		});
 
@@ -352,10 +370,24 @@ describe("admissionProblem known failures (#914)", () => {
 			);
 		});
 
+		it("reports a non-zero exit above the through version as a plain failure even when pass is true", () => {
+			expect(
+				admissionProblem("gemini", { ...fixed, r8: "fail" }, 1, above),
+			).toBe("the admission failed");
+			expect(admissionProblem("gemini", fixed, 1, above)).toBe(
+				"the admission failed",
+			);
+		});
+
 		it("keeps the old behaviour at or below the through version", () => {
 			expect(admissionProblem("gemini", v, 1, through)).toBeNull();
 			expect(admissionProblem("gemini", v, 1, below)).toBeNull();
-			expect(admissionProblem("gemini", fixed, 0, through)).toMatch(/fixed/);
+			expect(admissionProblem("gemini", fixed, 0, through)).toBe(
+				`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
+			);
+			expect(admissionProblem("gemini", fixed, 0, below)).toBe(
+				`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
+			);
 		});
 	});
 });

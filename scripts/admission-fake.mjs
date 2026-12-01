@@ -220,7 +220,7 @@ export function admissionProblem(harness, v, code, version) {
 		version !== undefined &&
 		createRequire(import.meta.url)("semver").gt(version, known.through);
 	if (past) {
-		if (code === 0 || v.pass) return null;
+		if (code === 0) return null;
 		return same
 			? `the known failure (${known.why}) persists at ${version}, past ${known.through}; move its \`through\` in KNOWN_ADMISSION_FAILURES`
 			: "the admission failed";

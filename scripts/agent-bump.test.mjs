@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	mkdirSync,
@@ -571,5 +571,54 @@ test("the gate command holds on both required legs for a missing folder instead 
 	assert.equal(
 		gateCli(missing),
 		"verdict=hold\nwhy=held: ubuntu-latest, windows-latest\n",
+	);
+});
+
+test("publish runs unless candidate returned found=false, reddens when discovery gave no verdict, and candidate stays continue-on-error", () => {
+	const wf = parse(
+		readFileSync(join(ROOT, ".github/workflows/agent-bump.yml"), "utf8"),
+	);
+	assert.equal(
+		wf.jobs.publish.if,
+		"always() && needs.candidate.outputs.found != 'false'",
+	);
+	assert.equal(wf.jobs.publish["continue-on-error"], undefined);
+	assert.equal(wf.jobs.candidate["continue-on-error"], true);
+	const guard = wf.jobs.publish.steps[0];
+	assert.equal(guard?.name, "Discovery reached a verdict");
+	assert.equal(guard?.if, "needs.candidate.outputs.found != 'true'");
+	assert.deepEqual(guard?.env, {
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a template.
+		AGENT: "${{ inputs.agent }}",
+	});
+	assert.equal(typeof guard?.run, "string");
+	assert.match(guard.run, /::error::/);
+	assert.match(
+		guard.run,
+		/the candidate job gave no pick result, so there is no verdict; see its log/,
+	);
+	assert.match(guard.run, /\bexit 1\b/);
+});
+
+test("the Discovery reached a verdict step prints the error for AGENT and exits 1", (t) => {
+	const probe = spawnSync("bash", ["-c", "true"], { encoding: "utf8" });
+	if (probe.error || probe.status !== 0) {
+		t.skip("bash is not available on this host");
+		return;
+	}
+	const wf = parse(
+		readFileSync(join(ROOT, ".github/workflows/agent-bump.yml"), "utf8"),
+	);
+	const guard = wf.jobs.publish.steps[0];
+	assert.equal(guard?.name, "Discovery reached a verdict");
+	assert.equal(typeof guard?.run, "string");
+	const r = spawnSync("bash", ["-e", "-c", guard.run], {
+		encoding: "utf8",
+		env: { ...process.env, AGENT: "codex" },
+	});
+	assert.equal(r.status, 1);
+	assert.equal(
+		r.stdout + r.stderr,
+		"::error::codex: the candidate job gave no pick result, so there is no verdict; see its log\n",
 	);
 });
