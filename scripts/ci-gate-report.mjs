@@ -132,13 +132,42 @@ export function queueWaits(/** @type {Job[]} */ jobs, minutes = 10) {
 	/** @type {{ name: string, minutes: number }[]} */
 	const waits = [];
 	for (const job of jobs) {
-		const began = job.started_at ?? job.completed_at;
+		// GitHub sets `started_at` to `created_at` on a job no runner ever took, so its wait ends at `completed_at`.
+		const neverRan =
+			job.conclusion === "cancelled" && (job.steps ?? []).length === 0;
+		const began = neverRan
+			? (job.completed_at ?? job.started_at)
+			: (job.started_at ?? job.completed_at);
 		if (!job.created_at || !began) continue;
 		const waited = (Date.parse(began) - Date.parse(job.created_at)) / 60000;
 		if (waited >= minutes)
 			waits.push({ name: job.name, minutes: Math.floor(waited) });
 	}
 	return waits.sort((a, b) => b.minutes - a.minutes);
+}
+
+/** GitHub's annotation on a job whose hosted runner never came: a capacity shortage on its side. */
+export function runnerNotAcquired(/** @type {string[]} */ messages) {
+	return messages.some((m) => /not acquired by Runner of type hosted/.test(m));
+}
+
+/**
+ * The gate's one-line verdict. When every red job carries GitHub's no-runner annotation (`shortage`
+ * names them) it says so, and that a rerun is safe; a job merely cancelled before it started is not
+ * proof. `bad` is the gate's own `job=result` list.
+ */
+export function headline(
+	/** @type {Red[]} */ reds,
+	/** @type {string} */ bad,
+	/** @type {string} */ runId,
+	/** @type {Set<string>} */ shortage,
+	gate = "CI gate",
+) {
+	const rest = reds.filter((r) => r.name !== gate);
+	if (rest.length === 0 || rest.some((r) => !shortage.has(r.name)))
+		return `::error::CI gate is red — these jobs did not succeed: ${bad}`;
+	const names = rest.map((r) => r.name).join(", ");
+	return `::error title=No runner, not a code failure::GitHub gave no runner to: ${names}. Nothing failed, and \`gh run rerun ${runId} --failed\` is safe.`;
 }
 
 /** @param {string[]} args */
@@ -160,16 +189,49 @@ function listJobs(/** @type {NodeJS.ProcessEnv} */ env) {
 		.flatMap((line) => JSON.parse(line));
 }
 
+/** GitHub's annotations on a job's check run; none when they cannot be read. */
+function annotations(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {number} */ id,
+) {
+	try {
+		return gh([
+			"api",
+			`repos/${env.REPO}/check-runs/${id}/annotations`,
+			"--jq",
+			".[].message",
+		])
+			.split("\n")
+			.filter(Boolean);
+	} catch {
+		return [];
+	}
+}
+
 function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	const jobs = listJobs(env);
 	const reds = classify(jobs);
 	const waits = queueWaits(jobs);
+	/** @type {Map<string, string>} */
+	const shortage = new Map();
+	for (const job of jobs) {
+		const red = reds.find((r) => r.name === job.name);
+		if (red?.kind !== "never started" || job.id === undefined) continue;
+		const messages = annotations(env, job.id);
+		if (runnerNotAcquired(messages)) shortage.set(job.name, messages.join(" "));
+	}
+	if (env.BAD)
+		console.log(
+			headline(reds, env.BAD, String(env.RUN_ID), new Set(shortage.keys())),
+		);
 	const lines = reds.map(
 		(r) =>
 			`  ${r.kind}: ${r.name}${
-				r.kind === "never started"
-					? " was cancelled before a runner took it (no runner free, or the run was cancelled), not a code failure"
-					: ` / ${r.step}`
+				r.kind !== "never started"
+					? ` / ${r.step}`
+					: shortage.has(r.name)
+						? ` got no runner from GitHub, not a code failure. GitHub said: ${shortage.get(r.name)}`
+						: " was cancelled before a runner took it (no runner free, or the run was cancelled), not a code failure"
 			} -> ${r.url}`,
 	);
 	for (const w of waits) lines.push(`  queued ${w.minutes} min: ${w.name}`);
