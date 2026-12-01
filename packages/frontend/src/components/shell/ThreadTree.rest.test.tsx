@@ -208,6 +208,96 @@ describe("resting on a row (#1020)", () => {
 		other.remove();
 	});
 
+	const listScroll = () =>
+		act(async () => {
+			container.dispatchEvent(new Event("scroll"));
+		});
+	const move = (el: Element | null | undefined) =>
+		act(async () => {
+			el?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+		});
+	const still = (ms: number) =>
+		act(async () => {
+			await new Promise((r) => setTimeout(r, ms));
+		});
+
+	it("after a list scroll cancels a pending rest, opens nothing while the pointer is still, then opens the card on the next move over the same row", async () => {
+		await render([thread({ id: "m" })]);
+		await hover(wrapOf("m"), "pointerover");
+		await listScroll();
+		await still(600);
+		expect(card("row-rest-card")).toBeNull();
+		await move(wrapOf("m").querySelector('[data-testid="thread-row"]'));
+		await vi.waitFor(() => expect(card("row-rest-card")).not.toBeNull(), {
+			timeout: 3000,
+		});
+	});
+
+	it("after a list scroll closes an open card, keeps it shut while the pointer is still, and starts a new rest on the next move over the same row", async () => {
+		await render([thread({ id: "o" })]);
+		await hover(wrapOf("o"), "pointerover");
+		await vi.waitFor(() => expect(card("row-rest-card")).not.toBeNull(), {
+			timeout: 3000,
+		});
+		await listScroll();
+		expect(card("row-rest-card")).toBeNull();
+		await still(600);
+		expect(card("row-rest-card")).toBeNull();
+		await move(wrapOf("o").querySelector('[data-testid="thread-row"]'));
+		// A new rest, not an instant reopen: the move alone shows nothing yet.
+		expect(card("row-rest-card")).toBeNull();
+		await vi.waitFor(() => expect(card("row-rest-card")).not.toBeNull(), {
+			timeout: 3000,
+		});
+	});
+
+	it("after a list scroll closes the PR list, opens it again on the next move over the PR badge after a full rest", async () => {
+		await render([thread({ id: "p", pr } as Partial<ThreadRow>)]);
+		await hover(wrapOf("p"), "pointerover");
+		await vi.waitFor(() => expect(card("row-rest-card")).not.toBeNull(), {
+			timeout: 3000,
+		});
+		const row = wrapOf("p");
+		const badge = row.querySelector('[data-testid="row-badge-pr"]');
+		await hover(
+			row.querySelector('[data-testid="thread-row"]'),
+			"pointerout",
+			badge,
+		);
+		await vi.waitFor(() => expect(card("row-pr-list")).not.toBeNull(), {
+			timeout: 3000,
+		});
+		await listScroll();
+		expect(card("row-pr-list")).toBeNull();
+		await still(600);
+		expect(card("row-pr-list")).toBeNull();
+		expect(card("row-rest-card")).toBeNull();
+		await move(wrapOf("p").querySelector('[data-testid="row-badge-pr"]'));
+		expect(card("row-pr-list")).toBeNull();
+		await vi.waitFor(() => expect(card("row-pr-list")).not.toBeNull(), {
+			timeout: 3000,
+		});
+		expect(card("row-rest-card")).toBeNull();
+	});
+
+	it("after a list scroll, opens nothing once the pointer has left the row", async () => {
+		await render([thread({ id: "l" })]);
+		const outside = document.createElement("div");
+		document.body.appendChild(outside);
+		await hover(wrapOf("l"), "pointerover");
+		await listScroll();
+		await hover(wrapOf("l"), "pointerout", outside);
+		await move(outside);
+		await still(600);
+		expect(card("row-rest-card")).toBeNull();
+		outside.remove();
+	});
+
 	it("closes the rest card when Space opens the row's own card, and Escape leaves no card", async () => {
 		await render([thread({ id: "k" })]);
 		await hover(wrapOf("k"), "pointerover");

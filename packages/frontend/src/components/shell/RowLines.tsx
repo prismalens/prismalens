@@ -132,22 +132,24 @@ export function useRest(ms: number) {
 		},
 		[],
 	);
-	return {
-		at,
-		enter: (el: HTMLElement) => {
-			stop();
-			timer.current = setTimeout(() => setAt(el), ms);
-			// A scroll of the list under the pointer is not a rest: it cancels or closes the card.
-			const onScroll = (e: Event) => {
-				if (e.target instanceof Node && e.target.contains(el)) leave();
-			};
-			document.addEventListener("scroll", onScroll, {
-				capture: true,
-				passive: true,
-			});
-			unlisten.current = () =>
-				document.removeEventListener("scroll", onScroll, { capture: true });
-		},
-		leave,
+	const enter = (el: HTMLElement) => {
+		stop();
+		timer.current = setTimeout(() => setAt(el), ms);
+		// A list scroll cancels or closes the card; the pointer's next move over `el` starts a new
+		// rest, since a pointer that stays inside it sends no second enter.
+		const onScroll = (e: Event) => {
+			if (!(e.target instanceof Node && e.target.contains(el))) return;
+			leave();
+			const again = () => enter(el);
+			el.addEventListener("pointermove", again, { once: true });
+			unlisten.current = () => el.removeEventListener("pointermove", again);
+		};
+		document.addEventListener("scroll", onScroll, {
+			capture: true,
+			passive: true,
+		});
+		unlisten.current = () =>
+			document.removeEventListener("scroll", onScroll, { capture: true });
 	};
+	return { at, enter, leave };
 }
