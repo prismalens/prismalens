@@ -950,3 +950,100 @@ function global:Copy-Item {
 		Test-Path $lnk | Should -BeFalse
 	}
 }
+
+Describe "install.ps1 and a nightly's desktop app" {
+	BeforeEach {
+		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
+		$release = Join-Path $work "release"
+		$nightly = "0.5.7-nightly.20261111.7"
+		foreach ($v in $nightly, "0.5.6", "0.5.8") {
+			$version = $v
+			$archive = "prismalens-$v-win32-x64.zip"
+			New-Release $release "genuine $v" -App
+		}
+		$version = $nightly
+		$base = "file:///" + $release.Replace('\', '/')
+		$desktop = Join-Path $work "data\desktop"
+		$lnk = Join-Path $work "Programs\PrismaLens.lnk"
+		$app = Join-Path $desktop "$nightly\PrismaLens.exe"
+		$want = "`$env:PRISMALENS_DESKTOP = '1'"
+		function Get-Target([string]$Path) { (New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath }
+		function Get-Folders { @(Get-ChildItem -LiteralPath $desktop -Directory -Force | ForEach-Object Name | Sort-Object) }
+	}
+
+	It "a same-version reinstall replaces the nightly's folder and removes its backup" {
+		$null = Invoke-Installer $work $base $want
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Not -Match "isn't the app this installer put there"
+		Get-Folders | Should -BeExactly @($nightly)
+		Get-Target $lnk | Should -BeExactly $app
+	}
+
+	It "uninstall removes the nightly's folder and its Start menu shortcut" {
+		$null = Invoke-Installer $work $base $want
+		$run = Invoke-Installer $work $base "" "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match ([regex]::Escape("Removed the Start menu shortcut $lnk"))
+		$run.Stderr | Should -Match "Removed the desktop app"
+		Test-Path -LiteralPath $lnk | Should -BeFalse
+		Test-Path -LiteralPath $desktop | Should -BeFalse
+	}
+
+	It "puts back the nightly's copy an interrupted upgrade left as <nightly>.old-<id>" {
+		$null = Invoke-Installer $work $base $want
+		Rename-Item -LiteralPath (Split-Path $app) -NewName "$nightly.old-1234abcd"
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match "Put back the desktop app an interrupted install had moved aside"
+		Get-Folders | Should -BeExactly @($nightly)
+		Get-Target $lnk | Should -BeExactly $app
+	}
+
+	It "a later release over an installed nightly installs, and prunes the nightly's folder" {
+		$null = Invoke-Installer $work $base $want
+		$version = "0.5.8"
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Installed | Should -BeExactly "genuine 0.5.8"
+		Get-Folders | Should -BeExactly @("0.5.8")
+		Get-Target $lnk | Should -BeExactly (Join-Path $desktop "0.5.8\PrismaLens.exe")
+	}
+
+	It "a release with a lower x.y.z than the installed nightly is refused without PRISMALENS_ALLOW_DOWNGRADE=1" {
+		$null = Invoke-Installer $work $base $want
+		$version = "0.5.6"
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Not -Be 0
+		$run.Stderr | Should -Match ([regex]::Escape("0.5.6 is older than the $nightly installed."))
+		$run.Stderr | Should -Match "Set PRISMALENS_ALLOW_DOWNGRADE=1 to install 0.5.6 anyway."
+		$run.Installed | Should -BeExactly "genuine $nightly"
+
+		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_ALLOW_DOWNGRADE = '1'"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Installed | Should -BeExactly "genuine 0.5.6"
+	}
+
+	It "a user's copy at desktop\0.5.7-mine, install ID and all, stays through install and uninstall" {
+		$null = Invoke-Installer $work $base $want
+		$mine = Join-Path $desktop "0.5.7-mine"
+		Copy-Item -LiteralPath (Split-Path $app) -Destination $mine -Recurse
+		$version = "0.5.8"
+		$run = Invoke-Installer $work $base $want
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Test-Path -LiteralPath (Join-Path $mine "PrismaLens.exe") | Should -BeTrue
+
+		$run = Invoke-Installer $work $base "" "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Test-Path -LiteralPath (Join-Path $mine "PrismaLens.exe") | Should -BeTrue
+		Get-Folders | Should -BeExactly @("0.5.7-mine")
+	}
+}

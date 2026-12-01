@@ -221,7 +221,7 @@ function Get-LongPath([string]$Path) {
 # A folder this install unpacked: in desktop\, named as the installer names them, carrying its ID.
 function Test-OwnFolder([string]$Dir) {
 	[bool]($ownId -and (Split-Path -Parent (Get-LongPath $Dir)) -eq (Get-LongPath $desktopRoot) -and
-		(Split-Path -Leaf $Dir) -match '^(\d+\.\d+\.\d+(\.old-[0-9a-f]{8})?|\.new-[0-9a-f]{8})$' -and (Get-InstallId $Dir) -eq $ownId)
+		(Split-Path -Leaf $Dir) -match '^(\d+\.\d+\.\d+(-nightly(\.\d+)+)?(\.old-[0-9a-f]{8})?|\.new-[0-9a-f]{8})$' -and (Get-InstallId $Dir) -eq $ownId)
 }
 
 function Test-Ours([string]$Path) {
@@ -538,7 +538,8 @@ try {
 	# One ID for every copy this install unpacks, so older versions' folders are its own to prune.
 	$ownId = if ($rec["desktop_app_id"]) { $rec["desktop_app_id"] } else { [guid]::NewGuid().ToString("N") }
 	$installed = $rec["version"]
-	if ($installed -and ([version]$Version -lt [version]$installed)) {
+	# x.y.z only, as install.sh compares: [version] throws on a nightly's suffix.
+	if ($installed -and ([version]($Version -replace '-.*$') -lt [version]($installed -replace '-.*$'))) {
 		Warn "$Version is older than the $installed installed."
 		Warn "A workspace $installed has migrated won't open in ${Version}: pl up stops with"
 		Warn "`"migrations this build does not ship`". To go back, restore the prismalens.db.bak-*"
