@@ -3,10 +3,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { ReactNode } from "react";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Picker, type PickerOption } from "./Picker";
+import { Picker, type PickerOption, type PickerRail } from "./Picker";
 import { PickerList } from "./PickerList";
 
 vi.mock("@/components/shared/Hint", () => ({
@@ -465,5 +465,198 @@ describe("Picker", () => {
 		expect(onChange).toHaveBeenCalledTimes(1);
 		await act(async () => new Promise((r) => setTimeout(r, 0)));
 		expect(document.activeElement).toBe(trigger);
+	});
+
+	describe("with a rail and row controls (Tab leaves, so arrows reach every control)", () => {
+		const onChange = vi.fn();
+		const onRail = vi.fn();
+		const add = vi.fn();
+		const star = vi.fn();
+		const starButton = (id: string) => (
+			<button type="button" data-testid={`star-${id}`} onClick={() => star(id)}>
+				Star
+			</button>
+		);
+		const rows: PickerOption[] = [
+			{ id: "m1", name: "Model one", trailing: starButton("m1") },
+			{ id: "m2", name: "Model two" },
+			{ id: "m3", name: "Model three", trailing: starButton("m3") },
+		];
+		function Harness() {
+			const [shown, setShown] = useState("a");
+			const rail: PickerRail = {
+				label: "Agents",
+				value: shown,
+				onChange: (id) => {
+					onRail(id);
+					setShown(id);
+				},
+				items: [
+					{ id: "starred", name: "Starred" },
+					{ id: "a", name: "Agent A" },
+					{ id: "b", name: "Agent B" },
+					{ id: "add", name: "Add agent", run: add },
+				],
+			};
+			return (
+				<Picker
+					label="Model"
+					options={rows}
+					value="m2"
+					onChange={onChange}
+					rail={rail}
+					testId="model-trigger"
+				/>
+			);
+		}
+		const byId = (id: string) =>
+			document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+		const search = () =>
+			document.querySelector<HTMLInputElement>('[data-testid="picker-search"]');
+		const highlighted = () =>
+			document
+				.querySelector('[cmdk-item][data-selected="true"]')
+				?.getAttribute("data-testid");
+		const press = async (key: string, shiftKey = false) => {
+			const e = new KeyboardEvent("keydown", {
+				key,
+				shiftKey,
+				bubbles: true,
+				cancelable: true,
+			});
+			await act(async () => {
+				document.activeElement?.dispatchEvent(e);
+			});
+			return e;
+		};
+		const open = async () => {
+			onChange.mockClear();
+			onRail.mockClear();
+			add.mockClear();
+			star.mockClear();
+			await act(async () => root.render(<Harness />));
+			await act(async () => byId("model-trigger")?.click());
+		};
+
+		it("opens on the search, and Left at the caret's start focuses the shown tile", async () => {
+			await open();
+			expect(document.activeElement).toBe(search());
+			await press("ArrowLeft");
+			expect(document.activeElement).toBe(byId("rail-a"));
+		});
+
+		it("walks every tile with Down and Up in visual order, the Add agent tile included, wrapping at both ends", async () => {
+			await open();
+			await press("ArrowLeft");
+			await press("ArrowDown");
+			expect(document.activeElement).toBe(byId("rail-b"));
+			expect(onRail).toHaveBeenLastCalledWith("b");
+			await press("ArrowDown");
+			expect(document.activeElement).toBe(byId("rail-add"));
+			await press("ArrowDown");
+			expect(document.activeElement).toBe(byId("rail-starred"));
+			expect(onRail).toHaveBeenLastCalledWith("starred");
+			await press("ArrowUp");
+			expect(document.activeElement).toBe(byId("rail-add"));
+			await press("ArrowUp");
+			expect(document.activeElement).toBe(byId("rail-b"));
+			expect(onRail.mock.calls).toEqual([["b"], ["starred"], ["b"]]);
+		});
+
+		it("moving onto the action tile keeps the shown tile and does not run it; Right from it returns to the search", async () => {
+			await open();
+			await press("ArrowLeft");
+			await press("ArrowDown");
+			await press("ArrowDown");
+			expect(document.activeElement).toBe(byId("rail-add"));
+			expect(onRail.mock.calls).toEqual([["b"]]);
+			expect(byId("rail-b")?.getAttribute("aria-selected")).toBe("true");
+			expect(add).not.toHaveBeenCalled();
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(search());
+		});
+
+		it("Right from the search at the caret's end focuses the highlighted row's control, and Left returns", async () => {
+			await open();
+			expect(highlighted()).toBe("picker-option-m1");
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(byId("star-m1"));
+			await press("ArrowLeft");
+			expect(document.activeElement).toBe(search());
+		});
+
+		it("Right with the caret before the end stays in the search", async () => {
+			await open();
+			const input = search() as HTMLInputElement;
+			await act(async () => {
+				const set = Object.getOwnPropertyDescriptor(
+					HTMLInputElement.prototype,
+					"value",
+				)?.set;
+				set?.call(input, "Model");
+				input.dispatchEvent(new Event("input", { bubbles: true }));
+			});
+			input.setSelectionRange(2, 2);
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(input);
+		});
+
+		it("Right on a highlighted row with no control stays in the search", async () => {
+			await open();
+			await press("ArrowDown");
+			expect(highlighted()).toBe("picker-option-m2");
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(search());
+		});
+
+		it("Down and Up from a row control return to the search and move the highlight to the next and previous row", async () => {
+			await open();
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(byId("star-m1"));
+			await press("ArrowDown");
+			expect(document.activeElement).toBe(search());
+			expect(highlighted()).toBe("picker-option-m2");
+			await press("ArrowDown");
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(byId("star-m3"));
+			await press("ArrowUp");
+			expect(document.activeElement).toBe(search());
+			expect(highlighted()).toBe("picker-option-m2");
+		});
+
+		it("Enter on a focused row control picks nothing and leaves the list open", async () => {
+			await open();
+			await press("ArrowRight");
+			expect(document.activeElement).toBe(byId("star-m1"));
+			await press("Enter");
+			expect(onChange).not.toHaveBeenCalled();
+			expect(document.querySelector("[cmdk-list]")).not.toBeNull();
+		});
+
+		it.each([
+			["the search", 0],
+			["a rail tile", 1],
+			["a row control", 2],
+		])(
+			"Tab and Shift+Tab from %s close the picker, leave the default move to the browser, change nothing and put focus back at the trigger",
+			async (_, where) => {
+				for (const shiftKey of [false, true]) {
+					await open();
+					if (where === 1) await press("ArrowLeft");
+					if (where === 2) await press("ArrowRight");
+					expect(document.activeElement).toBe(
+						[search(), byId("rail-a"), byId("star-m1")][where],
+					);
+					const e = await press("Tab", shiftKey);
+					expect(e.defaultPrevented).toBe(false);
+					expect(document.querySelector("[cmdk-list]")).toBeNull();
+					expect(document.activeElement).toBe(byId("model-trigger"));
+					expect(onChange).not.toHaveBeenCalled();
+					expect(onRail).not.toHaveBeenCalled();
+					expect(add).not.toHaveBeenCalled();
+					await act(async () => new Promise((r) => setTimeout(r, 0)));
+				}
+			},
+		);
 	});
 });

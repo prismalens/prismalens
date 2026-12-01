@@ -130,17 +130,22 @@ test.describe("Home on a new workspace", () => {
 		await trigger.focus();
 		await page.keyboard.press("Enter");
 		await expect(dialog).toBeVisible();
+		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("Tab");
 		await expect(dialog).toHaveCount(0);
 		await expect(page.getByTestId("composer-input")).toBeFocused();
+		await expect(trigger).toContainText("Medium");
 
 		// Shift+Tab dismisses and moves focus backward to the Incident toggle.
 		await trigger.focus();
 		await page.keyboard.press("Enter");
 		await expect(dialog).toBeVisible();
+		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("Shift+Tab");
 		await expect(dialog).toHaveCount(0);
 		await expect(page.getByTestId("composer-incident")).toBeFocused();
+		await expect(trigger).toContainText("Medium");
+		await expect(page).toHaveURL(/severity=medium/);
 
 		// Escape dismisses without changing the value and returns focus to the trigger.
 		await trigger.focus();
@@ -200,5 +205,17 @@ test.describe("Home on a new workspace", () => {
 		await expect(
 			page.getByRole("button", { name: "Attach a file" }),
 		).toBeFocused();
+
+		// From anywhere inside: Tab from a rail tile leaves the same way, and the
+		// chip still names the model it had (a row's star: settings-harness.spec.ts).
+		const label = await trigger.getAttribute("aria-label");
+		await trigger.click();
+		await page.keyboard.press("ArrowLeft");
+		await expect(activeTab).toBeFocused();
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("Tab");
+		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
+		await expect(page.getByTestId("effort-chip")).toBeFocused();
+		await expect(trigger).toHaveAttribute("aria-label", label ?? "");
 	});
 });
