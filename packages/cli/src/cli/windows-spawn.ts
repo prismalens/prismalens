@@ -7,56 +7,69 @@ import { resolveOnPath } from "@prismalens/config/harness-selection";
 /** `.cmd`/`.bat` — the npm shim extensions Node's own spawn cannot exec directly on Windows. */
 const CMD_SHIM_RE = /\.(cmd|bat)$/i;
 
-// Exact port of escapeCommand and escapeArgument from cross-spawn 7.0.6 (node_modules/cross-spawn/lib/util/escape.js).
-// See http://www.robvanderwoude.com/escapechars.php
-const META_CHARS_RE = /([()\][%!^"`<>&|;, *?])/g;
+// Port of cross-spawn 7.1.2's batch-file escaping (node_modules/cross-spawn/lib/util/escape.js:
+// batchCommand, batchArgument). Batch files re-parse their arguments (%*, "%~1"), so ^-escapes are consumed
+// by the first parse; double quotes keep metacharacters literal in both. Same approach as Rust after CVE-2024-24576.
+const LINE_BREAK_RE = /[\r\n]/;
 
-/**
- * Escape a command for a `cmd.exe /d /s /c "<line>"` invocation.
- * Exact port from cross-spawn 7.0.6 `lib/util/escape.js`.
- */
-export function escapeCommand(arg: string): string {
-	return arg.replace(META_CHARS_RE, "^$1");
+function assertNoLineBreaks(arg: string): void {
+	// cmd.exe ends a command at CR or LF and they cannot be escaped, so one would be command injection.
+	if (LINE_BREAK_RE.test(arg)) {
+		throw new TypeError(
+			"The command and its arguments cannot contain line breaks when executed through cmd.exe",
+		);
+	}
+}
+
+// %VAR% expands even inside quotes or after ^; `%%cd:~,%` is an empty substring of %cd% that breaks the expansion.
+function escapePercent(arg: string): string {
+	return arg.replace(/%/g, "%%cd:~,%");
 }
 
 /**
- * Escape one argument token for a `cmd.exe /d /s /c "<whole line>"` invocation.
- * Exact port from cross-spawn 7.0.6 `lib/util/escape.js`.
- *
- * Algorithm is based on https://qntm.org/cmd, slightly altered in cross-spawn
- * (PR #160) to avoid catastrophic backtracking. Quotes the whole argument,
- * doubles up backslashes before double-quotes and at the end of string, and
- * escapes metacharacters with `^` (twice if doubleEscapeMetaChars is true for .cmd/.bat shims).
+ * Quote an argument so a Microsoft C runtime program parses it back verbatim: backslashes are special only
+ * before a double quote or the closing one. A loop, not a regex, so crafted input cannot backtrack.
  */
-export function escapeArgument(
-	arg: string,
-	doubleEscapeMetaChars = true,
-): string {
-	let str = `${arg}`;
-
-	// Sequence of backslashes followed by a double quote:
-	// double up all the backslashes and escape the double quote
-	str = str.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"');
-
-	// Sequence of backslashes followed by the end of the string
-	// (which will become a double quote later):
-	// double up all the backslashes
-	str = str.replace(/(?=(\\+?)?)\1$/, "$1$1");
-
-	// All other backslashes occur literally
-
-	// Quote the whole thing:
-	str = `"${str}"`;
-
-	// Escape meta chars
-	str = str.replace(META_CHARS_RE, "^$1");
-
-	// Double escape meta chars if necessary
-	if (doubleEscapeMetaChars) {
-		str = str.replace(META_CHARS_RE, "^$1");
+function quoteArgument(arg: string, escapedQuote: string): string {
+	let quoted = '"';
+	let backslashes = 0;
+	for (const char of arg) {
+		if (char === "\\") {
+			backslashes += 1;
+			continue;
+		}
+		quoted +=
+			char === '"'
+				? "\\".repeat(backslashes * 2) + escapedQuote
+				: "\\".repeat(backslashes) + char;
+		backslashes = 0;
 	}
+	return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+}
 
-	return str;
+/**
+ * Escape the command of a `cmd.exe /d /e:on /v:off /s /c "<line>"` invocation that runs a batch file.
+ * Port of cross-spawn 7.1.2 `escapeBatchCommand`. A file name cannot hold a double quote, so a command
+ * containing one is rejected rather than quoted.
+ */
+export function escapeBatchCommand(command: string): string {
+	assertNoLineBreaks(command);
+	if (command.includes('"')) {
+		throw new TypeError(
+			"The command cannot contain double quotes when executed through cmd.exe",
+		);
+	}
+	return `"${escapePercent(command)}"`;
+}
+
+/**
+ * Escape one argument of a batch-file invocation: quote it, double its inner quotes, neutralise `%`.
+ * Port of cross-spawn 7.1.2 `escapeBatchArgument`.
+ */
+export function escapeBatchArgument(arg: string): string {
+	const str = `${arg}`;
+	assertNoLineBreaks(str);
+	return escapePercent(quoteArgument(str, '""'));
 }
 
 /**
@@ -64,12 +77,14 @@ export function escapeArgument(
  * `EINVAL` — the file has no PE header, only `cmd.exe` knows how to run it), which
  * is exactly what an npm-installed harness binary is on that platform. On `win32`,
  * when `command` itself ends `.cmd`/`.bat` or the copy `resolveOnPath` would find
- * does, this re-plans the spawn as `cmd.exe /d /s /c "<quoted command + args>"`
- * (`/d` skips AutoRun registry commands, `/s` keeps the quoting below literal) with
+ * does, this re-plans the spawn as `cmd.exe /d /e:on /v:off /s /c "<quoted command + args>"`
+ * (`/d` skips AutoRun registry commands, `/e:on` is needed by the `%cd:~,%` trick,
+ * `/v:off` stops `!VAR!` expanding, `/s` keeps the quoting below literal) with
  * `windowsVerbatimArguments: true` so Node does not re-escape what is already a
  * hand-built cmd.exe command line. `shell: true` is never used — it is the
  * injection surface CVE-2024-27980 closed, and this plan is the escaped
  * alternative. Every other platform, and every non-shim command, is unchanged.
+ * Throws `TypeError` on a line break in the command or an argument, or a `"` in the command.
  */
 export function windowsSpawnPlan(
 	command: string,
@@ -87,12 +102,13 @@ export function windowsSpawnPlan(
 	if (target === null || !CMD_SHIM_RE.test(target))
 		return { command, args, options: {} };
 	const comSpec = process.env.ComSpec ?? "cmd.exe";
-	const escapedCmd = escapeCommand(target);
-	const escapedArgs = args.map((arg) => escapeArgument(arg, true));
-	const line = [escapedCmd, ...escapedArgs].join(" ");
+	const line = [
+		escapeBatchCommand(target),
+		...args.map(escapeBatchArgument),
+	].join(" ");
 	return {
 		command: comSpec,
-		args: ["/d", "/s", "/c", `"${line}"`],
+		args: ["/d", "/e:on", "/v:off", "/s", "/c", `"${line}"`],
 		options: { windowsVerbatimArguments: true },
 	};
 }

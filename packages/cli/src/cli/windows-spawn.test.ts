@@ -9,7 +9,14 @@ vi.mock("@prismalens/config/harness-selection", () => ({
 	resolveOnPath: mocks.resolveOnPath,
 }));
 
-const { escapeArgument, escapeCommand, windowsSpawnPlan } = await import("./windows-spawn.js");
+const { escapeBatchArgument, escapeBatchCommand, windowsSpawnPlan } = await import(
+	"./windows-spawn.js"
+);
+
+const COMSPEC = process.env.ComSpec ?? "cmd.exe";
+const CMD_FLAGS = ["/d", "/e:on", "/v:off", "/s", "/c"];
+const LINE_BREAK_MESSAGE =
+	"The command and its arguments cannot contain line breaks when executed through cmd.exe";
 
 afterEach(() => {
 	mocks.resolveOnPath.mockReset();
@@ -20,43 +27,30 @@ describe("windowsSpawnPlan (#634 — npm .cmd/.bat shims can't execve on Windows
 	it("re-plans a .cmd command through cmd.exe with verbatim args", () => {
 		const plan = windowsSpawnPlan("opencode.cmd", ["acp", "--pure"], "win32");
 		expect(plan).toEqual({
-			command: process.env.ComSpec ?? "cmd.exe",
-			args: ["/d", "/s", "/c", '"opencode.cmd ^^^"acp^^^" ^^^"--pure^^^""'],
+			command: COMSPEC,
+			args: [...CMD_FLAGS, '""opencode.cmd" "acp" "--pure""'],
 			options: { windowsVerbatimArguments: true },
 		});
 	});
 
 	it("re-plans a .bat command the same way, case-insensitively", () => {
 		const plan = windowsSpawnPlan("Foo.BAT", [], "win32");
-		expect(plan.command).toBe(process.env.ComSpec ?? "cmd.exe");
-		expect(plan.args).toEqual(["/d", "/s", "/c", '"Foo.BAT"']);
+		expect(plan).toEqual({
+			command: COMSPEC,
+			args: [...CMD_FLAGS, '""Foo.BAT""'],
+			options: { windowsVerbatimArguments: true },
+		});
 	});
 
 	it("re-plans when the bare command isn't a shim but its resolved PATH copy is", () => {
 		mocks.resolveOnPath.mockReturnValue("C:\\npm\\opencode.cmd");
 		const plan = windowsSpawnPlan("opencode", ["acp"], "win32");
-		expect(plan.command).toBe(process.env.ComSpec ?? "cmd.exe");
-		expect(plan.args).toEqual([
-			"/d",
-			"/s",
-			"/c",
-			`"${escapeCommand("C:\\npm\\opencode.cmd")} ^^^"acp^^^""`,
-		]);
+		expect(plan).toEqual({
+			command: COMSPEC,
+			args: [...CMD_FLAGS, '""C:\\npm\\opencode.cmd" "acp""'],
+			options: { windowsVerbatimArguments: true },
+		});
 		expect(mocks.resolveOnPath).toHaveBeenCalledWith("opencode");
-	});
-
-	it("quotes and ^-escapes a token with a space and a cmd metacharacter", () => {
-		const plan = windowsSpawnPlan(
-			"foo.cmd",
-			["C:\\Program Files\\a & b.txt"],
-			"win32",
-		);
-		expect(plan.args).toEqual([
-			"/d",
-			"/s",
-			"/c",
-			'"foo.cmd ^^^"C:\\Program^^^ Files\\a^^^ ^^^&^^^ b.txt^^^""',
-		]);
 	});
 
 	it("is identity on linux, even for a .cmd-looking command", () => {
@@ -70,12 +64,14 @@ describe("windowsSpawnPlan (#634 — npm .cmd/.bat shims can't execve on Windows
 	});
 });
 
-describe("windowsSpawnPlan cross-spawn quoting compliance", () => {
+describe("windowsSpawnPlan matches cross-spawn 7.1.2 batch-file escaping", () => {
 	const crossSpawnRequire = createRequire(import.meta.url);
 	const crossSpawnEscape = crossSpawnRequire("cross-spawn/lib/util/escape.js") as {
-		command: (cmd: string) => string;
-		argument: (arg: string, doubleEscape: boolean) => string;
+		batchCommand: (cmd: string) => string;
+		batchArgument: (arg: string) => string;
 	};
+	const crossSpawnLine = (command: string, args: string[]) =>
+		`"${[crossSpawnEscape.batchCommand(command), ...args.map(crossSpawnEscape.batchArgument)].join(" ")}"`;
 
 	const testCases = [
 		"a&b",
@@ -83,41 +79,96 @@ describe("windowsSpawnPlan cross-spawn quoting compliance", () => {
 		'he said "x"',
 		"%PATH%",
 		"a|b^c",
+		"!VAR!",
+		"",
+		'a\\\\\\"b',
+		"trail\\\\",
 	];
 
-	for (const input of testCases) {
-		it(`matches cross-spawn escaping for '${input}'`, () => {
-			const plan = windowsSpawnPlan("test.cmd", [input], "win32");
-			const expectedLine = `test.cmd ${crossSpawnEscape.argument(input, true)}`;
-			expect(plan.args).toEqual(["/d", "/s", "/c", `"${expectedLine}"`]);
-		});
-	}
+	it.each(testCases)("matches cross-spawn's batchCommand/batchArgument line for %j", (input) => {
+		const plan = windowsSpawnPlan("test.cmd", [input], "win32");
+		expect(plan.args).toEqual([...CMD_FLAGS, crossSpawnLine("test.cmd", [input])]);
+	});
 
-	it("matches cross-spawn escaping when all test cases are combined in one command", () => {
+	it("matches cross-spawn's line when all cases are combined in one command", () => {
 		const plan = windowsSpawnPlan("test.cmd", testCases, "win32");
-		const expectedLine = [
-			crossSpawnEscape.command("test.cmd"),
-			...testCases.map((arg) => crossSpawnEscape.argument(arg, true)),
-		].join(" ");
-		expect(plan.args).toEqual(["/d", "/s", "/c", `"${expectedLine}"`]);
+		expect(plan.args).toEqual([...CMD_FLAGS, crossSpawnLine("test.cmd", testCases)]);
 	});
 });
 
-describe("escapeCommand and escapeArgument (cross-spawn port)", () => {
-	it("leaves a plain command untouched", () => {
-		expect(escapeCommand("opencode")).toBe("opencode");
-	});
+describe("windowsSpawnPlan hand-derived cmd.exe lines", () => {
+	const cases: [string, string][] = [
+		["a&b", '""test.cmd" "a&b""'],
+		["%PATH%", '""test.cmd" "%%cd:~,%PATH%%cd:~,%""'],
+		['he said "x"', '""test.cmd" "he said ""x""""'],
+		["C:\\dir with space\\", '""test.cmd" "C:\\dir with space\\\\""'],
+		['a\\\\\\"b', '""test.cmd" "a\\\\\\\\\\\\""b""'],
+		["", '""test.cmd" """'],
+		["!VAR!", '""test.cmd" "!VAR!""'],
+	];
 
-	it("escapes cmd metacharacters in a command", () => {
-		expect(escapeCommand("foo & bar.cmd")).toBe("foo^ ^&^ bar.cmd");
-	});
-
-	it("wraps an argument in quotes and escapes metacharacters with double escape for shims", () => {
-		expect(escapeArgument("hello world", true)).toBe('^^^"hello^^^ world^^^"');
-	});
-
-	it("backslash-escapes an embedded quote and doubles backslashes before quote", () => {
-		expect(escapeArgument('say "hi"', true)).toBe('^^^"say^^^ \\^^^"hi\\^^^"^^^"');
+	it.each(cases)("builds the literal line for %j: %s", (input, line) => {
+		expect(windowsSpawnPlan("test.cmd", [input], "win32").args).toEqual([...CMD_FLAGS, line]);
 	});
 });
 
+describe("windowsSpawnPlan rejects input cmd.exe cannot carry", () => {
+	it("throws the line-break TypeError for \\n in an argument", () => {
+		expect(() => windowsSpawnPlan("test.cmd", ["a\nb"], "win32")).toThrow(
+			new TypeError(LINE_BREAK_MESSAGE),
+		);
+	});
+
+	it("throws the line-break TypeError for \\r in an argument", () => {
+		expect(() => windowsSpawnPlan("test.cmd", ["a\rb"], "win32")).toThrow(
+			new TypeError(LINE_BREAK_MESSAGE),
+		);
+	});
+
+	it("throws the line-break TypeError for \\n in the command", () => {
+		expect(() => windowsSpawnPlan("te\nst.cmd", [], "win32")).toThrow(
+			new TypeError(LINE_BREAK_MESSAGE),
+		);
+	});
+
+	it("throws the line-break TypeError for \\r in the command", () => {
+		expect(() => windowsSpawnPlan("te\rst.cmd", [], "win32")).toThrow(
+			new TypeError(LINE_BREAK_MESSAGE),
+		);
+	});
+
+	it("throws a TypeError mentioning double quotes for a quote in the command", () => {
+		expect(() => windowsSpawnPlan('te"st.cmd', [], "win32")).toThrow(TypeError);
+		expect(() => windowsSpawnPlan('te"st.cmd', [], "win32")).toThrow(/double quote/i);
+	});
+});
+
+describe("escapeBatchCommand and escapeBatchArgument (cross-spawn 7.1.2 port)", () => {
+	it("quotes a command and keeps metacharacters literal inside the quotes", () => {
+		expect(escapeBatchCommand("foo & bar.cmd")).toBe('"foo & bar.cmd"');
+	});
+
+	it("neutralises %VAR% in a command with %%cd:~,%", () => {
+		expect(escapeBatchCommand("%X%.cmd")).toBe('"%%cd:~,%X%%cd:~,%.cmd"');
+	});
+
+	it("throws the line-break TypeError for a command with \\n", () => {
+		expect(() => escapeBatchCommand("a\nb")).toThrow(new TypeError(LINE_BREAK_MESSAGE));
+	});
+
+	it("doubles an embedded quote and the backslashes before it", () => {
+		expect(escapeBatchArgument('say \\"hi"')).toBe('"say \\\\""hi"""');
+	});
+
+	it("doubles trailing backslashes and leaves inner ones alone", () => {
+		expect(escapeBatchArgument("a\\b\\\\")).toBe('"a\\b\\\\\\\\"');
+	});
+
+	it("quotes an empty argument as a pair of quotes", () => {
+		expect(escapeBatchArgument("")).toBe('""');
+	});
+
+	it("throws the line-break TypeError for an argument with \\r", () => {
+		expect(() => escapeBatchArgument("a\rb")).toThrow(new TypeError(LINE_BREAK_MESSAGE));
+	});
+});
