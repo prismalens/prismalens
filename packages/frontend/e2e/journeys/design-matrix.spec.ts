@@ -28,6 +28,8 @@ import { type SlowLinkHandle, slowLink } from "./slow-link";
  * Run on purpose: `DESIGN_SHOTS=1 DESIGN_SHOTS_DIR=<dir> playwright test design-matrix`.
  */
 const OUT = resolve(process.env.DESIGN_SHOTS_DIR ?? "design-shots/matrix");
+/** The e2e stack's agent, as the row's agent badge names it. */
+const AGENT_LABEL = "Claude Code";
 /** `DESIGN_WIDTHS=1440x900,390x844` and `DESIGN_THEMES=dark` narrow it (`pnpm sim judge-evidence`). */
 const WIDTHS: readonly { w: number; h: number }[] = process.env.DESIGN_WIDTHS
 	? process.env.DESIGN_WIDTHS.split(",").map((s) => {
@@ -922,32 +924,92 @@ test("design coverage matrix", async ({
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	}
 
-	// Last, so no state above gains a row (#1020): a project thread whose branch holds two
-	// commits, so one list shows the place, branch, commits, PR, alerts and agent badges.
+	// Last, so no state above gains a row (#1020): one project thread with every badge. Its
+	// place, branch and two commits are real; the e2e stack has no code host and a project
+	// thread no incident, so the feed is given a two-PR stack and an incident's alerts.
 	const badged = await projectThreadWithCommits(page, 2);
+	await page.route("**/api/threads/feed**", async (route) => {
+		const res = await route.fetch();
+		const feed = (await res.json()) as {
+			units: { incident: unknown; threads: Record<string, unknown>[] }[];
+		};
+		for (const unit of feed.units) {
+			const row = unit.threads.find((r) => r.id === badged.id);
+			if (!row) continue;
+			unit.incident = {
+				id: "6b0f8e7a-2c41-4d0e-9a51-3f2a8c9d1e04",
+				number: 7,
+				title: "Checkout retries time out",
+				severity: "high",
+				status: "open",
+				alertCount: 3,
+			};
+			row.pr = {
+				number: 42,
+				tone: "open",
+				count: 2,
+				title: "Tidy the retry helper",
+				stack: [
+					{ number: 42, tone: "open", title: "Tidy the retry helper" },
+					{ number: 41, tone: "merged", title: "Extract the retry helper" },
+				],
+			};
+		}
+		await route.fulfill({ response: res, json: feed });
+	});
 	await shoot(
 		"sidebar-row-badges",
 		"/new",
 		async (p) => {
 			await home(p);
-			const row = p.locator(`[data-testid="thread-row"][data-id="${badged}"]`);
-			await expect(row.getByTestId("row-badge-commits")).toHaveAttribute(
-				"aria-label",
-				"2 commits",
+			const row = p.locator(
+				`[data-testid="thread-row"][data-id="${badged.id}"]`,
 			);
-			// Resting on the row opens its card beside the list.
+			await expect(row.getByTestId("row-place")).toHaveAttribute(
+				"aria-label",
+				"Project shop",
+			);
+			await expect(row.getByTestId("row-branch")).toHaveAttribute(
+				"aria-label",
+				`Branch ${badged.branch}`,
+			);
+			const badges = row.locator('[data-testid^="row-badge-"]');
+			await expect(badges).toHaveCount(4);
+			expect(
+				await badges.evaluateAll((els) =>
+					els.map((e) => [
+						e.getAttribute("data-testid"),
+						e.getAttribute("aria-label"),
+					]),
+				),
+			).toEqual([
+				["row-badge-pr", "2 PRs, newest #42, open"],
+				["row-badge-commits", "2 commits"],
+				["row-badge-alerts", "3 alerts"],
+				["row-badge-agent", AGENT_LABEL],
+			]);
+			// The row starts off-screen and a list scroll cancels a rest (useRest), so the row is
+			// scrolled into view and its scroll event delivered (two frames) before the one hover.
+			await row.scrollIntoViewIfNeeded();
+			await p.evaluate(
+				() =>
+					new Promise<void>((r) =>
+						requestAnimationFrame(() => requestAnimationFrame(() => r())),
+					),
+			);
 			await row.getByTestId("row-title").hover();
 			await expect(p.getByTestId("row-rest-card")).toBeVisible();
 		},
 		{ widths: [DESK] },
 	);
+	await page.unrouteAll({ behavior: "ignoreErrors" });
 
 	save();
 });
 
 /**
  * A project thread run in its own worktree on a named branch, then `commits` commits made
- * there, as an agent's work leaves them. Returns the thread's id.
+ * there, as an agent's work leaves them. Returns the thread's id and its branch.
  */
 async function projectThreadWithCommits(page: Page, commits: number) {
 	const workspace = process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "";
@@ -1034,7 +1096,10 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 				{ timeout: 30_000, intervals: [2000] },
 			)
 			.toBe(commits);
-		return id as string;
+		return {
+			id: id as string,
+			branch: git(cwd, "branch", "--show-current"),
+		};
 	} finally {
 		await api("/settings/run-workspace", { method: "PUT", data: settings });
 	}
