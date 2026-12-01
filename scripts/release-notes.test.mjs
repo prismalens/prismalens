@@ -235,6 +235,46 @@ test("formatting a formatted body again changes nothing, and moving it to the mi
 	assert.equal(format(first, true), format(FIXTURE.body, true));
 });
 
+test("refreshing formatted notes without a date keeps the date in their version line when the changelog has no dated heading, and an explicit date still wins", () => {
+	const body = "### Bug Fixes\n\n* **cli:** fix a flag\n";
+	const first = formatReleaseNotes({
+		version: "0.5.6",
+		date: "2020-01-02",
+		body,
+	}).markdown;
+	const refreshed = formatReleaseNotes({ version: "0.5.6", body: first });
+	const redated = formatReleaseNotes({
+		version: "0.5.6",
+		date: "2020-03-04",
+		body: first,
+	});
+	assert.deepEqual(
+		[refreshed.markdown, redated.markdown.split("\n")[0]],
+		[first, "**v0.5.6** · 2020-03-04 · 0 features, 1 fix"],
+	);
+});
+
+test("formatting an empty body's notes again, with the same links or moved to the mirror, equals formatting the empty body once: one install table, no changelog", () => {
+	const format = (body, mirrored) =>
+		formatReleaseNotes({
+			version: "0.5.6",
+			date: "2020-01-02",
+			body,
+			mirrored,
+		}).markdown;
+	const github = format("", false);
+	const mirror = format("", true);
+	assert.deepEqual(
+		[
+			format(github, false),
+			format(github, true),
+			github.split("### Install").length,
+			github.includes("Full changelog"),
+		],
+		[github, mirror, 2, false],
+	);
+});
+
 test("a formatted body that comes back from GitHub with CRLF line ends keeps one details block and the same counts", () => {
 	const first = formatReleaseNotes({ version: "0.5.6", body: FIXTURE.body });
 	const again = formatReleaseNotes({

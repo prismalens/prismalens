@@ -8,6 +8,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -246,6 +247,30 @@ describe("API startup that fails", { timeout: BOOT_MS + 30_000 }, () => {
 			"Startup failed: Hex key must be 64 characters (32 bytes)",
 		]);
 		expect(console).not.toMatch(/\[Nest\]|InstanceLoader|RoutesResolver/);
+	});
+
+	it("a workspace another live process holds exits 1 with the refusal in the log file", async () => {
+		const workspace = mkdtempSync(join(tmpdir(), "pl-startup-log-"));
+		roots.push(workspace);
+		const lock = join(workspace, "prismalens.lock");
+		// This test process is the live owner the refusal must name.
+		writeFileSync(
+			lock,
+			JSON.stringify({ pid: process.pid, port: 1, host: "127.0.0.1", startedAt: new Date().toISOString() }),
+		);
+		const run = await boot({}, { expectExit: true, workspace });
+
+		expect(run.code).toBe(1);
+		expect(
+			run.records.filter((r) => r.level >= ERROR).map((r) => [r.context, r.msg]),
+		).toEqual([
+			[
+				"Bootstrap",
+				expect.stringMatching(
+					new RegExp(`^Another PrismaLens process \\(pid ${process.pid}, port 1, `),
+				),
+			],
+		]);
 	});
 });
 

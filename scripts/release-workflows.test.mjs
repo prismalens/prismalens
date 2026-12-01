@@ -1541,15 +1541,19 @@ done`;
 
 /**
  * Runs the mirror-notes step for v0.5.7 over `releases`, with a gh that stores edited notes
- * verbatim and a mirror that holds the `mirrored` versions. `fail` names a gh read that prints
- * its answer and exits 7: "assets" or "list".
+ * verbatim and a mirror that holds the `mirrored` versions. `fail` names, space-separated, the gh
+ * reads that print their answer and exit 7: "list", "assets" or "body" for every release, or
+ * "assets:<tag>" or "body:<tag>" for one; `status` is the step's expected exit status.
  */
-function mirrorNotes(releases, mirrored, fail = "") {
+function mirrorNotes(releases, mirrored, fail = "", status = fail ? 7 : 0) {
 	const box = ghSandbox(`${GH_JQ}
+fails() { for f in $FAIL; do [ "$f" != "$1" ] || return 0; done; return 1; }
 echo "$verb $tag" >> calls
 case "$verb" in
-list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r'; [ "$FAIL" != list ] || exit 7 ;;
-view) jq -r "$q" "$tag.json" | tr -d '\\r'; case "$FAIL $all" in "assets "*"--json assets"*) exit 7 ;; esac ;;
+list) echo "$all" > list-args; jq -r "$q" list.json | tr -d '\\r'; ! fails list || exit 7 ;;
+view) jq -r "$q" "$tag.json" | tr -d '\\r'
+  case "$all" in *"--json assets"*) kind=assets ;; *) kind=body ;; esac
+  ! fails "$kind" && ! fails "$kind:$tag" || exit 7 ;;
 edit) echo "$tag" >> edits; jq --rawfile b "$file" '.body = $b' "$tag.json" > next.json && mv next.json "$tag.json" ;;
 *) exit 1 ;;
 esac`);
@@ -1589,7 +1593,7 @@ esac`);
 			NODE_OPTIONS: `--import=${pathToFileURL(join(box.dir, "fetch.mjs")).href}`,
 		},
 	);
-	assert.equal(r.status, fail ? 7 : 0, r.stderr);
+	assert.equal(r.status, status, r.stderr);
 	const bodyOf = (tag) =>
 		JSON.parse(readFileSync(join(box.dir, `${tag}.json`), "utf8")).body;
 	return {
@@ -1597,6 +1601,9 @@ esac`);
 		edits: box.log("edits"),
 		calls: box.log("calls"),
 		listArgs: box.log("list-args"),
+		errors: `${r.stdout}${r.stderr}`
+			.split("\n")
+			.filter((line) => line.startsWith("::error::")),
 	};
 }
 
@@ -1689,6 +1696,52 @@ test("mirror-notes exits with gh's status and edits no older release when listin
 	});
 	assert.deepEqual(r.edits, []);
 	assert.deepEqual(r.calls, ["view v0.5.7", "view v0.5.7", "list --limit"]);
+});
+
+test("mirror-notes refreshes every later older release when reading one's notes fails, then exits 1 naming it", () => {
+	const r = mirrorNotes(
+		[
+			{ tag: "v0.5.7", body: notes(false) },
+			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
+			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
+		],
+		["0.5.7"],
+		"body:v0.5.6",
+		1,
+	);
+	assert.deepEqual(r.bodies, {
+		"v0.5.7": notes(true),
+		"v0.5.6": notes(true, "0.5.6"),
+		"v0.5.5": notes(false, "0.5.5"),
+	});
+	assert.deepEqual(r.edits, ["v0.5.7", "v0.5.5"]);
+	assert.deepEqual(r.errors, [
+		"::error::could not refresh release notes links for: v0.5.6",
+	]);
+});
+
+test("mirror-notes refreshes every later older release when one's assets read and another's notes read fail, edits neither, then exits 1 naming both", () => {
+	const r = mirrorNotes(
+		[
+			{ tag: "v0.5.7", body: notes(false) },
+			{ tag: "v0.5.6", body: notes(true, "0.5.6") },
+			{ tag: "v0.5.5", body: notes(true, "0.5.5") },
+			{ tag: "v0.5.4", body: notes(true, "0.5.4") },
+		],
+		["0.5.7"],
+		"assets:v0.5.6 body:v0.5.5",
+		1,
+	);
+	assert.deepEqual(r.bodies, {
+		"v0.5.7": notes(true),
+		"v0.5.6": notes(true, "0.5.6"),
+		"v0.5.5": notes(true, "0.5.5"),
+		"v0.5.4": notes(false, "0.5.4"),
+	});
+	assert.deepEqual(r.edits, ["v0.5.7", "v0.5.4"]);
+	assert.deepEqual(r.errors, [
+		"::error::could not refresh release notes links for: v0.5.6 v0.5.5",
+	]);
 });
 
 test("mirror-notes checks out the dispatching commit's .nvmrc and release-notes.mjs only", () => {
