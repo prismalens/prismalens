@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronDown, Lock, type LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { Hint } from "@/components/shared/Hint";
 import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
@@ -52,6 +58,11 @@ export interface PickerRail {
 
 /** The list and its search load when a picker first opens (#1101 category 12). */
 export const pickerList = lazyModule(() => import("./PickerList"));
+
+/** A key an input method is composing with is its own; 229 is where `isComposing` is missing. */
+export function composing(e: KeyboardEvent) {
+	return e.nativeEvent.isComposing || e.keyCode === 229;
+}
 
 /**
  * A composer picker (model, effort, permission): a quiet trigger and a
@@ -117,6 +128,8 @@ export function Picker({
 	hint?: string;
 }) {
 	const [own, setOwn] = useState(false);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const tabOutRef = useRef(false);
 	// A click on a locked picker shows its reason, where a hover never comes (a tap, a key).
 	const [told, setTold] = useState(false);
 	useEffect(() => {
@@ -136,6 +149,7 @@ export function Picker({
 	const shown = display ?? current;
 	const trigger = (
 		<button
+			ref={triggerRef}
 			type="button"
 			aria-label={`${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`}
 			aria-disabled={locked ? true : undefined}
@@ -213,6 +227,24 @@ export function Picker({
 			hint={hint ? `${label}: ${shown?.name ?? "none"} · ${hint}` : undefined}
 			open={isOpen}
 			onOpenChange={setOpen}
+			contentProps={{
+				// PickerList owns opening focus (search or list); Radix would pull it to Content or Rail.
+				onOpenAutoFocus: (e) => e.preventDefault(),
+				onCloseAutoFocus: (e) => {
+					if (tabOutRef.current) {
+						tabOutRef.current = false;
+						e.preventDefault();
+					}
+				},
+				onKeyDown: (e) => {
+					if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+					if (composing(e)) return;
+					tabOutRef.current = true;
+					// Move focus to the trigger without preventDefault so the browser tabs natively from there.
+					triggerRef.current?.focus({ preventScroll: true });
+					setOpen(false);
+				},
+			}}
 		>
 			{List && (
 				<List

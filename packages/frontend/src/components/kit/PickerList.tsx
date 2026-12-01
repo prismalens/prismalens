@@ -3,11 +3,12 @@
 
 import { Command } from "cmdk";
 import { Check, TriangleAlert } from "lucide-react";
-import { type RefObject, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import {
+	composing,
 	OptionIcon,
 	type PickerOption,
 	type PickerRail,
@@ -16,6 +17,14 @@ import {
 
 /** Past this many rows the picker gets a search field. */
 const SEARCH_FROM = 9;
+
+/** Focuses the picker's search, else its list. */
+function focusHome(root: HTMLElement | null) {
+	(
+		root?.querySelector<HTMLElement>("[cmdk-input]") ??
+		root?.querySelector<HTMLElement>("[cmdk-list]")
+	)?.focus();
+}
 
 /** A picker's searchable list: loaded when the picker first opens (#1101 category 12). */
 export function PickerList({
@@ -44,14 +53,11 @@ export function PickerList({
 	const root = useRef<HTMLDivElement>(null);
 	const railRef = useRef<HTMLDivElement>(null);
 	const searchable = !!rail || options.length >= SEARCH_FROM;
+	const toList = () => focusHome(root.current);
 	// The list opens on its search, else on its list: the popover would focus a row's star (#1154).
 	useEffect(() => {
 		const el = root.current;
-		if (!el || el.contains(document.activeElement)) return;
-		(
-			el.querySelector<HTMLElement>("[cmdk-input]") ??
-			el.querySelector<HTMLElement>("[cmdk-list]")
-		)?.focus();
+		if (el && !el.contains(document.activeElement)) focusHome(el);
 	}, []);
 	const list = (
 		<Command
@@ -63,6 +69,21 @@ export function PickerList({
 			label={label}
 			className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
 			data-testid={listTestId}
+			onKeyDown={(e) => {
+				// Tab leaves the picker, so Right at the caret's end reaches the highlighted row's control.
+				if (e.key !== "ArrowRight" || composing(e)) return;
+				if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+				const at = e.target;
+				if (at instanceof HTMLInputElement) {
+					if (at.selectionStart !== at.value.length) return;
+				}
+				const control = root.current?.querySelector<HTMLElement>(
+					'[cmdk-item][data-selected="true"] [data-row-control] button',
+				);
+				if (!control) return;
+				e.preventDefault();
+				control.focus();
+			}}
 			filter={(_, search, keywords) =>
 				keywords?.some((k) => k.toLowerCase().includes(search.toLowerCase()))
 					? 1
@@ -75,7 +96,7 @@ export function PickerList({
 						onKeyDown={(e) => {
 							// Left at the start of the search goes back to the rail, as Right came from it.
 							const at = e.currentTarget.selectionStart === 0;
-							if (rail && e.key === "ArrowLeft" && at) {
+							if (rail && e.key === "ArrowLeft" && at && !composing(e)) {
 								e.preventDefault();
 								railRef.current
 									?.querySelector<HTMLElement>('[aria-selected="true"]')
@@ -91,6 +112,14 @@ export function PickerList({
 			)}
 			<Command.List
 				tabIndex={-1}
+				onKeyDown={(e) => {
+					if (!(e.target as Element).closest("[data-row-control]")) return;
+					// cmdk would take Enter for its highlighted row; here it is the control's (#1154).
+					if (e.key === "Enter") e.stopPropagation();
+					if (e.key === "ArrowLeft") e.preventDefault();
+					// Up and Down bubble on, so cmdk moves the highlight.
+					if (["ArrowLeft", "ArrowUp", "ArrowDown"].includes(e.key)) toList();
+				}}
 				// A short list shows whole and the popover scrolls at the room it has; only a searchable one caps itself.
 				className={cn(
 					"outline-none",
@@ -141,21 +170,15 @@ export function PickerList({
 	return (
 		// Both panes fit the room the popover has, so the rail's foot (Add agent) stays in view.
 		<div className="flex h-[min(400px,calc(var(--radix-popper-available-height,400px)-8px))]">
-			<Rail
-				rail={rail}
-				railRef={railRef}
-				toSearch={() =>
-					root.current?.querySelector<HTMLElement>("[cmdk-input]")?.focus()
-				}
-			/>
+			<Rail rail={rail} railRef={railRef} toSearch={toList} />
 			{list}
 		</div>
 	);
 }
 
 /**
- * The rail is one tab stop, its shown tile: Up and Down move along the tiles and show each one's rows,
- * Right goes to the search. An action tile (Add agent) runs on Enter or a click.
+ * Up and Down walk every tile, showing a tile's rows as they reach it; Right goes to the search.
+ * An action tile (Add agent) runs only on Enter or a click.
  */
 function Rail({
 	rail,
@@ -168,16 +191,27 @@ function Rail({
 }) {
 	const shows = rail.items.filter((t) => !t.run);
 	const actions = rail.items.filter((t) => t.run);
-	const move = (by: number) => {
-		const at = shows.findIndex((t) => t.id === rail.value);
-		const i = (at + by + shows.length) % shows.length;
+	// The buttons' DOM order is `[...shows, ...actions]`, the order they draw in.
+	const move = (from: HTMLButtonElement, by: number) => {
+		const pane = railRef.current?.parentElement;
+		const buttons = [...(pane?.querySelectorAll("button") ?? [])];
+		const i = (buttons.indexOf(from) + by + buttons.length) % buttons.length;
+		buttons[i]?.focus();
 		const next = shows[i];
-		if (!next) return;
-		rail.onChange(next.id);
-		railRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[i]?.focus();
+		if (next) rail.onChange(next.id);
 	};
+	const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
+		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			e.preventDefault();
+			move(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+		} else if (e.key === "ArrowRight") {
+			e.preventDefault();
+			toSearch();
+		}
+	};
+	// The tablist scrolls, so an outline outside a tile would be clipped: draw it inside.
 	const look =
-		"relative flex size-9 shrink-0 items-center justify-center rounded-control text-text-2 hover:bg-surface-3 hover:text-text-1 data-[on]:bg-surface-3 data-[on]:text-text-1";
+		"relative flex size-9 shrink-0 items-center justify-center rounded-control focus-visible:-outline-offset-2 text-text-2 hover:bg-surface-3 hover:text-text-1 data-[on]:bg-surface-3 data-[on]:text-text-1";
 	const face = (t: PickerRailItem, on: boolean) => (
 		<>
 			{t.mark ??
@@ -201,6 +235,7 @@ function Rail({
 				aria-label={t.name}
 				tabIndex={on ? 0 : -1}
 				onClick={() => rail.onChange(t.id)}
+				onKeyDown={arrows}
 				data-on={on || undefined}
 				data-testid={t.testId ?? `rail-${t.id}`}
 				className={look}
@@ -215,6 +250,7 @@ function Rail({
 				type="button"
 				aria-label={t.name}
 				onClick={() => t.run?.()}
+				onKeyDown={arrows}
 				data-testid={t.testId ?? `rail-${t.id}`}
 				className={look}
 			>
@@ -229,15 +265,6 @@ function Rail({
 				role="tablist"
 				aria-orientation="vertical"
 				aria-label={rail.label}
-				onKeyDown={(e) => {
-					if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-						e.preventDefault();
-						move(e.key === "ArrowDown" ? 1 : -1);
-					} else if (e.key === "ArrowRight") {
-						e.preventDefault();
-						toSearch();
-					}
-				}}
 				className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:gap-3 pointer-coarse:gap-3"
 				data-testid="picker-rail"
 			>
@@ -295,7 +322,9 @@ function Row({
 				body
 			)}
 			{option.trailing && (
-				<span className="flex shrink-0 items-center">{option.trailing}</span>
+				<span data-row-control className="flex shrink-0 items-center">
+					{option.trailing}
+				</span>
 			)}
 		</Command.Item>
 	);

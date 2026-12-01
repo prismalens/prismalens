@@ -780,6 +780,135 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await expect(list(page)).toBeVisible();
 	});
 
+	test("reaches the rail's Add agent tile and a row's star with arrows alone, since Tab leaves the picker", async ({
+		page,
+	}) => {
+		await serveHarnesses(page, RUNNABLE, {
+			runnable: true,
+			harness: "opencode",
+			pinned: false,
+			pinnedBy: null,
+			blockedReason: null,
+		});
+		const patches: Record<string, unknown>[] = [];
+		await serveHarnessSettings(
+			page,
+			{ harness: "opencode", models: { opencode: "vendor/fixture-current" } },
+			patches,
+		);
+		await openModels(page);
+		await chip(page).focus();
+		await page.keyboard.press("Enter");
+		const search = page.getByTestId("picker-search");
+		await expect(search).toBeFocused();
+		const rail = page.getByTestId("picker-rail");
+		const shown = rail.locator('[role="tab"][aria-selected="true"]');
+		const shownName = await shown.getAttribute("aria-label");
+
+		// Left at the caret's start lands on the shown tile; Down walks every tile in order,
+		// then the Add agent tile, then wraps to the first; Up wraps back to Add agent.
+		await page.keyboard.press("ArrowLeft");
+		await expect(shown).toBeFocused();
+		const tiles = await rail.getByRole("tab").all();
+		const labels = await rail
+			.getByRole("tab")
+			.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+		const from = labels.indexOf(shownName);
+		const walked: { label: string | null; selected: string | null }[] = [];
+		for (const t of tiles.slice(from + 1)) {
+			await page.keyboard.press("ArrowDown");
+			await t
+				.locator(":scope:focus[aria-selected='true']")
+				.waitFor({ timeout: 5_000 })
+				.catch(() => undefined);
+			walked.push(
+				await page.evaluate(() => ({
+					label: document.activeElement?.getAttribute("aria-label") ?? null,
+					selected:
+						document.activeElement?.getAttribute("aria-selected") ?? null,
+				})),
+			);
+		}
+		expect(walked).toEqual(
+			labels.slice(from + 1).map((label) => ({ label, selected: "true" })),
+		);
+		const lastShown = await shown.getAttribute("aria-label");
+		const addTile = page.getByTestId("rail-add-agent");
+		await page.keyboard.press("ArrowDown");
+		await expect(addTile).toBeFocused();
+		// Onto an action tile: the shown rows stay and nothing runs.
+		await expect(shown).toHaveAttribute("aria-label", lastShown ?? "");
+		await expect(page.getByTestId("add-agent-dialog")).toHaveCount(0);
+		await page.keyboard.press("ArrowDown");
+		await expect(tiles[0]).toBeFocused();
+		await page.keyboard.press("ArrowUp");
+		await expect(addTile).toBeFocused();
+		// Right from any tile returns to the search.
+		await page.keyboard.press("ArrowRight");
+		await expect(search).toBeFocused();
+
+		// Show OpenCode's rows: Right from the empty search reaches the highlighted row's star.
+		await page.keyboard.press("ArrowLeft");
+		while (
+			(await rail
+				.getByRole("tab", { name: "OpenCode", exact: true })
+				.getAttribute("aria-selected")) !== "true"
+		)
+			await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowRight");
+		await expect(search).toBeFocused();
+		const first = list(page).locator(
+			'[data-testid="model-option"][data-selected="true"]',
+		);
+		await expect(first).toHaveCount(1);
+		await page.keyboard.press("ArrowRight");
+		await expect(first.getByTestId("model-star")).toBeFocused();
+		// Down from the star returns to the search with the next row highlighted.
+		const firstValue = await first.getAttribute("data-value");
+		await page.keyboard.press("ArrowDown");
+		await expect(search).toBeFocused();
+		await expect(first).not.toHaveAttribute("data-value", firstValue ?? "");
+		await page.keyboard.press("ArrowUp");
+		await expect(first).toHaveAttribute("data-value", firstValue ?? "");
+		await page.keyboard.press("ArrowRight");
+		await expect(first.getByTestId("model-star")).toBeFocused();
+		await page.keyboard.press("ArrowLeft");
+		await expect(search).toBeFocused();
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowRight");
+		const old = list(page).locator(
+			'[data-testid="model-option"][data-value$="opencode::vendor/fixture-old"]',
+		);
+		await expect(old.getByTestId("model-star")).toBeFocused();
+		// Enter on the star stars that model, picks nothing, and the list stays open.
+		await page.keyboard.press("Enter");
+		await expect
+			.poll(() => patches)
+			.toEqual([{ models: { opencode: "vendor/fixture-old" } }]);
+		await expect(list(page)).toBeVisible();
+
+		// Shift+Tab from the star closes the picker onto the control before the chip,
+		// picking nothing: Tab from there lands back on the chip.
+		await page.keyboard.press("Shift+Tab");
+		await expect(list(page)).toHaveCount(0);
+		await expect(chip(page)).not.toBeFocused();
+		await page.keyboard.press("Tab");
+		await expect(chip(page)).toBeFocused();
+		expect(patches).toHaveLength(1);
+
+		// Enter on the Add agent tile, reached by arrows, runs it.
+		await page.keyboard.press("Enter");
+		await expect(search).toBeFocused();
+		await page.keyboard.press("ArrowLeft");
+		for (let i = 0; i < tiles.length + 1; i++) {
+			if (await addTile.evaluate((e) => e === document.activeElement)) break;
+			await page.keyboard.press("ArrowDown");
+		}
+		await expect(addTile).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page.getByTestId("add-agent-dialog")).toBeVisible();
+	});
+
 	test("shows the install hint for a harness that is not installed, under Add agent (#907)", async ({
 		page,
 	}) => {
