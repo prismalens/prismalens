@@ -130,7 +130,7 @@ export default defineCommand({
 		verbose: {
 			type: "boolean",
 			description:
-				"Stream every log record to the terminal as well as the log file (default: warnings and errors only)",
+				"Stream log records to the terminal as well as the log file (default: warnings and errors only; set PRISMALENS_LOG_LEVEL=debug for framework and startup detail)",
 		},
 		open: {
 			type: "boolean",

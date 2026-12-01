@@ -20,6 +20,22 @@ export interface LoggerModuleOptions {
 
 export const LOGGER_OPTIONS = Symbol("LOGGER_OPTIONS");
 
+/**
+ * NestJS internal framework contexts whose routine startup/routing `log()` calls
+ * belong at `debug`, not `info`. Warnings and errors from these contexts stay unchanged.
+ */
+export const FRAMEWORK_BOOTSTRAP_CONTEXTS: ReadonlySet<string> = new Set([
+	"NestFactory",
+	"NestApplication",
+	"NestApplicationContext",
+	"InstanceLoader",
+	"RoutesResolver",
+	"RouterExplorer",
+	"MiddlewareModule",
+	"LazyModuleLoader",
+	"ExpressAdapter",
+]);
+
 @Injectable({ scope: Scope.TRANSIENT })
 export class LoggerService implements NestLoggerService {
 	private logger = new Logger();
@@ -36,7 +52,12 @@ export class LoggerService implements NestLoggerService {
 	}
 
 	log(msg: unknown, ...p: unknown[]) {
-		this.emit("info", msg, p);
+		const ctx = this.extractContext(p);
+		this.emit(
+			ctx && FRAMEWORK_BOOTSTRAP_CONTEXTS.has(ctx) ? "debug" : "info",
+			msg,
+			p,
+		);
 	}
 	warn(msg: unknown, ...p: unknown[]) {
 		this.emit("warn", msg, p);

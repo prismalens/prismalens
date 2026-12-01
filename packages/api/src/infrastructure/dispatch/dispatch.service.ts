@@ -1069,7 +1069,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 					RECOVERY_DELAY_MS + 1_000,
 				)
 				.unref();
-		this.logger.log(
+		this.logger.debug(
 			`Dispatch loop started, concurrency cap ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY}, owner ${this.dispatcher.ownerToken}`,
 		);
 	}

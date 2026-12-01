@@ -66,7 +66,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 		}, REFRESH_INTERVAL_MS);
 		// A background sweep must never be the reason the process stays alive.
 		this.timer.unref?.();
-		this.logger.log("Token refresh sweep registered (every 15 min)");
+		this.logger.debug("Token refresh sweep registered (every 15 min)");
 	}
 
 	onModuleDestroy() {

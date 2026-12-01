@@ -192,7 +192,13 @@ export function AboutSettings() {
 					{about.logsDir && (
 						<SettingRow
 							label="Logs"
-							description={<Mono>{about.logsDir}</Mono>}
+							description={
+								<>
+									<Mono>{about.logsDir}</Mono> ·{" "}
+									<Mono>PRISMALENS_LOG_LEVEL=debug</Mono> for full startup
+									detail
+								</>
+							}
 							testId="about-logs"
 						>
 							<CopyButton value={about.logsDir} variant="text" />
