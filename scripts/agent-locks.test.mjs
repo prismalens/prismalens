@@ -215,17 +215,17 @@ test("every pinned install in a workflow comes from its lock, never from the reg
 	}
 });
 
-test("a Python lock carries the pin's constraints the channel leaves uncapped", () => {
-	for (const [pin, constraints] of Object.entries(PYTHON_PIN_CONSTRAINTS)) {
-		const wants = readFileSync(
-			join(LOCKS, lockName(pin), "requirements.in"),
-			"utf8",
-		).split("\n");
-		for (const c of constraints) assert.ok(wants.includes(c), `${pin}: ${c}`);
+test("no pin declares a constraint, and each Python lock's requirements are exactly its pin and its with packages", () => {
+	assert.deepEqual(PYTHON_PIN_CONSTRAINTS, {});
+	for (const [pin, withPackages] of Object.entries(PYTHON_PINS)) {
+		const { cli } = agentPins().find((p) => p.cli.package === pin);
+		assert.deepEqual(
+			readFileSync(join(LOCKS, lockName(pin), "requirements.in"), "utf8")
+				.trimEnd()
+				.split("\n"),
+			[`${pin}==${cli.version}`, ...withPackages],
+		);
 	}
-	assert.deepEqual(PYTHON_PIN_CONSTRAINTS, {
-		"deepagents-code": ["agent-client-protocol<1"],
-	});
 });
 
 test("a plugin-deps lock resolving the plugin to another version than the pin is stale", () => {

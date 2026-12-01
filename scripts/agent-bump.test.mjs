@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
 	cpSync,
 	mkdirSync,
@@ -18,6 +18,8 @@ import { parse } from "yaml";
 import {
 	admissionLegs,
 	applied,
+	bumpVerdict,
+	CANDIDATE_ERROR,
 	gateVerdict,
 	HELD_TITLE,
 	heldComment,
@@ -28,6 +30,7 @@ import {
 	probeArgs,
 	pypiTimes,
 	REQUIRED_LEGS,
+	readBump,
 	reportHeld,
 } from "./agent-bump.mjs";
 import { AGENTS_DIR, agentPins, ROOT } from "./agent-pins.mjs";
@@ -223,8 +226,8 @@ test("each agent's gate reads only its own legs: one failing agent holds, the ot
 			{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
 		);
 	};
-	assert.equal(gate("codex"), "verdict=hold\n");
-	assert.equal(gate("opencode"), "verdict=publish\n");
+	assert.equal(gate("codex"), "verdict=hold\nwhy=held: windows-latest\n");
+	assert.equal(gate("opencode"), "verdict=publish\nwhy=every leg passed\n");
 });
 
 test("a missing leg, or a leg that tested another candidate, holds the bump", () => {
@@ -400,7 +403,7 @@ test("the commands a job runs before any install need no package", (t) => {
 	);
 	assert.equal(
 		run("gate", "--legs", legsDir, "--digest", "d1"),
-		"verdict=publish\n",
+		"verdict=publish\nwhy=every leg passed\n",
 	);
 	const opencode = agentPins().find((p) => p.agent === "opencode");
 	assert.equal(run("body", "--agent", "opencode"), `${prBody(opencode)}\n`);
@@ -441,5 +444,181 @@ test("a candidate publishes only past the product's launch path on Linux and a s
 		).env.OK,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a template.
 		"${{ job.status == 'success' }}",
+	);
+});
+
+const ERR_RUN = "https://example.test/err";
+const gateCli = (dir) =>
+	execFileSync(
+		process.execPath,
+		[
+			join(ROOT, "scripts/agent-bump.mjs"),
+			"gate",
+			"--legs",
+			dir,
+			"--digest",
+			"d1",
+		],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+	);
+
+test("CANDIDATE_ERROR names the file a failed candidate build leaves", () => {
+	assert.equal(CANDIDATE_ERROR, "candidate-error.txt");
+});
+
+test("readBump reads a missing folder as no legs and no candidate error", () => {
+	const missing = join(mkdtempSync(join(tmpdir(), "bump-")), "absent");
+	assert.deepEqual(readBump(missing), { legs: [] });
+});
+
+test("readBump returns the parsed legs and the candidate's error text", () => {
+	const dir = mkdtempSync(join(tmpdir(), "bump-"));
+	try {
+		writeFileSync(
+			join(dir, "leg-ubuntu-latest.json"),
+			JSON.stringify({ os: "ubuntu-latest", digest: "d1", ok: true }),
+		);
+		writeFileSync(join(dir, CANDIDATE_ERROR), "uv could not resolve\n");
+		assert.deepEqual(readBump(dir), {
+			legs: [{ os: "ubuntu-latest", digest: "d1", ok: true }],
+			candidateError: "uv could not resolve\n",
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("bumpVerdict holds on candidate even when every leg passed, and defers to the legs otherwise", () => {
+	assert.deepEqual(
+		bumpVerdict({ legs: legs("d1"), digest: "d1", candidateError: "boom" }),
+		{ verdict: "hold", failing: ["candidate"] },
+	);
+	assert.deepEqual(bumpVerdict({ legs: legs("d1"), digest: "d1" }), {
+		verdict: "publish",
+		failing: [],
+	});
+});
+
+test("heldComment quotes a candidate error indented four spaces, line by line", () => {
+	assert.equal(
+		heldComment(claude, ["candidate"], ERR_RUN, "no solution\nfor foo"),
+		[
+			"<!-- pin-held:claude-code 2.0.0 (adapter 0.9.0) -->",
+			"**claude-code 2.0.0 (adapter 0.9.0) is held.** Its candidate could not be built, so no conformance leg ran, its pin.json stays where it was and no PR opens.",
+			"",
+			"    no solution",
+			"    for foo",
+			"",
+			`Run: ${ERR_RUN}. The candidate job's log has the full output.`,
+		].join("\n"),
+	);
+});
+
+test("heldComment says the candidate job left no error text for an empty or blank error", () => {
+	const expected = (err) =>
+		heldComment(claude, ["candidate"], ERR_RUN, err).split("\n")[3];
+	assert.equal(expected(""), "    (the candidate job left no error text)");
+	assert.equal(expected("  \n "), "    (the candidate job left no error text)");
+});
+
+test("reportHeld posts the candidate wording when the candidate error is given", () => {
+	const posted = [];
+	const api = (args) => {
+		const [a, b] = args;
+		if (a === "issue" && b === "list")
+			return JSON.stringify([{ number: 7, title: HELD_TITLE }]);
+		if (a === "repo") return "o/r\n";
+		if (a === "api") return JSON.stringify([]);
+		if (a === "issue") posted.push(args[4]);
+		return "";
+	};
+	reportHeld(
+		claude,
+		[],
+		{
+			cli: "2.1.0",
+			adapter: "0.10.0",
+			digest: "d1",
+			run: ERR_RUN,
+			candidateError: "uv failed",
+		},
+		api,
+	);
+	assert.deepEqual(posted, [
+		[
+			"<!-- pin-held:claude-code 2.1.0 (adapter 0.10.0) -->",
+			"**claude-code 2.1.0 (adapter 0.10.0) is held.** Its candidate could not be built, so no conformance leg ran, its pin.json stays where it was and no PR opens.",
+			"",
+			"    uv failed",
+			"",
+			`Run: ${ERR_RUN}. The candidate job's log has the full output.`,
+		].join("\n"),
+	]);
+});
+
+test("the gate command holds on candidate for a folder holding candidate-error.txt", () => {
+	const dir = mkdtempSync(join(tmpdir(), "bump-"));
+	try {
+		writeFileSync(join(dir, CANDIDATE_ERROR), "uv failed");
+		assert.equal(gateCli(dir), "verdict=hold\nwhy=held: candidate\n");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the gate command holds on both required legs for a missing folder instead of crashing", () => {
+	const missing = join(mkdtempSync(join(tmpdir(), "bump-")), "absent");
+	assert.equal(
+		gateCli(missing),
+		"verdict=hold\nwhy=held: ubuntu-latest, windows-latest\n",
+	);
+});
+
+test("publish runs unless candidate returned found=false, reddens when discovery gave no verdict, and candidate stays continue-on-error", () => {
+	const wf = parse(
+		readFileSync(join(ROOT, ".github/workflows/agent-bump.yml"), "utf8"),
+	);
+	assert.equal(
+		wf.jobs.publish.if,
+		"always() && needs.candidate.outputs.found != 'false'",
+	);
+	assert.equal(wf.jobs.publish["continue-on-error"], undefined);
+	assert.equal(wf.jobs.candidate["continue-on-error"], true);
+	const guard = wf.jobs.publish.steps[0];
+	assert.equal(guard?.name, "Discovery reached a verdict");
+	assert.equal(guard?.if, "needs.candidate.outputs.found != 'true'");
+	assert.deepEqual(guard?.env, {
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a template.
+		AGENT: "${{ inputs.agent }}",
+	});
+	assert.equal(typeof guard?.run, "string");
+	assert.match(guard.run, /::error::/);
+	assert.match(
+		guard.run,
+		/the candidate job gave no pick result, so there is no verdict; see its log/,
+	);
+	assert.match(guard.run, /\bexit 1\b/);
+});
+
+test("the Discovery reached a verdict step prints the error for AGENT and exits 1", (t) => {
+	const probe = spawnSync("bash", ["-c", "true"], { encoding: "utf8" });
+	if (probe.error || probe.status !== 0) {
+		t.skip("bash is not available on this host");
+		return;
+	}
+	const wf = parse(
+		readFileSync(join(ROOT, ".github/workflows/agent-bump.yml"), "utf8"),
+	);
+	const guard = wf.jobs.publish.steps[0];
+	assert.equal(guard?.name, "Discovery reached a verdict");
+	assert.equal(typeof guard?.run, "string");
+	const r = spawnSync("bash", ["-e", "-c", guard.run], {
+		encoding: "utf8",
+		env: { ...process.env, AGENT: "codex" },
+	});
+	assert.equal(r.status, 1);
+	assert.equal(
+		r.stdout + r.stderr,
+		"::error::codex: the candidate job gave no pick result, so there is no verdict; see its log\n",
 	);
 });

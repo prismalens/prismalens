@@ -7,9 +7,11 @@
 //   node scripts/admission-fake.mjs <agent> <cloneDir> [--repeat N] [--only admission|matrix] [--rows a,b] [--require] [--journal]
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { agentPins } from "./agent-pins.mjs";
 import {
 	agentTools,
 	SCRIPTED_KEY,
@@ -185,15 +187,17 @@ export function verdictOf(stdout) {
 }
 
 /**
- * Admission failures caused by an agent's own open bug. The run passes while the agent
- * fails exactly this way, and fails once it no longer does, so a fix upstream is noticed (#914).
- * @type {Record<string, { failedChecks: string[], r5: string, why: string }>}
+ * Admission failures caused by an agent's own open bug, seen up to version `through`. At or below
+ * it the run must fail exactly this way, so a fix is noticed (#914); past it, a pin bump may carry
+ * the fix, so a pass is accepted and the same failure asks for `through` to move.
+ * @type {Record<string, { failedChecks: string[], r5: string, why: string, through: string }>}
  */
 export const KNOWN_ADMISSION_FAILURES = {
 	gemini: {
 		failedChecks: ["cwdProved", "readAllowed"],
 		r5: "pass",
 		why: "shell output never reaches ACP clients (google-gemini/gemini-cli#29930)",
+		through: "0.65.0",
 	},
 };
 
@@ -202,8 +206,9 @@ export const KNOWN_ADMISSION_FAILURES = {
  * @param {string} harness
  * @param {ReturnType<typeof verdictOf>} v
  * @param {number} code
+ * @param {string} [version] the agent's pinned version; unset holds the known failure as current
  */
-export function admissionProblem(harness, v, code) {
+export function admissionProblem(harness, v, code, version) {
 	const known = KNOWN_ADMISSION_FAILURES[harness];
 	if (!known) return code === 0 ? null : "the admission failed";
 	const same =
@@ -211,6 +216,15 @@ export function admissionProblem(harness, v, code) {
 		v.failedChecks.join(",") === known.failedChecks.join(",") &&
 		v.r5 === known.r5 &&
 		[v.r8, v.r9, v.r10, v.r11].every((r) => r === "pass" || r === "n/a");
+	const past =
+		version !== undefined &&
+		createRequire(import.meta.url)("semver").gt(version, known.through);
+	if (past) {
+		if (code === 0) return null;
+		return same
+			? `the known failure (${known.why}) persists at ${version}, past ${known.through}; move its \`through\` in KNOWN_ADMISSION_FAILURES`
+			: "the admission failed";
+	}
 	if (same) return null;
 	return code === 0 || v.pass
 		? `the known failure is fixed (${known.why}); remove it from KNOWN_ADMISSION_FAILURES`
@@ -400,7 +414,12 @@ async function main() {
 				run.seen.push(seen());
 				const verdict = verdictOf(out.stdout);
 				run.parts.push(signature(verdict));
-				const problem = admissionProblem(args.harness, verdict, out.code);
+				const problem = admissionProblem(
+					args.harness,
+					verdict,
+					out.code,
+					agentPins().find((p) => p.agent === args.harness)?.cli.version,
+				);
 				if (out.code !== 0 && !problem)
 					console.log(
 						`known failure: ${KNOWN_ADMISSION_FAILURES[args.harness]?.why}`,
