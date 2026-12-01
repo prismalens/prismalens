@@ -58,6 +58,8 @@ Options:
   --no-modify-path    Don't add the bin directory to your shell's rc file.
   --no-desktop        Install the CLI only, without the desktop app and its launcher.
                       Skipped by itself without a display (DISPLAY, WAYLAND_DISPLAY) and in CI.
+                      Skipped on Ubuntu's restricted user namespaces until the app has an
+                      AppArmor profile; the installer prints the command that adds it.
   --uninstall         Remove the runtime, the desktop app, the pl wrappers, the launcher
                       and the PATH line. Your workspace (~/.prismalens) is kept.
   -h, --help          Show this.
@@ -421,18 +423,43 @@ desktop_skip() {
 			;;
 		esac
 	fi
-	[ "$want_desktop" != 1 ] || return 0
-	if [ "$(receipt_get desktop)" = 0 ]; then
-		echo "an earlier install left it out; set PRISMALENS_DESKTOP=1 to add it"
-	elif [ -n "${CI:-}" ]; then
-		echo "this is CI"
-	elif [ "$platform" = darwin ] && [ "$(stat -f %Su /dev/console 2>/dev/null)" != "$(id -un)" ]; then
-		echo "you aren't logged in to this Mac's desktop"
-	elif [ "$platform" = linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
-		echo "no display (DISPLAY and WAYLAND_DISPLAY are unset)"
-	elif [ "$platform" = linux ] && ! command -v unzip >/dev/null 2>&1 && ! command -v bsdtar >/dev/null 2>&1; then
-		echo "unzip is needed to unpack it; install unzip and run the installer again"
+	if [ "$want_desktop" != 1 ]; then
+		if [ "$(receipt_get desktop)" = 0 ]; then
+			echo "an earlier install left it out; set PRISMALENS_DESKTOP=1 to add it"
+			return 0
+		elif [ -n "${CI:-}" ]; then
+			echo "this is CI"
+			return 0
+		elif [ "$platform" = darwin ] && [ "$(stat -f %Su /dev/console 2>/dev/null)" != "$(id -un)" ]; then
+			echo "you aren't logged in to this Mac's desktop"
+			return 0
+		elif [ "$platform" = linux ] && [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+			echo "no display (DISPLAY and WAYLAND_DISPLAY are unset)"
+			return 0
+		elif [ "$platform" = linux ] && ! command -v unzip >/dev/null 2>&1 && ! command -v bsdtar >/dev/null 2>&1; then
+			echo "unzip is needed to unpack it; install unzip and run the installer again"
+			return 0
+		fi
 	fi
+	# Last, and only where there is an app to add: its fix needs root, so nothing else may stop it.
+	if userns_blocked && [ -n "$(sum_of "$(desktop_asset)")" ]; then
+		echo "$userns_skip"
+	fi
+}
+
+# Ubuntu's user-namespace restriction with no profile for the app: its sandbox can't start.
+userns_blocked() {
+	[ "$platform" = linux ] && [ "$(cat "$userns_sysctl" 2>/dev/null)" = 1 ] && [ ! -e "$apparmor_profile" ]
+}
+userns_skip="Ubuntu restricts the user namespaces the app's sandbox needs, and no AppArmor profile at $apparmor_profile allows them yet"
+
+# Ubuntu's documented fix is a userns profile for the app (noble release notes, Security
+# Improvements); the sandbox stays on. `write_apparmor_profile <app binary>`.
+write_apparmor_profile() {
+	a_rule=$(printf '%s' "$1" | sed -e 's/[][\\"*?{}^]/\\&/g')
+	mkdir -p "$data_root/desktop" && printf '%s\n' "abi <abi/4.0>," "include <tunables/global>" "" \
+		"profile prismalens \"$a_rule\" flags=(unconfined) {" "  userns," "" "  include if exists <local/prismalens>" "}" \
+		>"$data_root/desktop/apparmor-profile"
 }
 
 # The installed app, when it's running: `desktop_running <app path>`.
@@ -575,17 +602,9 @@ install_desktop() {
 		return 1
 	fi
 	launcher="your app menu: PrismaLens (${desktop_file})"
-	# Ubuntu's documented fix for its user-namespace restriction is a userns profile for the app
-	# (noble release notes, Security Improvements); the app's sandbox stays on.
-	l_rule=$(printf '%s' "$d_dest/prismalens" | sed -e 's/[][\\"*?{}^]/\\&/g')
-	printf '%s\n' "abi <abi/4.0>," "include <tunables/global>" "" \
-		"profile prismalens \"$l_rule\" flags=(unconfined) {" "  userns," "" "  include if exists <local/prismalens>" "}" \
-		>"$data_root/desktop/apparmor-profile" || true
-	if [ "$(cat "$userns_sysctl" 2>/dev/null)" = 1 ] && [ ! -e "$apparmor_profile" ]; then
-		sandbox_note="Ubuntu restricts the user namespaces the app's sandbox needs, so it opens once AppArmor allows it. Ubuntu's documented fix is a profile for the app; adding it needs root, once:
-      $(apparmor_command)
-    (https://discourse.ubuntu.com/t/noble-numbat-release-notes/39890, Security Improvements)"
-	elif [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; then
+	# Kept beside the app, so the launcher's command works if the loaded profile is removed later.
+	write_apparmor_profile "$d_dest/prismalens" || true
+	if [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; then
 		sandbox_note="This system turns off the user namespaces the app's sandbox needs, so the app may not open; pl up opens PrismaLens in your browser instead."
 	fi
 	return 0
@@ -776,6 +795,11 @@ fi
 if [ "$want_desktop" = 0 ] && [ -n "$(receipt_get desktop_app)" ]; then
 	remove_desktop || fail "Nothing else was changed."
 fi
+# A run that skipped the app under AppArmor wrote its profile with no app to remove.
+if [ "$want_desktop" = 0 ]; then
+	rm -f "$data_root/desktop/apparmor-profile"
+	rmdir "$data_root/desktop" 2>/dev/null || true
+fi
 
 archive="prismalens-${version}-${target}.tar.gz"
 # The checksum is the release's own; the archive may come from any base and is verified against it.
@@ -858,6 +882,16 @@ skip=$(desktop_skip)
 app_asset=$(desktop_asset)
 if [ -n "$skip" ]; then
 	step "Desktop app skipped: $skip"
+	if [ "$skip" = "$userns_skip" ]; then
+		if write_apparmor_profile "$data_root/desktop/app/prismalens"; then
+			warn "To add the app, run this once in a terminal:
+      $(apparmor_command)
+    then run the installer again. It is Ubuntu's documented fix:
+    https://discourse.ubuntu.com/t/noble-numbat-release-notes/39890, Security Improvements"
+		else
+			warn "Couldn't write the app's AppArmor profile into $data_root/desktop; run the installer again."
+		fi
+	fi
 	# The receipt says why for pl upgrade; a declined app has no reason to give.
 	[ "$desktop" != 0 ] || skip=
 elif [ -z "$app_asset" ] || [ -z "$(sum_of "$app_asset")" ]; then

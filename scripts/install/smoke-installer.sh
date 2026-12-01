@@ -582,18 +582,82 @@ if [ "$(uname -s)" != Darwin ]; then
 	[ -x "$odd_app/prismalens" ] || fail "the running app was removed"
 	pass "running app under [QA] (1)+: seen as running, and left in place"
 
-	# Ubuntu's user-namespace restriction: the app installs and the installer prints Ubuntu's
-	# documented AppArmor profile step, never a setuid one.
+	# Ubuntu's user-namespace restriction with no profile (#1279): the app's sandbox can't start, so the
+	# app is skipped and the installer says why, writes the profile, and prints the one root step.
 	rm -rf "$work/home" "$work/apparmor.d" && mkdir -p "$work/home"
+	aa_profile="$work/apparmor.d/prismalens"
+	aa_reason="Ubuntu restricts the user namespaces the app's sandbox needs, and no AppArmor profile at $aa_profile allows them yet"
+	step_line="sudo install -m 644 '$data/desktop/apparmor-profile' '$aa_profile' && sudo apparmor_parser -r '$aa_profile'"
 	out=$(USERNS="$work/userns-on" run_app_installer 2>&1) || { echo "$out"; fail "install under the userns restriction"; }
-	step_line="sudo install -m 644 '$data/desktop/apparmor-profile' '$work/apparmor.d/prismalens' && sudo apparmor_parser -r '$work/apparmor.d/prismalens'"
-	case "$out" in *"Ubuntu's documented fix is a profile for the app; adding it needs root, once:"*"$step_line"*) ;; *) echo "$out"; fail "the installer didn't print Ubuntu's profile step" ;; esac
-	case "$out" in *chmod*|*chown*|*setuid*) echo "$out"; fail "the installer advised a setuid step" ;; esac
+	case "$out" in *"Desktop app skipped: $aa_reason"*) ;; *) echo "$out"; fail "the restriction didn't skip the app with its reason" ;; esac
+	case "$out" in *"$step_line"*"installer again"*) ;; *) echo "$out"; fail "the installer didn't print the profile step, then to run it again" ;; esac
+	[ "$(printf '%s\n' "$out" | grep -c 'sudo ')" = 1 ] || { echo "$out"; fail "the installer printed more than one sudo command"; }
+	case "$out" in *chmod*|*chown*|*setuid*|*--no-sandbox*) echo "$out"; fail "the installer advised a setuid or unsandboxed step" ;; esac
+	[ ! -e "$app" ] || fail "the app was installed although its sandbox can't start"
+	[ ! -e "$entry" ] || fail "a menu entry was written for an app that can't open"
+	[ "$("$(sed -n 's/^bin_dir=//p' "$data/receipt")/pl" --version)" = "$new_version" ] || fail "the CLI wasn't installed beside the skipped app"
 	grep -qxF "profile prismalens \"$app/prismalens\" flags=(unconfined) {" "$data/desktop/apparmor-profile" &&
 		grep -qx "  userns," "$data/desktop/apparmor-profile" &&
-		grep -qx "abi <abi/4.0>," "$data/desktop/apparmor-profile" || { cat "$data/desktop/apparmor-profile"; fail "the profile isn't Ubuntu's userns profile for the app"; }
-	[ -e "$entry" ] || fail "the app's entry wasn't written under the restriction"
-	pass "userns restriction: the app installs and the installer prints the AppArmor profile step"
+		grep -qx "abi <abi/4.0>," "$data/desktop/apparmor-profile" || { cat "$data/desktop/apparmor-profile"; fail "the profile isn't Ubuntu's userns profile for the app's future binary"; }
+	grep -qxF "desktop_skip=$aa_reason" "$data/receipt" && grep -qx "desktop_app=" "$data/receipt" || { cat "$data/receipt"; fail "the receipt doesn't record the AppArmor skip"; }
+	pass "userns restriction, no profile: the app is skipped; reason, profile and one root step printed and recorded"
+
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	out=$(USERNS="$work/userns-on" PRISMALENS_DESKTOP=1 run_app_installer 2>&1) || { echo "$out"; fail "PRISMALENS_DESKTOP=1 under the userns restriction"; }
+	case "$out" in *"Desktop app skipped: $aa_reason"*) ;; *) echo "$out"; fail "PRISMALENS_DESKTOP=1 installed an app whose sandbox can't start" ;; esac
+	[ ! -e "$app" ] && [ ! -e "$entry" ] || fail "PRISMALENS_DESKTOP=1 installed the app under the restriction"
+	pass "userns restriction, no profile: PRISMALENS_DESKTOP=1 still skips the app"
+
+	# Once the printed step has put the profile in place, a rerun installs the app and clears the skip.
+	mkdir -p "$work/apparmor.d" && cp "$data/desktop/apparmor-profile" "$aa_profile"
+	out=$(USERNS="$work/userns-on" run_app_installer 2>&1) || { echo "$out"; fail "rerun once the profile exists"; }
+	case "$out" in *"Desktop app installed"*) ;; *) echo "$out"; fail "the rerun didn't install the app once the profile exists" ;; esac
+	grep -qx "desktop_skip=" "$data/receipt" && grep -qx "desktop_app=$app" "$data/receipt" || { cat "$data/receipt"; fail "the rerun didn't record the app and clear the skip"; }
+	grep -qx "Exec=/bin/sh \"$launch\"" "$entry" || { cat "$entry"; fail "the rerun's entry doesn't run $launch"; }
+	[ "$(/bin/sh "$launch")" = "stand-in app" ] || fail "the menu entry's launcher doesn't open the app once the profile exists"
+	pass "userns restriction, profile in place: a rerun installs the app, its entry opens it, the skip is cleared"
+
+	# An app an earlier run installed stays as it is while the profile is missing.
+	rm -f "$aa_profile"
+	out=$(USERNS="$work/userns-on" run_app_installer 2>&1) || { echo "$out"; fail "rerun after the profile was removed"; }
+	[ -x "$app/prismalens" ] && [ -e "$entry" ] || { echo "$out"; fail "a rerun without the profile removed the app an earlier run installed"; }
+	grep -qx "desktop_app=$app" "$data/receipt" || { cat "$data/receipt"; fail "a rerun without the profile forgot the installed app"; }
+	pass "userns restriction, profile removed: the installed app and its entry are left as they are"
+
+	# --no-desktop and uninstall remove the profile the skip wrote.
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the restriction before --no-desktop"
+	[ -f "$data/desktop/apparmor-profile" ] || fail "the skip wrote no profile"
+	out=$(USERNS="$work/userns-on" run_app_installer --no-desktop 2>&1) || { echo "$out"; fail "--no-desktop after an AppArmor skip"; }
+	[ ! -e "$data/desktop/apparmor-profile" ] || fail "--no-desktop left the profile the skip wrote"
+	case "$out" in *"sudo "*) echo "$out"; fail "--no-desktop printed a sudo step" ;; esac
+	grep -qx "desktop_skip=" "$data/receipt" || { cat "$data/receipt"; fail "--no-desktop kept the AppArmor skip"; }
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the restriction before uninstall"
+	run_installer "$app_base" --uninstall >/dev/null 2>&1 || fail "uninstall after an AppArmor skip"
+	[ ! -e "$data/desktop/apparmor-profile" ] || fail "uninstall left the profile the skip wrote"
+	pass "userns restriction: --no-desktop and uninstall remove the profile the skip wrote"
+
+	# Every other reason is checked first and wins, with no sudo step.
+	rm -rf "$work/home" && mkdir -p "$work/home"
+	out=$(env -i HOME="$work/home" PATH="$clean_path" SHELL=/bin/bash PRISMALENS_USERNS_SYSCTL="$work/userns-on" PRISMALENS_APPARMOR_PROFILE="$aa_profile" \
+		PRISMALENS_RELEASE_BASE_URL="$app_base" sh "$installer" --version "$new_version" --no-modify-path 2>&1) || { echo "$out"; fail "no display under the restriction"; }
+	case "$out" in *"Desktop app skipped: no display"*) ;; *) echo "$out"; fail "no display didn't win over the restriction" ;; esac
+	case "$out" in *"sudo "*|*"$aa_reason"*) echo "$out"; fail "no display still printed the AppArmor step" ;; esac
+	out=$(env -i HOME="$work/home" PATH="$clean_path" SHELL=/bin/bash CI=true DISPLAY=:99 PRISMALENS_USERNS_SYSCTL="$work/userns-on" PRISMALENS_APPARMOR_PROFILE="$aa_profile" \
+		PRISMALENS_RELEASE_BASE_URL="$app_base" sh "$installer" --version "$new_version" --no-modify-path 2>&1) || { echo "$out"; fail "CI under the restriction"; }
+	case "$out" in *"Desktop app skipped: this is CI"*) ;; *) echo "$out"; fail "CI didn't win over the restriction" ;; esac
+	case "$out" in *"sudo "*|*"$aa_reason"*) echo "$out"; fail "the CI skip still printed the AppArmor step" ;; esac
+	out=$(USERNS="$work/userns-on" run_app_installer --no-desktop 2>&1) || { echo "$out"; fail "--no-desktop under the restriction"; }
+	case "$out" in *"Desktop app skipped: you asked for the CLI only"*) ;; *) echo "$out"; fail "--no-desktop didn't win over the restriction" ;; esac
+	case "$out" in *"sudo "*) echo "$out"; fail "--no-desktop printed the AppArmor step" ;; esac
+	nl_aa="$work/aa line
+break"
+	rm -rf "$nl_aa" && mkdir -p "$nl_aa"
+	out=$(USERNS="$work/userns-on" APP_HOME="$nl_aa" run_app_installer 2>&1) || { echo "$out"; fail "line-break path under the restriction"; }
+	case "$out" in *"has a line break, which a menu entry can't hold"*) ;; *) echo "$out"; fail "the line break didn't win over the restriction" ;; esac
+	case "$out" in *"sudo "*|*"$aa_reason"*) echo "$out"; fail "the line-break skip still printed the AppArmor step" ;; esac
+	pass "userns restriction: no display, CI, --no-desktop and an unusable path win, with no sudo step"
 
 	# A path a menu entry can't hold: the app is skipped, the CLI installed.
 	nl_home="$work/line
@@ -654,18 +718,21 @@ if [ "$(uname -s)" != Darwin ]; then
 	grep -qx "desktop_version=0.0.1" "$data/receipt" || fail "the receipt claims an app version that wasn't installed"
 	pass "running app: left at its version, which the receipt keeps"
 
-	# Under Ubuntu's restriction the launcher says why the app can't open until the profile exists.
+	# A profile removed after install: the launcher still says why the app can't open until it is back.
 	rm -rf "$work/home" "$work/apparmor.d" && mkdir -p "$work/home" "$work/stub"
-	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the userns restriction"
+	mkdir -p "$work/apparmor.d" && printf 'profile\n' >"$work/apparmor.d/prismalens"
+	USERNS="$work/userns-on" run_app_installer >/dev/null 2>&1 || fail "install under the userns restriction with the profile"
+	[ -x "$app/prismalens" ] || fail "the app wasn't installed with the profile in place"
+	rm -f "$work/apparmor.d/prismalens"
 	step_line="sudo install -m 644 '$data/desktop/apparmor-profile' '$work/apparmor.d/prismalens' && sudo apparmor_parser -r '$work/apparmor.d/prismalens'"
 	printf '#!/bin/sh\nprintf "%%s|" "$@" >"%s/notified"\n' "$work" >"$work/stub/notify-send"
 	chmod 755 "$work/stub/notify-send"
 	if PATH="$work/stub:$clean_path" "$launch" 2>"$work/launch.err"; then fail "the launcher opened the app with no profile"; fi
 	grep -qF "Run this once in a terminal, then open PrismaLens again: $step_line" "$work/launch.err" || { cat "$work/launch.err"; fail "the launcher didn't say why"; }
 	grep -qF "PrismaLens can't open yet|" "$work/notified" || fail "the launcher showed no notification"
-	mkdir -p "$work/apparmor.d" && cp "$data/desktop/apparmor-profile" "$work/apparmor.d/prismalens"
+	cp "$data/desktop/apparmor-profile" "$work/apparmor.d/prismalens"
 	[ "$("$launch")" = "stand-in app" ] || fail "the launcher doesn't open the app once the profile is there"
-	pass "userns restriction: the launcher says why until the profile is there, then opens the app"
+	pass "userns restriction: a profile removed after install gets the launcher's explanation, and the app opens once it is back"
 
 	# An install path with the characters Exec escapes: GLib reads the entry and launches the app.
 	command -v gio >/dev/null 2>&1 || fail "gio (libglib2.0-bin) is needed to launch the entry the way a desktop does"
