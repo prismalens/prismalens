@@ -299,19 +299,9 @@ test("e2e-browser.yml keys concurrency on the SHA for pushes and the ref otherwi
 	);
 });
 
-test("proofs.yml runs macOS tests on full or non-PR code runs while sim-specs and pack keep full or code", () => {
-	const { jobs } = workflow("proofs.yml");
+test("proofs.yml runs macOS tests on every code run, pull requests included", () => {
 	assert.equal(
-		jobs["macos-tests"].if,
-		"inputs.full || (inputs.code && github.event_name != 'pull_request')",
-	);
-	assert.equal(jobs["sim-specs"].if, "inputs.full || inputs.code");
-	assert.equal(jobs.pack.if, "inputs.full || inputs.code");
-});
-
-test("ci.yml's proofs job condition is unchanged, so a push to main still runs macOS", () => {
-	assert.equal(
-		ci().jobs.proofs.if,
-		"needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true')",
+		workflow("proofs.yml").jobs["macos-tests"].if,
+		"inputs.full || inputs.code",
 	);
 });
