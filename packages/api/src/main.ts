@@ -79,6 +79,10 @@ async function exitWithError(
 	process.exit(1);
 }
 
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 async function bootstrap() {
 	/**
 	 * PRE-BOOTSTRAP VALIDATION (Fail Fast)
@@ -191,13 +195,15 @@ async function bootstrap() {
 	const app = await NestFactory.create(AppModule, {
 		httpsOptions,
 		bodyParser: false, // Required for oRPC to handle body parsing
-		bufferLogs: true,
+		// Set at creation so a provider that fails to construct reaches the log file;
+		// abortOnError off lets that record flush before the exit.
+		logger: new LoggerService(),
+		abortOnError: false,
 		// A browser holding an event stream open would otherwise keep close() waiting forever (walk f20).
 		forceCloseConnections: true,
-	});
-
-	// LoggerService is transient-scoped, so get() throws InvalidClassScopeException.
-	app.useLogger(await app.resolve(LoggerService));
+	}).catch((error: unknown) =>
+		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
+	);
 
 	const configService = app.get(ConfigService);
 
@@ -389,7 +395,8 @@ async function bootstrap() {
 	app.get(TerminalService).attach(app.getHttpServer());
 
 	const protocolDisplay = httpsOptions ? "https" : "http";
-	const readyMessage = `PrismaLens API running on ${protocolDisplay}://${host}:${port} (v${resolveServiceVersion()}, data: ${ensureAppDataDir()}, logs: ${getConfig().PRISMALENS_LOG_FILE_LOCATION})`;
+	const urlHost = host.includes(":") ? `[${host}]` : host;
+	const readyMessage = `PrismaLens API running on ${protocolDisplay}://${urlHost}:${port} (v${resolveServiceVersion()}, data: ${ensureAppDataDir()}, logs: ${getConfig().PRISMALENS_LOG_FILE_LOCATION})`;
 	logger.info(readyMessage);
 	// Electron's backend spawn ignores stdout and pipes stderr (`desktop/src/backend.ts`),
 	// so quiet mode emits the single ready line to stderr there without duplicating verbose output.

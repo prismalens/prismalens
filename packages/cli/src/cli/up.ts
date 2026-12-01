@@ -48,6 +48,7 @@ import {
 	resolveLogDir,
 	serviceHint,
 	TELEMETRY_NOTICE,
+	waitForPort,
 	waitForReady,
 	watchPairings,
 } from "./up-console.js";
@@ -295,13 +296,17 @@ export default defineCommand({
 			process.env.PRISMALENS_NOTICE_TTY = "1";
 		await import(pathToFileURL(app.main).href);
 
-		// A self-signed cert would fail the probe's TLS check; https installs get
-		// the URL without the readiness line.
+		// A self-signed cert would fail the probe's TLS check, so https is ready
+		// once its port accepts a connection.
 		if (bind.protocol === "https") {
-			consola.info(`Starting at ${url}`);
-			consola.info(
-				"Once it is listening, `pl pair --operator` prints this machine's link.",
-			);
+			if (await waitForPort(healthUrl(bind), { timeoutMs: READY_TIMEOUT_MS })) {
+				consola.success(readyLine(cliVersion(), url));
+				consola.info("`pl pair --operator` prints this machine's link.");
+			} else {
+				consola.warn(
+					`Not listening after ${READY_TIMEOUT_MS / 1000}s. Still starting, or stuck: see ${logDir}`,
+				);
+			}
 			printUpdateNotice();
 			return;
 		}

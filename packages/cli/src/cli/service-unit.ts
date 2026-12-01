@@ -29,6 +29,7 @@ export interface ServicePlan {
 /** PRISMALENS_* settings an install carries into the unit; never a secret. */
 export const CARRIED_ENV = [
 	"PRISMALENS_ALLOWED_HOSTS",
+	"PRISMALENS_LOG_LEVEL",
 	"PRISMALENS_PUBLIC_URL",
 	"PRISMALENS_TELEMETRY",
 	"PRISMALENS_UPDATE_CHECK",
