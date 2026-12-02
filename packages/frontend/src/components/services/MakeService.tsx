@@ -22,12 +22,15 @@ export function MakeService({
 	defaultName,
 	linked,
 	onMade,
+	inline = false,
 }: {
 	repositoryId: string;
 	defaultName: string;
 	linked: string[];
 	/** The service exists and the project is linked to it. */
 	onMade?: (serviceId: string) => void;
+	/** Opened from a row's own Make it a service button: no heading, the name takes focus. */
+	inline?: boolean;
 }) {
 	const create = useCreateService();
 	const link = useLinkRepository();
@@ -89,13 +92,16 @@ export function MakeService({
 			className="grid gap-2"
 			data-testid="make-service"
 		>
-			<h2 className="ml-1 text-heading text-text-2">Make it a service</h2>
+			{!inline && (
+				<h2 className="ml-1 text-heading text-text-2">Make it a service</h2>
+			)}
 			<form onSubmit={(e) => void onMake(e)} className="flex gap-2">
 				<Input
 					value={name}
 					onChange={(e) => setName(e.target.value)}
 					readOnly={create.isPending || !!made}
 					aria-label="Service name"
+					autoFocus={inline}
 					data-testid="make-service-name"
 				/>
 				<Button

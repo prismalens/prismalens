@@ -119,7 +119,7 @@ function IncidentsLanding() {
 			data-testid="incidents-overview"
 		>
 			<PageHeader
-				title={firstRun ? <span className="sr-only">Home</span> : "Operations"}
+				title="Operations"
 				// Logging one by hand is how the first incident can exist (#1239).
 				primary={<NewIncidentButton />}
 			>
