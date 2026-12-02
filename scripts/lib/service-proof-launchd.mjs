@@ -160,6 +160,8 @@ async function main() {
 		!existsSync(plistPath),
 		"the plist is still on disk after the uninstall",
 	);
+	// bootout returns while launchd is still tearing the job down.
+	for (let i = 0; i < 60 && loaded(); i++) await sleep(500);
 	check(!loaded(), `${target} is still loaded after the uninstall`);
 	for (let i = 0; i < 60 && (await answers()); i++) await sleep(500);
 	check(!(await answers()), `port ${PORT} still answers after the uninstall`);
