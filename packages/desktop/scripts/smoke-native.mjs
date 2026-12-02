@@ -48,6 +48,11 @@ const run = (cmd, args, opts = {}) =>
 	(execFileSync(cmd, args, { encoding: "utf8", ...opts }) ?? "").trim();
 const powershell = (script) =>
 	run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script]);
+// PrismaLens's Apps & features entries, one `expr` line each; a fresh account has no Uninstall key.
+const uninstallEntries = (expr) =>
+	powershell(
+		`$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'; if (Test-Path $k) { Get-ChildItem $k | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { ${expr} } }`,
+	);
 
 // The smoke installs and removes the app: on a machine that already has it, it would take that copy.
 const refuseOver = (present, what) => {
@@ -103,9 +108,7 @@ async function windows() {
 	const ownLnk = join(programs, "PrismaLens", "PrismaLens.lnk");
 	const hadScriptLnk = existsSync(scriptLnk);
 	refuseOver(
-		powershell(
-			`Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { $_.DisplayName }`,
-		) !== "",
+		uninstallEntries("$_.DisplayName") !== "",
 		"PrismaLens (Apps & features)",
 	);
 	const exeInfo = powershell(
@@ -162,8 +165,8 @@ async function windows() {
 		appVer === `${base}.0`,
 		`PrismaLens.exe fixed product version is ${base}.0 (${appVer})`,
 	);
-	const uninstall = powershell(
-		`Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { "$($_.DisplayVersion)|$($_.UninstallString)" }`,
+	const uninstall = uninstallEntries(
+		'"$($_.DisplayVersion)|$($_.UninstallString)"',
 	).split("|");
 	check(
 		uninstall[0] === version,
