@@ -40,8 +40,6 @@ type Session = {
 
 type Event = { kind: string; [k: string]: unknown };
 
-const finished = (i: Investigation) => !["pending", "running"].includes(i.status);
-
 async function startThread(sessionName: string, text = "Please inspect books"): Promise<string> {
 	const res = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
@@ -54,7 +52,7 @@ async function startThread(sessionName: string, text = "Please inspect books"): 
 }
 
 async function waitForStop(id: string, timeoutMs = 30_000): Promise<Investigation> {
-	return eventually(() => pl.investigation(id), finished, "the run to stop", timeoutMs);
+	return pl.stopRecorded(id, timeoutMs);
 }
 
 async function events(id: string): Promise<Event[]> {
