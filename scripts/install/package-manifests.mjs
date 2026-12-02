@@ -165,7 +165,7 @@ export function scoopAppManifest({ version, baseUrl, sums }) {
 			homepage: "https://prismalens.io",
 			license: "Apache-2.0",
 			notes:
-				"PrismaLens isn't code-signed yet. If Windows SmartScreen stops it, choose More info, then Run anyway. Smart App Control, where it is on, blocks unsigned apps with no override; use pl up in a browser there. The pl command is a separate manifest: scoop install prismalens/prismalens",
+				"PrismaLens isn't code-signed yet. If Windows SmartScreen stops it, choose More info, then Run anyway. Smart App Control, where it is on, blocks unsigned apps with no override, so the PrismaLens app can't open there until it is signed (#697). The pl command is a separate manifest: scoop install prismalens/prismalens",
 			architecture: {
 				"64bit": {
 					url: `${baseUrl}/${WINDOWS_APP_ZIP}`,

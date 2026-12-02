@@ -7,14 +7,39 @@
  * The installers write the same launcher; this keeps it pointing at a copy that exists.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { posix, win32 } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, posix, win32 } from "node:path";
 
 export const APP_USER_MODEL_ID = "io.prismalens.desktop";
 /** The installers' marker too: an entry carrying it is ours to rewrite or remove. */
 export const DESKTOP_ENTRY_MARKER = "X-PrismaLens-Installer=true";
 
 export type Shortcut = { target: string; appUserModelId?: string };
+
+/** Which artifact packed this copy: build-app.mjs writes resources/app-owner.json per artifact (#1239). */
+export type AppStamp = "zip" | "nsis" | "dmg" | "deb";
+const STAMPS: readonly AppStamp[] = ["zip", "nsis", "dmg", "deb"];
+
+/** The stamp's kind, or null when the file is missing or isn't exactly {"kind":"<one of them>"}. */
+export function readAppStamp(
+	resourcesPath: string,
+	read: (path: string) => string = (path) => readFileSync(path, "utf8"),
+): AppStamp | null {
+	try {
+		const value: unknown = JSON.parse(
+			read(join(resourcesPath, "app-owner.json")),
+		);
+		if (typeof value !== "object" || value === null || Array.isArray(value))
+			return null;
+		const keys = Object.keys(value);
+		const kind = (value as { kind?: unknown }).kind;
+		return keys.length === 1 && STAMPS.includes(kind as AppStamp)
+			? (kind as AppStamp)
+			: null;
+	} catch {
+		return null;
+	}
+}
 
 export type LauncherEnv = {
 	platform: NodeJS.Platform;
@@ -26,6 +51,7 @@ export type LauncherEnv = {
 	exists: (path: string) => boolean;
 	readText: (path: string) => string | null;
 	isLink: (path: string) => boolean;
+	stamp: AppStamp | null;
 };
 
 export type LauncherPlan =
@@ -136,6 +162,12 @@ export function planLauncher(
 	env: LauncherEnv,
 	readShortcut: (path: string) => Shortcut | null,
 ): LauncherPlan {
+	// A native package wrote this copy's launcher and removes it on uninstall; another would outlive it.
+	if (env.stamp === "nsis" || env.stamp === "deb")
+		return {
+			kind: "none",
+			reason: `the ${env.stamp} package owns this copy's launcher`,
+		};
 	if (env.platform === "win32") {
 		const path = shortcutPath(env.appData);
 		// Scoop keeps an app in <root>\apps\<name>\, and its root can be any folder.

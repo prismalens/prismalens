@@ -18,9 +18,10 @@
 		"test": "vitest run",
 		"start": "electron .",
 		"stage:backend": "node scripts/pack-desktop.mjs",
-		"dist": "pnpm run build && pnpm run stage:backend && electron-builder --dir",
+		"dist": "pnpm run build && pnpm run stage:backend && node scripts/build-app.mjs dir",
 		"smoke": "node scripts/smoke-desktop.mjs",
-		"test:browser": "pnpm run build && electron scripts/browser-isolation.mjs"
+		"test:browser": "pnpm run build && electron scripts/browser-isolation.mjs",
+		"dist:native": "node scripts/build-app.mjs native"
 	},
 	"dependencies": {
 		"@prismalens/auth": "workspace:*",
@@ -57,6 +58,10 @@
 			{
 				"from": "resources/prismalens.asar.unpacked",
 				"to": "prismalens.asar.unpacked"
+			},
+			{
+				"from": "build/app-owner.json",
+				"to": "app-owner.json"
 			}
 		],
 		"asar": true,
@@ -71,7 +76,9 @@
 					"from": "node_modules/electron/dist/LICENSES.chromium.html",
 					"to": "LICENSES.chromium.html"
 				}
-			]
+			],
+			"identity": "-",
+			"hardenedRuntime": false
 		},
 		"linux": {
 			"target": "dir",
@@ -81,11 +88,32 @@
 					"from": "build/icon.png",
 					"to": "icon.png"
 				}
-			]
+			],
+			"vendor": "PrismaLens",
+			"category": "Development"
 		},
 		"win": {
 			"target": "dir",
 			"executableName": "PrismaLens"
+		},
+		"dmg": {
+			"sign": false
+		},
+		"deb": {
+			"packageName": "prismalens-app",
+			"afterInstall": "build/deb-after-install.sh",
+			"afterRemove": "build/deb-after-remove.sh",
+			"appArmorProfile": "build/apparmor-profile.tpl"
+		},
+		"nsis": {
+			"oneClick": true,
+			"perMachine": false,
+			"createStartMenuShortcut": true,
+			"menuCategory": "PrismaLens",
+			"shortcutName": "PrismaLens",
+			"createDesktopShortcut": false,
+			"deleteAppDataOnUninstall": false,
+			"include": "build/installer.nsh"
 		}
 	}
 }

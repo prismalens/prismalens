@@ -15,6 +15,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,12 @@ import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
+import {
+	attachedNames,
+	desktopNames,
+	NIGHTLY_NATIVE_NOTE,
+	payloadNames,
+} from "./release-artifacts.mjs";
 import { formatReleaseNotes } from "./release-notes.mjs";
 import {
 	publishingJobs,
@@ -600,6 +607,7 @@ const ran = (results) =>
 const EVERY_RELEASE_JOB = [
 	"desktop",
 	"draft",
+	"inventory",
 	"launcher",
 	"mirror",
 	"mirror-notes",
@@ -753,6 +761,7 @@ test("the Windows gate is a bounded windows-latest job after sums whose steps ca
 	assert.deepEqual(jobs["publish-release"].needs, [
 		"draft",
 		"sums",
+		"inventory",
 		"upgrade-chain",
 		"release-side-checks",
 		"windows-draft-install",
@@ -1540,7 +1549,7 @@ function ghSandbox(script) {
 	return { dir, run, log };
 }
 
-test("sums checks out the release tag at the root and the dispatching commit's release-notes.mjs under .release-tools", () => {
+test("sums checks out the release tag at the root and the dispatching commit's release-notes.mjs and release-artifacts.mjs under .release-tools", () => {
 	const checkouts = workflow("release.yml").jobs.sums.steps.filter((s) =>
 		String(s.uses).startsWith("actions/checkout@"),
 	);
@@ -1552,7 +1561,8 @@ test("sums checks out the release tag at the root and the dispatching commit's r
 				ref: "${{ github.sha }}",
 				path: ".release-tools",
 				"persist-credentials": false,
-				"sparse-checkout": "scripts/release-notes.mjs\n",
+				"sparse-checkout":
+					"scripts/release-notes.mjs\nscripts/release-artifacts.mjs\n",
 				"sparse-checkout-cone-mode": false,
 			},
 		],
@@ -1610,10 +1620,11 @@ edit*) [ "$3 $4" = "v0.5.7 --notes-file" ] && cp "$5" edited.md ;;
 esac`);
 	for (const sub of ["scripts", "assets", ".release-tools/scripts"])
 		mkdirSync(join(box.dir, sub), { recursive: true });
-	copyFileSync(
-		new URL("./release-notes.mjs", import.meta.url),
-		join(box.dir, ".release-tools", "scripts", "release-notes.mjs"),
-	);
+	for (const file of ["release-notes.mjs", "release-artifacts.mjs"])
+		copyFileSync(
+			new URL(`./${file}`, import.meta.url),
+			join(box.dir, ".release-tools", "scripts", file),
+		);
 	writeFileSync(
 		join(box.dir, "scripts", "release-notes.mjs"),
 		"process.exit(9);\n",
@@ -1657,10 +1668,11 @@ edit) echo "$tag" >> edits; jq --rawfile b "$file" '.body = $b' "$tag.json" > ne
 *) exit 1 ;;
 esac`);
 	mkdirSync(join(box.dir, "scripts"));
-	copyFileSync(
-		new URL("./release-notes.mjs", import.meta.url),
-		join(box.dir, "scripts", "release-notes.mjs"),
-	);
+	for (const file of ["release-notes.mjs", "release-artifacts.mjs"])
+		copyFileSync(
+			new URL(`./${file}`, import.meta.url),
+			join(box.dir, "scripts", file),
+		);
 	const save = (name, value) =>
 		writeFileSync(join(box.dir, name), JSON.stringify(value));
 	save(
@@ -1843,11 +1855,12 @@ test("mirror-notes refreshes every later older release when one's assets read an
 	]);
 });
 
-test("mirror-notes checks out the dispatching commit's .nvmrc and release-notes.mjs only", () => {
+test("mirror-notes checks out the dispatching commit's .nvmrc, release-notes.mjs and the release-artifacts.mjs it imports only", () => {
 	assert.deepEqual(workflow("release.yml").jobs["mirror-notes"].steps[0].with, {
 		ref: "${{ github.sha }}",
 		"persist-credentials": false,
-		"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\n",
+		"sparse-checkout":
+			".nvmrc\nscripts/release-notes.mjs\nscripts/release-artifacts.mjs\n",
 		"sparse-checkout-cone-mode": false,
 	});
 });
@@ -1858,13 +1871,29 @@ test("mirror-notes' sparse checkout holds every file its steps read", () => {
 	const checkedOut = String(steps[0].with["sparse-checkout"])
 		.trim()
 		.split("\n");
-	const read = steps.flatMap((s) => [
+	const direct = steps.flatMap((s) => [
 		...(s.with?.["node-version-file"] ? [s.with["node-version-file"]] : []),
 		...[...String(s.run ?? "").matchAll(/\bnode (scripts\/\S+)/g)].map(
 			(m) => m[1],
 		),
 	]);
-	assert.deepEqual(read, [".nvmrc", "scripts/release-notes.mjs"]);
+	// A script's own relative imports are read too.
+	const imported = direct
+		.filter((file) => file.endsWith(".mjs"))
+		.flatMap((file) =>
+			[
+				...readFileSync(
+					new URL(`../${file}`, import.meta.url),
+					"utf8",
+				).matchAll(/from "\.\/([^"]+\.mjs)"/g),
+			].map((m) => `scripts/${m[1]}`),
+		);
+	const read = [...direct, ...imported];
+	assert.deepEqual(read, [
+		".nvmrc",
+		"scripts/release-notes.mjs",
+		"scripts/release-artifacts.mjs",
+	]);
 	assert.deepEqual(
 		read.filter((file) => !checkedOut.includes(file)),
 		[],
@@ -2009,4 +2038,507 @@ test("publish-release fails when a live draft asset was tampered with, has no di
 			`live draft asset digest mismatch for ${name} (expected sha256:${sha256("archive")})`,
 		);
 	}
+});
+
+// DIST1 (#1239 (a)): the draft inventory, the matrix-driven sums and attach steps, the nightly desktop stage.
+
+const stepOf = (file, job, name) => {
+	const found = workflow(file).jobs[job].steps.find((s) => s.name === name);
+	assert.ok(found, `${file} ${job} has no step named ${name}`);
+	return found;
+};
+const INVENTORY = "The draft's assets are exactly the attached set";
+const toolsInto = (box) => {
+	mkdirSync(join(box.dir, "scripts"));
+	for (const file of ["release-artifacts.mjs", "release-complete.mjs"])
+		copyFileSync(
+			new URL(`./${file}`, import.meta.url),
+			join(box.dir, "scripts", file),
+		);
+};
+
+test("the inventory job runs after draft and sums on a real release only, reads the dispatching commit's tools, and changes nothing on the release", () => {
+	const { inventory } = workflow("release.yml").jobs;
+	assert.deepEqual(
+		[
+			inventory.needs,
+			inventory.if,
+			inventory.permissions,
+			inventory.steps[0].with,
+			runs(inventory).filter((r) =>
+				/gh release (create|edit|upload|delete)|git push/.test(r),
+			),
+		],
+		[
+			["draft", "sums"],
+			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
+			{ contents: "write" },
+			{
+				ref: "${{ github.sha }}",
+				"persist-credentials": false,
+				"sparse-checkout":
+					".nvmrc\nscripts/release-artifacts.mjs\nscripts/release-complete.mjs\n",
+				"sparse-checkout-cone-mode": false,
+			},
+			[],
+		],
+	);
+});
+
+test("a failed inventory leaves publish-release and everything after it skipped, while a dry run does not run it", () => {
+	const failed = simulate({ event: "push", ends: { inventory: "failure" } });
+	assert.deepEqual(
+		[
+			failed.inventory,
+			failed["publish-release"],
+			failed.mirror,
+			failed.npm,
+			failed["verify-install"],
+		],
+		["failure", "skipped", "skipped", "skipped", "skipped"],
+	);
+	const dry = simulate({
+		event: "workflow_dispatch",
+		inputs: { "dry-run": true },
+	});
+	assert.equal(dry.inventory, "skipped");
+});
+
+test("publish-release still verifies the live SHA256SUMS digest against the sums job's attested output before anything else", () => {
+	const first = workflow("release.yml").jobs["publish-release"].steps[0];
+	assert.deepEqual(
+		[first.name, first.env.SUMS_SHA256],
+		[
+			"Verify draft assets still match attested SHA256SUMS",
+			"${{ needs.sums.outputs.sums-sha256 }}",
+		],
+	);
+	const changed = `${DRAFT_SUMS}\n`;
+	const same = verifyDraft();
+	const other = verifyDraft({ sums: changed });
+	assert.deepEqual(
+		[same.status, same.stdout, other.status, other.stdout],
+		[
+			0,
+			"",
+			1,
+			`SHA256SUMS changed after sums job: ${sha256(changed)} != ${sha256(DRAFT_SUMS)}`,
+		],
+	);
+});
+
+/**
+ * A draft of `version`'s `channel` payload (each file's content its name) plus SHA256SUMS in a
+ * sandbox, and the inventory step run against it. `change` edits the folder after the attested digest.
+ */
+function inventory(step, version, channel, change = () => {}) {
+	const box = ghSandbox(`case "$1 $2" in
+"release view") ls "$DRAFT" ;;
+"release download") while [ $# -gt 0 ]; do [ "$1" != -D ] || to=$2; shift; done; cp "$DRAFT"/* "$to"/ ;;
+*) exit 1 ;;
+esac`);
+	toolsInto(box);
+	const draft = join(box.dir, "draft");
+	mkdirSync(draft);
+	const names = payloadNames(version, channel);
+	for (const name of names) writeFileSync(join(draft, name), name);
+	const sums = (list) =>
+		`${list.map((n) => `${sha256(readFileSync(join(draft, n)))}  ${n}`).join("\n")}\n`;
+	writeFileSync(join(draft, "SHA256SUMS"), sums(names));
+	const attested = sha256(readFileSync(join(draft, "SHA256SUMS")));
+	change({ draft, names, sums });
+	const r = box.run(step, {
+		DRAFT: draft.replaceAll("\\", "/"),
+		TAG: `v${version}`,
+		VERSION: version,
+		CHANNEL: channel,
+		SUMS_SHA256: attested,
+	});
+	return {
+		status: r.status,
+		out: `${r.stdout}${r.stderr}`,
+		attested,
+		actual: () => sha256(readFileSync(join(draft, "SHA256SUMS"))),
+	};
+}
+
+for (const [label, step, version, channel] of [
+	[
+		"release.yml's inventory",
+		() => stepOf("release.yml", "inventory", INVENTORY),
+		"0.5.8",
+		"release",
+	],
+	[
+		"nightly.yml's publish",
+		() => stepOf("nightly.yml", "publish", INVENTORY),
+		"0.5.8-nightly.20261202",
+		"nightly",
+	],
+]) {
+	test(`${label} passes on a draft holding exactly the ${channel} set and the attested index`, () => {
+		const r = inventory(step(), version, channel);
+		assert.equal(r.status, 0, r.out);
+	});
+
+	test(`${label} fails on a stray attachment uploaded beside the payload, before any hash is read`, () => {
+		const r = inventory(step(), version, channel, ({ draft }) =>
+			writeFileSync(join(draft, "stray.bin"), "x"),
+		);
+		assert.equal(r.status, 1);
+		assert.equal(
+			r.out.includes(
+				`::error::the draft's assets are not exactly the ${channel} set (< expected, > attached)`,
+			),
+			true,
+			r.out,
+		);
+		assert.equal(r.out.includes("> stray.bin"), true, r.out);
+	});
+
+	test(`${label} fails on a retried SHA256SUMS carrying an old index, naming the file whose hash is stale`, () => {
+		const r = inventory(step(), version, channel, ({ draft, names, sums }) => {
+			const stale = sums(names);
+			writeFileSync(join(draft, "install.sh"), "install.sh, rebuilt");
+			// The retry hashed the file as it was before it was rebuilt.
+			writeFileSync(join(draft, "SHA256SUMS"), stale);
+		});
+		assert.equal(r.status, 1);
+		assert.equal(
+			r.out.includes(
+				"::error::install-sh: install.sh does not match SHA256SUMS",
+			),
+			true,
+			r.out,
+		);
+	});
+
+	test(`${label} fails on an asset replaced together with a matching new SHA256SUMS, as the attested digest no longer matches`, () => {
+		const r = inventory(step(), version, channel, ({ draft, names, sums }) => {
+			writeFileSync(join(draft, "install.sh"), "replaced");
+			writeFileSync(join(draft, "SHA256SUMS"), sums(names));
+		});
+		assert.equal(r.status, 1);
+		assert.equal(
+			r.out.includes(
+				`::error::SHA256SUMS on the draft is ${r.actual()}, not the attested ${r.attested}`,
+			),
+			true,
+			r.out,
+		);
+	});
+}
+
+/** Runs "Download the payload" against a gh that logs its calls, with the matrix scripts in the sandbox. */
+function downloadPayload(step, env) {
+	const box = ghSandbox(`echo "$*" >> calls`);
+	toolsInto(box);
+	const r = box.run(step, env);
+	assert.equal(r.status, 0, r.stderr);
+	return box.log("calls");
+}
+
+test("sums downloads each payload name the matrix lists, by name and not by pattern, and never the manifest it writes itself", () => {
+	const calls = downloadPayload(
+		stepOf("release.yml", "sums", "Download the payload"),
+		{ TAG: "v0.5.8", VERSION: "0.5.8" },
+	);
+	assert.deepEqual(
+		calls,
+		payloadNames("0.5.8", "release")
+			.filter((n) => n !== "release-artifacts.json")
+			.map(
+				(n) =>
+					`release download v0.5.8 -p ${n} -D assets --repo prismalens/prismalens`,
+			),
+	);
+});
+
+test("nightly-sums downloads each nightly payload name by name, without the zips, and never the manifest", () => {
+	const calls = downloadPayload(
+		stepOf("nightly.yml", "nightly-sums", "Download the payload"),
+		{
+			TAG: "v0.5.8-nightly.20261202",
+			VERSION: "0.5.8-nightly.20261202",
+		},
+	);
+	assert.deepEqual(
+		calls,
+		payloadNames("0.5.8-nightly.20261202", "nightly")
+			.filter((n) => n !== "release-artifacts.json")
+			.map(
+				(n) =>
+					`release download v0.5.8-nightly.20261202 -p ${n} -D assets -R prismalens/prismalens`,
+			),
+	);
+	assert.equal(
+		calls.some((c) => c.includes("Windows-X64-unsigned.zip")),
+		false,
+	);
+});
+
+test("sums writes the manifest, then SHA256SUMS over it, checks the whole set exactly, and only then attests and uploads the manifest before SHA256SUMS", () => {
+	const { steps } = workflow("release.yml").jobs.sums;
+	const names = steps.map((s) => s.name ?? s.uses?.split("@")[0]);
+	assert.deepEqual(names.slice(3), [
+		"Download the payload",
+		"Write release-artifacts.json",
+		"Write SHA256SUMS",
+		"Every payload file is attached and in SHA256SUMS",
+		"actions/attest-build-provenance",
+		"actions/attest-build-provenance",
+		"Upload release-artifacts.json, then SHA256SUMS",
+		"Format the draft release notes",
+	]);
+	assert.deepEqual(
+		[
+			stepOf(
+				"release.yml",
+				"sums",
+				"Every payload file is attached and in SHA256SUMS",
+			).run,
+			stepOf(
+				"release.yml",
+				"sums",
+				"Upload release-artifacts.json, then SHA256SUMS",
+			)
+				.run.trim()
+				.split("\n")
+				.map((l) => l.replace(/ --.*$/, "")),
+		],
+		[
+			'node scripts/release-complete.mjs --full --dir assets "$VERSION" --channel release',
+			[
+				'gh release upload "$TAG" assets/release-artifacts.json',
+				'gh release upload "$TAG" assets/SHA256SUMS',
+			],
+		],
+	);
+});
+
+test("nightly-sums runs the same exact check on the nightly channel before it uploads the manifest and SHA256SUMS, in that order", () => {
+	const { steps } = workflow("nightly.yml").jobs["nightly-sums"];
+	assert.deepEqual(steps.map((s) => s.name).filter(Boolean), [
+		"Download the payload",
+		"Write release-artifacts.json",
+		"Write SHA256SUMS",
+		"Every payload file is attached and in SHA256SUMS",
+		"Upload release-artifacts.json, then SHA256SUMS",
+		"Note the unlinked installers",
+	]);
+	assert.equal(
+		stepOf(
+			"nightly.yml",
+			"nightly-sums",
+			"Every payload file is attached and in SHA256SUMS",
+		).run,
+		'node scripts/release-complete.mjs --full --dir assets "$VERSION" --channel nightly',
+	);
+});
+
+test("the nightly builds the desktop stage on the nightly channel with its version, and sums, publish and the report wait on it", () => {
+	const { jobs } = workflow("nightly.yml");
+	assert.deepEqual(
+		[
+			jobs["nightly-desktop"].uses,
+			jobs["nightly-desktop"].with,
+			jobs["nightly-sums"].needs,
+			jobs.publish.needs,
+			jobs.report.needs.includes("nightly-desktop"),
+			jobs.report.steps
+				.find((s) => s.id === "publication")
+				.env.STAGES.includes("needs.nightly-desktop.result"),
+		],
+		[
+			"./.github/workflows/build-desktop-app.yml",
+			{
+				"release-tag": "v${{ needs.nightly-draft.outputs.version }}",
+				version: "${{ needs.nightly-draft.outputs.version }}",
+				channel: "nightly",
+			},
+			["nightly-draft", "nightly-standalone", "nightly-desktop"],
+			["nightly-draft", "nightly-sums"],
+			true,
+			true,
+		],
+	);
+});
+
+test("the nightly publishes only after the inventory step and checks it as a stranger after, in that order", () => {
+	const { steps } = workflow("nightly.yml").jobs.publish;
+	assert.deepEqual(steps.map((s) => s.name).filter(Boolean), [
+		INVENTORY,
+		"Publish the prerelease",
+		"The published prerelease is complete to a stranger",
+		"Keep the newest 10 nightly prereleases",
+	]);
+	assert.equal(
+		stepOf(
+			"nightly.yml",
+			"publish",
+			"The published prerelease is complete to a stranger",
+		).run,
+		'node scripts/release-complete.mjs --full --public "v$VERSION" "$VERSION" --channel nightly',
+	);
+});
+
+/** The nightly's note step against a gh holding `body`; returns the edited notes, or null when none were saved. */
+function noteStep(body) {
+	const step = stepOf(
+		"nightly.yml",
+		"nightly-sums",
+		"Note the unlinked installers",
+	);
+	const box = ghSandbox(`case "$2" in
+view) cat body.md ;;
+edit) while [ $# -gt 0 ]; do [ "$1" != --notes-file ] || cp "$2" edited.md; shift; done ;;
+*) exit 1 ;;
+esac`);
+	writeFileSync(join(box.dir, "body.md"), body);
+	const r = box.run(step, {
+		...step.env,
+		TAG: "v0.5.8-nightly.20261202",
+	});
+	assert.equal(r.status, 0, r.stderr);
+	return existsSync(join(box.dir, "edited.md"))
+		? readFileSync(join(box.dir, "edited.md"), "utf8")
+		: null;
+}
+
+test("the nightly's note step carries the label module's wording, appends it once, and leaves notes that already have it alone", () => {
+	assert.equal(
+		stepOf("nightly.yml", "nightly-sums", "Note the unlinked installers").env
+			.NOTE,
+		NIGHTLY_NATIVE_NOTE,
+	);
+	assert.deepEqual(
+		[
+			noteStep("A build of main.\n"),
+			noteStep(`A build of main.\n\n${NIGHTLY_NATIVE_NOTE}\n`),
+		],
+		[`A build of main.\n\n${NIGHTLY_NATIVE_NOTE}\n`, null],
+	);
+});
+
+test("build-desktop-app takes a channel defaulting to release and a version defaulting to none, and a change to the matrix rebuilds it on a PR and on main", () => {
+	const wf = workflow("build-desktop-app.yml");
+	const call = wf.on.workflow_call.inputs;
+	assert.deepEqual(
+		[
+			call.channel.default,
+			call.version.default,
+			call["release-tag"].required,
+			wf.on.pull_request.paths.includes("scripts/release-artifacts.mjs"),
+			wf.on.push.paths.includes("scripts/release-artifacts.mjs"),
+		],
+		["release", "", true, true, true],
+	);
+});
+
+/** Runs the attach step over an `apps` folder of `files`, with a gh that logs what it uploads. */
+function attach(files, env) {
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"attach",
+		"Upload the unsigned apps and installers",
+	);
+	const box = ghSandbox(`echo "$*" >> calls`);
+	toolsInto(box);
+	mkdirSync(join(box.dir, "apps"));
+	for (const f of files) writeFileSync(join(box.dir, "apps", f), f);
+	const r = box.run(step, env);
+	return {
+		status: r.status,
+		out: `${r.stdout}${r.stderr}`,
+		calls: box.log("calls"),
+	};
+}
+const desktopOf = (v, channel) =>
+	["win32", "darwin", "linux"].flatMap((os) => desktopNames(v, channel, os));
+const uploadOf = (tag, names) =>
+	`release upload ${tag} ${[...names]
+		.sort()
+		.map((n) => `stage/${n}`)
+		.join(" ")} --repo prismalens/prismalens --clobber`;
+
+test("the attach step uploads only the matrix's desktop names for a release, leaving screenshots and strays behind", () => {
+	const names = desktopOf("0.5.8", "release");
+	const r = attach([...names, "desktop-smoke-Linux.png", "stray.bin"], {
+		TAG: "v0.5.8",
+		CHANNEL: "release",
+		VERSION: "",
+	});
+	assert.equal(r.status, 0, r.out);
+	assert.deepEqual(r.calls, [uploadOf("v0.5.8", names)]);
+	assert.equal(names.length, 6);
+});
+
+test("the attach step uploads a nightly's three installers under the nightly's own version and no zips", () => {
+	const v = "0.5.8-nightly.20261202";
+	const names = desktopOf(v, "nightly");
+	const r = attach([...names, "PrismaLens-Windows-X64-unsigned.zip"], {
+		TAG: `v${v}`,
+		CHANNEL: "nightly",
+		VERSION: v,
+	});
+	assert.equal(r.status, 0, r.out);
+	assert.deepEqual(r.calls, [uploadOf(`v${v}`, names)]);
+	assert.equal(names.length, 3);
+});
+
+test("the attach step fails naming the file the build did not make, and uploads nothing", () => {
+	const names = desktopOf("0.5.8", "release");
+	const r = attach(
+		names.filter((n) => !n.endsWith(".dmg")),
+		{ TAG: "v0.5.8", CHANNEL: "release", VERSION: "" },
+	);
+	assert.equal(r.status, 1);
+	assert.equal(
+		r.out.includes(
+			"::error::the build made no PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
+		),
+		true,
+		r.out,
+	);
+	assert.deepEqual(r.calls, []);
+});
+
+test("the inventory compares the draft with the payload plus SHA256SUMS by name: these 16 on a release, and as many with one renamed fail", () => {
+	assert.deepEqual(attachedNames("0.5.8", "release"), [
+		"prismalens-0.5.8-darwin-arm64.tar.gz",
+		"prismalens-0.5.8-darwin-x64.tar.gz",
+		"prismalens-0.5.8-linux-arm64.tar.gz",
+		"prismalens-0.5.8-linux-x64.tar.gz",
+		"prismalens-0.5.8-win32-x64.zip",
+		"PrismaLens-Windows-X64-unsigned.zip",
+		"PrismaLens-macOS-ARM64-unsigned.zip",
+		"PrismaLens-Linux-X64-unsigned.zip",
+		"PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
+		"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
+		"prismalens-app_0.5.8_amd64-unsigned.deb",
+		"install.sh",
+		"install.ps1",
+		"prismalens-0.5.8.cdx.json",
+		"release-artifacts.json",
+		"SHA256SUMS",
+	]);
+	const r = inventory(
+		stepOf("release.yml", "inventory", INVENTORY),
+		"0.5.8",
+		"release",
+		({ draft }) =>
+			renameSync(join(draft, "install.ps1"), join(draft, "stray.bin")),
+	);
+	assert.equal(r.status, 1, r.out);
+	assert.deepEqual(
+		[
+			r.out.includes(
+				"::error::the draft's assets are not exactly the release set (< expected, > attached)",
+			),
+			r.out.includes("< install.ps1"),
+			r.out.includes("> stray.bin"),
+		],
+		[true, true, true],
+		r.out,
+	);
 });

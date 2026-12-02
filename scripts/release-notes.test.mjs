@@ -17,6 +17,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+	HOMEBREW_NOTE,
+	SMART_APP_CONTROL_NOTE,
+	UNSIGNED_NOTES,
+} from "./release-artifacts.mjs";
+import {
 	buildInstallTable,
 	extractChangelog,
 	formatReleaseNotes,
@@ -54,18 +59,33 @@ const changelog = ({ features = [], fixes = [], perf = [] }) =>
 		),
 	].join("\n");
 
-const tableFor = (base, version = "0.5.7") =>
-	[
+const GH_ROOT = "https://github.com/prismalens/prismalens/releases/download";
+const SH = "`curl -fsSL https://prismalens.io/install.sh \\| sh`";
+const PS = "`irm https://prismalens.io/install.ps1 \\| iex`";
+const NOTES = [
+	`- Windows: ${UNSIGNED_NOTES.win32}`,
+	`- ${SMART_APP_CONTROL_NOTE}`,
+	`- macOS: ${UNSIGNED_NOTES.darwin}`,
+	`- ${HOMEBREW_NOTE}`,
+];
+
+/** The table of a stable release with every asset: each OS's installer leads, on GitHub whatever the base. */
+const tableFor = (base, version = "0.5.7") => {
+	const native = `${GH_ROOT}/v${version}`;
+	return [
 		"### Install",
 		"",
-		"| OS | CLI | Desktop app (unsigned preview) | Install command |",
-		"|---|---|---|---|",
-		`| macOS | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | [arm64 zip](${base}/PrismaLens-macOS-ARM64-unsigned.zip) | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-		`| Linux | [x64](${base}/prismalens-${version}-linux-x64.tar.gz) · [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) | [x64 zip](${base}/PrismaLens-Linux-X64-unsigned.zip) | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-		`| Windows | [x64](${base}/prismalens-${version}-win32-x64.zip) | [x64 zip](${base}/PrismaLens-Windows-X64-unsigned.zip) | \`irm https://prismalens.io/install.ps1 \\| iex\` |`,
+		"| OS | Download | Or | CLI | App zip |",
+		"|---|---|---|---|---|",
+		`| Windows | [x64 installer](${native}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | ${PS} | [x64](${base}/prismalens-${version}-win32-x64.zip) | [x64 zip](${base}/PrismaLens-Windows-X64-unsigned.zip) |`,
+		`| macOS | [Apple silicon](${native}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | ${SH} | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | [arm64 zip](${base}/PrismaLens-macOS-ARM64-unsigned.zip) |`,
+		`| Linux | [Debian/Ubuntu x64](${native}/prismalens-app_${version}_amd64-unsigned.deb) | ${SH} | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | [x64 zip](${base}/PrismaLens-Linux-X64-unsigned.zip) |`,
+		"",
+		...NOTES,
 		"",
 		`npm (Node 24+): \`npm install -g prismalens\` · Checksums: [SHA256SUMS](${base}/SHA256SUMS)`,
 	].join("\n");
+};
 
 const visibleOf = (markdown) => markdown.split("\n\n<details>")[0];
 
@@ -128,7 +148,7 @@ test("the version line counts several features and fixes in the plural and takes
 	);
 });
 
-test("the install table drops each link whose asset is not attached, and the checksums link with SHA256SUMS", () => {
+test("the install table drops each link whose asset is not attached and the checksums link with SHA256SUMS; with no installer attached the command leads and no installer note is shown", () => {
 	const table = buildInstallTable({
 		version: "0.5.7",
 		baseUrl: GH,
@@ -143,18 +163,84 @@ test("the install table drops each link whose asset is not attached, and the che
 		[
 			"### Install",
 			"",
-			"| OS | CLI | Desktop app (unsigned preview) | Install command |",
-			"|---|---|---|---|",
-			`| macOS | [x64](${GH}/prismalens-0.5.7-darwin-x64.tar.gz) | — | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-			`| Linux | — | [x64 zip](${GH}/PrismaLens-Linux-X64-unsigned.zip) | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-			`| Windows | [x64](${GH}/prismalens-0.5.7-win32-x64.zip) | — | \`irm https://prismalens.io/install.ps1 \\| iex\` |`,
+			"| OS | Download | Or | CLI | App zip |",
+			"|---|---|---|---|---|",
+			`| Windows | ${PS} | — | [x64](${GH}/prismalens-0.5.7-win32-x64.zip) | — |`,
+			`| macOS | ${SH} | — | [x64](${GH}/prismalens-0.5.7-darwin-x64.tar.gz) | — |`,
+			`| Linux | ${SH} | — | — | [x64 zip](${GH}/PrismaLens-Linux-X64-unsigned.zip) |`,
 			"",
 			"npm (Node 24+): `npm install -g prismalens`",
 		].join("\n"),
 	);
 });
 
-test("links point at GitHub Releases unmirrored, at the mirror when mirrored, and at an explicit base without its trailing slash", () => {
+test("an installer attached for one OS leads that OS only, with its own notes, and the other OSes keep the command first", () => {
+	const table = buildInstallTable({
+		version: "0.5.7",
+		baseUrl: GH,
+		assets: new Set(["PrismaLens-0.5.7-mac-arm64-unsigned.dmg"]),
+	});
+	assert.equal(
+		table,
+		[
+			"### Install",
+			"",
+			"| OS | Download | Or | CLI | App zip |",
+			"|---|---|---|---|---|",
+			`| Windows | ${PS} | — | — | — |`,
+			`| macOS | [Apple silicon](${GH}/PrismaLens-0.5.7-mac-arm64-unsigned.dmg) | ${SH} | — | — |`,
+			`| Linux | ${SH} | — | — | — |`,
+			"",
+			`- macOS: ${UNSIGNED_NOTES.darwin}`,
+			`- ${HOMEBREW_NOTE}`,
+			"",
+			"npm (Node 24+): `npm install -g prismalens`",
+		].join("\n"),
+	);
+});
+
+test("a nightly's table never leads with an installer: the command leads, the installer sits under Or on GitHub, and there are no zips", () => {
+	const version = "0.5.8-nightly.20261202";
+	const base = `${GH_ROOT}/v${version}`;
+	const table = buildInstallTable({
+		version,
+		baseUrl: base,
+		channel: "nightly",
+	});
+	assert.equal(
+		table,
+		[
+			"### Install",
+			"",
+			"| OS | Download | Or | CLI | App zip |",
+			"|---|---|---|---|---|",
+			`| Windows | ${PS} | [x64 installer](${base}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | [x64](${base}/prismalens-${version}-win32-x64.zip) | — |`,
+			`| macOS | ${SH} | [Apple silicon](${base}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | — |`,
+			`| Linux | ${SH} | [Debian/Ubuntu x64](${base}/prismalens-app_${version}_amd64-unsigned.deb) | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | — |`,
+			"",
+			...NOTES,
+			"",
+			`npm (Node 24+): \`npm install -g prismalens\` · Checksums: [SHA256SUMS](${base}/SHA256SUMS)`,
+		].join("\n"),
+	);
+});
+
+test("the table's channel follows the version when not given: a nightly version leads with the command, a stable one with the installer", () => {
+	const lead = (version) =>
+		buildInstallTable({ version, baseUrl: GH })
+			.split("\n")
+			.find((l) => l.startsWith("| Windows"))
+			.split(" | ")[1];
+	assert.deepEqual(
+		[lead("0.5.7"), lead("0.5.8-nightly.20261202")],
+		[
+			`[x64 installer](${GH_ROOT}/v0.5.7/PrismaLens-Setup-0.5.7-win-x64-unsigned.exe)`,
+			PS,
+		],
+	);
+});
+
+test("CLI and zip links point at GitHub Releases unmirrored, at the mirror when mirrored, and at an explicit base without its trailing slash, while installer links stay on GitHub in every case", () => {
 	const body = changelog({ fixes: [bullet("cli", "a")] });
 	const table = (options) => {
 		const { markdown } = formatReleaseNotes({

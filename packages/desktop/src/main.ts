@@ -76,6 +76,7 @@ import {
 	installedByInstaller,
 	launcherIo,
 	planLauncher,
+	readAppStamp,
 	receiptPaths,
 } from "./launcher.js";
 import { readLoginShellEnv } from "./login-shell-path.js";
@@ -287,6 +288,7 @@ async function registerLauncher(): Promise<void> {
 			home: app.getPath("home"),
 			appData: app.getPath("appData"),
 			xdgDataHome: process.env.XDG_DATA_HOME,
+			stamp: readAppStamp(process.resourcesPath),
 			exists: existsSync,
 			readText,
 			isLink: (p) => {

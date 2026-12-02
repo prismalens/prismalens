@@ -2,24 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Fails unless a release carries every standalone archive, each matching its SHA256SUMS line:
-// what the npm launcher downloads, so no launcher publishes without it (#717).
-//   node scripts/release-complete.mjs --dir <assets-dir> <version>
-//   node scripts/release-complete.mjs --public <tag> <version> [--base <url>]   anonymous download
+// Fails unless a release carries what it must, each file matching its SHA256SUMS line (#717, #1239).
+// --cli (the default) checks the five archives the npm launcher pins; --full checks the whole
+// attached set of scripts/release-artifacts.mjs exactly, and is the release gate's mode.
+//   node scripts/release-complete.mjs [--cli | --full] --dir <assets-dir> <version> [--channel <c>]
+//   node scripts/release-complete.mjs [--cli | --full] --public <tag> <version> [--base <url>] [--channel <c>]
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import {
+	createReadStream,
+	existsSync,
+	readdirSync,
+	readFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { classify, payload, SUMS } from "./release-artifacts.mjs";
 
 /** The targets scripts/build-standalone.mjs builds and scripts/launcher/launcher.mjs runs. */
-export const TARGETS = [
-	"darwin-arm64",
-	"darwin-x64",
-	"linux-arm64",
-	"linux-x64",
-	"win32-x64",
-];
+export const TARGETS = payload("0.0.0", "release")
+	.filter((p) => p.row.kind === "cli-archive")
+	.map((p) => p.row.id.slice("cli-".length));
+
+/** A nightly's version carries `-nightly.`; anything else is a stable release. */
+export const channelOf = (version) =>
+	/-nightly\./.test(version) ? "nightly" : "release";
 
 // GitHub, not the mirror: this checks the GitHub release the mirror is copied from.
 export const DEFAULT_BASE =
@@ -52,6 +59,37 @@ export function missing(version, hashes, sumsText) {
 	return problems;
 }
 
+/**
+ * Problems with the whole attached set, each naming its row; empty when exact. `present` is every
+ * file name attached (or in the folder), `hashes` the sha256 of each payload file read.
+ */
+export function missingFull(version, channel, present, hashes, sumsText) {
+	const problems = [];
+	const expected = payload(version, channel);
+	const names = new Set(expected.map((p) => p.name));
+	if (sumsText === null) problems.push(`${SUMS} is not attached`);
+	const sums = sumsText === null ? new Map() : parseSums(sumsText);
+	for (const { row, name } of expected) {
+		if (!present.has(name)) problems.push(`${row.id}: ${name} is not attached`);
+		else if (sumsText === null) continue;
+		else if (!sums.has(name))
+			problems.push(`${row.id}: ${name} is not in ${SUMS}`);
+		else if (hashes.get(name) !== sums.get(name))
+			problems.push(`${row.id}: ${name} does not match ${SUMS}`);
+	}
+	for (const name of sums.keys())
+		if (!names.has(name))
+			problems.push(
+				`${SUMS} lists ${name}, which is no ${channel} payload file`,
+			);
+	for (const name of present)
+		if (name !== SUMS && !names.has(name))
+			problems.push(
+				`${name} is attached but ${classify(name) ? `not emitted for ${channel} ${version}` : "is no row of scripts/release-artifacts.mjs"}`,
+			);
+	return problems;
+}
+
 async function sha256(stream) {
 	const hash = createHash("sha256");
 	for await (const chunk of stream) hash.update(chunk);
@@ -69,6 +107,20 @@ export async function verifyDir(dir, version) {
 		? readFileSync(join(dir, "SHA256SUMS"), "utf8")
 		: null;
 	return missing(version, hashes, sums);
+}
+
+export async function verifyDirFull(
+	dir,
+	version,
+	channel = channelOf(version),
+) {
+	const present = new Set(readdirSync(dir));
+	const hashes = new Map();
+	for (const { name } of payload(version, channel))
+		if (present.has(name))
+			hashes.set(name, await sha256(createReadStream(join(dir, name))));
+	const sums = present.has(SUMS) ? readFileSync(join(dir, SUMS), "utf8") : null;
+	return missingFull(version, channel, present, hashes, sums);
 }
 
 /** Reads the release as a stranger would: no token, so a draft or private asset is absent. */
@@ -109,26 +161,52 @@ export async function verifyPublic(release) {
 	return (await readPublic(release)).problems;
 }
 
+/** The whole payload read anonymously; strays can't be seen this way, so the draft inventory checks those. */
+export async function verifyPublicFull({ base, tag, version, channel }) {
+	const root = `${(base || DEFAULT_BASE).replace(/\/+$/, "")}/${tag}`;
+	const sumsBody = await anonymous(`${root}/${SUMS}`);
+	const sums = sumsBody ? await new Response(sumsBody).text() : null;
+	const present = new Set(sums === null ? [] : [SUMS]);
+	const hashes = new Map();
+	for (const { name } of payload(version, channel)) {
+		const body = await anonymous(`${root}/${name}`);
+		if (!body) continue;
+		present.add(name);
+		hashes.set(name, await sha256(body));
+	}
+	return missingFull(version, channel, present, hashes, sums);
+}
+
 if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
 	const args = process.argv.slice(2);
+	const full = args[0] === "--full";
+	if (args[0] === "--full" || args[0] === "--cli") args.shift();
+	const flag = (name) =>
+		args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 	const [mode, where, version] = args;
-	const base = args.includes("--base")
-		? args[args.indexOf("--base") + 1]
-		: undefined;
+	const base = flag("--base");
 	if (!["--dir", "--public"].includes(mode) || !where || !version) {
 		console.error(
-			"usage: release-complete.mjs --dir <dir> <version> | --public <tag> <version> [--base <url>]",
+			"usage: release-complete.mjs [--cli | --full] --dir <dir> <version> [--channel <c>] | [--cli | --full] --public <tag> <version> [--base <url>] [--channel <c>]",
 		);
 		process.exit(2);
 	}
-	const problems =
-		mode === "--dir"
+	const channel = flag("--channel") ?? channelOf(version);
+	const problems = full
+		? mode === "--dir"
+			? await verifyDirFull(where, version, channel)
+			: await verifyPublicFull({ base, tag: where, version, channel })
+		: mode === "--dir"
 			? await verifyDir(where, version)
 			: await verifyPublic({ base, tag: where, version });
 	for (const p of problems) console.error(`::error::${p}`);
 	if (problems.length) process.exit(1);
-	console.log(`${where}: ${TARGETS.length} archives, each matching SHA256SUMS`);
+	console.log(
+		full
+			? `${where}: the ${channel} set of ${payload(version, channel).length} files and ${SUMS}, exactly, each matching it`
+			: `${where}: ${TARGETS.length} archives, each matching SHA256SUMS`,
+	);
 }

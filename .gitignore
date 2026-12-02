@@ -108,6 +108,8 @@ packages/@prismalens/agent-adapters/.pack-staging/
 # Electron launcher: staged backend and built app
 packages/desktop/resources/
 packages/desktop/release/
+packages/desktop/build/app-owner.json
+packages/desktop/build/installed-files.nsh
 .turbo-cache/
 
 # Per-machine agent instructions (maintainer workflow, local paths)
