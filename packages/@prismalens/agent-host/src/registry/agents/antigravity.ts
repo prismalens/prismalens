@@ -35,4 +35,7 @@ export const antigravity = {
 		embeddedContext: true,
 		directories: true,
 	}),
+	history: {
+		env: ["GEMINI_HOME"],
+	},
 } satisfies AgentDescriptor;

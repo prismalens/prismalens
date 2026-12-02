@@ -93,4 +93,7 @@ export const opencode = {
 		},
 	},
 	probeIsolation: opencodeProbeIsolation,
+	history: {
+		env: ["XDG_DATA_HOME", "OPENCODE_DB"],
+	},
 } satisfies AgentDescriptor;

@@ -20,6 +20,10 @@
 		"./registry": {
 			"types": "./dist/registry/index.d.ts",
 			"import": "./dist/registry/index.js"
+		},
+		"./history": {
+			"types": "./dist/registry/history/common.d.ts",
+			"import": "./dist/registry/history/common.js"
 		}
 	},
 	"scripts": {

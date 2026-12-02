@@ -48,6 +48,8 @@ export {
 	type FactVersions,
 	factMismatches,
 	GATEWAY_RUN_FILE,
+	historyEnvKeys,
+	historyRows,
 	isSafeGatewayUrl,
 	levelOfAgentMode,
 	type ModeMechanism,

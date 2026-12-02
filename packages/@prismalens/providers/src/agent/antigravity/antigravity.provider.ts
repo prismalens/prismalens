@@ -21,6 +21,7 @@ export const antigravity = defineAgent({
 		"settings.agents",
 		"composer.agent-picker",
 		"incidents.first-run",
+		"projects.import",
 	],
 	stored: [
 		{ column: "Run.harness", value: "antigravity" },
