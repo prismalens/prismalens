@@ -16,13 +16,18 @@ import {
 
 vi.setConfig({ testTimeout: 184_000 }); // slowest test 61277 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
+/** One step (an alert's run, a resumed run's end) takes 1-5 s here and up to 30 s with 8 busy loops on 4 cores (#937). */
+const STEP_MS = 90_000;
+/** A walk waits on up to five steps. */
+const WALK_TEST_MS = 5 * STEP_MS;
+
 const pl = new ScenarioApp();
 let am: FakeAlertmanager;
 
 beforeAll(async () => {
 	am = await startFakeAlertmanager();
 	await pl.boot();
-}, 60_000);
+}, 2 * STEP_MS);
 afterAll(async () => {
 	await am.close();
 	await pl.dispose();
@@ -77,11 +82,13 @@ async function work(service: string, session: string) {
 		() => pl.incidentFor(alert.fingerprint),
 		(found) => found.length === 1,
 		`the ${service} incident`,
+		STEP_MS,
 	);
 	const [started] = await eventually(
 		() => pl.investigations(incident.id),
 		(runs) => runs.length === 1,
 		`the ${service} run`,
+		STEP_MS,
 	);
 	await heldAtTool(started.id);
 	return started.id;
@@ -96,13 +103,32 @@ const heldAtTool = (id: string) =>
 				(e) => e.kind === "tool_result" && e.result.toolCallId === "toolu_live",
 			),
 		"the run to reach its held step",
-		30_000,
+		STEP_MS,
 	);
 
-/** Stop and start PrismaLens as a crash would leave it; it ran long enough not to read as a boot loop. */
+/**
+ * Stop and start PrismaLens; it ran long enough not to read as a boot loop. The boot proves the old
+ * agents gone after 1.5 s of kills or fails their runs, so it waits until none is left (#937).
+ */
 async function restart(): Promise<void> {
 	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+	const { osHost, readReceipt, treeOf } = await import(
+		"../../src/infrastructure/dispatch/harness-receipt.js"
+	);
+	const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
+	const rows = await (await pl.prisma()).investigation.findMany({ select: { id: true } });
+	const receipts = rows.flatMap((r) => readReceipt(runDirFor(r.id)) ?? []);
 	await pl.stop();
+	const host = osHost();
+	// A listing that fails or times out proves nothing gone, as at the boot: it counts as one left.
+	const left = async () =>
+		host.platform === "win32"
+			? await Promise.resolve(host.list()).then(
+					(all) => receipts.reduce((n, r) => n + treeOf(r, all).length, 0),
+					() => 1,
+				)
+			: receipts.filter((r) => host.groupAlive(r.pid)).length;
+	await eventually(left, (n) => n === 0, "the stopped app's agents to exit", STEP_MS);
 	await pl.boot();
 }
 
@@ -137,15 +163,15 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			() => run(id),
 			ended,
 			"the resumed run to end",
-			60_000,
+			STEP_MS,
 		);
 		expect(resumed.status).toBe("completed");
-	}, 120_000);
+	}, WALK_TEST_MS);
 
 	it("Given a run the operator stopped, When PrismaLens restarts, Then it stays cancelled and nothing runs", async () => {
 		const id = await work("stopped", "live-resume");
 		await pl.api(`/investigations/${id}/cancel`, { method: "POST" });
-		await eventually(() => run(id), (r) => r.status === "cancelled", "the run to cancel");
+		await eventually(() => run(id), (r) => r.status === "cancelled", "the run to cancel", STEP_MS);
 
 		await restart();
 		await pullIn(id);
@@ -158,7 +184,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(job?.status).toBe("cancelled");
 		expect(restartMessages(await eventsOf(id))).toEqual([]);
 		expect((await summary()).resumed.map((r) => r.investigationId)).not.toContain(id);
-	}, 60_000);
+	}, WALK_TEST_MS);
 
 	it("Given a run waiting for an answer, When PrismaLens restarts, Then the ask is closed as restarted and the run resumes", async () => {
 		await pl.serviceWithRepo("asking");
@@ -174,6 +200,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			() => pl.incidentFor(alert.fingerprint),
 			(found) => found.length === 1,
 			"the asking incident",
+			STEP_MS,
 		);
 		await pl.api(`/incidents/${incident.id}/investigate`, {
 			method: "POST",
@@ -183,13 +210,14 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			() => pl.investigations(incident.id),
 			(runs) => runs.length === 1,
 			"the asking run",
+			STEP_MS,
 		);
 		const id = started.id;
 		await eventually(
 			() => eventsOf(id),
 			(events) => events.some((e) => e.kind === "permission_ask"),
 			"the ask to be raised",
-			30_000,
+			STEP_MS,
 		);
 
 		await restart();
@@ -198,6 +226,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			() => eventsOf(id),
 			(all) => all.some((e) => e.kind === "permission_answer"),
 			"the ask to be answered",
+			STEP_MS,
 		);
 		const answer = events.find((e) => e.kind === "permission_answer");
 		expect(answer?.kind === "permission_answer" && answer.outcome).toBe(
@@ -209,11 +238,11 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			async () => restartMessages(await eventsOf(id)),
 			(found) => found.length === 1,
 			"the restart message",
-			60_000,
+			STEP_MS,
 		);
 		expect(message.text).toContain("was closed unanswered");
-		await eventually(() => run(id), ended, "the run to end", 60_000);
-	}, 120_000);
+		await eventually(() => run(id), ended, "the run to end", STEP_MS);
+	}, WALK_TEST_MS);
 
 	it("Given a run whose workspace was deleted, When PrismaLens restarts, Then the run resumes in a rebuilt one", async () => {
 		const id = await work("gone", "live-resume");
@@ -234,14 +263,14 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			async () => restartMessages(await eventsOf(id)),
 			(found) => found.length === 1,
 			"the restart message",
-			60_000,
+			STEP_MS,
 		);
 		expect(message.text).toContain(
 			"was removed while PrismaLens was stopped and has been rebuilt",
 		);
-		const done = await eventually(() => run(id), ended, "the run to end", 60_000);
+		const done = await eventually(() => run(id), ended, "the run to end", STEP_MS);
 		expect(done.status).toBe("completed");
-	}, 120_000);
+	}, WALK_TEST_MS);
 
 	it("Given four incidents each with a working run, When PrismaLens restarts once, Then all four resume within the dispatch cap of three", async () => {
 		const cap = 3;
@@ -286,10 +315,10 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			},
 			(now) => now.every((r) => r.status === "completed"),
 			"all four runs to finish",
-			90_000,
+			STEP_MS,
 		);
 		expect(peak).toBe(cap);
-	}, 150_000);
+	}, WALK_TEST_MS);
 
 	it("Given a run PrismaLens stops during every resume, When it starts a fourth time, Then the run is failed as not resumed", async () => {
 		const id = await work("looping", "live-stuck");
@@ -302,7 +331,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 				async () => restartMessages(await eventsOf(id)),
 				(found) => found.length === boot,
 				`resume ${boot} to start`,
-				60_000,
+				STEP_MS,
 			);
 		}
 		await restart();
@@ -313,7 +342,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(stopped.error).toMatch(
 			/^Not resumed: PrismaLens stopped again during each of the last 3 resumes/,
 		);
-	}, 240_000);
+	}, WALK_TEST_MS);
 
 	it("Given Resume after a restart is off, When PrismaLens restarts, Then the run is failed until the operator resumes it", async () => {
 		const id = await work("switched", "live-resume");
@@ -329,7 +358,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
 
 		await pl.api(`/investigations/${id}/resume`, { method: "POST" });
-		const done = await eventually(() => run(id), (r) => r.status === "completed", "the resumed run to end", 60_000);
+		const done = await eventually(() => run(id), (r) => r.status === "completed", "the resumed run to end", STEP_MS);
 		expect(done.status).toBe("completed");
 		const [message] = restartMessages(await eventsOf(id));
 		expect(message.via?.restart?.by).toBe("operator");
@@ -338,5 +367,5 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 			method: "PATCH",
 			body: { resumeAfterRestart: true },
 		});
-	}, 120_000);
+	}, WALK_TEST_MS);
 });

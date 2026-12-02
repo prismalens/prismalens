@@ -11,6 +11,12 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 16_000 }); // slowest test 5298 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
+/** A turn ended in 1-2 s here and in 20-35 s with 8 busy loops on 4 cores; 3x that (#937). */
+const RUN_END_MS = 90_000;
+/** The scan records a finish in under 1 s here; the same load slowed it ~7x, so 30 s (#937). */
+const RECORDED_MS = 30_000;
+const TWO_TURNS_TEST_MS = RUN_END_MS + RECORDED_MS;
+
 const pl = new ScenarioApp();
 const ASK = "fake-session:echo Summarise the retry helper";
 let threadId: string;
@@ -20,7 +26,7 @@ async function finished(id: string) {
 		() => pl.api<{ status: string }>(`/investigations/${id}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to end",
-		30_000,
+		RUN_END_MS,
 	);
 }
 
@@ -71,6 +77,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			unread,
 			(e) => e.events.filter((x) => x.threadId === threadId).length === 2,
 			"the second finish to be recorded",
+			RECORDED_MS,
 		);
 		const newest = events.events.find((x) => x.threadId === threadId);
 		expect(newest?.silenced).toBe(true);
@@ -78,7 +85,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			method: "POST",
 			body: { threadId: null, visible: false },
 		});
-	}, 30_000);
+	}, TWO_TURNS_TEST_MS);
 
 	it("reading the thread to its tail marks its events read and never moves back", async () => {
 		const before = await pl.api<ThreadRead>(`/threads/${threadId}/read`);
@@ -120,6 +127,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			unread,
 			(e) => e.events.some((x) => x.threadId === id),
 			"the first finish to be recorded",
+			RECORDED_MS,
 		);
 		await pl.api(`/investigations/${id}/messages`, {
 			method: "POST",
@@ -131,11 +139,12 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			unread,
 			(e) => e.events.filter((x) => x.threadId === id).length === 2,
 			"both finishes to be recorded",
+			RECORDED_MS,
 		);
 
 		expect(page.events.filter((e) => e.threadId === id).map((e) => e.kind)).toEqual(["finished", "finished"]);
 		expect(page.unread).toBe(new Set(page.events.map((e) => e.threadId)).size);
-	}, 30_000);
+	}, 2 * TWO_TURNS_TEST_MS);
 
 	it("a visible tab after a long gap opens a long away view since the last visit", async () => {
 		const prisma = await pl.prisma();

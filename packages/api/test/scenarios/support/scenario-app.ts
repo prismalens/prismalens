@@ -204,14 +204,23 @@ export class ScenarioApp {
 		path: string,
 		init: { method?: string; body?: unknown } = {},
 	): Promise<T> {
-		const res = await fetch(`${this.url}/api${path}`, {
-			method: init.method ?? "GET",
-			headers: {
-				"content-type": "application/json",
-				origin: this.url,
-				cookie: this.cookie,
-			},
-			body: init.body === undefined ? undefined : JSON.stringify(init.body),
+		const send = () =>
+			fetch(`${this.url}/api${path}`, {
+				method: init.method ?? "GET",
+				headers: {
+					"content-type": "application/json",
+					origin: this.url,
+					cookie: this.cookie,
+				},
+				body: init.body === undefined ? undefined : JSON.stringify(init.body),
+			});
+		// A GET whose socket resets (ECONNRESET seen on a loaded machine) is safe to send once more (#937).
+		const res = await send().catch((e: unknown) => {
+			if ((init.method ?? "GET") !== "GET" || (e as Error).cause === undefined)
+				throw e;
+			if ((e as { cause: { code?: string } }).cause.code !== "ECONNRESET")
+				throw e;
+			return send();
 		});
 		const text = await res.text();
 		if (!res.ok)

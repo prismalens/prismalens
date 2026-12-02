@@ -315,16 +315,18 @@ export async function containPrevious(
 			: host.groupAlive(receipt.pid)
 				? [{ pid: receipt.pid, parent: 0, created: receipt.startedAt }]
 				: [];
+	// A listing that fails (Windows' times out on a loaded machine) proves nothing, so it is tried again (#937).
+	const look = () => alive().catch(() => null);
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const left = await alive();
-		if (left.length === 0) return true;
-		for (const p of left) {
+		const left = await look();
+		if (left?.length === 0) return true;
+		for (const p of left ?? []) {
 			if (signal?.aborted) return false;
 			await host.kill(p.pid, host.platform !== "win32");
 		}
 		await host.sleep(500);
 	}
-	return (await alive()).length === 0;
+	return (await look())?.length === 0;
 }
 
 /**
