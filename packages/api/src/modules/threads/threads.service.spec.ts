@@ -191,6 +191,23 @@ describe("ThreadsService (#1020)", () => {
 		expect(integrations.getIntegrationsForService).not.toHaveBeenCalled();
 	});
 
+	it("queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)", async () => {
+		harness.resolveSelection
+			.mockResolvedValueOnce({ runnable: true, harness: "claude-code", auto: true })
+			.mockResolvedValue({ runnable: true, harness: "codex", auto: true });
+		await service().start({
+			subject: { kind: "project", repositoryId: REPO },
+			text: "Rename the retry helper",
+			accessLevel: "full-access",
+		});
+		expect(harness.resolveSelection).toHaveBeenCalledTimes(1);
+		expect(harness.resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
+		expect(dispatch.addInvestigationJob.mock.calls[0]?.[0]).toMatchObject({
+			harness: "claude-code",
+			accessLevel: "full-access",
+		});
+	});
+
 	it("runs a side question's job tool-free and a fork's job with tools (#1101 sheet §2)", async () => {
 		Object.assign(TX.investigation, { update: vi.fn(async () => ({})) });
 		const place = (role: string) => ({

@@ -367,6 +367,38 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		);
 	});
 
+	it.each(["investigate", "chat"] as const)(
+		"%s queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)",
+		async (handler) => {
+			const resolveSelection = vi
+				.fn()
+				.mockResolvedValueOnce({ runnable: true, harness: "claude-code", auto: true })
+				.mockResolvedValue({ runnable: true, harness: "codex", auto: true });
+			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-race") };
+			const controller = new IncidentsController(
+				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
+				{
+					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-race" }, created: true }),
+				} as unknown as InvestigationsService,
+				dispatchService as unknown as DispatchService,
+				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
+				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
+				{} as never,
+				{ consume: async () => "none" } as never,
+				{ compose: async () => undefined, cite: async () => undefined } as never,
+			);
+			await (getHandlers(controller)[handler] as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
+				input: { id: mockIncident.id, text: "Is the pool saturated?", accessLevel: "full-access" },
+			});
+			expect(resolveSelection).toHaveBeenCalledTimes(1);
+			expect(resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
+			expect(dispatchService.addInvestigationJob.mock.calls[0][0]).toMatchObject({
+				harness: "claude-code",
+				accessLevel: "full-access",
+			});
+		},
+	);
+
 	it("an investigation sent from a saved draft consumes that draft once its job is stored, and keeps it when no job was stored", async () => {
 		const run = async (jobId: string | null) => {
 			const consume = vi.fn(async () => "deleted");

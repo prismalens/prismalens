@@ -12,16 +12,18 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HARNESS_IDS } from "@prismalens/config/harness";
-import { PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
+import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
+import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import { envVars } from "../../modules/integrations/telemetry-snapshot.service.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
 	envVarStates,
 	HarnessService,
+	HarnessSettingsError,
 	storedUseDefault,
 } from "./harness.service.js";
+import { requireReadyHarness } from "./ready-harness.js";
 import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import type { HarnessProbeService } from "./harness-probe.service.js";
@@ -1471,5 +1473,151 @@ describe("HarnessService provider sign-in (multi-provider agents)", () => {
 		} finally {
 			process.env.PATH = original;
 		}
+	});
+});
+
+describe("HarnessService auto order for a person-started run (#1215, #1239)", () => {
+	const originalPath = process.env.PATH;
+	const originalPin = process.env.PRISMALENS_HARNESS;
+	const answers = { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false } as const;
+	const GOOGLE = "google/gemini-4-neon";
+
+	/** `bins` are on PATH; each id in `answered` has a remembered passing check, every other agent was never checked. */
+	function world(bins: string[], answered: HarnessId[], opencode?: { providers: string[] | null; listed?: string[] }) {
+		process.env.PATH = pathWith(...bins);
+		const models = new HarnessModelsService();
+		for (const id of answered) models.rememberCheck(id, answers);
+		if (opencode) {
+			models.remember(
+				"opencode",
+				(opencode.listed ?? [GOOGLE]).map((id) => ({ id, name: id })),
+			);
+			models.rememberCheck("opencode", { ...answers, servedModel: GOOGLE, providers: opencode.providers });
+		}
+		const probe = { check: vi.fn() };
+		const svc = new HarnessService(mockPrismaService as unknown as PrismaService, models, probe as unknown as HarnessProbeService);
+		return { svc, models, probe };
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockPrismaService.setting.findUnique.mockResolvedValue(null);
+		mockPrismaService.setting.upsert.mockResolvedValue(undefined);
+		delete process.env.PRISMALENS_HARNESS;
+	});
+
+	afterEach(() => {
+		process.env.PATH = originalPath;
+		if (originalPin === undefined) delete process.env.PRISMALENS_HARNESS;
+		else process.env.PRISMALENS_HARNESS = originalPin;
+	});
+
+	it("never-checked OpenCode, first in order, loses to checked Claude Code and Codex (the reported bug)", async () => {
+		const { svc } = world(["opencode", "claude-agent-acp", "codex-acp"], ["claude-code", "codex"]);
+		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "claude-code",
+			auto: true,
+		});
+	});
+
+	it("an agent whose provider login was read ranks above one whose login is unread, which ranks above never-checked", async () => {
+		const unread = world(["opencode", "codex-acp"], ["codex"], { providers: null });
+		expect(await unread.svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "codex",
+			auto: true,
+		});
+		const unreadFirst = world(["opencode", "qwen"], [], { providers: null });
+		expect(await unreadFirst.svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "opencode",
+			auto: true,
+		});
+	});
+
+	it("a signed-out agent is the last resort: it loses to a never-checked one, and starts alone with today's warning", async () => {
+		const both = world(["opencode", "qwen"], [], { providers: ["Ollama Cloud"] });
+		expect(await both.svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "qwen",
+			auto: true,
+		});
+		const alone = world(["opencode"], [], { providers: ["Ollama Cloud"] });
+		expect(await requireReadyHarness(alone.svc, {})).toEqual({ harness: "opencode" });
+		expect(await alone.svc.ensureReady("opencode")).toEqual({
+			ready: true,
+			warning: "OpenCode is not signed in to Google. Sign in with its own CLI, then retry.",
+		});
+	});
+
+	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Qwen Code", async () => {
+		const { svc } = world(["opencode", "qwen"], ["qwen"]);
+		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
+		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "qwen",
+			auto: true,
+		});
+	});
+
+	it("a pin to a signed-out agent holds for a person-started run, from PRISMALENS_HARNESS and from Settings", async () => {
+		const { svc } = world(["opencode", "codex-acp"], ["codex"], { providers: ["Ollama Cloud"] });
+		process.env.PRISMALENS_HARNESS = "opencode";
+		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "opencode",
+			auto: false,
+			pinnedBy: "env",
+		});
+		delete process.env.PRISMALENS_HARNESS;
+		mockPrismaService.setting.findUnique.mockResolvedValue(settingRow({ harness: "opencode" }));
+		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
+			runnable: true,
+			harness: "opencode",
+			auto: false,
+			pinnedBy: "settings",
+		});
+	});
+
+	it("the Home chip's selection ranks like a person-started run", async () => {
+		const { svc } = world(["opencode", "claude-agent-acp"], ["claude-code"]);
+		expect((await svc.getStatus()).selection).toEqual({
+			runnable: true,
+			harness: "claude-code",
+			pinned: false,
+			pinnedBy: null,
+			blockedReason: null,
+		});
+	});
+
+	describe("backgroundCheck", () => {
+		it("checks an installed agent isolated, as a background pass does", async () => {
+			const { svc, probe } = world(["codex-acp"], []);
+			probe.check.mockResolvedValue({ id: "codex", outcome: "answers-acp", detail: "answers ACP", hard: false });
+			await svc.backgroundCheck("codex");
+			expect(probe.check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true });
+		});
+
+		it("refuses an agent that is off, without checking it", async () => {
+			const { svc, probe } = world(["codex-acp"], []);
+			mockPrismaService.setting.findUnique.mockResolvedValue(settingRow({ harness: "auto", off: ["codex"] }));
+			await expect(svc.backgroundCheck("codex")).rejects.toThrow(HarnessSettingsError);
+			await expect(svc.backgroundCheck("codex")).rejects.toThrow(/Codex/);
+			expect(probe.check).not.toHaveBeenCalled();
+		});
+
+		it("refuses an agent whose check has no isolation, without checking it", async () => {
+			const { svc, probe } = world(["qwen"], []);
+			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(HarnessSettingsError);
+			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(/Qwen Code/);
+			expect(probe.check).not.toHaveBeenCalled();
+		});
+
+		it("turns a check that could not run isolated into the same refusal", async () => {
+			const { svc, probe } = world(["codex-acp"], []);
+			probe.check.mockRejectedValue(new CheckNotIsolatedError("codex", "Codex cannot be checked in isolation here"));
+			await expect(svc.backgroundCheck("codex")).rejects.toBeInstanceOf(HarnessSettingsError);
+		});
 	});
 });
