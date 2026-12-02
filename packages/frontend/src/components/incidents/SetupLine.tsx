@@ -39,10 +39,15 @@ export function useSetupProgress() {
 		code: !!setup?.steps.codeLocation,
 	};
 	return {
-		// "No alert source" is a claim: it waits until all three intake reads succeed.
+		// Every read answered, a failure included: a page may render on this.
 		loaded:
 			!!setup &&
 			!!harnesses &&
+			!deliveryRead.isPending &&
+			!alertmanagerRead.isPending &&
+			!prometheusRead.isPending,
+		// "No alert source" is a claim, so it needs all three intake reads to have succeeded.
+		intakeKnown:
 			deliveryRead.isSuccess &&
 			alertmanagerRead.isSuccess &&
 			prometheusRead.isSuccess,
@@ -60,7 +65,7 @@ export function useSetupProgress() {
  */
 export function SetupLine() {
 	const p = useSetupProgress();
-	if (!p.loaded || p.done === 4) return null;
+	if (!p.loaded || !p.intakeKnown || p.done === 4) return null;
 	const left =
 		(p.steps.agent ? 0 : 1) + (p.alertsIn ? 0 : 1) + (p.steps.code ? 0 : 1);
 	const [why, action] = !p.steps.agent
