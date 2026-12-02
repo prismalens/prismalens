@@ -80,7 +80,7 @@ export function desktopEntry(execPath: string, icon: string | null): string {
 		"[Desktop Entry]",
 		"Type=Application",
 		"Name=PrismaLens",
-		"Comment=Investigate alerts with the coding agent you already use",
+		"Comment=Run the coding agents you already use",
 		// env is argv[0]: GLib looks argv[0] up before it turns %% back into %, so a % path hid the entry.
 		`Exec=env ${desktopExecValue(execPath)}`,
 		...(icon ? [`Icon=${icon.replace(/\\/g, "\\\\")}`] : []),
