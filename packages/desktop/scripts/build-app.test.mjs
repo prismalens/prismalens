@@ -21,6 +21,7 @@ import { payload } from "../../../scripts/release-artifacts.mjs";
 import { readAppStamp } from "../src/launcher.ts";
 import {
 	BUILD_FALLBACK_MAINTAINER,
+	builderEnv,
 	DEB_MAINTAINER,
 	debMaintainer,
 	installedFilesNsh,
@@ -405,4 +406,56 @@ describe("the deb's maintainer scripts", () => {
 			]);
 		},
 	);
+});
+
+describe("builderEnv", () => {
+	const rootPm = JSON.parse(
+		readFileSync(join(pkgDir, "../../package.json"), "utf8"),
+	).packageManager;
+	const agent = `${rootPm.replace("@", "/")} node/${process.version}`;
+
+	it("reads a pnpm packageManager from the repo root", () => {
+		expect(rootPm.startsWith("pnpm@")).toBe(true);
+	});
+
+	it("names the root pnpm as the user agent when the caller has no npm_config_user_agent or npm_execpath", () => {
+		const env = builderEnv({ PATH: "/usr/bin" });
+		expect(env).toEqual({ PATH: "/usr/bin", npm_config_user_agent: agent });
+	});
+
+	it("replaces npm's user agent with the root pnpm's and keeps npm_execpath", () => {
+		const execpath = "/usr/lib/node_modules/npm/bin/npm-cli.js";
+		const env = builderEnv({
+			PATH: "/usr/bin",
+			npm_config_user_agent: "npm/10.9.0 node/v22 linux x64",
+			npm_execpath: execpath,
+		});
+		expect(env).toEqual({
+			PATH: "/usr/bin",
+			npm_config_user_agent: agent,
+			npm_execpath: execpath,
+		});
+	});
+
+	it("drops the build-number variables and keeps everything else", () => {
+		const env = builderEnv({
+			BUILD_NUMBER: "7",
+			BUILD_BUILDNUMBER: "8",
+			CI_PIPELINE_IID: "9",
+			KEEP_ME: "yes",
+		});
+		expect(env).toEqual({ KEEP_ME: "yes", npm_config_user_agent: agent });
+	});
+
+	it("does not mutate the caller's env", () => {
+		const caller = {
+			BUILD_NUMBER: "7",
+			npm_config_user_agent: "npm/10.9.0 node/v22 linux x64",
+		};
+		builderEnv(caller);
+		expect(caller).toEqual({
+			BUILD_NUMBER: "7",
+			npm_config_user_agent: "npm/10.9.0 node/v22 linux x64",
+		});
+	});
 });
