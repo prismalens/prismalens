@@ -87,6 +87,8 @@ const single = (rows: Row[]): Unit[] =>
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const MIN = 60_000;
+// Home claims the path /new; with exactly one project it also writes ?project=<id> to the address.
+const HOME_URL = /\/new(\?project=[0-9a-f-]{36})?$/;
 
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
 const hydrated = (page: Page) =>
@@ -433,14 +435,14 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		);
 		// The Threads page is gone (#1101 sheet §1): /threads lands on Home, the list is the sidebar.
 		await page.goto("/threads");
-		await expect(page).toHaveURL(/\/new$/);
+		await expect(page).toHaveURL(HOME_URL);
 		const sidebar = page.getByTestId("sidebar");
 		await expect(sidebar).toBeVisible();
 		const doors: [string, RegExp][] = [
 			["nav-automation", /\/automation$/],
 			["nav-projects", /\/projects$/],
 			["nav-settings", /\/settings/],
-			["nav-new", /\/new$/],
+			["nav-new", HOME_URL],
 		];
 		for (const [door] of doors)
 			await expect(sidebar.getByTestId(door)).toBeVisible();
@@ -492,7 +494,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
 		await page.keyboard.press("Control+Shift+O");
-		await expect(page).toHaveURL(/\/new$/);
+		await expect(page).toHaveURL(HOME_URL);
 		await expect(page.getByTestId("new-thread-page")).toBeVisible({
 			timeout: 15_000,
 		});
