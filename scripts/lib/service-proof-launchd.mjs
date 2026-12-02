@@ -125,9 +125,10 @@ async function main() {
 		"bin",
 		"prismalens.js",
 	);
-	const program = [...plist.matchAll(/<string>([^<]+)<\/string>/g)]
-		.map((m) => m[1])
-		.find((s) => s.endsWith("prismalens.js"));
+	const program =
+		/<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(
+			plist,
+		)?.[1];
 	check(
 		program &&
 			existsSync(program) &&

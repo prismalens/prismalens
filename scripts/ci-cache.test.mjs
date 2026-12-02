@@ -349,9 +349,15 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 		(st) => st.run === "pnpm install --frozen-lockfile",
 	);
 	const test = win.steps.findIndex(
-		(st) => st.run === "pnpm turbo run test --concurrency=2",
+		(st) => st.run === "pnpm turbo run test --continue --concurrency=2",
 	);
 	assert.equal(install >= 0 && test > install, true);
+	assert.equal(
+		jobs["macos-tests"].steps.some(
+			(st) => st.run === "pnpm turbo run test --concurrency=2",
+		),
+		true,
+	);
 
 	const launchd = jobs["packed-service-launchd"];
 	assert.equal(launchd["runs-on"], "macos-latest");

@@ -65,7 +65,23 @@ describe("adminKey (#1157)", () => {
 		const linked = join(root, "linked");
 		execFileSync("git", ["worktree", "add", "-q", "--detach", linked], { cwd: repo });
 		expect(existsSync(join(repo, ".git"))).toBe(true);
-		expect(adminKey(repo)).toBe(realpathSync(gitDir));
+		expect(adminKey(repo)).toBe(realpathSync.native(gitDir));
 		expect(adminKey(linked)).toBe(adminKey(repo));
+	});
+
+	// #937: an 8.3 short spelling and the long spelling of one path must give one key.
+	it.skipIf(process.platform !== "win32")("keys a repo spelled through its 8.3 short alias like its long path", () => {
+		const longDir = join(root, "a-directory-with-a-long-name");
+		mkdirSync(longDir);
+		const shortDir = execFileSync("cmd", ["/d", "/c", "for", "%I", "in", `(${longDir})`, "do", "@echo", "%~sI"], { encoding: "utf8" }).trim();
+		expect(shortDir).not.toBe(longDir);
+		const repo = join(shortDir, "repo");
+		mkdirSync(repo);
+		execFileSync("git", ["init", "-q", "-b", "main", `--separate-git-dir=${join(shortDir, "store.git")}`], { cwd: repo });
+		rmSync(join(repo, ".git"), { force: true });
+		writeFileSync(join(repo, ".git"), `gitdir: ${join(shortDir, "store.git")}
+`);
+		expect(adminKey(repo)).toBe(realpathSync.native(join(longDir, "store.git")));
+		expect(adminKey(join(longDir, "repo"))).toBe(adminKey(repo));
 	});
 });

@@ -206,7 +206,8 @@ export function adminKey(path: string): string {
 		}
 	}
 	try {
-		return realpathSync(key);
+		// `.native` expands a Windows 8.3 name (RUNNER~1), so one repo has one key however its path is spelled.
+		return realpathSync.native(key);
 	} catch {
 		return key;
 	}
