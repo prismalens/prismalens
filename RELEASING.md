@@ -36,7 +36,7 @@ What stays manual, because a runner cannot do it:
 - the desktop window, tray and notification;
 - Ctrl+C in a real terminal on Windows and macOS;
 - WSL2, Tailscale and the phone, when their files changed;
-- a real `irm | iex` install after publish.
+- a real `irm | iex` install and a signed-in agent run after publish: [the Windows journey script](docs/contributing/release-journey.md) does both; macOS and Linux stay by hand.
 
 After publish, the release run installs the formula and manifest it pushed from the real Homebrew tap and Scoop bucket, and fails when `PACKAGE_MANAGERS_TOKEN` is unset. Run registry-mode `cross-os-smoke` on the released version, then the docs sweep for renamed or retired identifiers.
 
