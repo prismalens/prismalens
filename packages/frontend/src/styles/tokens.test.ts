@@ -171,7 +171,8 @@ describe("contrast nudges and 48 px touch targets (#848 case 20)", () => {
 		act(() => root.unmount());
 	});
 
-	it("keeps a checkbox's 16 px box on touch and still gives it the 48 px tap area (#1239)", () => {
+	// The rendered 16 px box and 48 px tap area are read in e2e/journeys/import-list-look.spec.ts.
+	it("matches a plain checkbox with the tap-area rule and neither 48 px box rule, and an own-after: checkbox with neither (#1239)", () => {
 		const own = touchRules().find((n) => n.prelude.includes('[class*="after:"]'));
 		const tap = tapRule()?.prelude.replace(/::after$/, "") ?? "";
 		const host = document.createElement("div");

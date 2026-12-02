@@ -94,7 +94,7 @@ describe("AgentRecoveryView (#1239 (e) Done when 2)", () => {
 		expect(checks).toBe(1);
 	});
 
-	it("turns Ready in place once the check passes, with no command left", () => {
+	it("shows Ready in place, with no command left, when the view is handed ready", () => {
 		render(base, false);
 		render(base, true);
 		expect(byId("agent-recovery")?.getAttribute("data-state")).toBe("ready");

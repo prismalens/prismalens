@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	firstRunPending,
 	leftWelcome,
@@ -18,7 +18,8 @@ const replying = (status: number, body: unknown) =>
 	);
 
 describe("first run's small window (#1239 (e))", () => {
-	it("opens /welcome at 560 by 640", () => {
+	// openWelcome lives in main.ts, which needs Electron: only the constants it reads are reachable here.
+	it("exports /welcome and 560 by 640 as the small window's path and size", () => {
 		expect([WELCOME_PATH, WELCOME_SIZE]).toEqual([
 			"/welcome",
 			{ width: 560, height: 640 },
@@ -118,14 +119,47 @@ describe("first run's small window (#1239 (e))", () => {
 		]).toEqual([false, false]);
 	});
 
-	it("bounds both requests at 5 s: each signal comes from AbortSignal.timeout(5000)", async () => {
-		const timeout = vi.spyOn(AbortSignal, "timeout");
-		try {
-			await firstRunPending(replying(200, {}), BASE);
-			await skipFirstRun(replying(200, {}), BASE);
-			expect(timeout.mock.calls).toEqual([[5_000], [5_000]]);
-		} finally {
-			timeout.mockRestore();
-		}
+	/** A request that never answers and rejects when its signal aborts, as a real transport does. */
+	const pending = vi.fn(
+		(_url: string, init: RequestInit) =>
+			new Promise<Response>((_ok, fail) => {
+				init.signal?.addEventListener("abort", () =>
+					fail(new DOMException("timed out", "TimeoutError")),
+				);
+			}),
+	);
+
+	describe("a request that never answers", () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+			// Node's own timeout is not on the fake clock: abort on it instead.
+			vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+				const c = new AbortController();
+				setTimeout(() => c.abort(), ms);
+				return c.signal;
+			});
+		});
+		afterEach(() => {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		});
+
+		it("firstRunPending stays pending until 5 s, then opens the app (false)", async () => {
+			const done = vi.fn();
+			void firstRunPending(pending, BASE).then(done);
+			await vi.advanceTimersByTimeAsync(4_999);
+			const early = done.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(1);
+			expect([early, done.mock.calls]).toEqual([0, [[false]]]);
+		});
+
+		it("skipFirstRun stays pending until 5 s, then answers false, not saved", async () => {
+			const done = vi.fn();
+			void skipFirstRun(pending, BASE).then(done);
+			await vi.advanceTimersByTimeAsync(4_999);
+			const early = done.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(1);
+			expect([early, done.mock.calls]).toEqual([0, [[false]]]);
+		});
 	});
 });

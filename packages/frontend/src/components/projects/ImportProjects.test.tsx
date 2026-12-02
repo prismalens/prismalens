@@ -70,6 +70,10 @@ const scanState: {
 	error: unknown;
 } = { data: undefined, isPending: false, isError: false, error: null };
 const commitCalls: string[][] = [];
+/** True: a commit stays pending until `releaseCommit` runs, as a slow request does. */
+let holdCommit = false;
+let commitPending = false;
+let releaseCommit: (() => void) | null = null;
 let commitReply: (paths: string[]) => Results = () => [];
 let holdScan: (() => void) | null = null;
 let holding = false;
@@ -90,7 +94,7 @@ vi.mock("@/lib/api/hooks/use-project-import", () => ({
 		},
 	}),
 	useCommitImport: () => ({
-		isPending: false,
+		isPending: commitPending,
 		isError: false,
 		error: null,
 		mutate: (
@@ -98,7 +102,14 @@ vi.mock("@/lib/api/hooks/use-project-import", () => ({
 			o?: Opts<{ results: Results }>,
 		) => {
 			commitCalls.push(paths);
-			o?.onSuccess?.({ results: commitReply(paths) });
+			const reply = () => {
+				commitPending = false;
+				o?.onSuccess?.({ results: commitReply(paths) });
+			};
+			if (holdCommit) {
+				commitPending = true;
+				releaseCommit = reply;
+			} else reply();
 		},
 	}),
 }));
@@ -123,6 +134,9 @@ beforeEach(() => {
 		error: null,
 	});
 	commitCalls.length = 0;
+	holdCommit = false;
+	commitPending = false;
+	releaseCommit = null;
 	holding = false;
 	holdScan = null;
 	done = [];
@@ -216,6 +230,49 @@ describe("ImportProjects commit (#1239 (e) Done when 4)", () => {
 		]);
 	});
 
+	it("leaves a row that came back unchecked out of the paths Add sends", () => {
+		const candidates = SCAN.candidates;
+		SCAN.candidates = [
+			...candidates,
+			{
+				path: "/home/u/skip",
+				shownPath: "~/skip",
+				name: "skip",
+				remote: null,
+				plain: false,
+				lastUsed: 500,
+				agents: [],
+				checked: false,
+				alreadyAdded: false,
+			},
+		];
+		commitReply = (paths) => paths.map((p) => row(p, "added"));
+		try {
+			render();
+		} finally {
+			SCAN.candidates = candidates;
+		}
+		const checked = [
+			...container.querySelectorAll('[data-testid="import-row"]'),
+		].map((e) => [
+			e.querySelector('[id$="-name"]')?.textContent,
+			e.getAttribute("data-checked"),
+		]);
+		expect([checked, byId("import-add")?.textContent]).toEqual([
+			[
+				["old", "true"],
+				["mid", "true"],
+				["new", "true"],
+				["skip", "false"],
+			],
+			"Add 3 projects",
+		]);
+		click("import-add");
+		expect(commitCalls).toEqual([
+			["/home/u/old", "/home/u/mid", "/home/u/new"],
+		]);
+	});
+
 	it("opens the composer of the newest row directly when no row failed", () => {
 		commitReply = (paths) => paths.map((p) => row(p, "added"));
 		render();
@@ -241,6 +298,52 @@ describe("ImportProjects commit (#1239 (e) Done when 4)", () => {
 		);
 		click("import-choose-folder");
 		expect(chose).toBe(1);
+	});
+});
+
+describe("ImportProjects one completion (#1239 (e))", () => {
+	const mixed = () => [
+		row("/home/u/old", "added"),
+		row("/home/u/mid", "already-added"),
+		row("/home/u/new", "failed", "Not a folder any more"),
+	];
+	const retried = {
+		repositoryId: "repo:/home/u/new",
+		agents: [{ agent: "codex", lastUsed: 3_000 }],
+		added: 2,
+	};
+
+	it("disables Continue while Retry is pending, so the retry's success is the only completion", () => {
+		commitReply = mixed;
+		render();
+		click("import-add");
+		holdCommit = true;
+		commitReply = () => [row("/home/u/new", "added")];
+		click("import-retry");
+		render(1);
+		const disabled = byId("import-continue")?.hasAttribute("disabled");
+		click("import-continue");
+		const beforeRelease = done.length;
+		act(() => releaseCommit?.());
+		expect([disabled, beforeRelease, done]).toEqual([true, 0, [retried]]);
+	});
+
+	it("sends no Retry once Continue has completed, and completes once", () => {
+		commitReply = mixed;
+		render();
+		click("import-add");
+		click("import-continue");
+		click("import-retry");
+		expect([commitCalls, done]).toEqual([
+			[["/home/u/old", "/home/u/mid", "/home/u/new"]],
+			[
+				{
+					repositoryId: "repo:/home/u/mid",
+					agents: [{ agent: "claude-code", lastUsed: 2_000 }],
+					added: 1,
+				},
+			],
+		]);
 	});
 });
 
@@ -318,7 +421,8 @@ describe("ImportProjects onOpenRows (#1239 round 2)", () => {
 });
 
 describe("ImportProjects scan notes (#1239 round 2)", () => {
-	it("puts a middot after every note but the last through after: and last: classes", () => {
+	// The drawn middots are read in e2e/journeys/import-list-look.spec.ts: jsdom has no ::after.
+	it("gives every note the after: class that draws the middot and the last: class that removes it", () => {
 		const agents = SCAN.agents;
 		SCAN.agents = [
 			...agents,

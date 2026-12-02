@@ -42,6 +42,10 @@ const requests: string[] = [];
 let instanceId: string | null = null;
 /** The import check never answers, as on a stalled server. */
 let stallImport = false;
+/** The import check answers owed first run after this long; null leaves it unanswered. */
+let importAnswersAfter: number | null = null;
+/** /api/instance never answers, as on a stalled server. */
+let stallInstance = false;
 
 /** The router after loading `url`, for its full address. */
 async function routerAt(url: string, importAvailable: ProjectImportAvailability) {
@@ -67,6 +71,8 @@ beforeEach(() => {
 	requests.length = 0;
 	instanceId = null;
 	stallImport = false;
+	importAnswersAfter = null;
+	stallInstance = false;
 	localStorage.clear();
 	vi.stubGlobal(
 		"fetch",
@@ -75,6 +81,24 @@ beforeEach(() => {
 			const url = new URL(req ? req.url : String(input), "http://localhost");
 			requests.push(`${req?.method ?? init?.method ?? "GET"} ${url.pathname}`);
 			if (url.pathname === "/api/projects/import/available" && stallImport)
+				return new Promise<Response>(() => {});
+			if (
+				url.pathname === "/api/projects/import/available" &&
+				importAnswersAfter !== null
+			)
+				return new Promise<Response>((ok) =>
+					setTimeout(
+						() =>
+							ok(
+								new Response(JSON.stringify(avail(true, false)), {
+									status: 200,
+									headers: { "content-type": "application/json" },
+								}),
+							),
+						importAnswersAfter ?? 0,
+					),
+				);
+			if (url.pathname === "/api/instance" && stallInstance)
 				return new Promise<Response>(() => {});
 			if (url.pathname === "/api/instance" && instanceId)
 				return new Response(JSON.stringify({ instanceId }), { status: 200 });
@@ -123,13 +147,57 @@ describe("first-run gate on the authenticated layout (#1239 (e))", () => {
 	});
 });
 
+describe("first-run gate: one deadline for the whole decision (#1239 (e))", () => {
+	/** Lands at `/threads/t1`, reporting the path at `ms` after a start that has loaded nothing yet. */
+	const landedAfter = async (ms: number) => {
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		const landed = vi.fn();
+		void landAt("/threads/t1", PAIRED).then(landed);
+		await vi.advanceTimersByTimeAsync(ms - 1);
+		const early = landed.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(1);
+		await vi.waitFor(() => {
+			if (!landed.mock.calls.length) throw new Error("the route has not loaded yet");
+		});
+		return { early, landed: landed.mock.calls };
+	};
+
+	it("opens the requested page at 3 s, not /welcome, when the import check answers owed at 2.9 s and /api/instance stalls", async () => {
+		importAnswersAfter = 2_900;
+		stallInstance = true;
+		expect(await landedAfter(3_000)).toEqual({
+			early: 0,
+			landed: [["/threads/t1"]],
+		});
+	});
+
+	it("still sends to /welcome when the decision finishes inside the 3 s: owed, and /api/instance answers a workspace that has not left", async () => {
+		importAnswersAfter = 2_000;
+		instanceId = "inst-c";
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		const landed = vi.fn();
+		void landAt("/threads/t1", PAIRED).then(landed);
+		await vi.advanceTimersByTimeAsync(2_000);
+		await vi.waitFor(() => {
+			if (!landed.mock.calls.length) throw new Error("the route has not loaded yet");
+		});
+		expect(landed.mock.calls).toEqual([["/welcome"]]);
+	});
+});
+
 describe("first-run gate: where it returns, and a device that already left (#1239 (e))", () => {
 	it("carries the address it was going to as next, encoded", async () => {
-		const router = await routerAt("/threads/t1?tab=files", avail(true, false));
+		const router = await routerAt(
+			"/threads/t1?tab=files&panel=changes#L10",
+			avail(true, false),
+		);
 		expect([
 			router.state.location.pathname,
 			router.state.location.search,
-		]).toEqual(["/welcome", { next: "/threads/t1?tab=files" }]);
+		]).toEqual([
+			"/welcome",
+			{ next: "/threads/t1?tab=files&panel=changes#L10" },
+		]);
 	});
 
 	it("opens the address on a device whose record says it left, and saves the dismiss again", async () => {

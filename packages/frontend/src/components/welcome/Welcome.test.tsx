@@ -9,6 +9,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImportDone } from "@/components/projects/ImportProjects";
 import { orpc } from "@/lib/api/orpc-client";
+import {
+	afterFirstPaint,
+	firstContentPending,
+	holdForFirstPaint,
+} from "@/lib/first-paint";
 import type { FolderPick } from "@/lib/folder-picker";
 import type { ImportedAgent } from "@/lib/import-agent";
 import {
@@ -23,6 +28,8 @@ import {
 const log: unknown[][] = [];
 let dismissFails = false;
 let folder: { desktop: boolean; available: boolean; pick: FolderPick };
+/** The folder picker's traffic: "requested" per pick, then its result's status. */
+const picked: string[] = [];
 let addFails: string | null = null;
 let availability: ProjectImportAvailability | undefined;
 let importDone: ImportDone;
@@ -86,11 +93,6 @@ vi.mock("@/lib/first-run", async (importOriginal) => ({
 	},
 	leftFirstRun: async () => leftHeld ?? leftBefore,
 }));
-vi.mock("@/lib/first-paint", () => ({
-	markFirstContent: () => {
-		log.push(["first-content"]);
-	},
-}));
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: ({
 		initialPath,
@@ -149,7 +151,12 @@ vi.mock("@/lib/folder-picker", () => ({
 	useFolderPicker: () => ({
 		desktop: folder.desktop,
 		available: folder.available,
-		pick: async () => folder.pick,
+		pick: async () => {
+			picked.push("requested");
+			const got = folder.pick;
+			picked.push(got.status);
+			return got;
+		},
 	}),
 }));
 
@@ -178,6 +185,7 @@ beforeEach(() => {
 	root = createRoot(container);
 	queryClient = new QueryClient();
 	log.length = 0;
+	picked.length = 0;
 	dismissFails = false;
 	addFails = null;
 	folder = {
@@ -413,7 +421,6 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		});
 		expect(byId("welcome")).toBeNull();
 		expect(log).toEqual([
-			["first-content"],
 			["left"],
 			["dismiss", { dismissed: true }],
 			["navigate", { href: "/settings", replace: true }],
@@ -496,16 +503,18 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 	it("a browser opens Add project empty, without picking", async () => {
 		await renderWelcome();
 		await press("welcome-choose-folder");
-		expect(log).toEqual([]);
-		expect(flowProps()).toEqual(["", ""]);
+		expect([picked, log, flowProps()]).toEqual([[], [], ["", ""]]);
 	});
 
 	it("a cancelled desktop pick changes nothing", async () => {
 		folder = { desktop: true, available: true, pick: { status: "cancelled" } };
 		await renderWelcome();
 		await press("welcome-choose-folder");
-		expect(log).toEqual([]);
-		expect(byId("add-flow")).toBeNull();
+		expect([picked, log, byId("add-flow")]).toEqual([
+			["requested", "cancelled"],
+			[],
+			null,
+		]);
 	});
 
 	it("a failed dismiss marks the cached availability dismissed and still opens /new", async () => {
@@ -544,10 +553,25 @@ describe("Welcome: the mount (#1239 (e))", () => {
 		});
 	};
 
-	it("marks first content once on mount, before anything else", async () => {
+	it("releases the first paint's hold on mount, so a held call goes out after the screen is drawn", async () => {
+		holdForFirstPaint("/new");
+		const sent = vi.fn();
+		void afterFirstPaint("/api/held", async () => sent());
+		const before = [firstContentPending(), sent.mock.calls.length];
 		await mount();
-		expect(log).toEqual([["first-content"]]);
-		expect(byId("welcome")?.tagName).toBe("SECTION");
+		await vi.waitFor(() => {
+			if (firstContentPending())
+				throw new Error("the hold is not released yet");
+		});
+		await vi.waitFor(() => {
+			if (!sent.mock.calls.length)
+				throw new Error("the held call has not gone out");
+		});
+		expect([before, byId("welcome")?.tagName, sent.mock.calls.length]).toEqual([
+			[true, 0],
+			"SECTION",
+			1,
+		]);
 	});
 
 	it("draws nothing while the left-first-run check is pending, then the screen", async () => {
@@ -561,8 +585,11 @@ describe("Welcome: the mount (#1239 (e))", () => {
 			answer(false);
 			for (let i = 0; i < 5; i++) await Promise.resolve();
 		});
-		expect([pending, byId("welcome")?.tagName]).toEqual(["", "SECTION"]);
-		expect(log).toEqual([["first-content"]]);
+		expect([pending, byId("welcome")?.tagName, log]).toEqual([
+			"",
+			"SECTION",
+			[],
+		]);
 	});
 
 	it("a device that already left draws nothing and leaves again for next", async () => {
@@ -571,7 +598,6 @@ describe("Welcome: the mount (#1239 (e))", () => {
 		await mount();
 		expect(container.innerHTML).toBe("");
 		expect(log).toEqual([
-			["first-content"],
 			["left"],
 			["dismiss", { dismissed: true }],
 			["navigate", { href: "/settings", replace: true }],
