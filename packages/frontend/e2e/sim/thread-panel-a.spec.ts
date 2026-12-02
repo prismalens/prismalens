@@ -929,7 +929,16 @@ test.describe
 			await expect(rows.first()).toHaveAttribute("data-id", "s-fail");
 			// The agent's mark is its owner's logo, drawn at a real size.
 			const mark = rows.first().getByTestId("agent-logo");
-			await expect(mark).toHaveAttribute("data-brand", "opencode");
+			// Its sub-agents ran on the thread's own agent, which Auto chose, so it is read from the app.
+			const own = await ok<{ agent: { harness: string | null } }>(
+				"GET",
+				`/threads/${thread}/context`,
+			);
+			expect(own.agent.harness, "the thread has an agent").toMatch(/\S/);
+			await expect(mark).toHaveAttribute(
+				"data-brand",
+				own.agent.harness as string,
+			);
 			const box = await mark.boundingBox();
 			expect([box?.width, box?.height]).toEqual([16, 20]);
 			await expect(rows.first()).toHaveAttribute("data-state", "failed");
