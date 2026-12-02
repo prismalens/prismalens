@@ -29,6 +29,24 @@ describe("remoteKey (#1239 (c))", () => {
 		expect(remoteKey("https://gitlab.com/o/r")).not.toBe(remoteKey("https://github.com/o/r"));
 	});
 
+	it("keeps a non-default port, so two servers on one host get different keys", () => {
+		expect(remoteKey("https://git.example:8443/Team/App")).toBe("https://git.example:8443/Team/App");
+		expect(remoteKey("https://git.example:9443/Team/App")).toBe("https://git.example:9443/Team/App");
+	});
+
+	it.each([
+		"ssh://git@host:22/o/r",
+		"https://host:443/o/r",
+		"git@host:o/r",
+		"git://host:9418/o/r",
+	])("drops the scheme's own port from %s, giving https://host/o/r", (url) => {
+		expect(remoteKey(url)).toBe("https://host/o/r");
+	});
+
+	it("keeps a non-default ssh port: ssh://git@host:7999/o/r gives https://host:7999/o/r", () => {
+		expect(remoteKey("ssh://git@host:7999/o/r")).toBe("https://host:7999/o/r");
+	});
+
 	it("answers null for no remote", () => {
 		expect(remoteKey(null)).toBe(null);
 		expect(remoteKey(undefined)).toBe(null);

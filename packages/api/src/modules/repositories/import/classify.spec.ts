@@ -127,6 +127,21 @@ describe("classifyPath on Windows (#1239 (b) 1, 7, 8)", () => {
 		expect(classifyPath("D:\\work", none)).toEqual({ local: false, why: "drive" });
 	});
 
+	it("counts the system drive C:\\ local when the volume list is empty or misses it", () => {
+		expect(classifyPath("C:\\x", windows(new Set()))).toEqual({ local: true, path: "C:\\x" });
+		expect(classifyPath("C:\\x", windows(new Set(["D"])))).toEqual({ local: true, path: "C:\\x" });
+	});
+
+	it("refuses another drive as drive when the volume list is empty or misses it", () => {
+		expect(classifyPath("D:\\x", windows(new Set()))).toEqual({ local: false, why: "drive" });
+		expect(classifyPath("E:\\x", windows(new Set(["D"])))).toEqual({ local: false, why: "drive" });
+	});
+
+	it("counts only the system drive local when the volume list is null", () => {
+		expect(classifyPath("C:\\x", windows(null))).toEqual({ local: true, path: "C:\\x" });
+		expect(classifyPath("D:\\x", windows(null))).toEqual({ local: false, why: "drive" });
+	});
+
 	it("answers the same for the same inputs", () => {
 		expect(classifyPath("Z:\\x", windows())).toEqual(classifyPath("Z:\\x", windows()));
 	});
