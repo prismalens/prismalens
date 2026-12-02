@@ -3,6 +3,7 @@
 
 "use client";
 
+import type { RunBase } from "@prismalens/contracts";
 /**
  * Repository hooks using oRPC client
  */
@@ -63,6 +64,22 @@ export function useRepository(id: string) {
 		}),
 		enabled: !!id,
 	});
+}
+
+/** What a new thread on this project starts from, read again when the box gains focus (#1239). */
+export function useRunBase(id: string | undefined) {
+	return useQuery({
+		...orpc.repositories.runBase.queryOptions({ input: { id: id ?? "" } }),
+		enabled: !!id,
+	});
+}
+
+/** The run base in the thread panel's own words, so the label before Send matches it after. */
+export function runBaseLabel(base: RunBase | undefined): string | null {
+	if (!base) return null;
+	if (base.workspace === "folder") return "In this folder";
+	if (base.branch) return `Run copy of ${base.branch}`;
+	return base.head ? `Detached at ${base.head.slice(0, 7)}` : null;
 }
 
 /**

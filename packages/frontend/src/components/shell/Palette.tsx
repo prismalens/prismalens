@@ -166,6 +166,20 @@ export function Palette({
 		...orpc.alerts.list.queryOptions({ input: { limit: 50 } }),
 		enabled: on("alerts") && (!!typed || tab === "alerts"),
 	});
+	// Incidents and Alerts are tabs once one exists; Tab walks only the tabs drawn (#1239).
+	const anyIncident = useQuery({
+		...orpc.incidents.list.queryOptions({ input: { limit: 1 } }),
+		select: (r) => r.data.length > 0,
+	});
+	const anyAlert = useQuery({
+		...orpc.alerts.list.queryOptions({ input: { limit: 1 } }),
+		select: (r) => r.data.length > 0,
+	});
+	const tabs = PALETTE_TABS.filter(
+		(t) =>
+			(t.id !== "incidents" || anyIncident.data === true) &&
+			(t.id !== "alerts" || anyAlert.data === true),
+	);
 	const schedules = useQuery({
 		...orpc.schedules.list.queryOptions({ input: {} }),
 		enabled: on("schedules") && (!!typed || tab === "schedules"),
@@ -406,12 +420,9 @@ export function Palette({
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Tab") {
 			e.preventDefault();
-			const at = PALETTE_TABS.findIndex((t) => t.id === tab);
+			const at = tabs.findIndex((t) => t.id === tab);
 			const next =
-				PALETTE_TABS[
-					(at + (e.shiftKey ? -1 : 1) + PALETTE_TABS.length) %
-						PALETTE_TABS.length
-				];
+				tabs[(at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
 			if (next) setTab(next.id);
 			setActionsFor(null);
 		} else if (e.key === "Enter" && e.altKey && current?.thread) {
@@ -462,7 +473,7 @@ export function Palette({
 						setTab(v as PaletteTab);
 						setActionsFor(null);
 					}}
-					items={PALETTE_TABS.map((t) => ({
+					items={tabs.map((t) => ({
 						value: t.id,
 						label: t.label,
 						testId: `palette-tab-${t.id}`,

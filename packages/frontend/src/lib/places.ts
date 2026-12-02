@@ -55,7 +55,7 @@ export const PLACES: readonly Place[] = [
 		icon: Zap,
 		to: "/automation",
 		door: true,
-		hint: "Schedules, alerts and webhooks that start threads",
+		hint: "What starts threads",
 	},
 	{
 		id: "projects",
