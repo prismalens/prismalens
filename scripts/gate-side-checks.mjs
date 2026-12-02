@@ -1373,6 +1373,11 @@ async function main() {
 		results.push(["N/A", name, NOT_APPLICABLE[name]]);
 	const runnable = checksFor(wanted);
 	if (runnable.length === 0) return printResults();
+	// cross-spawn 8 refuses to run the npm.cmd shim written under TEMP when its path has ^ or %.
+	if (WIN && /[\^%]/.test(tmpdir()))
+		throw new Error(
+			`TEMP (${tmpdir()}) has ^ or % in it; set TEMP to a path without them.`,
+		);
 	root = mkdtempSync(join(tmpdir(), "pl-gate-side-"));
 	const { source, version } = appSource();
 	const launcher = opts.launcher && resolve(opts.launcher);

@@ -93,6 +93,36 @@ describe("runHandoff", () => {
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
 	});
 
+	it("a throwing launch of the new version fails the handoff without polling health, then restarts the previous version", async () => {
+		const { d, launched } = deps(() => "0.6.0");
+		const health = vi.fn(d.health);
+		const launch = vi.fn((dir: string) => {
+			launched.push(dir);
+			if (dir.endsWith("0.6.0")) throw new Error("spawn EACCES");
+			return { exited: () => false, kill: vi.fn() };
+		});
+		const result = await runHandoff(cfg, { ...d, health, launch });
+		expect(result.result).toBe("failed");
+		expect(result.reason?.startsWith("could not start 0.6.0: spawn EACCES")).toBe(true);
+		expect(health).not.toHaveBeenCalled();
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
+	});
+
+	it("a throwing relaunch of the previous version still resolves failed and records the restart error", async () => {
+		const { d } = deps(() => null);
+		const launch = vi.fn((dir: string) => {
+			if (dir.endsWith("0.5.1")) throw new Error("spawn EPERM");
+			return { exited: () => false, kill: vi.fn() };
+		});
+		const result = await runHandoff(cfg, { ...d, launch });
+		expect(result.result).toBe("failed");
+		expect(result.reason?.endsWith("; could not restart 0.5.1: spawn EPERM")).toBe(true);
+		const onDisk = JSON.parse(readFileSync(join(cfg.workspaceDir, "update-result.json"), "utf8"));
+		expect(onDisk.result).toBe("failed");
+		expect(onDisk.reason).toBe(result.reason);
+	});
+
 	it("gives up early when the new process exits", async () => {
 		const { d } = deps(() => null, true);
 		const result = await runHandoff(cfg, d);

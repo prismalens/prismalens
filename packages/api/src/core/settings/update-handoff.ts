@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawn as crossSpawn } from "cross-spawn";
+import { spawnProgram } from "@prismalens/agent-host/spawn";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 
@@ -168,6 +168,10 @@ function serviceArgv(cfg: HandoffConfig, action: "stop" | "start"): string[][] {
 	return [];
 }
 
+function errorText(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
+}
+
 export async function runHandoff(
 	cfg: HandoffConfig,
 	deps: HandoffDeps,
@@ -175,13 +179,20 @@ export async function runHandoff(
 	const waitUntil = deps.now() + 60_000;
 	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
 
-	const child =
-		cfg.mode === "terminal"
-			? deps.launch(join(cfg.runtimeRoot, cfg.to), cfg)
-			: null;
+	let child: ReturnType<HandoffDeps["launch"]> | null = null;
+	let launchError: string | null = null;
+	if (cfg.mode === "terminal") {
+		try {
+			child = deps.launch(join(cfg.runtimeRoot, cfg.to), cfg);
+		} catch (err) {
+			launchError = `could not start ${cfg.to}: ${errorText(err)}`;
+		}
+	}
 	const deadline = deps.now() + cfg.deadlineMs;
-	let reason = `${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
-	while (deps.now() < deadline) {
+	let reason =
+		launchError ??
+		`${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
+	while (!launchError && deps.now() < deadline) {
 		const version = await deps.health(cfg.healthUrl);
 		if (version === cfg.to) {
 			const done: HandoffResult = {
@@ -210,7 +221,7 @@ export async function runHandoff(
 		cfg.from,
 		join(cfg.runtimeRoot, ".."),
 	);
-	const failed: HandoffResult = {
+	let failed: HandoffResult = {
 		from: cfg.from,
 		to: cfg.to,
 		result: "failed",
@@ -224,26 +235,34 @@ export async function runHandoff(
 		at: new Date(deps.now()).toISOString(),
 	};
 	writeResult(cfg.workspaceDir, failed);
-	if (cfg.mode === "terminal")
-		deps.launch(join(cfg.runtimeRoot, cfg.from), cfg);
-	else for (const argv of serviceArgv(cfg, "start")) deps.run(argv);
+	if (cfg.mode === "terminal") {
+		try {
+			deps.launch(join(cfg.runtimeRoot, cfg.from), cfg);
+		} catch (err) {
+			failed = {
+				...failed,
+				reason: `${failed.reason}; could not restart ${cfg.from}: ${errorText(err)}`,
+			};
+			writeResult(cfg.workspaceDir, failed);
+		}
+	} else for (const argv of serviceArgv(cfg, "start")) deps.run(argv);
 	return failed;
 }
 
 /**
  * Starts the `pl` launcher with `args`. On Windows it is a `.cmd`, which only
  * cmd.exe runs: cross-spawn quotes and escapes each argument for it, so a
- * workspace path with spaces, `&` or `%` arrives as one argument.
+ * workspace path with spaces, `&` or `%` arrives as one argument. A launcher path with `^` or
+ * `%` throws `unsafe-shim-path`.
  */
 export function spawnLauncher(
 	file: string,
 	args: readonly string[],
 	out: number | "ignore",
 ): ChildProcess {
-	return crossSpawn(file, [...args], {
+	return spawnProgram(file, args, {
 		detached: true,
 		stdio: ["ignore", out, out],
-		windowsHide: true,
 	});
 }
 

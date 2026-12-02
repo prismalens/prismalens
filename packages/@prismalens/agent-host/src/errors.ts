@@ -10,6 +10,7 @@ export const AGENT_HOST_ERROR_CODES = [
 	"unsafe-copy-path",
 	"bad-config-env",
 	"isolation-unavailable",
+	"unsafe-shim-path",
 ] as const;
 export type AgentHostErrorCode = (typeof AGENT_HOST_ERROR_CODES)[number];
 

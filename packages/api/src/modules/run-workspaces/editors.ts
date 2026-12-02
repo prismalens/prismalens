@@ -8,8 +8,8 @@
 import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { spawnProgram } from "@prismalens/agent-host/spawn";
 import type { Editor, EditorId } from "@prismalens/contracts";
-import { spawn } from "cross-spawn";
 
 interface EditorSpec {
 	id: EditorId;
@@ -150,10 +150,9 @@ export function editorCommand(
 export function launch(command: string, args: string[]): Promise<boolean> {
 	return new Promise((done) => {
 		try {
-			const child = spawn(command, args, {
+			const child = spawnProgram(command, args, {
 				detached: true,
 				stdio: "ignore",
-				windowsHide: true,
 			});
 			child.once("error", () => done(false));
 			child.once("spawn", () => {

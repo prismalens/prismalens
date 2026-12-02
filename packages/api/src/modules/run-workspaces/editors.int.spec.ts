@@ -3,15 +3,19 @@
 
 import { EventEmitter } from "node:events";
 import { join, resolve } from "node:path";
+import { AgentHostError } from "@prismalens/agent-host";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1425 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const spawned: { cmd: string; args: string[]; opts: Record<string, unknown> }[] = [];
 let fail = false;
-vi.mock("cross-spawn", () => ({
-	spawn: (cmd: string, args: string[], opts: Record<string, unknown>) => {
+let throwUnsafe = false;
+vi.mock("@prismalens/agent-host/spawn", () => ({
+	spawnProgram: (cmd: string, args: string[], opts: Record<string, unknown>) => {
 		spawned.push({ cmd, args, opts });
+		if (throwUnsafe)
+			throw new AgentHostError("unsafe-shim-path", `${cmd} has ^ or % in its path`);
 		const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
 		queueMicrotask(() =>
 			fail ? child.emit("error", new Error("ENOENT")) : child.emit("spawn"),
@@ -27,6 +31,7 @@ const { detectEditors, editorCommand, findOnPath, insideRoot, launch } = await i
 beforeEach(() => {
 	spawned.length = 0;
 	fail = false;
+	throwUnsafe = false;
 });
 
 describe("editor argument arrays (#1024 decision 7)", () => {
@@ -111,6 +116,12 @@ describe("launch", () => {
 	it("reports a spawn that failed", async () => {
 		fail = true;
 		expect(await launch("nope", [])).toBe(false);
+	});
+
+	it("resolves false, without throwing, when the program sits in an unsafe shim path", async () => {
+		throwUnsafe = true;
+		expect(await launch("C:\a^b\code.cmd", ["x"])).toBe(false);
+		expect(spawned).toHaveLength(1);
 	});
 });
 

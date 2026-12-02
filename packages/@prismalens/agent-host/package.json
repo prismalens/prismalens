@@ -17,6 +17,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./spawn": {
+			"types": "./dist/spawn-program.d.ts",
+			"import": "./dist/spawn-program.js"
+		},
 		"./registry": {
 			"types": "./dist/registry/index.d.ts",
 			"import": "./dist/registry/index.js"
@@ -42,7 +46,7 @@
 		"vitest": "catalog:"
 	},
 	"engines": {
-		"node": ">=22.9.0"
+		"node": ">=22.13.0"
 	},
 	"files": [
 		"dist",

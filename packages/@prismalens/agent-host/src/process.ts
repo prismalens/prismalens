@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ChildProcessByStdio, SpawnOptions } from "node:child_process";
+import type {
+	ChildProcess,
+	ChildProcessByStdio,
+	SpawnOptions,
+} from "node:child_process";
 import { spawnSync } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import { spawn as crossSpawn } from "cross-spawn";
 import which from "which";
 import type { LaunchCommand, LaunchPlan } from "./launch.js";
 import {
@@ -12,6 +15,7 @@ import {
 	type AgentDescriptor,
 	type AgentId,
 } from "./registry/index.js";
+import { spawnProgram } from "./spawn-program.js";
 
 export type AgentChild = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -46,7 +50,7 @@ export function killProcessTree(
 	return child.kill(signal);
 }
 
-/** Starts the plan's agent with exactly the plan's env; cross-spawn runs a Windows `.cmd` shim without `shell: true`. */
+/** Starts the plan's agent with exactly the plan's env; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
 export function spawnAgent(
 	plan: Pick<LaunchPlan, "command" | "args" | "cwd" | "env">,
 ): AgentChild {
@@ -55,12 +59,8 @@ export function spawnAgent(
 		env: plan.env,
 		stdio: ["pipe", "pipe", "pipe"],
 		detached: process.platform !== "win32",
-		windowsHide: true,
 	};
-	return crossSpawn(plan.command, plan.args, {
-		...options,
-		windowsHide: true,
-	}) as AgentChild;
+	return spawnProgram(plan.command, plan.args, options) as AgentChild;
 }
 
 /** The first x.y.z in `<bin> --version`, or null; never longer than `timeoutMs`. */
@@ -71,11 +71,10 @@ export function versionOf(
 ): Promise<string | null> {
 	return new Promise((resolve) => {
 		let out = "";
-		let child: ReturnType<typeof crossSpawn>;
+		let child: ChildProcess;
 		try {
-			child = crossSpawn(bin, ["--version"], {
+			child = spawnProgram(bin, ["--version"], {
 				stdio: ["ignore", "pipe", "ignore"],
-				windowsHide: true,
 				...(env ? { env } : {}),
 			});
 		} catch {
