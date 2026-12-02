@@ -12,7 +12,7 @@ node scripts/release-journey/windows.mjs
 
 - It installs `releases/latest`; `--version <x.y.z>` (a leading `v` is dropped) installs that release; the release checklist passes it.
 - `--cli-only` skips the launcher steps and runs the app as `pl up`, for a release whose installer does not install the desktop app (0.5.6 and older).
-- `--agent <name>` and `--model <name>` pick the agent tab and model (default `Claude Code`, `Haiku 5.5`); that agent must be signed in and name a tab of the picker, or the step fails. `pl doctor` does not check agents.
+- `--agent <name>` and `--model <name>` pick the agent tab and model (default `Claude Code`, `Haiku 5.5`); the agent must be signed in, and the thread page must name it, or the step fails. `pl doctor` does not check agents.
 - `--out <dir>` keeps the report, the installer and uninstaller output, screenshots and the diff; `--keep` keeps the sandbox after a pass.
 - Rehearsal only: `--installer <install.ps1>` and `--base-url <file:///...>` run a local installer against staged assets.
 

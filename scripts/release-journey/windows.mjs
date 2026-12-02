@@ -408,7 +408,9 @@ async function main() {
 				await snapshotRef("combobox", "Model");
 				const tabs = tabsOf(ab("snapshot", "-i").out);
 				if (tabs.length > 0) {
-					const tab = tabs.find((t) => t.name === flags.agent);
+					const tab = tabs.find(
+						(t) => t.name === flags.agent && t.name !== "Starred",
+					);
 					if (!tab)
 						throw new Error(
 							`--agent ${flags.agent} matches no tab of the picker: ${tabs.map((t) => t.name).join(", ")}`,
@@ -443,7 +445,14 @@ async function main() {
 				});
 				state.thread = state.url.match(/threads\/([0-9a-f-]{36})/)[1];
 				await waitTurns(1);
-				return state.url;
+				const page = ab("snapshot").out;
+				writeFileSync(join(out, "thread-page.txt"), page);
+				const ran = page.match(/button "Model: [^"]* · via ([^"]+)"/)?.[1];
+				if (ran !== flags.agent)
+					throw new Error(
+						`the thread ran on ${ran ? `"${ran}"` : "an agent the page does not name"}, not "${flags.agent}"`,
+					);
+				return `${state.url} (agent ${ran})`;
 			},
 		);
 
