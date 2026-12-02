@@ -99,6 +99,8 @@ function ServicesPage() {
 	const [itemToDelete, setItemToDelete] = useState<ReviewItem | null>(null);
 	// The review row whose Make it a service form is open: a name and its label rule (#1239).
 	const [making, setMaking] = useState<string | null>(null);
+	// Services made whose link failed, by row, so a reopened form retries only the link.
+	const [created, setCreated] = useState<Record<string, string>>({});
 
 	const updateSearch = useCallback(
 		(updates: Partial<ServicesSearch>) => {
@@ -478,8 +480,12 @@ function ServicesPage() {
 														repositoryId={item.id}
 														defaultName={item.name}
 														linked={[]}
+														created={created[item.key]}
+														onCreated={(id) =>
+															setCreated((c) => ({ ...c, [item.key]: id }))
+														}
 														onMade={() => {
-															setMaking(null);
+															setMaking((m) => (m === item.key ? null : m));
 															void Promise.all([
 																refetchRepos(),
 																refetchServices(),

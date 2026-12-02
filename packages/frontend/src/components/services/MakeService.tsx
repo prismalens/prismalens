@@ -22,6 +22,8 @@ export function MakeService({
 	defaultName,
 	linked,
 	onMade,
+	created,
+	onCreated,
 	inline = false,
 }: {
 	repositoryId: string;
@@ -29,6 +31,9 @@ export function MakeService({
 	linked: string[];
 	/** The service exists and the project is linked to it. */
 	onMade?: (serviceId: string) => void;
+	/** A service an earlier attempt made but did not link, kept by the caller across a close. */
+	created?: string;
+	onCreated?: (serviceId: string) => void;
 	/** Opened from a row's own Make it a service button: no heading, the name takes focus. */
 	inline?: boolean;
 }) {
@@ -38,7 +43,7 @@ export function MakeService({
 	const [name, setName] = useState(defaultName);
 	const [error, setError] = useState<string | null>(null);
 	// The service made by an attempt whose link failed: a retry links it, never makes another.
-	const [made, setMade] = useState<string | null>(null);
+	const [made, setMade] = useState<string | null>(created ?? null);
 	const first = linked[0];
 	if (first) {
 		const serviceName = service.data?.name;
@@ -79,6 +84,7 @@ export function MakeService({
 			if (!serviceId) {
 				serviceId = (await create.mutateAsync({ name: n })).id;
 				setMade(serviceId);
+				onCreated?.(serviceId);
 			}
 			await link.mutateAsync({ id: repositoryId, serviceId });
 			onMade?.(serviceId);
