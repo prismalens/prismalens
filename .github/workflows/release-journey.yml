@@ -4,9 +4,6 @@
 name: Release journey
 
 on:
-  # TEMPORARY: registers the workflow from this branch; removed before review.
-  push:
-    branches: [test/release-journey-mac-linux]
   workflow_dispatch:
     inputs:
       version:

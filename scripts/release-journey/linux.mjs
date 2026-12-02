@@ -156,10 +156,11 @@ await runJourney({
 				ctx.run("sudo", ["pkill", "-INT", "-f", `^strace .*-p ${pid}$`]);
 				await exited;
 				ok(ctx.run("sudo", ["chmod", "644", file]), "read the trace");
-				return {
-					before: [],
-					offHost: straceOffHost(readFileSync(file, "utf8")),
-				};
+				const trace = readFileSync(file, "utf8");
+				// Adding a project runs git, so a trace without one program start saw nothing.
+				if (!trace.includes("execve("))
+					throw new Error("the backend's trace is empty");
+				return { before: [], offHost: straceOffHost(trace) };
 			},
 		};
 	},

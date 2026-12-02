@@ -277,7 +277,10 @@ export async function runJourney(platform) {
 		await until("the window's page", 60000, () =>
 			app.url().startsWith(APP_URL),
 		);
-		return page.title;
+		// The listing can name a window before its page has set a title.
+		return until("the window's title", 30000, () =>
+			app.ab("get", "title").stdout.split(/\r?\n/).at(-1),
+		).catch(() => page.title);
 	}
 
 	const steps = [];
