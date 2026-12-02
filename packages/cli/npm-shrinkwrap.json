@@ -1,12 +1,12 @@
 {
 	"name": "prismalens",
-	"version": "0.5.7",
+	"version": "0.5.8",
 	"lockfileVersion": 3,
 	"requires": true,
 	"packages": {
 		"": {
 			"name": "prismalens",
-			"version": "0.5.7",
+			"version": "0.5.8",
 			"bundleDependencies": [
 				"@anthropic-ai/claude-agent-sdk",
 				"@prisma/adapter-better-sqlite3",
@@ -64,7 +64,7 @@
 				"class-transformer": "^0.5.1",
 				"class-validator": "^0.15.1",
 				"compression": "1.8.2",
-				"consola": "^3.4.2",
+				"consola": "~3.4.2",
 				"croner": "^11.0.1",
 				"cronstrue": "^3.43.0",
 				"cross-spawn": "^8.0.0",
@@ -3224,9 +3224,9 @@
 			}
 		},
 		"node_modules/standardwebhooks": {
-			"version": "1.4.0",
-			"resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.4.0.tgz",
-			"integrity": "sha512-DtS/AMsXfnVMwZrDWugAt3buoPdjGduOEzph/rrz6Hdf2Q1/7j9f5iVrgCeltBk84TqjWgtn8j7Qa6Uj+L/JLQ==",
+			"version": "1.4.1",
+			"resolved": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.4.1.tgz",
+			"integrity": "sha512-K1p/g4/3BBh3lQE/u9F3Oa5Do2+pN35JUaxJf2UL8I13tZpV22SZ+JPbgelyD/pikkjrRj9cNBB2rbKwpg0GFA==",
 			"license": "MIT",
 			"dependencies": {
 				"@stablelib/base64": "^1.0.1",
