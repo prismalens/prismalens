@@ -10,17 +10,17 @@ On a Windows desktop session (not a service, not a locked screen), with Node.js,
 node scripts/release-journey/windows.mjs
 ```
 
-- It installs `releases/latest`; `--version <x.y.z>` installs another, for a rehearsal.
+- It installs `releases/latest`; `--version <x.y.z>` (a leading `v` is dropped) installs that release; the release checklist passes it.
 - `--cli-only` skips the launcher steps and runs the app as `pl up`, for a release whose installer does not install the desktop app (0.5.6 and older).
-- `--agent <name>` and `--model <name>` pick the agent tab and model (default `Claude Code`, `Haiku 5.5`); that agent must be signed in. `pl doctor` does not check agents, so read Settings → Agents.
+- `--agent <name>` and `--model <name>` pick the agent tab and model (default `Claude Code`, `Haiku 5.5`); that agent must be signed in and name a tab of the picker, or the step fails. `pl doctor` does not check agents.
 - `--out <dir>` keeps the report, the installer and uninstaller output, screenshots and the diff; `--keep` keeps the sandbox after a pass.
 - Rehearsal only: `--installer <install.ps1>` and `--base-url <file:///...>` run a local installer against staged assets.
 
-Everything lives under one temp directory: the installer, the app's user data, the workspace and the Start menu shortcut, so a real install is untouched. Your profile stays your own, so the agent's sign-in is the real one. A failed run leaves the sandbox for inspection.
+Everything lives under one temp directory: the installer, the app's user data, the workspace and the Start menu shortcut, so a real install is untouched. Your profile stays your own, so the agent's sign-in is the real one.
 
 ## What it does
 
-1. Installs with `irm https://prismalens.io/install.ps1 | iex` and checks the receipt names `releases/latest`.
+1. Installs with `irm https://prismalens.io/install.ps1 | iex` and checks the receipt names the version it installs (`releases/latest`, or `--version`).
 2. Runs `pl doctor`.
 3. Opens the app from its Start menu shortcut and reads the window through UI Automation.
 4. Adds a disposable git project by typing its folder in **Add project**.

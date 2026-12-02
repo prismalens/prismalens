@@ -49,6 +49,24 @@ export function refOf(snapshot, role, name) {
 	return null;
 }
 
+/** Every `tab` line of an `agent-browser snapshot`, in order, as `{ name, selected, ref }` (`ref` is `@eN`). */
+export function tabsOf(snapshot) {
+	const tabs = [];
+	for (const line of snapshot.split(/\r?\n/)) {
+		const m = line.match(SNAPSHOT_LINE);
+		if (m?.[1] !== "tab") continue;
+		const attrs = m[3].split(/,\s*/);
+		const ref = attrs.find((a) => /^ref=e\d+$/.test(a));
+		if (ref)
+			tabs.push({
+				name: m[2],
+				selected: attrs.includes("selected"),
+				ref: `@${ref.slice(4)}`,
+			});
+	}
+	return tabs;
+}
+
 /** Every `Worked for` button of a thread snapshot: one per finished agent turn. */
 export function finishedTurns(snapshot) {
 	return (snapshot.match(/button "Worked for [^"]*"/g) ?? []).length;

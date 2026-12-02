@@ -10,6 +10,7 @@ import {
 	parseWorktrees,
 	refOf,
 	renderReport,
+	tabsOf,
 } from "./lib.mjs";
 
 test("parseReceipt reads CRLF key=value lines into an object", () => {
@@ -127,8 +128,7 @@ test("checkoutProblem names both shas first when HEAD moved, even with other pro
 		{ ...clean, head: "def456", status: " M x", hasFile: true },
 		"probe.txt",
 	);
-	assert.equal(msg.includes("abc123") && msg.includes("def456"), true);
-	assert.equal(msg.includes(" M x"), false);
+	assert.equal(msg, "HEAD moved from abc123 to def456");
 });
 
 test("checkoutProblem names the status text when the tree is dirty, before the file check", () => {
@@ -137,8 +137,7 @@ test("checkoutProblem names the status text when the tree is dirty, before the f
 		{ ...clean, status: "?? stray.log", hasFile: true },
 		"probe.txt",
 	);
-	assert.equal(msg.includes("?? stray.log"), true);
-	assert.equal(msg.includes("probe.txt"), false);
+	assert.equal(msg, 'git status is not clean: "?? stray.log"');
 });
 
 test("checkoutProblem names the file when it exists in the checkout, before the worktree count", () => {
@@ -147,7 +146,7 @@ test("checkoutProblem names the file when it exists in the checkout, before the 
 		{ ...clean, hasFile: true, worktrees: [] },
 		"probe.txt",
 	);
-	assert.equal(msg.includes("probe.txt"), true);
+	assert.equal(msg, "probe.txt exists in the original checkout");
 });
 
 test("checkoutProblem names the expected and found worktree counts", () => {
@@ -156,7 +155,7 @@ test("checkoutProblem names the expected and found worktree counts", () => {
 		{ ...clean, worktrees: [{}, {}, {}, {}, {}] },
 		"probe.txt",
 	);
-	assert.equal(/\b3\b/.test(msg) && /\b5\b/.test(msg), true);
+	assert.equal(msg, "expected 3 worktrees, found 5");
 });
 
 test("renderReport writes the title, start line, table rows, escaped details and notes", () => {
@@ -170,19 +169,80 @@ test("renderReport writes the title, start line, table rows, escaped details and
 		],
 		notes: ["note one", "note two"],
 	});
-	const lines = out.split("\n");
-	assert.equal(lines[0], "# Release journey on Windows: PrismaLens 0.5.7");
-	assert.equal(lines.includes("Started 2026-12-02T10:00:00Z."), true);
-	const header = lines.indexOf("| Result | Step | Time | Detail |");
-	assert.notEqual(header, -1);
-	const rows = lines.filter((l) => /^\| (PASS|FAIL|SKIP) /.test(l));
-	assert.deepEqual(rows, [
-		"| PASS | install | 12.3s | ok |",
-		"| FAIL | thread | 0.8s | a\\|b c d |",
-		"| SKIP | upgrade | 0.0s |  |",
+	assert.equal(
+		out,
+		[
+			"# Release journey on Windows: PrismaLens 0.5.7",
+			"",
+			"Started 2026-12-02T10:00:00Z.",
+			"",
+			"| Result | Step | Time | Detail |",
+			"| --- | --- | --- | --- |",
+			"| PASS | install | 12.3s | ok |",
+			"| FAIL | thread | 0.8s | a\\|b c d |",
+			"| SKIP | upgrade | 0.0s |  |",
+			"",
+			"note one",
+			"note two",
+			"",
+		].join("\n"),
+	);
+});
+
+const tabsSnapshot = [
+	'- tab "Starred" [ref=e98]',
+	'- tab "OpenCode" [selected, ref=e99]',
+	'- tab "Claude Code" [ref=e100]',
+	'- button "Add agent" [ref=e95]',
+	'- combobox "Model" [expanded=true, ref=e96]: Haiku 5.5',
+].join("\n");
+
+test("tabsOf returns every tab in order with its name, selected flag and @ref, ignoring buttons and comboboxes", () => {
+	assert.deepStrictEqual(tabsOf(tabsSnapshot), [
+		{ name: "Starred", selected: false, ref: "@e98" },
+		{ name: "OpenCode", selected: true, ref: "@e99" },
+		{ name: "Claude Code", selected: false, ref: "@e100" },
 	]);
-	assert.equal(lines.indexOf(rows[0]) > header, true);
-	const n1 = lines.indexOf("note one");
-	assert.equal(n1 > lines.indexOf(rows[2]), true);
-	assert.equal(lines[n1 + 1], "note two");
+});
+
+test("tabsOf marks only the tab whose attributes include selected, not one named selected", () => {
+	assert.deepStrictEqual(
+		tabsOf(
+			['- tab "selected" [ref=e1]', '- tab "Other" [selected, ref=e2]'].join(
+				"\n",
+			),
+		),
+		[
+			{ name: "selected", selected: false, ref: "@e1" },
+			{ name: "Other", selected: true, ref: "@e2" },
+		],
+	);
+});
+
+test("tabsOf skips a tab line without a ref and ignores tab-like text inside other names", () => {
+	assert.deepStrictEqual(
+		tabsOf(
+			[
+				'- tab "No ref" [selected]',
+				'- button "tab \\"Fake\\" [ref=e7]" [ref=e8]',
+				'- paragraph "tab Plain [ref=e9]"',
+				'- tab "Real" [ref=e10]',
+			].join("\n"),
+		),
+		[{ name: "Real", selected: false, ref: "@e10" }],
+	);
+});
+
+test("tabsOf keeps an escaped quote in a tab name verbatim", () => {
+	assert.deepStrictEqual(tabsOf('- tab "Say \\"hi\\"" [selected, ref=e5]'), [
+		{ name: 'Say \\"hi\\"', selected: true, ref: "@e5" },
+	]);
+});
+
+test("tabsOf returns an empty array when the snapshot has no tabs", () => {
+	assert.deepStrictEqual(
+		tabsOf('- button "Add agent" [ref=e95]\n- link "Home" [ref=e1]'),
+		[],
+	);
+	assert.deepStrictEqual(tabsOf(""), []);
 });

@@ -24,6 +24,7 @@ import {
 	parseWorktrees,
 	refOf,
 	renderReport,
+	tabsOf,
 } from "./lib.mjs";
 
 const TOOLS = ["agent-desktop@1.4.0", "agent-browser@0.45.0"];
@@ -182,10 +183,24 @@ function checkout() {
 	};
 }
 
+/** `$PID` is excluded: this script's own command line holds the sandbox root, so the filter would match it. */
 function stopAll() {
-	ps(
-		`Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${root.replaceAll("'", "''")}*' -or $_.ExecutablePath -like '*${dirs.localappdata.replaceAll("'", "''")}*' } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }`,
+	ok(
+		ps(
+			`Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.CommandLine -like '*${root.replaceAll("'", "''")}*' -or $_.ExecutablePath -like '*${dirs.localappdata.replaceAll("'", "''")}*') } | ForEach-Object { taskkill /PID $_.ProcessId /T /F | Out-Null }`,
+		),
+		"stop the sandbox's processes",
 	);
+}
+
+async function startCli() {
+	ok(
+		ps(
+			`Start-Process -FilePath '${pl}' -ArgumentList 'up','--port','${DESKTOP_PORT}','--no-open' -WindowStyle Hidden`,
+		),
+		"Start-Process on pl up",
+	);
+	await until("pl up", 120000, () => health(DESKTOP_PORT));
 }
 
 /** The tray's Quit sits behind a physical click that UI Automation only makes headed; the app is ended by its process tree. */
@@ -257,7 +272,7 @@ async function main() {
 				if (process.platform !== "win32")
 					throw new Error("this journey runs on Windows");
 				ok(
-					run("npm", ["install", "--prefix", dirs.tools, ...TOOLS], {
+					run("npm", ["install", "--prefix", q(dirs.tools), ...TOOLS], {
 						shell: true,
 					}),
 					"npm install of the automation tools",
@@ -277,7 +292,7 @@ async function main() {
 				);
 				const latest = (await gh.json()).tag_name?.replace(/^v/, "");
 				if (!latest) throw new Error("releases/latest names no tag");
-				state.version = flags.version ?? latest;
+				state.version = flags.version?.replace(/^v/, "") ?? latest;
 				return `releases/latest is ${latest}; this run installs ${state.version}`;
 			},
 		);
@@ -326,10 +341,10 @@ async function main() {
 			notes.push(
 				"`--cli-only`: the desktop launcher steps were skipped; the app ran as `pl up`.",
 			);
-			ps(
-				`Start-Process -FilePath '${pl}' -ArgumentList 'up','--port','${DESKTOP_PORT}','--no-open' -WindowStyle Hidden`,
-			);
-			await until("pl up", 120000, () => health(DESKTOP_PORT));
+			await step("Start the app as pl up", async () => {
+				await startCli();
+				return `pl up answers on ${DESKTOP_PORT}`;
+			});
 		}
 		await step(
 			"Open from the Start menu shortcut",
@@ -391,8 +406,21 @@ async function main() {
 			async () => {
 				await click("button", /^Model: /);
 				await snapshotRef("combobox", "Model");
-				const tab = refOf(ab("snapshot", "-i").out, "tab", flags.agent);
-				if (tab) ok(ab("click", tab), `click the ${flags.agent} tab`);
+				const tabs = tabsOf(ab("snapshot", "-i").out);
+				if (tabs.length > 0) {
+					const tab = tabs.find((t) => t.name === flags.agent);
+					if (!tab)
+						throw new Error(
+							`--agent ${flags.agent} matches no tab of the picker: ${tabs.map((t) => t.name).join(", ")}`,
+						);
+					if (!tab.selected)
+						ok(ab("click", tab.ref), `click the ${flags.agent} tab`);
+					await until(`the ${flags.agent} tab selected`, 20000, () =>
+						tabsOf(ab("snapshot", "-i").out).some(
+							(t) => t.name === flags.agent && t.selected,
+						),
+					);
+				}
 				ok(
 					ab("fill", await snapshotRef("combobox", "Model"), flags.model),
 					"search the model",
@@ -479,11 +507,16 @@ async function main() {
 		);
 
 		if (flags["cli-only"]) {
-			stopAll();
-			ps(
-				`Start-Process -FilePath '${pl}' -ArgumentList 'up','--port','${DESKTOP_PORT}','--no-open' -WindowStyle Hidden`,
-			);
-			await until("pl up again", 120000, () => health(DESKTOP_PORT));
+			await step("Restart the app as pl up", async () => {
+				stopAll();
+				await until(
+					"the old backend to stop",
+					30000,
+					async () => !(await health(DESKTOP_PORT)),
+				);
+				await startCli();
+				return `pl up answers again on ${DESKTOP_PORT}`;
+			});
 		} else {
 			await step("Reopen from the shortcut", async () => {
 				const title = await openFromLauncher();
