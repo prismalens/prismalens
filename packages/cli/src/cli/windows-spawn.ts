@@ -7,7 +7,7 @@ import { resolveOnPath } from "@prismalens/config/harness-selection";
 /** `.cmd`/`.bat` — the npm shim extensions Node's own spawn cannot exec directly on Windows. */
 const CMD_SHIM_RE = /\.(cmd|bat)$/i;
 
-// Port of cross-spawn 7.1.2's batch-file escaping (node_modules/cross-spawn/lib/util/escape.js:
+// Port of cross-spawn 7.1.2's batch-file escaping (cross-spawn@7.1.2 lib/util/escape.js:
 // batchCommand, batchArgument). Batch files re-parse their arguments (%*, "%~1"), so ^-escapes are consumed
 // by the first parse; double quotes keep metacharacters literal in both. Same approach as Rust after CVE-2024-24576.
 const LINE_BREAK_RE = /[\r\n]/;
