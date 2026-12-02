@@ -74,4 +74,7 @@ export const codex = {
 		},
 	},
 	probeIsolation: codexProbeIsolation,
+	history: {
+		env: ["CODEX_HOME"],
+	},
 } satisfies AgentDescriptor;

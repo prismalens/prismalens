@@ -62,4 +62,7 @@ export const gemini = {
 	},
 	probeIsolation: geminiProbeIsolation,
 	cleanProfile: geminiCleanIsolation,
+	history: {
+		env: ["GEMINI_CLI_HOME"],
+	},
 } satisfies AgentDescriptor;

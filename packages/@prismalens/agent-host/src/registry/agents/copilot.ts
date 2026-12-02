@@ -31,4 +31,7 @@ export const copilot = {
 		embeddedContext: true,
 		directories: false,
 	}),
+	history: {
+		env: ["COPILOT_HOME"],
+	},
 } satisfies AgentDescriptor;

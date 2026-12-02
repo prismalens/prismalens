@@ -47,4 +47,7 @@ export const goose = {
 		embeddedContext: true,
 		directories: false,
 	}),
+	history: {
+		env: ["GOOSE_PATH_ROOT", "XDG_DATA_HOME", "APPDATA"],
+	},
 } satisfies AgentDescriptor;
