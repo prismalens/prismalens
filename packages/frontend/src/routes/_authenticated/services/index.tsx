@@ -393,7 +393,10 @@ function ServicesPage() {
 									{reviewItems.map((item) => {
 										const selected = selectedServiceForRepo[item.key] ?? "";
 										return (
-											<li key={item.key} className="grid gap-2 py-2.5">
+											<li
+												key={item.key}
+												className="grid grid-cols-[minmax(0,1fr)] gap-2 py-2.5"
+											>
 												<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
 													<div className="min-w-0 flex-1">
 														<span className="block truncate text-body text-text-1">
@@ -414,19 +417,28 @@ function ServicesPage() {
 														)}
 													</div>
 													<div className="flex flex-wrap items-center gap-2">
-														<Button
-															variant="secondary"
-															size="sm"
-															aria-expanded={making === item.key}
-															onClick={() =>
-																setMaking((k) =>
-																	k === item.key ? null : item.key,
-																)
-															}
-															data-testid="review-make-service"
-														>
-															Make it a service
-														</Button>
+														{item.plain ? (
+															<span
+																className="text-meta text-text-3"
+																data-testid="make-service-needs-git"
+															>
+																Services need git
+															</span>
+														) : (
+															<Button
+																variant="secondary"
+																size="sm"
+																aria-expanded={making === item.key}
+																onClick={() =>
+																	setMaking((k) =>
+																		k === item.key ? null : item.key,
+																	)
+																}
+																data-testid="review-make-service"
+															>
+																Make it a service
+															</Button>
+														)}
 														<Select
 															value={selected}
 															onValueChange={(v) => {
@@ -460,14 +472,6 @@ function ServicesPage() {
 														</Button>
 													</div>
 												</div>
-												{making === item.key && item.plain && (
-													<p
-														className="text-meta text-text-3"
-														data-testid="make-service-needs-git"
-													>
-														Services need git
-													</p>
-												)}
 												{making === item.key && !item.plain && (
 													<MakeService
 														inline
