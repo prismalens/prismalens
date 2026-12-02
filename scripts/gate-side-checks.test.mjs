@@ -4,7 +4,13 @@
 /** The side-check runner's argument handling and per-platform scope (#920). */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -24,7 +30,7 @@ function asPlatform(platform) {
 	return pathToFileURL(file).href;
 }
 
-function runChecks(args, platform) {
+function runChecks(args, platform, env) {
 	return spawnSync(
 		process.execPath,
 		[
@@ -32,7 +38,7 @@ function runChecks(args, platform) {
 			"scripts/gate-side-checks.mjs",
 			...args,
 		],
-		{ cwd: ROOT, encoding: "utf8" },
+		{ cwd: ROOT, encoding: "utf8", ...(env && { env }) },
 	);
 }
 
@@ -65,4 +71,36 @@ test("--help lists every check and --no-skip", () => {
 	assert.equal(res.status, 0);
 	for (const word of ["telemetry", "rollback", "optout", "--no-skip"])
 		assert.ok(res.stdout.includes(word), word);
+});
+
+const tmpEnv = (dir) => ({
+	...process.env,
+	TMPDIR: dir,
+	TEMP: dir,
+	TMP: dir,
+});
+
+for (const char of ["^", "%"]) {
+	test(`on Windows a TEMP containing ${char} fails before any sandbox with the message naming it`, () => {
+		const dir = join(tempDir, `bad${char}temp`);
+		mkdirSync(dir, { recursive: true });
+		const res = runChecks(["--only", "telemetry"], "win32", tmpEnv(dir));
+		assert.equal(res.status, 1, res.stdout + res.stderr);
+		assert.ok(
+			res.stderr.includes(
+				`TEMP (${dir}) has ^ or % in it; set TEMP to a path without them.`,
+			),
+			res.stderr,
+		);
+		assert.deepEqual(readdirSync(dir), []);
+	});
+}
+
+test("on Windows a TEMP without ^ or % does not trip the guard", () => {
+	const dir = join(tempDir, "cleantemp");
+	mkdirSync(dir, { recursive: true });
+	const res = runChecks(["--only", "rollback"], "win32", tmpEnv(dir));
+	assert.equal(res.status, 0, res.stderr);
+	assert.equal(res.stderr.includes("has ^ or % in it"), false);
+	assert.equal(res.stdout.includes("has ^ or % in it"), false);
 });

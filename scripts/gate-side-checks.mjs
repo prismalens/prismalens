@@ -81,6 +81,7 @@ import {
 	notApplicable,
 	resolveOnPath,
 	systemDirs,
+	unsafePathError,
 } from "./lib/gate-portable.mjs";
 import { isolateService, UNIT } from "./lib/gate-service-sandbox.mjs";
 import {
@@ -172,9 +173,18 @@ function findOrPackTarball() {
 	return join(out, found);
 }
 
+/** cross-spawn 8 throws a path-less error for an npm shim with ^ or % in its path; say which PATH entry. */
+function spawnNpmSync(command, args, options) {
+	try {
+		return crossSpawnSync(command, args, options);
+	} catch (err) {
+		throw unsafePathError(err, command, options.env ?? process.env) ?? err;
+	}
+}
+
 /** npm through cross-spawn, which finds `npm.cmd` on Windows; throws on a failed exit. */
 function npm(args, { env = CLEAN_ENV, cwd, capture = false } = {}) {
-	const r = crossSpawnSync("npm", args, {
+	const r = spawnNpmSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",
@@ -200,7 +210,7 @@ function npmInstall(prefix, spec, extraEnv = {}) {
 		],
 		{
 			stdout: "ignore",
-			run: crossSpawnSync,
+			run: spawnNpmSync,
 			env: { ...CLEAN_ENV, ...extraEnv },
 		},
 	);
