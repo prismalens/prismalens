@@ -19,11 +19,14 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import {
+	closeSync,
 	copyFileSync,
 	existsSync,
 	mkdirSync,
+	openSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { request } from "node:http";
@@ -279,47 +282,68 @@ function call({ port, path, cookie, body }) {
 }
 
 /**
- * Boots the built API; resolves once it prints its ready line and the host's startup link.
- * @param {{ port: number, env: Record<string, string>, logFile: string }} p
+ * Boots the built API with its output in a file, not a pipe: a pipe is a socket the trace would see.
+ * Resolves with the host's startup link once the API prints its ready line.
+ * @param {{ env: Record<string, string>, logFile: string }} p
  */
-function bootApi({ port, env, logFile }) {
+function bootApi({ env, logFile }) {
+	const fd = openSync(logFile, "w");
 	const child = spawn(process.execPath, ["dist/src/main.js"], {
 		cwd: API,
 		env,
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: ["ignore", fd, fd],
 	});
-	let out = "";
-	const ready = new Promise((res, rej) => {
-		const timer = setTimeout(
-			() =>
-				rej(
-					new Error(
-						`the API did not boot in ${BOOT_TIMEOUT_MS} ms:\n${out.slice(-4000)}`,
-					),
-				),
-			BOOT_TIMEOUT_MS,
-		);
-		const onData = (/** @type {Buffer} */ c) => {
-			out += c.toString();
-			writeFileSync(logFile, out);
+	closeSync(fd);
+	let exited = /** @type {number | null | undefined} */ (undefined);
+	child.once("exit", (code) => {
+		exited = code;
+	});
+	const ready = (async () => {
+		const deadline = Date.now() + BOOT_TIMEOUT_MS;
+		while (Date.now() < deadline) {
+			const out = readFileSync(logFile, "utf8");
 			const token = out.match(/\/pair#([^\s#]+)/)?.[1];
-			if (/API running on/.test(out) && token) {
-				clearTimeout(timer);
-				res(token);
-			}
-		};
-		child.stdout.on("data", onData);
-		child.stderr.on("data", onData);
-		child.once("exit", (code) => {
-			clearTimeout(timer);
-			rej(
-				new Error(
-					`the API exited with ${code} before it was ready:\n${out.slice(-4000)}`,
-				),
-			);
+			if (/API running on/.test(out) && token) return token;
+			if (exited !== undefined)
+				throw new Error(
+					`the API exited with ${exited} before it was ready:\n${out.slice(-4000)}`,
+				);
+			await new Promise((r) => setTimeout(r, 200));
+		}
+		throw new Error(
+			`the API did not boot in ${BOOT_TIMEOUT_MS} ms:\n${readFileSync(logFile, "utf8").slice(-4000)}`,
+		);
+	})();
+	return { child, ready };
+}
+
+/**
+ * The API's io_uring rings opened before the trace attached, each with its SQPOLL thread or -1.
+ * libuv sets up only an epoll ring (no SQPOLL) unless asked for its file ring (SQPOLL), whose reads
+ * strace cannot see (libuv `src/unix/linux.c`, `uv__iou_init`).
+ * @param {number} pid
+ */
+function sqpollRings(pid) {
+	const dir = `/proc/${pid}/fd`;
+	const fds = execFileSync("sudo", ["ls", dir], { encoding: "utf8" })
+		.split("\n")
+		.filter(Boolean);
+	return fds.flatMap((fd) => {
+		let link = "";
+		try {
+			link = execFileSync("sudo", ["readlink", `${dir}/${fd}`], {
+				encoding: "utf8",
+			}).trim();
+		} catch {
+			return [];
+		}
+		if (link !== "anon_inode:[io_uring]") return [];
+		const info = execFileSync("sudo", ["cat", `/proc/${pid}/fdinfo/${fd}`], {
+			encoding: "utf8",
 		});
+		const sq = /^SqThread:\s*(-?\d+)/m.exec(info)?.[1];
+		return sq === "-1" ? [] : [`fd ${fd} SqThread ${sq ?? "unknown"}`];
 	});
-	return { child, ready, port };
 }
 
 /**
@@ -340,7 +364,7 @@ async function attach(pid, out) {
 			"-o",
 			out,
 			"-e",
-			"trace=%network,open,openat,openat2,creat,write,writev,pwritev,pwritev2,sendfile,splice,execve,execveat,io_uring_setup,io_uring_enter,io_uring_register",
+			"trace=%network,open,openat,openat2,creat,write,writev,pwritev,pwritev2,sendfile,splice,execve,execveat,io_uring_setup",
 			"-p",
 			String(pid),
 		],
@@ -402,19 +426,23 @@ async function main(env) {
 	mkdirSync(workspace);
 	const restore = control ? breakBuild(control, outsideFile) : () => {};
 	const port = await freePort();
+	// Only git on PATH: no agent is installed, so the API's harness probes start nothing.
+	const bin = join(root, "bin");
+	mkdirSync(bin);
+	symlinkSync(
+		execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
+		join(bin, "git"),
+	);
 	const api = bootApi({
-		port,
 		logFile: join(root, "api.log"),
 		env: {
-			PATH: process.env.PATH ?? "/usr/bin:/bin",
+			PATH: bin,
 			HOME: home,
 			PRISMALENS_WORKSPACE_DIR: workspace,
 			PRISMALENS_HOST: "127.0.0.1",
 			PRISMALENS_PORT: String(port),
 			PRISMALENS_TELEMETRY: "off",
 			PRISMALENS_LOG_CONSOLE: "verbose",
-			// libuv's threadpool, so every file read is a syscall strace sees.
-			UV_USE_IO_URING: "0",
 		},
 	});
 	/** @type {import("./lib/strace-verdict.mjs").Violation[]} */
@@ -440,15 +468,22 @@ async function main(env) {
 			`API ${api.child.pid} healthy on ${port}; paired as the host's own session`,
 		);
 
-		const nodePrefix = dirname(dirname(process.execPath));
 		const pid = /** @type {number} */ (api.child.pid);
+		const rings = sqpollRings(pid);
+		if (rings.length > 0)
+			throw new Error(
+				`the API has an io_uring file ring, whose reads strace cannot see: ${rings.join(", ")}`,
+			);
 		const roots = [
 			REPO,
 			root,
-			nodePrefix,
 			"/proc/self",
 			"/proc/thread-self",
 			`/proc/${pid}`,
+			// A worker thread reads its own binary, CPU and memory limits as it starts.
+			process.execPath,
+			"/proc/meminfo",
+			"/sys/devices/system/cpu",
 			"/sys/fs/cgroup",
 			"/dev/null",
 			"/dev/urandom",

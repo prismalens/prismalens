@@ -170,11 +170,13 @@ export function straceVerdict(trace, input) {
 		if (!call) continue;
 		calls++;
 		const { pid, name, args } = call;
+		// A thread's libuv loop sets up an epoll ring; only a SQPOLL ring carries file reads strace misses.
 		if (name.startsWith("io_uring")) {
-			violations.push({
-				kind: "io_uring",
-				detail: `${pid} ${name}: a read through io_uring is not in the trace`,
-			});
+			if (name === "io_uring_setup" && /IORING_SETUP_SQPOLL\b/.test(args))
+				violations.push({
+					kind: "io_uring",
+					detail: `${pid} ${name}: a SQPOLL ring's reads are not in the trace`,
+				});
 			continue;
 		}
 		if (name === "execve" || name === "execveat") {
