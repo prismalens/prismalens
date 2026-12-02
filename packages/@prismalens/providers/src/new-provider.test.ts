@@ -106,7 +106,7 @@ describe("pnpm registry new provider agent.<id>", () => {
 		expect(text).toContain('import { defineAgent, noModeLines } from "../family.ts";');
 		expect(text).toContain('launch: "fixtureagent",');
 		expect(text).toContain(
-			'entryPoints: ["composer.agent-picker","incidents.first-run","settings.agents"],',
+			'entryPoints: ["composer.agent-picker","home.agent-ready","settings.agents"],',
 		);
 		expect(text).toContain('{ column: "Run.harness", value: "fixtureagent" },');
 		expect(text).toContain("export const fixtureagent = defineAgent({");
