@@ -14,8 +14,10 @@ import {
 	applyLauncherPlan,
 	launcherIo,
 	installedByInstaller,
+	type AppStamp,
 	type LauncherEnv,
 	planLauncher,
+	readAppStamp,
 	receiptPaths,
 	type Shortcut,
 } from "./launcher.js";
@@ -40,6 +42,7 @@ function env(platform: NodeJS.Platform, files: Record<string, string>, over: Par
 				: p in files,
 		readText: (p) => files[p] ?? null,
 		isLink: () => false,
+		stamp: null,
 		...over,
 	};
 }
@@ -161,6 +164,106 @@ describe("planLauncher on macOS", () => {
 
 	it.each(["/Applications", "/home/ada/Applications"])("stays quiet in %s", (dir) => {
 		expect(planLauncher(env("darwin", {}, { execPath: exe(dir) }), noShortcut)).toEqual({
+			kind: "none",
+			reason: "in Applications",
+		});
+	});
+});
+
+describe("readAppStamp", () => {
+	const resources = "/app/resources";
+	const stampFile = join(resources, "app-owner.json");
+	const stampOf = (text: string) => readAppStamp(resources, () => text);
+
+	it.each(["zip", "nsis", "dmg", "deb"] as const)('reads the kind of exactly {"kind":"%s"} from resources/app-owner.json', (kind) => {
+		const reads: string[] = [];
+		const stamp = readAppStamp(resources, (path) => {
+			reads.push(path);
+			return JSON.stringify({ kind });
+		});
+		expect([stamp, reads]).toEqual([kind, [stampFile]]);
+	});
+
+	it.each([
+		["a file that is not JSON", "kind=zip"],
+		["an empty file", ""],
+		["an extra key beside a valid kind", '{"kind":"zip","owner":"me"}'],
+		["an unknown kind", '{"kind":"exe"}'],
+		["a kind in another case", '{"kind":"ZIP"}'],
+		["a kind that is not a string", '{"kind":1}'],
+		["no kind", "{}"],
+		["a different key", '{"owner":"zip"}'],
+		["an array", '["zip"]'],
+		["null", "null"],
+		["a bare string", '"zip"'],
+	])("returns null for %s", (_, text) => {
+		expect(stampOf(text)).toBeNull();
+	});
+
+	it("returns null when the file is missing, and reads a real file from the folder when given no reader", () => {
+		expect(
+			readAppStamp(resources, () => {
+				throw new Error("ENOENT");
+			}),
+		).toBeNull();
+		const dir = mkdtempSync(join(tmpdir(), "stamp-"));
+		expect(readAppStamp(dir)).toBeNull();
+		writeFileSync(join(dir, "app-owner.json"), '{"kind":"deb"}');
+		expect(readAppStamp(dir)).toBe("deb");
+		writeFileSync(join(dir, "app-owner.json"), '{"kind":"deb","x":1}');
+		expect(readAppStamp(dir)).toBeNull();
+	});
+});
+
+describe("planLauncher for a native package's copy", () => {
+	const owns = (kind: AppStamp) => ({ kind: "none", reason: `the ${kind} package owns this copy's launcher` });
+	const other = "C:\\Users\\ada\\AppData\\Local\\prismalens\\desktop\\0.5.7\\PrismaLens.exe";
+
+	it("gives none with the package's reason on Windows for an nsis copy with no shortcut, a stale one and one opening another live copy", () => {
+		const stale = { [lnk]: "" };
+		const live = { [lnk]: "", [other]: "" };
+		expect([
+			planLauncher(env("win32", {}, { stamp: "nsis" }), noShortcut),
+			planLauncher(env("win32", stale, { stamp: "nsis" }), shortcutTo({ target: "C:\\gone\\PrismaLens.exe" })),
+			planLauncher(env("win32", live, { stamp: "nsis" }), shortcutTo({ target: other })),
+		]).toEqual([owns("nsis"), owns("nsis"), owns("nsis")]);
+	});
+
+	it("gives none with the package's reason on Linux for a deb copy with no entry, a stale entry and one opening another live copy", () => {
+		const installed = "/home/ada/.local/share/prismalens/desktop/app/prismalens";
+		expect([
+			planLauncher(env("linux", {}, { stamp: "deb" }), noShortcut),
+			planLauncher(env("linux", { [entryPath]: desktopEntry("/gone/prismalens", null) }, { stamp: "deb" }), noShortcut),
+			planLauncher(env("linux", { [entryPath]: desktopEntry(installed, null), [installed]: "" }, { stamp: "deb" }), noShortcut),
+		]).toEqual([owns("deb"), owns("deb"), owns("deb")]);
+	});
+
+	it("decides before any other check, so an nsis or deb stamp wins on any platform, under a Scoop path and with a path no entry can hold", () => {
+		const scoopExe = String.raw`C:\Users\ada\scoop\apps\prismalens-app\current\PrismaLens.exe`;
+		expect([
+			planLauncher(env("darwin", {}, { stamp: "deb" }), noShortcut),
+			planLauncher(env("win32", {}, { stamp: "nsis", execPath: scoopExe }), noShortcut),
+			planLauncher(env("linux", {}, { stamp: "nsis", execPath: "/home/ada/a=b/prismalens" }), noShortcut),
+		]).toEqual([owns("deb"), owns("nsis"), owns("nsis")]);
+	});
+
+	it("keeps today's plans for a zip stamp, an absent stamp and a dmg: a shortcut, an entry, and the offer to move from /Volumes", () => {
+		for (const stamp of ["zip", null] as const) {
+			expect(planLauncher(env("win32", {}, { stamp }), noShortcut)).toEqual({
+				kind: "shortcut",
+				path: lnk,
+				operation: "create",
+				options: winOptions,
+			});
+			expect(planLauncher(env("linux", {}, { stamp }), noShortcut)).toEqual({
+				kind: "desktop-entry",
+				path: entryPath,
+				contents: desktopEntry(linuxExe, null),
+			});
+		}
+		const mounted = "/Volumes/PrismaLens/PrismaLens.app/Contents/MacOS/PrismaLens";
+		expect(planLauncher(env("darwin", {}, { stamp: "dmg", execPath: mounted }), noShortcut)).toEqual({ kind: "offer-move" });
+		expect(planLauncher(env("darwin", {}, { stamp: "dmg", execPath: "/Applications/PrismaLens.app/Contents/MacOS/PrismaLens" }), noShortcut)).toEqual({
 			kind: "none",
 			reason: "in Applications",
 		});

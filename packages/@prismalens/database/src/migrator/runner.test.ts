@@ -490,6 +490,25 @@ describe("runMigrations — refuses incompatible histories", () => {
 		expect(backupsIn(scratch)).toEqual([]);
 	});
 
+	it("tells a native copy's user to upgrade the way they installed it, and a script install to use `pl upgrade`, naming the unknown migration", async () => {
+		const file = dbFile();
+		await runMigrations({
+			databaseFile: file,
+			migrationsDir: lineage([BASE, ADD_COLOUR]),
+		});
+
+		const error = await runMigrations({
+			databaseFile: file,
+			migrationsDir: lineage([BASE]),
+		}).catch((e: unknown) => e as MigrationError);
+
+		expect(error).toBeInstanceOf(MigrationError);
+		expect(error.message).toBe(
+			`The database at ${file} was written by a newer PrismaLens: it records a migration this build does not ship (${ADD_COLOUR}). ` +
+				"Nothing was applied. Upgrade this copy the way you installed it (`pl upgrade` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_WORKSPACE_DIR at a different directory to start fresh.",
+		);
+	});
+
 	it("refuses a pre-0.5.0 database by name, before any checksum talk", async () => {
 		const file = dbFile();
 		// A database whose lineage began with the pre-release init (#337, 2026-09-11).
