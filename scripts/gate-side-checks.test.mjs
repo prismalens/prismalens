@@ -3,16 +3,18 @@
 
 /** The side-check runner's argument handling and per-platform scope (#920). */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -96,11 +98,76 @@ for (const char of ["^", "%"]) {
 	});
 }
 
-test("on Windows a TEMP without ^ or % does not trip the guard", () => {
-	const dir = join(tempDir, "cleantemp");
-	mkdirSync(dir, { recursive: true });
-	const res = runChecks(["--only", "rollback"], "win32", tmpEnv(dir));
-	assert.equal(res.status, 0, res.stderr);
-	assert.equal(res.stderr.includes("has ^ or % in it"), false);
-	assert.equal(res.stdout.includes("has ^ or % in it"), false);
+/** A fake release (archive plus the launcher pinning it) so the runner reaches its npm bootstrap offline. */
+function fakeRelease(name) {
+	const dir = join(tempDir, name);
+	mkdirSync(join(dir, "package"), { recursive: true });
+	const archive = join(dir, `prismalens-0.0.0-test-win32-${process.arch}.zip`);
+	writeFileSync(archive, "archive");
+	const sha256 = createHash("sha256")
+		.update(readFileSync(archive))
+		.digest("hex");
+	writeFileSync(
+		join(dir, "package", "package.json"),
+		JSON.stringify({
+			version: "0.0.0-test",
+			prismalens: {
+				release: { sha256: { [`win32-${process.arch}`]: sha256 } },
+			},
+		}),
+	);
+	execFileSync("tar", ["-czf", "launcher.tgz", "package"], { cwd: dir });
+	const temp = join(dir, "temp");
+	mkdirSync(temp);
+	return {
+		dir,
+		temp,
+		args: [
+			"--archive",
+			archive,
+			"--launcher",
+			join(dir, "launcher.tgz"),
+			"--only",
+			"telemetry",
+		],
+	};
+}
+
+/** Runs the runner as win32 with `npmDir` (holding an npm.cmd) first on PATH. */
+function runBootstrap(name, npmDirName) {
+	const rel = fakeRelease(name);
+	const npmDir = join(rel.dir, npmDirName);
+	mkdirSync(npmDir);
+	writeFileSync(join(npmDir, "npm.cmd"), "@echo off\r\n");
+	const pathKey = Object.keys(process.env).find(
+		(k) => k.toUpperCase() === "PATH",
+	);
+	const env = {
+		...tmpEnv(rel.temp),
+		[pathKey]: npmDir + delimiter + process.env[pathKey],
+	};
+	return { npmDir, res: runChecks(rel.args, "win32", env) };
+}
+
+for (const char of ["^", "%"]) {
+	test(`on Windows the bootstrap npm install names an npm on a PATH entry containing ${char}`, () => {
+		const { npmDir, res } = runBootstrap(
+			`boot-${char === "^" ? "caret" : "percent"}`,
+			`npm${char}dir`,
+		);
+		assert.equal(res.status, 1, res.stdout + res.stderr);
+		assert.ok(
+			res.stderr.includes(
+				`npm cannot start: The command and the file it resolves to cannot contain ^ or % on Windows. PATH has ${npmDir}; remove them or put npm on a path without ^ or %.`,
+			),
+			res.stderr,
+		);
+	});
+}
+
+test("on Windows a TEMP and PATH without ^ or % reach the bootstrap and raise no ^ or % diagnostic", () => {
+	const { res } = runBootstrap("bootclean", "npmdir");
+	assert.match(res.stdout, /^\[gate\] installing the launcher 0\.0\.0-test, /m);
+	assert.equal(res.stderr.includes("has ^ or % in it"), false, res.stderr);
+	assert.equal(res.stderr.includes("cannot contain ^ or %"), false, res.stderr);
 });
