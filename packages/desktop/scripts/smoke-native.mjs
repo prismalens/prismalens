@@ -43,8 +43,9 @@ const check = (ok, what) => {
 	console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
 	if (!ok) failed = true;
 };
+// With stdio: "inherit" execFileSync returns null: such a call shows its output and returns "".
 const run = (cmd, args, opts = {}) =>
-	execFileSync(cmd, args, { encoding: "utf8", ...opts }).trim();
+	(execFileSync(cmd, args, { encoding: "utf8", ...opts }) ?? "").trim();
 const powershell = (script) =>
 	run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script]);
 
