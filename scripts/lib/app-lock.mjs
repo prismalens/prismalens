@@ -107,7 +107,7 @@ export function treeDrift(appDir, lock) {
 /**
  * Unpacks `tarball` to `appDir` and installs its locked tree there with `npm` (a command and its
  * leading args), then fails on any drift from the shrinkwrap it carries. `unlocked` admits a
- * release packed before the lock existed, installed as resolved today.
+ * release packed before the lock existed, globally installed as resolved today.
  */
 export function installApp(
 	tarball,
@@ -127,10 +127,40 @@ export function installApp(
 	const locked = existsSync(lockPath);
 	if (!locked && !unlocked)
 		throw new Error(`${basename(tarball)} carries no ${SHRINKWRAP}`);
-	const lock = locked ? JSON.parse(readFileSync(lockPath, "utf8")) : null;
+	if (!locked) {
+		// A root project would resolve its bundled packages' own deps (0.5.1's agent SDK natives);
+		// a global install leaves bundled packages as packed, as these releases were built.
+		rmSync(appDir, { recursive: true, force: true });
+		const prefix = join(dirname(appDir), ".g");
+		install(
+			npm.command,
+			[
+				...npm.args,
+				"install",
+				"-g",
+				"--prefix",
+				prefix,
+				"--omit=dev",
+				"--no-audit",
+				"--no-fund",
+				tarball,
+			],
+			{ env, stdio: "inherit" },
+		);
+		const installed = [
+			join(prefix, "lib", "node_modules", "prismalens"),
+			join(prefix, "node_modules", "prismalens"),
+		].find((p) => existsSync(p));
+		if (!installed)
+			throw new Error(`npm installed no prismalens under ${prefix}`);
+		renameSync(installed, appDir);
+		rmSync(prefix, { recursive: true, force: true });
+		return null;
+	}
+	const lock = JSON.parse(readFileSync(lockPath, "utf8"));
 	// As a root project npm 11 would run `node-gyp rebuild` for any binding.gyp (better-sqlite3
 	// ships prebuilds); no locked package declares a script, so none are skipped.
-	const scripted = Object.entries(lock?.packages ?? {})
+	const scripted = Object.entries(lock.packages)
 		.filter(([path, entry]) => path && entry.hasInstallScript)
 		.map(([path]) => path);
 	if (scripted.length > 0)
@@ -151,7 +181,6 @@ export function installApp(
 	);
 	// npm's own cache of the tree; a global install kept it outside the package.
 	rmSync(join(appDir, "node_modules", ".package-lock.json"), { force: true });
-	if (!lock) return null;
 	const drift = treeDrift(appDir, lock);
 	if (drift.length > 0)
 		throw new Error(

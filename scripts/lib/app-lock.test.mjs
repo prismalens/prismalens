@@ -11,6 +11,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -339,20 +340,90 @@ test("installApp refuses a tarball without npm-shrinkwrap.json before running np
 	assert.equal(installs, 0);
 });
 
-test("installApp installs a tarball without a lock when unlocked, and returns null", () => {
-	const tarball = makeTarball({ "package.json": MANIFEST });
-	const appDir = join(tempDir(), "app");
-	let installs = 0;
-	const result = installApp(tarball, appDir, {
-		npm: NPM,
-		unlocked: true,
-		install: () => {
-			installs += 1;
-			installPackage(appDir, "anything", "7.0.0");
-		},
+// A release packed before the lock existed is installed with `npm install -g` into a scratch
+// prefix, so its bundled packages stay as packed, then moved to appDir.
+for (const [layout, segments] of [
+	["POSIX", ["lib", "node_modules", "prismalens"]],
+	["Windows", ["node_modules", "prismalens"]],
+]) {
+	test(`installApp installs a tarball without a lock globally when unlocked (${layout} prefix layout), moves it to appDir and returns null`, () => {
+		const tarball = makeTarball({ "package.json": MANIFEST });
+		const root = tempDir();
+		const appDir = join(root, "app");
+		const prefix = join(root, ".g");
+		const env = { MARKER: "yes" };
+		const calls = [];
+		let appDirExistedAtInstall;
+		const result = installApp(tarball, appDir, {
+			npm: NPM,
+			env,
+			unlocked: true,
+			install: (command, args, options) => {
+				calls.push({ command, args, options });
+				appDirExistedAtInstall = existsSync(appDir);
+				const pkg = join(prefix, ...segments);
+				writeJson(join(pkg, "package.json"), {
+					name: "prismalens",
+					version: "0.5.1",
+				});
+				installPackage(pkg, "bundled-dep", "3.2.1");
+			},
+		});
+		assert.equal(result, null);
+		assert.deepEqual(calls, [
+			{
+				command: "npm-cmd",
+				args: [
+					"--prefix-flag",
+					"install",
+					"-g",
+					"--prefix",
+					prefix,
+					"--omit=dev",
+					"--no-audit",
+					"--no-fund",
+					tarball,
+				],
+				options: { env, stdio: "inherit" },
+			},
+		]);
+		assert.equal(appDirExistedAtInstall, false);
+		assert.deepEqual(
+			JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")),
+			{ name: "prismalens", version: "0.5.1" },
+		);
+		assert.deepEqual(
+			JSON.parse(
+				readFileSync(
+					join(appDir, "node_modules", "bundled-dep", "package.json"),
+					"utf8",
+				),
+			),
+			{ name: "bundled-dep", version: "3.2.1" },
+		);
+		assert.equal(existsSync(prefix), false);
 	});
-	assert.equal(result, null);
-	assert.equal(installs, 1);
+}
+
+test("installApp fails naming the prefix when an unlocked global install left no prismalens", () => {
+	const tarball = makeTarball({ "package.json": MANIFEST });
+	const root = tempDir();
+	const appDir = join(root, "app");
+	const prefix = join(root, ".g");
+	assert.throws(
+		() =>
+			installApp(tarball, appDir, {
+				npm: NPM,
+				unlocked: true,
+				install: () => {
+					installPackage(join(prefix, "lib"), "something-else", "1.0.0");
+				},
+			}),
+		{
+			name: "Error",
+			message: `npm installed no prismalens under ${prefix}`,
+		},
+	);
 });
 
 test("installApp refuses a lock whose packages need install scripts and names them", () => {
