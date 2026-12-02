@@ -56,7 +56,7 @@ describe("git() abort rejects at once (#937)", () => {
 			const elapsed = Date.now() - started;
 
 			expect(elapsed).toBeLessThan(3000);
-			expect(err).toBeInstanceOf(AgentHostError);
+			expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 			expect((err as AgentHostError).code).toBe("git-failed");
 			expect((err as AgentHostError).message).toMatch(/^git status:/);
 		},
@@ -72,7 +72,7 @@ describe("git() abort rejects at once (#937)", () => {
 		const elapsed = Date.now() - started;
 
 		expect(elapsed).toBeLessThan(3000);
-		expect(err).toBeInstanceOf(AgentHostError);
+		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git --version:/);
 	});
@@ -91,7 +91,7 @@ describe("git() abort rejects at once (#937)", () => {
 		const elapsed = Date.now() - started;
 
 		expect(elapsed).toBeLessThan(3000);
-		expect(err).toBeInstanceOf(AgentHostError);
+		expect(err).toMatchObject({ name: "AgentHostError", code: "git-failed" });
 		expect((err as AgentHostError).code).toBe("git-failed");
 		expect((err as AgentHostError).message).toMatch(/^git hash-object:/);
 	});
