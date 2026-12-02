@@ -39,6 +39,6 @@ An id the database stores is declared on its entry as `stored: [{ column, value,
 
 `registry.workspace.json` `boundaries` forbid imports across packages. Examples: a screen importing the providers kit, agent-host importing the registry, or a descriptor importing built packages. `gen` names each crossing by file and specifier.
 
-## Paid modules
+## Modules
 
 A module adds members at runtime with `ProviderRegistry.contribute(moduleName, members)` from its `onModuleInit`. A duplicate id or unknown family throws, naming the module. A stored id that no installed module provides reads as unavailable, and its data is kept.

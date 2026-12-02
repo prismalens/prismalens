@@ -9,8 +9,7 @@ Thank you for your interest in contributing to prismalens (the "Project"),
 maintained by Sumit Patel (the "Maintainer"). This Contributor License Agreement
 ("Agreement") clarifies the intellectual-property terms under which You
 contribute to the Project. It protects You, the Maintainer, and every user of
-the Project by keeping the Project's copyright in one clean place, which is
-standard practice for open-core projects.
+the Project by keeping the Project's copyright in one clean place.
 
 This Agreement does **not** change the license of the Project. prismalens is and
 remains distributed under the [Apache License 2.0](LICENSE), and Your
