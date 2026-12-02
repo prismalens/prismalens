@@ -30,6 +30,13 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/lib/api/hooks", () => ({
 	useServices: () => ({ data: { data: [] } }),
 	useRepositories: () => ({ data: h.repos && { data: h.repos } }),
+	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-repositories-orpc")
+	>()),
+	useRunBase: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
@@ -43,7 +50,6 @@ vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
 vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
-vi.mock("./HomePurpose", () => ({ HomePurpose: () => null }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

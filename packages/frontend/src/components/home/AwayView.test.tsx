@@ -67,10 +67,17 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => ({
 			],
 		},
 	}),
+	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
 	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
 	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
 	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
 	useCheckHarness: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-repositories-orpc")
+	>()),
+	useRunBase: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
@@ -129,7 +136,6 @@ vi.mock("@/components/usage/UsageLimitsPanel", async (importOriginal) => ({
 	ComposerUsageRing: () => null,
 }));
 vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
-vi.mock("./HomePurpose", () => ({ HomePurpose: () => null }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
