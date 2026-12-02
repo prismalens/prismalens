@@ -129,13 +129,12 @@ export async function addProjectFromHome(
 }
 
 /**
- * Projects, Services, then Make it a service on the project's own row: the name-and-rule form
- * (#1239 §2), never the project page. Returns the form.
+ * Services, then Make it a service on the project's own row: the name-and-rule form (#1239 §2),
+ * never the project page. A cold load keeps the list; the Services door would open the first
+ * service wherever one exists (ruling L32). Returns the form.
  */
 export async function openMakeService(page: Page, projectName: string) {
-	await page.goto("/projects");
-	await page.getByTestId("place-tab-services").click();
-	await expect(page).toHaveURL(/\/services/);
+	await page.goto("/services");
 	await page
 		.locator("li")
 		.filter({ has: page.getByText(projectName, { exact: true }) })
