@@ -1,6 +1,6 @@
 {
 	"name": "prismalens",
-	"version": "0.5.7",
+	"version": "0.5.8",
 	"description": "Run the coding agents you already use, such as Claude Code, Codex and OpenCode, in threads and git worktrees on your machine.",
 	"license": "Apache-2.0",
 	"type": "module",
