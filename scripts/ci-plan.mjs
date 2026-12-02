@@ -10,8 +10,9 @@
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
+//   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
 //   installer "true": `full` is on (any `scripts/install/` change turns it on), or a push or merge group; the Windows installer test runs.
-//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests); e2e, intake, full, agents and installer are off.
+//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests); e2e, intake, full, agents, scan and installer are off.
 //           The `changes` job is then named `Plan (draft)`, and no later run accepts a draft run as proof (`countsAsProof`).
 // Package paths are decided by turbo's graph (`turbo ls --affected`: the changed packages and their dependents).
 // A path outside every package is looked up in OUTSIDE; one it does not name turns every tier on.
@@ -21,9 +22,9 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** @typedef {"code" | "e2e" | "intake" | "full" | "agents" | "installer"} Tier */
+/** @typedef {"code" | "e2e" | "intake" | "full" | "agents" | "scan" | "installer"} Tier */
 /** @type {Tier[]} */
-const ALL = ["code", "e2e", "intake", "full", "agents", "installer"];
+const ALL = ["code", "e2e", "intake", "full", "agents", "scan", "installer"];
 
 /** Root-level Markdown and issue templates: nothing a build, a test or the tarball reads. */
 const DOCS = [
@@ -71,6 +72,13 @@ export const countsAsProof = (jobNames) =>
 export const firstProof = (candidates, jobNamesOf) =>
 	candidates.find((c) => countsAsProof(jobNamesOf(c)));
 
+/** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
+export const SCAN_PATHS = [
+	/^packages\/api\/src\/modules\/repositories\/import\//,
+	/^packages\/@prismalens\/agent-host\/src\/registry\/history(\/|\.ts$)/,
+	/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/,
+];
+
 /** The package every release artifact is built from. */
 const CLI = { name: "prismalens", path: "packages/cli" };
 
@@ -90,7 +98,8 @@ const OUTSIDE = [
 	// Workflows: the ones that run the checks change how they run; the rest are proven in `lint`.
 	[/^\.github\/workflows\/ci\.yml$/, ALL],
 	[/^\.github\/workflows\/e2e-browser\.yml$/, ["code", "e2e"]],
-	[/^\.github\/workflows\/(proofs|nightly)\.yml$/, ["full", "agents"]],
+	[/^\.github\/workflows\/(proofs|nightly)\.yml$/, ["full", "agents", "scan"]],
+	[/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/, ["scan"]],
 	[/^\.github\/workflows\//, []],
 	// Scripts whose tests run in `lint` and whose behaviour only the nightly or release proofs exercise.
 	[
@@ -149,7 +158,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean }} PlanResult
  */
 
 /**
@@ -166,6 +175,7 @@ export function plan(input) {
 			intake: false,
 			full: false,
 			agents: false,
+			scan: false,
 			installer: false,
 			draft: true,
 			reason: DRAFT_REASON,
@@ -195,6 +205,7 @@ function planFull({
 		intake: false,
 		full: false,
 		agents: false,
+		scan: false,
 		installer: false,
 	};
 	const everything = {
@@ -204,6 +215,7 @@ function planFull({
 		intake: true,
 		full: true,
 		agents: true,
+		scan: true,
 		installer: true,
 	};
 	if (event !== "pull_request")
@@ -214,6 +226,7 @@ function planFull({
 			intake: true,
 			full: false,
 			agents: false,
+			scan: false,
 			installer: true,
 			reason: `${event}: the PR checks run; the release proofs run nightly`,
 		};
@@ -273,6 +286,7 @@ function planFull({
 	for (const tier of /** @type {const} */ (["e2e", "intake", "agents"]))
 		if (TIER_PACKAGES[tier].some((p) => affected.includes(p))) need.add(tier);
 	if (directlyChangesCli(files)) need.add("full");
+	if (files.some((f) => SCAN_PATHS.some((p) => p.test(f)))) need.add("scan");
 	if (need.has("full")) need.add("installer");
 	// The build is what e2e and the intake run on.
 	if (need.has("e2e") || need.has("intake")) need.add("code");
@@ -284,6 +298,7 @@ function planFull({
 		intake: need.has("intake"),
 		full: need.has("full"),
 		agents: need.has("agents"),
+		scan: need.has("scan"),
 		installer: need.has("installer"),
 		reason: unknown
 			? `${unknown} is on no plan rule: everything runs`
@@ -450,6 +465,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`intake=${result.intake}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
+		`scan=${result.scan}`,
 		`installer=${result.installer}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
@@ -461,7 +477,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, full=${result.full}, agents=${result.agents}, installer=${result.installer})\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer})\n`,
 		);
 }
 

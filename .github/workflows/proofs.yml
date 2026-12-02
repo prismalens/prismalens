@@ -1,8 +1,8 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
 # systemd service, the npm upgrade chain, macOS and Windows unit tests, the sim's Playwright proof specs and the five
-# agent qualification legs.
-# `ci.yml` calls this when its plan says `full` or `agents` (a release PR, a path these read; #1052);
-# `nightly.yml` calls it every night with both on. Each job packs or builds its own inputs, so a nightly
+# agent qualification legs, and the import scan's strace gate.
+# `ci.yml` calls this when its plan says `full`, `agents`, `code` or `scan` (a release PR, a path these read; #1052);
+# `nightly.yml` calls it every night with every input on. Each job packs or builds its own inputs, so a nightly
 # needs nothing from another run.
 name: Proofs
 
@@ -26,6 +26,11 @@ on:
         default: true
       code:
         description: Run the macOS and Windows unit tests and the sim's proof specs, which a code change needs on its PR (#1085)
+        required: false
+        type: boolean
+        default: true
+      scan:
+        description: Run the import scan's strace gate (#1239 (d) 5)
         required: false
         type: boolean
         default: true
@@ -408,6 +413,56 @@ jobs:
 
   # The PR proof specs in packages/frontend/e2e/sim (#1176), against a sim booted from this run's
   # tarball with the fake code host. They read the sim at import, so the default projects skip them.
+  # The import scan under strace: no socket, no write off the machine, no file outside its roots,
+  # no child but a commit's git (#1239 (d) 5). Three broken builds prove the trace can fail.
+  import-scan-trace:
+    name: "Import scan: nothing leaves the machine (strace)"
+    if: inputs.scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the API
+        run: pnpm turbo run build --filter=@prismalens/api...
+
+      - name: Install strace
+        run: command -v strace || { sudo apt-get update -qq && sudo apt-get install -y -qq strace; }
+
+      - name: Scan and commit under strace
+        run: node scripts/import-scan-gate.mjs
+
+      - name: "Broken builds the gate must catch: connect, send, open"
+        run: |
+          for control in connect send open; do
+            node scripts/import-scan-gate.mjs --control "$control"
+          done
+
+      - name: Keep the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: import-scan-traces
+          path: |
+            ${{ runner.temp }}/import-scan-*/*.strace
+            ${{ runner.temp }}/import-scan-*/api.log
+          retention-days: 7
+
   sim-specs:
     name: "Tarball: the sim's Playwright proof specs"
     needs: pack

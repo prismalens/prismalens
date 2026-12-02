@@ -60,6 +60,7 @@ jobs:
       intake: ${{ steps.plan.outputs.intake }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
+      scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
@@ -581,7 +582,7 @@ jobs:
   proofs:
     name: Proofs
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true')
+    if: needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.scan == 'true')
     permissions:
       contents: read
     uses: ./.github/workflows/proofs.yml
@@ -590,6 +591,7 @@ jobs:
       full: ${{ needs.changes.outputs.full == 'true' }}
       agents: ${{ needs.changes.outputs.agents == 'true' }}
       code: ${{ needs.changes.outputs.code == 'true' }}
+      scan: ${{ needs.changes.outputs.scan == 'true' }}
       pull_request: ${{ github.event_name == 'pull_request' }}
 
   # The single aggregating required status check. The branch ruleset requires
@@ -659,7 +661,7 @@ jobs:
                 elif . == "e2e" then $p.e2e
                 elif . == "installer" then $p.installer
                 elif . == "lint" then (if $p.skip == "true" then "false" else "true" end)
-                elif . == "proofs" then (if $p.draft == "true" or ($p.full == "false" and $p.agents == "false" and $p.code == "false") then "false" else "true" end)
+                elif . == "proofs" then (if $p.draft == "true" or ($p.full == "false" and $p.agents == "false" and $p.code == "false" and $p.scan == "false") then "false" else "true" end)
                 elif . == "test-later" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
                 else "true" end;
             to_entries

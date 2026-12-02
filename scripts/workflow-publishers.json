@@ -96,6 +96,7 @@
 				"full": "${{ needs.changes.outputs.full == 'true' }}",
 				"agents": "${{ needs.changes.outputs.agents == 'true' }}",
 				"code": "${{ needs.changes.outputs.code == 'true' }}",
+				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
 				"pull_request": "${{ github.event_name == 'pull_request' }}"
 			},
 			"secrets": null,
