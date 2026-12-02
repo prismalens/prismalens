@@ -3,7 +3,6 @@
 
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
-import { AgentHostError } from "./errors.js";
 import { type SpawnImpl, spawnProgram } from "./spawn-program.js";
 
 const META_MESSAGE = "The command and the file it resolves to cannot contain ^ or % on Windows";
@@ -24,23 +23,29 @@ function fake(platform: NodeJS.Platform, file: string | null, crossError: unknow
 	return { impl: { platform, crossSpawn, nodeSpawn, resolve } as SpawnImpl, crossSpawn, nodeSpawn, resolve, crossChild, nodeChild };
 }
 
-const OPTS: SpawnOptions = { stdio: "ignore", cwd: "C:\work" };
+const OPTS: SpawnOptions = { stdio: "ignore", cwd: String.raw`C:\work` };
+const CARET_EXE = String.raw`C:\tools^dev\agent.exe`;
+const PERCENT_COM = String.raw`C:\tools%dev\agent.com`;
+const CARET_CMD = String.raw`C:\tools^dev\code.cmd`;
+const PERCENT_BAT = String.raw`C:\tools%dev\run.bat`;
+const PLAIN_EXE = String.raw`C:\tools\agent.exe`;
 
 describe("spawnProgram on Windows with ^ or % in the path", () => {
 	it.each([
-		["a ^ in the folder", "C:\tools^dev\agent.exe"],
-		["a % in the folder", "C:\tools%dev\agent.com"],
-	])("starts a plain executable directly with %s, same file, args and options", (_n, file) => {
+		["a ^ in the folder", CARET_EXE, "C:\\tools^dev\\agent.exe"],
+		["a % in the folder", PERCENT_COM, "C:\\tools%dev\\agent.com"],
+	])("starts a plain executable directly with %s, same file, args and options", (_n, file, literal) => {
 		const f = fake("win32", file);
 		const child = spawnProgram(file, ["--acp", "a b"], OPTS, f.impl);
 		expect(child).toBe(f.nodeChild);
 		expect(f.nodeSpawn).toHaveBeenCalledTimes(1);
+		expect(f.nodeSpawn.mock.calls[0]?.[0]).toBe(literal);
 		expect(f.nodeSpawn).toHaveBeenCalledWith(file, ["--acp", "a b"], OPTS);
 	});
 
 	it.each([
-		["a .cmd with ^", "C:\tools^dev\code.cmd"],
-		["a .bat with %", "C:\tools%dev\run.bat"],
+		["a .cmd with ^", CARET_CMD],
+		["a .bat with %", PERCENT_BAT],
 	])("refuses %s with unsafe-shim-path naming the file", (_n, file) => {
 		const f = fake("win32", file);
 		let thrown: unknown;
@@ -49,14 +54,16 @@ describe("spawnProgram on Windows with ^ or % in the path", () => {
 		} catch (err) {
 			thrown = err;
 		}
-		expect(thrown).toBeInstanceOf(AgentHostError);
-		expect((thrown as AgentHostError).code).toBe("unsafe-shim-path");
-		expect((thrown as AgentHostError).message).toContain(file);
+		expect(thrown).toMatchObject({
+			name: "AgentHostError",
+			code: "unsafe-shim-path",
+			message: `${file} has ^ or % in its path, which cmd.exe reads again when it runs a .cmd or .bat file. Move or reinstall it to a path without them.`,
+		});
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
 
 	it("resolves a bare command through impl.resolve before choosing a direct start", () => {
-		const file = "C:\tools^dev\agent.exe";
+		const file = CARET_EXE;
 		const f = fake("win32", file);
 		spawnProgram("agent", ["x"], OPTS, f.impl);
 		expect(f.resolve).toHaveBeenCalledWith("agent", OPTS);
@@ -69,8 +76,8 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 		const err = Object.assign(new TypeError("The command and the file it resolves to cannot contain a double quote"), {
 			code: "ERR_INVALID_ARG_VALUE",
 		});
-		const f = fake("win32", "C:\tools\agent.exe", err);
-		expect(() => spawnProgram("C:\tools\agent.exe", [], OPTS, f.impl)).toThrow(err);
+		const f = fake("win32", PLAIN_EXE, err);
+		expect(() => spawnProgram(PLAIN_EXE, [], OPTS, f.impl)).toThrow(err);
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
 
@@ -90,10 +97,10 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 
 	it("rethrows the same object for a different error code on win32", () => {
 		const err = Object.assign(new Error("nope"), { code: "ENOENT" });
-		const f = fake("win32", "C:\tools^dev\agent.exe", err);
+		const f = fake("win32", CARET_EXE, err);
 		let thrown: unknown;
 		try {
-			spawnProgram("C:\tools^dev\agent.exe", [], OPTS, f.impl);
+			spawnProgram(CARET_EXE, [], OPTS, f.impl);
 		} catch (e) {
 			thrown = e;
 		}

@@ -120,8 +120,8 @@ describe("launch", () => {
 
 	it("resolves false, without throwing, when the program sits in an unsafe shim path", async () => {
 		throwUnsafe = true;
-		expect(await launch("C:\a^b\code.cmd", ["x"])).toBe(false);
-		expect(spawned).toHaveLength(1);
+		expect(await launch(String.raw`C:\a^b\code.cmd`, ["x"])).toBe(false);
+		expect(spawned.map((s) => s.cmd)).toEqual(["C:\\a^b\\code.cmd"]);
 	});
 });
 
