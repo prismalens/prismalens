@@ -166,13 +166,14 @@ function ServicesPage() {
 	const services = response?.data ?? [];
 	const total = response?.total ?? 0;
 	// From the door at ≥ 1024 the first service opens; the list stays one Back away (L32).
-	// A visit that came to add, or opened Add, stays put: the first service can land while the dialog links it.
+	// A visit that came to add, opened Add or opened a review row's form stays put: the first service can land meanwhile.
 	const openFirst = useFirstOpen(
 		"/services",
 		!searchParams.team &&
 			!searchParams.search &&
 			currentPage === 1 &&
-			!addOpened,
+			!addOpened &&
+			making === null,
 	);
 	const firstId = services[0]?.id;
 	useEffect(() => {
