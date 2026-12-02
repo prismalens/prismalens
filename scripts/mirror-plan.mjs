@@ -86,9 +86,14 @@ export function plan({ objects, tag, keep, ceiling, tags }) {
 			`the kept set (${kept.join(" ")}) is ${targetBytes} bytes, over the ${ceiling} ceiling; nothing was changed`,
 		);
 	const deletes = [...objects.keys()].filter((k) => !target.has(k)).sort();
-	// SHA256SUMS last: a client that finds it can fetch every file it names.
+	// SHA256SUMS last: a client that finds it can fetch every file it names. It always goes up:
+	// sizes can't tell a stale same-size copy, and the next step diffs it against GitHub's.
 	const uploads = [...target.keys()]
-		.filter((k) => k.startsWith(`${tag}/`) && objects.get(k) !== target.get(k))
+		.filter(
+			(k) =>
+				k.startsWith(`${tag}/`) &&
+				(k === `${tag}/${SUMS}` || objects.get(k) !== target.get(k)),
+		)
 		.map((k) => k.slice(tag.length + 1))
 		.sort((a, b) => (a === SUMS) - (b === SUMS) || a.localeCompare(b));
 	return { skip: false, kept, deletes, uploads, targetBytes };

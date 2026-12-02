@@ -49,6 +49,14 @@ const run = (cmd, args, opts = {}) =>
 const powershell = (script) =>
 	run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script]);
 
+// The smoke installs and removes the app: on a machine that already has it, it would take that copy.
+const refuseOver = (present, what) => {
+	if (present)
+		throw new Error(
+			`${what} is already installed; remove it before running the smoke`,
+		);
+};
+
 async function rendered(open) {
 	rmSync(out, { force: true });
 	const child = open({
@@ -94,6 +102,12 @@ async function windows() {
 	const scriptLnk = join(programs, "PrismaLens.lnk");
 	const ownLnk = join(programs, "PrismaLens", "PrismaLens.lnk");
 	const hadScriptLnk = existsSync(scriptLnk);
+	refuseOver(
+		powershell(
+			`Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { $_.DisplayName }`,
+		) !== "",
+		"PrismaLens (Apps & features)",
+	);
 	const exeInfo = powershell(
 		`$v = (Get-Item '${installer}').VersionInfo; "$($v.ProductVersion)|$($v.FileVersion)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"`,
 	).split("|");
@@ -205,6 +219,8 @@ async function windows() {
 }
 
 async function mac() {
+	const app = "/Applications/PrismaLens.app";
+	refuseOver(existsSync(app), app);
 	const mount = join(scratch, "mnt");
 	mkdirSync(mount);
 	run("hdiutil", [
@@ -225,8 +241,6 @@ async function mac() {
 		) === "dmg",
 		"the dmg's app is stamped dmg",
 	);
-	const app = "/Applications/PrismaLens.app";
-	rmSync(app, { recursive: true, force: true });
 	cpSync(src, app, { recursive: true, verbatimSymlinks: true });
 	run("hdiutil", ["detach", mount]);
 	const plist = join(app, "Contents", "Info.plist");
@@ -266,6 +280,13 @@ async function mac() {
 }
 
 async function linux() {
+	refuseOver(
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
+		spawnSync("dpkg-query", ["-W", "-f=${Status}", "prismalens-app"], {
+			encoding: "utf8",
+		}).stdout?.includes("install ok installed"),
+		"prismalens-app",
+	);
 	const maintainer = run("dpkg-deb", ["-f", installer, "Maintainer"]);
 	console.log(`Maintainer: ${maintainer}`);
 	check(

@@ -172,7 +172,9 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/zip-app"
           rm -rf "$dir" && mkdir -p "$dir" && ditto -x -k "$ZIP" "$dir"
-          app="$dir/PrismaLens.app"
+          # The zip keeps electron-builder's platform folder (mac-arm64/PrismaLens.app).
+          app=$(find "$dir" -maxdepth 2 -type d -name PrismaLens.app | head -n1)
+          [ -n "$app" ] || { echo "::error::no PrismaLens.app in $ZIP"; find "$dir" -maxdepth 2; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | tee "$RUNNER_TEMP/sig.txt"
           grep -q 'Signature=adhoc' "$RUNNER_TEMP/sig.txt" || { echo "::error::the zip's bundle is not ad-hoc signed"; exit 1; }
@@ -291,13 +293,18 @@ jobs:
           path: desktop-native-*.png
           retention-days: 7
 
+      # One folder, so the artifact holds both files at its root under their matrix names.
+      - name: Stage the zip and the native installer side by side
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+          INSTALLER: ${{ steps.native.outputs.file }}
+        run: mkdir -p upload && cp "$ZIP" "$INSTALLER" upload/ && ls -l upload
+
       # The zip always rides along (the AppArmor job installs it); attach uploads only the channel's names.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ runner.os }}
-          path: |
-            ${{ steps.zip.outputs.name }}
-            native/*
+          path: upload/*
           retention-days: 7
 
   # Ubuntu's user-namespace restriction for real (#1279): no profile, the installer skips the app and
