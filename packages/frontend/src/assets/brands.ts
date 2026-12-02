@@ -5,7 +5,8 @@
  * Every agent and model maker with a published mark, drawn as shipped: no fill is set in CSS.
  * The files in `./brands` come from the owners' own pages or from @lobehub/icons-static-svg
  * 1.106.0 (MIT), whose colour variants keep each owner's colours; `source` is where each came from.
- * An owner that publishes one ink per theme has a `-light` and a `-dark` file.
+ * An owner that publishes one ink per theme has a `-light` and a `-dark` file. `pnpm brand:optics`
+ * pads each file's viewBox so every mark carries the same ink.
  */
 const FILES = import.meta.glob<string>("./brands/*.svg", {
 	eager: true,
@@ -33,8 +34,15 @@ const lobe = (id: string, file: string, ink = false): Brand => ({
 	source: `${LOBE}/${file}.svg`,
 });
 
+/** Anthropic's own marks, from its press kit: Claude's spark for Claude Code, the symbol for the maker. */
+const PRESS_KIT = "https://www.anthropic.com/press-kit";
+
 export const BRANDS: readonly Brand[] = [
-	lobe("claude-code", "claudecode-color"),
+	{
+		id: "claude-code",
+		files: { light: "claude-spark", dark: "claude-spark" },
+		source: PRESS_KIT,
+	},
 	lobe("codex", "codex-color"),
 	lobe("gemini", "geminicli-color"),
 	{
@@ -50,7 +58,11 @@ export const BRANDS: readonly Brand[] = [
 		source:
 			"https://github.com/langchain-ai/deepagents/blob/main/.github/images/logo-dark.svg",
 	},
-	lobe("anthropic", "anthropic", true),
+	{
+		id: "anthropic",
+		files: { light: "anthropic-slate", dark: "anthropic-ivory" },
+		source: PRESS_KIT,
+	},
 	lobe("openai", "openai", true),
 	lobe("google", "google-color"),
 	lobe("deepseek", "deepseek-color"),

@@ -9,9 +9,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
+	apiOriginOf,
+	asHostBrowser,
 	ensureService,
 	fireIncident,
 	LIVE,
+	setFirstRunDone,
 	sidewaysFaults,
 	visit,
 	waitForRun,
@@ -371,6 +374,16 @@ test("design coverage matrix", async ({
 	await page.request.put("/api/settings/telemetry", {
 		data: { noticed: true, dismissed: true },
 	});
+
+	// First run's one-time screen (#1239), brought back for its shot and put away for the rest.
+	const apiOrigin = apiOriginOf(test.info().project.use.baseURL);
+	await setFirstRunDone(page, false, apiOrigin);
+	const leaveHost = await asHostBrowser(page, apiOrigin);
+	await shoot("welcome", "/welcome", (p) =>
+		expect(p.getByTestId("welcome")).toBeVisible(),
+	);
+	await leaveHost();
+	await setFirstRunDone(page, true, apiOrigin);
 
 	const home = (p: Page) => expect(p.getByTestId("home")).toBeVisible();
 	await shoot("empty-home", "/new", home);

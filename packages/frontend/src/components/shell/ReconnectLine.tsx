@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { frameless } from "@/components/Sidebar";
 import { useNow } from "@/hooks/use-now";
 import { lineAsOf, useStreamStatus } from "@/lib/api/live-refresh";
 import { connectionWord } from "@/lib/connection-word";
@@ -23,7 +25,8 @@ export function ReconnectLine() {
 	else offlineSince.current ??= now;
 	const asOf =
 		now === null ? null : (lineAsOf(status, now) ?? offlineSince.current);
-	const shown = asOf !== null;
+	const bare = frameless(useLocation({ select: (l) => l.pathname }));
+	const shown = asOf !== null && !bare;
 	useEffect(() => {
 		const root = document.documentElement;
 		root.style.setProperty("--reconnect-h", shown ? "28px" : "0px");
@@ -33,7 +36,7 @@ export function ReconnectLine() {
 			root.removeAttribute("data-reconnecting");
 		};
 	}, [shown]);
-	if (asOf === null) return null;
+	if (!shown) return null;
 	return (
 		<div
 			role="status"

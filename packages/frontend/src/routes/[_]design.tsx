@@ -29,6 +29,7 @@ import { appGallery } from "@/design/gallery.app";
 import { attentionGallery } from "@/design/gallery.attention";
 import { blocksGallery } from "@/design/gallery.blocks";
 import { composerGallery } from "@/design/gallery.composer";
+import { importGallery } from "@/design/gallery.import";
 import { kitGallery } from "@/design/gallery.kit";
 import { listGallery } from "@/design/gallery.list";
 import { panelGallery } from "@/design/gallery.panel";
@@ -59,6 +60,7 @@ const LANE_SECTIONS = [
 	...transcriptGallery,
 	...listGallery,
 	...attentionGallery,
+	...importGallery,
 	...prGallery,
 	...settingsGallery,
 	...usageGallery,

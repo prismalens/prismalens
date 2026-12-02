@@ -20,6 +20,8 @@ const HomeComposer = lazyPart(
 const id = (v: unknown) =>
 	typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined;
 const yes = (v: unknown) => v === true || v === "true" || undefined;
+const slug = (v: unknown) =>
+	typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : undefined;
 
 /** Home's choices from the URL (#1020); `?incident=true` opens it with Incident on. */
 export function validateNewSearch(
@@ -33,6 +35,8 @@ export function validateNewSearch(
 		severity: severityOf(search.severity),
 		note: yes(search.note),
 		draft: id(search.draft),
+		setup: slug(search.setup),
+		agent: slug(search.agent),
 	};
 }
 

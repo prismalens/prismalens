@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import { useGitHosts } from "@/lib/api/hooks/use-app-settings-orpc";
+import { useImportAvailability } from "@/lib/api/hooks/use-project-import";
 import { orpc } from "@/lib/api/orpc-client";
 import { useFolderPicker } from "@/lib/folder-picker";
 import {
@@ -42,10 +43,12 @@ import {
 } from "@/lib/project-source";
 import { cn } from "@/lib/utils";
 import { type HostChoice, HostRepoPicker, hostChoices } from "./HostRepoPicker";
+import { type ImportDone, ImportProjects } from "./ImportProjects";
 
 // Whitespace, so no host name (which never has any) can equal a source row.
 const FOLDER = "source folder";
 const URL_ROW = "source url";
+const AGENTS_ROW = "source agents";
 
 /**
  * One dialog for "folder or git URL" (#1020), or a pick from a git host's repositories (#1024). The host browses its own folders (folders
@@ -61,6 +64,8 @@ export function AddProjectDialog({
 	folderOnly = false,
 	pending = false,
 	error = null,
+	onImported,
+	initialPath = "",
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -72,12 +77,16 @@ export function AddProjectDialog({
 	folderOnly?: boolean;
 	pending?: boolean;
 	error?: string | null;
+	/** Offers "From your agents": the folders the agents' history names, added and handed back (#1239). */
+	onImported?: (done: ImportDone) => void;
+	/** A folder already picked elsewhere, so a rejected pick need not be found again. */
+	initialPath?: string;
 }) {
-	const [typed, setTyped] = useState("");
+	const [typed, setTyped] = useState(initialPath);
 	const [hidden, setHidden] = useState(false);
 	useEffect(() => {
-		if (open) setTyped("");
-	}, [open]);
+		if (open) setTyped(initialPath);
+	}, [open, initialPath]);
 	const { managesPairing: host } = useOperator();
 	const folders = useFolderPicker(host);
 	const hosts = useGitHosts(open && !folderOnly);
@@ -89,6 +98,10 @@ export function AddProjectDialog({
 	const from = folderOnly ? FOLDER : picked;
 	const choice = choices.find((c) => c.host === from && c.connected);
 	const pasting = from === URL_ROW;
+	const importing = from === AGENTS_ROW && !!onImported;
+	const canImport =
+		useImportAvailability(open && !!onImported && !folderOnly).data
+			?.available === true;
 	const url = !folderOnly && isGitUrl(typed);
 	// The desktop app picks only in its own window; the browser keeps the list beside Browse.
 	const usesNative = folders.desktop && folders.available;
@@ -168,6 +181,7 @@ export function AddProjectDialog({
 							onRetry={() => void hosts.refetch()}
 							onPick={setPicked}
 							onConnect={setConnecting}
+							fromAgents={canImport && !!onImported}
 						/>
 					)}
 					{connecting && (
@@ -181,7 +195,13 @@ export function AddProjectDialog({
 							initialKind={connecting.kindId}
 						/>
 					)}
-					{choice ? (
+					{importing && onImported ? (
+						<ImportProjects
+							autoStart
+							onDone={onImported}
+							onChooseFolder={() => setPicked(FOLDER)}
+						/>
+					) : choice ? (
 						<>
 							<HostRepoPicker
 								key={choice.host}
@@ -369,7 +389,7 @@ export function AddProjectDialog({
 					>
 						Cancel
 					</Button>
-					{!choice && (
+					{!choice && !importing && (
 						<Button
 							type="submit"
 							form="add-project-form"
@@ -394,7 +414,9 @@ function SourceList({
 	onRetry,
 	onPick,
 	onConnect,
+	fromAgents,
 }: {
+	fromAgents: boolean;
 	from: string;
 	choices: readonly HostChoice[];
 	ready: boolean;
@@ -443,6 +465,21 @@ function SourceList({
 					Paste repository URL
 				</button>
 			</li>
+			{fromAgents && (
+				<li className={rowClass(from === AGENTS_ROW)}>
+					<button
+						type="button"
+						aria-pressed={from === AGENTS_ROW}
+						disabled={locked}
+						onClick={() => onPick(AGENTS_ROW)}
+						className={pickClass}
+						data-testid="add-project-row-agents"
+					>
+						<History className="size-4 shrink-0 text-text-3" aria-hidden />
+						From your agents
+					</button>
+				</li>
+			)}
 			{!ready && (
 				<li className="px-2 py-1.5">
 					{failed ? (

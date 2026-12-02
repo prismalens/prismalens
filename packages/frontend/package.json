@@ -16,6 +16,7 @@
 		"start": "node .output/server/index.mjs",
 		"lint": "biome check src e2e --config-path ../../biome.json && bash scripts/lint-look.sh",
 		"lint:look": "bash scripts/lint-look.sh",
+		"brand:optics": "node scripts/brand-optics.mjs",
 		"ui:shots": "bash scripts/ui-shots.sh design-shots/matrix",
 		"ui:budget": "node scripts/ui-budget.mjs design-shots/matrix",
 		"registry:gen": "node ../@prismalens/registry/src/cli.ts gen --own-host",

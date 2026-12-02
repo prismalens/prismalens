@@ -262,7 +262,19 @@ export async function main(argv) {
 				viewport: { width: 1440, height: 900 },
 			});
 			await page.goto(`${state.url}/pair#${token}`);
-			await page.waitForURL(/\/(new|incidents|threads)/, { timeout: 60_000 });
+			await page.waitForURL(/\/(new|incidents|threads|welcome)/, {
+				timeout: 60_000,
+			});
+			// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+			const dismissed = await page.evaluate(() =>
+				fetch("/api/projects/import/dismiss", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ dismissed: true }),
+				}).then((r) => r.status),
+			);
+			if (dismissed < 200 || dismissed > 299)
+				throw new Error(`first-run dismiss answered HTTP ${dismissed}`);
 			for (const [w, h] of [
 				[1440, 900],
 				[390, 844],

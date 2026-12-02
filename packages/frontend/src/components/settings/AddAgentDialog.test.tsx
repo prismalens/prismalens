@@ -12,6 +12,10 @@ import { AddAgentDialog, tileState } from "./AddAgentDialog";
 
 const mutateAsync = vi.fn();
 const checkAsync = vi.fn();
+/** The update's `mutate`, as a pick calls it with its own callbacks. */
+const updateMutate = vi.fn();
+/** Agents Settings has Off. */
+let offIds: string[] = [];
 const navigate = vi.fn();
 let settings: Record<string, unknown> = {};
 
@@ -100,12 +104,17 @@ const harnesses: HarnessStatus[] = [
 
 vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
-		data: { harnesses, selection: { harness: "claude-code" } },
+		data: {
+			harnesses: harnesses.map((h) =>
+				offIds.includes(h.id) ? { ...h, off: true } : h,
+			),
+			selection: { harness: "claude-code" },
+		},
 		isLoading: false,
 	}),
 	useHarnessSettings: () => ({ data: settings, isLoading: false }),
 	useUpdateHarnessSettings: () => ({
-		mutate: vi.fn(),
+		mutate: updateMutate,
 		mutateAsync,
 		isPending: false,
 		error: null,
@@ -190,6 +199,8 @@ const typeInto = async (id: string, value: string) => {
 
 beforeEach(async () => {
 	settings = { harness: "auto" };
+	offIds = [];
+	updateMutate.mockReset();
 	mutateAsync.mockReset().mockResolvedValue({});
 	checkAsync.mockReset();
 	navigate.mockReset();
@@ -409,6 +420,113 @@ describe("Add agent steps (#907)", () => {
 		expect(document.body.textContent).toContain(
 			"Only the owner can change what an agent runs.",
 		);
+	});
+});
+
+describe("Add agent from first-run onboarding (#1239)", () => {
+	const finish = async (
+		onListed: (id: string) => void,
+		onOpenChange: (o: boolean) => void,
+	) => {
+		await act(async () =>
+			root.render(
+				<AddAgentDialog open onOpenChange={onOpenChange} onListed={onListed} />,
+			),
+		);
+		await click("add-agent-tile-codex");
+		await click("add-agent-next");
+		await click("add-agent-next");
+		await click("add-agent-check-and-add");
+	};
+
+	it("hands a sign-in-needed agent to onListed and closes, without opening Settings", async () => {
+		checkAsync.mockResolvedValue({
+			outcome: "sign-in-needed",
+			detail: "sign in needed",
+		});
+		const onListed = vi.fn();
+		const onOpenChange = vi.fn();
+		await finish(onListed, onOpenChange);
+		expect(mutateAsync).toHaveBeenCalledWith({ added: { codex: true } });
+		expect(onListed).toHaveBeenCalledWith("codex");
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("hands an agent whose check passes to onListed and closes", async () => {
+		checkAsync.mockResolvedValue({
+			outcome: "answers-acp",
+			detail: "answers ACP",
+		});
+		const onListed = vi.fn();
+		const onOpenChange = vi.fn();
+		await finish(onListed, onOpenChange);
+		expect(onListed).toHaveBeenCalledWith("codex");
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+});
+
+describe("Add agent picking an Off agent from first-run onboarding (#1239)", () => {
+	const open = async (
+		onListed: (id: string) => void,
+		onOpenChange: (o: boolean) => void = vi.fn(),
+	) => {
+		offIds = ["codex"];
+		await act(async () =>
+			root.render(
+				<AddAgentDialog open onOpenChange={onOpenChange} onListed={onListed} />,
+			),
+		);
+	};
+
+	it("turns the agent on and hands it to onListed on a normal pick", async () => {
+		updateMutate.mockImplementation(
+			(_: unknown, o: { onSuccess?: () => void }) => o.onSuccess?.(),
+		);
+		const onListed = vi.fn();
+		await open(onListed);
+		await click("add-agent-tile-codex");
+		expect([
+			updateMutate.mock.calls.map(([v]) => v),
+			onListed.mock.calls,
+		]).toEqual([[{ off: { codex: false } }], [["codex"]]]);
+	});
+
+	it("shows the error text in the dialog when the enable write fails, and hands nothing on", async () => {
+		updateMutate.mockImplementation(
+			(_: unknown, o: { onError?: (e: unknown) => void }) =>
+				o.onError?.(new Error("Settings could not be saved: disk full")),
+		);
+		const onListed = vi.fn();
+		await open(onListed);
+		await click("add-agent-tile-codex");
+		expect([q("add-agent-error")?.textContent, onListed.mock.calls]).toEqual([
+			"Settings could not be saved: disk full",
+			[],
+		]);
+	});
+
+	it("hands nothing on when the dialog is dismissed while the enable is still saving", async () => {
+		let saved: (() => void) | undefined;
+		updateMutate.mockImplementation(
+			(_: unknown, o: { onSuccess?: () => void }) => {
+				saved = o.onSuccess;
+			},
+		);
+		const onListed = vi.fn();
+		const onOpenChange = vi.fn();
+		await open(onListed, onOpenChange);
+		await click("add-agent-tile-codex");
+		const cancel = [...document.body.querySelectorAll("button")].find(
+			(b) => b.textContent === "Cancel",
+		);
+		await act(async () => cancel?.click());
+		await act(async () => saved?.());
+		expect([onOpenChange.mock.calls, onListed.mock.calls]).toEqual([
+			[[false]],
+			[],
+		]);
 	});
 });
 
