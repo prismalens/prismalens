@@ -7,6 +7,12 @@
  * Only on github.com do owner and repo ignore case (GitHub REST docs: "The name is not case sensitive").
  */
 const CASELESS_HOSTS = new Set(["github.com"]);
+/** A port is kept unless it is its scheme's own, so two servers on one host never share a key. */
+const DEFAULT_PORTS: Record<string, string> = {
+	"ssh:": "22",
+	"git+ssh:": "22",
+	"git:": "9418",
+};
 
 export function remoteKey(url: string | null | undefined): string | null {
 	if (!url) return null;
@@ -25,7 +31,10 @@ export function remoteKey(url: string | null | undefined): string | null {
 			return null;
 		}
 		if (!u.hostname) return null;
-		host = u.hostname;
+		host =
+			u.port && u.port !== DEFAULT_PORTS[u.protocol]
+				? `${u.hostname}:${u.port}`
+				: u.hostname;
 		repoPath = u.pathname;
 	}
 	host = host.toLowerCase();

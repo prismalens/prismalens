@@ -16,7 +16,7 @@ export interface LocalContext {
 	platform: NodeJS.Platform;
 	/** Windows: drive letters `Get-Volume` lists as `Fixed`; null when the call failed. */
 	fixedDrives: ReadonlySet<string> | null;
-	/** Windows: `%SystemDrive%`'s letter, the only local one when the volume list failed. */
+	/** Windows: `%SystemDrive%`'s letter, always local, and the only local one when the volume list failed. */
 	systemDrive: string;
 	/** Linux: `/proc/self/mountinfo`; null when missing or unparsable. */
 	mounts: readonly Mount[] | null;
@@ -78,8 +78,9 @@ function classifyWindows(input: string, ctx: LocalContext): Locality {
 	const drive = /^([A-Za-z]):\\/.exec(p);
 	if (!drive?.[1]) return { local: false, why: "path-form" };
 	const letter = drive[1].toUpperCase();
-	const fixed = ctx.fixedDrives ?? new Set([ctx.systemDrive.toUpperCase()]);
-	return fixed.has(letter)
+	// The system drive is local even when a volume list misses it (an empty or partial `Get-Volume`).
+	return letter === ctx.systemDrive.toUpperCase() ||
+		ctx.fixedDrives?.has(letter)
 		? { local: true, path: p }
 		: { local: false, why: "drive" };
 }

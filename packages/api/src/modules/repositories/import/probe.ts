@@ -122,7 +122,8 @@ export async function walkLocal(
 					env.io.readlink(next),
 				);
 				const resolved = P.resolve(P.dirname(next), target);
-				rest = P.join(local(env, resolved), ...parts.slice(i + 1));
+				// The whole joined path, so a mount below the link's target is classified before it is read.
+				rest = local(env, P.join(resolved, ...parts.slice(i + 1)));
 				restarted = true;
 				break;
 			}
