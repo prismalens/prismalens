@@ -69,13 +69,7 @@ import {
 	themeFromCookie,
 	titleBarOverlay,
 } from "./chrome.js";
-import {
-	firstRunPending,
-	leftWelcome,
-	skipFirstRun,
-	WELCOME_PATH,
-	WELCOME_SIZE,
-} from "./first-run.js";
+import { firstRunPending, openWelcomeWindow } from "./first-run.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -1011,63 +1005,34 @@ function endFirstRun(path: string): void {
 }
 
 function openWelcome(): void {
-	const win = new BrowserWindow({
-		...WELCOME_SIZE,
-		resizable: false,
-		maximizable: false,
-		fullscreenable: false,
-		center: true,
-		title: "Welcome to PrismaLens",
-		...(process.platform === "darwin" ? {} : { icon: asset("icon.png") }),
-		show: false,
-		...frameOptions(process.platform, theme),
-		webPreferences: {
-			contextIsolation: true,
-			nodeIntegration: false,
-			preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
+	const win = openWelcomeWindow({
+		base: baseUrl,
+		chrome: {
+			...(process.platform === "darwin" ? {} : { icon: asset("icon.png") }),
+			...frameOptions(process.platform, theme),
+			webPreferences: {
+				contextIsolation: true,
+				nodeIntegration: false,
+				preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
+			},
+		},
+		create: (options) => new BrowserWindow(options),
+		fetch: sessionFetch,
+		queued: () => afterFirstRun,
+		onShow: () => {
+			onFirstShow?.();
+			onFirstShow = null;
+		},
+		guard: (w) => guardAppWindow(w, () => baseUrl),
+		end: (path) => {
+			welcome = null;
+			endFirstRun(path);
 		},
 	});
 	welcome = win;
-	win.once("ready-to-show", () => {
-		win.show();
-		onFirstShow?.();
-		onFirstShow = null;
-	});
-	let handed = false;
-	const finish = (path: string) => {
-		if (handed) return;
-		handed = true;
-		welcome = null;
-		endFirstRun(path);
-		if (!win.isDestroyed()) win.close();
-	};
-	const handOff = (url: string) => {
-		const next = leftWelcome(url, baseUrl);
-		if (next !== null) finish(next);
-	};
-	win.webContents.on("did-navigate", (_e, url) => handOff(url));
-	win.webContents.on("did-navigate-in-page", (_e, url) => handOff(url));
-	// A welcome that cannot draw gives way to the main window, whose own gate shows the screen.
-	win.webContents.on("did-fail-load", (_e, _code, _desc, _url, isMainFrame) => {
-		if (isMainFrame) finish("/");
-	});
-	win.webContents.once("render-process-gone", () => finish("/"));
 	win.on("closed", () => {
-		welcome = null;
-		if (handed) return;
-		handed = true;
-		// Closing is Skip; when the save fails the page records the skip on its way in.
-		void skipFirstRun(sessionFetch, baseUrl).then((saved) => {
-			// A path the tray asked for rides along, so the fallback still lands there.
-			const queued = afterFirstRun
-				? `&next=${encodeURIComponent(afterFirstRun)}`
-				: "";
-			endFirstRun(saved ? "/" : `${WELCOME_PATH}?skip=true${queued}`);
-		});
+		if (welcome === win) welcome = null;
 	});
-	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-	guardAppWindow(win, () => baseUrl);
-	win.loadURL(`${baseUrl}${WELCOME_PATH}`);
 }
 
 function openMain(path: string): void {

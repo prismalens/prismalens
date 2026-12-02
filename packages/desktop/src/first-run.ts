@@ -5,6 +5,8 @@
  * First run's small window (#1239 (e)): the app's /welcome screen alone, before the main window.
  * Leaving /welcome hands its destination to the main window; closing it is Skip.
  */
+import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
+
 export const WELCOME_PATH = "/welcome";
 export const WELCOME_SIZE = { width: 560, height: 640 } as const;
 
@@ -69,4 +71,69 @@ export async function skipFirstRun(
 	} catch {
 		return false;
 	}
+}
+
+export interface WelcomeWindowDeps {
+	base: string;
+	/** The app's own window options: icon, frame and preload. */
+	chrome: BrowserWindowConstructorOptions;
+	create: (options: BrowserWindowConstructorOptions) => BrowserWindow;
+	fetch: Fetch;
+	/** A path asked for while the window shows (the tray's Settings). */
+	queued: () => string | null;
+	onShow: () => void;
+	/** Keeps the window on the app's origin. */
+	guard: (win: BrowserWindow) => void;
+	/** First run is over: the main window opens on this path. Called once. */
+	end: (path: string) => void;
+}
+
+/** Opens the small window on /welcome; leaving it, closing it or a failed load ends first run. */
+export function openWelcomeWindow(d: WelcomeWindowDeps): BrowserWindow {
+	const win = d.create({
+		...WELCOME_SIZE,
+		resizable: false,
+		maximizable: false,
+		fullscreenable: false,
+		center: true,
+		title: "Welcome to PrismaLens",
+		show: false,
+		...d.chrome,
+	});
+	win.once("ready-to-show", () => {
+		win.show();
+		d.onShow();
+	});
+	let handed = false;
+	const finish = (path: string) => {
+		if (handed) return;
+		handed = true;
+		d.end(path);
+		if (!win.isDestroyed()) win.close();
+	};
+	const handOff = (url: string) => {
+		const next = leftWelcome(url, d.base);
+		if (next !== null) finish(next);
+	};
+	win.webContents.on("did-navigate", (_e, url) => handOff(url));
+	win.webContents.on("did-navigate-in-page", (_e, url) => handOff(url));
+	// A welcome that cannot draw gives way to the main window, whose own gate shows the screen.
+	win.webContents.on("did-fail-load", (_e, _code, _desc, _url, isMainFrame) => {
+		if (isMainFrame) finish("/");
+	});
+	win.webContents.once("render-process-gone", () => finish("/"));
+	win.on("closed", () => {
+		if (handed) return;
+		handed = true;
+		// Closing is Skip; when the save fails the page records the skip on its way in.
+		void skipFirstRun(d.fetch, d.base).then((saved) => {
+			const queued = d.queued();
+			const tail = queued ? `&next=${encodeURIComponent(queued)}` : "";
+			d.end(saved ? "/" : `${WELCOME_PATH}?skip=true${tail}`);
+		});
+	});
+	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+	d.guard(win);
+	win.loadURL(`${d.base}${WELCOME_PATH}`);
+	return win;
 }
