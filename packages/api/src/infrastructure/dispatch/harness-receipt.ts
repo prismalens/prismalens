@@ -315,16 +315,20 @@ export async function containPrevious(
 			: host.groupAlive(receipt.pid)
 				? [{ pid: receipt.pid, parent: 0, created: receipt.startedAt }]
 				: [];
-	for (let attempt = 0; attempt < 3; attempt++) {
-		const left = await alive();
-		if (left.length === 0) return true;
-		for (const p of left) {
+	// A listing that fails (Windows' times out on a loaded machine) proves nothing, so it is tried again (#937).
+	const look = () => alive().catch(() => null);
+	// Windows' listing alone can take seconds on a loaded runner, so it gets more tries than a POSIX group check.
+	const attempts = host.platform === "win32" ? 8 : 3;
+	for (let attempt = 0; attempt < attempts; attempt++) {
+		const left = await look();
+		if (left?.length === 0) return true;
+		for (const p of left ?? []) {
 			if (signal?.aborted) return false;
 			await host.kill(p.pid, host.platform !== "win32");
 		}
 		await host.sleep(500);
 	}
-	return (await alive()).length === 0;
+	return (await look())?.length === 0;
 }
 
 /**

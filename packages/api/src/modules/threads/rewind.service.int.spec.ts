@@ -47,7 +47,11 @@ const actual = await vi.importActual<typeof import("../investigations/worktree-s
 	"../investigations/worktree-scopes.js",
 );
 
-vi.setConfig({ testTimeout: 30_000 }); // slowest test 9903 ms; 3x, rounded up to the second, at least 5 s (#1154)
+// A test is a fixture of two real turns plus its rewind: 4-10 s here, over 60 s with 6 busy loops on 4 cores (#937).
+// setConfig keeps a literal because test/tiers.spec.ts reads it by regex; keep it equal to TEST_MS.
+const TEST_MS = 240_000;
+const TURN_MS = 90_000;
+vi.setConfig({ testTimeout: 240_000 });
 
 const pl = new ScenarioApp();
 const source = join(pl.workspace, "shop");
@@ -70,7 +74,7 @@ const idle = (id: string, what: string) =>
 		() => pl.api<Run>(`/investigations/${id}`),
 		(i) => !live(i.status),
 		what,
-		30_000,
+		TURN_MS,
 	);
 /** The session columns a rewind moves and an undo puts back. */
 const sessionsOf = async (id: string) =>
@@ -122,7 +126,7 @@ async function fixture(): Promise<{ id: string; cwd: string }> {
 		() => pl.api<Run>(`/investigations/${id}`),
 		(i) => !live(i.status) && read(cwd, "src/app.txt") === APP_TURN_2,
 		"turn 2 to end",
-		30_000,
+		TURN_MS,
 	);
 	writeFileSync(join(cwd, "README.md"), HAND_EDIT);
 	return { id, cwd };
@@ -489,7 +493,7 @@ describe("RewindService (#1193)", () => {
 		expect((await storeOps(gitDir)).get(op)?.refs.has("committed")).toBe(true);
 		expect((await storeOps(gitDir)).get(op)?.refs.has("interrupted")).toBe(false);
 		expect((await visible(id)).length).toBe(count);
-	}, 60_000);
+	}, TEST_MS);
 
 	// Two turns (5.6 s), a preview (0.5 s) and a rewind that writes, then puts files back (3.3 s):
 	// 8.9-9.6 s over 5 local runs, 12.1 s on CI; no wait or timer to cut.
@@ -522,7 +526,7 @@ describe("RewindService (#1193)", () => {
 		expect((await visible(id)).some((e) => e.kind === "thread_rewound")).toBe(false);
 		expect(await interruptedOf(id)).toEqual([]);
 		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_2);
-	}, 60_000);
+	}, TEST_MS);
 
 	it("a rewind whose file writer fails partway is refused interrupted, folds nothing, and marks its operation interrupted for Restore", async () => {
 		const { id, cwd } = await fixture();

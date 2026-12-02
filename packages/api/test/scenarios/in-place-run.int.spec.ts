@@ -18,6 +18,12 @@ import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 28_000 }); // slowest test 9289 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
+/** A run ends in 1-2 s here and took up to 30 s with 8 busy loops on 4 cores; 3x that (#937). */
+const RUN_END_MS = 90_000;
+/** The lease went in under 1 s here and after 23 s under that load; 2.5x that (#937). */
+const LEASE_GONE_MS = 60_000;
+const SLOW_RUN_TEST_MS = RUN_END_MS + LEASE_GONE_MS;
+
 const pl = new ScenarioApp();
 const checkout = join(pl.workspace, "my-shop");
 const git = (...args: string[]) =>
@@ -38,7 +44,7 @@ const settled = (id: string) =>
 		() => pl.api<{ status: string }>(`/investigations/${id}`),
 		(i) => !live(i.status),
 		`run ${id} to finish`,
-		30_000,
+		RUN_END_MS,
 	);
 
 async function refusal(path: string, body: unknown): Promise<string> {
@@ -106,7 +112,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 			async () => existsSync(join(checkout, "pl-in-place.txt")),
 			Boolean,
 			"the agent's file in the checkout",
-			30_000,
+			RUN_END_MS,
 		);
 		expect(readFileSync(join(checkout, "pl-in-place.txt"), "utf8")).toBe(
 			"written in place\n",
@@ -114,7 +120,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		const prisma = await pl.prisma();
 		const repo = await prisma.repository.findUniqueOrThrow({ where: { id: projectId } });
 		expect(repo.workIn).toBe("checkout");
-	}, 60_000);
+	}, SLOW_RUN_TEST_MS);
 
 	it("While it works, Then a second thread in the checkout is refused and a new worktree is not", async () => {
 		const message = await refusal("/threads", {
@@ -139,7 +145,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 			where: { id: other.investigationId },
 		});
 		expect(JSON.parse(row.workspace ?? "{}").layout).toBe("single");
-	}, 60_000);
+	}, SLOW_RUN_TEST_MS);
 
 	it("When the run finishes, Then its workspace, the borrowed event and its changes name the checkout, and nothing in it was reset", async () => {
 		releaseRun(HOLD, pl.fakeState);
@@ -154,6 +160,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 			() => prisma.checkoutLease.count({ where: { investigationId: threadId } }),
 			(n) => n === 0,
 			"the run's checkout lease to go",
+			LEASE_GONE_MS,
 		);
 		expect(ws.borrowed).toMatchObject({
 			head: before.head,
@@ -186,7 +193,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		expect(new Set(seen.map((a) => a[0]))).toEqual(
 			new Set(["rev-parse", "symbolic-ref", "status"]),
 		);
-	}, 60_000);
+	}, SLOW_RUN_TEST_MS);
 
 	it("When the person sends a follow-up, Then it reopens in the same checkout", async () => {
 		const sent = await pl.api<{ state: string }>(`/investigations/${threadId}/messages`, {
@@ -198,7 +205,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 		expect(readFileSync(join(checkout, "pl-follow-up.txt"), "utf8")).toBe("follow-up\n");
 		expect(git("rev-parse", "HEAD")).toBe(before.head);
 		expect(git("stash", "list")).toBe(before.stash);
-	}, 60_000);
+	}, SLOW_RUN_TEST_MS);
 
 	it("A follow-up asking for a worktree is refused: the thread never moves", async () => {
 		const message = await refusal(`/investigations/${threadId}/messages`, {

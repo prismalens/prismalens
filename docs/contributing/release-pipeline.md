@@ -88,7 +88,7 @@ Each agent's pin is its `pin.json` under `packages/@prismalens/providers/src/age
 
 1. `scripts/agent-bump.mjs pick` takes the newest stable release past its soak (`minimumReleaseAgeDays`, default 3) for the CLI and its adapter.
 2. The candidate job writes the pin, its lock, the adapter's SDK and lockfile entry, and keeps them as one hashed patch.
-3. Linux and Windows legs apply that patch, install from the lock into a path with a space and run the zero-token probe; Linux also runs the admission and the behaviour matrix.
+3. Linux, macOS and Windows legs apply that patch, install from the lock into a path with a space and run the zero-token probe; Linux also runs the admission and the behaviour matrix.
 4. The publish gate opens or updates `pin-bump/<id>` only when every leg passed the same patch.
 
 A held bump opens no PR and leaves the pin where it was. Its comment on the `Agent pin bumps held` issue names the failing legs and the run. Read the leg's log, fix the launch path in the product (#1155), then dispatch `agent-release-watch.yml` with `agent=<id>`; `dry-run=true` reports the verdict without opening a PR.
