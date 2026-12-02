@@ -39,13 +39,14 @@ export function useSetupProgress() {
 		code: !!setup?.steps.codeLocation,
 	};
 	return {
-		// Every read answered, a failure included: a page may render on this.
+		// Every read answered once, a failure included; a retry of a failed read must not
+		// unset it, or the inbox and this line remount each other forever.
 		loaded:
 			!!setup &&
 			!!harnesses &&
-			!deliveryRead.isPending &&
-			!alertmanagerRead.isPending &&
-			!prometheusRead.isPending,
+			deliveryRead.isFetched &&
+			alertmanagerRead.isFetched &&
+			prometheusRead.isFetched,
 		// "No alert source" is a claim, so it needs all three intake reads to have succeeded.
 		intakeKnown:
 			deliveryRead.isSuccess &&
