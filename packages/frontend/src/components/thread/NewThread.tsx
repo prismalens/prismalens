@@ -145,7 +145,8 @@ export function NewThread({
 	} | null>(null);
 	const harness =
 		choice.harnesses.find((h) => h.id === picked.harness) ?? choice.effective;
-	const hid = harness?.id as HarnessId | undefined;
+	// A picked agent is sent even before the agent list loads.
+	const hid = (picked.harness ?? harness?.id) as HarnessId | undefined;
 	const model =
 		picked.model ?? (hid ? (choice.models[hid] ?? choice.model) : "") ?? "";
 	useEffect(() => {
