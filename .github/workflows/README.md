@@ -49,7 +49,7 @@ The suite runs as 4 shards plus one `apart` job, each on its own runner with its
 It probes each agent row at its channel's latest release and at its pin on Linux, Windows and macOS, and moves the pins. No job spends a model call and none is required.
 
 - A red scheduled leg (or a dispatch with `file-issues`) opens or rewrites one issue per agent and OS titled `Agent probe failing: <agent> on <os>`.
-- The `bump` job calls `agent-bump.yml` once per agent. A release past its soak (default 3 days) that passes Linux and Windows moves `pin-bump/<agent>`'s pull request; else it is held on the issue `Agent pin bumps held`. `models` refreshes the catalogue.
+- The `bump` job calls `agent-bump.yml` once per agent. A release past its soak (default 3 days) that passes Linux, macOS and Windows moves `pin-bump/<agent>`'s pull request; else it is held on the issue `Agent pin bumps held`. `models` refreshes the catalogue.
 - `RELEASE_PAT` opens that PR so CI starts on it; a PR opened with `GITHUB_TOKEN` gets no checks.
 - Pins: each agent's `pin.json` (`scripts/agent-pins.mjs`), `@prismalens/agent-adapters`; locks: `docs/contributing/testing.md`.
 
