@@ -117,8 +117,8 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		}, "a service named checkout-api");
 		const repo = (await (
 			await page.request.get(`/api/repositories/${project.id}`)
-		).json()) as { services: { id: string }[] };
-		expect(repo.services.map((s) => s.id)).toEqual([made.id]);
+		).json()) as { services: { serviceId: string }[] };
+		expect(repo.services.map((s) => s.serviceId)).toEqual([made.id]);
 
 		await page.goto("/automation");
 		await expect(page.getByText("Watch a service")).toBeVisible();
