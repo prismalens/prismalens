@@ -241,10 +241,12 @@ describe("the palette's type tabs on a fresh workspace (#1239)", () => {
 			});
 		const selected = () =>
 			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
-		for (const next of ["Threads", "Pull requests", "Messages"]) {
-			await tab();
-			expect(selected()).toBe(next);
-		}
+		await tab();
+		expect(selected()).toBe("Threads");
+		await tab();
+		expect(selected()).toBe("Pull requests");
+		await tab();
+		expect(selected()).toBe("Messages");
 		await tab();
 		expect(selected()).toBe("Projects");
 	});

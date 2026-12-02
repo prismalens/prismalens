@@ -40,13 +40,16 @@ test("a folder project shows Run copy of its checked-out branch on Home and its 
 	git(dir, "commit", "-q", "-m", "on feat");
 	const sha = git(dir, "rev-parse", "--short=7", "HEAD");
 
-	for (const open of [home, projectPage]) {
-		await open.getByRole("heading").first().click();
-		await open.getByTestId("composer-input").click();
-		await expect(open.getByTestId("composer-branch")).toHaveText(
-			"Run copy of feat",
-		);
-	}
+	await home.getByRole("heading").first().click();
+	await home.getByTestId("composer-input").click();
+	await expect(home.getByTestId("composer-branch")).toHaveText(
+		"Run copy of feat",
+	);
+	await projectPage.getByRole("heading").first().click();
+	await projectPage.getByTestId("composer-input").click();
+	await expect(projectPage.getByTestId("composer-branch")).toHaveText(
+		"Run copy of feat",
+	);
 
 	await home.getByTestId("composer-input").fill("Tidy the retry helper");
 	await home.getByTestId("composer-send").click();
