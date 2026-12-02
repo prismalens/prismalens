@@ -1,9 +1,9 @@
 {
-	"//": "Gzip bytes the first paint loads (#1125, #1101 category 12). Raise only with the operator's label; measured by scripts/entry-budget.mjs after `vite build`. initial: every chunk index.html preloads. home, thread, diff: the scripts and CSS each page loads before its first content, from the build's chunk graph (first-paint-report.ts), set at the values measured when they replaced the chunk-name budgets (entry, registry) the first-paint chunk plan made meaningless. homeZod, threadZod: zod's gzip bytes before that page's first content, held at 0: no runtime schema loads before a first paint (#1130). registryShare: the registry's own modules as a share of the shell chunk, the same check the registry budget made (L8). thread and diff +382/+303 for first run (#1239), set from CI at its last code commit, rounded up to 100 B: the guard's import-available check, the /welcome route, the projectImport contract routes, the projects.import entry point and the agent rows' history env vars.",
+	"//": "Gzip bytes the first paint loads (#1125, #1101 category 12). Raise only with the operator's label; measured by scripts/entry-budget.mjs after `vite build`. initial: every chunk index.html preloads. home, thread, diff: the scripts and CSS each page loads before its first content, from the build's chunk graph (first-paint-report.ts), set at the values measured when they replaced the chunk-name budgets (entry, registry) the first-paint chunk plan made meaningless. homeZod, threadZod: zod's gzip bytes before that page's first content, held at 0: no runtime schema loads before a first paint (#1130). registryShare: the registry's own modules as a share of the shell chunk, the same check the registry budget made (L8). thread and diff +382/+403 for first run (#1239), set from CI at its last code commit (diff again after the split onto newer main), rounded up to 100 B: the guard's import-available check, the /welcome route, the projectImport contract routes, the projects.import entry point and the agent rows' history env vars.",
 	"initial": 270664,
 	"home": 269079,
 	"thread": 398700,
-	"diff": 406400,
+	"diff": 406500,
 	"registryShare": 0,
 	"homeZod": 0,
 	"threadZod": 0
