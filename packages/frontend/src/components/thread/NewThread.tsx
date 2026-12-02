@@ -155,6 +155,7 @@ export function NewThread({
 				harness: switchTo as HarnessId,
 				model: undefined,
 				effort: undefined,
+				agentMode: null,
 			}));
 	}, [switchTo]);
 	const effort =

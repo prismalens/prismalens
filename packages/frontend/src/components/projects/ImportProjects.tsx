@@ -210,12 +210,16 @@ export function ImportProjects({
 		[data],
 	);
 
+	// One completion owns the hand-off: Continue and a late Retry never both navigate.
+	const ending = useRef(false);
 	const finish = (rows: ProjectImportResult["results"]) => {
+		if (ending.current) return;
 		const ended = rows
 			.filter((r) => r.repositoryId && r.outcome !== "failed")
 			.map((r) => ({ r, c: byPath.get(r.path) }))
 			.sort((a, b) => (b.c?.lastUsed ?? -1) - (a.c?.lastUsed ?? -1))[0];
 		if (!ended?.r.repositoryId) return;
+		ending.current = true;
 		onDone({
 			added: rows.filter((r) => r.outcome === "added").length,
 			repositoryId: ended.r.repositoryId,
@@ -232,6 +236,7 @@ export function ImportProjects({
 			box.current?.querySelector<HTMLElement>('[role="alert"]')?.focus(),
 		);
 	const send = (paths: string[]) =>
+		!ending.current &&
 		commit.mutate(
 			{ paths },
 			{
@@ -761,6 +766,7 @@ export function ImportResults({
 				{anyDone ? (
 					<Button
 						type="button"
+						disabled={pending}
 						onClick={onContinue}
 						data-testid="import-continue"
 					>

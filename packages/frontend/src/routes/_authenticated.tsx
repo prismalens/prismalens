@@ -51,20 +51,22 @@ export const Route = createFileRoute("/_authenticated")({
 			throw redirect({ to: "/pair" });
 		}
 		// First run opens on its one-time screen; a failed or stalled check never holds the app back.
-		const avail = await Promise.race([
-			context.queryClient
-				.ensureQueryData(
-					orpc.projectImport.importAvailable.queryOptions({
-						input: {},
-						retry: false,
-					}),
-				)
-				.catch(() => null),
-			new Promise<null>((r) => setTimeout(r, 3_000, null)),
+		const owed = async () => {
+			const avail = await context.queryClient.ensureQueryData(
+				orpc.projectImport.importAvailable.queryOptions({
+					input: {},
+					retry: false,
+				}),
+			);
+			if (!avail.available || avail.dismissed) return false;
+			const { showFirstRun } = await import("@/lib/first-run-gate");
+			return showFirstRun();
+		};
+		const show = await Promise.race([
+			owed().catch(() => false),
+			new Promise<false>((r) => setTimeout(r, 3_000, false)),
 		]);
-		if (!avail?.available || avail.dismissed) return;
-		const { showFirstRun } = await import("@/lib/first-run-gate");
-		if (await showFirstRun())
+		if (show)
 			throw redirect({
 				href: `/welcome?next=${encodeURIComponent(location.href)}`,
 			});

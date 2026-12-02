@@ -43,7 +43,13 @@ export function AgentRecovery({
 	const check = useCheckHarness();
 	const [adding, setAdding] = useState(false);
 	if (choice.isLoading) return null;
-	const agent = choice.harnesses.find((h) => h.id === agentId);
+	const found = choice.harnesses.find((h) => h.id === agentId);
+	// The server runs a PRISMALENS_HARNESS-pinned agent even when Settings has it Off.
+	const pinned =
+		choice.selection?.pinnedBy === "env" &&
+		choice.selection.harness === found?.id;
+	// An Off agent has no sign-in to fix: Add agent is where it is turned on.
+	const agent = found && (!found.off || pinned) ? found : undefined;
 	if (!agent)
 		return (
 			<>
@@ -59,10 +65,6 @@ export function AgentRecovery({
 		<AgentRecoveryView
 			agent={agent}
 			ready={
-				// The server runs a PRISMALENS_HARNESS-pinned agent even when Settings has it Off.
-				(!agent.off ||
-					(choice.selection?.pinnedBy === "env" &&
-						choice.selection.harness === agent.id)) &&
 				agentReadiness(
 					agent,
 					model ?? choice.models[agent.id as HarnessId] ?? "",

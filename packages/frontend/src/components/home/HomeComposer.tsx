@@ -156,6 +156,7 @@ export function HomeComposer({
 	/** Opens the project's composer on the agent the import picks, with its recovery when none runs. */
 	const openComposer = (repositoryId: string, agents: ImportedAgent[]) => {
 		setFirstRun(false);
+		setSwitchTo(undefined);
 		set({
 			service: undefined,
 			none: undefined,

@@ -145,7 +145,10 @@ export function AddAgentDialog({
 		setError(null);
 		setResult(null);
 	};
+	// A pick whose enable is still saving hands off only if the dialog stayed open.
+	const dismissals = useRef(0);
 	const close = () => {
+		dismissals.current += 1;
 		onOpenChange(false);
 		reset();
 	};
@@ -220,11 +223,18 @@ export function AddAgentDialog({
 		// A ready, off or added agent needs no setting up: open its page (#907, #1171).
 		if (h && (tileState(h) === "Ready" || h.off || h.added)) {
 			// First run picks it to run now: an Off agent is turned on, as picking it asks.
-			if (onListed && h.off)
+			if (onListed && h.off) {
+				const started = dismissals.current;
 				return update.mutate(
 					{ off: { [id]: false } },
-					{ onSuccess: () => openPage(id) },
+					{
+						onSuccess: () => {
+							if (dismissals.current === started) openPage(id);
+						},
+						onError: (e) => setError(errorText(e)),
+					},
 				);
+			}
 			return openPage(id);
 		}
 		setPicked(id);
@@ -234,6 +244,7 @@ export function AddAgentDialog({
 		<Dialog
 			open={open}
 			onOpenChange={(o) => {
+				if (!o) dismissals.current += 1;
 				onOpenChange(o);
 				if (!o) reset();
 			}}
