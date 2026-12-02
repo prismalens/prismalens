@@ -142,23 +142,33 @@ function runBootstrap(name, npmDirName) {
 	const pathKey = Object.keys(process.env).find(
 		(k) => k.toUpperCase() === "PATH",
 	);
+	const extKey =
+		Object.keys(process.env).find((k) => k.toUpperCase() === "PATHEXT") ??
+		"PATHEXT";
+	// Lowercase and single-entry: cross-spawn splits PATHEXT on the host's delimiter and matches case-sensitively off Windows.
 	const env = {
 		...tmpEnv(rel.temp),
 		[pathKey]: npmDir + delimiter + process.env[pathKey],
+		[extKey]: ".cmd",
 	};
-	return { npmDir, res: runChecks(rel.args, "win32", env) };
+	const unsafe = env[pathKey]
+		.split(";")
+		.filter((entry) => /[\^%]/.test(entry))
+		.join("; ");
+	return { npmDir, unsafe, res: runChecks(rel.args, "win32", env) };
 }
 
 for (const char of ["^", "%"]) {
 	test(`on Windows the bootstrap npm install names an npm on a PATH entry containing ${char}`, () => {
-		const { npmDir, res } = runBootstrap(
+		const { npmDir, unsafe, res } = runBootstrap(
 			`boot-${char === "^" ? "caret" : "percent"}`,
 			`npm${char}dir`,
 		);
 		assert.equal(res.status, 1, res.stdout + res.stderr);
+		assert.ok(unsafe.includes(npmDir), unsafe);
 		assert.ok(
 			res.stderr.includes(
-				`npm cannot start: The command and the file it resolves to cannot contain ^ or % on Windows. PATH has ${npmDir}; remove them or put npm on a path without ^ or %.`,
+				`npm cannot start: The command and the file it resolves to cannot contain ^ or % on Windows. PATH has ${unsafe}; remove them or put npm on a path without ^ or %.`,
 			),
 			res.stderr,
 		);
