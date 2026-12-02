@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	HARNESS_IDS,
@@ -38,6 +38,22 @@ const snapshot = JSON.parse(
 const BRAND_DIR = join(process.cwd(), "src/assets/brands");
 const art = (file: string) =>
 	readFileSync(join(BRAND_DIR, `${file}.svg`), "utf8");
+const SHIPPED = readdirSync(BRAND_DIR)
+	.filter((f) => f.endsWith(".svg"))
+	.map((f) => f.slice(0, -".svg".length))
+	.sort();
+
+/** A file's root viewBox and the drawn box `brand:optics` padded it from, as numbers. */
+function boxes(file: string): { view: number[]; drawn: number[] | null } {
+	const tag = art(file).match(/<svg [^>]*>/)?.[0] ?? "";
+	const read = (name: string) =>
+		tag
+			.match(new RegExp(String.raw`\s${name}="([^"]*)"`))?.[1]
+			?.trim()
+			.split(/[\s,]+/)
+			.map(Number) ?? null;
+	return { view: read("viewBox") ?? [], drawn: read("data-optics-viewbox") };
+}
 
 function luminance(hex: string): number {
 	const full =
@@ -135,24 +151,93 @@ describe("AgentMark", () => {
 	});
 
 	it.each(BRANDS.map((b) => b.id))(
-		"draws %s's shipped files as they are: one background per theme, no fill or ink from the theme",
+		"draws %s's shipped files as they are: a plain background per theme, no scale, inset, fill or ink from the theme",
 		(id) => {
 			const brand = brandOf(id);
 			if (!brand) throw new Error(`no brand ${id}`);
 			const el = drawn(<MakerMark maker={modelMaker(id)} />) as HTMLElement;
-			expect(el.getAttribute("data-testid")).toBe("agent-logo");
-			expect(el.getAttribute("data-brand")).toBe(id);
-			expect(el.style.getPropertyValue("--logo-light")).toBe(
+			expect([
+				el.getAttribute("data-testid"),
+				el.getAttribute("data-brand"),
+				el.getAttribute("data-scale"),
+				el.style.getPropertyValue("--logo-light"),
+				el.style.getPropertyValue("--logo-dark"),
+				el.style.getPropertyValue("--logo-inset"),
+			]).toEqual([
+				"agent-logo",
+				id,
+				null,
 				`url("${brandUrl(brand, "light")}")`,
-			);
-			expect(el.style.getPropertyValue("--logo-dark")).toBe(
 				`url("${brandUrl(brand, "dark")}")`,
-			);
-			expect(el.className).toContain("bg-(image:--logo-light)");
-			expect(el.className).toContain("dark:bg-(image:--logo-dark)");
+				"",
+			]);
+			const classes = el.className.split(/\s+/);
+			expect(
+				["bg-(image:--logo-light)", "dark:bg-(image:--logo-dark)"].filter(
+					(c) => !classes.includes(c),
+				),
+			).toEqual([]);
+			expect(classes.filter((c) => c.startsWith("after:"))).toEqual([]);
 			expect(el.className).not.toMatch(/(^|\s)(text-|fill-|\[&_|\[--)/);
 		},
 	);
+
+	it("pads every padded file's viewBox from its drawn box by 1/s around its centre, s from 0.85 to under 1", () => {
+		const padded = SHIPPED.filter((f) => boxes(f).drawn);
+		const off = padded.flatMap((f) => {
+			const { view, drawn: box } = boxes(f);
+			const [x = 0, y = 0, w = 0, h = 0] = box ?? [];
+			const s = w / (view[2] ?? 0);
+			const centred =
+				Math.abs(view[0] + view[2] / 2 - (x + w / 2)) < 0.01 &&
+				Math.abs(view[1] + view[3] / 2 - (y + h / 2)) < 0.01;
+			const square = Math.abs(h / view[3] - s) < 0.001;
+			return s >= 0.85 - 0.001 && s < 1 && centred && square ? [] : [f];
+		});
+		expect(padded.length).toBe(8);
+		expect(off).toEqual([]);
+	});
+
+	it("pads codex-color to 0.85 of its box and leaves claude-spark unpadded", () => {
+		expect([boxes("codex-color"), boxes("claude-spark")]).toEqual([
+			{ view: [-2.118, -2.118, 28.235, 28.235], drawn: [0, 0, 24, 24] },
+			{ view: [0, 0, 94, 94], drawn: null },
+		]);
+	});
+
+	it("never pads a brand with an owner's minimum size (opencode)", () => {
+		expect(
+			["opencode-light", "opencode-dark"].map((f) => boxes(f).drawn),
+		).toEqual([null, null]);
+	});
+
+	it("marks Claude Code with Claude's spark and Anthropic with its symbol, slate on light and ivory on dark, both from the press kit", () => {
+		const press = (id: string) => {
+			const b = brandOf(id);
+			return [b?.files, b?.source];
+		};
+		expect([press("claude-code"), press("anthropic")]).toEqual([
+			[
+				{ light: "claude-spark", dark: "claude-spark" },
+				"https://www.anthropic.com/press-kit",
+			],
+			[
+				{ light: "anthropic-slate", dark: "anthropic-ivory" },
+				"https://www.anthropic.com/press-kit",
+			],
+		]);
+		expect([...new Set(colours(art("anthropic-slate")))]).toEqual(["#141413"]);
+		expect([...new Set(colours(art("anthropic-ivory")))]).toEqual(["#FAF9F5"]);
+		expect(
+			readdirSync(BRAND_DIR).filter((f) =>
+				[
+					"claudecode-color.svg",
+					"anthropic-light.svg",
+					"anthropic-dark.svg",
+				].includes(f),
+			),
+		).toEqual([]);
+	});
 
 	it.each(BRANDS.flatMap((b) => THEMES.map((t) => [b.id, t] as const)))(
 		"ships %s's %s file with its own colours, none from the theme's ink",

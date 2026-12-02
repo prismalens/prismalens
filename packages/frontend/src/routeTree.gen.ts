@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as DesignRouteImport } from './routes/[_]design'
 import { Route as PairRouteImport } from './routes/pair'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAlertsRouteRouteImport } from './routes/_authenticated/alerts/route'
 import { Route as AuthenticatedAutomationRouteImport } from './routes/_authenticated/automation'
@@ -50,6 +51,11 @@ const DesignRoute = DesignRouteImport.update({
 const PairRoute = PairRouteImport.update({
   id: '/pair',
   path: '/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
+  '/welcome': typeof WelcomeRoute
   '/alerts': typeof AuthenticatedAlertsRouteRouteWithChildren
   '/incidents': typeof AuthenticatedIncidentsRouteRouteWithChildren
   '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
@@ -228,6 +235,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
+  '/welcome': typeof WelcomeRoute
   '/automation': typeof AuthenticatedAutomationRoute
   '/events': typeof AuthenticatedEventsRoute
   '/new': typeof AuthenticatedNewRoute
@@ -255,6 +263,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/_design': typeof DesignRoute
   '/pair': typeof PairRoute
+  '/welcome': typeof WelcomeRoute
   '/_authenticated/alerts': typeof AuthenticatedAlertsRouteRouteWithChildren
   '/_authenticated/incidents': typeof AuthenticatedIncidentsRouteRouteWithChildren
   '/_authenticated/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_design'
     | '/pair'
+    | '/welcome'
     | '/alerts'
     | '/incidents'
     | '/settings'
@@ -315,6 +325,7 @@ export interface FileRouteTypes {
   to:
     | '/_design'
     | '/pair'
+    | '/welcome'
     | '/automation'
     | '/events'
     | '/new'
@@ -341,6 +352,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/_design'
     | '/pair'
+    | '/welcome'
     | '/_authenticated/alerts'
     | '/_authenticated/incidents'
     | '/_authenticated/settings'
@@ -372,6 +384,7 @@ export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   DesignRoute: typeof DesignRoute
   PairRoute: typeof PairRoute
+  WelcomeRoute: typeof WelcomeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -395,6 +408,13 @@ declare module '@tanstack/react-router' {
       path: '/pair'
       fullPath: '/pair'
       preLoaderRoute: typeof PairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/': {
@@ -692,6 +712,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   DesignRoute: DesignRoute,
   PairRoute: PairRoute,
+  WelcomeRoute: WelcomeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

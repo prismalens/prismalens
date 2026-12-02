@@ -18,6 +18,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "@playwright/test";
+import { setFirstRunDone } from "../steps/product";
 
 test.describe.configure({ mode: "serial" });
 
@@ -59,11 +60,13 @@ test("first run: a fresh artifact serves the SPA from the same origin as its API
 	await expect(page.getByText("Nothing to pair")).toBeVisible();
 
 	// The startup link `pl up` printed, opened the way the operator opens it,
-	// lands on the incidents list with no account and no click.
+	// lands on first run's welcome screen with no account and no click (#1239).
 	const startup = startupLink();
 	await page.goto(startup);
 	// Pairing ends in a client-side navigation, which fires no load event.
-	await expect(page).toHaveURL(/\/incidents/, { timeout: 30_000 });
+	await expect(page).toHaveURL(/\/welcome/, { timeout: 30_000 });
+	await expect(page.getByTestId("welcome")).toBeVisible();
+	await setFirstRunDone(page, true, new URL(startup).origin);
 	await page.context().storageState({ path: PAIRED_STATE });
 });
 

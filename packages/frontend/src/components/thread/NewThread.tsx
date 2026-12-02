@@ -9,7 +9,7 @@ import type {
 	ThreadStartSubject,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	defaultAccessOf,
 	useAgentChoice,
@@ -81,6 +81,9 @@ export function NewThread({
 	autoFocus = true,
 	lean,
 	onRepeat,
+	onAgent,
+	agent: switchTo,
+	quiet,
 }: {
 	subject: ThreadStartSubject;
 	/** The subject the box keeps its draft under, when that differs from the one the send starts on. */
@@ -105,6 +108,12 @@ export function NewThread({
 	lean?: boolean;
 	/** `/repeat`: this box, as a new schedule's form (#1020). */
 	onRepeat?: (draft: SchedulePrefill) => void;
+	/** The agent and model the box will send to, as they change. */
+	onAgent?: (agent: { id: string | undefined; model: string }) => void;
+	/** Switches the box to this agent in place, keeping its draft: first run's Set up an agent. */
+	agent?: string;
+	/** A panel beside the box already explains the agent's state, so the box only blocks. */
+	quiet?: boolean;
 }) {
 	const choice = useAgentChoice();
 	const start = useStartThread();
@@ -136,6 +145,18 @@ export function NewThread({
 	const hid = harness?.id as HarnessId | undefined;
 	const model =
 		picked.model ?? (hid ? (choice.models[hid] ?? choice.model) : "") ?? "";
+	useEffect(() => {
+		onAgent?.({ id: hid, model });
+	}, [hid, model]);
+	useEffect(() => {
+		if (switchTo)
+			setPicked((p) => ({
+				...p,
+				harness: switchTo as HarnessId,
+				model: undefined,
+				effort: undefined,
+			}));
+	}, [switchTo]);
 	const effort =
 		picked.effort !== undefined
 			? picked.effort
@@ -297,7 +318,7 @@ export function NewThread({
 			}
 			branch={branch}
 			blockedReason={gate.blockedReason}
-			notice={gate.warning}
+			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
 				seed?.forkOf ? (

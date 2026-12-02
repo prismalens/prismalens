@@ -219,7 +219,17 @@ async function make(/** @type {string[]} */ argv) {
 	const key = [];
 	try {
 		await page.goto(`${state.url}/pair#${token}`);
-		await page.waitForURL(/\/(new|incidents|threads)/, { timeout: 60_000 });
+		await page.waitForURL(/\/(new|incidents|threads|welcome)/, {
+			timeout: 60_000,
+		});
+		// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+		await page.evaluate(() =>
+			fetch("/api/projects/import/dismiss", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ dismissed: true }),
+			}),
+		);
 		for (const [i, screen] of SCREENS.entries()) {
 			const m = screen.match(/^\{thread:(\d)\}$/);
 			const url = m ? threads[Number(m[1])] : `${state.url}${screen}`;

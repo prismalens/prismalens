@@ -412,6 +412,50 @@ describe("Add agent steps (#907)", () => {
 	});
 });
 
+describe("Add agent from first-run onboarding (#1239)", () => {
+	const finish = async (
+		onListed: (id: string) => void,
+		onOpenChange: (o: boolean) => void,
+	) => {
+		await act(async () =>
+			root.render(
+				<AddAgentDialog open onOpenChange={onOpenChange} onListed={onListed} />,
+			),
+		);
+		await click("add-agent-tile-codex");
+		await click("add-agent-next");
+		await click("add-agent-next");
+		await click("add-agent-check-and-add");
+	};
+
+	it("hands a sign-in-needed agent to onListed and closes, without opening Settings", async () => {
+		checkAsync.mockResolvedValue({
+			outcome: "sign-in-needed",
+			detail: "sign in needed",
+		});
+		const onListed = vi.fn();
+		const onOpenChange = vi.fn();
+		await finish(onListed, onOpenChange);
+		expect(mutateAsync).toHaveBeenCalledWith({ added: { codex: true } });
+		expect(onListed).toHaveBeenCalledWith("codex");
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("hands an agent whose check passes to onListed and closes", async () => {
+		checkAsync.mockResolvedValue({
+			outcome: "answers-acp",
+			detail: "answers ACP",
+		});
+		const onListed = vi.fn();
+		const onOpenChange = vi.fn();
+		await finish(onListed, onOpenChange);
+		expect(onListed).toHaveBeenCalledWith("codex");
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+});
+
 describe("Run in terminal inside Add agent (#931)", () => {
 	function WithTerminal() {
 		const [open, setOpen] = useState(true);

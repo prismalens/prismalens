@@ -191,6 +191,14 @@ async function signIn(browser, base, viewport) {
 			body: JSON.stringify({ noticed: true, dismissed: true }),
 		}),
 	);
+	// Past first run's one-time screen, which every app route redirects to (#1239).
+	await p0.evaluate(() =>
+		fetch("/api/projects/import/dismiss", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ dismissed: true }),
+		}),
+	);
 	const state = await pairing.storageState();
 	await pairing.close();
 	return state;

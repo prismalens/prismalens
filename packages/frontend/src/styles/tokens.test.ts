@@ -8,6 +8,7 @@ import { act, createElement, type ElementType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
@@ -167,6 +168,31 @@ describe("contrast nudges and 48 px touch targets (#848 case 20)", () => {
 			"button",
 		]);
 		for (const b of buttons) expect(b.matches(prelude)).toBe(true);
+		act(() => root.unmount());
+	});
+
+	it("keeps a checkbox's 16 px box on touch and still gives it the 48 px tap area (#1239)", () => {
+		const own = touchRules().find((n) => n.prelude.includes('[class*="after:"]'));
+		const tap = tapRule()?.prelude.replace(/::after$/, "") ?? "";
+		const host = document.createElement("div");
+		const root = createRoot(host);
+		act(() =>
+			root.render(
+				createElement(
+					"div",
+					null,
+					createElement(Checkbox, { "aria-label": "plain" }),
+					createElement(Checkbox, { "aria-label": "own", className: "after:inset-0" }),
+				),
+			),
+		);
+		const [plain, drawsAfter] = Array.from(host.querySelectorAll("button"));
+		expect([
+			plain?.getAttribute("role"),
+			plain?.matches(slotRule()?.prelude ?? ""),
+			drawsAfter?.matches(own?.prelude ?? ""),
+			plain?.matches(tap),
+		]).toEqual(["checkbox", false, false, true]);
 		act(() => root.unmount());
 	});
 

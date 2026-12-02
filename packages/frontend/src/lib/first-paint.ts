@@ -32,6 +32,8 @@ const THREAD_CALLS = [
 ];
 /** The transcript's own pages and turns: what the reader scrolls to never waits behind held calls. */
 const THREAD_SOON = ["/api/investigations/$1/window/*"];
+/** The signed-in routes' guard asks it before any page draws, so it is never held (#1239). */
+const GUARD_CALLS = ["/api/projects/import/available"];
 /** The model picker's agents and default: it reads "…" until they land. */
 const PICKER_CALLS = ["/api/settings/harnesses", "/api/settings/harness"];
 /** The header's git and PR state and the details card: 10 s in, behind 25 reads, before #1130. */
@@ -230,7 +232,7 @@ export function holdForFirstPaint(at: string): void {
 				.replace("\\$item", "[^&]+")
 				.replace(/\\\*$/, ".*")}$`,
 		);
-	allowed = [...page.calls, ...(page.soon ?? [])].map(match);
+	allowed = [...page.calls, ...(page.soon ?? []), ...GUARD_CALLS].map(match);
 	first = (page.next ?? []).map(match);
 	holding = true;
 	setTimeout(releaseHeld, HOLD_MAX_MS);

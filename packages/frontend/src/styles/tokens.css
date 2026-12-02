@@ -204,7 +204,7 @@
 	}
 	/* An asChild trigger's slot replaces the Button's, so triggers are named too (OBJ-011). */
 	:where(
-		button:not([role="switch"]),
+		button:not([role="switch"], [role="checkbox"]),
 		[data-slot="button"],
 		[data-slot$="-trigger"]
 	) {
@@ -213,7 +213,7 @@
 	}
 	/* A control that draws its own ::after keeps a real 48 px box. */
 	:where(
-		button:not([role="switch"])[class*="after:"],
+		button:not([role="switch"], [role="checkbox"])[class*="after:"],
 		[data-slot="button"][class*="after:"],
 		[data-slot$="-trigger"][class*="after:"]
 	) {

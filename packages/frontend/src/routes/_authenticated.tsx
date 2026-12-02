@@ -24,6 +24,7 @@ import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { useVisitTrail } from "@/hooks/use-back";
 import { readOperator } from "@/hooks/use-operator";
 import { useLiveChanges } from "@/lib/api/live-refresh";
+import { orpc } from "@/lib/api/orpc-client";
 import { lazyPart, useAfterFirstContent, useOpenedOnce } from "@/lib/lazy";
 
 // What the first frame does not show loads after it (#1101 category 12).
@@ -44,11 +45,29 @@ const ShortcutSheet = lazyPart(() =>
 
 export const Route = createFileRoute("/_authenticated")({
 	ssr: false,
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, location }) => {
 		const whoami = await readOperator(context.queryClient);
 		if (!whoami.via) {
 			throw redirect({ to: "/pair" });
 		}
+		// First run opens on its one-time screen; a failed or stalled check never holds the app back.
+		const avail = await Promise.race([
+			context.queryClient
+				.ensureQueryData(
+					orpc.projectImport.importAvailable.queryOptions({
+						input: {},
+						retry: false,
+					}),
+				)
+				.catch(() => null),
+			new Promise<null>((r) => setTimeout(r, 3_000, null)),
+		]);
+		if (!avail?.available || avail.dismissed) return;
+		const { showFirstRun } = await import("@/lib/first-run-gate");
+		if (await showFirstRun())
+			throw redirect({
+				href: `/welcome?next=${encodeURIComponent(location.href)}`,
+			});
 	},
 	component: AuthenticatedLayout,
 });

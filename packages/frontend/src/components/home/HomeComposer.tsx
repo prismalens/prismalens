@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessId } from "@prismalens/config/harness";
 import type {
 	HarnessStatus,
 	Severity,
@@ -15,7 +16,7 @@ import {
 	Plus,
 	Siren,
 } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	CHIP,
@@ -23,6 +24,7 @@ import {
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
 import { providerState } from "@/components/agent/agent-choice";
+import { agentReadiness } from "@/components/agent/agent-readiness";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
@@ -31,9 +33,12 @@ import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { codeWhere } from "@/components/services/service-detail.utils";
 import { Hint } from "@/components/shared/Hint";
 import { RestartNotice } from "@/components/shell/RestartNotice";
+import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
+import { useToast } from "@/hooks/use-toast";
 import { useRepositories, useServices } from "@/lib/api/hooks";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
+import type { ImportedAgent } from "@/lib/import-agent";
 import {
 	lastSubject,
 	onlyProject,
@@ -43,8 +48,10 @@ import {
 } from "@/lib/last-subject";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
+import { AgentRecovery } from "./AgentRecovery";
 import { HomeHandover as HomeHandoverView } from "./HomeHandover";
 import { HomePurpose as HomePurposeView } from "./HomePurpose";
+import { useImportHandOff } from "./use-import-handoff";
 
 /** Repeat's dialog loads when it opens (#1101 category 12). */
 const ScheduleDialog = lazyPart(() =>
@@ -62,6 +69,10 @@ export interface NewThreadSearch {
 	note?: boolean;
 	/** A seeded box's own draft (Ask in a new thread, `/new`): never Home's shared one. */
 	draft?: string;
+	/** An agent that can't run yet: the composer shows its install or sign-in in place (#1239). */
+	setup?: string;
+	/** The hand-off's agent, for a window that never saw its draft's seed (the desktop's first run). */
+	agent?: string;
 }
 
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "info"];
@@ -116,6 +127,43 @@ export function HomeComposer({
 	const canSchedule = useSchedules().data?.canEdit === true;
 	const [repeat, setRepeat] = useState<SchedulePrefill | null>(null);
 	const [adding, setAdding] = useState(false);
+	// First use, latched: a first project opens its composer rather than only picking it (#1239).
+	const [firstRun, setFirstRun] = useState<boolean | null>(null);
+	useEffect(() => {
+		if (firstRun === null && reposQ.data) setFirstRun(repos.length === 0);
+	}, [firstRun, reposQ.data, repos.length]);
+	const choice = useAgentChoice();
+	const seedAgent = useMemo(
+		() => peekNewThreadSeed(search.draft)?.harness,
+		[search.draft],
+	);
+	const { toast } = useToast();
+	// What the box will send to: the recovery and the chip follow a switch (#1239).
+	const [live, setLive] = useState<{ id: string | undefined; model: string }>();
+	// An agent Set up an agent listed, applied to the box in place so its draft stays.
+	const [switchTo, setSwitchTo] = useState<string>();
+	const liveAgent = live?.id
+		? (choice.harnesses ?? []).find((h) => h.id === live.id)
+		: undefined;
+	const liveReady =
+		!!liveAgent && agentReadiness(liveAgent, live?.model ?? "") === "ready";
+	// The hand-off's setup, for whichever agent the box will send to now.
+	const showSetup = !!search.setup && (search.setup !== "ready" || !liveReady);
+	const confirmAdded = (n: number) => {
+		if (n > 1) toast({ title: `Added ${n} projects` });
+	};
+	const handOff = useImportHandOff();
+	/** Opens the project's composer on the agent the import picks, with its recovery when none runs. */
+	const openComposer = (repositoryId: string, agents: ImportedAgent[]) => {
+		setFirstRun(false);
+		set({
+			service: undefined,
+			none: undefined,
+			incident: undefined,
+			note: undefined,
+			...handOff(repositoryId, agents),
+		});
+	};
 	// A default arriving after typing would swap the box to another scope's draft (#1216).
 	const [typed, setTyped] = useState(false);
 	const only = typed ? undefined : onlyProject(repos, search);
@@ -174,7 +222,13 @@ export function HomeComposer({
 					onOpenChange={setAdding}
 					onAdded={(id) => {
 						setAdding(false);
-						pick(`project:${id}`);
+						if (firstRun) openComposer(id, []);
+						else pick(`project:${id}`);
+					}}
+					onImported={(done) => {
+						setAdding(false);
+						confirmAdded(done.added);
+						openComposer(done.repositoryId, done.agents);
 					}}
 				/>
 			)}
@@ -202,7 +256,7 @@ export function HomeComposer({
 					<Mark id="code" state="missing" word="No code linked" />
 				</Link>
 			)}
-			<AgentReady />
+			<AgentReady agentId={live?.id ?? seedAgent} model={live?.model} />
 			{(service || incident) && (
 				<button
 					type="button"
@@ -263,6 +317,10 @@ export function HomeComposer({
 			</h2>
 			<HomePurpose />
 			<NewThread
+				key={search.draft ?? "home"}
+				quiet={showSetup}
+				onAgent={setLive}
+				agent={switchTo ?? (seedAgent ? undefined : search.agent)}
 				subject={subject}
 				scopeSubject={subjectOf(picked)}
 				draft={search.draft}
@@ -293,6 +351,17 @@ export function HomeComposer({
 							]
 				}
 			/>
+			{showSetup && live && (
+				<AgentRecovery
+					agentId={live.id}
+					model={live.model}
+					onClose={() => set({ setup: undefined })}
+					onAgentAdded={(id) => {
+						setSwitchTo(id);
+						set({ setup: id });
+					}}
+				/>
+			)}
 			<RestartNoticeInline />
 			<HomeHandover />
 			{repeat && (
@@ -396,31 +465,35 @@ function SubjectPicker({
 	);
 }
 
-/** Ready once the agent answered a check; installed but silent needs a sign-in or a fix. */
-export function agentReadiness(
-	h: HarnessStatus | undefined,
-	model?: string | null,
-): "ready" | "signIn" | "missing" {
-	if (!h?.installed) return "missing";
-	if (h.checked?.outcome !== "answers-acp") return "signIn";
-	const login = providerState(h, model);
-	return login === "signed-out" || login === "unchecked" ? "signIn" : "ready";
-}
+export { agentReadiness };
 
 /** The default agent's logo with its readiness dot; not ready opens Settings, Agent. */
-export function AgentReady() {
+export function AgentReady({
+	agentId,
+	model: given,
+}: {
+	agentId?: string;
+	model?: string;
+} = {}) {
 	const choice = useAgentChoice();
 	if (choice.isLoading) return null;
-	const h = choice.effective;
-	const state = agentReadiness(h, choice.model);
+	// The box's own agent and model when it reports them; else the default's.
+	const seeded = agentId
+		? choice.harnesses.find((x) => x.id === agentId)
+		: undefined;
+	const h = seeded ?? choice.effective;
+	const model =
+		given ??
+		(seeded ? (choice.models[seeded.id as HarnessId] ?? "") : choice.model);
+	const state = agentReadiness(h, model);
 	const word = !h
 		? "No agent installed"
 		: state === "ready"
 			? `${h.label} ready`
 			: state === "missing"
 				? `${h.label} not installed`
-				: (unreadyReason(h, choice.model) ??
-					(providerState(h, choice.model) === "unchecked"
+				: (unreadyReason(h, model) ??
+					(providerState(h, model) === "unchecked"
 						? `${h.label}: sign-in not checked`
 						: `${h.label} not checked`));
 	return (
