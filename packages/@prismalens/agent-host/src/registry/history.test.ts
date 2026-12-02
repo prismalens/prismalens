@@ -17,7 +17,7 @@ import type {
 	HistoryResult,
 	HistorySqlite,
 } from "./history.js";
-import { HistoryFormatError, loadHistoryReader } from "./history/common.js";
+import { HistoryFormatError, loadHistoryReader, loadHistoryRoots } from "./history/common.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -566,5 +566,60 @@ describe("a broken store is that agent's alone (#1239 (a) 8)", () => {
 		expect(BROKEN).toContain(got["claude-code"]?.status.state);
 		expect(got["claude-code"]?.rows).toEqual([]);
 		expect(others(got)).toEqual(others(base));
+	});
+});
+
+describe("each reader's own data folders (#1239)", () => {
+	const rootsOf = async (platform: NodeJS.Platform, home: string, env: Record<string, string | undefined>) => {
+		const out: Record<string, string[]> = {};
+		for (const r of historyRows()) out[r.id] = (await loadHistoryRoots(r.id))({ env, home, platform, join: posix.join });
+		return out;
+	};
+
+	it("names exactly the folders each of the seven readers reads on linux with no env", async () => {
+		expect(await rootsOf("linux", "/home/u", {})).toEqual({
+			antigravity: ["/home/u/.gemini/antigravity", "/home/u/.gemini/antigravity-cli"],
+			"claude-code": ["/home/u/.claude"],
+			codex: ["/home/u/.codex"],
+			copilot: ["/home/u/.copilot"],
+			gemini: ["/home/u/.gemini", "/home/u/.cache/.gemini"],
+			goose: ["/home/u/.local/share/goose"],
+			opencode: ["/home/u/.local/share/opencode"],
+		});
+	});
+
+	it("adds goose's Application Support data folder on darwin", async () => {
+		expect(await rootsOf("darwin", "/Users/u", {})).toEqual({
+			antigravity: ["/Users/u/.gemini/antigravity", "/Users/u/.gemini/antigravity-cli"],
+			"claude-code": ["/Users/u/.claude"],
+			codex: ["/Users/u/.codex"],
+			copilot: ["/Users/u/.copilot"],
+			gemini: ["/Users/u/.gemini", "/Users/u/.cache/.gemini"],
+			goose: ["/Users/u/.local/share/goose", "/Users/u/Library/Application Support/Block/goose/data"],
+			opencode: ["/Users/u/.local/share/opencode"],
+		});
+	});
+
+	it("moves each root to its env override on linux", async () => {
+		const env = {
+			CLAUDE_CONFIG_DIR: "/c", CODEX_HOME: "/x", COPILOT_HOME: "/p", GEMINI_CLI_HOME: "/gc",
+			GEMINI_HOME: "/gh", GOOSE_PATH_ROOT: "/g", XDG_DATA_HOME: "/xd",
+		};
+		expect(await rootsOf("linux", "/home/u", env)).toEqual({
+			antigravity: ["/gh/antigravity", "/gh/antigravity-cli"],
+			"claude-code": ["/c"],
+			codex: ["/x"],
+			copilot: ["/p"],
+			gemini: ["/gc/.gemini", "/home/u/.cache/.gemini"],
+			goose: ["/g/data"],
+			opencode: ["/xd/opencode"],
+		});
+	});
+
+	it("rejects loadHistoryRoots for cursor, an agent with no reader file, as module not found for history/cursor.js", async () => {
+		await expect(loadHistoryRoots("cursor")).rejects.toMatchObject({
+			code: "ERR_MODULE_NOT_FOUND",
+			message: expect.stringContaining("history/cursor.js"),
+		});
 	});
 });

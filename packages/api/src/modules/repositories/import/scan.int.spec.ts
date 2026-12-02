@@ -31,9 +31,10 @@ vi.mock("node:dns", async (orig) => recorded("dns", await orig<Record<string, un
 vi.mock("node:http", async (orig) => recorded("http", await orig<Record<string, unknown>>(), ["request", "get"]));
 vi.mock("node:https", async (orig) => recorded("https", await orig<Record<string, unknown>>(), ["request", "get"]));
 
-const { ProjectScanner, ScanBusy, listVolumes, SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS } =
+const { ProjectScanner, ScanBusy, listVolumes, exclusions, SCAN_DEADLINE_MS, LIST_MAX, PRECHECK_MAX, PRECHECK_DAYS } =
 	await import("./scan.js");
 const { VOLUME_COMMAND } = await import("./classify.js");
+const { posix } = await import("node:path");
 const { OpGate } = await import("./gate.js");
 const F = await import("./__fixtures__/fake-disk.js");
 const { FakeDisk, NOW, DAY, row, found } = F;
@@ -487,4 +488,26 @@ describe("deadline (#1239 (a) 10)", () => {
 		const again = await scanner.scan(() => false);
 		expect(again.candidates.map((c) => c.path).sort()).toEqual(["/w/fast", "/w/slow"]);
 	}, 15_000);
+});
+
+describe("an agent's own data folder is never a project (#1239)", () => {
+	const excludedUnder = async (env: Record<string, string>, paths: string[]) => {
+		const ex = await exclusions({ ...scanDeps(new FakeDisk(), {}), env }, posix);
+		return paths.map((p) => [p, ex.has(p)]);
+	};
+
+	it("excludes goose's ~/.local/share/goose and Gemini CLI's ~/.cache/.gemini on linux, and still offers /w/plain", async () => {
+		expect(await excludedUnder({}, ["/home/u/.local/share/goose/proj", "/home/u/.cache/.gemini/tmp/proj", "/w/plain"])).toEqual([
+			["/home/u/.local/share/goose/proj", true],
+			["/home/u/.cache/.gemini/tmp/proj", true],
+			["/w/plain", false],
+		]);
+	});
+
+	it("excludes /g/data under GOOSE_PATH_ROOT=/g, and still offers /g/proj", async () => {
+		expect(await excludedUnder({ GOOSE_PATH_ROOT: "/g" }, ["/g/data/proj", "/g/proj"])).toEqual([
+			["/g/data/proj", true],
+			["/g/proj", false],
+		]);
+	});
 });
