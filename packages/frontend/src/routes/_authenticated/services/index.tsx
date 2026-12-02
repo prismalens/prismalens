@@ -100,7 +100,9 @@ function ServicesPage() {
 	// The review row whose Make it a service form is open: a name and its label rule (#1239).
 	const [making, setMaking] = useState<string | null>(null);
 	// Services made whose link failed, by row, so a reopened form retries only the link.
-	const [created, setCreated] = useState<Record<string, string>>({});
+	const [created, setCreated] = useState<
+		Record<string, { id: string; name: string }>
+	>({});
 
 	const updateSearch = useCallback(
 		(updates: Partial<ServicesSearch>) => {
@@ -481,8 +483,8 @@ function ServicesPage() {
 														defaultName={item.name}
 														linked={[]}
 														created={created[item.key]}
-														onCreated={(id) =>
-															setCreated((c) => ({ ...c, [item.key]: id }))
+														onCreated={(made) =>
+															setCreated((c) => ({ ...c, [item.key]: made }))
 														}
 														onMade={() => {
 															setMaking((m) => (m === item.key ? null : m));
