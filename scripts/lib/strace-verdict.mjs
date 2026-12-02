@@ -83,8 +83,12 @@ export function parseCall(line) {
  */
 function firstString(text) {
 	const m = /"((?:[^"\\]|\\.)*)"/.exec(text);
-	if (!m) return null;
-	return (m[1] ?? "").replace(/\\(x[0-9a-f]{2}|[0-7]{1,3}|.)/g, (_, e) =>
+	return m ? unescapeC(m[1] ?? "") : null;
+}
+
+/** @param {string} text strace's C escapes: `\"`, `\\`, `\n`, `\74`, `\x3e` */
+function unescapeC(text) {
+	return text.replace(/\\(x[0-9a-f]{2}|[0-7]{1,3}|.)/g, (_, e) =>
 		e[0] === "x"
 			? String.fromCharCode(Number.parseInt(e.slice(1), 16))
 			: /^[0-7]/.test(e)
@@ -97,45 +101,88 @@ function firstString(text) {
 	);
 }
 
+/** A socket's `-yy` tag opens with its protocol and `:[`, e.g. `TCP:[`. */
+const SOCKET_OPEN = /^[A-Za-z][A-Za-z0-9-]*:\[/;
+
 /**
- * The `-y` decoration of the call's first argument: `3</a/b>` gives `/a/b`.
- * @param {string} args
+ * Where the fd annotation opened by the `<` at `open` closes. strace escapes `<` and `>` in a
+ * path (`\74`, `\76`, `print_quoted_string_ex(..., "<>")` in its `src/util.c`); a socket tag keeps
+ * a literal `->` inside its `[...]`.
+ * @param {string} s
+ * @param {number} open
  */
-function firstFdTag(args) {
-	const m = /^(?:-?\d+|AT_FDCWD)<(.*?)>(?:,|$)/.exec(args);
-	return m ? (m[1] ?? null) : null;
+function annotationEnd(s, open) {
+	const socket = SOCKET_OPEN.test(s.slice(open + 1));
+	let depth = 0;
+	let quoted = false;
+	for (let i = open + 1; i < s.length; i++) {
+		const c = s[i];
+		if (c === "\\") i++;
+		else if (!socket) {
+			if (c === ">") return i;
+		} else if (quoted) {
+			if (c === '"') quoted = false;
+		} else if (c === '"') quoted = true;
+		else if (c === "[") depth++;
+		else if (c === "]") depth--;
+		else if (c === ">" && depth === 0) return i;
+	}
+	return -1;
 }
 
 /**
- * The `-y` decoration of the call's `n`th argument, counting top-level commas only.
+ * A call's top-level arguments: commas inside strings, `[...]`, `{...}`, `(...)` and fd
+ * annotations do not split.
  * @param {string} args
- * @param {number} n
  */
-export function fdTagAt(args, n) {
+export function splitArgs(args) {
+	/** @type {string[]} */
+	const out = [];
 	let depth = 0;
-	let quoted = false;
 	let start = 0;
-	let index = 0;
-	for (let i = 0; i <= args.length; i++) {
+	for (let i = 0; i < args.length; i++) {
 		const c = args[i];
-		if (quoted) {
-			if (c === "\\") i++;
-			else if (c === '"') quoted = false;
-			continue;
-		}
-		if (c === '"') quoted = true;
-		else if (c === "[" || c === "{" || c === "(" || c === "<") depth++;
-		// `->` joins a socket's endpoints; it closes nothing.
-		else if (c === ">" && args[i - 1] === "-") continue;
-		else if (c === "]" || c === "}" || c === ")" || c === ">") depth--;
-		else if ((c === "," && depth === 0) || c === undefined) {
-			if (index === n) return firstFdTag(args.slice(start, i).trim());
-			index++;
+		if (c === '"') {
+			for (i++; i < args.length && args[i] !== '"'; i++)
+				if (args[i] === "\\") i++;
+		} else if (c === "<" && /(?:\d|AT_FDCWD)$/.test(args.slice(start, i))) {
+			const end = annotationEnd(args, i);
+			if (end < 0) break;
+			i = end;
+		} else if (c === "[" || c === "{" || c === "(") depth++;
+		else if (c === "]" || c === "}" || c === ")") depth--;
+		else if (c === "," && depth === 0) {
+			out.push(args.slice(start, i).trim());
 			start = i + 1;
 		}
 	}
-	return null;
+	out.push(args.slice(start).trim());
+	return out;
 }
+
+/**
+ * The `-y` annotation of one argument: `3</a/b>` gives `/a/b`, a path unescaped, a socket tag as printed.
+ * @param {string} arg
+ */
+function fdTag(arg) {
+	const m = /^(?:-?\d+|AT_FDCWD)</.exec(arg);
+	if (!m) return null;
+	const open = m[0].length - 1;
+	const end = annotationEnd(arg, open);
+	if (end !== arg.length - 1) return null;
+	const body = arg.slice(open + 1, end);
+	return SOCKET_OPEN.test(body) ? body : unescapeC(body);
+}
+
+/** @param {string} args */
+const firstFdTag = (args) => fdTag(splitArgs(args)[0] ?? "");
+
+/**
+ * The `-y` annotation of the call's `n`th top-level argument.
+ * @param {string} args
+ * @param {number} n
+ */
+export const fdTagAt = (args, n) => fdTag(splitArgs(args)[n] ?? "");
 
 /**
  * A socket's `-yy` tag, as `{proto, local, peer}`; anything else gives null.

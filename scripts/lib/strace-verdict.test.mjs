@@ -8,6 +8,7 @@ import {
 	gitSubcommand,
 	parseCall,
 	socketTag,
+	splitArgs,
 	straceVerdict,
 } from "./strace-verdict.mjs";
 
@@ -277,4 +278,47 @@ test("a splice reading from a socket into a file is not a send violation", () =>
 		"1  splice(12<TCP:[10.0.0.4:5->192.0.2.1:9]>, NULL, 9</h/f>, NULL, 4096, 0) = 4096",
 	]);
 	assert.deepEqual(kinds(v), []);
+});
+
+const SPLICE_ARGS =
+	"7</tmp/pl-doctor-1/fifo[\\76, x>, NULL, 12<TCP:[10.0.0.4:5->192.0.2.1:9]>, NULL, 4096, 0";
+const ODD_NAME_ARGS = '3</tmp/tmp.F/x[\\76]\\74,\\"a b|>, "", 262144';
+
+test("a path annotation with an escaped > and a comma stays one argument, and a later socket tag keeps its ->", () => {
+	assert.equal(splitArgs(SPLICE_ARGS).length, 6);
+	assert.equal(fdTagAt(SPLICE_ARGS, 0), "/tmp/pl-doctor-1/fifo[>, x");
+	assert.equal(fdTagAt(SPLICE_ARGS, 2), "TCP:[10.0.0.4:5->192.0.2.1:9]");
+});
+
+test('a path with brackets, escaped < > and ", a comma and a space comes back unescaped', () => {
+	assert.equal(splitArgs(ODD_NAME_ARGS).length, 3);
+	assert.equal(fdTagAt(ODD_NAME_ARGS, 0), '/tmp/tmp.F/x[>]<,"a b|');
+});
+
+test("a path ending in - ends at its first >", () => {
+	assert.equal(fdTagAt('5</tmp/a->, "x", 1', 0), "/tmp/a-");
+});
+
+test("an AT_FDCWD annotation gives its path, and an argument without one gives null", () => {
+	const args = 'AT_FDCWD</root/p>, "/tmp/x", O_RDONLY';
+	assert.equal(fdTagAt(args, 0), "/root/p");
+	assert.equal(fdTagAt(args, 1), null);
+});
+
+test("splice from a fifo whose name holds an escaped > to a TCP socket is a send violation on that socket", () => {
+	const v = verdict("scan", [
+		"1  splice(7</h/fifo[\\76>, NULL, 12<TCP:[10.0.0.4:5->192.0.2.1:9]>, NULL, 4096, 0) = 4096",
+	]);
+	assert.deepEqual(
+		v.violations.filter((x) => x.kind === "send").map((x) => x.detail),
+		["1 splice on TCP:[10.0.0.4:5->192.0.2.1:9]"],
+	);
+});
+
+test("openat relative to a dir whose name holds an escaped > resolves to the unescaped path", () => {
+	const v = verdict("scan", ['1  openat(5</h/d[\\76x>, "f", O_RDONLY) = 6']);
+	assert.deepEqual(
+		v.violations.filter((x) => x.kind === "open").map((x) => x.detail),
+		["1 openat /h/d[>x/f"],
+	);
 });
