@@ -70,6 +70,7 @@ export function NewThread({
 	scopeSubject,
 	draft,
 	branch,
+	onFocusBox,
 	incident = null,
 	note = false,
 	top,
@@ -91,6 +92,8 @@ export function NewThread({
 	/** A seeded box's own draft id, from the address. */
 	draft?: string;
 	branch: string | null;
+	/** The box gained focus: the caller reads its run base again (#1239). */
+	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
 	incident?: Severity | null;
 	/** With Incident on: keep the text as the incident's description, start no run. */
@@ -142,7 +145,8 @@ export function NewThread({
 	} | null>(null);
 	const harness =
 		choice.harnesses.find((h) => h.id === picked.harness) ?? choice.effective;
-	const hid = harness?.id as HarnessId | undefined;
+	// A picked agent is sent even before the agent list loads.
+	const hid = (picked.harness ?? harness?.id) as HarnessId | undefined;
 	const model =
 		picked.model ?? (hid ? (choice.models[hid] ?? choice.model) : "") ?? "";
 	useEffect(() => {
@@ -173,10 +177,11 @@ export function NewThread({
 			: {};
 
 	const agentMode = picked.agentMode ?? null;
+	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
 	const run = {
 		accessLevel,
 		...(agentMode ? { agentMode } : {}),
-		...(picked.harness ? { harness: picked.harness } : {}),
+		...(hid ? { harness: hid } : {}),
 		...(picked.model !== undefined ? { model: picked.model } : {}),
 		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
 	};
@@ -281,7 +286,7 @@ export function NewThread({
 		return "sent" as const;
 	};
 
-	return (
+	const box = (
 		<Composer
 			state="ready"
 			usageRing
@@ -355,5 +360,12 @@ export function NewThread({
 					: []),
 			]}
 		/>
+	);
+	return onFocusBox ? (
+		<div className="contents" onFocusCapture={onFocusBox}>
+			{box}
+		</div>
+	) : (
+		box
 	);
 }

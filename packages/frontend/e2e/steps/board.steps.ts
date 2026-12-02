@@ -456,9 +456,15 @@ Then(
 	},
 );
 
-Then('no header offers "Log incident"', async ({ page }) => {
-	await expect(page.getByTestId("create-incident-button")).toHaveCount(0);
-});
+Then(
+	'the header offers "Log incident", the way to log the first one by hand',
+	async ({ page }) => {
+		const button = page.getByTestId("create-incident-button");
+		await expect(button).toHaveCount(1);
+		await expect(button).toBeVisible();
+		await expect(button).toHaveText(/Log incident/);
+	},
+);
 
 Then(
 	"it offers the webhook URL and the token to copy separately",

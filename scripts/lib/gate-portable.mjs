@@ -86,6 +86,29 @@ export function resolveOnPath(
 }
 
 /**
+ * cross-spawn 8 throws ERR_INVALID_ARG_VALUE, naming no path, when a command resolves to a file with
+ * ^ or % in its path on Windows. Returns an error naming the PATH entries that hold them, or null.
+ * @param {{ code?: unknown, message?: string }} err
+ * @param {string} command
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function unsafePathError(
+	err,
+	command,
+	env,
+	platform = process.platform,
+) {
+	if (platform !== "win32" || err?.code !== "ERR_INVALID_ARG_VALUE")
+		return null;
+	const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
+	const bad = (env[key] ?? "").split(";").filter((dir) => /[\^%]/.test(dir));
+	if (!bad.length) return null;
+	return new Error(
+		`${command} cannot start: ${err.message}. PATH has ${bad.join("; ")}; remove them or put ${command} on a path without ^ or %.`,
+	);
+}
+
+/**
  * The env a check's `pl` runs in: a throwaway home on every OS, and the Windows variables that
  * name it. Nothing from the runner's own env except what the OS itself needs to start a process.
  * @param {{ platform?: NodeJS.Platform, home: string, tmp: string, source?: NodeJS.ProcessEnv }} options

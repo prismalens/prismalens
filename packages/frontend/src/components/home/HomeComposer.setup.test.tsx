@@ -70,6 +70,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 }));
 vi.mock("@/lib/api/hooks", () => ({
+	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
 	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
 	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
 	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
@@ -77,6 +78,12 @@ vi.mock("@/lib/api/hooks", () => ({
 	useRepositories: () => ({
 		data: { data: [{ id: "r1", fullName: "acme/api" }] },
 	}),
+}));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-repositories-orpc")
+	>()),
+	useRunBase: () => ({ data: undefined, refetch: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
@@ -90,7 +97,6 @@ vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
 vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
-vi.mock("./HomePurpose", () => ({ HomePurpose: () => null }));
 
 const codex = (providerSignIn: "signed-in" | "signed-out") =>
 	({

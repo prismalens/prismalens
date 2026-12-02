@@ -66,7 +66,7 @@ describe("windowsSpawnPlan (#634 — npm .cmd/.bat shims can't execve on Windows
 
 describe("windowsSpawnPlan matches cross-spawn 7.1.2 batch-file escaping", () => {
 	const crossSpawnRequire = createRequire(import.meta.url);
-	const crossSpawnEscape = crossSpawnRequire("cross-spawn/lib/util/escape.js") as {
+	const crossSpawnEscape = crossSpawnRequire("cross-spawn-7/lib/util/escape.js") as {
 		batchCommand: (cmd: string) => string;
 		batchArgument: (arg: string) => string;
 	};

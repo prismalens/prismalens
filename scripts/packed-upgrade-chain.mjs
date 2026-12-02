@@ -36,7 +36,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { baseEnv, homeDirs, killTree } from "./lib/gate-portable.mjs";
 import {
 	archiveFile,
@@ -71,7 +71,7 @@ const cleanEnv = Object.fromEntries(
 );
 
 function npm(args, { env = cleanEnv, cwd, capture = false } = {}) {
-	const r = crossSpawn.sync("npm", args, {
+	const r = crossSpawnSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",

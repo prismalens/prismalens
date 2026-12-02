@@ -591,6 +591,8 @@ export type HarnessesResponse = z.infer<typeof HarnessesResponseSchema>;
 export const CheckHarnessInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.enum(HARNESS_IDS),
+		/** Home's ask for an agent never checked: only the isolated check the startup sweep runs (#1239). */
+		background: z.boolean().optional(),
 	}),
 );
 export type CheckHarnessInput = z.infer<typeof CheckHarnessInputSchema>;

@@ -507,6 +507,10 @@ jobs:
       - name: Release workflow tests on Windows
         run: node --test --test-timeout=300000 scripts/release-workflows.test.mjs
 
+      # cross-spawn 8 refuses a ^ or % in a path on Windows only (#1301); these guards need a real Windows run.
+      - name: Gate runner path guards on Windows
+        run: node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
+
       - name: Pester
         shell: powershell
         run: |

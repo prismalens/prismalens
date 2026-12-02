@@ -21,13 +21,12 @@ export const agentPicker = defineEntryPoint({
 	screen: "packages/frontend/src/components/agent/AgentPicker.tsx",
 });
 
-export const firstRun = defineEntryPoint({
-	id: "incidents.first-run",
+export const homeAgentReady = defineEntryPoint({
+	id: "home.agent-ready",
 	family: "agent",
 	required: true,
-	about:
-		"The first-run checklist, done once the selected agent answers a check.",
-	screen: "packages/frontend/src/components/incidents/FirstRunPanel.tsx",
+	about: "The agent chip on Home: ready, or what to fix.",
+	screen: "packages/frontend/src/components/home/HomeComposer.tsx",
 });
 
 export const projectsImport = defineEntryPoint({

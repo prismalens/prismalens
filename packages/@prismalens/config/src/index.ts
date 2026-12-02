@@ -44,6 +44,7 @@ import { FILE_SUFFIX, SecretEnvVars } from "./utils/secrets.js";
 // Re-export env readers and all env schemas
 export * from "./env/index.js";
 export type {
+	AutoReadiness,
 	HarnessSelection,
 	HarnessSelectionFailure,
 	HarnessSelectionInput,
@@ -52,6 +53,7 @@ export type {
 } from "./harness-selection.js";
 // Detect-and-report harness selection (ADR 0003 §9)
 export {
+	AUTO_READINESS_ORDER,
 	isOnPath,
 	listHarnessStatus,
 	resolveHarnessSelection,

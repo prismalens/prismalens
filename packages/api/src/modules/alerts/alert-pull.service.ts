@@ -23,6 +23,7 @@ import {
 import { sourceRequestFn } from "../integrations/source-request.js";
 import { WebhooksService } from "../webhooks/webhooks.service.js";
 import { alertmanagerFingerprint } from "./alertmanager-fingerprint.js";
+import { pullSourceWhere } from "./pull-sources.js";
 
 export interface PullResult {
 	sources: number;
@@ -245,12 +246,7 @@ export class AlertPullService implements OnApplicationBootstrap {
 		> = [];
 		try {
 			prometheusConnections = await this.prisma.connection.findMany({
-				where: {
-					status: "ACTIVE",
-					integration: {
-						templateId: "prometheus",
-					},
-				},
+				where: pullSourceWhere(["prometheus"]),
 				include: {
 					integration: true,
 				},
@@ -669,12 +665,7 @@ export class AlertPullService implements OnApplicationBootstrap {
 	private async alertmanagerConnections(errors: string[]) {
 		try {
 			return await this.prisma.connection.findMany({
-				where: {
-					status: "ACTIVE",
-					integration: {
-						templateId: "alertmanager",
-					},
-				},
+				where: pullSourceWhere(["alertmanager"]),
 				include: {
 					integration: true,
 				},

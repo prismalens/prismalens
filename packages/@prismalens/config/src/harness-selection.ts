@@ -222,11 +222,28 @@ export interface HarnessSelectionInput {
 	isRunnable?: (id: HarnessId) => boolean;
 	/** Auto takes the first agent this answers true for, else the first runnable one. */
 	isSignedIn?: (id: HarnessId) => boolean;
+	/** A person-started Auto run: ranks by this before `isSignedIn`, in `AUTO_READINESS_ORDER` (#1239). */
+	readiness?: (id: HarnessId) => AutoReadiness;
 	/** Whether a binary path can run; `isExecutableFile` when absent. */
 	isExecutable?: (path: string) => boolean;
 	/** One agent's env for `envModel`, with its Settings rows; `env` when absent. */
 	envFor?: (id: HarnessId) => Record<string, string | undefined>;
 }
+
+/** How far a person-started Auto run trusts an agent to start; a failed check is not runnable at all. */
+export type AutoReadiness =
+	| "ready"
+	| "login-unread"
+	| "unchecked"
+	| "signed-out";
+
+/** Best first; registry order breaks ties. Signed out is a last resort that starts with a warning (#1222). */
+export const AUTO_READINESS_ORDER: readonly AutoReadiness[] = [
+	"ready",
+	"login-unread",
+	"unchecked",
+	"signed-out",
+];
 
 function pinLabel(source: PinSource, id: string): string {
 	return source === "settings"
@@ -363,7 +380,12 @@ export function resolveHarnessSelection(
 		(id) => present(id) && runnable(id),
 	);
 	const known = input.isSignedIn ?? (() => true);
-	const pick = candidates.find(known) ?? candidates[0];
+	const rank = input.readiness;
+	const pick = rank
+		? AUTO_READINESS_ORDER.flatMap((r) =>
+				candidates.filter((id) => rank(id) === r),
+			)[0]
+		: (candidates.find(known) ?? candidates[0]);
 	if (pick) return { runnable: true, harness: pick, auto: true };
 	return {
 		runnable: false,

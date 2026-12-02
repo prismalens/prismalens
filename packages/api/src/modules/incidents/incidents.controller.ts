@@ -295,8 +295,7 @@ export class IncidentsController {
 						: [];
 
 					// Refuse unrunnable investigations before modifying status (#520, ADR-0031).
-					const choice = runChoice(input);
-					await this.requireReadyHarness(choice);
+					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).
 					const { investigation, created } =
@@ -360,8 +359,7 @@ export class IncidentsController {
 								input.attachmentsAt,
 							)
 						: [];
-					const choice = runChoice(input);
-					await this.requireReadyHarness(choice);
+					const choice = await this.requireReadyHarness(runChoice(input));
 					const context = await this.references.compose(input, {
 						threadId: null,
 						scope: input.draftScope ?? `new:incident:${input.id}`,
@@ -483,7 +481,7 @@ export class IncidentsController {
 	}
 
 	/** No run starts on an agent that is missing or not signed in (#520, #673 w9); the run's own agent when it names one (w52). */
-	private requireReadyHarness(requested: RunChoice = {}): Promise<void> {
+	private requireReadyHarness(requested: RunChoice = {}): Promise<RunChoice> {
 		return requireReadyHarness(this.harnessService, requested);
 	}
 

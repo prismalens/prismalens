@@ -7,4 +7,5 @@ export * from "./launch.js";
 export * from "./probe.js";
 export * from "./process.js";
 export * from "./registry/index.js";
+export * from "./spawn-program.js";
 export * from "./workspace/index.js";

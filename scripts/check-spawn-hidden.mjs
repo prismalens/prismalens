@@ -26,7 +26,7 @@ const DIRS = [
 	"scripts/sim",
 ];
 const SKIP = /(\.(test|spec)\.|__fixtures__|\/e2e\/|\.d\.m?ts$)/;
-const CHILD = new Set(["node:child_process", "child_process"]);
+const CHILD = new Set(["node:child_process", "child_process", "cross-spawn"]);
 const CALLS = new Set([
 	"spawn",
 	"spawnSync",
@@ -74,20 +74,13 @@ function hides(node) {
 function check(file) {
 	const text = readFileSync(join(ROOT, file), "utf8");
 	const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-	/** Local name → true for a child_process function, cross-spawn, or a promisified one. */
+	/** Local name → true for a child_process or cross-spawn function, or a promisified one. */
 	const fns = new Set();
 	const spaces = new Set();
 	for (const s of src.statements) {
 		if (!ts.isImportDeclaration(s) || !s.importClause) continue;
 		const from = s.moduleSpecifier.text;
 		const c = s.importClause;
-		if (from === "cross-spawn") {
-			if (c.name) {
-				fns.add(c.name.text);
-				spaces.add(c.name.text);
-			}
-			continue;
-		}
 		if (!CHILD.has(from)) continue;
 		if (c.name) spaces.add(c.name.text);
 		const b = c.namedBindings;

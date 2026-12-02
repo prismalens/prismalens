@@ -9,7 +9,7 @@ Feature: First run
   Scenario: Only the box
     When I open the board
     Then I see one question and the box, and no column headings, filter, time window or counts
-    And no header offers "Log incident"
+    And the header offers "Log incident", the way to log the first one by hand
 
   Scenario: Alerts with none yet offers the webhook
     When I open the board

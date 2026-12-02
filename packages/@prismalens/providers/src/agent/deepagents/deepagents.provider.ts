@@ -18,11 +18,7 @@ export const deepagents = defineAgent({
 	mark: { brand: "deepagents" },
 	order: 50,
 	launch: "deepagents",
-	entryPoints: [
-		"settings.agents",
-		"composer.agent-picker",
-		"incidents.first-run",
-	],
+	entryPoints: ["settings.agents", "composer.agent-picker", "home.agent-ready"],
 	stored: [
 		{ column: "Run.harness", value: "deepagents" },
 		{ column: "Schedule.harness", value: "deepagents" },

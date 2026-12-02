@@ -578,9 +578,26 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 	test("Summary Access line shows 'No sandbox on this machine.' when no sandbox is proven", async ({
 		page,
 	}) => {
+		// The agent the stack has checked and found without a sandbox in any mode, read from the app.
+		const res = await page.request.get("/api/settings/harnesses");
+		expect(res.ok(), await res.text()).toBe(true);
+		const body: {
+			harnesses: {
+				id: string;
+				checked: { sandbox?: Record<string, { state: string }> } | null;
+			}[];
+		} = await res.json();
+		const bare = body.harnesses.find((h) => {
+			const modes = Object.values(h.checked?.sandbox ?? {});
+			return modes.length > 0 && modes.every((m) => m.state === "none");
+		});
+		expect(
+			bare?.id,
+			"a checked agent whose sandbox is none in every mode",
+		).toMatch(/^[a-z][a-z-]*$/);
 		await serveInvestigationAs(page, INVESTIGATION_ID, {
 			accessLevel: "supervised",
-			harness: "opencode",
+			harness: bare?.id,
 		});
 
 		await page.goto(

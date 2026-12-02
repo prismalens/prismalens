@@ -70,7 +70,7 @@ import { hostname, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { installFakeAgent } from "./fakes/fake-acp-agent.mjs";
 import {
 	baseEnv,
@@ -81,6 +81,7 @@ import {
 	notApplicable,
 	resolveOnPath,
 	systemDirs,
+	unsafePathError,
 } from "./lib/gate-portable.mjs";
 import { isolateService, UNIT } from "./lib/gate-service-sandbox.mjs";
 import {
@@ -172,9 +173,18 @@ function findOrPackTarball() {
 	return join(out, found);
 }
 
+/** cross-spawn 8 throws a path-less error for an npm shim with ^ or % in its path; say which PATH entry. */
+function spawnNpmSync(command, args, options) {
+	try {
+		return crossSpawnSync(command, args, options);
+	} catch (err) {
+		throw unsafePathError(err, command, options.env ?? process.env) ?? err;
+	}
+}
+
 /** npm through cross-spawn, which finds `npm.cmd` on Windows; throws on a failed exit. */
 function npm(args, { env = CLEAN_ENV, cwd, capture = false } = {}) {
-	const r = crossSpawn.sync("npm", args, {
+	const r = spawnNpmSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",
@@ -200,7 +210,7 @@ function npmInstall(prefix, spec, extraEnv = {}) {
 		],
 		{
 			stdout: "ignore",
-			run: crossSpawn.sync,
+			run: spawnNpmSync,
 			env: { ...CLEAN_ENV, ...extraEnv },
 		},
 	);
@@ -1373,6 +1383,11 @@ async function main() {
 		results.push(["N/A", name, NOT_APPLICABLE[name]]);
 	const runnable = checksFor(wanted);
 	if (runnable.length === 0) return printResults();
+	// cross-spawn 8 refuses to run the npm.cmd shim written under TEMP when its path has ^ or %.
+	if (WIN && /[\^%]/.test(tmpdir()))
+		throw new Error(
+			`TEMP (${tmpdir()}) has ^ or % in it; set TEMP to a path without them.`,
+		);
 	root = mkdtempSync(join(tmpdir(), "pl-gate-side-"));
 	const { source, version } = appSource();
 	const launcher = opts.launcher && resolve(opts.launcher);

@@ -67,17 +67,27 @@ test.describe("Home on a new workspace", () => {
 		await expect(page).not.toHaveTitle(/INC-/);
 	});
 
-	test("the subject picker's Add a service opens the service form on its code field", async ({
+	test("the subject picker offers no Add a service, and Projects' Services tab opens the service form with its code field", async ({
 		page,
 	}) => {
 		await looksNew(page, "none");
 		await visit(page, "/new");
 		await page.getByTestId("composer-subject").click();
-		await page.getByRole("option", { name: "Add a service" }).click();
+		await expect(
+			page.getByRole("option", { name: "Add project" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("option", { name: "Add a service" }),
+		).toHaveCount(0);
+		await page.keyboard.press("Escape");
+
+		await visit(page, "/projects", "projects-page");
+		await page.getByTestId("place-tab-services").click();
 		await expect(page).toHaveURL(/\/services/);
+		await page.getByTestId("add-service").click();
 		const dialog = page.getByTestId("service-form-dialog");
 		await expect(dialog).toBeVisible();
-		await expect(dialog.getByTestId("service-repository-input")).toBeFocused();
+		await expect(dialog.getByTestId("service-repository-input")).toBeVisible();
 	});
 
 	test("New in the sidebar opens the same box on a busy workspace", async ({

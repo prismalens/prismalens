@@ -14,6 +14,7 @@ import {
 	notApplicable,
 	resolveOnPath,
 	systemDirs,
+	unsafePathError,
 } from "./gate-portable.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "gate-portable-"));
@@ -101,4 +102,75 @@ test("killTree on a missing pid or a gone process does not throw", () => {
 		"SIGKILL",
 		process.platform === "win32" ? "linux" : process.platform,
 	);
+});
+
+const INVALID = {
+	code: "ERR_INVALID_ARG_VALUE",
+	message:
+		"The command and the file it resolves to cannot contain ^ or % on Windows",
+};
+const refusal = (dirs, command = "npm") =>
+	`${command} cannot start: ${INVALID.message}. PATH has ${dirs}; remove them or put ${command} on a path without ^ or %.`;
+
+test("unsafePathError on Windows names the PATH entry with ^ and the command", () => {
+	const err = unsafePathError(
+		INVALID,
+		"npm",
+		{ PATH: String.raw`C:\clean;C:\a^b\bin` },
+		"win32",
+	);
+	assert.equal(err.message, refusal(String.raw`C:\a^b\bin`));
+});
+
+test("unsafePathError on Windows names the PATH entry with %", () => {
+	const err = unsafePathError(
+		INVALID,
+		"npm",
+		{ PATH: String.raw`C:\100%\bin` },
+		"win32",
+	);
+	assert.equal(err.message, refusal(String.raw`C:\100%\bin`));
+});
+
+test("unsafePathError lists every bad PATH entry in order and omits clean ones", () => {
+	const err = unsafePathError(
+		INVALID,
+		"npm",
+		{ PATH: String.raw`C:\x%y;C:\clean;C:\a^b` },
+		"win32",
+	);
+	assert.equal(err.message, refusal(String.raw`C:\x%y; C:\a^b`));
+});
+
+test("unsafePathError finds the PATH key whatever its case, as Windows spells it Path", () => {
+	const err = unsafePathError(
+		INVALID,
+		"node",
+		{ Path: String.raw`C:\a^b` },
+		"win32",
+	);
+	assert.equal(err.message, refusal(String.raw`C:\a^b`, "node"));
+});
+
+test("unsafePathError is null off Windows, where cross-spawn accepts these paths", () => {
+	for (const platform of ["linux", "darwin"])
+		assert.equal(
+			unsafePathError(INVALID, "npm", { PATH: "/a^b;/c%d" }, platform),
+			null,
+			platform,
+		);
+});
+
+test("unsafePathError is null for an error that is not ERR_INVALID_ARG_VALUE", () => {
+	const env = { PATH: String.raw`C:\a^b` };
+	assert.equal(unsafePathError({ code: "ENOENT" }, "npm", env, "win32"), null);
+	assert.equal(unsafePathError({}, "npm", env, "win32"), null);
+});
+
+test("unsafePathError is null when no PATH entry has ^ or %", () => {
+	assert.equal(
+		unsafePathError(INVALID, "npm", { PATH: String.raw`C:\a;C:\b` }, "win32"),
+		null,
+	);
+	assert.equal(unsafePathError(INVALID, "npm", {}, "win32"), null);
 });
