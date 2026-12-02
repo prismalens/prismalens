@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -335,4 +336,73 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
 	assert.equal(nightlyProofs.uses, "./.github/workflows/proofs.yml");
 	assert.equal(Object.hasOwn(nightlyProofs.with, "pull_request"), false);
+});
+
+test("proofs.yml runs windows-tests beside macos-tests on main only, packed-service-launchd on full main runs, and upgrade-chain on the side-checks OS matrix", () => {
+	const { jobs } = workflow("proofs.yml");
+
+	const win = jobs["windows-tests"];
+	assert.equal(win["runs-on"], "windows-latest");
+	assert.equal(win.if, jobs["macos-tests"].if);
+	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.pull_request");
+	assert.equal(win["timeout-minutes"], 60);
+	assert.equal(jobs["macos-tests"]["timeout-minutes"], 30);
+	const install = win.steps.findIndex(
+		(st) => st.run === "pnpm install --frozen-lockfile",
+	);
+	const test = win.steps.findIndex(
+		(st) =>
+			st.run ===
+			"pnpm turbo run test --continue --log-order=stream --concurrency=2",
+	);
+	assert.equal(install >= 0 && test > install, true);
+	assert.deepEqual(win.steps[test].env, {
+		TEMP: "${{ runner.temp }}",
+		TMP: "${{ runner.temp }}",
+	});
+	assert.equal(
+		jobs["macos-tests"].steps.find((st) => st.name === "Test").env,
+		undefined,
+	);
+	assert.equal(
+		jobs["macos-tests"].steps.some(
+			(st) => st.run === "pnpm turbo run test --concurrency=2",
+		),
+		true,
+	);
+
+	const launchd = jobs["packed-service-launchd"];
+	assert.equal(launchd["runs-on"], "macos-latest");
+	assert.equal(launchd.needs, "pack");
+	assert.equal(launchd.if, "inputs.full && !inputs.pull_request");
+	assert.equal(
+		launchd.steps.some(
+			(st) => st.run === "node scripts/lib/service-proof-launchd.mjs tarballs",
+		),
+		true,
+	);
+	assert.equal(
+		existsSync(join(dir, "..", "..", "scripts/lib/service-proof-launchd.mjs")),
+		true,
+	);
+
+	const chain = jobs["upgrade-chain"];
+	assert.equal(chain.if, "inputs.full");
+	assert.equal(chain["runs-on"], "${{ matrix.os }}");
+	assert.equal(chain.strategy["fail-fast"], false);
+	assert.equal(
+		chain.strategy.matrix.os,
+		jobs["gate-side-checks"].strategy.matrix.os,
+	);
+	assert.equal(chain.defaults.run.shell, "bash");
+	assert.equal(
+		chain.name,
+		"Tarball: every published release upgrades to it (${{ matrix.os }})",
+	);
+	assert.equal(
+		chain.steps.some(
+			(st) => st.run === "node scripts/packed-upgrade-chain.mjs tarballs",
+		),
+		true,
+	);
 });

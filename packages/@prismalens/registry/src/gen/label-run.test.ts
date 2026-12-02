@@ -50,4 +50,50 @@ describe("label-check", () => {
 			'pkg/src/kinds/k.ts is a registry guard path. Fix: undo it, or ask the operator to add the "registry-approved" label.',
 		]);
 	});
+
+	it("waives a protected path with the label and says nothing else", () => {
+		const base = commit("pkg/README.md", "one\n");
+		const head = commit("pkg/src/kinds/k.ts", "export {};\n");
+		expect(labelCheck(host(), base, head, "registry-approved")).toEqual([]);
+	});
+
+	it("takes the label from a comma list beside others", () => {
+		const base = commit("pkg/README.md", "one\n");
+		const head = commit("pkg/src/kinds/k.ts", "export {};\n");
+		expect(labelCheck(host(), base, head, "bug, registry-approved")).toEqual([]);
+	});
+
+	describe("a host with a ratchet and a budget file", () => {
+		const hostWith = (): Config => ({
+			...host(),
+			ratchet: "registry.ratchet.tsv",
+			budgets: ["pkg/budget.json"],
+		});
+		const rows = (...r: string[]) => `# header\n${r.join("\n")}\n`;
+
+		it("fails a raised ratchet count and a raised budget in the code even with the label", () => {
+			commit("pkg/registry.ratchet.tsv", rows("a.ts\tL3\t2"));
+			commit("pkg/budget.json", JSON.stringify({ bytes: 100 }));
+			const base = run("rev-parse", "HEAD");
+			commit("pkg/registry.ratchet.tsv", rows("a.ts\tL3\t3"));
+			const head = commit("pkg/budget.json", JSON.stringify({ bytes: 101 }));
+			const cfg = hostWith();
+			const expected = [
+				"a.ts L3 rose from 2 to 3 in pkg/registry.ratchet.tsv. Fix it in the code; the count only falls.",
+				"bytes rose from 100 to 101 in pkg/budget.json. Fix it in the code; the count only falls.",
+			];
+			expect(labelCheck(cfg, base, head, "")).toEqual(expected);
+			expect(labelCheck(cfg, base, head, "registry-approved")).toEqual(expected);
+		});
+
+		it("passes a test file's raised T row with no label", () => {
+			commit("pkg/registry.ratchet.tsv", rows("a.ts\tL3\t2"));
+			const base = run("rev-parse", "HEAD");
+			const head = commit(
+				"pkg/registry.ratchet.tsv",
+				rows("a.ts\tL3\t2", "src/a.test.ts\tT2\t7"),
+			);
+			expect(labelCheck(hostWith(), base, head, "")).toEqual([]);
+		});
+	});
 });

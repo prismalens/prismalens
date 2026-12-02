@@ -148,7 +148,11 @@ export function moves(before, after) {
 }
 
 /** The OS legs a candidate must pass on before it publishes (A8). */
-export const REQUIRED_LEGS = ["ubuntu-latest", "windows-latest"];
+export const REQUIRED_LEGS = [
+	"ubuntu-latest",
+	"macos-latest",
+	"windows-latest",
+];
 
 /**
  * Publish only when every required leg ran, passed, and tested this same candidate; anything
@@ -219,7 +223,7 @@ export function prBody(pin) {
 	return [
 		`Moves ${pinName(pin)}: the newest release past its ${pin.minimumReleaseAgeDays}-day soak.`,
 		"",
-		"Before this PR opened, the candidate passed on Linux and Windows: its locks, an install into a path with a space, the zero-token probe held to the descriptor's facts, and on Linux the admission (R1-R11) and behaviour matrix against the scripted model.",
+		"Before this PR opened, the candidate passed on Linux, macOS and Windows: its locks, an install into a path with a space, the zero-token probe held to the descriptor's facts, and on Linux the admission (R1-R11) and behaviour matrix against the scripted model.",
 		"",
 		"- [ ] A real-model recording on this pin (#914)",
 		"",

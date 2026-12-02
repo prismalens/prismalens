@@ -43,7 +43,7 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 check, or write, the lint and suppression counts of every host that
                                 keeps them and of the workspace guard, or only this config's;
                                 --report reads a Biome JSON report instead of running Biome again
-  label-check --base <sha> [--head <sha>]   does the PR need the operator's label (PR_LABELS=a,b)
+  label-check --base <sha> [--head <sha>]   what fails the PR, and what the operator's label waives (PR_LABELS=a,b)
   render bar [--apply]          print #1101's category, walk and condition tables and each category's
                                 numbered bar items (barItem); --apply writes them into the bar issue's
                                 <!-- registry:... --> blocks

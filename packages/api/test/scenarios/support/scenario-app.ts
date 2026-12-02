@@ -160,7 +160,13 @@ export class ScenarioApp {
 
 	async dispose(): Promise<void> {
 		await this.stop();
-		rmSync(this.workspace, { recursive: true, force: true });
+		// Windows keeps a just-closed SQLite or log handle on the directory for a moment (EPERM/EBUSY).
+		rmSync(this.workspace, {
+			recursive: true,
+			force: true,
+			maxRetries: 10,
+			retryDelay: 200,
+		});
 	}
 
 	async postWebhookListing(): Promise<void> {
@@ -198,14 +204,23 @@ export class ScenarioApp {
 		path: string,
 		init: { method?: string; body?: unknown } = {},
 	): Promise<T> {
-		const res = await fetch(`${this.url}/api${path}`, {
-			method: init.method ?? "GET",
-			headers: {
-				"content-type": "application/json",
-				origin: this.url,
-				cookie: this.cookie,
-			},
-			body: init.body === undefined ? undefined : JSON.stringify(init.body),
+		const send = () =>
+			fetch(`${this.url}/api${path}`, {
+				method: init.method ?? "GET",
+				headers: {
+					"content-type": "application/json",
+					origin: this.url,
+					cookie: this.cookie,
+				},
+				body: init.body === undefined ? undefined : JSON.stringify(init.body),
+			});
+		// A GET whose socket resets (ECONNRESET seen on a loaded machine) is safe to send once more (#937).
+		const res = await send().catch((e: unknown) => {
+			if ((init.method ?? "GET") !== "GET" || (e as Error).cause === undefined)
+				throw e;
+			if ((e as { cause: { code?: string } }).cause.code !== "ECONNRESET")
+				throw e;
+			return send();
 		});
 		const text = await res.text();
 		if (!res.ok)
@@ -399,6 +414,40 @@ export class ScenarioApp {
 			"/investigations?limit=100",
 		);
 		return body.data.filter((i) => i.incidentId === incidentId);
+	}
+
+	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */
+	async stopRecorded(id: string, timeoutMs = 30_000): Promise<Investigation> {
+		const stopped = await eventually(
+			() => this.investigation(id),
+			(i) => !["pending", "running"].includes(i.status),
+			"the run to stop",
+			timeoutMs,
+		);
+		const { endReason } = stopped as Investigation & { endReason?: string };
+		if (endReason !== "limited" && endReason !== "blocked") return stopped;
+		await eventually(
+			async () => ({
+				session: (
+					await this.api<{ session: { limit?: unknown } }>(
+						`/investigations/${id}`,
+					)
+				).session,
+				events: (
+					await this.api<{ events: { kind: string }[] }>(
+						`/investigations/${id}/events?limit=200`,
+					)
+				).events,
+			}),
+			(r) =>
+				r.session.limit !== undefined &&
+				r.events.some(
+					(e) => e.kind === "provider_blocked" || e.kind === "resume_scheduled",
+				),
+			"the stop's session.limit and wake events",
+			timeoutMs,
+		);
+		return stopped;
 	}
 
 	async investigation(id: string): Promise<Investigation> {

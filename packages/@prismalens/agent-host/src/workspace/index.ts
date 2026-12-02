@@ -17,6 +17,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -299,6 +300,9 @@ function guard(
 	return null;
 }
 
+// A git killed mid-checkout can hold the directory for a moment on Windows (#937).
+const REMOVE_RETRIES = { maxRetries: 10, retryDelay: 200 } as const;
+
 async function removeDir(
 	dir: string,
 	env: Record<string, string>,
@@ -313,10 +317,10 @@ async function removeDir(
 				await gitOk(["worktree", "unlock", dir], opts);
 			await gitOk(["worktree", "remove", "--force", "--force", dir], opts);
 		});
-		rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 		await oneAdminCallAtATime(common, () => gitOk(["worktree", "prune"], opts));
 	} else {
-		rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 	}
 	rmSync(sidecarPath(dir), { force: true });
 }
@@ -626,10 +630,10 @@ async function dropRegistration(
 		);
 		const admins = join(common, "worktrees");
 		if (!existsSync(admins)) return;
-		// Git stores the real path, so a symlinked parent (macOS /var) must be resolved to match it.
+		// Git stores the real path, so a symlinked parent (macOS /var) or a Windows 8.3 alias (RUNNER~1) must be resolved to match it.
 		let parent = dirname(dir);
 		try {
-			parent = realpathSync(parent);
+			parent = realpathSync.native(parent);
 		} catch {}
 		const target = join(parent, basename(dir));
 		for (const name of readdirSync(admins)) {

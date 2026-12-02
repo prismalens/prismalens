@@ -49,6 +49,8 @@ beforeAll(async () => {
 			cwd: source,
 		});
 	git("init", "-q", "-b", "main");
+	// The thread worktree reads this repo's config; a global autocrlf=true would write CRLF into it.
+	git("config", "core.autocrlf", "false");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
 	const project = await pl.api<{ id: string }>("/repositories/source", {

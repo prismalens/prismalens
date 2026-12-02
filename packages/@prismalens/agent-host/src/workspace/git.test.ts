@@ -45,6 +45,22 @@ describe("git() fsmonitor override (#1066)", () => {
 	});
 });
 
+function shortAlias(path: string): string {
+	return execFileSync("cmd", ["/d", "/c", "for", "%I", "in", `(${path})`, "do", "@echo", "%~sI"], { encoding: "utf8" }).trim();
+}
+
+function volumeHasShortNames(): boolean {
+	if (process.platform !== "win32") return false;
+	const probe = mkdtempSync(join(tmpdir(), "ah-alias-probe-with-a-long-name-"));
+	try {
+		return shortAlias(probe) !== probe;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+}
+
+const aliasExists = volumeHasShortNames();
+
 describe("adminKey (#1157)", () => {
 	let root: string;
 
@@ -65,7 +81,23 @@ describe("adminKey (#1157)", () => {
 		const linked = join(root, "linked");
 		execFileSync("git", ["worktree", "add", "-q", "--detach", linked], { cwd: repo });
 		expect(existsSync(join(repo, ".git"))).toBe(true);
-		expect(adminKey(repo)).toBe(realpathSync(gitDir));
+		expect(adminKey(repo)).toBe(realpathSync.native(gitDir));
 		expect(adminKey(linked)).toBe(adminKey(repo));
+	});
+
+	// #937: one key for the 8.3 and long spellings; skipped on a volume without 8.3 names.
+	it.skipIf(process.platform !== "win32" || !aliasExists)("keys a repo spelled through its 8.3 short alias like its long path", () => {
+		const longDir = join(root, "a-directory-with-a-long-name");
+		mkdirSync(longDir);
+		const shortDir = shortAlias(longDir);
+		expect(shortDir).not.toBe(longDir);
+		const repo = join(shortDir, "repo");
+		mkdirSync(repo);
+		execFileSync("git", ["init", "-q", "-b", "main", `--separate-git-dir=${join(shortDir, "store.git")}`], { cwd: repo });
+		rmSync(join(repo, ".git"), { force: true });
+		writeFileSync(join(repo, ".git"), `gitdir: ${join(shortDir, "store.git")}
+`);
+		expect(adminKey(repo)).toBe(realpathSync.native(join(longDir, "store.git")));
+		expect(adminKey(join(longDir, "repo"))).toBe(adminKey(repo));
 	});
 });

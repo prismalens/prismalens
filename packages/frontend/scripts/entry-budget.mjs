@@ -8,15 +8,17 @@
 // - `registryShare`: the registry's own modules as a share of the shell chunk they load in;
 // - `homeZod`, `threadZod`: zod's gzip bytes before that page's first content: 0, so no runtime
 //   schema loads before a first paint; a thread's schemas load beside it (lib/thread-schemas.ts).
-// Each budget ratchets: `--write` lowers it to 2% over a lower measure and never raises it;
-// a raise is the operator's call.
+// Each budget ratchets: `--write` lowers it to 2% over a lower measure and never raises it.
+// A PR may run up to 5% over with a warning; `--exact` (release PRs) allows none.
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { PR_TOLERANCE, verdict } from "./entry-budget-verdict.mjs";
 
 const dir = new URL("../dist/client/", import.meta.url);
 const budgetFile = new URL("../entry-budget.json", import.meta.url);
 const budget = JSON.parse(readFileSync(budgetFile, "utf8"));
 const HEADROOM = 1.02;
+const TOLERANCE = process.argv.includes("--exact") ? 0 : PR_TOLERANCE;
 /** The budget a measure earns: 2% over it, bytes whole and the share to three places. */
 const earned = (k, n) =>
 	k === "registryShare"
@@ -62,11 +64,18 @@ const FIX = {
 const unit = (k) => (k === "registryShare" ? "of the shell" : "B gzip");
 let over = 0;
 for (const [k, n] of Object.entries(measured)) {
-	const ok = n <= budget[k];
-	if (!ok) over++;
-	console.log(
-		`${ok ? "ok  " : "OVER"} ${k}: ${n} ${unit(k)}, budget ${budget[k]}${ok ? "" : `. Fix: ${FIX[k]}.`}`,
-	);
+	const state = verdict(n, budget[k], TOLERANCE);
+	if (state === "over") over++;
+	const line = `${k}: ${n} ${unit(k)}, budget ${budget[k]}`;
+	if (state === "ok") console.log(`ok   ${line}`);
+	else if (state === "warn")
+		console.log(
+			`::warning::${line}, within the ${TOLERANCE * 100}% PR tolerance. Fix before release: ${FIX[k]}.`,
+		);
+	else
+		console.log(
+			`OVER ${line}${TOLERANCE ? `, past the ${TOLERANCE * 100}% PR tolerance` : ""}. Fix: ${FIX[k]}.`,
+		);
 }
 if (process.argv.includes("--write")) {
 	let lowered = 0;

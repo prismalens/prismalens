@@ -103,6 +103,60 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		expect(host.killed).toEqual([]);
 	});
 
+	// A Windows listing that times out on a loaded machine proves nothing about the tree (#937).
+	it("a listing that rejects once, then shows an empty tree, is contained", async () => {
+		const host = winHost([]);
+		let calls = 0;
+		host.list = async () => {
+			calls++;
+			if (calls === 1) throw new Error("listing timed out");
+			return [];
+		};
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(calls).toBe(2);
+		expect(host.killed).toEqual([]);
+	});
+
+	it("a listing that rejects once, then shows a live tree, kills it and is contained", async () => {
+		const table: OsProcess[] = [{ pid: 4120, parent: 1, created: T }];
+		const host = winHost(table);
+		const list = host.list;
+		let calls = 0;
+		host.list = async () => {
+			calls++;
+			if (calls === 1) throw new Error("listing timed out");
+			return list();
+		};
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(host.killed).toEqual([4120]);
+		expect(calls).toBe(3);
+	});
+
+	it("a listing that always rejects is never contained, after 8 attempts and a final check", async () => {
+		const host = winHost([]);
+		let calls = 0;
+		host.list = async () => {
+			calls++;
+			throw new Error("listing timed out");
+		};
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(false);
+		expect(calls).toBe(9);
+		expect(host.killed).toEqual([]);
+	});
+
+	it("a listing that fails 7 times, then shows an empty tree, is contained", async () => {
+		const host = winHost([]);
+		let calls = 0;
+		host.list = async () => {
+			calls++;
+			if (calls <= 7) throw new Error("listing timed out");
+			return [];
+		};
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(calls).toBe(8);
+		expect(host.killed).toEqual([]);
+	});
+
 	describe("POSIX kills the group only once it is proven the harness's", () => {
 		const STAMP = { host: "box", boot: "boot-1", leaderStart: 88_000 };
 		function posixHost(now: { host?: string; boot?: string | null; leader?: number | null } = {}) {
@@ -163,6 +217,18 @@ describe("harness receipt (#981 OBJ-010)", () => {
 				expect(await containPrevious(receipt, host)).toBe(false);
 				expect(kills).toEqual([]);
 			}
+		});
+
+		it("a group that survives its kills is tried 3 times, killed each time, then not contained", async () => {
+			const { host, kills } = posixHost();
+			let sleeps = 0;
+			host.groupAlive = () => true;
+			host.sleep = async () => {
+				sleeps++;
+			};
+			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toBe(false);
+			expect(kills).toEqual([[4120, true], [4120, true], [4120, true]]);
+			expect(sleeps).toBe(3);
 		});
 
 		it("a dead group is contained whatever the receipt carries", async () => {

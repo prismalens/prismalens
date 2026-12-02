@@ -9,7 +9,8 @@
  * adapters and the Claude Agent SDK) are measured apart and only reported, so an agent pin
  * bump cannot fail our budget and our own growth still does (#1082 P1).
  *
- *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>]
+ *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>] [--pr]
+ * --pr lets a budget run up to 5% over with a warning; a release gets none.
  *
  * The limit is 260 - 40 for a 20-char username: the margin keeps the next deeper
  * dependency or migration folder from reaching MAX_PATH on a default Windows box.
@@ -29,6 +30,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
+import { PR_TOLERANCE, verdict } from "./lib/budget-verdict.mjs";
 import { missingLicences } from "./lib/node-modules-tree.mjs";
 
 export const LIMIT = 220;
@@ -172,8 +174,13 @@ export function largest(root, entries, count = 5) {
 		.slice(0, count);
 }
 
-export function checkArtifact(file, budgets) {
+/**
+ * `tolerance` is the share a budget may be overrun by with a warning (PRs);
+ * 0, the default, holds it exactly (releases).
+ */
+export function checkArtifact(file, budgets, tolerance = 0) {
 	const problems = [];
+	const warnings = [];
 	const lines = [];
 	const root = mkdtempSync(join(tmpdir(), "pl-artifact-"));
 	try {
@@ -201,16 +208,17 @@ export function checkArtifact(file, budgets) {
 		);
 		if (!budget) problems.push(`no budget for ${info.key} in the budget file`);
 		else {
-			if (bytes > budget.bytes)
-				problems.push(
-					`${info.key}: ${bytes} bytes is over its budget of ${budget.bytes}`,
-				);
-			if (count > budget.files)
-				problems.push(
-					`${info.key}: ${count} files is over its budget of ${budget.files}`,
-				);
+			const judge = (n, max, unit) => {
+				const what = `${info.key}: ${n} ${unit} is over its budget of ${max}`;
+				const v = verdict(n, max, tolerance);
+				if (v === "warn")
+					warnings.push(`${what}, within the ${tolerance * 100}% PR tolerance`);
+				if (v === "over") problems.push(what);
+			};
+			judge(bytes, budget.bytes, "bytes");
+			judge(count, budget.files, "files");
 		}
-		if (problems.some((p) => p.includes("over its budget")))
+		if ([...problems, ...warnings].some((p) => p.includes("over its budget")))
 			for (const { entry, size } of largest(root, entries))
 				lines.push(`  largest unpacked: ${size} bytes ${entry}`);
 		// An npm tarball's own bundled.json sits under package/, which the node_modules walk skips.
@@ -224,7 +232,7 @@ export function checkArtifact(file, budgets) {
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
-	return { lines, problems };
+	return { lines, problems, warnings };
 }
 
 if (
@@ -238,18 +246,26 @@ if (
 				type: "string",
 				default: join(ROOT, "scripts", "artifact-budgets.json"),
 			},
+			pr: { type: "boolean", default: false },
 		},
 	});
 	if (positionals.length === 0) {
-		console.error("usage: check-artifact.mjs <artifact>... [--budgets <json>]");
+		console.error(
+			"usage: check-artifact.mjs <artifact>... [--budgets <json>] [--pr]",
+		);
 		process.exit(2);
 	}
 	const budgets = JSON.parse(readFileSync(values.budgets, "utf8"));
 	let failed = false;
 	for (const file of positionals) {
 		console.log(`==> ${basename(file)}`);
-		const { lines, problems } = checkArtifact(file, budgets);
+		const { lines, problems, warnings } = checkArtifact(
+			file,
+			budgets,
+			values.pr ? PR_TOLERANCE : 0,
+		);
 		for (const l of lines) console.log(`  ${l}`);
+		for (const w of warnings) console.log(`::warning::${basename(file)}: ${w}`);
 		for (const p of problems) console.log(`::error::${basename(file)}: ${p}`);
 		failed ||= problems.length > 0;
 	}

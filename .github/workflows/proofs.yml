@@ -1,5 +1,5 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
-# systemd service, the npm upgrade chain, macOS unit tests, the sim's Playwright proof specs and the five
+# systemd service, the npm upgrade chain, macOS and Windows unit tests, the sim's Playwright proof specs and the five
 # agent qualification legs.
 # `ci.yml` calls this when its plan says `full` or `agents` (a release PR, a path these read; #1052);
 # `nightly.yml` calls it every night with both on. Each job packs or builds its own inputs, so a nightly
@@ -25,12 +25,12 @@ on:
         type: boolean
         default: true
       code:
-        description: Run the macOS unit tests and the sim's proof specs, which a code change needs on its PR (#1085)
+        description: Run the macOS and Windows unit tests and the sim's proof specs, which a code change needs on its PR (#1085)
         required: false
         type: boolean
         default: true
       pull_request:
-        description: A pull request run, which leaves the macOS unit tests and the macOS and Windows side checks to main and the nightly
+        description: A pull request run, which leaves the macOS and Windows unit tests and the macOS and Windows side checks to main and the nightly
         required: false
         type: boolean
         default: false
@@ -106,6 +106,37 @@ jobs:
       - name: Test
         run: pnpm turbo run test --concurrency=2
 
+  # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303).
+  windows-tests:
+    name: Unit tests (windows-latest)
+    if: (inputs.full || inputs.code) && !inputs.pull_request
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        # The runner's default temp is a RUNNER~1 alias, which git and the app spell differently (#937).
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm turbo run test --continue --log-order=stream --concurrency=2
+
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
     # this runner's archives in a local mirror (#717): ExecStart, systemd-analyze, a channel switch
@@ -140,6 +171,32 @@ jobs:
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
           node scripts/lib/service-proof.mjs tarballs
+
+  # launchd's counterpart of `packed-service`, on main and the nightly like `macos-tests` (#732).
+  packed-service-launchd:
+    name: "Tarball: pl service under launchd"
+    needs: pack
+    if: inputs.full && !inputs.pull_request
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proofs-tarballs
+          path: tarballs
+
+      - name: Install the launchd agent, check /health, uninstall it
+        run: node scripts/lib/service-proof-launchd.mjs tarballs
 
   gate-side-checks:
     # The release gate's side checks (#673), scripted: telemetry, update notice, lock,
@@ -308,12 +365,20 @@ jobs:
 
   # Every release already on npm upgrades through `pl upgrade` to this build's launcher, then switches
   # to a nightly and back (#920, #717). The versions come from `npm view prismalens versions`, never a list.
+  # A pull request runs the Linux leg only; main and the nightly run all three, like `gate-side-checks`.
   upgrade-chain:
-    name: "Tarball: every published release upgrades to it"
+    name: "Tarball: every published release upgrades to it (${{ matrix.os }})"
     needs: pack
     if: inputs.full
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.pull_request && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

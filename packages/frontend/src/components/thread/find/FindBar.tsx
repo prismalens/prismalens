@@ -14,7 +14,7 @@ import {
 	Search,
 	X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Menu } from "@/components/kit/Menu";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
@@ -41,7 +41,8 @@ export function FindBar({
 	onClose: () => void;
 }) {
 	const input = useRef<HTMLInputElement>(null);
-	useEffect(() => {
+	// Before paint: a bar shown unfocused for a frame drops the keys typed right after Ctrl+F, Escape included.
+	useLayoutEffect(() => {
 		if (!find.open || find.focus === 0) return;
 		input.current?.focus();
 		input.current?.select();
@@ -263,8 +264,8 @@ export function FindHost({
 }) {
 	const find = useThreadFind(threadId, { viewportStart, onGo });
 	const { openFind, setQuery } = find;
-	// Each Ctrl+F reopens the bar and refocuses its query.
-	useEffect(() => {
+	// Each Ctrl+F reopens the bar and refocuses its query, in the same frame as the bar mounts.
+	useLayoutEffect(() => {
 		if (focus > 0) openFind();
 	}, [focus, openFind]);
 	useEffect(() => {

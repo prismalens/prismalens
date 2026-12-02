@@ -167,8 +167,9 @@ test("apply leaves a Python pin's hand-recorded tested alone", () => {
 	);
 });
 
-const legs = (digest, okWin = true) => [
+const legs = (digest, okWin = true, okMac = true) => [
 	{ os: "ubuntu-latest", digest, ok: true },
+	{ os: "macos-latest", digest, ok: okMac },
 	{ os: "windows-latest", digest, ok: okWin },
 ];
 
@@ -180,6 +181,10 @@ test("the gate publishes when every leg passed, and holds on a failed one", () =
 	assert.deepEqual(gateVerdict(legs("bbb", false), "bbb"), {
 		verdict: "hold",
 		failing: ["windows-latest"],
+	});
+	assert.deepEqual(gateVerdict(legs("bbb", true, false), "bbb"), {
+		verdict: "hold",
+		failing: ["macos-latest"],
 	});
 });
 
@@ -235,12 +240,12 @@ test("a missing leg, or a leg that tested another candidate, holds the bump", ()
 		gateVerdict([{ os: "ubuntu-latest", digest: "aaa", ok: true }], "aaa"),
 		{
 			verdict: "hold",
-			failing: ["windows-latest"],
+			failing: ["macos-latest", "windows-latest"],
 		},
 	);
 	assert.deepEqual(gateVerdict(legs("old"), "new"), {
 		verdict: "hold",
-		failing: ["ubuntu-latest", "windows-latest"],
+		failing: ["ubuntu-latest", "macos-latest", "windows-latest"],
 	});
 });
 
@@ -426,6 +431,11 @@ test("a candidate publishes only past the product's launch path on Linux and a s
 	);
 	const leg = wf.jobs.conformance;
 	assert.deepEqual(leg.strategy.matrix.os, REQUIRED_LEGS);
+	assert.deepEqual(leg.strategy.matrix.os, [
+		"ubuntu-latest",
+		"macos-latest",
+		"windows-latest",
+	]);
 	const runs = (text) =>
 		leg.steps.filter((st) => (st.run ?? "").includes(text));
 	// The probe answers initialize alone; the admission launches through the product (#1093).
@@ -570,7 +580,7 @@ test("the gate command holds on both required legs for a missing folder instead 
 	const missing = join(mkdtempSync(join(tmpdir(), "bump-")), "absent");
 	assert.equal(
 		gateCli(missing),
-		"verdict=hold\nwhy=held: ubuntu-latest, windows-latest\n",
+		"verdict=hold\nwhy=held: ubuntu-latest, macos-latest, windows-latest\n",
 	);
 });
 

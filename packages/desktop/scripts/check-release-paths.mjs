@@ -12,12 +12,14 @@
  *   node scripts/check-release-paths.mjs [--paths] [--prefix 100] [--max-files 1000] [--max-mb <n>]
  *
  * --max-mb holds the unpacked app to the scripts/artifact-budgets.json size (#906).
+ * --pr lets the size and file count run up to 5% over with a warning; a release gets none.
  */
 
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { PR_TOLERANCE, verdict } from "../../../scripts/lib/budget-verdict.mjs";
 
 const MAX_PATH = 259; // 260 with the terminating NUL
 
@@ -27,6 +29,7 @@ const { values } = parseArgs({
 		prefix: { type: "string", default: "100" },
 		"max-files": { type: "string", default: "1000" },
 		"max-mb": { type: "string" },
+		pr: { type: "boolean", default: false },
 	},
 });
 const prefix = Number(values.prefix);
@@ -62,12 +65,26 @@ console.log(
 	`${dir}: ${files.length} files (budget ${maxFiles}), ${(bytes / 1e6).toFixed(1)} MB (budget ${maxMb ?? "none"}); longest entry ${longest.length} chars: ${longest}`,
 );
 const problems = [];
-if (maxMb !== undefined && bytes > maxMb * 1e6)
-	problems.push(
+const warnings = [];
+const tolerance = values.pr ? PR_TOLERANCE : 0;
+const judge = (measured, budget, what) => {
+	const v = verdict(measured, budget, tolerance);
+	if (v === "warn")
+		warnings.push(`${what}, within the ${tolerance * 100}% PR tolerance`);
+	if (v === "over") problems.push(what);
+};
+if (maxMb !== undefined)
+	judge(
+		bytes,
+		maxMb * 1e6,
 		`${(bytes / 1e6).toFixed(1)} MB unpacked is over the budget of ${maxMb} MB`,
 	);
-if (files.length > maxFiles)
-	problems.push(`${files.length} files is over the budget of ${maxFiles}`);
+judge(
+	files.length,
+	maxFiles,
+	`${files.length} files is over the budget of ${maxFiles}`,
+);
+for (const w of warnings) console.log(`::warning::${w}`);
 // Only this platform's native prebuilds ship (#673 walk 4).
 const own = [`${process.platform}-${process.arch}`];
 if (process.platform === "linux") own.push(`linuxmusl-${process.arch}`);

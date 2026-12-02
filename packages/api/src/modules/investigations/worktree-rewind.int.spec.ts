@@ -874,7 +874,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 
 		expect(r).toEqual({ state: "refused", repo: "repo", reason: "too-many", paths: [] });
 		expect(names.map((n) => read(n)).filter((t) => t !== "x\n")).toEqual([]);
-	});
+	}, 150_000); // 24.5 s here writing 201 files; 6x, the runner took over 50 s (#937)
 
 	it(`preview caps duringTurn at REWIND_PATHS_MAX (${REWIND_PATHS_MAX}) paths`, async () => {
 		const unnamed = Array.from({ length: REWIND_PATHS_MAX + 1 }, (_, i) => `u/f${String(i).padStart(3, "0")}.txt`);

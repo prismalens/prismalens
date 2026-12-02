@@ -89,7 +89,7 @@ const ratchet = (...args: string[]) => {
 const tsv = () => readFileSync(join(root, "registry.ratchet.tsv"), "utf8");
 
 const rose = (file: string, rule: string, n: number, fix: string) =>
-	`${file}: ${rule} rose from 0 to ${n}. ${fix}; a raise needs the operator's label on the PR.`;
+	`${file}: ${rule} rose from 0 to ${n}. ${fix}.`;
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "registry-guard-"));
@@ -202,6 +202,37 @@ describe("the workspace guard", () => {
 		expect(tsv()).toBe(`${HEADER}\npackages/ui/top.ts\tid-handmade\t1\n`);
 	});
 
+	it("holds with no message when a test file's suppressions, casts and T rows rise or go stale", () => {
+		put("packages/a/src/y.ts", "export const a = 1 as never;\n");
+		put("packages/a/src/x.test.ts", "export const a = 1 as never;\n");
+		expect(ratchet("--write")).toEqual({ code: 0, lines: [] });
+		expect(tsv()).toBe(`${HEADER}\npackages/a/src/y.ts\tas-never\t1\n`);
+		put(
+			"packages/a/src/x.test.ts",
+			"export const a = 1 as never;\nexport const b = 2 as never;\n// biome-ignore lint/style/noNonNullAssertion: fixture\n",
+		);
+		put(
+			"registry.ratchet.tsv",
+			`${HEADER}\npackages/a/src/gone.test.ts\tT2\t5\npackages/a/src/y.ts\tas-never\t1\n`,
+		);
+		expect(ratchet()).toEqual({ code: 0, lines: [] });
+	});
+
+	it("still fails a rise of the same cast in a source file, with the suppress-or-cast fix", () => {
+		put("packages/a/src/y.ts", "export const a = 1 as never;\n");
+		expect(ratchet("--write")).toEqual({ code: 0, lines: [] });
+		put(
+			"packages/a/src/y.ts",
+			"export const a = 1 as never;\nexport const b = 2 as never;\n",
+		);
+		expect(ratchet()).toEqual({
+			code: 1,
+			lines: [
+				"packages/a/src/y.ts: as-never rose from 1 to 2. Fix the cause instead of suppressing or casting it.",
+			],
+		});
+	});
+
 	it("counts ids under a host's other ratchet dirs, leaving its text rules and test lints to it", () => {
 		put("packages/ui/package.json", "{}");
 		put(
@@ -272,6 +303,7 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 			labels,
 		);
 	const fix = 'Fix: undo it, or ask the operator to add the "registry-approved" label.';
+	const inCode = "Fix it in the code; the count only falls.";
 	const body = "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n";
 	const rows = (...r: string[]) => `${HEADER}\n${r.join("\n")}\n`;
 
@@ -291,6 +323,30 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		expect(check(base, head, "registry-approved")).toEqual([]);
 	});
 
+	it("does not waive a raised count with the label", () => {
+		const base = commit();
+		put("registry.ratchet.tsv", rows("packages/a/src/old.ts\tL9\t3"));
+		const head = commit();
+		expect(check(base, head, "registry-approved")).toEqual([
+			`packages/a/src/old.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
+		]);
+	});
+
+	it("passes a raised test-file T row and cast, label or not", () => {
+		const base = commit();
+		put(
+			"registry.ratchet.tsv",
+			rows(
+				"packages/a/e2e/x.ts\tas-never\t4",
+				"packages/a/src/old.ts\tL9\t2",
+				"packages/a/src/x.test.ts\tT2\t9",
+			),
+		);
+		const head = commit();
+		expect(check(base, head)).toEqual([]);
+		expect(check(base, head, "registry-approved")).toEqual([]);
+	});
+
 	it("asks for the label when a protected path is renamed away", () => {
 		const base = commit();
 		run("mv", "registry.lint.json", "other.json");
@@ -307,20 +363,20 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		expect(check(base, commit())).toEqual([]);
 	});
 
-	it("asks for the label when a moved file gains a hit", () => {
+	it("fails a moved file that gains a hit in the code, not by the label", () => {
 		const base = commit();
 		run("mv", "packages/a/src/old.ts", "packages/a/src/new.ts");
 		put("registry.ratchet.tsv", rows("packages/a/src/new.ts\tL9\t3"));
 		expect(check(base, commit())).toEqual([
-			`packages/a/src/new.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${fix}`,
+			`packages/a/src/new.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
 		]);
 	});
 
-	it("asks for the label when the ratchet is renamed away", () => {
+	it("fails a ratchet renamed away with the undo fix, not by the label", () => {
 		const base = commit();
 		run("mv", "registry.ratchet.tsv", "backup.tsv");
 		expect(check(base, commit())).toEqual([
-			`registry.ratchet.tsv was removed. ${fix}`,
+			`registry.ratchet.tsv was removed. Fix: undo it.`,
 		]);
 	});
 
@@ -350,7 +406,7 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 		expect(check(base, unrelated)).toEqual([]);
 		put("registry.ratchet.tsv", rows("packages/a/src/old.ts\tL9\t3"));
 		expect(check(base, commit())).toEqual([
-			`packages/a/src/old.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${fix}`,
+			`packages/a/src/old.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
 		]);
 	});
 
@@ -366,7 +422,7 @@ describe("the guard's label check", { timeout: 30_000 }, () => {
 			symlinkSync(root, link, "junction");
 			const ws = loadWorkspace(join(link, "registry.workspace.json"));
 			expect(guardLabelCheck(ws, base, head, "")).toEqual([
-				`packages/a/src/new.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${fix}`,
+				`packages/a/src/new.ts L9 rose from 2 to 3 in registry.ratchet.tsv. ${inCode}`,
 			]);
 		} finally {
 			rmSync(links, { recursive: true, force: true });

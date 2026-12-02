@@ -168,8 +168,8 @@ function toJobRecord(row: Record<string, unknown>): JobRecord {
 }
 
 /** The SQLite JobStore, over Prisma. */
-/** How long a follow-up waits for the job of a run that just ended to finish. */
-const FINISHING_WAIT_MS = 5_000;
+/** How long a follow-up waits for the job of a run that just ended to finish; Windows CI needed more than 5 s (#937). */
+const FINISHING_WAIT_MS = 30_000;
 
 export class PrismaJobStore implements JobStore {
 	constructor(private readonly jobs: JobDelegate) {}

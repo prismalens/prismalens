@@ -133,7 +133,8 @@ describe("the isolation rows (#1180 R1)", () => {
 			dirs.push(src);
 		}
 		expect(failures).toEqual([]);
-	});
+		// 100 synchronous copies beside a spinning child take ~1s here and over 5s on a CI Windows runner (#937).
+	}, 30_000);
 
 	it("refuses a config root that is relative, ~, drive-relative, UNC, extended-length, climbs out with .., or links out of the temp folder through a chain; accepts a trailing or mixed separator", () => {
 		const src = mkdtempSync(join(tmpdir(), "pl-iso-src-"));
@@ -168,9 +169,9 @@ describe("the isolation rows (#1180 R1)", () => {
 		expect([outcomes, readdirSync(outside)]).toEqual([[no, no, no, no, no, no, no, no, "accepted", "accepted"], []]);
 	});
 
-	/** A real config outside the temp folder, and the agent's folder in a scratch home this run made. */
+	/** A real config and the agent's folder in a scratch home this run made; a hard link needs both on one volume. */
 	const planted = (harness = "claude-code", key = "CLAUDE_CONFIG_DIR") => {
-		const real = mkdtempSync(join(ENGINE, ".iso-real-"));
+		const real = mkdtempSync(join(tmpdir(), "pl-iso-real-"));
 		const src = mkdtempSync(join(tmpdir(), "pl-iso-src-"));
 		const home = scratchEnv(harness, { [key]: src })[key] as string;
 		dirs.push(real, src, dirname(home));

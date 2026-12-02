@@ -24,7 +24,7 @@ afterAll(async () => {
 });
 
 type Session = {
-	limit?: { resetsAt?: string | null; nextAttemptAt?: string; attempts: number; autoResume: boolean };
+	limit?: { resetsAt?: string | null; nextAttemptAt?: string; attempts: number; autoResume: boolean; gaveUp?: boolean };
 };
 type Event = { kind: string; [k: string]: unknown };
 
@@ -47,7 +47,7 @@ async function runOf(session: string, name = "BooksSlow"): Promise<Investigation
 		(runs) => runs.length === 1,
 		"the run the alert started",
 	);
-	return eventually(() => pl.investigation(run?.id as string), finished, "the run to stop", 30_000);
+	return pl.stopRecorded(run?.id as string);
 }
 
 async function events(id: string): Promise<Event[]> {
@@ -154,12 +154,14 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect(first.limit).toMatchObject({ resetsAt: null, attempts: 1 });
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
 		await (await pl.sessions()).process(new Date(at + 60_000));
-		const failed = await eventually(
-			() => pl.investigation(limited.id),
-			finished,
+		// The row is already failed from the first stop; only the gave-up limit marks the resumed turn's end.
+		await eventually(
+			async () => (await session(limited.id)).limit?.gaveUp,
+			(gaveUp) => gaveUp === true,
 			"the resumed turn to give up after retries",
 			30_000,
 		);
+		const failed = await pl.investigation(limited.id);
 		expect(failed).toMatchObject({ status: "failed", endReason: "limited" });
 		expect((await session(limited.id)).limit).toMatchObject({ mode: "rate_limited", gaveUp: true });
 		const after = await events(limited.id);
