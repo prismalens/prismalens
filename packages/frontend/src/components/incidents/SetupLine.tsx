@@ -17,9 +17,12 @@ import {
  */
 export function useSetupProgress() {
 	const { data: setup } = useSetupStatus();
-	const { data: delivery } = useLastDelivery();
-	const { data: alertmanager } = useConnections({ templateId: "alertmanager" });
-	const { data: prometheus } = useConnections({ templateId: "prometheus" });
+	const deliveryRead = useLastDelivery();
+	const alertmanagerRead = useConnections({ templateId: "alertmanager" });
+	const prometheusRead = useConnections({ templateId: "prometheus" });
+	const delivery = deliveryRead.data;
+	const alertmanager = alertmanagerRead.data;
+	const prometheus = prometheusRead.data;
 	const { data: harnesses } = useHarnesses();
 	const delivered = !!delivery;
 	const pulling = (alertmanager?.length ?? 0) + (prometheus?.length ?? 0) > 0;
@@ -36,7 +39,13 @@ export function useSetupProgress() {
 		code: !!setup?.steps.codeLocation,
 	};
 	return {
-		loaded: !!setup && !!harnesses,
+		// "No alert source" is a claim, so it waits for all three intake reads.
+		loaded:
+			!!setup &&
+			!!harnesses &&
+			!deliveryRead.isPending &&
+			!alertmanagerRead.isPending &&
+			!prometheusRead.isPending,
 		steps,
 		agent,
 		harnesses: harnesses?.harnesses ?? [],
