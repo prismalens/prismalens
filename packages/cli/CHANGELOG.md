@@ -1,5 +1,62 @@
 # prismalens
 
+## [0.5.8](https://github.com/prismalens/prismalens/compare/v0.5.7...v0.5.8) (2026-12-02)
+
+
+### Features
+
+* **#1239:** find a user's projects in their coding agents' local history ([7a49026](https://github.com/prismalens/prismalens/commit/7a490269e917932ee7e2b640a91a7fc043f02422))
+* **#1239:** first-run onboarding: import projects from agent history, recover the agent in place ([#1302](https://github.com/prismalens/prismalens/issues/1302)) ([29b02a2](https://github.com/prismalens/prismalens/commit/29b02a2ccb6667ab1d4ceb0ae3e49e4c903a1680))
+* **api:** find a user's projects in their coding agents' local history ([58dd9e4](https://github.com/prismalens/prismalens/commit/58dd9e42fecdf757b32d450f54902872a70db26e))
+* **desktop:** native installers (.exe, .dmg, .deb) as the main download ([0fd70fb](https://github.com/prismalens/prismalens/commit/0fd70fb3bbcade71dfeb2460ff26cfc3505f265a))
+* **desktop:** native installers (.exe, .dmg, .deb) as the main download ([e8e0853](https://github.com/prismalens/prismalens/commit/e8e08536d662741755a19a3d460187b6c798d1d9))
+* **frontend:** first use reads as an agent workspace ([b25566f](https://github.com/prismalens/prismalens/commit/b25566f970fb3cfea751007fafda182c23e8333f))
+
+
+### Bug Fixes
+
+* **#1239:** review: a link's target is classified with the rest of its path, remote keys keep non-default ports, the system drive is always local ([62c0bb7](https://github.com/prismalens/prismalens/commit/62c0bb75b1796f1efa5a4d685956ab3612175785))
+* **#1239:** the scan's excluded agent folders come from each reader's own roots ([aaea6a2](https://github.com/prismalens/prismalens/commit/aaea6a26549630a07bbb08afa2d09419ce41a663))
+* **agents:** a person-started run starts on an agent that can run ([db08579](https://github.com/prismalens/prismalens/commit/db08579896889d443b1fbb9000c36d1a49812c56))
+* **agents:** a person-started run starts on an agent that can run, and first use reads as an agent workspace ([dc7cbc0](https://github.com/prismalens/prismalens/commit/dc7cbc0a67be9aad6009a33909a0a7d7f9ca648b))
+* **api:** a missing mirror for the run base clones with the project's own credential ([67a3ec6](https://github.com/prismalens/prismalens/commit/67a3ec61ca5e5042ab6016b0cbfe6b50175e2a7d))
+* **api:** a URL project's run base clones its mirror once when none exists ([eb3aebc](https://github.com/prismalens/prismalens/commit/eb3aebc2756e2970b30c8fffe871fb8014831448))
+* **api:** one rule for the base a run copies, readable before Send ([6ccceb1](https://github.com/prismalens/prismalens/commit/6ccceb176e2f05be15e7c01af4e0e25180414163))
+* **api:** only the owner adds repository sources, and never a network share ([aa9276c](https://github.com/prismalens/prismalens/commit/aa9276c9bfd5587af57224c96e75d445d5fab5d6))
+* **api:** paired devices that operate add sources; refuse only an agent's network share ([e54d224](https://github.com/prismalens/prismalens/commit/e54d224f73f77ede89814a5ae90b0d8046babe07))
+* **api:** repository sources need the operate scope, and an agent can't add a network share ([26b1693](https://github.com/prismalens/prismalens/commit/26b1693542dba4c71db441b94e279223cf68641f))
+* **ci:** read strace fd annotations by its escaping rules, not by bracket depth ([b900bd0](https://github.com/prismalens/prismalens/commit/b900bd0cb34bf33c1dee2fc6fdf5f7a2601539d2))
+* **ci:** rule a write-class call by its destination fd; tighten the scan wiring tests ([5bd1523](https://github.com/prismalens/prismalens/commit/5bd152328b1d8d4485cf99049ca221c5bded5b3f))
+* **cli:** cross-spawn 7.1.0 and the Windows spawn plan that matches its escaping ([ca6f026](https://github.com/prismalens/prismalens/commit/ca6f026a11cb876f40ac678c2891831aeaf058be))
+* **cli:** escape .cmd/.bat shims the way cross-spawn 7.1 does ([b053fc4](https://github.com/prismalens/prismalens/commit/b053fc4b26dd0b28f7c94dafe0e89b1c41e4badd))
+* **deps:** name the PATH entry when cross-spawn 8 refuses npm on Windows ([f7c7293](https://github.com/prismalens/prismalens/commit/f7c7293a35b50edde03e90cc94a99eaee4d2fed1))
+* **deps:** start Windows programs whose path has ^ or % through one seam ([f1f4195](https://github.com/prismalens/prismalens/commit/f1f41950680f7225bdbb0affc23ea4dc3a5e0855))
+* **desktop:** flat desktop artifacts, the mac zip's bundle path, a smoke that won't take an installed app, and a mirror that always refreshes SHA256SUMS ([65b0b94](https://github.com/prismalens/prismalens/commit/65b0b9445ca37d60bab6b2b6e0719b84aab43864))
+* find bar focus and palette race; registry guard ignores tests and tolerates 5% budget drift ([#1313](https://github.com/prismalens/prismalens/issues/1313)) ([336276c](https://github.com/prismalens/prismalens/commit/336276ceef311a4b16f1cd81bf27e2d505dfb0b4))
+* **frontend:** a picked agent is sent before the agent list loads ([7ce5694](https://github.com/prismalens/prismalens/commit/7ce569443a1009830c7e4fc5eec81e64cea76f78))
+* **frontend:** a reopened Make it a service form keeps the made service's name ([5589ba9](https://github.com/prismalens/prismalens/commit/5589ba996694733e19b0e96fc215588804ca4fe3))
+* **frontend:** design review round 1 on first use ([9ac3bea](https://github.com/prismalens/prismalens/commit/9ac3bea0f73e7899e0ab2d3437e4e9971f60e4d7))
+* **frontend:** Home reads the run base only with a project picked ([343c7e9](https://github.com/prismalens/prismalens/commit/343c7e9607d846aea3b2bf861c04d895eaf4a9b6))
+* **frontend:** Make it a service keeps a made service across a closed form, and closes only its own row ([905cf70](https://github.com/prismalens/prismalens/commit/905cf70380ee5d180990e1d1e65c1018a0ed30db))
+* **frontend:** Operations leaves loading after a failed intake read, and stays out ([775e685](https://github.com/prismalens/prismalens/commit/775e6854f772283a592cd0782bb6057deca34398))
+* **frontend:** Operations renders once the intake reads answer, even when one failed ([4c7a5c1](https://github.com/prismalens/prismalens/commit/4c7a5c13c0db84468983454fbabc59301eb95ca3))
+* **frontend:** Services keeps its list while projects wait for a service ([f64126a](https://github.com/prismalens/prismalens/commit/f64126a1677e576c99a26c6ea97bcaacb8a655df))
+* **frontend:** Services keeps the list while a review row's form is open ([825d437](https://github.com/prismalens/prismalens/commit/825d437e0a6e3af746183aba1441577a9ba86b5d))
+* **frontend:** Services review rows fit a phone; a plain folder says Services need git in place ([58707e3](https://github.com/prismalens/prismalens/commit/58707e34b82c74b2f36f1a7fcce37ac84c4269dc))
+* **frontend:** Start git here refreshes the project's run base label ([d6cca7d](https://github.com/prismalens/prismalens/commit/d6cca7d04d7bfd484c03983bae8e72214dfb9d09))
+* **frontend:** the palette reads its existence probes without select; drop a doubled test mock from two tester rounds ([7213aa4](https://github.com/prismalens/prismalens/commit/7213aa410d60e5829b835d86fbf3c691e9903caa))
+* **frontend:** the Services door opens the first service again, as ruling L32 says ([339e65e](https://github.com/prismalens/prismalens/commit/339e65e815278c49d6c2b22ea1e8e26f6cdfd801))
+* **frontend:** the setup line says no alert source only after every intake read succeeded ([20a3caa](https://github.com/prismalens/prismalens/commit/20a3caafb4391d50eda0e36f67c9d8eca5b0f90d))
+* **frontend:** the setup line waits for the intake reads before it says no alert source ([d613d28](https://github.com/prismalens/prismalens/commit/d613d2818c7232d1b609cf260b94bdc48c83c0b2))
+* **import:** declare the fixture root's drive Fixed in the import specs' fake volume list ([0ee71a2](https://github.com/prismalens/prismalens/commit/0ee71a283f2b448a8a2b9f751d5054b5cc84cb4c))
+* **import:** declare the fixture root's drive Fixed in the import specs' fake volume list ([5dfe5e0](https://github.com/prismalens/prismalens/commit/5dfe5e09206f800bfc63d69eeaf348acb9aa56bf)), closes [#1239](https://github.com/prismalens/prismalens/issues/1239)
+* **release:** the macOS unsigned note points at Open Anyway only ([11210eb](https://github.com/prismalens/prismalens/commit/11210eb48f76947b371b8c1a1481665c235442dd))
+
+
+### Performance Improvements
+
+* **frontend:** the Operations inbox lives in its own module, so its route stays code-split ([bef88ba](https://github.com/prismalens/prismalens/commit/bef88ba570160437f476984f39fd276e21683645))
+
 ## [0.5.7](https://github.com/prismalens/prismalens/compare/v0.5.6...v0.5.7) (2026-12-01)
 
 
