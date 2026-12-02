@@ -15,6 +15,7 @@ import {
 	realpathSync,
 	rmSync,
 } from "node:fs";
+import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -75,6 +76,21 @@ const answers = () =>
 	})
 		.then((r) => (r.ok ? r.json() : null))
 		.catch(() => null);
+
+/** Whether something still accepts a TCP connection on the port; only a refusal says the listener closed. */
+const listening = () =>
+	new Promise((resolve) => {
+		const socket = createConnection({ host: "127.0.0.1", port: PORT });
+		socket.setTimeout(2000, () => {
+			socket.destroy();
+			resolve(true);
+		});
+		socket.once("connect", () => {
+			socket.destroy();
+			resolve(true);
+		});
+		socket.once("error", (e) => resolve(e.code !== "ECONNREFUSED"));
+	});
 
 async function health() {
 	for (let i = 0; i < 240; i++) {
@@ -163,8 +179,11 @@ async function main() {
 	// bootout returns while launchd is still tearing the job down.
 	for (let i = 0; i < 60 && loaded(); i++) await sleep(500);
 	check(!loaded(), `${target} is still loaded after the uninstall`);
-	for (let i = 0; i < 60 && (await answers()); i++) await sleep(500);
-	check(!(await answers()), `port ${PORT} still answers after the uninstall`);
+	for (let i = 0; i < 60 && (await listening()); i++) await sleep(500);
+	check(
+		!(await listening()),
+		`port ${PORT} still accepts connections after the uninstall`,
+	);
 	ok("uninstalled: the agent, its plist and the listener are gone");
 }
 

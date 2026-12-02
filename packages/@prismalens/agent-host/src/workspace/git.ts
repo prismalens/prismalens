@@ -108,11 +108,31 @@ export interface GitOptions {
 /** An agent can write `core.fsmonitor` into a worktree's config; git would run it on our next status. */
 export const NO_FSMONITOR = ["-c", "core.fsmonitor="] as const;
 
-/** Node's `signal` kills only the `git.exe` launcher on Windows; its real git keeps writing, so an abort kills the tree. */
+/**
+ * Node's `signal` kills only the `git.exe` launcher on Windows; its real git keeps writing, so an abort
+ * kills the tree. An abort rejects at once: a helper that inherited git's pipes must not hold the caller (#937).
+ */
 function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 	return new Promise((resolve, reject) => {
-		const stop = () =>
-			process.platform === "win32" ? killProcessTree(child) : child.kill();
+		let settled = false;
+		const finish = (done: () => void) => {
+			if (settled) return;
+			settled = true;
+			opts.signal?.removeEventListener("abort", stop);
+			done();
+		};
+		const stop = () => {
+			if (process.platform === "win32") killProcessTree(child);
+			else child.kill();
+			finish(() =>
+				reject(
+					Object.assign(new Error("git was cancelled"), {
+						stderr: "",
+						stdout: "",
+					}),
+				),
+			);
+		};
 		const child = execFile(
 			"git",
 			args,
@@ -123,11 +143,12 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 				maxBuffer: 16 * 1024 * 1024,
 				windowsHide: true,
 			},
-			(err, stdout, stderr) => {
-				opts.signal?.removeEventListener("abort", stop);
-				if (err) reject(Object.assign(err, { stdout, stderr }));
-				else resolve({ stdout });
-			},
+			(err, stdout, stderr) =>
+				finish(() =>
+					err
+						? reject(Object.assign(err, { stdout, stderr }))
+						: resolve({ stdout }),
+				),
 		);
 		if (opts.signal?.aborted) stop();
 		else opts.signal?.addEventListener("abort", stop, { once: true });

@@ -17,6 +17,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -316,10 +317,10 @@ async function removeDir(
 				await gitOk(["worktree", "unlock", dir], opts);
 			await gitOk(["worktree", "remove", "--force", "--force", dir], opts);
 		});
-		rmSync(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
+		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 		await oneAdminCallAtATime(common, () => gitOk(["worktree", "prune"], opts));
 	} else {
-		rmSync(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
+		await rm(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 	}
 	rmSync(sidecarPath(dir), { force: true });
 }
