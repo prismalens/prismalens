@@ -103,7 +103,12 @@ describe("MakeService onMade (#1239)", () => {
 		create.mockReset();
 		link.mockReset();
 		create.mockResolvedValue({ id: SERVICE });
-		link.mockResolvedValue({});
+		let resolveLink: (linked: unknown) => void = () => {};
+		link.mockReturnValue(
+			new Promise((resolve) => {
+				resolveLink = resolve;
+			}),
+		);
 		const onMade = vi.fn();
 		const { container } = await renderWithApp(
 			<MakeService
@@ -120,7 +125,10 @@ describe("MakeService onMade (#1239)", () => {
 				?.click();
 		});
 		expect(link).toHaveBeenCalledWith({ id: REPO, serviceId: SERVICE });
-		expect(onMade).toHaveBeenCalledTimes(1);
-		expect(onMade).toHaveBeenCalledWith(SERVICE);
+		expect(onMade).not.toHaveBeenCalled();
+		await act(async () => {
+			resolveLink({});
+		});
+		expect(onMade.mock.calls).toEqual([[SERVICE]]);
 	});
 });

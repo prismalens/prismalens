@@ -73,8 +73,10 @@ describe("Home's agent chip checks a never-checked agent (#1215)", () => {
 		});
 	});
 
+	// Each case uses its own id: Home asks once per id per page load, which would hide a lost guard.
 	it("asks for no check of an agent that already answered", async () => {
 		h.effective = agent({
+			id: "codex",
 			checked: { outcome: "answers-acp", detail: "answers ACP" },
 		});
 		await render();
@@ -82,7 +84,7 @@ describe("Home's agent chip checks a never-checked agent (#1215)", () => {
 	});
 
 	it("asks for no check of an agent that is not installed", async () => {
-		h.effective = agent({ installed: false });
+		h.effective = agent({ id: "opencode", installed: false });
 		await render();
 		expect(h.check).not.toHaveBeenCalled();
 	});
