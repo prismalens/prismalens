@@ -235,6 +235,14 @@ export async function runJourney(platform) {
 			const r = ab("click", at);
 			if (r.code !== 0) await press(role, name);
 		};
+		// Not `agent-browser open`: the app's page can go without a `load` event for it to see.
+		const go = async (to) => {
+			await evaluate(`location.assign(${JSON.stringify(to)}) ?? true`);
+			await until(`the page ${to}`, 60000, () =>
+				ab("get", "url").stdout.includes(to),
+			);
+			await sleep(1000);
+		};
 		const testid = (id) =>
 			until(`[data-testid=${id}]`, 60000, () =>
 				evaluate(
@@ -242,7 +250,7 @@ export async function runJourney(platform) {
 				),
 			);
 		const url = () => ab("get", "url").stdout.split(/\r?\n/).at(-1) ?? "";
-		return { ab, evaluate, snap, ref, press, click, testid, url };
+		return { ab, evaluate, snap, ref, press, click, testid, url, go };
 	};
 	const app = browser("release-journey");
 
@@ -418,7 +426,7 @@ export async function runJourney(platform) {
 
 	/** Add project → From your agents again: the saved folder is not offered twice. */
 	async function importAgain() {
-		ok(app.ab("open", `${APP_URL}/new`), "open the New screen");
+		await app.go(`${APP_URL}/new`);
 		await until("the Add project dialog", 60000, async () => {
 			// Picker options need real pointer events, which a script's click() does not send.
 			app.ab("find", "testid", "composer-subject", "click");
@@ -462,10 +470,7 @@ export async function runJourney(platform) {
 		);
 
 	async function agentEdit(before) {
-		ok(
-			app.ab("open", `${APP_URL}/new?project=${state.project}`),
-			"open a new thread",
-		);
+		await app.go(`${APP_URL}/new?project=${state.project}`);
 		await app.ref("button", /^Model: /);
 		await until("the model list", 60000, async () => {
 			app.ab("find", "testid", "agent-picker", "click");
@@ -527,7 +532,7 @@ export async function runJourney(platform) {
 
 	/** About's rows: a row's words live in its aria-description. */
 	const aboutRows = async () => {
-		ok(app.ab("open", `${APP_URL}/settings?tab=about`), "open About");
+		await app.go(`${APP_URL}/settings?tab=about`);
 		return until("About's rows", 60000, () => readRows(app));
 	};
 	const readRows = (page) => {
@@ -597,7 +602,7 @@ export async function runJourney(platform) {
 			);
 			const about = `http://127.0.0.1:${NPM_PORT}/settings?tab=about`;
 			const read = async (channel) => {
-				ok(page.ab("open", about), "open About");
+				await page.go(about);
 				return until(`About showing ${channel}`, 60000, () => {
 					const rows = readRows(page);
 					return rows?.Channel === channel ? rows : null;
@@ -706,6 +711,11 @@ export async function runJourney(platform) {
 			await app.click("button", /^Changes /);
 			const snap = await until("the diff", 60000, () => {
 				const s = app.snap();
+				// A narrower window lists the files first and shows a file's diff once picked.
+				if (!s.includes(`Changes to ${PROOF}`)) {
+					const file = refOf(app.snap("-i"), "treeitem", PROOF);
+					if (file) app.ab("click", file);
+				}
 				return s.includes(`Changes to ${PROOF}`) && s.includes(nonce) ? s : "";
 			});
 			app.ab("screenshot", join(out, "thread-diff.png"));
