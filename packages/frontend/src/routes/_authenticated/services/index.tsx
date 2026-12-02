@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isIncidentOpen } from "@prismalens/contracts";
+import { isIncidentOpen, projectKindOf } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
@@ -58,6 +58,8 @@ interface ReviewItem {
 	/** Where it is: its folder or git URL, which tells same-named projects apart. */
 	location: string;
 	description?: string | null;
+	/** A folder with no git: it cannot be a service. */
+	plain: boolean;
 }
 
 function ServicesPage() {
@@ -196,6 +198,7 @@ function ServicesPage() {
 					name: r.fullName.split("/").pop() ?? r.fullName,
 					location: r.subPath ? `${r.url} › ${r.subPath}` : r.url,
 					description: r.description,
+					plain: projectKindOf(r) === "folder",
 				}))
 				// Same names sit together, each told apart by where it is.
 				.sort(
@@ -457,10 +460,19 @@ function ServicesPage() {
 														</Button>
 													</div>
 												</div>
-												{making === item.key && (
+												{making === item.key && item.plain && (
+													<p
+														className="text-meta text-text-3"
+														data-testid="make-service-needs-git"
+													>
+														Services need git
+													</p>
+												)}
+												{making === item.key && !item.plain && (
 													<MakeService
+														inline
 														repositoryId={item.id}
-														defaultName={item.fullName}
+														defaultName={item.name}
 														linked={[]}
 														onMade={() => {
 															setMaking(null);

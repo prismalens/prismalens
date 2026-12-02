@@ -103,7 +103,11 @@ export function ProjectPage({ id }: { id: string }) {
 							<KindMark kind={kind} className="flex items-center gap-1.5" />
 							{p.syncError
 								? p.syncError
-								: [p.syncBranch, p.syncHead?.slice(0, 7)]
+								: // The run base read now, so a branch switched since adding never shows stale.
+									[
+										runBase.data ? runBase.data.branch : p.syncBranch,
+										(runBase.data?.head || p.syncHead)?.slice(0, 7),
+									]
 										.filter(Boolean)
 										.join(" ")}
 						</span>
