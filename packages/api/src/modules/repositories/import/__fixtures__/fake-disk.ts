@@ -205,6 +205,23 @@ export const VOLUMES_C_FIXED = JSON.stringify([
 	{ DriveLetter: "F", DriveType: "Removable" },
 ]);
 
+/** `VOLUMES_C_FIXED` plus, as Fixed, the drive `realDir` lives on: TEMP may sit off C: (CI runners use D:). */
+export const volumesFixedFor = (realDir: string): string => {
+	const letter = /^([A-Za-z]):/.exec(realDir)?.[1]?.toUpperCase();
+	const vols = JSON.parse(VOLUMES_C_FIXED) as {
+		DriveLetter: string;
+		DriveType: string;
+	}[];
+	if (!letter) return VOLUMES_C_FIXED;
+	if (letter === "Z" || letter === "F")
+		throw new Error(
+			`fixture root on drive ${letter} breaks the Z:/F: refusal fixtures`,
+		);
+	if (!vols.some((v) => v.DriveLetter === letter))
+		vols.push({ DriveLetter: letter, DriveType: "Fixed" });
+	return JSON.stringify(vols);
+};
+
 /** The scan's agents for `ids`, named as the agent registry names them. */
 export const scanAgents = (ids: readonly AgentId[]): ScanAgent[] =>
 	ids.map((id) => ({ id, name: AGENT_REGISTRY[id].label }));
