@@ -4,7 +4,7 @@
 
 /**
  * Stage the packed `prismalens` package as resources/prismalens.asar, installed
- * the way a user's `npm install -g prismalens` lays it out, so the launcher runs
+ * from the shrinkwrap it carries, laid out as a global install, so the launcher runs
  * exactly the artifact the npm channel ships (the invariant on #83: one server,
  * two distribution channels).
  *
@@ -15,7 +15,6 @@
 
 import { execFileSync } from "node:child_process";
 import {
-	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -27,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPackageWithOptions } from "@electron/asar";
+import { installApp } from "../../../scripts/lib/app-lock.mjs";
 import {
 	addLicences,
 	agentSdkProblems,
@@ -53,37 +53,19 @@ execFileSync(
 const tarball = readdirSync(tmp).find((f) => f.endsWith(".tgz"));
 if (!tarball) throw new Error(`pack-cli.mjs produced no tarball in ${tmp}`);
 
-// `npm install -g` into a prefix resolves the tarball's bundled dependencies the
-// way a global install does. On Windows npm is `npm.cmd`, which Node will not
-// spawn without a shell.
-const prefix = join(tmp, "prefix");
-const npm =
-	process.platform === "win32"
-		? { command: "cmd.exe", prefix: ["/d", "/c", "npm"] }
-		: { command: "npm", prefix: [] };
-installWithRetry(
-	npm.command,
-	[
-		...npm.prefix,
-		"install",
-		"-g",
-		"--prefix",
-		prefix,
-		"--no-audit",
-		"--no-fund",
-		join(tmp, tarball),
-	],
-	{ stdio: "inherit" },
-);
+// Installed from the shrinkwrap the tarball carries, as the standalone archives are.
+// On Windows npm is `npm.cmd`, which Node will not spawn without a shell.
+const pkg = join(tmp, "prismalens");
+installApp(join(tmp, tarball), pkg, {
+	npm:
+		process.platform === "win32"
+			? { command: "cmd.exe", args: ["/d", "/c", "npm"] }
+			: { command: "npm", args: [] },
+	install: installWithRetry,
+	env: process.env,
+});
 // No @electron/rebuild: better-sqlite3 13's prebuild is N-API, so the copy npm
 // installed loads under Electron's Node ABI as it is (#762).
-
-// POSIX puts a global install under lib/node_modules, Windows under node_modules.
-const pkg = [
-	join(prefix, "lib", "node_modules", "prismalens"),
-	join(prefix, "node_modules", "prismalens"),
-].find((p) => existsSync(p));
-if (!pkg) throw new Error(`npm installed no prismalens under ${prefix}`);
 
 const hollow = hollowPackages(pkg);
 if (hollow.length > 0)
