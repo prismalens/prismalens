@@ -115,10 +115,17 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 			).json()) as { data: { id: string; name: string }[] };
 			return data.find((s) => s.name === "checkout-api");
 		}, "a service named checkout-api");
-		const repo = (await (
-			await page.request.get(`/api/repositories/${project.id}`)
-		).json()) as { services: { serviceId: string }[] };
-		expect(repo.services.map((s) => s.serviceId)).toEqual([made.id]);
+		await expect
+			.poll(
+				async () => {
+					const repo = (await (
+						await page.request.get(`/api/repositories/${project.id}`)
+					).json()) as { services: { serviceId: string }[] };
+					return repo.services.map((s) => s.serviceId);
+				},
+				{ timeout: 15_000 },
+			)
+			.toEqual([made.id]);
 
 		await page.goto("/automation");
 		await expect(page.getByText("Watch a service")).toBeVisible();
