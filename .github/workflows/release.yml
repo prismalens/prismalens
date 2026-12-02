@@ -156,36 +156,51 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/release-notes.mjs
+            scripts/release-artifacts.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - name: Download every asset
+      # Each payload name scripts/release-artifacts.mjs lists, by name: what the index hashes is that list.
+      - name: Download the payload
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
-        run: gh release download "$TAG" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -D assets --repo "$GITHUB_REPOSITORY"
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          set -eu
+          mkdir -p assets
+          for name in $(node scripts/release-artifacts.mjs names "$VERSION" release); do
+            [ "$name" = release-artifacts.json ] && continue
+            gh release download "$TAG" -p "$name" -D assets --repo "$GITHUB_REPOSITORY"
+          done
+      - name: Write release-artifacts.json
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: node scripts/release-artifacts.mjs manifest "$VERSION" release assets
       - id: sums-hash
         name: Write SHA256SUMS
         run: |
           cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS
           echo "sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      # npm's launcher downloads these, so a release missing one never reaches npm (#717).
-      - name: Every archive is attached and in SHA256SUMS
+      # The whole attached set, exactly: npm's launcher, the site and the mirror all read it (#717, #1239).
+      - name: Every payload file is attached and in SHA256SUMS
         env:
           VERSION: ${{ needs.draft.outputs.version }}
-        run: node scripts/release-complete.mjs --dir assets "$VERSION"
+        run: node scripts/release-complete.mjs --full --dir assets "$VERSION" --channel release
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: assets/SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: assets/SHA256SUMS
-      - name: Upload SHA256SUMS
+      - name: Upload release-artifacts.json, then SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
-        run: gh release upload "$TAG" assets/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release upload "$TAG" assets/release-artifacts.json --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" assets/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
       - name: Format the draft release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -195,6 +210,48 @@ jobs:
           gh release view "$TAG" --json body --jq .body --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/raw-body.md"
           node .release-tools/scripts/release-notes.mjs --version "$VERSION" --body-file "$RUNNER_TEMP/raw-body.md" --assets-dir assets --out "$RUNNER_TEMP/notes.md"
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"
+
+  # The draft holds exactly the attached set, each file matching the index the sums job attested (#1239).
+  # It runs beside, never instead of, publish-release's check of the live SHA256SUMS digest.
+  inventory:
+    name: Draft inventory
+    needs: [draft, sums]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/release-artifacts.mjs
+            scripts/release-complete.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The draft's assets are exactly the attached set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          CHANNEL: release
+          SUMS_SHA256: ${{ needs.sums.outputs.sums-sha256 }}
+        run: |
+          set -eu
+          # Through the API, not a pattern download: a stray attachment must be seen (#1239).
+          gh release view "$TAG" --json assets --jq '.assets[].name' --repo "$GITHUB_REPOSITORY" | LC_ALL=C sort > "$RUNNER_TEMP/live-names.txt"
+          node scripts/release-artifacts.mjs attached "$VERSION" "$CHANNEL" | LC_ALL=C sort > "$RUNNER_TEMP/expected-names.txt"
+          diff "$RUNNER_TEMP/expected-names.txt" "$RUNNER_TEMP/live-names.txt" || { echo "::error::the draft's assets are not exactly the $CHANNEL set (< expected, > attached)"; exit 1; }
+          rm -rf "$RUNNER_TEMP/inventory" && mkdir -p "$RUNNER_TEMP/inventory"
+          gh release download "$TAG" -D "$RUNNER_TEMP/inventory" --repo "$GITHUB_REPOSITORY"
+          node scripts/release-complete.mjs --full --dir "$RUNNER_TEMP/inventory" "$VERSION" --channel "$CHANNEL"
+          actual=$(sha256sum "$RUNNER_TEMP/inventory/SHA256SUMS" | cut -d' ' -f1)
+          [ "$actual" = "$SUMS_SHA256" ] || { echo "::error::SHA256SUMS on the draft is $actual, not the attested $SUMS_SHA256"; exit 1; }
 
   # The npm launcher, packed once from the draft's own archives and SHA256SUMS. The proofs below
   # install this file and `npm` publishes it, so what is proved is what ships (#1154).
@@ -466,6 +523,7 @@ jobs:
           sparse-checkout: |
             .nvmrc
             scripts/release-notes.mjs
+            scripts/release-artifacts.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -523,7 +581,7 @@ jobs:
   # The release publishes once its proofs pass: npm's launcher downloads from it, and a draft's assets are not public (#717).
   publish-release:
     name: Publish the release
-    needs: [draft, sums, upgrade-chain, release-side-checks, windows-draft-install]
+    needs: [draft, sums, inventory, upgrade-chain, release-side-checks, windows-draft-install]
     if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 5

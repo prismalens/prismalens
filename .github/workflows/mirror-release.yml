@@ -1,7 +1,7 @@
 name: Mirror a release
-# Copies a release's archives and SHA256SUMS to downloads.prismalens.io/v<version>/ and keeps
-# only the newest KEEP releases, so the bucket stays inside R2's free tier; anything older
-# falls back to GitHub (#1215 holds the budget).
+# Copies a release's files to downloads.prismalens.io/v<version>/ and keeps only the newest KEEP
+# releases, the native installers of the newest one only, so the bucket stays inside R2's free tier;
+# anything older falls back to GitHub (#1215 holds the budget, scripts/mirror-plan.mjs the target set).
 on:
   workflow_call:
     inputs:
@@ -30,7 +30,7 @@ jobs:
   mirror:
     name: Mirror ${{ inputs.tag }} to downloads.prismalens.io
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     # Named, so GitHub adds pipefail: a failed listing must not read as an empty bucket.
     defaults:
       run:
@@ -49,66 +49,93 @@ jobs:
       # Half of R2's free 10 GB: a release is about 1 GB, so 3 kept leave room for growth.
       CEILING_BYTES: 5000000000
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            scripts/release-artifacts.mjs
+            scripts/mirror-plan.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       # Retention only prunes vX.Y.Z prefixes, so anything else would stay in the bucket for good.
       - name: Only stable release tags are mirrored
         run: |
           echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::$TAG is not a stable release tag (vX.Y.Z); nothing was written"; exit 1; }
-      - name: Only the newest releases are mirrored
-        id: keep
+      # A killed run's parts are invisible to a listing but still billed.
+      - name: Abort incomplete multipart uploads
         run: |
-          all=$(aws s3 ls "s3://$BUCKET/" --endpoint-url "$ENDPOINT")
-          listed=$(echo "$all" | awk '$1=="PRE"{print $2}' | tr -d / | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
-          keep=$(echo $listed "$TAG" | tr ' ' '\n' | sort -uV | tail -n "$KEEP")
-          echo "Kept after this run:" $keep
-          if ! echo "$keep" | grep -qx "$TAG"; then
-            echo "::notice::$TAG is older than the newest $KEEP; it stays on GitHub only"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-          echo "drop=$(echo $listed | tr ' ' '\n' | grep -vxF "$keep" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
-      - name: Download the release's assets
-        if: steps.keep.outputs.skip != 'true'
+          aws s3api list-multipart-uploads --bucket "$BUCKET" --endpoint-url "$ENDPOINT" --output json \
+            | node -e 'for (const u of JSON.parse(require("fs").readFileSync(0, "utf8") || "{}").Uploads ?? []) console.log(u.Key + "\t" + u.UploadId)' \
+            | while IFS="$(printf '\t')" read -r key id; do
+                echo "Aborting the incomplete upload of $key"
+                aws s3api abort-multipart-upload --bucket "$BUCKET" --key "$key" --upload-id "$id" --endpoint-url "$ENDPOINT"
+              done
+      - name: Plan the kept set
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -p SHA256SUMS -D assets --repo "$GITHUB_REPOSITORY"
-          cd assets && sha256sum -c SHA256SUMS
-      # Before any write: what stays in the bucket plus this release must fit under the ceiling.
-      - name: The bucket has room for this release
-        if: steps.keep.outputs.skip != 'true'
+          aws s3 ls "s3://$BUCKET/" --recursive --endpoint-url "$ENDPOINT" > "$RUNNER_TEMP/listing.txt"
+          mkdir -p "$RUNNER_TEMP/tags"
+          for t in $(node scripts/mirror-plan.mjs keep --listing "$RUNNER_TEMP/listing.txt" --tag "$TAG" --keep "$KEEP"); do
+            gh release download "$t" -p SHA256SUMS -O "$RUNNER_TEMP/tags/$t.SHA256SUMS" --repo "$GITHUB_REPOSITORY"
+            gh release view "$t" --json assets --jq '.assets[] | "\(.size) \(.name)"' --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/tags/$t.sizes"
+          done
+          node scripts/mirror-plan.mjs plan --listing "$RUNNER_TEMP/listing.txt" --tag "$TAG" --keep "$KEEP" \
+            --ceiling "$CEILING_BYTES" --tags-dir "$RUNNER_TEMP/tags" > "$RUNNER_TEMP/plan.json"
+          node -e 'const p = require(process.argv[1]); console.log(`Kept: ${p.kept.join(" ")}; target ${p.targetBytes} bytes; delete ${p.deletes.length}, upload ${p.uploads.length}`)' "$RUNNER_TEMP/plan.json"
+          echo "skip=$(node -p "require('$RUNNER_TEMP/plan.json').skip")" >> "$GITHUB_OUTPUT"
+          echo "plan=$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+      # Before any upload, so the bucket never holds more than the target set (checked under the ceiling).
+      - name: Delete everything outside the kept set
         env:
-          DROP: ${{ steps.keep.outputs.drop }}
+          PLAN: ${{ steps.plan.outputs.plan }}
         run: |
-          incoming=$(cat assets/* | wc -c)
-          retained=$(aws s3 ls "s3://$BUCKET/" --recursive --endpoint-url "$ENDPOINT" | awk -v gone=" $DROP $TAG " '{ split($4, p, "/"); if (index(gone, " " p[1] " ") == 0) s += $3 } END { print s + 0 }')
-          echo "Bucket keeps $retained bytes and takes $incoming more (ceiling $CEILING_BYTES)"
-          [ $((retained + incoming)) -le "$CEILING_BYTES" ] || { echo "::error::Mirroring $TAG would hold $((retained + incoming)) bytes, over the $CEILING_BYTES ceiling; nothing was written"; exit 1; }
-      # SHA256SUMS goes last: a client that finds it can fetch every archive it names.
-      - name: Upload, archives first
-        if: steps.keep.outputs.skip != 'true'
+          node -p "require(process.env.PLAN).deletes.join('\n')" | while IFS= read -r key; do
+            [ -n "$key" ] || continue
+            echo "Removing $key"
+            aws s3api delete-object --bucket "$BUCKET" --key "$key" --endpoint-url "$ENDPOINT" >/dev/null
+          done
+      - name: Download this release's files to upload
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ steps.plan.outputs.plan }}
         run: |
-          dest="s3://$BUCKET/$TAG"
+          mkdir -p assets
+          gh release download "$TAG" -p SHA256SUMS -D assets --repo "$GITHUB_REPOSITORY"
+          node -p "require(process.env.PLAN).uploads.join('\n')" > "$RUNNER_TEMP/uploads.txt"
+          while IFS= read -r name; do
+            [ -n "$name" ] && [ "$name" != SHA256SUMS ] || continue
+            gh release download "$TAG" -p "$name" -D assets --repo "$GITHUB_REPOSITORY"
+            (cd assets && grep -E "^[0-9a-f]{64}  \*?$name\$" SHA256SUMS | sha256sum -c -)
+          done < "$RUNNER_TEMP/uploads.txt"
+      # One PutObject per file (all under GitHub's 2 GiB, inside R2's 5 GiB single-part limit), so a killed
+      # run leaves no hidden parts. SHA256SUMS goes last: a client that finds it can fetch every file it names.
+      - name: Upload, SHA256SUMS last
+        if: steps.plan.outputs.skip != 'true'
+        run: |
           cache="public, max-age=31536000, immutable"
-          for f in assets/*; do
-            [ "$(basename "$f")" = SHA256SUMS ] && continue
-            aws s3 cp "$f" "$dest/$(basename "$f")" --endpoint-url "$ENDPOINT" --cache-control "$cache" --only-show-errors
-          done
-          aws s3 cp assets/SHA256SUMS "$dest/SHA256SUMS" --endpoint-url "$ENDPOINT" --cache-control "$cache" --content-type text/plain --only-show-errors
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            type=application/octet-stream
+            case "$name" in SHA256SUMS | *.sh | *.ps1) type=text/plain ;; *.json) type=application/json ;; esac
+            aws s3api put-object --bucket "$BUCKET" --key "$TAG/$name" --body "assets/$name" \
+              --cache-control "$cache" --content-type "$type" --endpoint-url "$ENDPOINT" >/dev/null
+          done < "$RUNNER_TEMP/uploads.txt"
       - name: The mirror serves the same bytes
-        if: steps.keep.outputs.skip != 'true'
+        if: steps.plan.outputs.skip != 'true'
         run: |
-          cd assets
-          curl -fsSL "https://downloads.prismalens.io/$TAG/SHA256SUMS" | diff - SHA256SUMS
-          f=$(ls prismalens-*-win32-x64.zip)
-          curl -fsSL "https://downloads.prismalens.io/$TAG/$f" -o "$RUNNER_TEMP/$f"
-          echo "$(grep " $f\$" SHA256SUMS | cut -d' ' -f1)  $RUNNER_TEMP/$f" | sha256sum -c
-      - name: Drop releases past the newest ${{ env.KEEP }}
-        env:
-          DROP: ${{ steps.keep.outputs.drop }}
-        run: |
-          for v in $DROP; do
-            echo "Removing $v from the mirror"
-            aws s3 rm "s3://$BUCKET/$v/" --recursive --endpoint-url "$ENDPOINT" --only-show-errors
-          done
+          curl -fsSL "https://downloads.prismalens.io/$TAG/SHA256SUMS" | diff - assets/SHA256SUMS
+          while IFS= read -r name; do
+            [ -n "$name" ] && [ "$name" != SHA256SUMS ] || continue
+            curl -fsSL "https://downloads.prismalens.io/$TAG/$name" -o "$RUNNER_TEMP/served"
+            echo "$(grep -E "  \*?$name\$" assets/SHA256SUMS | cut -d' ' -f1)  $RUNNER_TEMP/served" | sha256sum -c -
+          done < "$RUNNER_TEMP/uploads.txt"
       - name: The bucket stays under its ceiling
         run: |
           total=$(aws s3 ls "s3://$BUCKET/" --recursive --summarize --endpoint-url "$ENDPOINT" | awk '/Total Size/{print $3}')

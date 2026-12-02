@@ -166,13 +166,28 @@ jobs:
     permissions:
       contents: write
 
+  # The installers ride every nightly prerelease, unlinked: the site reads /releases/latest only (#1239).
+  nightly-desktop:
+    name: Nightly desktop app
+    needs: nightly-draft
+    if: needs.nightly-draft.outputs.build == 'true'
+    uses: ./.github/workflows/build-desktop-app.yml
+    with:
+      release-tag: v${{ needs.nightly-draft.outputs.version }}
+      version: ${{ needs.nightly-draft.outputs.version }}
+      channel: nightly
+    permissions:
+      contents: write
+
   nightly-sums:
     name: Nightly checksums
-    needs: [nightly-draft, nightly-standalone]
+    needs: [nightly-draft, nightly-standalone, nightly-desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+    outputs:
+      sums-sha256: ${{ steps.sums-hash.outputs.sha256 }}
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v${{ needs.nightly-draft.outputs.version }}
@@ -182,15 +197,34 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Download the archives
-        run: gh release download "$TAG" -p 'prismalens-*' -p install.sh -p install.ps1 -D assets -R "$GITHUB_REPOSITORY"
-      - name: Write SHA256SUMS
-        run: cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS
-      # The launcher downloads these, so a nightly missing one is never published (#717).
-      - name: Every archive is attached and in SHA256SUMS
-        run: node scripts/release-complete.mjs --dir assets "$VERSION"
-      - name: Upload SHA256SUMS
-        run: gh release upload "$TAG" assets/SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"
+      - name: Download the payload
+        run: |
+          set -eu
+          mkdir -p assets
+          for name in $(node scripts/release-artifacts.mjs names "$VERSION" nightly); do
+            [ "$name" = release-artifacts.json ] && continue
+            gh release download "$TAG" -p "$name" -D assets -R "$GITHUB_REPOSITORY"
+          done
+      - name: Write release-artifacts.json
+        run: node scripts/release-artifacts.mjs manifest "$VERSION" nightly assets
+      - id: sums-hash
+        name: Write SHA256SUMS
+        run: |
+          cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS
+          echo "sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # The launcher downloads these, so a nightly missing one is never published (#717, #1239).
+      - name: Every payload file is attached and in SHA256SUMS
+        run: node scripts/release-complete.mjs --full --dir assets "$VERSION" --channel nightly
+      - name: Upload release-artifacts.json, then SHA256SUMS
+        run: |
+          gh release upload "$TAG" assets/release-artifacts.json --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" assets/SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"
+      - name: Note the unlinked installers
+        env:
+          NOTE: A nightly desktop install doesn't tell you about newer versions yet. To go back to stable, install a stable download newer than this nightly. If it says your workspace was written by a newer build, wait for the next stable.
+        run: |
+          gh release view "$TAG" --json body --jq .body -R "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          grep -qF "$NOTE" "$RUNNER_TEMP/notes.md" || { printf '\n%s\n' "$NOTE" >> "$RUNNER_TEMP/notes.md"; gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$GITHUB_REPOSITORY"; }
 
   publish:
     name: Publish the nightly
@@ -215,14 +249,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
+      # Before promotion: exactly the attached set, each matching the index the sums job wrote (#1239).
+      - name: The draft's assets are exactly the attached set
+        env:
+          TAG: v${{ needs.nightly-draft.outputs.version }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CHANNEL: nightly
+          SUMS_SHA256: ${{ needs.nightly-sums.outputs.sums-sha256 }}
+        run: |
+          set -eu
+          # Through the API, not a pattern download: a stray attachment must be seen (#1239).
+          gh release view "$TAG" --json assets --jq '.assets[].name' --repo "$GITHUB_REPOSITORY" | LC_ALL=C sort > "$RUNNER_TEMP/live-names.txt"
+          node scripts/release-artifacts.mjs attached "$VERSION" "$CHANNEL" | LC_ALL=C sort > "$RUNNER_TEMP/expected-names.txt"
+          diff "$RUNNER_TEMP/expected-names.txt" "$RUNNER_TEMP/live-names.txt" || { echo "::error::the draft's assets are not exactly the $CHANNEL set (< expected, > attached)"; exit 1; }
+          rm -rf "$RUNNER_TEMP/inventory" && mkdir -p "$RUNNER_TEMP/inventory"
+          gh release download "$TAG" -D "$RUNNER_TEMP/inventory" --repo "$GITHUB_REPOSITORY"
+          node scripts/release-complete.mjs --full --dir "$RUNNER_TEMP/inventory" "$VERSION" --channel "$CHANNEL"
+          actual=$(sha256sum "$RUNNER_TEMP/inventory/SHA256SUMS" | cut -d' ' -f1)
+          [ "$actual" = "$SUMS_SHA256" ] || { echo "::error::SHA256SUMS on the draft is $actual, not the attested $SUMS_SHA256"; exit 1; }
+
       - name: Publish the prerelease
         run: gh release edit "v$VERSION" -R "$REPO" --draft=false --prerelease --latest=false
 
-      # As a launcher sees it: no token, every archive downloaded and hashed against SHA256SUMS (#717).
+      # As a stranger sees it: no token, every payload file downloaded and hashed against SHA256SUMS (#717).
       - name: The published prerelease is complete to a stranger
         env:
           GH_TOKEN: ""
-        run: node scripts/release-complete.mjs --public "v$VERSION" "$VERSION"
+        run: node scripts/release-complete.mjs --full --public "v$VERSION" "$VERSION" --channel nightly
 
       # Never a stable release, a draft, or a tag a published launcher names (scripts/prune-nightlies.mjs).
       - name: Keep the newest 10 nightly prereleases
@@ -232,7 +285,7 @@ jobs:
   # and a green night closes it. A cancelled or skipped `proofs`, or a failed `publish`, counts as red.
   report:
     name: Nightly tracking issue
-    needs: [proofs, nightly-draft, nightly-standalone, nightly-sums, publish, live-pack, packed-intake-live, harness-admission-live]
+    needs: [proofs, nightly-draft, nightly-standalone, nightly-desktop, nightly-sums, publish, live-pack, packed-intake-live, harness-admission-live]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -255,7 +308,7 @@ jobs:
       - name: Publication result
         id: publication
         env:
-          STAGES: ${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-sums.result }}
+          STAGES: ${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }}
           PUBLISH: ${{ needs.publish.result }}
         run: |
           for stage in $STAGES; do

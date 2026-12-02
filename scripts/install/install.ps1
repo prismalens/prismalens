@@ -716,7 +716,7 @@ try {
 	if ($launcher) {
 		[Console]::Error.WriteLine("`n  Open the desktop app from the Start menu: ${bold}PrismaLens${r}   ${dim}($launcher)${r}")
 		[Console]::Error.WriteLine("  ${dim}The app isn't code-signed yet. If Windows SmartScreen stops it, choose More info, then Run anyway.${r}")
-		[Console]::Error.WriteLine("  ${dim}Smart App Control, where it is on, blocks unsigned apps with no override; use pl up in a browser there.${r}")
+		[Console]::Error.WriteLine("  ${dim}Smart App Control, where it is on, blocks unsigned apps with no override, so the PrismaLens app can't open there until it is signed (#697).${r}")
 	}
 	[Console]::Error.WriteLine("`n  Start it with ${bold}pl up${r}   ${middot}   Upgrade with ${bold}pl upgrade${r}   ${middot}   Docs: https://docs.prismalens.io`n")
 } finally {

@@ -12,6 +12,14 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import {
+	HOMEBREW_NOTE,
+	INSTALL_COMMANDS,
+	isPrimary,
+	payload,
+	SMART_APP_CONTROL_NOTE,
+	UNSIGNED_NOTES,
+} from "./release-artifacts.mjs";
 
 export const GITHUB_DOWNLOAD_BASE =
 	"https://github.com/prismalens/prismalens/releases/download";
@@ -196,38 +204,85 @@ function linkOrDash(base, asset, assets, label) {
 	return `[${label}](${base}/${asset})`;
 }
 
-/** Builds the per-OS Install table linking CLI archives, desktop zips, and install commands. */
-export function buildInstallTable({ version, baseUrl, assets = null }) {
-	const link = (asset, label) => linkOrDash(baseUrl, asset, assets, label);
-	const macCli = [
-		link(`prismalens-${version}-darwin-arm64.tar.gz`, "arm64"),
-		link(`prismalens-${version}-darwin-x64.tar.gz`, "x64"),
-	]
-		.filter((s) => s !== "—")
-		.join(" · ");
-	const linuxCli = [
-		link(`prismalens-${version}-linux-x64.tar.gz`, "x64"),
-		link(`prismalens-${version}-linux-arm64.tar.gz`, "arm64"),
-	]
-		.filter((s) => s !== "—")
-		.join(" · ");
-	const winCli = link(`prismalens-${version}-win32-x64.zip`, "x64");
-	const macApp = link("PrismaLens-macOS-ARM64-unsigned.zip", "arm64 zip");
-	const linuxApp = link("PrismaLens-Linux-X64-unsigned.zip", "x64 zip");
-	const winApp = link("PrismaLens-Windows-X64-unsigned.zip", "x64 zip");
-	const sums = link("SHA256SUMS", "SHA256SUMS");
+const channelOf = (version) =>
+	/-nightly\./.test(version) ? "nightly" : "release";
 
+const OSES = [
+	{
+		os: "win32",
+		label: "Windows",
+		installer: "x64 installer",
+		command: INSTALL_COMMANDS.win32,
+	},
+	{
+		os: "darwin",
+		label: "macOS",
+		installer: "Apple silicon",
+		command: INSTALL_COMMANDS.unix,
+	},
+	{
+		os: "linux",
+		label: "Linux",
+		installer: "Debian/Ubuntu x64",
+		command: INSTALL_COMMANDS.unix,
+	},
+];
+
+/**
+ * The per-OS Install table: the primary row of scripts/release-artifacts.mjs leads its OS, the install
+ * command follows; without one the command leads. Installers always link GitHub: the mirror keeps
+ * them for its newest release only, so an older release's mirror link would break (#1239).
+ */
+export function buildInstallTable({
+	version,
+	baseUrl,
+	assets = null,
+	channel = channelOf(version),
+}) {
+	const link = (asset, label) => linkOrDash(baseUrl, asset, assets, label);
+	const nativeBase = `${GITHUB_DOWNLOAD_BASE}/v${version}`;
+	const rows = payload(version, channel);
+	const cliLinks = (os) =>
+		rows
+			.filter((p) => p.row.kind === "cli-archive" && p.row.os === os)
+			.map((p) => link(p.name, p.row.arch))
+			.filter((s) => s !== "—")
+			.join(" · ") || "—";
+	const zipLink = (os) => {
+		const zip = rows.find((p) => p.row.kind === "app-zip" && p.row.os === os);
+		return zip ? link(zip.name, `${zip.row.arch} zip`) : "—";
+	};
+	const notes = [];
 	const lines = [
 		"### Install",
 		"",
-		"| OS | CLI | Desktop app (unsigned preview) | Install command |",
-		"|---|---|---|---|",
-		`| macOS | ${macCli || "—"} | ${macApp} | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-		`| Linux | ${linuxCli || "—"} | ${linuxApp} | \`curl -fsSL https://prismalens.io/install.sh \\| sh\` |`,
-		`| Windows | ${winCli} | ${winApp} | \`irm https://prismalens.io/install.ps1 \\| iex\` |`,
-		"",
-		`npm (Node 24+): \`npm install -g prismalens\`${sums === "—" ? "" : ` · Checksums: ${sums}`}`,
+		"| OS | Download | Or | CLI | App zip |",
+		"|---|---|---|---|---|",
 	];
+	for (const { os, label, installer, command } of OSES) {
+		const cmd = `\`${command.replace(/\|/g, "\\|")}\``;
+		const native = rows.find(
+			(p) => p.row.kind === "installer" && p.row.os === os,
+		);
+		const present = native && (!assets || assets.has(native.name));
+		const nativeLink = present
+			? `[${installer}](${nativeBase}/${native.name})`
+			: "—";
+		const lead = present && isPrimary(native.row, channel);
+		lines.push(
+			`| ${label} | ${lead ? nativeLink : cmd} | ${lead ? cmd : nativeLink} | ${cliLinks(os)} | ${zipLink(os)} |`,
+		);
+		if (present && !native.row.signed && UNSIGNED_NOTES[os])
+			notes.push(`- ${label}: ${UNSIGNED_NOTES[os]}`);
+		if (present && os === "win32") notes.push(`- ${SMART_APP_CONTROL_NOTE}`);
+		if (present && os === "darwin") notes.push(`- ${HOMEBREW_NOTE}`);
+	}
+	const sums = link("SHA256SUMS", "SHA256SUMS");
+	lines.push(
+		"",
+		...(notes.length ? [...notes, ""] : []),
+		`npm (Node 24+): \`npm install -g prismalens\`${sums === "—" ? "" : ` · Checksums: ${sums}`}`,
+	);
 	return lines.join("\n");
 }
 

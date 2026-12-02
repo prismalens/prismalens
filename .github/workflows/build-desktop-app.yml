@@ -1,8 +1,8 @@
 # The desktop app (#83): build the unpacked Electron app on each OS from the
 # app tarball scripts/pack-cli.mjs packs (npm ships only the launcher, #717), launch it on an empty
-# workspace, and assert the window rendered the app. When release.yml calls it
-# with a draft release's tag, the three unpacked apps are zipped and attached to
-# that draft, unsigned (signing is #697).
+# workspace, and assert the window rendered the app; then this OS's native installer (#1239), installed,
+# opened and uninstalled. Called with a draft's tag, it attaches the names scripts/release-artifacts.mjs
+# lists for the channel, unsigned (signing is #697).
 name: Desktop app build
 
 on:
@@ -23,6 +23,7 @@ on:
       - ".github/workflows/build-desktop-app.yml"
       - "scripts/install/install.sh"
       - "scripts/install/install.ps1"
+      - "scripts/release-artifacts.mjs"
   push:
     branches: [main]
     paths:
@@ -40,11 +41,21 @@ on:
       - ".github/workflows/build-desktop-app.yml"
       - "scripts/install/install.sh"
       - "scripts/install/install.ps1"
+      - "scripts/release-artifacts.mjs"
   workflow_call:
     inputs:
       release-tag:
         type: string
         required: true
+      channel:
+        type: string
+        required: false
+        default: release
+      # nightly.yml's version; a release builds the version its tag carries.
+      version:
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
 
 permissions:
@@ -85,6 +96,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Stamp the nightly version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          for f in packages/cli/package.json packages/desktop/package.json; do
+            node -e 'const fs = require("fs"); const f = process.argv[1]; const m = JSON.parse(fs.readFileSync(f, "utf8")); m.version = process.env.VERSION; fs.writeFileSync(f, JSON.stringify(m, null, "\t") + "\n")' "$f"
+          done
 
       - name: Build the workspace
         run: pnpm build
@@ -132,19 +152,31 @@ jobs:
       - name: Zip the unpacked app
         id: zip
         run: |
-          cd packages/desktop/release
-          # electron-builder also leaves its .icon-ico / .icon-icns cache here (#745).
-          dir=$(find . -mindepth 1 -maxdepth 1 -type d ! -name '.*' | head -1)
           name="PrismaLens-${RUNNER_OS}-${RUNNER_ARCH}-unsigned.zip"
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a -tzip "$GITHUB_WORKSPACE/$name" "$dir" >/dev/null
-          else
-            # ditto keeps the .app bundle's symlinks and modes on macOS.
-            if [ "$RUNNER_OS" = "macOS" ]; then ditto -c -k --keepParent "$dir" "$GITHUB_WORKSPACE/$name"; else zip -qry "$GITHUB_WORKSPACE/$name" "$dir"; fi
-          fi
-          size=$(wc -c < "$GITHUB_WORKSPACE/$name")
-          if [ "$size" -lt 50000000 ]; then echo "::error::$name is $size bytes; $dir is not the app"; exit 1; fi
+          node packages/desktop/scripts/build-app.mjs zip --out "$GITHUB_WORKSPACE/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      # The stamp tells the app which artifact packed it (#1239); a zip copy keeps today's launcher plans.
+      - name: The zip's app is stamped zip
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+        run: |
+          stamp=$(unzip -p "$ZIP" '*esources/app-owner.json')
+          [ "$stamp" = '{"kind":"zip"}' ] || { echo "::error::the zip's stamp is '$stamp'"; exit 1; }
+          echo "ok: $stamp"
+
+      - name: The zip's bundle carries a valid ad-hoc signature (macOS)
+        if: runner.os == 'macOS'
+        env:
+          ZIP: ${{ steps.zip.outputs.name }}
+        run: |
+          dir="$RUNNER_TEMP/zip-app"
+          rm -rf "$dir" && mkdir -p "$dir" && ditto -x -k "$ZIP" "$dir"
+          app="$dir/PrismaLens.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee "$RUNNER_TEMP/sig.txt"
+          grep -q 'Signature=adhoc' "$RUNNER_TEMP/sig.txt" || { echo "::error::the zip's bundle is not ad-hoc signed"; exit 1; }
+          find "$app" \( -name '*.app' -o -name '*.node' \) -print0 | xargs -0 -n1 codesign --verify --strict
 
       # What a user of the official installer gets: the app and its launcher in the OS's usual place,
       # opened through that launcher to the first screen, then uninstalled.
@@ -232,10 +264,40 @@ jobs:
           scoop uninstall prismalens-app
           if (Test-Path $lnk) { Write-Error "uninstall left $lnk"; exit 1 }
 
+      # The second electron-builder run: this OS's installer, stamped with its kind, named from the matrix.
+      - name: Build the native installer
+        id: native
+        env:
+          CHANNEL: ${{ inputs.channel || 'release' }}
+        run: |
+          node packages/desktop/scripts/build-app.mjs native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
+          echo "file=$(ls "$GITHUB_WORKSPACE"/native/*)" >> "$GITHUB_OUTPUT"
+
+      - name: Install the native installer, open the app and uninstall it (xvfb on Linux)
+        env:
+          INSTALLER: ${{ steps.native.outputs.file }}
+        run: |
+          png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
+          else
+            node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-native-${{ runner.os }}
+          path: desktop-native-*.png
+          retention-days: 7
+
+      # The zip always rides along (the AppArmor job installs it); attach uploads only the channel's names.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-${{ runner.os }}
-          path: ${{ steps.zip.outputs.name }}
+          path: |
+            ${{ steps.zip.outputs.name }}
+            native/*
           retention-days: 7
 
   # Ubuntu's user-namespace restriction for real (#1279): no profile, the installer skips the app and
@@ -274,14 +336,36 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release-artifacts.mjs
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-*
           path: apps
           merge-multiple: true
 
-      - name: Upload the unsigned apps
+      # Only the matrix's names for this channel go up; anything else the build made stays behind.
+      - name: Upload the unsigned apps and installers
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release-tag }}
-        run: gh release upload "$TAG" apps/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          CHANNEL: ${{ inputs.channel || 'release' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          version="${VERSION:-${TAG#v}}"
+          mkdir stage
+          for os in win32 darwin linux; do
+            for name in $(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$os"); do
+              [ -f "apps/$name" ] || { echo "::error::the build made no $name"; exit 1; }
+              cp "apps/$name" stage/
+            done
+          done
+          ls -l stage
+          gh release upload "$TAG" stage/* --repo "$GITHUB_REPOSITORY" --clobber

@@ -24,6 +24,16 @@
 		"call": null,
 		"steps": [
 			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"persist-credentials": false,
+					"sparse-checkout": "scripts/release-artifacts.mjs\n",
+					"sparse-checkout-cone-mode": false
+				},
+				"env": null
+			},
+			{
 				"uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
 				"with": {
 					"pattern": "desktop-*",
@@ -33,11 +43,13 @@
 				"env": null
 			},
 			{
-				"run": "gh release upload \"$TAG\" apps/*.zip --repo \"$GITHUB_REPOSITORY\" --clobber",
+				"run": "set -eu\nversion=\"${VERSION:-${TAG#v}}\"\nmkdir stage\nfor os in win32 darwin linux; do\n  for name in $(node scripts/release-artifacts.mjs desktop \"$version\" \"$CHANNEL\" \"$os\"); do\n    [ -f \"apps/$name\" ] || { echo \"::error::the build made no $name\"; exit 1; }\n    cp \"apps/$name\" stage/\n  done\ndone\nls -l stage\ngh release upload \"$TAG\" stage/* --repo \"$GITHUB_REPOSITORY\" --clobber",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
-					"TAG": "${{ inputs.release-tag }}"
+					"TAG": "${{ inputs.release-tag }}",
+					"CHANNEL": "${{ inputs.channel || 'release' }}",
+					"VERSION": "${{ inputs.version }}"
 				}
 			}
 		]
@@ -261,24 +273,36 @@
 				"env": null
 			},
 			{
-				"run": "gh release download \"$TAG\" -p 'prismalens-*' -p install.sh -p install.ps1 -D assets -R \"$GITHUB_REPOSITORY\"",
+				"run": "set -eu\nmkdir -p assets\nfor name in $(node scripts/release-artifacts.mjs names \"$VERSION\" nightly); do\n  [ \"$name\" = release-artifacts.json ] && continue\n  gh release download \"$TAG\" -p \"$name\" -D assets -R \"$GITHUB_REPOSITORY\"\ndone",
 				"cwd": ".",
 				"env": null
 			},
 			{
-				"run": "cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS",
+				"run": "node scripts/release-artifacts.mjs manifest \"$VERSION\" nightly assets",
 				"cwd": ".",
 				"env": null
 			},
 			{
-				"run": "node scripts/release-complete.mjs --dir assets \"$VERSION\"",
+				"run": "cd assets && sha256sum $(ls | LC_ALL=C sort) > SHA256SUMS && cat SHA256SUMS\necho \"sha256=$(sha256sum SHA256SUMS | cut -d' ' -f1)\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": null
 			},
 			{
-				"run": "gh release upload \"$TAG\" assets/SHA256SUMS --clobber -R \"$GITHUB_REPOSITORY\"",
+				"run": "node scripts/release-complete.mjs --full --dir assets \"$VERSION\" --channel nightly",
 				"cwd": ".",
 				"env": null
+			},
+			{
+				"run": "gh release upload \"$TAG\" assets/release-artifacts.json --clobber -R \"$GITHUB_REPOSITORY\"\ngh release upload \"$TAG\" assets/SHA256SUMS --clobber -R \"$GITHUB_REPOSITORY\"",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "gh release view \"$TAG\" --json body --jq .body -R \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/notes.md\"\ngrep -qF \"$NOTE\" \"$RUNNER_TEMP/notes.md\" || { printf '\\n%s\\n' \"$NOTE\" >> \"$RUNNER_TEMP/notes.md\"; gh release edit \"$TAG\" --notes-file \"$RUNNER_TEMP/notes.md\" -R \"$GITHUB_REPOSITORY\"; }",
+				"cwd": ".",
+				"env": {
+					"NOTE": "A nightly desktop install doesn't tell you about newer versions yet. To go back to stable, install a stable download newer than this nightly. If it says your workspace was written by a newer build, wait for the next stable."
+				}
 			}
 		]
 	},
@@ -314,12 +338,22 @@
 				"env": null
 			},
 			{
+				"run": "set -eu\n# Through the API, not a pattern download: a stray attachment must be seen (#1239).\ngh release view \"$TAG\" --json assets --jq '.assets[].name' --repo \"$GITHUB_REPOSITORY\" | LC_ALL=C sort > \"$RUNNER_TEMP/live-names.txt\"\nnode scripts/release-artifacts.mjs attached \"$VERSION\" \"$CHANNEL\" | LC_ALL=C sort > \"$RUNNER_TEMP/expected-names.txt\"\ndiff \"$RUNNER_TEMP/expected-names.txt\" \"$RUNNER_TEMP/live-names.txt\" || { echo \"::error::the draft's assets are not exactly the $CHANNEL set (< expected, > attached)\"; exit 1; }\nrm -rf \"$RUNNER_TEMP/inventory\" && mkdir -p \"$RUNNER_TEMP/inventory\"\ngh release download \"$TAG\" -D \"$RUNNER_TEMP/inventory\" --repo \"$GITHUB_REPOSITORY\"\nnode scripts/release-complete.mjs --full --dir \"$RUNNER_TEMP/inventory\" \"$VERSION\" --channel \"$CHANNEL\"\nactual=$(sha256sum \"$RUNNER_TEMP/inventory/SHA256SUMS\" | cut -d' ' -f1)\n[ \"$actual\" = \"$SUMS_SHA256\" ] || { echo \"::error::SHA256SUMS on the draft is $actual, not the attested $SUMS_SHA256\"; exit 1; }",
+				"cwd": ".",
+				"env": {
+					"TAG": "v${{ needs.nightly-draft.outputs.version }}",
+					"GITHUB_REPOSITORY": "${{ github.repository }}",
+					"CHANNEL": "nightly",
+					"SUMS_SHA256": "${{ needs.nightly-sums.outputs.sums-sha256 }}"
+				}
+			},
+			{
 				"run": "gh release edit \"v$VERSION\" -R \"$REPO\" --draft=false --prerelease --latest=false",
 				"cwd": ".",
 				"env": null
 			},
 			{
-				"run": "node scripts/release-complete.mjs --public \"v$VERSION\" \"$VERSION\"",
+				"run": "node scripts/release-complete.mjs --full --public \"v$VERSION\" \"$VERSION\" --channel nightly",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": ""
@@ -497,7 +531,7 @@
 					"ref": "${{ github.sha }}",
 					"path": ".release-tools",
 					"persist-credentials": false,
-					"sparse-checkout": "scripts/release-notes.mjs\n",
+					"sparse-checkout": "scripts/release-notes.mjs\nscripts/release-artifacts.mjs\n",
 					"sparse-checkout-cone-mode": false
 				},
 				"env": null
@@ -510,11 +544,19 @@
 				"env": null
 			},
 			{
-				"run": "gh release download \"$TAG\" -p 'prismalens-*' -p 'PrismaLens-*' -p install.sh -p install.ps1 -D assets --repo \"$GITHUB_REPOSITORY\"",
+				"run": "set -eu\nmkdir -p assets\nfor name in $(node scripts/release-artifacts.mjs names \"$VERSION\" release); do\n  [ \"$name\" = release-artifacts.json ] && continue\n  gh release download \"$TAG\" -p \"$name\" -D assets --repo \"$GITHUB_REPOSITORY\"\ndone",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
-					"TAG": "${{ needs.draft.outputs.tag }}"
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}"
+				}
+			},
+			{
+				"run": "node scripts/release-artifacts.mjs manifest \"$VERSION\" release assets",
+				"cwd": ".",
+				"env": {
+					"VERSION": "${{ needs.draft.outputs.version }}"
 				}
 			},
 			{
@@ -523,7 +565,7 @@
 				"env": null
 			},
 			{
-				"run": "node scripts/release-complete.mjs --dir assets \"$VERSION\"",
+				"run": "node scripts/release-complete.mjs --full --dir assets \"$VERSION\" --channel release",
 				"cwd": ".",
 				"env": {
 					"VERSION": "${{ needs.draft.outputs.version }}"
@@ -544,7 +586,7 @@
 				"env": null
 			},
 			{
-				"run": "gh release upload \"$TAG\" assets/SHA256SUMS --clobber --repo \"$GITHUB_REPOSITORY\"",
+				"run": "gh release upload \"$TAG\" assets/release-artifacts.json --clobber --repo \"$GITHUB_REPOSITORY\"\ngh release upload \"$TAG\" assets/SHA256SUMS --clobber --repo \"$GITHUB_REPOSITORY\"",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
@@ -621,7 +663,7 @@
 				"with": {
 					"ref": "${{ github.sha }}",
 					"persist-credentials": false,
-					"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\n",
+					"sparse-checkout": ".nvmrc\nscripts/release-notes.mjs\nscripts/release-artifacts.mjs\n",
 					"sparse-checkout-cone-mode": false
 				},
 				"env": null
@@ -1022,7 +1064,7 @@
 				"run": "for stage in $STAGES; do\n  case \"$stage\" in failure | cancelled) PUBLISH=$stage; break ;; esac\ndone\necho \"result=$PUBLISH\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
-					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-sums.result }}",
+					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }}",
 					"PUBLISH": "${{ needs.publish.result }}"
 				}
 			},
@@ -1058,6 +1100,23 @@
 				"env": null
 			}
 		]
+	},
+	{
+		"file": "nightly.yml",
+		"job": "nightly-desktop",
+		"call": {
+			"uses": "./.github/workflows/build-desktop-app.yml",
+			"with": {
+				"release-tag": "v${{ needs.nightly-draft.outputs.version }}",
+				"version": "${{ needs.nightly-draft.outputs.version }}",
+				"channel": "nightly"
+			},
+			"secrets": null,
+			"permissions": {
+				"contents": "write"
+			}
+		},
+		"steps": []
 	},
 	{
 		"file": "telemetry-health.yml",
