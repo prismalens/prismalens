@@ -6,7 +6,7 @@
  * on the one-time welcome screen; Skip lands on Home, and Home stays after a reload. The setting
  * is shared with every journey on the stack, so it is put back when done.
  */
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { apiOriginOf, asHostBrowser, setFirstRunDone } from "../steps/product";
 
 test.describe("#1239 (e) first run", () => {
@@ -32,12 +32,18 @@ test.describe("#1239 (e) first run", () => {
 		await expect(page.getByTestId("welcome-skip")).toHaveText("Skip");
 
 		await page.getByTestId("welcome-skip").click();
-		await expect(page).toHaveURL(/\/new$/);
-		await expect(page.getByTestId("home")).toBeVisible();
+		await expectHome(page);
 
 		await page.reload();
-		await expect(page.getByTestId("home")).toBeVisible({ timeout: 30_000 });
-		await expect(page).toHaveURL(/\/new$/);
-		await expect(page.getByTestId("welcome")).toHaveCount(0);
+		await expectHome(page);
 	});
 });
+
+/** Home at /new, whatever its query: a stack holding one project writes that project there. */
+async function expectHome(page: Page) {
+	await expect
+		.poll(() => new URL(page.url()).pathname, { timeout: 30_000 })
+		.toBe("/new");
+	await expect(page.getByTestId("home")).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByTestId("welcome")).toHaveCount(0);
+}
