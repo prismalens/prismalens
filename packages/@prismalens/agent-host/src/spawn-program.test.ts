@@ -2,7 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { ChildProcess, SpawnOptions } from "node:child_process";
-import { describe, expect, it, vi } from "vitest";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SpawnImpl, spawnProgram } from "./spawn-program.js";
 
 const META_MESSAGE = "The command and the file it resolves to cannot contain ^ or % on Windows";
@@ -131,4 +134,77 @@ describe("spawnProgram when cross-spawn succeeds", () => {
 		expect(f.resolve).not.toHaveBeenCalled();
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
+});
+
+const WINDOWS_ONLY = process.platform !== "win32";
+const scratch = mkdtempSync(join(tmpdir(), "spawn-program-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** The folder `name` under the scratch dir, holding `agent.exe` (a copy of node) and `agent.cmd`. */
+function programDir(name: string): { dir: string; exe: string; cmd: string } {
+	const dir = join(scratch, name);
+	mkdirSync(dir);
+	const exe = join(dir, "agent.exe");
+	copyFileSync(process.execPath, exe);
+	const cmd = join(dir, "agent.cmd");
+	writeFileSync(cmd, "@echo off\r\n");
+	return { dir, exe, cmd };
+}
+
+/** Starts `exe -p 6*7` through spawnProgram's real implementation and returns what it printed and its exit code. */
+async function runSum(exe: string): Promise<{ out: string; code: number | null }> {
+	const child = spawnProgram(exe, ["-p", "6*7"], { stdio: ["ignore", "pipe", "inherit"] });
+	let out = "";
+	child.stdout?.on("data", (d: Buffer) => {
+		out += d.toString();
+	});
+	const code = await new Promise<number | null>((done, fail) => {
+		child.once("error", fail);
+		child.once("close", done);
+	});
+	return { out: out.trim(), code };
+}
+
+describe("spawnProgram starting real programs", () => {
+	it.skipIf(WINDOWS_ONLY)(
+		"starts a plain .exe in a folder named with ^ and prints its output (Windows only: cross-spawn 8's ^/% check exists only there)",
+		async () => {
+			const { exe } = programDir("a^b");
+			expect(await runSum(exe)).toEqual({ out: "42", code: 0 });
+		},
+	);
+
+	it.skipIf(WINDOWS_ONLY)(
+		"starts a plain .exe in a folder named with % and prints its output (Windows only: cross-spawn 8's ^/% check exists only there)",
+		async () => {
+			const { exe } = programDir("a%b");
+			expect(await runSum(exe)).toEqual({ out: "42", code: 0 });
+		},
+	);
+
+	it.skipIf(WINDOWS_ONLY)(
+		"starts the same .exe in a folder without ^ or % and prints its output (Windows only: control for the ^ and % cases)",
+		async () => {
+			const { exe } = programDir("ab");
+			expect(await runSum(exe)).toEqual({ out: "42", code: 0 });
+		},
+	);
+
+	it.skipIf(WINDOWS_ONLY).each([["^"], ["%"]])(
+		"refuses a .cmd in a folder named with %s with unsafe-shim-path naming the file (Windows only: cross-spawn 8's ^/% check exists only there)",
+		(char) => {
+			const { cmd } = programDir(`c${char}d`);
+			let thrown: unknown;
+			try {
+				spawnProgram(cmd, [], { stdio: "ignore" });
+			} catch (err) {
+				thrown = err;
+			}
+			expect(thrown).toMatchObject({
+				name: "AgentHostError",
+				code: "unsafe-shim-path",
+				message: `${cmd} has ^ or % in its path, which cmd.exe reads again when it runs a .cmd or .bat file. Move or reinstall it to a path without them.`,
+			});
+		},
+	);
 });
