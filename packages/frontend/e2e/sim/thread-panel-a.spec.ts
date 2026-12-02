@@ -40,6 +40,8 @@ const prs: Record<number, string> = {};
 let fixChild = "";
 let headSha = "";
 
+const escapeRegExp = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const shot = async (page: Page, name: string) => {
 	mkdirSync(SHOTS, { recursive: true });
 	await page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -418,8 +420,19 @@ test.describe
 			const dialog = page.getByTestId("fix-dialog");
 			await expect(dialog.getByTestId("fix-text")).toBeVisible();
 			// The agent reads in words: its name, model and access level, never a raw id.
+			// Which agent Auto picks is the ranking's call, so the name is read from the app.
+			const picked = await ok<{
+				harnesses: { id: string; label: string }[];
+				selection: { harness: string };
+			}>("GET", "/settings/harnesses");
+			const label = picked.harnesses.find(
+				(h) => h.id === picked.selection.harness,
+			)?.label;
+			expect(label, "the default agent has a label").toBeTruthy();
 			await expect(dialog.getByTestId("fix-place-agent")).toContainText(
-				/OpenCode, (?!Agent default)[^,]+, (.+, )?Ask always/,
+				new RegExp(
+					`${escapeRegExp(label as string)}, (?!Agent default)[^,]+, (.+, )?Ask always`,
+				),
 			);
 			const shown = (await dialog.getByTestId("fix-text").innerText()).trim();
 			expect(shown.replace(/\s+/g, " ")).toBe(
