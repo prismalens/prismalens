@@ -69,8 +69,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 			{ title: "PrismaLens" },
 			{
 				name: "description",
-				content:
-					"Open-source AI-powered incident analysis and root cause detection",
+				content: "Runs your coding agents on your computer",
 			},
 		],
 		links: [
