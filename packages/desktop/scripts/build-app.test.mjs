@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { payload } from "../../../scripts/release-artifacts.mjs";
+import { desktopNames, payload } from "../../../scripts/release-artifacts.mjs";
 import { readAppStamp } from "../src/launcher.ts";
 import {
 	BUILD_FALLBACK_MAINTAINER,
@@ -26,6 +26,7 @@ import {
 	debMaintainer,
 	installedFilesNsh,
 	NATIVE,
+	nativeArgs,
 	versionArgs,
 	writeStamp,
 } from "./build-app.mjs";
@@ -118,6 +119,110 @@ describe("versionArgs", () => {
 	it("passes Linux nothing, so the deb's Version comes from package.json", () => {
 		expect(versionArgs("0.5.8-nightly.20261202.3", "linux")).toEqual([]);
 		expect(versionArgs("0.5.8", "freebsd")).toEqual([]);
+	});
+});
+
+// The deb's default name starts with the scoped package name, whose "/" fpm reads as a folder.
+describe("nativeArgs", () => {
+	const nightly = "0.5.8-nightly.20261202.4";
+	const cases = [
+		{
+			os: "linux",
+			version: "0.5.7",
+			channel: "release",
+			name: "prismalens-app_0.5.7_amd64-unsigned.deb",
+			args: [
+				"--linux",
+				"deb",
+				"-c.deb.artifactName=prismalens-app_0.5.7_amd64-unsigned.deb",
+				`-c.linux.maintainer=${debMaintainer()}`,
+			],
+		},
+		{
+			os: "darwin",
+			version: "0.5.7",
+			channel: "release",
+			name: "PrismaLens-0.5.7-mac-arm64-unsigned.dmg",
+			args: [
+				"--mac",
+				"dmg",
+				"-c.mac.bundleShortVersion=0.5.7",
+				"-c.mac.bundleVersion=0.5.7",
+				"-c.dmg.artifactName=PrismaLens-0.5.7-mac-arm64-unsigned.dmg",
+			],
+		},
+		{
+			os: "win32",
+			version: "0.5.7",
+			channel: "release",
+			name: "PrismaLens-Setup-0.5.7-win-x64-unsigned.exe",
+			args: [
+				"--win",
+				"nsis",
+				"-c.buildVersion=0.5.7",
+				"-c.nsis.artifactName=PrismaLens-Setup-0.5.7-win-x64-unsigned.exe",
+			],
+		},
+		{
+			os: "linux",
+			version: nightly,
+			channel: "nightly",
+			name: "prismalens-app_0.5.8-nightly.20261202.4_amd64-unsigned.deb",
+			args: [
+				"--linux",
+				"deb",
+				"-c.deb.artifactName=prismalens-app_0.5.8-nightly.20261202.4_amd64-unsigned.deb",
+				`-c.linux.maintainer=${debMaintainer()}`,
+			],
+		},
+		{
+			os: "darwin",
+			version: nightly,
+			channel: "nightly",
+			name: "PrismaLens-0.5.8-nightly.20261202.4-mac-arm64-unsigned.dmg",
+			args: [
+				"--mac",
+				"dmg",
+				"-c.mac.bundleShortVersion=0.5.8",
+				"-c.mac.bundleVersion=0.5.8",
+				"-c.dmg.artifactName=PrismaLens-0.5.8-nightly.20261202.4-mac-arm64-unsigned.dmg",
+			],
+		},
+		{
+			os: "win32",
+			version: nightly,
+			channel: "nightly",
+			name: "PrismaLens-Setup-0.5.8-nightly.20261202.4-win-x64-unsigned.exe",
+			args: [
+				"--win",
+				"nsis",
+				"-c.buildVersion=0.5.8-nightly.20261202.4",
+				"-c.nsis.artifactName=PrismaLens-Setup-0.5.8-nightly.20261202.4-win-x64-unsigned.exe",
+			],
+		},
+	];
+
+	it.each(cases)(
+		"writes the $os $channel installer under its matrix row's name, $name, with no / or @",
+		({ os, version, channel, name, args }) => {
+			const rows = payload(version, channel).filter(
+				(p) => p.row.os === os && p.row.kind === "installer",
+			);
+			expect(rows.map((p) => p.name)).toEqual([name]);
+			expect(desktopNames(version, channel, os)).toContain(name);
+			expect(name).not.toMatch(/[/@]/);
+			expect(nativeArgs(os, version, channel)).toEqual({
+				spec: NATIVE[os],
+				name,
+				args,
+			});
+		},
+	);
+
+	it("throws on an OS with no native installer", () => {
+		expect(() => nativeArgs("freebsd", "0.5.7", "release")).toThrow(
+			new Error("no native installer on freebsd"),
+		);
 	});
 });
 
