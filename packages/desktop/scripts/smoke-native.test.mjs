@@ -4,7 +4,7 @@
 // The native smoke installs and uninstalls the app, so where PrismaLens is already installed it
 // exits before it copies, removes, installs or launches anything (#1239).
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,7 @@ const preload = new URL(
 const scratch = mkdtempSync(join(tmpdir(), "smoke-guard-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-function smokeOverAnInstall(platform, installerName) {
+function runSmoke(platform, installerName, fake = {}) {
 	const dir = mkdtempSync(join(scratch, `${platform}-`));
 	const record = join(dir, "calls.json");
 	const run = spawnSync(
@@ -38,15 +38,31 @@ function smokeOverAnInstall(platform, installerName) {
 				TEMP: dir,
 				TMP: dir,
 				TMPDIR: dir,
+				...fake,
 			},
 		},
 	);
 	return {
-		status: run.status,
-		error: /^Error: (.*)$/m.exec(run.stderr)?.[1],
-		calls: JSON.parse(readFileSync(record, "utf8")),
+		dir,
+		outcome: {
+			status: run.status,
+			error: /^Error: (.*)$/m.exec(run.stderr)?.[1],
+			calls: JSON.parse(readFileSync(record, "utf8")),
+		},
 	};
 }
+
+const smokeOverAnInstall = (platform, installerName) =>
+	runSmoke(platform, installerName).outcome;
+
+const powershellCall = (command) => [
+	"execFileSync",
+	"powershell",
+	["-NoProfile", "-NonInteractive", "-Command", command],
+];
+const appsAndFeaturesProbe = powershellCall(
+	"$k = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'; if (Test-Path $k) { Get-ChildItem $k | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { $_.DisplayName } }",
+);
 
 const refusal = (what) =>
 	`${what} is already installed; remove it before running the smoke`;
@@ -64,18 +80,7 @@ describe("smoke-native.mjs where PrismaLens is already installed", () => {
 		expect(smokeOverAnInstall("win32", "PrismaLens.exe")).toStrictEqual({
 			status: 1,
 			error: refusal("PrismaLens (Apps & features)"),
-			calls: [
-				[
-					"execFileSync",
-					"powershell",
-					[
-						"-NoProfile",
-						"-NonInteractive",
-						"-Command",
-						"Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'PrismaLens*' } | ForEach-Object { $_.DisplayName }",
-					],
-				],
-			],
+			calls: [appsAndFeaturesProbe],
 		});
 	});
 
@@ -89,6 +94,31 @@ describe("smoke-native.mjs where PrismaLens is already installed", () => {
 					"dpkg-query",
 					// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
 					["-W", "-f=${Status}", "prismalens-app"],
+				],
+			],
+		});
+	});
+});
+
+describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
+	it("does not refuse: it goes on to the installer's version info and the foreign-folder install", () => {
+		const { dir, outcome } = runSmoke("win32", "PrismaLens.exe", {
+			FAKE_NO_UNINSTALL_KEY: "1",
+		});
+		const installer = join(dir, "PrismaLens.exe");
+		const smokeDir = readdirSync(dir).find((n) => n.startsWith("pl-native-"));
+		expect(outcome).toStrictEqual({
+			status: 1,
+			error: "preload: stopped at the first change",
+			calls: [
+				appsAndFeaturesProbe,
+				powershellCall(
+					`$v = (Get-Item '${installer}').VersionInfo; "$($v.ProductVersion)|$($v.FileVersion)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"`,
+				),
+				[
+					"spawnSync",
+					installer,
+					["/S", `/D=${join(dir, String(smokeDir), "foreign")}`],
 				],
 			],
 		});

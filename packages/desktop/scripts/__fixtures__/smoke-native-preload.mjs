@@ -38,12 +38,28 @@ fs.cpSync = (from, to) => {
 };
 fs.rmSync = (path) => note("rmSync", path);
 
+// With FAKE_NO_UNINSTALL_KEY the account is fresh: listing the Uninstall key without Test-Path
+// first fails as PowerShell does, and a script that tests first prints nothing.
+const missingUninstallKey = (script) => {
+	const tested = script.indexOf("Test-Path");
+	if (tested !== -1 && tested < script.indexOf("Get-ChildItem")) return "";
+	const stderr =
+		"Get-ChildItem : Cannot find path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' because it does not exist.";
+	throw Object.assign(new Error(`Command failed: powershell: ${stderr}`), {
+		status: 1,
+		stderr,
+	});
+};
+
 childProcess.execFileSync = (cmd, args) => {
 	note("execFileSync", cmd, args);
-	if (cmd === "powershell")
-		return args.at(-1).includes("CurrentVersion\\Uninstall")
-			? "PrismaLens 0.0.1\r\n"
-			: "0|0|0";
+	if (cmd === "powershell") {
+		const script = args.at(-1);
+		if (!script.includes("CurrentVersion\\Uninstall")) return "0|0|0";
+		return process.env.FAKE_NO_UNINSTALL_KEY
+			? missingUninstallKey(script)
+			: "PrismaLens 0.0.1\r\n";
+	}
 	if (cmd === "hdiutil" || cmd === "dpkg-deb") return "";
 	return stop();
 };
