@@ -54,8 +54,15 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/lib/api/hooks", () => ({
+	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
 	useServices: () => ({ data: { data: [] } }),
 	useRepositories: () => ({ data: { data: [] } }),
+}));
+vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-repositories-orpc")
+	>()),
+	useRunBase: () => ({ data: undefined, refetch: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: undefined }),
@@ -69,7 +76,6 @@ vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
 vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
-vi.mock("./HomePurpose", () => ({ HomePurpose: () => null }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
