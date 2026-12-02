@@ -5,8 +5,13 @@
 import type { ReactNode } from "react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { type ApiMap, renderWithApp } from "@/test/render";
-import { SetupLine } from "./SetupLine";
+import {
+	type ApiMap,
+	type RenderedApp,
+	renderHookWithApp,
+	renderWithApp,
+} from "@/test/render";
+import { SetupLine, useSetupProgress } from "./SetupLine";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -48,6 +53,11 @@ const empty = (read: Read) => (read === "lastDelivery" ? null : []);
 /** Renders, then waits until only `inFlight` reads are still unanswered. */
 async function render(intake: (read: Read) => unknown, inFlight = 0) {
 	const app = await renderWithApp(<SetupLine />, { api: api(intake) });
+	await settle(app, inFlight);
+	return app;
+}
+
+async function settle(app: RenderedApp, inFlight: number) {
 	await act(() =>
 		vi.waitFor(() => {
 			expect(app.calls).toHaveLength(5);
@@ -55,7 +65,6 @@ async function render(intake: (read: Read) => unknown, inFlight = 0) {
 		}),
 	);
 	await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-	return app;
 }
 
 describe("SetupLine intake reads", () => {
@@ -91,4 +100,22 @@ describe("SetupLine intake reads", () => {
 		expect(link?.textContent).toBe("Add a source");
 		expect(link?.getAttribute("href")).toBe("/settings?tab=alert-intake");
 	});
+});
+
+describe("useSetupProgress gates", () => {
+	// The Operations inbox's aria-busy gate reads `loaded`, so a failure must answer it.
+	it.each(READS)(
+		"reports loaded true and intakeKnown false when the %s read failed and the others succeeded",
+		async (broken) => {
+			const app = await renderHookWithApp(useSetupProgress, {
+				api: api((read) => {
+					if (read === broken) throw new Error("read failed");
+					return empty(read);
+				}),
+			});
+			await settle(app, 0);
+			expect(app.result.current.loaded).toBe(true);
+			expect(app.result.current.intakeKnown).toBe(false);
+		},
+	);
 });
