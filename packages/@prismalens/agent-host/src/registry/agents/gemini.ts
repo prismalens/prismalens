@@ -37,7 +37,7 @@ export const gemini = {
 		regroupsLinks: {
 			value: true,
 			via: "source",
-			verifiedAt: { cli: "0.65.0", adapter: null },
+			verifiedAt: { cli: "0.71.1", adapter: null },
 			where:
 				"packages/cli/src/acp/acpSession.ts #resolvePrompt atPathCommandParts",
 		},
@@ -48,14 +48,14 @@ export const gemini = {
 				note: "Its sub-agents always stop with the turn.",
 			},
 			via: "source",
-			verifiedAt: { cli: "0.65.0", adapter: null },
+			verifiedAt: { cli: "0.71.1", adapter: null },
 			where:
 				"packages/cli/src/acp/acpSession.ts pendingSend.signal into runTool",
 		},
 		rewindVia: {
 			value: "replay",
 			via: "source",
-			verifiedAt: { cli: "0.65.0", adapter: null },
+			verifiedAt: { cli: "0.71.1", adapter: null },
 			where:
 				"packages/cli/src/acp/acpRpcDispatcher.ts initialize: loadSession only",
 		},
