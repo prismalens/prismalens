@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { type ApiMap, renderWithApp } from "@/test/render";
-import { Inbox } from "./index";
+import { Inbox } from "./Inbox";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-router")>()),
