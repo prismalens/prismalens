@@ -37,5 +37,8 @@ jobs:
         run: pnpm registry ratchet
       - name: Build the frontend
         run: pnpm turbo run build --filter=@prismalens/frontend
+      # A PR may run 5% over with a warning; the release PR is held to the budget exactly.
       - name: The first paint stays in budget
-        run: pnpm --filter @prismalens/frontend entry:budget
+        env:
+          EXACT: ${{ startsWith(github.head_ref, 'release-please--') && '--exact' || '' }}
+        run: pnpm --filter @prismalens/frontend entry:budget $EXACT

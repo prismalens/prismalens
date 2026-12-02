@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { parseTsv } from "./ratchet.ts";
+import { held, KERNEL, parseTsv } from "./ratchet.ts";
 
 export interface LabelInput {
 	/** Repo-relative paths the PR changes. */
 	readonly changed: readonly string[];
-	/** Path prefixes only the operator's label may change: kernel, guards, plugins, ratchet. */
+	/** Path prefixes only the operator's label may change: kernel, guards, plugins. */
 	readonly protectedPaths: readonly string[];
 	/** The ratchet TSV's repo-relative path, and its text at the base and the head. */
 	readonly ratchet: string;
@@ -16,7 +16,7 @@ export interface LabelInput {
 	readonly label: string;
 	/** Files the PR renames, old to new, as the ratchet's rows name them: a row follows its file. */
 	readonly renames?: ReadonlyMap<string, string>;
-	/** JSON budget files whose numbers may only fall without the label, at the base and the head. */
+	/** JSON budget files whose numbers may only fall, at the base and the head. */
 	readonly budgets?: readonly { path: string; base: string; head: string }[];
 }
 
@@ -42,10 +42,19 @@ function numbers(json: string): Map<string, number> {
 /** The dotted form a message names a budget by (`linux-x64.bytes`). */
 const dotted = (key: string) => (JSON.parse(key) as string[]).join(".");
 
-/** Why the PR needs the operator's label; empty when it doesn't, or when it has it. */
+/**
+ * What fails the PR. A guard path or a kernel count may change only with the operator's
+ * label; a raised ratchet count or budget is fixed in the code, label or not.
+ */
 export function labelProblems(i: LabelInput): string[] {
-	if (i.labels.includes(i.label)) return [];
-	const out: string[] = [];
+	const labelled = i.labels.includes(i.label);
+	const ask = (p: string) =>
+		`${p}. Fix: undo it, or ask the operator to add the "${i.label}" label.`;
+	const fix = (p: string) => `${p}. Fix it in the code; the count only falls.`;
+	const undo = (p: string) => `${p}. Fix: undo it.`;
+	const asked: string[] = [];
+	const failed: string[] = [];
+	const broken: string[] = [];
 	const budgets = i.budgets ?? [];
 	for (const f of i.changed)
 		if (
@@ -55,7 +64,7 @@ export function labelProblems(i: LabelInput): string[] {
 				(p) => f === p || f.startsWith(p.endsWith("/") ? p : `${p}/`),
 			)
 		)
-			out.push(`${f} is a registry guard path`);
+			asked.push(`${f} is a registry guard path`);
 	const base = new Map<string, number>(
 		Array.from(parseTsv(i.baseTsv).facts, ([k, n]) => {
 			const [file = "", rule] = k.split("\t");
@@ -64,15 +73,14 @@ export function labelProblems(i: LabelInput): string[] {
 	);
 	const head = parseTsv(i.headTsv);
 	// A ratchet renamed or deleted would read as an empty one, which never rises.
-	if (i.baseTsv && !i.headTsv) out.push(`${i.ratchet} was removed`);
+	if (i.baseTsv && !i.headTsv) broken.push(`${i.ratchet} was removed`);
 	// A duplicate record keeps only its last count, which can hide a raise.
-	for (const p of head.problems) out.push(`${i.ratchet}: ${p}`);
-	for (const [k, n] of head.facts) {
+	for (const p of head.problems) broken.push(`${i.ratchet}: ${p}`);
+	for (const [k, n] of held(head.facts)) {
 		const was = base.get(k) ?? 0;
-		if (n > was)
-			out.push(
-				`${k.replace("\t", " ")} rose from ${was} to ${n} in ${i.ratchet}`,
-			);
+		if (n <= was) continue;
+		const p = `${k.replace("\t", " ")} rose from ${was} to ${n} in ${i.ratchet}`;
+		(k.startsWith(`${KERNEL}\t`) ? asked : failed).push(p);
 	}
 	for (const b of budgets) {
 		const was = numbers(b.base);
@@ -80,15 +88,16 @@ export function labelProblems(i: LabelInput): string[] {
 		for (const [k, n] of now) {
 			const w = was.get(k);
 			if (w === undefined)
-				out.push(`${dotted(k)} is a new budget in ${b.path}`);
+				broken.push(`${dotted(k)} is a new budget in ${b.path}`);
 			else if (n > w)
-				out.push(`${dotted(k)} rose from ${w} to ${n} in ${b.path}`);
+				failed.push(`${dotted(k)} rose from ${w} to ${n} in ${b.path}`);
 		}
 		for (const k of was.keys())
-			if (!now.has(k)) out.push(`${dotted(k)} was removed from ${b.path}`);
+			if (!now.has(k)) broken.push(`${dotted(k)} was removed from ${b.path}`);
 	}
-	return out.map(
-		(p) =>
-			`${p}. Fix: undo it, or ask the operator to add the "${i.label}" label.`,
-	);
+	return [
+		...(labelled ? [] : asked.map(ask)),
+		...broken.map(undo),
+		...failed.map(fix),
+	];
 }

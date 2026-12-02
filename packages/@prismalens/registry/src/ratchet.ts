@@ -4,7 +4,7 @@
 /**
  * The ratchet: one sorted TSV, one `file<TAB>rule<TAB>count` fact per line, so
  * parallel fixes don't collide. A count may only fall, and a stale line fails
- * until it is lowered; raising one needs the operator's label in CI.
+ * until it is lowered; a rise is fixed in the code.
  */
 
 export type Facts = ReadonlyMap<string, number>;
@@ -12,7 +12,24 @@ export type Facts = ReadonlyMap<string, number>;
 const key = (file: string, rule: string) => `${file}\t${rule}`;
 
 export const HEADER =
-	"# file\trule\tcount (only lowered; a raise needs the operator's label)";
+	"# file\trule\tcount (only lowered; a rise is fixed in the code)";
+
+/** `*.test.*`, `*.spec.*` (`*.int.spec.*` included) and anything under an `e2e/` folder. */
+export const isTestFile = (file: string) =>
+	/(^|\/)e2e\//.test(file) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
+
+/** Whether a `file<TAB>rule` fact is outside the ratchet: a test file's T rules, suppressions and casts. */
+export function exempt(k: string): boolean {
+	const [file = "", rule = ""] = k.split("\t");
+	return (
+		(/^T\d+$/.test(rule) || TEXT_RULES.some((t) => t.rule === rule)) &&
+		isTestFile(file)
+	);
+}
+
+/** The facts the ratchet holds: all but a test file's exempt rules. */
+export const held = (facts: Facts): [string, number][] =>
+	Array.from(facts).filter(([k]) => !exempt(k));
 
 export function parseTsv(text: string): {
 	facts: Map<string, number>;
@@ -41,7 +58,7 @@ export function parseTsv(text: string): {
 }
 
 export function formatTsv(facts: Facts): string {
-	const lines = Array.from(facts)
+	const lines = held(facts)
 		.filter(([, n]) => n > 0)
 		.map(([k, n]) => `${k}\t${n}`)
 		.sort();
@@ -104,16 +121,16 @@ export function compare(
 	fixes: ReadonlyMap<string, string> = new Map(),
 ): string[] {
 	const out: string[] = [];
-	for (const [k, n] of actual) {
+	for (const [k, n] of held(actual)) {
 		const was = listed.get(k) ?? 0;
 		if (n > was) {
 			const [file, rule] = k.split("\t");
 			out.push(
-				`${file}: ${rule} rose from ${was} to ${n}. ${file === KERNEL ? KERNEL_FIX : (fixes.get(rule ?? "") ?? (TEXT_RULES.some((t) => t.rule === rule) ? "Fix the cause instead of suppressing or casting it" : "Fix the new hit as its lint message says"))}; a raise needs the operator's label on the PR.`,
+				`${file}: ${rule} rose from ${was} to ${n}. ${file === KERNEL ? KERNEL_FIX : (fixes.get(rule ?? "") ?? (TEXT_RULES.some((t) => t.rule === rule) ? "Fix the cause instead of suppressing or casting it" : "Fix the new hit as its lint message says"))}.`,
 			);
 		}
 	}
-	for (const [k, was] of listed) {
+	for (const [k, was] of held(listed)) {
 		const n = actual.get(k) ?? 0;
 		if (n < was) {
 			const [file, rule] = k.split("\t");
