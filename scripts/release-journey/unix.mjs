@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { APP_PORT, ok, sleep } from "./journey.mjs";
+import { APP_PORT, LONG_MS, ok, sleep } from "./journey.mjs";
 import { parseReceipt } from "./lib.mjs";
 
 export const dataRoot = join(homedir(), ".local", "share", "prismalens");
@@ -20,13 +20,18 @@ function installerPipe(ctx, shArgs, env = "") {
 	const source = ctx.flags.installer
 		? `cat ${quoted(ctx.flags.installer)}`
 		: "curl -fsSL https://prismalens.io/install.sh";
-	return ctx.run("bash", [
-		"-c",
-		`set -o pipefail; ${source} | ${env}sh${shArgs}`,
-	]);
+	return ctx.run(
+		"bash",
+		["-c", `set -o pipefail; ${source} | ${env}sh${shArgs}`],
+		{ timeout: LONG_MS },
+	);
 }
 
+/** True from the installer's first run until an uninstall took it all away again. */
+let toRemove = false;
+
 export function runInstaller(ctx) {
+	toRemove = true;
 	return installerPipe(
 		ctx,
 		"",
@@ -58,6 +63,12 @@ export function uninstallScript(ctx, gone) {
 	ok(r, "install.sh --uninstall");
 	for (const path of [join(dataRoot, "runtime"), userPl, ...gone])
 		if (existsSync(path)) throw new Error(`${path} survived the uninstall`);
+	toRemove = false;
+}
+
+/** A run that failed after installing still leaves the machine ready for the next one. */
+export function cleanupScript(ctx, gone) {
+	if (toRemove) uninstallScript(ctx, gone);
 }
 
 /** Ends every process whose command line starts with `prefix`. */
@@ -81,7 +92,12 @@ export function backendPid(ctx) {
 }
 
 export const serve = (bin, args, env) =>
-	spawn(bin, args, { env, stdio: "ignore", detached: true });
+	spawn(bin, args, {
+		env,
+		stdio: "ignore",
+		detached: true,
+		timeout: LONG_MS,
+	});
 
 export function stopServer(child) {
 	try {

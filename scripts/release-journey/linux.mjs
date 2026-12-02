@@ -4,13 +4,14 @@
 
 // The release journey on Linux (x64): the `.deb` or the `install.sh` command.
 // The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
 	DEBUG_PORT,
 	downloadAsset,
+	LONG_MS,
 	ok,
 	runJourney,
 	sleep,
@@ -18,6 +19,7 @@ import {
 import { apparmorFix, desktopExec, straceOffHost } from "./lib.mjs";
 import {
 	backendPid,
+	cleanupScript,
 	dataRoot,
 	installedReceipt,
 	killUnder,
@@ -43,17 +45,23 @@ const appDir = (ctx) => (deb(ctx) ? DEB_DIR : USER_APP);
 const entryOf = (ctx) => (deb(ctx) ? DEB_ENTRY : USER_ENTRY);
 let installed = false;
 
-const debInstalled = () =>
-	// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
-	spawnSync("dpkg-query", ["-W", "-f=${Status}", "prismalens-app"], {
-		encoding: "utf8",
-	}).stdout?.includes("install ok installed");
+/** `timeout` runs as root too: this user cannot end a root command that hangs. */
+const sudo = (ctx, ...args) =>
+	ctx.run("sudo", ["timeout", "-k", "10", "540", ...args], {
+		timeout: LONG_MS,
+	});
+
+const debInstalled = (ctx) =>
+	ctx
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
+		.run("dpkg-query", ["-W", "-f=${Status}", "prismalens-app"])
+		.out.includes("install ok installed");
 
 async function installDeb(ctx) {
 	const name = `prismalens-app_${ctx.version}_amd64-unsigned.deb`;
 	const file = await downloadAsset(ctx.version, name, ctx.dirs.downloads);
 	installed = true;
-	const r = ctx.run("sudo", ["apt-get", "install", "-y", file]);
+	const r = sudo(ctx, "apt-get", "install", "-y", file);
 	ctx.save("install.txt", r.out);
 	ok(r, "apt-get install");
 	if (!existsSync(join(DEB_DIR, "prismalens")) || !existsSync(DEB_ENTRY))
@@ -69,7 +77,10 @@ function installScript(ctx) {
 	// Ubuntu's AppArmor restriction: the installer skips the app and prints the one root command.
 	const fix = apparmorFix(r.out);
 	if (fix) {
-		ok(ctx.run("bash", ["-c", fix]), "the printed AppArmor command");
+		ok(
+			ctx.run("bash", ["-c", fix], { timeout: LONG_MS }),
+			"the printed AppArmor command",
+		);
 		r = runInstaller(ctx);
 		log += `\n\n$ ${fix}\n\n${r.out}`;
 		ok(r, "install.sh again");
@@ -95,16 +106,13 @@ await runJourney({
 			throw new Error("no display; on a headless machine run under xvfb-run");
 		// Ubuntu's AppArmor refuses the downloaded test browser its sandbox; the app keeps its own.
 		ctx.env.AGENT_BROWSER_ARGS = "--no-sandbox";
-		if (debInstalled())
+		if (debInstalled(ctx))
 			throw new Error(
 				"prismalens-app is installed; the journey needs it absent",
 			);
 		refuseExisting([USER_ENTRY, USER_APP]);
 		if (ctx.run("bash", ["-c", "command -v strace"]).code !== 0)
-			ok(
-				ctx.run("sudo", ["apt-get", "install", "-y", "strace"]),
-				"install strace",
-			);
+			ok(sudo(ctx, "apt-get", "install", "-y", "strace"), "install strace");
 	},
 
 	install: (ctx) => (deb(ctx) ? installDeb(ctx) : installScript(ctx)),
@@ -133,11 +141,13 @@ await runJourney({
 		const child = spawn(
 			"sudo",
 			[
+				"timeout",
+				"600",
 				"strace",
 				"-f",
 				"-qq",
 				"-e",
-				"trace=connect,sendto,sendmsg,execve",
+				"trace=connect,sendto,sendmsg,sendmmsg,execve",
 				"-o",
 				file,
 				"-p",
@@ -151,11 +161,23 @@ await runJourney({
 		for (let i = 0; i < 60 && !traced(); i++) await sleep(500);
 		if (!traced()) throw new Error("strace did not attach to the backend");
 		return {
-			method: "every connect and send of the backend traced with strace",
+			observes:
+				"the backend's connect and send calls, TCP and UDP, traced with strace (programs it starts are not counted)",
 			async stop() {
-				ctx.run("sudo", ["pkill", "-INT", "-f", `^strace .*-p ${pid}$`]);
-				await exited;
-				ok(ctx.run("sudo", ["chmod", "644", file]), "read the trace");
+				// A tracer that is already gone did not see the whole import.
+				const ended = child.exitCode !== null;
+				const pattern = `^strace .*-p ${pid}$`;
+				const kill = sudo(ctx, "pkill", "-INT", "-f", pattern);
+				const stopped = await Promise.race([
+					exited.then(() => true),
+					sleep(15_000).then(() => false),
+				]);
+				if (!stopped) {
+					sudo(ctx, "pkill", "-KILL", "-f", pattern);
+					throw new Error(`strace did not stop: pkill exited ${kill.code}`);
+				}
+				if (ended) throw new Error("strace ended before the import did");
+				ok(sudo(ctx, "chmod", "644", file), "read the trace");
 				const trace = readFileSync(file, "utf8");
 				// Adding a project runs git, so a trace without one program start saw nothing.
 				if (!trace.includes("execve("))
@@ -167,7 +189,7 @@ await runJourney({
 
 	uninstall(ctx) {
 		if (deb(ctx)) {
-			const r = ctx.run("sudo", ["apt-get", "remove", "-y", "prismalens-app"]);
+			const r = sudo(ctx, "apt-get", "remove", "-y", "prismalens-app");
 			ctx.save("uninstall.txt", r.out);
 			ok(r, "apt-get remove");
 			for (const path of [join(DEB_DIR, "prismalens"), DEB_ENTRY])
@@ -178,14 +200,15 @@ await runJourney({
 		return "`install.sh --uninstall` removed the runtime, pl, the app and its menu entry";
 	},
 
-	// A failed run still leaves the machine without the package it put there.
+	// A failed run still leaves the machine without what it installed.
 	async cleanup(ctx) {
 		if (!installed) return;
 		await killUnder(ctx, `${appDir(ctx)}/`);
 		const log = join(ctx.root, "app-stdio.log");
 		if (existsSync(log)) ctx.save("app-stdio.log", readFileSync(log, "utf8"));
-		if (deb(ctx) && debInstalled())
-			ctx.run("sudo", ["apt-get", "remove", "-y", "prismalens-app"]);
+		if (!deb(ctx)) cleanupScript(ctx, [USER_APP, USER_ENTRY]);
+		else if (debInstalled(ctx))
+			sudo(ctx, "apt-get", "remove", "-y", "prismalens-app");
 	},
 
 	notes: () => [

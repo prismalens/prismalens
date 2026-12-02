@@ -150,16 +150,19 @@ export function isOffHost(address, port) {
 const STRACE_INET =
 	/sin6?_port=htons\((\d+)\).*?(?:inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)")/;
 
+/** A line that ends an `execve` that worked; a failed one leaves the process as it was. */
+const EXEC_DONE = /(?:\bexecve\(|<\.\.\. execve resumed).*=\s*0\s*$/;
+
 /**
- * The off-host `address:port`s an `strace -f -e trace=connect,sendto,sendmsg,execve` log shows,
- * once each. A process that execs is another program, so its later calls don't count.
+ * The off-host `address:port`s an `strace -f` log of the connect and send calls and `execve` shows,
+ * once each. A process whose exec succeeded is another program, so its later calls don't count.
  */
 export function straceOffHost(log) {
 	const execed = new Set();
 	const seen = new Set();
 	for (const line of log.split("\n")) {
 		const pid = line.match(/^\s*(?:\[pid\s+)?(\d+)/)?.[1] ?? "";
-		if (/\bexecve\(/.test(line)) execed.add(pid);
+		if (EXEC_DONE.test(line)) execed.add(pid);
 		if (execed.has(pid)) continue;
 		const m = line.match(STRACE_INET);
 		if (!m) continue;
@@ -188,6 +191,23 @@ export function openedOffHost(before, during) {
 			.filter((p) => !had.has(p))
 			.join("\n"),
 	);
+}
+
+/**
+ * A socket sampler's output: connection lines, a `sample` line after each pass that worked, and
+ * one `watching` line before the watched time. `samples` counts the passes after it.
+ */
+export function readSamples(text) {
+	const lines = text.split(/\r?\n/);
+	const at = lines.indexOf("watching");
+	const before = at < 0 ? lines : lines.slice(0, at);
+	const during = at < 0 ? [] : lines.slice(at + 1);
+	const rows = (part) => part.filter((l) => l && l !== "sample").join("\n");
+	return {
+		before: rows(before),
+		during: rows(during),
+		samples: during.filter((l) => l === "sample").length,
+	};
 }
 
 /** The command the installer prints to load the app's AppArmor profile, or "" when it printed none. */

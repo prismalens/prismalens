@@ -1,6 +1,6 @@
 # Release journey
 
-The scripts in `scripts/release-journey/` install a published release (0.5.8 or later) by the advertised path, work with an agent in the app's own window, and write a report.
+`scripts/release-journey/` installs a published release (0.5.8 or later) by the advertised path, works with an agent in the app's window, and writes a report.
 
 ## Run it
 
@@ -29,7 +29,7 @@ By hand, `macos.mjs` takes `--install dmg` or `script`, and `linux.mjs` takes `-
 2. Runs `pl doctor`, where the path installs `pl`.
 3. Opens the app from its launcher, adding only `--remote-debugging-port` so the window can be driven.
 4. Seeds two repositories, a linked worktree and Codex session history, then imports on the first-run screen. One row per repository, only the checked one saved, and a second import shows it as already added.
-5. Checks that nothing leaves the machine during the import: the seeded remotes get no request, and the backend opens no off-machine connection (traced with `strace` on Linux, sampled on macOS and Windows). It first sets **Updates** to never check.
+5. Sets **Updates** to never check, then watches the import. The seeded remotes get no request, and the backend opens no off-machine connection, as far as each OS sees: connect and send calls under `strace` (Linux); sampled sockets with a remote end (macOS); sampled TCP only, no UDP (Windows).
 6. Starts a thread; the agent creates `PROOF.txt` with a known line. The diff must show in the thread, the file be in the thread's worktree, and the checkout stay at the same `HEAD`, clean.
 7. Closes the window (the app keeps running), ends the app, reopens it, and sends a follow-up that must append to the same worktree.
 8. Reads About: the version, channel **Stable**, and **Nightly** refused for an app install.

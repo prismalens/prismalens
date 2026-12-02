@@ -5,16 +5,18 @@
 // The release journey on Windows: `irm | iex`, the Start menu shortcut, `-Uninstall`.
 // The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
 import { spawn } from "node:child_process";
-import {
-	closeSync,
-	existsSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP_PORT, DEBUG_PORT, ok, runJourney, sleep } from "./journey.mjs";
-import { lsofOffHost, openedOffHost, parseReceipt } from "./lib.mjs";
+import {
+	APP_PORT,
+	DEBUG_PORT,
+	LONG_MS,
+	ok,
+	runJourney,
+	sampleSockets,
+	sleep,
+} from "./journey.mjs";
+import { parseReceipt } from "./lib.mjs";
 
 // The whole run lives under the journey root: the installer, the app's user data and the shortcut.
 // USERPROFILE stays the person's own, so the agent's sign-in is the real one.
@@ -27,21 +29,23 @@ const at = (ctx) => {
 	};
 };
 
-const ps = (ctx, script) =>
-	ctx.run("powershell.exe", [
-		"-NoProfile",
-		"-NonInteractive",
-		"-Command",
-		script,
-	]);
+const ps = (ctx, script, opts) =>
+	ctx.run(
+		"powershell.exe",
+		["-NoProfile", "-NonInteractive", "-Command", script],
+		opts,
+	);
 const lit = (text) => `'${text.replaceAll("'", "''")}'`;
 
 /** `$PID` is excluded: this script's own command line holds the journey root, so the filter would match it. */
 function stopAll(ctx) {
+	// A literal match: `-like` would read brackets in a home folder's name as a wildcard.
+	const holds = (property) =>
+		`"$(${property})".IndexOf(${lit(ctx.root)}, [System.StringComparison]::OrdinalIgnoreCase) -ge 0`;
 	ok(
 		ps(
 			ctx,
-			`Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.ProcessId -ne ${process.pid} -and ($_.CommandLine -like ${lit(`*${ctx.root}*`)} -or $_.ExecutablePath -like ${lit(`*${ctx.root}*`)}) } | ForEach-Object { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }; exit 0`,
+			`Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.ProcessId -ne ${process.pid} -and (${holds("$_.CommandLine")} -or ${holds("$_.ExecutablePath")}) } | ForEach-Object { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }; exit 0`,
 		),
 		"stop the sandbox's processes",
 	);
@@ -68,6 +72,7 @@ await runJourney({
 		const r = ps(
 			ctx,
 			version ? `$env:PRISMALENS_VERSION=${lit(ctx.version)}; ${base}` : base,
+			{ timeout: LONG_MS },
 		);
 		ctx.save("install.txt", r.out);
 		ok(r, "install.ps1");
@@ -107,6 +112,7 @@ await runJourney({
 			shell: true,
 			stdio: "ignore",
 			windowsHide: true,
+			timeout: LONG_MS,
 		});
 	},
 
@@ -115,48 +121,28 @@ await runJourney({
 	},
 
 	/** Samples the backend's TCP connections while the import runs. */
-	async watchNetwork(ctx) {
-		const file = join(ctx.out, "import-connections.txt");
+	watchNetwork(ctx) {
 		const list =
-			"Get-NetTCPConnection -OwningProcess $id -ErrorAction SilentlyContinue | Where-Object { $_.State -ne 'Listen' -and $_.RemotePort -ne 0 } | ForEach-Object { [Console]::Out.WriteLine(\"[$($_.LocalAddress)]:$($_.LocalPort)->[$($_.RemoteAddress)]:$($_.RemotePort)\") }";
-		const fd = openSync(file, "w");
-		// The file is the child's own stdout, so reading it never meets a write lock.
-		const child = spawn(
-			"powershell.exe",
-			[
-				"-NoProfile",
-				"-NonInteractive",
-				"-Command",
-				`$id = (Get-NetTCPConnection -State Listen -LocalPort ${APP_PORT})[0].OwningProcess; ${list}; [Console]::Out.WriteLine('watching'); while ($true) { ${list}; Start-Sleep -Milliseconds 50 }`,
-			],
-			{ env: ctx.env, stdio: ["ignore", fd, "ignore"], windowsHide: true },
-		);
-		closeSync(fd);
-		const read = () => readFileSync(file, "utf8");
-		for (let i = 0; i < 60 && !read().includes("watching"); i++)
-			await sleep(500);
-		if (!read().includes("watching")) {
-			child.kill();
-			throw new Error("the connection sampler did not start");
-		}
-		return {
-			method: "backend sockets sampled every ~50 ms",
-			stop() {
-				child.kill();
-				const [before, during = ""] = read().split("watching");
-				return {
-					before: lsofOffHost(before),
-					offHost: openedOffHost(before, during),
-				};
-			},
-		};
+			"Get-NetTCPConnection -OwningProcess $id | Where-Object { $_.State -ne 'Listen' -and $_.RemotePort -ne 0 } | ForEach-Object { [Console]::Out.WriteLine(\"[$($_.LocalAddress)]:$($_.LocalPort)->[$($_.RemoteAddress)]:$($_.RemotePort)\") }; [Console]::Out.WriteLine('sample')";
+		// The listener lookup and the first pass must work before it says it is watching.
+		const script = `$ErrorActionPreference = 'Stop'; $id = (Get-NetTCPConnection -State Listen -LocalPort ${APP_PORT})[0].OwningProcess; function Write-Sample { ${list} }; Write-Sample; [Console]::Out.WriteLine('watching'); while ($true) { try { Write-Sample } catch { [Console]::Error.WriteLine($_) }; Start-Sleep -Milliseconds 50 }`;
+		return sampleSockets(ctx, {
+			file: "powershell.exe",
+			args: ["-NoProfile", "-NonInteractive", "-Command", script],
+			observes:
+				"the backend's TCP connections, sampled with Get-NetTCPConnection (UDP is not observed, nor a connection shorter than the gap between samples)",
+			spawnWith: { windowsHide: true },
+			kill: (child) => child.kill(),
+		});
 	},
 
 	uninstall(ctx) {
 		const source = ctx.flags.installer
 			? `Get-Content -Raw -LiteralPath ${lit(ctx.flags.installer)}`
 			: "irm https://prismalens.io/install.ps1";
-		const r = ps(ctx, `& ([scriptblock]::Create((${source}))) -Uninstall`);
+		const r = ps(ctx, `& ([scriptblock]::Create((${source}))) -Uninstall`, {
+			timeout: LONG_MS,
+		});
 		ctx.save("uninstall.txt", r.out);
 		ok(r, "install.ps1 -Uninstall");
 		const { local, pl, lnk } = at(ctx);

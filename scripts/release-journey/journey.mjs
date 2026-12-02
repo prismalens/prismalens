@@ -3,14 +3,17 @@
 
 // The journey every OS runs, driving the installed app's own window over CDP. What differs per OS
 // (install, launcher, end, uninstall) is the platform object: docs/contributing/release-journey.md.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -23,7 +26,10 @@ import {
 	checkoutProblem,
 	codexRollout,
 	finishedTurns,
+	lsofOffHost,
+	openedOffHost,
 	parseWorktrees,
+	readSamples,
 	refOf,
 	renderReport,
 	sumOf,
@@ -37,6 +43,13 @@ const NPM_PORT = 6474;
 const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 const PROOF = "PROOF.txt";
 const win = process.platform === "win32";
+/** Every command and request has a deadline, so a hung one fails its step and cleanup still runs. */
+const COMMAND_MS = 120_000;
+const BROWSER_MS = 90_000;
+/** Downloads, installers and package managers. */
+export const LONG_MS = 600_000;
+const within = (url, ms, opts = {}) =>
+	fetch(url, { ...opts, signal: AbortSignal.timeout(ms) });
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -61,7 +74,9 @@ export function ok(result, what) {
 
 export async function health(port = APP_PORT) {
 	try {
-		return (await fetch(`http://127.0.0.1:${port}/health`)).status === 200;
+		return (
+			(await within(`http://127.0.0.1:${port}/health`, 5000)).status === 200
+		);
 	} catch {
 		return false;
 	}
@@ -83,6 +98,8 @@ function exec(env, file, args, opts = {}) {
 			encoding: "utf8",
 			windowsHide: true,
 			maxBuffer: 64 * 1024 * 1024,
+			timeout: COMMAND_MS,
+			killSignal: "SIGKILL",
 			...opts,
 		},
 	);
@@ -93,11 +110,58 @@ function exec(env, file, args, opts = {}) {
 	};
 }
 
+/**
+ * Runs a socket sampler until the watched step ends. The sampler prints its connections, a
+ * `sample` line per pass that worked, and `watching` once the first one did (`readSamples`).
+ */
+export async function sampleSockets(
+	ctx,
+	{ file, args, observes, spawnWith, kill },
+) {
+	const trace = join(ctx.out, "import-connections.txt");
+	const errors = join(ctx.out, "import-sampler-errors.txt");
+	// The child's own stdout, so reading the file never meets a write lock.
+	const fds = [openSync(trace, "w"), openSync(errors, "w")];
+	const child = spawn(file, args, {
+		env: ctx.env,
+		stdio: ["ignore", ...fds],
+		timeout: LONG_MS,
+		...spawnWith,
+	});
+	for (const fd of fds) closeSync(fd);
+	const read = () => readFileSync(trace, "utf8");
+	const ready = () => /^watching\r?$/m.test(read());
+	for (let i = 0; i < 60 && !ready(); i++) await sleep(500);
+	if (!ready()) {
+		kill(child);
+		throw new Error(
+			`the connection sampler did not start: ${readFileSync(errors, "utf8").slice(-600)}`,
+		);
+	}
+	return {
+		observes,
+		stop() {
+			const ended = child.exitCode !== null || child.signalCode !== null;
+			kill(child);
+			const { before, during, samples } = readSamples(read());
+			if (ended || samples === 0)
+				throw new Error(
+					`the connection sampler ${ended ? "ended early" : "completed no sample during the import"}: ${readFileSync(errors, "utf8").slice(-600)}`,
+				);
+			return {
+				before: lsofOffHost(before),
+				offHost: openedOffHost(before, during),
+				samples,
+			};
+		},
+	};
+}
+
 /** A release asset, checked against the release's own SHA256SUMS. */
 export async function downloadAsset(version, name, dir) {
 	const base = `https://github.com/prismalens/prismalens/releases/download/v${version}`;
 	const get = async (file) => {
-		const res = await fetch(`${base}/${file}`);
+		const res = await within(`${base}/${file}`, LONG_MS);
 		if (!res.ok) throw new Error(`${base}/${file} answered ${res.status}`);
 		return Buffer.from(await res.arrayBuffer());
 	};
@@ -194,7 +258,8 @@ export async function runJourney(platform) {
 		win ? "agent-browser.cmd" : "agent-browser",
 	);
 	const browser = (session) => {
-		const ab = (...args) => run(tool, ["--session", session, ...args]);
+		const ab = (...args) =>
+			run(tool, ["--session", session, ...args], { timeout: BROWSER_MS });
 		/** The value of a page expression; sent as base64 so no shell reads it. */
 		const evaluate = (expression) => {
 			const r = ab(
@@ -254,14 +319,19 @@ export async function runJourney(platform) {
 	};
 	const app = browser("release-journey");
 
+	/** The app's windows, or null when the debugging port did not answer, which says nothing about them. */
 	const targets = async () => {
 		try {
-			const list = await (
-				await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)
-			).json();
-			return list.filter((t) => t.type === "page" && t.url.startsWith(APP_URL));
+			const res = await within(
+				`http://127.0.0.1:${DEBUG_PORT}/json/list`,
+				5000,
+			);
+			if (!res.ok) return null;
+			return (await res.json()).filter(
+				(t) => t.type === "page" && t.url.startsWith(APP_URL),
+			);
 		} catch {
-			return [];
+			return null;
 		}
 	};
 
@@ -270,7 +340,7 @@ export async function runJourney(platform) {
 		await until("the backend", 180000, () => health());
 		const [page] = await until("the app's window", 120000, async () => {
 			const list = await targets();
-			return list.length ? list : null;
+			return list?.length ? list : null;
 		});
 		app.ab("close");
 		ok(app.ab("connect", String(DEBUG_PORT)), "connect to the window");
@@ -375,6 +445,7 @@ export async function runJourney(platform) {
 			throw new Error(`turning the update checks off answered ${off}`);
 		const watch = await platform.watchNetwork(ctx);
 		let seen;
+		let failed;
 		let first;
 		try {
 			await until("the first-run screen", 60000, () =>
@@ -399,11 +470,18 @@ export async function runJourney(platform) {
 			await app.ref("button", "Add 1 project");
 			await app.testid("import-add");
 			await until("the composer", 90000, async () =>
-				(await targets()).some((t) => t.url.includes("/new?")),
+				(await targets())?.some((t) => t.url.includes("/new?")),
 			);
-		} finally {
-			seen = await watch.stop();
+		} catch (error) {
+			failed = error;
 		}
+		try {
+			seen = await watch.stop();
+		} catch (error) {
+			// The step's own failure is the one to report.
+			if (!failed) throw error;
+		}
+		if (failed) throw failed;
 		if (seen.offHost.length)
 			throw new Error(
 				`the backend connected off the machine during scan and add: ${seen.offHost.join(", ")}`,
@@ -416,15 +494,23 @@ export async function runJourney(platform) {
 		);
 		state.project = composer[1];
 		const saved = await app.evaluate(
-			`fetch('/api/repositories').then((r) => r.text())`,
+			`fetch('/api/repositories').then(async (r) => ({ status: r.status, rows: r.ok ? (await r.json()).data : [] }))`,
 		);
-		if (!saved.includes("pl-journey-alpha"))
+		if (saved.status !== 200)
+			throw new Error(`/api/repositories answered ${saved.status}`);
+		const folder = (path) => realpathSync.native(path);
+		const [only] = saved.rows;
+		if (
+			saved.rows.length !== 1 ||
+			only.id !== state.project ||
+			folder(only.url) !== folder(alpha) ||
+			saved.rows.some((r) => folder(r.url) === folder(beta))
+		)
 			throw new Error(
-				`the chosen project is not saved: ${saved.slice(0, 300)}`,
+				`expected only the checked project, as ${state.project} at ${alpha}; saved: ${JSON.stringify(saved.rows.map((r) => [r.id, r.url]))}`,
 			);
-		if (saved.includes("pl-journey-beta"))
-			throw new Error("the unchecked project was saved");
-		return `one row per repo (the repeat session and the linked worktree folded in); only the checked one added; ${watch.method}: no off-machine connection opened${seen.before.length ? ` (already open before the scan: ${seen.before.join(", ")})` : ""}; the seeded remotes got no request`;
+		const traffic = `no new off-machine connection in ${watch.observes}${seen.samples ? ` (${seen.samples} samples)` : ""}${seen.before.length ? `; already open before the scan: ${seen.before.join(", ")}` : ""}`;
+		return `one row per repo (the repeat session and the linked worktree folded in); only the checked one saved. The seeded remotes got no request. Network: ${traffic}`;
 	}
 
 	/** Add project → From your agents again: the saved folder is not offered twice. */
@@ -550,8 +636,11 @@ export async function runJourney(platform) {
 		const text = app.snap();
 		save("about.txt", text);
 		app.ab("screenshot", join(out, "about.png"));
-		if (!text.includes(ctx.version))
-			throw new Error(`About does not show ${ctx.version}`);
+		const shown = app.evaluate(
+			`document.querySelector('section[data-testid=about-install]')?.innerText.match(/^Version\\s+([^\\s,]+)/m)?.[1] ?? ''`,
+		);
+		if (shown !== ctx.version)
+			throw new Error(`About's Version reads "${shown}", not "${ctx.version}"`);
 		if (rows.Channel !== "Stable")
 			throw new Error(`About's Channel reads "${rows.Channel}", not "Stable"`);
 		const refusal = "Nightly builds run through npm's launcher";
@@ -573,19 +662,22 @@ export async function runJourney(platform) {
 		mkdirSync(prefix, { recursive: true });
 		const npm = win ? "npm.cmd" : "npm";
 		ok(
-			exec(npmEnv, npm, [
-				"install",
-				"-g",
-				"--prefix",
-				prefix,
-				`prismalens@${ctx.version}`,
-			]),
+			exec(
+				npmEnv,
+				npm,
+				["install", "-g", "--prefix", prefix, `prismalens@${ctx.version}`],
+				{ timeout: LONG_MS },
+			),
 			"npm install -g prismalens",
 		);
 		const bin = win
 			? join(prefix, "prismalens.cmd")
 			: join(prefix, "bin", "prismalens");
-		ok(exec(npmEnv, bin, ["--version"]), "prismalens --version");
+		// The launcher downloads its runtime on this first run.
+		ok(
+			exec(npmEnv, bin, ["--version"], { timeout: LONG_MS }),
+			"prismalens --version",
+		);
 		const server = platform.serve(
 			bin,
 			["up", "--port", String(NPM_PORT), "--no-open"],
@@ -647,38 +739,44 @@ export async function runJourney(platform) {
 			if (process.platform !== platform.id)
 				throw new Error(`this journey runs on ${platform.os}`);
 			ok(
-				run(win ? "npm.cmd" : "npm", [
-					"install",
-					"--prefix",
-					dirs.tools,
-					AGENT_BROWSER,
-				]),
+				run(
+					win ? "npm.cmd" : "npm",
+					["install", "--prefix", dirs.tools, AGENT_BROWSER],
+					{ timeout: LONG_MS },
+				),
 				"npm install of the browser tool",
 			);
 			ok(
-				run(tool, [
-					"install",
-					...(process.platform === "linux" ? ["--with-deps"] : []),
-				]),
+				run(
+					tool,
+					["install", ...(process.platform === "linux" ? ["--with-deps"] : [])],
+					{ timeout: LONG_MS },
+				),
 				"agent-browser install",
 			);
 			for (const port of [APP_PORT, NPM_PORT, DEBUG_PORT])
 				if (
 					(await health(port)) ||
-					(port === DEBUG_PORT && (await targets()).length)
+					(port === DEBUG_PORT && (await targets()) !== null)
 				)
 					throw new Error(
 						`port ${port} is in use; quit the running PrismaLens first`,
 					);
 			await platform.preflight(ctx);
-			const gh = await fetch(
+			const pin = flags.version?.replace(/^v/, "");
+			if (pin) {
+				ctx.version = pin;
+				return `this run installs the pinned ${pin}`;
+			}
+			const gh = await within(
 				"https://api.github.com/repos/prismalens/prismalens/releases/latest",
+				30_000,
 				ghToken ? { headers: { authorization: `Bearer ${ghToken}` } } : {},
 			);
-			const latest = (await gh.json()).tag_name?.replace(/^v/, "");
-			if (!latest) throw new Error("releases/latest names no tag");
-			ctx.version = flags.version?.replace(/^v/, "") || latest;
-			return `releases/latest is ${latest}; this run installs ${ctx.version}`;
+			ctx.version = (await gh.json()).tag_name?.replace(/^v/, "") ?? "";
+			if (!ctx.version)
+				throw new Error(`releases/latest answered ${gh.status} with no tag`);
+			return `this run installs releases/latest, ${ctx.version}`;
 		});
 
 		await step(`Install by the advertised path (${flags.install})`, () =>
@@ -706,7 +804,7 @@ export async function runJourney(platform) {
 		});
 
 		await step(
-			"Import the seeded project: selection, dedupe, nothing leaves",
+			"Import the seeded project: selection, dedupe, off-machine watch",
 			importProjects,
 		);
 		await step(
@@ -721,18 +819,22 @@ export async function runJourney(platform) {
 
 		await step("The diff shows in the thread", async () => {
 			await app.click("button", /^Changes /);
-			const snap = await until("the diff", 60000, () => {
-				const s = app.snap();
+			// The prompt holds the nonce too, so only the file's own added lines count.
+			const added = () =>
+				app.evaluate(
+					`(() => { const out = []; const walk = (node) => { for (const e of node.querySelectorAll('*')) { if (e.dataset.lineType === 'change-addition') out.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); } }; const pane = document.querySelector('[aria-label="Changes to ${PROOF}"]'); if (pane) walk(pane); return out; })()`,
+				);
+			await until("the nonce on an added line of the diff", 60000, () => {
 				// A narrower window lists the files first and shows a file's diff once picked.
-				if (!s.includes(`Changes to ${PROOF}`)) {
+				if (!app.snap().includes(`Changes to ${PROOF}`)) {
 					const file = refOf(app.snap("-i"), "treeitem", PROOF);
 					if (file) app.ab("click", file);
 				}
-				return s.includes(`Changes to ${PROOF}`) && s.includes(nonce) ? s : "";
+				return added().includes(nonce);
 			});
 			app.ab("screenshot", join(out, "thread-diff.png"));
-			save("thread-diff.txt", snap);
-			return `"Changes to ${PROOF}" shows ${nonce}`;
+			save("thread-diff.txt", app.snap());
+			return `"Changes to ${PROOF}" has ${nonce} on an added line`;
 		});
 
 		await step(
@@ -766,7 +868,7 @@ export async function runJourney(platform) {
 				await until(
 					"the window to close",
 					30000,
-					async () => (await targets()).length === 0,
+					async () => (await targets())?.length === 0,
 				);
 				await sleep(3000);
 				if (!(await health()))
@@ -840,7 +942,7 @@ export async function runJourney(platform) {
 		process.exitCode = 1;
 		// A step prints its own failure; this keeps one thrown outside a step visible.
 		if (!steps.some((s) => s.status === "fail")) console.error(error);
-		if ((await targets()).length) {
+		if ((await targets())?.length) {
 			app.ab("screenshot", join(out, "failure.png"));
 			save("failure.txt", `${app.url()}\n${app.snap()}`);
 		}

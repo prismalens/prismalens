@@ -4,30 +4,22 @@
 
 // The release journey on macOS (Apple silicon): the `.dmg` or the `install.sh` command.
 // The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
-import { spawn } from "node:child_process";
-import {
-	closeSync,
-	existsSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-	rmSync,
-} from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
 	DEBUG_PORT,
 	downloadAsset,
+	LONG_MS,
 	ok,
 	runJourney,
-	sleep,
+	sampleSockets,
 } from "./journey.mjs";
-import { lsofOffHost, openedOffHost } from "./lib.mjs";
 import {
 	backendPid,
+	cleanupScript,
 	installedReceipt,
 	killUnder,
-	quoted,
 	refuseExisting,
 	runInstaller,
 	serve,
@@ -49,6 +41,14 @@ const PASSED = [
 ];
 let installed = false;
 let gatekeeper = "";
+/** The disk image's mount point while it is attached. */
+let mounted = "";
+
+function detach(ctx, ...flags) {
+	const r = ctx.run("hdiutil", ["detach", ...flags, mounted]);
+	if (r.code === 0) mounted = "";
+	return r;
+}
 
 async function installDmg(ctx) {
 	const name = `PrismaLens-${ctx.version}-mac-arm64-unsigned.dmg`;
@@ -66,17 +66,23 @@ async function installDmg(ctx) {
 		]),
 		"hdiutil attach",
 	);
+	mounted = mount;
+	let detached;
 	try {
 		if (!existsSync(join(mount, "Applications")))
 			throw new Error("the disk image has no Applications link to drag onto");
 		installed = true;
 		ok(
-			ctx.run("ditto", [join(mount, "PrismaLens.app"), SYSTEM_APP]),
+			ctx.run("ditto", [join(mount, "PrismaLens.app"), SYSTEM_APP], {
+				timeout: LONG_MS,
+			}),
 			"copy the app to Applications",
 		);
 	} finally {
-		ctx.run("hdiutil", ["detach", mount]);
+		detached = detach(ctx);
 	}
+	// A mounted image fails the run, which also keeps the run's folder from being deleted.
+	ok(detached, "hdiutil detach");
 	// What Gatekeeper would say to a browser's copy; its prompt itself needs a person.
 	const verdict = ctx.run("spctl", [
 		"--assess",
@@ -138,37 +144,17 @@ await runJourney({
 	stopServer,
 
 	/** Samples the backend's sockets with lsof while the import runs. */
-	async watchNetwork(ctx) {
-		const file = join(ctx.out, "import-connections.txt");
-		const pid = backendPid(ctx);
-		const list = `lsof -nP -a -p ${pid} -i`;
-		const before = ctx.run("bash", ["-c", list]).stdout;
-		const fd = openSync(file, "w");
-		const child = spawn(
-			"bash",
-			[
-				"-c",
-				`echo watching > ${quoted(`${file}.ready`)}; while :; do ${list}; sleep 0.05; done`,
-			],
-			{ env: ctx.env, stdio: ["ignore", fd, "ignore"], detached: true },
-		);
-		for (let i = 0; i < 60 && !existsSync(`${file}.ready`); i++)
-			await sleep(500);
-		if (!existsSync(`${file}.ready`)) stopServer(child);
-		if (!existsSync(`${file}.ready`))
-			throw new Error("the connection sampler did not start");
-		return {
-			method: "backend sockets sampled with lsof",
-			stop() {
-				stopServer(child);
-				closeSync(fd);
-				rmSync(`${file}.ready`);
-				return {
-					before: lsofOffHost(before),
-					offHost: openedOffHost(before, readFileSync(file, "utf8")),
-				};
-			},
-		};
+	watchNetwork(ctx) {
+		// lsof exits non-zero when it fails, and the backend's listener always gives it a line.
+		const script = `sample() { out=$(lsof -nP -a -p ${backendPid(ctx)} -i) || return 1; printf '%s\\n' "$out"; echo sample; }; sample || exit 1; echo watching; while :; do sample; sleep 0.05; done`;
+		return sampleSockets(ctx, {
+			file: "bash",
+			args: ["-c", script],
+			observes:
+				"the backend's sockets that name a remote end, sampled with lsof (a connection shorter than the gap between samples is missed, as is a datagram sent without connect)",
+			spawnWith: { detached: true },
+			kill: stopServer,
+		});
 	},
 
 	async uninstall(ctx) {
@@ -182,10 +168,12 @@ await runJourney({
 
 	// A failed run still leaves the machine without the app it put there.
 	async cleanup(ctx) {
+		if (mounted) ok(detach(ctx, "-force"), "hdiutil detach -force");
 		if (!installed) return;
 		await killUnder(ctx, `${appOf(ctx)}/Contents/`);
 		if (ctx.flags.install === "dmg")
 			rmSync(SYSTEM_APP, { recursive: true, force: true });
+		else cleanupScript(ctx, [USER_APP]);
 	},
 
 	notes: (ctx) => [

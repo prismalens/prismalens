@@ -11,6 +11,7 @@ import {
 	isOffHost,
 	lsofOffHost,
 	openedOffHost,
+	readSamples,
 	renderReport,
 	straceOffHost,
 	sumOf,
@@ -129,6 +130,43 @@ test("straceOffHost ignores a pid's connects after its execve but keeps its earl
 	]);
 });
 
+test("straceOffHost keeps a pid's later connects after an execve that failed with ENOENT", () => {
+	const log = [
+		'1300 execve("/snap/bin/git", ["git", "status"], 0x7ffd /* 20 vars */) = -1 ENOENT (No such file or directory)',
+		straceConnect4(1300, 4, "140.82.112.3", 443),
+	].join("\n");
+	assert.deepEqual(straceOffHost(log), ["140.82.112.3:443"]);
+});
+
+test("straceOffHost keeps a pid's later connects after a split execve that resumed with ENOENT", () => {
+	const log = [
+		'1300 execve("/snap/bin/git", ["git", "status"], 0x7ffd /* 20 vars */ <unfinished ...>',
+		straceConnect4(1234, 5, "151.101.1.1", 443),
+		"1300 <... execve resumed>) = -1 ENOENT (No such file or directory)",
+		straceConnect4(1300, 4, "140.82.112.3", 443),
+	].join("\n");
+	assert.deepEqual(sorted(straceOffHost(log)), [
+		"140.82.112.3:443",
+		"151.101.1.1:443",
+	]);
+});
+
+test("straceOffHost ignores a pid's connects after a split execve that resumed with 0, keeping other pids'", () => {
+	const log = [
+		'1300 execve("/usr/bin/git", ["git", "status"], 0x7ffd /* 20 vars */ <unfinished ...>',
+		straceConnect4(1234, 5, "151.101.1.1", 443),
+		"1300 <... execve resumed>) = 0",
+		straceConnect4(1300, 4, "140.82.112.3", 443),
+	].join("\n");
+	assert.deepEqual(straceOffHost(log), ["151.101.1.1:443"]);
+});
+
+test("straceOffHost reports the address of a sendmmsg to a loopback resolver on port 53", () => {
+	const log =
+		'1234 sendmmsg(5, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.53")}, msg_namelen=16, msg_iov=[{iov_base="x", iov_len=32}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=32}], 1, MSG_NOSIGNAL) = 1';
+	assert.deepEqual(straceOffHost(log), ["127.0.0.53:53"]);
+});
+
 test("straceOffHost returns an empty list for a log with no off-host connects", () => {
 	assert.deepEqual(straceOffHost(straceConnect4(1, 3, "127.0.0.1", 80)), []);
 });
@@ -159,10 +197,10 @@ test("lsofOffHost counts a UDP query to a loopback resolver on port 53", () => {
 });
 
 test("openedOffHost reports a new local port to a known remote but not a pair already open before or a loopback one", () => {
-	const before = lsofLine(
-		"23u",
-		"192.168.1.5:50000->104.16.1.34:443 (ESTABLISHED)",
-	);
+	const before = [
+		lsofLine("23u", "192.168.1.5:50000->104.16.1.34:443 (ESTABLISHED)"),
+		lsofLine("22u", "192.168.1.5:50020->151.101.1.1:443 (ESTABLISHED)"),
+	].join("\n");
 	const during = [
 		before,
 		lsofLine("24u", "192.168.1.5:50010->104.16.1.34:443 (ESTABLISHED)"),
@@ -184,6 +222,57 @@ test("openedOffHost returns an empty list when during holds only pairs from befo
 		"192.168.1.5:50000->104.16.1.34:443 (ESTABLISHED)",
 	);
 	assert.deepEqual(openedOffHost(before, before), []);
+});
+
+const pairA = "[10.0.0.2]:50000->[104.16.1.34]:443";
+const pairB = "[10.0.0.2]:50001->[2606:4700::1]:443";
+const lsofPair = lsofLine("23u", "127.0.0.1:6473->127.0.0.1:5 (ESTABLISHED)");
+
+test("readSamples splits CRLF output at watching into before and during, without marker or empty lines, and counts samples after watching", () => {
+	const text = [
+		pairA,
+		"sample",
+		"",
+		"watching",
+		pairA,
+		lsofPair,
+		"sample",
+		pairB,
+		"sample",
+		"",
+	].join("\r\n");
+	assert.deepEqual(readSamples(text), {
+		before: pairA,
+		during: [pairA, lsofPair, pairB].join("\n"),
+		samples: 2,
+	});
+});
+
+test("readSamples reads LF output and counts a pass with no connection lines as a sample", () => {
+	const text = [pairA, "watching", "sample", pairB, "sample"].join("\n");
+	assert.deepEqual(readSamples(text), {
+		before: pairA,
+		during: pairB,
+		samples: 2,
+	});
+});
+
+test("readSamples counts 0 samples when none follow watching, even with samples before it", () => {
+	const text = [pairA, "sample", "sample", "watching", pairB, ""].join("\n");
+	assert.deepEqual(readSamples(text), {
+		before: pairA,
+		during: pairB,
+		samples: 0,
+	});
+});
+
+test("readSamples puts every connection line in before, with an empty during and 0 samples, when there is no watching line", () => {
+	const text = [pairA, "sample", lsofPair, "sample", ""].join("\r\n");
+	assert.deepEqual(readSamples(text), {
+		before: [pairA, lsofPair].join("\n"),
+		during: "",
+		samples: 0,
+	});
 });
 
 const apparmorCommand =
