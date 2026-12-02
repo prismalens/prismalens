@@ -13,6 +13,7 @@ import type {
 	AddRepositorySourceInput,
 	GitCredentialDisplay,
 	ProjectScript,
+	RunBase,
 } from "@prismalens/contracts";
 import type { Repository, ServiceRepository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
@@ -385,6 +386,30 @@ export class RepositoriesService {
 		]);
 
 		return { data, total };
+	}
+
+	/** What a new thread's copy starts from, by the snapshot's own rule; a URL is not fetched (#1239). */
+	async runBase(id: string): Promise<RunBase | null> {
+		const repo = await this.prisma.repository.findUnique({ where: { id } });
+		if (!repo) return null;
+		if (repo.plain) return { workspace: "folder", branch: null, head: "" };
+		const kind = repo.sourceKind === "folder" ? "folder" : "url";
+		const base = await this.repoSource
+			.runBase(
+				{ kind, source: repo.url, defaultBranch: repo.defaultBranch },
+				undefined,
+				{ fetch: false },
+			)
+			.catch(() => null);
+		return {
+			workspace: "worktree",
+			branch: base
+				? base.tip.branch
+				: kind === "url"
+					? repo.defaultBranch
+					: repo.syncBranch,
+			head: base?.tip.head ?? repo.syncHead ?? "",
+		};
 	}
 
 	/**
