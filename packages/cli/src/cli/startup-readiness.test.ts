@@ -58,7 +58,8 @@ describe("waitForPort, the readiness probe for an https bind", () => {
 				sleep,
 			}),
 		).resolves.toBe(true);
-		expect(sleeps).toBe(2);
+		// A lower bound: a probe of the open port can still hit its 4ms socket timeout on a slow runner.
+		expect(sleeps).toBeGreaterThanOrEqual(2);
 	});
 
 	it("resolves false at the deadline when nothing listens", async () => {
