@@ -17,11 +17,7 @@ export const grok = defineAgent({
 				"No pin yet: its npm pin lands with a qualification leg against the scripted model",
 		},
 	],
-	entryPoints: [
-		"settings.agents",
-		"composer.agent-picker",
-		"incidents.first-run",
-	],
+	entryPoints: ["settings.agents", "composer.agent-picker", "home.agent-ready"],
 	stored: [
 		{ column: "Run.harness", value: "grok" },
 		{ column: "Schedule.harness", value: "grok" },
