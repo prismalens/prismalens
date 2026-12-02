@@ -28,6 +28,11 @@ reviews:
     ignore_title_keywords:
       - "WIP"
       - "Version Packages" # changesets release PR — generated churn, reviewed for zero value
+      # Conventional-title prefixes for trivial PRs: docs and chore merge on green CI unreviewed.
+      - "docs:"
+      - "docs("
+      - "chore:"
+      - "chore("
   # `request_changes_workflow` is deliberately ABSENT (default: false). It was set
   # true in #411 so a clean diff would still yield a formal review object for
   # `review-evidence.sh` to consume; that consumer was deleted in #415. Left on, it
