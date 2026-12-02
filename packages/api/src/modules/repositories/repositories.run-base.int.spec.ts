@@ -29,6 +29,7 @@ import { call as orpcCall } from "@orpc/server";
 import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
 import { telemetryStub } from "../../../test/factories/index.js";
+import type { RepositoryIconService } from "./repository-icon.service.js";
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
 const { CredentialsService } = await import("../integrations/crypto/credentials.service.js");
@@ -71,7 +72,7 @@ beforeAll(async () => {
 	const gitCreds = new GitCredentialService(prisma, creds, integrations);
 	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
 	// runBase reads no icon; the controller's second collaborator is never touched.
-	routes = new RepositoriesController(repos, {} as never).repositories();
+	routes = new RepositoriesController(repos, {} as RepositoryIconService).repositories();
 }, 60_000);
 
 afterAll(async () => {
