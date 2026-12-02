@@ -71,8 +71,9 @@ const BUILD_NUMBER_ENVS = [
 	"CI_PIPELINE_IID",
 ];
 
-function electronBuilder(args) {
-	const env = { ...process.env };
+/** The environment electron-builder runs in, whatever environment started this script. */
+export function builderEnv(callerEnv = process.env) {
+	const env = { ...callerEnv };
 	for (const k of BUILD_NUMBER_ENVS) delete env[k];
 	// electron-builder guesses the package manager from the caller's env; run as plain `node`
 	// it picks npm, whose module collector dies silently in this pnpm workspace (#1239).
@@ -80,12 +81,16 @@ function electronBuilder(args) {
 		readFileSync(join(root, "../../package.json"), "utf8"),
 	).packageManager;
 	env.npm_config_user_agent = `${pm.replace("@", "/")} node/${process.version}`;
+	return env;
+}
+
+function electronBuilder(args) {
 	const cli = createRequire(join(root, "package.json")).resolve(
 		"electron-builder/cli.js",
 	);
 	execFileSync(process.execPath, [cli, ...args, "--publish", "never"], {
 		cwd: root,
-		env,
+		env: builderEnv(),
 		stdio: "inherit",
 	});
 }
