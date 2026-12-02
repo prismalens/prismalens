@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 231 ms; 3x, rounded up to the second, at least 5 s (#1154)
-import { VOLUMES_C_FIXED } from "./__fixtures__/fake-disk.js";
+import { volumesFixedFor } from "./__fixtures__/fake-disk.js";
 import { nodeProbeIo, ProjectScanner, workerReader } from "./scan.js";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pl-import-worker-")));
@@ -43,7 +43,7 @@ describe("workerReader (#1239 (a))", () => {
 				{ id: "codex", name: "Codex" },
 			],
 			startReader: workerReader({ env, home, platform: process.platform }),
-			listVolumes: async () => VOLUMES_C_FIXED,
+			listVolumes: async () => volumesFixedFor(root),
 			readMountinfo: async () => "22 1 8:1 / / rw - ext4 /dev/sda1 rw",
 			io: nodeProbeIo,
 			now: () => Date.UTC(2026, 11, 2),
