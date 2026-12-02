@@ -30,9 +30,6 @@ export type SurfaceObjects = GeneratedSurfaceObjects;
 
 /** Object kind → the yes/no states its actions may test, e.g. `thread: "running" | "pinned"`. */
 export type ObjectStates = GeneratedObjectStates;
-/** Paid capability flags (#264): the flag seam widens this with each flag id. */
-// biome-ignore lint/suspicious/noEmptyInterface: widened by declaration merging.
-export interface CapabilityFlags {}
 /** What an integration can do, e.g. a code host's `rerunJob` (#1122). */
 // biome-ignore lint/suspicious/noEmptyInterface: widened by declaration merging.
 export interface IntegrationCapabilities {}
@@ -43,7 +40,6 @@ export interface IntegrationCapabilities {}
  */
 export interface Facts<State extends string = string> {
 	access?: AccessLevel;
-	flags?: { readonly [F in keyof CapabilityFlags]?: boolean };
 	can?: { readonly [C in keyof IntegrationCapabilities]?: boolean };
 	is?: { readonly [S in State]?: boolean };
 }

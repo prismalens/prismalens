@@ -5,7 +5,7 @@
  * The Electron launcher (ADR 0005 §8): a launcher plus a client. It spawns the
  * same backend `pl up` runs as a child, or attaches to one already holding
  * the workspace, opens a window on its loopback URL, and adds presence: a
- * tray, start-at-login, a notification when an investigation finishes. It
+ * tray, start-at-login, a notification when a run finishes. It
  * never embeds the API.
  */
 
@@ -31,6 +31,7 @@ import {
 	serviceManagerKind,
 	serviceOwnsWorkspace,
 } from "@prismalens/config";
+import { historyEnvKeys } from "@prismalens/config/harness";
 import {
 	app,
 	BrowserWindow,
@@ -68,6 +69,7 @@ import {
 	themeFromCookie,
 	titleBarOverlay,
 } from "./chrome.js";
+import { firstRunPending, openWelcomeWindow } from "./first-run.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -76,7 +78,7 @@ import {
 	planLauncher,
 	receiptPaths,
 } from "./launcher.js";
-import { readLoginShellPath } from "./login-shell-path.js";
+import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
 import {
 	askNotificationText,
@@ -469,6 +471,8 @@ async function spawnOwned(target: Target): Promise<void> {
 			}),
 		);
 	}
+	const { PATH: loginShellPath, ...loginShellEnv } =
+		(await readLoginShellEnv(["PATH", ...historyEnvKeys()])) ?? {};
 	adopt(
 		startBackend(
 			backendSpawn({
@@ -477,7 +481,8 @@ async function spawnOwned(target: Target): Promise<void> {
 				port: target.port,
 				workspaceDir: workspaceDir(),
 				env: process.env,
-				loginShellPath: await readLoginShellPath(),
+				loginShellPath,
+				loginShellEnv,
 			}),
 		),
 	);
@@ -957,12 +962,83 @@ function runForStdout(plan: BackendSpawn): Promise<string> {
 
 const FIRST_SHOW_MS = 15_000;
 
+/** First run's small window, open until it hands off to the main window or is closed. */
+let welcome: BrowserWindow | null = null;
+/** "pending" from the first ask until the main window opens: tray and second launch wait on it. */
+let firstRun: "unasked" | "pending" | "done" = "unasked";
+/** A path asked for while first run decides or shows (the tray's Settings), opened after it. */
+let afterFirstRun: string | null = null;
+const sessionFetch = (url: string, init: RequestInit) =>
+	session.defaultSession.fetch(url, init);
+
 function openWindow(path = "/"): void {
 	// `second-instance` and `activate` can fire while the backend is booting.
 	if (!ready) return;
+	if (firstRun === "pending") {
+		if (path !== "/") afterFirstRun = path;
+		if (welcome) reveal(welcome);
+		return;
+	}
 	if (window) {
 		reveal(window);
 		if (path !== "/") window.loadURL(`${baseUrl}${path}`);
+		return;
+	}
+	// The smoke run proves the main window renders, so it never waits on first run.
+	if (firstRun === "unasked" && !process.env.PRISMALENS_DESKTOP_SMOKE) {
+		firstRun = "pending";
+		void firstRunPending(sessionFetch, baseUrl).then((owed) =>
+			owed ? openWelcome() : endFirstRun(path),
+		);
+		return;
+	}
+	endFirstRun(path);
+}
+
+/** First run is over: the main window opens on its destination, or on a path asked for meanwhile. */
+function endFirstRun(path: string): void {
+	firstRun = "done";
+	const next =
+		afterFirstRun && (path === "/" || path === "/new") ? afterFirstRun : path;
+	afterFirstRun = null;
+	openMain(next);
+}
+
+function openWelcome(): void {
+	const win = openWelcomeWindow({
+		base: baseUrl,
+		chrome: {
+			...(process.platform === "darwin" ? {} : { icon: asset("icon.png") }),
+			...frameOptions(process.platform, theme),
+			webPreferences: {
+				contextIsolation: true,
+				nodeIntegration: false,
+				preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
+			},
+		},
+		create: (options) => new BrowserWindow(options),
+		fetch: sessionFetch,
+		queued: () => afterFirstRun,
+		onShow: () => {
+			onFirstShow?.();
+			onFirstShow = null;
+		},
+		guard: (w) => guardAppWindow(w, () => baseUrl),
+		end: (path) => {
+			welcome = null;
+			endFirstRun(path);
+		},
+	});
+	welcome = win;
+	win.on("closed", () => {
+		if (welcome === win) welcome = null;
+	});
+}
+
+function openMain(path: string): void {
+	if (window) {
+		reveal(window);
+		window.loadURL(`${baseUrl}${path}`);
 		return;
 	}
 	const state = windowStateKeeper({ defaultWidth: 1280, defaultHeight: 840 });
@@ -1365,11 +1441,14 @@ if (!app.requestSingleInstanceLock()) {
 		event.returnValue = own ? (terminalKey ?? null) : null;
 	});
 	ipcMain.handle(PICK_FOLDER_CHANNEL, async (event) => {
-		if (!window || !trustedSender(event, window.webContents, baseUrl))
-			return { unavailable: true };
+		// The main window, or first run's small window: either may add a folder.
+		const from = [window, welcome].find(
+			(w) => w && trustedSender(event, w.webContents, baseUrl),
+		);
+		if (!from) return { unavailable: true };
 		return pickFolder(
 			{ showOpenDialog: (w, o) => dialog.showOpenDialog(w, o) },
-			window,
+			from,
 			pickFolderAvailable(baseUrl, inWsl),
 		);
 	});

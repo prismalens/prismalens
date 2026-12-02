@@ -213,8 +213,14 @@ export function ModelChip({
 	// took over 100 ms on a slowed CPU at each data arrival (#1101 cat 1.8).
 	const { onList, options, shownId } = useMemo(() => {
 		// Only agents that can run, plus the one this box is on, so a choice never vanishes (#907); never an Off one (#1171).
+		// PRISMALENS_HARNESS decides the agent here; the server refuses any other.
+		const pin =
+			prefs.selection?.pinnedBy === "env" ? prefs.selection.harness : null;
 		const onList = harnesses
-			.filter((h) => !h.off && (h.runnable || h.id === harness?.id))
+			.filter((h) => (pin ? h.id === pin : true))
+			.filter(
+				(h) => (!h.off || h.id === pin) && (h.runnable || h.id === harness?.id),
+			)
 			.sort(
 				(a, b) => Number(b.id === harness?.id) - Number(a.id === harness?.id),
 			);

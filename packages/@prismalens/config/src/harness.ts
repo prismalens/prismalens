@@ -42,6 +42,8 @@ export {
 	harnessAuthPath,
 	harnessEnvModel,
 	harnessTermsGate,
+	historyEnvKeys,
+	historyRows,
 	isSafeGatewayUrl,
 	type LayoutKey,
 	type LayoutPath,

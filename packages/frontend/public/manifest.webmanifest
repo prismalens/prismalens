@@ -1,7 +1,7 @@
 {
 	"name": "PrismaLens",
 	"short_name": "PrismaLens",
-	"description": "Incident investigator that runs on your computer",
+	"description": "Runs your coding agents on your computer",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

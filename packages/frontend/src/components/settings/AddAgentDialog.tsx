@@ -77,7 +77,7 @@ export function tileState(h: HarnessStatus): string {
 }
 
 /** After the state word: the agent's sign-in methods when it asked for one, else the check's line. */
-function verdictTail(h: HarnessStatus): string {
+export function verdictTail(h: HarnessStatus): string {
 	const c = h.checked;
 	if (!c) return ".";
 	if (c.outcome !== "sign-in-needed") return `: ${c.detail}`;
@@ -85,11 +85,11 @@ function verdictTail(h: HarnessStatus): string {
 }
 
 /** Sign in stages the agent's own login; otherwise the hint's command is copied. */
-const signsInHere = (h: HarnessStatus) =>
+export const signsInHere = (h: HarnessStatus) =>
 	!!h.signIn && h.checked?.outcome === "sign-in-needed";
 
 /** The first command in a sign-in hint, to copy and run on the host; a variable name is not one. */
-function loginCommand(hint: string): string | null {
+export function loginCommand(hint: string): string | null {
 	const spans = hint.split("`").filter((_, i) => i % 2 === 1);
 	return spans.find((c) => !/^[A-Z][A-Z0-9_]*$/.test(c)) ?? null;
 }
@@ -103,9 +103,12 @@ async function settled(isMutating: () => number): Promise<void> {
 export function AddAgentDialog({
 	open,
 	onOpenChange,
+	onListed,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Hands back the agent added or picked instead of opening its page: first run keeps its composer. */
+	onListed?: (id: HarnessId) => void;
 }) {
 	const { data } = useHarnesses();
 	const settings = useHarnessSettings().data;
@@ -142,7 +145,10 @@ export function AddAgentDialog({
 		setError(null);
 		setResult(null);
 	};
+	// A pick whose enable is still saving hands off only if the dialog stayed open.
+	const dismissals = useRef(0);
 	const close = () => {
+		dismissals.current += 1;
 		onOpenChange(false);
 		reset();
 	};
@@ -154,6 +160,7 @@ export function AddAgentDialog({
 	};
 	const openPage = (id: HarnessId) => {
 		close();
+		if (onListed) return onListed(id);
 		void navigate({ to: "/settings", search: { tab: "agent", agent: id } });
 	};
 
@@ -197,7 +204,10 @@ export function AddAgentDialog({
 		try {
 			await settled(() => queryClient.isMutating());
 			const probe = await check.mutateAsync({ id: picked });
-			if (probe.outcome === "answers-acp") return close();
+			if (probe.outcome === "answers-acp") {
+				close();
+				return onListed?.(picked);
+			}
 			// Not passing still lists it, so it can be signed in from its page (#1171 R1).
 			await update.mutateAsync({ added: { [picked]: true } });
 			openPage(picked);
@@ -211,8 +221,22 @@ export function AddAgentDialog({
 	const pick = (id: HarnessId, h?: HarnessStatus) => {
 		setError(null);
 		// A ready, off or added agent needs no setting up: open its page (#907, #1171).
-		if (h && (tileState(h) === "Ready" || h.off || h.added))
+		if (h && (tileState(h) === "Ready" || h.off || h.added)) {
+			// First run picks it to run now: an Off agent is turned on, as picking it asks.
+			if (onListed && h.off) {
+				const started = dismissals.current;
+				return update.mutate(
+					{ off: { [id]: false } },
+					{
+						onSuccess: () => {
+							if (dismissals.current === started) openPage(id);
+						},
+						onError: (e) => setError(errorText(e)),
+					},
+				);
+			}
 			return openPage(id);
+		}
 		setPicked(id);
 	};
 
@@ -220,6 +244,7 @@ export function AddAgentDialog({
 		<Dialog
 			open={open}
 			onOpenChange={(o) => {
+				if (!o) dismissals.current += 1;
 				onOpenChange(o);
 				if (!o) reset();
 			}}

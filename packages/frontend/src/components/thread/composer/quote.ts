@@ -75,6 +75,19 @@ export function seedNewThread(draft: string, seed: NewThreadSeed) {
 	}
 }
 
+/** The seed of the box with this draft id, read without taking its chips. */
+export function peekNewThreadSeed(
+	draft: string | undefined,
+): NewThreadSeed | null {
+	if (!draft) return null;
+	try {
+		const raw = sessionStorage.getItem(seedKey(draft));
+		return raw ? (JSON.parse(raw) as NewThreadSeed) : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The seed of the New thread box with this draft id. Its chips are handed over once (the
  * draft keeps them after that, as the user edits); the fork and the agent stay for a reload.

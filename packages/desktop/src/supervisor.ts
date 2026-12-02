@@ -237,6 +237,8 @@ export function backendSpawn(input: {
 	workspaceDir?: string;
 	env: NodeJS.ProcessEnv;
 	loginShellPath?: string;
+	/** Env vars the login shell sets that move an agent's history, such as `CODEX_HOME` (#1239). */
+	loginShellEnv?: Record<string, string>;
 }): BackendSpawn {
 	const args = [
 		input.backendMain,
@@ -250,6 +252,7 @@ export function backendSpawn(input: {
 	if (input.workspaceDir) args.push("--workspace", input.workspaceDir);
 	const env: NodeJS.ProcessEnv = {
 		...input.env,
+		...input.loginShellEnv,
 		ELECTRON_RUN_AS_NODE: "1",
 		PRISMALENS_RUN_MODE: "electron",
 		// A GUI-launched app inherits no shell rc; the harness must still resolve.

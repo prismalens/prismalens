@@ -7,8 +7,9 @@
  * UI calls. Nothing here writes to the database.
  */
 
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import type { Stack } from "../stacks";
 
 export interface Made {
 	id: string;
@@ -250,6 +251,7 @@ const FRAMES: [RegExp, string][] = [
 	[/^\/settings(\?|$)/, "settings-frame"],
 	[/^\/services\/[^/?]+/, "service-page"],
 	[/^\/services/, "services-page"],
+	[/^\/welcome/, "welcome"],
 ];
 
 /** Waits out a cold page's first paint: the route's frame, or `frame` for a page FRAMES lacks. */
@@ -373,4 +375,46 @@ export async function openWork(page: Page): Promise<void> {
 		(await fold.getAttribute("aria-expanded")) === "false"
 	)
 		await fold.click();
+}
+
+/**
+ * The API's own origin for the stack serving `baseURL`. Host-only routes (#931) trust a request
+ * whose Origin names the API; the dev stack's Vite proxy forwards another origin, built is one.
+ */
+export function apiOriginOf(baseURL: string | undefined): string {
+	const stacks = JSON.parse(
+		process.env.PRISMALENS_E2E_STACKS ?? "[]",
+	) as Stack[];
+	const stack = stacks.find((s) => s.frontendURL === baseURL);
+	if (!stack) throw new Error(`no stack serves ${baseURL}`);
+	return `http://localhost:${stack.apiPort}`;
+}
+
+/**
+ * Makes `page`'s project-import calls read as the host's own browser; answers the undo. They are
+ * sent from Node, since Chromium keeps the page's own Origin over a route's override.
+ */
+export async function asHostBrowser(page: Page, apiOrigin: string) {
+	const pattern = "**/api/projects/import/**";
+	const handler = async (route: Route) =>
+		route.fulfill({
+			response: await route.fetch({
+				headers: { ...route.request().headers(), origin: apiOrigin },
+			}),
+		});
+	await page.route(pattern, handler);
+	return () => page.unroute(pattern, handler);
+}
+
+/** Finishes or brings back first run (#1239 (e)) as the host, whose session `page` holds. */
+export async function setFirstRunDone(
+	page: Page,
+	dismissed: boolean,
+	apiOrigin: string,
+) {
+	const res = await page.request.post("/api/projects/import/dismiss", {
+		data: { dismissed },
+		headers: { origin: apiOrigin },
+	});
+	expect(res.status(), await res.text()).toBe(200);
 }

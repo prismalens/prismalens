@@ -17,6 +17,28 @@ let mockSettings: { prStatus: boolean; editor: string } = {
 	editor: "system",
 };
 const mockOperator = { managesPairing: true };
+let mockImportAvailable = false;
+
+vi.mock("@/lib/api/hooks/use-project-import", () => ({
+	useImportAvailability: () => ({
+		data: { available: mockImportAvailable, dismissed: true, agents: [] },
+	}),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({
+		to,
+		children,
+		...rest
+	}: {
+		to: string;
+		children?: React.ReactNode;
+	}) => (
+		<a href={to} {...rest}>
+			{children}
+		</a>
+	),
+}));
 
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useEditors: () => ({ data: { editors: mockEditors } }),
@@ -163,6 +185,7 @@ beforeEach(() => {
 	mockEditors = [{ id: "vscode", label: "VS Code", command: "code" }];
 	mockSettings = { prStatus: true, editor: "system" };
 	mockOperator.managesPairing = true;
+	mockImportAvailable = false;
 });
 
 afterEach(async () => {
@@ -203,5 +226,18 @@ describe("GeneralSettings (FilesGroup)", () => {
 			'button[data-value="zed"]',
 		);
 		expect(option?.textContent).toBe("zed (not found)");
+	});
+});
+
+describe("GeneralSettings (Projects group, #1239 (e))", () => {
+	it("draws no Projects group or welcome link where import is available: Add project reopens import", async () => {
+		mockImportAvailable = true;
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		expect([
+			container.querySelector('[data-testid="general-projects"]'),
+			container.querySelector('a[href="/welcome"]'),
+		]).toEqual([null, null]);
 	});
 });

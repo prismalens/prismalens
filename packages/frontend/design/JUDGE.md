@@ -27,7 +27,7 @@ Score each category 1 to 10. Evidence per score is the file and element plus a h
 
 Heuristics (cite the number): 1 Visibility of system status. 2 Match the real world. 3 User control and freedom. 4 Consistency and standards. 5 Error prevention. 6 Recognition rather than recall. 7 Flexibility and efficiency. 8 Aesthetic and minimalist design. 9 Help users recover from errors. 10 Help and documentation.
 
-## Acceptance test for a thread page
+## Acceptance test for an alert's thread
 
 With every panel closed, at 1280, 768 and 390 px, can an operator tell what is affected, whether the alert still fires, what the agent concluded and what to do next?
 

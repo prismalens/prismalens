@@ -12,6 +12,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { nightlyVersion, writeVersion } from "./nightly-version.mjs";
 
+const DESCRIPTION =
+	"Run the coding agents you already use, such as Claude Code, Codex and OpenCode, in threads and git worktrees on your machine.";
+
 test("computes next patch nightly version", () => {
 	const version = nightlyVersion({
 		stable: "0.5.3",
@@ -77,7 +80,7 @@ test("writeVersion on temp package.json with tabs keeps other fields and writes 
 		const initialPkg = {
 			name: "prismalens",
 			version: "0.5.3",
-			description: "Local-first incident investigator",
+			description: DESCRIPTION,
 		};
 		writeFileSync(
 			pkgPath,
@@ -91,14 +94,12 @@ test("writeVersion on temp package.json with tabs keeps other fields and writes 
 		assert.match(raw, /"version": "0\.5\.4-nightly\.20261111\.812"/);
 		assert(raw.includes('\t"name": "prismalens"'));
 		assert(raw.includes('\t"version": "0.5.4-nightly.20261111.812"'));
-		assert(
-			raw.includes('\t"description": "Local-first incident investigator"'),
-		);
+		assert(raw.includes(`\t"description": "${DESCRIPTION}"`));
 
 		const parsed = JSON.parse(raw);
 		assert.equal(parsed.name, "prismalens");
 		assert.equal(parsed.version, "0.5.4-nightly.20261111.812");
-		assert.equal(parsed.description, "Local-first incident investigator");
+		assert.equal(parsed.description, DESCRIPTION);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

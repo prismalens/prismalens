@@ -29,3 +29,11 @@ export const firstRun = defineEntryPoint({
 		"The first-run checklist, done once the selected agent answers a check.",
 	screen: "packages/frontend/src/components/incidents/FirstRunPanel.tsx",
 });
+
+export const projectsImport = defineEntryPoint({
+	id: "projects.import",
+	family: "agent",
+	required: false,
+	about: "The folders the agent's local history names, offered as projects.",
+	screen: "packages/frontend/src/components/projects/ImportProjects.tsx",
+});

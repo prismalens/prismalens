@@ -158,7 +158,7 @@ describe("waitForReady", () => {
 describe("noAgentLine (#673 S7)", () => {
 	it("is one line naming Settings → Agent when no agent is installed, and null otherwise (#907)", () => {
 		expect(noAgentLine([{ installed: false }, { installed: false }])).toBe(
-			"No coding agent can run: investigations need one. Add one in Settings → Agent.",
+			"No coding agent can run. Add one in Settings → Agent.",
 		);
 		expect(noAgentLine([{ installed: false }, { installed: true }])).toBe(null);
 	});

@@ -13,6 +13,7 @@ import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
 import type { Stack } from "./stacks";
+import { setFirstRunDone } from "./steps/product";
 
 const stacks = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]") as Stack[];
 
@@ -42,13 +43,15 @@ for (const stack of stacks) {
 			expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 
 			await page.goto(`/pair#${token}`);
-			await page.waitForURL(/\/(new|incidents)/);
+			await page.waitForURL(/\/(new|incidents|welcome)/);
 			// The usage strip sits above the board and lands after it, moving every
 			// card under a drag; telemetry-consent.spec serves its own flags (#673 w45).
 			const seen = await page.request.put("/api/settings/telemetry", {
 				data: { noticed: true, dismissed: true },
 			});
 			expect(seen.ok(), await seen.text()).toBe(true);
+			// Journeys start past first run's one-time screen; first-run.spec brings it back (#1239).
+			await setFirstRunDone(page, true, `http://localhost:${stack.apiPort}`);
 			await context.storageState({
 				path: join(stack.workspaceDir, "paired-state.json"),
 			});

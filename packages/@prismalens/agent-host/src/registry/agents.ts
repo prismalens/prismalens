@@ -19,6 +19,7 @@ import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
 import { qwen } from "./agents/qwen.js";
 import type { AgentFacts } from "./facts.js";
+import type { HistorySpec } from "./history.js";
 import type { Isolation } from "./isolation.js";
 import type { AccessLevel, LevelFacts, ModeMechanism } from "./levels.js";
 
@@ -161,6 +162,8 @@ export interface AgentDescriptor {
 	probeIsolation?: Isolation;
 	/** The `Clean profile` switches: skip the user's hooks and plugins, keep the sign-in (#1180 §3.4). */
 	cleanProfile?: Isolation;
+	/** Reads the folders the user worked in from the agent's local history, with `history/<id>.ts` (#1239); absent, it is not scanned. */
+	history?: HistorySpec;
 }
 
 /** A finished run can be reopened with session/load or session/resume (#747). */
@@ -188,3 +191,16 @@ export const AGENT_REGISTRY: Readonly<Record<AgentId, AgentDescriptor>> =
 	Object.fromEntries(
 		AGENT_ROWS.map((r): [AgentId, AgentDescriptor] => [r.id, r]),
 	) as Record<AgentId, AgentDescriptor>;
+
+// Functions, not constants: a browser bundle that never calls them carries none of it (#1239).
+/** The rows with a history reader: the agents a project import scans (#1239). */
+export const historyRows = (): (AgentDescriptor & { history: HistorySpec })[] =>
+	AGENT_ROWS.filter(
+		(r): r is (typeof AGENT_ROWS)[number] & { history: HistorySpec } =>
+			"history" in r && r.history !== undefined,
+	);
+
+/** Every env var that moves a history root: a GUI-launched app reads them from the login shell. */
+export const historyEnvKeys = (): string[] => [
+	...new Set(historyRows().flatMap((r) => r.history.env)),
+];

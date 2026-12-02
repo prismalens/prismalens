@@ -98,6 +98,14 @@ try {
 	await p0.request.put("/api/settings/telemetry", {
 		data: { noticed: true, dismissed: true },
 	});
+	// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
+	await p0.evaluate(() =>
+		fetch("/api/projects/import/dismiss", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ dismissed: true }),
+		}),
+	);
 	const storageState = await pairing.storageState();
 	await pairing.close();
 	if (out) mkdirSync(out, { recursive: true });

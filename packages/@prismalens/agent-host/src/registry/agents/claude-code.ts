@@ -109,4 +109,7 @@ export const claudeCode = {
 	},
 	probeIsolation: claudeProbeIsolation,
 	cleanProfile: claudeCleanIsolation,
+	history: {
+		env: ["CLAUDE_CONFIG_DIR"],
+	},
 } satisfies AgentDescriptor;

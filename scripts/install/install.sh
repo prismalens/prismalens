@@ -599,7 +599,7 @@ install_desktop() {
 	# argv[0] because GLib looks argv[0] up before it turns %% back into %, so a % path hid the entry.
 	if ! {
 		printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=PrismaLens" \
-			"Comment=Investigate alerts with the coding agent you already use" \
+			"Comment=Run the coding agents you already use" \
 			"Exec=/bin/sh $(desktop_exec "$desktop_launch")"
 		[ ! -f "$d_dest/resources/icon.png" ] || printf 'Icon=%s\n' "$(printf '%s' "$d_dest/resources/icon.png" | sed -e 's/\\/\\\\/g')"
 		printf '%s\n' "Terminal=false" "Categories=Development;" "StartupWMClass=PrismaLens" "$desktop_marker"
