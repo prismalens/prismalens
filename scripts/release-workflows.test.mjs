@@ -15,6 +15,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2106,15 +2107,22 @@ test("a failed inventory leaves publish-release and everything after it skipped,
 test("publish-release still verifies the live SHA256SUMS digest against the sums job's attested output before anything else", () => {
 	const first = workflow("release.yml").jobs["publish-release"].steps[0];
 	assert.deepEqual(
-		[
-			first.name,
-			first.env.SUMS_SHA256,
-			first.run.includes('"$actual" = "$SUMS_SHA256"'),
-		],
+		[first.name, first.env.SUMS_SHA256],
 		[
 			"Verify draft assets still match attested SHA256SUMS",
 			"${{ needs.sums.outputs.sums-sha256 }}",
-			true,
+		],
+	);
+	const changed = `${DRAFT_SUMS}\n`;
+	const same = verifyDraft();
+	const other = verifyDraft({ sums: changed });
+	assert.deepEqual(
+		[same.status, same.stdout, other.status, other.stdout],
+		[
+			0,
+			"",
+			1,
+			`SHA256SUMS changed after sums job: ${sha256(changed)} != ${sha256(DRAFT_SUMS)}`,
 		],
 	);
 });
@@ -2495,6 +2503,42 @@ test("the attach step fails naming the file the build did not make, and uploads 
 	assert.deepEqual(r.calls, []);
 });
 
-test("the inventory compares the draft with the payload plus SHA256SUMS, 16 names on a release", () => {
-	assert.equal(attachedNames("0.5.8", "release").length, 16);
+test("the inventory compares the draft with the payload plus SHA256SUMS by name: these 16 on a release, and as many with one renamed fail", () => {
+	assert.deepEqual(attachedNames("0.5.8", "release"), [
+		"prismalens-0.5.8-darwin-arm64.tar.gz",
+		"prismalens-0.5.8-darwin-x64.tar.gz",
+		"prismalens-0.5.8-linux-arm64.tar.gz",
+		"prismalens-0.5.8-linux-x64.tar.gz",
+		"prismalens-0.5.8-win32-x64.zip",
+		"PrismaLens-Windows-X64-unsigned.zip",
+		"PrismaLens-macOS-ARM64-unsigned.zip",
+		"PrismaLens-Linux-X64-unsigned.zip",
+		"PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
+		"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
+		"prismalens-app_0.5.8_amd64-unsigned.deb",
+		"install.sh",
+		"install.ps1",
+		"prismalens-0.5.8.cdx.json",
+		"release-artifacts.json",
+		"SHA256SUMS",
+	]);
+	const r = inventory(
+		stepOf("release.yml", "inventory", INVENTORY),
+		"0.5.8",
+		"release",
+		({ draft }) =>
+			renameSync(join(draft, "install.ps1"), join(draft, "stray.bin")),
+	);
+	assert.equal(r.status, 1, r.out);
+	assert.deepEqual(
+		[
+			r.out.includes(
+				"::error::the draft's assets are not exactly the release set (< expected, > attached)",
+			),
+			r.out.includes("< install.ps1"),
+			r.out.includes("> stray.bin"),
+		],
+		[true, true, true],
+		r.out,
+	);
 });

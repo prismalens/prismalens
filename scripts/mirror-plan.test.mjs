@@ -211,19 +211,11 @@ test("after mirroring release N the bucket has no natives for N-1 but keeps N-1'
 		"v0.5.5/PrismaLens-Setup-0.5.5-win-x64-unsigned.exe",
 		"v0.5.5/prismalens-app_0.5.5_amd64-unsigned.deb",
 	]);
-	assert.deepEqual(
-		[...objects.keys()].filter(
-			(k) => k.startsWith("v0.5.5/") && !p.deletes.includes(k),
-		).length,
-		names("0.5.5").cli.length +
-			names("0.5.5").zips.length +
-			names("0.5.5").scripts.length +
-			names("0.5.5").manifest.length +
-			1,
-	);
+	// 10 bytes each: N-1's 5 archives, 3 zips, 2 scripts, manifest and SHA256SUMS, plus N's 15.
+	assert.equal(p.targetBytes, 10 * (12 + 15));
 });
 
-test("mirroring an older kept tag after N keeps N's natives and uploads nothing of N (out-of-order repair)", () => {
+test("mirroring an older kept tag after N keeps N's natives, uploads its missing file and its SHA256SUMS, and nothing of N (out-of-order repair)", () => {
 	const tags = { "v0.5.5": release("0.5.5"), "v0.5.6": release("0.5.6") };
 	const objects = bucketOf(tags);
 	objects.delete("v0.5.5/prismalens-0.5.5-linux-x64.tar.gz");
@@ -234,15 +226,10 @@ test("mirroring an older kept tag after N keeps N's natives and uploads nothing 
 		ceiling: 1e9,
 		tags: dataFor(tags),
 	});
+	// N's natives are in the target (counted in its bytes) and so not deleted.
 	assert.deepEqual(
-		[p.deletes, p.uploads],
-		[[], ["prismalens-0.5.5-linux-x64.tar.gz"]],
-	);
-	assert.equal(
-		[...objects.keys()].filter(
-			(k) => k.startsWith("v0.5.6/") && /unsigned\.(exe|dmg|deb)$/.test(k),
-		).length,
-		3,
+		[p.deletes, p.uploads, p.targetBytes],
+		[[], ["prismalens-0.5.5-linux-x64.tar.gz", "SHA256SUMS"], 10 * (12 + 15)],
 	);
 });
 
@@ -276,7 +263,7 @@ test("an older tag mirrored after N gets no natives of its own: they are in the 
 	);
 });
 
-test("re-mirroring a pre-DIST1 tag passes: its SHA256SUMS has no natives and no manifest, every name classifies, the zips are kept", () => {
+test("re-mirroring a pre-DIST1 tag passes: its SHA256SUMS has no natives and no manifest, every name classifies, the zips are kept and only SHA256SUMS is uploaded again", () => {
 	const tags = { "v0.5.4": preDist1("0.5.4"), "v0.5.5": release("0.5.5") };
 	const p = plan({
 		objects: bucketOf(tags),
@@ -285,7 +272,7 @@ test("re-mirroring a pre-DIST1 tag passes: its SHA256SUMS has no natives and no 
 		ceiling: 1e9,
 		tags: dataFor(tags),
 	});
-	assert.deepEqual([p.skip, p.deletes, p.uploads], [false, [], []]);
+	assert.deepEqual([p.skip, p.deletes, p.uploads], [false, [], ["SHA256SUMS"]]);
 	const fresh = plan({
 		objects: new Map(),
 		tag: "v0.5.4",
@@ -304,11 +291,10 @@ test("re-mirroring a pre-DIST1 tag passes: its SHA256SUMS has no natives and no 
 	);
 });
 
-test("a kept tag whose object has a different size is uploaded again, and one with the same size is not", () => {
+test("an object with a different size is uploaded again and one with the same size is not, except SHA256SUMS, which is always uploaded, last", () => {
 	const tags = { "v0.5.6": release("0.5.6") };
 	const objects = bucketOf(tags);
 	objects.set("v0.5.6/install.sh", 11);
-	objects.set("v0.5.6/SHA256SUMS", 9);
 	const p = plan({
 		objects,
 		tag: "v0.5.6",
@@ -475,7 +461,7 @@ test("a run killed after the delete step and one killed mid-upload each leave th
 	const done = applyUploads(midUpload, rerun, "v0.5.6", data);
 	assert.deepEqual(
 		[strict(done).deletes, strict(done).uploads, [...done.keys()].sort()],
-		[[], [], [...bucketOf(tags).keys()].sort()],
+		[[], ["SHA256SUMS"], [...bucketOf(tags).keys()].sort()],
 	);
 });
 
@@ -534,6 +520,11 @@ test("the CLI's plan command prints the plan as JSON from the listing, SHA256SUM
 		);
 	const ok = run(1e9);
 	const bytes = 11 * 7; // the same ten mirrored files and SHA256SUMS
+	const n = names("0.5.6");
+	const uploads = [
+		...[...n.cli, ...n.zips, ...n.scripts].sort((a, b) => a.localeCompare(b)),
+		"SHA256SUMS",
+	];
 	const over = run(bytes - 1);
 	assert.deepEqual(
 		[ok.status, JSON.parse(ok.stdout), over.status, over.stdout, over.stderr],
@@ -543,7 +534,7 @@ test("the CLI's plan command prints the plan as JSON from the listing, SHA256SUM
 				skip: false,
 				kept: ["v0.5.6"],
 				deletes: ["v0.5.1/prismalens-0.5.1-linux-x64.tar.gz"],
-				uploads: ok.stdout && JSON.parse(ok.stdout).uploads,
+				uploads,
 				targetBytes: bytes,
 			},
 			1,
@@ -551,5 +542,4 @@ test("the CLI's plan command prints the plan as JSON from the listing, SHA256SUM
 			`::error::the kept set (v0.5.6) is ${bytes} bytes, over the ${bytes - 1} ceiling; nothing was changed\n`,
 		],
 	);
-	assert.equal(JSON.parse(ok.stdout).uploads.at(-1), "SHA256SUMS");
 });

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -356,7 +357,7 @@ test("the plan step reads the bucket and each kept tag's SHA256SUMS and sizes, w
 	);
 });
 
-test("the plan step writes nothing and deletes nothing when the kept set is over the ceiling", () => {
+test("the plan step fails with the byte counts and publishes no step output when the kept set is over the ceiling", () => {
 	const r = run("Plan the kept set", {
 		env: { TAG: "v0.5.6", CEILING_BYTES: "909" },
 		listing: BUCKET,
@@ -365,15 +366,11 @@ test("the plan step writes nothing and deletes nothing when the kept set is over
 	});
 	assert.equal(r.status, 1);
 	assert.equal(
-		r.stderr.includes(
-			"::error::the kept set (v0.5.4 v0.5.5 v0.5.6) is 910 bytes, over the 909 ceiling; nothing was changed",
-		),
-		true,
+		r.stderr,
+		"::error::the kept set (v0.5.4 v0.5.5 v0.5.6) is 910 bytes, over the 909 ceiling; nothing was changed\n",
 	);
-	assert.deepEqual(
-		r.calls.filter((c) => /delete-object|put-object/.test(c)),
-		[],
-	);
+	// No `plan=` or `skip=` for a later step to act on.
+	assert.equal(existsSync(join(r.dir, "out.txt")), false);
 });
 
 test("the plan step stops when the bucket listing fails, rather than reading it as empty", () => {

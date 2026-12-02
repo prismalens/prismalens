@@ -11,6 +11,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	scoopAppManifest,
+	WINDOWS_APP_ZIP,
+} from "./install/package-manifests.mjs";
+import {
 	attachedNames,
 	buildManifest,
 	CHANNELS,
@@ -513,16 +517,17 @@ test("a nightly's manifest lists 11 files, none primary, with the installers' no
 test("writeManifest writes tab-indented JSON with a final newline, sizes read from the files, and refuses a payload file that is missing", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-art-"));
 	try {
-		for (const name of payloadNames(V, "release"))
-			if (name !== MANIFEST) writeFileSync(join(dir, name), name);
+		// A different length per file, none its name's, so a swapped or derived size shows.
+		const files = payloadNames(V, "release")
+			.filter((name) => name !== MANIFEST)
+			.map((name, i) => [name, 100 + i]);
+		for (const [name, size] of files)
+			writeFileSync(join(dir, name), "x".repeat(size));
 		const m = writeManifest(V, "release", dir);
 		const text = readFileSync(join(dir, MANIFEST), "utf8");
 		assert.deepEqual(
-			[text, m.artifacts.map((a) => a.size)],
-			[
-				`${JSON.stringify(m, null, "\t")}\n`,
-				m.artifacts.map((a) => a.name.length),
-			],
+			[text, m.artifacts.map((a) => [a.name, a.size])],
+			[`${JSON.stringify(m, null, "\t")}\n`, files],
 		);
 		rmSync(join(dir, "install.ps1"));
 		assert.throws(
@@ -576,14 +581,17 @@ test("install.ps1 and the Scoop manifest's notes carry the Smart App Control not
 		new URL("scripts/install/install.ps1", root),
 		"utf8",
 	);
-	const scoop = readFileSync(
-		new URL("scripts/install/package-manifests.mjs", root),
-		"utf8",
+	const scoop = JSON.parse(
+		scoopAppManifest({
+			version: V,
+			baseUrl: "https://example.test",
+			sums: new Map([[WINDOWS_APP_ZIP, "a".repeat(64)]]),
+		}),
 	);
 	assert.deepEqual(
 		[
 			ps1.includes(SMART_APP_CONTROL_NOTE),
-			scoop.includes(SMART_APP_CONTROL_NOTE),
+			scoop.notes.includes(SMART_APP_CONTROL_NOTE),
 		],
 		[true, true],
 	);
