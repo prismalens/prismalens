@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AgentHostError } from "../errors.js";
+import { killProcessTree } from "../process.js";
 
 const run = promisify(execFile);
 
@@ -107,16 +108,35 @@ export interface GitOptions {
 /** An agent can write `core.fsmonitor` into a worktree's config; git would run it on our next status. */
 export const NO_FSMONITOR = ["-c", "core.fsmonitor="] as const;
 
+/** Node's `signal` kills only the `git.exe` launcher on Windows; its real git keeps writing, so an abort kills the tree. */
+function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
+	return new Promise((resolve, reject) => {
+		const stop = () =>
+			process.platform === "win32" ? killProcessTree(child) : child.kill();
+		const child = execFile(
+			"git",
+			args,
+			{
+				cwd: opts.cwd,
+				env: opts.env,
+				timeout: opts.timeoutMs ?? GIT_TIMEOUT_MS,
+				maxBuffer: 16 * 1024 * 1024,
+				windowsHide: true,
+			},
+			(err, stdout, stderr) => {
+				opts.signal?.removeEventListener("abort", stop);
+				if (err) reject(Object.assign(err, { stdout, stderr }));
+				else resolve({ stdout });
+			},
+		);
+		if (opts.signal?.aborted) stop();
+		else opts.signal?.addEventListener("abort", stop, { once: true });
+	});
+}
+
 export async function git(args: string[], opts: GitOptions): Promise<string> {
 	try {
-		const { stdout } = await run("git", [...NO_FSMONITOR, ...args], {
-			cwd: opts.cwd,
-			env: opts.env,
-			timeout: opts.timeoutMs ?? GIT_TIMEOUT_MS,
-			maxBuffer: 16 * 1024 * 1024,
-			windowsHide: true,
-			...(opts.signal ? { signal: opts.signal } : {}),
-		});
+		const { stdout } = await runGit([...NO_FSMONITOR, ...args], opts);
 		return stdout;
 	} catch (err) {
 		const e = err as Error & { stderr?: string };

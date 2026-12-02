@@ -356,6 +356,14 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 			"pnpm turbo run test --continue --log-order=stream --concurrency=2",
 	);
 	assert.equal(install >= 0 && test > install, true);
+	assert.deepEqual(win.steps[test].env, {
+		TEMP: "${{ runner.temp }}",
+		TMP: "${{ runner.temp }}",
+	});
+	assert.equal(
+		jobs["macos-tests"].steps.find((st) => st.name === "Test").env,
+		undefined,
+	);
 	assert.equal(
 		jobs["macos-tests"].steps.some(
 			(st) => st.run === "pnpm turbo run test --concurrency=2",

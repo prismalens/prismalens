@@ -629,10 +629,10 @@ async function dropRegistration(
 		);
 		const admins = join(common, "worktrees");
 		if (!existsSync(admins)) return;
-		// Git stores the real path, so a symlinked parent (macOS /var) must be resolved to match it.
+		// Git stores the real path, so a symlinked parent (macOS /var) or a Windows 8.3 alias (RUNNER~1) must be resolved to match it.
 		let parent = dirname(dir);
 		try {
-			parent = realpathSync(parent);
+			parent = realpathSync.native(parent);
 		} catch {}
 		const target = join(parent, basename(dir));
 		for (const name of readdirSync(admins)) {
