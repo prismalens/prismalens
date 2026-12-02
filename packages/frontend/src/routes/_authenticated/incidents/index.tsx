@@ -223,8 +223,8 @@ function IncidentsLanding() {
 	);
 }
 
-/** The inbox (spec §1): tiles, Needs you, Working, Recently resolved. */
-function Inbox({ filter, now }: { filter: string; now: number | null }) {
+/** The inbox (spec §1): tiles, Needs you, Working, Recently resolved. Exported for its test. */
+export function Inbox({ filter, now }: { filter: string; now: number | null }) {
 	const active = useActiveIncidents();
 	const recent = useRecentlyResolved();
 	const setup = useSetupProgress();
