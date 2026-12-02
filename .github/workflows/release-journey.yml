@@ -67,7 +67,9 @@ jobs:
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set, so no agent is signed in"; exit 1; }
           set -- "scripts/release-journey/$SCRIPT.mjs" --install "$INSTALL" --out "$RUNNER_TEMP/journey"
-          [ -z "$VERSION" ] || set -- "$@" --version "$VERSION"
+          # Always named: install.sh's own lookup is anonymous, and a runner's shared address often exhausts that limit.
+          [ -n "$VERSION" ] || VERSION=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/latest" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).tag_name')
+          set -- "$@" --version "$VERSION"
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" node "$@"
           else

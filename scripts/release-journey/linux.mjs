@@ -93,6 +93,8 @@ await runJourney({
 			throw new Error("the desktop app ships for x64 only");
 		if (!ctx.env.DISPLAY && !ctx.env.WAYLAND_DISPLAY)
 			throw new Error("no display; on a headless machine run under xvfb-run");
+		// Ubuntu's AppArmor refuses the downloaded test browser its sandbox; the app keeps its own.
+		ctx.env.AGENT_BROWSER_ARGS = "--no-sandbox";
 		if (debInstalled())
 			throw new Error(
 				"prismalens-app is installed; the journey needs it absent",

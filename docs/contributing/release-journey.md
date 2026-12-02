@@ -18,7 +18,7 @@ node scripts/release-journey/windows.mjs --version <x.y.z>
 
 By hand, `macos.mjs` takes `--install dmg` or `script`, and `linux.mjs` takes `--install deb` or `script` (under `xvfb-run` with no display). Both refuse a machine that already has PrismaLens. Windows installs into a throwaway folder, so a real install is untouched.
 
-- Without `--version` it installs `releases/latest`.
+- Without `--version` it installs `releases/latest`. The workflow always names one.
 - `--agent <name>` and `--model <name>` pick the picker's tab and model (default `Claude Code`, `Haiku 5.5`); the thread page must name the agent.
 - `--out <dir>` keeps the report, installer output, screenshots and the connection record; `--keep` keeps the run's folder after a pass.
 - Rehearsal only: `--installer <script>` and `--base-url <file:///...>` run a local installer against staged assets.

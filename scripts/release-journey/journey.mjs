@@ -597,9 +597,18 @@ export async function runJourney(platform) {
 			).match(/https?:\/\/\S+\/pair#\S+/)?.[0];
 			if (!link) throw new Error("prismalens pair printed no link");
 			ok(page.ab("open", link), "open the pairing link");
-			await until("the signed-in app", 60000, () =>
-				page.snap("-i").includes("What should we work on?"),
-			);
+			const first = await until("the signed-in app", 60000, () => {
+				const snap = page.snap("-i");
+				if (snap.includes("What should we work on?")) return "home";
+				return snap.includes('button "Skip"') ? "welcome" : "";
+			});
+			// A fresh workspace opens on the import offer, which holds every other page.
+			if (first === "welcome") {
+				await page.testid("welcome-skip");
+				await until("Home", 60000, () =>
+					page.snap("-i").includes("What should we work on?"),
+				);
+			}
 			const about = `http://127.0.0.1:${NPM_PORT}/settings?tab=about`;
 			const read = async (channel) => {
 				await page.go(about);
