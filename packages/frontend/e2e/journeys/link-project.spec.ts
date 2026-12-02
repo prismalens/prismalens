@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Make it a service and Link to a project (#1020): both name a service and show the
- * read-only `service=<name>` rule alerts map by.
+ * Link to a project (#1020) names a service and shows the read-only `service=<name>` rule alerts
+ * map by; the service then lists under Projects, Services (Make it a service lives there, #1239).
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -89,10 +89,10 @@ test.describe("#1020 — services for projects", () => {
 		const made = services.data.find((s) => s.name === name);
 		expect(made).toBeDefined();
 
-		await page.goto(`/projects/${repo.id}`);
-		await expect(page.getByTestId("project-service-rule")).toHaveText(
-			`service=${name}`,
-		);
+		await page.goto("/projects");
+		await page.getByTestId("place-tab-services").click();
+		await expect(page).toHaveURL(/\/services/);
+		await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 
 		await page.request.delete(`/api/services/${made?.id}`);
 	});

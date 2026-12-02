@@ -122,9 +122,8 @@ test.describe("#1020 — project thread journeys", () => {
 			(await page.getByTestId("project-name").textContent()) ?? "";
 		expect(projectName).not.toBe("");
 
-		// No service linked: MakeService form is shown with service=<projectName>
-		await expect(page.getByTestId("make-service")).toBeVisible();
-		await expect(page.getByTestId("make-service")).toContainText("service=");
+		// Make it a service lives under Projects, Services (#1239), not on the project's page.
+		await expect(page.getByTestId("make-service")).toHaveCount(0);
 
 		// It appears in the list
 		await page.getByRole("link", { name: "Back to projects" }).click();
