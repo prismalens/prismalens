@@ -12,6 +12,7 @@ on:
       - "packages/desktop/**"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
+      - "packages/cli/npm-shrinkwrap.json"
       - "scripts/artifact-budgets.json"
       - "packages/@prismalens/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).
@@ -30,6 +31,7 @@ on:
       - "packages/desktop/**"
       - "scripts/pack-cli.mjs"
       - "scripts/lib/**"
+      - "packages/cli/npm-shrinkwrap.json"
       - "scripts/artifact-budgets.json"
       - "packages/@prismalens/agent-adapters/scripts/**"
       # The app installs the packed tarball, so any dependency change can grow it (#1269).

@@ -114,6 +114,7 @@ import {
 	NATIVE_COPIES,
 	stageAdapters,
 } from "../packages/@prismalens/agent-adapters/scripts/pack.mjs";
+import { APP_LOCK, lockFor, lockStale, SHRINKWRAP } from "./lib/app-lock.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -677,6 +678,8 @@ export function assertTarball(tarball, copiedNames, hoistedNames = []) {
 				"`pl up` cannot create a database",
 		);
 	}
+	if (!has((e) => e === `package/${SHRINKWRAP}`))
+		fail(`the tarball has no ${SHRINKWRAP}, so its installs are unpinned`);
 	if (!has((e) => e === `package/${NOTICES}`)) {
 		fail(`the tarball has no ${NOTICES}`);
 	}
@@ -1030,6 +1033,7 @@ export function packCli() {
 			"dist",
 			"NOTICE",
 			NOTICES,
+			SHRINKWRAP,
 			"node_modules/@prismalens",
 			...shipped.map((name) => `node_modules/${name}`),
 		],
@@ -1049,6 +1053,36 @@ export function packCli() {
 	writeFileSync(
 		join(STAGING, "package.json"),
 		`${JSON.stringify(publishManifest, null, "\t")}\n`,
+	);
+
+	// --- lock: the tree every install of this tarball gets ----------------------
+	const lockName = relative(ROOT, APP_LOCK);
+	if (flag("--write-lock")) {
+		console.log(`==> resolving ${lockName}`);
+		run(
+			"npm",
+			[
+				"install",
+				"--package-lock-only",
+				"--ignore-scripts",
+				"--no-audit",
+				"--no-fund",
+				"--loglevel=error",
+			],
+			STAGING,
+		);
+		renameSync(join(STAGING, "package-lock.json"), APP_LOCK);
+	}
+	if (!existsSync(APP_LOCK))
+		fail(`${lockName} is missing; run \`pnpm lock:app\``);
+	const stale = lockStale(publishManifest, readJson(APP_LOCK));
+	if (stale.length > 0)
+		fail(
+			`${lockName} no longer matches the app's dependencies; run \`pnpm lock:app\` and commit it:\n  ${stale.join("\n  ")}`,
+		);
+	writeFileSync(
+		join(STAGING, SHRINKWRAP),
+		`${JSON.stringify(lockFor(publishManifest, readJson(APP_LOCK)), null, "\t")}\n`,
 	);
 
 	// --- pack -------------------------------------------------------------------

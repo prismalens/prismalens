@@ -12,7 +12,6 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync,
@@ -20,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installApp } from "./lib/app-lock.mjs";
 import {
 	addLicences,
 	agentSdkProblems,
@@ -445,9 +445,8 @@ async function main() {
 			throw new Error(`Bundled npm-cli.js not found in ${nodeDir}`);
 		}
 
-		// 2. Install the tarball globally with the BUNDLED node's npm, then relocate the
-		// package to <bundle>/app: the npm global tree, minus the lib/node_modules prefix (#906).
-		const globalDir = join(stage, ".g");
+		// 2. Unpack the tarball to <bundle>/app and install its locked tree there with the
+		// BUNDLED node's npm: the layout a global install gives, without its prefix (#906).
 		console.log(`==> Installing ${tarballPath} with bundled node npm`);
 		const nodeBinDir = dirname(bundledNode);
 		const rawPath =
@@ -465,42 +464,22 @@ async function main() {
 			env.Path = env.PATH;
 		}
 
-		installWithRetry(
-			bundledNode,
-			[
-				bundledNpmCli,
-				"install",
-				"-g",
-				"--prefix",
-				globalDir,
-				"--omit=dev",
-				"--no-audit",
-				"--no-fund",
-				tarballPath,
-			],
-			{
-				stdio: "inherit",
-				env,
-			},
-		);
-		const installed = [
-			join(globalDir, "lib", "node_modules", "prismalens"),
-			join(globalDir, "node_modules", "prismalens"),
-		].find((p) => existsSync(p));
-		if (!installed)
-			throw new Error(`npm installed no prismalens under ${globalDir}`);
+		// --allow-missing-licences: only for an already-published version rebuilt as an upgrade fixture,
+		// whose tree predates licences/ entries added for newer dependencies, and may predate the lock.
+		const oldRelease = process.argv.includes("--allow-missing-licences");
 		const appDir = join(bundleDir, "app");
-		renameSync(installed, appDir);
-		rmSync(globalDir, { recursive: true, force: true });
+		installApp(tarballPath, appDir, {
+			npm: { command: bundledNode, args: [bundledNpmCli] },
+			install: installWithRetry,
+			env,
+			unlocked: oldRelease,
+		});
 
 		const hollow = hollowPackages(appDir);
 		if (hollow.length > 0) {
 			throw new Error(`npm left packages empty: ${hollow.join(", ")}`);
 		}
 		const appModules = join(appDir, "node_modules");
-		// --allow-missing-licences: only for an already-published version rebuilt as an upgrade fixture,
-		// whose tree predates licences/ entries added for newer dependencies.
-		const oldRelease = process.argv.includes("--allow-missing-licences");
 		addLicences(
 			appModules,
 			join(REPO_ROOT, "packages", "desktop", "licences"),
