@@ -5,12 +5,17 @@ import type {
 	HistoryDeps,
 	HistoryReader,
 	HistoryResult,
+	HistoryRoots,
 	HistoryRow,
 } from "../history.js";
 
 /** The reader of an agent whose row has `history`: `history/<id>.ts`. */
 export const loadHistoryReader = (id: string): Promise<HistoryReader> =>
 	import(`./${id}.js`).then((m: { read: HistoryReader }) => m.read);
+
+/** That agent's own data folders, from the same file, so its reader and its exclusions agree. */
+export const loadHistoryRoots = (id: string): Promise<HistoryRoots> =>
+	import(`./${id}.js`).then((m: { roots: HistoryRoots }) => m.roots);
 
 /** Thrown by `HistorySqlite.query` when the table or column it names is missing. */
 export class HistoryFormatError extends Error {}
@@ -71,8 +76,10 @@ export const isAbsolutePath = (p: string): boolean =>
 	p.startsWith("/") || p.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(p);
 
 /** A set env var, trimmed; undefined when unset or blank. */
-export const envOf = (deps: HistoryDeps, key: string): string | undefined =>
-	deps.env[key]?.trim() || undefined;
+export const envOf = (
+	deps: Pick<HistoryDeps, "env">,
+	key: string,
+): string | undefined => deps.env[key]?.trim() || undefined;
 
 /** A `file:` URI as a path: `file:///E:/x` is `E:/x`, `file://host/x` is `//host/x`; null otherwise. */
 export function fileUriToPath(uri: string): string | null {

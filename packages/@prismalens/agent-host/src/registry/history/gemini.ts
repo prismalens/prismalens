@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HistoryDeps, HistoryReader } from "../history.js";
+import type { HistoryDeps, HistoryReader, HistoryRoots } from "../history.js";
 import { envOf, HistoryFormatError, parseJson, underRoot } from "./common.js";
 
 /**
  * Gemini CLI: `projects.json` maps each folder to its slot, else each slot's `.project_root`.
  * Last use is the newest chat in the slot. Windows keys are lower-cased; the scan restores the case.
  */
-export const read: HistoryReader = (deps) => {
-	const base = envOf(deps, "GEMINI_CLI_HOME") ?? deps.home;
-	// The second root is the macOS sandbox's runtime root (gemini-cli storage.ts).
-	const roots = [
-		deps.join(base, ".gemini"),
-		deps.join(deps.home, ".cache", ".gemini"),
-	];
-	return underRoot(deps, roots, (root) =>
+export const roots: HistoryRoots = (deps) => [
+	deps.join(envOf(deps, "GEMINI_CLI_HOME") ?? deps.home, ".gemini"),
+	// The macOS sandbox's runtime root (gemini-cli storage.ts).
+	deps.join(deps.home, ".cache", ".gemini"),
+];
+
+export const read: HistoryReader = (deps) =>
+	underRoot(deps, roots(deps), (root) =>
 		slots(deps, root).map(([path, slug]) => ({
 			path,
 			lastUsed: newestChat(deps, deps.join(root, "tmp", slug, "chats")),
 			sessions: 1,
 		})),
 	);
-};
 
 function slots(deps: HistoryDeps, root: string): [string, string][] {
 	const file = deps.join(root, "projects.json");

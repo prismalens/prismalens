@@ -64,7 +64,16 @@ export interface HistoryResult {
 
 export type HistoryReader = (deps: HistoryDeps) => HistoryResult;
 
-/** A row's reader: the env vars that move its root; the reader is `history/<id>.ts`. */
+/** What a reader's roots need: no disk, so the scan can name them before it reads anything. */
+export type HistoryRootDeps = Pick<
+	HistoryDeps,
+	"env" | "home" | "platform" | "join"
+>;
+
+/** The folders an agent keeps its own data in; never offered as projects. */
+export type HistoryRoots = (deps: HistoryRootDeps) => string[];
+
+/** A row's reader: the env vars that move its root; `history/<id>.ts` exports `read` and `roots`. */
 export interface HistorySpec {
 	env: readonly string[];
 }

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HistoryDeps, HistoryReader, HistoryRow } from "../history.js";
+import type {
+	HistoryDeps,
+	HistoryReader,
+	HistoryRoots,
+	HistoryRow,
+} from "../history.js";
 import { envOf, parseJson, str, underRoot } from "./common.js";
 
 const NEWEST = 2000;
@@ -12,9 +17,12 @@ const ROLLOUT = /^rollout-.*\.jsonl(\.zst)?$/;
  * Codex: every rollout under `sessions/` and `archived_sessions/`, the 2,000 newest by mtime
  * (a resumed thread keeps its creation-date folder), each read to its first line only.
  */
-export const read: HistoryReader = (deps) => {
-	const root = envOf(deps, "CODEX_HOME") ?? deps.join(deps.home, ".codex");
-	return underRoot(deps, [root], (r) => {
+export const roots: HistoryRoots = (deps) => [
+	envOf(deps, "CODEX_HOME") ?? deps.join(deps.home, ".codex"),
+];
+
+export const read: HistoryReader = (deps) =>
+	underRoot(deps, roots(deps), (r) => {
 		const files: { path: string; mtimeMs: number }[] = [];
 		for (const top of ["sessions", "archived_sessions"])
 			collect(deps, deps.join(r, top), files, 0);
@@ -26,7 +34,6 @@ export const read: HistoryReader = (deps) => {
 		}
 		return rows;
 	});
-};
 
 function collect(
 	deps: HistoryDeps,

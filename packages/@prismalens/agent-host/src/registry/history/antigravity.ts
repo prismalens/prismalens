@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HistoryReader, HistoryRow } from "../history.js";
+import type { HistoryReader, HistoryRoots, HistoryRow } from "../history.js";
 import {
 	envOf,
 	epochMs,
@@ -11,13 +11,13 @@ import {
 } from "./common.js";
 
 /** Antigravity: each conversation's `workspace_uris`, a JSON array of `file:` folder URIs. */
-export const read: HistoryReader = (deps) => {
+export const roots: HistoryRoots = (deps) => {
 	const base = envOf(deps, "GEMINI_HOME") ?? deps.join(deps.home, ".gemini");
-	const roots = [
-		deps.join(base, "antigravity"),
-		deps.join(base, "antigravity-cli"),
-	];
-	return underRoot(deps, roots, (root) => {
+	return [deps.join(base, "antigravity"), deps.join(base, "antigravity-cli")];
+};
+
+export const read: HistoryReader = (deps) =>
+	underRoot(deps, roots(deps), (root) => {
 		const db = deps.join(root, "conversation_summaries.db");
 		if (!deps.fs.stat(db)?.isFile) return [];
 		return deps.sqlite
@@ -38,4 +38,3 @@ export const read: HistoryReader = (deps) => {
 				});
 			});
 	});
-};

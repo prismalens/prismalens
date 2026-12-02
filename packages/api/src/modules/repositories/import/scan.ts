@@ -10,11 +10,13 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { loadHistoryRoots } from "@prismalens/agent-host/history";
 import type {
 	AgentId,
 	HistoryResult,
 	HistoryRow,
 } from "@prismalens/agent-host/registry";
+import { historyRows } from "@prismalens/agent-host/registry";
 import type {
 	ImportAgentLine,
 	ImportCandidate,
@@ -138,7 +140,7 @@ export class ProjectScanner {
 		const cutShort = new Set<string>();
 		const raw = new Map<string, { agent: string; row: HistoryRow }[]>();
 		const queue: string[] = [];
-		const excluded = exclusions(d, P);
+		const excluded = await exclusions(d, P);
 		const settledCandidates = new Set<string>();
 		let excludedRaw = 0;
 		const newest = (p: string) =>
@@ -379,12 +381,12 @@ export function tildePath(
 }
 
 /** Folders never offered, compared as the disk names them (case folded on Windows and macOS). */
-export function exclusions(d: ScanDeps, P: PlatformPath) {
+export async function exclusions(d: ScanDeps, P: PlatformPath) {
 	const fold = (p: string) =>
 		d.platform === "win32" || d.platform === "darwin" ? p.toLowerCase() : p;
 	const strip = (p: string) => P.resolve(p).replace(/[\\/]+$/, "") || P.sep;
 	const exact = new Set([strip(d.home)].map(fold));
-	const under = [d.tmpdir, d.dataDir, ...agentRoots(d, P)].map((p) =>
+	const under = [d.tmpdir, d.dataDir, ...(await agentRoots(d, P))].map((p) =>
 		fold(strip(p)),
 	);
 	return {
@@ -397,17 +399,15 @@ export function exclusions(d: ScanDeps, P: PlatformPath) {
 	};
 }
 
-/** The agents' own config and data roots: sessions started there are the agent's, not a project. */
-function agentRoots(d: ScanDeps, P: PlatformPath): string[] {
-	const e = (k: string) => d.env[k]?.trim() || undefined;
-	return [
-		e("CLAUDE_CONFIG_DIR") ?? P.join(d.home, ".claude"),
-		e("CODEX_HOME") ?? P.join(d.home, ".codex"),
-		P.join(e("GEMINI_CLI_HOME") ?? d.home, ".gemini"),
-		e("GEMINI_HOME") ?? P.join(d.home, ".gemini"),
-		e("COPILOT_HOME") ?? P.join(d.home, ".copilot"),
-		P.join(e("XDG_DATA_HOME") ?? P.join(d.home, ".local", "share"), "opencode"),
-	];
+/** The agents' own data folders, as each reader names them: sessions started there are the agent's, not a project. */
+async function agentRoots(d: ScanDeps, P: PlatformPath): Promise<string[]> {
+	const deps = { env: d.env, home: d.home, platform: d.platform, join: P.join };
+	const lists = await Promise.all(
+		historyRows().map((r) =>
+			loadHistoryRoots(r.id).then((roots) => roots(deps)),
+		),
+	);
+	return lists.flat();
 }
 
 /**

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HistoryDeps, HistoryReader, HistoryRow } from "../history.js";
+import type {
+	HistoryDeps,
+	HistoryReader,
+	HistoryRoots,
+	HistoryRow,
+} from "../history.js";
 import {
 	envOf,
 	epochMs,
@@ -12,17 +17,19 @@ import {
 } from "./common.js";
 
 /** OpenCode: `session.directory` per directory from every channel's db, else its JSON session files. */
-export const read: HistoryReader = (deps) => {
-	const data = deps.join(
+export const roots: HistoryRoots = (deps) => [
+	deps.join(
 		envOf(deps, "XDG_DATA_HOME") ?? deps.join(deps.home, ".local", "share"),
 		"opencode",
-	);
-	return underRoot(deps, [data], (dir) => {
+	),
+];
+
+export const read: HistoryReader = (deps) =>
+	underRoot(deps, roots(deps), (dir) => {
 		const dbs = databases(deps, dir);
 		if (dbs.length) return dbs.flatMap((db) => fromDb(deps, db));
 		return fromStorage(deps, deps.join(dir, "storage", "session"));
 	});
-};
 
 /** upstream `packages/cli/src/database-path.ts`: `$OPENCODE_DB`, else each channel's db. */
 function databases(deps: HistoryDeps, dir: string): string[] {

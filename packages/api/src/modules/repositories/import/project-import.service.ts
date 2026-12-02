@@ -220,7 +220,7 @@ export class ProjectImportService {
 						() => {},
 						clock.now() + COMMIT_PROBE_MS,
 					);
-		const excluded = exclusions(d, P);
+		const excluded = await exclusions(d, P);
 		return {
 			ctx,
 			gate: new OpGate(),

@@ -5,6 +5,7 @@ import type {
 	HistoryDeps,
 	HistoryReader,
 	HistoryResult,
+	HistoryRoots,
 	HistoryRow,
 } from "../history.js";
 import { envOf, headLines, parseJson, str, underRoot } from "./common.js";
@@ -16,13 +17,14 @@ const PER_BUCKET = 5;
  * Claude Code: per bucket under `projects/`, the 5 newest transcripts, each read to its first
  * line with a `cwd` within 64 KiB. A bucket's name is a lossy encoding and is never decoded.
  */
-export const read: HistoryReader = (deps) => {
-	const root =
-		envOf(deps, "CLAUDE_CONFIG_DIR") ?? deps.join(deps.home, ".claude");
-	return underRoot(deps, [root], (r) =>
+export const roots: HistoryRoots = (deps) => [
+	envOf(deps, "CLAUDE_CONFIG_DIR") ?? deps.join(deps.home, ".claude"),
+];
+
+export const read: HistoryReader = (deps) =>
+	underRoot(deps, roots(deps), (r) =>
 		readProjects(deps, deps.join(r, "projects")),
 	);
-};
 
 function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
 	const rows: HistoryRow[] = [];
