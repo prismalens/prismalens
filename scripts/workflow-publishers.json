@@ -273,6 +273,13 @@
 				"env": null
 			},
 			{
+				"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+				"with": {
+					"node-version-file": ".nvmrc"
+				},
+				"env": null
+			},
+			{
 				"run": "set -eu\nmkdir -p assets\nfor name in $(node scripts/release-artifacts.mjs names \"$VERSION\" nightly); do\n  [ \"$name\" = release-artifacts.json ] && continue\n  gh release download \"$TAG\" -p \"$name\" -D assets -R \"$GITHUB_REPOSITORY\"\ndone",
 				"cwd": ".",
 				"env": null
