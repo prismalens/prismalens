@@ -278,6 +278,27 @@ jobs:
           node packages/desktop/scripts/build-app.mjs native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
           echo "file=$(ls "$GITHUB_WORKSPACE"/native/*)" >> "$GITHUB_OUTPUT"
 
+      # Over an existing app the smoke must stop before it touches it (#1239).
+      - name: The smoke refuses an existing /Applications/PrismaLens.app (macOS)
+        if: runner.os == 'macOS'
+        env:
+          INSTALLER: ${{ steps.native.outputs.file }}
+        run: |
+          app=/Applications/PrismaLens.app
+          [ ! -e "$app" ] || { echo "::error::$app already exists on the runner"; exit 1; }
+          mkdir -p "$app/Contents" && echo keep > "$app/Contents/marker"
+          set +e
+          node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$RUNNER_TEMP/refused.png" 2> "$RUNNER_TEMP/refused.err"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/refused.err"
+          marker=$(cat "$app/Contents/marker")
+          rm -rf "$app"
+          [ "$status" = 1 ] || { echo "::error::the smoke exited $status, not 1"; exit 1; }
+          grep -qF "Error: $app is already installed; remove it before running the smoke" "$RUNNER_TEMP/refused.err" || { echo "::error::no refusal message"; exit 1; }
+          [ "$marker" = keep ] || { echo "::error::the marker changed to '$marker'"; exit 1; }
+          echo "ok: refused, marker kept"
+
       - name: Install the native installer, open the app and uninstall it (xvfb on Linux)
         env:
           INSTALLER: ${{ steps.native.outputs.file }}
