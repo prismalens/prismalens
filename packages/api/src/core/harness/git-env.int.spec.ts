@@ -516,7 +516,7 @@ describe("git-spawn", () => {
 		}
 		expect(failure).toBeInstanceOf(GitSpawnError);
 		expect((failure as GitSpawnError).timedOut).toBe(true);
-	});
+	}, 30_000); // #937: 227 ms here; git, sh, sleep and taskkill took seconds on the Windows runner
 
 	it("spawnGit aborts during execution if signal fires after spawn", async () => {
 		const controller = new AbortController();
