@@ -19,6 +19,7 @@ import {
 	RemoveProjectScriptSchema,
 	RepositorySchema,
 	RepositoryWithServicesSchema,
+	RunBaseSchema,
 	ServiceRepositorySchema,
 	SetRepositoryCredentialSchema,
 	UpdateProjectScriptSchema,
@@ -162,6 +163,20 @@ export const repositoriesContract = {
 		})
 		.input(IdParamSchema)
 		.output(RepositoryWithServicesSchema),
+
+	/**
+	 * The branch and commit a new thread's copy starts from, read now (#1239)
+	 * GET /repositories/:id/run-base
+	 */
+	runBase: oc
+		.route({
+			method: "GET",
+			path: "/repositories/{id}/run-base",
+			summary: "What a new thread on this project starts from",
+			tags: ["repositories"],
+		})
+		.input(IdParamSchema)
+		.output(RunBaseSchema),
 
 	/**
 	 * Link a repository to a service

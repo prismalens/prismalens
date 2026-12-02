@@ -171,6 +171,17 @@ export class RepositoriesController {
 				return this.serializeWithServices(repo);
 			}),
 
+			runBase: implement(repositoriesContract.runBase).handler(
+				async ({ input }) => {
+					const base = await this.repositoriesService.runBase(input.id);
+					if (!base)
+						throw new ORPCError("NOT_FOUND", {
+							message: "Repository not found",
+						});
+					return base;
+				},
+			),
+
 			// POST /repositories/:id/link - Link repository to service
 			link: implement(repositoriesContract.link).handler(
 				async ({ input, context }) => {

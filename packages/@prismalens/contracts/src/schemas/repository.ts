@@ -90,6 +90,19 @@ export const WORK_IN = ["checkout", "worktree"] as const;
 export const WorkInSchema = /* @__PURE__ */ lazySchema(() => z.enum(WORK_IN));
 export type WorkIn = z.infer<typeof WorkInSchema>;
 
+/** What a new thread's copy starts from, in the thread panel's own words before Send (#1239). */
+export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** `folder`: a plain folder, worked in place; `worktree`: a run copy. */
+		workspace: z.enum(["worktree", "folder"]),
+		/** Null on a detached HEAD or a plain folder. */
+		branch: z.string().nullable(),
+		/** The commit the copy starts at; empty for a plain folder or a mirror not yet fetched. */
+		head: z.string(),
+	}),
+);
+export type RunBase = z.infer<typeof RunBaseSchema>;
+
 export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
