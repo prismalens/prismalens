@@ -500,7 +500,12 @@ describe("runMigrations — refuses incompatible histories", () => {
 		const error = await runMigrations({
 			databaseFile: file,
 			migrationsDir: lineage([BASE]),
-		}).catch((e: unknown) => e as MigrationError);
+		}).then(
+			() => {
+				throw new Error("expected runMigrations to reject");
+			},
+			(e: unknown) => e as MigrationError,
+		);
 
 		expect(error).toBeInstanceOf(MigrationError);
 		expect(error.message).toBe(
