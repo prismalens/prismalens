@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * `repositories.runBase` (#1239): the base a run will copy, shown above Home's box before Send.
+ * Real database, real git, no doubles for the repository code: a folder answers with what is
+ * checked out in it now (never the stored `defaultBranch`, which is "main" for a folder), a URL
+ * project with its `defaultBranch` on the mirror, a plain folder with the folder itself.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.setConfig({ testTimeout: 30_000 }); // real git and a migrated database; 3x the slowest expected case, at least 5 s (#1154)
+
+const env = await vi.hoisted(async () => {
+	const fs = await import("node:fs");
+	const os = await import("node:os");
+	const path = await import("node:path");
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-")));
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-home-"));
+	process.env.PRISMALENS_WORKSPACE_DIR = path.join(root, "data");
+	process.env.HOME = home;
+	process.env.GIT_CONFIG_NOSYSTEM = "1";
+	return { root, home };
+});
+
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { call as orpcCall } from "@orpc/server";
+import { ConfigService } from "@nestjs/config";
+import type { Request } from "express";
+import { telemetryStub } from "../../../test/factories/index.js";
+
+const { PrismaService } = await import("../../core/prisma/prisma.service.js");
+const { CredentialsService } = await import("../integrations/crypto/credentials.service.js");
+const { IntegrationsService } = await import("../integrations/integrations.service.js");
+const { GitCredentialService } = await import("../integrations/git-credential.service.js");
+const { RepositoriesService } = await import("./repositories.service.js");
+const { RepositoriesController } = await import("./repositories.controller.js");
+const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
+
+const git = (cwd: string, ...args: string[]) =>
+	execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], {
+		cwd,
+		encoding: "utf8",
+	}).trim();
+
+/** A folder repo with one commit on `branch`. */
+function folderRepo(name: string, branch: string): string {
+	const dir = join(env.root, "w", name);
+	mkdirSync(dir, { recursive: true });
+	git(dir, "init", "-q", "-b", branch);
+	writeFileSync(join(dir, "a.txt"), "v1");
+	git(dir, "add", "a.txt");
+	git(dir, "commit", "-q", "-m", "init");
+	return dir;
+}
+
+let prisma: InstanceType<typeof PrismaService>;
+let repos: InstanceType<typeof RepositoriesService>;
+let routes: ReturnType<InstanceType<typeof RepositoriesController>["repositories"]>;
+
+beforeAll(async () => {
+	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
+	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
+	prisma = new PrismaService();
+	await prisma.$connect();
+	const creds = new CredentialsService(new ConfigService({ PRISMALENS_ENCRYPTION_KEY: "0123456789abcdef".repeat(4) }));
+	const telemetry = telemetryStub();
+	const integrations = new IntegrationsService(prisma, creds, telemetry);
+	integrations.onModuleInit();
+	const gitCreds = new GitCredentialService(prisma, creds, integrations);
+	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
+	// runBase reads no icon; the controller's second collaborator is never touched.
+	routes = new RepositoriesController(repos, {} as never).repositories();
+}, 60_000);
+
+afterAll(async () => {
+	await prisma?.$disconnect();
+	rmSync(env.root, { recursive: true, force: true });
+	rmSync(env.home, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+	await prisma.repository.deleteMany({});
+});
+
+const runBase = (id: string) => orpcCall(routes.runBase, { id }, { context: { request: {} as Request } });
+
+describe("repositories.runBase (#1239 PR D)", () => {
+	it("answers the checked-out branch of a folder on master, though the stored default branch is main", async () => {
+		const dir = folderRepo("on-master", "master");
+		const added = await repos.addSource({ source: dir });
+		expect(added.defaultBranch).toBe("main");
+
+		expect(await runBase(added.id)).toEqual({
+			workspace: "worktree",
+			branch: "master",
+			head: git(dir, "rev-parse", "HEAD"),
+		});
+	});
+
+	it("follows the folder to feat after `git switch -c feat`, and a snapshot taken then is cut from feat at the same commit", async () => {
+		const dir = folderRepo("switches", "master");
+		const added = await repos.addSource({ source: dir });
+		expect((await runBase(added.id)).branch).toBe("master");
+
+		git(dir, "switch", "-q", "-c", "feat");
+		writeFileSync(join(dir, "b.txt"), "v2");
+		git(dir, "add", "b.txt");
+		git(dir, "commit", "-q", "-m", "on feat");
+		const tip = git(dir, "rev-parse", "HEAD");
+
+		const base = await runBase(added.id);
+		expect(base).toEqual({ workspace: "worktree", branch: "feat", head: tip });
+
+		const snap = await new RepoSourceService().snapshot(
+			{ kind: "folder", source: dir },
+			join(env.root, "dest", "switches"),
+			undefined,
+			undefined,
+			"run-base-feat",
+		);
+		expect({ from: snap.from, head: snap.head }).toEqual({ from: base.branch, head: base.head });
+	});
+
+	it("answers branch null and the commit for a detached HEAD", async () => {
+		const dir = folderRepo("detached", "master");
+		const added = await repos.addSource({ source: dir });
+		const commit = git(dir, "rev-parse", "HEAD");
+		git(dir, "checkout", "-q", "--detach");
+
+		expect(await runBase(added.id)).toEqual({ workspace: "worktree", branch: null, head: commit });
+	});
+
+	it("answers the URL project's defaultBranch on its mirror, not the remote's own HEAD branch", async () => {
+		const bare = join(env.root, "remote.git");
+		git(env.root, "init", "-q", "--bare", "-b", "main", bare);
+		const work = folderRepo("url-work", "main");
+		git(work, "remote", "add", "origin", bare);
+		git(work, "push", "-q", "origin", "main");
+		git(work, "switch", "-q", "-c", "develop");
+		writeFileSync(join(work, "d.txt"), "dev");
+		git(work, "add", "d.txt");
+		git(work, "commit", "-q", "-m", "develop");
+		git(work, "push", "-q", "origin", "develop");
+		const develop = git(work, "rev-parse", "HEAD");
+		const row = await prisma.repository.create({
+			data: { sourceKind: "url", url: `file://${bare}`, fullName: "o/remote", defaultBranch: "develop" },
+		});
+
+		expect(await runBase(row.id)).toEqual({ workspace: "worktree", branch: "develop", head: develop });
+	});
+
+	it("answers workspace folder and branch null for a plain folder that is not a git repository", async () => {
+		const dir = join(env.root, "w", "plain");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "notes.txt"), "x");
+		const added = await repos.addSource({ source: dir });
+		expect(added.plain).toBe(true);
+
+		expect(await runBase(added.id)).toMatchObject({ workspace: "folder", branch: null });
+	});
+});
