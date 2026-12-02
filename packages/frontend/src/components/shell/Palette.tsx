@@ -169,16 +169,14 @@ export function Palette({
 	// Incidents and Alerts are tabs once one exists; Tab walks only the tabs drawn (#1239).
 	const anyIncident = useQuery({
 		...orpc.incidents.list.queryOptions({ input: { limit: 1 } }),
-		select: (r) => r.data.length > 0,
 	});
 	const anyAlert = useQuery({
 		...orpc.alerts.list.queryOptions({ input: { limit: 1 } }),
-		select: (r) => r.data.length > 0,
 	});
 	const tabs = PALETTE_TABS.filter(
 		(t) =>
-			(t.id !== "incidents" || anyIncident.data === true) &&
-			(t.id !== "alerts" || anyAlert.data === true),
+			(t.id !== "incidents" || (anyIncident.data?.data.length ?? 0) > 0) &&
+			(t.id !== "alerts" || (anyAlert.data?.data.length ?? 0) > 0),
 	);
 	const schedules = useQuery({
 		...orpc.schedules.list.queryOptions({ input: {} }),
