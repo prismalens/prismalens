@@ -143,11 +143,6 @@ export function firstLineZst(compressed: Buffer, max: number): string | null {
 }
 
 async function main(): Promise<void> {
-	// CONTROL (#1317 proof, reverted next commit): the reader connects out.
-	await new Promise((r) => {
-		process.getBuiltinModule("node:net").connect(9, "192.0.2.1").on("error", r);
-		setTimeout(r, 300);
-	});
 	const input = workerData as ReaderInput;
 	const row = AGENT_REGISTRY[input.agent];
 	let result: HistoryResult;
