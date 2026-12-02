@@ -16,11 +16,7 @@ export const kiro = defineAgent({
 			reason: "Kiro ships its CLI from its own installer, not npm or PyPI",
 		},
 	],
-	entryPoints: [
-		"settings.agents",
-		"composer.agent-picker",
-		"incidents.first-run",
-	],
+	entryPoints: ["settings.agents", "composer.agent-picker", "home.agent-ready"],
 	stored: [
 		{ column: "Run.harness", value: "kiro" },
 		{ column: "Schedule.harness", value: "kiro" },

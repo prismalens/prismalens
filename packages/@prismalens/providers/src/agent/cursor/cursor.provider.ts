@@ -26,11 +26,7 @@ export const cursor = defineAgent({
 			reason: "Cursor ships its CLI from its own installer, not npm or PyPI",
 		},
 	],
-	entryPoints: [
-		"settings.agents",
-		"composer.agent-picker",
-		"incidents.first-run",
-	],
+	entryPoints: ["settings.agents", "composer.agent-picker", "home.agent-ready"],
 	stored: [
 		{ column: "Run.harness", value: "cursor" },
 		{ column: "Schedule.harness", value: "cursor" },

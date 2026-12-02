@@ -27,11 +27,7 @@ export const local = defineAgent({
 			reason: "it signs in on its own, outside PrismaLens",
 		},
 	],
-	entryPoints: [
-		"settings.agents",
-		"composer.agent-picker",
-		"incidents.first-run",
-	],
+	entryPoints: ["settings.agents", "composer.agent-picker", "home.agent-ready"],
 	stored: [
 		{ column: "Run.harness", value: "local" },
 		{ column: "Schedule.harness", value: "local" },
