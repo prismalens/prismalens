@@ -153,6 +153,9 @@ function StartGit({ id }: { id: string }) {
 			void queryClient.invalidateQueries({
 				queryKey: repositoryKeys.detail(id),
 			});
+			void queryClient.invalidateQueries({
+				queryKey: orpc.repositories.runBase.key({ input: { id } }),
+			});
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
 		},
 	});
