@@ -345,11 +345,15 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 	assert.equal(win["runs-on"], "windows-latest");
 	assert.equal(win.if, jobs["macos-tests"].if);
 	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.pull_request");
+	assert.equal(win["timeout-minutes"], 60);
+	assert.equal(jobs["macos-tests"]["timeout-minutes"], 30);
 	const install = win.steps.findIndex(
 		(st) => st.run === "pnpm install --frozen-lockfile",
 	);
 	const test = win.steps.findIndex(
-		(st) => st.run === "pnpm turbo run test --continue --concurrency=2",
+		(st) =>
+			st.run ===
+			"pnpm turbo run test --continue --log-order=stream --concurrency=2",
 	);
 	assert.equal(install >= 0 && test > install, true);
 	assert.equal(

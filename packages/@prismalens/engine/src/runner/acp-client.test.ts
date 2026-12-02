@@ -71,7 +71,7 @@ function sessionOver(child: HarnessChild): AcpSession {
 	return new AcpSession({
 		command: "harness",
 		args: [],
-		cwd: "/tmp",
+		cwd: tmpdir(),
 		launcher: launcherOf(child),
 		permission: { mode: "readOnly" } as never,
 		initTimeoutMs: 250,
@@ -140,7 +140,7 @@ describe("AcpSession when the harness pipe dies", () => {
 		const session = new AcpSession({
 			command: "harness",
 			args: [],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			launcher: launcherOf(child),
 			permission: { mode: "readOnly" } as never,
 			initTimeoutMs: 250,
@@ -161,7 +161,7 @@ describe("AcpSession when the harness pipe dies", () => {
 		const session = new AcpSession({
 			command: "harness",
 			args: [],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			launcher: launcherOf(child),
 			permission: { mode: "readOnly" } as never,
 			initTimeoutMs: 250,
@@ -209,7 +209,7 @@ describe("AcpSession tolerant wire decoding", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			env: { ...process.env, FAKE_ACP_MODE: "tolerant" },
 			permission: () => ({ allow: true, optionId: "once" }),
 			initTimeoutMs: 5_000,
@@ -251,7 +251,7 @@ describe("AcpSession tolerant wire decoding", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			env: { ...process.env, FAKE_ACP_MODE: "tolerant" },
 			permission: () => ({ allow: true, optionId: "once" }),
 			initTimeoutMs: 5_000,
@@ -450,7 +450,7 @@ describe("AcpSession session/load (#747)", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			env: {
 				...process.env,
 				FAKE_ACP_MODE: "resume",
@@ -861,7 +861,7 @@ describe("AcpSession permission stream items (#673 w21)", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			env: { ...process.env, FAKE_ACP_MODE: "ok" },
 			permission: () => ({ allow: true, optionId: "once", outcome: "allowed" }),
 			initTimeoutMs: 5_000,
@@ -892,7 +892,7 @@ describe("elicitation/create (#1024)", () => {
 		new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			env: { ...process.env, FAKE_ACP_MODE: "elicit" },
 			permission: () => ({ allow: true, optionId: "once", outcome: "approved" }),
 			...(elicit ? { elicit } : {}),
@@ -977,8 +977,8 @@ describe("run-scoped attachment folder (#1024)", () => {
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
-			cwd: "/tmp",
-			roots: { cwd: "/tmp", additional: ["/tmp/runs/r1/attachments"] },
+			cwd: tmpdir(),
+			roots: { cwd: tmpdir(), additional: [join(tmpdir(), "runs", "r1", "attachments")] },
 			env: { ...process.env, FAKE_ADDITIONAL_DIRS: "1" },
 			permission: () => ({ allow: true, optionId: "once", outcome: "approved" }),
 			initTimeoutMs: 5_000,
@@ -1139,7 +1139,7 @@ describe("AcpSession reopen noteReplayed and prelude (#1168)", () => {
 		const session = new AcpSession({
 			command: "harness",
 			args: [],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			launcher: launcherOf(child),
 			permission: { mode: "readOnly" } as never,
 			initTimeoutMs: 500,
@@ -1168,7 +1168,7 @@ describe("AcpSession reopen noteReplayed and prelude (#1168)", () => {
 		const session = new AcpSession({
 			command: "harness",
 			args: [],
-			cwd: "/tmp",
+			cwd: tmpdir(),
 			launcher: launcherOf(child),
 			permission: { mode: "readOnly" } as never,
 			initTimeoutMs: 500,

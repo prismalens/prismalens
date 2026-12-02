@@ -299,6 +299,9 @@ function guard(
 	return null;
 }
 
+// A git killed mid-checkout can hold the directory for a moment on Windows (#937).
+const REMOVE_RETRIES = { maxRetries: 10, retryDelay: 200 } as const;
+
 async function removeDir(
 	dir: string,
 	env: Record<string, string>,
@@ -313,10 +316,10 @@ async function removeDir(
 				await gitOk(["worktree", "unlock", dir], opts);
 			await gitOk(["worktree", "remove", "--force", "--force", dir], opts);
 		});
-		rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		rmSync(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 		await oneAdminCallAtATime(common, () => gitOk(["worktree", "prune"], opts));
 	} else {
-		rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		rmSync(dir, { recursive: true, force: true, ...REMOVE_RETRIES });
 	}
 	rmSync(sidecarPath(dir), { force: true });
 }

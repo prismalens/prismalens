@@ -111,7 +111,7 @@ jobs:
     name: Unit tests (windows-latest)
     if: (inputs.full || inputs.code) && !inputs.pull_request
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +131,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm turbo run test --continue --concurrency=2
+        run: pnpm turbo run test --continue --log-order=stream --concurrency=2
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
