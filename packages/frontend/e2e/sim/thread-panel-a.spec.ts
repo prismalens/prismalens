@@ -428,7 +428,7 @@ test.describe
 			const label = picked.harnesses.find(
 				(h) => h.id === picked.selection.harness,
 			)?.label;
-			expect(label, "the default agent has a label").toBeTruthy();
+			expect(label, "the default agent has a label").toMatch(/\S/);
 			await expect(dialog.getByTestId("fix-place-agent")).toContainText(
 				new RegExp(
 					`${escapeRegExp(label as string)}, (?!Agent default)[^,]+, (.+, )?Ask always`,

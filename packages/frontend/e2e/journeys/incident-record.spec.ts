@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page, test } from "@playwright/test";
+import { defaultAgent } from "./default-agent";
 import {
 	deliver,
 	eventFactory,
@@ -176,9 +177,11 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 			},
 		);
 
+		// The seeded run names no agent, so the page speaks for the one the app defaults to.
+		const agent = await defaultAgent(page);
 		await page.goto(`/incidents/${INCIDENT_ID}`);
 		await expect(page.getByTestId("transcript-end")).toContainText(
-			'Failed: OpenCode answered "harness lost the tool socket".',
+			`Failed: ${agent.label} answered "harness lost the tool socket".`,
 			{ timeout: 15_000 },
 		);
 		await expect(page.getByTestId("run-strip-label")).toHaveText(/failed/);

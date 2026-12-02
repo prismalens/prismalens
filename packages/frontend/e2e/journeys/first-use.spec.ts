@@ -10,6 +10,7 @@
  */
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { defaultAgent, escapeRegExp } from "./default-agent";
 import {
 	advancedWordsOn,
 	fixtureRepo,
@@ -23,6 +24,8 @@ test.describe("First use on a fresh workspace (#1239)", {
 	tag: "@reset-data",
 }, () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
+	// A check lasts for the stack's life (installUncheckedAgent): a retry cannot start unchecked.
+	test.describe.configure({ retries: 0 });
 
 	test.beforeEach(async ({ page }) => {
 		// A fresh browser context: the pairing cookie stays, the localStorage the pair step left
@@ -65,11 +68,16 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await expect(page.getByTestId("nav-alerts")).toHaveCount(0);
 		await expect(page.getByTestId("nav-threads")).toBeHidden();
 
+		// The one agent on PATH is the one Auto picks, and the chip names it.
+		const picked = await defaultAgent(page);
+		expect(picked.id, "Auto picks the only agent on PATH").toBe(agent.id);
 		const chip = page.getByTestId("composer-agent-ready");
 		await expect(chip).toHaveAttribute("data-state", "ready", {
 			timeout: 30_000,
 		});
-		await expect(chip).toHaveAccessibleName(/ ready$/);
+		await expect(chip).toHaveAccessibleName(
+			new RegExp(`^Agent: ${escapeRegExp(picked.label)} ready$`),
+		);
 		await expect(page.getByTestId("composer-add-project")).toHaveText(
 			"Add project",
 		);
@@ -93,10 +101,15 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await page.getByTestId("composer-input").fill(PROMPT);
 		await page.getByTestId("composer-send").click();
 		await expect(page).toHaveURL(/\/threads\/[^/]+$/);
-		// The codex session's first line, as the agent wrote it.
-		await expect(page.getByTestId("transcript-prose").first()).toHaveText(
-			"Looking at recent commits first.",
+		const threadId = new URL(page.url()).pathname.split("/").pop();
+		// A run that ended before the page opened folds its work, so the answer is the one line every open shows.
+		await expect(page.getByTestId("transcript-prose").last()).toHaveText(
+			"The p99 rise follows d37d888, which dropped the index the book list query uses.",
 			{ timeout: 30_000 },
+		);
+		const run = await page.request.get(`/api/investigations/${threadId}`);
+		expect((await run.json()).harness, "the run ran on the chip's agent").toBe(
+			agent.id,
 		);
 
 		const incidents = await page.request.get("/api/incidents/stats");
