@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	AUTO_READINESS_ORDER,
+	type AutoReadiness,
+	type HarnessSelectionInput,
 	harnessLaunch,
 	listHarnessStatus,
 	resolveHarnessSelection,
@@ -114,6 +117,89 @@ describe("resolveHarnessSelection", () => {
 		expect(rows.map((r) => r.tested?.version ?? null)).toEqual(
 			rows.map((r) => HARNESS_REGISTRY[r.id as keyof typeof HARNESS_REGISTRY].tested?.version ?? null),
 		);
+	});
+});
+
+describe("resolveHarnessSelection by readiness (#1215, #1239)", () => {
+	type State = AutoReadiness | "failed";
+	// opencode is first in registry order, claude-code second; both are on PATH.
+	const both = onPath(["opencode", "claude-agent-acp", "claude"]);
+	const pick = (first: State, second: State, extra: HarnessSelectionInput = {}) => {
+		const states: Record<string, State> = { opencode: first, "claude-code": second };
+		return resolveHarnessSelection({
+			isOnPath: both,
+			readiness: (id) => {
+				const s = states[id];
+				return s === "failed" ? "signed-out" : (s ?? "unchecked");
+			},
+			isRunnable: (id) => states[id] !== "failed",
+			...extra,
+		});
+	};
+	const FIRST = { runnable: true, harness: "opencode", auto: true };
+	const SECOND = { runnable: true, harness: "claude-code", auto: true };
+	const NONE = { runnable: false, failure: "no-harness" };
+
+	it("ranks ready, then login-unread, then unchecked, then signed-out", () => {
+		expect(AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out"]);
+	});
+
+	it("exports the readiness order from the package root", async () => {
+		const root = await import("./index.js");
+		expect(root.AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out"]);
+	});
+
+	it.each<[State, State, object]>([
+		["ready", "ready", FIRST],
+		["ready", "login-unread", FIRST],
+		["ready", "unchecked", FIRST],
+		["ready", "signed-out", FIRST],
+		["ready", "failed", FIRST],
+		["login-unread", "ready", SECOND],
+		["login-unread", "login-unread", FIRST],
+		["login-unread", "unchecked", FIRST],
+		["login-unread", "signed-out", FIRST],
+		["login-unread", "failed", FIRST],
+		["unchecked", "ready", SECOND],
+		["unchecked", "login-unread", SECOND],
+		["unchecked", "unchecked", FIRST],
+		["unchecked", "signed-out", FIRST],
+		["unchecked", "failed", FIRST],
+		["signed-out", "ready", SECOND],
+		["signed-out", "login-unread", SECOND],
+		["signed-out", "unchecked", SECOND],
+		["signed-out", "signed-out", FIRST],
+		["signed-out", "failed", FIRST],
+		["failed", "ready", SECOND],
+		["failed", "login-unread", SECOND],
+		["failed", "unchecked", SECOND],
+		["failed", "signed-out", SECOND],
+		["failed", "failed", NONE],
+	])("opencode %s vs claude-code %s picks the winner, registry order breaking ties", (first, second, winner) => {
+		expect(pick(first, second)).toMatchObject(winner);
+	});
+
+	it("selects an agent whose provider is signed out when it is the only one that starts", () => {
+		const s = resolveHarnessSelection({
+			isOnPath: onPath(["opencode"]),
+			readiness: () => "signed-out",
+		});
+		expect(s).toEqual({ runnable: true, harness: "opencode", auto: true });
+	});
+
+	it("keeps a pin on a lower-ranked agent", () => {
+		const s = pick("ready", "signed-out", { envHarness: "claude-code", pinSource: "env" });
+		expect(s).toEqual({ runnable: true, harness: "claude-code", auto: false, pinnedBy: "env" });
+	});
+
+	it("without readiness takes the first agent in registry order, as before", () => {
+		const input = { isOnPath: both };
+		expect(resolveHarnessSelection(input)).toEqual({ runnable: true, harness: "opencode", auto: true });
+		expect(resolveHarnessSelection({ ...input, readiness: (id) => (id === "opencode" ? "unchecked" : "ready") })).toEqual({
+			runnable: true,
+			harness: "claude-code",
+			auto: true,
+		});
 	});
 });
 

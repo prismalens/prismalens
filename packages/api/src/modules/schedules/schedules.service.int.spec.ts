@@ -116,6 +116,53 @@ describe("SchedulesService (#979)", () => {
 		ready.mockResolvedValue({ ready: true });
 	});
 
+	describe("built-in jobs and the alert pull (#1215)", () => {
+		const connect = async (templateId: string, status = "ACTIVE") => {
+			const integration = await prisma.integration.create({ data: { templateId, label: templateId } });
+			await prisma.connection.create({
+				data: { integrationId: integration.id, label: templateId, status, credentialsEnc: Buffer.from("{}") },
+			});
+		};
+		const builtInIds = async () => (await scheduler().list()).builtIns.map((b) => b.id);
+
+		beforeEach(async () => {
+			await prisma.connection.deleteMany();
+			await prisma.integration.deleteMany();
+		});
+
+		it("lists no alert pull while no alertmanager or prometheus connection exists", async () => {
+			expect(await builtInIds()).toEqual(["workspace-sweep"]);
+		});
+
+		it.each(["alertmanager", "prometheus"])("lists the alert pull as Pull alerts while an active %s connection exists", async (templateId) => {
+			await connect(templateId);
+			const { builtIns } = await scheduler().list();
+			expect(builtIns.map((b) => b.id)).toEqual(["workspace-sweep", "alert-pull"]);
+			expect(builtIns.find((b) => b.id === "alert-pull")?.name).toBe("Pull alerts");
+		});
+
+		it("lists no alert pull when the only alertmanager and prometheus connections are inactive, or the active one is another kind", async () => {
+			await connect("alertmanager", "REVOKED");
+			await connect("prometheus", "ERROR");
+			await connect("grafana");
+			expect(await builtInIds()).toEqual(["workspace-sweep"]);
+		});
+
+		it("pullSourceWhere selects the active alertmanager and prometheus connections, or only the kinds asked for", async () => {
+			await connect("alertmanager");
+			await connect("prometheus");
+			await connect("alertmanager", "REVOKED");
+			await connect("grafana");
+			const { pullSourceWhere } = await import("../alerts/pull-sources.js");
+			const templates = async (kinds?: ("alertmanager" | "prometheus")[]) =>
+				(await prisma.connection.findMany({ where: pullSourceWhere(kinds), include: { integration: true } }))
+					.map((c) => `${c.integration.templateId}:${c.status}`)
+					.sort();
+			expect(await templates()).toEqual(["alertmanager:ACTIVE", "prometheus:ACTIVE"]);
+			expect(await templates(["prometheus"])).toEqual(["prometheus:ACTIVE"]);
+		});
+	});
+
 	describe("any subject, Report and When it asks (#1020)", () => {
 		const project = (over: Record<string, unknown> = {}) =>
 			prisma.repository.create({
