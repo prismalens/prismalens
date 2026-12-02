@@ -141,7 +141,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 			await page.request.get("/api/repositories?limit=100")
 		).json()) as { data: { id: string; fullName: string }[] };
 		const project = data.find((r) => r.fullName === "workbench");
-		expect(project, "the fixture is a project").toBeDefined();
+		expect(project?.fullName, "the fixture is a project").toBe("workbench");
 		await page.goto(`/projects/${project?.id}`);
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		expect(await advancedWordsOn(page), "project page").toEqual([]);
