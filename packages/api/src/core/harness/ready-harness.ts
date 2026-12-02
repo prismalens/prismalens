@@ -5,12 +5,17 @@ import { ORPCError } from "@orpc/nest";
 import type { RunChoice } from "@prismalens/contracts";
 import type { HarnessService } from "./harness.service.js";
 
-/** Refuses a run before anything is written when its agent cannot start (#520, ADR-0031). */
+/**
+ * Refuses a person's run before anything is written when its agent cannot start (#520, ADR-0031).
+ * Returns the choice with the admitted agent named, so dispatch runs that agent and no later pick (#1239).
+ */
 export async function requireReadyHarness(
 	harness: Pick<HarnessService, "resolveSelection" | "ensureReady">,
 	requested: RunChoice = {},
-): Promise<void> {
-	const selection = await harness.resolveSelection(requested);
+): Promise<RunChoice> {
+	const selection = await harness.resolveSelection(requested, {
+		personStarted: true,
+	});
 	if (!selection.runnable) {
 		throw new ORPCError("PRECONDITION_FAILED", {
 			message: selection.reason,
@@ -35,4 +40,5 @@ export async function requireReadyHarness(
 			},
 		});
 	}
+	return { ...requested, harness: selection.harness };
 }

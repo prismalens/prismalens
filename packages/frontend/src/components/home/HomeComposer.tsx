@@ -36,7 +36,7 @@ import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useToast } from "@/hooks/use-toast";
-import { useRepositories, useServices } from "@/lib/api/hooks";
+import { useCheckHarness, useRepositories, useServices } from "@/lib/api/hooks";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import type { ImportedAgent } from "@/lib/import-agent";
 import {
@@ -468,6 +468,9 @@ function SubjectPicker({
 
 export { agentReadiness };
 
+/** Agents Home has asked to check on this page load: one ask each, so a refusal is not retried (#1239). */
+const askedChecks = new Set<HarnessId>();
+
 /** The default agent's logo with its readiness dot; not ready opens Settings, Agent. */
 export function AgentReady({
 	agentId,
@@ -477,12 +480,21 @@ export function AgentReady({
 	model?: string;
 } = {}) {
 	const choice = useAgentChoice();
-	if (choice.isLoading) return null;
+	const { mutate: check } = useCheckHarness();
 	// The box's own agent and model when it reports them; else the default's.
-	const seeded = agentId
-		? choice.harnesses.find((x) => x.id === agentId)
-		: undefined;
+	const seeded =
+		agentId && !choice.isLoading
+			? choice.harnesses.find((x) => x.id === agentId)
+			: undefined;
 	const h = seeded ?? choice.effective;
+	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
+	const unchecked = h?.installed && !h.checked ? (h.id as HarnessId) : null;
+	useEffect(() => {
+		if (!unchecked || askedChecks.has(unchecked)) return;
+		askedChecks.add(unchecked);
+		check({ id: unchecked, background: true });
+	}, [unchecked, check]);
+	if (choice.isLoading) return null;
 	const model =
 		given ??
 		(seeded ? (choice.models[seeded.id as HarnessId] ?? "") : choice.model);

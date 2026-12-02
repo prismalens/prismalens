@@ -204,7 +204,19 @@ export class SettingsController {
 				}
 			}),
 			checkHarness: implement(settingsContract.harnesses.checkHarness).handler(
-				async ({ input }) => this.harnessService.check(input.id as HarnessId),
+				async ({ input }) => {
+					const id = input.id as HarnessId;
+					if (!input.background) return this.harnessService.check(id);
+					try {
+						return await this.harnessService.backgroundCheck(id);
+					} catch (error) {
+						if (error instanceof HarnessSettingsError)
+							throw new ORPCError("PRECONDITION_FAILED", {
+								message: error.message,
+							});
+						throw error;
+					}
+				},
 			),
 			checkAllHarnesses: implement(
 				settingsContract.harnesses.checkAllHarnesses,
