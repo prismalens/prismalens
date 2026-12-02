@@ -253,14 +253,12 @@ export class RepoSourceService {
 		onOutput?: (chunk: string) => void,
 	): Promise<Snapshot> {
 		signal?.throwIfAborted();
-		// A URL is cloned once, into its mirror; each run gets a workspace of that (#925).
 		const mirror = src.kind === "url";
-		const repo = mirror
-			? await abortable(this.ensureMirror(src), signal)
-			: src.source;
-		const tip = at
-			? null
-			: await this.headOf(repo, mirror ? src.defaultBranch : undefined);
+		const base = at ? null : await this.runBase(src, signal);
+		const repo =
+			base?.repo ??
+			(mirror ? await abortable(this.ensureMirror(src), signal) : src.source);
+		const tip = base?.tip ?? null;
 		const commit = at ?? (tip as SourceCheck).head;
 		if (at && !(await this.hasCommit(repo, at, signal)))
 			throw new Error(`Commit ${at} could not be checked out from this source`);
@@ -292,6 +290,29 @@ export class RepoSourceService {
 			from: tip?.branch ?? null,
 			...added,
 		};
+	}
+
+	/**
+	 * What a run's copy starts from: a folder's checked-out HEAD now, a URL's default branch on
+	 * its mirror (#925). `fetch: false` reads a mirror already on disk without fetching; one not yet
+	 * cloned is cloned once (#1239).
+	 */
+	async runBase(
+		src: RepoSource,
+		signal?: AbortSignal,
+		opts: { fetch?: boolean } = {},
+	): Promise<{ repo: string; tip: SourceCheck }> {
+		const mirror = src.kind === "url";
+		if (mirror && opts.fetch === false) {
+			const path = mirrorPathFor(src.source);
+			if (existsSync(join(path, "HEAD")))
+				return { repo: path, tip: await this.headOf(path, src.defaultBranch) };
+		}
+		const repo = mirror
+			? await abortable(this.ensureMirror(src), signal)
+			: src.source;
+		const tip = await this.headOf(repo, mirror ? src.defaultBranch : undefined);
+		return { repo, tip };
 	}
 
 	/**

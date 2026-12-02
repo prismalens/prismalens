@@ -4,32 +4,21 @@
 import { type Investigation, projectKindOf } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-	ChevronLeft,
-	GitBranchPlus,
-	MessageSquare,
-	Server,
-} from "lucide-react";
-import { type FormEvent, useState } from "react";
-import { SendTestAlert } from "@/components/alertTest/SendTestAlert";
+import { ChevronLeft, GitBranchPlus, MessageSquare } from "lucide-react";
 import { TickDot } from "@/components/schedules/TickDot";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
 	repositoryKeys,
-	useLinkRepository,
+	runBaseLabel,
 	useRepository,
+	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
-import {
-	useCreateService,
-	useService,
-} from "@/lib/api/hooks/use-services-orpc";
 import { useThreads } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
@@ -44,12 +33,13 @@ const TONE = {
 } as const;
 
 /**
- * A project's page (#1020): its name and code, a new thread on it, its threads,
- * and Make it a service. Thread titles are the user's own first lines, plain text.
+ * A project's page (#1020): its name and code, a new thread on it and its threads.
+ * Make it a service lives on the Services tab (#1239). Thread titles are the user's own first lines, plain text.
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
 	const threads = useThreads({ repositoryId: id });
+	const runBase = useRunBase(id);
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
 		<Button variant="text" size="sm" asChild>
@@ -72,7 +62,6 @@ export function ProjectPage({ id }: { id: string }) {
 	}
 	const p = repo.data;
 	const kind = projectKindOf(p);
-	const linked = p.services ?? [];
 	const rows = threads.data?.data ?? [];
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
@@ -114,7 +103,11 @@ export function ProjectPage({ id }: { id: string }) {
 							<KindMark kind={kind} className="flex items-center gap-1.5" />
 							{p.syncError
 								? p.syncError
-								: [p.syncBranch, p.syncHead?.slice(0, 7)]
+								: // The run base read now, so a branch switched since adding never shows stale.
+									[
+										runBase.data ? runBase.data.branch : p.syncBranch,
+										(runBase.data?.head || p.syncHead)?.slice(0, 7),
+									]
 										.filter(Boolean)
 										.join(" ")}
 						</span>
@@ -122,9 +115,8 @@ export function ProjectPage({ id }: { id: string }) {
 					</section>
 					<NewThread
 						subject={{ kind: "project", repositoryId: id }}
-						branch={
-							kind === "folder" ? null : (p.syncBranch ?? p.defaultBranch)
-						}
+						branch={runBaseLabel(runBase.data)}
+						onFocusBox={() => void runBase.refetch()}
 					/>
 					<section aria-label="Threads" data-testid="project-threads">
 						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
@@ -145,30 +137,6 @@ export function ProjectPage({ id }: { id: string }) {
 							</ul>
 						)}
 					</section>
-					<section aria-label="Send a test alert" className="grid gap-2">
-						<h2 className="ml-1 text-heading text-text-2">Try an alert</h2>
-						<SendTestAlert
-							project={{
-								id,
-								fullName: p.fullName,
-								plain: kind === "folder" && p.plain,
-							}}
-						/>
-					</section>
-					{kind === "folder" ? (
-						<p
-							className="ml-1 text-meta text-text-3"
-							data-testid="make-service-needs-git"
-						>
-							Services need git
-						</p>
-					) : (
-						<MakeService
-							repositoryId={id}
-							defaultName={p.fullName}
-							linked={linked.map((s) => s.serviceId)}
-						/>
-					)}
 				</div>
 			</div>
 		</div>
@@ -184,6 +152,9 @@ function StartGit({ id }: { id: string }) {
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: repositoryKeys.detail(id),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: orpc.repositories.runBase.key({ input: { id } }),
 			});
 			void queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
 		},
@@ -230,114 +201,5 @@ function ThreadRow({ thread }: { thread: Investigation }) {
 				<TickDot tone={TONE[thread.status]} />
 			</Link>
 		</li>
-	);
-}
-
-/**
- * Make it a service: a name only, the project's by default. Alerts reach it by the
- * existing `service=<name>` label rule, shown read-only (#1020, OBJ-007).
- */
-export function MakeService({
-	repositoryId,
-	defaultName,
-	linked,
-}: {
-	repositoryId: string;
-	defaultName: string;
-	linked: string[];
-}) {
-	const create = useCreateService();
-	const link = useLinkRepository();
-	const service = useService(linked[0] ?? "");
-	const [name, setName] = useState(defaultName);
-	const [error, setError] = useState<string | null>(null);
-	// The service made by an attempt whose link failed: a retry links it, never makes another.
-	const [made, setMade] = useState<string | null>(null);
-	const first = linked[0];
-	if (first) {
-		const serviceName = service.data?.name;
-		return (
-			<section
-				aria-label="Service"
-				className="grid gap-1"
-				data-testid="project-service"
-			>
-				<span className="flex items-center gap-2 text-body text-text-2">
-					<Server className="size-4 shrink-0 text-text-3" aria-hidden />
-					<Link
-						to="/services/$id"
-						params={{ id: first }}
-						className="text-text-1 hover:underline"
-					>
-						Open service
-					</Link>
-				</span>
-				{serviceName && (
-					<p
-						className="ml-6 font-mono text-meta text-text-3"
-						data-testid="project-service-rule"
-					>
-						service={serviceName}
-					</p>
-				)}
-			</section>
-		);
-	}
-	const onMake = async (e: FormEvent) => {
-		e.preventDefault();
-		const n = name.trim();
-		if (!n) return;
-		setError(null);
-		try {
-			let serviceId = made;
-			if (!serviceId) {
-				serviceId = (await create.mutateAsync({ name: n })).id;
-				setMade(serviceId);
-			}
-			await link.mutateAsync({ id: repositoryId, serviceId });
-		} catch (err) {
-			setError(getErrorMessage(err));
-		}
-	};
-	return (
-		<section
-			aria-label="Make it a service"
-			className="grid gap-2"
-			data-testid="make-service"
-		>
-			<h2 className="ml-1 text-heading text-text-2">Make it a service</h2>
-			<form onSubmit={(e) => void onMake(e)} className="flex gap-2">
-				<Input
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					readOnly={create.isPending || !!made}
-					aria-label="Service name"
-					data-testid="make-service-name"
-				/>
-				<Button
-					type="submit"
-					variant="secondary"
-					disabled={!name.trim() || create.isPending || link.isPending}
-					data-testid="make-service-submit"
-				>
-					Make service
-				</Button>
-			</form>
-			<p
-				className="ml-1 text-meta text-text-3"
-				data-testid="make-service-label"
-			>
-				Alerts labelled{" "}
-				<span className="font-mono text-text-2">
-					service={name.trim() || defaultName}
-				</span>{" "}
-				open incidents here.
-			</p>
-			{error && (
-				<p className="ml-1 text-meta text-danger" role="alert">
-					{error}
-				</p>
-			)}
-		</section>
 	);
 }

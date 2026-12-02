@@ -7,7 +7,7 @@ import type {
 	Severity,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
 	Bot,
 	Boxes,
@@ -36,7 +36,11 @@ import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useToast } from "@/hooks/use-toast";
-import { useRepositories, useServices } from "@/lib/api/hooks";
+import { useCheckHarness, useRepositories, useServices } from "@/lib/api/hooks";
+import {
+	runBaseLabel,
+	useRunBase,
+} from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import type { ImportedAgent } from "@/lib/import-agent";
 import {
@@ -50,7 +54,6 @@ import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { AgentRecovery } from "./AgentRecovery";
 import { HomeHandover as HomeHandoverView } from "./HomeHandover";
-import { HomePurpose as HomePurposeView } from "./HomePurpose";
 import { useImportHandOff } from "./use-import-handoff";
 
 /** Repeat's dialog loads when it opens (#1101 category 12). */
@@ -87,7 +90,6 @@ const SEVERITY_WORD: Record<Severity, string> = {
 // Home's own queries (services, projects, schedules) redraw the box; the parts below take no
 // props and redraw only on their own data (#1101 cat 1.8: no task over 100 ms while it loads).
 const HomeHandover = memo(HomeHandoverView);
-const HomePurpose = memo(HomePurposeView);
 const RestartNoticeInline = memo(function RestartNoticeInline() {
 	return <RestartNotice inline />;
 });
@@ -175,6 +177,7 @@ export function HomeComposer({
 		if (onlyId) set({ project: onlyId });
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
+	const runBase = useRunBase(repo?.id);
 	// A project that an alert reached lists once, and its same-name service carries the incident.
 	const folded = serviceOfProject(services, repos, picked.project);
 	const service = services.find((s) => s.id === picked.service) ?? folded;
@@ -242,7 +245,7 @@ export function HomeComposer({
 						data-testid="composer-add-project"
 					>
 						<Plus aria-hidden className="size-3.5" />
-						Add a project
+						Add project
 					</button>
 				</Hint>
 			)}
@@ -316,7 +319,6 @@ export function HomeComposer({
 			<h2 className="text-center text-display text-text-1">
 				What should we work on?
 			</h2>
-			<HomePurpose />
 			<NewThread
 				key={search.draft ?? "home"}
 				quiet={showSetup}
@@ -325,7 +327,8 @@ export function HomeComposer({
 				subject={subject}
 				scopeSubject={subjectOf(picked)}
 				draft={search.draft}
-				branch={repo?.defaultBranch ?? null}
+				branch={runBaseLabel(runBase.data)}
+				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				incident={incident}
 				note={!!search.note}
 				top={top}
@@ -403,7 +406,6 @@ function SubjectPicker({
 	onPick: (value: string) => void;
 	onAddProject: () => void;
 }) {
-	const navigate = useNavigate();
 	// Read when the menu renders, so a send in this tab shows up next time.
 	const menu = subjectMenu(projects, services, lastSubject());
 	const kindIcon = (v: string) =>
@@ -454,12 +456,6 @@ function SubjectPicker({
 					icon: Plus,
 					run: onAddProject,
 				},
-				{
-					id: "add-service",
-					name: "Add a service",
-					icon: Plus,
-					run: () => void navigate({ to: "/services", search: { add: "1" } }),
-				},
 			]}
 			testId="composer-subject"
 		/>
@@ -467,6 +463,9 @@ function SubjectPicker({
 }
 
 export { agentReadiness };
+
+/** Agents Home has asked to check on this page load: one ask each, so a refusal is not retried (#1239). */
+const askedChecks = new Set<HarnessId>();
 
 /** The default agent's logo with its readiness dot; not ready opens Settings, Agent. */
 export function AgentReady({
@@ -477,12 +476,21 @@ export function AgentReady({
 	model?: string;
 } = {}) {
 	const choice = useAgentChoice();
-	if (choice.isLoading) return null;
+	const { mutate: check } = useCheckHarness();
 	// The box's own agent and model when it reports them; else the default's.
-	const seeded = agentId
-		? choice.harnesses.find((x) => x.id === agentId)
-		: undefined;
+	const seeded =
+		agentId && !choice.isLoading
+			? choice.harnesses.find((x) => x.id === agentId)
+			: undefined;
 	const h = seeded ?? choice.effective;
+	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
+	const unchecked = h?.installed && !h.checked ? (h.id as HarnessId) : null;
+	useEffect(() => {
+		if (!unchecked || askedChecks.has(unchecked)) return;
+		askedChecks.add(unchecked);
+		check({ id: unchecked, background: true });
+	}, [unchecked, check]);
+	if (choice.isLoading) return null;
 	const model =
 		given ??
 		(seeded ? (choice.models[seeded.id as HarnessId] ?? "") : choice.model);

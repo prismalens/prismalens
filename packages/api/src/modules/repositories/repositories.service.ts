@@ -13,10 +13,15 @@ import type {
 	AddRepositorySourceInput,
 	GitCredentialDisplay,
 	ProjectScript,
+	RunBase,
 } from "@prismalens/contracts";
 import type { Repository, ServiceRepository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
-import { repoLabel, shownRepoName } from "../../core/harness/git-credential.js";
+import {
+	type GitCredential,
+	repoLabel,
+	shownRepoName,
+} from "../../core/harness/git-credential.js";
 import {
 	classifySource,
 	displayNameFor,
@@ -385,6 +390,49 @@ export class RepositoriesService {
 		]);
 
 		return { data, total };
+	}
+
+	/** What a new thread's copy starts from, by the snapshot's own rule; a URL is not fetched (#1239). */
+	async runBase(id: string): Promise<RunBase | null> {
+		const repo = await this.prisma.repository.findUnique({ where: { id } });
+		if (!repo) return null;
+		if (repo.plain) return { workspace: "folder", branch: null, head: "" };
+		const kind = repo.sourceKind === "folder" ? "folder" : "url";
+		const read = (credential?: GitCredential) =>
+			this.repoSource.runBase(
+				{
+					kind,
+					source: repo.url,
+					defaultBranch: repo.defaultBranch,
+					credential,
+				},
+				undefined,
+				{ fetch: false },
+			);
+		// A missing mirror is cloned with the row's own credential, as validateUrl reads it.
+		const base = await (kind === "folder"
+			? read()
+			: this.gitCredentials
+					.withCredential(
+						{
+							sourceKind: "url",
+							url: repo.url,
+							connectionId: repo.connectionId,
+							pick: pickOf(repo.metadata),
+						},
+						read,
+					)
+					.then((r) => r.result)
+		).catch(() => null);
+		return {
+			workspace: "worktree",
+			branch: base
+				? base.tip.branch
+				: kind === "url"
+					? repo.defaultBranch
+					: repo.syncBranch,
+			head: base?.tip.head ?? repo.syncHead ?? "",
+		};
 	}
 
 	/**

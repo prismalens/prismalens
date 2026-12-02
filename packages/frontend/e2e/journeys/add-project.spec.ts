@@ -51,7 +51,8 @@ test.describe("#1020 — Add project", () => {
 			page.getByTestId("project-code").getByTestId("project-kind"),
 		).toHaveAttribute("data-kind", "folder");
 		await expect(page.getByTestId("project-start-git")).toBeVisible();
-		await expect(page.getByTestId("make-service-needs-git")).toBeVisible();
+		// "Services need git" left the project page with Make it a service (#1239).
+		await expect(page.getByTestId("make-service-needs-git")).toHaveCount(0);
 		await expect(page.getByTestId("project-code")).not.toContainText(
 			"not a git repository",
 		);

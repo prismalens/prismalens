@@ -12,6 +12,7 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { defaultAgent, escapeRegExp } from "../journeys/default-agent";
 import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
@@ -148,8 +149,9 @@ const VIA: Record<string, string> = {
 	Gemini: "Gemini CLI",
 };
 
-/** The box's model chip names a model, shows its maker's mark, and says which agent runs it. */
-async function chipNames(page: Page, agent: string) {
+/** The box's model chip names a model, shows its maker's mark, and says which agent runs it; with no agent named, the default one. */
+async function chipNames(page: Page, agent?: string) {
+	const via = agent ? VIA[agent] : (await defaultAgent(page)).label;
 	const chip = page.getByTestId("agent-picker");
 	await expect(
 		chip.locator(
@@ -158,7 +160,7 @@ async function chipNames(page: Page, agent: string) {
 	).toHaveCount(1);
 	await expect(chip).toHaveAttribute(
 		"aria-label",
-		new RegExp(`^Model: [^…]+ · via ${VIA[agent]}$`),
+		new RegExp(`^Model: [^…]+ · via ${escapeRegExp(via)}$`),
 	);
 }
 
@@ -229,7 +231,7 @@ Then(
 				"Reading worker/consumer.py to see how the queue is drained.",
 			);
 		}
-		await chipNames(page, "OpenCode");
+		await chipNames(page);
 	},
 );
 

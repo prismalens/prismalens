@@ -40,6 +40,8 @@ const prs: Record<number, string> = {};
 let fixChild = "";
 let headSha = "";
 
+const escapeRegExp = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const shot = async (page: Page, name: string) => {
 	mkdirSync(SHOTS, { recursive: true });
 	await page.screenshot({ path: join(SHOTS, `${name}.png`) });
@@ -418,8 +420,19 @@ test.describe
 			const dialog = page.getByTestId("fix-dialog");
 			await expect(dialog.getByTestId("fix-text")).toBeVisible();
 			// The agent reads in words: its name, model and access level, never a raw id.
+			// Which agent Auto picks is the ranking's call, so the name is read from the app.
+			const picked = await ok<{
+				harnesses: { id: string; label: string }[];
+				selection: { harness: string };
+			}>("GET", "/settings/harnesses");
+			const label = picked.harnesses.find(
+				(h) => h.id === picked.selection.harness,
+			)?.label;
+			expect(label, "the default agent has a label").toMatch(/\S/);
 			await expect(dialog.getByTestId("fix-place-agent")).toContainText(
-				/OpenCode, (?!Agent default)[^,]+, (.+, )?Ask always/,
+				new RegExp(
+					`${escapeRegExp(label as string)}, (?!Agent default)[^,]+, (.+, )?Ask always`,
+				),
 			);
 			const shown = (await dialog.getByTestId("fix-text").innerText()).trim();
 			expect(shown.replace(/\s+/g, " ")).toBe(
@@ -916,9 +929,20 @@ test.describe
 			await expect(rows.first()).toHaveAttribute("data-id", "s-fail");
 			// The agent's mark is its owner's logo, drawn at a real size.
 			const mark = rows.first().getByTestId("agent-logo");
-			await expect(mark).toHaveAttribute("data-brand", "opencode");
+			// Its sub-agents ran on the thread's own agent, which Auto chose, so it is read from the app.
+			const own = await ok<{ agent: { harness: string | null } }>(
+				"GET",
+				`/threads/${thread}/context`,
+			);
+			expect(own.agent.harness, "the thread has an agent").toMatch(/\S/);
+			await expect(mark).toHaveAttribute(
+				"data-brand",
+				own.agent.harness as string,
+			);
 			const box = await mark.boundingBox();
-			expect([box?.width, box?.height]).toEqual([16, 20]);
+			// DetailsStarted draws size-3.5 (14px); the brand's `min` in assets/brands.ts lifts it, and only OpenCode has one (16×20).
+			const drawn = own.agent.harness === "opencode" ? [16, 20] : [14, 14];
+			expect([box?.width, box?.height]).toEqual(drawn);
 			await expect(rows.first()).toHaveAttribute("data-state", "failed");
 			const toggle = page.getByTestId("started-finished-toggle");
 			await expect(toggle).toContainText("Finished");

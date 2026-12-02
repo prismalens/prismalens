@@ -15,7 +15,7 @@ export const opencode = defineAgent({
 	entryPoints: [
 		"settings.agents",
 		"composer.agent-picker",
-		"incidents.first-run",
+		"home.agent-ready",
 		"projects.import",
 	],
 	stored: [

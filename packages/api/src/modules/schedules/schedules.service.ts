@@ -42,6 +42,7 @@ import {
 	PrismaJobStore,
 	SCHEDULED_KIND,
 } from "../../infrastructure/dispatch/job-store.js";
+import { pullSourceWhere } from "../alerts/pull-sources.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { isUnseen } from "../threads/thread-sections.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
@@ -1149,9 +1150,10 @@ export class SchedulesService
 
 	/** Housekeeping PrismaLens runs itself, read-only; its code stays where it lives (#925). */
 	private async builtIns(): Promise<BuiltInJob[]> {
-		const pull = await this.prisma.setting.findUnique({
-			where: { key: "ALERT_PULL" },
-		});
+		const [pull, sources] = await Promise.all([
+			this.prisma.setting.findUnique({ where: { key: "ALERT_PULL" } }),
+			this.prisma.connection.count({ where: pullSourceWhere() }),
+		]);
 		let lastPulledAt: string | null = null;
 		try {
 			lastPulledAt = pull
@@ -1172,16 +1174,20 @@ export class SchedulesService
 				ok: null,
 				nextRunAt: null,
 			},
-			{
-				id: "alert-pull",
-				name: "Pull alerts from Alertmanager",
-				description: "Catches alerts sent while PrismaLens was off",
-				cadence: "When PrismaLens starts",
-				lastRunAt: lastPulledAt,
-				lastResult: null,
-				ok: null,
-				nextRunAt: null,
-			},
+			...(sources > 0
+				? [
+						{
+							id: "alert-pull",
+							name: "Pull alerts",
+							description: "Catches alerts sent while PrismaLens was off",
+							cadence: "When PrismaLens starts",
+							lastRunAt: lastPulledAt,
+							lastResult: null,
+							ok: null,
+							nextRunAt: null,
+						},
+					]
+				: []),
 		];
 	}
 }

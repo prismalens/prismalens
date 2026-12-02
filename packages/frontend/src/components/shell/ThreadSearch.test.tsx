@@ -10,6 +10,8 @@ import { feedInput, projectOptions } from "./ThreadFilters";
 const h = vi.hoisted(() => ({
 	phone: false,
 	repoArgs: [] as Array<Record<string, unknown>>,
+	incidents: [] as Array<Record<string, unknown>>,
+	alerts: [] as Array<Record<string, unknown>>,
 	threads: [
 		{ id: "t1", title: "Why the pool", kind: "chat" },
 		{ id: "t2", title: "Checkout down", kind: "investigation" },
@@ -23,18 +25,37 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
+// The palette's server searches: only the `{ limit: 1 }` existence probes of
+// incidents and alerts answer, from h.incidents and h.alerts.
 vi.mock("@tanstack/react-query", () => ({
-	useQuery: () => ({ data: undefined }),
+	useQuery: (opts: { queryKey?: [string, { limit?: number } | undefined] }) => {
+		const [route, input] = opts.queryKey ?? [];
+		const rows =
+			route === "incidents.list"
+				? h.incidents
+				: route === "alerts.list"
+					? h.alerts
+					: undefined;
+		return {
+			data:
+				rows && input?.limit === 1
+					? { data: rows.slice(0, 1), total: rows.length }
+					: undefined,
+		};
+	},
 }));
-// The palette's server searches; the query hook above answers none of them.
 vi.mock("@/lib/api/orpc-client", () => {
-	const route = { queryOptions: () => ({}) };
+	const route = (name: string) => ({
+		queryOptions: (opts?: { input?: unknown }) => ({
+			queryKey: [name, opts?.input],
+		}),
+	});
 	return {
 		orpc: {
-			incidents: { list: route },
-			alerts: { list: route },
-			schedules: { list: route },
-			threads: { searchMessages: route },
+			incidents: { list: route("incidents.list") },
+			alerts: { list: route("alerts.list") },
+			schedules: { list: route("schedules.list") },
+			threads: { searchMessages: route("threads.searchMessages") },
 		},
 	};
 });
@@ -95,6 +116,8 @@ let root: Root;
 const THREADS = [...h.threads];
 beforeEach(() => {
 	h.threads = [...THREADS];
+	h.incidents = [];
+	h.alerts = [];
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -139,6 +162,16 @@ describe("the search palette (#1101 category 19)", () => {
 
 describe("the palette's type tabs and keys (#1101 category 19)", () => {
 	it("lists every type, moves the selected tab on Tab, and names the keys in its footer", async () => {
+		h.incidents = [
+			{
+				id: "i1",
+				number: 1,
+				title: "Checkout down",
+				severity: "high",
+				status: "open",
+			},
+		];
+		h.alerts = [{ id: "a1", title: "High error rate" }];
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
 			root.render(<ThreadSearch open onOpenChange={() => {}} />),
@@ -174,6 +207,48 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[data-testid="palette-keys"]')?.textContent,
 		).toBe("↑↓ MoveEnter OpenAltEnter ActionsTab TypeEsc Close");
+	});
+});
+
+describe("the palette's type tabs on a fresh workspace (#1239)", () => {
+	it("shows neither Incidents nor Alerts with no record of either, and Tab walks the rendered tabs only", async () => {
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const tabs = () =>
+			Array.from(document.querySelectorAll('[role="tab"]')).map(
+				(t) => t.textContent,
+			);
+		expect(tabs()).toEqual([
+			"All",
+			"Threads",
+			"Pull requests",
+			"Messages",
+			"Projects",
+			"Schedules",
+			"Actions",
+		]);
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		const tab = async () =>
+			act(async () => {
+				input.dispatchEvent(
+					new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+				);
+			});
+		const selected = () =>
+			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+		await tab();
+		expect(selected()).toBe("Threads");
+		await tab();
+		expect(selected()).toBe("Pull requests");
+		await tab();
+		expect(selected()).toBe("Messages");
+		await tab();
+		expect(selected()).toBe("Projects");
 	});
 });
 

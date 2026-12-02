@@ -15,6 +15,9 @@ const investigate = vi.fn();
 const updateIncident = vi.fn(async () => ({}));
 const navigate = vi.fn(async (_to: unknown) => {});
 const startThread = vi.fn();
+const agent = vi.hoisted(() => ({
+	effective: undefined as { id: string } | undefined,
+}));
 
 vi.mock("./Composer", () => ({
 	Composer: (props: {
@@ -28,8 +31,8 @@ vi.mock("./Composer", () => ({
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({
 	useAgentChoice: () => ({
-		harnesses: [],
-		effective: undefined,
+		harnesses: agent.effective ? [agent.effective] : [],
+		effective: agent.effective,
 		model: "",
 		models: {},
 		efforts: {},
@@ -58,6 +61,7 @@ let root: Root;
 beforeEach(() => {
 	send = null;
 	scope = null;
+	agent.effective = undefined;
 	createIncident.mockReset();
 	investigate.mockReset();
 	updateIncident.mockClear();
@@ -261,5 +265,53 @@ describe("NewThread's first message (#1100)", () => {
 			params: { id: "run-1" },
 		});
 		expect(settled).toHaveBeenCalledWith("sent");
+	});
+});
+
+describe("NewThread names the agent it shows (#1215)", () => {
+	const message = {
+		text: "checkout is down",
+		attachments: [],
+		quotes: [],
+		references: [],
+	} as SendEnvelope;
+	const codex = {
+		id: "codex",
+		label: "Codex",
+		installed: true,
+		checked: { outcome: "answers-acp" },
+		providerSignIn: "na",
+		models: { source: "harness", asOf: "", entries: [] },
+	};
+
+	it("starts a thread on the chip's agent with its access level when the user picked none", async () => {
+		agent.effective = codex;
+		startThread.mockResolvedValue({ investigationId: "run-1" });
+		await act(async () =>
+			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
+		);
+		await send?.(message);
+		expect(startThread).toHaveBeenCalledWith(
+			expect.objectContaining({ harness: "codex", accessLevel: "supervised" }),
+		);
+	});
+
+	it("investigates on the chip's agent with its access level when the user picked none", async () => {
+		agent.effective = codex;
+		createIncident.mockResolvedValue({ id: "inc-1" });
+		investigate.mockResolvedValue({ investigationId: "run-1" });
+		await act(async () =>
+			root.render(
+				<NewThread subject={{ kind: "none" }} branch={null} incident="high" />,
+			),
+		);
+		await send?.(message);
+		expect(investigate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: "inc-1",
+				harness: "codex",
+				accessLevel: "supervised",
+			}),
+		);
 	});
 });

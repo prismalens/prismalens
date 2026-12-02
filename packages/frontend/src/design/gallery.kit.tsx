@@ -146,7 +146,7 @@ function Cards() {
 						onOpen={noop}
 					/>
 					<ListCard
-						title="Pull alerts from Alertmanager"
+						title="Pull alerts"
 						status="idle"
 						meta="When PrismaLens starts"
 						onOpen={noop}

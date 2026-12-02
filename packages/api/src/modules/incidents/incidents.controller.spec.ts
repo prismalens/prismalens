@@ -6,8 +6,11 @@ import type { HarnessSelection } from "@prismalens/config/harness-selection";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../../core/harness/harness.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import type { DraftsService } from "../composer/drafts.service.js";
 import type { IntegrationsService } from "../integrations/integrations.service.js";
+import type { AttachmentsService } from "../investigations/attachments.service.js";
 import type { InvestigationsService } from "../investigations/investigations.service.js";
+import type { ReferencesService } from "../references/references.service.js";
 import { IncidentsController } from "./incidents.controller.js";
 import type { IncidentsService } from "./incidents.service.js";
 
@@ -367,6 +370,38 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		);
 	});
 
+	it.each(["investigate", "chat"] as const)(
+		"%s queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)",
+		async (handler) => {
+			const resolveSelection = vi
+				.fn()
+				.mockResolvedValueOnce({ runnable: true, harness: "claude-code", auto: true })
+				.mockResolvedValue({ runnable: true, harness: "codex", auto: true });
+			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-race") };
+			const controller = new IncidentsController(
+				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
+				{
+					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-race" }, created: true }),
+				} as unknown as InvestigationsService,
+				dispatchService as unknown as DispatchService,
+				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
+				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
+				{} as unknown as AttachmentsService,
+				{ consume: async () => "none" } as unknown as DraftsService,
+				{ compose: async () => undefined, cite: async () => undefined } as unknown as ReferencesService,
+			);
+			await (getHandlers(controller)[handler] as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
+				input: { id: mockIncident.id, text: "Is the pool saturated?", accessLevel: "full-access" },
+			});
+			expect(resolveSelection).toHaveBeenCalledTimes(1);
+			expect(resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
+			expect(dispatchService.addInvestigationJob.mock.calls[0][0]).toMatchObject({
+				harness: "claude-code",
+				accessLevel: "full-access",
+			});
+		},
+	);
+
 	it("an investigation sent from a saved draft consumes that draft once its job is stored, and keeps it when no job was stored", async () => {
 		const run = async (jobId: string | null) => {
 			const consume = vi.fn(async () => "deleted");
@@ -681,7 +716,10 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				message: "Codex: sign in needed",
 				data: { harness: "codex", failure: "not-ready" },
 			});
-			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({ harness: "codex", model: null });
+			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith(
+				{ harness: "codex", model: null },
+				{ personStarted: true },
+			);
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("codex", null);
 			expect(t.investigationsService.startOrGet).not.toHaveBeenCalled();
 		});
@@ -689,10 +727,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		it("gates on Settings' agent when the request names none", async () => {
 			const t = make({ ready: true });
 			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi" } });
-			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({});
+			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({}, { personStarted: true });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined);
+			// Admission names the agent it admitted, and the job carries it (#1239 B3).
 			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
-				expect.not.objectContaining({ harness: expect.anything() }),
+				expect.objectContaining({ harness: "opencode" }),
 			);
 		});
 
