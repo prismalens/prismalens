@@ -132,3 +132,67 @@ describe("MakeService onMade (#1239)", () => {
 		expect(onMade.mock.calls).toEqual([[SERVICE]]);
 	});
 });
+
+describe("MakeService after an earlier attempt made the service (#1239)", () => {
+	beforeEach(() => {
+		create.mockReset();
+		link.mockReset();
+		pending.create = false;
+	});
+
+	const input = (host: HTMLElement) =>
+		host.querySelector<HTMLInputElement>('[data-testid="make-service-name"]');
+	const submit = async (host: HTMLElement) => {
+		await act(async () => {
+			host
+				.querySelector<HTMLButtonElement>('[data-testid="make-service-submit"]')
+				?.click();
+		});
+	};
+
+	it("shows the made service's name and on submit only links it, never creates", async () => {
+		link.mockResolvedValue({});
+		const { container } = await renderWithApp(
+			<MakeService
+				repositoryId={REPO}
+				defaultName="shop"
+				linked={[]}
+				created={{ id: "svc-1", name: "checkout-api" }}
+			/>,
+		);
+		expect(input(container)?.value).toBe("checkout-api");
+		await submit(container);
+		expect(link.mock.calls).toEqual([[{ id: REPO, serviceId: "svc-1" }]]);
+		expect(create).not.toHaveBeenCalled();
+	});
+
+	it("reports the made id and trimmed typed name once when the first link fails", async () => {
+		create.mockResolvedValue({ id: SERVICE });
+		link.mockRejectedValue(new Error("link failed"));
+		const onCreated = vi.fn();
+		const { container } = await renderWithApp(
+			<MakeService
+				repositoryId={REPO}
+				defaultName="shop"
+				linked={[]}
+				onCreated={onCreated}
+			/>,
+		);
+		const field = input(container);
+		const setValue = Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			setValue?.call(field, "  checkout-api  ");
+			field?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await submit(container);
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+			"link failed",
+		);
+		expect(onCreated.mock.calls).toEqual([
+			[{ id: SERVICE, name: "checkout-api" }],
+		]);
+	});
+});
