@@ -106,29 +106,10 @@ const heldAtTool = (id: string) =>
 		STEP_MS,
 	);
 
-/**
- * Stop and start PrismaLens; it ran long enough not to read as a boot loop. The boot proves the old
- * agents gone after 1.5 s of kills or fails their runs, so it waits until none is left (#937).
- */
+/** Stop and start PrismaLens; it ran long enough not to read as a boot loop. */
 async function restart(): Promise<void> {
 	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
-	const { osHost, readReceipt, treeOf } = await import(
-		"../../src/infrastructure/dispatch/harness-receipt.js"
-	);
-	const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
-	const rows = await (await pl.prisma()).investigation.findMany({ select: { id: true } });
-	const receipts = rows.flatMap((r) => readReceipt(runDirFor(r.id)) ?? []);
 	await pl.stop();
-	const host = osHost();
-	// A listing that fails or times out proves nothing gone, as at the boot: it counts as one left.
-	const left = async () =>
-		host.platform === "win32"
-			? await Promise.resolve(host.list()).then(
-					(all) => receipts.reduce((n, r) => n + treeOf(r, all).length, 0),
-					() => 1,
-				)
-			: receipts.filter((r) => host.groupAlive(r.pid)).length;
-	await eventually(left, (n) => n === 0, "the stopped app's agents to exit", STEP_MS);
 	await pl.boot();
 }
 

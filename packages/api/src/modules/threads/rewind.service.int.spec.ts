@@ -48,9 +48,10 @@ const actual = await vi.importActual<typeof import("../investigations/worktree-s
 );
 
 // A test is a fixture of two real turns plus its rewind: 4-10 s here, over 60 s with 6 busy loops on 4 cores (#937).
+// setConfig keeps a literal because test/tiers.spec.ts reads it by regex; keep it equal to TEST_MS.
 const TEST_MS = 240_000;
 const TURN_MS = 90_000;
-vi.setConfig({ testTimeout: TEST_MS });
+vi.setConfig({ testTimeout: 240_000 });
 
 const pl = new ScenarioApp();
 const source = join(pl.workspace, "shop");
