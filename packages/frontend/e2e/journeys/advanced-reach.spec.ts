@@ -143,7 +143,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 			const found = (await detail(page, id)).investigations?.[0];
 			return found ?? undefined;
 		}, "a run for the test alert's incident");
-		expect(run.id).toBeTruthy();
+		expect(run.id).toMatch(/^[0-9a-f-]{36}$/);
 	});
 
 	test("Triggers lists Pull alerts only after an Alertmanager source is added", async ({
