@@ -170,41 +170,51 @@ function zip(out) {
 		throw new Error(`${out} is ${size} bytes; ${dir} is not the app`);
 }
 
-function native(channel, out) {
-	const os = process.platform;
+/**
+ * electron-builder's arguments for one OS's native installer. It writes the matrix name
+ * itself: the .deb default is built from the scoped package name, and its "/" is a folder (#1239).
+ */
+export function nativeArgs(os, v, channel) {
 	const spec = NATIVE[os];
 	if (!spec) throw new Error(`no native installer on ${os}`);
-	const v = version();
 	const row = payload(v, channel).find(
 		(p) => p.row.kind === "installer" && p.row.os === os,
 	);
 	if (!row) throw new Error(`no ${os} installer row for ${channel} ${v}`);
+	const args = [
+		...spec.target,
+		...versionArgs(v, os),
+		`-c.${spec.kind}.artifactName=${row.name}`,
+	];
+	if (os === "linux") args.push(`-c.linux.maintainer=${debMaintainer()}`);
+	return { spec, name: row.name, args };
+}
+
+function native(channel, out) {
+	const os = process.platform;
+	const { spec, name, args } = nativeArgs(os, version(), channel);
 	if (os === "win32")
 		writeFileSync(
 			join(build, "installed-files.nsh"),
 			installedFilesNsh(unpackedDir()),
 		);
-	const extra = [];
-	if (os === "linux") {
-		if (!DEB_MAINTAINER)
-			console.warn(
-				`::warning::the .deb's Maintainer is the build fallback "${BUILD_FALLBACK_MAINTAINER}"; set DEB_MAINTAINER in packages/desktop/scripts/build-app.mjs`,
-			);
-		extra.push(`-c.linux.maintainer=${debMaintainer()}`);
-	}
+	if (os === "linux" && !DEB_MAINTAINER)
+		console.warn(
+			`::warning::the .deb's Maintainer is the build fallback "${BUILD_FALLBACK_MAINTAINER}"; set DEB_MAINTAINER in packages/desktop/scripts/build-app.mjs`,
+		);
 	writeStamp(spec.kind);
 	const installers = () =>
 		readdirSync(release).filter((f) => f.endsWith(spec.ext));
 	for (const f of installers()) rmSync(join(release, f));
-	electronBuilder([...spec.target, ...versionArgs(v, os), ...extra]);
+	electronBuilder(args);
 	const made = installers();
-	if (made.length !== 1)
+	if (made.length !== 1 || made[0] !== name)
 		throw new Error(
-			`expected one new ${spec.ext} in ${release}, found ${made.join(", ") || "none"}`,
+			`expected ${name} in ${release}, found ${made.join(", ") || "none"}`,
 		);
 	mkdirSync(out, { recursive: true });
-	copyFileSync(join(release, made[0]), join(out, row.name));
-	console.log(`${row.name} (${statSync(join(out, row.name)).size} bytes)`);
+	copyFileSync(join(release, name), join(out, name));
+	console.log(`${name} (${statSync(join(out, name)).size} bytes)`);
 }
 
 if (

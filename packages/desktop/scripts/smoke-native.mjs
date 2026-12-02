@@ -187,8 +187,10 @@ async function windows() {
 	const exe = /^"([^"]+)"/.exec(uninstall[1])?.[1];
 	const removed = spawnSync(exe, ["/S", "/currentuser"], { stdio: "inherit" });
 	check(removed.status === 0, `silent uninstall exits 0 (${removed.status})`);
-	for (let i = 0; i < 30 && existsSync(join(reg, "PrismaLens.exe")); i++)
-		await wait(1000);
+	// The silent uninstaller returns at once and finishes in a copy of itself: wait on all it removes.
+	const leftovers = () =>
+		[join(reg, "PrismaLens.exe"), ownLnk, cache].filter((p) => existsSync(p));
+	for (let i = 0; i < 30 && leftovers().length; i++) await wait(1000);
 	check(!existsSync(join(reg, "PrismaLens.exe")), "uninstall removed the app");
 	check(
 		existsSync(join(reg, "user-file.txt")),
