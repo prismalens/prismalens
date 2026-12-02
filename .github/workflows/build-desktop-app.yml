@@ -161,7 +161,10 @@ jobs:
         env:
           ZIP: ${{ steps.zip.outputs.name }}
         run: |
-          stamp=$(unzip -p "$ZIP" '*esources/app-owner.json')
+          # Found from the listing: Windows's unzip wildcard never crosses a "/", so "*esources/..." matched nothing there.
+          entry=$(unzip -Z1 "$ZIP" | grep -iE '(^|[/\\])resources[/\\]app-owner\.json$' | head -n1 || true)
+          [ -n "$entry" ] || { echo "::error::no resources/app-owner.json in $ZIP"; unzip -Z1 "$ZIP" | grep -i resources | head -20; exit 1; }
+          stamp=$(unzip -p "$ZIP" "$(printf '%s' "$entry" | sed 's/[][*?\\]/\\&/g')")
           [ "$stamp" = '{"kind":"zip"}' ] || { echo "::error::the zip's stamp is '$stamp'"; exit 1; }
           echo "ok: $stamp"
 
