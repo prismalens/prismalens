@@ -71,7 +71,6 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => ({
 	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
 	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
 	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-	useCheckHarness: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
