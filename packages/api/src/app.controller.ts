@@ -16,16 +16,11 @@ export class AppController {
 	root(): {
 		name: string;
 		version: string;
-		edition: string;
 		docs: string;
 	} {
 		return {
 			name: "PrismaLens API",
 			version: resolveServiceVersion(),
-			// Always COMMUNITY here: a non-free edition never ships in this repo,
-			// it arrives through the capability-flag + dynamic-module seam (ADR 0023,
-			// #264), which sets this from outside. Not a pending TODO (#564).
-			edition: "COMMUNITY",
 			docs: "/api",
 		};
 	}
