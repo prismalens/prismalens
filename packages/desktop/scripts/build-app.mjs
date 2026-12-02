@@ -74,6 +74,12 @@ const BUILD_NUMBER_ENVS = [
 function electronBuilder(args) {
 	const env = { ...process.env };
 	for (const k of BUILD_NUMBER_ENVS) delete env[k];
+	// electron-builder guesses the package manager from the caller's env; run as plain `node`
+	// it picks npm, whose module collector dies silently in this pnpm workspace (#1239).
+	const pm = JSON.parse(
+		readFileSync(join(root, "../../package.json"), "utf8"),
+	).packageManager;
+	env.npm_config_user_agent = `${pm.replace("@", "/")} node/${process.version}`;
 	const cli = createRequire(join(root, "package.json")).resolve(
 		"electron-builder/cli.js",
 	);
