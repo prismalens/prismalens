@@ -21,7 +21,7 @@ export const UNSIGNED_NOTES = {
 	win32:
 		"Not code-signed yet. If Windows protects your PC, choose More info → Run anyway.",
 	darwin:
-		"Not code-signed yet. If macOS blocks it, right-click → Open, or System Settings → Privacy & Security → Open Anyway.",
+		"Not code-signed yet. If macOS blocks it, open System Settings → Privacy & Security and choose Open Anyway.",
 };
 export const SMART_APP_CONTROL_NOTE =
 	"Smart App Control, where it is on, blocks unsigned apps with no override, so the PrismaLens app can't open there until it is signed (#697).";
