@@ -713,7 +713,10 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				message: "Codex: sign in needed",
 				data: { harness: "codex", failure: "not-ready" },
 			});
-			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({ harness: "codex", model: null });
+			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith(
+				{ harness: "codex", model: null },
+				{ personStarted: true },
+			);
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("codex", null);
 			expect(t.investigationsService.startOrGet).not.toHaveBeenCalled();
 		});
@@ -721,10 +724,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		it("gates on Settings' agent when the request names none", async () => {
 			const t = make({ ready: true });
 			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi" } });
-			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({});
+			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({}, { personStarted: true });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined);
+			// Admission names the agent it admitted, and the job carries it (#1239 B3).
 			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
-				expect.not.objectContaining({ harness: expect.anything() }),
+				expect.objectContaining({ harness: "opencode" }),
 			);
 		});
 
