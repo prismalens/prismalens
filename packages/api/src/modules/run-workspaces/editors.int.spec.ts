@@ -10,7 +10,7 @@ vi.setConfig({ testTimeout: 5_000 }); // slowest test 1425 ms; 3x, rounded up to
 const spawned: { cmd: string; args: string[]; opts: Record<string, unknown> }[] = [];
 let fail = false;
 vi.mock("cross-spawn", () => ({
-	default: (cmd: string, args: string[], opts: Record<string, unknown>) => {
+	spawn: (cmd: string, args: string[], opts: Record<string, unknown>) => {
 		spawned.push({ cmd, args, opts });
 		const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
 		queueMicrotask(() =>

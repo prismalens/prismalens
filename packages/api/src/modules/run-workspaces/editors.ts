@@ -9,7 +9,7 @@ import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Editor, EditorId } from "@prismalens/contracts";
-import spawn from "cross-spawn";
+import { spawn } from "cross-spawn";
 
 interface EditorSpec {
 	id: EditorId;

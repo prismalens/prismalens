@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import crossSpawn from "cross-spawn";
+import { spawn as crossSpawn } from "cross-spawn";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 

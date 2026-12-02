@@ -4,7 +4,7 @@
 import type { ChildProcessByStdio, SpawnOptions } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
-import crossSpawn from "cross-spawn";
+import { spawn as crossSpawn } from "cross-spawn";
 import which from "which";
 import type { LaunchCommand, LaunchPlan } from "./launch.js";
 import {

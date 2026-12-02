@@ -70,7 +70,7 @@ import { hostname, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import { installFakeAgent } from "./fakes/fake-acp-agent.mjs";
 import {
 	baseEnv,
@@ -174,7 +174,7 @@ function findOrPackTarball() {
 
 /** npm through cross-spawn, which finds `npm.cmd` on Windows; throws on a failed exit. */
 function npm(args, { env = CLEAN_ENV, cwd, capture = false } = {}) {
-	const r = crossSpawn.sync("npm", args, {
+	const r = crossSpawnSync("npm", args, {
 		env,
 		cwd,
 		encoding: "utf8",
@@ -200,7 +200,7 @@ function npmInstall(prefix, spec, extraEnv = {}) {
 		],
 		{
 			stdout: "ignore",
-			run: crossSpawn.sync,
+			run: crossSpawnSync,
 			env: { ...CLEAN_ENV, ...extraEnv },
 		},
 	);

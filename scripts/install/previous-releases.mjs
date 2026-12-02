@@ -4,7 +4,7 @@
 
 // Prints, one per line and oldest first, the stable releases from 0.5.0 on that npm lists below
 // <candidate>: the builds the installer smoke upgrades from (#920). Never a list kept in a workflow.
-import crossSpawn from "cross-spawn";
+import { spawnSync as crossSpawnSync } from "cross-spawn";
 import semver from "semver";
 import { releasesFrom } from "../lib/upgrade-chain.mjs";
 
@@ -13,7 +13,7 @@ if (!semver.valid(candidate)) {
 	console.error("usage: previous-releases.mjs <candidate-version>");
 	process.exit(2);
 }
-const r = crossSpawn.sync("npm", ["view", "prismalens", "versions", "--json"], {
+const r = crossSpawnSync("npm", ["view", "prismalens", "versions", "--json"], {
 	encoding: "utf8",
 });
 if (r.status !== 0) {
