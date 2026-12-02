@@ -328,7 +328,7 @@ export function HomeComposer({
 				scopeSubject={subjectOf(picked)}
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
-				onFocusBox={() => void runBase.refetch()}
+				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				incident={incident}
 				note={!!search.note}
 				top={top}
