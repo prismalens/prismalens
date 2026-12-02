@@ -26,6 +26,7 @@ import {
 	firstProof,
 	PLAN_JOB,
 	plan,
+	SCAN_PATHS,
 	TIER_PACKAGES,
 	turboPackages,
 } from "./ci-plan.mjs";
@@ -334,6 +335,7 @@ test("a diff touching install.ps1 plans every tier, the Windows installer test w
 		full: true,
 		agents: true,
 		installer: true,
+		scan: true,
 		reason: "scripts/install/install.ps1 is on no plan rule: everything runs",
 	});
 });
@@ -351,6 +353,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 			full: false,
 			agents: false,
 			installer: false,
+			scan: false,
 			reason: "affected packages and path rules",
 		},
 	);
@@ -371,6 +374,7 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		full: true,
 		agents: true,
 		installer: true,
+		scan: true,
 		reason: "label full-ci: everything runs",
 	});
 	const cli = planFor(["packages/cli/src/cli/service.ts"]);
@@ -649,4 +653,64 @@ test("the script tests run by discovery of every test file under scripts/, neste
 		"scripts/launcher/launcher.test.mjs",
 	])
 		assert.ok(found.includes(file), file);
+});
+
+test("a change to the import scan, the history registry, its gate or the proof workflows plans the scan tier; a gate-only change builds nothing", () => {
+	for (const file of [
+		"packages/api/src/modules/repositories/import/scan.ts",
+		"packages/@prismalens/agent-host/src/registry/history/claude.ts",
+		"packages/@prismalens/agent-host/src/registry/history.ts",
+		"scripts/import-scan-gate.mjs",
+		"scripts/import-scan-gate.test.mjs",
+		"scripts/lib/strace-verdict.mjs",
+		"scripts/lib/strace-verdict.test.mjs",
+		".github/workflows/proofs.yml",
+		".github/workflows/nightly.yml",
+	])
+		assert.equal(planFor([file]).scan, true, file);
+	const gate = planFor(["scripts/import-scan-gate.mjs"]);
+	assert.deepEqual([gate.code, gate.scan], [false, true]);
+});
+
+test("the scan tier runs whenever every tier runs: full-ci, a release PR, an unknown path, ci.yml, no turbo answer, no files", () => {
+	const own = {
+		files: ["packages/frontend/a.tsx"],
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+	};
+	assert.equal(pr({ ...own, labels: ["full-ci"] }).scan, true, "full-ci");
+	assert.equal(
+		pr({ ...own, headRef: "release-please--branches--main" }).scan,
+		true,
+		"release",
+	);
+	assert.equal(planFor(["tools/gen.mjs"]).scan, true, "unknown path");
+	assert.equal(planFor([".github/workflows/ci.yml"]).scan, true, "ci.yml");
+	assert.equal(
+		pr({ files: ["packages/frontend/src/a.tsx"], affected: null }).scan,
+		true,
+		"turbo unavailable",
+	);
+	assert.equal(pr({ files: [] }).scan, true, "no files");
+});
+
+test("the scan tier stays off on a push, a merge group, a draft, docs only, a passed tree and a package change outside its paths", () => {
+	const importFile = "packages/api/src/modules/repositories/import/scan.ts";
+	for (const event of ["push", "merge_group"])
+		assert.equal(plan({ event, files: [importFile] }).scan, false, event);
+	assert.equal(planFor([importFile], { draft: true }).scan, false, "draft");
+	assert.equal(pr({ files: ["README.md"] }).scan, false, "docs");
+	assert.equal(
+		pr({ files: [importFile], sameTreeAs: "abc123" }).scan,
+		false,
+		"same tree",
+	);
+	assert.equal(planFor(["packages/api/src/main.ts"]).scan, false, "outside");
+});
+
+test("SCAN_PATHS matches the scan files and not their neighbours", () => {
+	const hit = (/** @type {string} */ f) => SCAN_PATHS.some((r) => r.test(f));
+	assert.equal(hit("packages/api/src/modules/repositories/import/a.ts"), true);
+	assert.equal(hit("packages/api/src/modules/repositories/other.ts"), false);
+	assert.equal(hit(".github/workflows/release.yml"), false);
 });

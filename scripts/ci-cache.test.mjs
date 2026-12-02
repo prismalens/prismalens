@@ -331,11 +331,24 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 		agents: "${{ needs.changes.outputs.agents == 'true' }}",
 		code: "${{ needs.changes.outputs.code == 'true' }}",
 		pull_request: "${{ github.event_name == 'pull_request' }}",
+		scan: "${{ needs.changes.outputs.scan == 'true' }}",
 	});
 
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
 	assert.equal(nightlyProofs.uses, "./.github/workflows/proofs.yml");
 	assert.equal(Object.hasOwn(nightlyProofs.with, "pull_request"), false);
+});
+
+test("proofs.yml runs import-scan-trace only when its scan input is true, defaulting to true for nightly, and ci.yml calls proofs when the plan says scan", () => {
+	const proofs = workflow("proofs.yml");
+	const scanInput = proofs.on.workflow_call.inputs.scan;
+	assert.equal(scanInput.type, "boolean");
+	assert.equal(scanInput.required, false);
+	assert.equal(scanInput.default, true);
+	assert.equal(proofs.jobs["import-scan-trace"].if, "inputs.scan");
+
+	const callerIf = ci().jobs.proofs.if;
+	assert.equal(callerIf.includes("needs.changes.outputs.scan == 'true'"), true);
 });
 
 test("proofs.yml runs windows-tests beside macos-tests on main only, packed-service-launchd on full main runs, and upgrade-chain on the side-checks OS matrix", () => {
