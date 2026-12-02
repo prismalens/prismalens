@@ -80,7 +80,13 @@ describe("spawnProgram rethrows everything else unchanged", () => {
 			code: "ERR_INVALID_ARG_VALUE",
 		});
 		const f = fake("win32", PLAIN_EXE, err);
-		expect(() => spawnProgram(PLAIN_EXE, [], OPTS, f.impl)).toThrow(err);
+		let thrown: unknown;
+		try {
+			spawnProgram(PLAIN_EXE, [], OPTS, f.impl);
+		} catch (e) {
+			thrown = e;
+		}
+		expect(thrown).toBe(err);
 		expect(f.nodeSpawn).not.toHaveBeenCalled();
 	});
 
