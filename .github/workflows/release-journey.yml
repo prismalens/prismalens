@@ -1,0 +1,84 @@
+# The release journey on macOS and Linux (docs/contributing/release-journey.md): a published release
+# installed, driven in its own window, and uninstalled, with a real signed-in Claude Code. Run by
+# hand after a release; it spends the model's quota, so nothing triggers it on a push or a PR.
+name: Release journey
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to walk, e.g. 0.5.8 (empty: the newest stable one)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-journey-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: ${{ matrix.os }} (${{ matrix.install }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, script: macos, install: dmg }
+          - { os: macos-latest, script: macos, install: script }
+          - { os: ubuntu-latest, script: linux, install: deb }
+          - { os: ubuntu-latest, script: linux, install: script }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/release-journey
+            .nvmrc
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Claude Code's own installer, linked where an app opened from a launcher finds it.
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          sudo mkdir -p /usr/local/bin
+          sudo ln -sf "$HOME/.local/bin/claude" /usr/local/bin/claude
+          claude --version
+
+      - name: Run the journey
+        env:
+          # The agent's sign-in; a long-lived token from `claude setup-token`.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Reads releases/latest only; the journey drops it before the app starts.
+          GH_TOKEN: ${{ github.token }}
+          SCRIPT: ${{ matrix.script }}
+          INSTALL: ${{ matrix.install }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set, so no agent is signed in"; exit 1; }
+          set -- "scripts/release-journey/$SCRIPT.mjs" --install "$INSTALL" --out "$RUNNER_TEMP/journey"
+          [ -z "$VERSION" ] || set -- "$@" --version "$VERSION"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" node "$@"
+          else
+            node "$@"
+          fi
+
+      - name: Put the report in the summary
+        if: always()
+        run: |
+          [ ! -f "$RUNNER_TEMP/journey/report.md" ] || cat "$RUNNER_TEMP/journey/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-journey-${{ matrix.script }}-${{ matrix.install }}
+          path: ${{ runner.temp }}/journey
+          retention-days: 14
