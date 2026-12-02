@@ -5,7 +5,7 @@
  * The Electron launcher (ADR 0005 §8): a launcher plus a client. It spawns the
  * same backend `pl up` runs as a child, or attaches to one already holding
  * the workspace, opens a window on its loopback URL, and adds presence: a
- * tray, start-at-login, a notification when an investigation finishes. It
+ * tray, start-at-login, a notification when a run finishes. It
  * never embeds the API.
  */
 

@@ -38,10 +38,9 @@ Do **not** include real secrets, tokens, or private content in your report.
 
 ## How PrismaLens works
 
-PrismaLens is a self-hosted incident investigator. `pl up` runs the API and the
-dashboard as one process on the user's machine, with a SQLite database in the
-workspace (`~/.prismalens` by default). Every browser, this machine's included,
-gets in only through a one-time pairing link; there is no account.
+`pl up` runs the API and the dashboard as one process on the user's machine, with a SQLite database
+in the workspace (`~/.prismalens` by default). Every browser, this machine's included, gets in only
+through a one-time pairing link; there is no account.
 
 For each investigation PrismaLens checks the service's repository out at its
 last commit into a throwaway directory (a git worktree of a local folder, a

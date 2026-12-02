@@ -105,7 +105,7 @@ describe("planLauncher on Linux", () => {
 				"[Desktop Entry]",
 				"Type=Application",
 				"Name=PrismaLens",
-				"Comment=Investigate alerts with the coding agent you already use",
+				"Comment=Run the coding agents you already use",
 				`Exec=env "${linuxExe}"`,
 				`Icon=${linuxIcon}`,
 				"Terminal=false",

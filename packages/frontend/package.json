@@ -2,7 +2,7 @@
 	"name": "@prismalens/frontend",
 	"version": "0.0.1",
 	"license": "Apache-2.0",
-	"description": "PrismaLens Frontend - TanStack Start dashboard for incident analysis",
+	"description": "PrismaLens Frontend - TanStack Start dashboard",
 	"type": "module",
 	"sideEffects": [
 		"*.css"
