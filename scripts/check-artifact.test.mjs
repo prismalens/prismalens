@@ -122,6 +122,7 @@ function fixture({
 	packed = "",
 	name = "fixture",
 	texts = 0,
+	sized = [],
 } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "check-artifact-"));
 	const pkg = join(dir, "src", "package");
@@ -132,6 +133,9 @@ function fixture({
 	write("package.json", JSON.stringify({ name, version: "1.0.0" }));
 	for (let i = 0; i < texts; i++)
 		write(`THIRD_PARTY_LICENSES/dep${i}/LICENSE`, "MIT");
+	sized.forEach((size, i) => {
+		write(`dist/sized${i}.js`, Buffer.alloc(size));
+	});
 	write(`${"d".repeat(deep)}/x.js`, "");
 	write(
 		"node_modules/dep/package.json",
@@ -387,16 +391,27 @@ test("checkArtifact: a bytes warning and a files problem come out together, each
 	assert.deepEqual(r.problems, [OVER(106, 100)]);
 });
 
-test("checkArtifact: the largest unpacked files print for a warning, and not for an artifact within budget", () => {
-	const { tarball } = fixture({ texts: 101 });
+// Written out of size order, over the 4 files of every fixture and 96 small texts: 105 files in all.
+const SIZED = [3000, 9000, 1000, 7000, 5000];
+const BIGGEST_FIRST = [
+	"  largest unpacked: 9000 bytes package/dist/sized1.js",
+	"  largest unpacked: 7000 bytes package/dist/sized3.js",
+	"  largest unpacked: 5000 bytes package/dist/sized4.js",
+	"  largest unpacked: 3000 bytes package/dist/sized0.js",
+	"  largest unpacked: 1000 bytes package/dist/sized2.js",
+];
+
+test("checkArtifact: the five largest unpacked files print for a warning, biggest first with their sizes, and none for an artifact within budget", () => {
+	const { tarball } = fixture({ texts: 96, sized: SIZED });
 	const warned = checkArtifact(
 		tarball,
 		{ fixture: { bytes: 1e6, files: 100 } },
 		PR_TOLERANCE,
 	);
-	assert.equal(
-		warned.lines.filter((l) => l.startsWith("  largest unpacked: ")).length,
-		5,
+	assert.deepEqual(warned.warnings, [`${OVER(105, 100)}${WITHIN}`]);
+	assert.deepEqual(
+		warned.lines.filter((l) => l.startsWith("  largest unpacked: ")),
+		BIGGEST_FIRST,
 	);
 	const within = checkArtifact(tarball, { fixture: roomy }, PR_TOLERANCE);
 	assert.deepEqual(
@@ -405,8 +420,8 @@ test("checkArtifact: the largest unpacked files print for a warning, and not for
 	);
 });
 
-test("CLI --pr: a file count 5% over prints a ::warning:: line, still lists the largest files and exits 0", () => {
-	const { tarball, dir } = fixture({ texts: 101 });
+test("CLI --pr: a file count 5% over prints a ::warning:: line, still lists the five largest files in order and exits 0", () => {
+	const { tarball, dir } = fixture({ texts: 96, sized: SIZED });
 	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 	assert.ok(
@@ -416,7 +431,10 @@ test("CLI --pr: a file count 5% over prints a ::warning:: line, still lists the 
 		r.stdout,
 	);
 	assert.doesNotMatch(r.stdout, /::error::/);
-	assert.match(r.stdout, /largest unpacked: \d+ bytes /);
+	assert.deepEqual(
+		r.stdout.split("\n").filter((l) => l.includes("largest unpacked: ")),
+		BIGGEST_FIRST.map((l) => `  ${l}`),
+	);
 });
 
 test("CLI without --pr: the same artifact fails with the exact ::error:: line and no warning", () => {
