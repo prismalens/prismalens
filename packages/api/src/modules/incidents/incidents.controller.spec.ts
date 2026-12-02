@@ -6,8 +6,11 @@ import type { HarnessSelection } from "@prismalens/config/harness-selection";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../../core/harness/harness.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import type { DraftsService } from "../composer/drafts.service.js";
 import type { IntegrationsService } from "../integrations/integrations.service.js";
+import type { AttachmentsService } from "../investigations/attachments.service.js";
 import type { InvestigationsService } from "../investigations/investigations.service.js";
+import type { ReferencesService } from "../references/references.service.js";
 import { IncidentsController } from "./incidents.controller.js";
 import type { IncidentsService } from "./incidents.service.js";
 
@@ -383,9 +386,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
-				{} as never,
-				{ consume: async () => "none" } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
+				{} as unknown as AttachmentsService,
+				{ consume: async () => "none" } as unknown as DraftsService,
+				{ compose: async () => undefined, cite: async () => undefined } as unknown as ReferencesService,
 			);
 			await (getHandlers(controller)[handler] as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
 				input: { id: mockIncident.id, text: "Is the pool saturated?", accessLevel: "full-access" },
