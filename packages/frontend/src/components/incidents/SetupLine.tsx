@@ -39,13 +39,13 @@ export function useSetupProgress() {
 		code: !!setup?.steps.codeLocation,
 	};
 	return {
-		// "No alert source" is a claim, so it waits for all three intake reads.
+		// "No alert source" is a claim: it waits until all three intake reads succeed.
 		loaded:
 			!!setup &&
 			!!harnesses &&
-			!deliveryRead.isPending &&
-			!alertmanagerRead.isPending &&
-			!prometheusRead.isPending,
+			deliveryRead.isSuccess &&
+			alertmanagerRead.isSuccess &&
+			prometheusRead.isSuccess,
 		steps,
 		agent,
 		harnesses: harnesses?.harnesses ?? [],
