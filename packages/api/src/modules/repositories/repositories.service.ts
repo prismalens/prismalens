@@ -17,7 +17,11 @@ import type {
 } from "@prismalens/contracts";
 import type { Repository, ServiceRepository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
-import { repoLabel, shownRepoName } from "../../core/harness/git-credential.js";
+import {
+	type GitCredential,
+	repoLabel,
+	shownRepoName,
+} from "../../core/harness/git-credential.js";
 import {
 	classifySource,
 	displayNameFor,
@@ -394,13 +398,32 @@ export class RepositoriesService {
 		if (!repo) return null;
 		if (repo.plain) return { workspace: "folder", branch: null, head: "" };
 		const kind = repo.sourceKind === "folder" ? "folder" : "url";
-		const base = await this.repoSource
-			.runBase(
-				{ kind, source: repo.url, defaultBranch: repo.defaultBranch },
+		const read = (credential?: GitCredential) =>
+			this.repoSource.runBase(
+				{
+					kind,
+					source: repo.url,
+					defaultBranch: repo.defaultBranch,
+					credential,
+				},
 				undefined,
 				{ fetch: false },
-			)
-			.catch(() => null);
+			);
+		// A missing mirror is cloned with the row's own credential, as validateUrl reads it.
+		const base = await (kind === "folder"
+			? read()
+			: this.gitCredentials
+					.withCredential(
+						{
+							sourceKind: "url",
+							url: repo.url,
+							connectionId: repo.connectionId,
+							pick: pickOf(repo.metadata),
+						},
+						read,
+					)
+					.then((r) => r.result)
+		).catch(() => null);
 		return {
 			workspace: "worktree",
 			branch: base
