@@ -188,9 +188,13 @@ export function Palette({
 				: [],
 		),
 	);
+	const threadLabel = (t: ThreadRow) =>
+		t.title?.trim() || readableTitle(incidentTitle.get(t.id) ?? "") || "Thread";
+	// Until the server answers the typed words, the previous feed shows only the rows they name.
+	const staleFeed = feed.isPlaceholderData || typed !== query.trim();
 	const threads = units
 		.flatMap((u) => u.threads)
-		.filter((t) => !t.archivedAt)
+		.filter((t) => !t.archivedAt && (!staleFeed || named(threadLabel(t))))
 		.sort(
 			(a, b) =>
 				Number(needsYouNow(b)) - Number(needsYouNow(a)) ||
@@ -202,10 +206,7 @@ export function Palette({
 			(t): Item => ({
 				key: `thread-${t.id}`,
 				tab: "threads",
-				label:
-					t.title?.trim() ||
-					readableTitle(incidentTitle.get(t.id) ?? "") ||
-					"Thread",
+				label: threadLabel(t),
 				sub: rowContext(t),
 				icon: t.kind === "investigation" ? FileText : MessageSquare,
 				thread: t,

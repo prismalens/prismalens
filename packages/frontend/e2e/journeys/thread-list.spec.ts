@@ -384,6 +384,67 @@ test.describe("#1020 — thread list and Home", () => {
 		expect(asked.at(-1)?.get("limit")).toBe("30");
 	});
 
+	test("e2. Search lists only the threads named by the typed words until the server answers them, then what it returned", async ({
+		page,
+	}) => {
+		const unrelated = threadRow({
+			id: "f7777777-7777-4777-8777-aaaaaaaaaaaa",
+			title: "Rotate the staging API keys",
+			lastActivityAt: new Date().toISOString(),
+		});
+		const named = threadRow({
+			id: "f7777777-7777-4777-8777-bbbbbbbbbbbb",
+			title: "Why does checkout CACHE miss",
+			lastActivityAt: new Date(Date.now() - 60_000).toISOString(),
+		});
+		// The server finds this one by its text, not its title.
+		const byText = threadRow({
+			id: "f7777777-7777-4777-8777-cccccccccccc",
+			title: "Nightly flush job",
+			lastActivityAt: new Date(Date.now() - 120_000).toISOString(),
+		});
+		let answer = () => {};
+		const answered = new Promise<void>((r) => {
+			answer = r;
+		});
+		await page.route(
+			(url) => url.pathname === "/api/threads/feed",
+			async (route) => {
+				const search = new URL(route.request().url()).searchParams.get(
+					"search",
+				);
+				if (search === "cache") await answered;
+				const list = search === "cache" ? [named, byText] : [unrelated, named];
+				await route.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: JSON.stringify({
+						units: list.map((r) => ({
+							section: r.section,
+							incident: null,
+							threads: [r],
+						})),
+						nextCursor: null,
+						counts: { needs: 0, active: list.length, settled: 0 },
+					}),
+				});
+			},
+		);
+		await page.goto("/incidents");
+		await hydrated(page);
+		await page.keyboard.press("Control+k");
+		const results = page.getByTestId("thread-search-result");
+		await expect(results).toHaveCount(2);
+		await expect(results.first()).toContainText("Rotate the staging API keys");
+		await page.getByTestId("thread-search-input").fill("cache");
+		await expect(results).toHaveCount(1);
+		await expect(results.first()).toContainText("Why does checkout CACHE miss");
+		answer();
+		await expect(results).toHaveCount(2);
+		await expect(results.first()).toContainText("Why does checkout CACHE miss");
+		await expect(results.nth(1)).toContainText("Nightly flush job");
+	});
+
 	test("f. Search opens with the sidebar hidden, on Settings, and reaches the terminal", async ({
 		page,
 	}) => {

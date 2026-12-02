@@ -15,7 +15,7 @@ Pick `module` for a kind the server reads, and keep its entry files free of buil
 
 ## The guard
 
-`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` holds agent ids, marks, model tables, L9 and T1-T3 at `registry.ratchet.tsv`. A rule's `ids` come from the providers registry.
+`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets allow PRs 5% over, releases none.
 
 ## Add an entry
 

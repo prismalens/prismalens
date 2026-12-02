@@ -16,7 +16,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { isUpstream, LIMIT, largest, pathModels } from "./check-artifact.mjs";
+import {
+	checkArtifact,
+	isUpstream,
+	LIMIT,
+	largest,
+	pathModels,
+} from "./check-artifact.mjs";
+import { PR_TOLERANCE, verdict } from "./lib/budget-verdict.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-artifact.mjs", import.meta.url));
 const MIGRATION =
@@ -115,6 +122,7 @@ function fixture({
 	packed = "",
 	name = "fixture",
 	texts = 0,
+	sized = [],
 } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "check-artifact-"));
 	const pkg = join(dir, "src", "package");
@@ -125,6 +133,9 @@ function fixture({
 	write("package.json", JSON.stringify({ name, version: "1.0.0" }));
 	for (let i = 0; i < texts; i++)
 		write(`THIRD_PARTY_LICENSES/dep${i}/LICENSE`, "MIT");
+	sized.forEach((size, i) => {
+		write(`dist/sized${i}.js`, Buffer.alloc(size));
+	});
 	write(`${"d".repeat(deep)}/x.js`, "");
 	write(
 		"node_modules/dep/package.json",
@@ -160,12 +171,14 @@ function fixture({
 	return { tarball, dir };
 }
 
-function run(tarball, budgets, dir) {
+function run(tarball, budgets, dir, ...flags) {
 	const file = join(dir, "budgets.json");
 	writeFileSync(file, JSON.stringify(budgets));
-	return spawnSync(process.execPath, [SCRIPT, tarball, "--budgets", file], {
-		encoding: "utf8",
-	});
+	return spawnSync(
+		process.execPath,
+		[SCRIPT, tarball, "--budgets", file, ...flags],
+		{ encoding: "utf8" },
+	);
 }
 
 test("an artifact within its budget, its limit and its licences passes", () => {
@@ -285,4 +298,183 @@ test("root licence texts are upstream in the adapters tarball alone; another pac
 		[1, "7"],
 		[0, "4"],
 	]);
+});
+
+// A fixture holds 4 files of its own; `texts` adds one more each, so `texts: 101` is 105 files.
+const OVER = (n, max, unit = "files") =>
+	`fixture: ${n} ${unit} is over its budget of ${max}`;
+const WITHIN = ", within the 5% PR tolerance";
+const roomy = { bytes: 1e6, files: 105 };
+
+test("the PR tolerance is 5%, and the real +0.05% linux-x64 overrun is a warning with it and an overrun without", () => {
+	assert.equal(PR_TOLERANCE, 0.05);
+	assert.equal(verdict(11442, 11436, PR_TOLERANCE), "warn");
+	assert.equal(verdict(11442, 11436, 0), "over");
+});
+
+test("checkArtifact: a file count over its budget by exactly 5% is a warning and no problem", () => {
+	const { tarball } = fixture({ texts: 101 });
+	const r = checkArtifact(
+		tarball,
+		{ fixture: { bytes: 1e6, files: 100 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(r.problems, []);
+	assert.deepEqual(r.warnings, [`${OVER(105, 100)}${WITHIN}`]);
+});
+
+test("checkArtifact: a file count one over the 5% tolerance is a problem and no warning", () => {
+	const { tarball } = fixture({ texts: 102 });
+	const r = checkArtifact(
+		tarball,
+		{ fixture: { bytes: 1e6, files: 100 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(r.problems, [OVER(106, 100)]);
+	assert.deepEqual(r.warnings, []);
+});
+
+test("checkArtifact: tolerance 0, the default, holds the count exactly, as a problem with the old text", () => {
+	const { tarball } = fixture({ texts: 101 });
+	const budgets = { fixture: { bytes: 1e6, files: 100 } };
+	for (const r of [
+		checkArtifact(tarball, budgets),
+		checkArtifact(tarball, budgets, 0),
+	]) {
+		assert.deepEqual(r.problems, [OVER(105, 100)]);
+		assert.deepEqual(r.warnings, []);
+	}
+});
+
+test("checkArtifact: a count exactly at its budget has neither problem nor warning, even with tolerance", () => {
+	const { tarball } = fixture({ texts: 101 });
+	const r = checkArtifact(
+		tarball,
+		{ fixture: { bytes: 1e6, files: 105 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(r.problems, []);
+	assert.deepEqual(r.warnings, []);
+});
+
+test("checkArtifact: bytes one over the budget warn with tolerance and fail without, and far past it fail with it", () => {
+	const { tarball } = fixture();
+	const size = statSync(tarball).size;
+	const tight = { fixture: { bytes: size - 1, files: 10 } };
+	const warned = checkArtifact(tarball, tight, PR_TOLERANCE);
+	assert.deepEqual(warned.problems, []);
+	assert.deepEqual(warned.warnings, [
+		`${OVER(size, size - 1, "bytes")}${WITHIN}`,
+	]);
+	const held = checkArtifact(tarball, tight);
+	assert.deepEqual(held.problems, [OVER(size, size - 1, "bytes")]);
+	assert.deepEqual(held.warnings, []);
+	const far = Math.floor(size / 1.1);
+	const past = checkArtifact(
+		tarball,
+		{ fixture: { bytes: far, files: 10 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(past.problems, [OVER(size, far, "bytes")]);
+	assert.deepEqual(past.warnings, []);
+});
+
+test("checkArtifact: a bytes warning and a files problem come out together, each in its own list", () => {
+	const { tarball } = fixture({ texts: 102 });
+	const size = statSync(tarball).size;
+	const r = checkArtifact(
+		tarball,
+		{ fixture: { bytes: size - 1, files: 100 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(r.warnings, [`${OVER(size, size - 1, "bytes")}${WITHIN}`]);
+	assert.deepEqual(r.problems, [OVER(106, 100)]);
+});
+
+// Written out of size order, over the 4 files of every fixture and 96 small texts: 105 files in all.
+const SIZED = [3000, 9000, 1000, 7000, 5000];
+const BIGGEST_FIRST = [
+	"  largest unpacked: 9000 bytes package/dist/sized1.js",
+	"  largest unpacked: 7000 bytes package/dist/sized3.js",
+	"  largest unpacked: 5000 bytes package/dist/sized4.js",
+	"  largest unpacked: 3000 bytes package/dist/sized0.js",
+	"  largest unpacked: 1000 bytes package/dist/sized2.js",
+];
+
+test("checkArtifact: the five largest unpacked files print for a warning, biggest first with their sizes, and none for an artifact within budget", () => {
+	const { tarball } = fixture({ texts: 96, sized: SIZED });
+	const warned = checkArtifact(
+		tarball,
+		{ fixture: { bytes: 1e6, files: 100 } },
+		PR_TOLERANCE,
+	);
+	assert.deepEqual(warned.warnings, [`${OVER(105, 100)}${WITHIN}`]);
+	assert.deepEqual(
+		warned.lines.filter((l) => l.startsWith("  largest unpacked: ")),
+		BIGGEST_FIRST,
+	);
+	const within = checkArtifact(tarball, { fixture: roomy }, PR_TOLERANCE);
+	assert.deepEqual(
+		within.lines.filter((l) => l.startsWith("  largest unpacked: ")),
+		[],
+	);
+});
+
+test("CLI --pr: a file count 5% over prints a ::warning:: line, still lists the five largest files in order and exits 0", () => {
+	const { tarball, dir } = fixture({ texts: 96, sized: SIZED });
+	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
+	assert.equal(r.status, 0, r.stdout + r.stderr);
+	assert.ok(
+		r.stdout
+			.split("\n")
+			.includes(`::warning::fixture-1.0.0.tgz: ${OVER(105, 100)}${WITHIN}`),
+		r.stdout,
+	);
+	assert.doesNotMatch(r.stdout, /::error::/);
+	assert.deepEqual(
+		r.stdout.split("\n").filter((l) => l.includes("largest unpacked: ")),
+		BIGGEST_FIRST.map((l) => `  ${l}`),
+	);
+});
+
+test("CLI without --pr: the same artifact fails with the exact ::error:: line and no warning", () => {
+	const { tarball, dir } = fixture({ texts: 101 });
+	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir);
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.ok(
+		r.stdout
+			.split("\n")
+			.includes(`::error::fixture-1.0.0.tgz: ${OVER(105, 100)}`),
+		r.stdout,
+	);
+	assert.doesNotMatch(r.stdout, /::warning::/);
+});
+
+test("CLI --pr: an overrun past 5% still fails with the ::error:: line", () => {
+	const { tarball, dir } = fixture({ texts: 102 });
+	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.ok(
+		r.stdout
+			.split("\n")
+			.includes(`::error::fixture-1.0.0.tgz: ${OVER(106, 100)}`),
+		r.stdout,
+	);
+	assert.doesNotMatch(r.stdout, /::warning::/);
+});
+
+test("CLI --pr: a warning does not excuse another problem, a missing licence text", () => {
+	const { tarball, dir } = fixture({ texts: 101, licence: false });
+	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.ok(
+		r.stdout
+			.split("\n")
+			.includes(`::warning::fixture-1.0.0.tgz: ${OVER(104, 100)}${WITHIN}`),
+		r.stdout,
+	);
+	assert.match(
+		r.stdout,
+		/::error::fixture-1\.0\.0\.tgz: no licence text: dep@2\.0\.0/,
+	);
 });
