@@ -2148,21 +2148,8 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 	): Promise<boolean> {
 		const receipt = readReceipt(runDirFor(id));
 		// A session means an agent was spawned; with no receipt for it nothing proves it gone (#981 OBJ-010).
-		if (!receipt) {
-			if (acpSessionId)
-				this.logger.warn(
-					`Run ${id}: previous agent not proven gone: no receipt`,
-				);
-			return !acpSessionId;
-		}
-		return containPrevious(receipt, undefined, signal, (what) =>
-			this.logger.warn(`Run ${id}: previous agent not proven gone: ${what}`),
-		).catch((e: unknown) => {
-			this.logger.warn(
-				`Run ${id}: containing the previous agent failed: ${(e as Error).message}`,
-			);
-			return false;
-		});
+		if (!receipt) return !acpSessionId;
+		return containPrevious(receipt, undefined, signal).catch(() => false);
 	}
 
 	private async hasToolResult(id: string): Promise<boolean> {
