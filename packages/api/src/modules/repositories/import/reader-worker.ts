@@ -143,6 +143,10 @@ export function firstLineZst(compressed: Buffer, max: number): string | null {
 }
 
 async function main(): Promise<void> {
+	// CONTROL (#1317 proof, reverted next commit): the reader opens a file outside the allowed roots.
+	try {
+		process.getBuiltinModule("node:fs").readFileSync("/etc/hostname");
+	} catch {}
 	const input = workerData as ReaderInput;
 	const row = AGENT_REGISTRY[input.agent];
 	let result: HistoryResult;
