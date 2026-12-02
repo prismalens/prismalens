@@ -33,8 +33,7 @@ describe("walkLocal (#1239 (b) 2)", () => {
 
 		const got = await walkLocal(envFor(disk), "/w/link/share/project").catch((e: unknown) => e);
 
-		expect(got).toBeInstanceOf(ProbeDrop);
-		expect((got as ProbeDrop).why).toBe("other-drive");
+		expect(got).toStrictEqual(new ProbeDrop("other-drive"));
 		expect(disk.calls.filter((c) => c.path === "/srv/share")).toEqual([]);
 		expect(disk.calls).toEqual([
 			{ op: "lstat", path: "/w" },
