@@ -347,8 +347,19 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	assert.equal(scanInput.default, true);
 	assert.equal(proofs.jobs["import-scan-trace"].if, "inputs.scan");
 
-	const callerIf = ci().jobs.proofs.if;
-	assert.equal(callerIf.includes("needs.changes.outputs.scan == 'true'"), true);
+	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
+	assert.equal(nightlyProofs.uses, "./.github/workflows/proofs.yml");
+	assert.deepEqual(nightlyProofs.with, { ref: "${{ inputs.ref }}" });
+
+	const ciProofs = ci().jobs.proofs;
+	assert.equal(
+		ciProofs.if,
+		"needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.scan == 'true')",
+	);
+	assert.equal(
+		ciProofs.with.scan,
+		"${{ needs.changes.outputs.scan == 'true' }}",
+	);
 });
 
 test("proofs.yml runs windows-tests beside macos-tests on main only, packed-service-launchd on full main runs, and upgrade-chain on the side-checks OS matrix", () => {

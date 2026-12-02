@@ -42,7 +42,16 @@ const SEND = new Set([
 	"sendfile",
 	"sendfile64",
 	"splice",
+	"tee",
+	"vmsplice",
+	"copy_file_range",
 ]);
+/** The argument holding the fd written to, where it is not the first. */
+const DEST_ARG = /** @type {Record<string, number>} */ ({
+	splice: 2,
+	copy_file_range: 2,
+	tee: 1,
+});
 const OPEN = new Set(["open", "openat", "openat2", "creat"]);
 const SOCKET_SETUP = new Set([
 	"socket",
@@ -95,6 +104,37 @@ function firstString(text) {
 function firstFdTag(args) {
 	const m = /^(?:-?\d+|AT_FDCWD)<(.*?)>(?:,|$)/.exec(args);
 	return m ? (m[1] ?? null) : null;
+}
+
+/**
+ * The `-y` decoration of the call's `n`th argument, counting top-level commas only.
+ * @param {string} args
+ * @param {number} n
+ */
+export function fdTagAt(args, n) {
+	let depth = 0;
+	let quoted = false;
+	let start = 0;
+	let index = 0;
+	for (let i = 0; i <= args.length; i++) {
+		const c = args[i];
+		if (quoted) {
+			if (c === "\\") i++;
+			else if (c === '"') quoted = false;
+			continue;
+		}
+		if (c === '"') quoted = true;
+		else if (c === "[" || c === "{" || c === "(" || c === "<") depth++;
+		// `->` joins a socket's endpoints; it closes nothing.
+		else if (c === ">" && args[i - 1] === "-") continue;
+		else if (c === "]" || c === "}" || c === ")" || c === ">") depth--;
+		else if ((c === "," && depth === 0) || c === undefined) {
+			if (index === n) return firstFdTag(args.slice(start, i).trim());
+			index++;
+			start = i + 1;
+		}
+	}
+	return null;
 }
 
 /**
@@ -208,7 +248,7 @@ export function straceVerdict(trace, input) {
 			continue;
 		}
 		if (SEND.has(name)) {
-			const tag = firstFdTag(args);
+			const tag = fdTagAt(args, DEST_ARG[name] ?? 0);
 			const sock = tag ? socketTag(tag) : null;
 			if (!sock) continue;
 			const local = hostPort(sock.local);

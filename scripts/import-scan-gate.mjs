@@ -364,7 +364,7 @@ async function attach(pid, out) {
 			"-o",
 			out,
 			"-e",
-			"trace=%network,open,openat,openat2,creat,write,writev,pwritev,pwritev2,sendfile,splice,execve,execveat,io_uring_setup",
+			"trace=%network,open,openat,openat2,creat,write,writev,pwritev,pwritev2,sendfile,splice,tee,vmsplice,copy_file_range,execve,execveat,io_uring_setup",
 			"-p",
 			String(pid),
 		],

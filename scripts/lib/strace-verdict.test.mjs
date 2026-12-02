@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	fdTagAt,
 	gitSubcommand,
 	parseCall,
 	socketTag,
@@ -236,4 +237,44 @@ test("an empty trace, or one with no API write or no open under mustOpen, did no
 	assert.deepEqual(kinds(straceVerdict("", input("scan"))), ["empty"]);
 	assert.deepEqual(kinds(straceVerdict(OPEN_HOME, input("scan"))), ["empty"]);
 	assert.deepEqual(kinds(straceVerdict(API_WRITE, input("commit"))), ["empty"]);
+});
+
+test("fdTagAt gives the nth top-level argument's tag; -> and commas inside quotes, [] and {} do not split", () => {
+	const args =
+		"9</a/f>, NULL, 12<UDP:[10.0.0.4:5->192.0.2.1:9]>, NULL, 4096, 0";
+	assert.equal(fdTagAt(args, 2), "UDP:[10.0.0.4:5->192.0.2.1:9]");
+	assert.equal(fdTagAt(args, 0), "/a/f");
+	assert.equal(fdTagAt(args, 1), null);
+	assert.equal(fdTagAt(args, 6), null);
+	const nested = '"a,b", [1, 2], {x=1, y=2}, 7<TCP:[127.0.0.1:1->127.0.0.1:2]>';
+	assert.equal(fdTagAt(nested, 3), "TCP:[127.0.0.1:1->127.0.0.1:2]");
+	assert.equal(fdTagAt(nested, 0), null);
+});
+
+test("splice, copy_file_range, tee and sendfile into a non-loopback socket are send violations named by their destination", () => {
+	const sends = (/** @type {string} */ line) =>
+		verdict("scan", [line]).violations.filter((x) => x.kind === "send");
+	const udp = "UDP:[10.0.0.4:5->192.0.2.1:9]";
+	const tcp = "TCP:[10.0.0.4:5->192.0.2.1:9]";
+	assert.deepEqual(
+		sends(`1  splice(9</h/f>, NULL, 12<${udp}>, NULL, 4096, 0) = 4096`),
+		[{ kind: "send", detail: `1 splice on ${udp}` }],
+	);
+	assert.deepEqual(sends(`1  tee(7<pipe:[1]>, 12<${udp}>, 10, 0) = 10`), [
+		{ kind: "send", detail: `1 tee on ${udp}` },
+	]);
+	assert.deepEqual(
+		sends(`1  copy_file_range(9</h/f>, NULL, 12<${tcp}>, NULL, 10, 0) = 10`),
+		[{ kind: "send", detail: `1 copy_file_range on ${tcp}` }],
+	);
+	assert.deepEqual(sends(`1  sendfile(12<${udp}>, 9</h/f>, NULL, 10) = 10`), [
+		{ kind: "send", detail: `1 sendfile on ${udp}` },
+	]);
+});
+
+test("a splice reading from a socket into a file is not a send violation", () => {
+	const v = verdict("scan", [
+		"1  splice(12<TCP:[10.0.0.4:5->192.0.2.1:9]>, NULL, 9</h/f>, NULL, 4096, 0) = 4096",
+	]);
+	assert.deepEqual(kinds(v), []);
 });
