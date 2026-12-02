@@ -132,7 +132,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page).toHaveURL(/\/new/);
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
-		// The subject is a searchable picker (#1101): No project, the projects, the services, then adds.
+		// The subject is a searchable picker (#1101): No project, the projects, the services, then Add project.
 		const picker = page.getByRole("dialog", { name: "Subject" });
 		await expect(
 			picker.getByRole("option", { name: /^No project/ }),
@@ -142,7 +142,7 @@ test.describe("#1020 — thread list and Home", () => {
 		).toBeVisible();
 		await expect(
 			picker.getByRole("option", { name: "Add a service" }),
-		).toBeVisible();
+		).toHaveCount(0);
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		// An incident carries a service, not a project, so a project's box offers no Incident.

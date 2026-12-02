@@ -12,7 +12,7 @@
  * 3. Automation lists schedules, /schedules redirects there, and a schedule opens.
  * 4. An unmapped alert row offers Link to a project, shows the read-only service=<name> rule, and
  *    leaves the unmapped state.
- * 5. Project page Make it a service takes name only and shows the read-only service=<name> rule.
+ * 5. Projects, Services, Make it a service takes name only and shows the read-only service=<name> rule.
  * 6. After a user rename, an agent title update cannot overwrite the user's title.
  */
 import { execFileSync } from "node:child_process";
@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { createIncidentByHand } from "./by-hand";
+import { openMakeService } from "./fresh-workspace";
 
 /** A folder no other journey adds: a folder inside this checkout resolves to the same project. */
 const ownFolder = () => {
@@ -451,7 +452,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		}
 	});
 
-	test("5. Project page Make it a service: name only, shows the service=<name> rule read-only (no editable matcher)", async ({
+	test("5. Services tab Make it a service: name only, shows the service=<name> rule read-only (no editable matcher)", async ({
 		page,
 	}) => {
 		const serviceName = `service-make-${Date.now()}`;
@@ -459,11 +460,11 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		await page.getByTestId("add-project-source").fill(ownFolder());
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
-		const repoId = page.url().split("/projects/")[1] ?? "";
+		const projectName =
+			(await page.getByTestId("project-name").textContent()) ?? "";
+		expect(projectName).not.toBe("");
 
-		await page.goto(`/projects/${repoId}`);
-		const makeSection = page.getByTestId("make-service");
-		await expect(makeSection).toBeVisible();
+		const makeSection = await openMakeService(page, projectName);
 
 		// Name only: only one input for service name, no editable matcher
 		const nameInput = page.getByTestId("make-service-name");
