@@ -70,6 +70,7 @@ export function NewThread({
 	scopeSubject,
 	draft,
 	branch,
+	onFocusBox,
 	incident = null,
 	note = false,
 	top,
@@ -91,6 +92,8 @@ export function NewThread({
 	/** A seeded box's own draft id, from the address. */
 	draft?: string;
 	branch: string | null;
+	/** The box gained focus: the caller reads its run base again (#1239). */
+	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
 	incident?: Severity | null;
 	/** With Incident on: keep the text as the incident's description, start no run. */
@@ -282,7 +285,7 @@ export function NewThread({
 		return "sent" as const;
 	};
 
-	return (
+	const box = (
 		<Composer
 			state="ready"
 			usageRing
@@ -356,5 +359,12 @@ export function NewThread({
 					: []),
 			]}
 		/>
+	);
+	return onFocusBox ? (
+		<div className="contents" onFocusCapture={onFocusBox}>
+			{box}
+		</div>
+	) : (
+		box
 	);
 }

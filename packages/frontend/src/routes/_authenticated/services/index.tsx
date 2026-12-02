@@ -7,6 +7,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListGrid } from "@/components/kit/ListCard";
+import { MakeService } from "@/components/services/MakeService";
 import { healthOf, ServiceCard } from "@/components/services/ServiceCard";
 import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
 import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
@@ -29,7 +30,6 @@ import { markFirstOpened, useFirstOpen } from "@/hooks/use-first-open";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
-	useCreateService,
 	useDeleteRepository,
 	useLinkRepository,
 	useRepositories,
@@ -58,18 +58,6 @@ interface ReviewItem {
 	/** Where it is: its folder or git URL, which tells same-named projects apart. */
 	location: string;
 	description?: string | null;
-}
-
-function toKebabCase(str: string): string {
-	return str
-		.replace(/[^a-zA-Z0-9-]/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-|-$/g, "")
-		.toLowerCase();
-}
-
-function toTitleCase(str: string): string {
-	return str.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function ServicesPage() {
@@ -107,6 +95,8 @@ function ServicesPage() {
 		Record<string, string>
 	>({});
 	const [itemToDelete, setItemToDelete] = useState<ReviewItem | null>(null);
+	// The review row whose Make it a service form is open: a name and its label rule (#1239).
+	const [making, setMaking] = useState<string | null>(null);
 
 	const updateSearch = useCallback(
 		(updates: Partial<ServicesSearch>) => {
@@ -195,7 +185,6 @@ function ServicesPage() {
 	const totalPages = Math.ceil(total / PAGE_SIZE);
 
 	const linkRepository = useLinkRepository();
-	const createService = useCreateService();
 	const deleteRepository = useDeleteRepository();
 	const reviewItems = useMemo<ReviewItem[]>(
 		() =>
@@ -226,28 +215,6 @@ function ServicesPage() {
 			await linkRepository.mutateAsync({
 				id: item.id,
 				serviceId: targetServiceId,
-				isPrimary: true,
-			});
-			await Promise.all([refetchRepos(), refetchServices()]);
-		} catch {
-			// error surfaced in UI
-		}
-	};
-
-	const handleImportAsService = async (item: ReviewItem) => {
-		try {
-			const serviceName = toKebabCase(item.fullName.replace("/", "-"));
-			const newService = await createService.mutateAsync({
-				name: serviceName,
-				displayName: toTitleCase(item.name),
-				description: item.description ?? undefined,
-				type: "service",
-				tier: "tier_3",
-			});
-
-			await linkRepository.mutateAsync({
-				id: item.id,
-				serviceId: newService.id,
 				isPrimary: true,
 			});
 			await Promise.all([refetchRepos(), refetchServices()]);
@@ -423,68 +390,87 @@ function ServicesPage() {
 									{reviewItems.map((item) => {
 										const selected = selectedServiceForRepo[item.key] ?? "";
 										return (
-											<li
-												key={item.key}
-												className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center"
-											>
-												<div className="min-w-0 flex-1">
-													<span className="block truncate text-body text-text-1">
-														{item.fullName}
-													</span>
-													<Hint label={item.location}>
-														<Mono
-															className="block truncate text-meta text-text-3"
-															data-testid="review-location"
+											<li key={item.key} className="grid gap-2 py-2.5">
+												<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+													<div className="min-w-0 flex-1">
+														<span className="block truncate text-body text-text-1">
+															{item.fullName}
+														</span>
+														<Hint label={item.location}>
+															<Mono
+																className="block truncate text-meta text-text-3"
+																data-testid="review-location"
+															>
+																{item.location}
+															</Mono>
+														</Hint>
+														{item.description && (
+															<p className="truncate text-meta text-text-3">
+																{item.description}
+															</p>
+														)}
+													</div>
+													<div className="flex flex-wrap items-center gap-2">
+														<Button
+															variant="secondary"
+															size="sm"
+															aria-expanded={making === item.key}
+															onClick={() =>
+																setMaking((k) =>
+																	k === item.key ? null : item.key,
+																)
+															}
+															data-testid="review-make-service"
 														>
-															{item.location}
-														</Mono>
-													</Hint>
-													{item.description && (
-														<p className="truncate text-meta text-text-3">
-															{item.description}
-														</p>
-													)}
+															Make it a service
+														</Button>
+														<Select
+															value={selected}
+															onValueChange={(v) => {
+																setSelectedServiceForRepo((prev) => ({
+																	...prev,
+																	[item.key]: v,
+																}));
+																void handleLinkToService(item, v);
+															}}
+														>
+															<SelectTrigger
+																className="h-7 w-auto min-w-32"
+																aria-label={`Give ${item.fullName} to a service`}
+															>
+																<SelectValue placeholder="Give it to" />
+															</SelectTrigger>
+															<SelectContent>
+																{allServices.map((svc) => (
+																	<SelectItem key={svc.id} value={svc.id}>
+																		{svc.name}
+																	</SelectItem>
+																))}
+															</SelectContent>
+														</Select>
+														<Button
+															variant="danger"
+															size="sm"
+															onClick={() => setItemToDelete(item)}
+														>
+															Remove
+														</Button>
+													</div>
 												</div>
-												<div className="flex flex-wrap items-center gap-2">
-													<Button
-														variant="secondary"
-														size="sm"
-														onClick={() => handleImportAsService(item)}
-													>
-														Make it a service
-													</Button>
-													<Select
-														value={selected}
-														onValueChange={(v) => {
-															setSelectedServiceForRepo((prev) => ({
-																...prev,
-																[item.key]: v,
-															}));
-															void handleLinkToService(item, v);
+												{making === item.key && (
+													<MakeService
+														repositoryId={item.id}
+														defaultName={item.fullName}
+														linked={[]}
+														onMade={() => {
+															setMaking(null);
+															void Promise.all([
+																refetchRepos(),
+																refetchServices(),
+															]);
 														}}
-													>
-														<SelectTrigger
-															className="h-7 w-auto min-w-32"
-															aria-label={`Give ${item.fullName} to a service`}
-														>
-															<SelectValue placeholder="Give it to" />
-														</SelectTrigger>
-														<SelectContent>
-															{allServices.map((svc) => (
-																<SelectItem key={svc.id} value={svc.id}>
-																	{svc.name}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
-													<Button
-														variant="danger"
-														size="sm"
-														onClick={() => setItemToDelete(item)}
-													>
-														Remove
-													</Button>
-												</div>
+													/>
+												)}
 											</li>
 										);
 									})}

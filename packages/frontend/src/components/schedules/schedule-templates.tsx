@@ -8,6 +8,7 @@ import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Hint } from "@/components/shared/Hint";
 import { useOperator } from "@/hooks/use-operator";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
+import { useServices } from "@/lib/api/hooks/use-services-orpc";
 import { lazyPart, useOpenedOnce } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import type {
@@ -88,15 +89,22 @@ export function ScheduleTemplates({
 	className?: string;
 }) {
 	const { data } = useSchedules();
+	const services = useServices();
 	const [prefill, setPrefill] = useState<SchedulePrefill | null>(null);
 	if (!data?.canEdit) return null;
+	// Watch a service needs one to watch (#1239).
+	const hasService =
+		subject.kind === "service" || (services.data?.data.length ?? 0) > 0;
+	const templates = SCHEDULE_TEMPLATES.filter(
+		(t) => t.id !== "watch-service" || hasService,
+	);
 	return (
 		<section className={className} data-testid="schedule-templates">
 			<h2 className="mb-1.5 ml-1 text-heading text-text-2">
 				Start from a template
 			</h2>
 			<ListGrid label="Templates">
-				{SCHEDULE_TEMPLATES.map((t) => (
+				{templates.map((t) => (
 					<ListCard
 						key={t.id}
 						title={t.title}

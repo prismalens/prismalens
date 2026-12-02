@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { Link } from "@tanstack/react-router";
+import { Server } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useLinkRepository } from "@/lib/api/hooks/use-repositories-orpc";
+import {
+	useCreateService,
+	useService,
+} from "@/lib/api/hooks/use-services-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
+
+/**
+ * Make it a service: a name only, the project's by default. Alerts reach it by the
+ * existing `service=<name>` label rule, shown read-only (#1020, OBJ-007).
+ */
+export function MakeService({
+	repositoryId,
+	defaultName,
+	linked,
+	onMade,
+}: {
+	repositoryId: string;
+	defaultName: string;
+	linked: string[];
+	/** The service exists and the project is linked to it. */
+	onMade?: (serviceId: string) => void;
+}) {
+	const create = useCreateService();
+	const link = useLinkRepository();
+	const service = useService(linked[0] ?? "");
+	const [name, setName] = useState(defaultName);
+	const [error, setError] = useState<string | null>(null);
+	// The service made by an attempt whose link failed: a retry links it, never makes another.
+	const [made, setMade] = useState<string | null>(null);
+	const first = linked[0];
+	if (first) {
+		const serviceName = service.data?.name;
+		return (
+			<section
+				aria-label="Service"
+				className="grid gap-1"
+				data-testid="project-service"
+			>
+				<span className="flex items-center gap-2 text-body text-text-2">
+					<Server className="size-4 shrink-0 text-text-3" aria-hidden />
+					<Link
+						to="/services/$id"
+						params={{ id: first }}
+						className="text-text-1 hover:underline"
+					>
+						Open service
+					</Link>
+				</span>
+				{serviceName && (
+					<p
+						className="ml-6 font-mono text-meta text-text-3"
+						data-testid="project-service-rule"
+					>
+						service={serviceName}
+					</p>
+				)}
+			</section>
+		);
+	}
+	const onMake = async (e: FormEvent) => {
+		e.preventDefault();
+		const n = name.trim();
+		if (!n) return;
+		setError(null);
+		try {
+			let serviceId = made;
+			if (!serviceId) {
+				serviceId = (await create.mutateAsync({ name: n })).id;
+				setMade(serviceId);
+			}
+			await link.mutateAsync({ id: repositoryId, serviceId });
+			onMade?.(serviceId);
+		} catch (err) {
+			setError(getErrorMessage(err));
+		}
+	};
+	return (
+		<section
+			aria-label="Make it a service"
+			className="grid gap-2"
+			data-testid="make-service"
+		>
+			<h2 className="ml-1 text-heading text-text-2">Make it a service</h2>
+			<form onSubmit={(e) => void onMake(e)} className="flex gap-2">
+				<Input
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					readOnly={create.isPending || !!made}
+					aria-label="Service name"
+					data-testid="make-service-name"
+				/>
+				<Button
+					type="submit"
+					variant="secondary"
+					disabled={!name.trim() || create.isPending || link.isPending}
+					data-testid="make-service-submit"
+				>
+					Make service
+				</Button>
+			</form>
+			<p
+				className="ml-1 text-meta text-text-3"
+				data-testid="make-service-label"
+			>
+				Alerts labelled{" "}
+				<span className="font-mono text-text-2">
+					service={name.trim() || defaultName}
+				</span>{" "}
+				open incidents here.
+			</p>
+			{error && (
+				<p className="ml-1 text-meta text-danger" role="alert">
+					{error}
+				</p>
+			)}
+		</section>
+	);
+}

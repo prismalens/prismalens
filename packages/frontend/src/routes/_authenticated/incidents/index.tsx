@@ -26,10 +26,7 @@ import {
 } from "@/components/inbox/use-inbox-data";
 import { Working } from "@/components/inbox/Working";
 import { IncidentAnalytics } from "@/components/incidents/analytics/IncidentAnalytics";
-import {
-	SetupLine,
-	useSetupProgress,
-} from "@/components/incidents/FirstRunPanel";
+import { SetupLine, useSetupProgress } from "@/components/incidents/SetupLine";
 import { Tabs } from "@/components/kit/Tabs";
 import { TelemetryConsent } from "@/components/settings/TelemetrySettings";
 import { Empty, Problem } from "@/components/shared/State";
@@ -123,7 +120,8 @@ function IncidentsLanding() {
 		>
 			<PageHeader
 				title={firstRun ? <span className="sr-only">Home</span> : "Operations"}
-				primary={firstRun ? null : <NewIncidentButton />}
+				// Logging one by hand is how the first incident can exist (#1239).
+				primary={<NewIncidentButton />}
 			>
 				{!firstRun && (
 					<>
