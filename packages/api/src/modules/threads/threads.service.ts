@@ -286,8 +286,7 @@ export class ThreadsService {
 				? input.text
 				: ((await this.attachments.draftNames(input.draftKey, files))[0] ??
 					""));
-		const choice = runChoice(input);
-		await requireReadyHarness(this.harness, choice);
+		const choice = await requireReadyHarness(this.harness, runChoice(input));
 		const composed = await this.references.compose(input, {
 			threadId: null,
 			scope: input.draftScope ?? null,

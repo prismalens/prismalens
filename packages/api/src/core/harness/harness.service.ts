@@ -40,6 +40,7 @@ import {
 	versionVsTested,
 } from "@prismalens/config/harness";
 import {
+	type AutoReadiness,
 	type HarnessSelectionInput,
 	isExecutableFile,
 	type LaunchProbe,
@@ -667,15 +668,33 @@ export class HarnessService implements OnApplicationBootstrap {
 			.map((h) => h.id);
 	}
 
-	/** What the launch probe needs from Settings, and auto's skip of an off agent or a failed check (#907, #1171). */
-	private selectionInput(s: HarnessSettings): HarnessSelectionInput {
+	/**
+	 * What the launch probe needs from Settings, and auto's skip of an off agent or a failed check (#907, #1171).
+	 * `personStarted`: Auto ranks by readiness, so a never-checked agent waits behind a ready one (#1239).
+	 */
+	private selectionInput(
+		s: HarnessSettings,
+		personStarted = false,
+	): HarnessSelectionInput {
 		const off = new Set(s.off);
 		return {
 			...(s.binaryPaths ? { binaryPaths: s.binaryPaths } : {}),
 			localAgent: s.localAgent ?? null,
 			isRunnable: (id) => !off.has(id) && this.checkPasses(id),
 			isSignedIn: (id) => this.providerKnown(id, s.models?.[id]),
+			...(personStarted
+				? { readiness: (id: HarnessId) => this.readinessOf(id, s.models?.[id]) }
+				: {}),
 		};
+	}
+
+	/** Where a person-started Auto run ranks `id`, read against the model it would run. */
+	private readinessOf(id: HarnessId, model: string | undefined): AutoReadiness {
+		const c = this.models.checked(id);
+		if (c?.outcome !== "answers-acp") return "unchecked";
+		const state = providerSignIn(id, c, model ?? this.runModelOf(id));
+		if (state === "signed-out") return "signed-out";
+		return state === "unchecked" ? "login-unread" : "ready";
 	}
 
 	/**
@@ -919,6 +938,27 @@ export class HarnessService implements OnApplicationBootstrap {
 		const result = await this.probe.check(id, runtime, guard, seq, opts);
 		void this.persistChecks();
 		return result;
+	}
+
+	/**
+	 * Home's ask for an agent never checked: the startup sweep's isolated check, never an
+	 * un-isolated launch; an off agent or one with no safe check is refused (#1239).
+	 */
+	async backgroundCheck(id: HarnessId): Promise<HarnessProbeResult> {
+		if (await this.isOff(id))
+			throw new HarnessSettingsError(this.offMessage(id));
+		if (!checksInBackground(id))
+			throw new HarnessSettingsError(
+				`${HARNESS_REGISTRY[id].label} has no background check. Check it in Settings, Agent.`,
+			);
+		try {
+			return await this.check(id, { requireIsolation: true });
+		} catch (err) {
+			if ((err as Error).name !== "CheckNotIsolatedError") throw err;
+			throw new HarnessSettingsError(
+				`${HARNESS_REGISTRY[id].label}: ${(err as Error).message}. Check it in Settings, Agent.`,
+			);
+		}
 	}
 
 	/** The next probe start number for `id`, taken before any await so an older read never outranks a newer one. */
@@ -1373,11 +1413,12 @@ export class HarnessService implements OnApplicationBootstrap {
 	 */
 	async resolveSelection(
 		requested: Pick<RunChoice, "harness" | "model"> = {},
+		opts: { personStarted?: boolean } = {},
 	): Promise<HarnessSelection> {
 		const settings = await this.getSettings();
 		const env = process.env.PRISMALENS_HARNESS?.trim();
 		const asked = requested.harness;
-		const input = this.selectionInput(settings);
+		const input = this.selectionInput(settings, opts.personStarted);
 		// Off refuses every new turn on it, follow-ups included; only PRISMALENS_HARNESS wins (#1171 §11).
 		const chosen =
 			asked ?? (settings.harness === "auto" ? null : settings.harness);
@@ -1468,7 +1509,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	async getStatus(): Promise<HarnessesResponse> {
-		const selection = await this.resolveSelection();
+		// The chip shows what a person's Send runs; Send then names that agent (#1239).
+		const selection = await this.resolveSelection({}, { personStarted: true });
 		const settings = await this.getSettings();
 		const stored = await this.readEnv();
 		const runtimes = new Map(

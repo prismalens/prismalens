@@ -173,10 +173,11 @@ export function NewThread({
 			: {};
 
 	const agentMode = picked.agentMode ?? null;
+	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
 	const run = {
 		accessLevel,
 		...(agentMode ? { agentMode } : {}),
-		...(picked.harness ? { harness: picked.harness } : {}),
+		...(hid ? { harness: hid } : {}),
 		...(picked.model !== undefined ? { model: picked.model } : {}),
 		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
 	};
