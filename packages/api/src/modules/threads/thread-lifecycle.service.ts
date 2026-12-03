@@ -11,12 +11,14 @@ import {
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
+	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	RunWorkspaceSchema,
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/contracts";
+import type { Prisma } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
@@ -47,10 +49,32 @@ export { type Ended, endedLine, endedNote, isSettled } from "./settled.js";
 const TEARDOWN_EVERY_MS = 30_000;
 const DAY_MS = 24 * 60 * 60_000;
 const THREAD_SETTINGS_KEY = "threads.list";
-const DEFAULT_SETTLE_AFTER_DAYS = 3;
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
+
+/**
+ * Work a thread still owes: a live run, a pending wake whatever its due time, a cron
+ * with a fire to come or waiting, a live PR watch, or an open ask (#1334 L2).
+ */
+const OUTSTANDING: Prisma.InvestigationWhereInput[] = [
+	{ status: { in: LIVE } },
+	{ wakes: { some: { state: "pending" } } },
+	{
+		cronJobs: {
+			some: {
+				OR: [{ nextAt: { not: null } }, { pendingSince: { not: null } }],
+			},
+		},
+	},
+	{ prSubscriptions: { some: { state: { in: [...LIVE_SUB_STATES] } } } },
+	{
+		pendingActions: {
+			some: { state: { in: ["pending", "approved", "executing"] } },
+		},
+	},
+];
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
+const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
 
 /**
  * The thread lifecycle (#1024 surface F): what settling a block would end, the
@@ -232,10 +256,25 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * The summary rides the thread's next turn and is written into the thread.
 	 */
 	async endThread(ids: readonly string[]): Promise<Ended> {
+		return (await this.end(ids, false)) ?? NOTHING_ENDED;
+	}
+
+	/** With `onlyIdle`, nothing ends when any thread gained outstanding work since it was picked. */
+	private async end(
+		ids: readonly string[],
+		onlyIdle: boolean,
+	): Promise<Ended | null> {
 		const list = [...ids];
-		if (!list.length) return { wakes: 0, watches: 0, crons: 0, cronNames: [] };
+		if (!list.length) return NOTHING_ENDED;
 		const now = clock.date();
 		const ended = await this.prisma.$transaction(async (tx) => {
+			if (
+				onlyIdle &&
+				(await tx.investigation.count({
+					where: { id: { in: list }, OR: OUTSTANDING },
+				}))
+			)
+				return null;
 			const crons = await tx.cronJob.findMany({
 				where: { investigationId: { in: list } },
 				select: { name: true },
@@ -268,6 +307,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				cronNames: crons.map((c) => c.name).slice(0, 3),
 			};
 		});
+		if (!ended) return null;
 		const line = endedLine(ended);
 		if (line)
 			for (const id of list) {
@@ -334,7 +374,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * "Settle quiet threads": a thread with no incident, quiet for the settings' days,
-	 * ends its jobs at once, as no one is there to undo. A live run keeps it.
+	 * ends what it holds at once, as no one is there to undo. Outstanding work keeps it.
 	 */
 	async autoSettle(now: Date = clock.date()): Promise<void> {
 		const days = await this.settleAfterDays();
@@ -342,30 +382,18 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const candidates = await this.prisma.investigation.findMany({
 			where: {
 				incidentId: null,
-				status: { notIn: LIVE },
 				teardownAt: null,
 				OR: [
 					{ lastActivityAt: { lt: quiet } },
 					{ lastActivityAt: null, updatedAt: { lt: quiet } },
 				],
-				AND: [
-					{
-						OR: [
-							{ wakes: { some: { state: "pending" } } },
-							{ cronJobs: { some: {} } },
-							{
-								prSubscriptions: {
-									some: { state: { in: [...LIVE_SUB_STATES] } },
-								},
-							},
-						],
-					},
-				],
+				cronJobs: { some: {} },
+				NOT: { OR: OUTSTANDING },
 			},
 			select: { id: true },
 			take: 50,
 		});
-		for (const { id } of candidates) await this.endThread([id]);
+		for (const { id } of candidates) await this.end([id], true);
 	}
 
 	private async settleAfterDays(): Promise<number> {

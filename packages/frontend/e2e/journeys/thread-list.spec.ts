@@ -481,15 +481,15 @@ test.describe("#1020 — thread list and Home", () => {
 		await hydrated(page);
 		await page.getByTestId("nav-settings").click();
 		const days = page.getByTestId("general-settle-days");
-		await expect(days).toHaveText(/3 days/);
-		await days.click();
-		await page.getByRole("option", { name: "7 days" }).click();
 		await expect(days).toHaveText(/7 days/);
-		await page.reload();
-		await expect(page.getByTestId("general-settle-days")).toHaveText(/7 days/);
-		await page.getByTestId("general-settle-days").click();
+		await days.click();
 		await page.getByRole("option", { name: "3 days" }).click();
+		await expect(days).toHaveText(/3 days/);
+		await page.reload();
 		await expect(page.getByTestId("general-settle-days")).toHaveText(/3 days/);
+		await page.getByTestId("general-settle-days").click();
+		await page.getByRole("option", { name: "7 days" }).click();
+		await expect(page.getByTestId("general-settle-days")).toHaveText(/7 days/);
 	});
 
 	test("i. Rename from a row keeps the typed name as plain text", async ({

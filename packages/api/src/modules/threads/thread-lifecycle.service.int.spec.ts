@@ -464,7 +464,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect(t3Crons.length).toBe(0);
 	}, 60_000);
 
-	it("autoSettle() ends a quiet thread's jobs even while a thread it started runs, writing a jobs_ended event (2cc93e1ad)", async () => {
+	it("autoSettle() ends a quiet thread whose only cron row is retired and has nothing outstanding, even while a thread it started runs, writing a jobs_ended event (2cc93e1ad)", async () => {
 		const prisma = await pl.prisma();
 		const now = new Date();
 		const tenDaysAgo = new Date(now.getTime() - 10 * 24 * 60 * 60_000);
@@ -478,11 +478,11 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		await prisma.cronJob.create({
 			data: {
 				investigationId: parentWithLiveKid,
-				name: "kept-job",
+				name: "spent-job",
 				schedule: "0 * * * *",
-				prompt: "keep me",
-				recurring: true,
-				nextAt: now,
+				prompt: "already ran",
+				recurring: false,
+				nextAt: null,
 			},
 		});
 
@@ -497,8 +497,8 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 				name: "ended-job",
 				schedule: "0 * * * *",
 				prompt: "end me",
-				recurring: true,
-				nextAt: now,
+				recurring: false,
+				nextAt: null,
 			},
 		});
 
@@ -516,8 +516,10 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 			where: { investigationId: quietThread },
 		});
 		const endedEv = events.find((e) => e.event.includes('"kind":"jobs_ended"'));
-		expect(endedEv).toBeDefined();
-		expect(endedEv?.event).toContain("Settling ended 1 cron job (ended-job)");
+		expect(JSON.parse(endedEv?.event ?? "{}")).toMatchObject({
+			kind: "jobs_ended",
+			text: "Settling ended 1 cron job (ended-job). Re-arm what you still need.",
+		});
 	});
 
 	it("Through the API routes (POST /threads/{id}/settle): settle with a running run and no stopRunning gets 409 with running: 1; a view-only device (READ scope, see src/core/auth/operate.spec.ts) settling a thread with a cron job is refused and nothing changes; an operating device succeeds; Undo within the window restores settledAt and leaves every job in place; Undo after undoUntil gets 409 Already ended; a message sent in the window through the real API clears teardownAt", async () => {

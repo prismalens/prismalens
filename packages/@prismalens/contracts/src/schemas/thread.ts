@@ -402,14 +402,14 @@ export const RenameThreadSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** A thread with no incident settles after this many quiet days. */
+		/** A thread with no incident settles after this many quiet days; outstanding work keeps it (#1334 L2). */
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),
 	}),
 );
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_SETTLE_AFTER_DAYS = 3;
+export const DEFAULT_SETTLE_AFTER_DAYS = 7;
 
 export const UploadDraftAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

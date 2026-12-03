@@ -302,8 +302,8 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		});
 	});
 
-	it("reads the quiet days from settings, defaulting to 3", async () => {
-		expect(await service().getSettings()).toEqual({ settleAfterDays: 3 });
+	it("reads the quiet days from settings, defaulting to 7", async () => {
+		expect(await service().getSettings()).toEqual({ settleAfterDays: 7 });
 		prisma.setting.findUnique.mockResolvedValue({
 			value: JSON.stringify({ settleAfterDays: 30 }),
 		});
@@ -313,7 +313,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			"active",
 		);
 		prisma.setting.findUnique.mockResolvedValue({ value: "not json" });
-		expect(await service().getSettings()).toEqual({ settleAfterDays: 3 });
+		expect(await service().getSettings()).toEqual({ settleAfterDays: 7 });
 		const note = vi.spyOn(liveChanges, "noteTopic");
 		await service().updateSettings({ settleAfterDays: 5 });
 		expect(prisma.setting.upsert).toHaveBeenCalledWith(
