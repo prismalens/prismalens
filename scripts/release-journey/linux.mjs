@@ -16,7 +16,12 @@ import {
 	runJourney,
 	sleep,
 } from "./journey.mjs";
-import { apparmorFix, desktopExec, straceOffHost } from "./lib.mjs";
+import {
+	apparmorFix,
+	desktopExec,
+	processEnded,
+	straceOffHost,
+} from "./lib.mjs";
 import {
 	backendPid,
 	cleanupScript,
@@ -51,11 +56,14 @@ const sudo = (ctx, ...args) =>
 		timeout: LONG_MS,
 	});
 
-const debInstalled = (ctx) =>
-	ctx
-		// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
-		.run("dpkg-query", ["-W", "-f=${Status}", "prismalens-app"])
-		.out.includes("install ok installed");
+function debInstalled(ctx) {
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: a dpkg-query format field
+	const r = ctx.run("dpkg-query", ["-W", "-f=${Status}", "prismalens-app"]);
+	// Exit 1 is dpkg's "no such package"; anything else says nothing about it.
+	if (r.code !== 0 && r.code !== 1)
+		throw new Error(`dpkg-query exited ${r.code}: ${r.out}`);
+	return r.out.includes("install ok installed");
+}
 
 async function installDeb(ctx) {
 	const name = `prismalens-app_${ctx.version}_amd64-unsigned.deb`;
@@ -161,11 +169,13 @@ await runJourney({
 		for (let i = 0; i < 60 && !traced(); i++) await sleep(500);
 		if (!traced()) throw new Error("strace did not attach to the backend");
 		return {
+			// Every call from here on is traced, so there is no window to start.
+			mark() {},
 			observes:
 				"the backend's connect and send calls, TCP and UDP, traced with strace (programs it starts are not counted)",
 			async stop() {
 				// A tracer that is already gone did not see the whole import.
-				const ended = child.exitCode !== null;
+				const ended = processEnded(child);
 				const pattern = `^strace .*-p ${pid}$`;
 				const kill = sudo(ctx, "pkill", "-INT", "-f", pattern);
 				const stopped = await Promise.race([

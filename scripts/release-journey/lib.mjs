@@ -194,20 +194,47 @@ export function openedOffHost(before, during) {
 }
 
 /**
- * A socket sampler's output: connection lines, a `sample` line after each pass that worked, and
- * one `watching` line before the watched time. `samples` counts the passes after it.
+ * A socket sampler's output: connection lines, with a `sample` line after each pass that worked
+ * and a `failed` line after each that did not. `from` is where the watched window starts.
  */
-export function readSamples(text) {
-	const lines = text.split(/\r?\n/);
-	const at = lines.indexOf("watching");
-	const before = at < 0 ? lines : lines.slice(0, at);
-	const during = at < 0 ? [] : lines.slice(at + 1);
-	const rows = (part) => part.filter((l) => l && l !== "sample").join("\n");
+export function readSamples(text, from = 0) {
+	const lines = (part) => part.split(/\r?\n/);
+	const rows = (part) =>
+		lines(part)
+			.filter((l) => l && l !== "sample" && l !== "failed")
+			.join("\n");
+	const during = text.slice(from);
+	const count = (word) => lines(during).filter((l) => l === word).length;
 	return {
-		before: rows(before),
+		before: rows(text.slice(0, from)),
 		during: rows(during),
-		samples: during.filter((l) => l === "sample").length,
+		samples: count("sample"),
+		failures: count("failed"),
 	};
+}
+
+/** The index just past the last complete `sample` line, or 0 when no pass has finished. */
+export function lastPassEnd(text) {
+	const last = [...text.matchAll(/^sample\r?\n/gm)].at(-1);
+	return last ? last.index + last[0].length : 0;
+}
+
+/** The shell loop that samples one process's sockets with lsof. */
+export function lsofSamplerScript(pid) {
+	return `sample() { out=$(lsof -nP -a -p ${pid} -i) || return 1; printf '%s\\n' "$out"; echo sample; }; sample || exit 1; while :; do sample || echo failed; sleep 0.05; done`;
+}
+
+/** The PowerShell loop that samples the TCP connections of the process listening on `port`. */
+export function windowsSamplerScript(port) {
+	// -ErrorAction on each call: these cmdlets do not take the caller's preference variable.
+	const list =
+		"Get-NetTCPConnection -OwningProcess $id -ErrorAction Stop | Where-Object { $_.State -ne 'Listen' -and $_.RemotePort -ne 0 } | ForEach-Object { [Console]::Out.WriteLine(\"[$($_.LocalAddress)]:$($_.LocalPort)->[$($_.RemoteAddress)]:$($_.RemotePort)\") }; [Console]::Out.WriteLine('sample')";
+	return `$ErrorActionPreference = 'Stop'; $id = (Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction Stop)[0].OwningProcess; function Write-Sample { ${list} }; Write-Sample; while ($true) { try { Write-Sample } catch { [Console]::Out.WriteLine('failed'); [Console]::Error.WriteLine($_) }; Start-Sleep -Milliseconds 50 }`;
+}
+
+/** Whether a child process is gone; one ended by a signal has no exit code. */
+export function processEnded(child) {
+	return child.exitCode !== null || child.signalCode !== null;
 }
 
 /** The command the installer prints to load the app's AppArmor profile, or "" when it printed none. */

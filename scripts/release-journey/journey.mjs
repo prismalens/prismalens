@@ -26,9 +26,11 @@ import {
 	checkoutProblem,
 	codexRollout,
 	finishedTurns,
+	lastPassEnd,
 	lsofOffHost,
 	openedOffHost,
 	parseWorktrees,
+	processEnded,
 	readSamples,
 	refOf,
 	renderReport,
@@ -53,13 +55,23 @@ const within = (url, ms, opts = {}) =>
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A command that could not look: it says nothing about what it was asked to see. */
+export class Unobserved extends Error {}
+
+/** The probe's first truthy value; a probe that could not look is asked again. */
 export async function until(what, ms, probe) {
 	const end = Date.now() + ms;
 	for (;;) {
-		const value = await probe();
-		if (value) return value;
+		let unseen = "";
+		try {
+			const value = await probe();
+			if (value) return value;
+		} catch (error) {
+			if (!(error instanceof Unobserved)) throw error;
+			unseen = `; ${error.message}`;
+		}
 		if (Date.now() > end)
-			throw new Error(`timed out after ${ms / 1000}s: ${what}`);
+			throw new Error(`timed out after ${ms / 1000}s: ${what}${unseen}`);
 		await sleep(1000);
 	}
 }
@@ -72,13 +84,13 @@ export function ok(result, what) {
 	return result.out;
 }
 
+/** True for a 200, false only when nothing listens, null when the request could not tell. */
 export async function health(port = APP_PORT) {
 	try {
-		return (
-			(await within(`http://127.0.0.1:${port}/health`, 5000)).status === 200
-		);
-	} catch {
-		return false;
+		const res = await within(`http://127.0.0.1:${port}/health`, 5000);
+		return res.status === 200 ? true : null;
+	} catch (error) {
+		return error.cause?.code === "ECONNREFUSED" ? false : null;
 	}
 }
 
@@ -111,8 +123,8 @@ function exec(env, file, args, opts = {}) {
 }
 
 /**
- * Runs a socket sampler until the watched step ends. The sampler prints its connections, a
- * `sample` line per pass that worked, and `watching` once the first one did (`readSamples`).
+ * Runs a socket sampler (its output: `readSamples`) around a step. `mark()` starts the watched
+ * window; `stop()` fails on any pass in it that did not work, and on a sampler that stopped.
  */
 export async function sampleSockets(
 	ctx,
@@ -130,24 +142,44 @@ export async function sampleSockets(
 	});
 	for (const fd of fds) closeSync(fd);
 	const read = () => readFileSync(trace, "utf8");
-	const ready = () => /^watching\r?$/m.test(read());
-	for (let i = 0; i < 60 && !ready(); i++) await sleep(500);
-	if (!ready()) {
+	const said = () => readFileSync(errors, "utf8").slice(-600);
+	for (let i = 0; i < 60 && !lastPassEnd(read()); i++) await sleep(500);
+	if (!lastPassEnd(read())) {
 		kill(child);
-		throw new Error(
-			`the connection sampler did not start: ${readFileSync(errors, "utf8").slice(-600)}`,
-		);
+		throw new Error(`the connection sampler did not start: ${said()}`);
 	}
+	let from = lastPassEnd(read());
 	return {
 		observes,
-		stop() {
-			const ended = child.exitCode !== null || child.signalCode !== null;
+		mark() {
+			from = lastPassEnd(read());
+		},
+		async stop() {
+			// One more pass must end after the step, or a stalled sampler would go unseen.
+			const passes = () => {
+				const r = readSamples(read(), from);
+				return r.samples + r.failures;
+			};
+			const seen = passes();
+			for (let i = 0; i < 100 && passes() === seen; i++) {
+				if (processEnded(child)) break;
+				await sleep(100);
+			}
+			const ended = processEnded(child);
+			const stalled = passes() === seen;
+			const { before, during, samples, failures } = readSamples(read(), from);
 			kill(child);
-			const { before, during, samples } = readSamples(read());
-			if (ended || samples === 0)
-				throw new Error(
-					`the connection sampler ${ended ? "ended early" : "completed no sample during the import"}: ${readFileSync(errors, "utf8").slice(-600)}`,
-				);
+			const problem = ended
+				? "ended early"
+				: failures
+					? `had ${failures} failed passes in the watched window`
+					: stalled
+						? "stalled"
+						: samples === 0
+							? "completed no sample"
+							: "";
+			if (problem)
+				throw new Error(`the connection sampler ${problem}: ${said()}`);
 			return {
 				before: lsofOffHost(before),
 				offHost: openedOffHost(before, during),
@@ -155,6 +187,78 @@ export async function sampleSockets(
 			};
 		},
 	};
+}
+
+/** The browser tool on one session; `run` is the journey's command runner. */
+export function browserDriver(run, tool, session) {
+	const ab = (...args) =>
+		run(tool, ["--session", session, ...args], { timeout: BROWSER_MS });
+	/** The value of a page expression; sent as base64 so no shell reads it. */
+	const evaluate = (expression) => {
+		const r = ab(
+			"eval",
+			"-b",
+			Buffer.from(
+				`(async () => JSON.stringify(await (${expression})))()`,
+			).toString("base64"),
+		);
+		ok(r, "agent-browser eval");
+		const line = r.stdout.split(/\r?\n/).findLast((l) => l.startsWith('"'));
+		if (!line) throw new Error(`eval answered ${r.stdout.slice(0, 300)}`);
+		return JSON.parse(JSON.parse(line));
+	};
+	/** A command that looks at the page: when it fails, there is nothing to judge. */
+	const look = (...args) => {
+		const r = ab(...args);
+		if (r.code !== 0)
+			throw new Unobserved(
+				`agent-browser ${args[0]} failed: ${r.out.slice(-300)}`,
+			);
+		return r.stdout;
+	};
+	const snap = (...args) => look("snapshot", ...args);
+	const ref = async (role, name) => {
+		let last = "";
+		try {
+			return await until(`${role} "${name}"`, 60000, () => {
+				last = snap("-i");
+				return refOf(last, role, name);
+			});
+		} catch (error) {
+			throw new Error(
+				`${error.message}; the last snapshot ended: ${last.slice(-700)}`,
+				{ cause: error },
+			);
+		}
+	};
+	// Focus and a key press, as a keyboard user does: tap-target overlays refuse a ref click.
+	const press = async (role, name, key = "Enter") => {
+		const at = await ref(role, name);
+		ok(ab("focus", at), `focus ${name}`);
+		ok(ab("press", key), `press ${key} on ${name}`);
+	};
+	const click = async (role, name) => {
+		const at = await ref(role, name);
+		const r = ab("click", at);
+		if (r.code !== 0) await press(role, name);
+	};
+	// Not `agent-browser open`: the app's page can go without a `load` event for it to see.
+	const go = async (to) => {
+		await evaluate(`location.assign(${JSON.stringify(to)}) ?? true`);
+		await until(`the page ${to}`, 60000, () => url().includes(to));
+		await sleep(1000);
+	};
+	const testid = (id) =>
+		until(`[data-testid=${id}]`, 60000, () =>
+			evaluate(
+				`(() => { const e = document.querySelector('[data-testid=${id}]'); if (!e || e.disabled) return false; e.click(); return true; })()`,
+			),
+		);
+	/** The last line a `get` command printed. */
+	const get = (what) => look("get", what).trimEnd().split(/\r?\n/).at(-1) ?? "";
+	const url = () => get("url");
+	const title = () => get("title");
+	return { ab, evaluate, snap, ref, press, click, testid, url, title, go };
 }
 
 /** A release asset, checked against the release's own SHA256SUMS. */
@@ -257,66 +361,7 @@ export async function runJourney(platform) {
 		".bin",
 		win ? "agent-browser.cmd" : "agent-browser",
 	);
-	const browser = (session) => {
-		const ab = (...args) =>
-			run(tool, ["--session", session, ...args], { timeout: BROWSER_MS });
-		/** The value of a page expression; sent as base64 so no shell reads it. */
-		const evaluate = (expression) => {
-			const r = ab(
-				"eval",
-				"-b",
-				Buffer.from(
-					`(async () => JSON.stringify(await (${expression})))()`,
-				).toString("base64"),
-			);
-			ok(r, "agent-browser eval");
-			const line = r.stdout.split(/\r?\n/).findLast((l) => l.startsWith('"'));
-			if (!line) throw new Error(`eval answered ${r.stdout.slice(0, 300)}`);
-			return JSON.parse(JSON.parse(line));
-		};
-		const snap = (...args) => ab("snapshot", ...args).stdout;
-		const ref = async (role, name) => {
-			let last = "";
-			try {
-				return await until(`${role} "${name}"`, 60000, () => {
-					last = snap("-i");
-					return refOf(last, role, name);
-				});
-			} catch (error) {
-				throw new Error(
-					`${error.message}; the last snapshot ended: ${last.slice(-700)}`,
-					{ cause: error },
-				);
-			}
-		};
-		// Focus and a key press, as a keyboard user does: tap-target overlays refuse a ref click.
-		const press = async (role, name, key = "Enter") => {
-			const at = await ref(role, name);
-			ok(ab("focus", at), `focus ${name}`);
-			ok(ab("press", key), `press ${key} on ${name}`);
-		};
-		const click = async (role, name) => {
-			const at = await ref(role, name);
-			const r = ab("click", at);
-			if (r.code !== 0) await press(role, name);
-		};
-		// Not `agent-browser open`: the app's page can go without a `load` event for it to see.
-		const go = async (to) => {
-			await evaluate(`location.assign(${JSON.stringify(to)}) ?? true`);
-			await until(`the page ${to}`, 60000, () =>
-				ab("get", "url").stdout.includes(to),
-			);
-			await sleep(1000);
-		};
-		const testid = (id) =>
-			until(`[data-testid=${id}]`, 60000, () =>
-				evaluate(
-					`(() => { const e = document.querySelector('[data-testid=${id}]'); if (!e || e.disabled) return false; e.click(); return true; })()`,
-				),
-			);
-		const url = () => ab("get", "url").stdout.split(/\r?\n/).at(-1) ?? "";
-		return { ab, evaluate, snap, ref, press, click, testid, url, go };
-	};
+	const browser = (session) => browserDriver(run, tool, session);
 	const app = browser("release-journey");
 
 	/** The app's windows, or null when the debugging port did not answer, which says nothing about them. */
@@ -348,9 +393,9 @@ export async function runJourney(platform) {
 			app.url().startsWith(APP_URL),
 		);
 		// The listing can name a window before its page has set a title.
-		return until("the window's title", 30000, () =>
-			app.ab("get", "title").stdout.split(/\r?\n/).at(-1),
-		).catch(() => page.title);
+		return until("the window's title", 30000, () => app.title()).catch(
+			() => page.title,
+		);
 	}
 
 	const steps = [];
@@ -451,6 +496,7 @@ export async function runJourney(platform) {
 			await until("the first-run screen", 60000, () =>
 				app.url().startsWith(`${APP_URL}/welcome`),
 			);
+			watch.mark();
 			await app.testid("import-look");
 			first = await until("the scan's list", 90000, () => {
 				const rows = seededRows();
@@ -463,9 +509,10 @@ export async function runJourney(platform) {
 					`expected one row each for pl-journey-alpha and pl-journey-beta, got ${JSON.stringify(first.map((r) => r.name))}`,
 				);
 			await app.testid("import-clear");
-			await until("a cleared selection", 20000, () =>
-				checkboxesOf(app.snap("-i")).every((b) => !b.checked),
-			);
+			await until("a cleared selection", 20000, () => {
+				const rows = seededRows();
+				return rows.length === first.length && rows.every((b) => !b.checked);
+			});
 			await app.press("checkbox", /^pl-journey-alpha /, "Space");
 			await app.ref("button", "Add 1 project");
 			await app.testid("import-add");
@@ -486,8 +533,15 @@ export async function runJourney(platform) {
 			throw new Error(
 				`the backend connected off the machine during scan and add: ${seen.offHost.join(", ")}`,
 			);
-		if (canaryHits.length)
-			throw new Error(`the seeded remote was contacted: ${canaryHits}`);
+		// The listener records its own check, so an empty record means the remotes were not asked.
+		await within(`http://127.0.0.1:${canary.address().port}/self-check`, 5000);
+		if (!canaryHits.includes("GET /self-check"))
+			throw new Error(
+				"the seeded remote's listener recorded nothing, not even its check",
+			);
+		const contacted = canaryHits.filter((h) => h !== "GET /self-check");
+		if (contacted.length)
+			throw new Error(`the seeded remote was contacted: ${contacted}`);
 		await attach();
 		const composer = await until("the composer's project", 60000, () =>
 			app.url().match(/[?&]project=([0-9a-f-]{36})/),
@@ -755,10 +809,7 @@ export async function runJourney(platform) {
 				"agent-browser install",
 			);
 			for (const port of [APP_PORT, NPM_PORT, DEBUG_PORT])
-				if (
-					(await health(port)) ||
-					(port === DEBUG_PORT && (await targets()) !== null)
-				)
+				if ((await health(port)) !== false)
 					throw new Error(
 						`port ${port} is in use; quit the running PrismaLens first`,
 					);
@@ -871,14 +922,14 @@ export async function runJourney(platform) {
 					async () => (await targets())?.length === 0,
 				);
 				await sleep(3000);
-				if (!(await health()))
-					throw new Error("closing the window stopped the backend");
+				if ((await health()) !== true)
+					throw new Error("closing the window left no healthy backend");
 				app.ab("close");
 				await platform.quit(ctx);
 				await until(
 					"the backend to stop",
 					30000,
-					async () => !(await health()),
+					async () => (await health()) === false,
 				);
 				return "window closed with the backend still answering; ending the app stopped it";
 			},
@@ -944,7 +995,11 @@ export async function runJourney(platform) {
 		if (!steps.some((s) => s.status === "fail")) console.error(error);
 		if ((await targets())?.length) {
 			app.ab("screenshot", join(out, "failure.png"));
-			save("failure.txt", `${app.url()}\n${app.snap()}`);
+			try {
+				save("failure.txt", `${app.url()}\n${app.snap()}`);
+			} catch (unseen) {
+				console.error(`no failure snapshot: ${unseen.message}`);
+			}
 		}
 		const logs = join(dirs.workspace, "logs");
 		if (existsSync(logs))

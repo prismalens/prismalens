@@ -74,13 +74,17 @@ export function cleanupScript(ctx, gone) {
 /** Ends every process whose command line starts with `prefix`. */
 export async function killUnder(ctx, prefix) {
 	const pattern = `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+	// Only exit 1 says none is left; any other answer is a process or a failed query.
+	const gone = () => ctx.run("pgrep", ["-f", pattern]).code === 1;
 	ctx.run("pkill", ["-f", pattern]);
 	for (let i = 0; i < 10; i++) {
 		await sleep(1000);
-		if (ctx.run("pgrep", ["-f", pattern]).code !== 0) return;
+		if (gone()) return;
 	}
 	ctx.run("pkill", ["-9", "-f", pattern]);
 	await sleep(1000);
+	if (!gone())
+		throw new Error(`could not confirm that processes under ${prefix} ended`);
 }
 
 export function backendPid(ctx) {

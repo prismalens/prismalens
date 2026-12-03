@@ -15,6 +15,7 @@ import {
 	runJourney,
 	sampleSockets,
 } from "./journey.mjs";
+import { lsofSamplerScript } from "./lib.mjs";
 import {
 	backendPid,
 	cleanupScript,
@@ -146,7 +147,7 @@ await runJourney({
 	/** Samples the backend's sockets with lsof while the import runs. */
 	watchNetwork(ctx) {
 		// lsof exits non-zero when it fails, and the backend's listener always gives it a line.
-		const script = `sample() { out=$(lsof -nP -a -p ${backendPid(ctx)} -i) || return 1; printf '%s\\n' "$out"; echo sample; }; sample || exit 1; echo watching; while :; do sample; sleep 0.05; done`;
+		const script = lsofSamplerScript(backendPid(ctx));
 		return sampleSockets(ctx, {
 			file: "bash",
 			args: ["-c", script],

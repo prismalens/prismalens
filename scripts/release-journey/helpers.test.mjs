@@ -228,50 +228,46 @@ const pairA = "[10.0.0.2]:50000->[104.16.1.34]:443";
 const pairB = "[10.0.0.2]:50001->[2606:4700::1]:443";
 const lsofPair = lsofLine("23u", "127.0.0.1:6473->127.0.0.1:5 (ESTABLISHED)");
 
-test("readSamples splits CRLF output at watching into before and during, without marker or empty lines, and counts samples after watching", () => {
-	const text = [
-		pairA,
-		"sample",
-		"",
-		"watching",
-		pairA,
-		lsofPair,
-		"sample",
-		pairB,
-		"sample",
-		"",
-	].join("\r\n");
-	assert.deepEqual(readSamples(text), {
+test("readSamples splits CRLF output at from into before and during, without sample, failed or empty lines, counting from there", () => {
+	const head = [pairA, "sample", "failed", "", ""].join("\r\n");
+	const tail = [pairA, lsofPair, "sample", pairB, "sample", ""].join("\r\n");
+	assert.deepEqual(readSamples(head + tail, head.length), {
 		before: pairA,
 		during: [pairA, lsofPair, pairB].join("\n"),
 		samples: 2,
+		failures: 0,
 	});
 });
 
-test("readSamples reads LF output and counts a pass with no connection lines as a sample", () => {
-	const text = [pairA, "watching", "sample", pairB, "sample"].join("\n");
-	assert.deepEqual(readSamples(text), {
+test("readSamples reads LF output, counts a pass with no connection lines as a sample and each failed line as a failure", () => {
+	const head = `${pairA}\nsample\n`;
+	const tail = ["sample", "failed", pairB, "sample", "failed", ""].join("\n");
+	assert.deepEqual(readSamples(head + tail, head.length), {
 		before: pairA,
 		during: pairB,
 		samples: 2,
+		failures: 2,
 	});
 });
 
-test("readSamples counts 0 samples when none follow watching, even with samples before it", () => {
-	const text = [pairA, "sample", "sample", "watching", pairB, ""].join("\n");
-	assert.deepEqual(readSamples(text), {
+test("readSamples counts 0 samples and 0 failures when none follow from, even with both before it", () => {
+	const head = [pairA, "failed", "sample", "sample", ""].join("\n");
+	const text = `${head}${pairB}\n`;
+	assert.deepEqual(readSamples(text, head.length), {
 		before: pairA,
 		during: pairB,
 		samples: 0,
+		failures: 0,
 	});
 });
 
-test("readSamples puts every connection line in before, with an empty during and 0 samples, when there is no watching line", () => {
-	const text = [pairA, "sample", lsofPair, "sample", ""].join("\r\n");
+test("readSamples reads the whole text as during when from is omitted", () => {
+	const text = [pairA, "sample", lsofPair, "failed", "sample", ""].join("\r\n");
 	assert.deepEqual(readSamples(text), {
-		before: [pairA, lsofPair].join("\n"),
-		during: "",
-		samples: 0,
+		before: "",
+		during: [pairA, lsofPair].join("\n"),
+		samples: 2,
+		failures: 1,
 	});
 });
 

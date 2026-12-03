@@ -16,7 +16,7 @@ import {
 	sampleSockets,
 	sleep,
 } from "./journey.mjs";
-import { parseReceipt } from "./lib.mjs";
+import { parseReceipt, windowsSamplerScript } from "./lib.mjs";
 
 // The whole run lives under the journey root: the installer, the app's user data and the shortcut.
 // USERPROFILE stays the person's own, so the agent's sign-in is the real one.
@@ -122,10 +122,8 @@ await runJourney({
 
 	/** Samples the backend's TCP connections while the import runs. */
 	watchNetwork(ctx) {
-		const list =
-			"Get-NetTCPConnection -OwningProcess $id | Where-Object { $_.State -ne 'Listen' -and $_.RemotePort -ne 0 } | ForEach-Object { [Console]::Out.WriteLine(\"[$($_.LocalAddress)]:$($_.LocalPort)->[$($_.RemoteAddress)]:$($_.RemotePort)\") }; [Console]::Out.WriteLine('sample')";
 		// The listener lookup and the first pass must work before it says it is watching.
-		const script = `$ErrorActionPreference = 'Stop'; $id = (Get-NetTCPConnection -State Listen -LocalPort ${APP_PORT})[0].OwningProcess; function Write-Sample { ${list} }; Write-Sample; [Console]::Out.WriteLine('watching'); while ($true) { try { Write-Sample } catch { [Console]::Error.WriteLine($_) }; Start-Sleep -Milliseconds 50 }`;
+		const script = windowsSamplerScript(APP_PORT);
 		return sampleSockets(ctx, {
 			file: "powershell.exe",
 			args: ["-NoProfile", "-NonInteractive", "-Command", script],
