@@ -193,3 +193,4 @@ export function parseVolumes(stdout: string): Set<string> | null {
 /** The PowerShell call that lists local volumes only: a mapped share never appears in it. */
 export const VOLUME_COMMAND =
 	"ConvertTo-Json -Compress -InputObject @(Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter,DriveType)";
+

@@ -28,6 +28,7 @@ import {
 	plan,
 	SCAN_PATHS,
 	TIER_PACKAGES,
+	TIER_PATHS,
 	turboPackages,
 } from "./ci-plan.mjs";
 
@@ -336,6 +337,7 @@ test("a diff touching install.ps1 plans every tier, the Windows installer test w
 		agents: true,
 		installer: true,
 		scan: true,
+		windows_import: true,
 		reason: "scripts/install/install.ps1 is on no plan rule: everything runs",
 	});
 });
@@ -354,6 +356,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 			agents: false,
 			installer: false,
 			scan: false,
+			windows_import: false,
 			reason: "affected packages and path rules",
 		},
 	);
@@ -375,6 +378,7 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		agents: true,
 		installer: true,
 		scan: true,
+		windows_import: true,
 		reason: "label full-ci: everything runs",
 	});
 	const cli = planFor(["packages/cli/src/cli/service.ts"]);
@@ -713,4 +717,170 @@ test("SCAN_PATHS matches the scan files and not their neighbours", () => {
 	assert.equal(hit("packages/api/src/modules/repositories/import/a.ts"), true);
 	assert.equal(hit("packages/api/src/modules/repositories/other.ts"), false);
 	assert.equal(hit(".github/workflows/release.yml"), false);
+});
+
+const IMPORT_FILE = "packages/api/src/modules/repositories/import/classify.ts";
+/** The plan for a PR whose changed files turbo maps to the api alone, so no fixture repo is needed. */
+const prApi = (/** @type {string[]} */ files, over = {}) =>
+	pr({ files, packages: PACKAGES, affected: ["@prismalens/api"], ...over });
+
+test("TIER_PATHS.windows_import matches the import directory and not its neighbours; SCAN_PATHS is TIER_PATHS.scan", () => {
+	const hit = (/** @type {string} */ f) =>
+		TIER_PATHS.windows_import.some((r) => r.test(f));
+	assert.equal(hit(IMPORT_FILE), true);
+	assert.equal(
+		hit("packages/api/src/modules/repositories/import/a/b.spec.ts"),
+		true,
+	);
+	assert.equal(hit("packages/api/src/modules/repositories/other.ts"), false);
+	assert.equal(hit("packages/api/src/main.ts"), false);
+	assert.equal(hit("scripts/import-scan-gate.mjs"), false);
+	assert.equal(hit(".github/workflows/release.yml"), false);
+	assert.deepEqual(SCAN_PATHS, TIER_PATHS.scan);
+});
+
+test("a PR that changes a file under the import directory plans the Windows import specs; one outside it does not", () => {
+	const inside = planFor([IMPORT_FILE]);
+	assert.equal(inside.windows_import, true);
+	assert.deepEqual(tiers(inside), [false, true, true, true, false, false]);
+	assert.equal(
+		prApi(["packages/api/src/modules/repositories/import/nested/x.spec.ts"])
+			.windows_import,
+		true,
+	);
+	assert.equal(
+		prApi(["packages/api/src/main.ts"]).windows_import,
+		false,
+		"package change outside the directory",
+	);
+	assert.equal(
+		prApi(["packages/api/src/modules/repositories/other.ts"]).windows_import,
+		false,
+		"sibling of the directory",
+	);
+});
+
+test("the Windows import specs run whenever every tier runs: full-ci, a release PR, an unknown path, ci.yml, no turbo answer, no files", () => {
+	const own = {
+		files: ["packages/frontend/a.tsx"],
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+	};
+	assert.equal(pr(own).windows_import, false, "frontend alone");
+	assert.equal(
+		pr({ ...own, labels: ["full-ci"] }).windows_import,
+		true,
+		"full-ci",
+	);
+	assert.equal(
+		pr({ ...own, headRef: "release-please--branches--main" }).windows_import,
+		true,
+		"release",
+	);
+	assert.equal(prApi(["tools/gen.mjs"]).windows_import, true, "unknown path");
+	assert.equal(
+		prApi([".github/workflows/ci.yml"]).windows_import,
+		true,
+		"ci.yml",
+	);
+	assert.equal(
+		pr({ files: ["packages/frontend/src/a.tsx"], affected: null })
+			.windows_import,
+		true,
+		"turbo unavailable",
+	);
+	assert.equal(pr({ files: [] }).windows_import, true, "no files");
+});
+
+test("a change to the workflow that runs the Windows import specs plans them, and so does one to the nightly", () => {
+	for (const file of [
+		".github/workflows/proofs.yml",
+		".github/workflows/nightly.yml",
+	])
+		assert.equal(prApi([file]).windows_import, true, file);
+	assert.equal(
+		prApi([".github/workflows/release.yml"]).windows_import,
+		false,
+		"another workflow",
+	);
+});
+
+test("a draft PR keeps the Windows import specs and `code` as computed while dropping the other tiers", () => {
+	const draft = prApi([IMPORT_FILE], { draft: true, headRef: "feat/x" });
+	assert.equal(draft.draft, true);
+	assert.equal(draft.windows_import, true);
+	assert.deepEqual(tiers(draft), [false, true, false, false, false, false]);
+	assert.equal(draft.scan, false);
+	assert.equal(draft.installer, false);
+	const workflowOnly = prApi([".github/workflows/proofs.yml"], {
+		draft: true,
+		affected: [],
+	});
+	assert.deepEqual(
+		[workflowOnly.draft, workflowOnly.windows_import, workflowOnly.code],
+		[true, true, false],
+	);
+	const unknown = pr({ files: ["Dockerfile"], draft: true });
+	assert.deepEqual(
+		[unknown.draft, unknown.windows_import, unknown.code, unknown.full],
+		[true, true, true, false],
+	);
+	const outside = prApi(["packages/api/src/main.ts"], { draft: true });
+	assert.deepEqual([outside.draft, outside.windows_import], [true, false]);
+});
+
+test("the Windows import specs stay off on a push, a merge group, docs only, a passed tree and a passed head", () => {
+	for (const event of ["push", "merge_group"])
+		assert.equal(
+			plan({ event, files: [IMPORT_FILE] }).windows_import,
+			false,
+			event,
+		);
+	assert.equal(pr({ files: ["README.md"] }).windows_import, false, "docs");
+	assert.equal(
+		pr({ files: [IMPORT_FILE], sameTreeAs: "abc123" }).windows_import,
+		false,
+		"same tree",
+	);
+	assert.equal(
+		pr({
+			files: [IMPORT_FILE],
+			packages: PACKAGES,
+			affected: ["@prismalens/api"],
+			readyOnPassedHead: true,
+		}).windows_import,
+		false,
+		"passed head",
+	);
+});
+
+test("ci-plan.mjs writes windows_import to GITHUB_OUTPUT between scan and installer", () => {
+	const dir = mkdtempSync(join(tmpdir(), "ci-plan-out-"));
+	repos.push(dir);
+	const out = join(dir, "github-output");
+	writeFileSync(out, "");
+	execFileSync(process.execPath, [join(ROOT, "scripts", "ci-plan.mjs")], {
+		encoding: "utf8",
+		env: { ...process.env, EVENT_NAME: "push", GITHUB_OUTPUT: out },
+	});
+	const keys = readFileSync(out, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => l.split("=")[0]);
+	assert.deepEqual(keys.slice(keys.indexOf("scan"), keys.indexOf("scan") + 3), [
+		"scan",
+		"windows_import",
+		"installer",
+	]);
+	assert.match(readFileSync(out, "utf8"), /^windows_import=false$/m);
+});
+
+test("ci.yml exposes the plan's windows_import output", () => {
+	const { changes } = parse(
+		readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"),
+	).jobs;
+	assert.equal(
+		changes.outputs.windows_import,
+		"${{ steps.plan.outputs.windows_import }}",
+	);
 });

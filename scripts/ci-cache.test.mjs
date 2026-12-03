@@ -329,9 +329,10 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 	assert.deepEqual(ci().jobs.proofs.with, {
 		full: "${{ needs.changes.outputs.full == 'true' }}",
 		agents: "${{ needs.changes.outputs.agents == 'true' }}",
-		code: "${{ needs.changes.outputs.code == 'true' }}",
+		code: "${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' }}",
 		pull_request: "${{ github.event_name == 'pull_request' }}",
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
+		windows_import: "${{ needs.changes.outputs.windows_import == 'true' }}",
 	});
 
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
@@ -354,7 +355,7 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	const ciProofs = ci().jobs.proofs;
 	assert.equal(
 		ciProofs.if,
-		"needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.scan == 'true')",
+		"(needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.scan == 'true')) || needs.changes.outputs.windows_import == 'true'",
 	);
 	assert.equal(
 		ciProofs.with.scan,
@@ -429,4 +430,124 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 		),
 		true,
 	);
+});
+
+test("proofs.yml's windows-import job runs only the project-import specs on Windows when its windows_import input is true, which nightly never passes", () => {
+	const proofs = workflow("proofs.yml");
+	const input = proofs.on.workflow_call.inputs.windows_import;
+	assert.equal(input.type, "boolean");
+	assert.equal(input.required, false);
+	assert.equal(input.default, false);
+
+	const job = proofs.jobs["windows-import"];
+	assert.equal(job.name, "Import specs (windows-latest)");
+	assert.equal(job.if, "inputs.windows_import");
+	assert.equal(job["runs-on"], "windows-latest");
+	const last = job.steps.at(-1);
+	assert.deepEqual(last.env, {
+		TEMP: "${{ runner.temp }}",
+		TMP: "${{ runner.temp }}",
+	});
+	assert.equal(
+		last.run,
+		"pnpm turbo run test --filter=@prismalens/api --log-order=stream -- src/modules/repositories/import",
+	);
+
+	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
+	assert.equal(Object.hasOwn(nightlyProofs.with, "windows_import"), false);
+});
+
+/** Runs the `CI gate` assertion over a `needs` object and returns its exit status and what it printed. */
+function runGate(results, outputs) {
+	const step = ci().jobs["ci-gate"].steps.find(
+		(s) => s.name === "Assert every required job succeeded",
+	);
+	const needs = Object.fromEntries(
+		Object.entries(results).map(([k, result]) => [k, { result }]),
+	);
+	needs.changes.outputs = outputs;
+	const tmp = mkdtempSync(join(tmpdir(), "pl-gate-"));
+	const bin = join(tmp, "bin");
+	mkdirSync(bin);
+	// The failed-job report calls the API; the assertion under test is the jq above it.
+	writeFileSync(join(bin, "node"), "#!/usr/bin/env bash\nexit 0\n");
+	chmodSync(join(bin, "node"), 0o755);
+	const r = spawnSync("bash", ["-c", step.run], {
+		encoding: "utf8",
+		env: {
+			...process.env,
+			NEEDS_JSON: JSON.stringify(needs),
+			PATH: `${bin}${delimiter}${process.env.PATH}`,
+		},
+	});
+	return { status: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+const GATE_RESULTS = {
+	changes: "success",
+	build: "success",
+	test: "success",
+	"test-later": "success",
+	pack: "success",
+	"packed-smoke": "success",
+	"packed-intake": "skipped",
+	"packed-upgrade-smoke": "skipped",
+	lint: "success",
+	e2e: "skipped",
+	installer: "skipped",
+	proofs: "skipped",
+};
+const GATE_PLAN = {
+	skip: "false",
+	code: "false",
+	e2e: "false",
+	intake: "false",
+	full: "false",
+	agents: "false",
+	scan: "false",
+	windows_import: "false",
+	installer: "false",
+	defer: "false",
+	draft: "false",
+};
+
+test("CI gate lets `proofs` be skipped only while the plan says windows_import is false", () => {
+	const none = runGate(GATE_RESULTS, GATE_PLAN);
+	assert.equal(none.status, 0, none.out);
+	for (const windows_import of ["true", "", undefined]) {
+		const r = runGate(GATE_RESULTS, { ...GATE_PLAN, windows_import });
+		assert.equal(r.status, 1, String(windows_import));
+		assert.match(r.out, /did not succeed: proofs=skipped\n/);
+	}
+	const withoutKey = { ...GATE_PLAN };
+	delete withoutKey.windows_import;
+	const absent = runGate(GATE_RESULTS, withoutKey);
+	assert.equal(absent.status, 1, absent.out);
+	assert.match(absent.out, /did not succeed: proofs=skipped\n/);
+});
+
+test("CI gate accepts a draft's skipped `proofs` only with windows_import false, and a ran-and-green one with it true", () => {
+	const draft = { ...GATE_PLAN, code: "true", draft: "true" };
+	const results = {
+		...GATE_RESULTS,
+		"test-later": "skipped",
+		pack: "skipped",
+		"packed-smoke": "skipped",
+	};
+	const ok = runGate(results, { ...draft, windows_import: "false" });
+	assert.equal(ok.status, 0, ok.out);
+	const red = runGate(results, { ...draft, windows_import: "true" });
+	assert.equal(red.status, 1, red.out);
+	assert.match(red.out, /did not succeed: proofs=skipped\n/);
+	const ran = runGate(
+		{ ...results, proofs: "success" },
+		{ ...draft, windows_import: "true" },
+	);
+	assert.equal(ran.status, 0, ran.out);
+	const failed = runGate(
+		{ ...results, proofs: "failure" },
+		{ ...draft, windows_import: "true" },
+	);
+	assert.equal(failed.status, 1, failed.out);
+	assert.match(failed.out, /did not succeed: proofs=failure\n/);
 });

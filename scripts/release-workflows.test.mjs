@@ -486,6 +486,7 @@ const DRAFT_PLAN = {
 	intake: "false",
 	full: "false",
 	agents: "false",
+	windows_import: "false",
 	installer: "false",
 	defer: "false",
 	draft: "true",

@@ -107,8 +107,9 @@
 			"with": {
 				"full": "${{ needs.changes.outputs.full == 'true' }}",
 				"agents": "${{ needs.changes.outputs.agents == 'true' }}",
-				"code": "${{ needs.changes.outputs.code == 'true' }}",
+				"code": "${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' }}",
 				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
+				"windows_import": "${{ needs.changes.outputs.windows_import == 'true' }}",
 				"pull_request": "${{ github.event_name == 'pull_request' }}"
 			},
 			"secrets": null,
