@@ -6,6 +6,7 @@ import { useHostImages } from "@/lib/api/hooks/use-app-settings-orpc";
 import { cn } from "@/lib/utils";
 
 const SIZE = {
+	xs: "size-4 rounded-[4px] text-[10px]",
 	sm: "size-5 rounded-[5px] text-[11px]",
 	md: "size-6 rounded-[6px] text-meta",
 	lg: "size-8 rounded-control text-body",
@@ -27,22 +28,33 @@ export function monogramOf(name: string): string {
  * "Images from the git host" off it is always the monogram, so no image is requested.
  */
 export function ProjectMark({
+	images,
+	...props
+}: MarkProps & {
+	/** Overrides the setting, for callers that already read it. */
+	images?: boolean;
+}) {
+	const setting = useHostImages();
+	return <ProjectMarkView {...props} images={images ?? setting} />;
+}
+
+type MarkProps = {
+	name: string;
+	iconUrl?: string | null;
+	size?: keyof typeof SIZE;
+	className?: string;
+};
+
+/** The mark with the setting already read: a list reads it once, not per row. */
+export function ProjectMarkView({
 	name,
 	iconUrl,
 	size = "md",
 	className,
 	images,
-}: {
-	name: string;
-	iconUrl?: string | null;
-	size?: keyof typeof SIZE;
-	className?: string;
-	/** Overrides the setting, for callers that already read it. */
-	images?: boolean;
-}) {
-	const setting = useHostImages();
+}: MarkProps & { images: boolean }) {
 	const [failed, setFailed] = useState<string | null>(null);
-	const show = (images ?? setting) && !!iconUrl && failed !== iconUrl;
+	const show = images && !!iconUrl && failed !== iconUrl;
 	const box = cn(
 		"flex shrink-0 items-center justify-center overflow-hidden",
 		SIZE[size],

@@ -24,7 +24,6 @@ import {
 	Search,
 	SlidersHorizontal,
 	SquarePen,
-	SquareTerminal,
 } from "lucide-react";
 import {
 	type ComponentProps,
@@ -417,7 +416,6 @@ function MainBar({
 			<div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 py-2 max-xl:justify-center [[data-sidebar-folded]_&]:justify-center">
 				{settingsDoor && <SettingsIcon door={settingsDoor} />}
 				<UsageDoor />
-				<TerminalDoor />
 				<ThemeToggle />
 			</div>
 		</>
@@ -465,25 +463,6 @@ function UsageDoor() {
 			>
 				<ChartColumn className={ICON} aria-hidden />
 			</NavLink>
-		</Hint>
-	);
-}
-
-/** At the foot beside Settings: shows or hides the terminal panel. */
-function TerminalDoor() {
-	const { bottomPanel, setBottomPanel } = useLayoutPrefs();
-	return (
-		<Hint label="Terminal" keys={["Ctrl", "`"]} side="right">
-			<button
-				type="button"
-				aria-label="Terminal"
-				aria-expanded={bottomPanel}
-				onClick={() => setBottomPanel(!bottomPanel)}
-				className={cn(FOOT_ICON, bottomPanel && "bg-surface-3 text-text-1")}
-				data-testid="nav-terminal"
-			>
-				<SquareTerminal className={ICON} />
-			</button>
 		</Hint>
 	);
 }
