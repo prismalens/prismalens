@@ -23,6 +23,20 @@ export interface HostToken {
 	lastErrorMessage: string | null;
 	/** The last Test that passed (#848). */
 	testedAt?: Date | null;
+	/** The non-secret fields its code-host scheme declares, such as a Bitbucket workspace. */
+	fields?: Record<string, string>;
+}
+
+/** A connection config's string values but its host: the scheme's extra fields. */
+export function hostFields(
+	config: Record<string, unknown>,
+): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(config).filter(
+			(e): e is [string, string] =>
+				e[0] !== "host" && typeof e[1] === "string" && !!e[1].trim(),
+		),
+	);
 }
 
 /** A git host template: Test and the resolver treat its rows as clone credentials. */
@@ -66,6 +80,7 @@ export function readHostToken(
 		tokenExpiresAt: conn.tokenExpiresAt,
 		lastErrorMessage: conn.lastErrorMessage,
 		testedAt: conn.testedAt ?? null,
+		fields: hostFields(config),
 	};
 }
 

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CODE_HOSTS, fieldsOf } from "@prismalens/config/code-hosts";
 import type { AuthTemplate } from "../types.js";
+
+const tokenHelp = CODE_HOSTS.map(
+	(c) => `${c.name}: ${fieldsOf(c).find((f) => f.secret)?.description ?? ""}`,
+).join(" ");
 
 /** A token git sends over HTTPS to one host. No adapter: cloning needs no API (#673). */
 export const gitHostToken: AuthTemplate = {
@@ -29,8 +34,7 @@ export const gitHostToken: AuthTemplate = {
 			type: "password",
 			required: true,
 			sensitive: true,
-			description:
-				"Read access to the repositories your runs read. GitHub: a fine-grained token with Contents: read on them. GitLab: a project or personal token with read_repository. Bitbucket Cloud: a repository access token with Repository: read.",
+			description: `Read access to the repositories your runs read. ${tokenHelp}`,
 		},
 	],
 	gitHost: true,

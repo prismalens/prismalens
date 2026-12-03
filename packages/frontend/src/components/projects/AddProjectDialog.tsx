@@ -192,7 +192,9 @@ export function AddProjectDialog({
 								setConnecting(null);
 								void hosts.refetch();
 							}}
-							initialKind={connecting.kindId}
+							forHost={connecting.host}
+							// A saved token opens its repositories, so the next step is a pick.
+							onSaved={() => setPicked(connecting.host)}
 						/>
 					)}
 					{importing && onImported ? (

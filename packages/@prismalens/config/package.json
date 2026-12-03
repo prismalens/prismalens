@@ -25,6 +25,10 @@
 			"types": "./dist/harness.d.ts",
 			"import": "./dist/harness.js"
 		},
+		"./code-hosts": {
+			"types": "./dist/code-hosts.d.ts",
+			"import": "./dist/code-hosts.js"
+		},
 		"./harness-selection": {
 			"types": "./dist/harness-selection.d.ts",
 			"import": "./dist/harness-selection.js"

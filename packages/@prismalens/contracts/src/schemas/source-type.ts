@@ -560,6 +560,10 @@ export const SourceDraftSchema = /* @__PURE__ */ lazySchema(() =>
 		scopes: z.array(z.string().trim().min(1)).optional(),
 		/** `connect` saves without a probe, so the row reads "Not tested yet" (#848). */
 		saveUntested: z.boolean().optional(),
+		/** A code host's non-secret fields its scheme declares, such as a Bitbucket workspace. */
+		fields: z.record(z.string(), z.string().trim()).optional(),
+		/** A saved git host token this draft replaces in place, keeping its pins. */
+		replaces: z.string().min(1).optional(),
 	}),
 );
 export type SourceDraft = z.infer<typeof SourceDraftSchema>;

@@ -6,6 +6,7 @@
  * probe that saves nothing, and its save. The UI shows words; the API names the facts.
  */
 import { BadRequestException, Injectable } from "@nestjs/common";
+import { codeHostFor, fieldsOf } from "@prismalens/config/code-hosts";
 import {
 	ALERT_PULL_TEMPLATES,
 	type ProbeReport,
@@ -17,10 +18,11 @@ import {
 	type SourcesOverview,
 	sourceType,
 } from "@prismalens/contracts/schemas";
-import { getTemplate } from "@prismalens/integrations";
+import { getTemplate, type HostRepositoryPage } from "@prismalens/integrations";
 import { normalizeGitHost } from "../../core/harness/git-credential.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { GitCredentialService } from "./git-credential.service.js";
+import { HostRepositoriesService } from "./host-repositories.service.js";
 import type { HostToken } from "./host-token.js";
 import { IntegrationsService } from "./integrations.service.js";
 import {
@@ -81,6 +83,7 @@ export class SourcesService {
 		private readonly prisma: PrismaService,
 		private readonly integrations: IntegrationsService,
 		private readonly gitCredentials: GitCredentialService,
+		private readonly hostRepositories: HostRepositoriesService,
 	) {}
 
 	/** `GET /sources`: one row per telemetry connection but a revoked one, and the git hosts. */
@@ -210,6 +213,20 @@ export class SourcesService {
 				}
 			: await this.test(draft);
 		if (!report.ok && !report.untested) return { connectionId: null, report };
+		if (draft.replaces) {
+			await this.replaceToken(draft.replaces, plan);
+			// The old token's failure and expiry are not the new one's.
+			await this.prisma.connection.update({
+				where: { id: draft.replaces },
+				data: {
+					lastErrorMessage: null,
+					lastErrorAt: null,
+					tokenExpiresAt: null,
+					...(report.ok ? { testedAt: clock.date() } : {}),
+				},
+			});
+			return { connectionId: draft.replaces, report };
+		}
 		const integrationId = await this.integrationFor(plan);
 		const connection = await this.integrations.createConnection({
 			integrationId,
@@ -234,11 +251,18 @@ export class SourcesService {
 			if (!host) throw new BadRequestException("The address names no git host");
 			if (credential.kind !== "bearer")
 				throw new BadRequestException("A git host takes a token");
+			const declared = fieldsOf(codeHostFor(host)).filter((f) => !f.secret);
+			const fields = Object.fromEntries(
+				declared.flatMap((f) => {
+					const v = draft.fields?.[f.name]?.trim();
+					return v ? [[f.name, v]] : [];
+				}),
+			);
 			return {
 				templateId: GIT_TOKEN_TYPE,
 				name: "Git host token",
 				host,
-				connectionConfig: { host },
+				connectionConfig: { ...fields, host },
 				credentials: { token: credential.token },
 				credential,
 			};
@@ -267,14 +291,36 @@ export class SourcesService {
 		};
 	}
 
-	/** The draft token against the saved repositories on its host; none there reads untested. */
+	/**
+	 * A draft token's check, needing no saved repository: the first page of the listing Add
+	 * project shows, then a read of each saved repository on the host. A token that cannot
+	 * list but clones every saved repository still passes.
+	 */
 	private async testGitToken(
 		draft: SourceDraft,
 		plan: Plan,
 	): Promise<ProbeReport> {
 		const token = plan.credentials.token as string;
+		const { host: _host, ...fields } = plan.connectionConfig;
+		const check = await this.hostRepositories.check(plan.host, token, fields);
+		const listed = {
+			id: "list",
+			capability: `List repositories on ${plan.host}`,
+			need: "required" as const,
+			why: "Signs in with the token and lists what Add project would show.",
+			ok: check.ok,
+			detail: check.ok ? seesText(check.page) : check.message,
+		};
+		if (!check.ok && check.refused)
+			return {
+				type: GIT_TOKEN_TYPE,
+				host: plan.host,
+				ok: false,
+				probes: [listed],
+				discovered: {},
+			};
 		const draftToken: HostToken = {
-			connectionId: "",
+			connectionId: draft.replaces ?? "",
 			label: draft.label ?? plan.host,
 			templateId: GIT_TOKEN_TYPE,
 			host: plan.host,
@@ -285,22 +331,42 @@ export class SourcesService {
 			lastErrorMessage: null,
 		};
 		const result = await this.integrations.probeHostToken(draftToken);
-		const lines = result.details ?? (result.error ? [result.error] : []);
+		const cloned = result.untested
+			? []
+			: (result.details ?? (result.error ? [result.error] : [])).map(
+					(detail, i) => ({
+						id: `repository-${i + 1}`,
+						capability: "Read a repository on this host",
+						need: "required" as const,
+						why: "Checks the token against the repositories your services name.",
+						ok: detail.startsWith("ok "),
+						detail,
+					}),
+				);
+		const ok = check.ok
+			? !result.rejected && cloned.every((p) => p.ok)
+			: cloned.length > 0 && cloned.every((p) => p.ok);
 		return {
 			type: GIT_TOKEN_TYPE,
 			host: plan.host,
-			ok: result.success,
-			probes: lines.map((detail, i) => ({
-				id: `repository-${i + 1}`,
-				capability: "Read a repository on this host",
-				need: "required",
-				why: "Checks the token against the repositories your services name.",
-				ok: detail.startsWith("ok "),
-				detail,
-			})),
+			ok,
+			probes: [listed, ...cloned],
 			discovered: {},
-			...(result.untested ? { untested: true } : {}),
 		};
+	}
+
+	/** Replace a saved git host token's secret and fields in place; its pins stay. */
+	private async replaceToken(connectionId: string, plan: Plan): Promise<void> {
+		const row = await this.integrations.findConnectionById(connectionId);
+		if (row?.integration.templateId !== GIT_TOKEN_TYPE)
+			throw new BadRequestException(
+				"Only a git host token can be replaced here",
+			);
+		await this.integrations.updateConnection(connectionId, {
+			credentials: plan.credentials,
+			connectionConfig: plan.connectionConfig,
+			status: "ACTIVE",
+		});
 	}
 
 	/** The one integration a key-based template keeps its connections under, made on first use. */
@@ -317,4 +383,14 @@ export class SourcesService {
 		});
 		return created.id;
 	}
+}
+
+/** What a passing listing reads as: how many repositories, and a few by name. */
+function seesText(page: HostRepositoryPage): string {
+	const n = page.repositories.length;
+	if (n === 0)
+		return "Signed in, but the token sees no repositories. Check which repositories it can read.";
+	const names = page.repositories.slice(0, 3).map((r) => r.fullName);
+	const count = `${n}${page.hasMore ? "+" : ""} ${n === 1 && !page.hasMore ? "repository" : "repositories"}`;
+	return `Signed in. Sees ${count}, such as ${names.join(", ")}.`;
 }

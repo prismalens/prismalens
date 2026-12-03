@@ -3,24 +3,21 @@
 
 import { isAbsolute } from "node:path";
 import { inspect } from "node:util";
+import {
+	apiBaseOf,
+	applyAuth,
+	codeHostFor,
+	schemeOf,
+} from "@prismalens/config/code-hosts";
 import type { GitCredentialDisplay } from "@prismalens/contracts/schemas";
 import type { GitEnvInput } from "./git-env.js";
 
 export type { GitCredentialDisplay };
 export type GitCredentialSource = GitCredentialDisplay["source"];
 
-/**
- * The username each host expects beside a token over HTTPS basic auth (#634):
- * GitLab (gitlab.com and self-managed hosts named gitlab.*) takes `oauth2`,
- * Bitbucket Cloud `x-token-auth`, GitHub and everything else `x-access-token`.
- */
+/** The username a host's code-host member sends beside a token over HTTPS basic auth (#634). */
 export function tokenUsernameFor(hostname: string): string {
-	const host = hostname.toLowerCase();
-	if (host === "bitbucket.org") return "x-token-auth";
-	if (host === "gitlab.com" || host.split(".").includes("gitlab")) {
-		return "oauth2";
-	}
-	return "x-access-token";
+	return schemeOf(codeHostFor(hostname)).git?.user ?? "x-access-token";
 }
 
 /** `ssh://…` or scp-style `user@host:path`; tokens never apply to either. */
@@ -292,10 +289,7 @@ export class GitCredential {
 		return `Basic ${Buffer.from(`${user}:${this.#token}`).toString("base64")}`;
 	}
 
-	/**
-	 * `Bearer` for the token's host's REST or GraphQL API: the same host, or
-	 * api.github.com and api.bitbucket.org for their sites (#1024 E).
-	 */
+	/** The token's host's REST authorization, as its code-host scheme applies it, for its own API origin only (#1024 E). */
 	apiAuthorization(apiUrl: string): string | undefined {
 		if (!isTokenSource(this.display.source) || !this.#token || !this.#host)
 			return undefined;
@@ -306,12 +300,10 @@ export class GitCredential {
 			return undefined;
 		}
 		if (url.protocol !== "https:") return undefined;
-		const api = url.host.toLowerCase();
-		const ok =
-			api === this.#host ||
-			(this.#host === "github.com" && api === "api.github.com") ||
-			(this.#host === "bitbucket.org" && api === "api.bitbucket.org");
-		return ok ? `Bearer ${this.#token}` : undefined;
+		const member = codeHostFor(this.#host);
+		const api = new URL(apiBaseOf(member, this.#host)).host;
+		if (url.host.toLowerCase() !== api) return undefined;
+		return applyAuth(schemeOf(member).apply, { token: this.#token })?.value;
 	}
 
 	/** `Authorization: Basic …` for an https URL on the token's own host, else undefined. */

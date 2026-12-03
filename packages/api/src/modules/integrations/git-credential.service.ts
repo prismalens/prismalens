@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { tmpdir } from "node:os";
+import { Injectable, Logger } from "@nestjs/common";
 /**
  * Which credential git uses for one repository, decided before git runs (ADR 0007 §6,
  * #848): the pin, else the one saved token for the host, else an env token, else the
  * machine's own git, else public. An unpinned token that is refused falls through once.
  */
-import { tmpdir } from "node:os";
-import { Injectable, Logger } from "@nestjs/common";
+import { codeHostOrder } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts/schemas";
 import { isLegacyTemplateId } from "@prismalens/integrations";
 import * as clock from "../../core/clock.js";
@@ -279,7 +280,7 @@ export class GitCredentialService {
 				...repos.map((r) => r.host),
 				...envHosts,
 			]),
-		].sort();
+		].sort((a, b) => codeHostOrder(a) - codeHostOrder(b) || a.localeCompare(b));
 		const now = clock.date();
 		return Promise.all(
 			hosts.map(async (host): Promise<GitHostView> => {

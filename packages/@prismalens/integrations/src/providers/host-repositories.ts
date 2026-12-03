@@ -2,12 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Add project → From GitHub, GitLab or Bitbucket (#1024 E): one page of the
- * repositories a token can see, most recently pushed first. The caller signs
- * each request; this only builds paths and reads answers.
+ * Add project → From a code host (#1024 E): one page of the repositories a token can
+ * see, most recently pushed first. The caller signs each request; this builds paths from
+ * the code-host registry and reads answers. A token's check is this same listing.
  */
 
-export type GitHostKind = "github" | "gitlab" | "bitbucket";
+import {
+	apiBaseOf,
+	type CodeHostMember,
+	codeHostFor,
+	memberOf,
+} from "@prismalens/config/code-hosts";
 
 export interface HostRepositoryRow {
 	fullName: string;
@@ -26,32 +31,37 @@ export interface HostRepositoryPage {
 /** GETs `path` (absolute URL) with the host's credential and returns the parsed JSON. */
 export type HostGet = (url: string) => Promise<unknown>;
 
+export interface HostListOptions {
+	search?: string;
+	page?: number;
+	/** The non-secret fields the host's scheme declares, such as a Bitbucket workspace. */
+	fields?: Readonly<Record<string, string | undefined>>;
+}
+
+/** The host answered in a way only one of its declared fields can fix. */
+export class HostFieldNeeded extends Error {
+	constructor(
+		readonly field: string,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
+/** What `get` throws for a non-2xx answer, so a lister can tell a refusal from a gap. */
+export class HostAnswerError extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
 export const HOST_PAGE_SIZE = 30;
 /** GitHub's search API covers all of GitHub, so a search scans this many of the user's repos instead. */
 const GITHUB_SCAN_PAGE = 100;
 const GITHUB_SCAN_PAGES = 3;
-
-/** github.com and bitbucket.org by name; any other host is taken as GitLab, self-managed included. */
-export function gitHostKind(
-	host: string,
-	githubHosts: string[] = [],
-): GitHostKind {
-	const h = host.toLowerCase();
-	if (h === "github.com" || githubHosts.includes(h)) return "github";
-	if (h === "bitbucket.org") return "bitbucket";
-	return "gitlab";
-}
-
-/** The REST API root for a git host. */
-export function hostApiBase(kind: GitHostKind, host: string): string {
-	const h = host.toLowerCase();
-	if (kind === "github")
-		return h === "github.com"
-			? "https://api.github.com"
-			: `https://${h}/api/v3`;
-	if (kind === "bitbucket") return "https://api.bitbucket.org/2.0";
-	return `https://${h}/api/v4`;
-}
 
 const text = (v: unknown): string | undefined =>
 	typeof v === "string" && v.trim() ? v : undefined;
@@ -150,88 +160,161 @@ function bitbucket(rows: unknown[]): HostRepositoryRow[] {
 	});
 }
 
-/** The request path for one page, in the order each host can sort by recent pushes. */
-export function hostRepositoriesUrl(
-	kind: GitHostKind,
+type Lister = (
 	apiBase: string,
-	opts: { search?: string; page?: number },
-): string {
-	const page = opts.page ?? 1;
-	const search = opts.search?.trim();
-	const q = new URLSearchParams();
-	if (kind === "github") {
-		// A search reads whole pages of the user's own repos and filters them (see listHostRepositories).
-		q.set("per_page", String(search ? GITHUB_SCAN_PAGE : HOST_PAGE_SIZE));
-		q.set("page", String(page));
-		q.set("sort", "pushed");
-		q.set("direction", "desc");
-		q.set("affiliation", "owner,collaborator,organization_member");
-		return `${apiBase}/user/repos?${q}`;
-	}
-	if (kind === "gitlab") {
-		q.set("membership", "true");
-		q.set("order_by", "last_activity_at");
-		q.set("sort", "desc");
-		q.set("per_page", String(HOST_PAGE_SIZE));
-		q.set("page", String(page));
-		if (search) q.set("search", search);
-		return `${apiBase}/projects?${q}`;
-	}
-	q.set("role", "member");
-	q.set("sort", "-updated_on");
-	q.set("pagelen", String(HOST_PAGE_SIZE));
-	q.set("page", String(page));
-	if (search) q.set("q", `name ~ "${search.replace(/["\\]/g, "")}"`);
-	return `${apiBase}/repositories?${q}`;
-}
-
-export async function listHostRepositories(
-	kind: GitHostKind,
 	host: string,
 	get: HostGet,
-	opts: { search?: string; page?: number } = {},
+	opts: HostListOptions,
+) => Promise<HostRepositoryPage>;
+
+async function listGithub(
+	apiBase: string,
+	_host: string,
+	get: HostGet,
+	opts: HostListOptions,
 ): Promise<HostRepositoryPage> {
-	const apiBase = hostApiBase(kind, host);
 	const search = opts.search?.trim().toLowerCase();
-	if (kind === "github" && search) {
-		const matches: HostRepositoryRow[] = [];
-		for (let page = 1; page <= GITHUB_SCAN_PAGES; page++) {
-			const body = await get(
-				hostRepositoriesUrl(kind, apiBase, { search, page }),
-			);
-			const rows = Array.isArray(body) ? body : [];
-			matches.push(
-				...github(rows).filter((r) =>
-					r.fullName.toLowerCase().includes(search),
-				),
-			);
-			if (rows.length < GITHUB_SCAN_PAGE) break;
-		}
-		const start = ((opts.page ?? 1) - 1) * HOST_PAGE_SIZE;
-		return {
-			repositories: matches.slice(start, start + HOST_PAGE_SIZE),
-			hasMore: matches.length > start + HOST_PAGE_SIZE,
-		};
-	}
-	const body = await get(hostRepositoriesUrl(kind, apiBase, opts));
-	if (kind === "github") {
+	const url = (perPage: number, page: number) => {
+		const q = new URLSearchParams({
+			per_page: String(perPage),
+			page: String(page),
+			sort: "pushed",
+			direction: "desc",
+			affiliation: "owner,collaborator,organization_member",
+		});
+		return `${apiBase}/user/repos?${q}`;
+	};
+	if (!search) {
+		const body = await get(url(HOST_PAGE_SIZE, opts.page ?? 1));
 		const rows = Array.isArray(body) ? body : [];
 		return {
 			repositories: github(rows),
 			hasMore: rows.length >= HOST_PAGE_SIZE,
 		};
 	}
-	if (kind === "gitlab") {
+	// GitHub's search API covers all of GitHub, so a search filters whole pages of the user's own repos.
+	const matches: HostRepositoryRow[] = [];
+	for (let page = 1; page <= GITHUB_SCAN_PAGES; page++) {
+		const body = await get(url(GITHUB_SCAN_PAGE, page));
 		const rows = Array.isArray(body) ? body : [];
-		return {
-			repositories: gitlab(rows, `https://${host.toLowerCase()}`),
-			hasMore: rows.length >= HOST_PAGE_SIZE,
-		};
+		matches.push(
+			...github(rows).filter((r) => r.fullName.toLowerCase().includes(search)),
+		);
+		if (rows.length < GITHUB_SCAN_PAGE) break;
 	}
-	const page = obj(body);
-	const rows = Array.isArray(page.values) ? page.values : [];
+	const start = ((opts.page ?? 1) - 1) * HOST_PAGE_SIZE;
 	return {
-		repositories: bitbucket(rows),
-		hasMore: typeof page.next === "string",
+		repositories: matches.slice(start, start + HOST_PAGE_SIZE),
+		hasMore: matches.length > start + HOST_PAGE_SIZE,
 	};
 }
+
+async function listGitlab(
+	apiBase: string,
+	host: string,
+	get: HostGet,
+	opts: HostListOptions,
+): Promise<HostRepositoryPage> {
+	const q = new URLSearchParams({
+		membership: "true",
+		order_by: "last_activity_at",
+		sort: "desc",
+		per_page: String(HOST_PAGE_SIZE),
+		page: String(opts.page ?? 1),
+	});
+	const search = opts.search?.trim();
+	if (search) q.set("search", search);
+	const body = await get(`${apiBase}/projects?${q}`);
+	const rows = Array.isArray(body) ? body : [];
+	return {
+		repositories: gitlab(rows, `https://${host.toLowerCase()}`),
+		hasMore: rows.length >= HOST_PAGE_SIZE,
+	};
+}
+
+/** Workspaces a listing without one reads; each is one request. */
+const BITBUCKET_WORKSPACES = 10;
+
+/**
+ * Bitbucket retired the cross-workspace `/2.0/repositories` listing, so repositories are read
+ * per workspace: the one the token names, else each from `/2.0/user/workspaces`, which an
+ * access token may not call (it is bound to one workspace).
+ */
+async function listBitbucket(
+	apiBase: string,
+	_host: string,
+	get: HostGet,
+	opts: HostListOptions,
+): Promise<HostRepositoryPage> {
+	const named = opts.fields?.workspace?.trim();
+	let slugs: string[];
+	if (named) slugs = [named];
+	else {
+		let body: unknown;
+		try {
+			body = await get(`${apiBase}/user/workspaces?pagelen=100`);
+		} catch (error) {
+			if (error instanceof HostAnswerError && error.status === 403)
+				throw new HostFieldNeeded(
+					"workspace",
+					"This token can't list workspaces. An access token needs its workspace: add it, then check again.",
+				);
+			throw error;
+		}
+		const values = obj(body).values;
+		slugs = (Array.isArray(values) ? values : [])
+			.map((v) => text(obj(obj(v).workspace).slug))
+			.filter((s): s is string => !!s)
+			.slice(0, BITBUCKET_WORKSPACES);
+	}
+	const q = new URLSearchParams({
+		sort: "-updated_on",
+		pagelen: String(HOST_PAGE_SIZE),
+		page: String(opts.page ?? 1),
+	});
+	// An access token is a bot with no role of its own; only a listing across workspaces filters by role.
+	if (!named) q.set("role", "member");
+	const search = opts.search?.trim();
+	if (search) q.set("q", `name ~ "${search.replace(/["\\]/g, "")}"`);
+	const pages = await Promise.all(
+		slugs.map((s) =>
+			get(`${apiBase}/repositories/${encodeURIComponent(s)}?${q}`),
+		),
+	);
+	const rows = pages.flatMap((p) => {
+		const values = obj(p).values;
+		return Array.isArray(values) ? values : [];
+	});
+	const repositories = bitbucket(rows).sort((a, b) =>
+		(b.pushedAt ?? "").localeCompare(a.pushedAt ?? ""),
+	);
+	return {
+		repositories,
+		hasMore: pages.some((p) => typeof obj(p).next === "string"),
+	};
+}
+
+/** One lister per registry member: a member with none fails to type-check. */
+const LISTERS: Record<CodeHostMember, Lister> = {
+	github: listGithub,
+	gitlab: listGitlab,
+	bitbucket: listBitbucket,
+};
+
+export async function listHostRepositories(
+	host: string,
+	get: HostGet,
+	opts: HostListOptions = {},
+): Promise<HostRepositoryPage> {
+	const member = codeHostFor(host);
+	const list = LISTERS[memberOf(member) as CodeHostMember];
+	return list(apiBaseOf(member, host), host, get, opts);
+}
+
+/** A token's check: the first page of the same listing Add project shows. */
+export const verifyHostToken = (
+	host: string,
+	get: HostGet,
+	fields?: HostListOptions["fields"],
+): Promise<HostRepositoryPage> =>
+	listHostRepositories(host, get, { page: 1, fields });

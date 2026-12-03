@@ -2,14 +2,21 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	CODE_HOSTS,
+	codeHostFor,
+	fieldsOf,
+	memberOf,
+} from "@prismalens/config/code-hosts";
+import {
 	CREDENTIAL_KIND_FIELDS,
 	CREDENTIAL_KIND_LABELS,
 	type ProbeReport,
 	type SourceCredentialKind,
 	type SourceDraft,
+	type TemplateField,
 } from "@prismalens/contracts/schemas";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
-import { Check } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick, useRingTick } from "@/components/shared/RingTick";
@@ -76,30 +83,17 @@ export const SOURCE_KINDS: readonly SourceKindOption[] = [
 		url: "http://loki.internal:3100",
 		git: false,
 	},
-	{
-		id: "github",
-		label: "GitHub",
-		description: "Repositories, cloned with a token you paste",
-		type: "git-host-token",
-		url: "https://github.com",
-		git: true,
-	},
-	{
-		id: "gitlab",
-		label: "GitLab",
-		description: "Repositories, cloned with a token you paste",
-		type: "git-host-token",
-		url: "https://gitlab.com",
-		git: true,
-	},
-	{
-		id: "bitbucket",
-		label: "Bitbucket",
-		description: "Repositories, cloned with a token you paste",
-		type: "git-host-token",
-		url: "https://bitbucket.org",
-		git: true,
-	},
+	// One option per code host in the registry, in its order (settings.sources entry point).
+	...CODE_HOSTS.map(
+		(c): SourceKindOption => ({
+			id: memberOf(c),
+			label: c.name,
+			description: "Pick repositories from it, cloned with a token you paste",
+			type: "git-host-token",
+			url: `https://${c.facts.host}`,
+			git: true,
+		}),
+	),
 ];
 
 const TELEMETRY_KINDS: readonly SourceCredentialKind[] = [
@@ -201,6 +195,26 @@ export function saveFailed(m: {
 
 const STEPS = ["Kind", "Details", "Test and save"] as const;
 
+/** A code host's declared fields as the form renders them; the secret one is the token. */
+function hostFormFields(host: string): TemplateField[] {
+	return fieldsOf(codeHostFor(host)).map((f) => ({
+		name: f.name,
+		label: f.label,
+		type: f.secret ? "password" : "string",
+		required: f.required,
+		sensitive: f.secret,
+		...(f.description ? { description: f.description } : {}),
+		...(f.placeholder ? { placeholder: f.placeholder } : {}),
+	}));
+}
+
+/** A saved git host token the dialog replaces in place, checked before it is saved. */
+export interface ReplacingToken {
+	connectionId: string;
+	host: string;
+	label: string;
+}
+
 /**
  * Add a source (#848): Kind, Details, then Test and save. Every check is a
  * read and nothing is saved before Save; "Save, not tested yet" keeps the
@@ -210,10 +224,18 @@ export function SourceConnectDialog({
 	open,
 	onOpenChange,
 	initialKind = "prometheus",
+	replacing,
+	forHost,
+	onSaved,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	initialKind?: string;
+	replacing?: ReplacingToken;
+	/** Opens on Details for this git host, its address filled in. */
+	forHost?: string;
+	/** Called with the saved connection, before the dialog closes. */
+	onSaved?: (connectionId: string) => void;
 }) {
 	const [step, setStep] = useState(0);
 	const [kindId, setKindId] = useState(initialKind);
@@ -232,33 +254,54 @@ export function SourceConnectDialog({
 	const credId = useId();
 	const kind = SOURCE_KINDS.find((k) => k.id === kindId) ?? SOURCE_KINDS[0];
 	const effectiveKind: SourceCredentialKind = kind.git ? "bearer" : credKind;
-	const fields = CREDENTIAL_KIND_FIELDS[effectiveKind];
+	const host = hostOfUrl(url);
+	const gitHost = kind.git ? (host ?? new URL(kind.url).host) : null;
+	const fields = gitHost
+		? hostFormFields(gitHost)
+		: CREDENTIAL_KIND_FIELDS[effectiveKind];
+	const member = gitHost ? codeHostFor(gitHost) : null;
+	const tokenPage =
+		member && member.facts.host === gitHost ? member.facts.tokenPage : null;
 
 	// Reset only when the dialog opens; the mutations reset with it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset and initialKind are all it reads.
 	useEffect(() => {
 		if (!open) return;
-		setStep(0);
-		setKindId(initialKind);
-		setName("");
-		setUrl("");
+		const fixed = replacing?.host ?? forHost;
+		const start = fixed
+			? (SOURCE_KINDS.find(
+					(k) => k.git && k.id === memberOf(codeHostFor(fixed)),
+				)?.id ?? initialKind)
+			: initialKind;
+		setStep(fixed ? 1 : 0);
+		setKindId(start);
+		setName(replacing?.label ?? "");
+		setUrl(fixed ? `https://${fixed}` : "");
 		setCredKind("bearer");
 		setValues({});
 		setShowErrors(false);
 		setReport(null);
 		test.reset();
 		connect.reset();
-	}, [open, initialKind]);
+	}, [open, initialKind, replacing?.connectionId, forHost]);
 
-	const host = hostOfUrl(url);
 	const fieldErrors = {
 		...validateFieldValues(fields, values),
 		...credentialProblem(fields, values),
 	};
+	const secretNames = new Set(
+		fields.filter((f) => f.sensitive).map((f) => f.name),
+	);
+	const pick = (secret: boolean) =>
+		Object.fromEntries(
+			Object.entries(values).filter(([k]) => secretNames.has(k) === secret),
+		);
 	const draft = (saveUntested?: boolean): SourceDraft => ({
 		type: kind.type,
 		url: url.trim(),
-		credential: { kind: effectiveKind, ...values },
+		credential: { kind: effectiveKind, ...(kind.git ? pick(true) : values) },
+		...(kind.git ? { fields: pick(false) } : {}),
+		...(replacing ? { replaces: replacing.connectionId } : {}),
 		...(name.trim() ? { label: name.trim() } : {}),
 		...(saveUntested ? { saveUntested: true } : {}),
 	});
@@ -275,7 +318,12 @@ export function SourceConnectDialog({
 		connect.mutate(draft(untested), {
 			onSuccess: (r) => {
 				if (r.connectionId) {
-					toast({ title: `Added ${name.trim() || host}` });
+					onSaved?.(r.connectionId);
+					toast({
+						title: replacing
+							? `Replaced the token for ${replacing.host}`
+							: `Added ${name.trim() || host}`,
+					});
 					onOpenChange(false);
 				} else setReport(r.report);
 			},
@@ -286,7 +334,9 @@ export function SourceConnectDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent size="lg" data-testid="add-source-dialog">
 				<DialogHeader>
-					<DialogTitle>Add a source</DialogTitle>
+					<DialogTitle>
+						{replacing ? `Replace the ${replacing.host} token` : "Add a source"}
+					</DialogTitle>
 					<DialogDescription>
 						Every check is a read. Nothing is saved until you choose Save.
 					</DialogDescription>
@@ -362,6 +412,7 @@ export function SourceConnectDialog({
 									placeholder={kind.url}
 									aria-describedby={describedBy}
 									aria-invalid={showErrors && !host ? true : undefined}
+									readOnly={!!replacing}
 									data-testid="source-url"
 								/>
 							)}
@@ -409,6 +460,18 @@ export function SourceConnectDialog({
 								choice: a token in your environment will not be sent either.
 							</p>
 						)}
+						{tokenPage && (
+							<a
+								href={tokenPage}
+								target="_blank"
+								rel="noreferrer"
+								className="inline-flex items-center gap-1.5 text-meta text-accent hover:underline"
+								data-testid="source-token-page"
+							>
+								Create a {kind.label} token
+								<ExternalLink className="size-3.5" aria-hidden />
+							</a>
+						)}
 						{showErrors &&
 							Object.entries(credentialProblem(fields, values)).map(
 								([k, m]) => (
@@ -443,7 +506,7 @@ export function SourceConnectDialog({
 								))}
 								<p className="text-meta text-text-3">
 									{kind.git
-										? "The token only. Pin it to a repository afterwards."
+										? "Checked by listing what Add project shows. Nothing is saved yet."
 										: "Address and credential only; no service uses it yet."}
 								</p>
 							</div>
@@ -453,7 +516,7 @@ export function SourceConnectDialog({
 				)}
 
 				<DialogFooter>
-					{step === 0 ? (
+					{step === 0 || ((replacing || forHost) && step === 1) ? (
 						<Button variant="text" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
@@ -469,7 +532,14 @@ export function SourceConnectDialog({
 						</Button>
 					)}
 					{step === 0 && (
-						<Button variant="primary" onClick={() => setStep(1)}>
+						<Button
+							variant="primary"
+							onClick={() => {
+								// A code host's address is known; only a self-managed one is typed.
+								if (kind.git && !url.trim()) setUrl(kind.url);
+								setStep(1);
+							}}
+						>
 							Next
 						</Button>
 					)}
@@ -479,7 +549,7 @@ export function SourceConnectDialog({
 							onClick={runTest}
 							data-testid="source-test"
 						>
-							Test connection
+							{kind.git ? "Test token" : "Test connection"}
 						</Button>
 					)}
 					{step === 2 && report && !report.ok && !report.untested && (
@@ -502,7 +572,11 @@ export function SourceConnectDialog({
 							data-testid="source-save"
 						>
 							{saveRing && <RingTick state={saveRing} />}
-							{report?.untested ? "Save, not tested yet" : "Save source"}
+							{report?.untested
+								? "Save, not tested yet"
+								: replacing
+									? "Save token"
+									: "Save source"}
 						</Button>
 					)}
 				</DialogFooter>
