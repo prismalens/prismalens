@@ -89,6 +89,8 @@ export function useAllRepositories(params?: { enabled?: boolean }) {
 		error: q.data ? null : q.error,
 		refetch: q.refetch,
 		restFailed: isFetchNextPageError ? q.error : null,
+		/** Every page is in: nothing more will arrive without a Retry. */
+		complete: !!q.data && !hasNextPage,
 		readRest: () => void fetchNextPage(),
 	};
 }

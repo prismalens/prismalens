@@ -347,7 +347,7 @@ export function HomeComposer({
 				runBaseLoading={
 					repo
 						? projectKindOf(repo) === "repo" && runBase.isPending
-						: !!picked.project && reposQ.isPending
+						: !!picked.project && !reposQ.complete && !reposQ.restFailed
 				}
 				onRetryRunBase={
 					repo && runBase.isError ? () => void runBase.refetch() : undefined

@@ -471,10 +471,14 @@ export function DockedComposer({
 						: {}),
 				});
 				// A level pick is for the send that carried it, as on the thread page.
-				if (to.accessLevel && inv) {
-					const { accessLevel: _sent, ...rest } = to;
-					setPicks({ id: inv.id, to: rest });
-				}
+				// Only that level clears: a pick made while the send was out stays.
+				const sent = to.accessLevel;
+				if (sent)
+					setPicks((p) => {
+						if (!p || p.to.accessLevel !== sent) return p;
+						const { accessLevel: _sent, ...rest } = p.to;
+						return { ...p, to: rest };
+					});
 			}
 		}
 	};
