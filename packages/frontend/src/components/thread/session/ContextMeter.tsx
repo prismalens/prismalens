@@ -74,6 +74,10 @@ export function ContextMeter({
 }) {
 	const [focus, setFocus] = useState("");
 	const [picked, setPicked] = useState<ContextCategory | null>(null);
+	// The parent closes it too (after Compact); every close starts the next open on the overview.
+	useEffect(() => {
+		if (!open) setPicked(null);
+	}, [open]);
 	const percent = usage ? meterPercent(usage.used, usage.size) : 0;
 	const cache = session ? cacheWord(session.cache) : null;
 	const canCompact = !!session?.compactCommand && !!onCompact;

@@ -332,18 +332,22 @@ export class AttentionService
 					: event,
 			);
 		}
-		if (!marks.length) return 0;
-		await this.prisma.$transaction([
-			...marks,
-			this.prisma.attentionEvent.createMany({ data: events }),
-		]);
-		// A read can land between the look above and this insert, finding nothing to clear.
-		await this.settleCovered(
-			rows.map((r) => r.id),
-			now,
-		);
-		// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
-		liveChanges.noteTopic("attention");
+		if (marks.length) {
+			await this.prisma.$transaction([
+				...marks,
+				this.prisma.attentionEvent.createMany({ data: events }),
+			]);
+			// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
+			liveChanges.noteTopic("attention");
+		}
+		// A read can land between the look above and the insert; an unchanged scan retries a failed settle.
+		if (
+			await this.settleCovered(
+				rows.map((r) => r.id),
+				now,
+			)
+		)
+			liveChanges.noteTopic("attention");
 		return events.length;
 	}
 
