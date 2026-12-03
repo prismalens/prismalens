@@ -86,6 +86,7 @@ export {
 export {
 	repositoryKeys,
 	useAddRepositorySource,
+	useAllRepositories,
 	useDeleteRepository,
 	useLinkRepository,
 	useRepositories,

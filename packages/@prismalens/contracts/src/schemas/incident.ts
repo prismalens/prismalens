@@ -287,8 +287,6 @@ export const IncidentStatsSchema = /* @__PURE__ */ lazySchema(() =>
 export const InvestigateIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		brief: z.string().trim().max(4000).optional(),
-		/** This run's permission level (#673 w21); Settings, else the agent's own default, when absent. */
-		accessLevel: AccessLevelSchema.optional(),
 		...RunChoiceSchema.shape,
 		/** Uploaded with `POST /incidents/{id}/attachments` first (R4.3). */
 		attachments: AttachmentIdsSchema.optional(),
@@ -304,7 +302,6 @@ export const ChatIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Empty only with files; the route refuses a send with neither (`hasMessage`). */
 		text: z.string().trim().max(MESSAGE_TEXT_MAX),
-		accessLevel: AccessLevelSchema.optional(),
 		...RunChoiceSchema.shape,
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),

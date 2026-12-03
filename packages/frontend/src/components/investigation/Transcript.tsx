@@ -50,7 +50,7 @@ import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { FoldArea } from "@/components/kit/FoldArea";
 import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
-import { MARKS } from "@/components/kit/marks";
+import { MARKS, markLook } from "@/components/kit/marks";
 import { ResponseActions } from "@/components/kit/ResponseActionsPart";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
@@ -81,6 +81,7 @@ import {
 } from "@/components/thread/session/TurnInput";
 import { CommandChip } from "@/components/ui/command-chip";
 import { useSecondClock } from "@/hooks/use-clock";
+import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { compose } from "@/lib/compose";
@@ -127,7 +128,12 @@ import {
 	workedLabel,
 } from "@/lib/spine";
 import { STOP_SOURCE_WORDS } from "@/lib/stop-causes";
-import { nextTranscriptView, useTranscriptView } from "@/lib/transcript-view";
+import {
+	nextTranscriptView,
+	onTranscriptViewSwitch,
+	transcriptViewLabel,
+	useTranscriptView,
+} from "@/lib/transcript-view";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
@@ -378,6 +384,21 @@ export const Transcript = memo(function Transcript({
 	const view = useTranscriptView();
 	const [expandAll, setExpandAll] = useState(false);
 	useAppCommand("transcriptView", nextTranscriptView, !!window);
+	// Alt+V has no control on screen (Settings › Appearance holds it), so a notice says where it went.
+	const { toast } = useToast();
+	useEffect(
+		() =>
+			window
+				? onTranscriptViewSwitch((v) =>
+						toast({
+							title: `${transcriptViewLabel(v)} view`,
+							description: markLook("viewLevel", v).word,
+							duration: 2500,
+						}),
+					)
+				: undefined,
+		[toast, window],
+	);
 	useAppCommand("expandAll", () => setExpandAll((e) => !e), !!window);
 	const level = expandAll ? "full" : view;
 	const fold = useFoldState(level);

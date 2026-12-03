@@ -14,7 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { useRepositories } from "@/lib/api/hooks";
+import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useSendTestAlert,
 	webhookUrl,
@@ -36,7 +36,7 @@ interface ProjectChoice {
  */
 export function SendTestAlert({ project }: { project?: ProjectChoice }) {
 	const navigate = useNavigate();
-	const repos = useRepositories({ limit: 100, enabled: !project });
+	const repos = useAllRepositories({ enabled: !project });
 	const send = useSendTestAlert();
 	const [picked, setPicked] = useState<string | null>(null);
 	const all: ProjectChoice[] = project

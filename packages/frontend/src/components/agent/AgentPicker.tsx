@@ -470,8 +470,8 @@ export function effortLevels(
 }
 
 /**
- * Effort and, on Claude Code, the context window: one kit picker that is
- * never hidden, locked with its reason where the agent has no levels (#673).
+ * Effort and, on Claude Code, the context window: one kit picker, locked with
+ * its reason where the agent has no levels (#673). The composer hides it then.
  */
 export function EffortChip({
 	harness,

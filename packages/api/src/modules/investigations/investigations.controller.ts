@@ -831,6 +831,9 @@ export class InvestigationsController {
 									...(input.effort !== undefined
 										? { effort: input.effort }
 										: {}),
+									...(input.accessLevel
+										? { accessLevel: input.accessLevel }
+										: {}),
 								},
 								// The message context keeps its place; the cold-session choice follows it.
 								...((chosen.length

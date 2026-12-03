@@ -119,6 +119,7 @@ export function ProjectPage({ id }: { id: string }) {
 						subject={{ kind: "project", repositoryId: id }}
 						branch={runBaseLabel(runBase.data)}
 						runBase={runBase.data ?? undefined}
+						runBaseLoading={kind === "repo" && runBase.isPending}
 						onRetryRunBase={
 							runBase.isError ? () => void runBase.refetch() : undefined
 						}

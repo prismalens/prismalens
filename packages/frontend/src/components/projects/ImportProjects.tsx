@@ -712,16 +712,33 @@ export function ImportResults({
 	const word = { added: "Added", "already-added": "Already added" } as const;
 	return (
 		<div className="grid gap-3" data-testid="import-results">
-			<p
-				className="text-body text-text-1 outline-none"
-				role="status"
-				tabIndex={-1}
-				data-import-focus
+			{/* Retry sits on the line that reports the failure, not with the way on. */}
+			<div
+				className="flex flex-wrap items-center gap-2"
+				data-testid="import-results-summary"
 			>
-				{failed === results.length
-					? "No project could be added."
-					: `${failed} of ${results.length} could not be added.`}
-			</p>
+				<p
+					className="text-body text-text-1 outline-none"
+					role="status"
+					tabIndex={-1}
+					data-import-focus
+				>
+					{failed === results.length
+						? "No project could be added."
+						: `${failed} of ${results.length} could not be added.`}
+				</p>
+				<Button
+					type="button"
+					variant="text"
+					size="sm"
+					disabled={pending}
+					onClick={onRetry}
+					data-testid="import-retry"
+				>
+					{pending && <Ring className="text-current" />}
+					Retry
+				</Button>
+			</div>
 			<ul className="grid gap-px rounded-surface bg-surface-2 p-1">
 				{results.map((r) => {
 					const c = byPath.get(r.path);
@@ -773,16 +790,6 @@ export function ImportResults({
 				</p>
 			)}
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button
-					type="button"
-					variant="secondary"
-					disabled={pending}
-					onClick={onRetry}
-					data-testid="import-retry"
-				>
-					{pending && <Ring className="text-current" />}
-					Retry
-				</Button>
 				{anyDone ? (
 					<Button
 						type="button"

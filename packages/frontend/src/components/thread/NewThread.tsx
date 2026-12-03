@@ -80,6 +80,7 @@ export function NewThread({
 	draft,
 	branch,
 	runBase,
+	runBaseLoading,
 	onRetryRunBase,
 	onFocusBox,
 	incident = null,
@@ -105,6 +106,8 @@ export function NewThread({
 	branch: string | null;
 	/** A project's run base: on a local git project the box offers where the thread works. */
 	runBase?: RunBase;
+	/** A local git project's run base is loading: the chip's row is held so the box doesn't shift. */
+	runBaseLoading?: boolean;
 	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
 	onRetryRunBase?: () => void;
 	/** The box gained focus: the caller reads its run base again (#1239). */
@@ -159,6 +162,8 @@ export function NewThread({
 		subject.kind === "project" &&
 		runBase?.worktrees !== undefined &&
 		!seed?.forkOf;
+	const reserveWorkspace =
+		subject.kind === "project" && !seed?.forkOf && !!runBaseLoading && !runBase;
 	const runBaseFailed =
 		subject.kind === "project" &&
 		!seed?.forkOf &&
@@ -407,10 +412,17 @@ export function NewThread({
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
-				seed?.forkOf || offersWorkspace || runBaseFailed ? (
+				seed?.forkOf || offersWorkspace || runBaseFailed || reserveWorkspace ? (
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
+						{reserveWorkspace && (
+							<span
+								aria-hidden
+								className="block h-7 max-sm:h-11"
+								data-testid="workspace-reserve"
+							/>
+						)}
 						{offersWorkspace && runBase && (
 							<WorkspacePicker
 								base={runBase}

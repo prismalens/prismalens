@@ -3,7 +3,6 @@
 
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import {
-	ACCESS_LEVEL_LABEL,
 	type FollowUpKind,
 	type HarnessStatus,
 	isRunStateLive,
@@ -333,7 +332,7 @@ export function DockedComposer({
 	const defaults = defaultAccessOf(harness, choice.axes);
 	const accessLevel: AccessLevel = draft
 		? (own.accessLevel ?? defaults.level.level)
-		: runFollowUpLevel(inv, defaults.level.level, live);
+		: (to.accessLevel ?? runFollowUpLevel(inv, defaults.level.level, live));
 	// Only a new run takes a picked mode; a follow-up keeps the run's (sheet §5).
 	const agentMode = draft ? (own.agentMode ?? null) : null;
 
@@ -354,11 +353,10 @@ export function DockedComposer({
 				: c.kind === "effort"
 					? { ...now, effort: c.effort }
 					: { ...now, accessLevel: c.level, agentMode: c.agentMode };
-		// On a run, the draft is this run with one change; a follow-up never changes the level.
+		// On a run, the draft is this run with one change; a follow-up takes a level, never an unmapped mode.
 		if (draft) record.setDraftChoice(next);
-		else if (finished && inv) {
-			if (c.kind !== "level") setPicks({ id: inv.id, to: next });
-		} else record.newRun({ choice: next });
+		else if (finished && inv) setPicks({ id: inv.id, to: next });
+		else record.newRun({ choice: next });
 	};
 	const sent = {
 		...(own.harness ? { harness: own.harness } : {}),
@@ -455,6 +453,7 @@ export function DockedComposer({
 										? { model: to.model || null }
 										: {}),
 									...(to.effort !== undefined ? { effort: to.effort } : {}),
+									...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
 								},
 							}
 						: {}),
@@ -524,11 +523,7 @@ export function DockedComposer({
 				{...actionProps(thread.actions, action, setAction)}
 				choice={{ harness, model, effort, accessLevel, agentMode }}
 				onChoice={onChoice}
-				accessHint={
-					finished
-						? `A follow-up keeps the run's permission, ${ACCESS_LEVEL_LABEL[preview.data?.accessLevel ?? accessLevel]}. Start a new run to change it.`
-						: undefined
-				}
+				levelModesOnly={finished}
 				onSend={onSend}
 				ended={
 					ended

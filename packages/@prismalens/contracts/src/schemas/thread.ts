@@ -56,7 +56,6 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		.object({
 			subject: ThreadStartSubjectSchema,
 			text: z.string().trim().max(MESSAGE_TEXT_MAX),
-			accessLevel: AccessLevelSchema.optional(),
 			...RunChoiceSchema.shape,
 			/** Uploaded first with `POST /threads/drafts/{draftKey}/attachments`. */
 			attachments: AttachmentIdsSchema.optional(),
@@ -355,6 +354,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		harness: RunChoiceSchema.shape.harness,
 		model: RunChoiceSchema.shape.model,
 		effort: RunChoiceSchema.shape.effort,
+		accessLevel: RunChoiceSchema.shape.accessLevel,
 	}),
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(

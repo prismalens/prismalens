@@ -10,14 +10,14 @@ import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
 import { AddProjectFlow } from "./AddProjectFlow";
 
 /** Settings → Projects: every project, a folder or git URL, with or without a service (#1020). */
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
-	const repos = useRepositories({ limit: 100 });
+	const repos = useAllRepositories();
 	const navigate = useNavigate();
 	const { toast } = useToast();
 	const [open, setOpen] = useState(openAtStart);

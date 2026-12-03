@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessId } from "@prismalens/config/harness";
-import type {
-	HarnessStatus,
-	Severity,
-	ThreadStartSubject,
+import {
+	type HarnessStatus,
+	projectKindOf,
+	type Severity,
+	type ThreadStartSubject,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import {
@@ -36,7 +37,11 @@ import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useToast } from "@/hooks/use-toast";
-import { useCheckHarness, useRepositories, useServices } from "@/lib/api/hooks";
+import {
+	useAllRepositories,
+	useCheckHarness,
+	useServices,
+} from "@/lib/api/hooks";
 import {
 	runBaseLabel,
 	useRunBase,
@@ -119,7 +124,7 @@ export function HomeComposer({
 		((next: Partial<NewThreadSearch>) =>
 			setLocal((prev) => ({ ...prev, ...next })));
 	const servicesQ = useServices({ limit: 100 });
-	const reposQ = useRepositories({ limit: 100 });
+	const reposQ = useAllRepositories();
 	const services = servicesQ.data?.data ?? [];
 	const repos = reposQ.data?.data ?? [];
 	// First use: nothing to pick yet, so the way to a project sits beside the picker (#1101 first use).
@@ -329,6 +334,9 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				runBaseLoading={
+					!!repo && projectKindOf(repo) === "repo" && runBase.isPending
+				}
 				onRetryRunBase={
 					repo && runBase.isError ? () => void runBase.refetch() : undefined
 				}

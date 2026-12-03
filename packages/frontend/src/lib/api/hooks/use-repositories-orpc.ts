@@ -9,10 +9,12 @@ import type { RunBase } from "@prismalens/contracts";
  */
 import {
 	type QueryClient,
+	useInfiniteQuery,
 	useMutation,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 import { orpc } from "../orpc-client";
 import { serviceKeys } from "./use-services-orpc";
 
@@ -41,6 +43,45 @@ export function useRepositories(params?: {
 		}),
 		enabled,
 	});
+}
+
+/** The API's page cap; every project is read in pages of this size. */
+const REPO_PAGE = 100;
+
+/** Every project, page after page, so a list never stops at the API's cap. */
+export function useAllRepositories(params?: { enabled?: boolean }) {
+	const q = useInfiniteQuery({
+		...orpc.repositories.list.infiniteOptions({
+			input: (offset: number) => ({ limit: REPO_PAGE, offset }),
+			initialPageParam: 0,
+			getNextPageParam: (last, pages) => {
+				const read = pages.reduce((n, p) => n + p.data.length, 0);
+				return last.data.length > 0 && read < last.total ? read : undefined;
+			},
+		}),
+		enabled: params?.enabled ?? true,
+	});
+	const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+	useEffect(() => {
+		if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+	}, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+	// The same shape as one page of `useRepositories`, so a caller swaps the hook alone.
+	const data = useMemo(
+		() =>
+			q.data && {
+				data: q.data.pages.flatMap((p) => p.data),
+				total: q.data.pages.at(-1)?.total ?? 0,
+			},
+		[q.data],
+	);
+	return {
+		data,
+		isLoading: q.isLoading,
+		isPending: q.isPending,
+		isError: q.isError,
+		error: q.error,
+		refetch: q.refetch,
+	};
 }
 
 /**

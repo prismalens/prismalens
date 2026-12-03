@@ -36,7 +36,7 @@ import {
 	useSetSharedMembership,
 	useSharedSet,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
-import { useRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 
 type LoadedKind = (typeof LOADED_KINDS)[number];
 
@@ -217,7 +217,7 @@ function UseSharedSetRow({ id }: { id: string }) {
 
 function LoadoutBody({ agent }: { agent: HarnessStatus }) {
 	const now = useNow();
-	const repos = useRepositories({ limit: 100 });
+	const repos = useAllRepositories();
 	const list = repos.data?.data ?? [];
 	// The project last changed stands in for the one last worked on: the list carries no run time.
 	const recent = [...list].sort((a, b) =>

@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/select";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
-import { useRepositories, useServices } from "@/lib/api/hooks";
+import { useAllRepositories, useServices } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
 	useSchedulePreview,
@@ -170,7 +170,7 @@ export function ScheduleDialog({
 }) {
 	const agents = useAgentChoice();
 	const services = useServices({ limit: 100 }).data?.data ?? [];
-	const projects = useRepositories({ limit: 100 }).data?.data ?? [];
+	const projects = useAllRepositories().data?.data ?? [];
 	const create = useCreateSchedule();
 	const update = useUpdateSchedule();
 	const [name, setName] = useState("");
