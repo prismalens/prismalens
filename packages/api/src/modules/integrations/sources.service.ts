@@ -351,7 +351,9 @@ export class SourcesService {
 			host: plan.host,
 			ok,
 			probes: [listed, ...cloned],
-			discovered: {},
+			discovered: check.ok
+				? { repositories: check.page.repositories.length }
+				: {},
 		};
 	}
 

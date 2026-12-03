@@ -257,7 +257,7 @@ async function listBitbucket(
 			if (error instanceof HostAnswerError && error.status === 403)
 				throw new HostFieldNeeded(
 					"workspace",
-					"This token can't list workspaces. An access token needs its workspace: add it, then check again.",
+					"This token can't list workspaces. Add its workspace on Details, then test again.",
 				);
 			throw error;
 		}

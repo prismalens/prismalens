@@ -194,7 +194,10 @@ export function AddProjectDialog({
 							}}
 							forHost={connecting.host}
 							// A saved token opens its repositories, so the next step is a pick.
-							onSaved={() => setPicked(connecting.host)}
+							onSaved={() => {
+								const host = connecting.host;
+								void hosts.refetch().then(() => setPicked(host));
+							}}
 						/>
 					)}
 					{importing && onImported ? (

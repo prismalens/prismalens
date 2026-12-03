@@ -88,7 +88,9 @@ export const SOURCE_KINDS: readonly SourceKindOption[] = [
 		(c): SourceKindOption => ({
 			id: memberOf(c),
 			label: c.name,
-			description: "Pick repositories from it, cloned with a token you paste",
+			description: c.facts.claimsOtherHosts
+				? `Repositories on ${c.facts.host} or your own server, cloned with your token`
+				: "Repositories you pick, cloned with your token",
 			type: "git-host-token",
 			url: `https://${c.facts.host}`,
 			git: true,
@@ -180,6 +182,10 @@ function credentialProblem(
 
 /** What a finished probe reads as: the operator's words, never "Passed". */
 export function probeWord(r: ProbeReport): Word {
+	if (r.ok && r.discovered.repositories === 0)
+		return { text: "No repositories", tone: "warn" };
+	if (r.ok && r.type === "git-host-token")
+		return { text: "Token works", tone: "ok" };
 	if (r.ok) return { text: "Connected", tone: "ok" };
 	if (r.untested) return { text: "Not tested yet", tone: "neutral" };
 	return { text: "Failed", tone: "danger" };
@@ -252,6 +258,7 @@ export function SourceConnectDialog({
 	const nameId = useId();
 	const urlId = useId();
 	const credId = useId();
+	const formId = useId();
 	const kind = SOURCE_KINDS.find((k) => k.id === kindId) ?? SOURCE_KINDS[0];
 	const effectiveKind: SourceCredentialKind = kind.git ? "bearer" : credKind;
 	const host = hostOfUrl(url);
@@ -321,7 +328,7 @@ export function SourceConnectDialog({
 					onSaved?.(r.connectionId);
 					toast({
 						title: replacing
-							? `Replaced the token for ${replacing.host}`
+							? `Replaced the "${replacing.label}" token`
 							: `Added ${name.trim() || host}`,
 					});
 					onOpenChange(false);
@@ -329,13 +336,63 @@ export function SourceConnectDialog({
 			},
 		});
 
+	// A code host leads with its token, the one thing its step asks for; Name follows.
+	const credentialBlock = (
+		<>
+			{tokenPage && (
+				<a
+					href={tokenPage}
+					target="_blank"
+					rel="noreferrer"
+					className="inline-flex min-h-6 items-center gap-1.5 self-start text-meta text-accent hover:underline"
+					data-testid="source-token-page"
+				>
+					Create a {kind.label} token
+					<ExternalLink className="size-3.5" aria-hidden />
+					<span className="sr-only">(opens in a new tab)</span>
+				</a>
+			)}
+			{fields.length > 0 ? (
+				<DynamicCredentialForm
+					fields={fields.map((f) =>
+						kind.git && f.name === "token" ? { ...f, label: "Token" } : f,
+					)}
+					values={values}
+					onChange={setValues}
+					showErrors={showErrors}
+				/>
+			) : (
+				<p className="text-text-2">
+					Requests will go without a credential. This is stored as a choice: a
+					token in your environment will not be sent either.
+				</p>
+			)}
+		</>
+	);
+	const nameField = (
+		<Field
+			label="Name"
+			htmlFor={nameId}
+			hint="Shown in lists and in reports. Optional."
+		>
+			<Input
+				id={nameId}
+				value={name}
+				onChange={(e) => setName(e.target.value)}
+				placeholder={kind.git ? "work token" : `${kind.id}-prod`}
+				data-testid="source-name"
+			/>
+		</Field>
+	);
 	const word = report ? probeWord(report) : null;
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent size="lg" data-testid="add-source-dialog">
 				<DialogHeader>
 					<DialogTitle>
-						{replacing ? `Replace the ${replacing.host} token` : "Add a source"}
+						{replacing
+							? `Replace the "${replacing.label}" token`
+							: "Add a source"}
 					</DialogTitle>
 					<DialogDescription>
 						Every check is a read. Nothing is saved until you choose Save.
@@ -376,20 +433,15 @@ export function SourceConnectDialog({
 				)}
 
 				{step === 1 && (
-					<div className="space-y-4">
-						<Field
-							label="Name"
-							htmlFor={nameId}
-							hint="Shown in lists and in reports. Optional."
-						>
-							<Input
-								id={nameId}
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder={`${kind.id}-prod`}
-								data-testid="source-name"
-							/>
-						</Field>
+					<form
+						id={formId}
+						className="flex flex-col gap-4"
+						onSubmit={(e) => {
+							e.preventDefault();
+							runTest();
+						}}
+					>
+						{kind.git ? credentialBlock : nameField}
 						<Field
 							label="URL"
 							htmlFor={urlId}
@@ -412,7 +464,7 @@ export function SourceConnectDialog({
 									placeholder={kind.url}
 									aria-describedby={describedBy}
 									aria-invalid={showErrors && !host ? true : undefined}
-									readOnly={!!replacing}
+									readOnly={!!replacing || !!forHost}
 									data-testid="source-url"
 								/>
 							)}
@@ -445,33 +497,7 @@ export function SourceConnectDialog({
 								</Select>
 							</Field>
 						)}
-						{fields.length > 0 ? (
-							<DynamicCredentialForm
-								fields={fields.map((f) =>
-									kind.git && f.name === "token" ? { ...f, label: "Token" } : f,
-								)}
-								values={values}
-								onChange={setValues}
-								showErrors={showErrors}
-							/>
-						) : (
-							<p className="text-text-2">
-								Requests will go without a credential. This is stored as a
-								choice: a token in your environment will not be sent either.
-							</p>
-						)}
-						{tokenPage && (
-							<a
-								href={tokenPage}
-								target="_blank"
-								rel="noreferrer"
-								className="inline-flex items-center gap-1.5 text-meta text-accent hover:underline"
-								data-testid="source-token-page"
-							>
-								Create a {kind.label} token
-								<ExternalLink className="size-3.5" aria-hidden />
-							</a>
-						)}
+						{kind.git ? nameField : credentialBlock}
 						{showErrors &&
 							Object.entries(credentialProblem(fields, values)).map(
 								([k, m]) => (
@@ -480,7 +506,7 @@ export function SourceConnectDialog({
 									</p>
 								),
 							)}
-					</div>
+					</form>
 				)}
 
 				{step === 2 && (
@@ -506,7 +532,7 @@ export function SourceConnectDialog({
 								))}
 								<p className="text-meta text-text-3">
 									{kind.git
-										? "Checked by listing what Add project shows. Nothing is saved yet."
+										? "Checked against the list Add project shows."
 										: "Address and credential only; no service uses it yet."}
 								</p>
 							</div>
@@ -546,7 +572,8 @@ export function SourceConnectDialog({
 					{step === 1 && (
 						<Button
 							variant="primary"
-							onClick={runTest}
+							type="submit"
+							form={formId}
 							data-testid="source-test"
 						>
 							{kind.git ? "Test token" : "Test connection"}
@@ -559,7 +586,7 @@ export function SourceConnectDialog({
 							onClick={() => save(true)}
 							data-testid="source-save-untested"
 						>
-							Save, not tested yet
+							Save anyway
 						</Button>
 					)}
 					{step === 2 && (

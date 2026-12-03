@@ -592,6 +592,8 @@ export const ProbeReportSchema = /* @__PURE__ */ lazySchema(() =>
 			labels: z.array(z.string()).optional(),
 			serviceLabel: z.string().nullable().optional(),
 			identity: z.string().optional(),
+			/** How many repositories a git token's check listed on its first page. */
+			repositories: z.number().int().nonnegative().optional(),
 		}),
 		/** A git token with no repository on its host to try: neither passed nor failed. */
 		untested: z.boolean().optional(),
