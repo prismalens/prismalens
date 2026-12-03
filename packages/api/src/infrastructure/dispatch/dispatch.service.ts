@@ -1535,7 +1535,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 		}
 		const checkout = await this.borrowedCheckout(id, row.repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
-		const accessLevel = await this.followUpLevel(row);
+		const accessLevel = to.accessLevel ?? (await this.followUpLevel(row));
 		const sawEvidence = kind === "continue" && (await this.hasToolResult(id));
 		const restore = {
 			status: row.status as WorkflowStatus,
@@ -1623,6 +1623,10 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 						stopRequestedAt: null,
 						liveTurn: kind === "continue" ? "report" : "answer",
 						endedNote: null,
+						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
+						...(to.accessLevel
+							? { accessLevel: to.accessLevel, agentMode: null }
+							: {}),
 						// A person's message inside a settle's Undo window keeps the thread's jobs.
 						...(person ? { teardownAt: null } : {}),
 					},

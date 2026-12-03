@@ -121,6 +121,57 @@ describe("Picker", () => {
 		expect(wrapperOf("plain-locked")).toBeNull();
 	});
 
+	// happy-dom has no Tailwind layout engine, so this checks the class contract rather than computed px.
+	it("gives every phone trigger variant the max-sm:min-w-12! class and never max-sm:min-w-11", async () => {
+		const options: PickerOption[] = [{ id: "opt-1", name: "Option 1" }];
+		await act(async () => {
+			root.render(
+				<>
+					<Picker
+						label="Model"
+						options={options}
+						value="opt-1"
+						onChange={vi.fn()}
+						testId="unlocked-picker"
+					/>
+					<Picker
+						label="Effort"
+						options={options}
+						value="opt-1"
+						onChange={vi.fn()}
+						compact
+						testId="compact-picker"
+					/>
+					<Picker
+						label="Model"
+						options={options}
+						value="opt-1"
+						onChange={vi.fn()}
+						locked="Fixed for this workspace"
+						testId="locked-picker"
+					/>
+				</>,
+			);
+		});
+
+		const unlocked = container.querySelector<HTMLButtonElement>(
+			'[data-testid="unlocked-picker"]',
+		);
+		const compact = container.querySelector<HTMLButtonElement>(
+			'[data-testid="compact-picker"]',
+		);
+		const locked = container.querySelector<HTMLButtonElement>(
+			'[data-testid="locked-picker"]',
+		);
+
+		expect(unlocked?.classList.contains("max-sm:min-w-12!")).toBe(true);
+		expect(unlocked?.classList.contains("max-sm:min-w-11")).toBe(false);
+		expect(compact?.classList.contains("max-sm:min-w-12!")).toBe(true);
+		expect(compact?.classList.contains("max-sm:min-w-11")).toBe(false);
+		expect(locked?.classList.contains("max-sm:min-w-12!")).toBe(true);
+		expect(locked?.classList.contains("max-sm:min-w-11")).toBe(false);
+	});
+
 	it("renders one option per entry on click when unlocked, marks current with data-on, and calls onChange with clicked id", async () => {
 		const options: PickerOption[] = [
 			{ id: "opt-1", name: "Option 1" },

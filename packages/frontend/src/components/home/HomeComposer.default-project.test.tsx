@@ -27,11 +27,21 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	unreadyReason: () => null,
 	useAgentChoice: () => ({ isLoading: true }),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [] } }),
-	useRepositories: () => ({ data: h.repos && { data: h.repos } }),
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-}));
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
+		data: h.repos && { data: h.repos },
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: !!h.repos,
+	});
+	return {
+		useServices: () => ({ data: { data: [] } }),
+		useRepositories,
+		useAllRepositories: useRepositories,
+		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+	};
+});
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")

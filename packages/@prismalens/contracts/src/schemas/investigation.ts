@@ -1191,6 +1191,11 @@ export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		effort: z.string().min(1).max(64).nullable().optional(),
 		/** The agent's own mode when no permission level maps to it; the level still sets PrismaLens's asks. */
 		agentMode: AgentModeIdSchema.optional(),
+		/**
+		 * The permission level (#673 w21); absent, Settings, else the agent's own default. A follow-up
+		 * that names one keeps it as the thread's; one that doesn't keeps the run's.
+		 */
+		accessLevel: AccessLevelSchema.optional(),
 	}),
 );
 export type RunChoice = z.infer<typeof RunChoiceSchema>;
@@ -2513,8 +2518,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		alerts: z.array(FiringAlertSchema).optional(),
 		/** The operator's brief for the agent (#743). */
 		brief: z.string().max(4000).optional(),
-		/** The run's permission level (#673 w21); Settings, else the agent's own default, when absent. A resume without one keeps the session's mode. */
-		accessLevel: AccessLevelSchema.optional(),
 		/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
 		unattended: z.boolean().optional(),
 		/**

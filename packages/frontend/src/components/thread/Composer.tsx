@@ -55,6 +55,7 @@ import {
 } from "react";
 import {
 	EffortChip,
+	effortLevels,
 	ModeChip,
 	ModelChip,
 } from "@/components/agent/AgentPicker";
@@ -88,6 +89,7 @@ import {
 	usePersistedState,
 	writeStored,
 } from "@/hooks/use-persisted-state";
+import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
 import {
 	useComposerClient,
@@ -276,7 +278,7 @@ export interface ComposerProps {
 	placeholder: string;
 	choice: ComposerChoice;
 	onChoice: (next: Partial<ComposerChoice> & { harnessId?: HarnessId }) => void;
-	/** A follow-up keeps the run's agent and level: the chips show them, read-only. */
+	/** A turn is running: the chips show its agent and level, read-only, until it ends. */
 	locked?: boolean;
 	/** The branch a new thread starts from, above the box; a follow-up's is in the status box. */
 	branch?: string | null;
@@ -487,8 +489,13 @@ function withSeed(doc: ComposerDoc, seed: NewThreadSeed | null): ComposerDoc {
  */
 export const FOCUS_BACK = "Esc, then Shift+Tab to move focus back.";
 
-/** Why a follow-up's agent, model, effort and permission cannot change. */
-const KEPT = "Kept from the first message";
+/** Why a live run's agent, model, effort and permission cannot change until its turn ends. */
+const KEPT = "The agent is working. Change it when the turn ends.";
+
+/** The agent offers an effort level or a context window; with neither the box shows no Effort chip. */
+function offersEffort(h: HarnessStatus | undefined): boolean {
+	return !!h && (effortLevels(h).length > 0 || !!factsOf(h.id)?.modelWindow);
+}
 
 /** A locked footer choice says why on hover and focus (#1101 category 6 item 4). */
 function LockedWhy({
@@ -1357,8 +1364,11 @@ export function Composer({
 
 	/** Shift+Tab: the next permission level, said in one line (#1101 category 6 item 5). */
 	const cyclePermission = () => {
-		// The agent's own modes when it lists them, else the four levels (sheet §5).
-		const modes = agentModes(harness);
+		// The agent's own modes when it lists them, else the four levels (sheet §5); the menu's filter too.
+		const listed = agentModes(harness);
+		const modes = levelModesOnly
+			? listed?.filter((m) => levelOfMode(harness, m.id))
+			: listed;
 		const now = chosenMode(harness, choice.accessLevel, choice.agentMode);
 		const why = accessHint ?? (locked ? KEPT : null);
 		if (why) {
@@ -2085,7 +2095,7 @@ export function Composer({
 										/>
 									</LockedWhy>
 								)}
-								{!agentless && !lean && (
+								{!agentless && !lean && offersEffort(harness) && (
 									<LockedWhy why={lockedWhy}>
 										<EffortChip
 											harness={harness}

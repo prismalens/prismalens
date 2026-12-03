@@ -470,8 +470,8 @@ export function effortLevels(
 }
 
 /**
- * Effort and, on Claude Code, the context window: one kit picker that is
- * never hidden, locked with its reason where the agent has no levels (#673).
+ * Effort and, on Claude Code, the context window: one kit picker, locked with
+ * its reason where the agent has no levels (#673). The composer hides it then.
  */
 export function EffortChip({
 	harness,
@@ -498,7 +498,8 @@ export function EffortChip({
 		levels.find((l) => l.id === effort || l.name === effort) ??
 		levels.find((l) => l.default) ??
 		levels[0];
-	if (!harness || !current)
+	// A window alone still makes a choice: only an agent with neither is locked.
+	if (!harness || (!current && !agentFacts(harness.id)?.modelWindow))
 		return (
 			<Picker
 				label="Effort"
@@ -554,7 +555,7 @@ export function EffortChip({
 			label="Effort"
 			fact="effort"
 			options={options}
-			value={[current.id, `window:${win}`]}
+			value={current ? [current.id, `window:${win}`] : `window:${win}`}
 			onChange={(id) => {
 				if (!id.startsWith("window:")) return onEffort(id);
 				onModel(
@@ -563,10 +564,14 @@ export function EffortChip({
 						: base,
 				);
 			}}
-			display={{
-				name: windowed ? `${current.name} · ${win}` : current.name,
-				icon: effortIcon(current.id),
-			}}
+			display={
+				current
+					? {
+							name: windowed ? `${current.name} · ${win}` : current.name,
+							icon: effortIcon(current.id),
+						}
+					: { name: win, icon: Ruler }
+			}
 			disabled={disabled}
 			side={side}
 			compact={compact}

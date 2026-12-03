@@ -151,7 +151,9 @@ export class ThreadMenuService {
 				message: "Fork from the incident's own thread page.",
 			});
 		const title = parent.title?.trim() || "Thread";
-		const access = AccessLevelSchema.safeParse(parent.accessLevel).data;
+		const access =
+			choice.accessLevel ??
+			AccessLevelSchema.safeParse(parent.accessLevel).data;
 		const own = RunChoiceSchema.shape.harness.safeParse(parent.harness).data;
 		const harness = choice.harness ?? own;
 		// Another agent takes none of the parent's model or effort.

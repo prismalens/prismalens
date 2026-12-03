@@ -777,3 +777,29 @@ describe("a fork", () => {
 		expect(container.querySelector('[data-testid="carry-line"]')).toBeNull();
 	});
 });
+
+describe("the new-thread box while the run base loads (COMP1)", () => {
+	const reserve = () =>
+		container.querySelector<HTMLElement>('[data-testid="workspace-reserve"]');
+	const loading = (runBase: RunBase | undefined, pending: boolean) => (
+		<NewThread
+			subject={{ kind: "project", repositoryId: "r1" }}
+			branch={null}
+			runBase={runBase}
+			{...({ runBaseLoading: pending } as object)}
+		/>
+	);
+
+	it("holds the workspace chip's place with a status Reading workspaces h-7 reserve, then swaps it for the picker", async () => {
+		await act(async () => root.render(loading(undefined, true)));
+		expect(reserve()?.getAttribute("role")).toBe("status");
+		expect(reserve()?.textContent).toBe("Reading workspaces");
+		// The chip's own height class (kit/Picker).
+		expect(reserve()?.classList.contains("h-7")).toBe(true);
+		expect(chip()).toBeNull();
+
+		await act(async () => root.render(loading(base(), false)));
+		expect(chip()?.getAttribute("aria-label")).toBe("Workspace: New worktree");
+		expect(reserve()).toBeNull();
+	});
+});

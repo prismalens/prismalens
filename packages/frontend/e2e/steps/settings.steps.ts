@@ -695,16 +695,18 @@ When(
 	},
 );
 
-// Effort is never hidden: an agent with no levels gets it locked with its reason (AgentPicker).
+// With no effort levels the chip offers only a context window; the large one needs a model id to suffix (AgentPicker EffortChip).
 Then(
-	"the effort chip is locked and says {string}",
-	async ({ page }, why: string) => {
+	"the effort chip offers only Claude Code's context window {string}",
+	async ({ page }, base: string) => {
 		const effort = page.getByTestId("effort-chip");
-		await expect(effort).toHaveAttribute("data-locked", "");
-		// The hint opens on a pointer move: a pointer the last page left over the chip never moves onto it.
-		await page.mouse.move(0, 0);
-		await effort.hover();
-		await expect(page.getByTestId("hint").last()).toHaveText(why);
+		await expect(effort).toBeVisible();
+		await expect(effort).not.toHaveAttribute("data-locked");
+		await expect(effort).toHaveAttribute("aria-label", `Effort: ${base}`);
+		await effort.click();
+		await expect(page.getByTestId("effort-option")).toHaveCount(0);
+		await expect(page.getByTestId("window-option")).toHaveText([base]);
+		await page.keyboard.press("Escape");
 	},
 );
 

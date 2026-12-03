@@ -181,6 +181,9 @@ vi.mock("@/components/agent/agent-choice", () => ({
 		isLoading: false,
 	}),
 	modelName: (_h: unknown, m: string) => m,
+	defaultAccessOf: () => ({
+		level: { level: "supervised", from: "prismalens" },
+	}),
 }));
 
 // 3d891b694: the header reads who answered from the answer calls.

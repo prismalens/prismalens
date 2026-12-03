@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import type { NewThreadSearch } from "@/components/home/HomeComposer";
 import { HomeStandIn } from "@/components/home/HomeStandIn";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { allRepositoriesOptions } from "@/lib/api/hooks/use-repositories-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { markFirstContent } from "@/lib/first-paint";
 import { lazyPart } from "@/lib/lazy";
@@ -59,9 +60,8 @@ export const Route = createFileRoute("/_authenticated/new")({
 		void q.prefetchQuery(
 			orpc.services.list.queryOptions({ input: { limit: 100 } }),
 		);
-		void q.prefetchQuery(
-			orpc.repositories.list.queryOptions({ input: { limit: 100 } }),
-		);
+		// Home reads every page under this key; a later list lets typing beat the one-project default (#1216).
+		void q.prefetchInfiniteQuery(allRepositoriesOptions());
 	},
 	component: NewThread,
 });

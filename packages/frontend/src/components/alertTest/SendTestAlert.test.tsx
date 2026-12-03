@@ -16,21 +16,31 @@ import { SendTestAlert } from "./SendTestAlert";
 
 const h = vi.hoisted(() => ({
 	projects: [] as { id: string; fullName: string; plain: boolean }[],
-	query: "success" as "success" | "pending" | "error",
-	refetch: vi.fn(),
+	query: "success" as "success" | "pending" | "error" | "partial",
+	retry: vi.fn(),
 	mutate: vi.fn(),
 	navigate: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
-vi.mock("@/lib/api/hooks", () => ({
-	useRepositories: () => ({
-		data: h.query === "success" ? { data: h.projects } : undefined,
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
+		data:
+			h.query === "success" || h.query === "partial"
+				? { data: h.projects }
+				: undefined,
+		isLoading: h.query === "pending",
 		isPending: h.query === "pending",
-		isError: h.query === "error",
-		refetch: h.refetch,
-	}),
-}));
+		failure:
+			h.query === "error"
+				? { error: new Error("down"), partial: false, retry: h.retry }
+				: h.query === "partial"
+					? { error: new Error("page 2 down"), partial: true, retry: h.retry }
+					: null,
+		settled: h.query !== "pending",
+	});
+	return { useRepositories, useAllRepositories: useRepositories };
+});
 vi.mock("@/lib/api/hooks/use-webhooks-orpc", () => ({
 	useSendTestAlert: () => ({ mutate: h.mutate, isPending: false, error: null }),
 	webhookUrl: () => "http://localhost:3000/api/webhooks/generic",
@@ -41,7 +51,7 @@ let root: Root;
 beforeEach(() => {
 	h.projects = [];
 	h.query = "success";
-	h.refetch.mockReset();
+	h.retry.mockReset();
 	h.mutate.mockReset();
 	host = document.createElement("div");
 	document.body.append(host);
@@ -75,14 +85,24 @@ describe("SendTestAlert", () => {
 		h.query = "error";
 		act(() => root.render(createElement(SendTestAlert)));
 
-		expect(
-			host.querySelector('[data-testid="state-problem"]')?.textContent,
-		).toContain("Projects did not load.");
+		const problem = host.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Projects did not load.Retry");
 		expect(why()).toBeUndefined();
 		expect(appFacts().is.sendTestAlert).toBeUndefined();
 		expect(entryOf("app.sendTestAlert", { facts: appFacts() })).toBeNull();
-		act(() => host.querySelector<HTMLButtonElement>("button")?.click());
-		expect(h.refetch).toHaveBeenCalledTimes(1);
+		act(() => problem?.querySelector<HTMLButtonElement>("button")?.click());
+		expect(h.retry).toHaveBeenCalledTimes(1);
+	});
+
+	it("when only some projects loaded, shows Couldn't load every project. with Retry calling retry", () => {
+		h.projects = [{ id: "p1", fullName: "demo-proj", plain: false }];
+		h.query = "partial";
+		act(() => root.render(createElement(SendTestAlert)));
+
+		const problem = host.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Couldn't load every project.Retry");
+		act(() => problem?.querySelector<HTMLButtonElement>("button")?.click());
+		expect(h.retry).toHaveBeenCalledTimes(1);
 	});
 
 	it("with no project, disables the button and says to add one", () => {

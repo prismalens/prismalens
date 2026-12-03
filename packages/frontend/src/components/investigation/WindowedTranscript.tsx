@@ -129,10 +129,13 @@ export function WindowedTranscript({
 	rows,
 	win,
 	live,
+	level,
 }: {
 	rows: TranscriptRowNode[];
 	win: TranscriptWindow;
 	live: boolean;
+	/** The view level the rows were folded for. */
+	level?: string;
 }) {
 	const scroller = useRef<HTMLDivElement>(null);
 	const v = useRef<VirtualizerHandle>(null);
@@ -382,6 +385,7 @@ export function WindowedTranscript({
 				<div
 					ref={content}
 					data-testid="transcript"
+					data-level={level}
 					data-copy-markdown
 					className="[&>ol]:m-0 [&>ol]:list-none [&>ol]:p-0"
 				>

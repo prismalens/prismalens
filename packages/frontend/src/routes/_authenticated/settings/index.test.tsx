@@ -53,8 +53,8 @@ vi.mock("@/components/settings/SettingsFrame", async (real) => ({
 vi.mock("@/components/projects/AddProjectFlow", () => ({
 	AddProjectFlow: () => <div data-testid="add-project-dialog" />,
 }));
-vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
+	const useRepositories = () => ({
 		data: {
 			data: [
 				{
@@ -68,11 +68,12 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 			],
 		},
 		isLoading: false,
-		isError: false,
-		error: null,
-		refetch: vi.fn(),
-	}),
-}));
+		isPending: false,
+		failure: null,
+		settled: true,
+	});
+	return { useRepositories, useAllRepositories: useRepositories };
+});
 vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
 
 let host: HTMLDivElement;

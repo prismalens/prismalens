@@ -201,12 +201,13 @@ test.describe("Home on a new workspace", () => {
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(trigger).toBeFocused();
 
-		// Tab dismisses and moves focus forward to the next footer control (Effort).
+		// Tab dismisses and moves focus forward to the next footer control (Permission, since this agent offers no effort level).
 		await trigger.click();
 		await expect(search).toBeFocused();
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
-		await expect(page.getByTestId("effort-chip")).toBeFocused();
+		await expect(page.getByTestId("effort-chip")).toHaveCount(0);
+		await expect(page.getByTestId("access-chip")).toBeFocused();
 
 		// Shift+Tab dismisses and moves focus backward to Attach a file.
 		await trigger.click();
@@ -226,7 +227,8 @@ test.describe("Home on a new workspace", () => {
 		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
-		await expect(page.getByTestId("effort-chip")).toBeFocused();
+		await expect(page.getByTestId("effort-chip")).toHaveCount(0);
+		await expect(page.getByTestId("access-chip")).toBeFocused();
 		await expect(trigger).toHaveAttribute("aria-label", label ?? "");
 	});
 });

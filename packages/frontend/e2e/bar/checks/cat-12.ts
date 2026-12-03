@@ -394,11 +394,11 @@ export default defineChecks([
 			await expect(page.getByText("Turn 242:").first()).toBeVisible({
 				timeout: 60_000,
 			});
-			const viewBtn = page.getByTestId("view-level");
-			await expect(viewBtn).toBeVisible({ timeout: 10_000 });
+			const transcriptEl = page.getByTestId("transcript").first();
+			await expect(transcriptEl).toBeVisible({ timeout: 10_000 });
 
 			// 1. Alt+V alone steps through three distinct levels and returns to the first
-			const initial = (await viewBtn.getAttribute("data-level")) ?? "";
+			const initial = (await transcriptEl.getAttribute("data-level")) ?? "";
 			const seen = [initial];
 			for (let i = 0; i < 3; i++) {
 				const before = seen[seen.length - 1] ?? "";
@@ -406,10 +406,10 @@ export default defineChecks([
 				let now = before;
 				for (let t = 0; t < 12 && now === before; t++) {
 					await page.keyboard.press("Alt+v");
-					await expect(viewBtn)
+					await expect(transcriptEl)
 						.not.toHaveAttribute("data-level", before, { timeout: 4000 })
 						.catch(() => undefined);
-					now = (await viewBtn.getAttribute("data-level")) ?? "";
+					now = (await transcriptEl.getAttribute("data-level")) ?? "";
 				}
 				seen.push(now);
 			}
@@ -422,16 +422,16 @@ export default defineChecks([
 
 			// 2. The level is saved: it survives a reload
 			await page.keyboard.press("Alt+v");
-			const changed = (await viewBtn.getAttribute("data-level")) ?? "";
+			const changed = (await transcriptEl.getAttribute("data-level")) ?? "";
 			await page.reload();
-			await expect(page.getByTestId("view-level")).toHaveAttribute(
+			await expect(page.getByTestId("transcript").first()).toHaveAttribute(
 				"data-level",
 				changed,
 				{ timeout: 20_000 },
 			);
 			await page.keyboard.press("Alt+v");
 			await page.keyboard.press("Alt+v");
-			await expect(page.getByTestId("view-level")).toHaveAttribute(
+			await expect(page.getByTestId("transcript").first()).toHaveAttribute(
 				"data-level",
 				initial,
 			);

@@ -3,7 +3,6 @@
 
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import {
-	ACCESS_LEVEL_LABEL,
 	type FollowUpKind,
 	type HarnessStatus,
 	isRunStateLive,
@@ -333,7 +332,7 @@ export function DockedComposer({
 	const defaults = defaultAccessOf(harness, choice.axes);
 	const accessLevel: AccessLevel = draft
 		? (own.accessLevel ?? defaults.level.level)
-		: runFollowUpLevel(inv, defaults.level.level, live);
+		: (to.accessLevel ?? runFollowUpLevel(inv, defaults.level.level, live));
 	// Only a new run takes a picked mode; a follow-up keeps the run's (sheet §5).
 	const agentMode = draft ? (own.agentMode ?? null) : null;
 
@@ -354,10 +353,21 @@ export function DockedComposer({
 				: c.kind === "effort"
 					? { ...now, effort: c.effort }
 					: { ...now, accessLevel: c.level, agentMode: c.agentMode };
-		// On a run, the draft is this run with one change; a follow-up never changes the level.
+		// On a run, the draft is this run with one change; a follow-up takes a level, never an unmapped mode.
 		if (draft) record.setDraftChoice(next);
 		else if (finished && inv) {
-			if (c.kind !== "level") setPicks({ id: inv.id, to: next });
+			// A follow-up sends only what was picked: a level alone pins no agent, model or effort.
+			const { accessLevel: _shown, agentMode: _mode, ...agent } = next;
+			setPicks({
+				id: inv.id,
+				to:
+					c.kind === "level"
+						? { ...to, accessLevel: c.level }
+						: {
+								...agent,
+								...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
+							},
+			});
 		} else record.newRun({ choice: next });
 	};
 	const sent = {
@@ -446,19 +456,29 @@ export function DockedComposer({
 					attachments,
 					fields: messageFields(env),
 					...(kind ? { kind } : {}),
-					...(finished && to.harness
+					...(finished && (to.harness || to.accessLevel)
 						? {
 								to: {
-									harness: to.harness,
+									...(to.harness ? { harness: to.harness } : {}),
 									// The picker's "" is the agent's own model, which the API spells null.
 									...(to.model !== undefined
 										? { model: to.model || null }
 										: {}),
 									...(to.effort !== undefined ? { effort: to.effort } : {}),
+									...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
 								},
 							}
 						: {}),
 				});
+				// A level pick is for the send that carried it, as on the thread page.
+				// Only that level clears: a pick made while the send was out stays.
+				const sent = to.accessLevel;
+				if (sent)
+					setPicks((p) => {
+						if (!p || p.to.accessLevel !== sent) return p;
+						const { accessLevel: _sent, ...rest } = p.to;
+						return { ...p, to: rest };
+					});
 			}
 		}
 	};
@@ -524,11 +544,8 @@ export function DockedComposer({
 				{...actionProps(thread.actions, action, setAction)}
 				choice={{ harness, model, effort, accessLevel, agentMode }}
 				onChoice={onChoice}
-				accessHint={
-					finished
-						? `A follow-up keeps the run's permission, ${ACCESS_LEVEL_LABEL[preview.data?.accessLevel ?? accessLevel]}. Start a new run to change it.`
-						: undefined
-				}
+				levelModesOnly={finished}
+				locked={live && !draft}
 				onSend={onSend}
 				ended={
 					ended

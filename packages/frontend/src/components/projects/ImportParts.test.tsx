@@ -297,7 +297,7 @@ describe("ImportResults retry error (#1239 round 2)", () => {
 		},
 	];
 
-	it("shows the Retry failure under the kept rows, with Continue primary and Retry secondary", () => {
+	it("shows the Retry failure under the kept rows, with Continue primary and Retry on the failure line", () => {
 		draw(
 			<ImportResults
 				results={results}
@@ -317,9 +317,10 @@ describe("ImportResults retry error (#1239 round 2)", () => {
 				(e) => e.getAttribute("data-outcome"),
 			),
 		).toEqual(["added", "failed"]);
-		expect(byId("import-retry")?.getAttribute("data-variant")).toBe(
-			"secondary",
-		);
+		expect(byId("import-retry")?.getAttribute("data-variant")).toBe("text");
+		expect(
+			byId("import-retry")?.closest('[data-testid="import-results-summary"]'),
+		).not.toBeNull();
 		expect(byId("import-continue")?.getAttribute("data-variant")).toBe(
 			"default",
 		);
@@ -415,5 +416,29 @@ describe("ImportFailed (#1239 round 2)", () => {
 			"The last search is still finishing. Try again in a moment.",
 		);
 		expect(container.textContent).not.toContain("Could not look for projects.");
+	});
+});
+
+describe("ImportResults partial failure (COMP1)", () => {
+	it('puts Retry inside the line that says "2 of 5 could not be added.", not beside Continue', () => {
+		const results = ["a", "b", "c", "d", "e"].map((n, i) => ({
+			path: `/home/u/${n}`,
+			outcome: i < 2 ? ("failed" as const) : ("added" as const),
+			repositoryId: i < 2 ? null : `r:${n}`,
+		}));
+		draw(
+			<ImportResults
+				results={results}
+				byPath={new Map()}
+				pending={false}
+				onRetry={() => undefined}
+				onContinue={() => undefined}
+				onChooseFolder={() => undefined}
+			/>,
+		);
+		const retry = byId("import-retry");
+		const summary = retry?.closest('[data-testid="import-results-summary"]');
+		expect(summary?.textContent ?? "").toContain("2 of 5 could not be added.");
+		expect(summary?.contains(byId("import-continue") ?? null)).toBe(false);
 	});
 });

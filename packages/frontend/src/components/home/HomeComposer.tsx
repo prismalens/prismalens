@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessId } from "@prismalens/config/harness";
-import type {
-	HarnessStatus,
-	Severity,
-	ThreadStartSubject,
+import {
+	type HarnessStatus,
+	projectKindOf,
+	type Severity,
+	type ThreadStartSubject,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import {
@@ -29,6 +30,7 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
+import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { codeWhere } from "@/components/services/service-detail.utils";
 import { Hint } from "@/components/shared/Hint";
@@ -36,7 +38,11 @@ import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useToast } from "@/hooks/use-toast";
-import { useCheckHarness, useRepositories, useServices } from "@/lib/api/hooks";
+import {
+	useAllRepositories,
+	useCheckHarness,
+	useServices,
+} from "@/lib/api/hooks";
 import {
 	runBaseLabel,
 	useRunBase,
@@ -119,7 +125,7 @@ export function HomeComposer({
 		((next: Partial<NewThreadSearch>) =>
 			setLocal((prev) => ({ ...prev, ...next })));
 	const servicesQ = useServices({ limit: 100 });
-	const reposQ = useRepositories({ limit: 100 });
+	const reposQ = useAllRepositories();
 	const services = servicesQ.data?.data ?? [];
 	const repos = reposQ.data?.data ?? [];
 	// First use: nothing to pick yet, so the way to a project sits beside the picker (#1101 first use).
@@ -221,6 +227,8 @@ export function HomeComposer({
 				onPick={pick}
 				onAddProject={() => setAdding(true)}
 			/>
+			{/* A partial list would read as every project; it says so beside the picker. */}
+			<ProjectsProblem className="py-0 text-meta" failure={reposQ.failure} />
 			{adding && (
 				<AddProjectFlow
 					onOpenChange={setAdding}
@@ -329,6 +337,12 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				// A project named before the list arrives may be a git one: hold its row until either answers.
+				runBaseLoading={
+					repo
+						? projectKindOf(repo) === "repo" && runBase.isPending
+						: !!picked.project && !reposQ.settled
+				}
 				onRetryRunBase={
 					repo && runBase.isError ? () => void runBase.refetch() : undefined
 				}

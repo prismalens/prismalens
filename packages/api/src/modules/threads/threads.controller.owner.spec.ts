@@ -59,3 +59,31 @@ describe("ThreadsController owner guard (#1066)", () => {
 		expect(threads.updateSettings).toHaveBeenCalledWith(input);
 	});
 });
+
+describe("ThreadsController fork (COMP1)", () => {
+	it("passes the fork's permission level to the menu service", async () => {
+		const menu = { fork: vi.fn(async () => ({ investigationId: "child" })) };
+		const controller = new ThreadsController(
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			undefined,
+			menu as never,
+		);
+		const route = controller.routes().fork as unknown as Callable;
+
+		await route["~orpc"].handler({
+			input: { id: "t-1", mode: "fork", text: "carry on", accessLevel: "auto" },
+			context: { request: pairedRequest },
+		});
+
+		expect(menu.fork).toHaveBeenCalledWith("t-1", "fork", "carry on", undefined, {
+			accessLevel: "auto",
+		});
+	});
+});

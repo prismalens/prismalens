@@ -70,16 +70,24 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		axes: { accessLevels: {} },
 	}),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-	useServices: () => ({ data: { data: [] } }),
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
 		data: { data: [{ id: "r1", fullName: "acme/api" }] },
-	}),
-}));
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: true,
+	});
+	return {
+		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
+		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
+		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
+		useServices: () => ({ data: { data: [] } }),
+		useRepositories,
+		useAllRepositories: useRepositories,
+	};
+});
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")

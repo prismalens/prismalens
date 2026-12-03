@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ACCESS_LEVEL_LABEL } from "@prismalens/contracts";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -249,16 +248,5 @@ describe("DockedComposer send-to handoff (#849)", () => {
 			Record<string, unknown>,
 		];
 		expect(options).not.toHaveProperty("to");
-	});
-
-	it("handoff-L6: access chip exposes lockedHint with run's permission label on a finished run", async () => {
-		setRecord({});
-		await render();
-
-		const mode = q("mode");
-		const expectedLabel = ACCESS_LEVEL_LABEL["auto-edits"];
-		expect(mode.getAttribute("data-hint")).toBe(
-			`A follow-up keeps the run's permission, ${expectedLabel}. Start a new run to change it.`,
-		);
 	});
 });

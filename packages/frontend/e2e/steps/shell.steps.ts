@@ -124,8 +124,9 @@ Then(
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
 		// Operations keeps the test id `incidents` (#1020, #1101 nav).
-		await expect(sidebar.getByTestId("nav-incidents")).toHaveText(
-			/^Operations/,
+		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
+			"aria-label",
+			"Operations",
 		);
 		// Search, New thread and Settings are icons: a name and no words.
 		for (const [door, name] of [

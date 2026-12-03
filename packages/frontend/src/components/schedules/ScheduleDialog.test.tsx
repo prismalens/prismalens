@@ -15,6 +15,7 @@ import {
 	vi,
 } from "vitest";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
+import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { aboutOf, nameFrom, ScheduleDialog } from "./ScheduleDialog";
 
 // Each render mounts the whole dialog: well past 5s on a cold macOS runner.
@@ -26,6 +27,7 @@ let agents: {
 	effective: Agent | undefined;
 	model: string;
 };
+let reposFailure: RepositoriesFailure | null = null;
 const create = vi.fn();
 const SERVICE = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
@@ -48,9 +50,8 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [{ id: SERVICE, name: "checkout" }] } }),
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
 		data: {
 			data: [
 				{
@@ -69,8 +70,19 @@ vi.mock("@/lib/api/hooks", () => ({
 				},
 			],
 		},
-	}),
-}));
+		isLoading: false,
+		isPending: false,
+		failure: reposFailure,
+		settled: true,
+	});
+	return {
+		useServices: () => ({
+			data: { data: [{ id: SERVICE, name: "checkout" }] },
+		}),
+		useRepositories,
+		useAllRepositories: useRepositories,
+	};
+});
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useCreateSchedule: () => ({ mutateAsync: create, isPending: false }),
 	useUpdateSchedule: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -147,6 +159,7 @@ async function typeIn(el: Element | null, text: string) {
 
 beforeEach(() => {
 	agents = { harnesses: [claude], effective: undefined, model: "" };
+	reposFailure = null;
 	create.mockReset().mockResolvedValue({});
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 });
@@ -309,6 +322,16 @@ describe("a schedule is a saved composer (#1020)", () => {
 		await send();
 		expect(create).not.toHaveBeenCalled();
 		expect(document.body.textContent).toContain("Folder needs git first");
+	});
+
+	it("shows Couldn't load every project. with Retry when the project list has a partial failure", async () => {
+		const retry = vi.fn();
+		reposFailure = { error: new Error("page 2 failed"), partial: true, retry };
+		await render();
+		const problem = q("state-problem");
+		expect(problem?.textContent).toBe("Couldn't load every project.Retry");
+		await act(async () => problem?.querySelector("button")?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
 	});
 
 	it("reads the subject and names a schedule from its first line", () => {

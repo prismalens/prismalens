@@ -355,7 +355,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 3
 		},
 		"chat-finished-1280-light": {
@@ -385,7 +385,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 3
 		},
 		"chat-running-1280-dark": {
@@ -1095,7 +1095,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 16,
+			"controls": 17,
 			"tapOverlaps": 3
 		},
 		"failed-1280-light": {
@@ -1125,7 +1125,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 16,
+			"controls": 17,
 			"tapOverlaps": 3
 		},
 		"design-gallery-1280-dark": {

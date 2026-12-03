@@ -468,7 +468,10 @@ test.describe("#1020 — thread list journeys (more)", () => {
 
 		delivered = true;
 		await page.reload();
-		await expect(sidebar.getByTestId("nav-incidents")).toHaveText(/Operations/);
+		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
+			"aria-label",
+			"Operations",
+		);
 		await sidebar.getByTestId("nav-incidents").click();
 		await expect(page).toHaveURL(/\/incidents$/);
 

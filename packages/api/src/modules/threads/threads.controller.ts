@@ -196,6 +196,7 @@ export class ThreadsController {
 						...(input.harness ? { harness: input.harness } : {}),
 						...(input.model !== undefined ? { model: input.model } : {}),
 						...(input.effort !== undefined ? { effort: input.effort } : {}),
+						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 					},
 				);
 			}),

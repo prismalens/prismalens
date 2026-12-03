@@ -28,8 +28,13 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { modelName, useAgentChoice } from "@/components/agent/agent-choice";
+import {
+	defaultAccessOf,
+	modelName,
+	useAgentChoice,
+} from "@/components/agent/agent-choice";
 import { useThreadFollow } from "@/components/attention/thread-follow";
+import { runFollowUpLevel } from "@/components/investigation/recheck";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
@@ -38,7 +43,6 @@ import {
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
 import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
-import { ViewLevelSwitch } from "@/components/investigation/ViewLevelSwitch";
 import type { TranscriptWindow } from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
@@ -359,7 +363,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
-	const { harnesses, effective } = useAgentChoice();
+	const { harnesses, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation();
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -784,6 +788,8 @@ export function ThreadPage({ id }: { id: string }) {
 		harness?: HarnessId;
 		model?: string;
 		effort?: string | null;
+		/** The next turn's permission; it stays the thread's after the send. */
+		accessLevel?: AccessLevel;
 	}>({});
 	// An accepted follow-up pick is persisted on the thread, so its model is the thread's own (#1166).
 	const lastModel = inv?.model ?? null;
@@ -1504,7 +1510,6 @@ export function ThreadPage({ id }: { id: string }) {
 					)}
 				</span>
 			)}
-			{!phone && inv && <ViewLevelSwitch />}
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />
 			)}
@@ -1998,7 +2003,14 @@ ${about}`
 								nextChoice.effort !== undefined
 									? nextChoice.effort
 									: (inv.effort ?? null),
-							accessLevel: (inv.accessLevel ?? "supervised") as AccessLevel,
+							// What the next send runs at: on an alert's thread, the person's own level (#818).
+							accessLevel:
+								nextChoice.accessLevel ??
+								runFollowUpLevel(
+									inv,
+									defaultAccessOf(boxHarness, axes).level.level,
+									run.isActive,
+								),
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.
@@ -2008,23 +2020,25 @@ ${about}`
 								next.harnessId !== (nextChoice.harness ?? boxHarness?.id)
 							) {
 								const other = next.harnessId !== boxHarness?.id;
-								setNextChoice({
+								setNextChoice((c) => ({
 									...(other ? { harness: next.harnessId } : {}),
 									...(next.model !== undefined ? { model: next.model } : {}),
-								});
+									...(c.accessLevel ? { accessLevel: c.accessLevel } : {}),
+								}));
 								return;
 							}
 							setNextChoice((c) => ({
 								...c,
 								...(next.model !== undefined ? { model: next.model } : {}),
 								...(next.effort !== undefined ? { effort: next.effort } : {}),
+								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 							}));
 						}}
 						locked={run.isActive}
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.events}
-						accessHint="Kept from the first message"
+						levelModesOnly
 						dock={dock}
 						strip={slots.strip}
 						blockedReason={blocked ?? switchBlocked}
@@ -2037,7 +2051,12 @@ ${about}`
 						footer={slots.composerFooter}
 						usageRing
 						context={
-							inv.usage
+							// One short exchange has nothing to summarize; the control waits for a second message.
+							// A long first turn near the window counts too: the next send may need room.
+							inv.usage &&
+							(recallable.length > 1 ||
+								win?.hasBefore ||
+								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
 								? {
 										used: inv.usage.used,
 										size: inv.usage.size,
