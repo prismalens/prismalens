@@ -1,11 +1,13 @@
 {
 	"cli": {
 		"package": "deepagents-code",
-		"version": "0.2.15",
+		"version": "0.2.16",
 		"channel": "pypi",
 		"bin": "dcode"
 	},
-	"with": ["deepagents-acp"],
+	"with": [
+		"deepagents-acp"
+	],
 	"tested": {
 		"version": "0.1.75",
 		"date": "2026-09-23"
