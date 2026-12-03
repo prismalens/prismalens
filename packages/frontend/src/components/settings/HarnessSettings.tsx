@@ -29,7 +29,7 @@ import {
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	AgentModelPicker,
@@ -374,6 +374,13 @@ function UnattendedTurnLimitRow() {
 	const update = useUpdateHarnessSettings();
 	const minutes =
 		settings?.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES;
+	// One save at a time, in click order: the server merges each save into what it last read.
+	const saves = useRef<Promise<unknown>>(Promise.resolve());
+	const save = (unattendedTurnMinutes: UnattendedTurnMinutes | null) => {
+		saves.current = saves.current
+			.then(() => update.mutateAsync({ unattendedTurnMinutes }))
+			.catch(() => undefined);
+	};
 	const s = settingOf("agent.unattendedTurnLimit");
 	return (
 		<SettingRow
@@ -381,16 +388,12 @@ function UnattendedTurnLimitRow() {
 			description={s.sentence}
 			testId={s.anchor}
 			changed={minutes !== UNATTENDED_TURN_DEFAULT_MINUTES}
-			onReset={() => update.mutate({ unattendedTurnMinutes: null })}
+			onReset={() => save(null)}
 			locked={settings?.canEditRuntime === false ? HOST_ONLY : undefined}
 		>
 			<Select
 				value={String(minutes)}
-				onValueChange={(v) =>
-					update.mutate({
-						unattendedTurnMinutes: Number(v) as UnattendedTurnMinutes,
-					})
-				}
+				onValueChange={(v) => save(Number(v) as UnattendedTurnMinutes)}
 				disabled={update.isPending || settings?.canEditRuntime === false}
 			>
 				<SelectTrigger

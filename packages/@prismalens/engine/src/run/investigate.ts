@@ -1330,7 +1330,7 @@ async function* sessionRun(
 		items: AsyncGenerator<AcpStreamItem>,
 	): AsyncGenerator<CanonicalEvent, TurnEnd> {
 		for await (const item of items) {
-			if (opts.signal?.aborted) session.cancel(opts.signal.reason);
+			if (opts.signal?.aborted) session.stop(opts.signal.reason);
 			const due = loadoutDue();
 			if (due) yield due;
 			if (item.kind === "update") {
@@ -1651,7 +1651,7 @@ async function* sessionRun(
 	const unPublished = opts.gateway?.onArtifact?.((artifact) =>
 		session.inject({ kind: "harness_artifact", artifact }),
 	);
-	const onAbort = (): void => session.cancel(opts.signal?.reason);
+	const onAbort = (): void => session.stop(opts.signal?.reason);
 	opts.signal?.addEventListener("abort", onAbort, { once: true });
 	const label = HARNESS_REGISTRY[opts.harness]?.label ?? descriptor.binary;
 	const modelVia =
