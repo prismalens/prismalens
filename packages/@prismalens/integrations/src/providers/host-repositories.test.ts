@@ -250,7 +250,7 @@ describe("listHostRepositories against recorded answers", () => {
 		expect(error).toMatchObject({
 			field: "workspace",
 			message:
-				"This token can't list workspaces. An access token needs its workspace: add it, then check again.",
+				"This token can't list workspaces. Add its workspace on Details, then test again.",
 		});
 		expect(get).toHaveBeenCalledOnce();
 	});

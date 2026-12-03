@@ -1684,6 +1684,38 @@ describe("GitCredentialService & host-token (#810)", () => {
 			expect(gl.machine).toEqual({ helper: "glab" });
 		});
 
+		it("orders hosts by the code-host registry, GitHub, GitLab, Bitbucket, then every other host by name", async () => {
+			const connection = (id: string, host: string) => ({
+				id,
+				label: id,
+				status: "ACTIVE",
+				tokenExpiresAt: null,
+				testedAt: null,
+				lastErrorMessage: null,
+				credentialsEnc: credentialsService.encrypt({ token: `tok-${id}` }),
+				connectionConfigEnc: credentialsService.encrypt({ host }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+			});
+			mockPrisma.connection.findMany.mockResolvedValue([
+				connection("c-self", "gitlab.example.com"),
+				connection("c-bb", "bitbucket.org"),
+				connection("c-a", "a.example.com"),
+				connection("c-gl", "gitlab.com"),
+				connection("c-gh", "github.com"),
+			]);
+			mockPrisma.repository.findMany.mockResolvedValue([]);
+
+			const hosts = await service.hosts({} as any);
+
+			expect(hosts.map((h) => h.host)).toEqual([
+				"github.com",
+				"gitlab.com",
+				"bitbucket.org",
+				"a.example.com",
+				"gitlab.example.com",
+			]);
+		});
+
 		it("IntegrationsController.sourcesGitHosts calls gitCredentials.hosts()", async () => {
 			const controller = new IntegrationsController(
 				mockIntegrations,

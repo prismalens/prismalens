@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -48,17 +49,16 @@ vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: undefined }),
 }));
 
-vi.mock("@/components/settings/SourceConnectDialog", async () => {
-	const real = await vi.importActual<
-		typeof import("@/components/settings/SourceConnectDialog")
-	>("@/components/settings/SourceConnectDialog");
-	return {
-		SOURCE_KINDS: real.SOURCE_KINDS,
-		SourceConnectDialog: ({ initialKind }: { initialKind: string }) => (
-			<div data-testid="connect-dialog">{initialKind}</div>
-		),
-	};
-});
+let mockDialogProps: {
+	forHost?: string;
+	onSaved?: (connectionId: string) => void;
+} = {};
+vi.mock("@/components/settings/SourceConnectDialog", () => ({
+	SourceConnectDialog: (props: typeof mockDialogProps) => {
+		mockDialogProps = props;
+		return <div data-testid="connect-dialog">{props.forHost}</div>;
+	},
+}));
 
 let mockBridge: { pickFolder?: () => Promise<unknown> } | null = null;
 vi.mock("@/lib/desktop", () => ({
@@ -187,7 +187,7 @@ describe("AddProjectDialog (git hosts)", () => {
 		).toBeNull();
 	});
 
-	it("opens the connect dialog on the host's kind from its Connect button", async () => {
+	it("opens the connect dialog for the host from its Connect button", async () => {
 		await render();
 		await act(async () => {
 			document.body
@@ -199,8 +199,60 @@ describe("AddProjectDialog (git hosts)", () => {
 		expect(
 			document.body.querySelector('[data-testid="connect-dialog"]')
 				?.textContent,
-		).toBe("bitbucket");
+		).toBe("bitbucket.org");
 	});
+
+	it("selects the host's repositories once its token is saved and the hosts reload", async () => {
+		await render();
+		await act(async () => {
+			document.body
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="add-project-connect-bitbucket"]',
+				)
+				?.click();
+		});
+		mockHostsRefetch.mockImplementation(async () => {
+			mockGitHosts = [hostView("bitbucket.org")];
+		});
+		expect(
+			document.body.querySelector('[data-testid="host-repos"]'),
+		).toBeNull();
+		await act(async () => mockDialogProps.onSaved?.("conn-new"));
+		expect(mockHostsRefetch).toHaveBeenCalledTimes(1);
+		expect(
+			document.body
+				.querySelector('[data-testid="add-project-row-bitbucket"]')
+				?.getAttribute("aria-pressed"),
+		).toBe("true");
+		expect(
+			document.body.querySelector('[data-testid="host-repos"]'),
+		).not.toBeNull();
+	});
+
+	it("lists a connected self-managed host as its own row, beside the declared ones", async () => {
+		mockGitHosts = [hostView("git.corp.example")];
+		await render();
+		expect(rows()).toEqual([
+			"Local folder",
+			"Paste repository URL",
+			"GitHubConnect",
+			"GitLabConnect",
+			"BitbucketConnect",
+			"git.corp.exampleConnectedBrowse",
+		]);
+	});
+
+	it.each(CODE_HOSTS.map((c) => memberOf(c)))(
+		"lists %s on Add project",
+		async (member) => {
+			await render();
+			expect(
+				document.body.querySelector(
+					`[data-testid="add-project-row-${member}"]`,
+				),
+			).not.toBeNull();
+		},
+	);
 
 	it("offers the Browse… button and no in-page browser when the desktop bridge picks folders", async () => {
 		mockBridge = { pickFolder: async () => ({ path: "/work" }) };
