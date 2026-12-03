@@ -249,11 +249,10 @@ function CategoryItems({
 			{row.items.length === 0 ? (
 				<p className="text-meta text-text-3">Counted as one total</p>
 			) : (
-				row.items.map((it, i) => (
+				row.items.map((it) => (
 					<p
-						// Items may repeat a label; the order is the identity.
-						// biome-ignore lint/suspicious/noArrayIndexKey: ranked list
-						key={i}
+						// Merged by label within a category, so a label names one row.
+						key={it.label}
 						className="flex min-w-0 gap-2 text-meta"
 						data-testid="context-category-item"
 					>
