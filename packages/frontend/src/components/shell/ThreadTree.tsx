@@ -890,7 +890,7 @@ function ListRowView({
 							>
 								{titleEl}
 								{/* The hover actions take this spot on a one-line row. */}
-								<span className="ml-auto flex shrink-0 items-center gap-1.5 group-hover/row:invisible group-has-[:focus-visible]/row:invisible">
+								<span className="ml-auto flex shrink-0 items-center gap-1.5 group-hover/row:invisible group-has-[:focus-visible]/row:invisible group-has-[[data-state=open]]/row:invisible">
 									{corner}
 								</span>
 							</span>

@@ -410,7 +410,8 @@ export function ImportList({
 				<>
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<p
-							className="text-body text-text-2 outline-none"
+							// The Filter beside it is 12 px taller; the margin keeps its top in view when this scrolls up.
+							className="scroll-mt-1.5 text-body text-text-2 outline-none"
 							tabIndex={-1}
 							data-import-focus
 							data-testid="import-count"
