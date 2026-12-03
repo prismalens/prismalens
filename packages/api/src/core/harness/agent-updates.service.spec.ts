@@ -107,6 +107,42 @@ describe("AgentUpdatesService.releases (#1180)", () => {
 		expect(upsert).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		{
+			name: "PRISMALENS_UPDATE_CHECK=off with no About row",
+			env: { PRISMALENS_UPDATE_CHECK: "off" },
+			rows: {},
+		},
+		{
+			name: "DO_NOT_TRACK=1 with About's Check for updates on",
+			env: { DO_NOT_TRACK: "1" },
+			rows: { "update.prefs": { checkForUpdates: true } },
+		},
+	])("$name: no npm fetch and nothing stored", async ({ env, rows }) => {
+		const { svc, urls, upsert } = service({ ...rows }, "linux");
+		svc.env = { PATH: "", ...env };
+		expect(await svc.releases(["codex", "gemini"])).toEqual({});
+		await svc.settled();
+		expect(urls).toEqual([]);
+		expect(upsert).not.toHaveBeenCalled();
+	});
+
+	it("DO_NOT_TRACK=0 and no PRISMALENS_UPDATE_CHECK: fetches each package once and stores it", async () => {
+		const rows: Record<string, unknown> = {};
+		const { svc, urls } = service(rows, "linux");
+		svc.env = { PATH: "", DO_NOT_TRACK: "0" };
+		await svc.releases(["codex", "gemini"]);
+		await svc.settled();
+		expect(urls).toEqual([
+			"https://registry.npmjs.org/@openai/codex/latest",
+			"https://registry.npmjs.org/@google/gemini-cli/latest",
+		]);
+		expect(rows.AGENT_RELEASES).toEqual({
+			"@openai/codex": { checkedAt: 10 * DAY, latest: "0.200.0" },
+			"@google/gemini-cli": { checkedAt: 10 * DAY, latest: "0.200.0" },
+		});
+	});
+
 	it("a refresh that fails is logged, and the next read tries again", async () => {
 		const rows: Record<string, unknown> = {};
 		const { svc, urls, prisma } = service(rows, "linux");

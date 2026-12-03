@@ -158,6 +158,20 @@ describe("UpdateService.install refusals", () => {
 		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT" });
 		await expect(s.setPrefs({ autoInstall: "idle" }, false)).rejects.toMatchObject({ code: "FORBIDDEN" });
 	});
+
+	it.each([
+		["PRISMALENS_UPDATE_CHECK", "off"],
+		["DO_NOT_TRACK", "1"],
+	])("%s=%s: About blocks the install as disabled and install refuses with CONFLICT, running no installer", async (name, value) => {
+		const { s, installer } = service({});
+		// About reads the same env object.
+		s.env[name] = value;
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "disabled" });
+		const refused = await s.install(NEXT, true).catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(UpdateRefused);
+		expect(refused).toMatchObject({ code: "CONFLICT", message: "Update checks are off." });
+		expect(installer).not.toHaveBeenCalled();
+	});
 });
 
 describe("UpdateService.install", () => {
