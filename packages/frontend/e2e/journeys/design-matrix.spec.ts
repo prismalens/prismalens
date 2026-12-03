@@ -360,7 +360,9 @@ test("design coverage matrix", async ({
 								? "transcript"
 								: /^\/threads\/[^/?]+/.test(path)
 									? "thread-page"
-									: undefined;
+									: path.startsWith("/projects/")
+										? "project-page"
+										: undefined;
 				// The dev server now and then fails the client entry under load; a second load settles it.
 				const t0 = Date.now();
 				await visit(page, path, frame).catch(() => visit(page, path, frame));
