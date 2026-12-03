@@ -18,6 +18,7 @@ import {
 	sidewaysFaults,
 	visit,
 	waitForRun,
+	windowScrollFaults,
 } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
@@ -44,6 +45,45 @@ const WIDTHS: readonly { w: number; h: number }[] = process.env.DESIGN_WIDTHS
 			{ w: 768, h: 1024 },
 			{ w: 390, h: 844 },
 		];
+/** A long import from the agents' history (#1239): 36 folders, so the list outgrows a short window. */
+const LONG_SCAN = {
+	candidates: Array.from({ length: 36 }, (_, i) => {
+		const n = String(i + 1).padStart(2, "0");
+		return {
+			path: `C:/code/service-${n}`,
+			shownPath: `~/code/service-${n}`,
+			name: `service-${n}`,
+			remote: i % 3 ? `git@github.com:acme/service-${n}.git` : null,
+			plain: i % 7 === 6,
+			lastUsed: Date.UTC(2026, 10, 30) - i * 3_600_000,
+			agents: [
+				{
+					agent: "claude-code",
+					lastUsed: Date.UTC(2026, 10, 30),
+					sessions: 40 - i,
+				},
+			],
+			checked: i < 10,
+			alreadyAdded: false,
+		};
+	}),
+	agents: [
+		{
+			agent: "claude-code",
+			name: "Claude Code",
+			state: "found",
+			found: 36,
+			cutShort: false,
+		},
+	],
+	dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+};
+const IMPORT_AVAILABLE = {
+	available: true,
+	dismissed: true,
+	agents: [{ id: "claude-code", name: "Claude Code" }],
+};
+
 /** The desk width: the interaction states are shot at it only. */
 const DESK = WIDTHS[0] ?? { w: 1280, h: 800 };
 const ALL_THEMES = ["dark", "light"] as const;
@@ -64,6 +104,10 @@ interface Measure {
 	tapOverlaps: string[];
 	clipped: string[];
 	sideways: string[];
+	/** The document or an open dialog scrolling as a whole (rule 20). */
+	windowScroll: string[];
+	/** The viewport the state was measured at: the budget holds window scroll from 768 up. */
+	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
 	/** Visible controls in the page's main area, for the budget's control ceiling. */
@@ -206,6 +250,35 @@ const shownFacts = (page: Page) =>
 	}, FACT_PLACES);
 
 /** The app writes its theme as a host-only cookie, which outlives a domain one: clear both, set one. */
+/**
+ * Once the import list shows in the Add project dialog, the body is the one scroller and it has
+ * scrolled the count to its top edge; the page and the dialog panel stay put (rule 20).
+ */
+async function expectImportAtTop(page: Page) {
+	const body = page.getByTestId("add-project-body");
+	await expect
+		.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 5_000 })
+		.toBeGreaterThan(0);
+	expect(
+		await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
+		"the page does not scroll",
+	).toBe(0);
+	expect(
+		await page.getByTestId("add-project-dialog").evaluate((el) => el.scrollTop),
+		"the dialog panel does not scroll",
+	).toBe(0);
+	await expect
+		.poll(
+			async () => {
+				const count = await page.getByTestId("import-count").boundingBox();
+				const edge = await body.boundingBox();
+				return count && edge ? Math.abs(count.y - edge.y) : null;
+			},
+			{ timeout: 5_000 },
+		)
+		.toBeLessThanOrEqual(8);
+}
+
 async function theme(page: Page, value: Theme) {
 	const url = test.info().project.use.baseURL ?? "http://localhost";
 	await page.context().clearCookies({ name: "prismalens-theme" });
@@ -251,6 +324,8 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 		clipped,
 		facts: await shownFacts(page),
 		sideways: await sidewaysFaults(page),
+		windowScroll: await windowScrollFaults(page),
+		viewport: page.viewportSize() ?? { width: 0, height: 0 },
 		consoleErrors: errors.splice(0),
 		axeOther,
 		controls,
@@ -314,7 +389,9 @@ test("design coverage matrix", async ({
 								? "transcript"
 								: /^\/threads\/[^/?]+/.test(path)
 									? "thread-page"
-									: undefined;
+									: path.startsWith("/projects/")
+										? "project-page"
+										: undefined;
 				// The dev server now and then fails the client entry under load; a second load settles it.
 				const t0 = Date.now();
 				await visit(page, path, frame).catch(() => visit(page, path, frame));
@@ -404,6 +481,9 @@ test("design coverage matrix", async ({
 		await shoot(`settings-${tab}`, `/settings?tab=${tab}`, (p) =>
 			expect(p.getByTestId("settings-title")).toBeVisible(),
 		);
+	await shoot("settings-projects-empty", "/settings?tab=projects", (p) =>
+		expect(p.getByTestId("projects-none")).toBeVisible(),
+	);
 	for (const t of ["tokens", "cost", "limits"])
 		await shoot(`usage-${t}`, "/settings?tab=usage", async (p) => {
 			await p.getByRole("tab", { name: new RegExp(t, "i") }).click();
@@ -436,6 +516,36 @@ test("design coverage matrix", async ({
 		await page.getByTestId("service-more").click();
 		await shotHere(`dialog-add-service-more-${DESK.w}-${t}`);
 		await page.keyboard.press("Escape");
+		// Add project from the agents' history, through Home's picker: the list scrolls inside the box (rule 20).
+		await page.route("**/projects/import/available", (r) =>
+			r.fulfill({ json: IMPORT_AVAILABLE }),
+		);
+		await page.route("**/projects/import/scan", (r) =>
+			r.fulfill({ json: LONG_SCAN }),
+		);
+		for (const h of [DESK.h, 600]) {
+			await page.setViewportSize({ width: DESK.w, height: h });
+			await visit(page, "/new", "home");
+			await page.getByTestId("composer-subject").click();
+			await page.getByRole("option", { name: "Add project" }).click();
+			await page.getByTestId("add-project-row-agents").click();
+			await expect(page.getByTestId("import-list")).toBeVisible();
+			await expectImportAtTop(page);
+			await shotHere(`dialog-import-long-${DESK.w}x${h}-${t}`);
+			await page.keyboard.press("Escape");
+		}
+		await page.unroute("**/projects/import/available");
+		await page.unroute("**/projects/import/scan");
+		await page.setViewportSize({ width: DESK.w, height: DESK.h });
+		// Add project at the desk and in a short window: its box never scrolls, its body does (rule 20).
+		for (const h of [DESK.h, 600]) {
+			await page.setViewportSize({ width: DESK.w, height: h });
+			await visit(page, "/settings?tab=projects&add=1");
+			await expect(page.getByTestId("add-project-dialog")).toBeVisible();
+			await shotHere(`dialog-add-project-${DESK.w}x${h}-${t}`);
+			await page.keyboard.press("Escape");
+		}
+		await page.setViewportSize({ width: DESK.w, height: DESK.h });
 		await visit(page, "/new");
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
@@ -644,7 +754,7 @@ test("design coverage matrix", async ({
 		{ widths: WIDTHS.filter((w) => w === DESK || w.w < 768) },
 	);
 	// What starts threads without you (#1020); the sidebar is the thread list (03d1002a4).
-	await shoot("automation-page", "/automation", (p) =>
+	await shoot("automation-page", "/settings?tab=triggers", (p) =>
 		expect(p.getByTestId("automation-page")).toBeVisible(),
 	);
 	// The Ctrl K palette (#1101 category 19): its preview, then a thread's row actions.
@@ -1022,6 +1132,55 @@ test("design coverage matrix", async ({
 	);
 	await page.unrouteAll({ behavior: "ignoreErrors" });
 
+	// The composer's workspace chip on that project, whose thread left a real worktree; then
+	// while the run base loads (no chip yet) and when it fails (no chip, the default is sent).
+	const projectPath = `/projects/${badged.repositoryId}`;
+	const projectReady = (p: Page) =>
+		expect(p.getByTestId("project-page")).toBeVisible();
+	await shoot("workspace-chip-open", projectPath, async (p) => {
+		await p.getByTestId("composer-workspace").click();
+		await expect(p.getByTestId("workspace-existing").first()).toBeVisible();
+	});
+	await page.route("**/run-base**", async (r) => {
+		await new Promise((f) => setTimeout(f, 4000));
+		await r.fallback().catch(() => {});
+	});
+	await shoot("workspace-chip-loading", projectPath, projectReady, {
+		measureIt: false,
+	});
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+	await page.route("**/run-base**", (r) => r.abort());
+	await shoot("workspace-chip-error", projectPath, projectReady, {
+		measureIt: false,
+	});
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+	// Settings › Projects with the project, while its list loads, and when the list fails.
+	await shoot("settings-projects", "/settings?tab=projects", (p) =>
+		expect(p.getByTestId("project-row").first()).toBeVisible(),
+	);
+	const repoList = (u: URL) => u.pathname.endsWith("/api/repositories");
+	await page.route(repoList, async (r) => {
+		await new Promise((f) => setTimeout(f, 4000));
+		await r.fallback().catch(() => {});
+	});
+	await shoot(
+		"settings-projects-loading",
+		"/settings?tab=projects",
+		(p) => expect(p.getByTestId("projects-page")).toBeVisible(),
+		{ measureIt: false },
+	);
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+	await page.route(repoList, (r) => r.abort());
+	await shoot(
+		"settings-projects-error",
+		"/settings?tab=projects",
+		// The list query retries before it shows the failure.
+		(p) =>
+			expect(p.getByTestId("state-problem")).toBeVisible({ timeout: 30_000 }),
+		{ measureIt: false },
+	);
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+
 	save();
 });
 
@@ -1116,6 +1275,7 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 			.toBe(commits);
 		return {
 			id: id as string,
+			repositoryId: project.id as string,
 			branch: git(cwd, "branch", "--show-current"),
 		};
 	} finally {

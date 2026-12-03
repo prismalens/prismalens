@@ -9,7 +9,7 @@ Feature: Phone
 
   Scenario: Landing
     When I open the app
-    Then the top strip shows Menu and New as icons, and the menu holds Home, Search, Triggers, Projects and Settings, with Home current
+    Then the top strip shows Menu and New as icons, and the menu holds Search, Operations and Settings, with no Home, Triggers or Projects row
     And Home is the page
 
   Scenario: Deep link from Slack to a report, no history

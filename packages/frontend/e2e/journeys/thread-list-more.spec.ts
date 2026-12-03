@@ -438,16 +438,17 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(HOME_URL);
 		const sidebar = page.getByTestId("sidebar");
 		await expect(sidebar).toBeVisible();
+		// Projects and Triggers are Settings pages, not doors; the mark is the way Home.
 		const doors: [string, RegExp][] = [
-			["nav-automation", /\/automation$/],
-			["nav-projects", /\/projects$/],
 			["nav-settings", /\/settings/],
+			["nav-home", HOME_URL],
 			["nav-new", HOME_URL],
 		];
 		for (const [door] of doors)
 			await expect(sidebar.getByTestId(door)).toBeVisible();
 		await expect(sidebar.getByTestId("nav-search")).toBeVisible();
-		await expect(sidebar.getByTestId("nav-automation")).toHaveText(/Triggers/);
+		await expect(sidebar.getByTestId("nav-automation")).toHaveCount(0);
+		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list is in the sidebar, so its rail door stays hidden.
 		await expect(sidebar.getByTestId("nav-threads")).toBeHidden();
 		await expect(sidebar.getByTestId("nav-incidents")).toBeHidden();
@@ -456,7 +457,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		const settingsBox = await sidebar.getByTestId("nav-settings").boundingBox();
 		const listBox = await sidebar.getByTestId("thread-list").boundingBox();
 		expect(settingsBox?.y ?? 0).toBeGreaterThan(listBox?.y ?? 0);
-		await expect(sidebar.getByTestId("nav-new")).toHaveAttribute(
+		await expect(sidebar.getByTestId("nav-home")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);

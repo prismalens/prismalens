@@ -38,6 +38,8 @@ export const validateSettingsSearch = (
 	agent?: HarnessId;
 	source?: string;
 	repositoryId?: string;
+	/** Projects opens Add project: Add project in the palette and elsewhere lands here. */
+	add?: true;
 	legacy?: string;
 	legacyAgent?: string;
 	q?: string;
@@ -61,10 +63,17 @@ export const validateSettingsSearch = (
 		typeof search.q === "string" && search.q.trim()
 			? search.q.slice(0, 100)
 			: undefined;
+	const asked = search.add;
+	const add =
+		tab === "projects" &&
+		(asked === true || asked === 1 || asked === "1" || asked === "true");
 	return {
 		tab,
 		agent,
 		source,
+		// Named even when refused: the router merges search over the raw query, so a dropped key
+		// would let `add=0` through.
+		add: add ? (true as const) : undefined,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"
@@ -99,9 +108,13 @@ export const Route = createFileRoute("/_authenticated/settings")({
 					...(search.legacyAgent ? { agent: search.legacyAgent } : {}),
 				})}`
 			: location.searchStr;
-		// Schedules moved to Automation (#1020); old links still land there.
+		// Schedules moved to Triggers (#1020); old links still land there.
 		if (new URLSearchParams(raw).get("tab")?.replace(/"/g, "") === "schedules")
-			throw redirect({ to: "/automation", replace: true });
+			throw redirect({
+				to: "/settings",
+				search: { tab: "triggers" },
+				replace: true,
+			});
 		const to = legacySettingsTarget(raw);
 		if (to)
 			throw redirect({

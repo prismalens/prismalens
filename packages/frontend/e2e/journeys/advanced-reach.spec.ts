@@ -88,7 +88,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 	test("Triggers shows the webhook address and its copy buttons", async ({
 		page,
 	}) => {
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByTestId("automation-page")).toBeVisible();
 		await page.getByText("Webhook address").click();
 		await expect(page.getByTestId("alerts-copy-url")).toBeVisible();
@@ -99,7 +99,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		page,
 	}) => {
 		const project = await addFixtureProject(page);
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByText("Watch a service")).toHaveCount(0);
 
 		const form = await openMakeService(page, project.name);
@@ -127,7 +127,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 			)
 			.toEqual([made.id]);
 
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByText("Watch a service")).toBeVisible();
 	});
 
@@ -157,7 +157,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		page,
 		alertmanager,
 	}) => {
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByTestId("automation-page")).toBeVisible();
 		await expect(page.getByText("Pull alerts", { exact: true })).toHaveCount(0);
 
@@ -178,7 +178,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await dialog.getByTestId("source-save").click();
 		await expect(dialog).toBeHidden({ timeout: 20_000 });
 
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByText("Pull alerts", { exact: true })).toBeVisible();
 	});
 });

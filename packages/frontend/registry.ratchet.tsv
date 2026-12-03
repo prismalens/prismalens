@@ -80,6 +80,7 @@ src/components/settings/ShortcutsSettings.tsx	biome-ignore	1
 src/components/settings/SourceConnectDialog.tsx	L9	1
 src/components/settings/SourceConnectDialog.tsx	biome-ignore	1
 src/components/settings/TelemetrySettings.tsx	biome-ignore	1
+src/components/settings/TriggersSettings.tsx	biome-ignore	2
 src/components/settings/about/UpdatesPanel.tsx	copy-handrolled	1
 src/components/shared/InlineCode.tsx	biome-ignore	1
 src/components/shared/SettingRow.tsx	biome-ignore	1
@@ -175,7 +176,5 @@ src/registry/conditions/twoDevices.conditions.ts	G4-uncased	1
 src/registry/conditions/usage.conditions.ts	G4-debt	4
 src/registry/conditions/usage.conditions.ts	G4-uncased	1
 src/routes/[_]design.tsx	agent-id-handmade	4
-src/routes/_authenticated/automation.tsx	biome-ignore	2
 src/routes/_authenticated/incidents/$id/route.tsx	biome-ignore	1
-src/routes/_authenticated/projects/index.tsx	as-never	1
 src/routes/_authenticated/schedules/$id.tsx	fact-unmarked	1

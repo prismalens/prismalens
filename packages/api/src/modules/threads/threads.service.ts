@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { access } from "node:fs/promises";
 import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type {
@@ -50,10 +51,12 @@ import {
 	CheckoutUnreadable,
 	checkoutBusy,
 	checkoutRoot,
+	checkoutWorktrees,
 	takeLease,
 } from "../../infrastructure/dispatch/checkout-lease.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
+	canonical,
 	FOLDER_BUSY,
 	folderBusy,
 } from "../../infrastructure/dispatch/folder-lock.js";
@@ -261,8 +264,11 @@ export class ThreadsService {
 			});
 			if (!found)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
-			if (!tree) checkout = await this.checkoutFor(found, input.workIn);
-		} else if (input.workIn === "checkout")
+			if (!tree)
+				checkout = input.worktree
+					? await this.worktreeFor(found, input.worktree)
+					: await this.checkoutFor(found, input.workIn);
+		} else if (input.workIn === "checkout" || input.worktree)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
 		if (ids.serviceId) {
 			const found = await this.prisma.service.findUnique({
@@ -364,8 +370,13 @@ export class ThreadsService {
 			const thread = tree
 				? { ...pinned, byAgent: true }
 				: { ...pinned, ...(checkout ? { checkout } : {}) };
-			// The project remembers the person's own choice for its next thread (#1024).
-			if (repositoryId && input.workIn && !tree)
+			// The project remembers the person's own choice for its next thread (#1024), never a stand-in.
+			if (
+				repositoryId &&
+				input.workIn &&
+				input.rememberWorkIn !== false &&
+				!tree
+			)
 				await this.prisma.repository.update({
 					where: { id: repositoryId },
 					data: { workIn: input.workIn },
@@ -449,6 +460,41 @@ export class ThreadsService {
 				message: `Your checkout ${repo.url} is gone or is not a git repository. Start this thread in a new worktree instead.`,
 			});
 		return root;
+	}
+
+	/** An existing worktree of a local git project, borrowed as its checkout is; only one git lists. */
+	private async worktreeFor(
+		repo: { sourceKind: string; plain: boolean; url: string },
+		asked: string,
+	): Promise<string> {
+		if (repo.sourceKind !== "folder" || repo.plain)
+			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
+		const trees = await checkoutWorktrees(repo.url).catch((e: unknown) => {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: e instanceof Error ? e.message : String(e),
+			});
+		});
+		// A path git listed is taken as given; only another spelling of it needs resolving.
+		const exact = trees.find((t) => t.path === asked);
+		if (exact) return exact.path;
+		const wanted = await canonical(asked).catch(() => null);
+		// Unresolved but still on disk (a slow or busy read) is no proof the worktree went away.
+		if (
+			!wanted &&
+			(await access(asked).then(
+				() => true,
+				(e) => e?.code !== "ENOENT",
+			))
+		)
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: `Couldn't read ${asked} just now. Try again.`,
+			});
+		const found = wanted ? trees.find((t) => t.path === wanted) : undefined;
+		if (!found)
+			throw new ORPCError("CONFLICT", {
+				message: `${asked} is not a worktree of this project any more. Pick another, or start in a new worktree.`,
+			});
+		return found.path;
 	}
 
 	/** A project's or a service's own threads, newest first; never its incidents' or schedules'. */
@@ -1070,7 +1116,9 @@ export class ThreadsService {
 		);
 	}
 
-	async updateSettings(next: ThreadSettings): Promise<ThreadSettings> {
+	async updateSettings(given: ThreadSettings): Promise<ThreadSettings> {
+		// Each page saves its own field; one left out keeps its stored value.
+		const next = { ...(await this.getSettings()), ...given };
 		const value = JSON.stringify(next);
 		await this.prisma.setting.upsert({
 			where: { key: SETTINGS_KEY },

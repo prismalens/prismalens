@@ -16,22 +16,68 @@ const h = vi.hoisted(() => ({
 		iconUrl: null;
 		syncBranch: null;
 	}[],
+	navigate: vi.fn(),
+	toast: vi.fn(),
+	failed: false,
+	stale: false,
 }));
 
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
+
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => vi.fn(),
-	Link: ({ children }: { children: unknown }) => children,
+	useNavigate: () => h.navigate,
+	Link: ({
+		children,
+		to,
+		params,
+		...props
+	}: {
+		children?: React.ReactNode;
+		to: string;
+		params?: { id: string };
+	}) => (
+		<a href={to.replace("$id", params?.id ?? "")} {...props}>
+			{children}
+		</a>
+	),
 }));
-vi.mock("@/components/shell/PlaceTabs", () => ({ PlaceTabs: () => null }));
 vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
 vi.mock("./AddProjectFlow", () => ({
-	AddProjectFlow: () => <div data-testid="add-project-flow" />,
+	AddProjectFlow: ({
+		onOpenChange,
+		onAdded,
+		onImported,
+	}: {
+		onOpenChange: (open: boolean) => void;
+		onAdded: (id: string) => void;
+		onImported: (done: { added: number }) => void;
+	}) => (
+		<div data-testid="add-project-flow">
+			<button
+				type="button"
+				data-testid="flow-close"
+				onClick={() => onOpenChange(false)}
+			/>
+			<button
+				type="button"
+				data-testid="flow-added"
+				onClick={() => onAdded("p9")}
+			/>
+			<button
+				type="button"
+				data-testid="flow-imported"
+				onClick={() => onImported({ added: 2 })}
+			/>
+		</div>
+	),
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepositories: () => ({
-		data: { data: h.rows },
+		data: h.failed ? undefined : { data: h.rows },
 		isLoading: false,
-		error: null,
+		isError: h.failed || h.stale,
+		error: h.failed || h.stale ? new Error("down") : null,
+		refetch: vi.fn(),
 	}),
 }));
 
@@ -39,6 +85,10 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	h.rows = [];
+	h.navigate.mockClear();
+	h.toast.mockClear();
+	h.failed = false;
+	h.stale = false;
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -60,14 +110,14 @@ describe("ProjectList with no projects", () => {
 			host.querySelector('[data-testid="projects-none"] p')?.textContent,
 		).toBe("Give each thread its code.");
 		expect(adds()).toHaveLength(1);
-		expect(host.querySelector("header [data-testid='add-project']")).toBeNull();
+		expect(host.querySelector('[data-testid="projects-services"]')).toBeNull();
 		act(() => (adds()[0] as HTMLButtonElement).click());
 		expect(
 			host.querySelector('[data-testid="add-project-flow"]'),
 		).not.toBeNull();
 	});
 
-	it("keeps Add project in the header once a project exists", () => {
+	it("keeps Add project and the Services link at the top of the page once a project exists", () => {
 		h.rows = [
 			{
 				id: "p1",
@@ -81,9 +131,86 @@ describe("ProjectList with no projects", () => {
 		act(() => root.render(<ProjectList />));
 		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
 		expect(adds()).toHaveLength(1);
+		const top = adds()[0]?.parentElement;
 		expect(
-			host.querySelector("header [data-testid='add-project']"),
+			top
+				?.querySelector('[data-testid="projects-services"]')
+				?.getAttribute("href"),
+		).toBe("/services");
+		expect(
+			top?.querySelector('[data-testid="projects-services"]')?.textContent,
+		).toBe("Manage services");
+		expect(top?.closest('[data-testid="projects-page"]')).not.toBeNull();
+	});
+});
+
+describe("ProjectList as a Settings page", () => {
+	const shop = {
+		id: "p1",
+		fullName: "shop",
+		url: "C:/work/shop",
+		subPath: null,
+		iconUrl: null,
+		syncBranch: null,
+	} as const;
+
+	it("opens Add project at once for add, and a close goes back to Settings → Projects", () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		expect(
+			host.querySelector('[data-testid="add-project-flow"]'),
 		).not.toBeNull();
+		act(() =>
+			(
+				host.querySelector('[data-testid="flow-close"]') as HTMLButtonElement
+			).click(),
+		);
+		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith({
+			to: "/settings",
+			search: { tab: "projects" },
+			replace: true,
+		});
+	});
+
+	it("keeps Add project shut until asked, and a close then goes nowhere", () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		expect(
+			host.querySelector('[data-testid="add-project-flow"]'),
+		).not.toBeNull();
+		act(() =>
+			(
+				host.querySelector('[data-testid="flow-close"]') as HTMLButtonElement
+			).click(),
+		);
+		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
+		expect(h.navigate).not.toHaveBeenCalled();
+	});
+
+	it("opens the project's own page once it is added", () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		act(() =>
+			(
+				host.querySelector('[data-testid="flow-added"]') as HTMLButtonElement
+			).click(),
+		);
+		expect(h.navigate).toHaveBeenCalledWith({
+			to: "/projects/$id",
+			params: { id: "p9" },
+		});
+	});
+
+	it("links each project row to its page, /projects/<id>", () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		expect(
+			host.querySelector('[data-testid="project-row"]')?.getAttribute("href"),
+		).toBe("/projects/p1");
 	});
 });
 
@@ -104,5 +231,118 @@ describe("ProjectList rows", () => {
 				(e) => e.textContent,
 			),
 		).toEqual(["C:/work/a/shop", "C:/work/b/shop/api"]);
+	});
+});
+
+describe("ProjectList when the list fails", () => {
+	it("shows the problem and keeps the Add project bar beside it", () => {
+		h.failed = true;
+		act(() => root.render(<ProjectList />));
+		expect(
+			host.querySelector('[data-testid="state-problem"]')?.textContent,
+		).toContain("down");
+		expect(adds()).toHaveLength(1);
+		expect(
+			host
+				.querySelector('[data-testid="projects-services"]')
+				?.getAttribute("href"),
+		).toBe("/services");
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		expect(
+			host.querySelector('[data-testid="add-project-flow"]'),
+		).not.toBeNull();
+	});
+});
+
+describe("ProjectList when a refresh fails over an empty list", () => {
+	it("shows the Add project bar with the problem, though the cached list is empty", () => {
+		h.rows = [];
+		h.stale = true;
+		act(() => root.render(<ProjectList />));
+		expect(
+			host.querySelector('[data-testid="state-problem"]')?.textContent,
+		).toContain("down");
+		expect(adds().length).toBe(1);
+		expect(
+			host.querySelector('[data-testid="projects-services"]'),
+		).not.toBeNull();
+	});
+
+	it("still shows the empty page's one Add project when nothing failed", () => {
+		h.rows = [];
+		act(() => root.render(<ProjectList />));
+		expect(host.querySelector('[data-testid="projects-none"]')).not.toBeNull();
+		expect(adds()).toHaveLength(1);
+		expect(host.querySelector('[data-testid="projects-services"]')).toBeNull();
+	});
+});
+
+describe("closing Add project on the Settings page", () => {
+	const shop = {
+		id: "p1",
+		fullName: "shop",
+		url: "C:/work/shop",
+		subPath: null,
+		iconUrl: null,
+		syncBranch: null,
+	} as const;
+	const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+	const closeBy = async (id: string) => {
+		await act(async () => {
+			(
+				host.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement
+			).click();
+			await frame();
+		});
+	};
+	const replaced = {
+		to: "/settings",
+		search: { tab: "projects" },
+		replace: true,
+	};
+
+	it("replaces the URL with /settings?tab=projects, dropping add, when it closes by Cancel or Escape", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		await closeBy("flow-close");
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith(replaced);
+	});
+
+	it("replaces the URL too when an import closes it, and counts the added projects", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		await closeBy("flow-imported");
+		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith(replaced);
+		expect(h.toast).toHaveBeenCalledTimes(1);
+		expect(h.toast).toHaveBeenCalledWith({ title: "Added 2 projects" });
+	});
+
+	it("leaves the URL alone when the dialog was opened by the button", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy("flow-close");
+		expect(h.navigate).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["Cancel or Escape", "flow-close"],
+		["an import", "flow-imported"],
+	])("hands focus back to the Add project button after %s", async (_, id) => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy(id);
+		expect(document.activeElement).toBe(adds()[0]);
+	});
+
+	it("hands focus back to the page's one Add project when the list is empty", async () => {
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy("flow-close");
+		expect(document.activeElement).toBe(adds()[0]);
 	});
 });

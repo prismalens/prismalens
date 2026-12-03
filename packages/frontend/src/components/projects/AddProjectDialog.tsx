@@ -17,8 +17,8 @@ import { PathTail } from "@/components/shared/PathTail";
 import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
-	DIALOG_WIDTH,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogTitle,
 } from "@/components/ui/dialog";
@@ -94,6 +94,7 @@ export function AddProjectDialog({
 	// Local folder leads and stays the default: the list never reorders with the tokens.
 	const [picked, setPicked] = useState(FOLDER);
 	const [connecting, setConnecting] = useState<HostChoice | null>(null);
+	const [actions, setActions] = useState<HTMLDivElement | null>(null);
 	// A save selects its host once the hosts reload, unless a newer pick or a close came first.
 	const savedPick = useRef<string | null>(null);
 	const pick = (row: string) => {
@@ -174,12 +175,12 @@ export function AddProjectDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
-				className={cn(DIALOG_WIDTH.sm, "flex flex-col gap-3 overflow-hidden")}
+				size="lg"
+				className="flex flex-col gap-3 overflow-hidden"
 				data-testid="add-project-dialog"
 			>
 				<DialogTitle className="shrink-0">{title}</DialogTitle>
-				{/* The footer stays in view; a short screen scrolls this body instead. */}
-				<div className="-mx-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-x-hidden overflow-y-auto px-1">
+				<DialogBody data-testid="add-project-body">
 					{!folderOnly && (
 						<SourceList
 							from={from}
@@ -218,6 +219,7 @@ export function AddProjectDialog({
 							autoStart
 							onDone={onImported}
 							onChooseFolder={() => pick(FOLDER)}
+							actionsIn={actions}
 						/>
 					) : choice ? (
 						<>
@@ -398,7 +400,7 @@ export function AddProjectDialog({
 							)}
 						</form>
 					)}
-				</div>
+				</DialogBody>
 				<div className="flex shrink-0 justify-end gap-2">
 					<Button
 						type="button"
@@ -407,6 +409,7 @@ export function AddProjectDialog({
 					>
 						Cancel
 					</Button>
+					<div ref={setActions} className="contents" />
 					{!choice && !importing && (
 						<Button
 							type="submit"

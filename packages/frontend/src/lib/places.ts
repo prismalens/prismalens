@@ -30,18 +30,20 @@ export interface Place {
 	to:
 		| "/new"
 		| "/threads"
-		| "/automation"
 		| "/services"
 		| "/incidents"
 		| "/alerts"
-		| "/projects"
 		| "/settings";
+	/** A Settings page's tab: Projects and Triggers are Settings pages. */
+	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
 	keys?: string;
 	/** A sidebar door; Operations shows only once alerts have arrived. */
 	door?: boolean;
 	/** What the place holds, on the door's hover: the nav says what starts threads and where code lives. */
 	hint?: string;
+	/** Other words Search finds it by, such as a name it used to have. */
+	also?: string;
 	/** A tab inside another place's door: one name in the nav, one tab strip on the page (#1101 nav). */
 	within?: PlaceId;
 }
@@ -53,17 +55,19 @@ export const PLACES: readonly Place[] = [
 		id: "automation",
 		label: "Triggers",
 		icon: Zap,
-		to: "/automation",
-		door: true,
+		to: "/settings",
+		search: { tab: "triggers" },
 		hint: "What starts threads",
+		also: "automation schedules webhooks",
 	},
 	{
 		id: "projects",
 		label: "Projects",
 		icon: FolderGit2,
-		to: "/projects",
-		door: true,
+		to: "/settings",
+		search: { tab: "projects" },
 		hint: "Where your code lives",
+		also: "repositories folders",
 	},
 	{
 		id: "incidents",

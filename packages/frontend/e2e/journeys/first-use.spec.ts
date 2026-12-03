@@ -38,7 +38,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("opens on /new with the Triggers and Projects doors; an unchecked agent's chip reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
+	test("opens on /new with the mark, Search and New thread, and no Projects or Triggers door; an unchecked agent's chip reaches ready with no click; Add project, Local folder, Send opens the thread with the reply verbatim and no incident or service exists", async ({
 		page,
 		agents,
 	}) => {
@@ -48,22 +48,22 @@ test.describe("First use on a fresh workspace (#1239)", {
 		await expect(page).toHaveURL(/\/new$/);
 		await expect(page.getByTestId("home")).toBeVisible();
 
-		const plain = [
-			"nav-new",
-			"nav-search",
-			"nav-settings",
-			"nav-usage",
-			"nav-terminal",
-		];
 		const doors = await page
 			.getByTestId("sidebar")
 			.locator('[data-testid^="nav-"]:visible')
 			.evaluateAll((els) =>
 				els.map((el) => el.getAttribute("data-testid") ?? ""),
 			);
-		expect(
-			doors.filter((id) => !plain.includes(id) && !/-(count|dot)$/.test(id)),
-		).toEqual(["nav-automation", "nav-projects"]);
+		expect(doors.filter((id) => !/-(count|dot)$/.test(id))).toEqual([
+			"nav-home",
+			"nav-search",
+			"nav-new",
+			"nav-settings",
+			"nav-usage",
+			"nav-terminal",
+		]);
+		await expect(page.getByTestId("nav-projects")).toHaveCount(0);
+		await expect(page.getByTestId("nav-automation")).toHaveCount(0);
 		await expect(page.getByTestId("nav-incidents")).toBeHidden();
 		await expect(page.getByTestId("nav-alerts")).toHaveCount(0);
 		await expect(page.getByTestId("nav-threads")).toBeHidden();
@@ -170,17 +170,12 @@ test.describe("First use on a fresh workspace (#1239)", {
 			timeout: 30_000,
 		});
 		expect(await advancedWordsOn(page), "thread page").toEqual([]);
-
-		await page.getByTestId("nav-automation").hover();
-		const tip = page.getByRole("tooltip").first();
-		await expect(tip).toContainText("What starts threads");
-		await expect(tip).not.toContainText(/alert|webhook/i);
 	});
 
 	test("Triggers lists no Pull alerts row and no Watch a service template, and the palette has no Incidents or Alerts tab, until there is something to pull, watch or find", async ({
 		page,
 	}) => {
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByTestId("automation-page")).toBeVisible();
 		await expect(page.getByText(/Pull alerts/)).toHaveCount(0);
 		await expect(page.getByText("Watch a service")).toHaveCount(0);

@@ -65,6 +65,7 @@ vi.mock("@/lib/api/hooks", () => ({
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: h.start }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => vi.fn(async () => {}),

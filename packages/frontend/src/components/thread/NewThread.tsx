@@ -5,6 +5,7 @@ import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import type {
 	ComposerScope,
 	HelperPlace,
+	RunBase,
 	Severity,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
@@ -16,7 +17,14 @@ import {
 } from "@/components/agent/AgentPicker";
 import { composerGate } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
+import {
+	defaultWorkspace,
+	type WorkspacePick,
+	WorkspacePicker,
+	workspaceFields,
+} from "@/components/run-workspace/WorkspacePicker";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
+import { Problem } from "@/components/shared/State";
 import {
 	useCreateIncident,
 	useInvestigateIncident,
@@ -25,6 +33,7 @@ import {
 import {
 	useForkThread,
 	useStartThread,
+	useThreadSettings,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { uploadAttachment, uploadThreadAttachment } from "@/lib/attachments";
 import {
@@ -70,6 +79,8 @@ export function NewThread({
 	scopeSubject,
 	draft,
 	branch,
+	runBase,
+	onRetryRunBase,
 	onFocusBox,
 	incident = null,
 	note = false,
@@ -92,6 +103,10 @@ export function NewThread({
 	/** A seeded box's own draft id, from the address. */
 	draft?: string;
 	branch: string | null;
+	/** A project's run base: on a local git project the box offers where the thread works. */
+	runBase?: RunBase;
+	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
+	onRetryRunBase?: () => void;
 	/** The box gained focus: the caller reads its run base again (#1239). */
 	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
@@ -120,6 +135,54 @@ export function NewThread({
 }) {
 	const choice = useAgentChoice();
 	const start = useStartThread();
+	const threadSettings = useThreadSettings();
+	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
+	const [seed] = useState(() => takeNewThreadSeed(draft));
+	const projectId =
+		subject.kind === "project" ? subject.repositoryId : undefined;
+	// A pick belongs to the project it was made on: another project starts from its own default,
+	// and its "gone" note is never about a pick made elsewhere.
+	const [own, setOwn] = useState<{
+		projectId?: string;
+		pick: WorkspacePick | null;
+		gone: boolean;
+	}>({ pick: null, gone: false });
+	// Leaving a project drops its pick; `mine` covers the render before this runs.
+	useEffect(() => setOwn({ pick: null, gone: false }), [projectId]);
+	const mine = own.projectId === projectId;
+	const workspace = mine ? own.pick : null;
+	const gone = mine && own.gone;
+	const setWorkspace = (pick: WorkspacePick | null) =>
+		setOwn({ projectId, pick, gone: false });
+	// A fork's request carries no workspace, so a fork never offers one.
+	const offersWorkspace =
+		subject.kind === "project" &&
+		runBase?.worktrees !== undefined &&
+		!seed?.forkOf;
+	const runBaseFailed =
+		subject.kind === "project" &&
+		!seed?.forkOf &&
+		(!!onRetryRunBase || !!runBase?.worktreesUnread);
+	const pickedTree =
+		workspace && "worktree" in workspace ? workspace.worktree : null;
+	// A picked worktree that a good read no longer lists is gone: the chip falls back to the
+	// default and says why. An unread list proves nothing, so the pick stays.
+	useEffect(() => {
+		if (
+			pickedTree &&
+			runBase?.worktrees &&
+			!runBase.worktreesUnread &&
+			!runBase.worktrees.some((w) => w.path === pickedTree)
+		)
+			setOwn({ projectId, pick: null, gone: true });
+	}, [pickedTree, projectId, runBase?.worktrees, runBase?.worktreesUnread]);
+	const workspaceNow =
+		workspace ??
+		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
+	// The chip and the send read one value. An untouched send names nothing, so the server's
+	// default applies, only once that default is known here too; until then, what shows is sent.
+	const defaultKnown = !!runBase?.workIn || threadSettings.data !== undefined;
+	const sentWorkspace = workspace ?? (defaultKnown ? null : workspaceNow);
 	const fork = useForkThread();
 	const createIncident = useCreateIncident();
 	const investigate = useInvestigateIncident();
@@ -127,8 +190,6 @@ export function NewThread({
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
 	const navigate = useNavigate();
-	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
-	const [seed] = useState(() => takeNewThreadSeed(draft));
 	const [picked, setPicked] = useState<Picked>(() => ({
 		...(seed?.harness ? { harness: seed.harness } : {}),
 		...(seed?.model ? { model: seed.model } : {}),
@@ -264,16 +325,29 @@ export function NewThread({
 		const uploaded = await uploadEach(env.attachments, (f) =>
 			uploadThreadAttachment({ draftKey }, f),
 		);
-		const started = await start.mutateAsync({
-			subject,
-			text,
-			...messageContext(env),
-			...(place ? { place } : {}),
-			...run,
-			...(uploaded.length
-				? { draftKey, attachments: uploaded.map((a) => a.id) }
-				: {}),
-		});
+		const started = await start
+			.mutateAsync({
+				subject,
+				text,
+				...messageContext(env),
+				...(place ? { place } : {}),
+				...(offersWorkspace && sentWorkspace
+					? {
+							...workspaceFields(sentWorkspace),
+							// A stand-in for an unknown default runs this thread only; it is no preference.
+							...(workspace ? {} : { rememberWorkIn: false }),
+						}
+					: {}),
+				...run,
+				...(uploaded.length
+					? { draftKey, attachments: uploaded.map((a) => a.id) }
+					: {}),
+			})
+			.catch((e: unknown) => {
+				// The pick stays for a retry; reading the run base again drops it only if it is gone.
+				onFocusBox?.();
+				throw e;
+			});
 		void navigate({
 			to: "/threads/$id",
 			params: { id: started.investigationId },
@@ -322,15 +396,41 @@ export function NewThread({
 					...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 				}))
 			}
-			branch={branch}
+			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
+			branch={
+				offersWorkspace &&
+				!("workIn" in workspaceNow && workspaceNow.workIn === "worktree")
+					? null
+					: branch
+			}
 			blockedReason={gate.blockedReason}
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
-				seed?.forkOf ? (
+				seed?.forkOf || offersWorkspace || runBaseFailed ? (
 					<>
-						<CarryLine threadId={seed.forkOf.id} />
+						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
+						{offersWorkspace && runBase && (
+							<WorkspacePicker
+								base={runBase}
+								value={workspaceNow}
+								onChange={setWorkspace}
+							/>
+						)}
+						{gone && (
+							<Problem
+								className="py-0 text-meta"
+								text="Worktree gone. Pick another workspace."
+							/>
+						)}
+						{runBaseFailed && (
+							<Problem
+								className="py-0 text-meta"
+								text="Couldn't read this project's worktrees."
+								onRetry={onRetryRunBase ?? onFocusBox}
+							/>
+						)}
 					</>
 				) : (
 					top

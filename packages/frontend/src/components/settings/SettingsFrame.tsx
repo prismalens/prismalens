@@ -41,6 +41,9 @@ export interface SettingsNavItem {
 export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 	// Paired devices sit with where alerts reach them, and alert intake with what PrismaLens reads (ui-budget).
 	{ tab: "general", label: "General" },
+	// Where code lives and what starts threads: set up once, so beside General, not in the sidebar.
+	{ tab: "projects", label: "Projects" },
+	{ tab: "triggers", label: "Triggers" },
 	{
 		tab: "agent",
 		label: "Agents",

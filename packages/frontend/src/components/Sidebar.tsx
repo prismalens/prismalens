@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The shell's left bar, the same on every page (#1020): New and Search, the
- * doors, the thread groups, Settings at the foot. Below 1280 it folds
+ * The shell's left bar, the same on every page (#1020): Search and New as icons, the
+ * Operations door, the thread groups, icons at the foot. Below 1280 it folds
  * to a labelled rail; `[` hides it. On the phone the doors are a strip across the top.
  */
 import {
@@ -32,7 +32,6 @@ import {
 	useEffect,
 	useState,
 } from "react";
-import { HomeIcon } from "@/components/home/home-icon";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useActiveIncidents } from "@/components/inbox/use-inbox-data";
 import { useAbout } from "@/components/settings/use-about";
@@ -67,8 +66,7 @@ import { triggerOf } from "@/lib/trigger";
 import { cn } from "@/lib/utils";
 
 type DoorTo =
-	| "/automation"
-	| "/projects"
+	| "/new"
 	| "/incidents"
 	| "/alerts"
 	| "/services"
@@ -127,15 +125,13 @@ function useDoors(signedIn: boolean): Door[] {
 	const unmapped = useUnmappedAlerts(signedIn);
 	return [
 		{
-			to: "/automation",
+			to: "/new",
 			label: "Threads",
 			slug: "threads",
 			icon: <MessagesSquare className={ICON} />,
 			narrowOnly: true,
 			sheet: true,
 		},
-		placeDoor("automation"),
-		placeDoor("projects"),
 		// Always drawn, shown by the pre-paint flag: a door that arrived with the data shifted every row (#1101 nav).
 		{ ...placeDoor("incidents"), earned: true },
 		// Alerts with no service wait to be mapped: a labelled door with its count (#1101 nav).
@@ -161,7 +157,7 @@ function useDoors(signedIn: boolean): Door[] {
 }
 
 /** A door drawn from the places registry: its label, icon and hint (#1020). */
-function placeDoor(id: "automation" | "projects" | "incidents"): Door {
+function placeDoor(id: "incidents"): Door {
 	const { to, label, icon: Icon, hint } = placeOf(id);
 	return {
 		to: to as DoorTo,
@@ -274,20 +270,29 @@ function MainBar({
 				data-title-row
 				className="flex h-(--header-h) shrink-0 items-center gap-2.5 pr-2 pl-4 max-xl:justify-center max-xl:px-0 [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:px-0"
 			>
-				{/* The mark only names the app; Incidents is the way home. */}
-				<span className="flex items-center gap-2.5 text-body font-semibold">
-					<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
-					<span className={FULL_ONLY}>PrismaLens</span>
-					{nightlyBuild && (
-						<Badge
-							variant="secondary"
-							className={FULL_ONLY}
-							data-testid="sidebar-nightly"
-						>
-							Nightly
-						</Badge>
-					)}
-				</span>
+				{/* The mark is the way Home; there is no Home row. */}
+				<Hint label="Home" side="right" skip={sidebarFull}>
+					<NavLink
+						to="/new"
+						aria-current={pathname === "/new" ? "page" : undefined}
+						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold hover:bg-surface-3"
+						data-testid="nav-home"
+					>
+						<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
+						{/* The name keeps the visible text whole (axe label-content-name-mismatch). */}
+						<span className="sr-only">Home, </span>
+						<span className={FULL_ONLY}>PrismaLens</span>
+						{nightlyBuild && (
+							<Badge
+								variant="secondary"
+								className={FULL_ONLY}
+								data-testid="sidebar-nightly"
+							>
+								Nightly
+							</Badge>
+						)}
+					</NavLink>
+				</Hint>
 				<span className={cn("ml-auto", FULL_ONLY)}>
 					<Hint label="Hide the sidebar" keys={["["]} side="right">
 						<button
@@ -302,38 +307,29 @@ function MainBar({
 					</Hint>
 				</span>
 			</div>
-			<div className="grid gap-0.5 px-2 pb-2">
-				<NavLink
-					to="/new"
-					aria-current={pathname === "/new" ? "page" : undefined}
-					aria-label="Home"
-					className={cn(
-						DOOR,
-						pathname === "/new" && "bg-surface-3 font-medium text-text-1",
-					)}
-					data-testid="nav-new"
-				>
-					<HomeIcon className={ICON} />
-					<span className={FULL_ONLY}>Home</span>
-					<span aria-hidden className={RAIL_LABEL}>
-						Home
-					</span>
-				</NavLink>
-				<button
-					type="button"
-					onClick={openSearch}
-					className={DOOR}
-					data-testid="nav-search"
-				>
-					<Search className={ICON} aria-hidden />
-					{/* The name stays visible: inline at full width, small under the icon on the rail. */}
-					<span className="max-xl:text-[10px] max-xl:leading-none [[data-sidebar-folded]_&]:text-[10px] [[data-sidebar-folded]_&]:leading-none">
-						Search
-					</span>
-					<span className={cn("ml-auto text-meta text-text-3", FULL_ONLY)}>
-						Ctrl K
-					</span>
-				</button>
+			{/* Icons only: across at full width, stacked on the rail. */}
+			<div className="flex gap-0.5 px-2 pb-2 max-xl:flex-col max-xl:items-center [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:items-center">
+				<Hint label="Search" keys={["Ctrl", "K"]} side="right">
+					<button
+						type="button"
+						onClick={openSearch}
+						aria-label="Search"
+						className={FOOT_ICON}
+						data-testid="nav-search"
+					>
+						<Search className={ICON} aria-hidden />
+					</button>
+				</Hint>
+				<Hint label="New thread" keys={["Ctrl", "Shift", "O"]} side="right">
+					<NavLink
+						to="/new"
+						aria-label="New thread"
+						className={FOOT_ICON}
+						data-testid="nav-new"
+					>
+						<SquarePen className={ICON} aria-hidden />
+					</NavLink>
+				</Hint>
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
 				{doors
@@ -418,10 +414,7 @@ function UpdateReady() {
 	);
 }
 
-/**
- * At the foot beside Settings: opens Usage (#1101 cat 17). A chart, not the gauge the
- * composer's Effort uses, and named at full width like Settings (#1101 nav).
- */
+/** At the foot beside Settings: opens Usage (#1101 cat 17). A chart, not the gauge the composer's Effort uses. */
 function UsageDoor() {
 	return (
 		<Hint label="Usage: tokens, cost and limits" side="right">
@@ -429,11 +422,10 @@ function UsageDoor() {
 				to="/settings"
 				search={{ tab: "usage" }}
 				aria-label="Usage"
-				className="flex h-8 min-w-8 items-center justify-center gap-2 rounded-control text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 xl:px-2.5 [[data-sidebar-folded]_&]:px-0"
+				className={FOOT_ICON}
 				data-testid="nav-usage"
 			>
 				<ChartColumn className={ICON} aria-hidden />
-				<span className={FULL_ONLY}>Usage</span>
 			</NavLink>
 		</Hint>
 	);
@@ -449,10 +441,7 @@ function TerminalDoor() {
 				aria-label="Terminal"
 				aria-expanded={bottomPanel}
 				onClick={() => setBottomPanel(!bottomPanel)}
-				className={cn(
-					"flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1",
-					bottomPanel && "bg-surface-3 text-text-1",
-				)}
+				className={cn(FOOT_ICON, bottomPanel && "bg-surface-3 text-text-1")}
 				data-testid="nav-terminal"
 			>
 				<SquareTerminal className={ICON} />
@@ -644,6 +633,10 @@ function AreaList() {
 	);
 }
 
+/** The foot's controls are icons only; each names itself in its hint and aria-label. */
+const FOOT_ICON =
+	"relative flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
+
 /** Settings at the foot, an icon beside the theme toggle (spec §1). */
 function SettingsIcon({ door }: { door: Door }) {
 	return (
@@ -651,24 +644,17 @@ function SettingsIcon({ door }: { door: Door }) {
 			<NavLink
 				to="/settings"
 				aria-label={door.dot ? "Settings, update available" : "Settings"}
-				className="relative flex h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 max-xl:h-12 max-xl:w-full max-xl:flex-col max-xl:gap-1 xl:flex-1 xl:justify-start xl:px-2.5 [[data-sidebar-folded]_&]:h-12 [[data-sidebar-folded]_&]:w-full [[data-sidebar-folded]_&]:flex-none [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:gap-1 [[data-sidebar-folded]_&]:px-0"
+				className={FOOT_ICON}
 				data-testid="nav-settings"
 			>
-				<span className="relative">
-					{door.icon}
-					{door.dot && (
-						<span
-							aria-hidden
-							className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent outline-2 outline-surface-1 outline-solid"
-							data-testid="nav-settings-dot"
-						/>
-					)}
-				</span>
-				<span className={FULL_ONLY}>Settings</span>
-				{/* The rail names Settings as it names the doors above (#1020). */}
-				<span aria-hidden className={RAIL_LABEL}>
-					Settings
-				</span>
+				{door.icon}
+				{door.dot && (
+					<span
+						aria-hidden
+						className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent outline-2 outline-surface-1 outline-solid"
+						data-testid="nav-settings-dot"
+					/>
+				)}
 			</NavLink>
 		</Hint>
 	);
@@ -720,14 +706,6 @@ function PhoneStrip({
 						PrismaLens
 					</SheetTitle>
 					<div className="grid gap-0.5 px-2 pb-2">
-						<NavLink
-							to="/new"
-							className={cn(MENU_ROW, pathname === "/new" && MENU_ON)}
-							data-testid="menu-new"
-						>
-							<HomeIcon className={ICON} aria-hidden />
-							Home
-						</NavLink>
 						<button
 							type="button"
 							onClick={() => {

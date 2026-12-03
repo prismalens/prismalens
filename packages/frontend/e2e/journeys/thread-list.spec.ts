@@ -12,7 +12,7 @@ const THREAD_ID = "f5555555-5555-4555-8555-555555555555";
 const RUN_ID = "f6666666-6666-4666-8666-666666666666";
 
 async function addProject(page: Page): Promise<string> {
-	await page.goto("/projects?add=1");
+	await page.goto("/settings?tab=projects&add=1");
 	await page.getByTestId("add-project-source").fill(process.cwd());
 	await page.getByTestId("add-project-submit").click();
 	await expect(page.getByTestId("project-page")).toBeVisible();
@@ -593,15 +593,16 @@ test.describe("#1020 — thread list and Home", () => {
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
+			for (const id of ["menu-search", "menu-settings"])
+				await expect(menu.getByTestId(id)).toBeVisible();
+			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 			for (const id of [
+				"menu-threads",
 				"menu-new",
-				"menu-search",
 				"menu-automation",
 				"menu-projects",
-				"menu-settings",
 			])
-				await expect(menu.getByTestId(id)).toBeVisible();
-			await expect(menu.getByTestId("menu-threads")).toHaveCount(0);
+				await expect(menu.getByTestId(id)).toHaveCount(0);
 			await expect(menu.getByTestId("thread-list")).toBeVisible();
 			await menu.getByTestId("menu-search").tap();
 			await expect(menu).toHaveCount(0);
@@ -623,7 +624,7 @@ test.describe("#1020 — thread list and Home", () => {
 				.getByTestId("thread-search-place")
 				.filter({ hasText: "Triggers" })
 				.tap();
-			await expect(page).toHaveURL(/\/automation/);
+			await expect(page).toHaveURL(/\/settings\?tab=triggers/);
 			await expect(page.getByTestId("automation-page")).toBeVisible();
 		});
 

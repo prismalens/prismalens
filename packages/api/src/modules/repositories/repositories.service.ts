@@ -9,11 +9,12 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
-import type {
-	AddRepositorySourceInput,
-	GitCredentialDisplay,
-	ProjectScript,
-	RunBase,
+import {
+	type AddRepositorySourceInput,
+	type GitCredentialDisplay,
+	type ProjectScript,
+	type RunBase,
+	WorkInSchema,
 } from "@prismalens/contracts";
 import type { Repository, ServiceRepository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
@@ -31,6 +32,7 @@ import {
 } from "../../core/harness/repo-source.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
+import { checkoutWorktrees } from "../../infrastructure/dispatch/checkout-lease.js";
 import {
 	CanonicalBusy,
 	canonical,
@@ -424,6 +426,7 @@ export class RepositoriesService {
 					)
 					.then((r) => r.result)
 		).catch(() => null);
+		const workIn = WorkInSchema.safeParse(repo.workIn).data;
 		return {
 			workspace: "worktree",
 			branch: base
@@ -432,6 +435,13 @@ export class RepositoriesService {
 					? repo.defaultBranch
 					: repo.syncBranch,
 			head: base?.tip.head ?? repo.syncHead ?? "",
+			...(kind === "folder"
+				? await checkoutWorktrees(repo.url).then(
+						(worktrees) => ({ worktrees }),
+						() => ({ worktrees: [], worktreesUnread: true }),
+					)
+				: {}),
+			...(workIn ? { workIn } : {}),
 		};
 	}
 

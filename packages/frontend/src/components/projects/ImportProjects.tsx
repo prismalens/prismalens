@@ -16,6 +16,7 @@ import {
 	FolderOpen,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
@@ -142,7 +143,10 @@ export function ImportProjects({
 	head,
 	doneAction,
 	onOpenRows,
+	actionsIn,
 }: {
+	/** A dialog's fixed footer: the list's actions render there and the list leaves scrolling to the dialog. */
+	actionsIn?: HTMLElement | null;
 	/** Scan on mount: the user already asked (Add project → From your agents, or the card's button). */
 	autoStart?: boolean;
 	onDone: (done: ImportDone) => void;
@@ -172,11 +176,14 @@ export function ImportProjects({
 				: results
 					? "results"
 					: "list";
-	// The button pressed is gone once the card changes; focus follows to the new content.
+	// The button pressed is gone once the card changes; focus follows to the new content. In a
+	// dialog the new content also scrolls to the top of its body, above the sources picked from.
 	useEffect(() => {
-		if (phase !== "ask")
-			box.current?.querySelector<HTMLElement>("[data-import-focus]")?.focus();
-	}, [phase]);
+		if (phase === "ask") return;
+		const to = box.current?.querySelector<HTMLElement>("[data-import-focus]");
+		to?.focus({ preventScroll: !!actionsIn });
+		if (actionsIn) to?.scrollIntoView({ block: "start" });
+	}, [phase, actionsIn]);
 	const start = () => {
 		started.current = true;
 		setResults(null);
@@ -293,6 +300,7 @@ export function ImportProjects({
 					onAdd={(paths) => send(paths)}
 					onChooseFolder={onChooseFolder}
 					doneAction={doneAction}
+					actionsIn={actionsIn}
 				/>
 			)}
 		</div>
@@ -326,7 +334,9 @@ export function ImportList({
 	onAdd,
 	onChooseFolder,
 	doneAction,
+	actionsIn,
 }: {
+	actionsIn?: HTMLElement | null;
 	data: ProjectImportScan;
 	picked: Set<string>;
 	setPicked: (s: Set<string>) => void;
@@ -400,7 +410,8 @@ export function ImportList({
 				<>
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<p
-							className="text-body text-text-2 outline-none"
+							// The Filter beside it is 12 px taller; the margin keeps its top in view when this scrolls up.
+							className="scroll-mt-1.5 text-body text-text-2 outline-none"
 							tabIndex={-1}
 							data-import-focus
 							data-testid="import-count"
@@ -419,7 +430,10 @@ export function ImportList({
 						)}
 					</div>
 					<ul
-						className="grid max-h-80 gap-px overflow-y-auto rounded-surface bg-surface-2 p-1"
+						className={cn(
+							"grid gap-px rounded-surface bg-surface-2 p-1",
+							!actionsIn && "max-h-80 overflow-y-auto",
+						)}
 						aria-label="Projects found"
 					>
 						{shown.map((c) => (
@@ -470,31 +484,36 @@ export function ImportList({
 					{error}
 				</p>
 			)}
-			{open.length > 0 && (
-				<div className="flex flex-wrap justify-end gap-2">
-					<Button
-						type="button"
-						variant="text"
-						onClick={onChooseFolder}
-						data-testid="import-choose-folder"
-					>
-						<FolderOpen />
-						Choose a folder
-					</Button>
-					<Button
-						type="button"
-						disabled={n === 0 || pending}
-						onClick={() => onAdd(chosen)}
-						data-testid="import-add"
-					>
-						{pending && <Ring className="text-current" />}
-						{addLabel}
-					</Button>
-				</div>
-			)}
+			{open.length > 0 &&
+				portalTo(
+					actionsIn,
+					<div className="flex flex-wrap justify-end gap-2">
+						<Button
+							type="button"
+							variant="text"
+							onClick={onChooseFolder}
+							data-testid="import-choose-folder"
+						>
+							<FolderOpen />
+							Choose a folder
+						</Button>
+						<Button
+							type="button"
+							disabled={n === 0 || pending}
+							onClick={() => onAdd(chosen)}
+							data-testid="import-add"
+						>
+							{pending && <Ring className="text-current" />}
+							{addLabel}
+						</Button>
+					</div>,
+				)}
 		</div>
 	);
 }
+
+const portalTo = (to: HTMLElement | null | undefined, node: React.ReactNode) =>
+	to ? createPortal(node, to) : node;
 
 function Row({
 	c,
@@ -529,7 +548,8 @@ function Row({
 					checked={checked}
 					onCheckedChange={(v) => onChange?.(v === true)}
 					aria-labelledby={`${id}-name ${id}-path`}
-					className="data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-text-3 data-[state=unchecked]:ring-inset"
+					// A 24 px hit area around the 16 px box (rule 19); 48 px on touch, as every control there.
+					className="relative after:absolute after:top-1/2 after:left-1/2 after:size-6 pointer-coarse:after:size-12 max-md:after:size-12 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-text-3 data-[state=unchecked]:ring-inset"
 				/>
 			)}
 			<label

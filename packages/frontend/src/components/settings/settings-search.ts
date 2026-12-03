@@ -19,6 +19,8 @@ export interface SettingResult {
 /** Each page's own name, lowercased, so a query naming a page ranks its rows first; in page order. */
 const PAGE_WORDS: Record<SettingsTab, string> = {
 	general: "general",
+	projects: "projects",
+	triggers: "triggers",
 	models: "models",
 	permissions: "permissions",
 	organizer: "organizer limits",

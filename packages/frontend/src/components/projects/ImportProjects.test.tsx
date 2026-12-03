@@ -450,3 +450,59 @@ describe("ImportProjects scan notes (#1239 round 2)", () => {
 		]);
 	});
 });
+
+describe("where the list takes focus once the scan lands", () => {
+	const scrolls = vi.fn();
+	const renderIn = (actionsIn?: HTMLElement) =>
+		act(() =>
+			root.render(
+				<TooltipProvider>
+					<ImportProjects
+						autoStart
+						onDone={(d) => done.push(d)}
+						onChooseFolder={() => {}}
+						actionsIn={actionsIn}
+					/>
+				</TooltipProvider>,
+			),
+		);
+	beforeEach(() => {
+		scrolls.mockClear();
+		// happy-dom cannot scroll; the real scroll is held by the design matrix's dialog-import-long shots.
+		Object.assign(Element.prototype, { scrollIntoView: scrolls });
+	});
+
+	it("in a dialog, moves focus to the found count", () => {
+		const footer = document.createElement("div");
+		document.body.append(footer);
+		renderIn(footer);
+		expect(byId("import-count")?.textContent).toBe("3 projects found");
+		expect(document.activeElement).toBe(byId("import-count"));
+		footer.remove();
+	});
+
+	it("on Welcome's own screen, focuses the count and never scrolls", () => {
+		renderIn();
+		expect(byId("import-count")?.textContent).toBe("3 projects found");
+		expect(document.activeElement).toBe(byId("import-count"));
+		expect(scrolls).not.toHaveBeenCalled();
+	});
+});
+
+describe("an import row's checkbox tap area", () => {
+	const classes = () =>
+		container
+			.querySelector('[data-testid="import-row"] [role="checkbox"]')
+			?.className.split(" ") ?? [];
+
+	it("is 24 px with a fine pointer from 768 px up, and 48 px on touch or below 768 px", () => {
+		render();
+		expect(classes()).toEqual(
+			expect.arrayContaining([
+				"after:size-6",
+				"pointer-coarse:after:size-12",
+				"max-md:after:size-12",
+			]),
+		);
+	});
+});

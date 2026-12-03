@@ -27,7 +27,7 @@ test.describe("#1020 — services for projects", () => {
 		page,
 	}) => {
 		const name = `cart-api-${Date.now()}`;
-		await page.goto("/projects?add=1");
+		await page.goto("/settings?tab=projects&add=1");
 		await page.getByTestId("add-project-source").fill(ownFolder());
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
@@ -89,8 +89,8 @@ test.describe("#1020 — services for projects", () => {
 		const made = services.data.find((s) => s.name === name);
 		expect(made).toBeDefined();
 
-		await page.goto("/projects");
-		await page.getByTestId("place-tab-services").click();
+		await page.goto("/settings?tab=projects");
+		await page.getByTestId("projects-services").click();
 		await expect(page).toHaveURL(/\/services/);
 		await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 

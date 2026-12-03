@@ -38,6 +38,7 @@ const { GitCredentialService } = await import("../integrations/git-credential.se
 const { RepositoriesService } = await import("./repositories.service.js");
 const { RepositoriesController } = await import("./repositories.controller.js");
 const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
+const { canonical } = await import("../../infrastructure/dispatch/folder-lock.js");
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], {
@@ -97,6 +98,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 			workspace: "worktree",
 			branch: "master",
 			head: git(dir, "rev-parse", "HEAD"),
+			worktrees: [],
 		});
 	});
 
@@ -112,7 +114,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		const tip = git(dir, "rev-parse", "HEAD");
 
 		const base = await runBase(added.id);
-		expect(base).toEqual({ workspace: "worktree", branch: "feat", head: tip });
+		expect(base).toEqual({ workspace: "worktree", branch: "feat", head: tip, worktrees: [] });
 
 		const snap = await new RepoSourceService().snapshot(
 			{ kind: "folder", source: dir },
@@ -130,7 +132,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		const commit = git(dir, "rev-parse", "HEAD");
 		git(dir, "checkout", "-q", "--detach");
 
-		expect(await runBase(added.id)).toEqual({ workspace: "worktree", branch: null, head: commit });
+		expect(await runBase(added.id)).toEqual({ workspace: "worktree", branch: null, head: commit, worktrees: [] });
 	});
 
 	it("answers the URL project's defaultBranch on its mirror, not the remote's own HEAD branch", async () => {
@@ -149,7 +151,102 @@ describe("repositories.runBase (#1239 PR D)", () => {
 			data: { sourceKind: "url", url: `file://${bare}`, fullName: "o/remote", defaultBranch: "develop" },
 		});
 
-		expect(await runBase(row.id)).toEqual({ workspace: "worktree", branch: "develop", head: develop });
+		const base = await runBase(row.id);
+		expect(base).toEqual({ workspace: "worktree", branch: "develop", head: develop });
+		expect(base).not.toHaveProperty("worktrees");
+	});
+
+	it("lists a folder project's other worktrees, a detached one with branch null, and never the folder itself", async () => {
+		const dir = folderRepo("with-trees", "main");
+		const fix = join(env.root, "w", "with-trees-fix");
+		const spike = join(env.root, "w", "with-trees-spike");
+		git(dir, "worktree", "add", "-q", "-b", "fix/cart", fix);
+		git(dir, "worktree", "add", "-q", "--detach", spike);
+		const added = await repos.addSource({ source: dir });
+
+		const base = await runBase(added.id);
+		expect(base.worktrees).toEqual([
+			{ path: await canonical(fix), branch: "fix/cart" },
+			{ path: await canonical(spike), branch: null },
+		]);
+	});
+
+	it("lists the main checkout, and not itself, for a project added at a linked worktree", async () => {
+		const dir = folderRepo("linked-main", "main");
+		const fix = join(env.root, "w", "linked-main-fix");
+		const spike = join(env.root, "w", "linked-main-spike");
+		git(dir, "worktree", "add", "-q", "-b", "fix/cart", fix);
+		git(dir, "worktree", "add", "-q", "--detach", spike);
+		const added = await repos.addSource({ source: fix });
+
+		const base = await runBase(added.id);
+		expect(base.worktrees).toEqual([
+			{ path: await canonical(dir), branch: "main" },
+			{ path: await canonical(spike), branch: null },
+		]);
+	});
+
+	it("flags the worktrees as unread, with an empty list, when git cannot list them, and still answers the branch", async () => {
+		const dir = folderRepo("unlistable", "main");
+		const added = await repos.addSource({ source: dir });
+		rmSync(join(dir, ".git"), { recursive: true, force: true });
+
+		expect(await runBase(added.id)).toMatchObject({
+			workspace: "worktree",
+			worktrees: [],
+			worktreesUnread: true,
+		});
+	});
+
+	it("flags the worktrees unread, never truncated, when git refuses -z and would split a path on its newline", async () => {
+		const { setCheckoutGit } = await import("../../infrastructure/dispatch/checkout-lease.js");
+		const dir = folderRepo("old-git", "main");
+		const added = await repos.addSource({ source: dir });
+		setCheckoutGit(async (args) => {
+			if (args.includes("-z")) throw new Error("error: unknown switch `z'");
+			return {
+				stdout: [
+					"worktree /code/shop",
+					"HEAD aaaa",
+					"branch refs/heads/main",
+					"",
+					"worktree /code/shop\nfix",
+					"HEAD bbbb",
+					"branch refs/heads/fix",
+					"",
+				].join("\n"),
+				stderr: "",
+			};
+		});
+		try {
+			expect(await runBase(added.id)).toMatchObject({
+				workspace: "worktree",
+				worktrees: [],
+				worktreesUnread: true,
+			});
+		} finally {
+			setCheckoutGit(null);
+		}
+	});
+
+	it("leaves worktreesUnread off whenever git listed them, even an empty list or a URL project", async () => {
+		const dir = folderRepo("listed", "main");
+		const added = await repos.addSource({ source: dir });
+		const base = await runBase(added.id);
+		expect(base.worktrees).toEqual([]);
+		expect(base).not.toHaveProperty("worktreesUnread");
+	});
+
+	it("carries the workIn the project remembers, and none while it remembers none", async () => {
+		const dir = folderRepo("remembers", "main");
+		const added = await repos.addSource({ source: dir });
+		expect(await runBase(added.id)).not.toHaveProperty("workIn");
+
+		await prisma.repository.update({ where: { id: added.id }, data: { workIn: "checkout" } });
+		expect((await runBase(added.id)).workIn).toBe("checkout");
+
+		await prisma.repository.update({ where: { id: added.id }, data: { workIn: "worktree" } });
+		expect((await runBase(added.id)).workIn).toBe("worktree");
 	});
 
 	it("answers workspace folder and branch null for a plain folder that is not a git repository", async () => {

@@ -96,6 +96,7 @@ const needs: { list: { id: string; info: { status: "approval" } }[] } = {
 	list: [],
 };
 const media = { full: true };
+const openSearch = vi.fn();
 vi.mock("@/components/shell/ThreadList", () => ({
 	ThreadList: () => null,
 	useWaitingCount: () => waiting.n,
@@ -108,7 +109,7 @@ vi.mock("@/components/shell/ThreadList", () => ({
 
 vi.mock("@/components/shell/SearchHost", () => ({
 	SearchHost: ({ children }: { children: React.ReactNode }) => children,
-	useOpenSearch: () => () => {},
+	useOpenSearch: () => openSearch,
 }));
 
 vi.mock("@/components/alerts/AlertListPane", () => ({
@@ -123,6 +124,7 @@ beforeEach(() => {
 	unmapped.n = 0;
 	waiting.n = 0;
 	media.full = true;
+	openSearch.mockClear();
 	needs.list = [];
 	state.pathname = "/incidents";
 	state.hydrated = true;
@@ -202,13 +204,82 @@ describe("Sidebar (case 2)", () => {
 	});
 });
 
-// 869f02a4e named Home as Home and made unmapped alerts a labelled door.
+// 869f02a4e made unmapped alerts a labelled door; the mark is the way Home.
 describe("Sidebar doors (#1101 navigation)", () => {
-	it("names Home as Home and has no Events door", async () => {
+	it("makes the mark the link Home to /new, and has no Events door", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
-		const home = container.querySelector('[data-testid="nav-new"]');
-		expect(home?.getAttribute("aria-label")).toBe("Home");
+		const home = container.querySelector('[data-testid="nav-home"]');
+		expect(home?.tagName).toBe("A");
+		expect(home?.getAttribute("to")).toBe("/new");
+		// Its name comes from its content, so the visible word is part of it (axe label-content-name-mismatch).
+		expect(home?.hasAttribute("aria-label")).toBe(false);
+		expect(home?.textContent).toBe("Home, PrismaLens");
+		const [hidden, shown] = Array.from(
+			home?.querySelectorAll(":scope > span") ?? [],
+		);
+		expect(hidden?.className).toContain("sr-only");
+		expect(hidden?.textContent).toBe("Home, ");
+		expect(shown?.textContent).toBe("PrismaLens");
+		expect(shown?.className).toContain("max-xl:hidden");
+		expect(shown?.className).not.toContain("sr-only");
+		// The mark is a 32 px target even with its words hidden on the rail.
+		expect(home?.className).toContain("min-h-8");
+		expect(home?.className).toContain("min-w-8");
 		expect(container.querySelector('[data-testid="nav-events"]')).toBeNull();
+	});
+
+	it("has no Home row and no Projects or Triggers door: those are Settings pages", async () => {
+		await act(async () => root.render(createElement(Sidebar)));
+		const doors = Array.from(
+			container.querySelectorAll(
+				'[data-testid="sidebar"] nav[aria-label="Areas"] [data-testid]',
+			),
+			(e) => e.getAttribute("data-testid"),
+		);
+		// Threads is the rail's sheet button; the list shows at full width.
+		expect(doors).toEqual(["nav-threads", "nav-incidents"]);
+		expect(
+			[
+				"nav-projects",
+				"nav-automation",
+				"nav-triggers",
+				"nav-schedules",
+			].filter((id) => container.querySelector(`[data-testid="${id}"]`)),
+		).toEqual([]);
+	});
+
+	it("draws Search and New thread as icon buttons with no visible text, New thread a link to /new", async () => {
+		await act(async () => root.render(createElement(Sidebar)));
+		const search = container.querySelector(
+			'[data-testid="nav-search"]',
+		) as HTMLButtonElement;
+		expect(search.tagName).toBe("BUTTON");
+		expect(search.getAttribute("aria-label")).toBe("Search");
+		expect(search.textContent).toBe("");
+		const fresh = container.querySelector('[data-testid="nav-new"]');
+		expect(fresh?.tagName).toBe("A");
+		expect(fresh?.getAttribute("aria-label")).toBe("New thread");
+		expect(fresh?.getAttribute("to")).toBe("/new");
+		expect(fresh?.textContent).toBe("");
+		await act(async () => search.click());
+		expect(openSearch).toHaveBeenCalledTimes(1);
+	});
+
+	it("draws the foot as icons only: Settings, Usage and Terminal each keep their aria-label and show no text", async () => {
+		await act(async () => root.render(createElement(Sidebar)));
+		const foot = container.querySelector('[data-testid="nav-settings"]')
+			?.parentElement as HTMLElement;
+		expect(
+			Array.from(foot.children, (e) => [
+				e.getAttribute("data-testid"),
+				e.getAttribute("aria-label"),
+			]),
+		).toEqual([
+			["nav-settings", "Settings"],
+			["nav-usage", "Usage"],
+			["nav-terminal", "Terminal"],
+		]);
+		expect(foot.textContent).toBe("");
 	});
 
 	it("shows no Alerts door while every alert has a service", async () => {
@@ -309,5 +380,23 @@ describe("Sidebar on a nightly build", () => {
 		expect(
 			container.querySelector('[data-testid="sidebar-nightly"]')?.textContent,
 		).toBe("Nightly");
+	});
+});
+
+describe("Sidebar on the phone", () => {
+	it("opens a menu with Search and the doors, and no Home row", async () => {
+		await act(async () => root.render(createElement(Sidebar)));
+		await act(async () =>
+			(
+				container.querySelector('[data-testid="strip-menu"]') as HTMLElement
+			).click(),
+		);
+		const menu = document.querySelector('[data-testid="phone-menu"]');
+		expect(
+			Array.from(menu?.querySelectorAll("[data-testid^='menu-']") ?? [], (e) =>
+				e.getAttribute("data-testid"),
+			),
+		).toEqual(["menu-search", "menu-incidents", "menu-settings"]);
+		expect(document.querySelector('[data-testid="menu-new"]')).toBeNull();
 	});
 });

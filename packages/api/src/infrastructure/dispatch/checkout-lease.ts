@@ -66,7 +66,8 @@ export async function checkoutGit(
 	cwd: string,
 ): Promise<GitOutput & { filtered?: boolean }> {
 	const sub = args[0];
-	if (!sub || !READ_ONLY.has(sub))
+	const listing = sub === "worktree" && args[1] === "list";
+	if (!sub || !(READ_ONLY.has(sub) || listing))
 		return Promise.reject(
 			new Error(`git ${sub ?? ""} never runs on a borrowed checkout`),
 		);
@@ -124,6 +125,51 @@ export async function checkoutRoot(folder: string): Promise<string | null> {
 			);
 		throw e;
 	}
+}
+
+/** A checkout's other working trees, as `git worktree list --porcelain` names them. */
+export interface CheckoutWorktree {
+	path: string;
+	branch: string | null;
+}
+
+/**
+ * Parses `git worktree list --porcelain -z`, the main tree first; drops bare and prunable entries.
+ * NUL ends each field and a double NUL each record, so a path holding a newline stays whole.
+ */
+export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
+	const trees = porcelain
+		.split(/\0\0+/)
+		.map((block) => block.split("\0").filter(Boolean))
+		.filter((fields) => fields[0]?.startsWith("worktree "));
+	return trees.flatMap((fields) => {
+		if (fields.some((f) => f === "bare" || f.startsWith("prunable"))) return [];
+		const path = (fields[0] ?? "").slice("worktree ".length);
+		const ref = fields.find((f) => f.startsWith("branch "))?.slice(7);
+		return [{ path, branch: ref?.replace(/^refs\/heads\//, "") ?? null }];
+	});
+}
+
+/**
+ * The checkout's other working trees, each at its canonical path. `folder` itself is left out by
+ * path, so a project added at a linked worktree still lists the main checkout.
+ */
+export async function checkoutWorktrees(
+	folder: string,
+): Promise<CheckoutWorktree[]> {
+	// Only `-z` (git 2.36+) names every path whole; without it a failed read is unread, never guessed.
+	const out = await checkoutGit(
+		["worktree", "list", "--porcelain", "-z"],
+		folder,
+	);
+	const self = (await canonical(folder)) ?? folder;
+	const trees = await Promise.all(
+		parseWorktrees(out.stdout).map(async (t) => ({
+			...t,
+			path: (await canonical(t.path)) ?? t.path,
+		})),
+	);
+	return trees.filter((t) => t.path !== self);
 }
 
 /** Counts from `git status --porcelain=v2`; no path or content is kept (#1024). */

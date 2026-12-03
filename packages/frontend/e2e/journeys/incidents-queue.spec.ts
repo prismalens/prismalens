@@ -79,7 +79,7 @@ test.describe("#523 S2/final — the incidents queue and sidebar tree", () => {
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
 		await page.keyboard.press("[");
 		await expect.poll(width).toBe(320);
-		await expect(sidebar.getByTestId("nav-automation")).toBeVisible();
+		await expect(sidebar.getByTestId("nav-home")).toBeVisible();
 
 		// Alt+A goes to the alerts front door; a bare letter types (#1101).
 		await page.keyboard.press("Alt+a");

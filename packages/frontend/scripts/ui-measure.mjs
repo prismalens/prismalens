@@ -5,8 +5,12 @@
  * Reads one design-matrix run (`matrix.json`) into per-state numbers; shared by
  * ui-budget.mjs (writes the ceilings) and check-ui-budget.mjs (holds a run to them).
  * The phone composer's chip row scrolls sideways on purpose, so it never counts.
+ * Window scroll counts from the desktop shell's width up; a phone page scrolls its document.
  */
 import { readFileSync } from "node:fs";
+
+/** The narrowest viewport held to no window scroll: `md`, where the sidebar shell starts. */
+export const WINDOW_SCROLL_FROM = 768;
 
 export function measures(dir) {
 	const { report } = JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8"));
@@ -20,6 +24,12 @@ export function measures(dir) {
 			sideways: (m.sideways ?? []).filter(
 				(s) => !s.startsWith("composer-chips"),
 			).length,
+			windowScroll:
+				(m.viewport?.width ?? 0) >= WINDOW_SCROLL_FROM &&
+				// `/_design` is a dev gallery of every state on one page, not a user surface.
+				!state.startsWith("design-gallery")
+					? (m.windowScroll ?? []).length
+					: 0,
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,

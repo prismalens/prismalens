@@ -4,7 +4,7 @@
 /**
  * Holds a design-matrix run to ui-budget.json: `node scripts/check-ui-budget.mjs <dir>`.
  * Exit 1 when a state's count rises (contrast fails, small targets, clipped text,
- * sideways scroll, console errors, other axe findings, visible controls), or when the
+ * sideways scroll, window scroll, console errors, other axe findings, visible controls), or when the
  * facts shown twice on one screen pass the ratchet's `measure/facts` row (#1101).
  */
 import { readFileSync } from "node:fs";
@@ -27,7 +27,12 @@ const now = measures(dir);
 const fails = [];
 for (const [state, m] of Object.entries(now)) {
 	const ceiling = budget.states[state];
-	if (!ceiling) continue;
+	// Rule 20 holds every state, listed or not: no window may scroll whole.
+	if (!ceiling) {
+		if (m.windowScroll > 0)
+			fails.push(`${state} windowScroll: 0 -> ${m.windowScroll}`);
+		continue;
+	}
 	for (const [field, value] of Object.entries(m))
 		if (value > (ceiling[field] ?? 0))
 			fails.push(`${state} ${field}: ${ceiling[field] ?? 0} -> ${value}`);

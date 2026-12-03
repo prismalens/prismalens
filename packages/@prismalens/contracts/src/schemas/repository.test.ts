@@ -10,6 +10,7 @@ import {
 import {
 	AddProjectScriptSchema,
 	ProjectScriptInputSchema,
+	RunBaseSchema,
 	RemoveProjectScriptSchema,
 	UpdateProjectScriptSchema,
 } from "./repository.js";
@@ -316,5 +317,22 @@ describe("thread-context schemas: tip, detached, pushable, suggestedBranch, mach
 			expect(parsed.data.workspace?.repos[0]?.pushable).toBeUndefined();
 			expect(parsed.data.workspace?.suggestedBranch).toBeUndefined();
 		}
+	});
+});
+
+describe("RunBaseSchema worktreesUnread", () => {
+	const base = { workspace: "worktree", branch: "main", head: "abc" };
+
+	it("carries worktreesUnread beside an empty worktrees list", () => {
+		expect(
+			RunBaseSchema.parse({ ...base, worktrees: [], worktreesUnread: true }),
+		).toEqual({ ...base, worktrees: [], worktreesUnread: true });
+	});
+
+	it("leaves it out when absent, and refuses a non-boolean", () => {
+		expect(RunBaseSchema.parse(base)).not.toHaveProperty("worktreesUnread");
+		expect(
+			RunBaseSchema.safeParse({ ...base, worktreesUnread: "yes" }).success,
+		).toBe(false);
 	});
 });

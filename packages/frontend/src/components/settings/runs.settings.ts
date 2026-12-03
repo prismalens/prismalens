@@ -18,3 +18,14 @@ export const runsDisk = define.setting({
 	sentence: "Free space, and every run's workspace by size, with Remove.",
 	also: "free space full disk worktree size remove",
 });
+
+/** Where a new thread on a local git project works unless its composer picks otherwise. */
+export const runsNewThreadsWorkIn = define.setting({
+	id: "runs.newThreadsWorkIn",
+	page: "runs",
+	anchor: "runs-work-in-row",
+	label: "New threads work in",
+	sentence:
+		"Where a new thread on a local git project works. The composer can pick otherwise.",
+	also: "worktree checkout local folder default composer",
+});

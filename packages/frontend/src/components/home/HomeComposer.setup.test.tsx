@@ -45,6 +45,7 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => {
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("./AgentRecovery", () => ({
 	AgentRecovery: ({ agentId }: { agentId?: string }) => (

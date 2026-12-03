@@ -45,13 +45,12 @@ test.describe("#979 - schedules", () => {
 		expect(created.ok(), await created.text()).toBe(true);
 		const { id } = (await created.json()) as { id: string };
 
-		// Schedules live under Automation (#1020).
+		// Schedules live under Settings → Triggers (#1020).
 		await page.goto("/incidents");
-		await page.getByTestId("sidebar").getByTestId("nav-automation").click();
-		await expect(page).toHaveURL(/\/automation$/);
-		await expect(
-			page.getByRole("heading", { name: "Triggers", level: 1 }),
-		).toBeVisible({
+		await page.getByTestId("sidebar").getByTestId("nav-settings").click();
+		await page.getByTestId("settings-nav-triggers").click();
+		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
+		await expect(page.getByTestId("settings-title")).toHaveText("Triggers", {
 			timeout: 15_000,
 		});
 
@@ -94,7 +93,7 @@ test.describe("#979 - schedules", () => {
 	test("a schedule is a saved composer: no project, Report off, Wait for me (#1020)", async ({
 		page,
 	}) => {
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await page.getByTestId("new-schedule").click({ timeout: 15_000 });
 		const dialog = page.getByTestId("schedule-dialog");
 		const name = `Saved composer ${Date.now()}`;

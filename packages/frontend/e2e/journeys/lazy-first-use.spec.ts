@@ -35,7 +35,7 @@ test("the shortcut sheet opens on ? pressed before its code arrives", async ({
 	page,
 }) => {
 	await holdLazyHalves(page);
-	await page.goto("/projects");
+	await page.goto("/settings?tab=projects");
 	await page.keyboard.press("Shift+Slash");
 	await expect(page.getByTestId("shortcut-sheet")).toBeVisible({
 		timeout: 15_000,

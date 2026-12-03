@@ -14,9 +14,11 @@ const prom = { id: "i2", templateId: "prometheus", label: "lab" };
 const slackish = { id: "i3", templateId: "other", label: "Other" };
 
 describe("SETTINGS_SECTIONS (case 1)", () => {
-	it("lists the fifteen pages in exact order with no line under any", () => {
+	it("lists the seventeen pages in exact order with no line under any", () => {
 		expect(SETTINGS_SECTIONS.map((s) => s.label)).toEqual([
 			"General",
+			"Projects",
+			"Triggers",
 			"Models",
 			"Permissions",
 			"Agent-started threads",
@@ -34,6 +36,8 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 		]);
 		expect(SETTINGS_SECTIONS.map((s) => s.tab)).toEqual([
 			"general",
+			"projects",
+			"triggers",
 			"models",
 			"permissions",
 			"organizer",
@@ -71,9 +75,11 @@ describe("listedIntegrations (w8-5)", () => {
 
 describe("the folded settings list (#1101 cat 18)", () => {
 	// 21afc7098 gave Models and Shortcuts their own entries; f39035872 and 3f4c04c9d folded Alert intake and Devices.
-	it("lists nine entries beside each page", () => {
+	it("lists eleven entries beside each page", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
+			"Projects",
+			"Triggers",
 			"Agents",
 			"Models",
 			"Appearance",
@@ -92,6 +98,13 @@ describe("the folded settings list (#1101 cat 18)", () => {
 			);
 			expect([s.tab, under.length]).toEqual([s.tab, 1]);
 		}
+	});
+
+	it("gives Projects and Triggers their own entries, with no pages under them", () => {
+		expect(navOf("projects")?.label).toBe("Projects");
+		expect(navOf("triggers")?.label).toBe("Triggers");
+		expect(navOf("projects")?.pages).toBeUndefined();
+		expect(navOf("triggers")?.pages).toBeUndefined();
 	});
 
 	it("files Permissions, Limits and Runs under Agents, Devices under Notifications, Alert intake under Sources, Models and Shortcuts on their own, and Usage data under About", () => {

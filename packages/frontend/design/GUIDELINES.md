@@ -2,7 +2,7 @@
 
 The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's Look, Motion and states, and Accessibility rules (its rules 8 to 15); this file says where the app differs. Judgement rules are held by review (`JUDGE.md`); the rest are held by a check.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (seconds), and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with the reason in the PR.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (seconds), and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `windowScroll`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with the reason in the PR.
 
 ## Judgement rules
 
@@ -10,7 +10,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (second
 2. **A sentence says what happened and what to do next**, in that order. A count comes before the name it counts, so truncation cuts the name, never the verb.
 3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: New and Search, the doors (Triggers, Projects, Operations once alerts have arrived), then Needs you, Pinned, Threads and a folded Settled group, Settings at the foot. There is no Threads page; `/threads` goes Home. Below 1280 px it folds to a labelled rail whose Threads opens the list in a sheet; on a phone it is a Menu drawer.
+5. **The sidebar is the thread list**, the same on every page: Search and New as icons, the Operations door once alerts have arrived, then Needs you, Pinned, Threads and a folded Settled group of one-line rows, icons at the foot. The mark goes Home; Projects and Triggers are Settings pages. There is no Threads page; `/threads` goes Home. Below 1280 px it folds to a labelled rail whose Threads opens the list in a sheet; on a phone it is a Menu drawer.
 6. **The thread page is transcript first.** A thread with a run opens on its transcript; an incident thread keeps a compact summary above it. Detail lives in the right panel, which never opens by itself. Completion never moves a reader, steals focus or opens a panel.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **The app differs from the site:** no glow or translucent header, and empty and status strings stay at five words.
@@ -30,6 +30,7 @@ Plugin headers cite these numbers.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
 18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
 19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px and its `::after` makes a 48 px tap area (`styles/tokens.css`); `tapOverlaps` holds the spacing.
+20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`, budget 0.
 
 Plugins live in `biome-plugins/`, one rule each. A plugin's `includes` in `biome.json` excludes the files that still break it; that list only shrinks, and a new exclusion names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
 

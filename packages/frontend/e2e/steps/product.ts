@@ -246,7 +246,6 @@ const FRAMES: [RegExp, string][] = [
 	[/^\/(new)?(\?|$)/, "home"],
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],
-	[/^\/automation/, "automation-page"],
 	[/^\/alerts/, "alerts-frame"],
 	[/^\/settings(\?|$)/, "settings-frame"],
 	[/^\/services\/[^/?]+/, "service-page"],
@@ -329,6 +328,29 @@ export async function sidewaysFaults(page: Page): Promise<string[]> {
 			if (!el.parentElement || !out.has(el.parentElement))
 				faults.push(
 					`${name(el)} spans ${Math.round(left)} to ${Math.round(right)} of ${vw}`,
+				);
+		}
+		return faults;
+	});
+}
+
+/**
+ * Windows that scroll as a whole: the document taller than the viewport, or an open dialog
+ * whose own box scrolls. Overflow belongs in a region inside the window (GUIDELINES rule 20).
+ */
+export async function windowScrollFaults(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const faults: string[] = [];
+		const doc = document.documentElement.scrollHeight - window.innerHeight;
+		if (doc > 1) faults.push(`document scrolls ${doc} px down`);
+		for (const el of Array.from(
+			document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+		)) {
+			const { overflowY } = getComputedStyle(el);
+			const over = el.scrollHeight - el.clientHeight;
+			if ((overflowY === "auto" || overflowY === "scroll") && over > 1)
+				faults.push(
+					`${el.dataset.testid ?? el.getAttribute("aria-label") ?? "dialog"} scrolls ${over} px down`,
 				);
 		}
 		return faults;
