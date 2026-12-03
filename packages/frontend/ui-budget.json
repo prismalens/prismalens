@@ -356,7 +356,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 13,
-			"tapOverlaps": 4
+			"tapOverlaps": 3
 		},
 		"chat-finished-1280-light": {
 			"contrastFails": 0,
@@ -386,7 +386,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 13,
-			"tapOverlaps": 4
+			"tapOverlaps": 3
 		},
 		"chat-running-1280-dark": {
 			"contrastFails": 0,
@@ -656,7 +656,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"webhook-thread-1280-light": {
 			"contrastFails": 0,
@@ -686,7 +686,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"ask-thread-1280-dark": {
 			"contrastFails": 0,
@@ -716,7 +716,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"ask-thread-1280-light": {
 			"contrastFails": 0,
@@ -746,7 +746,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"sidebar-sections-1280-dark": {
 			"contrastFails": 0,
@@ -976,7 +976,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"finished-1280-light": {
 			"contrastFails": 0,
@@ -1006,7 +1006,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 19,
-			"tapOverlaps": 5
+			"tapOverlaps": 4
 		},
 		"incident-panel-1280-dark": {
 			"contrastFails": 0,
@@ -1096,7 +1096,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 17,
-			"tapOverlaps": 4
+			"tapOverlaps": 3
 		},
 		"failed-1280-light": {
 			"contrastFails": 0,
@@ -1126,7 +1126,7 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 17,
-			"tapOverlaps": 4
+			"tapOverlaps": 3
 		},
 		"design-gallery-1280-dark": {
 			"contrastFails": 0,
