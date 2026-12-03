@@ -6,6 +6,7 @@
  * and at most one note. The API names the facts (`problem`, `credential`); the
  * resolution behind them stays in the report and `pl doctor`.
  */
+import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
 	type GitHostView,
 	type SourceRow,
@@ -99,6 +100,7 @@ export function credentialWord(
 	return row.credential === "env" ? "From environment" : "Not set";
 }
 
+/** The one credential chip a git host shows, on its row; its details list each token instead. */
 export function hostCredentialWord(h: GitHostView): string {
 	if (h.stored.length)
 		return `${h.stored.length} ${h.stored.length === 1 ? "token" : "tokens"} stored`;
@@ -114,19 +116,15 @@ export const KIND_LABEL: Record<string, string> = {
 export const kindLabel = (kind: string) =>
 	KIND_LABEL[kind] ?? sourceType(kind)?.vendor ?? kind;
 
-/** The vendor a git host belongs to, for its second line. */
+/** The vendor a git host belongs to, for its second line: its code host's name, else "Git host". */
 export function hostVendor(host: string): string {
-	const h = host.toLowerCase();
-	if (h === "github.com") return "GitHub";
-	if (h === "gitlab.com") return "GitLab";
-	if (h === "bitbucket.org") return "Bitbucket";
-	return "Git host";
+	return codeHostNamed(host)?.name ?? "Git host";
 }
 
-/** The kind a git host's icon is drawn for: its vendor, else the generic git kind. */
+/** The kind a git host's icon is drawn for: its code host member, else the generic git kind. */
 export function hostKind(host: string): string {
-	const v = hostVendor(host).toLowerCase();
-	return v === "git host" ? "git" : v;
+	const c = codeHostNamed(host);
+	return c ? memberOf(c) : "git";
 }
 
 /** `host[:port]` of an address, for display. */

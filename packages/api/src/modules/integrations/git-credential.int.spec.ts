@@ -236,10 +236,10 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 			connectionConfig: { host },
 		});
 
-		// Configure the server to accept basic auth with user x-access-token and pass secret-token-a
+		// Configure the server to accept basic auth with user oauth2 and pass secret-token-a
 		server.setMode("private-repo-no-conn", {
 			kind: "basic",
-			user: "x-access-token",
+			user: "oauth2",
 			pass: "secret-token-a",
 		});
 
@@ -346,7 +346,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 
 		const repoUrl = server.addRepo("ambig-repo", {
 			kind: "basic",
-			user: "x-access-token",
+			user: "oauth2",
 			pass: "secret-token-a",
 		});
 
@@ -388,8 +388,8 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		const [connA, connB] = await Promise.all(
 			["Token A", "Token B"].map((label) => prisma.connection.findFirstOrThrow({ where: { label } })),
 		);
-		const urlA = server.addRepo("team-a", { kind: "basic", user: "x-access-token", pass: "secret-token-a" });
-		const urlB = server.addRepo("team-b", { kind: "basic", user: "x-access-token", pass: "secret-token-b" });
+		const urlA = server.addRepo("team-a", { kind: "basic", user: "oauth2", pass: "secret-token-a" });
+		const urlB = server.addRepo("team-b", { kind: "basic", user: "oauth2", pass: "secret-token-b" });
 		const repoA = await repositoriesService.setCredential(
 			(await repositoriesService.addSource({ serviceId: testServiceId, source: urlA })).id,
 			connA.id,
@@ -457,7 +457,7 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		// Server requires Token A credentials, rejecting the machine helper's credentials
 		const repoUrl = server.addRepo("fallback-repo", {
 			kind: "basic",
-			user: "x-access-token",
+			user: "oauth2",
 			pass: "secret-token-a",
 		});
 

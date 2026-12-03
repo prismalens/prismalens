@@ -25,3 +25,6 @@ Run.harness	kiro	agent.kiro
 Schedule.harness	kiro	agent.kiro
 Run.harness	qwen	agent.qwen
 Schedule.harness	qwen	agent.qwen
+Integration.templateId	git-host-token	code-host.bitbucket	config.host=bitbucket.org
+Integration.templateId	git-host-token	code-host.github	config.host=github.com
+Integration.templateId	git-host-token	code-host.gitlab	config.host=gitlab.com

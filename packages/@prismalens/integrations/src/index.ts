@@ -48,15 +48,15 @@ export type {
 } from "./providers/git.interface.js";
 // Add project from a git host (#1024 E)
 export {
-	type GitHostKind,
-	gitHostKind,
 	HOST_PAGE_SIZE,
+	HostAnswerError,
+	HostFieldNeeded,
 	type HostGet,
+	type HostListOptions,
 	type HostRepositoryPage,
 	type HostRepositoryRow,
-	hostApiBase,
-	hostRepositoriesUrl,
 	listHostRepositories,
+	verifyHostToken,
 } from "./providers/host-repositories.js";
 // Providers — adapters & registry (#446, #633)
 export {

@@ -8,7 +8,9 @@ import { probeWord, saveFailed } from "./SourceConnectDialog";
 import {
 	credentialWord,
 	hostCredentialWord,
+	hostKind,
 	hostState,
+	hostVendor,
 	sourceState,
 	tokenState,
 } from "./source-words";
@@ -86,6 +88,39 @@ describe("source words and states (#848 Sources)", () => {
 			text: "Failed",
 			tone: "danger",
 		});
+	});
+
+	it("reads a git token's check as Token works, or No repositories when it lists none", () => {
+		const git = {
+			type: "git-host-token",
+			host: "bitbucket.org",
+			ok: true,
+			probes: [],
+			discovered: { repositories: 4 },
+		};
+		expect(probeWord(git)).toEqual({ text: "Token works", tone: "ok" });
+		expect(probeWord({ ...git, discovered: { repositories: 0 } })).toEqual({
+			text: "No repositories",
+			tone: "warn",
+		});
+		expect(probeWord({ ...git, ok: false, discovered: {} })).toEqual({
+			text: "Failed",
+			tone: "danger",
+		});
+	});
+
+	it("names a git host's vendor and icon kind from the registry, and a self-managed host generically", () => {
+		expect(
+			["github.com", "gitlab.com", "bitbucket.org"].map((h) => [hostVendor(h), hostKind(h)]),
+		).toEqual([
+			["GitHub", "github"],
+			["GitLab", "gitlab"],
+			["Bitbucket", "bitbucket"],
+		]);
+		expect([hostVendor("git.corp.example"), hostKind("git.corp.example")]).toEqual([
+			"Git host",
+			"git",
+		]);
 	});
 
 	it("derives sourceState and tokenState for tested and untested rows (case 6)", () => {

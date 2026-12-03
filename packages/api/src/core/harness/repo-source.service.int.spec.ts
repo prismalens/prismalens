@@ -291,8 +291,10 @@ describe("repo-source.service", () => {
 			expect(header("https://github.com/acme/api.git")).toBe(basic("x-access-token"));
 		});
 
-		it("does not read a host that merely contains 'gitlab' as GitLab", () => {
-			expect(tokenUsernameFor("notgitlab.example.com")).toBe("x-access-token");
+		it("reads only the exact cloud host as GitHub or Bitbucket, and any other host as GitLab", () => {
+			expect(tokenUsernameFor("notgithub.com")).toBe("oauth2");
+			expect(tokenUsernameFor("bitbucket.org.evil.example")).toBe("oauth2");
+			expect(tokenUsernameFor("GitHub.com")).toBe("x-access-token");
 			expect(tokenUsernameFor("GitLab.com")).toBe("oauth2");
 		});
 
@@ -1001,7 +1003,7 @@ describe("repo-source.service", () => {
 			const authHeaders = server.headerValues("authorization");
 			expect(authHeaders.length).toBe(1);
 			expect(authHeaders[0]).toBe(
-				`Basic ${Buffer.from("x-access-token:my-secret-token").toString("base64")}`,
+				`Basic ${Buffer.from("oauth2:my-secret-token").toString("base64")}`,
 			);
 		});
 
@@ -1120,10 +1122,10 @@ describe("repo-source.service", () => {
 			// The server should have received fetches with both tokens
 			const authHeaders = server.headerValues("authorization");
 			expect(authHeaders).toContain(
-				`Basic ${Buffer.from("x-access-token:tok1").toString("base64")}`,
+				`Basic ${Buffer.from("oauth2:tok1").toString("base64")}`,
 			);
 			expect(authHeaders).toContain(
-				`Basic ${Buffer.from("x-access-token:tok2").toString("base64")}`,
+				`Basic ${Buffer.from("oauth2:tok2").toString("base64")}`,
 			);
 		});
 

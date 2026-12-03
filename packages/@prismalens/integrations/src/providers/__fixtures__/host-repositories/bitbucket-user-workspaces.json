@@ -1,0 +1,39 @@
+{
+	"pagelen": 100,
+	"page": 1,
+	"size": 2,
+	"values": [
+		{
+			"type": "workspace_access",
+			"administrator": true,
+			"workspace": {
+				"type": "workspace",
+				"uuid": "{6c2a1b0e-4f55-4d1e-9a36-0f2d7a1c9b11}",
+				"slug": "acme-team",
+				"name": "Acme Team",
+				"links": {
+					"html": { "href": "https://bitbucket.org/acme-team/" },
+					"avatar": {
+						"href": "https://bitbucket.org/workspaces/acme-team/avatar/?ts=1"
+					}
+				}
+			}
+		},
+		{
+			"type": "workspace_access",
+			"administrator": false,
+			"workspace": {
+				"type": "workspace",
+				"uuid": "{0b7d44a2-91c3-4f0e-8d5a-3e6f2c1a7d22}",
+				"slug": "side-project",
+				"name": "Side Project",
+				"links": {
+					"html": { "href": "https://bitbucket.org/side-project/" },
+					"avatar": {
+						"href": "https://bitbucket.org/workspaces/side-project/avatar/?ts=1"
+					}
+				}
+			}
+		}
+	]
+}
