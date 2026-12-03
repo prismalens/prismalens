@@ -9,6 +9,7 @@ import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
 	phone: false,
+	navigate: vi.fn(),
 	repoArgs: [] as Array<Record<string, unknown>>,
 	incidents: [] as Array<Record<string, unknown>>,
 	alerts: [] as Array<Record<string, unknown>>,
@@ -19,7 +20,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => vi.fn(),
+	useNavigate: () => h.navigate,
 	Link: () => null,
 }));
 vi.mock("@/hooks/use-layout-prefs", () => ({
@@ -118,6 +119,7 @@ beforeEach(() => {
 	h.threads = [...THREADS];
 	h.incidents = [];
 	h.alerts = [];
+	h.navigate.mockClear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -339,5 +341,46 @@ describe("the palette's preview (#1101 category 19)", () => {
 				'[data-testid="thread-search-action-add-project"]',
 			),
 		).not.toBeNull();
+	});
+});
+
+describe("the palette's Projects and Triggers go to Settings pages", () => {
+	const open = async () => {
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+	};
+	const row = (text: string) =>
+		Array.from(document.querySelectorAll("[cmdk-item]")).find(
+			(i) => i.textContent === text,
+		) as HTMLElement;
+
+	it("opens Settings → Projects with Add project open from Add project", async () => {
+		await open();
+		await act(async () => row("Add project").click());
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith({
+			to: "/settings",
+			search: { tab: "projects", add: true },
+		});
+	});
+
+	it("opens Settings → Projects from Go to Projects and Settings → Triggers from Go to Triggers", async () => {
+		await open();
+		await act(async () => row("Go to Projects").click());
+		expect(h.navigate).toHaveBeenLastCalledWith({
+			to: "/settings",
+			search: { tab: "projects" },
+		});
+		await act(async () => row("Go to Triggers").click());
+		expect(h.navigate).toHaveBeenLastCalledWith({
+			to: "/settings",
+			search: { tab: "triggers" },
+		});
+		expect(h.navigate).toHaveBeenCalledTimes(2);
 	});
 });
