@@ -282,8 +282,8 @@ export async function fetchNpmLatest(
 }
 
 /**
- * The agents' npm releases, each read at most once a day, and only while About's
- * Check for updates is on: off, nothing is fetched and the cache is returned as is.
+ * The agents' npm releases, each read at most once a day, and only while update
+ * checks are on: off, nothing is fetched and the cache is returned as is.
  */
 export async function refreshAgentReleases(
 	packages: readonly string[],

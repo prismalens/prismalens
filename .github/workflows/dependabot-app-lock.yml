@@ -1,0 +1,101 @@
+# A Dependabot PR that moves a runtime range leaves packages/cli/npm-shrinkwrap.json stale, which
+# fails ci.yml's Pack tarball. This regenerates the lock and pushes it to the PR branch. Dependabot
+# runs read only Dependabot secrets, so RELEASE_PAT must be set as one (README.md in this folder).
+name: Dependabot app lock
+
+on:
+  pull_request:
+    paths:
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  # Installs and builds the PR's code, so this job holds no secret and no write token.
+  regen:
+    name: Regenerate the app lock
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    cache-mode: read
+    timeout-minutes: 15
+    outputs:
+      stale: ${{ steps.stale.outputs.stale }}
+    steps:
+      # The head, not the merge commit: the lock must match the manifests it is committed beside.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `lock:app` stages the built packages.
+      - run: pnpm build
+      - run: pnpm lock:app
+      # lock:app re-resolves every transitive pin, so only a moved declaration is worth committing.
+      - name: Did the app's dependencies move
+        id: stale
+        run: |
+          git show HEAD:packages/cli/npm-shrinkwrap.json > "$RUNNER_TEMP/committed-lock.json"
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { lockStale } from "./scripts/lib/app-lock.mjs";
+          const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+          const fresh = read("packages/cli/npm-shrinkwrap.json").packages[""];
+          const committed = read(join(process.env.RUNNER_TEMP, "committed-lock.json"));
+          console.log(`stale=${lockStale(fresh, committed).length > 0}`);
+          JS
+      - if: steps.stale.outputs.stale == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-lock
+          path: packages/cli/npm-shrinkwrap.json
+          retention-days: 3
+
+  # Holds the push token, so it runs no code from the PR: it takes the one lock file and commits it.
+  push:
+    name: Push the app lock
+    needs: regen
+    if: needs.regen.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The push token is set
+        id: token
+        env:
+          TOKEN: ${{ secrets.RELEASE_PAT }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::RELEASE_PAT is empty. Add it as a Dependabot secret, then comment '@dependabot recreate'."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # A commit pushed with GITHUB_TOKEN waits for a person to approve its checks.
+          token: ${{ secrets.RELEASE_PAT }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-lock
+          path: ${{ runner.temp }}/app-lock
+      # `[dependabot skip]` lets Dependabot rebase over this commit; the rebase runs this again.
+      - name: Commit and push the lock
+        id: commit
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          cp "$RUNNER_TEMP/app-lock/npm-shrinkwrap.json" packages/cli/npm-shrinkwrap.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "chore(deps): regenerate the app lock [dependabot skip]" -- packages/cli/npm-shrinkwrap.json
+          git push origin "HEAD:refs/heads/$HEAD_REF"

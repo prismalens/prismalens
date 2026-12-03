@@ -84,8 +84,8 @@ const DEFAULT_PREFS: StoredPrefs = {
 	checkForUpdates: true,
 };
 
-/** About's update preferences; the agents' release check reads the same switch (#1180). */
-export async function updatePrefs(
+/** About's update preferences, as stored. */
+async function updatePrefs(
 	prisma: Pick<PrismaService, "setting">,
 ): Promise<StoredPrefs> {
 	const row = await prisma.setting.findUnique({ where: { key: PREFS_KEY } });
@@ -99,6 +99,27 @@ export async function updatePrefs(
 	} catch {
 		return DEFAULT_PREFS;
 	}
+}
+
+/**
+ * The one gate every update lookup reads, app and agents alike: the env switches,
+ * then About's Check for updates row (#1323). A caller that also uses other prefs
+ * passes the snapshot it read, so one decision never mixes two saves.
+ */
+export function checksOnFor(
+	prefs: Pick<StoredPrefs, "checkForUpdates">,
+	env: NodeJS.ProcessEnv,
+): boolean {
+	return updateCheckDisabledBy(env) === null && prefs.checkForUpdates;
+}
+
+/** `checksOnFor` over a fresh read, for a caller that needs no other pref. */
+export async function updateChecksOn(
+	prisma: Pick<PrismaService, "setting">,
+	env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+	if (updateCheckDisabledBy(env) !== null) return false;
+	return checksOnFor(await updatePrefs(prisma), env);
 }
 
 @Injectable()
@@ -189,11 +210,12 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	private async availability(
 		host: boolean,
+		prefs: StoredPrefs,
 	): Promise<UpdateInstallAvailability> {
 		if (installChannel(this.env) !== "installer")
 			return { available: false, blockedBy: "not_installer" };
 		if (!host) return { available: false, blockedBy: "not_host" };
-		if (!(await this.prefs()).checkForUpdates)
+		if (!checksOnFor(prefs, this.env))
 			return { available: false, blockedBy: "disabled" };
 		if (this.inProgress() || (await this.live()))
 			return { available: false, blockedBy: "busy" };
@@ -222,7 +244,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				...about.update,
 				notes: notes?.notes ?? null,
 				publishedAt: notes?.publishedAt ?? null,
-				install: await this.availability(host),
+				install: await this.availability(host, prefs),
 			},
 			autoInstall: prefs.autoInstall,
 		};
@@ -255,7 +277,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
 	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
-		const verdict = await this.availability(host);
+		const verdict = await this.availability(host, await this.prefs());
 		if (!verdict.available) {
 			const message = {
 				not_installer:
@@ -517,8 +539,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				latest !== null &&
 				this.about.build !== null &&
 				isNewer(latest, this.version),
-			checkDisabled:
-				!prefs.checkForUpdates || updateCheckDisabledBy(this.env) !== null,
+			checkDisabled: !checksOnFor(prefs, this.env),
 			live: false,
 			quietSince: this.quietSince,
 			installing: this.inProgress() || this.status.phase === "failed",
