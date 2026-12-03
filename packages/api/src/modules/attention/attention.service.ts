@@ -243,6 +243,15 @@ export class AttentionService
 			})),
 			now,
 		);
+		// An event at or behind where the operator has read to is born read (What changed, #1101 cat 3).
+		const reads = new Map(
+			(
+				await this.prisma.threadRead.findMany({
+					where: { investigationId: { in: rows.map((r) => r.id) } },
+					select: { investigationId: true, generation: true, ordinal: true },
+				})
+			).map((r) => [r.investigationId, r]),
+		);
 		// The scan's writes go in one transaction, not three per row: 500 new threads were ~1500 fsyncs (#1154).
 		const marks: Prisma.PrismaPromise<unknown>[] = [];
 		const events: Prisma.AttentionEventCreateManyInput[] = [];
@@ -310,7 +319,14 @@ export class AttentionService
 				new Date(event.resetsAt) > now
 			)
 				limitTold = true;
-			events.push(event);
+			const read = reads.get(row.id);
+			events.push(
+				read &&
+					read.generation === row.eventGeneration &&
+					read.ordinal >= row.eventOrdinal
+					? { ...event, readAt: now }
+					: event,
+			);
 		}
 		if (!marks.length) return 0;
 		await this.prisma.$transaction([

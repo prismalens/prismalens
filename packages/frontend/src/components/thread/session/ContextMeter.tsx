@@ -2,14 +2,26 @@
 // Copyright 2026 Sumit Patel
 
 import type { RunUsage, ThreadSession } from "@prismalens/contracts";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Block } from "@/components/kit/Block";
-import { KitPopover } from "@/components/kit/Popover";
 import { Hint } from "@/components/shared/Hint";
 import { contextBreakdownBlock } from "@/components/thread/session/context.blocks";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogFooter,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { CATEGORY_LABEL, type ContextBreakdown } from "@/lib/context-breakdown";
+import {
+	CATEGORY_LABEL,
+	type ContextBreakdown,
+	type ContextCategory,
+} from "@/lib/context-breakdown";
 import { MeterRing } from "./MeterRing";
 import {
 	cacheWord,
@@ -22,7 +34,8 @@ export { MeterRing };
 
 /**
  * The composer footer's context meter (#1101 cat 11): always shown, the share of the window
- * in use, warning before the agent compacts by itself; `/context` opens the breakdown.
+ * in use, warning before the agent compacts by itself; it and `/context` open the breakdown
+ * in a dialog, where a category opens the items that fill it.
  */
 export function ContextMeter({
 	usage,
@@ -60,29 +73,22 @@ export function ContextMeter({
 	running?: boolean;
 }) {
 	const [focus, setFocus] = useState("");
+	const [picked, setPicked] = useState<ContextCategory | null>(null);
 	const percent = usage ? meterPercent(usage.used, usage.size) : 0;
 	const cache = session ? cacheWord(session.cache) : null;
 	const canCompact = !!session?.compactCommand && !!onCompact;
 	const autoTokens =
 		usage && autoAt ? Math.round((usage.size * autoAt) / 100) : null;
+	const pickedRow = breakdown?.rows.find((r) => r.category === picked);
 	return (
-		<KitPopover
-			family="card"
-			side="top"
-			align="start"
-			label="Context"
+		<Dialog
 			open={open}
-			onOpenChange={onOpenChange}
-			contentProps={{
-				// `/context` opens it while the composer keeps focus; only a click elsewhere closes it.
-				onOpenAutoFocus: (e) => e.preventDefault(),
-				onFocusOutside: (e) => e.preventDefault(),
-				...({ "data-testid": "context-meter-popover" } as Record<
-					string,
-					string
-				>),
+			onOpenChange={(next) => {
+				if (!next) setPicked(null);
+				onOpenChange?.(next);
 			}}
-			trigger={
+		>
+			<DialogTrigger asChild>
 				<button
 					type="button"
 					aria-label={
@@ -100,52 +106,65 @@ export function ContextMeter({
 						? `${tokenCount(usage.used)}/${tokenCount(usage.size)}`
 						: "Context"}
 				</button>
-			}
-		>
-			<div className="grid gap-2 p-2">
-				<p className="text-body text-text-1" data-testid="context-meter-line">
-					{usage
-						? `${meterLine(usage.used, usage.size)} (${percent}%)`
-						: breakdown?.rows.length
-							? `${agent} does not report its context use; this thread holds about ${tokenCount(breakdown.used)}.`
-							: `${agent} does not report its context use.`}
-				</p>
-				{usage && (
+			</DialogTrigger>
+			<DialogContent
+				size="sm"
+				className="flex flex-col gap-3 overflow-hidden"
+				data-testid="context-meter-dialog"
+			>
+				<DialogTitle className="shrink-0">Context</DialogTitle>
+				<DialogBody>
+					<p className="text-body text-text-1" data-testid="context-meter-line">
+						{usage
+							? `${meterLine(usage.used, usage.size)} (${percent}%)`
+							: breakdown?.rows.length
+								? `${agent} does not report its context use; this thread holds about ${tokenCount(breakdown.used)}.`
+								: `${agent} does not report its context use.`}
+					</p>
+					{usage && (
+						<p
+							className="text-meta text-text-3"
+							data-testid="context-meter-auto-line"
+						>
+							{/* Past the point it still reads full: compaction runs inside a turn, never while idle (#1101 cat 11). */}
+							{autoTokens && usage.used >= autoTokens
+								? `Past its compaction point, ${tokenCount(autoTokens)} (${autoAt}%): it compacts during its next turn${canCompact ? ", or Compact now" : ""}.`
+								: autoTokens
+									? `Compacts by itself at ${tokenCount(autoTokens)} (${autoAt}%)`
+									: "Its automatic compaction point is not reported"}
+						</p>
+					)}
+					{breakdownFailed ? (
+						<p
+							className="text-meta text-text-3"
+							data-testid="context-breakdown-failed"
+						>
+							Breakdown didn't load
+						</p>
+					) : pickedRow ? (
+						<CategoryItems row={pickedRow} onBack={() => setPicked(null)} />
+					) : (
+						breakdown &&
+						breakdown.rows.length > 0 && (
+							<ContextTable breakdown={breakdown} onPick={setPicked} />
+						)
+					)}
 					<p
 						className="text-meta text-text-3"
-						data-testid="context-meter-auto-line"
+						data-testid="context-meter-cache"
 					>
-						{/* Past the point it still reads full: compaction runs inside a turn, never while idle (#1101 cat 11). */}
-						{autoTokens && usage.used >= autoTokens
-							? `Past its compaction point, ${tokenCount(autoTokens)} (${autoAt}%): it compacts during its next turn${canCompact ? ", or Compact now" : ""}.`
-							: autoTokens
-								? `Compacts by itself at ${tokenCount(autoTokens)} (${autoAt}%)`
-								: "Its automatic compaction point is not reported"}
+						{cache === "Cache warm" && cacheUntil
+							? `Cache warm until ${cacheUntil}`
+							: cache === "Cache cold"
+								? "Cache cold: the next send rereads it all"
+								: cacheUntil
+									? `Cache not reported; counts as cold from ${cacheUntil}`
+									: (cache ?? "Cache state not reported")}
 					</p>
-				)}
-				{breakdownFailed ? (
-					<p
-						className="text-meta text-text-3"
-						data-testid="context-breakdown-failed"
-					>
-						Breakdown didn't load
-					</p>
-				) : (
-					breakdown &&
-					breakdown.rows.length > 0 && <ContextTable breakdown={breakdown} />
-				)}
-				<p className="text-meta text-text-3" data-testid="context-meter-cache">
-					{cache === "Cache warm" && cacheUntil
-						? `Cache warm until ${cacheUntil}`
-						: cache === "Cache cold"
-							? "Cache cold: the next send rereads it all"
-							: cacheUntil
-								? `Cache not reported; counts as cold from ${cacheUntil}`
-								: (cache ?? "Cache state not reported")}
-				</p>
+				</DialogBody>
 				{canCompact && (
 					<form
-						className="grid gap-2"
+						className="grid shrink-0 gap-2"
 						onSubmit={(e) => {
 							e.preventDefault();
 							onCompact?.(compactTakesFocus ? focus : undefined);
@@ -162,19 +181,72 @@ export function ContextMeter({
 								data-testid="context-meter-focus"
 							/>
 						)}
-						<Button
-							type="submit"
-							variant="secondary"
-							size="sm"
-							disabled={compacting || running}
-							data-testid="context-meter-compact"
-						>
-							{compacting ? "Compacting" : "Compact"}
-						</Button>
+						<DialogFooter>
+							<Button
+								type="submit"
+								variant="secondary"
+								size="sm"
+								disabled={compacting || running}
+								data-testid="context-meter-compact"
+							>
+								{compacting ? "Compacting" : "Compact"}
+							</Button>
+						</DialogFooter>
 					</form>
 				)}
-			</div>
-		</KitPopover>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+/** One category's items, largest first, with the way back to every category. */
+function CategoryItems({
+	row,
+	onBack,
+}: {
+	row: ContextBreakdown["rows"][number];
+	onBack: () => void;
+}) {
+	return (
+		<div className="grid gap-1.5" data-testid="context-category-items">
+			<span className="flex min-w-0 items-center gap-1">
+				<Button
+					variant="ghost"
+					size="sm"
+					onClick={onBack}
+					data-testid="context-back"
+				>
+					<ChevronLeft aria-hidden />
+					All categories
+				</Button>
+			</span>
+			<p className="flex min-w-0 gap-2 text-body font-medium text-text-1">
+				<span className="min-w-0 flex-1 truncate">
+					{CATEGORY_LABEL[row.category]}
+				</span>
+				<span className="shrink-0 tabular-nums">{tokenCount(row.tokens)}</span>
+			</p>
+			{row.items.length === 0 ? (
+				<p className="text-meta text-text-3">No single items</p>
+			) : (
+				row.items.map((it, i) => (
+					<p
+						// Items may repeat a label; the order is the identity.
+						// biome-ignore lint/suspicious/noArrayIndexKey: ranked list
+						key={i}
+						className="flex min-w-0 gap-2 text-meta"
+						data-testid="context-category-item"
+					>
+						<span className="min-w-0 flex-1 truncate text-text-2">
+							{it.label}
+						</span>
+						<span className="shrink-0 text-text-1 tabular-nums">
+							{tokenCount(it.tokens)}
+						</span>
+					</p>
+				))
+			)}
+		</div>
 	);
 }
 
@@ -182,8 +254,14 @@ export function ContextMeter({
 const percentWord = (p: number, tokens: number) =>
 	tokens > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
 
-/** `/context`: each category with tokens and percent, then the largest items. */
-export function ContextTable({ breakdown }: { breakdown: ContextBreakdown }) {
+/** `/context`: each category with tokens and percent, then the largest items; a category opens its items. */
+export function ContextTable({
+	breakdown,
+	onPick,
+}: {
+	breakdown: ContextBreakdown;
+	onPick?: (category: ContextCategory) => void;
+}) {
 	const lines = [
 		...breakdown.rows.map(
 			(r) =>
@@ -207,7 +285,22 @@ export function ContextTable({ breakdown }: { breakdown: ContextBreakdown }) {
 								{breakdown.rows.map((r) => (
 									<tr key={r.category} data-category={r.category}>
 										<td className="py-0.5 text-text-2">
-											{CATEGORY_LABEL[r.category]}
+											{onPick ? (
+												<button
+													type="button"
+													onClick={() => onPick(r.category)}
+													className="-mx-1 flex min-h-6 items-center gap-1 rounded-control px-1 text-left hover:bg-surface-3 hover:text-text-1"
+													data-testid={`context-category-${r.category}`}
+												>
+													{CATEGORY_LABEL[r.category]}
+													<ChevronRight
+														aria-hidden
+														className="size-3.5 text-text-3"
+													/>
+												</button>
+											) : (
+												CATEGORY_LABEL[r.category]
+											)}
 										</td>
 										<td className="py-0.5 text-right text-text-1">
 											{tokenCount(r.tokens)}
