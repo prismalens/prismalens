@@ -324,6 +324,41 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		note.mockRestore();
 	});
 
+	it("saving the quiet days alone keeps where new threads work, and each save reads back", async () => {
+		let stored: string | null = null;
+		prisma.setting.findUnique.mockImplementation(async () =>
+			stored === null ? null : { value: stored },
+		);
+		prisma.setting.upsert.mockImplementation(
+			async (args: { create: { value: string } }) => {
+				stored = args.create.value;
+				return {};
+			},
+		);
+		await service().updateSettings({
+			settleAfterDays: 3,
+			newThreadsWorkIn: "checkout",
+		});
+		const kept = await service().updateSettings({ settleAfterDays: 5 });
+		expect(kept).toEqual({ settleAfterDays: 5, newThreadsWorkIn: "checkout" });
+		expect(JSON.parse(stored ?? "null")).toEqual({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "checkout",
+		});
+		expect(await service().getSettings()).toEqual({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "checkout",
+		});
+		const changed = await service().updateSettings({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "worktree",
+		});
+		expect(changed).toEqual({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "worktree",
+		});
+	});
+
 	it("marks one thread seen, and refuses an unknown one", async () => {
 		const id = uuid();
 		const stamp = new Date("2026-01-01T00:00:00Z");

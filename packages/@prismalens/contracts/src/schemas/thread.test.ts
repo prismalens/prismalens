@@ -72,6 +72,40 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		});
 	});
 
+	it("starts in an existing worktree by its path, alone or beside workIn checkout", () => {
+		const subject = { kind: "project", repositoryId: REPO };
+		expect(StartThreadSchema.parse({ subject, text: "hi", worktree: "C:/work/shop-fix" }).worktree).toBe(
+			"C:/work/shop-fix",
+		);
+		expect(
+			StartThreadSchema.parse({ subject, text: "hi", workIn: "checkout", worktree: "C:/work/shop-fix" }),
+		).toMatchObject({ workIn: "checkout", worktree: "C:/work/shop-fix" });
+		expect(StartThreadSchema.parse({ subject, text: "hi" })).not.toHaveProperty("worktree");
+	});
+
+	it("refuses a worktree beside workIn worktree, naming the field and the choice", () => {
+		const refused = StartThreadSchema.safeParse({
+			subject: { kind: "project", repositoryId: REPO },
+			text: "hi",
+			workIn: "worktree",
+			worktree: "C:/work/shop-fix",
+		});
+		expect(refused.success).toBe(false);
+		expect(refused.error?.issues.map((i) => [i.path, i.message])).toEqual([
+			[["worktree"], "Pick a new worktree or an existing one, not both."],
+		]);
+	});
+
+	it("refuses an empty worktree path", () => {
+		const refused = StartThreadSchema.safeParse({
+			subject: { kind: "project", repositoryId: REPO },
+			text: "hi",
+			worktree: "",
+		});
+		expect(refused.success).toBe(false);
+		expect(refused.error?.issues.map((i) => i.path)).toEqual([["worktree"]]);
+	});
+
 	it("adds a project with no service", () => {
 		expect(AddRepositorySourceSchema.parse({ source: "/code/shop" })).toEqual({ source: "/code/shop" });
 	});

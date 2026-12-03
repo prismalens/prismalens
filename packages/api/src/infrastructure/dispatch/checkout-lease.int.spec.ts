@@ -33,7 +33,7 @@ const env = await vi.hoisted(async () => {
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
 const lease = await import("./checkout-lease.js");
-const { folderBusy, holdConversion } = await import("./folder-lock.js");
+const { canonical, folderBusy, holdConversion } = await import("./folder-lock.js");
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -494,6 +494,31 @@ describe("checkout leases (#1024)", () => {
 		]);
 		expect(git(shop, "stash", "list")).toBe("");
 	});
+
+	it("lists a checkout's other worktrees at their canonical paths, branch or detached, never the checkout itself", async () => {
+		const trees = repo("trees");
+		const fix = join(env.root, "trees-fix");
+		const spike = join(env.root, "trees-spike");
+		git(trees, "worktree", "add", "-q", "-b", "fix/cart", fix);
+		git(trees, "worktree", "add", "-q", "--detach", spike);
+		expect(await lease.checkoutWorktrees(trees)).toEqual([
+			{ path: await canonical(fix), branch: "fix/cart" },
+			{ path: await canonical(spike), branch: null },
+		]);
+		expect(await lease.checkoutWorktrees(shop)).toEqual([]);
+	}, 30_000);
+
+	it("a worktree add on the borrowed checkout is refused and leaves no worktree behind", async () => {
+		const trees = repo("trees-refused");
+		const made = join(env.root, "trees-refused-new");
+		await expect(
+			lease.checkoutGit(["worktree", "add", made], trees),
+		).rejects.toThrow("git worktree never runs on a borrowed checkout");
+		expect(existsSync(made)).toBe(false);
+		expect(git(trees, "worktree", "list", "--porcelain")).not.toContain(
+			"trees-refused-new",
+		);
+	}, 30_000);
 
 	describe("stale leases and busy reason with fake store (#1066)", () => {
 		function fakeStore(opts: {

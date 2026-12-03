@@ -8,10 +8,21 @@ const lease = vi.hoisted(() => ({
 	checkoutRoot: vi.fn(async (_: string): Promise<string | null> => "/code/shop"),
 	checkoutBusy: vi.fn(async () => false),
 	takeLease: vi.fn(async () => {}),
+	checkoutWorktrees: vi.fn(
+		async (_: string): Promise<Array<{ path: string; branch: string | null }>> => [
+			{ path: "/code/shop-fix", branch: "fix/cart" },
+		],
+	),
 }));
 vi.mock("../../infrastructure/dispatch/checkout-lease.js", async (real) => ({
 	...(await real<object>()),
 	...lease,
+}));
+
+// A path the disk would resolve: an alias of the worktree git lists.
+vi.mock("../../infrastructure/dispatch/folder-lock.js", async (real) => ({
+	...(await real<object>()),
+	canonical: vi.fn(async (p: string) => (p === "/alias/shop-fix" ? "/code/shop-fix" : p)),
 }));
 
 const { ThreadsService } = await import("./threads.service.js");
@@ -222,6 +233,139 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		await expect(start({ workIn: "checkout" })).rejects.toThrow(
 			/gone or is not a git repository/,
 		);
+		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+	});
+});
+
+describe("Work in: an existing worktree of the project", () => {
+	let repo: Record<string, unknown>;
+	let prisma: Record<string, Record<string, ReturnType<typeof vi.fn>>>;
+	let dispatch: Record<string, ReturnType<typeof vi.fn>>;
+	const start = (over: Record<string, unknown> = {}) =>
+		new ThreadsService(
+			prisma as never,
+			{
+				startOrGet: vi.fn(
+					async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
+						await dto.onCreate?.(TX, RUN);
+						return { investigation: { id: RUN }, created: true };
+					},
+				),
+			} as never,
+			dispatch as never,
+			{
+				resolveSelection: vi.fn(async () => ({ runnable: true, harness: "claude-code" })),
+				ensureReady: vi.fn(async () => ({ ready: true })),
+			} as never,
+			{} as never,
+			{} as never,
+			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
+			{ compose: async () => undefined, cite: async () => undefined } as never,
+			{ rowGlyphs: async () => new Map() } as never,
+			{} as never,
+		).start({
+			subject: { kind: "project", repositoryId: REPO },
+			text: "Look at the cart fix",
+			...over,
+		});
+	const job = () => dispatch.addInvestigationJob?.mock.calls[0]?.[0];
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		repo = { id: REPO, sourceKind: "folder", plain: false, url: "/code/shop", workIn: "checkout" };
+		prisma = {
+			repository: {
+				findUnique: vi.fn(async () => repo),
+				update: vi.fn(async () => repo),
+			},
+			setting: { findUnique: vi.fn(async () => null) },
+		};
+		dispatch = {
+			threadRunOf: vi.fn(async () => ({
+				subject: "project",
+				repositoryId: REPO,
+				serviceId: null,
+				name: "shop",
+				repos: [],
+			})),
+			addInvestigationJob: vi.fn(async () => "job-1"),
+			freeCheckout: vi.fn(async () => {}),
+			abandonUnstarted: vi.fn(async () => {}),
+		};
+	});
+
+	it("works in that worktree, borrowed under its own lease as the checkout is, never in the project's checkout", async () => {
+		await start({ worktree: "/code/shop-fix" });
+		expect(lease.checkoutWorktrees).toHaveBeenCalledWith("/code/shop");
+		expect(dispatch.freeCheckout).toHaveBeenCalledWith("/code/shop-fix");
+		expect(lease.checkoutBusy).toHaveBeenCalledWith(TX, "/code/shop-fix", RUN);
+		expect(lease.takeLease).toHaveBeenCalledWith(TX, "/code/shop-fix", RUN);
+		expect(job().thread.checkout).toBe("/code/shop-fix");
+		expect(lease.checkoutRoot).not.toHaveBeenCalled();
+	});
+
+	it("leaves the project's remembered workIn alone, even when it remembers the checkout", async () => {
+		await start({ worktree: "/code/shop-fix" });
+		expect(prisma.repository?.update).not.toHaveBeenCalled();
+	});
+
+	it("finds the worktree by the path the disk names, so an alias of it is the same worktree", async () => {
+		await start({ worktree: "/alias/shop-fix" });
+		expect(job().thread.checkout).toBe("/code/shop-fix");
+	});
+
+	it("answers CONFLICT, naming the path, for one that is not a worktree of the project any more", async () => {
+		await expect(start({ worktree: "/code/elsewhere" })).rejects.toMatchObject({
+			code: "CONFLICT",
+			message:
+				"/code/elsewhere is not a worktree of this project any more. Pick another, or start in a new worktree.",
+		});
+		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(lease.takeLease).not.toHaveBeenCalled();
+	});
+
+	it("answers CONFLICT for the project's own checkout: the list holds only its other trees", async () => {
+		lease.checkoutWorktrees.mockResolvedValueOnce([]);
+		await expect(start({ worktree: "/code/shop" })).rejects.toMatchObject({
+			code: "CONFLICT",
+			message:
+				"/code/shop is not a worktree of this project any more. Pick another, or start in a new worktree.",
+		});
+	});
+
+	it("refuses a second thread in a worktree another is working in, offering a new worktree", async () => {
+		lease.checkoutBusy.mockResolvedValueOnce(true);
+		await expect(start({ worktree: "/code/shop-fix" })).rejects.toThrow(
+			/already working in this checkout.*new worktree/,
+		);
+		expect(lease.takeLease).not.toHaveBeenCalled();
+		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+	});
+
+	it("answers SERVICE_UNAVAILABLE with git's message when the worktrees cannot be listed", async () => {
+		lease.checkoutWorktrees.mockRejectedValueOnce(new Error("git timed out"));
+		await expect(start({ worktree: "/code/shop-fix" })).rejects.toMatchObject({
+			code: "SERVICE_UNAVAILABLE",
+			message: "git timed out",
+		});
+	});
+
+	it("answers BAD_REQUEST for a URL project, a plain folder and a thread with no project", async () => {
+		const message = "Only a project on a local git repository can work in its checkout.";
+		repo = { ...repo, sourceKind: "url", url: "https://example.com/a/b.git" };
+		await expect(start({ worktree: "/code/shop-fix" })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message,
+		});
+		repo = { ...repo, sourceKind: "folder", plain: true };
+		await expect(start({ worktree: "/code/shop-fix" })).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message,
+		});
+		await expect(
+			start({ subject: { kind: "none" }, worktree: "/code/shop-fix" }),
+		).rejects.toMatchObject({ code: "BAD_REQUEST", message });
+		expect(lease.checkoutWorktrees).not.toHaveBeenCalled();
 		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
 	});
 });
