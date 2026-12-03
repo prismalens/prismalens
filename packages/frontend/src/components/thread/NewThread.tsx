@@ -134,6 +134,9 @@ export function NewThread({
 	const threadSettings = useThreadSettings();
 	// Null until the person picks: an unpicked send leaves the project's remembered choice alone.
 	const [workspace, setWorkspace] = useState<WorkspacePick | null>(null);
+	const projectId =
+		subject.kind === "project" ? subject.repositoryId : undefined;
+	useEffect(() => setWorkspace(null), [projectId]);
 	const offersWorkspace =
 		subject.kind === "project" && runBase?.worktrees !== undefined;
 	const workspaceNow =
