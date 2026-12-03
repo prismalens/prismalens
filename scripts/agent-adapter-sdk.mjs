@@ -10,9 +10,10 @@
  *   agent-adapter-sdk.mjs
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const SDK = "@anthropic-ai/claude-agent-sdk";
 const ADAPTER = /^@agentclientprotocol\/.+-acp$/;
@@ -51,6 +52,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	} else {
 		console.log(`${SDK}: ${pkg.dependencies[SDK]} -> ${want}`);
 		pkg.dependencies[SDK] = want;
-		writeFileSync(PKG, `${JSON.stringify(pkg, null, "\t")}\n`);
+		writeJsonFormatted([[PKG, pkg]]);
 	}
 }

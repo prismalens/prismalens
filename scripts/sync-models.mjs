@@ -9,11 +9,12 @@
  *
  *   sync-models.mjs [--from api.json] [--date YYYY-MM-DD]
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { makerLetters } from "../packages/@prismalens/config/src/providers/model-makers.ts";
+import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(ROOT, "packages/@prismalens/config/src/providers");
@@ -101,7 +102,7 @@ async function main() {
 			: null;
 		// An unchanged snapshot keeps its date, so the nightly opens no empty PR.
 		if (before && same(before, data)) data.updatedAt = before.updatedAt;
-		writeFileSync(path, `${JSON.stringify(data, null, "\t")}\n`);
+		writeJsonFormatted([[path, data]]);
 	}
 	const counts = Object.entries(out.catalogue.harnesses)
 		.map(([h, v]) => `${h} ${v.models.length}`)
