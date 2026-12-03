@@ -1390,7 +1390,7 @@
 		},
 		"dialog-import-long-1280x800-dark": {
 			"contrastFails": 0,
-			"smallTargets": 7,
+			"smallTargets": 0,
 			"tapOverlaps": 0,
 			"clipped": 0,
 			"sideways": 0,
@@ -1401,7 +1401,7 @@
 		},
 		"dialog-import-long-1280x600-dark": {
 			"contrastFails": 0,
-			"smallTargets": 4,
+			"smallTargets": 0,
 			"tapOverlaps": 0,
 			"clipped": 0,
 			"sideways": 0,
@@ -1412,7 +1412,7 @@
 		},
 		"dialog-import-long-1280x800-light": {
 			"contrastFails": 0,
-			"smallTargets": 7,
+			"smallTargets": 0,
 			"tapOverlaps": 0,
 			"clipped": 0,
 			"sideways": 0,
@@ -1423,7 +1423,7 @@
 		},
 		"dialog-import-long-1280x600-light": {
 			"contrastFails": 0,
-			"smallTargets": 4,
+			"smallTargets": 0,
 			"tapOverlaps": 0,
 			"clipped": 0,
 			"sideways": 0,
