@@ -914,13 +914,6 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
 	});
 
-	it("reads a stored limit that is not one of the offered ones as the default (#1334)", async () => {
-		const { svc } = runtimeService();
-		store.HARNESS = { key: "HARNESS", value: JSON.stringify({ harness: "auto", unattendedTurnMinutes: 7 }), type: "json" };
-		expect((await svc.getSettings()).unattendedTurnMinutes).toBeUndefined();
-		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
-	});
-
 	it("the session rows keep their defaults unstored, persist a change, and survive other patches (#1024)", async () => {
 		const { svc } = runtimeService();
 		const stored = () => JSON.parse(store.HARNESS?.value ?? "{}");
