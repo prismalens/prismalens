@@ -24,6 +24,7 @@ import {
 	workspaceFields,
 } from "@/components/run-workspace/WorkspacePicker";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
+import { Problem } from "@/components/shared/State";
 import {
 	useCreateIncident,
 	useInvestigateIncident,
@@ -79,6 +80,7 @@ export function NewThread({
 	draft,
 	branch,
 	runBase,
+	onRetryRunBase,
 	onFocusBox,
 	incident = null,
 	note = false,
@@ -103,6 +105,8 @@ export function NewThread({
 	branch: string | null;
 	/** A project's run base: on a local git project the box offers where the thread works. */
 	runBase?: RunBase;
+	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
+	onRetryRunBase?: () => void;
 	/** The box gained focus: the caller reads its run base again (#1239). */
 	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
@@ -139,6 +143,7 @@ export function NewThread({
 	useEffect(() => setWorkspace(null), [projectId]);
 	const offersWorkspace =
 		subject.kind === "project" && runBase?.worktrees !== undefined;
+	const runBaseFailed = subject.kind === "project" && !!onRetryRunBase;
 	const workspaceNow =
 		workspace ??
 		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
@@ -286,17 +291,23 @@ export function NewThread({
 		const uploaded = await uploadEach(env.attachments, (f) =>
 			uploadThreadAttachment({ draftKey }, f),
 		);
-		const started = await start.mutateAsync({
-			subject,
-			text,
-			...messageContext(env),
-			...(place ? { place } : {}),
-			...(offersWorkspace && workspace ? workspaceFields(workspace) : {}),
-			...run,
-			...(uploaded.length
-				? { draftKey, attachments: uploaded.map((a) => a.id) }
-				: {}),
-		});
+		const started = await start
+			.mutateAsync({
+				subject,
+				text,
+				...messageContext(env),
+				...(place ? { place } : {}),
+				...(offersWorkspace && workspace ? workspaceFields(workspace) : {}),
+				...run,
+				...(uploaded.length
+					? { draftKey, attachments: uploaded.map((a) => a.id) }
+					: {}),
+			})
+			.catch((e: unknown) => {
+				// A worktree that went away can't be sent again; the chip falls back to the default.
+				if (workspace && "worktree" in workspace) setWorkspace(null);
+				throw e;
+			});
 		void navigate({
 			to: "/threads/$id",
 			params: { id: started.investigationId },
@@ -350,7 +361,7 @@ export function NewThread({
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
-				seed?.forkOf || offersWorkspace ? (
+				seed?.forkOf || offersWorkspace || runBaseFailed ? (
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
@@ -359,6 +370,13 @@ export function NewThread({
 								base={runBase}
 								value={workspaceNow}
 								onChange={setWorkspace}
+							/>
+						)}
+						{runBaseFailed && (
+							<Problem
+								className="py-0 text-meta"
+								text="Couldn't read this project's worktrees."
+								onRetry={onRetryRunBase}
 							/>
 						)}
 					</>

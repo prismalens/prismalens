@@ -133,13 +133,13 @@ export interface CheckoutWorktree {
 	branch: string | null;
 }
 
-/** Parses `git worktree list --porcelain`; drops the main tree, bare and prunable entries. */
+/** Parses `git worktree list --porcelain`, the main tree first; drops bare and prunable entries. */
 export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
 	const trees = porcelain
 		.split(/\r?\n\r?\n+/)
 		.map((block) => block.split(/\r?\n/).filter(Boolean))
 		.filter((lines) => lines[0]?.startsWith("worktree "));
-	return trees.slice(1).flatMap((lines) => {
+	return trees.flatMap((lines) => {
 		if (lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
 		const path = (lines[0] ?? "").slice("worktree ".length);
 		const ref = lines.find((l) => l.startsWith("branch "))?.slice(7);
@@ -147,18 +147,22 @@ export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
 	});
 }
 
-/** The working trees linked to the checkout at `folder`, each at its canonical path. */
+/**
+ * The checkout's other working trees, each at its canonical path. `folder` itself is left out by
+ * path, so a project added at a linked worktree still lists the main checkout.
+ */
 export async function checkoutWorktrees(
 	folder: string,
 ): Promise<CheckoutWorktree[]> {
 	const out = await checkoutGit(["worktree", "list", "--porcelain"], folder);
-	const trees = parseWorktrees(out.stdout);
-	return Promise.all(
-		trees.map(async (t) => ({
+	const self = (await canonical(folder)) ?? folder;
+	const trees = await Promise.all(
+		parseWorktrees(out.stdout).map(async (t) => ({
 			...t,
 			path: (await canonical(t.path)) ?? t.path,
 		})),
 	);
+	return trees.filter((t) => t.path !== self);
 }
 
 /** Counts from `git status --porcelain=v2`; no path or content is kept (#1024). */

@@ -42,6 +42,8 @@ export interface Place {
 	door?: boolean;
 	/** What the place holds, on the door's hover: the nav says what starts threads and where code lives. */
 	hint?: string;
+	/** Other words Search finds it by, such as a name it used to have. */
+	also?: string;
 	/** A tab inside another place's door: one name in the nav, one tab strip on the page (#1101 nav). */
 	within?: PlaceId;
 }
@@ -56,6 +58,7 @@ export const PLACES: readonly Place[] = [
 		to: "/settings",
 		search: { tab: "triggers" },
 		hint: "What starts threads",
+		also: "automation schedules webhooks",
 	},
 	{
 		id: "projects",
@@ -64,6 +67,7 @@ export const PLACES: readonly Place[] = [
 		to: "/settings",
 		search: { tab: "projects" },
 		hint: "Where your code lives",
+		also: "repositories folders",
 	},
 	{
 		id: "incidents",

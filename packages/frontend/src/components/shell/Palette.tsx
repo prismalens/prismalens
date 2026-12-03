@@ -395,9 +395,12 @@ export function Palette({
 				icon: p.icon,
 				keys: goCaps(p.keys),
 				run: () => void navigate({ to: p.to, search: p.search }),
+				also: p.also,
 			})),
 		]
-			.filter((a) => named(a.label))
+			.filter(
+				(a) => named(a.label) || ("also" in a && !!a.also && named(a.also)),
+			)
 			.map(
 				(a): Item => ({
 					key: `action-${a.id}`,

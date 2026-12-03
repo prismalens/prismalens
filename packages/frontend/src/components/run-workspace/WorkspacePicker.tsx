@@ -12,8 +12,24 @@ const NEW = "new";
 const CHECKOUT = "checkout";
 const EXISTING = "worktree:";
 
-const tail = (path: string) =>
-	path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
+const tailOf = (p: string[], k: number) => p.slice(-k).join("/");
+
+/** Each path's shortest tail that no other path shares, so two `latest` folders read apart. */
+export function shortPaths(paths: string[]): Map<string, string> {
+	const out = new Map<string, string>();
+	for (const path of paths) {
+		const mine = parts(path);
+		let n = 1;
+		while (
+			n < mine.length &&
+			paths.some((o) => o !== path && tailOf(parts(o), n) === tailOf(mine, n))
+		)
+			n++;
+		out.set(path, tailOf(mine, n) || path);
+	}
+	return out;
+}
 
 /** The pick a thread starts with: the project's remembered choice, else Settings, else a new worktree. */
 export function defaultWorkspace(
@@ -42,6 +58,7 @@ export function WorkspacePicker({
 	onChange: (pick: WorkspacePick) => void;
 	disabled?: boolean;
 }) {
+	const short = shortPaths((base.worktrees ?? []).map((w) => w.path));
 	const options: PickerOption[] = [
 		{
 			id: NEW,
@@ -61,10 +78,13 @@ export function WorkspacePicker({
 		},
 		...(base.worktrees ?? []).map((w) => ({
 			id: `${EXISTING}${w.path}`,
-			name: tail(w.path),
+			name: w.branch
+				? `${short.get(w.path)} · ${w.branch}`
+				: (short.get(w.path) ?? w.path),
 			icon: FolderGit,
 			description: w.branch ? `${w.path} on ${w.branch}` : w.path,
-			group: "Existing worktrees",
+			// Only New worktree and My checkout are remembered for the project's next thread.
+			group: "Existing worktrees, for this thread",
 			keywords: [w.path, ...(w.branch ? [w.branch] : [])],
 			testId: "workspace-existing",
 		})),

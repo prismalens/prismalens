@@ -119,6 +119,9 @@ export function ProjectPage({ id }: { id: string }) {
 						subject={{ kind: "project", repositoryId: id }}
 						branch={runBaseLabel(runBase.data)}
 						runBase={runBase.data ?? undefined}
+						onRetryRunBase={
+							runBase.isError ? () => void runBase.refetch() : undefined
+						}
 						onFocusBox={() => void runBase.refetch()}
 					/>
 					<section aria-label="Threads" data-testid="project-threads">

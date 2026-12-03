@@ -4,7 +4,7 @@
 import { projectKindOf } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading, Problem } from "@/components/shared/State";
@@ -25,14 +25,32 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 		if (openAtStart) setOpen(true);
 	}, [openAtStart]);
 
+	const addButton = useRef<HTMLButtonElement>(null);
+	// Closing drops `?add=1`, so a reload doesn't reopen the dialog, and hands focus back to Add.
+	const close = () => {
+		setOpen(false);
+		if (openAtStart)
+			void navigate({
+				to: "/settings",
+				search: { tab: "projects" },
+				replace: true,
+			});
+		requestAnimationFrame(() => addButton.current?.focus());
+	};
+
 	const rows = repos.data?.data ?? [];
-	// The empty page carries the one Add, so the bar waits for the list rather than flashing.
+	// The empty page carries the one Add, so the bar waits for the list rather than flashing;
+	// a failed list still offers it.
 	const none = !!repos.data && rows.length === 0;
 	return (
 		<div className="grid gap-4" data-testid="projects-page">
-			{repos.data && !none && (
+			{!repos.isLoading && !none && (
 				<div className="flex flex-wrap items-center gap-2">
-					<Button onClick={() => setOpen(true)} data-testid="add-project">
+					<Button
+						ref={addButton}
+						onClick={() => setOpen(true)}
+						data-testid="add-project"
+					>
 						<Plus />
 						Add project
 					</Button>
@@ -46,22 +64,14 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 			)}
 			{open && (
 				<AddProjectFlow
-					onOpenChange={(o) => {
-						setOpen(o);
-						if (!o && openAtStart)
-							void navigate({
-								to: "/settings",
-								search: { tab: "projects" },
-								replace: true,
-							});
-					}}
+					onOpenChange={(o) => (o ? setOpen(true) : close())}
 					onAdded={(id) => {
 						setOpen(false);
 						void navigate({ to: "/projects/$id", params: { id } });
 					}}
 					// The imported rows land in this list, so the dialog only closes and counts them.
 					onImported={(done) => {
-						setOpen(false);
+						close();
 						toast({
 							title:
 								done.added === 1
@@ -88,7 +98,11 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 						<p className="-mt-2 text-body text-text-2">
 							Give each thread its code.
 						</p>
-						<Button onClick={() => setOpen(true)} data-testid="add-project">
+						<Button
+							ref={addButton}
+							onClick={() => setOpen(true)}
+							data-testid="add-project"
+						>
 							<Plus />
 							Add project
 						</Button>
