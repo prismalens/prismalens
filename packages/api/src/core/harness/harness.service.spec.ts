@@ -807,6 +807,8 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		["a paired device", { binaryPaths: { codex: "/usr/bin/codex" } }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["strict mode from a paired device", { strictEnv: false }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["resume after a restart from a paired device", { resumeAfterRestart: false }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
+		["the Unattended turn limit from a paired device", { unattendedTurnMinutes: 30 }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
+		["resetting the Unattended turn limit from a paired device", { unattendedTurnMinutes: null }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["the unattended GitHub token from a paired device", { unattendedGithub: true }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["When an alert run asks from a paired device", { alertAsks: "wait" }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["useDefaults from a paired device", { useDefaults: { delegate: { harness: "codex", model: "gpt-5" } } }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
@@ -881,6 +883,42 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		await svc.updateSettings({ resumeAfterRestart: true });
 		expect(JSON.parse(store.HARNESS?.value ?? "{}").resumeAfterRestart).toBeUndefined();
 		expect(await svc.resumeAfterRestart()).toBe(true);
+	});
+
+	it("the Unattended turn limit is 15 minutes unstored, stored only when it is not 15, and null resets it (#1334)", async () => {
+		const { svc } = runtimeService();
+		const stored = () => JSON.parse(store.HARNESS?.value ?? "{}");
+		expect((await svc.getSettings()).unattendedTurnMinutes).toBeUndefined();
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(15 * 60_000);
+
+		const saved = await svc.updateSettings({ unattendedTurnMinutes: 30 });
+		expect(saved.unattendedTurnMinutes).toBe(30);
+		expect(stored().unattendedTurnMinutes).toBe(30);
+		expect((await svc.getSettings()).unattendedTurnMinutes).toBe(30);
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(30 * 60_000);
+		expect((await svc.runtimeFor("codex")).unattendedTurnLimitMs).toBe(30 * 60_000);
+
+		// Another patch keeps it.
+		await svc.updateSettings({ strictEnv: true });
+		expect(stored().unattendedTurnMinutes).toBe(30);
+
+		await svc.updateSettings({ unattendedTurnMinutes: 15 });
+		expect(stored()).not.toHaveProperty("unattendedTurnMinutes");
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
+
+		await svc.updateSettings({ unattendedTurnMinutes: 480 });
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(28_800_000);
+		const reset = await svc.updateSettings({ unattendedTurnMinutes: null });
+		expect(reset.unattendedTurnMinutes).toBeUndefined();
+		expect(stored()).not.toHaveProperty("unattendedTurnMinutes");
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
+	});
+
+	it("reads a stored limit that is not one of the offered ones as the default (#1334)", async () => {
+		const { svc } = runtimeService();
+		store.HARNESS = { key: "HARNESS", value: JSON.stringify({ harness: "auto", unattendedTurnMinutes: 7 }), type: "json" };
+		expect((await svc.getSettings()).unattendedTurnMinutes).toBeUndefined();
+		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
 	});
 
 	it("the session rows keep their defaults unstored, persist a change, and survive other patches (#1024)", async () => {

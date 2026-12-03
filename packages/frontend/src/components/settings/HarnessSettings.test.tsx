@@ -426,6 +426,94 @@ describe("HarnessSettings resume after a restart (#981)", () => {
 	});
 });
 
+describe("HarnessSettings unattended turn limit (#1334)", () => {
+	const row = () =>
+		container.querySelector(
+			'[data-testid="harness-unattended-turn-limit-row"]',
+		);
+	const select = () =>
+		container.querySelector<HTMLButtonElement>(
+			'[data-testid="harness-unattended-turn-limit"]',
+		);
+	const aboutOf = () =>
+		Array.from(
+			row()?.querySelectorAll('[data-testid="setting-about"]') ?? [],
+			(e) => e.getAttribute("aria-description"),
+		).join("\n");
+
+	it("reads 15 minutes when nothing is saved, and says threads a person starts have no limit", async () => {
+		await act(async () => {
+			root.render(<HarnessSettings />);
+		});
+		expect(row()?.textContent).toContain("Unattended turn limit");
+		expect(select()?.textContent).toBe("15 minutes");
+		expect(select()?.disabled).toBe(false);
+		expect(aboutOf()).toContain(
+			"How long an alert's or a schedule's turn may run. Threads you start have no limit.",
+		);
+	});
+
+	it("shows the saved limit, in hours from 60 minutes up", async () => {
+		mockSettings.unattendedTurnMinutes = 30;
+		try {
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			expect(select()?.textContent).toBe("30 minutes");
+			mockSettings.unattendedTurnMinutes = 60;
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			expect(select()?.textContent).toBe("1 hour");
+			mockSettings.unattendedTurnMinutes = 240;
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			expect(select()?.textContent).toBe("4 hours");
+		} finally {
+			delete mockSettings.unattendedTurnMinutes;
+		}
+	});
+
+	it("offers Reset only when it is not 15, and Reset saves null", async () => {
+		await act(async () => {
+			root.render(<HarnessSettings />);
+		});
+		expect(row()?.textContent).not.toContain("Reset");
+		mockSettings.unattendedTurnMinutes = 120;
+		try {
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			const reset = Array.from(row()?.querySelectorAll("button") ?? []).find(
+				(b) => b.textContent === "Reset",
+			);
+			expect(reset).toBeTruthy();
+			await act(async () => {
+				reset?.click();
+			});
+			expect(mutateSpy).toHaveBeenCalledWith({ unattendedTurnMinutes: null });
+		} finally {
+			delete mockSettings.unattendedTurnMinutes;
+		}
+	});
+
+	it("is read-only on a paired device, and says who can change it", async () => {
+		mockSettings.canEditRuntime = false;
+		try {
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			expect(select()?.disabled).toBe(true);
+			expect(
+				row()?.querySelector('[data-testid="host-only"]')?.textContent,
+			).toBe("Only the computer running PrismaLens can change this.");
+		} finally {
+			delete mockSettings.canEditRuntime;
+		}
+	});
+});
+
 describe("HarnessSettings agents list (#907)", () => {
 	it("lists only agents that can run, each with a chevron to its page", async () => {
 		await act(async () => {

@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HarnessChild, HarnessLauncher } from "../launch/types.js";
 import {
 	type AcpDrift,
@@ -1323,4 +1323,57 @@ describe("AcpSession.close waits for the agent to exit (#1180)", () => {
 		},
 		20_000,
 	);
+});
+
+describe("AcpSession turn clock (#1334)", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const silent = (extra: { promptTimeoutMs?: number; onWire?: (d: "in" | "out", l: string) => void } = {}) =>
+		new AcpSession({
+			command: process.execPath,
+			args: [FAKE],
+			cwd: tmpdir(),
+			env: { ...process.env, FAKE_ACP_MODE: "silent" },
+			permission: () => ({ allow: true, optionId: "once" }),
+			initTimeoutMs: 5_000,
+			...extra,
+		});
+
+	it("with no promptTimeoutMs a turn runs past 15 minutes, and cancel() still ends it", async () => {
+		let sent = false;
+		const session = silent({
+			onWire: (d, line) => {
+				if (d === "out" && line.includes("session/prompt")) sent = true;
+			},
+		});
+		await session.open();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const items: AcpStreamItem[] = [];
+		const turn = (async () => {
+			for await (const item of session.prompt("go")) items.push(item);
+		})();
+		// The prompt, and the timer it arms, exist once it is on the wire.
+		for (let i = 0; i < 1_000 && !sent; i++) await new Promise<void>((r) => setImmediate(r));
+		expect(sent).toBe(true);
+		await vi.advanceTimersByTimeAsync(16 * 60_000);
+		expect(items).toEqual([]);
+		session.cancel();
+		await turn;
+		expect(items.at(-1)).toEqual({ kind: "done", stopReason: "cancelled" });
+		await session.close();
+	});
+
+	it("a promptTimeoutMs still fails a turn that outruns it with the error naming it", async () => {
+		const session = silent({ promptTimeoutMs: 200 });
+		await session.open();
+		const items: AcpStreamItem[] = [];
+		for await (const item of session.prompt("go")) items.push(item);
+		await session.close();
+		expect(items.at(-1)).toMatchObject({
+			kind: "error",
+			message: expect.stringContaining("session/prompt timed out after 200ms"),
+		});
+	});
 });

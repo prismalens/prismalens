@@ -65,6 +65,18 @@ describe("deriveAsks (#820)", () => {
 		expect(a?.state).toBe(outcome);
 	});
 
+	it("keeps an ask with no expiry waiting, with no expiresAt of its own (#1334)", () => {
+		const { expiresAt: _none, ...open } = ask(1) as CanonicalEvent & {
+			expiresAt?: string;
+		};
+		const [a] = deriveAsks([open as CanonicalEvent], [], { live: true });
+		expect(a).toMatchObject({ askId: ASK, state: "waiting", clamped: false });
+		expect(a).not.toHaveProperty("expiresAt");
+		expect(deriveAsks([ask(1)], [], { live: true })[0]?.expiresAt).toBe(
+			new Date(Date.UTC(2026, 9, 11, 16, 10, 1)).toISOString(),
+		);
+	});
+
 	it("ends an ask whose turn ended unanswered, so a follow-up never revives it", () => {
 		const error = { kind: "error", ...base(3), message: "prompt timed out" } as CanonicalEvent;
 		expect(deriveAsks([ask(1), error], [], { live: true })[0]?.state).toBe("ended");

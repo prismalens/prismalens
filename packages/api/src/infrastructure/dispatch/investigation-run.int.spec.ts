@@ -64,6 +64,7 @@ const {
 	resolveWorkspace,
 	rebuildWorkspace,
 	runDirFor,
+	turnLimitMsOf,
 	writeHandoffTranscript,
 	default: runInvestigationJob,
 } = await import("./investigation-run.js");
@@ -3010,7 +3011,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
-		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: "incident", owes: "report", attended: true }));
+		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null);
 		const leasedName = lease.mock.calls[0]?.[1];
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
@@ -3092,7 +3093,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }));
+		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null);
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe("prismalens");
@@ -3172,7 +3173,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }));
+		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null);
 		const leasedName = lease.mock.calls[0]?.[1];
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
@@ -4090,5 +4091,166 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		expect(ports.resolveConnectors).toHaveBeenCalledWith("svc-1");
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown> }];
 		expect(opts.context).toMatchObject({ mode: "project-chat", service: { name: "checkout" }, thread: { subject: "service" } });
+	});
+});
+
+describe("an alert's or a schedule's turn keeps a clock; a person's thread has none (#1334)", () => {
+	const noReport = { report: { summary: "done", rootCause: null, nextSteps: [] } };
+	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
+	const clockOf = (opts: Record<string, unknown>) => ({
+		limits: opts.limits,
+		promptTimeoutMs: opts.promptTimeoutMs,
+		askTimeoutMs: opts.askTimeoutMs,
+		questionTimeoutMs: opts.questionTimeoutMs,
+	});
+
+	describe("turnLimitMsOf", () => {
+		it("is null for a thread a person started, whatever the setting", () => {
+			const data: InvestigationJobData = { investigationId: "i", incidentId: "c", startedBy: "person" };
+			expect(turnLimitMsOf(data, {})).toBeNull();
+			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 30 * 60_000 })).toBeNull();
+			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c" }, {})).toBeNull();
+		});
+
+		it("is the Unattended turn limit for an alert's and a schedule's run, 15 minutes when the setting is absent", () => {
+			for (const startedBy of ["alert", "schedule"] as const) {
+				const data: InvestigationJobData = { investigationId: "i", incidentId: "c", startedBy };
+				expect(turnLimitMsOf(data, {})).toBe(900_000);
+				expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
+			}
+		});
+
+		it("reads a job from before startedBy by its unattended flag, and a Wait for me alert run keeps its limit", () => {
+			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c", unattended: true }, {})).toBe(900_000);
+			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c", startedBy: "alert", unattended: false }, {})).toBe(900_000);
+		});
+	});
+
+	describe("the first run", () => {
+		beforeEach(() => {
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockResolvedValue(noReport);
+		});
+		const start = async (job: Partial<InvestigationJobData>, unattendedTurnLimitMs?: number) => {
+			const lease = vi.fn(async () => null);
+			const ports = fakePorts({
+				agentRuntime: vi.fn(async () => ({ env: {}, note: null, ...(unattendedTurnLimitMs ? { unattendedTurnLimitMs } : {}) })),
+				questionTimeoutMs: vi.fn(async () => 120_000),
+				gateway: { lease, revoke: vi.fn() },
+			});
+			await runInvestigationJob(
+				{ id: "job-clock", investigationId: "inv-clock", attempts: 1 },
+				{ investigationId: "inv-clock", incidentId: "inc-clock", ...job },
+				io(),
+				ports,
+			);
+			const [opts] = mocks.conductRun.mock.calls[0] as [Record<string, unknown>];
+			return { opts, lease };
+		};
+
+		it("a person's thread arms no launcher kill and no prompt timeout, its asks and questions wait for an answer, and its lease has no limit", async () => {
+			const { opts, lease } = await start({ startedBy: "person" }, 5 * 60_000);
+			expect(clockOf(opts)).toEqual({
+				limits: undefined,
+				promptTimeoutMs: undefined,
+				askTimeoutMs: null,
+				questionTimeoutMs: null,
+			});
+			expect(opts).not.toHaveProperty("limits");
+			expect(opts).not.toHaveProperty("promptTimeoutMs");
+			expect(lease.mock.calls[0]?.[5]).toBeNull();
+		});
+
+		it.each(["alert", "schedule"] as const)("%s run: the kill and the prompt timeout are the Unattended turn limit, 15 minutes by default, and asks keep their own windows", async (startedBy) => {
+			const { opts, lease } = await start({ startedBy });
+			expect(clockOf(opts)).toEqual({
+				limits: { wallClockMs: 900_000 },
+				promptTimeoutMs: 900_000,
+				askTimeoutMs: undefined,
+				questionTimeoutMs: 120_000,
+			});
+			expect(opts).not.toHaveProperty("askTimeoutMs");
+			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
+		});
+
+		it("an alert run takes the limit the host set", async () => {
+			const { opts, lease } = await start({ startedBy: "alert" }, 60 * 60_000);
+			expect(opts.limits).toEqual({ wallClockMs: 3_600_000 });
+			expect(opts.promptTimeoutMs).toBe(3_600_000);
+			expect(lease.mock.calls[0]?.[5]).toBe(3_600_000);
+		});
+	});
+
+	describe("a follow-up", () => {
+		const HEAD = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d";
+		let tmp: string;
+		beforeEach(() => {
+			tmp = mkdtempSync(join(os.tmpdir(), "pl-clock-"));
+			vi.stubEnv("PRISMALENS_WORKSPACE_DIR", tmp);
+			const bin = join(tmp, "bin");
+			mkdirSync(bin);
+			writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });
+			writeFileSync(join(bin, "opencode.cmd"), "@echo off\n", { mode: 0o755 });
+			vi.stubEnv("PATH", bin);
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+		});
+		afterEach(() => {
+			vi.unstubAllEnvs();
+			rmSync(tmp, { recursive: true, force: true });
+		});
+		const resume = { text: "why the pool?", mode: "queue" as const, restore: { status: "completed" as const, completedAt: "2026-09-30T10:00:00.000Z", error: null } };
+		const follow = async (job: Partial<InvestigationJobData>) => {
+			const dir = join(tmp, "worktrees", "pl-inv-1");
+			const lease = vi.fn(async () => null);
+			const ports = fakePorts({
+				findInvestigation: vi.fn(async () => ({
+					id: "inv-1",
+					status: "pending",
+					harness: "opencode",
+					model: "opencode/some-model",
+					acpSessionId: "ses_abc",
+					workspace: JSON.stringify({
+						layout: "single",
+						cwd: dir,
+						repos: [{ name: "repo", dir, sourceKind: "url", url: "https://github.com/acme/api", subPath: null, connectionId: null, head: HEAD, branch: "main", services: ["checkout"] }],
+					}),
+				})),
+				lastEventSeq: vi.fn(async () => 41),
+				snapshotWith: cloneAs(async (_src: unknown, dest: string) => ({ path: dest, head: HEAD, branch: null })),
+				questionTimeoutMs: vi.fn(async () => 120_000),
+				gateway: { lease, revoke: vi.fn() },
+			});
+			await runInvestigationJob(
+				{ id: "job-clock-f", investigationId: "inv-1", attempts: 1 },
+				{ investigationId: "inv-1", incidentId: "inc-1", resume, ...job },
+				io(),
+				ports,
+			);
+			const [opts] = mocks.conductRun.mock.calls[0] as [Record<string, unknown>];
+			return { opts, lease };
+		};
+
+		it("on a person's thread arms no clock and its asks wait for an answer", async () => {
+			const { opts, lease } = await follow({ startedBy: "person" });
+			expect(opts).not.toHaveProperty("limits");
+			expect(opts).not.toHaveProperty("promptTimeoutMs");
+			expect(opts.askTimeoutMs).toBeNull();
+			expect(opts.questionTimeoutMs).toBeNull();
+			expect(lease.mock.calls[0]?.[5]).toBeNull();
+		});
+
+		it("on an alert's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
+			const { opts, lease } = await follow({ startedBy: "alert" });
+			expect(opts.limits).toEqual({ wallClockMs: 900_000 });
+			expect(opts.promptTimeoutMs).toBe(900_000);
+			expect(opts).not.toHaveProperty("askTimeoutMs");
+			expect(opts.questionTimeoutMs).toBe(120_000);
+			expect(lease.mock.calls[0]?.[3]).toBeInstanceOf(Date);
+			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
+		});
 	});
 });

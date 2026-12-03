@@ -59,6 +59,7 @@ afterEach(async () => {
 	vi.useRealTimers();
 });
 
+const EXPIRES_AT = "2026-10-09T10:10:00Z";
 const ask = (n: number, over: Partial<AskRecord> = {}): AskRecord => ({
 	askId: `00000000-0000-0000-0000-00000000000${n}`,
 	title: `curl -s http://localhost:909${n}/`,
@@ -66,7 +67,7 @@ const ask = (n: number, over: Partial<AskRecord> = {}): AskRecord => ({
 	input: null,
 	server: null,
 	at: "2026-10-09T10:00:00Z",
-	expiresAt: "2026-10-09T10:10:00Z",
+	expiresAt: EXPIRES_AT,
 	clamped: false,
 	state: "waiting",
 	...over,
@@ -205,12 +206,30 @@ describe("RunDock asks (#820, #673 w5-43)", () => {
 	it("says when an unanswered ask is denied, or the run's limit cuts it short", async () => {
 		await render([ask(1)]);
 		expect(container.textContent).toContain(
-			`Denied at ${formatClock(ask(1).expiresAt)} if no one answers`,
+			`Denied at ${formatClock(EXPIRES_AT)} if no one answers`,
 		);
 		await render([ask(1, { clamped: true })]);
 		expect(container.textContent).toContain(
-			`The run's time limit is near, so this ask expires at ${formatClock(ask(1).expiresAt)}`,
+			`The run's time limit is near, so this ask expires at ${formatClock(EXPIRES_AT)}`,
 		);
+	});
+
+	it("says nothing about a denial time when the ask has no expiry, and still answers it (#1334)", async () => {
+		const { expiresAt: _none, ...open } = ask(1);
+		await render([open]);
+		await settle();
+		expect(container.textContent).not.toContain("Denied at");
+		expect(container.textContent).not.toContain("if no one answers");
+		expect(container.textContent).not.toContain("this ask expires at");
+		expect(
+			container.querySelector('[data-testid="dock-ask-title"]')?.textContent,
+		).toBe("curl -s http://localhost:9091/");
+		await act(async () => button("ask-approve")?.click());
+		expect(mutateSpy).toHaveBeenCalledWith({
+			id: "run-1",
+			askId: open.askId,
+			decision: "approve",
+		});
 	});
 
 	it("shows an MCP tool by name and server, with its input (#673 w5-41)", async () => {

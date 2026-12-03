@@ -1109,6 +1109,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const ask = events.find((e) => e.kind === "permission_ask");
 		if (ask?.kind !== "permission_ask") throw new Error("no permission_ask");
 		expect(ask.clamped).toBe(true);
+		if (!ask.expiresAt) throw new Error("no expiresAt");
 		const expiresMs = new Date(ask.expiresAt).getTime();
 		expect(expiresMs).toBeLessThanOrEqual(spawn + 1500 + 2000);
 
@@ -3338,5 +3339,124 @@ describe("a shared value reaches no record of a run, however it ends (#1180 §3.
 			stitched,
 			[],
 		]);
+	});
+});
+
+describe("a turn with no clock (#1334)", () => {
+	const decision: PermissionPolicy = autoApprovePolicy;
+
+	/** Polls until `ok` or `ms` of real time, on setImmediate so fake timers cannot stall it. */
+	async function until(ok: () => boolean, what: string, ms = 20_000): Promise<void> {
+		const end = performance.now() + ms;
+		while (!ok()) {
+			if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
+			await new Promise<void>((r) => setImmediate(r));
+		}
+	}
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("a turn that runs past 15 minutes with no prompt timeout is not cut, and Stop still ends it", async () => {
+		const stop = new AbortController();
+		const events: CanonicalEvent[] = [];
+		const o = opts("silent", { signal: stop.signal, promptTimeoutMs: undefined });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const run = (async () => {
+			for await (const ev of runInvestigation(o)) events.push(ev);
+		})();
+		const transcript = () => {
+			try {
+				return readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
+			} catch {
+				return "";
+			}
+		};
+		await until(
+			() => transcript().includes("session/prompt"),
+			"the prompt to reach the agent",
+		);
+		await vi.advanceTimersByTimeAsync(16 * 60_000);
+		expect(events.filter((e) => e.kind === "error")).toEqual([]);
+		expect(events.at(-1)?.kind).not.toBe("report");
+		stop.abort();
+		await run;
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	});
+
+	it("a prompt timeout still ends a turn that outruns it, as an alert's or a schedule's does", async () => {
+		const { events } = await collect("silent", { promptTimeoutMs: 300 });
+		const last = events.at(-1);
+		if (last?.kind !== "error") throw new Error(`ended with ${last?.kind}`);
+		expect(last.message).toContain("session/prompt timed out after 300ms");
+	});
+
+	it("askTimeoutMs null: the policy is given no window, and the ask event carries no expiry or clamp", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const { events } = await collect("ok", {
+			askTimeoutMs: null,
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(seen.length).toBeGreaterThan(0);
+		expect(new Set(seen)).toEqual(new Set([null]));
+		const asks = events.filter((e) => e.kind === "permission_ask");
+		expect(asks.length).toBe(seen.length);
+		for (const ask of asks) {
+			expect(ask).not.toHaveProperty("expiresAt");
+			expect(ask).not.toHaveProperty("clamped");
+		}
+		expect(events.at(-1)?.kind).toBe("report");
+	});
+
+	it("askTimeoutMs null under a wall clock is cut to what is left before the kill, as before", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const { events } = await collect("ok", {
+			askTimeoutMs: null,
+			limits: { wallClockMs: 61_500 },
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(seen.length).toBeGreaterThan(0);
+		for (const ms of seen) expect(ms).toBeLessThanOrEqual(1_500);
+		const ask = events.find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask") throw new Error("no permission_ask");
+		expect(ask.clamped).toBe(true);
+		expect(typeof ask.expiresAt).toBe("string");
+	});
+
+	it("an absent askTimeoutMs keeps the ten-minute window and its expiry on the event", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const before = Date.now();
+		const { events } = await collect("ok", {
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(new Set(seen)).toEqual(new Set([600_000]));
+		const ask = events.find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask" || !ask.expiresAt) throw new Error("no expiresAt");
+		expect(new Date(ask.expiresAt).getTime()).toBeGreaterThanOrEqual(before + 600_000);
+	});
+
+	it("questionTimeoutMs null holds a question with no window (0), and absent keeps thirty minutes", async () => {
+		const windows: number[] = [];
+		const elicit = (_id: string, _ask: unknown, ctx: { timeoutMs: number }) => {
+			windows.push(ctx.timeoutMs);
+			return Promise.resolve({ outcome: "expired" } as const);
+		};
+		await collect("elicit", { elicit, questionTimeoutMs: null });
+		await collect("elicit", { elicit });
+		await collect("elicit", { elicit, questionTimeoutMs: null, limits: { wallClockMs: 61_500 } });
+		expect(windows[0]).toBe(0);
+		expect(windows[1]).toBe(30 * 60_000);
+		// Under a wall clock the window is what the kill leaves, never unbounded.
+		expect(windows[2]).toBeLessThanOrEqual(1_500);
 	});
 });
