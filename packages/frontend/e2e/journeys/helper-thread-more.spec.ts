@@ -246,7 +246,7 @@ test.describe("helper threads more journeys (#1020)", () => {
 		page,
 	}) => {
 		await emptySchedules(page, true);
-		await page.goto("/automation");
+		await page.goto("/settings?tab=triggers");
 		await expect(page.getByTestId("schedules-empty")).toBeVisible({
 			timeout: 20_000,
 		});

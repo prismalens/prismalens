@@ -44,7 +44,7 @@ export default defineChecks([
 		item: "22.1",
 		async run({ page, open }) {
 			return withSchedule(page, async ({ name }) => {
-				await open("/automation", "automation-page");
+				await open("/settings?tab=triggers", "automation-page");
 				const row = page.getByTestId("schedule-row").filter({ hasText: name });
 				await expect(row).toBeVisible({ timeout: 20_000 });
 				const text = (await row.innerText()).replace(/\s+/g, " ").trim();
@@ -185,7 +185,7 @@ export default defineChecks([
 	{
 		item: "22.4",
 		async run({ page, open }) {
-			await open("/automation", "automation-page");
+			await open("/settings?tab=triggers", "automation-page");
 			const fails: string[] = [];
 
 			const templatesSection = page.getByTestId("schedule-templates");
@@ -227,7 +227,7 @@ export default defineChecks([
 	{
 		item: "22.5",
 		async run({ page, open }) {
-			await open("/automation", "automation-page");
+			await open("/settings?tab=triggers", "automation-page");
 			const rows = page.getByTestId("schedule-row");
 			await expect(rows.first()).toBeVisible({ timeout: 20_000 });
 			const texts = (await rows.allInnerTexts()).map((t) =>

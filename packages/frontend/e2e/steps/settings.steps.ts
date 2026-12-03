@@ -819,10 +819,12 @@ Then(
 Then(
 	/^the box still reads "(.+)" and "(.+)" after I open Alerts and come back$/,
 	async ({ page }, model, level) => {
-		// Alerts sits behind Automation (#1020): two steps there, two back.
-		await page.getByTestId("nav-automation").click();
+		// Alerts sits behind Settings → Triggers (#1020): three steps there, three back.
+		await page.getByTestId("nav-settings").click();
+		await page.getByTestId("settings-nav-triggers").click();
 		await page.getByTestId("automation-alerts").click();
 		await expect.poll(() => new URL(page.url()).pathname).toMatch(/\/alerts$/);
+		await page.goBack();
 		await page.goBack();
 		await page.goBack();
 		await expect(page.getByTestId("docked-composer")).toBeVisible();

@@ -67,7 +67,7 @@ test.describe("Home on a new workspace", () => {
 		await expect(page).not.toHaveTitle(/INC-/);
 	});
 
-	test("the subject picker offers no Add a service, and Projects' Services tab opens the service form with its code field", async ({
+	test("the subject picker offers no Add a service, and the Services page opens the service form with its code field", async ({
 		page,
 	}) => {
 		await looksNew(page, "none");
@@ -81,9 +81,10 @@ test.describe("Home on a new workspace", () => {
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
 
-		await visit(page, "/projects", "projects-page");
-		await page.getByTestId("place-tab-services").click();
-		await expect(page).toHaveURL(/\/services/);
+		// With no project the Projects page offers no Services link, so Services opens by address.
+		await visit(page, "/settings?tab=projects", "projects-page");
+		await expect(page.getByTestId("projects-services")).toHaveCount(0);
+		await visit(page, "/services");
 		await page.getByTestId("add-service").click();
 		const dialog = page.getByTestId("service-form-dialog");
 		await expect(dialog).toBeVisible();

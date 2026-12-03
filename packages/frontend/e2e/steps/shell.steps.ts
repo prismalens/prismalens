@@ -120,20 +120,26 @@ When("I open the board", async ({ page }) => {
 });
 
 Then(
-	"the sidebar shows Triggers, Projects, Operations and Settings beside the threads, with Operations current",
+	"the sidebar shows Operations beside the threads, with Search, New thread and Settings as icons and no Projects or Triggers door, with Operations current",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		// Operations keeps the test id `incidents`, Triggers `automation` (#1020, #1101 nav).
-		for (const [door, label] of [
-			["automation", "Triggers"],
-			["projects", "Projects"],
-			["incidents", "Operations"],
+		// Operations keeps the test id `incidents` (#1020, #1101 nav).
+		await expect(sidebar.getByTestId("nav-incidents")).toHaveText(
+			/^Operations/,
+		);
+		// Search, New thread and Settings are icons: a name and no words.
+		for (const [door, name] of [
+			["search", "Search"],
+			["new", "New thread"],
 			["settings", "Settings"],
 		]) {
-			await expect(sidebar.getByTestId(`nav-${door}`)).toHaveText(
-				new RegExp(`^${label}`),
-			);
+			const icon = sidebar.getByTestId(`nav-${door}`);
+			await expect(icon).toHaveAccessibleName(name);
+			await expect(icon).toHaveText("");
 		}
+		// Projects and Triggers are Settings pages, not doors.
+		await expect(sidebar.getByTestId("nav-automation")).toHaveCount(0);
+		await expect(sidebar.getByTestId("nav-projects")).toHaveCount(0);
 		// At full width the list sits in the sidebar; its rail door opens it only when folded.
 		await expect(sidebar.getByTestId("thread-list")).toBeVisible();
 		await expect(sidebar.getByTestId("nav-threads")).toBeHidden();
@@ -156,23 +162,29 @@ Then("the sidebar lists INC-1", async ({ page }) => {
 	).toBeVisible();
 });
 
+/** Triggers is a Settings page: the Settings door, then its Triggers entry. */
+async function openTriggers(page: Page) {
+	await page.getByTestId("sidebar").getByTestId("nav-settings").click();
+	await page.getByTestId("settings-nav-triggers").click();
+	await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
+}
+
 When("I open Alerts", async ({ page }) => {
-	// Alerts sits behind Automation (#1020).
-	await page.getByTestId("sidebar").getByTestId("nav-automation").click();
+	// Alerts sits behind Triggers, a Settings page (#1020).
+	await openTriggers(page);
 	await page.getByTestId("automation-alerts").click();
 	await expect(page).toHaveURL(/\/alerts$/);
 });
 
 When("I open Triggers", async ({ page }) => {
-	await page.getByTestId("sidebar").getByTestId("nav-automation").click();
-	await expect(page).toHaveURL(/\/automation$/);
+	await openTriggers(page);
 });
 
 Then(
 	"Triggers is current, the page offers schedules and alerts, and the sidebar keeps the threads",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		await expect(sidebar.getByTestId("nav-automation")).toHaveAttribute(
+		await expect(page.getByTestId("settings-nav-triggers")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -314,8 +326,8 @@ Given("I open the same alert from the Alerts door", async ({ page }) => {
 	if (page.url() === "about:blank") {
 		await visit(page, "/incidents");
 	}
-	// Alerts sits behind Automation (#1020).
-	await page.getByTestId("sidebar").getByTestId("nav-automation").click();
+	// Alerts sits behind Triggers, a Settings page (#1020).
+	await openTriggers(page);
 	await page.getByTestId("automation-alerts").click();
 	// Back's trail records resolved pages; a row clicked while /alerts still loads skips it.
 	await expect(page.getByTestId("alerts-frame")).toBeVisible();
@@ -479,7 +491,7 @@ When("I open the app", async ({ page }) => {
 });
 
 Then(
-	"the top strip shows Menu and New as icons, and the menu holds Home, Search, Triggers, Projects and Settings, with Home current",
+	"the top strip shows Menu and New as icons, and the menu holds Search, Operations and Settings, with no Home, Triggers or Projects row",
 	async ({ page }) => {
 		// The phone's bar is Menu and New; the doors sit in the menu's drawer (PhoneStrip, #1020).
 		const strip = page.getByTestId("topbar");
@@ -489,18 +501,16 @@ Then(
 		const menu = page.getByTestId("phone-menu");
 		await expect(menu).toBeVisible();
 		for (const [slug, door] of [
-			["new", "Home"],
 			["search", "Search"],
-			["automation", "Triggers"],
-			["projects", "Projects"],
+			["incidents", "Operations"],
 			["settings", "Settings"],
 		]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveText(door);
 		}
-		await expect(menu.getByTestId("menu-new")).toHaveAttribute(
-			"aria-current",
-			"page",
-		);
+		// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
+		for (const slug of ["new", "automation", "projects"]) {
+			await expect(menu.getByTestId(`menu-${slug}`)).toHaveCount(0);
+		}
 		await page.keyboard.press("Escape");
 		await expect(menu).toBeHidden();
 		await expect(page.getByTestId("sidebar")).toBeHidden();

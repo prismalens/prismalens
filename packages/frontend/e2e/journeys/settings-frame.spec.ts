@@ -26,6 +26,8 @@ test.describe("#523 — the settings frame", () => {
 		const sections = page.getByTestId("settings-sections");
 		for (const [tab, label] of [
 			["general", "General"],
+			["projects", "Projects"],
+			["triggers", "Triggers"],
 			["agent", "Agents"],
 			["models", "Models"],
 			["appearance", "Appearance"],
@@ -67,14 +69,15 @@ test.describe("#523 — the settings frame", () => {
 		await expect(picker).toBeVisible();
 		await expect(picker).not.toHaveText(/default$/i);
 
-		// 3. Projects door in sidebar leaves Settings
-		await sidebar.getByTestId("nav-projects").click();
-		await expect(page).toHaveURL(/\/projects/);
-		await expect(sidebar.getByTestId("nav-projects")).toHaveAttribute(
+		// 3. Projects is a Settings page; its Services link leaves Settings
+		await sections.getByTestId("settings-nav-projects").click();
+		await expect(page).toHaveURL(/\/settings\?tab=projects/);
+		await expect(sections.getByTestId("settings-nav-projects")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
-		await page.getByTestId("place-tab-services").click();
+		await expect(page.getByTestId("projects-page")).toBeVisible();
+		await page.getByTestId("projects-services").click();
 		// From the door at this width the first service opens (look ruling L32);
 		// a service is one page, with no tabs (services.feature).
 		await expect(page).toHaveURL(/\/services\/[0-9a-f-]{36}/);

@@ -10,7 +10,7 @@ Feature: Shell and Back
 
   Scenario: The sidebar lights the area I am in
     When I open the board
-    Then the sidebar shows Triggers, Projects, Operations and Settings beside the threads, with Operations current
+    Then the sidebar shows Operations beside the threads, with Search, New thread and Settings as icons and no Projects or Triggers door, with Operations current
     And the sidebar lists INC-1
     When I open Triggers
     Then Triggers is current, the page offers schedules and alerts, and the sidebar keeps the threads

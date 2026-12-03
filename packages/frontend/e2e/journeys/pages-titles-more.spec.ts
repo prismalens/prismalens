@@ -330,11 +330,11 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		const { id: scheduleId } = (await created.json()) as { id: string };
 
 		try {
-			// /schedules leads to Automation
+			// /schedules leads to Settings → Triggers
 			await page.goto("/schedules");
-			await expect(page).toHaveURL(/\/automation$/);
+			await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 
-			// Automation lists schedules
+			// Triggers lists schedules
 			await expect(page.getByTestId("automation-page")).toBeVisible({
 				timeout: 15_000,
 			});
@@ -359,7 +359,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		page,
 	}) => {
 		const serviceName = `cart-api-${Date.now()}`;
-		await page.goto("/projects?add=1");
+		await page.goto("/settings?tab=projects&add=1");
 		await page.getByTestId("add-project-source").fill(ownFolder());
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
@@ -456,7 +456,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		page,
 	}) => {
 		const serviceName = `service-make-${Date.now()}`;
-		await page.goto("/projects?add=1");
+		await page.goto("/settings?tab=projects&add=1");
 		await page.getByTestId("add-project-source").fill(ownFolder());
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();

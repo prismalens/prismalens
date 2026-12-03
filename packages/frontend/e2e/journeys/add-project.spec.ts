@@ -28,7 +28,7 @@ test.describe("#1020 — Add project", () => {
 		page,
 	}) => {
 		const root = tree();
-		await page.goto("/projects");
+		await page.goto("/settings?tab=projects");
 		await page.getByTestId("add-project").click();
 		const dialog = page.getByTestId("add-project-dialog");
 		await dialog.getByTestId("add-project-source").fill(`${root}${sep}`);
@@ -62,7 +62,7 @@ test.describe("#1020 — Add project", () => {
 		const root = tree();
 		const ids: string[] = [];
 		for (const sub of ["api", "web"]) {
-			await page.goto("/projects?add=1");
+			await page.goto("/settings?tab=projects&add=1");
 			const dialog = page.getByTestId("add-project-dialog");
 			await dialog
 				.getByTestId("add-project-source")
