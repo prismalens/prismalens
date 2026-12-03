@@ -11,6 +11,7 @@ import { HomeComposer } from "./HomeComposer";
 const h = vi.hoisted(() => ({
 	repos: undefined as Record<string, unknown>[] | undefined,
 	reposPending: false,
+	reposComplete: false,
 	restFailed: null as Error | null,
 	readRest: vi.fn(),
 	pending: true,
@@ -37,6 +38,7 @@ vi.mock("@/lib/api/hooks", () => {
 	const useRepositories = () => ({
 		data: h.repos && { data: h.repos },
 		isPending: h.reposPending,
+		complete: h.reposComplete,
 		restFailed: h.restFailed,
 		readRest: h.readRest,
 	});
@@ -82,6 +84,7 @@ let root: Root;
 beforeEach(() => {
 	h.repos = undefined;
 	h.reposPending = false;
+	h.reposComplete = false;
 	h.restFailed = null;
 	h.readRest.mockReset();
 	h.pending = true;
@@ -153,5 +156,26 @@ describe("Home's box while a project's run base loads (COMP1)", () => {
 		expect(retry.textContent).toBe("Retry");
 		await act(async () => retry.click());
 		expect(h.readRest).toHaveBeenCalledTimes(1);
+	});
+
+	it("tells NewThread runBaseLoading is true while search.project is absent from page one and complete is false, then false once complete is true", async () => {
+		h.repos = [project("folder", false)];
+		h.reposPending = false;
+		h.reposComplete = false;
+		h.restFailed = null;
+		await act(async () =>
+			root.render(<HomeComposer search={{ project: "r2" }} />),
+		);
+		expect(h.box?.scopeSubject).toEqual({
+			kind: "project",
+			repositoryId: "r2",
+		});
+		expect(h.box?.runBaseLoading).toBe(true);
+
+		h.reposComplete = true;
+		await act(async () =>
+			root.render(<HomeComposer search={{ project: "r2" }} />),
+		);
+		expect(h.box?.runBaseLoading).toBe(false);
 	});
 });
