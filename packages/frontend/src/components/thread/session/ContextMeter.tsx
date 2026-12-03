@@ -82,6 +82,7 @@ export function ContextMeter({
 	const pickedRow = breakdown?.rows.find((r) => r.category === picked);
 	// The pressed button unmounts on each step, so focus moves to its counterpart.
 	const drill = useRef<HTMLDivElement>(null);
+	const opener = useRef<HTMLElement | null>(null);
 	const was = useRef<ContextCategory | null>(null);
 	useEffect(() => {
 		const from = was.current;
@@ -126,6 +127,18 @@ export function ContextMeter({
 				size="sm"
 				className="flex flex-col gap-3 overflow-hidden"
 				data-testid="context-meter-dialog"
+				// `/context` opens it from the composer: closing goes back there, not to the meter.
+				onOpenAutoFocus={() => {
+					opener.current = document.activeElement as HTMLElement | null;
+				}}
+				onCloseAutoFocus={(e) => {
+					const to = opener.current;
+					opener.current = null;
+					if (to?.isConnected && to !== document.body) {
+						e.preventDefault();
+						to.focus();
+					}
+				}}
 			>
 				<DialogTitle className="shrink-0">Context</DialogTitle>
 				<DialogBody>
@@ -305,7 +318,7 @@ export function ContextTable({
 												<button
 													type="button"
 													onClick={() => onPick(r.category)}
-													className="-mx-1 grid min-h-6 w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-control px-1 text-left hover:bg-surface-3"
+													className="-mx-1 grid min-h-6 max-md:min-h-12 pointer-coarse:min-h-12 w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-control px-1 text-left hover:bg-surface-3"
 													data-testid={`context-category-${r.category}`}
 												>
 													<span className="flex min-w-0 items-center gap-1 text-text-2">

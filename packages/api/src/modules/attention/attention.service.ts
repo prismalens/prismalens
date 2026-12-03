@@ -158,6 +158,10 @@ export class AttentionService
 			this.firstUnseen(id, p).then((u) => u.key),
 		);
 		void this.follow();
+		void this.settleCovered(null, clock.date()).then(
+			(n) => n && liveChanges.noteTopic("attention"),
+			() => undefined,
+		);
 		this.timer = clock.setInterval(() => this.soon(), TICK_MS);
 		this.timer.unref();
 		this.soon();
@@ -333,9 +337,65 @@ export class AttentionService
 			...marks,
 			this.prisma.attentionEvent.createMany({ data: events }),
 		]);
+		// A read can land between the look above and this insert, finding nothing to clear.
+		await this.settleCovered(
+			rows.map((r) => r.id),
+			now,
+		);
 		// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
 		liveChanges.noteTopic("attention");
 		return events.length;
+	}
+
+	/**
+	 * Unread events at or behind their thread's read position turn read, so What changed
+	 * leaves out what was already read; at start, it also clears rows older builds left.
+	 */
+	private async settleCovered(
+		ids: string[] | null,
+		now: Date,
+	): Promise<number> {
+		const unread = await this.prisma.attentionEvent.findMany({
+			where: {
+				readAt: null,
+				...(ids ? { investigationId: { in: ids } } : {}),
+			},
+			select: {
+				id: true,
+				investigationId: true,
+				ordinal: true,
+				generation: true,
+			},
+		});
+		if (!unread.length) return 0;
+		const reads = new Map(
+			(
+				await this.prisma.threadRead.findMany({
+					where: {
+						investigationId: {
+							in: [...new Set(unread.map((e) => e.investigationId))],
+						},
+					},
+					select: { investigationId: true, generation: true, ordinal: true },
+				})
+			).map((r) => [r.investigationId, r]),
+		);
+		const covered = unread
+			.filter((e) => {
+				const read = reads.get(e.investigationId);
+				return (
+					!!read &&
+					read.generation === e.generation &&
+					read.ordinal >= e.ordinal
+				);
+			})
+			.map((e) => e.id);
+		if (!covered.length) return 0;
+		const { count } = await this.prisma.attentionEvent.updateMany({
+			where: { id: { in: covered }, readAt: null },
+			data: { readAt: now },
+		});
+		return count;
 	}
 
 	/**

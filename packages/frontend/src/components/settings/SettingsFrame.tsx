@@ -277,7 +277,7 @@ function SectionList({
 							<NavEntry
 								key={tab}
 								tab={tab}
-								label={pageWord(tab)}
+								label={settingsPageWord(tab)}
 								on={current === tab}
 								testId={`settings-sub-${tab}`}
 								sub
@@ -320,7 +320,7 @@ function NavEntry({
 }
 
 /** A folded page's short word, as its tab and its nav entry name it. */
-const pageWord = (tab: SettingsTab): string =>
+export const settingsPageWord = (tab: SettingsTab): string =>
 	TAB_WORD[tab] ?? SETTINGS_SECTIONS.find((s) => s.tab === tab)?.label ?? tab;
 
 /** A folded entry's pages as one tab row over the page; a single page draws none. */
@@ -341,7 +341,7 @@ function PageTabs({ section }: { section: SettingsSection }) {
 				}
 				items={nav.pages.map((tab) => ({
 					value: tab,
-					label: pageWord(tab),
+					label: settingsPageWord(tab),
 					testId: `settings-tab-${tab}`,
 				}))}
 			/>

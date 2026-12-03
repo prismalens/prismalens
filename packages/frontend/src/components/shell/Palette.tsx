@@ -426,6 +426,9 @@ export function Palette({
 				all.filter((x) => x.tab === "actions").indexOf(i) < REST_ACTIONS,
 		);
 	const current = items.find((i) => i.key === active) ?? items[0];
+	// A focused surface's actions sit outside `items`; with one highlighted, no thread is.
+	const pickedThread = (active ? items.find((i) => i.key === active) : items[0])
+		?.thread;
 	// With no thread among the results the preview could only repeat a label; the list takes the room.
 	const previews = items.some((i) => i.thread);
 	const go = (fn: () => void) => {
@@ -440,9 +443,9 @@ export function Palette({
 				tabs[(at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
 			if (next) setTab(next.id);
 			setActionsFor(null);
-		} else if (e.key === "Enter" && e.altKey && current?.thread) {
+		} else if (e.key === "Enter" && e.altKey && pickedThread) {
 			e.preventDefault();
-			setActionsFor(current.thread);
+			setActionsFor(pickedThread);
 		} else if (e.key === "Escape" && actionsFor) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -574,7 +577,7 @@ export function Palette({
 					<span>
 						<Keys keys={["Enter"]} /> Open
 					</span>
-					{current?.thread && !actionsFor && (
+					{pickedThread && !actionsFor && (
 						<span>
 							<Keys keys={["Alt", "Enter"]} /> Actions
 						</span>
