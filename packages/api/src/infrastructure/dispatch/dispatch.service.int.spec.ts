@@ -488,6 +488,32 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect(JSON.parse(own.payload)).toMatchObject({ startedBy: "person" });
 	});
 
+	it("a follow-up that names a level stores it on the run and sends it with the job (COMP1)", async () => {
+		const { service } = realDispatch();
+		const inc = await incident();
+		const ran = await thread(inc.id, { accessLevel: "auto-edits" });
+		const to = { accessLevel: "full-access" } as never;
+		expect(await service.resumeInvestigation(ran.id, "and now?", "queue", "chat", [], to)).toBe(true);
+		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
+		expect({ row: (await read(ran.id)).accessLevel, job: JSON.parse(rearmed.payload).accessLevel }).toEqual({
+			row: "full-access",
+			job: "full-access",
+		});
+	});
+
+	it("a level named on an alert-started run's follow-up is stored and sent, over your Settings level (COMP1)", async () => {
+		const { service } = realDispatch();
+		const inc = await incident();
+		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto" });
+		const to = { accessLevel: "full-access" } as never;
+		expect(await service.resumeInvestigation(ran.id, "and now?", "queue", "chat", [], to)).toBe(true);
+		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
+		expect({ row: (await read(ran.id)).accessLevel, job: JSON.parse(rearmed.payload).accessLevel }).toEqual({
+			row: "full-access",
+			job: "full-access",
+		});
+	});
+
 	describe("a follow-up in another agent, or after a restart (never a dead end)", () => {
 		it("hands off to a fresh session of the agent the chips name, at the run's own level", async () => {
 			const { service } = realDispatch();

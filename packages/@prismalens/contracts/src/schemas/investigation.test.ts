@@ -20,7 +20,9 @@ import {
 	InvestigationJobDataSchema,
 	InvestigationReportSchema,
 	InvestigationSchema,
+	RunChoiceSchema,
 	RunFidelitySchema,
+	SendInvestigationMessageSchema,
 	serviceCheckContext,
 	SendInvestigationMessageResultSchema,
 	toFiringAlert,
@@ -748,5 +750,23 @@ describe("plToolName, isPlServerName, and PL_TOOLS (#1101; labels moved to PL_TO
 			expect(key.startsWith("pl_")).toBe(true);
 			expect(PL_TOOLS[key as keyof typeof PL_TOOLS].name).toBe(key);
 		}
+	});
+});
+
+describe("a follow-up's permission level (COMP1)", () => {
+	it.each(["supervised", "auto-edits", "auto", "full-access"])(
+		"RunChoiceSchema keeps accessLevel %s",
+		(accessLevel) => {
+			expect(RunChoiceSchema.parse({ accessLevel })).toEqual({ accessLevel });
+		},
+	);
+
+	it("SendInvestigationMessageSchema keeps accessLevel", () => {
+		expect(
+			SendInvestigationMessageSchema.parse({
+				text: "go on",
+				accessLevel: "full-access",
+			}),
+		).toEqual({ text: "go on", mode: "queue", accessLevel: "full-access" });
 	});
 });

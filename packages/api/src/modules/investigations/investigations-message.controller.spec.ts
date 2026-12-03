@@ -96,7 +96,7 @@ describe("InvestigationsController.message (#743)", () => {
 		controller = module.get(InvestigationsController);
 	});
 
-	type Input = { id: string; text: string; mode: "queue" | "now"; kind?: "chat" | "continue"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean };
+	type Input = { id: string; text: string; mode: "queue" | "now"; kind?: "chat" | "continue"; harness?: string; model?: string; draftScope?: string; draftRev?: number; compact?: boolean; fresh?: boolean; accessLevel?: string };
 	// biome-ignore lint/suspicious/noExplicitAny: unwrap the oRPC procedure wrapper.
 	function messageHandler(): (args: { input: Input; context?: unknown }) => Promise<any> {
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
@@ -195,6 +195,19 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(result).toEqual({ state: "resumed" });
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", "why the pool?", "queue", "chat", [], {});
 			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
+		});
+
+		it("passes the follow-up's permission level to dispatch (COMP1)", async () => {
+			mockInvestigationsService.findById.mockResolvedValue(finished("opencode"));
+			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
+
+			await messageHandler()({
+				input: { id: "inv-1", text: "fix it", mode: "queue", accessLevel: "full-access" },
+			});
+
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", "fix it", "queue", "chat", [], {
+				accessLevel: "full-access",
+			});
 		});
 
 		it("carries the cold-session choice: compact with the agent's command, or start fresh (#1024)", async () => {

@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as hooks from "@/lib/api/hooks/use-repositories-orpc";
+import { ProjectList } from "./ProjectList";
+
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => vi.fn(),
+	Link: ({ children, to, params, ...props }: Record<string, unknown>) => (
+		<a href={String(to)} {...(props as object)}>
+			{children as ReactNode}
+		</a>
+	),
+}));
+vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
+vi.mock("./AddProjectFlow", () => ({ AddProjectFlow: () => null }));
+
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const rows = Array.from({ length: 150 }, (_, i) => ({
+	id: `p${i}`,
+	fullName: `project-${i}`,
+	url: `C:/work/project-${i}`,
+	subPath: null,
+	iconUrl: null,
+	syncBranch: null,
+	sourceKind: "folder",
+	plain: false,
+	services: [],
+}));
+/** Each page the screen asked for, as `limit:offset`. */
+let asked: string[] = [];
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+	asked = [];
+	// GET /repositories as the API answers it: at most 100 rows a call.
+	vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+		const url = new URL(
+			input instanceof Request ? input.url : String(input),
+			window.location.href,
+		);
+		if (url.pathname !== "/api/repositories")
+			throw new Error(`unexpected call ${url.pathname}`);
+		const limit = Number(url.searchParams.get("limit") ?? 20);
+		const offset = Number(url.searchParams.get("offset") ?? 0);
+		asked.push(`${limit}:${offset}`);
+		if (limit > 100) return new Response("{}", { status: 400 });
+		return Response.json({
+			data: rows.slice(offset, offset + limit),
+			total: rows.length,
+		});
+	});
+	container = document.createElement("div");
+	document.body.appendChild(container);
+	root = createRoot(container);
+});
+afterEach(async () => {
+	await act(async () => root.unmount());
+	container.remove();
+	vi.unstubAllGlobals();
+});
+
+async function render(node: ReactNode) {
+	const client = new QueryClient({
+		defaultOptions: { queries: { retry: false } },
+	});
+	await act(async () =>
+		root.render(
+			<QueryClientProvider client={client}>{node}</QueryClientProvider>,
+		),
+	);
+}
+const rendered = () =>
+	container.querySelectorAll('[data-testid="project-row"]').length;
+
+describe("Settings › Projects with more than one page of projects (COMP1)", () => {
+	it("renders all 150 rows, asking for offset 100 for the rest", async () => {
+		await render(<ProjectList />);
+		await act(() => vi.waitFor(() => expect(rendered()).toBe(150)));
+		expect(asked.map((a) => a.split(":")[1])).toEqual(["0", "100"]);
+	});
+});
+
+type All = {
+	data?: { id: string }[];
+	total?: number;
+	isLoading: boolean;
+	error: unknown;
+	refetch: unknown;
+};
+let got: All | undefined;
+function Probe({ useAll }: { useAll: () => All }) {
+	got = useAll();
+	return null;
+}
+
+describe("useAllRepositories (COMP1)", () => {
+	it("returns every page's rows in order with the total", async () => {
+		const useAll = (hooks as unknown as { useAllRepositories?: () => All })
+			.useAllRepositories;
+		if (!useAll) throw new Error("useAllRepositories is not exported");
+		await render(<Probe useAll={useAll} />);
+		await act(() => vi.waitFor(() => expect(got?.data?.length).toBe(150)));
+		expect(got?.data?.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+		expect(got?.total).toBe(150);
+		expect(got?.isLoading).toBe(false);
+		expect(got?.error ?? null).toBeNull();
+		expect(typeof got?.refetch).toBe("function");
+	});
+});

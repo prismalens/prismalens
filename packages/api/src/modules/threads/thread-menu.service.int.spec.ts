@@ -231,6 +231,32 @@ describe("ThreadMenuService fork", () => {
 		expect(tree!.actionId.length).toBe(36);
 	});
 
+	it("a fork that names a level starts at it, not at the parent's (COMP1)", async () => {
+		const parentId = await createThread("level-parent", "completed", {
+			accessLevel: "full-access",
+		});
+		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
+		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
+		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
+			investigationId: "fork-level-1",
+			jobId: "job-1",
+			queued: false,
+		});
+		startSpy.mockClear();
+
+		await menuService.fork(parentId, "fork", "carry on", undefined, {
+			accessLevel: "auto",
+		} as never);
+
+		expect(startSpy).toHaveBeenCalledTimes(1);
+		expect(startSpy.mock.calls[0]![0]).toEqual({
+			subject: { kind: "none" },
+			text: "carry on",
+			accessLevel: "auto",
+		});
+		startSpy.mockRestore();
+	});
+
 	it("starts a side question on a service thread falling back to default title when parent title is whitespace", async () => {
 		const prisma = await pl.prisma();
 		const service = await prisma.service.create({

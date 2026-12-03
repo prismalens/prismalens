@@ -1,0 +1,537 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { CanonicalEvent } from "@prismalens/contracts";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { runAppCommand } from "@/lib/app-commands";
+import type { SendInterceptor } from "@/lib/composer-send";
+import { setTranscriptView } from "@/lib/transcript-view";
+import { loadEditorKit } from "./composer/editor/load-kit";
+import { settleEditor, typeIn } from "./composer/editor/test-helpers";
+import { ThreadPage } from "./ThreadPage";
+
+/** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
+const rewindState = vi.hoisted(() => ({
+	edit: null as null | { send: (seq: number, text: string) => void },
+	onKept: null as null | ((kept: { text: string; why: string }) => void),
+}));
+
+/** The real composer runs; only what asks the API is stubbed. */
+const h = vi.hoisted(() => ({ realTranscript: false, toast: vi.fn() }));
+
+vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
+	ModelChip: () => null,
+}));
+vi.mock("@/components/usage/UsageLimitsPanel", () => ({
+	ComposerUsageRing: () => null,
+}));
+vi.mock("@/hooks/use-toast", () => ({
+	useToast: () => ({ toast: h.toast }),
+}));
+vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-references-orpc")
+	>()),
+	useReferenceSearch: () => ({
+		data: undefined,
+		isFetching: false,
+		error: null,
+	}),
+	useReferenceUse: () => ({ mutate: vi.fn() }),
+	useResolveLinks: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),
+	fetchServerDraft: async () => null,
+	useServerDraft: () => ({ data: null, isPending: false }),
+	useSaveDraft: () => ({
+		mutateAsync: vi.fn(async () => ({ rev: 1, generation: 0 })),
+	}),
+}));
+// The person's settings are saved to the API; here they stay in the browser's cache.
+vi.mock("@/lib/person-settings", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/person-settings")>()),
+	writePersonSetting: (key: string, value: string) =>
+		localStorage.setItem(key, value),
+}));
+vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
+	const actual =
+		await importOriginal<
+			typeof import("@/components/investigation/Transcript")
+		>();
+	return {
+		...actual,
+		Transcript: (props: Parameters<typeof actual.Transcript>[0]) =>
+			h.realTranscript ? (
+				<actual.Transcript {...props} />
+			) : (
+				<div data-testid="transcript" />
+			),
+	};
+});
+
+const slotState = vi.hoisted(() => ({
+	slots: {
+		dock: null as ReactNode,
+		composerFooter: null as ReactNode,
+		banner: null as ReactNode,
+		interceptors: [] as SendInterceptor[],
+	},
+}));
+
+// The header's parent crumb reads the thread tree, outside what these tests cover.
+vi.mock("./ParentLink", () => ({ ParentLink: () => null }));
+vi.mock("./use-shared-set-line", () => ({ useSharedSetLine: () => null }));
+
+vi.mock("./slots", () => ({
+	usePageSlots: () => slotState.slots,
+}));
+
+const sendMessage = vi.fn().mockResolvedValue(undefined);
+const forkThread = vi.hoisted(() =>
+	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
+);
+const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+/** The URL's search, the side panel's tab actions, and the layout updates the page made. */
+const panelState = vi.hoisted(() => ({
+	search: {} as Record<string, unknown>,
+	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
+	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
+}));
+const invState = vi.hoisted(() => ({
+	investigation: {
+		id: "inv-1",
+		title: "Thread Investigation",
+		status: "running" as const,
+		kind: "chat",
+		harness: "mock-harness",
+		model: "base-model",
+		effort: null,
+		accessLevel: "auto-edits",
+		startedAt: "2026-10-11T16:00:00.000Z",
+		completedAt: null,
+		error: null,
+		stopRequested: false,
+		lastTurnOutcome: null,
+		endReason: null,
+		workspace: { layout: "single" as const, cwd: "/app", repos: [] },
+	},
+	isLoading: false,
+	error: null,
+	refetch: vi.fn(),
+	isActive: true,
+	stopRequested: false,
+	events: [] as CanonicalEvent[],
+	pending: [],
+	queued: [],
+	steps: [],
+	asks: [],
+	ended: false,
+	resumable: false,
+	continuable: false,
+	resumeBlockedReason: null as string | null,
+	stop: vi.fn(),
+}));
+
+vi.mock("@/components/investigation/useInvestigationRun", () => ({
+	useInvestigationRun: () => ({
+		...invState,
+		sendMessage,
+	}),
+}));
+
+// ThreadPage reads the agent choice from its light module (#1101 category 12).
+vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/components/agent/agent-choice")>()),
+	useAgentChoice: () => ({
+		harnesses: [
+			{
+				id: "mock-harness",
+				label: "Agent",
+				checked: { outcome: "answers-acp" },
+			},
+			{ id: "codex", label: "Codex", checked: { outcome: "answers-acp" } },
+		],
+		effective: undefined,
+		model: "base-model",
+		models: {},
+		efforts: {},
+		axes: { accessLevels: {} },
+		isLoading: false,
+	}),
+	modelName: (_h: unknown, m: string) => m,
+}));
+
+// 3d891b694: the header reads who answered from the answer calls.
+vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
+	useAnsweredHere: () => [],
+	useAnswerAsk: () => ({
+		mutate: vi.fn(),
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useCompactThread: () => ({ mutate: vi.fn(), isPending: false }),
+	useResumeInvestigation: () => ({
+		mutate: vi.fn(),
+		isPending: false,
+	}),
+	useHandoffPreview: (_id: string, harness: string | undefined) => ({
+		data: harness
+			? { route: "handoff", carried: "2 messages", preflight: null }
+			: undefined,
+	}),
+}));
+
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
+	useRepository: () => ({ data: null }),
+}));
+
+// The header reads an alert's thread as its incident (#1101).
+vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
+	useIncident: () => ({ data: undefined }),
+}));
+
+vi.mock("@/lib/api/hooks/use-services-orpc", () => ({
+	useService: () => ({ data: null }),
+}));
+
+vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
+
+// The attention lane's hooks and bell call the API; this file tests sending only.
+vi.mock("@/lib/attention/use-attention", () => ({
+	useOpeningRead: () => ({ data: undefined, isFetched: false }),
+	useReadAdvance: vi.fn(),
+	useTabVisible: () => true,
+}));
+// 2e87e72c3: the header ⋯ reads the follow state at every width.
+vi.mock("@/components/attention/FollowButton", () => ({
+	FollowButton: () => null,
+}));
+// The follow hook lives apart from its button, which loads after the first content.
+vi.mock("@/components/attention/thread-follow", () => ({
+	useThreadFollow: () => ({ follow: null, choose: vi.fn() }),
+}));
+vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
+	useSchedules: () => ({ data: { canEdit: false } }),
+}));
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useVisitThread: vi.fn(),
+	useFeedRow: () => undefined,
+	useThreadStatuses: () => ({ data: undefined }),
+	useSettleThread: () => ({ mutate: vi.fn() }),
+	useForkThread: () => ({ mutateAsync: forkThread }),
+}));
+vi.mock("./aside", () => ({
+	AsideHost: () => null,
+	askAside: vi.fn(),
+	btwQuestion: () => null,
+	onPrimeAside: () => () => {},
+}));
+
+vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
+	useThreadLinks: () => ({ data: undefined }),
+	useLinksFollowSubagents: () => undefined,
+}));
+vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
+	useThreadContext: () => ({ data: null, isLoading: false }),
+}));
+
+vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
+	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
+}));
+
+vi.mock("@/hooks/use-page-title", () => ({
+	usePageTitle: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ children }: { children: ReactNode }) => children,
+	useSearch: () => panelState.search,
+	useNavigate: () => navigate,
+}));
+
+vi.mock("./RewindDialog", () => ({
+	RewindDialog: (props: {
+		onKept: (kept: { text: string; why: string }) => void;
+	}) => {
+		rewindState.onKept = props.onKept;
+		return null;
+	},
+}));
+
+// The parent line reads the thread tree; it sits outside the transcript since #1101.
+vi.mock("@/components/investigation/transcript/ChildCards", () => ({
+	ParentBar: () => null,
+}));
+
+vi.mock("@/components/investigation/RunDock", () => ({
+	RunDock: () => <div data-testid="run-dock" />,
+}));
+
+vi.mock("@/components/shell/PanelShell", () => ({
+	RightPanel: ({ children }: { children: ReactNode }) => children,
+	// The page reads the panel's Widen state since the diff-and-panes climb fix.
+	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
+}));
+
+vi.mock("./panel/ThreadSidePanel", () => ({
+	ThreadSidePanel: (props: {
+		paneCtx?: (p: string) => { closeTab: () => void };
+	}) => {
+		panelState.paneCtx = props.paneCtx ?? null;
+		return <div data-testid="thread-panel" />;
+	},
+	PanelStack: ({ children }: { children: ReactNode }) => children,
+}));
+
+vi.mock("./panel/use-thread-panes", () => ({
+	useThreadPanes: () => ({
+		tools: [],
+		layout: {
+			split: null,
+			ratio: 0.5,
+			opened: [],
+			closed: [],
+			order: [],
+			browserUrl: null,
+		},
+		setLayout: (
+			u: (l: { closed: string[]; split: string | null }) => unknown,
+		) => {
+			panelState.layouts.push(u);
+		},
+		open: () => {},
+	}),
+}));
+
+vi.mock("./panel/KindTab", () => ({
+	KindTab: () => null,
+}));
+
+vi.mock("./panel/ThreadTab", () => ({
+	ThreadTab: () => null,
+	prAnswersOf: () => null,
+}));
+vi.mock("@/components/schedules/schedule-templates", () => ({
+	AddScheduleFromThread: () => null,
+}));
+
+vi.mock("./SubagentPane", () => ({
+	SubagentPane: () => <div data-testid="subagent-pane" />,
+}));
+
+if (typeof globalThis.ResizeObserver === "undefined") {
+	globalThis.ResizeObserver = class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	};
+}
+
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+/** A server window with nothing loaded before or after unless a test says so. */
+const windowOf = (over: { hasBefore?: boolean } = {}) => ({
+	source: "server",
+	landing: null,
+	context: { agentBefore: false, endsBefore: 0, operatorsBefore: 0 },
+	hasBefore: false,
+	hasAfter: false,
+	trimmed: false,
+	edges: { before: "idle", after: "idle" },
+	change: "replace",
+	loadBefore: vi.fn(),
+	loadAfter: vi.fn(),
+	folded: new Map(),
+	unfold: vi.fn(),
+	follow: vi.fn(),
+	connection: "live",
+	unsaved: 0,
+	lost: 0,
+	index: undefined,
+	store: { lo: null },
+	items: [],
+	version: 1,
+	pull: vi.fn(),
+	jumpTo: vi.fn(),
+	full: vi.fn(),
+	reopen: vi.fn(),
+	toTail: vi.fn(),
+	...over,
+});
+
+const said = (seq: number, text: string) =>
+	({
+		kind: "operator_message",
+		runId: "inv-1",
+		branchId: "run",
+		path: [],
+		seq,
+		ts: "2026-11-26T05:00:00.000Z",
+		text,
+		mode: "queue",
+		delivered: true,
+	}) as CanonicalEvent;
+
+const base = { ...invState.investigation };
+
+beforeAll(async () => {
+	await import("./Composer");
+	await loadEditorKit();
+});
+
+beforeEach(() => {
+	localStorage.clear();
+	h.realTranscript = false;
+	h.toast.mockClear();
+	sendMessage.mockClear();
+	invState.events = [];
+	invState.isActive = true;
+	invState.investigation = { ...base };
+	delete (invState as { window?: unknown }).window;
+	container = document.createElement("div");
+	document.body.appendChild(container);
+	root = createRoot(container);
+});
+
+afterEach(async () => {
+	await act(async () => root.unmount());
+	container.remove();
+	document.body.innerHTML = "";
+});
+
+const q = (id: string) =>
+	document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+async function render() {
+	await act(async () => root.render(<ThreadPage id="inv-1" />));
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+	await settleEditor();
+}
+
+function finished(over: Record<string, unknown> = {}) {
+	invState.isActive = false;
+	invState.investigation = {
+		...base,
+		status: "completed",
+		completedAt: "2026-10-11T16:10:00.000Z",
+		...over,
+	} as unknown as typeof base;
+}
+
+describe("the thread page's permission chip on a follow-up (COMP1)", () => {
+	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {
+		finished();
+		await render();
+		const chip = q("access-chip");
+		if (!chip) throw new Error("no access chip");
+		expect(chip.getAttribute("data-locked")).toBeNull();
+		await act(async () => chip.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const row = q("access-level-full-access");
+		if (!row) throw new Error("the access chip did not open");
+		await act(async () => row.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "fix it");
+		await act(async () => q("composer-send")?.click());
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		const [text, , options] = sendMessage.mock.calls[0] as [
+			string,
+			string,
+			{ to?: object; fields?: object },
+		];
+		expect(text).toBe("fix it");
+		// useInvestigationRun spreads `to` and `fields` into the message body.
+		expect({ ...options.to, ...options.fields }).toEqual({
+			accessLevel: "full-access",
+		});
+	});
+
+	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {
+		await render();
+		const chip = q("access-chip");
+		if (!chip) throw new Error("no access chip");
+		expect(chip.getAttribute("data-locked")).toBe("");
+		await act(async () => chip.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(q("hint")?.textContent).toBe(
+			"The agent is working. Change it when the turn ends.",
+		);
+	});
+});
+
+describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
+	const usage = { used: 261_000, size: 1_000_000 };
+
+	it("is absent on a thread with one operator message and reported usage", async () => {
+		finished({ usage });
+		invState.events = [said(1, "first")];
+		await render();
+		expect(q("composer-input")).not.toBeNull();
+		expect(q("context-control")).toBeNull();
+	});
+
+	it("is shown once the transcript holds two operator messages", async () => {
+		finished({ usage });
+		invState.events = [said(1, "first"), said(2, "second")];
+		await render();
+		expect(q("context-control")?.textContent).toContain("Keep");
+	});
+
+	it("is shown with one operator message when the window has earlier events not loaded", async () => {
+		finished({ usage });
+		invState.events = [said(9, "latest")];
+		(invState as { window?: unknown }).window = windowOf({ hasBefore: true });
+		await render();
+		expect(q("context-control")?.textContent).toContain("Keep");
+	});
+});
+
+describe("the thread page's view level (COMP1)", () => {
+	it("draws no view-level switch in the header", async () => {
+		finished();
+		await render();
+		expect(q("thread-page")).not.toBeNull();
+		expect(q("view-level")).toBeNull();
+	});
+
+	it('moves from Standard to Focus on the transcriptView command and toasts "Focus view"', async () => {
+		finished();
+		h.realTranscript = true;
+		(invState as { window?: unknown }).window = windowOf();
+		invState.events = [said(1, "first")];
+		setTranscriptView("standard");
+		await render();
+		await act(async () => runAppCommand("transcriptView"));
+		expect(localStorage.getItem("pl.transcriptView")).toBe("focus");
+		expect(h.toast).toHaveBeenCalledTimes(1);
+		expect(h.toast.mock.calls[0]?.[0]).toMatchObject({
+			title: "Focus view",
+		});
+	});
+});

@@ -418,3 +418,27 @@ describe("ImportFailed (#1239 round 2)", () => {
 		expect(container.textContent).not.toContain("Could not look for projects.");
 	});
 });
+
+describe("ImportResults partial failure (COMP1)", () => {
+	it('puts Retry inside the line that says "2 of 5 could not be added.", not beside Continue', () => {
+		const results = ["a", "b", "c", "d", "e"].map((n, i) => ({
+			path: `/home/u/${n}`,
+			outcome: i < 2 ? ("failed" as const) : ("added" as const),
+			repositoryId: i < 2 ? null : `r:${n}`,
+		}));
+		draw(
+			<ImportResults
+				results={results}
+				byPath={new Map()}
+				pending={false}
+				onRetry={() => undefined}
+				onContinue={() => undefined}
+				onChooseFolder={() => undefined}
+			/>,
+		);
+		const retry = byId("import-retry");
+		const summary = retry?.closest('[data-testid="import-results-summary"]');
+		expect(summary?.textContent ?? "").toContain("2 of 5 could not be added.");
+		expect(summary?.contains(byId("import-continue") ?? null)).toBe(false);
+	});
+});

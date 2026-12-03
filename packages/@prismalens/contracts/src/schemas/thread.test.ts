@@ -9,6 +9,7 @@ import {
 } from "./investigation.js";
 import { AddRepositorySourceSchema } from "./repository.js";
 import {
+	ForkThreadSchema,
 	SettleThreadSchema,
 	StartThreadSchema,
 	ThreadListQuerySchema,
@@ -129,5 +130,23 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		}));
 		const parsed = SettleThreadSchema.parse({ id: REPO, settled: false, restore });
 		expect(parsed.restore).toHaveLength(10_001);
+	});
+});
+
+describe("a fork's permission level (COMP1)", () => {
+	it("ForkThreadSchema keeps accessLevel", () => {
+		expect(
+			ForkThreadSchema.parse({
+				id: REPO,
+				mode: "fork",
+				text: "carry on",
+				accessLevel: "auto",
+			}),
+		).toEqual({
+			id: REPO,
+			mode: "fork",
+			text: "carry on",
+			accessLevel: "auto",
+		});
 	});
 });
