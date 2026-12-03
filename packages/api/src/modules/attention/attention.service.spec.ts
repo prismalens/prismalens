@@ -188,34 +188,91 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 			makeRow("inv-behind", 2, 12),
 			makeRow("inv-diff-gen", 3, 5),
 		];
+		const store: Array<{
+			id: string;
+			investigationId: string;
+			ordinal: number;
+			generation: number;
+			readAt: Date | null;
+		}> = [];
 
 		const prismaMock = {
 			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
 			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
 			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
 			attentionEvent: {
-				updateMany: vi.fn().mockResolvedValue({ count: 0 }),
-				createMany: vi.fn().mockResolvedValue({ count: rows.length }),
-				findMany: vi.fn().mockResolvedValue([
-					{
-						id: "ae-covered",
-						investigationId: "inv-covered",
-						ordinal: 10,
-						generation: 2,
+				updateMany: vi.fn(
+					async (args: {
+						where?: {
+							id?: { in?: string[] };
+							readAt?: Date | null;
+						};
+						data: { readAt?: Date | null };
+					}) => {
+						const ids = args.where?.id?.in;
+						if (!ids) return { count: 0 };
+						let count = 0;
+						for (const row of store) {
+							if (!ids.includes(row.id)) continue;
+							if (
+								args.where &&
+								"readAt" in args.where &&
+								row.readAt !== args.where.readAt
+							) {
+								continue;
+							}
+							row.readAt = args.data.readAt ?? null;
+							count++;
+						}
+						return { count };
 					},
-					{
-						id: "ae-behind",
-						investigationId: "inv-behind",
-						ordinal: 12,
-						generation: 2,
+				),
+				createMany: vi.fn(
+					(args: {
+						data: Array<{
+							investigationId: string;
+							ordinal: number;
+							generation: number;
+							readAt?: Date | null;
+						}>;
+					}) => {
+						const p = Promise.resolve({ count: args.data.length });
+						return Object.assign(p, { createData: args.data });
 					},
-					{
-						id: "ae-diff-gen",
-						investigationId: "inv-diff-gen",
-						ordinal: 5,
-						generation: 3,
+				),
+				findMany: vi.fn(
+					async (args?: {
+						where?: {
+							readAt?: Date | null;
+							investigationId?: { in?: string[] };
+						};
+					}) => {
+						const where = args?.where;
+						return store
+							.filter((row) => {
+								if (
+									where &&
+									"readAt" in where &&
+									row.readAt !== where.readAt
+								) {
+									return false;
+								}
+								if (
+									where?.investigationId?.in &&
+									!where.investigationId.in.includes(row.investigationId)
+								) {
+									return false;
+								}
+								return true;
+							})
+							.map(({ id, investigationId, ordinal, generation }) => ({
+								id,
+								investigationId,
+								ordinal,
+								generation,
+							}));
 					},
-				]),
+				),
 			},
 			threadRead: {
 				findMany: vi
@@ -225,6 +282,109 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 						{ investigationId: "inv-covered", generation: 2, ordinal: 10 },
 						{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
 						{ investigationId: "inv-diff-gen", generation: 2, ordinal: 99 },
+					]),
+			},
+			$transaction: vi.fn(
+				async (
+					ops: Array<
+						Promise<unknown> & {
+							createData?: Array<{
+								investigationId: string;
+								ordinal: number;
+								generation: number;
+								readAt?: Date | null;
+							}>;
+						}
+					>,
+				) => {
+					const results = await Promise.all(ops);
+					for (const op of ops) {
+						if (!op.createData) continue;
+						for (const item of op.createData) {
+							store.push({
+								id: `ae-${store.length + 1}`,
+								investigationId: item.investigationId,
+								ordinal: item.ordinal,
+								generation: item.generation,
+								readAt: item.readAt ?? null,
+							});
+						}
+					}
+					return results;
+				},
+			),
+		};
+		const statusesMock = {
+			statuses: vi
+				.fn()
+				.mockResolvedValue(
+					new Map(rows.map((r) => [r.id, { status: "done" as const }])),
+				),
+		};
+
+		const service = new AttentionService(
+			prismaMock as unknown as PrismaService,
+			statusesMock as never,
+			{} as never,
+		);
+
+		await service.scan(now);
+
+		expect(prismaMock.threadRead.findMany).toHaveBeenCalledTimes(2);
+		expect(store).toEqual([
+			{
+				id: "ae-1",
+				investigationId: "inv-covered",
+				ordinal: 10,
+				generation: 2,
+				readAt: now,
+			},
+			{
+				id: "ae-2",
+				investigationId: "inv-behind",
+				ordinal: 12,
+				generation: 2,
+				readAt: null,
+			},
+			{
+				id: "ae-3",
+				investigationId: "inv-diff-gen",
+				ordinal: 5,
+				generation: 3,
+				readAt: null,
+			},
+		]);
+	});
+
+	it("settles covered unread events even when no thread changed status in the scan", async () => {
+		const rows = [
+			{
+				...makeRow("inv-unchanged", 2, 10),
+				attention: { lastStatus: "done", follow: null, turnEndedAt: now },
+			},
+		];
+
+		const prismaMock = {
+			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
+			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
+			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
+			attentionEvent: {
+				updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+				createMany: vi.fn().mockResolvedValue({ count: 0 }),
+				findMany: vi.fn().mockResolvedValue([
+					{
+						id: "ae-unchanged",
+						investigationId: "inv-unchanged",
+						ordinal: 10,
+						generation: 2,
+					},
+				]),
+			},
+			threadRead: {
+				findMany: vi
+					.fn()
+					.mockResolvedValue([
+						{ investigationId: "inv-unchanged", generation: 2, ordinal: 10 },
 					]),
 			},
 			$transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -245,28 +405,11 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 
 		await service.scan(now);
 
-		expect(prismaMock.attentionEvent.findMany).toHaveBeenCalledWith({
-			where: {
-				readAt: null,
-				investigationId: { in: ["inv-covered", "inv-behind", "inv-diff-gen"] },
-			},
-			select: {
-				id: true,
-				investigationId: true,
-				ordinal: true,
-				generation: true,
-			},
+		expect(prismaMock.$transaction).not.toHaveBeenCalled();
+		expect(prismaMock.attentionEvent.updateMany).toHaveBeenCalledWith({
+			where: { id: { in: ["ae-unchanged"] }, readAt: null },
+			data: { readAt: now },
 		});
-		expect(prismaMock.threadRead.findMany).toHaveBeenCalledTimes(2);
-		const idUpdates = prismaMock.attentionEvent.updateMany.mock.calls.filter(
-			(args) => "id" in (args[0]?.where ?? {}),
-		);
-		expect(idUpdates.map((args) => args[0])).toEqual([
-			{
-				where: { id: { in: ["ae-covered"] }, readAt: null },
-				data: { readAt: now },
-			},
-		]);
 	});
 });
 

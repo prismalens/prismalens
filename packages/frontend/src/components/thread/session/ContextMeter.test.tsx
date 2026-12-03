@@ -389,6 +389,62 @@ describe("ContextMeter", () => {
 		).toBeNull();
 	});
 
+	it("resets the category drill-down when closed by the parent", async () => {
+		const breakdown = {
+			used: 142_000,
+			size: 200_000,
+			free: 58_000,
+			rows: [
+				{
+					category: "tools" as const,
+					tokens: 15_000,
+					percent: 8,
+					items: [
+						{
+							label: "runbooks.md",
+							category: "tools" as const,
+							tokens: 12_000,
+						},
+					],
+				},
+			],
+			largest: [
+				{ label: "runbooks.md", category: "tools" as const, tokens: 12_000 },
+			],
+			trim: null,
+		};
+		const usage = { used: 142_000, size: 200_000 };
+
+		await renderNode(
+			<ContextMeter open={true} usage={usage} breakdown={breakdown} />,
+		);
+
+		const toolsRow = document.querySelector(
+			'[data-testid="context-category-tools"]',
+		) as HTMLButtonElement | null;
+		expect(toolsRow).not.toBeNull();
+		await act(async () => {
+			toolsRow?.click();
+		});
+		expect(
+			document.querySelector('[data-testid="context-category-items"]'),
+		).not.toBeNull();
+
+		await renderNode(
+			<ContextMeter open={false} usage={usage} breakdown={breakdown} />,
+		);
+		await renderNode(
+			<ContextMeter open={true} usage={usage} breakdown={breakdown} />,
+		);
+
+		expect(
+			document.querySelector('[data-testid="context-breakdown"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="context-category-items"]'),
+		).toBeNull();
+	});
+
 	it("restores focus to the previously focused textarea rather than the context-meter button when closed", async () => {
 		const textarea = document.createElement("textarea");
 		document.body.appendChild(textarea);
