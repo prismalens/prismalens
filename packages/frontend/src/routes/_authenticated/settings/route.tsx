@@ -63,8 +63,10 @@ export const validateSettingsSearch = (
 		typeof search.q === "string" && search.q.trim()
 			? search.q.slice(0, 100)
 			: undefined;
+	const asked = search.add;
 	const add =
-		tab === "projects" && [true, 1, "1", "true"].includes(search.add as never);
+		tab === "projects" &&
+		(asked === true || asked === 1 || asked === "1" || asked === "true");
 	return {
 		tab,
 		agent,
