@@ -773,7 +773,12 @@ export const Transcript = memo(function Transcript({
 			<FoldProvider value={fold}>
 				<TranscriptLinksContext.Provider value={linkValue}>
 					<EditProvider edit={edit} beforeReport={beforeReport}>
-						<WindowedTranscript rows={rows} win={window} live={!!live} />
+						<WindowedTranscript
+							rows={rows}
+							win={window}
+							live={!!live}
+							level={level}
+						/>
 					</EditProvider>
 				</TranscriptLinksContext.Provider>
 			</FoldProvider>
@@ -787,6 +792,7 @@ export const Transcript = memo(function Transcript({
 							<ol
 								className="mx-auto flex w-full max-w-(--lane-w) min-w-0 list-none flex-col gap-3 p-0"
 								data-testid="transcript"
+								data-level={level}
 								data-copy-markdown
 								data-empty={empty ? "" : undefined}
 							>
