@@ -172,17 +172,17 @@ const OWNERS = [
 	[
 		"homebrew",
 		"no_nightly_package",
-		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade moves it.",
+		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
 	],
 	[
 		"scoop",
 		"no_nightly_package",
-		"Scoop carries stable releases only, so this copy follows stable. scoop update moves it.",
+		"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
 	],
 	[
 		"unknown",
 		"unknown_owner",
-		"PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.",
+		"PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
 	],
 ] as const;
 

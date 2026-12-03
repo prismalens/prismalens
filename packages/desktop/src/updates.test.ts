@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	availableUpdate,
 	candidates,
+	checkUpdate,
 	isNewer,
 	nativeAsset,
 	sumFor,
@@ -290,6 +291,142 @@ describe("availableUpdate (#1239)", () => {
 		}) as typeof fetch;
 		expect(await availableUpdate(nsis, offline)).toBe(null);
 	});
+});
+
+describe("checkUpdate (#1239)", () => {
+	/** A GitHub that answers every request with `status` and `body`. */
+	const answering = (status: number, body: string) =>
+		(async () => new Response(body, { status })) as typeof fetch;
+	const throwing = (error: Error) =>
+		(async () => {
+			throw error;
+		}) as typeof fetch;
+
+	it.each([
+		[
+			"a 403 rate limit",
+			answering(403, JSON.stringify({ message: "API rate limit exceeded" })),
+		],
+		["a 500 whose body is an empty list", answering(500, "[]")],
+		["a network that is down", throwing(new TypeError("fetch failed"))],
+		[
+			"a timeout",
+			throwing(new DOMException("The operation timed out.", "TimeoutError")),
+		],
+		["a body that isn't JSON", answering(200, "<!doctype html>")],
+	] as const)(
+		"answers failed when the release list meets %s",
+		async (_what, fetchImpl) => {
+			expect(await checkUpdate(nsis, fetchImpl)).toEqual({ kind: "failed" });
+		},
+	);
+
+	it("answers failed when the network drops after the list was read", async () => {
+		const listed = github(releases(NEXT)).fetchImpl;
+		const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+			if (String(url) !== API) throw new TypeError("fetch failed");
+			return listed(url, init);
+		}) as typeof fetch;
+		expect(await checkUpdate(nsis, fetchImpl)).toEqual({ kind: "failed" });
+	});
+
+	it("answers none for a list it read and failed for one it was refused, on the same current version", async () => {
+		const read = github({ ...releases(CURRENT), ...files(CURRENT) });
+		const refused = github({ ...files(CURRENT), [API]: [403] });
+		expect(await checkUpdate(nsis, read.fetchImpl)).toEqual({ kind: "none" });
+		expect(await checkUpdate(nsis, refused.fetchImpl)).toEqual({
+			kind: "failed",
+		});
+	});
+
+	it.each([
+		["has no SHA256SUMS", "sums"],
+		["has no manifest", "manifest"],
+		["has a manifest SHA256SUMS doesn't match", "digest"],
+		["has no installer row for this OS", "row"],
+		["lists no digest for this OS's installer", "asset-digest"],
+		["answers 404 for this OS's installer", "head"],
+	] as const)(
+		"answers none when the only newer release %s (%s)",
+		async (_what, broken) => {
+			const { fetchImpl } = github({
+				...releases(NEXT),
+				...files(NEXT, broken),
+			});
+			expect(await checkUpdate(nsis, fetchImpl)).toEqual({ kind: "none" });
+		},
+	);
+
+	it.each([
+		[503, "GET", "SHA256SUMS"],
+		[429, "GET", "release-artifacts.json"],
+		[500, "HEAD", EXE(NEXT)],
+	] as const)(
+		"answers failed when the only newer release meets a %i on %s %s",
+		async (status, method, name) => {
+			const { fetchImpl, seen } = github({
+				...releases(NEXT),
+				...files(NEXT),
+				[FILE(NEXT, name)]: [status],
+			});
+			expect(await checkUpdate(nsis, fetchImpl)).toEqual({ kind: "failed" });
+			expect(seen).toContain(`${method} ${FILE(NEXT, name)}`);
+		},
+	);
+
+	it("answers failed when a 503 skips the newest release and the next one is missing", async () => {
+		const { fetchImpl, seen } = github({
+			...releases(OLDER_NEXT, NEXT),
+			...files(NEXT),
+			[FILE(NEXT, EXE(NEXT))]: [503],
+			...files(OLDER_NEXT, "sums"),
+		});
+		expect(await checkUpdate(nsis, fetchImpl)).toEqual({ kind: "failed" });
+		expect(seen).toContain(`HEAD ${FILE(NEXT, EXE(NEXT))}`);
+		expect(seen).toContain(`GET ${FILE(OLDER_NEXT, "SHA256SUMS")}`);
+	});
+
+	it("answers found with the next release when the newest one's HEAD answers 503", async () => {
+		const { fetchImpl, seen } = github({
+			...releases(OLDER_NEXT, NEXT),
+			...files(NEXT),
+			[FILE(NEXT, EXE(NEXT))]: [503],
+			...files(OLDER_NEXT),
+		});
+		expect(await checkUpdate(nsis, fetchImpl)).toEqual({
+			kind: "found",
+			update: {
+				version: OLDER_NEXT,
+				channel: "nightly",
+				url: FILE(OLDER_NEXT, EXE(OLDER_NEXT)),
+			},
+		});
+		expect(seen).toContain(`HEAD ${FILE(NEXT, EXE(NEXT))}`);
+	});
+
+	it.each([
+		["native-nsis", "win32", "x64", EXE(NEXT)],
+		["native-dmg", "darwin", "arm64", DMG(NEXT)],
+		["native-deb", "linux", "x64", DEB(NEXT)],
+	] as const)(
+		"answers found for %s on %s %s, keeping the asset URL of %s",
+		async (owner, platform, arch, name) => {
+			const { fetchImpl } = github({ ...releases(NEXT), ...files(NEXT) });
+			expect(
+				await checkUpdate(
+					{ current: CURRENT, channel: "nightly", owner, platform, arch },
+					fetchImpl,
+				),
+			).toEqual({
+				kind: "found",
+				update: {
+					version: NEXT,
+					channel: "nightly",
+					url: FILE(NEXT, name),
+				},
+			});
+		},
+	);
 });
 
 describe("update check switches", () => {

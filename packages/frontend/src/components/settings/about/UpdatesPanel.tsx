@@ -197,7 +197,7 @@ export function UpdateAvailable({
 								className="text-meta text-text-3"
 								data-testid="about-install-blocked"
 							>
-								{channel.nightlyBlockedText ?? "This copy follows stable"}
+								This copy follows stable
 							</span>
 						)}
 					{status.data?.draining && (

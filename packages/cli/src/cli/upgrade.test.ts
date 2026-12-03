@@ -296,7 +296,7 @@ describe("resolveUpdateChannel", () => {
 			const res = resolveUpdateChannel(realConfig, workspace, "homebrew", undefined, {});
 			expect(res).toEqual({
 				channel: "stable",
-				note: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade moves it.",
+				note: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
 			});
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });

@@ -319,7 +319,7 @@ test("a pruned, uncached nightly starts no runtime, exits non-zero and prints th
 	assert.equal(r.stdout, "");
 	assert.equal(
 		r.stderr.trim(),
-		`prismalens: nightly ${N9} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to the newest nightly.`,
+		`prismalens: nightly ${N9} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to a newer nightly, or install a stable newer than it with npm install -g prismalens@latest and run prismalens --launcher-switch stable. If neither is out yet, wait for one.`,
 	);
 	assert.equal(pointerText(s.cache), before);
 });

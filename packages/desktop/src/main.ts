@@ -134,10 +134,11 @@ import {
 } from "./supervisor.js";
 import { trayStatus } from "./tray.js";
 import {
-	availableUpdate,
 	backendVersion,
+	checkUpdate,
 	latestReleaseUrl,
 	type Update,
+	type UpdateCheck,
 	updateCheckEnabled,
 } from "./updates.js";
 import {
@@ -275,8 +276,18 @@ function updateChannel(): UpdateChannel {
  * channel than the one saved now is looked up again first (#1239).
  */
 async function openUpdate(found: Update | null): Promise<void> {
-	const fresh =
-		found && found.channel !== updateChannel() ? await newerRelease() : found;
+	let fresh = found;
+	if (found && found.channel !== updateChannel()) {
+		// A tray item or notification from before a channel switch: never open its stale target.
+		const again = await checkRelease();
+		update = again.kind === "found" ? again.update : null;
+		refreshTray();
+		if (again.kind !== "found") {
+			await showNoUpdate(again);
+			return;
+		}
+		fresh = again.update;
+	}
 	const owner = appOwner();
 	if (owner === "installer" || owner === "homebrew" || owner === "scoop") {
 		const command =
@@ -295,6 +306,11 @@ async function openUpdate(found: Update | null): Promise<void> {
 			cancelId: 1,
 		});
 		if (response === 0) clipboard.writeText(command);
+		return;
+	}
+	// The channel can change while a dialog or check is open: never open another channel's file.
+	if (fresh && fresh.channel !== updateChannel()) {
+		await openUpdate(fresh);
 		return;
 	}
 	await shell.openExternal(fresh?.url ?? latestReleaseUrl());
@@ -938,11 +954,21 @@ async function showStop(input: {
 	}
 }
 
-async function newerRelease(): Promise<Update | null> {
+/** A check on the channel saved now; one whose channel changed while it ran is run again. */
+async function checkRelease(): Promise<UpdateCheck> {
 	const current = backendVersion(backendMainPath);
-	return current
-		? availableUpdate({ current, channel: updateChannel(), owner: appOwner() })
-		: null;
+	if (!current) return { kind: "failed" };
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const channel = updateChannel();
+		const result = await checkUpdate({ current, channel, owner: appOwner() });
+		if (updateChannel() === channel) return result;
+	}
+	return { kind: "failed" };
+}
+
+async function newerRelease(): Promise<Update | null> {
+	const result = await checkRelease();
+	return result.kind === "found" ? result.update : null;
 }
 
 /** A launch that cannot go on: its dialog, then quit. */
@@ -1399,30 +1425,36 @@ function startPolling(): void {
 
 const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
-/** The macOS menu's "Check for Updates…": always answers, unlike the daily check. */
+/** "Check for Updates…" (tray, macOS menu): always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
-	const current = backendVersion(backendMainPath);
-	const found = await newerRelease();
-	if (found) {
-		void openUpdate(found);
+	const result = await checkRelease();
+	if (result.kind === "found") {
+		void openUpdate(result.update);
 		return;
 	}
+	await showNoUpdate(result);
+}
+
+/** Why there is nothing to download: the lookup failed, a nightly waits for stable, or it's current. */
+async function showNoUpdate(result: UpdateCheck): Promise<void> {
+	const current = backendVersion(backendMainPath);
 	// On stable while running a nightly, nothing newer means waiting, never "up to date" (#1239).
 	const waiting =
 		current && isNightlyVersion(current) && updateChannel() === "stable";
-	await dialog.showMessageBox({
-		title: TITLE,
-		message: !current
-			? "Could not read this build's version"
+	const [message, detail] = !current
+		? ["Could not read this build's version", undefined]
+		: result.kind === "failed"
+			? [
+					"Couldn't check for updates",
+					"GitHub didn't answer, or the release channel changed during the check. Choose Check for Updates… to try again.",
+				]
 			: waiting
-				? `Stable selected; still on nightly ${current}`
-				: "PrismaLens is up to date",
-		detail: !current
-			? undefined
-			: waiting
-				? `Waiting for ${current.slice(0, current.indexOf("-"))} or later.`
-				: `You have ${current}.`,
-	});
+				? [
+						`Stable selected; still on nightly ${current}`,
+						`Waiting for ${current.slice(0, current.indexOf("-"))} or later.`,
+					]
+				: ["PrismaLens is up to date", `You have ${current}.`];
+	await dialog.showMessageBox({ title: TITLE, message, detail });
 }
 
 /** Daily: a notification once per new version, and a tray item to download it. */
@@ -1431,7 +1463,10 @@ function startUpdateChecks(): void {
 	const current = backendVersion(backendMainPath);
 	if (!current || !updateCheckEnabled(process.env)) return;
 	const check = async () => {
-		const found = await newerRelease();
+		const result = await checkRelease();
+		// A failed lookup keeps the last offer; only an answer replaces it.
+		if (result.kind === "failed") return;
+		const found = result.kind === "found" ? result.update : null;
 		const known = update;
 		// Replaced whole, so a channel switched since the last check drops that channel's offer.
 		update = found;

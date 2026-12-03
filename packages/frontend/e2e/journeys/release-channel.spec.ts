@@ -28,7 +28,7 @@ test.describe("#1024 — the release channel on About", () => {
 				.filter({ hasText: "Release channel" }),
 		).toHaveAttribute(
 			"aria-description",
-			"A build of main each night its checks pass. pl upgrade follows it too",
+			"A build of main each night its checks pass",
 		);
 
 		await page.reload();

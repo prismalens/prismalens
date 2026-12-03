@@ -130,12 +130,20 @@ export function nativeAsset(
 	return (row?.name as string | undefined) ?? null;
 }
 
+/** A check's answer: a release to offer, none eligible, or the lookup itself failed (#1239). */
+export type UpdateCheck =
+	| { kind: "found"; update: Update }
+	| { kind: "none" }
+	| { kind: "failed" };
+
 /**
- * The newest release this copy may move to on `channel`, or null. Every candidate needs its
+ * The newest release this copy may move to on `channel`. Every candidate needs its
  * `SHA256SUMS`; a native owner's also needs a manifest whose digest SHA256SUMS lists, a row for
- * this OS's installer with a digest there too, and that file answering a HEAD.
+ * this OS's installer with a digest there too, and that file answering a HEAD. A list that can't
+ * be read, or a candidate skipped only because a server erred (not a 404), is `failed`, never
+ * `none`, so no caller says "up to date" when it couldn't tell.
  */
-export async function availableUpdate(
+export async function checkUpdate(
 	input: {
 		current: string;
 		channel: UpdateChannel;
@@ -144,27 +152,41 @@ export async function availableUpdate(
 		arch?: string;
 	},
 	fetchImpl: typeof fetch = fetch,
-): Promise<Update | null> {
+): Promise<UpdateCheck> {
 	const platform = input.platform ?? process.platform;
 	const arch = input.arch ?? process.arch;
 	const request = (url: string, init: RequestInit = {}) =>
 		fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
 	const ok = (res: Response) => res.status >= 200 && res.status < 400;
+	// A 404 is a missing file, so that release is skipped; any other error may hide a release.
+	let unsure = false;
+	const skip = (res: Response) => {
+		if (res.status !== 404) unsure = true;
+	};
 	try {
 		const res = await request(RELEASES_API, {
 			headers: { accept: "application/vnd.github+json" },
 		});
-		if (!res.ok) return null;
+		if (!res.ok) return { kind: "failed" };
 		const releases = await res.json();
 		for (const version of candidates(releases, input.current, input.channel)) {
 			const download = `${RELEASES}/download/v${version}`;
 			const sumsRes = await request(`${download}/SHA256SUMS`);
-			if (!sumsRes.ok) continue;
+			if (!sumsRes.ok) {
+				skip(sumsRes);
+				continue;
+			}
 			const sums = await sumsRes.text();
-			if (!NATIVE_FORMAT[input.owner])
-				return { version, channel: input.channel, url: releaseUrl(version) };
+			const found = (url: string): UpdateCheck => ({
+				kind: "found",
+				update: { version, channel: input.channel, url },
+			});
+			if (!NATIVE_FORMAT[input.owner]) return found(releaseUrl(version));
 			const manifestRes = await request(`${download}/release-artifacts.json`);
-			if (!manifestRes.ok) continue;
+			if (!manifestRes.ok) {
+				skip(manifestRes);
+				continue;
+			}
 			const bytes = Buffer.from(await manifestRes.arrayBuffer());
 			const digest = createHash("sha256").update(bytes).digest("hex");
 			if (sumFor(sums, "release-artifacts.json") !== digest) continue;
@@ -176,12 +198,24 @@ export async function availableUpdate(
 			);
 			if (!name || !sumFor(sums, name)) continue;
 			const url = `${download}/${encodeURIComponent(name)}`;
-			if (!ok(await request(url, { method: "HEAD", redirect: "manual" })))
+			const head = await request(url, { method: "HEAD", redirect: "manual" });
+			if (!ok(head)) {
+				skip(head);
 				continue;
-			return { version, channel: input.channel, url };
+			}
+			return found(url);
 		}
-		return null;
+		return unsure ? { kind: "failed" } : { kind: "none" };
 	} catch {
-		return null;
+		return { kind: "failed" };
 	}
+}
+
+/** `checkUpdate`'s release, or null when there is none or the lookup failed. */
+export async function availableUpdate(
+	input: Parameters<typeof checkUpdate>[0],
+	fetchImpl: typeof fetch = fetch,
+): Promise<Update | null> {
+	const result = await checkUpdate(input, fetchImpl);
+	return result.kind === "found" ? result.update : null;
 }

@@ -345,7 +345,7 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 			).rejects.toMatchObject({
 				code: "BAD_REQUEST",
 				message:
-					"PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.",
+					"PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
 			});
 			expect(() =>
 				readFileSync(join(workspace, "update-channel.json"), "utf8"),

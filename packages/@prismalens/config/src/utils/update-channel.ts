@@ -109,15 +109,15 @@ const NIGHTLY: Record<
 	installer: { block: "no_nightly_package", text: NO_SCRIPT_NIGHTLY },
 	homebrew: {
 		block: "no_nightly_package",
-		text: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade moves it.",
+		text: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
 	},
 	scoop: {
 		block: "no_nightly_package",
-		text: "Scoop carries stable releases only, so this copy follows stable. scoop update moves it.",
+		text: "Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
 	},
 	unknown: {
 		block: "unknown_owner",
-		text: "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.",
+		text: "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
 	},
 };
 

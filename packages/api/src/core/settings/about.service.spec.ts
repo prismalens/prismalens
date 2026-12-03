@@ -134,12 +134,12 @@ describe("AboutService nightly by owner, and the channel it then follows (#1239)
 		[
 			"scoop",
 			"no_nightly_package",
-			"Scoop carries stable releases only, so this copy follows stable. scoop update moves it.",
+			"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
 			"stable",
 		],
-		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
-		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
-		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
+		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
+		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
+		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
 	])(
 		"a spawned backend owned by %s with nightly saved reports block %s and the text for it: %s",
 		async (owner, block, text, current) => {

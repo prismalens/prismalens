@@ -787,7 +787,7 @@ test("cr-1011: with PRISMALENS_ALLOW_DOWNGRADE=1, a previous stable still needs 
 	assert.equal(back.status, 1, back.stderr);
 	assert.ok(
 		back.stderr.includes(
-			"the previous runtime is stable 0.5.5, but this launcher runs stable 0.5.6; install that launcher with npm install -g prismalens@0.5.5, then run pl again with PRISMALENS_ALLOW_DOWNGRADE=1 set",
+			"the previous runtime is stable 0.5.5, but this launcher runs stable 0.5.6; install that launcher with npm install -g prismalens@0.5.5, then run prismalens --launcher-switch previous with PRISMALENS_ALLOW_DOWNGRADE=1 set",
 		),
 		back.stderr,
 	);

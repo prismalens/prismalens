@@ -1356,7 +1356,7 @@ async function switchTo(argv, ctx) {
 		// A stable runtime is this launcher's own version; another one comes from npm.
 		if (want.channel === "stable" && want.version !== own.version)
 			throw new LauncherError(
-				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run pl again${older(want.version, pointer.current.version) ? " with PRISMALENS_ALLOW_DOWNGRADE=1 set" : ""}`,
+				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run prismalens --launcher-switch previous${older(want.version, pointer.current.version) ? " with PRISMALENS_ALLOW_DOWNGRADE=1 set" : ""}`,
 			);
 	} else
 		throw new LauncherError(
@@ -1431,7 +1431,7 @@ async function resolveRuntime({ root, target, own, net }) {
 			if (!(error instanceof NotFound) || want.channel !== "nightly")
 				throw error;
 			throw new LauncherError(
-				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to the newest nightly.`,
+				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to a newer nightly, or install a stable newer than it with npm install -g prismalens@latest and run prismalens --launcher-switch stable. If neither is out yet, wait for one.`,
 			);
 		}
 	}
