@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setActiveSurface } from "@/components/kit/registry";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
@@ -125,6 +126,7 @@ beforeEach(() => {
 	root = createRoot(container);
 });
 afterEach(async () => {
+	setActiveSurface(null);
 	await act(async () => root.unmount());
 	container.remove();
 });
@@ -280,6 +282,43 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[data-testid="palette-keys"]')?.textContent,
 		).not.toContain("Move");
+	});
+
+	it("omits AltEnter Actions and ignores Alt+Enter when a focused surface action is highlighted while recent threads are listed", async () => {
+		setActiveSurface({
+			id: "sample.row",
+			ctx: () => ({ command: "echo hi", facts: {}, log: vi.fn() }),
+		});
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="palette-surface-action-copy"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="thread-search-result"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="palette-keys"]')?.textContent,
+		).toBe("Enter OpenTab TypeEsc Close");
+
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					altKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+		expect(
+			document.querySelector('[data-testid^="palette-row-action-"]'),
+		).toBeNull();
 	});
 });
 

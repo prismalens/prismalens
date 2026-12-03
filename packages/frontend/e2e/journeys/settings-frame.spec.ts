@@ -155,4 +155,28 @@ test.describe("#523 — the settings frame", () => {
 			"page",
 		);
 	});
+
+	test("phone section list shows nested pages directly and tapping Devices opens Devices", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/settings");
+		const list = page.getByTestId("settings-section-list");
+		await expect(list).toBeVisible({ timeout: 15_000 });
+
+		await expect(
+			list.getByTestId("settings-section-permissions"),
+		).toBeVisible();
+		await expect(list.getByTestId("settings-section-organizer")).toBeVisible();
+		await expect(list.getByTestId("settings-section-runs")).toBeVisible();
+		await expect(list.getByTestId("settings-section-devices")).toBeVisible();
+		await expect(
+			list.getByTestId("settings-section-alert-intake"),
+		).toBeVisible();
+		await expect(list.getByTestId("settings-section-telemetry")).toBeVisible();
+
+		await list.getByTestId("settings-section-devices").click();
+		await expect(page).toHaveURL(/\/settings\?tab=devices$/);
+		await expect(page.getByTestId("settings-title")).toHaveText("Devices");
+	});
 });

@@ -129,6 +129,7 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 			attentionEvent: {
 				updateMany: vi.fn().mockResolvedValue({ count: 0 }),
 				createMany,
+				findMany: vi.fn().mockResolvedValue([]),
 			},
 			threadRead: {
 				findMany: vi.fn().mockResolvedValue([
@@ -179,5 +180,166 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		expect(behindEvent?.readAt ?? null).toBeNull();
 		expect(noneEvent?.readAt ?? null).toBeNull();
 		expect(diffGenEvent?.readAt ?? null).toBeNull();
+	});
+
+	it("settles unread events whose thread read landed between scan lookup and insert, leaving behind and different-generation events unread", async () => {
+		const rows = [
+			makeRow("inv-covered", 2, 10),
+			makeRow("inv-behind", 2, 12),
+			makeRow("inv-diff-gen", 3, 5),
+		];
+
+		const prismaMock = {
+			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
+			investigation: { findMany: vi.fn().mockResolvedValue(rows) },
+			threadAttention: { upsert: vi.fn().mockResolvedValue({}) },
+			attentionEvent: {
+				updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+				createMany: vi.fn().mockResolvedValue({ count: rows.length }),
+				findMany: vi.fn().mockResolvedValue([
+					{
+						id: "ae-covered",
+						investigationId: "inv-covered",
+						ordinal: 10,
+						generation: 2,
+					},
+					{
+						id: "ae-behind",
+						investigationId: "inv-behind",
+						ordinal: 12,
+						generation: 2,
+					},
+					{
+						id: "ae-diff-gen",
+						investigationId: "inv-diff-gen",
+						ordinal: 5,
+						generation: 3,
+					},
+				]),
+			},
+			threadRead: {
+				findMany: vi
+					.fn()
+					.mockResolvedValueOnce([])
+					.mockResolvedValueOnce([
+						{ investigationId: "inv-covered", generation: 2, ordinal: 10 },
+						{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
+						{ investigationId: "inv-diff-gen", generation: 2, ordinal: 99 },
+					]),
+			},
+			$transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+		};
+		const statusesMock = {
+			statuses: vi
+				.fn()
+				.mockResolvedValue(
+					new Map(rows.map((r) => [r.id, { status: "done" as const }])),
+				),
+		};
+
+		const service = new AttentionService(
+			prismaMock as unknown as PrismaService,
+			statusesMock as never,
+			{} as never,
+		);
+
+		await service.scan(now);
+
+		expect(prismaMock.attentionEvent.findMany).toHaveBeenCalledWith({
+			where: {
+				readAt: null,
+				investigationId: { in: ["inv-covered", "inv-behind", "inv-diff-gen"] },
+			},
+			select: {
+				id: true,
+				investigationId: true,
+				ordinal: true,
+				generation: true,
+			},
+		});
+		expect(prismaMock.threadRead.findMany).toHaveBeenCalledTimes(2);
+		const idUpdates = prismaMock.attentionEvent.updateMany.mock.calls.filter(
+			(args) => "id" in (args[0]?.where ?? {}),
+		);
+		expect(idUpdates.map((args) => args[0])).toEqual([
+			{
+				where: { id: { in: ["ae-covered"] }, readAt: null },
+				data: { readAt: now },
+			},
+		]);
+	});
+});
+
+describe("AttentionService.onApplicationBootstrap", () => {
+	it("settles every unread event covered by a thread read on startup", async () => {
+		const now = new Date("2026-11-12T10:05:00Z");
+		vi.useFakeTimers();
+		vi.setSystemTime(now);
+		vi.spyOn(liveChanges, "subscribe").mockImplementation(
+			async function* () {},
+		);
+
+		const prismaMock = {
+			attentionEvent: {
+				findMany: vi.fn().mockResolvedValue([
+					{
+						id: "ae-covered",
+						investigationId: "inv-covered",
+						ordinal: 10,
+						generation: 2,
+					},
+					{
+						id: "ae-behind",
+						investigationId: "inv-behind",
+						ordinal: 12,
+						generation: 2,
+					},
+					{
+						id: "ae-diff-gen",
+						investigationId: "inv-diff-gen",
+						ordinal: 5,
+						generation: 3,
+					},
+				]),
+				updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+			},
+			threadRead: {
+				findMany: vi.fn().mockResolvedValue([
+					{ investigationId: "inv-covered", generation: 2, ordinal: 10 },
+					{ investigationId: "inv-behind", generation: 2, ordinal: 9 },
+					{ investigationId: "inv-diff-gen", generation: 2, ordinal: 99 },
+				]),
+			},
+		};
+		const windowMock = { registerPosition: vi.fn() };
+		const service = new AttentionService(
+			prismaMock as unknown as PrismaService,
+			{} as never,
+			windowMock as never,
+		);
+
+		try {
+			service.onApplicationBootstrap();
+			for (let i = 0; i < 10; i++) await Promise.resolve();
+
+			expect(windowMock.registerPosition).toHaveBeenCalledTimes(1);
+			expect(prismaMock.attentionEvent.findMany).toHaveBeenCalledWith({
+				where: { readAt: null },
+				select: {
+					id: true,
+					investigationId: true,
+					ordinal: true,
+					generation: true,
+				},
+			});
+			expect(prismaMock.attentionEvent.updateMany).toHaveBeenCalledWith({
+				where: { id: { in: ["ae-covered"] }, readAt: null },
+				data: { readAt: now },
+			});
+		} finally {
+			service.onApplicationShutdown();
+			vi.useRealTimers();
+			vi.restoreAllMocks();
+		}
 	});
 });

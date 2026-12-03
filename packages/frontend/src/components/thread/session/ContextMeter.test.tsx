@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextMeter, ContextTable, MeterRing } from "./ContextMeter";
@@ -62,6 +62,17 @@ async function renderNode(node: ReactNode) {
 	await act(async () => {
 		await vi.dynamicImportSettled();
 	});
+}
+
+function ControlledOpenMeter() {
+	const [open, setOpen] = useState(true);
+	return (
+		<ContextMeter
+			usage={{ used: 50_000, size: 200_000 }}
+			open={open}
+			onOpenChange={setOpen}
+		/>
+	);
 }
 
 beforeEach(() => {
@@ -376,6 +387,37 @@ describe("ContextMeter", () => {
 		expect(
 			document.querySelector('[data-testid="context-category-items"]'),
 		).toBeNull();
+	});
+
+	it("restores focus to the previously focused textarea rather than the context-meter button when closed", async () => {
+		const textarea = document.createElement("textarea");
+		document.body.appendChild(textarea);
+		textarea.focus();
+		expect(document.activeElement).toBe(textarea);
+
+		try {
+			await renderNode(<ControlledOpenMeter />);
+			const dialog = document.querySelector(
+				'[role="dialog"][data-testid="context-meter-dialog"]',
+			);
+			expect(dialog).not.toBeNull();
+			const closeButton = Array.from(
+				dialog?.querySelectorAll("button") ?? [],
+			).find((b) => b.textContent?.trim() === "Close");
+			expect(closeButton).not.toBeUndefined();
+			await act(async () => {
+				closeButton?.click();
+			});
+			await act(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			});
+			expect(
+				document.querySelector('[data-testid="context-meter-dialog"]'),
+			).toBeNull();
+			expect(document.activeElement).toBe(textarea);
+		} finally {
+			textarea.remove();
+		}
 	});
 });
 
