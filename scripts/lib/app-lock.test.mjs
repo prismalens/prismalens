@@ -6,8 +6,10 @@
 // @stablelib/*) cannot change what ships.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -18,7 +20,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { installApp, lockFor, lockStale, treeDrift } from "./app-lock.mjs";
+import {
+	installApp,
+	lockFor,
+	lockStale,
+	treeDrift,
+	updateLock,
+} from "./app-lock.mjs";
 
 const scratch = [];
 after(() => {
@@ -453,4 +461,188 @@ test("installApp refuses a lock whose packages need install scripts and names th
 		},
 	);
 	assert.equal(installs, 0);
+});
+
+// updateLock
+
+// The registry is a child process: updateLock runs npm synchronously, so a server in this process
+// could not answer while it waits. Packuments and tarballs are plain files the server reads per request.
+const REGISTRY_SERVER = `
+const { createServer } = require("node:http");
+const { readFileSync } = require("node:fs");
+const { basename, join } = require("node:path");
+const dir = process.argv[1];
+const server = createServer((req, res) => {
+	const url = decodeURIComponent(req.url.split("?")[0]);
+	try {
+		const file = url.endsWith(".tgz")
+			? join(dir, basename(url))
+			: join(dir, url.slice(1) + ".json");
+		const body = readFileSync(file);
+		res.end(url.endsWith(".tgz") ? body : String(body).replaceAll("__REGISTRY__", "http://127.0.0.1:" + server.address().port));
+	} catch {
+		res.statusCode = 404;
+		res.end("{}");
+	}
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+`;
+
+const registries = [];
+after(() => {
+	for (const child of registries) {
+		child.stdout.destroy();
+		child.kill();
+	}
+});
+
+/** A loopback npm registry over a temp dir, with `publish` and an `npm` runner pointed at it. */
+async function startRegistry() {
+	const root = tempDir();
+	const dir = join(root, "registry");
+	mkdirSync(dir);
+	const child = spawn(process.execPath, ["-e", REGISTRY_SERVER, dir], {
+		stdio: ["ignore", "pipe", "inherit"],
+	});
+	registries.push(child);
+	const port = await new Promise((resolve, reject) => {
+		child.once("error", reject);
+		child.once("exit", (code) =>
+			reject(new Error(`fixture registry exited with ${code}`)),
+		);
+		child.stdout.once("data", (chunk) => resolve(Number(String(chunk))));
+	});
+	const userrc = join(root, "user.npmrc");
+	const globalrc = join(root, "global.npmrc");
+	writeFileSync(userrc, "");
+	writeFileSync(globalrc, "");
+	const env = {
+		...process.env,
+		npm_config_registry: `http://127.0.0.1:${port}/`,
+		npm_config_cache: join(root, "cache"),
+		npm_config_userconfig: userrc,
+		npm_config_globalconfig: globalrc,
+		npm_config_audit: "false",
+		npm_config_fund: "false",
+		npm_config_update_notifier: "false",
+	};
+	return {
+		publish(name, version, dependencies = {}) {
+			const tarball = makeTarball({
+				"package.json": { name, version, dependencies },
+			});
+			copyFileSync(tarball, join(dir, `${name}-${version}.tgz`));
+			const data = readFileSync(tarball);
+			const file = join(dir, `${name}.json`);
+			const packument = existsSync(file)
+				? JSON.parse(readFileSync(file, "utf8"))
+				: { name, versions: {} };
+			packument.versions[version] = {
+				name,
+				version,
+				dependencies,
+				dist: {
+					tarball: `__REGISTRY__/${name}/-/${name}-${version}.tgz`,
+					integrity: `sha512-${createHash("sha512").update(data).digest("base64")}`,
+					shasum: createHash("sha1").update(data).digest("hex"),
+				},
+			};
+			packument["dist-tags"] = { latest: version };
+			writeFileSync(file, JSON.stringify(packument));
+		},
+		run(command, args, cwd) {
+			const viaCmd = process.platform === "win32" && command === "npm";
+			execFileSync(
+				viaCmd ? "cmd.exe" : command,
+				viaCmd ? ["/d", "/c", command, ...args] : args,
+				{ cwd, env, stdio: ["ignore", "pipe", "pipe"] },
+			);
+		},
+	};
+}
+
+/** A staging dir holding `manifest` as its package.json. */
+function stage(manifest) {
+	const dir = tempDir();
+	writeJson(join(dir, "package.json"), manifest);
+	return dir;
+}
+
+/** The committed-lock shape: npm's resolve of `manifest` against the registry as it is now, tab-indented. */
+function seedLock(registry, manifest) {
+	const dir = stage(manifest);
+	registry.run("npm", ["install", "--package-lock-only"], dir);
+	const lock = JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8"));
+	const lockPath = join(tempDir(), "npm-shrinkwrap.json");
+	writeFileSync(lockPath, `${JSON.stringify(lock, null, "\t")}\n`);
+	return lockPath;
+}
+
+/** `{ "node_modules/x": version }` for every package in a lock but the root. */
+function lockedVersions(lockPath) {
+	const { packages } = JSON.parse(readFileSync(lockPath, "utf8"));
+	return Object.fromEntries(
+		Object.entries(packages)
+			.filter(([path]) => path !== "")
+			.map(([path, entry]) => [path, entry.version]),
+	);
+}
+
+const APP = { name: "prismalens", version: "1.0.0" };
+
+test("updateLock leaves the lock byte-identical when no range changed, keeping the lock's version over the manifest's, and leaves no package-lock.json in the staging dir", async () => {
+	const registry = await startRegistry();
+	registry.publish("a", "1.0.0", { c: "^1.0.0" });
+	registry.publish("b", "1.0.0");
+	registry.publish("c", "1.0.0");
+	const manifest = { ...APP, dependencies: { a: "^1.0.0", b: "^1.0.0" } };
+	const lockPath = seedLock(registry, manifest);
+	const before = readFileSync(lockPath, "utf8");
+	registry.publish("a", "1.1.0", { c: "^1.0.0" });
+	registry.publish("b", "1.0.1");
+	registry.publish("c", "1.1.0");
+	const stagingDir = stage({ ...manifest, version: "2.0.0" });
+
+	updateLock(stagingDir, lockPath, registry.run);
+
+	const after = readFileSync(lockPath, "utf8");
+	assert.equal(after, before);
+	const lock = JSON.parse(after);
+	assert.equal(lock.version, "1.0.0");
+	assert.equal(lock.packages[""].version, "1.0.0");
+	assert.equal(existsSync(join(stagingDir, "package-lock.json")), false);
+});
+
+test("updateLock moves only the subtree of the direct range that changed, leaving packages with newer releases at their locked versions", async () => {
+	const registry = await startRegistry();
+	registry.publish("a", "1.0.0", { c: "^1.0.0" });
+	registry.publish("b", "1.0.0");
+	registry.publish("c", "1.0.0");
+	const lockPath = seedLock(registry, {
+		...APP,
+		dependencies: { a: "^1.0.0", b: "^1.0.0" },
+	});
+	registry.publish("a", "1.1.0", { c: "^1.0.0", d: "^1.0.0" });
+	registry.publish("b", "1.0.1");
+	registry.publish("c", "1.1.0");
+	registry.publish("d", "1.0.0");
+	const stagingDir = stage({
+		...APP,
+		dependencies: { a: "^1.1.0", b: "^1.0.0" },
+	});
+
+	updateLock(stagingDir, lockPath, registry.run);
+
+	assert.deepEqual(lockedVersions(lockPath), {
+		"node_modules/a": "1.1.0",
+		"node_modules/b": "1.0.0",
+		"node_modules/c": "1.0.0",
+		"node_modules/d": "1.0.0",
+	});
+	const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+	assert.deepEqual(lock.packages[""].dependencies, {
+		a: "^1.1.0",
+		b: "^1.0.0",
+	});
+	assert.equal(lock.packages[""].version, "1.0.0");
 });

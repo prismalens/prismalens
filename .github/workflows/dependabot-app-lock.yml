@@ -41,7 +41,7 @@ jobs:
       # `lock:app` stages the built packages.
       - run: pnpm build
       - run: pnpm lock:app
-      # lock:app re-resolves every transitive pin, so only a moved declaration is worth committing.
+      # Commit only when a declaration moved: lock:app keeps every other locked version.
       - name: Did the app's dependencies move
         id: stale
         run: |
