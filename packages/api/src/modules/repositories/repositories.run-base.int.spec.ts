@@ -198,6 +198,37 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		});
 	});
 
+	it("flags the worktrees unread, never truncated, when git refuses -z and would split a path on its newline", async () => {
+		const { setCheckoutGit } = await import("../../infrastructure/dispatch/checkout-lease.js");
+		const dir = folderRepo("old-git", "main");
+		const added = await repos.addSource({ source: dir });
+		setCheckoutGit(async (args) => {
+			if (args.includes("-z")) throw new Error("error: unknown switch `z'");
+			return {
+				stdout: [
+					"worktree /code/shop",
+					"HEAD aaaa",
+					"branch refs/heads/main",
+					"",
+					"worktree /code/shop\nfix",
+					"HEAD bbbb",
+					"branch refs/heads/fix",
+					"",
+				].join("\n"),
+				stderr: "",
+			};
+		});
+		try {
+			expect(await runBase(added.id)).toMatchObject({
+				workspace: "worktree",
+				worktrees: [],
+				worktreesUnread: true,
+			});
+		} finally {
+			setCheckoutGit(null);
+		}
+	});
+
 	it("leaves worktreesUnread off whenever git listed them, even an empty list or a URL project", async () => {
 		const dir = folderRepo("listed", "main");
 		const added = await repos.addSource({ source: dir });
