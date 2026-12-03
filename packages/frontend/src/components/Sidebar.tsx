@@ -271,25 +271,27 @@ function MainBar({
 				className="flex h-(--header-h) shrink-0 items-center gap-2.5 pr-2 pl-4 max-xl:justify-center max-xl:px-0 [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:px-0"
 			>
 				{/* The mark is the way Home; there is no Home row. */}
-				<NavLink
-					to="/new"
-					aria-label="Home"
-					aria-current={pathname === "/new" ? "page" : undefined}
-					className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold"
-					data-testid="nav-home"
-				>
-					<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
-					<span className={FULL_ONLY}>PrismaLens</span>
-					{nightlyBuild && (
-						<Badge
-							variant="secondary"
-							className={FULL_ONLY}
-							data-testid="sidebar-nightly"
-						>
-							Nightly
-						</Badge>
-					)}
-				</NavLink>
+				<Hint label="Home" side="right" skip={sidebarFull}>
+					<NavLink
+						to="/new"
+						aria-label="Home"
+						aria-current={pathname === "/new" ? "page" : undefined}
+						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold"
+						data-testid="nav-home"
+					>
+						<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
+						<span className={FULL_ONLY}>PrismaLens</span>
+						{nightlyBuild && (
+							<Badge
+								variant="secondary"
+								className={FULL_ONLY}
+								data-testid="sidebar-nightly"
+							>
+								Nightly
+							</Badge>
+						)}
+					</NavLink>
+				</Hint>
 				<span className={cn("ml-auto", FULL_ONLY)}>
 					<Hint label="Hide the sidebar" keys={["["]} side="right">
 						<button

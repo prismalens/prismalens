@@ -9,6 +9,7 @@ import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { useRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
@@ -18,6 +19,7 @@ import { AddProjectFlow } from "./AddProjectFlow";
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const repos = useRepositories({ limit: 100 });
 	const navigate = useNavigate();
+	const { toast } = useToast();
 	const [open, setOpen] = useState(openAtStart);
 	useEffect(() => {
 		if (openAtStart) setOpen(true);
@@ -56,6 +58,16 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					onAdded={(id) => {
 						setOpen(false);
 						void navigate({ to: "/projects/$id", params: { id } });
+					}}
+					// The imported rows land in this list, so the dialog only closes and counts them.
+					onImported={(done) => {
+						setOpen(false);
+						toast({
+							title:
+								done.added === 1
+									? "Added 1 project"
+									: `Added ${done.added} projects`,
+						});
 					}}
 				/>
 			)}

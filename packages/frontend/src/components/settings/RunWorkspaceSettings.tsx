@@ -72,7 +72,7 @@ function WorkInGroup() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="worktree">A new worktree</SelectItem>
+							<SelectItem value="worktree">New worktree</SelectItem>
 							<SelectItem value="checkout">My checkout</SelectItem>
 						</SelectContent>
 					</Select>

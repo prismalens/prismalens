@@ -26,6 +26,6 @@ export const runsNewThreadsWorkIn = define.setting({
 	anchor: "runs-work-in-row",
 	label: "New threads work in",
 	sentence:
-		"A new worktree or your checkout; each composer can pick otherwise.",
+		"Where a new thread on a local git project works. The composer can pick otherwise.",
 	also: "worktree checkout local folder default composer",
 });
