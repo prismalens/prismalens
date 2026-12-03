@@ -17,17 +17,99 @@ const fixture = (name: string): unknown =>
 		readFileSync(join(__dirname, "__fixtures__", "host-repositories", name), "utf8"),
 	);
 
-/** A host name the registry resolves to `member`: its cloud host, else a self-managed one. */
+/** The cloud host the registry names for `member`. */
 const hostOf = (member: string): string =>
 	CODE_HOSTS.find((c) => memberOf(c) === member)?.facts.host ?? "";
 
+const WS = "https://api.bitbucket.org/2.0/user/workspaces";
+const REPOS = "https://api.bitbucket.org/2.0/repositories";
+
+/** The exact requests each registry member's first page makes; a new member must add its own. */
+const FIRST_PAGE: Record<string, string[]> = {
+	github: [
+		"https://api.github.com/user/repos?per_page=30&page=1&sort=pushed&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member",
+	],
+	gitlab: [
+		"https://gitlab.com/api/v4/projects?membership=true&order_by=last_activity_at&sort=desc&per_page=30&page=1",
+	],
+	bitbucket: [
+		`${WS}?pagelen=100`,
+		`${REPOS}/acme-team?sort=-updated_on&pagelen=100&role=member`,
+		`${REPOS}/side-project?sort=-updated_on&pagelen=100&role=member`,
+	],
+};
+
 /** An answer shaped like each member's listing, so a lister reads it without throwing. */
 const emptyAnswer = (url: string): unknown =>
-	url.startsWith("https://api.bitbucket.org/2.0/user/workspaces")
+	url.startsWith(WS)
 		? fixture("bitbucket-user-workspaces.json")
-		: url.startsWith("https://api.bitbucket.org/2.0/repositories/")
+		: url.startsWith(REPOS)
 			? { values: [] }
 			: [];
+
+interface Repo {
+	name: string;
+	updated: string;
+}
+
+/** The nth newest of a run of timestamps, so a smaller n sorts first. */
+const stamp = (n: number): string =>
+	new Date(Date.UTC(2026, 10, 30) - n * 60_000).toISOString();
+
+/**
+ * A Bitbucket that serves `/user/workspaces` and `/repositories/{slug}` in pages of `size`,
+ * each with a `next` link, and filters by the `q` name search. `peak` is the most requests at once.
+ */
+function bitbucketServer(
+	workspaces: Record<string, Repo[]>,
+	{ size = 100, workspaceSize = 100 } = {},
+) {
+	const calls: string[] = [];
+	const state = { inFlight: 0, peak: 0 };
+	const get = async (raw: string): Promise<unknown> => {
+		calls.push(raw);
+		state.inFlight++;
+		state.peak = Math.max(state.peak, state.inFlight);
+		await new Promise((r) => setTimeout(r, 0));
+		state.inFlight--;
+		const url = new URL(raw);
+		const page = Number(url.searchParams.get("page") ?? 1);
+		const slice = <T>(rows: T[], n: number) => {
+			const out = rows.slice((page - 1) * n, page * n);
+			const next = new URL(raw);
+			next.searchParams.set("page", String(page + 1));
+			return { out, next: page * n < rows.length ? next.toString() : undefined };
+		};
+		if (url.pathname === "/2.0/user/workspaces") {
+			const { out, next } = slice(Object.keys(workspaces), workspaceSize);
+			return {
+				values: out.map((slug) => ({ type: "workspace_access", workspace: { slug } })),
+				next,
+			};
+		}
+		const slug = decodeURIComponent(url.pathname.split("/").pop() ?? "");
+		const needle = /name ~ "(.*)"/.exec(url.searchParams.get("q") ?? "")?.[1];
+		const rows = (workspaces[slug] ?? []).filter((r) => !needle || r.name.includes(needle));
+		const { out, next } = slice(rows, size);
+		return {
+			values: out.map((r) => ({
+				type: "repository",
+				full_name: `${slug}/${r.name}`,
+				is_private: true,
+				updated_on: r.updated,
+				links: { clone: [{ name: "https", href: `https://bitbucket.org/${slug}/${r.name}.git` }] },
+			})),
+			next,
+		};
+	};
+	return { get, calls, state };
+}
+
+/** `count` repositories `${prefix}-0`…, the first newest, starting `from` minutes back. */
+const repos = (prefix: string, count: number, from = 0): Repo[] =>
+	Array.from({ length: count }, (_, i) => ({ name: `${prefix}-${from + i}`, updated: stamp(from + i) }));
+const names = (page: { repositories: { fullName: string }[] }) =>
+	page.repositories.map((r) => r.fullName);
 
 describe("the URLs each host is asked for", () => {
 	it("GitHub asks for the newest pushes first, and a search reads a page of 100", async () => {
@@ -35,9 +117,7 @@ describe("the URLs each host is asked for", () => {
 		await listHostRepositories("github.com", get);
 		await listHostRepositories("github.com", get, { search: "checkout", page: 2 });
 		expect(get.mock.calls).toEqual([
-			[
-				"https://api.github.com/user/repos?per_page=30&page=1&sort=pushed&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member",
-			],
+			[FIRST_PAGE.github?.[0]],
 			[
 				"https://api.github.com/user/repos?per_page=100&page=1&sort=pushed&direction=desc&affiliation=owner%2Ccollaborator%2Corganization_member",
 			],
@@ -53,62 +133,176 @@ describe("the URLs each host is asked for", () => {
 			],
 		]);
 	});
+});
 
-	it("Bitbucket with a workspace asks that workspace once, newest first, with no role filter", async () => {
-		const get = vi.fn(async () => ({ values: [] }));
-		await listHostRepositories("bitbucket.org", get, {
-			fields: { workspace: "acme-team" },
+describe("Bitbucket listing", () => {
+	const acme = { workspace: "acme-team" };
+
+	it("with a workspace reads that workspace alone, newest first, with no role filter and no page parameter", async () => {
+		const server = bitbucketServer({ "acme-team": repos("a", 3) });
+		await listHostRepositories("bitbucket.org", server.get, {
+			fields: acme,
 			page: 2,
 			search: 'bill"ing',
 		});
-		expect(get.mock.calls).toEqual([
-			[
-				"https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=30&page=2&q=name+%7E+%22billing%22",
-			],
+		expect(server.calls).toEqual([
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100&q=name+%7E+%22billing%22`,
 		]);
 	});
 
-	it("Bitbucket without a workspace lists the workspaces, then each one as a member", async () => {
-		const get = vi.fn(async (url: string) =>
-			url.includes("/user/workspaces")
-				? fixture("bitbucket-user-workspaces.json")
-				: { values: [] },
+	it("returns page 2 as the rows after the first 30, and says whether a third page exists", async () => {
+		const server = bitbucketServer({ "acme-team": repos("a", 45) });
+		const first = await listHostRepositories("bitbucket.org", server.get, { fields: acme });
+		const second = await listHostRepositories("bitbucket.org", server.get, { fields: acme, page: 2 });
+		expect(names(first)).toEqual(repos("a", 30).map((r) => `acme-team/${r.name}`));
+		expect(first.hasMore).toBe(true);
+		expect(names(second)).toEqual(repos("a", 15, 30).map((r) => `acme-team/${r.name}`));
+		expect(second.hasMore).toBe(false);
+		expect(server.calls).toEqual([
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100`,
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100`,
+		]);
+	});
+
+	it("without a workspace lists the workspaces, then each one as a member", async () => {
+		const server = bitbucketServer({ "acme-team": [], "side-project": [] });
+		await listHostRepositories("bitbucket.org", server.get);
+		expect(server.calls).toEqual([
+			`${WS}?pagelen=100`,
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100&role=member`,
+			`${REPOS}/side-project?sort=-updated_on&pagelen=100&role=member`,
+		]);
+	});
+
+	it("reads every workspace past ten, five at a time, so a search reaches the eleventh", async () => {
+		const all = Object.fromEntries(
+			Array.from({ length: 12 }, (_, i) => [
+				`ws-${i}`,
+				[{ name: i === 10 ? "needle-api" : "other", updated: stamp(i) }],
+			]),
 		);
-		await listHostRepositories("bitbucket.org", get);
-		expect(get.mock.calls).toEqual([
-			["https://api.bitbucket.org/2.0/user/workspaces?pagelen=100"],
-			["https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=30&page=1&role=member"],
-			["https://api.bitbucket.org/2.0/repositories/side-project?sort=-updated_on&pagelen=30&page=1&role=member"],
-		]);
+		const server = bitbucketServer(all);
+		const page = await listHostRepositories("bitbucket.org", server.get, { search: "needle" });
+		expect(names(page)).toEqual(["ws-10/needle-api"]);
+		expect(server.calls).toHaveLength(13);
+		expect(server.calls).toContain(
+			`${REPOS}/ws-10?sort=-updated_on&pagelen=100&role=member&q=name+%7E+%22needle%22`,
+		);
+		expect(server.state.peak).toBe(5);
 	});
 
-	it("Bitbucket reads at most ten workspaces", async () => {
-		const workspaces = Array.from({ length: 12 }, (_, i) => ({
-			type: "workspace_access",
-			workspace: { slug: `ws-${i}` },
+	it("follows the workspaces' own next link until every workspace is read", async () => {
+		const seven = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`ws-${i}`, repos(`r${i}`, 1, i)]));
+		const server = bitbucketServer(seven, { workspaceSize: 3 });
+		const page = await listHostRepositories("bitbucket.org", server.get);
+		expect(server.calls.slice(0, 3)).toEqual([
+			`${WS}?pagelen=100`,
+			`${WS}?pagelen=100&page=2`,
+			`${WS}?pagelen=100&page=3`,
+		]);
+		expect(names(page)).toEqual(Array.from({ length: 7 }, (_, i) => `ws-${i}/r${i}-${i}`));
+	});
+
+	it("asks for the workspace once a token lists more than 100 pages of workspaces", async () => {
+		const get = vi.fn(async (url: string) => ({
+			values: [{ type: "workspace_access", workspace: { slug: "w" } }],
+			next: `${url}&more`,
 		}));
-		const get = vi.fn(async (url: string) =>
-			url.includes("/user/workspaces") ? { values: workspaces } : { values: [] },
-		);
-		await listHostRepositories("bitbucket.org", get);
-		expect(get).toHaveBeenCalledTimes(11);
-		expect(get).toHaveBeenLastCalledWith(
-			"https://api.bitbucket.org/2.0/repositories/ws-9?sort=-updated_on&pagelen=30&page=1&role=member",
-		);
+		const error = await listHostRepositories("bitbucket.org", get).catch((e) => e);
+		expect(error).toBeInstanceOf(HostFieldNeeded);
+		expect(error).toMatchObject({
+			field: "workspace",
+			message:
+				"This token sees too many workspaces to list them all. Add the one to pick from on Details.",
+		});
+		expect(get).toHaveBeenCalledTimes(100);
+	});
+
+	it("page 1 is the busiest workspace's 30 newest, and page 2 its 31st, then the older workspace's one", async () => {
+		const server = bitbucketServer({ big: repos("a", 31), small: repos("b", 1, 100) });
+		const first = await listHostRepositories("bitbucket.org", server.get);
+		const second = await listHostRepositories("bitbucket.org", server.get, { page: 2 });
+		expect(names(first)).toEqual(repos("a", 30).map((r) => `big/${r.name}`));
+		expect(first.hasMore).toBe(true);
+		expect(names(second)).toEqual(["big/a-30", "small/b-100"]);
+		expect(second.hasMore).toBe(false);
+	});
+
+	it("never repeats or skips a repository across consecutive pages", async () => {
+		const left: Record<string, number> = { a: 31, b: 25, c: 40 };
+		const byWorkspace: Record<string, Repo[]> = { a: [], b: [], c: [] };
+		const order: string[] = [];
+		// Round-robin newest first, so every page boundary cuts across the workspaces.
+		while (order.length < 96)
+			for (const ws of Object.keys(left)) {
+				if (!left[ws]) continue;
+				const name = `${ws}-${byWorkspace[ws]?.length}`;
+				byWorkspace[ws]?.push({ name, updated: stamp(order.length) });
+				order.push(`${ws}/${name}`);
+				left[ws]--;
+			}
+		const server = bitbucketServer(byWorkspace, { size: 30 });
+		const pages = [];
+		for (const page of [1, 2, 3, 4])
+			pages.push(await listHostRepositories("bitbucket.org", server.get, { page }));
+		expect(pages.map((p) => p.repositories.length)).toEqual([30, 30, 30, 6]);
+		expect(pages.map((p) => p.hasMore)).toEqual([true, true, true, false]);
+		expect(pages.flatMap(names)).toEqual(order);
+	});
+
+	it("orders repositories updated at the same moment by name", async () => {
+		const same = stamp(0);
+		const server = bitbucketServer({
+			zeta: [{ name: "x", updated: same }],
+			alpha: [{ name: "y", updated: same }],
+		});
+		expect(names(await listHostRepositories("bitbucket.org", server.get))).toEqual([
+			"alpha/y",
+			"zeta/x",
+		]);
+	});
+
+	it("reads only as many pages of a workspace as the requested page needs", async () => {
+		const server = bitbucketServer({ acme: repos("a", 250) });
+		const opts = { fields: { workspace: "acme" } };
+		const first = await listHostRepositories("bitbucket.org", server.get, opts);
+		expect(server.calls).toEqual([`${REPOS}/acme?sort=-updated_on&pagelen=100`]);
+		const fourth = await listHostRepositories("bitbucket.org", server.get, { ...opts, page: 4 });
+		expect(server.calls.slice(1)).toEqual([
+			`${REPOS}/acme?sort=-updated_on&pagelen=100`,
+			`${REPOS}/acme?sort=-updated_on&pagelen=100&page=2`,
+		]);
+		expect(names(first)[29]).toBe("acme/a-29");
+		expect(names(fourth)).toEqual(repos("a", 30, 90).map((r) => `acme/${r.name}`));
+		expect(fourth.hasMore).toBe(true);
+		const last = await listHostRepositories("bitbucket.org", server.get, { ...opts, page: 9 });
+		expect(names(last)).toEqual(repos("a", 10, 240).map((r) => `acme/${r.name}`));
+		expect(last.hasMore).toBe(false);
+	});
+
+	it("says there is more when a workspace still has a next page, though 30 rows fill the page exactly", async () => {
+		const server = bitbucketServer({ acme: repos("a", 75) }, { size: 30 });
+		const opts = { fields: { workspace: "acme" } };
+		const second = await listHostRepositories("bitbucket.org", server.get, { ...opts, page: 2 });
+		expect(names(second)).toEqual(repos("a", 30, 30).map((r) => `acme/${r.name}`));
+		expect(second.hasMore).toBe(true);
+		const third = await listHostRepositories("bitbucket.org", server.get, { ...opts, page: 3 });
+		expect(names(third)).toEqual(repos("a", 15, 60).map((r) => `acme/${r.name}`));
+		expect(third.hasMore).toBe(false);
 	});
 });
 
 describe("verifyHostToken is the same listing Add project shows", () => {
 	it.each(CODE_HOSTS.map((c) => memberOf(c)))(
-		"%s: verifying a token requests exactly the URLs the first page of discovery requests",
+		"%s: discovery and verification each request exactly its first-page list",
 		async (member) => {
 			const host = hostOf(member);
 			const discovered = vi.fn(async (url: string) => emptyAnswer(url));
 			const verified = vi.fn(async (url: string) => emptyAnswer(url));
 			await listHostRepositories(host, discovered, { page: 1 });
 			await verifyHostToken(host, verified);
-			expect(discovered.mock.calls.length).toBeGreaterThan(0);
-			expect(verified.mock.calls).toEqual(discovered.mock.calls);
+			expect(discovered.mock.calls.map(([url]) => url)).toEqual(FIRST_PAGE[member]);
+			expect(verified.mock.calls.map(([url]) => url)).toEqual(FIRST_PAGE[member]);
 		},
 	);
 
@@ -119,7 +313,7 @@ describe("verifyHostToken is the same listing Add project shows", () => {
 		await listHostRepositories("bitbucket.org", discovered, { page: 1, fields });
 		await verifyHostToken("bitbucket.org", verified, fields);
 		expect(verified.mock.calls).toEqual([
-			["https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=30&page=1"],
+			[`${REPOS}/acme-team?sort=-updated_on&pagelen=100`],
 		]);
 		expect(verified.mock.calls).toEqual(discovered.mock.calls);
 	});
@@ -195,13 +389,18 @@ describe("listHostRepositories against recorded answers", () => {
 		expect(page.repositories[1]).toMatchObject({ private: false, description: undefined });
 	});
 
-	it("Bitbucket /repositories/{workspace} with a workspace: the user name leaves the clone URL, a next link means more", async () => {
-		const page = await listHostRepositories(
-			"bitbucket.org",
-			async () => fixture("bitbucket-repositories.json"),
-			{ fields: { workspace: "acme-team" } },
+	it("Bitbucket /repositories/{workspace} with a workspace: the user name leaves the clone URL, and its next link is followed", async () => {
+		const get = vi.fn(async (url: string) =>
+			url.endsWith("&page=2") ? { values: [] } : fixture("bitbucket-repositories.json"),
 		);
-		expect(page.hasMore).toBe(true);
+		const page = await listHostRepositories("bitbucket.org", get, {
+			fields: { workspace: "acme-team" },
+		});
+		expect(get.mock.calls.map(([url]) => url)).toEqual([
+			`${REPOS}/acme-team?sort=-updated_on&pagelen=100`,
+			"https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=100&page=2",
+		]);
+		expect(page.hasMore).toBe(false);
 		expect(page.repositories).toEqual([
 			{
 				fullName: "acme-team/billing",
@@ -220,13 +419,15 @@ describe("listHostRepositories against recorded answers", () => {
 			"/2.0/repositories/acme-team": "bitbucket-repositories.json",
 			"/2.0/repositories/side-project": "bitbucket-repositories-side-project.json",
 		};
-		const get = vi.fn(async (url: string) => fixture(answers[new URL(url).pathname]));
+		const get = vi.fn(async (url: string) =>
+			url.endsWith("&page=2") ? { values: [] } : fixture(answers[new URL(url).pathname] ?? ""),
+		);
 		const page = await listHostRepositories("bitbucket.org", get);
 		expect(page.repositories.map((r) => [r.fullName, r.pushedAt])).toEqual([
 			["side-project/notes", "2026-11-06T19:45:00.000000+00:00"],
 			["acme-team/billing", "2026-11-03T08:30:00.000000+00:00"],
 		]);
-		expect(page.hasMore).toBe(true);
+		expect(page.hasMore).toBe(false);
 	});
 
 	it("Bitbucket has no more pages when no workspace answers with a next link", async () => {

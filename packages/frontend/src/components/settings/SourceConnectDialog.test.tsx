@@ -154,6 +154,56 @@ describe("SourceConnectDialog kinds", () => {
 	});
 });
 
+describe("SourceConnectDialog address follows the kind", () => {
+	const button = (label: string) =>
+		Array.from(document.body.querySelectorAll("button")).find(
+			(b) => b.textContent === label,
+		) ?? null;
+	const url = () => (byId("source-url") as HTMLInputElement).value;
+
+	it("fills Bitbucket's address and fields after GitHub was chosen, then Back", async () => {
+		await render({});
+		await click(byId("source-kind-github"));
+		await click(button("Next"));
+		expect(url()).toBe("https://github.com");
+		expect(input("cred-workspace")).toBeNull();
+		await click(button("Back"));
+		await click(byId("source-kind-bitbucket"));
+		await click(button("Next"));
+		expect(url()).toBe("https://bitbucket.org");
+		expect(input("cred-workspace")).not.toBeNull();
+	});
+
+	it("keeps a typed self-managed address through Back and another git kind", async () => {
+		await render({});
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		expect(url()).toBe("https://gitlab.com");
+		await type(
+			byId("source-url") as HTMLInputElement,
+			"https://git.corp.example",
+		);
+		await click(button("Back"));
+		await click(byId("source-kind-github"));
+		await click(button("Next"));
+		expect(url()).toBe("https://git.corp.example");
+	});
+
+	it("clears a filled git address when the kind goes back to Prometheus", async () => {
+		await render({});
+		await click(byId("source-kind-github"));
+		await click(button("Next"));
+		expect(url()).toBe("https://github.com");
+		await click(button("Back"));
+		await click(byId("source-kind-prometheus"));
+		await click(button("Next"));
+		expect(url()).toBe("");
+		expect(byId("source-url")?.getAttribute("placeholder")).toBe(
+			"http://prometheus.internal:9090",
+		);
+	});
+});
+
 describe("SourceConnectDialog git Details", () => {
 	it("opens on Details for forHost with its address read-only, the token first and Name last", async () => {
 		await render({ forHost: "bitbucket.org" });

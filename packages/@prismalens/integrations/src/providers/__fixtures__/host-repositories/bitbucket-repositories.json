@@ -1,7 +1,7 @@
 {
-	"pagelen": 30,
+	"pagelen": 100,
 	"page": 1,
-	"next": "https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=30&page=2",
+	"next": "https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=100&page=2",
 	"values": [
 		{
 			"type": "repository",

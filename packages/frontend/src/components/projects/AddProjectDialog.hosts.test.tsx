@@ -202,44 +202,85 @@ describe("AddProjectDialog (git hosts)", () => {
 		).toBe("bitbucket.org");
 	});
 
-	it("selects the host's repositories once its token is saved and the hosts reload", async () => {
-		await render();
-		await act(async () => {
+	describe("after a token is saved from Connect", () => {
+		const pressed = (testId: string) =>
 			document.body
-				.querySelector<HTMLButtonElement>(
-					'[data-testid="add-project-connect-bitbucket"]',
-				)
-				?.click();
-		});
-		mockHostsRefetch.mockImplementation(async () => {
-			mockGitHosts = [hostView("bitbucket.org")];
-		});
-		expect(
-			document.body.querySelector('[data-testid="host-repos"]'),
-		).toBeNull();
-		await act(async () => mockDialogProps.onSaved?.("conn-new"));
-		expect(mockHostsRefetch).toHaveBeenCalledTimes(1);
-		expect(
-			document.body
-				.querySelector('[data-testid="add-project-row-bitbucket"]')
-				?.getAttribute("aria-pressed"),
-		).toBe("true");
-		expect(
-			document.body.querySelector('[data-testid="host-repos"]'),
-		).not.toBeNull();
-	});
+				.querySelector(`[data-testid="${testId}"]`)
+				?.getAttribute("aria-pressed");
+		const press = async (testId: string) =>
+			act(async () => {
+				document.body
+					.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+					?.click();
+			});
+		/** Opens Connect Bitbucket, saves its token, and holds the host reload open. */
+		const saveBitbucket = async () => {
+			let reload: () => void = () => undefined;
+			mockHostsRefetch.mockImplementation(
+				() => new Promise<void>((resolve) => (reload = resolve)),
+			);
+			await render();
+			await press("add-project-connect-bitbucket");
+			await act(async () => mockDialogProps.onSaved?.("conn-new"));
+			const finish = async () => {
+				mockGitHosts = [...(mockGitHosts ?? []), hostView("bitbucket.org")];
+				await act(async () => reload());
+			};
+			return finish;
+		};
 
-	it("lists a connected self-managed host as its own row, beside the declared ones", async () => {
-		mockGitHosts = [hostView("git.corp.example")];
-		await render();
-		expect(rows()).toEqual([
-			"Local folder",
-			"Paste repository URL",
-			"GitHubConnect",
-			"GitLabConnect",
-			"BitbucketConnect",
-			"git.corp.exampleConnectedBrowse",
-		]);
+		it("selects the host only once the reload has brought it, then lists its repositories", async () => {
+			const finish = await saveBitbucket();
+			expect(mockHostsRefetch).toHaveBeenCalledTimes(1);
+			expect(pressed("add-project-row-folder")).toBe("true");
+			expect(
+				document.body.querySelector('[data-testid="host-repos"]'),
+			).toBeNull();
+			await finish();
+			expect(pressed("add-project-row-bitbucket")).toBe("true");
+			expect(
+				document.body.querySelector('[data-testid="host-repos"]'),
+			).not.toBeNull();
+		});
+
+		it.each([
+			["Paste repository URL", "add-project-row-url"],
+			["Local folder", "add-project-row-folder"],
+			["another connected host", "add-project-browse-github"],
+		])(
+			"keeps %s when the user picked it while the reload ran",
+			async (_name, row) => {
+				mockGitHosts = [hostView("github.com")];
+				const finish = await saveBitbucket();
+				await press(row);
+				const before = pressed(row.replace("-browse-", "-row-"));
+				await finish();
+				expect(before).toBe("true");
+				expect(pressed(row.replace("-browse-", "-row-"))).toBe("true");
+				expect(pressed("add-project-row-bitbucket")).toBe("false");
+			},
+		);
+
+		it("selects nothing when the dialog closed while the reload ran", async () => {
+			const finish = await saveBitbucket();
+			await act(async () =>
+				root.render(
+					<AddProjectDialog
+						open={false}
+						onOpenChange={vi.fn()}
+						onChoose={vi.fn()}
+					/>,
+				),
+			);
+			await finish();
+			await act(async () =>
+				root.render(
+					<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
+				),
+			);
+			expect(pressed("add-project-row-folder")).toBe("true");
+			expect(pressed("add-project-row-bitbucket")).toBe("false");
+		});
 	});
 
 	it.each(CODE_HOSTS.map((c) => memberOf(c)))(

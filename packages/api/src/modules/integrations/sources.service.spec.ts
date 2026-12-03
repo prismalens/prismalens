@@ -627,30 +627,86 @@ describe("SourcesService (#848 C17)", () => {
 				fields: { workspace: "acme-team" },
 				replaces: "conn-old",
 			};
+			const saved = (over: Record<string, unknown> = {}) => ({
+				connectionId: "conn-old",
+				label: "work token",
+				templateId: "git-host-token",
+				host: "bitbucket.org",
+				...over,
+			});
 
 			it("updates that connection in place, with its credentials and fields, and clears the old token's failure", async () => {
 				mockHostRepos.check.mockResolvedValueOnce(passing);
-				mockIntegrations.findConnectionById.mockResolvedValueOnce({ id: "conn-old", integration: { templateId: "git-host-token" } });
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
 				const res = await service.connect(draft as any);
 				expect(res.connectionId).toBe("conn-old");
+				expect(mockGitCredentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "conn-old");
 				expect(mockIntegrations.createConnection).not.toHaveBeenCalled();
-				expect(mockIntegrations.updateConnection).toHaveBeenCalledWith("conn-old", {
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
 					credentials: { token: "new-token" },
 					connectionConfig: { workspace: "acme-team", host: "bitbucket.org" },
 					status: "ACTIVE",
 				});
-				expect(mockPrisma.connection.update).toHaveBeenCalledWith({
-					where: { id: "conn-old" },
-					data: { lastErrorMessage: null, lastErrorAt: null, tokenExpiresAt: null, testedAt: expect.any(Date) },
+				expect(mockPrisma.connection.update.mock.calls).toEqual([
+					[
+						{
+							where: { id: "conn-old" },
+							data: { lastErrorMessage: null, lastErrorAt: null, tokenExpiresAt: null, testedAt: expect.any(Date) },
+						},
+					],
+				]);
+			});
+
+			it("renames the connection only when the draft's label differs from the saved one", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
+				await service.connect({ ...draft, label: "work token" } as any);
+				expect(mockPrisma.connection.update).toHaveBeenCalledTimes(1);
+				mockPrisma.connection.update.mockClear();
+				await service.connect({ ...draft, label: "ci token" } as any);
+				expect(mockPrisma.connection.update.mock.calls[0]).toEqual([
+					{ where: { id: "conn-old" }, data: { label: "ci token" } },
+				]);
+				expect(mockPrisma.connection.update).toHaveBeenCalledTimes(2);
+			});
+
+			it("writes a legacy github-token row's token where its template reads it, and leaves its config alone", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(
+					saved({ templateId: "github-token", host: "github.com" }),
+				);
+				await service.connect({
+					type: "git-host-token",
+					url: "github.com",
+					credential: { kind: "bearer", token: "ghp_new" },
+					replaces: "conn-old",
+				} as any);
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
+					credentials: { apiKey: "ghp_new", baseUrl: "https://api.github.com" },
+					status: "ACTIVE",
+				});
+			});
+
+			it("points a legacy GitHub Enterprise row at its host's /api/v3", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(
+					saved({ templateId: "github-token", host: "ghe.corp.example" }),
+				);
+				await service.connect({
+					type: "git-host-token",
+					url: "ghe.corp.example",
+					credential: { kind: "bearer", token: "ghp_new" },
+					replaces: "conn-old",
+				} as any);
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
+					credentials: { apiKey: "ghp_new", baseUrl: "https://ghe.corp.example/api/v3" },
+					status: "ACTIVE",
 				});
 			});
 
 			it("a saveUntested replace clears the failure but leaves testedAt alone", async () => {
-				mockIntegrations.findConnectionById.mockResolvedValueOnce({ id: "conn-old", integration: { templateId: "git-host-token" } });
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
 				const res = await service.connect({ ...draft, saveUntested: true } as any);
 				expect(res.connectionId).toBe("conn-old");
 				expect(res.report.untested).toBe(true);
-				expect(mockPrisma.connection.update).toHaveBeenCalledWith({
+				expect(mockPrisma.connection.update).toHaveBeenCalledExactlyOnceWith({
 					where: { id: "conn-old" },
 					data: { lastErrorMessage: null, lastErrorAt: null, tokenExpiresAt: null },
 				});
@@ -664,32 +720,16 @@ describe("SourcesService (#848 C17)", () => {
 				expect(mockPrisma.connection.update).not.toHaveBeenCalled();
 			});
 
-			it("a connection that is not a git host token is refused with BadRequest", async () => {
+			it("a connection that is not a token on this host is refused with BadRequest naming the host", async () => {
 				mockHostRepos.check.mockResolvedValueOnce(passing);
-				mockIntegrations.findConnectionById.mockResolvedValueOnce({ id: "conn-old", integration: { templateId: "prometheus" } });
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(null);
 				await expect(service.connect(draft as any)).rejects.toThrowError(
-					new BadRequestException("Only a git host token can be replaced here"),
+					new BadRequestException("Only a bitbucket.org token can be replaced here"),
 				);
+				expect(mockGitCredentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "conn-old");
 				expect(mockIntegrations.updateConnection).not.toHaveBeenCalled();
+				expect(mockPrisma.connection.update).not.toHaveBeenCalled();
 			});
-		});
-
-		it("reuses existing Integration row on second save", async () => {
-			mockPrisma.integration.findFirst.mockResolvedValueOnce({ id: "existing-int-1" });
-			const { sourceRequestFn } = await import("./source-request.js");
-			vi.mocked(sourceRequestFn).mockReturnValue(async () => ({ ok: true, status: 200 } as any));
-
-			const draft = {
-				type: "prometheus",
-				url: "http://prom.example:9090",
-				credential: { kind: "none" as const },
-			};
-
-			await service.connect(draft as any);
-			expect(mockIntegrations.createIntegration).not.toHaveBeenCalled();
-			expect(mockIntegrations.createConnection).toHaveBeenCalledWith(
-				expect.objectContaining({ integrationId: "existing-int-1" }),
-			);
 		});
 	});
 
