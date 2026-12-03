@@ -5,6 +5,7 @@ import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import type {
 	ComposerScope,
 	HelperPlace,
+	RunBase,
 	Severity,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
@@ -16,6 +17,12 @@ import {
 } from "@/components/agent/AgentPicker";
 import { composerGate } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
+import {
+	defaultWorkspace,
+	type WorkspacePick,
+	WorkspacePicker,
+	workspaceFields,
+} from "@/components/run-workspace/WorkspacePicker";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import {
 	useCreateIncident,
@@ -25,6 +32,7 @@ import {
 import {
 	useForkThread,
 	useStartThread,
+	useThreadSettings,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { uploadAttachment, uploadThreadAttachment } from "@/lib/attachments";
 import {
@@ -70,6 +78,7 @@ export function NewThread({
 	scopeSubject,
 	draft,
 	branch,
+	runBase,
 	onFocusBox,
 	incident = null,
 	note = false,
@@ -92,6 +101,8 @@ export function NewThread({
 	/** A seeded box's own draft id, from the address. */
 	draft?: string;
 	branch: string | null;
+	/** A project's run base: on a local git project the box offers where the thread works. */
+	runBase?: RunBase;
 	/** The box gained focus: the caller reads its run base again (#1239). */
 	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
@@ -120,6 +131,14 @@ export function NewThread({
 }) {
 	const choice = useAgentChoice();
 	const start = useStartThread();
+	const threadSettings = useThreadSettings();
+	// Null until the person picks: an unpicked send leaves the project's remembered choice alone.
+	const [workspace, setWorkspace] = useState<WorkspacePick | null>(null);
+	const offersWorkspace =
+		subject.kind === "project" && runBase?.worktrees !== undefined;
+	const workspaceNow =
+		workspace ??
+		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
 	const fork = useForkThread();
 	const createIncident = useCreateIncident();
 	const investigate = useInvestigateIncident();
@@ -269,6 +288,7 @@ export function NewThread({
 			text,
 			...messageContext(env),
 			...(place ? { place } : {}),
+			...(offersWorkspace && workspace ? workspaceFields(workspace) : {}),
 			...run,
 			...(uploaded.length
 				? { draftKey, attachments: uploaded.map((a) => a.id) }
@@ -322,15 +342,22 @@ export function NewThread({
 					...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 				}))
 			}
-			branch={branch}
+			branch={offersWorkspace ? null : branch}
 			blockedReason={gate.blockedReason}
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
-				seed?.forkOf ? (
+				seed?.forkOf || offersWorkspace ? (
 					<>
-						<CarryLine threadId={seed.forkOf.id} />
+						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
+						{offersWorkspace && runBase && (
+							<WorkspacePicker
+								base={runBase}
+								value={workspaceNow}
+								onChange={setWorkspace}
+							/>
+						)}
 					</>
 				) : (
 					top

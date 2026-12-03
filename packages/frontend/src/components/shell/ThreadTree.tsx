@@ -332,7 +332,12 @@ export function ThreadTreeView({
 		useAfterFirstContent() || expandAll
 			? Number.POSITIVE_INFINITY
 			: FIRST_FRAME_ROWS;
-	const rows = (n: ListNode, inNeeds = false, all = false): ReactNode[] =>
+	const rows = (
+		n: ListNode,
+		inNeeds = false,
+		all = false,
+		oneLine = false,
+	): ReactNode[] =>
 		(all || keep(n)) && budget-- > 0
 			? [
 					<ListRow
@@ -343,6 +348,7 @@ export function ThreadTreeView({
 						asks={asks.get(n.id) ?? NO_ASKS}
 						onSettle={onSettle ? settle : undefined}
 						inNeeds={inNeeds}
+						oneLine={oneLine}
 						moving={moving?.get(n.id)}
 					/>,
 				]
@@ -488,7 +494,9 @@ export function ThreadTreeView({
 					</button>
 					{settledOpen && (
 						<>
-							{settledRows.slice(0, settledDrawn).flatMap((n) => rows(n))}
+							{settledRows
+								.slice(0, settledDrawn)
+								.flatMap((n) => rows(n, false, false, true))}
 							{model.settledCount > settledShown && (
 								<MoreButton
 									n={model.settledCount - settledShown}
@@ -591,6 +599,7 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 		a.now !== b.now ||
 		a.on !== b.on ||
 		a.inNeeds !== b.inNeeds ||
+		a.oneLine !== b.oneLine ||
 		a.moving !== b.moving ||
 		!a.onSettle !== !b.onSettle ||
 		a.asks.length !== b.asks.length ||
@@ -614,6 +623,8 @@ type RowProps = {
 	onSettle?: (t: ThreadRow) => void;
 	/** In the Needs you group, which already says why: the icon is enough. */
 	inNeeds?: boolean;
+	/** A settled row: one line of status, title and age; its rest card holds the rest. */
+	oneLine?: boolean;
 	/** Held where the reader saw it; where it goes once they leave the list. */
 	moving?: Destination;
 };
@@ -627,6 +638,7 @@ function ListRowView({
 	asks,
 	onSettle,
 	inNeeds = false,
+	oneLine = false,
 	askOpenAtStart = false,
 	moving,
 }: RowProps) {
@@ -759,6 +771,25 @@ function ListRowView({
 			</time>
 		</>
 	);
+	const titleEl = (
+		<span
+			dir="auto"
+			className={cn(
+				// The hover actions sit at the title line's end; the title ends before them.
+				"min-w-0 truncate text-body group-hover/row:pr-[4.5rem] group-has-[:focus-visible]/row:pr-[4.5rem]",
+				// Unread is the bold title; the status icon is the row's only coloured mark (#1101).
+				unread
+					? "font-semibold text-text-1"
+					: quiet
+						? "text-text-3"
+						: "text-text-1",
+			)}
+			data-testid="row-title"
+			{...fact("title")}
+		>
+			{title}
+		</span>
+	);
 	const cause = inNeeds && detail;
 	const reason = inNeeds
 		? null
@@ -852,55 +883,49 @@ function ListRowView({
 						data-started-by={by?.via}
 						data-quiet={quiet || undefined}
 					>
-						<RowLines
-							place={<RowPlace t={t} />}
-							corner={corner}
-							title={
-								<span
-									dir="auto"
-									className={cn(
-										// The hover actions sit at the title line's end; the title ends before them.
-										"min-w-0 truncate text-body group-hover/row:pr-[4.5rem] group-has-[:focus-visible]/row:pr-[4.5rem]",
-										// Unread is the bold title; the status icon is the row's only coloured mark (#1101).
-										unread
-											? "font-semibold text-text-1"
-											: quiet
-												? "text-text-3"
-												: "text-text-1",
-									)}
-									data-testid="row-title"
-									{...fact("title")}
-								>
-									{title}
+						{oneLine ? (
+							<span
+								className="flex min-w-0 items-center gap-2"
+								data-testid="row-one-line"
+							>
+								{titleEl}
+								<span className="ml-auto flex shrink-0 items-center gap-1.5">
+									{corner}
 								</span>
-							}
-							cause={
-								cause ? (
-									<span
-										className="min-w-0 truncate text-meta text-text-3"
-										data-testid="row-cause"
-										{...fact("cause")}
-									>
-										{detail}
-									</span>
-								) : null
-							}
-							lead={lead}
-							badges={
-								<RowBadges
-									t={t}
-									alerts={node.unit.incident?.alertCount}
-									onPrEnter={(el) => {
-										rest.leave();
-										prRest.enter(el);
-									}}
-									onPrLeave={() => {
-										prRest.leave();
-										if (rowBox.current) rest.enter(rowBox.current);
-									}}
-								/>
-							}
-						/>
+							</span>
+						) : (
+							<RowLines
+								place={<RowPlace t={t} />}
+								corner={corner}
+								title={titleEl}
+								cause={
+									cause ? (
+										<span
+											className="min-w-0 truncate text-meta text-text-3"
+											data-testid="row-cause"
+											{...fact("cause")}
+										>
+											{detail}
+										</span>
+									) : null
+								}
+								lead={lead}
+								badges={
+									<RowBadges
+										t={t}
+										alerts={node.unit.incident?.alertCount}
+										onPrEnter={(el) => {
+											rest.leave();
+											prRest.enter(el);
+										}}
+										onPrLeave={() => {
+											prRest.leave();
+											if (rowBox.current) rest.enter(rowBox.current);
+										}}
+									/>
+								}
+							/>
+						)}
 					</Link>
 				</div>
 

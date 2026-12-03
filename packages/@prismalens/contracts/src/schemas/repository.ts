@@ -99,6 +99,12 @@ export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
 		branch: z.string().nullable(),
 		/** The commit the copy starts at; empty for a plain folder or a mirror not yet fetched. */
 		head: z.string(),
+		/** A local git project's other working trees, which a thread may work in instead. */
+		worktrees: z
+			.array(z.object({ path: z.string(), branch: z.string().nullable() }))
+			.optional(),
+		/** Where the project's next thread works when the composer picks nothing (#1024). */
+		workIn: WorkInSchema.optional(),
 	}),
 );
 export type RunBase = z.infer<typeof RunBaseSchema>;

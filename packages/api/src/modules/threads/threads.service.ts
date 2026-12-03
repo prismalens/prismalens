@@ -50,10 +50,12 @@ import {
 	CheckoutUnreadable,
 	checkoutBusy,
 	checkoutRoot,
+	checkoutWorktrees,
 	takeLease,
 } from "../../infrastructure/dispatch/checkout-lease.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
+	canonical,
 	FOLDER_BUSY,
 	folderBusy,
 } from "../../infrastructure/dispatch/folder-lock.js";
@@ -261,8 +263,11 @@ export class ThreadsService {
 			});
 			if (!found)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
-			if (!tree) checkout = await this.checkoutFor(found, input.workIn);
-		} else if (input.workIn === "checkout")
+			if (!tree)
+				checkout = input.worktree
+					? await this.worktreeFor(found, input.worktree)
+					: await this.checkoutFor(found, input.workIn);
+		} else if (input.workIn === "checkout" || input.worktree)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
 		if (ids.serviceId) {
 			const found = await this.prisma.service.findUnique({
@@ -449,6 +454,27 @@ export class ThreadsService {
 				message: `Your checkout ${repo.url} is gone or is not a git repository. Start this thread in a new worktree instead.`,
 			});
 		return root;
+	}
+
+	/** An existing worktree of a local git project, borrowed as its checkout is; only one git lists. */
+	private async worktreeFor(
+		repo: { sourceKind: string; plain: boolean; url: string },
+		asked: string,
+	): Promise<string> {
+		if (repo.sourceKind !== "folder" || repo.plain)
+			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
+		const trees = await checkoutWorktrees(repo.url).catch((e: unknown) => {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: e instanceof Error ? e.message : String(e),
+			});
+		});
+		const wanted = (await canonical(asked).catch(() => null)) ?? asked;
+		const found = trees.find((t) => t.path === wanted);
+		if (!found)
+			throw new ORPCError("CONFLICT", {
+				message: `${asked} is not a worktree of this project any more. Pick another, or start in a new worktree.`,
+			});
+		return found.path;
 	}
 
 	/** A project's or a service's own threads, newest first; never its incidents' or schedules'. */
@@ -1070,7 +1096,9 @@ export class ThreadsService {
 		);
 	}
 
-	async updateSettings(next: ThreadSettings): Promise<ThreadSettings> {
+	async updateSettings(given: ThreadSettings): Promise<ThreadSettings> {
+		// Each page saves its own field; one left out keeps its stored value.
+		const next = { ...(await this.getSettings()), ...given };
 		const value = JSON.stringify(next);
 		await this.prisma.setting.upsert({
 			where: { key: SETTINGS_KEY },

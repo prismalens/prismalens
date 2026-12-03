@@ -66,7 +66,8 @@ export async function checkoutGit(
 	cwd: string,
 ): Promise<GitOutput & { filtered?: boolean }> {
 	const sub = args[0];
-	if (!sub || !READ_ONLY.has(sub))
+	const listing = sub === "worktree" && args[1] === "list";
+	if (!sub || !(READ_ONLY.has(sub) || listing))
 		return Promise.reject(
 			new Error(`git ${sub ?? ""} never runs on a borrowed checkout`),
 		);
@@ -124,6 +125,40 @@ export async function checkoutRoot(folder: string): Promise<string | null> {
 			);
 		throw e;
 	}
+}
+
+/** A checkout's other working trees, as `git worktree list --porcelain` names them. */
+export interface CheckoutWorktree {
+	path: string;
+	branch: string | null;
+}
+
+/** Parses `git worktree list --porcelain`; drops the main tree, bare and prunable entries. */
+export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
+	const trees = porcelain
+		.split(/\r?\n\r?\n+/)
+		.map((block) => block.split(/\r?\n/).filter(Boolean))
+		.filter((lines) => lines[0]?.startsWith("worktree "));
+	return trees.slice(1).flatMap((lines) => {
+		if (lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
+		const path = (lines[0] ?? "").slice("worktree ".length);
+		const ref = lines.find((l) => l.startsWith("branch "))?.slice(7);
+		return [{ path, branch: ref?.replace(/^refs\/heads\//, "") ?? null }];
+	});
+}
+
+/** The working trees linked to the checkout at `folder`, each at its canonical path. */
+export async function checkoutWorktrees(
+	folder: string,
+): Promise<CheckoutWorktree[]> {
+	const out = await checkoutGit(["worktree", "list", "--porcelain"], folder);
+	const trees = parseWorktrees(out.stdout);
+	return Promise.all(
+		trees.map(async (t) => ({
+			...t,
+			path: (await canonical(t.path)) ?? t.path,
+		})),
+	);
 }
 
 /** Counts from `git status --porcelain=v2`; no path or content is kept (#1024). */

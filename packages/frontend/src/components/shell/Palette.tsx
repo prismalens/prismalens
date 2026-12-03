@@ -377,7 +377,11 @@ export function Palette({
 				id: "add-project",
 				label: "Add project",
 				icon: FolderPlus,
-				run: () => void navigate({ to: "/projects", search: { add: true } }),
+				run: () =>
+					void navigate({
+						to: "/settings",
+						search: { tab: "projects", add: true },
+					}),
 			},
 			{
 				id: "theme",
@@ -390,7 +394,7 @@ export function Palette({
 				label: `Go to ${p.label}`,
 				icon: p.icon,
 				keys: goCaps(p.keys),
-				run: () => void navigate({ to: p.to }),
+				run: () => void navigate({ to: p.to, search: p.search }),
 			})),
 		]
 			.filter((a) => named(a.label))

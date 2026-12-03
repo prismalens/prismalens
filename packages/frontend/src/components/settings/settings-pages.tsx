@@ -9,6 +9,7 @@ import type { SettingsTab } from "./settings-sections";
 export interface SettingsPageProps {
 	agent?: HarnessId;
 	source?: string;
+	add?: boolean;
 }
 
 const page = (
@@ -24,6 +25,15 @@ const page = (
 export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 	general: page(() =>
 		import("./GeneralSettings").then((m) => () => <m.GeneralSettings />),
+	),
+	projects: page(() =>
+		import("@/components/projects/ProjectList").then(
+			(m) =>
+				({ add }: SettingsPageProps) => <m.ProjectList add={add} />,
+		),
+	),
+	triggers: page(() =>
+		import("./TriggersSettings").then((m) => () => <m.TriggersSettings />),
 	),
 	models: page(() =>
 		import("./ModelsSettings").then((m) => () => <m.ModelsSettings />),

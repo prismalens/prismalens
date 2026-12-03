@@ -651,7 +651,7 @@ test("design coverage matrix", async ({
 		{ widths: WIDTHS.filter((w) => w === DESK || w.w < 768) },
 	);
 	// What starts threads without you (#1020); the sidebar is the thread list (03d1002a4).
-	await shoot("automation-page", "/automation", (p) =>
+	await shoot("automation-page", "/settings?tab=triggers", (p) =>
 		expect(p.getByTestId("automation-page")).toBeVisible(),
 	);
 	// The Ctrl K palette (#1101 category 19): its preview, then a thread's row actions.

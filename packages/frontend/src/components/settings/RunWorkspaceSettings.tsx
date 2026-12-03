@@ -2,15 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	DEFAULT_SETTLE_AFTER_DAYS,
 	KEPT_WORKSPACES_WARN_OVER,
 	type RunWorkspaceGlobal,
 	type ServiceKeptWorkspace,
 	type RunWorkspaceSettings as Settings,
+	type WorkIn,
 	type WorkspaceRemoval,
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { settingOf } from "@/components/kit/registry";
 import { BrowseButton } from "@/components/projects/AddProjectDialog";
 import { KeptWorkspaceRows } from "@/components/run/KeptWorkspaces";
 import {
@@ -22,12 +25,63 @@ import {
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
-import { SettingGroup } from "@/components/shared/SettingRow";
+import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Empty, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import {
+	useThreadSettings,
+	useUpdateThreadSettings,
+} from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { sizeWord } from "@/lib/evidence-files";
+
+/** The default the composer's workspace chip starts on; a project remembers its own last pick. */
+function WorkInGroup() {
+	const settings = useThreadSettings();
+	const update = useUpdateThreadSettings();
+	const entry = settingOf("runs.newThreadsWorkIn");
+	const value = settings.data?.newThreadsWorkIn ?? "worktree";
+	return (
+		<SettingGroup title="New threads" testId="runs-new-threads">
+			<Pool>
+				<SettingRow
+					label={entry.label}
+					description={entry.sentence}
+					testId={entry.anchor}
+				>
+					<Select
+						value={value}
+						disabled={!settings.data || update.isPending}
+						onValueChange={(v) =>
+							update.mutate({
+								settleAfterDays:
+									settings.data?.settleAfterDays ?? DEFAULT_SETTLE_AFTER_DAYS,
+								newThreadsWorkIn: v as WorkIn,
+							})
+						}
+					>
+						<SelectTrigger aria-label={entry.label} data-testid="runs-work-in">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="worktree">A new worktree</SelectItem>
+							<SelectItem value="checkout">My checkout</SelectItem>
+						</SelectContent>
+					</Select>
+				</SettingRow>
+			</Pool>
+			<MutationError error={update.error} />
+		</SettingGroup>
+	);
+}
 
 /** Settings → Runs → Workspace (#925): the global settings, and what was removed and why. */
 export function RunWorkspaceSettings() {
@@ -59,6 +113,7 @@ export function RunWorkspaceSettings() {
 	const { defaultLocation, canEdit } = query.data;
 	return (
 		<>
+			<WorkInGroup />
 			<DiskGroup />
 			<SettingGroup
 				title="Workspace"

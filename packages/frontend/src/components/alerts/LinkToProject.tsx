@@ -175,8 +175,8 @@ function LinkDialog({
 					<p className="text-body text-text-2">
 						No projects yet.{" "}
 						<Link
-							to="/projects"
-							search={{ add: true }}
+							to="/settings"
+							search={{ tab: "projects", add: true }}
 							className="text-text-1 underline"
 						>
 							Add project

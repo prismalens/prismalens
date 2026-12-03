@@ -67,8 +67,14 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			...MessageContextShape,
 			/** Only on a local git project; absent takes the project's remembered choice (#1024). */
 			workIn: WorkInSchema.optional(),
+			/** An existing worktree of a local git project, from its run base's `worktrees`; borrowed like a checkout. */
+			worktree: z.string().min(1).optional(),
 		})
 		.refine(hasMessage, { message: EMPTY_MESSAGE, path: ["text"] })
+		.refine((v) => !(v.worktree && v.workIn === "worktree"), {
+			message: "Pick a new worktree or an existing one, not both.",
+			path: ["worktree"],
+		})
 		.refine((v) => !v.place || v.subject.kind === "none", {
 			message: "Only a thread with no subject starts from a page.",
 			path: ["place"],

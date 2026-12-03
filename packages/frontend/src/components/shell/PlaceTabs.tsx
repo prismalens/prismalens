@@ -22,7 +22,10 @@ export function PlaceTabs({ id }: { id: PlaceId }) {
 				testId: `place-tab-${p.id}`,
 			}))}
 			value={id}
-			onValueChange={(v) => void navigate({ to: placeOf(v as PlaceId).to })}
+			onValueChange={(v) => {
+				const p = placeOf(v as PlaceId);
+				void navigate({ to: p.to, search: p.search });
+			}}
 			wrap={(item, tab) => {
 				const hint = placeOf(item.value as PlaceId).hint;
 				return hint ? <Hint label={hint}>{tab}</Hint> : tab;

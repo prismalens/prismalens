@@ -43,7 +43,9 @@ export function ProjectPage({ id }: { id: string }) {
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
 		<Button variant="text" size="sm" asChild>
-			<Link to="/projects">Back to projects</Link>
+			<Link to="/settings" search={{ tab: "projects" }}>
+				Back to projects
+			</Link>
 		</Button>
 	);
 	if (repo.isLoading) return <Loading />;
@@ -75,7 +77,7 @@ export function ProjectPage({ id }: { id: string }) {
 					aria-label="Back to projects"
 					asChild
 				>
-					<Link to="/projects">
+					<Link to="/settings" search={{ tab: "projects" }}>
 						<ChevronLeft />
 					</Link>
 				</Button>
@@ -116,6 +118,7 @@ export function ProjectPage({ id }: { id: string }) {
 					<NewThread
 						subject={{ kind: "project", repositoryId: id }}
 						branch={runBaseLabel(runBase.data)}
+						runBase={runBase.data ?? undefined}
 						onFocusBox={() => void runBase.refetch()}
 					/>
 					<section aria-label="Threads" data-testid="project-threads">

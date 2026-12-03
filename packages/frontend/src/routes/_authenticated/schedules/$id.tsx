@@ -88,7 +88,11 @@ function ScheduleHistoryPage() {
 		return missing ? (
 			<NotFound
 				text="This schedule no longer exists."
-				back={<Link to="/automation">Triggers</Link>}
+				back={
+					<Link to="/settings" search={{ tab: "triggers" }}>
+						Triggers
+					</Link>
+				}
 			/>
 		) : (
 			<Problem text={getErrorMessage(error)} onRetry={() => void refetch()} />

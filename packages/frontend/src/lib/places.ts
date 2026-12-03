@@ -30,12 +30,12 @@ export interface Place {
 	to:
 		| "/new"
 		| "/threads"
-		| "/automation"
 		| "/services"
 		| "/incidents"
 		| "/alerts"
-		| "/projects"
 		| "/settings";
+	/** A Settings page's tab: Projects and Triggers are Settings pages. */
+	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
 	keys?: string;
 	/** A sidebar door; Operations shows only once alerts have arrived. */
@@ -53,16 +53,16 @@ export const PLACES: readonly Place[] = [
 		id: "automation",
 		label: "Triggers",
 		icon: Zap,
-		to: "/automation",
-		door: true,
+		to: "/settings",
+		search: { tab: "triggers" },
 		hint: "What starts threads",
 	},
 	{
 		id: "projects",
 		label: "Projects",
 		icon: FolderGit2,
-		to: "/projects",
-		door: true,
+		to: "/settings",
+		search: { tab: "projects" },
 		hint: "Where your code lives",
 	},
 	{

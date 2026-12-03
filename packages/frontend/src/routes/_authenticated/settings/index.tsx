@@ -35,6 +35,8 @@ export const Route = createFileRoute("/_authenticated/settings/")({
 
 const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 	general: { title: "General" },
+	projects: { title: "Projects", intro: "Where your code lives." },
+	triggers: { title: "Triggers", intro: "What starts threads." },
 	models: {
 		title: "Models",
 		intro: "The agent and model each kind of thread starts on.",
@@ -93,6 +95,7 @@ function SettingsPage() {
 		tab: picked,
 		agent,
 		source,
+		add,
 	} = useSearch({
 		from: "/_authenticated/settings",
 	});
@@ -124,7 +127,7 @@ function SettingsPage() {
 			actions={tab === "sources" ? <AddSourceButton /> : undefined}
 			wide={(tab === "sources" && manySources) || tab === "usage"}
 		>
-			<Page agent={agent} source={source} />
+			<Page agent={agent} source={source} add={add} />
 		</SettingsFrame>
 	);
 }

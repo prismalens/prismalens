@@ -120,6 +120,24 @@ const DialogHeader = ({
 );
 DialogHeader.displayName = "DialogHeader";
 
+/**
+ * The part of a dialog that scrolls: the panel itself never does (GUIDELINES rule 20), so the
+ * title and footer stay put. Give the panel `flex flex-col overflow-hidden` around it.
+ */
+const DialogBody = ({
+	className,
+	...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
+	<div
+		className={cn(
+			"-mx-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-x-hidden overflow-y-auto px-1",
+			className,
+		)}
+		{...props}
+	/>
+);
+DialogBody.displayName = "DialogBody";
+
 const DialogFooter = ({
 	className,
 	...props
@@ -133,6 +151,7 @@ DialogFooter.displayName = "DialogFooter";
 
 export {
 	Dialog,
+	DialogBody,
 	DialogClose,
 	DialogContent,
 	DialogDescription,

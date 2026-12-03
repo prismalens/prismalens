@@ -8,17 +8,14 @@ import { useEffect, useState } from "react";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Blank, Loading, Problem } from "@/components/shared/State";
-import { PlaceTabs } from "@/components/shell/PlaceTabs";
 import { Button } from "@/components/ui/button";
-import { usePageTitle } from "@/hooks/use-page-title";
 import { useRepositories } from "@/lib/api/hooks/use-repositories-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
 import { AddProjectFlow } from "./AddProjectFlow";
 
-/** Every project: a folder or git URL, with or without a service (#1020). */
+/** Settings → Projects: every project, a folder or git URL, with or without a service (#1020). */
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
-	usePageTitle("Projects");
 	const repos = useRepositories({ limit: 100 });
 	const navigate = useNavigate();
 	const [open, setOpen] = useState(openAtStart);
@@ -30,29 +27,31 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	// The empty page carries the one Add, so the header does not repeat it.
 	const none = !!repos.data && rows.length === 0;
 	return (
-		<div className="flex h-full flex-col bg-canvas" data-testid="projects-page">
-			<header
-				data-title-row
-				className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 px-4"
-			>
-				{/* Services is a tab of Projects, named by the places registry (#1101 nav). */}
-				<h1 className="sr-only">Projects</h1>
-				<div className="min-w-0 flex-1">
-					<PlaceTabs id="projects" />
-				</div>
-				{!none && (
+		<div className="grid gap-4" data-testid="projects-page">
+			{!none && (
+				<div className="flex flex-wrap items-center gap-2">
 					<Button onClick={() => setOpen(true)} data-testid="add-project">
 						<Plus />
 						Add project
 					</Button>
-				)}
-			</header>
+					{/* Services group projects so an alert reaches its code (the places registry's hint). */}
+					<Button variant="text" asChild>
+						<Link to="/services" data-testid="projects-services">
+							Services
+						</Link>
+					</Button>
+				</div>
+			)}
 			{open && (
 				<AddProjectFlow
 					onOpenChange={(o) => {
 						setOpen(o);
 						if (!o && openAtStart)
-							void navigate({ to: "/projects", search: {}, replace: true });
+							void navigate({
+								to: "/settings",
+								search: { tab: "projects" },
+								replace: true,
+							});
 					}}
 					onAdded={(id) => {
 						setOpen(false);
@@ -60,64 +59,62 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					}}
 				/>
 			)}
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) gap-4 pt-4">
-					{repos.isLoading ? (
-						<Loading rows={3} />
-					) : repos.error ? (
-						<Problem
-							text={getErrorMessage(repos.error)}
-							onRetry={() => void repos.refetch()}
-						/>
-					) : none ? (
-						<Blank
-							title="Add your first project"
-							testId="projects-none"
-							className="pt-[12vh]"
-						>
-							<p className="-mt-2 text-body text-text-2">
-								Give each thread its code.
-							</p>
-							<Button onClick={() => setOpen(true)} data-testid="add-project">
-								<Plus />
-								Add project
-							</Button>
-						</Blank>
-					) : (
-						<ul className="grid gap-1" data-testid="project-rows">
-							{rows.map((r) => (
-								<li key={r.id}>
-									<Link
-										to="/projects/$id"
-										params={{ id: r.id }}
-										className="flex min-h-12 items-center gap-2 rounded-control px-2 py-1.5 text-body text-text-1 hover:bg-surface-2"
-										data-testid="project-row"
-									>
-										<ProjectMark
-											name={r.fullName}
-											iconUrl={r.iconUrl}
-											size="sm"
+			<div className="grid gap-4">
+				{repos.isLoading ? (
+					<Loading rows={3} />
+				) : repos.error ? (
+					<Problem
+						text={getErrorMessage(repos.error)}
+						onRetry={() => void repos.refetch()}
+					/>
+				) : none ? (
+					<Blank
+						title="Add your first project"
+						testId="projects-none"
+						className="pt-[12vh]"
+					>
+						<p className="-mt-2 text-body text-text-2">
+							Give each thread its code.
+						</p>
+						<Button onClick={() => setOpen(true)} data-testid="add-project">
+							<Plus />
+							Add project
+						</Button>
+					</Blank>
+				) : (
+					<ul className="grid gap-1" data-testid="project-rows">
+						{rows.map((r) => (
+							<li key={r.id}>
+								<Link
+									to="/projects/$id"
+									params={{ id: r.id }}
+									className="flex min-h-12 items-center gap-2 rounded-control px-2 py-1.5 text-body text-text-1 hover:bg-surface-2"
+									data-testid="project-row"
+								>
+									<ProjectMark
+										name={r.fullName}
+										iconUrl={r.iconUrl}
+										size="sm"
+									/>
+									<span className="grid min-w-0 flex-1">
+										<span className="truncate">{r.fullName}</span>
+										<PathTail
+											path={r.subPath ? `${r.url}/${r.subPath}` : r.url}
+											className="font-mono text-meta text-text-3"
+											testId="project-row-url"
 										/>
-										<span className="grid min-w-0 flex-1">
-											<span className="truncate">{r.fullName}</span>
-											<PathTail
-												path={r.subPath ? `${r.url}/${r.subPath}` : r.url}
-												className="font-mono text-meta text-text-3"
-												testId="project-row-url"
-											/>
+									</span>
+									{r.syncBranch && (
+										<span className="text-meta text-text-3">
+											{r.syncBranch}
 										</span>
-										{r.syncBranch && (
-											<span className="text-meta text-text-3">
-												{r.syncBranch}
-											</span>
-										)}
-										<KindMark kind={projectKindOf(r)} />
-									</Link>
-								</li>
-							))}
-						</ul>
-					)}
-				</div>
+									)}
+									<KindMark kind={projectKindOf(r)} />
+								</Link>
+							</li>
+						))}
+					</ul>
+				)}
 			</div>
 		</div>
 	);
