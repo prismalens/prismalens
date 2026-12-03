@@ -506,3 +506,88 @@ describe("a run base whose worktrees git could not list", () => {
 		expect(problem()).toBeNull();
 	});
 });
+
+describe("a picked worktree the run base stops listing", () => {
+	const GONE = "The worktree you picked is gone. Pick another workspace.";
+	const unread = () => base({ worktrees: [], worktreesUnread: true });
+	const gone = () =>
+		Array.from(
+			container.querySelectorAll<HTMLElement>('[data-testid="state-problem"]'),
+		).find((e) => e.textContent?.startsWith("The worktree you picked"));
+	const existingRows = async () => {
+		await act(async () => chip().click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const rows = Array.from(
+			document.querySelectorAll('[data-testid="workspace-existing"]'),
+			(e) => e.textContent,
+		);
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		});
+		return rows;
+	};
+
+	it("keeps the pick when the list is unread: the row is still offered, the chip names it, and the send carries it", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		await act(async () => root.render(project("r1", unread())));
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: shop-fix");
+		expect(gone()).toBeUndefined();
+		await h.send?.(message);
+		expect(sent()).toMatchObject({ worktree: "C:/work/shop-fix" });
+		expect(sent()).not.toHaveProperty("workIn");
+	});
+
+	it("offers the kept path as a row named by its short path, with no branch", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		await act(async () => root.render(project("r1", unread())));
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: shop-fix");
+		expect(await existingRows()).toEqual(["shop-fix"]);
+	});
+
+	it("resets to the default when a good read no longer lists it, and says so with no Retry", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		await act(async () =>
+			root.render(
+				project(
+					"r1",
+					base({ worktrees: [{ path: "C:/work/shop-spike", branch: null }] }),
+				),
+			),
+		);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
+		expect(gone()?.textContent).toBe(GONE);
+		expect(gone()?.querySelector("button")).toBeNull();
+		await h.send?.(message);
+		expect(sent()).not.toHaveProperty("worktree");
+		expect(sent()).not.toHaveProperty("workIn");
+	});
+
+	it("hides the notice once any workspace is picked", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		await act(async () => root.render(project("r1", base({ worktrees: [] }))));
+		expect(gone()?.textContent).toBe(GONE);
+		await pick("workspace-checkout");
+		expect(gone()).toBeUndefined();
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: My checkout");
+	});
+
+	it("hides the notice when the project changes", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		await act(async () => root.render(project("r1", base({ worktrees: [] }))));
+		expect(gone()?.textContent).toBe(GONE);
+		await act(async () => root.render(project("r2", base())));
+		expect(gone()).toBeUndefined();
+	});
+
+	it("shows no notice when nothing was picked, whatever the list holds", async () => {
+		await act(async () => root.render(project("r1", base({ worktrees: [] }))));
+		expect(gone()).toBeUndefined();
+	});
+});
