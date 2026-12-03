@@ -1,8 +1,8 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
 # systemd service, the npm upgrade chain, macOS and Windows unit tests, the sim's Playwright proof specs and the five
-# agent qualification legs, and the import scan's strace gate.
-# `ci.yml` calls this when its plan says `full`, `agents`, `code` or `scan` (a release PR, a path these read; #1052);
-# `nightly.yml` calls it every night with every input on. Each job packs or builds its own inputs, so a nightly
+# agent qualification legs, the import scan's strace gate, and the import specs on Windows.
+# `ci.yml` calls this when its plan says `full`, `agents`, `code`, `scan` or `windows_import` (a release PR, a path these read; #1052);
+# `nightly.yml` calls it every night with every input on but `windows_import`, which windows-tests covers. Each job packs or builds its own inputs, so a nightly
 # needs nothing from another run.
 name: Proofs
 
@@ -34,6 +34,11 @@ on:
         required: false
         type: boolean
         default: true
+      windows_import:
+        description: Run the project-import specs on Windows, which a PR's `windows-tests` leaves out (#1316)
+        required: false
+        type: boolean
+        default: false
       pull_request:
         description: A pull request run, which leaves the macOS and Windows unit tests and the macOS and Windows side checks to main and the nightly
         required: false
@@ -141,6 +146,37 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --continue --log-order=stream --concurrency=2
+
+  # The project-import specs on Windows for a PR that changes them; main and the nightly run them in windows-tests.
+  windows-import:
+    name: Import specs (windows-latest)
+    if: inputs.windows_import
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test
+        # TEMP on runner.temp puts the specs' folders on D:, off the system drive (#1316).
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm turbo run test --filter=@prismalens/api --log-order=stream -- src/modules/repositories/import
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
