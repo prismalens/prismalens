@@ -44,7 +44,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const none = !!repos.data && rows.length === 0;
 	return (
 		<div className="grid gap-4" data-testid="projects-page">
-			{!repos.isLoading && !none && (
+			{!repos.isLoading && (!none || repos.isError) && (
 				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						ref={addButton}

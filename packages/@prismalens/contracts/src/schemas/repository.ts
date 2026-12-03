@@ -103,6 +103,8 @@ export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
 		worktrees: z
 			.array(z.object({ path: z.string(), branch: z.string().nullable() }))
 			.optional(),
+		/** `git worktree list` failed, so `worktrees` is empty for now rather than known empty. */
+		worktreesUnread: z.boolean().optional(),
 		/** Where the project's next thread works when the composer picks nothing (#1024). */
 		workIn: WorkInSchema.optional(),
 	}),

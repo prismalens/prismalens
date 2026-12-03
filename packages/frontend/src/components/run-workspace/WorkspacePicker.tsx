@@ -31,6 +31,27 @@ export function shortPaths(paths: string[]): Map<string, string> {
 	return out;
 }
 
+/**
+ * Each worktree's row name: its branch, which Git checks out in one worktree only, else its short
+ * path; a name two rows would share falls back to the short path, with the branch after it.
+ */
+export function worktreeNames(
+	trees: readonly { path: string; branch: string | null }[],
+): Map<string, string> {
+	const short = shortPaths(trees.map((w) => w.path));
+	const first = trees.map((w) => w.branch ?? short.get(w.path) ?? w.path);
+	return new Map(
+		trees.map((w, i) => {
+			const shared = first.filter((n) => n === first[i]).length > 1;
+			const path = short.get(w.path) ?? w.path;
+			return [
+				w.path,
+				!shared ? first[i] : w.branch ? `${path} · ${w.branch}` : path,
+			];
+		}),
+	);
+}
+
 /** The pick a thread starts with: the project's remembered choice, else Settings, else a new worktree. */
 export function defaultWorkspace(
 	base: RunBase | undefined,
@@ -58,7 +79,7 @@ export function WorkspacePicker({
 	onChange: (pick: WorkspacePick) => void;
 	disabled?: boolean;
 }) {
-	const short = shortPaths((base.worktrees ?? []).map((w) => w.path));
+	const names = worktreeNames(base.worktrees ?? []);
 	const options: PickerOption[] = [
 		{
 			id: NEW,
@@ -78,8 +99,7 @@ export function WorkspacePicker({
 		},
 		...(base.worktrees ?? []).map((w) => ({
 			id: `${EXISTING}${w.path}`,
-			// Git checks a branch out in one worktree only, so the branch tells them apart first.
-			name: w.branch ?? short.get(w.path) ?? w.path,
+			name: names.get(w.path) ?? w.path,
 			icon: FolderGit,
 			description: w.branch ? `${w.path} on ${w.branch}` : w.path,
 			// Only New worktree and My checkout are remembered for the project's next thread.

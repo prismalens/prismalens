@@ -436,7 +436,10 @@ export class RepositoriesService {
 					: repo.syncBranch,
 			head: base?.tip.head ?? repo.syncHead ?? "",
 			...(kind === "folder"
-				? { worktrees: await checkoutWorktrees(repo.url).catch(() => []) }
+				? await checkoutWorktrees(repo.url).then(
+						(worktrees) => ({ worktrees }),
+						() => ({ worktrees: [], worktreesUnread: true }),
+					)
 				: {}),
 			...(workIn ? { workIn } : {}),
 		};

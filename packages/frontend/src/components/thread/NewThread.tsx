@@ -143,7 +143,20 @@ export function NewThread({
 	useEffect(() => setWorkspace(null), [projectId]);
 	const offersWorkspace =
 		subject.kind === "project" && runBase?.worktrees !== undefined;
-	const runBaseFailed = subject.kind === "project" && !!onRetryRunBase;
+	const runBaseFailed =
+		subject.kind === "project" &&
+		(!!onRetryRunBase || !!runBase?.worktreesUnread);
+	const pickedTree =
+		workspace && "worktree" in workspace ? workspace.worktree : null;
+	// A picked worktree that the run base no longer lists is gone; the chip falls back to the default.
+	useEffect(() => {
+		if (
+			pickedTree &&
+			runBase?.worktrees &&
+			!runBase.worktrees.some((w) => w.path === pickedTree)
+		)
+			setWorkspace(null);
+	}, [pickedTree, runBase?.worktrees]);
 	const workspaceNow =
 		workspace ??
 		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
@@ -304,8 +317,8 @@ export function NewThread({
 					: {}),
 			})
 			.catch((e: unknown) => {
-				// A worktree that went away can't be sent again; the chip falls back to the default.
-				if (workspace && "worktree" in workspace) setWorkspace(null);
+				// The pick stays for a retry; reading the run base again drops it only if it is gone.
+				onFocusBox?.();
 				throw e;
 			});
 		void navigate({
@@ -376,7 +389,7 @@ export function NewThread({
 							<Problem
 								className="py-0 text-meta"
 								text="Couldn't read this project's worktrees."
-								onRetry={onRetryRunBase}
+								onRetry={onRetryRunBase ?? onFocusBox}
 							/>
 						)}
 					</>
