@@ -162,4 +162,61 @@ describe("contextBreakdown (#1101)", () => {
 		const withoutTrim = contextBreakdown(events, { used: 2000, size: 20_000 });
 		expect(withoutTrim.trim).toBeNull();
 	});
+
+	it("populates each row's items with merged repeat labels sorted by tokens descending while keeping largest unchanged", () => {
+		const events: CanonicalEvent[] = [
+			{
+				kind: "operator_message",
+				text: "",
+				attachments: [
+					{ name: "report.png", mimeType: "image/png", size: 100 }, // 1600 tokens
+					{ name: "notes.txt", mimeType: "text/plain", size: 400 }, // 100 tokens
+				],
+			} as unknown as CanonicalEvent,
+			{
+				kind: "tool_result",
+				result: {
+					preview: "a".repeat(800), // 200 tokens
+					source: "db query",
+				},
+			} as unknown as CanonicalEvent,
+			{
+				kind: "tool_result",
+				result: {
+					preview: "b".repeat(1200), // 300 tokens
+					source: "search",
+				},
+			} as unknown as CanonicalEvent,
+			{
+				kind: "tool_result",
+				result: {
+					preview: "c".repeat(1000), // 250 tokens
+					source: "db query",
+				},
+			} as unknown as CanonicalEvent,
+		];
+
+		const breakdown = contextBreakdown(events, { used: 2450, size: 10_000 });
+		const attachmentsRow = breakdown.rows.find(
+			(r) => r.category === "attachments",
+		);
+		const toolsRow = breakdown.rows.find((r) => r.category === "tools");
+
+		expect(
+			(attachmentsRow as { items?: unknown } | undefined)?.items,
+		).toEqual([
+			{ label: "report.png", category: "attachments", tokens: 1600 },
+			{ label: "notes.txt", category: "attachments", tokens: 100 },
+		]);
+		expect((toolsRow as { items?: unknown } | undefined)?.items).toEqual([
+			{ label: "db query ×2", category: "tools", tokens: 450 },
+			{ label: "search", category: "tools", tokens: 300 },
+		]);
+		expect(breakdown.largest).toEqual([
+			{ label: "report.png", category: "attachments", tokens: 1600 },
+			{ label: "db query ×2", category: "tools", tokens: 450 },
+			{ label: "search", category: "tools", tokens: 300 },
+			{ label: "notes.txt", category: "attachments", tokens: 100 },
+		]);
+	});
 });
