@@ -2,7 +2,7 @@
 
 The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's Look, Motion and states, and Accessibility rules (its rules 8 to 15); this file says where the app differs. Judgement rules are held by review (`JUDGE.md`); the rest are held by a check.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (seconds), and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with the reason in the PR.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (seconds), and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `windowScroll`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with the reason in the PR.
 
 ## Judgement rules
 
@@ -30,6 +30,7 @@ Plugin headers cite these numbers.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
 18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
 19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px and its `::after` makes a 48 px tap area (`styles/tokens.css`); `tapOverlaps` holds the spacing.
+20. No window scrolls as a whole from 768 px up: the document fits the viewport and a dialog's box never scrolls; overflow scrolls in a region inside it. Design matrix `windowScroll`, budget 0 (`scripts/ui-measure.mjs`).
 
 Plugins live in `biome-plugins/`, one rule each. A plugin's `includes` in `biome.json` excludes the files that still break it; that list only shrinks, and a new exclusion names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
 

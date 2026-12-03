@@ -335,6 +335,29 @@ export async function sidewaysFaults(page: Page): Promise<string[]> {
 	});
 }
 
+/**
+ * Windows that scroll as a whole: the document taller than the viewport, or an open dialog
+ * whose own box scrolls. Overflow belongs in a region inside the window (GUIDELINES rule 20).
+ */
+export async function windowScrollFaults(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const faults: string[] = [];
+		const doc = document.documentElement.scrollHeight - window.innerHeight;
+		if (doc > 1) faults.push(`document scrolls ${doc} px down`);
+		for (const el of Array.from(
+			document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+		)) {
+			const { overflowY } = getComputedStyle(el);
+			const over = el.scrollHeight - el.clientHeight;
+			if ((overflowY === "auto" || overflowY === "scroll") && over > 1)
+				faults.push(
+					`${el.dataset.testid ?? el.getAttribute("aria-label") ?? "dialog"} scrolls ${over} px down`,
+				);
+		}
+		return faults;
+	});
+}
+
 /** A box that held still for 300 ms: the setup line can land after the board and push every card down. */
 async function settledBox(page: Page, l: Locator) {
 	let last = await l.boundingBox();

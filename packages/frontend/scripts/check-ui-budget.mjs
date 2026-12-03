@@ -4,7 +4,7 @@
 /**
  * Holds a design-matrix run to ui-budget.json: `node scripts/check-ui-budget.mjs <dir>`.
  * Exit 1 when a state's count rises (contrast fails, small targets, clipped text,
- * sideways scroll, console errors, other axe findings, visible controls), or when the
+ * sideways scroll, window scroll, console errors, other axe findings, visible controls), or when the
  * facts shown twice on one screen pass the ratchet's `measure/facts` row (#1101).
  */
 import { readFileSync } from "node:fs";

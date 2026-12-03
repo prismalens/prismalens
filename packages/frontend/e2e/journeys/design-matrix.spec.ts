@@ -18,6 +18,7 @@ import {
 	sidewaysFaults,
 	visit,
 	waitForRun,
+	windowScrollFaults,
 } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
@@ -64,6 +65,10 @@ interface Measure {
 	tapOverlaps: string[];
 	clipped: string[];
 	sideways: string[];
+	/** The document or an open dialog scrolling as a whole (rule 20). */
+	windowScroll: string[];
+	/** The viewport the state was measured at: the budget holds window scroll from 768 up. */
+	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
 	/** Visible controls in the page's main area, for the budget's control ceiling. */
@@ -251,6 +256,8 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 		clipped,
 		facts: await shownFacts(page),
 		sideways: await sidewaysFaults(page),
+		windowScroll: await windowScrollFaults(page),
+		viewport: page.viewportSize() ?? { width: 0, height: 0 },
 		consoleErrors: errors.splice(0),
 		axeOther,
 		controls,
