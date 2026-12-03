@@ -3,6 +3,7 @@
 
 import type { HarnessId } from "@prismalens/config/harness";
 import type { ComponentType } from "react";
+import { Loading, Problem } from "@/components/shared/State";
 import { lazyPart } from "@/lib/lazy";
 import type { SettingsTab } from "./settings-sections";
 
@@ -16,7 +17,13 @@ const page = (
 	load: () => Promise<ComponentType<SettingsPageProps>>,
 ): ComponentType<SettingsPageProps> & {
 	preload: (now?: boolean) => Promise<unknown>;
-} => lazyPart(load, null, { now: true });
+} =>
+	lazyPart(load, <Loading rows={3} />, {
+		now: true,
+		failed: (retry) => (
+			<Problem text="This page didn't load." onRetry={retry} />
+		),
+	});
 
 /**
  * Each settings page's code, loaded when it opens: a cold Settings load fetches one page,

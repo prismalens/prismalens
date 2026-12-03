@@ -9,12 +9,14 @@ import {
 	SchedulesSection,
 } from "@/components/schedules/SchedulesSection";
 import { Hint } from "@/components/shared/Hint";
+import { Problem } from "@/components/shared/State";
 import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
 import { formatDayClock } from "@/lib/format-time";
 
 /** Settings → Triggers (#1020): schedules, webhooks and alert sources, before any is set up. */
 export function TriggersSettings() {
-	const { data: last } = useLastDelivery();
+	const delivery = useLastDelivery();
+	const last = delivery.data;
 	const now = Date.now();
 	return (
 		<div className="flex flex-col gap-6" data-testid="automation-page">
@@ -62,7 +64,13 @@ export function TriggersSettings() {
 				</div>
 				{/* The address and token sit behind one disclosure, received or not (#1101 budget). */}
 				<div className="flex flex-col gap-1">
-					{last ? (
+					{delivery.isPending ? null : delivery.isError && !last ? (
+						// A failed read says nothing about deliveries, so it never reads as none.
+						<Problem
+							text="Couldn't read deliveries."
+							onRetry={() => void delivery.refetch()}
+						/>
+					) : last ? (
 						<p
 							className="flex items-center gap-2 text-body text-text-1"
 							data-testid="auto-receiving"

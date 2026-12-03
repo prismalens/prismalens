@@ -136,36 +136,51 @@ export function NewThread({
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();
-	// Null until the person picks: an unpicked send leaves the project's remembered choice alone.
-	const [workspace, setWorkspace] = useState<WorkspacePick | null>(null);
+	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
+	const [seed] = useState(() => takeNewThreadSeed(draft));
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
-	useEffect(() => setWorkspace(null), [projectId]);
+	// A pick belongs to the project it was made on: another project starts from its own default,
+	// and its "gone" note is never about a pick made elsewhere.
+	const [own, setOwn] = useState<{
+		projectId?: string;
+		pick: WorkspacePick | null;
+		gone: boolean;
+	}>({ pick: null, gone: false });
+	const mine = own.projectId === projectId;
+	const workspace = mine ? own.pick : null;
+	const gone = mine && own.gone;
+	const setWorkspace = (pick: WorkspacePick | null) =>
+		setOwn({ projectId, pick, gone: false });
+	// A fork's request carries no workspace, so a fork never offers one.
 	const offersWorkspace =
-		subject.kind === "project" && runBase?.worktrees !== undefined;
+		subject.kind === "project" &&
+		runBase?.worktrees !== undefined &&
+		!seed?.forkOf;
 	const runBaseFailed =
 		subject.kind === "project" &&
+		!seed?.forkOf &&
 		(!!onRetryRunBase || !!runBase?.worktreesUnread);
 	const pickedTree =
 		workspace && "worktree" in workspace ? workspace.worktree : null;
 	// A picked worktree that a good read no longer lists is gone: the chip falls back to the
 	// default and says why. An unread list proves nothing, so the pick stays.
-	const [gone, setGone] = useState(false);
-	useEffect(() => setGone(false), [projectId]);
 	useEffect(() => {
 		if (
 			pickedTree &&
 			runBase?.worktrees &&
 			!runBase.worktreesUnread &&
 			!runBase.worktrees.some((w) => w.path === pickedTree)
-		) {
-			setWorkspace(null);
-			setGone(true);
-		}
-	}, [pickedTree, runBase?.worktrees, runBase?.worktreesUnread]);
+		)
+			setOwn({ projectId, pick: null, gone: true });
+	}, [pickedTree, projectId, runBase?.worktrees, runBase?.worktreesUnread]);
 	const workspaceNow =
 		workspace ??
 		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
+	// The chip and the send read one value. An untouched send names nothing, so the server's
+	// default applies, only once that default is known here too; until then, what shows is sent.
+	const defaultKnown = !!runBase?.workIn || threadSettings.data !== undefined;
+	const sentWorkspace = workspace ?? (defaultKnown ? null : workspaceNow);
 	const fork = useForkThread();
 	const createIncident = useCreateIncident();
 	const investigate = useInvestigateIncident();
@@ -173,8 +188,6 @@ export function NewThread({
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
 	const navigate = useNavigate();
-	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
-	const [seed] = useState(() => takeNewThreadSeed(draft));
 	const [picked, setPicked] = useState<Picked>(() => ({
 		...(seed?.harness ? { harness: seed.harness } : {}),
 		...(seed?.model ? { model: seed.model } : {}),
@@ -316,7 +329,9 @@ export function NewThread({
 				text,
 				...messageContext(env),
 				...(place ? { place } : {}),
-				...(offersWorkspace && workspace ? workspaceFields(workspace) : {}),
+				...(offersWorkspace && sentWorkspace
+					? workspaceFields(sentWorkspace)
+					: {}),
 				...run,
 				...(uploaded.length
 					? { draftKey, attachments: uploaded.map((a) => a.id) }
@@ -394,16 +409,13 @@ export function NewThread({
 							<WorkspacePicker
 								base={runBase}
 								value={workspaceNow}
-								onChange={(pick) => {
-									setWorkspace(pick);
-									setGone(false);
-								}}
+								onChange={setWorkspace}
 							/>
 						)}
 						{gone && (
 							<Problem
 								className="py-0 text-meta"
-								text="The worktree you picked is gone. Pick another workspace."
+								text="Worktree gone. Pick another workspace."
 							/>
 						)}
 						{runBaseFailed && (

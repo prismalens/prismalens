@@ -127,7 +127,8 @@ function SettingsPage() {
 			actions={tab === "sources" ? <AddSourceButton /> : undefined}
 			wide={(tab === "sources" && manySources) || tab === "usage"}
 		>
-			<Page agent={agent} source={source} add={add} />
+			{/* Only the validated `true` opens Add project; the router's merge can keep a raw `add=0`. */}
+			<Page agent={agent} source={source} add={add === true} />
 		</SettingsFrame>
 	);
 }

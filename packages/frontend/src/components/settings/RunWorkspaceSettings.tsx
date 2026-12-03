@@ -26,7 +26,7 @@ import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
-import { Empty, Loading } from "@/components/shared/State";
+import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -78,6 +78,12 @@ function WorkInGroup() {
 					</Select>
 				</SettingRow>
 			</Pool>
+			{settings.isError && !settings.data && (
+				<Problem
+					text="Couldn't read this setting."
+					onRetry={() => void settings.refetch()}
+				/>
+			)}
 			<MutationError error={update.error} />
 		</SettingGroup>
 	);

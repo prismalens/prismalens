@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { access } from "node:fs/promises";
 import { Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type {
@@ -468,8 +469,22 @@ export class ThreadsService {
 				message: e instanceof Error ? e.message : String(e),
 			});
 		});
-		const wanted = (await canonical(asked).catch(() => null)) ?? asked;
-		const found = trees.find((t) => t.path === wanted);
+		// A path git listed is taken as given; only another spelling of it needs resolving.
+		const exact = trees.find((t) => t.path === asked);
+		if (exact) return exact.path;
+		const wanted = await canonical(asked).catch(() => null);
+		// Unresolved but still on disk (a slow or busy read) is no proof the worktree went away.
+		if (
+			!wanted &&
+			(await access(asked).then(
+				() => true,
+				(e) => e?.code !== "ENOENT",
+			))
+		)
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: `Couldn't read ${asked} just now. Try again.`,
+			});
+		const found = wanted ? trees.find((t) => t.path === wanted) : undefined;
 		if (!found)
 			throw new ORPCError("CONFLICT", {
 				message: `${asked} is not a worktree of this project any more. Pick another, or start in a new worktree.`,

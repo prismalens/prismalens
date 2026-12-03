@@ -133,11 +133,15 @@ export interface CheckoutWorktree {
 	branch: string | null;
 }
 
-/** Parses `git worktree list --porcelain`, the main tree first; drops bare and prunable entries. */
+/**
+ * Parses `git worktree list --porcelain`, the main tree first; drops bare and prunable entries.
+ * With `-z` each field ends in NUL, so a path holding a newline stays whole (git-worktree(1)).
+ */
 export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
+	const nul = porcelain.includes("\0");
 	const trees = porcelain
-		.split(/\r?\n\r?\n+/)
-		.map((block) => block.split(/\r?\n/).filter(Boolean))
+		.split(nul ? /\0\0+/ : /\r?\n\r?\n+/)
+		.map((block) => block.split(nul ? "\0" : /\r?\n/).filter(Boolean))
 		.filter((lines) => lines[0]?.startsWith("worktree "));
 	return trees.flatMap((lines) => {
 		if (lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
@@ -154,7 +158,11 @@ export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
 export async function checkoutWorktrees(
 	folder: string,
 ): Promise<CheckoutWorktree[]> {
-	const out = await checkoutGit(["worktree", "list", "--porcelain"], folder);
+	// `-z` came in git 2.36; an older git lists the same without it.
+	const out = await checkoutGit(
+		["worktree", "list", "--porcelain", "-z"],
+		folder,
+	).catch(() => checkoutGit(["worktree", "list", "--porcelain"], folder));
 	const self = (await canonical(folder)) ?? folder;
 	const trees = await Promise.all(
 		parseWorktrees(out.stdout).map(async (t) => ({
