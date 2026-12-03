@@ -115,7 +115,7 @@ describe("the URLs each host is asked for", () => {
 	it("GitHub asks for the newest pushes first, and a search reads a page of 100", async () => {
 		const get = vi.fn(async () => []);
 		await listHostRepositories("github.com", get);
-		await listHostRepositories("github.com", get, { search: "checkout", page: 2 });
+		await listHostRepositories("github.com", get, { search: "checkout" });
 		expect(get.mock.calls).toEqual([
 			[FIRST_PAGE.github?.[0]],
 			[

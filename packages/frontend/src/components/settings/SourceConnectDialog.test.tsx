@@ -174,19 +174,51 @@ describe("SourceConnectDialog address follows the kind", () => {
 		expect(input("cred-workspace")).not.toBeNull();
 	});
 
-	it("keeps a typed self-managed address through Back and another git kind", async () => {
+	const typeUrl = (value: string) =>
+		type(byId("source-url") as HTMLInputElement, value);
+
+	it("never sends a Bitbucket token to the self-managed GitLab address typed before Back", async () => {
 		await render({});
 		await click(byId("source-kind-gitlab"));
 		await click(button("Next"));
-		expect(url()).toBe("https://gitlab.com");
-		await type(
-			byId("source-url") as HTMLInputElement,
-			"https://git.corp.example",
-		);
+		await typeUrl("https://gitlab.example.com");
 		await click(button("Back"));
-		await click(byId("source-kind-github"));
+		await click(byId("source-kind-bitbucket"));
 		await click(button("Next"));
-		expect(url()).toBe("https://git.corp.example");
+		expect(url()).toBe("https://bitbucket.org");
+		expect(input("cred-workspace")).not.toBeNull();
+		await type(input("cred-token"), "bb-token-1");
+		await submitForm();
+		expect(testMutate.mock.calls[0]?.[0]).toMatchObject({
+			type: "git-host-token",
+			url: "https://bitbucket.org",
+			credential: { kind: "bearer", token: "bb-token-1" },
+		});
+	});
+
+	it("keeps a typed self-managed address when the same kind is picked again", async () => {
+		await render({});
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		await typeUrl("https://gitlab.example.com");
+		await click(button("Back"));
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		expect(url()).toBe("https://gitlab.example.com");
+	});
+
+	it("leaves the address empty when a typed Prometheus address meets Loki after Back", async () => {
+		await render({});
+		await click(byId("source-kind-prometheus"));
+		await click(button("Next"));
+		await typeUrl("http://prom.corp.example:9090");
+		await click(button("Back"));
+		await click(byId("source-kind-loki"));
+		await click(button("Next"));
+		expect(url()).toBe("");
+		expect(byId("source-url")?.getAttribute("placeholder")).toBe(
+			"http://loki.internal:3100",
+		);
 	});
 
 	it("clears a filled git address when the kind goes back to Prometheus", async () => {
