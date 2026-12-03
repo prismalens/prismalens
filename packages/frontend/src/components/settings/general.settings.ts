@@ -17,7 +17,8 @@ export const generalSettleQuietThreads = define.setting({
 	page: "general",
 	anchor: "general-settle-row",
 	label: "Settle quiet threads",
-	sentence: "Moves a quiet thread to Settled and stops its watches.",
+	sentence:
+		"Moves a quiet thread to Settled. Its scheduled jobs and PR watches keep running.",
 });
 
 export const generalOpenFilesIn = define.setting({
