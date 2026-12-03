@@ -701,9 +701,7 @@ describe("a pick belongs to its project", () => {
 		expect(sent()).not.toHaveProperty("workIn");
 	});
 
-	// Skipped, not fixed here: NewThread keeps the first project's pick in its state, so returning to
-	// that project shows it again. Unskip once a pick is dropped on a project switch.
-	it.skip("does not bring the pick back when the person returns to the first project", async () => {
+	it("does not bring the pick back when the person returns to the first project", async () => {
 		h.settings = {};
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-existing", 0);

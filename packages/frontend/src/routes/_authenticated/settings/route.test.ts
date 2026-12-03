@@ -87,12 +87,12 @@ describe("Projects and Triggers tabs", () => {
 		expect(merged({ tab: "projects", add: 1 }).add).toBe(true);
 		expect(merged({ tab: "projects", add: "true" }).add).toBe(true);
 		expect(merged({ tab: "projects", add: true }).add).toBe(true);
-		// Rejected add is omitted, so merge keeps the raw value; Settings checks add === true.
-		expect(merged({ tab: "projects", add: "0" }).add).toBe("0");
-		expect(merged({ tab: "projects", add: "false" }).add).toBe("false");
-		expect(merged({ tab: "projects", add: 2 }).add).toBe(2);
-		expect(merged({ tab: "triggers", add: "1" }).add).toBe("1");
-		expect("add" in merged({ tab: "projects" })).toBe(false);
+		// A refused add is named undefined, so the router's merge over the raw query cannot keep it.
+		expect(merged({ tab: "projects", add: "0" }).add).toBeUndefined();
+		expect(merged({ tab: "projects", add: "false" }).add).toBeUndefined();
+		expect(merged({ tab: "projects", add: 2 }).add).toBeUndefined();
+		expect(merged({ tab: "triggers", add: "1" }).add).toBeUndefined();
+		expect(merged({ tab: "projects" }).add).toBeUndefined();
 		expect(merged({ tab: "projects", add: "0" }).add === true).toBe(false);
 		expect(merged({ tab: "projects", add: "false" }).add === true).toBe(false);
 		expect(merged({ tab: "projects", add: 2 }).add === true).toBe(false);
