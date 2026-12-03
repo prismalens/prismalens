@@ -314,11 +314,12 @@ export function ContextTable({
 									<tr key={r.category} data-category={r.category}>
 										{onPick && r.items.length > 0 ? (
 											// The whole row opens a category with items, so its numbers are part of the button's name.
+											// `after:hidden` makes it a 48 px box on touch, not a 36 px button (tokens.css).
 											<td colSpan={3} className="py-0">
 												<button
 													type="button"
 													onClick={() => onPick(r.category)}
-													className="-mx-1 grid min-h-6 max-md:min-h-12 pointer-coarse:min-h-12 w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-control px-1 text-left hover:bg-surface-3"
+													className="-mx-1 grid min-h-6 after:hidden w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-control px-1 text-left hover:bg-surface-3"
 													data-testid={`context-category-${r.category}`}
 												>
 													<span className="flex min-w-0 items-center gap-1 text-text-2">
