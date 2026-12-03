@@ -215,7 +215,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"settings-1280-light": {
@@ -245,7 +245,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 12,
+			"controls": 13,
 			"tapOverlaps": 0
 		},
 		"dialog-add-service-1280-dark": {
