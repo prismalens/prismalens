@@ -94,6 +94,7 @@ export function AddProjectDialog({
 	// Local folder leads and stays the default: the list never reorders with the tokens.
 	const [picked, setPicked] = useState(FOLDER);
 	const [connecting, setConnecting] = useState<HostChoice | null>(null);
+	const [actions, setActions] = useState<HTMLDivElement | null>(null);
 	const [pasted, setPasted] = useState("");
 	const from = folderOnly ? FOLDER : picked;
 	const choice = choices.find((c) => c.host === from && c.connected);
@@ -200,6 +201,7 @@ export function AddProjectDialog({
 							autoStart
 							onDone={onImported}
 							onChooseFolder={() => setPicked(FOLDER)}
+							actionsIn={actions}
 						/>
 					) : choice ? (
 						<>
@@ -389,6 +391,7 @@ export function AddProjectDialog({
 					>
 						Cancel
 					</Button>
+					<div ref={setActions} className="contents" />
 					{!choice && !importing && (
 						<Button
 							type="submit"

@@ -16,6 +16,7 @@ import {
 	FolderOpen,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
@@ -142,7 +143,10 @@ export function ImportProjects({
 	head,
 	doneAction,
 	onOpenRows,
+	actionsIn,
 }: {
+	/** A dialog's fixed footer: the list's actions render there and the list leaves scrolling to the dialog. */
+	actionsIn?: HTMLElement | null;
 	/** Scan on mount: the user already asked (Add project → From your agents, or the card's button). */
 	autoStart?: boolean;
 	onDone: (done: ImportDone) => void;
@@ -293,6 +297,7 @@ export function ImportProjects({
 					onAdd={(paths) => send(paths)}
 					onChooseFolder={onChooseFolder}
 					doneAction={doneAction}
+					actionsIn={actionsIn}
 				/>
 			)}
 		</div>
@@ -326,7 +331,9 @@ export function ImportList({
 	onAdd,
 	onChooseFolder,
 	doneAction,
+	actionsIn,
 }: {
+	actionsIn?: HTMLElement | null;
 	data: ProjectImportScan;
 	picked: Set<string>;
 	setPicked: (s: Set<string>) => void;
@@ -419,7 +426,10 @@ export function ImportList({
 						)}
 					</div>
 					<ul
-						className="grid max-h-80 gap-px overflow-y-auto rounded-surface bg-surface-2 p-1"
+						className={cn(
+							"grid gap-px rounded-surface bg-surface-2 p-1",
+							!actionsIn && "max-h-80 overflow-y-auto",
+						)}
 						aria-label="Projects found"
 					>
 						{shown.map((c) => (
@@ -470,31 +480,36 @@ export function ImportList({
 					{error}
 				</p>
 			)}
-			{open.length > 0 && (
-				<div className="flex flex-wrap justify-end gap-2">
-					<Button
-						type="button"
-						variant="text"
-						onClick={onChooseFolder}
-						data-testid="import-choose-folder"
-					>
-						<FolderOpen />
-						Choose a folder
-					</Button>
-					<Button
-						type="button"
-						disabled={n === 0 || pending}
-						onClick={() => onAdd(chosen)}
-						data-testid="import-add"
-					>
-						{pending && <Ring className="text-current" />}
-						{addLabel}
-					</Button>
-				</div>
-			)}
+			{open.length > 0 &&
+				portalTo(
+					actionsIn,
+					<div className="flex flex-wrap justify-end gap-2">
+						<Button
+							type="button"
+							variant="text"
+							onClick={onChooseFolder}
+							data-testid="import-choose-folder"
+						>
+							<FolderOpen />
+							Choose a folder
+						</Button>
+						<Button
+							type="button"
+							disabled={n === 0 || pending}
+							onClick={() => onAdd(chosen)}
+							data-testid="import-add"
+						>
+							{pending && <Ring className="text-current" />}
+							{addLabel}
+						</Button>
+					</div>,
+				)}
 		</div>
 	);
 }
+
+const portalTo = (to: HTMLElement | null | undefined, node: React.ReactNode) =>
+	to ? createPortal(node, to) : node;
 
 function Row({
 	c,
