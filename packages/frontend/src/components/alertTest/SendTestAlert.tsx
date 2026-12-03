@@ -5,7 +5,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Block } from "@/components/kit/Block";
 import { entryOf } from "@/components/kit/registry";
-import { Loading, Problem } from "@/components/shared/State";
+import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
+import { Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
 	Select,
@@ -72,15 +73,10 @@ export function SendTestAlert({ project }: { project?: ProjectChoice }) {
 	};
 	// Until the projects are known, the palette must not say there are none.
 	const known =
-		!!project || !(repos.isPending || (repos.isError && !repos.data));
+		!!project || !(repos.isPending || (!!repos.failure && !repos.data));
 	useAppCommand("sendTestAlert", sendNow, known, blocked);
-	if (!project && repos.isError && !repos.data)
-		return (
-			<Problem
-				text="Projects did not load."
-				onRetry={() => void repos.refetch()}
-			/>
-		);
+	if (!project && repos.failure && !repos.data)
+		return <ProjectsProblem failure={repos.failure} />;
 	if (!project && repos.isPending) return <Loading rows={2} />;
 	const entry = entryOf("app.sendTestAlert", {
 		facts: {
@@ -117,6 +113,9 @@ export function SendTestAlert({ project }: { project?: ProjectChoice }) {
 					<span className="text-body text-text-2" data-testid="test-alert-one">
 						{chosen.fullName}
 					</span>
+				)}
+				{!project && (
+					<ProjectsProblem className="py-0 text-meta" failure={repos.failure} />
 				)}
 				{row && (
 					<Button

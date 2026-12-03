@@ -71,7 +71,7 @@ export function useAllRepositories(params?: { enabled?: boolean }) {
 		isFetchNextPageError,
 		fetchNextPage,
 	} = q;
-	// A failed later page stops the reading; the rows so far stay and `restFailed` offers Retry.
+	// A failed later page stops the reading; the rows so far stay and `failure` offers Retry.
 	useEffect(() => {
 		if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
 			void fetchNextPage();
@@ -85,19 +85,31 @@ export function useAllRepositories(params?: { enabled?: boolean }) {
 			},
 		[q.data],
 	);
+	// One failure for either page, so no caller can show a partial or empty list as every project.
+	const failure: RepositoriesFailure | null = !q.data
+		? q.isError
+			? { error: q.error, partial: false, retry: () => void q.refetch() }
+			: null
+		: isFetchNextPageError
+			? { error: q.error, partial: true, retry: () => void fetchNextPage() }
+			: null;
 	return {
 		data,
 		isLoading: q.isLoading,
 		isPending: q.isPending,
-		isError: q.isError && !q.data,
-		error: q.data ? null : q.error,
-		refetch: q.refetch,
-		restFailed: isFetchNextPageError ? q.error : null,
-		/** Every page is in: nothing more will arrive without a Retry. */
-		complete: !!q.data && !hasNextPage,
-		readRest: () => void fetchNextPage(),
+		failure,
+		/** Every page is in, or reading stopped on a failure that only Retry resumes. */
+		settled: (!!q.data && !hasNextPage) || !!failure,
 	};
 }
+
+/** Why `useAllRepositories` stopped reading; `ProjectsProblem` words it with its Retry. */
+export type RepositoriesFailure = {
+	error: unknown;
+	/** Some pages arrived: the list holds rows, but not every project. */
+	partial: boolean;
+	retry: () => void;
+};
 
 /**
  * Fetch count of unlinked repositories

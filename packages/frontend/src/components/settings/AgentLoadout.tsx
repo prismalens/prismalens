@@ -18,6 +18,7 @@ import { Mark } from "@/components/kit/Mark";
 import { MARKS } from "@/components/kit/marks";
 import { settingOf } from "@/components/kit/registry";
 import { Time } from "@/components/kit/Time";
+import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Mono } from "@/components/shared/Mono";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -241,7 +242,7 @@ function LoadoutBody({ agent }: { agent: HarnessStatus }) {
 	return (
 		<div className="mt-3">
 			<UseSharedSetRow id={agent.id} />
-			<div className="mt-4 mb-2 flex items-center gap-2">
+			<div className="mt-4 mb-2 flex flex-wrap items-center gap-2">
 				<Select
 					value={project ?? GLOBAL}
 					onValueChange={setPicked}
@@ -259,6 +260,7 @@ function LoadoutBody({ agent }: { agent: HarnessStatus }) {
 						))}
 					</SelectContent>
 				</Select>
+				<ProjectsProblem className="py-0 text-meta" failure={repos.failure} />
 			</div>
 			{loadout.isError ? (
 				<Problem

@@ -14,6 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileCheck2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
+import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Composer } from "@/components/thread/Composer";
 import { Button } from "@/components/ui/button";
 import {
@@ -170,7 +171,8 @@ export function ScheduleDialog({
 }) {
 	const agents = useAgentChoice();
 	const services = useServices({ limit: 100 }).data?.data ?? [];
-	const projects = useAllRepositories().data?.data ?? [];
+	const projectsQ = useAllRepositories();
+	const projects = projectsQ.data?.data ?? [];
 	const create = useCreateSchedule();
 	const update = useUpdateSchedule();
 	const [name, setName] = useState("");
@@ -428,6 +430,10 @@ export function ScheduleDialog({
 											)}
 										</SelectContent>
 									</Select>
+									<ProjectsProblem
+										className="py-0 text-meta"
+										failure={projectsQ.failure}
+									/>
 									<button
 										type="button"
 										aria-pressed={report}

@@ -7,13 +7,13 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
-import { Blank, Loading, Problem } from "@/components/shared/State";
+import { Blank, Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { KIND_ICON, KIND_WORD } from "@/lib/project-source";
 import { AddProjectFlow } from "./AddProjectFlow";
+import { ProjectsProblem } from "./ProjectsProblem";
 
 /** Settings → Projects: every project, a folder or git URL, with or without a service (#1020). */
 export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
@@ -44,7 +44,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	const none = !!repos.data && rows.length === 0;
 	return (
 		<div className="grid gap-4" data-testid="projects-page">
-			{!repos.isLoading && (!none || repos.isError) && (
+			{!repos.isLoading && (!none || !!repos.failure) && (
 				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						ref={addButton}
@@ -84,12 +84,9 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 			<div className="grid gap-4">
 				{repos.isLoading ? (
 					<Loading rows={3} />
-				) : repos.error ? (
-					<Problem
-						text={getErrorMessage(repos.error)}
-						onRetry={() => void repos.refetch()}
-					/>
-				) : none && !repos.restFailed ? (
+				) : repos.failure && !repos.failure.partial ? (
+					<ProjectsProblem failure={repos.failure} />
+				) : none && !repos.failure ? (
 					<Blank
 						title="Add your first project"
 						testId="projects-none"
@@ -141,12 +138,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 						))}
 					</ul>
 				)}
-				{repos.restFailed && (
-					<Problem
-						text="Couldn't load every project."
-						onRetry={repos.readRest}
-					/>
-				)}
+				{repos.failure?.partial && <ProjectsProblem failure={repos.failure} />}
 			</div>
 		</div>
 	);

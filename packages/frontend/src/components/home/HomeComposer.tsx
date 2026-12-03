@@ -30,10 +30,10 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
+import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { codeWhere } from "@/components/services/service-detail.utils";
 import { Hint } from "@/components/shared/Hint";
-import { Problem } from "@/components/shared/State";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
@@ -228,13 +228,7 @@ export function HomeComposer({
 				onAddProject={() => setAdding(true)}
 			/>
 			{/* A partial list would read as every project; it says so beside the picker. */}
-			{reposQ.restFailed && (
-				<Problem
-					className="py-0 text-meta"
-					text="Couldn't load every project."
-					onRetry={reposQ.readRest}
-				/>
-			)}
+			<ProjectsProblem className="py-0 text-meta" failure={reposQ.failure} />
 			{adding && (
 				<AddProjectFlow
 					onOpenChange={setAdding}
@@ -347,7 +341,7 @@ export function HomeComposer({
 				runBaseLoading={
 					repo
 						? projectKindOf(repo) === "repo" && runBase.isPending
-						: !!picked.project && !reposQ.complete && !reposQ.restFailed
+						: !!picked.project && !reposQ.settled
 				}
 				onRetryRunBase={
 					repo && runBase.isError ? () => void runBase.refetch() : undefined
