@@ -17,9 +17,12 @@ const h = vi.hoisted(() => ({
 		syncBranch: null;
 	}[],
 	navigate: vi.fn(),
+	toast: vi.fn(),
 	failed: false,
 	stale: false,
 }));
+
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => h.navigate,
@@ -83,6 +86,7 @@ let root: Root;
 beforeEach(() => {
 	h.rows = [];
 	h.navigate.mockClear();
+	h.toast.mockClear();
 	h.failed = false;
 	h.stale = false;
 	host = document.createElement("div");
@@ -312,6 +316,8 @@ describe("closing Add project on the Settings page", () => {
 		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
 		expect(h.navigate).toHaveBeenCalledTimes(1);
 		expect(h.navigate).toHaveBeenCalledWith(replaced);
+		expect(h.toast).toHaveBeenCalledTimes(1);
+		expect(h.toast).toHaveBeenCalledWith({ title: "Added 2 projects" });
 	});
 
 	it("leaves the URL alone when the dialog was opened by the button", async () => {

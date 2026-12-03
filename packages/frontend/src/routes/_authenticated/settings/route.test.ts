@@ -87,13 +87,17 @@ describe("Projects and Triggers tabs", () => {
 		expect(merged({ tab: "projects", add: 1 }).add).toBe(true);
 		expect(merged({ tab: "projects", add: "true" }).add).toBe(true);
 		expect(merged({ tab: "projects", add: true }).add).toBe(true);
-		expect("add" in validateSettingsSearch({ tab: "projects", add: "0" })).toBe(
-			false,
-		);
-		expect("add" in validateSettingsSearch({ tab: "projects" })).toBe(false);
-		expect("add" in validateSettingsSearch({ tab: "triggers", add: "1" })).toBe(
-			false,
-		);
+		// Rejected add is omitted, so merge keeps the raw value; Settings checks add === true.
+		expect(merged({ tab: "projects", add: "0" }).add).toBe("0");
+		expect(merged({ tab: "projects", add: "false" }).add).toBe("false");
+		expect(merged({ tab: "projects", add: 2 }).add).toBe(2);
+		expect(merged({ tab: "triggers", add: "1" }).add).toBe("1");
+		expect("add" in merged({ tab: "projects" })).toBe(false);
+		expect(merged({ tab: "projects", add: "0" }).add === true).toBe(false);
+		expect(merged({ tab: "projects", add: "false" }).add === true).toBe(false);
+		expect(merged({ tab: "projects", add: 2 }).add === true).toBe(false);
+		expect(merged({ tab: "triggers", add: "1" }).add === true).toBe(false);
+		expect(merged({ tab: "projects" }).add === true).toBe(false);
 	});
 
 	it("does not treat a live ?tab=projects or ?tab=triggers as an old tab", () => {

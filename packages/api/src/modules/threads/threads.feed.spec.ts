@@ -330,8 +330,11 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			stored === null ? null : { value: stored },
 		);
 		prisma.setting.upsert.mockImplementation(
-			async (args: { create: { value: string } }) => {
-				stored = args.create.value;
+			async (args: {
+				create: { value: string };
+				update: { value: string };
+			}) => {
+				stored = stored === null ? args.create.value : args.update.value;
 				return {};
 			},
 		);
@@ -354,6 +357,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			newThreadsWorkIn: "worktree",
 		});
 		expect(changed).toEqual({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "worktree",
+		});
+		expect(await service().getSettings()).toEqual({
 			settleAfterDays: 5,
 			newThreadsWorkIn: "worktree",
 		});

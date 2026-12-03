@@ -58,13 +58,13 @@ afterEach(async () => {
 	footer.remove();
 });
 
-const render = (actionsIn?: HTMLElement | null) =>
+const render = (actionsIn?: HTMLElement | null, picked: Set<string> = PICKED) =>
 	act(async () =>
 		root.render(
 			<TooltipProvider>
 				<ImportList
 					data={DATA}
-					picked={PICKED}
+					picked={picked}
 					setPicked={vi.fn()}
 					filter=""
 					setFilter={vi.fn()}
@@ -93,10 +93,12 @@ describe("ImportList with actionsIn", () => {
 	});
 
 	it("keeps the actions working from there", async () => {
-		await render(footer);
+		const subset = [candidate(1).path, candidate(4).path];
+		await render(footer, new Set(subset));
+		expect(inside(footer, "import-add")?.textContent).toBe("Add 2 projects");
 		await act(async () => inside(footer, "import-add")?.click());
 		expect(onAdd).toHaveBeenCalledTimes(1);
-		expect(onAdd).toHaveBeenCalledWith(DATA.candidates.map((c) => c.path));
+		expect(onAdd).toHaveBeenCalledWith(subset);
 		await act(async () => inside(footer, "import-choose-folder")?.click());
 		expect(onChooseFolder).toHaveBeenCalledTimes(1);
 	});
