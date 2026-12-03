@@ -247,8 +247,8 @@ export function SourceConnectDialog({
 	const [kindId, setKindId] = useState(initialKind);
 	const [name, setName] = useState("");
 	const [url, setUrl] = useState("");
-	// The kind the address was filled or typed for: a credential never goes to another kind's host.
-	const [urlKind, setUrlKind] = useState<string | null>(null);
+	// The kind every Details value was entered for: a value never reaches another kind's host.
+	const [detailsKind, setDetailsKind] = useState<string | null>(null);
 	const [credKind, setCredKind] = useState<SourceCredentialKind>("bearer");
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [showErrors, setShowErrors] = useState(false);
@@ -286,7 +286,7 @@ export function SourceConnectDialog({
 		setKindId(start);
 		setName(replacing?.label ?? "");
 		setUrl(fixed ? `https://${fixed}` : "");
-		setUrlKind(fixed ? start : null);
+		setDetailsKind(fixed ? start : null);
 		setCredKind("bearer");
 		setValues({});
 		setShowErrors(false);
@@ -463,10 +463,7 @@ export function SourceConnectDialog({
 								<Input
 									id={urlId}
 									value={url}
-									onChange={(e) => {
-										setUrl(e.target.value);
-										setUrlKind(kindId);
-									}}
+									onChange={(e) => setUrl(e.target.value)}
 									placeholder={kind.url}
 									aria-describedby={describedBy}
 									aria-invalid={showErrors && !host ? true : undefined}
@@ -567,11 +564,17 @@ export function SourceConnectDialog({
 						<Button
 							variant="primary"
 							onClick={() => {
-								// An address is kept only for the kind it was given for; a code host's is known.
-								if (urlKind !== kindId || !url.trim()) {
-									setUrl(kind.git ? kind.url : "");
-									setUrlKind(kindId);
+								// Details belong to one kind: another kind starts from its own defaults.
+								if (detailsKind !== kindId) {
+									setName("");
+									setCredKind("bearer");
+									setValues({});
+									setShowErrors(false);
+									setReport(null);
+									setDetailsKind(kindId);
 								}
+								if (detailsKind !== kindId || !url.trim())
+									setUrl(kind.git ? kind.url : "");
 								setStep(1);
 							}}
 						>
