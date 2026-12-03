@@ -889,7 +889,8 @@ function ListRowView({
 								data-testid="row-one-line"
 							>
 								{titleEl}
-								<span className="ml-auto flex shrink-0 items-center gap-1.5">
+								{/* The hover actions take this spot on a one-line row. */}
+								<span className="ml-auto flex shrink-0 items-center gap-1.5 group-hover/row:invisible group-has-[:focus-visible]/row:invisible">
 									{corner}
 								</span>
 							</span>
@@ -975,7 +976,8 @@ function ListRowView({
 				)}
 				<div
 					className={cn(
-						"absolute top-[1.375rem] right-1 hidden items-center group-hover/row:flex group-has-[:focus-visible]/row:flex focus-within:flex has-[[data-state=open]]:flex",
+						"absolute right-1 hidden items-center group-hover/row:flex group-has-[:focus-visible]/row:flex focus-within:flex has-[[data-state=open]]:flex",
+						oneLine ? "top-1/2 -translate-y-1/2" : "top-[1.375rem]",
 					)}
 					data-row-actions
 				>

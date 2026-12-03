@@ -57,7 +57,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 					{/* Services group projects so an alert reaches its code (the places registry's hint). */}
 					<Button variant="text" asChild>
 						<Link to="/services" data-testid="projects-services">
-							Services
+							Manage services
 						</Link>
 					</Button>
 				</div>

@@ -176,11 +176,14 @@ export function ImportProjects({
 				: results
 					? "results"
 					: "list";
-	// The button pressed is gone once the card changes; focus follows to the new content.
+	// The button pressed is gone once the card changes; focus follows to the new content. In a
+	// dialog the new content also scrolls to the top of its body, above the sources picked from.
 	useEffect(() => {
-		if (phase !== "ask")
-			box.current?.querySelector<HTMLElement>("[data-import-focus]")?.focus();
-	}, [phase]);
+		if (phase === "ask") return;
+		const to = box.current?.querySelector<HTMLElement>("[data-import-focus]");
+		to?.focus({ preventScroll: !!actionsIn });
+		if (actionsIn) to?.scrollIntoView({ block: "start" });
+	}, [phase, actionsIn]);
 	const start = () => {
 		started.current = true;
 		setResults(null);

@@ -78,13 +78,12 @@ export function WorkspacePicker({
 		},
 		...(base.worktrees ?? []).map((w) => ({
 			id: `${EXISTING}${w.path}`,
-			name: w.branch
-				? `${short.get(w.path)} · ${w.branch}`
-				: (short.get(w.path) ?? w.path),
+			// Git checks a branch out in one worktree only, so the branch tells them apart first.
+			name: w.branch ?? short.get(w.path) ?? w.path,
 			icon: FolderGit,
 			description: w.branch ? `${w.path} on ${w.branch}` : w.path,
 			// Only New worktree and My checkout are remembered for the project's next thread.
-			group: "Existing worktrees, for this thread",
+			group: "Existing worktrees, this time only",
 			keywords: [w.path, ...(w.branch ? [w.branch] : [])],
 			testId: "workspace-existing",
 		})),
