@@ -24,11 +24,11 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 	}, [openAtStart]);
 
 	const rows = repos.data?.data ?? [];
-	// The empty page carries the one Add, so the header does not repeat it.
+	// The empty page carries the one Add, so the bar waits for the list rather than flashing.
 	const none = !!repos.data && rows.length === 0;
 	return (
 		<div className="grid gap-4" data-testid="projects-page">
-			{!none && (
+			{repos.data && !none && (
 				<div className="flex flex-wrap items-center gap-2">
 					<Button onClick={() => setOpen(true)} data-testid="add-project">
 						<Plus />
