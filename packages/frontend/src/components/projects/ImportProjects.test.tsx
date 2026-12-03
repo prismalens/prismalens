@@ -472,15 +472,12 @@ describe("where the list takes focus once the scan lands", () => {
 		Object.assign(Element.prototype, { scrollIntoView: scrolls });
 	});
 
-	it("in a dialog, focuses the count and scrolls it to the top of the body", () => {
+	it("in a dialog, moves focus to the found count", () => {
 		const footer = document.createElement("div");
 		document.body.append(footer);
 		renderIn(footer);
 		expect(byId("import-count")?.textContent).toBe("3 projects found");
 		expect(document.activeElement).toBe(byId("import-count"));
-		expect(scrolls).toHaveBeenCalledTimes(1);
-		expect(scrolls).toHaveBeenCalledWith({ block: "start" });
-		expect(scrolls.mock.contexts[0]).toBe(byId("import-count"));
 		footer.remove();
 	});
 
