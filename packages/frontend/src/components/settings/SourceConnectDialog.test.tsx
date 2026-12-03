@@ -221,6 +221,83 @@ describe("SourceConnectDialog address follows the kind", () => {
 		);
 	});
 
+	const value = (el: HTMLElement | null) =>
+		(el as HTMLInputElement | null)?.value;
+
+	it("does not carry a GitLab token, name or error into Bitbucket, and Test sends nothing of it", async () => {
+		await render({});
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		await submitForm();
+		expect(document.body.textContent).toContain("Token is required");
+		await type(input("cred-token"), "glpat-old");
+		await type(byId("source-name") as HTMLInputElement, "old gitlab");
+		await click(button("Back"));
+		await click(byId("source-kind-bitbucket"));
+		await click(button("Next"));
+		expect(value(input("cred-token"))).toBe("");
+		expect(value(input("cred-workspace"))).toBe("");
+		expect(value(byId("source-name"))).toBe("");
+		expect(document.body.textContent).not.toContain("Token is required");
+		await submitForm();
+		expect(testMutate).not.toHaveBeenCalled();
+		expect(JSON.stringify(testMutate.mock.calls)).not.toContain("glpat-old");
+	});
+
+	it("keeps a GitLab token and name when GitLab is picked again", async () => {
+		await render({});
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		await type(input("cred-token"), "glpat-old");
+		await type(byId("source-name") as HTMLInputElement, "old gitlab");
+		await click(button("Back"));
+		await click(byId("source-kind-gitlab"));
+		await click(button("Next"));
+		expect(value(input("cred-token"))).toBe("glpat-old");
+		expect(value(byId("source-name"))).toBe("old gitlab");
+	});
+
+	it("gives a telemetry kind back its default credential type and empty fields after Back", async () => {
+		await render({});
+		await click(byId("source-kind-prometheus"));
+		await click(button("Next"));
+		const trigger = byId("source-credential-kind") as HTMLElement;
+		const bearerLabel = trigger.textContent;
+		const mouse = (type: string) =>
+			new PointerEvent(type, {
+				bubbles: true,
+				cancelable: true,
+				button: 0,
+				ctrlKey: false,
+				pointerType: "mouse",
+			});
+		await act(async () => trigger.dispatchEvent(mouse("pointerdown")));
+		const basic = Array.from(
+			document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+		).find((o) => o.textContent === "Username and password");
+		await act(async () => {
+			basic?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+		expect(input("cred-username")).not.toBeNull();
+		await type(input("cred-username"), "admin");
+		await type(input("cred-password"), "hunter2");
+		await type(byId("source-name") as HTMLInputElement, "prom prod");
+		await click(button("Back"));
+		await click(byId("source-kind-loki"));
+		await click(button("Next"));
+		expect(byId("source-credential-kind")?.textContent).toBe(bearerLabel);
+		expect(input("cred-username")).toBeNull();
+		expect(input("cred-password")).toBeNull();
+		expect(value(input("cred-token"))).toBe("");
+		expect(value(byId("source-name"))).toBe("");
+	});
+
 	it("clears a filled git address when the kind goes back to Prometheus", async () => {
 		await render({});
 		await click(byId("source-kind-github"));
