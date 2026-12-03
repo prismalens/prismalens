@@ -73,6 +73,10 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/lib/api/hooks", () => {
 	const useRepositories = () => ({
 		data: { data: [{ id: "r1", fullName: "acme/api" }] },
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: true,
 	});
 	return {
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),

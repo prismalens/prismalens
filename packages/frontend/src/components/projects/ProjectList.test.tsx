@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
 	toast: vi.fn(),
 	failed: false,
 	stale: false,
+	partial: false,
+	retry: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: h.toast }) }));
@@ -72,13 +74,18 @@ vi.mock("./AddProjectFlow", () => ({
 	),
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
-	const useRepositories = () => ({
-		data: h.failed ? undefined : { data: h.rows },
-		isLoading: false,
-		isError: h.failed || h.stale,
-		error: h.failed || h.stale ? new Error("down") : null,
-		refetch: vi.fn(),
-	});
+	const useRepositories = () => {
+		const hasFailure = h.failed || h.stale || h.partial;
+		return {
+			data: h.failed ? undefined : { data: h.rows },
+			isLoading: false,
+			isPending: false,
+			failure: hasFailure
+				? { error: new Error("down"), partial: h.partial, retry: h.retry }
+				: null,
+			settled: true,
+		};
+	};
 	return { useRepositories, useAllRepositories: useRepositories };
 });
 
@@ -88,8 +95,10 @@ beforeEach(() => {
 	h.rows = [];
 	h.navigate.mockClear();
 	h.toast.mockClear();
+	h.retry.mockClear();
 	h.failed = false;
 	h.stale = false;
+	h.partial = false;
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -236,12 +245,14 @@ describe("ProjectList rows", () => {
 });
 
 describe("ProjectList when the list fails", () => {
-	it("shows the problem and keeps the Add project bar beside it", () => {
+	it("shows Projects did not load. with Retry, no projects-none blank, and keeps the Add project bar", () => {
 		h.failed = true;
 		act(() => root.render(<ProjectList />));
-		expect(
-			host.querySelector('[data-testid="state-problem"]')?.textContent,
-		).toContain("down");
+		const problem = host.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Projects did not load.Retry");
+		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
+		act(() => problem?.querySelector<HTMLButtonElement>("button")?.click());
+		expect(h.retry).toHaveBeenCalledTimes(1);
 		expect(adds()).toHaveLength(1);
 		expect(
 			host
@@ -253,16 +264,40 @@ describe("ProjectList when the list fails", () => {
 			host.querySelector('[data-testid="add-project-flow"]'),
 		).not.toBeNull();
 	});
+
+	it("shows loaded rows plus Couldn't load every project. on partial failure", () => {
+		h.rows = [
+			{
+				id: "p1",
+				fullName: "shop",
+				url: "C:/work/shop",
+				subPath: null,
+				iconUrl: null,
+				syncBranch: null,
+			},
+		];
+		h.partial = true;
+		act(() => root.render(<ProjectList />));
+		expect(host.querySelectorAll('[data-testid="project-row"]')).toHaveLength(
+			1,
+		);
+		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
+		const problem = host.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Couldn't load every project.Retry");
+		act(() => problem?.querySelector<HTMLButtonElement>("button")?.click());
+		expect(h.retry).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("ProjectList when a refresh fails over an empty list", () => {
-	it("shows the Add project bar with the problem, though the cached list is empty", () => {
+	it("shows the Add project bar with Projects did not load. and no projects-none blank, though the cached list is empty", () => {
 		h.rows = [];
 		h.stale = true;
 		act(() => root.render(<ProjectList />));
 		expect(
 			host.querySelector('[data-testid="state-problem"]')?.textContent,
-		).toContain("down");
+		).toBe("Projects did not load.Retry");
+		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
 		expect(adds().length).toBe(1);
 		expect(
 			host.querySelector('[data-testid="projects-services"]'),

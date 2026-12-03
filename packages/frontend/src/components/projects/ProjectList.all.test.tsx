@@ -124,9 +124,8 @@ type All = {
 	data?: { data: { id: string }[]; total: number };
 	isLoading: boolean;
 	isPending: boolean;
-	isError: boolean;
-	error: unknown;
-	refetch: unknown;
+	failure: hooks.RepositoriesFailure | null;
+	settled: boolean;
 };
 let got: All | undefined;
 function Probe({ useAll }: { useAll: () => All }) {
@@ -144,7 +143,7 @@ describe("useAllRepositories (COMP1)", () => {
 		expect(got?.data?.data.map((r) => r.id)).toEqual(rows.map((r) => r.id));
 		expect(got?.data?.total).toBe(150);
 		expect(got?.isLoading).toBe(false);
-		expect(got?.error ?? null).toBeNull();
-		expect(typeof got?.refetch).toBe("function");
+		expect(got?.failure).toBeNull();
+		expect(got?.settled).toBe(true);
 	});
 });

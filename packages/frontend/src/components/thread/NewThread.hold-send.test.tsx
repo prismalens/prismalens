@@ -141,5 +141,11 @@ describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
 			),
 		);
 		expect(startThread).toHaveBeenCalledTimes(1);
+		expect(startThread).toHaveBeenCalledWith(
+			expect.objectContaining({
+				text: "go",
+				subject: { kind: "project", repositoryId: "r1" },
+			}),
+		);
 	});
 });

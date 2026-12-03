@@ -304,25 +304,18 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(outer?.className).toBe("hidden [[data-nav-operations]_&]:contents");
 	});
 
-	it('draws Operations on the rail with aria-label and visible text "Operations", aria-current="page" on /incidents, inside earned and rail-only spans', async () => {
+	it('draws Operations on the rail as a link to /incidents with aria-label and text "Operations", and aria-current="page" only on /incidents', async () => {
 		state.pathname = "/incidents";
 		await act(async () => root.render(createElement(Sidebar)));
 		const door = container.querySelector('[data-testid="nav-incidents-rail"]');
 		expect(door?.tagName).toBe("A");
+		expect(door?.getAttribute("to")).toBe("/incidents");
 		expect(door?.getAttribute("aria-label")).toBe("Operations");
 		expect(door?.getAttribute("aria-current")).toBe("page");
 		const spans = Array.from(door?.querySelectorAll(":scope > span") ?? []);
 		expect(spans[1]?.textContent).toBe("Operations");
 		expect(spans[2]?.textContent).toBe("Operations");
-		expect(spans[2]?.className).toContain("max-xl:block");
-		const railOnly = door?.parentElement;
-		expect(railOnly?.tagName).toBe("SPAN");
-		expect(railOnly?.className).toBe(
-			"contents xl:hidden [[data-sidebar-folded]_&]:contents",
-		);
-		const earned = railOnly?.parentElement;
-		expect(earned?.tagName).toBe("SPAN");
-		expect(earned?.className).toBe("hidden [[data-nav-operations]_&]:contents");
+		expect(spans[2]?.getAttribute("aria-hidden")).toBe("true");
 
 		state.pathname = "/new";
 		await act(async () => root.render(createElement(Sidebar)));

@@ -68,9 +68,9 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
 			],
 		},
 		isLoading: false,
-		isError: false,
-		error: null,
-		refetch: vi.fn(),
+		isPending: false,
+		failure: null,
+		settled: true,
 	});
 	return { useRepositories, useAllRepositories: useRepositories };
 });

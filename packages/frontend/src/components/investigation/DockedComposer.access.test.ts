@@ -243,6 +243,7 @@ describe("the incident page composer on a finished run (COMP1)", () => {
 		await click("composer-send");
 
 		expect(h.sendMessage).toHaveBeenCalledTimes(2);
+		expect(h.sendMessage.mock.calls[1]?.[0]).toBe("next step");
 		const secondOptions = h.sendMessage.mock.calls[1]?.[2] as {
 			to?: { accessLevel?: string };
 			fields?: { accessLevel?: string };
@@ -280,6 +281,7 @@ describe("the incident page composer on a finished run (COMP1)", () => {
 		await click("composer-send");
 
 		expect(h.sendMessage).toHaveBeenCalledTimes(2);
+		expect(h.sendMessage.mock.calls[1]?.[0]).toBe("next step");
 		const secondOptions = h.sendMessage.mock.calls[1]?.[2] as {
 			to?: { accessLevel?: string };
 		};

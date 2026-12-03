@@ -121,7 +121,8 @@ describe("Picker", () => {
 		expect(wrapperOf("plain-locked")).toBeNull();
 	});
 
-	it("a phone trigger is as wide as its 48 px tap area, past the touch rule's 36 px minimum", async () => {
+	// happy-dom has no Tailwind layout engine, so this checks the class contract rather than computed px.
+	it("gives every phone trigger variant the max-sm:min-w-12! class and never max-sm:min-w-11", async () => {
 		const options: PickerOption[] = [{ id: "opt-1", name: "Option 1" }];
 		await act(async () => {
 			root.render(

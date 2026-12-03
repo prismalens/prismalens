@@ -28,7 +28,11 @@ const rewindState = vi.hoisted(() => ({
 }));
 
 /** The real composer runs; only what asks the API is stubbed. */
-const h = vi.hoisted(() => ({ realTranscript: false, toast: vi.fn() }));
+const h = vi.hoisted(() => ({
+	realTranscript: false,
+	toast: vi.fn(),
+	accessLevels: {} as Record<string, string>,
+}));
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
@@ -168,7 +172,7 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 		model: "base-model",
 		models: {},
 		efforts: {},
-		axes: { accessLevels: {} },
+		axes: { accessLevels: h.accessLevels },
 		isLoading: false,
 	}),
 	modelName: (_h: unknown, m: string) => m,
@@ -401,6 +405,7 @@ beforeEach(() => {
 	localStorage.clear();
 	h.realTranscript = false;
 	h.toast.mockClear();
+	h.accessLevels = {};
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -486,11 +491,12 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		);
 	});
 
-	it("on a finished alert thread shows Settings' Supervised level rather than the alert's Auto level", async () => {
+	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
+		h.accessLevels = { "mock-harness": "auto-edits" };
 		finished({ triggerType: "auto_critical", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
-			"Permission: Ask always",
+			"Permission: Auto-accept edits",
 		);
 	});
 });

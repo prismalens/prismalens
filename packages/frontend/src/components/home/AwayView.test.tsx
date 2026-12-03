@@ -44,6 +44,10 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => {
 				},
 			],
 		},
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: true,
 	});
 	return {
 		...(await importOriginal<typeof import("@/lib/api/hooks")>()),

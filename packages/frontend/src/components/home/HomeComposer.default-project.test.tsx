@@ -28,7 +28,13 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	useAgentChoice: () => ({ isLoading: true }),
 }));
 vi.mock("@/lib/api/hooks", () => {
-	const useRepositories = () => ({ data: h.repos && { data: h.repos } });
+	const useRepositories = () => ({
+		data: h.repos && { data: h.repos },
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: !!h.repos,
+	});
 	return {
 		useServices: () => ({ data: { data: [] } }),
 		useRepositories,

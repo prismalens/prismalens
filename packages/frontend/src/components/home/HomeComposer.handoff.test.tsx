@@ -54,7 +54,13 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@/lib/api/hooks", () => {
-	const useRepositories = () => ({ data: { data: [] } });
+	const useRepositories = () => ({
+		data: { data: [] },
+		isLoading: false,
+		isPending: false,
+		failure: null,
+		settled: true,
+	});
 	return {
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
 		useServices: () => ({ data: { data: [] } }),

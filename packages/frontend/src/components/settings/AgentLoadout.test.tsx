@@ -12,6 +12,7 @@ import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { AgentLoadout, AgentLoadoutView } from "./AgentLoadout";
 
 const loadoutCalls: { input: unknown; enabled: boolean }[] = [];
@@ -19,6 +20,7 @@ const membershipSpy = vi.fn();
 let mockLoadout: Loadout | undefined;
 let mockSet: SharedSet | undefined;
 let mockSearch: { repositoryId?: string } = {};
+let mockReposFailure: RepositoriesFailure | null = null;
 
 vi.mock("@/lib/api/hooks/use-agent-setup-orpc", () => ({
 	useAgentLoadout: (input: unknown, enabled: boolean) => {
@@ -32,6 +34,9 @@ vi.mock("@/lib/api/hooks/use-agent-setup-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
 	const useRepositories = () => ({
 		isLoading: false,
+		isPending: false,
+		failure: mockReposFailure,
+		settled: true,
 		data: {
 			data: [
 				{
@@ -189,6 +194,7 @@ beforeEach(() => {
 	root = createRoot(container);
 	loadoutCalls.length = 0;
 	mockSearch = {};
+	mockReposFailure = null;
 	membershipSpy.mockClear();
 	mockLoadout = loadout();
 	mockSet = {
@@ -411,5 +417,20 @@ describe("AgentLoadout", () => {
 			id: "claude-code",
 			member: true,
 		});
+	});
+
+	it("shows Couldn't load every project. with Retry when the project list has a partial failure", async () => {
+		const retry = vi.fn();
+		mockReposFailure = {
+			error: new Error("page 2 failed"),
+			partial: true,
+			retry,
+		};
+		await render(<AgentLoadout agent={agent} />);
+		await open();
+		const problem = byId("state-problem");
+		expect(problem?.textContent).toBe("Couldn't load every project.Retry");
+		await act(async () => problem?.querySelector("button")?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
 	});
 });
