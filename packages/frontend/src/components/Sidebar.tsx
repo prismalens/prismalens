@@ -274,12 +274,13 @@ function MainBar({
 				<Hint label="Home" side="right" skip={sidebarFull}>
 					<NavLink
 						to="/new"
-						aria-label="Home"
 						aria-current={pathname === "/new" ? "page" : undefined}
 						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold hover:bg-surface-3"
 						data-testid="nav-home"
 					>
 						<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
+						{/* The name keeps the visible text whole (axe label-content-name-mismatch). */}
+						<span className="sr-only">Home, </span>
 						<span className={FULL_ONLY}>PrismaLens</span>
 						{nightlyBuild && (
 							<Badge

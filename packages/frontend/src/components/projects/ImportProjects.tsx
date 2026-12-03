@@ -548,8 +548,8 @@ function Row({
 					checked={checked}
 					onCheckedChange={(v) => onChange?.(v === true)}
 					aria-labelledby={`${id}-name ${id}-path`}
-					// A 24 px hit area around the 16 px box (rule 19).
-					className="relative after:absolute after:top-1/2 after:left-1/2 after:size-6 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-text-3 data-[state=unchecked]:ring-inset"
+					// A 24 px hit area around the 16 px box (rule 19); 48 px on touch, as every control there.
+					className="relative after:absolute after:top-1/2 after:left-1/2 after:size-6 pointer-coarse:after:size-12 max-md:after:size-12 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] data-[state=unchecked]:ring-1 data-[state=unchecked]:ring-text-3 data-[state=unchecked]:ring-inset"
 				/>
 			)}
 			<label

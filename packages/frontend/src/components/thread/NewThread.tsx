@@ -375,7 +375,13 @@ export function NewThread({
 					...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 				}))
 			}
-			branch={offersWorkspace ? null : branch}
+			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
+			branch={
+				offersWorkspace &&
+				!("workIn" in workspaceNow && workspaceNow.workIn === "worktree")
+					? null
+					: branch
+			}
 			blockedReason={gate.blockedReason}
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
