@@ -45,6 +45,7 @@ import {
 import type { GatewayCall } from "../run/gateway.js";
 import {
 	type AskContext,
+	type AskWindow,
 	type HeldOutcome,
 	newAskId,
 	type PermissionDecision,
@@ -71,8 +72,8 @@ export type AcpStreamItem =
 			kind: "permission_asked";
 			askId: string;
 			request: PermissionRequest;
-			/** The ask's window, when the run's wall clock shortened it (#673 w21). */
-			window?: { timeoutMs: number; clamped: boolean };
+			/** The ask's window, as {@link AcpSessionConfig.askWindow} gave it (#673 w21). */
+			window?: AskWindow;
 			/** Why the run asked instead of answering by its level (#1193). */
 			why?: AskWhy;
 	  }
@@ -218,6 +219,7 @@ export interface AcpSessionConfig {
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
 	authenticate?: { methodId: string; unlisted?: boolean };
 	initTimeoutMs?: number;
+	/** Absent, a turn runs until it ends or is cancelled (#1334). */
 	promptTimeoutMs?: number;
 	/** Raw wire lines, both directions, for the run transcript. Best effort. */
 	onWire?: (direction: "in" | "out", line: string) => void;
@@ -234,7 +236,7 @@ export interface AcpSessionConfig {
 		ctx: { askId: string; signal: AbortSignal },
 	) => { timeoutMs: number; outcome: Promise<HeldOutcome> } | HeldOutcome;
 	/** Each ask's window, read when it arrives; the policy's own timeout when absent (#673 w21). */
-	askWindow?: () => { timeoutMs: number; clamped: boolean };
+	askWindow?: () => AskWindow;
 	/** Reopen this session instead of starting one, by the path {@link reopenPath} picks (#747, #942). */
 	resume?: {
 		/** Absent only with `fork`: a rewind never reopens the thread's saved session (#1193 R2). */
@@ -345,13 +347,17 @@ function endsReplay(u: Record<string, unknown>): boolean {
 const AUTH_STATUS_UPDATE = "_auth/status_update";
 
 const DEFAULT_INIT_TIMEOUT_MS = 120_000;
-const DEFAULT_PROMPT_TIMEOUT_MS = 900_000;
 /** Write errors that mean "the child is gone", not "the pipe misbehaved". */
 const PIPE_GONE = new Set(["EPIPE", "ERR_STREAM_DESTROYED"]);
 /** How long an EPIPE waits for the child's own `close` to explain itself. */
 const PIPE_DEATH_GRACE_MS = 50;
 /** How long `close()` waits for the agent to exit after SIGTERM, and again after SIGKILL. */
 export const CLOSE_EXIT_MS = 3_000;
+/**
+ * How long a cancelled turn waits for the agent's own `cancelled` answer before the
+ * session is closed and the turn ends anyway: Stop always ends a turn (#1334).
+ */
+export const CANCEL_GRACE_MS = 10_000;
 
 /** True when `p` settles within `ms`; false once `ms` passes first. */
 function settlesWithin(p: Promise<void>, ms: number): Promise<boolean> {
@@ -694,6 +700,9 @@ export class AcpSession {
 	private readonly history = new Set<string>();
 	/** A `session/prompt` went out, so the agent may speak live. */
 	private prompted = false;
+	/** A `session/prompt` is in flight. */
+	private turnOpen = false;
+	private cancelTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The user messages a reload replayed, each joined from its chunks (#1168). */
 	readonly replayedPrompts: string[] = [];
 	private lastReplayed: { messageId: string | null } | null = null;
@@ -1185,12 +1194,17 @@ export class AcpSession {
 			yield { kind: "error", message: this.exitMessage };
 			return;
 		}
+		if (this.closed) {
+			yield { kind: "error", message: "ACP session closed" };
+			return;
+		}
 		let turnDone = false;
 		this.prompted = true;
+		this.turnOpen = true;
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
-			this.config.promptTimeoutMs ?? DEFAULT_PROMPT_TIMEOUT_MS,
+			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
@@ -1222,7 +1236,11 @@ export class AcpSession {
 					...(failure ? { failure } : {}),
 				});
 			})
-			.finally(() => this.toolCalls.clear());
+			.finally(() => {
+				this.turnOpen = false;
+				this.clearCancelTimer();
+				this.toolCalls.clear();
+			});
 		while (!turnDone) {
 			while (this.queue.length > 0) {
 				const item = this.queue.shift() as AcpStreamItem;
@@ -1246,6 +1264,28 @@ export class AcpSession {
 			method: "session/cancel",
 			params: { sessionId: this.currentSessionId },
 		});
+	}
+
+	/**
+	 * Stop: cancel the turn, and if the agent has not answered within CANCEL_GRACE_MS
+	 * end the turn `cancelled` and close the session, so Stop never waits on the agent.
+	 */
+	stop(reason?: unknown): void {
+		this.cancel(reason);
+		if (!this.turnOpen || this.cancelTimer) return;
+		this.cancelTimer = setTimeout(() => {
+			this.cancelTimer = null;
+			if (!this.turnOpen || this.closed) return;
+			this.turnOpen = false;
+			this.push({ kind: "done", stopReason: "cancelled" });
+			void this.close();
+		}, CANCEL_GRACE_MS);
+		this.cancelTimer.unref?.();
+	}
+
+	private clearCancelTimer(): void {
+		if (this.cancelTimer) clearTimeout(this.cancelTimer);
+		this.cancelTimer = null;
 	}
 
 	/**
@@ -1292,6 +1332,7 @@ export class AcpSession {
 	async close(): Promise<void> {
 		if (this.closed) return;
 		this.closed = true;
+		this.clearCancelTimer();
 		for (const ask of this.asks) ask.abort();
 		for (const p of this.pending.values())
 			p.reject(new Error("ACP session closing"));
@@ -1371,14 +1412,19 @@ export class AcpSession {
 	private request(
 		method: string,
 		params: Record<string, unknown>,
-		timeoutMs: number,
+		timeoutMs: number | undefined,
 	): Promise<unknown> {
 		return new Promise<unknown>((resolve, reject) => {
 			const id = this.nextId++;
-			const timer = setTimeout(() => {
-				if (this.pending.delete(id))
-					reject(new Error(`ACP ${method} timed out after ${timeoutMs}ms`));
-			}, timeoutMs);
+			const timer =
+				timeoutMs === undefined
+					? undefined
+					: setTimeout(() => {
+							if (this.pending.delete(id))
+								reject(
+									new Error(`ACP ${method} timed out after ${timeoutMs}ms`),
+								);
+						}, timeoutMs);
 			this.pending.set(id, {
 				resolve: (r) => {
 					clearTimeout(timer);

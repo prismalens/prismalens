@@ -1680,7 +1680,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** The command, or the path, the call names; null when it names neither. */
 			detail: z.string().nullable(),
 			toolKind: z.string().nullable(),
-			expiresAt: z.string().datetime(),
+			/** Absent: the ask waits until it is answered or the turn ends (#1334). */
+			expiresAt: z.string().datetime().optional(),
 			/** The run's wall clock ends before ASK_TIMEOUT_MS would: the ask lapses sooner (#673 w21). */
 			clamped: z.boolean().optional(),
 			/** The tool call the ask is about, when the agent named one (#820). */

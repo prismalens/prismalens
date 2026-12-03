@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -48,17 +49,16 @@ vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: undefined }),
 }));
 
-vi.mock("@/components/settings/SourceConnectDialog", async () => {
-	const real = await vi.importActual<
-		typeof import("@/components/settings/SourceConnectDialog")
-	>("@/components/settings/SourceConnectDialog");
-	return {
-		SOURCE_KINDS: real.SOURCE_KINDS,
-		SourceConnectDialog: ({ initialKind }: { initialKind: string }) => (
-			<div data-testid="connect-dialog">{initialKind}</div>
-		),
-	};
-});
+let mockDialogProps: {
+	forHost?: string;
+	onSaved?: (connectionId: string) => void;
+} = {};
+vi.mock("@/components/settings/SourceConnectDialog", () => ({
+	SourceConnectDialog: (props: typeof mockDialogProps) => {
+		mockDialogProps = props;
+		return <div data-testid="connect-dialog">{props.forHost}</div>;
+	},
+}));
 
 let mockBridge: { pickFolder?: () => Promise<unknown> } | null = null;
 vi.mock("@/lib/desktop", () => ({
@@ -187,7 +187,7 @@ describe("AddProjectDialog (git hosts)", () => {
 		).toBeNull();
 	});
 
-	it("opens the connect dialog on the host's kind from its Connect button", async () => {
+	it("opens the connect dialog for the host from its Connect button", async () => {
 		await render();
 		await act(async () => {
 			document.body
@@ -199,8 +199,101 @@ describe("AddProjectDialog (git hosts)", () => {
 		expect(
 			document.body.querySelector('[data-testid="connect-dialog"]')
 				?.textContent,
-		).toBe("bitbucket");
+		).toBe("bitbucket.org");
 	});
+
+	describe("after a token is saved from Connect", () => {
+		const pressed = (testId: string) =>
+			document.body
+				.querySelector(`[data-testid="${testId}"]`)
+				?.getAttribute("aria-pressed");
+		const press = async (testId: string) =>
+			act(async () => {
+				document.body
+					.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+					?.click();
+			});
+		/** Opens Connect Bitbucket, saves its token, and holds the host reload open. */
+		const saveBitbucket = async () => {
+			let reload: () => void = () => undefined;
+			mockHostsRefetch.mockImplementation(
+				() => new Promise<void>((resolve) => (reload = resolve)),
+			);
+			await render();
+			await press("add-project-connect-bitbucket");
+			await act(async () => mockDialogProps.onSaved?.("conn-new"));
+			const finish = async () => {
+				mockGitHosts = [...(mockGitHosts ?? []), hostView("bitbucket.org")];
+				await act(async () => reload());
+			};
+			return finish;
+		};
+
+		it("selects the host only once the reload has brought it, then lists its repositories", async () => {
+			const finish = await saveBitbucket();
+			expect(mockHostsRefetch).toHaveBeenCalledTimes(1);
+			expect(pressed("add-project-row-folder")).toBe("true");
+			expect(
+				document.body.querySelector('[data-testid="host-repos"]'),
+			).toBeNull();
+			await finish();
+			expect(pressed("add-project-row-bitbucket")).toBe("true");
+			expect(
+				document.body.querySelector('[data-testid="host-repos"]'),
+			).not.toBeNull();
+		});
+
+		it.each([
+			["Paste repository URL", "add-project-row-url"],
+			["Local folder", "add-project-row-folder"],
+			["another connected host", "add-project-browse-github"],
+		])(
+			"keeps %s when the user picked it while the reload ran",
+			async (_name, row) => {
+				mockGitHosts = [hostView("github.com")];
+				const finish = await saveBitbucket();
+				await press(row);
+				const before = pressed(row.replace("-browse-", "-row-"));
+				await finish();
+				expect(before).toBe("true");
+				expect(pressed(row.replace("-browse-", "-row-"))).toBe("true");
+				expect(pressed("add-project-row-bitbucket")).toBe("false");
+			},
+		);
+
+		it("selects nothing when the dialog closed while the reload ran", async () => {
+			const finish = await saveBitbucket();
+			await act(async () =>
+				root.render(
+					<AddProjectDialog
+						open={false}
+						onOpenChange={vi.fn()}
+						onChoose={vi.fn()}
+					/>,
+				),
+			);
+			await finish();
+			await act(async () =>
+				root.render(
+					<AddProjectDialog open onOpenChange={vi.fn()} onChoose={vi.fn()} />,
+				),
+			);
+			expect(pressed("add-project-row-folder")).toBe("true");
+			expect(pressed("add-project-row-bitbucket")).toBe("false");
+		});
+	});
+
+	it.each(CODE_HOSTS.map((c) => memberOf(c)))(
+		"lists %s on Add project",
+		async (member) => {
+			await render();
+			expect(
+				document.body.querySelector(
+					`[data-testid="add-project-row-${member}"]`,
+				),
+			).not.toBeNull();
+		},
+	);
 
 	it("offers the Browse… button and no in-page browser when the desktop bridge picks folders", async () => {
 		mockBridge = { pickFolder: async () => ({ path: "/work" }) };

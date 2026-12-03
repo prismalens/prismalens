@@ -8,7 +8,6 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import {
 	type Artifact,
 	FixVerdictSchema,
@@ -268,6 +267,8 @@ interface RunState {
 	view: RunView;
 	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
 	turnStartedAt?: Date;
+	/** An alert's or a schedule's turn limit; a person's thread has none (#1334). */
+	turnLimitMs?: number;
 }
 
 const NO_TOOLS: RunView = { direct: [], deferred: [] };
@@ -373,6 +374,7 @@ export class GatewayService {
 		harness?: string,
 		turnStartedAt?: Date,
 		scope: HarnessScope = {},
+		turnLimitMs?: number | null,
 	): Promise<GatewayEntry | null> {
 		const base = await this.listeningBaseUrl();
 		if (!base) return null;
@@ -402,6 +404,7 @@ export class GatewayService {
 				{ search: this.toolSearch(harness) },
 			),
 			turnStartedAt,
+			...(turnLimitMs ? { turnLimitMs } : {}),
 		};
 		this.runs.set(runId, state);
 		const tools = [...state.view.direct, ...state.view.deferred].map(
@@ -1600,7 +1603,9 @@ export class GatewayService {
 		if (!row) return null;
 		const usage = parseWith(RunUsageSchema, row.usage);
 		const ws = parseWith(RunWorkspaceSchema, row.workspace);
-		const clockStart = this.runs.get(runId)?.turnStartedAt ?? row.startedAt;
+		const live = this.runs.get(runId);
+		const clockStart = live?.turnStartedAt ?? row.startedAt;
+		const limitMs = live?.turnLimitMs;
 		return {
 			status: row.status,
 			usage: usage
@@ -1610,18 +1615,14 @@ export class GatewayService {
 						...(usage.cost ? { cost: usage.cost } : {}),
 					}
 				: null,
-			// The wall clock runs from the status turning running, or from a follow-up's own start; a run without one has no clock to read.
-			secondsLeft: clockStart
-				? Math.max(
-						0,
-						Math.round(
-							(clockStart.getTime() +
-								INVESTIGATION_DEFAULTS.harnessWallClockMs -
-								clock.now()) /
-								1000,
-						),
-					)
-				: null,
+			// The clock runs from the status turning running, or from a follow-up's own start; a person's thread has none.
+			secondsLeft:
+				clockStart && limitMs
+					? Math.max(
+							0,
+							Math.round((clockStart.getTime() + limitMs - clock.now()) / 1000),
+						)
+					: null,
 			accessLevel: row.accessLevel,
 			repos: (ws?.repos ?? []).map((r) => ({
 				name: r.name,

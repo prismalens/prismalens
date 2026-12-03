@@ -284,14 +284,14 @@ describe("git-credential", () => {
 		expect(MACHINE_CREDENTIAL.display.source).toBe("machine");
 	});
 
-	it("tokenUsernameFor picks user per host", () => {
+	it("tokenUsernameFor picks the code host member's git user, and oauth2 for a host no member names", () => {
 		expect(tokenUsernameFor("github.com")).toBe("x-access-token");
-		expect(tokenUsernameFor("api.github.com")).toBe("x-access-token");
+		expect(tokenUsernameFor("api.github.com")).toBe("oauth2");
 		expect(tokenUsernameFor("gitlab.com")).toBe("oauth2");
 		expect(tokenUsernameFor("gitlab.example.org")).toBe("oauth2");
 		expect(tokenUsernameFor("sub.gitlab.internal")).toBe("oauth2");
 		expect(tokenUsernameFor("bitbucket.org")).toBe("x-token-auth");
-		expect(tokenUsernameFor("selfhosted-git.corp")).toBe("x-access-token");
+		expect(tokenUsernameFor("selfhosted-git.corp")).toBe("oauth2");
 	});
 
 	it("normalizeGitHost strips scheme, port rules, paths, userinfo", () => {

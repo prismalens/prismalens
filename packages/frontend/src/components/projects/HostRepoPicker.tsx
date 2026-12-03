@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	CODE_HOSTS,
+	codeHostFor,
+	memberOf,
+} from "@prismalens/config/code-hosts";
 import type { GitHostView, HostRepository } from "@prismalens/contracts";
 import { Lock } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import {
-	SOURCE_KINDS,
-	SourceConnectDialog,
-} from "@/components/settings/SourceConnectDialog";
+import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
@@ -26,29 +28,26 @@ export interface HostChoice {
 }
 
 /**
- * Every git host Add source offers, in its order, then any other host with a
- * credential by name. The order never depends on which token exists.
+ * Every code host in the registry, in its order (the projects.add entry point), then any
+ * other host with a credential by name. The order never depends on which token exists.
  */
 export function hostChoices(hosts: readonly GitHostView[]): HostChoice[] {
 	const byHost = new Map(hosts.map((h) => [h.host.toLowerCase(), h]));
 	const isConnected = (h?: GitHostView) =>
 		!!h && (h.stored.length > 0 || !!h.env || !!h.machine);
-	const declared = SOURCE_KINDS.filter((k) => k.git).map((k) => {
-		const host = new URL(k.url).host;
-		return {
-			host,
-			label: k.label,
-			kindId: k.id,
-			connected: isConnected(byHost.get(host)),
-		};
-	});
+	const declared = CODE_HOSTS.map((c) => ({
+		host: c.facts.host,
+		label: c.name,
+		kindId: memberOf(c),
+		connected: isConnected(byHost.get(c.facts.host)),
+	}));
 	const known = new Set(declared.map((d) => d.host));
 	const extra = hosts
 		.filter((h) => !known.has(h.host.toLowerCase()))
 		.map((h) => ({
 			host: h.host,
 			label: h.host,
-			kindId: "gitlab",
+			kindId: memberOf(codeHostFor(h.host)),
 			connected: isConnected(h),
 		}))
 		.sort((a, b) => a.label.localeCompare(b.label));
@@ -96,7 +95,7 @@ export function HostRepoPicker({
 							setConnecting(o);
 							if (!o) void list.refetch();
 						}}
-						initialKind={choice.kindId}
+						forHost={choice.host}
 					/>
 				)}
 			</div>

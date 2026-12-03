@@ -18,7 +18,7 @@
  *                                                  edit or add the held candidate's comment on the pin-bump issue
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -391,15 +391,14 @@ async function main() {
 			adapter: values.adapter,
 			date: values.date ?? new Date().toISOString().slice(0, 10),
 		});
-		writeFileSync(
-			join(ROOT, pinFile(pin.agent)),
-			`${JSON.stringify(out.pin, null, "\t")}\n`,
-		);
-		if (values.adapter)
-			writeFileSync(
-				file,
-				`${JSON.stringify({ ...manifest, devDependencies: out.adapters }, null, "\t")}\n`,
-			);
+		// Loaded here: the commands a job runs before install must need only this file and agent-pins.mjs.
+		const { writeJsonFormatted } = await import("./lib/write-json.mjs");
+		writeJsonFormatted([
+			[join(ROOT, pinFile(pin.agent)), out.pin],
+			...(values.adapter
+				? [[file, { ...manifest, devDependencies: out.adapters }]]
+				: []),
+		]);
 		return console.log(
 			`agent-bump: ${pin.agent} pinned to ${out.pin.cli.version}`,
 		);

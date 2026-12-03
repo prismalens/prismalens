@@ -8,7 +8,11 @@ import {
 	LocalDefaultSchema,
 	UpdateHarnessSettingsSchema,
 } from "./settings.js";
-import { effectiveAccess } from "./settings-values.js";
+import {
+	effectiveAccess,
+	UNATTENDED_TURN_DEFAULT_MINUTES,
+	UNATTENDED_TURN_MINUTES,
+} from "./settings-values.js";
 
 describe("UpdateHarnessSettingsSchema", () => {
 	it("parses valid harness and models", () => {
@@ -261,5 +265,31 @@ describe("agent runtime settings (#907)", () => {
 			models: { source: "catalogue", asOf: "2026-10-01", entries: [] },
 		});
 		expect(withoutHint.toolsHint).toBeUndefined();
+	});
+});
+
+describe("Unattended turn limit (#1334)", () => {
+	it("offers 5, 15, 30 minutes and 1, 2, 4, 8 hours, with 15 the default", () => {
+		expect([...UNATTENDED_TURN_MINUTES]).toEqual([5, 15, 30, 60, 120, 240, 480]);
+		expect(UNATTENDED_TURN_DEFAULT_MINUTES).toBe(15);
+	});
+
+	it.each(UNATTENDED_TURN_MINUTES)("a patch takes %i minutes, and the settings read it back", (minutes) => {
+		expect(UpdateHarnessSettingsSchema.parse({ unattendedTurnMinutes: minutes })).toEqual({
+			unattendedTurnMinutes: minutes,
+		});
+		expect(HarnessSettingsSchema.parse({ harness: "auto", unattendedTurnMinutes: minutes }).unattendedTurnMinutes).toBe(minutes);
+	});
+
+	it("a patch takes null to go back to the default, and the stored settings may omit it", () => {
+		expect(UpdateHarnessSettingsSchema.parse({ unattendedTurnMinutes: null })).toEqual({
+			unattendedTurnMinutes: null,
+		});
+		expect(HarnessSettingsSchema.parse({ harness: "auto" }).unattendedTurnMinutes).toBeUndefined();
+	});
+
+	it.each([0, 1, 7, 10, 20, 16, 481, -15, "15", true])("refuses %j, which is not one of the offered limits", (bad) => {
+		expect(UpdateHarnessSettingsSchema.safeParse({ unattendedTurnMinutes: bad }).success).toBe(false);
+		expect(HarnessSettingsSchema.safeParse({ harness: "auto", unattendedTurnMinutes: bad }).success).toBe(false);
 	});
 });

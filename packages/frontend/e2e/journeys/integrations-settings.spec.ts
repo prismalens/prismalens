@@ -23,6 +23,15 @@ test.describe("C2 — Integrations, connections & system settings journey", () =
 		await dialog.getByTestId("source-kind-github").click();
 		await dialog.getByRole("button", { name: "Next" }).click();
 		await expect(dialog.getByTestId("source-credential-kind")).toHaveCount(0);
+		// Next fills in the code host's own address, so only the token is missing.
+		await expect(dialog.getByTestId("source-url")).toHaveValue(
+			"https://github.com",
+		);
+		await dialog.getByTestId("source-test").click();
+		await expect(dialog.getByLabel("Token")).toHaveAccessibleDescription(
+			"Token is required",
+		);
+		await dialog.getByTestId("source-url").fill("");
 		await dialog.getByTestId("source-test").click();
 		await expect(dialog.getByTestId("source-url")).toHaveAccessibleDescription(
 			"Enter an address that starts with http:// or https://",

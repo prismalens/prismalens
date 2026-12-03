@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SourcesOverviewSchema } from "@prismalens/contracts/schemas";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
+import type { HostRepositoriesService } from "./host-repositories.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
 import { IntegrationsController } from "./integrations.controller.js";
 import { QueryFailed } from "./source-query.js";
@@ -23,6 +24,7 @@ describe("SourcesService (#848 C17)", () => {
 	let mockPrisma: any;
 	let mockIntegrations: any;
 	let mockGitCredentials: any;
+	let mockHostRepos: any;
 
 	beforeEach(() => {
 		mockPrisma = {
@@ -44,6 +46,15 @@ describe("SourcesService (#848 C17)", () => {
 			probeHostToken: vi.fn().mockResolvedValue({ success: true, details: ["ok repo1"] }),
 			createConnection: vi.fn().mockResolvedValue({ id: "new-conn-123" }),
 			createIntegration: vi.fn().mockResolvedValue({ id: "new-int-123" }),
+			findConnectionById: vi.fn().mockResolvedValue(null),
+			updateConnection: vi.fn().mockResolvedValue({}),
+		};
+
+		mockHostRepos = {
+			check: vi.fn().mockResolvedValue({
+				ok: true,
+				page: { repositories: [], hasMore: false },
+			}),
 		};
 
 		mockGitCredentials = {
@@ -56,6 +67,7 @@ describe("SourcesService (#848 C17)", () => {
 			mockPrisma as unknown as PrismaService,
 			mockIntegrations as unknown as IntegrationsService,
 			mockGitCredentials as unknown as GitCredentialService,
+			mockHostRepos as unknown as HostRepositoriesService,
 		);
 	});
 
@@ -417,25 +429,119 @@ describe("SourcesService (#848 C17)", () => {
 			expect(mockPrisma.connection.update).not.toHaveBeenCalled();
 		});
 
-		it("tests git-host-token draft and returns untested when host has no repos", async () => {
+		const repo = (fullName: string) => ({
+			fullName,
+			url: `https://github.com/${fullName}.git`,
+			private: true,
+			pushedAt: null,
+		});
+		const gitDraft = {
+			type: "git-host-token",
+			url: "github.com",
+			credential: { kind: "bearer" as const, token: "ghp_draft" },
+		};
+
+		it("a git token with no saved repository is checked by its listing, never left untested", async () => {
+			mockHostRepos.check.mockResolvedValueOnce({
+				ok: true,
+				page: { repositories: [repo("acme/a"), repo("acme/b"), repo("acme/c"), repo("acme/d")], hasMore: false },
+			});
 			mockIntegrations.probeHostToken.mockResolvedValueOnce({
 				success: false,
 				untested: true,
 				details: ["No repository on github.com yet."],
 			});
 
-			const draft = {
-				type: "git-host-token",
-				url: "github.com",
-				credential: { kind: "bearer" as const, token: "ghp_draft" },
-			};
-
-			const report = await service.test(draft as any);
+			const report = await service.test(gitDraft as any);
 			expect(report.type).toBe("git-host-token");
-			expect(report.untested).toBe(true);
-			expect(report.ok).toBe(false);
-
+			expect(report.untested).toBeUndefined();
+			expect(report.ok).toBe(true);
+			expect(report.probes).toEqual([
+				{
+					id: "list",
+					capability: "List repositories on github.com",
+					need: "required",
+					why: "Signs in with the token and lists what Add project would show.",
+					ok: true,
+					detail: "Signed in. Sees 4 repositories, such as acme/a, acme/b, acme/c.",
+				},
+			]);
+			expect(report.discovered).toEqual({ repositories: 4 });
+			expect(mockHostRepos.check).toHaveBeenCalledWith("github.com", "ghp_draft", {});
 			expect(mockPrisma.connection.create).not.toHaveBeenCalled();
+		});
+
+		it("says repository for one, and N+ when the host has more pages", async () => {
+			mockHostRepos.check.mockResolvedValueOnce({ ok: true, page: { repositories: [repo("acme/a")], hasMore: false } });
+			expect((await service.test(gitDraft as any)).probes[0]?.detail).toBe("Signed in. Sees 1 repository, such as acme/a.");
+			mockHostRepos.check.mockResolvedValueOnce({ ok: true, page: { repositories: [repo("acme/a")], hasMore: true } });
+			expect((await service.test(gitDraft as any)).probes[0]?.detail).toBe("Signed in. Sees 1+ repositories, such as acme/a.");
+		});
+
+		it("a token that signs in but sees no repository passes, and says so", async () => {
+			const report = await service.test(gitDraft as any);
+			expect(report.ok).toBe(true);
+			expect(report.probes[0]?.detail).toBe(
+				"Signed in, but the token sees no repositories. Check which repositories it can read.",
+			);
+		});
+
+		it("a refused token fails on the list probe alone, without reading any saved repository", async () => {
+			mockHostRepos.check.mockResolvedValueOnce({
+				ok: false,
+				refused: true,
+				message: "github.com refused the token (401). Check that it was pasted whole and has not expired or been revoked.",
+			});
+			const report = await service.test(gitDraft as any);
+			expect(report.ok).toBe(false);
+			expect(report.probes).toEqual([
+				{
+					id: "list",
+					capability: "List repositories on github.com",
+					need: "required",
+					why: "Signs in with the token and lists what Add project would show.",
+					ok: false,
+					detail: "github.com refused the token (401). Check that it was pasted whole and has not expired or been revoked.",
+				},
+			]);
+			expect(mockIntegrations.probeHostToken).not.toHaveBeenCalled();
+		});
+
+		it("a listing that fails without a refusal passes only when every saved repository clones", async () => {
+			const listFailed = { ok: false, refused: false, message: "github.com answered 403 when listing repositories; the token may lack the scope to list them." };
+			mockHostRepos.check.mockResolvedValue(listFailed);
+			mockIntegrations.probeHostToken.mockResolvedValueOnce({ success: true, details: ["ok acme/a", "ok acme/b"] });
+			const clones = await service.test(gitDraft as any);
+			expect(clones.ok).toBe(true);
+			expect(clones.probes.map((p) => [p.id, p.ok])).toEqual([["list", false], ["repository-1", true], ["repository-2", true]]);
+
+			mockIntegrations.probeHostToken.mockResolvedValueOnce({ success: false, details: ["ok acme/a", "rejected acme/b"] });
+			expect((await service.test(gitDraft as any)).ok).toBe(false);
+
+			mockIntegrations.probeHostToken.mockResolvedValueOnce({ success: false, untested: true, details: ["No repository on github.com yet."] });
+			const none = await service.test(gitDraft as any);
+			expect(none.ok).toBe(false);
+			expect(none.probes.map((p) => p.id)).toEqual(["list"]);
+		});
+
+		it("a listing that passes still fails when the host rejects a saved repository's read", async () => {
+			mockIntegrations.probeHostToken.mockResolvedValueOnce({ success: false, rejected: true, details: ["rejected acme/a"] });
+			const report = await service.test(gitDraft as any);
+			expect(report.ok).toBe(false);
+			expect(report.probes.map((p) => [p.id, p.ok, p.detail])).toEqual([
+				["list", true, "Signed in, but the token sees no repositories. Check which repositories it can read."],
+				["repository-1", false, "rejected acme/a"],
+			]);
+		});
+
+		it("only the scheme's declared non-secret fields reach the check, trimmed", async () => {
+			await service.test({
+				type: "git-host-token",
+				url: "bitbucket.org",
+				credential: { kind: "bearer", token: "bb-token" },
+				fields: { workspace: "  acme-team  ", token: "smuggled", other: "x" },
+			} as any);
+			expect(mockHostRepos.check).toHaveBeenCalledWith("bitbucket.org", "bb-token", { workspace: "acme-team" });
 		});
 
 		it("rejects unsupported source type or credential kind with BadRequestException", async () => {
@@ -509,22 +615,121 @@ describe("SourcesService (#848 C17)", () => {
 			});
 		});
 
-		it("reuses existing Integration row on second save", async () => {
-			mockPrisma.integration.findFirst.mockResolvedValueOnce({ id: "existing-int-1" });
-			const { sourceRequestFn } = await import("./source-request.js");
-			vi.mocked(sourceRequestFn).mockReturnValue(async () => ({ ok: true, status: 200 } as any));
-
-			const draft = {
-				type: "prometheus",
-				url: "http://prom.example:9090",
-				credential: { kind: "none" as const },
+		describe("replacing a saved git host token", () => {
+			const passing = {
+				ok: true,
+				page: { repositories: [{ fullName: "acme-team/billing", url: "https://bitbucket.org/acme-team/billing.git", private: true, pushedAt: null }], hasMore: false },
 			};
+			const draft = {
+				type: "git-host-token",
+				url: "bitbucket.org",
+				credential: { kind: "bearer" as const, token: "new-token" },
+				fields: { workspace: "acme-team" },
+				replaces: "conn-old",
+			};
+			const saved = (over: Record<string, unknown> = {}) => ({
+				connectionId: "conn-old",
+				label: "work token",
+				templateId: "git-host-token",
+				host: "bitbucket.org",
+				...over,
+			});
 
-			await service.connect(draft as any);
-			expect(mockIntegrations.createIntegration).not.toHaveBeenCalled();
-			expect(mockIntegrations.createConnection).toHaveBeenCalledWith(
-				expect.objectContaining({ integrationId: "existing-int-1" }),
-			);
+			it("updates that connection in place, with its credentials and fields, and clears the old token's failure", async () => {
+				mockHostRepos.check.mockResolvedValueOnce(passing);
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
+				const res = await service.connect(draft as any);
+				expect(res.connectionId).toBe("conn-old");
+				expect(mockGitCredentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "conn-old");
+				expect(mockIntegrations.createConnection).not.toHaveBeenCalled();
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
+					credentials: { token: "new-token" },
+					connectionConfig: { workspace: "acme-team", host: "bitbucket.org" },
+					status: "ACTIVE",
+				});
+				expect(mockPrisma.connection.update.mock.calls).toEqual([
+					[
+						{
+							where: { id: "conn-old" },
+							data: { lastErrorMessage: null, lastErrorAt: null, tokenExpiresAt: null, testedAt: expect.any(Date) },
+						},
+					],
+				]);
+			});
+
+			it("renames the connection only when the draft's label differs from the saved one", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
+				await service.connect({ ...draft, label: "work token" } as any);
+				expect(mockPrisma.connection.update).toHaveBeenCalledTimes(1);
+				mockPrisma.connection.update.mockClear();
+				await service.connect({ ...draft, label: "ci token" } as any);
+				expect(mockPrisma.connection.update.mock.calls[0]).toEqual([
+					{ where: { id: "conn-old" }, data: { label: "ci token" } },
+				]);
+				expect(mockPrisma.connection.update).toHaveBeenCalledTimes(2);
+			});
+
+			it("writes a legacy github-token row's token where its template reads it, and leaves its config alone", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(
+					saved({ templateId: "github-token", host: "github.com" }),
+				);
+				await service.connect({
+					type: "git-host-token",
+					url: "github.com",
+					credential: { kind: "bearer", token: "ghp_new" },
+					replaces: "conn-old",
+				} as any);
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
+					credentials: { apiKey: "ghp_new", baseUrl: "https://api.github.com" },
+					status: "ACTIVE",
+				});
+			});
+
+			it("points a legacy GitHub Enterprise row at its host's /api/v3", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(
+					saved({ templateId: "github-token", host: "ghe.corp.example" }),
+				);
+				await service.connect({
+					type: "git-host-token",
+					url: "ghe.corp.example",
+					credential: { kind: "bearer", token: "ghp_new" },
+					replaces: "conn-old",
+				} as any);
+				expect(mockIntegrations.updateConnection).toHaveBeenCalledExactlyOnceWith("conn-old", {
+					credentials: { apiKey: "ghp_new", baseUrl: "https://ghe.corp.example/api/v3" },
+					status: "ACTIVE",
+				});
+			});
+
+			it("a saveUntested replace clears the failure but leaves testedAt alone", async () => {
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(saved());
+				const res = await service.connect({ ...draft, saveUntested: true } as any);
+				expect(res.connectionId).toBe("conn-old");
+				expect(res.report.untested).toBe(true);
+				expect(mockPrisma.connection.update).toHaveBeenCalledExactlyOnceWith({
+					where: { id: "conn-old" },
+					data: { lastErrorMessage: null, lastErrorAt: null, tokenExpiresAt: null },
+				});
+			});
+
+			it("a replacement the host refuses saves nothing and changes nothing", async () => {
+				mockHostRepos.check.mockResolvedValueOnce({ ok: false, refused: true, message: "bitbucket.org refused the token (401)." });
+				const res = await service.connect(draft as any);
+				expect(res.connectionId).toBeNull();
+				expect(mockIntegrations.updateConnection).not.toHaveBeenCalled();
+				expect(mockPrisma.connection.update).not.toHaveBeenCalled();
+			});
+
+			it("a connection that is not a token on this host is refused with BadRequest naming the host", async () => {
+				mockHostRepos.check.mockResolvedValueOnce(passing);
+				mockGitCredentials.tokenFor = vi.fn().mockResolvedValue(null);
+				await expect(service.connect(draft as any)).rejects.toThrowError(
+					new BadRequestException("Only a bitbucket.org token can be replaced here"),
+				);
+				expect(mockGitCredentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "conn-old");
+				expect(mockIntegrations.updateConnection).not.toHaveBeenCalled();
+				expect(mockPrisma.connection.update).not.toHaveBeenCalled();
+			});
 		});
 	});
 

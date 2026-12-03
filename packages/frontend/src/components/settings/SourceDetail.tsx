@@ -33,7 +33,6 @@ import {
 	AlsoInNote,
 	CredentialChip,
 	credentialWord,
-	hostCredentialWord,
 	OverridesNote,
 	StatePill,
 	sourceState,
@@ -45,6 +44,12 @@ export interface SourceActions {
 	onEdit: (connectionId: string) => void;
 	onDelete: (connectionId: string) => void;
 	onAddToken: (host: string) => void;
+	/** A git host token, replaced through the same check Add source runs. */
+	onReplaceToken: (token: {
+		connectionId: string;
+		host: string;
+		label: string;
+	}) => void;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -278,9 +283,6 @@ export function HostDetail({
 					<PickToken host={host} />
 				</>
 			)}
-			<Section title="Credential">
-				<CredentialChip text={hostCredentialWord(host)} />
-			</Section>
 			{host.stored.length > 0 && (
 				<ul className="flex flex-col divide-y divide-hairline rounded-pool bg-well-in-pool px-3">
 					{host.stored.map((t) => (
@@ -311,9 +313,16 @@ export function HostDetail({
 								<Button
 									variant="text"
 									size="sm"
-									onClick={() => actions.onEdit(t.connectionId)}
+									onClick={() =>
+										actions.onReplaceToken({
+											connectionId: t.connectionId,
+											host: host.host,
+											label: t.label,
+										})
+									}
+									data-testid="host-replace-token"
 								>
-									Edit
+									Replace token
 								</Button>
 								<Button
 									variant="danger"

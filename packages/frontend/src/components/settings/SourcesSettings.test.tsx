@@ -419,6 +419,7 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 						onEdit: vi.fn(),
 						onDelete: vi.fn(),
 						onAddToken: vi.fn(),
+						onReplaceToken: vi.fn(),
 					},
 				}),
 			),
@@ -426,5 +427,107 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 
 		const select = container.querySelector('[data-testid="pick-token-select"]');
 		expect(select).not.toBeNull();
+	});
+
+	describe("a git host with one stored token", () => {
+		const host: GitHostView = {
+			host: "bitbucket.org",
+			order: ["stored"],
+			ambiguous: false,
+			stored: [
+				{
+					connectionId: "conn-bb",
+					label: "work token",
+					fingerprint: "fp-bb",
+					status: "ACTIVE",
+					testedAt: "2026-10-25T00:00:00Z",
+					pinnedRepos: [],
+				},
+			],
+			env: null,
+			machine: null,
+			unpinnedRepos: [],
+		};
+		const press = async (testId: string) =>
+			act(async () =>
+				container
+					.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+					?.click(),
+			);
+
+		it("reads 1 token stored once when its row is open, as when it is closed", async () => {
+			mockData.sources = [];
+			mockData.gitHosts = [host];
+			await act(async () => root.render(createElement(SourcesSettings)));
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>('[data-testid="source-row"] button')
+					?.click(),
+			);
+			expect(
+				container.querySelector('[data-testid="host-detail"]'),
+			).not.toBeNull();
+			expect(
+				Array.from(
+					container.querySelectorAll('[data-testid="source-credential"]'),
+				).map((chip) => chip.textContent),
+			).toEqual(["1 token stored"]);
+			expect(container.textContent?.match(/token stored/g)).toHaveLength(1);
+		});
+
+		it("names the code host on the row and in the detail's Replace token action", async () => {
+			mockData.sources = [];
+			mockData.gitHosts = [host];
+			await act(async () => root.render(createElement(SourcesSettings)));
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>('[data-testid="source-row"] button')
+					?.click(),
+			);
+			expect(container.textContent).toContain("Bitbucket");
+			expect(
+				container.querySelector('[data-testid="host-replace-token"]')
+					?.textContent,
+			).toBe("Replace token");
+		});
+
+		it("hands the token's connection, host and label to onReplaceToken", async () => {
+			const onReplaceToken = vi.fn();
+			await act(async () =>
+				root.render(
+					createElement(HostDetail, {
+						host,
+						actions: {
+							onEdit: vi.fn(),
+							onDelete: vi.fn(),
+							onAddToken: vi.fn(),
+							onReplaceToken,
+						},
+					}),
+				),
+			);
+			expect(container.textContent).not.toContain("token stored");
+			await press("host-replace-token");
+			expect(onReplaceToken).toHaveBeenCalledExactlyOnceWith({
+				connectionId: "conn-bb",
+				host: "bitbucket.org",
+				label: "work token",
+			});
+		});
+
+		it("opens the replace dialog on that token from the page", async () => {
+			mockData.sources = [];
+			mockData.gitHosts = [host];
+			await act(async () => root.render(createElement(SourcesSettings)));
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>('[data-testid="source-row"] button')
+					?.click(),
+			);
+			await press("host-replace-token");
+			expect(
+				document.body.querySelector('[role="dialog"] h2')?.textContent,
+			).toBe('Replace the "work token" token');
+		});
 	});
 });

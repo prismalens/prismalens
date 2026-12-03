@@ -9,10 +9,12 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import {
@@ -412,6 +414,115 @@ test("the commands a job runs before any install need no package", (t) => {
 	);
 	const opencode = agentPins().find((p) => p.agent === "opencode");
 	assert.equal(run("body", "--agent", "opencode"), `${prBody(opencode)}\n`);
+});
+
+test("apply writes the pin and the adapters manifest Biome-clean, a short array on one line", (t) => {
+	const repo = mkdtempSync(join(tmpdir(), "agent-bump-apply-"));
+	t.after(() => rmSync(repo, { recursive: true, force: true }));
+	for (const f of [
+		"scripts/agent-bump.mjs",
+		"scripts/agent-pins.mjs",
+		"scripts/lib",
+		"biome.json",
+		".gitignore",
+		// Biome refuses a config naming a plugin or stylesheet that is gone.
+		"tools/lint",
+		"packages/frontend/biome-plugins",
+		"packages/frontend/src/app.css",
+	])
+		cpSync(join(ROOT, f), join(repo, f), { recursive: true });
+	// A junction on Windows, which needs no privilege; elsewhere a plain symlink.
+	symlinkSync(
+		join(ROOT, "node_modules"),
+		join(repo, "node_modules"),
+		"junction",
+	);
+	const write = (file, data) => {
+		mkdirSync(dirname(join(repo, file)), { recursive: true });
+		writeFileSync(join(repo, file), `${JSON.stringify(data, null, "\t")}\n`);
+	};
+	const deepPin = `${AGENTS_DIR}/deepagents/pin.json`;
+	const claudePin = `${AGENTS_DIR}/claude-code/pin.json`;
+	const manifest = "packages/@prismalens/agent-adapters/package.json";
+	write(deepPin, {
+		cli: { package: "deepagents-code", version: "0.1.0", channel: "pypi" },
+		with: ["deepagents-acp"],
+	});
+	write(claudePin, {
+		cli: claude.cli,
+		adapter: claude.adapter,
+		tested: claude.tested,
+	});
+	write(manifest, {
+		files: ["dist"],
+		devDependencies: { "@agentclientprotocol/claude-agent-acp": "0.9.0" },
+	});
+	const apply = (...args) =>
+		execFileSync(
+			process.execPath,
+			[join(repo, "scripts/agent-bump.mjs"), "apply", ...args],
+			{ cwd: repo, stdio: "pipe" },
+		);
+	apply("--agent", "deepagents", "--cli", "0.1.1", "--date", "2026-11-25");
+	apply(
+		"--agent",
+		"claude-code",
+		"--cli",
+		"2.1.0",
+		"--adapter",
+		"0.10.0",
+		"--date",
+		"2026-11-25",
+	);
+	const read = (file) => readFileSync(join(repo, file), "utf8");
+	assert.equal(
+		read(deepPin),
+		`{
+	"cli": {
+		"package": "deepagents-code",
+		"version": "0.1.1",
+		"channel": "pypi"
+	},
+	"with": ["deepagents-acp"]
+}
+`,
+	);
+	const { cli, adapter, tested } = JSON.parse(read(claudePin));
+	assert.deepEqual(
+		{ cli, adapter, tested },
+		{
+			cli: { ...claude.cli, version: "2.1.0" },
+			adapter: { ...claude.adapter, version: "0.10.0" },
+			tested: { version: "0.10.0", date: "2026-11-25", companion: "2.1.0" },
+		},
+	);
+	// Biome keeps a package.json's arrays expanded, unlike any other JSON file's.
+	assert.equal(
+		read(manifest),
+		`{
+	"files": [
+		"dist"
+	],
+	"devDependencies": {
+		"@agentclientprotocol/claude-agent-acp": "0.10.0"
+	}
+}
+`,
+	);
+	const format = spawnSync(
+		process.execPath,
+		[
+			createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome"),
+			"format",
+			deepPin,
+			claudePin,
+			manifest,
+		],
+		{ cwd: repo, encoding: "utf8" },
+	);
+	assert.equal(format.status, 0, format.stdout + format.stderr);
+	// The count shows Biome read all three: an ignored path would also exit 0.
+	assert.match(format.stdout + format.stderr, /Checked 3 files/);
 });
 
 test("proofs.yml fails the legs step when the script fails, never an empty matrix", () => {

@@ -618,6 +618,23 @@ describe("permission_ask and permission_answer events (#673 w21)", () => {
 		expect(CanonicalEventSchema.parse(ask)).toEqual(ask);
 	});
 
+	it("parses a permission_ask with no expiresAt, which waits until it is answered or the turn ends (#1334)", () => {
+		const ask = {
+			...base,
+			kind: "permission_ask" as const,
+			askId,
+			title: "Run command",
+			detail: "rm -rf /tmp/build",
+			toolKind: "bash",
+		};
+		const parsed = CanonicalEventSchema.parse(ask);
+		expect(parsed).toEqual(ask);
+		expect(parsed).not.toHaveProperty("expiresAt");
+		expect(
+			CanonicalEventSchema.safeParse({ ...ask, expiresAt: "not a time" }).success,
+		).toBe(false);
+	});
+
 	it("parses AnswerAskSchema input", () => {
 		const input = { askId, decision: "approve" as const };
 		expect(AnswerAskSchema.parse(input)).toEqual(input);

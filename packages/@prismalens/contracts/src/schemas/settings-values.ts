@@ -9,6 +9,11 @@ import {
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { LocalDefault } from "./settings.js";
 
+/** Settings → Agent → Unattended turn limit, in minutes; 15 when unset (#1334). */
+export const UNATTENDED_TURN_MINUTES = [5, 15, 30, 60, 120, 240, 480] as const;
+export type UnattendedTurnMinutes = (typeof UNATTENDED_TURN_MINUTES)[number];
+export const UNATTENDED_TURN_DEFAULT_MINUTES: UnattendedTurnMinutes = 15;
+
 /** Where a run's level came from, for the default row's tag. */
 export type AxisSource = "settings" | "agent" | "prismalens";
 

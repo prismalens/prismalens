@@ -982,6 +982,8 @@ describe("pl_artifact_publish (#871)", () => {
 
 describe("read tools for the coding agent (#848)", () => {
 	const NOW = new Date("2026-10-25T09:00:00Z");
+	/** An alert's or a schedule's turn limit at its default (#1334). */
+	const UNATTENDED_LIMIT_MS = 15 * 60_000;
 	const FINISHED = "33333333-3333-4333-8333-333333333333";
 	const LIVE = "44444444-4444-4444-8444-444444444444";
 	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
@@ -1357,9 +1359,10 @@ describe("read tools for the coding agent (#848)", () => {
 		name: string,
 		args: Record<string, unknown> = {},
 		turnStartedAt?: Date,
+		turnLimitMs?: number | null,
 	): Promise<Result> {
 		const g = gateway(m);
-		const a = await g.lease(RUN_A, NAME, undefined, turnStartedAt);
+		const a = await g.lease(RUN_A, NAME, undefined, turnStartedAt, undefined, turnLimitMs);
 		const res = await g.serve(
 			RUN_A,
 			rpc(RUN_A, "tools/call", { name, arguments: args }, a?.token),
@@ -1770,7 +1773,7 @@ describe("read tools for the coding agent (#848)", () => {
 
 	describe("pl_run_status", () => {
 		it("reports usage, time left, access level and the workspace repos at their commits", async () => {
-			const out = await use(mocks(), "pl_run_status");
+			const out = await use(mocks(), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				status: "running",
@@ -1795,15 +1798,32 @@ describe("read tools for the coding agent (#848)", () => {
 
 		it("counts a follow-up's wall clock from its own start, not the run's", async () => {
 			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
-			const first = await use(mocks({ run: long }), "pl_run_status");
+			const first = await use(mocks({ run: long }), "pl_run_status", {}, undefined, UNATTENDED_LIMIT_MS);
 			expect(first.value.secondsLeft).toBe(0);
 			const followUp = await use(
 				mocks({ run: long }),
 				"pl_run_status",
 				{},
 				new Date(NOW.getTime() - 60_000),
+				UNATTENDED_LIMIT_MS,
 			);
 			expect(followUp.value.secondsLeft).toBe(840);
+		});
+
+		it("counts time left against the limit the turn was leased with (#1334)", async () => {
+			const out = await use(mocks(), "pl_run_status", {}, undefined, 30 * 60_000);
+			expect(out.value.secondsLeft).toBe(1_740);
+		});
+
+		it("says null for a person's thread, which has no turn limit, however long it has run (#1334)", async () => {
+			const long = runRow({ startedAt: new Date(NOW.getTime() - 3_600_000) });
+			expect((await use(mocks({ run: long }), "pl_run_status", {}, undefined, null)).value.secondsLeft).toBeNull();
+			// A lease that names no limit has none: nothing falls back to 15 minutes.
+			expect((await use(mocks({ run: long }), "pl_run_status")).value.secondsLeft).toBeNull();
+			expect(
+				(await use(mocks(), "pl_run_status", {}, new Date(NOW.getTime() - 60_000), null)).value
+					.secondsLeft,
+			).toBeNull();
 		});
 
 		it("says null for what the run never recorded, never zero", async () => {

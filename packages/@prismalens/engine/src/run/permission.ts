@@ -54,8 +54,8 @@ export type PermissionDecision =
 export interface AskContext {
 	askId: string;
 	signal: AbortSignal;
-	/** This ask's window; the policy's own timeout when absent. 0 denies at once. */
-	timeoutMs?: number;
+	/** This ask's window; the policy's own timeout when absent. 0 denies at once, null never lapses. */
+	timeoutMs?: number | null;
 	/** The run's wall clock cut the window short. */
 	clamped?: boolean;
 	/** Set by the policy that shows the card: why the run asked instead of answering. */
@@ -65,18 +65,24 @@ export interface AskContext {
 /** Kept between an ask's lapse and the launcher's kill, so the denial reaches the agent first. */
 export const ASK_KILL_MARGIN_MS = 60_000;
 
+/** How long one ask waits; a null `timeoutMs` waits until it is answered or the turn ends (#1334). */
+export interface AskWindow {
+	timeoutMs: number | null;
+	clamped: boolean;
+}
+
 /**
  * An ask's window (#673 w21): the full timeout, unless the run's wall clock
  * ends sooner; then what is left before the kill, less the margin.
  */
 export function askWindow(
-	askMs: number,
+	askMs: number | null,
 	wallClockMs: number | undefined,
 	elapsedMs: number,
-): { timeoutMs: number; clamped: boolean } {
+): AskWindow {
 	if (wallClockMs === undefined) return { timeoutMs: askMs, clamped: false };
 	const left = wallClockMs - elapsedMs - ASK_KILL_MARGIN_MS;
-	return left < askMs
+	return askMs === null || left < askMs
 		? { timeoutMs: Math.max(0, left), clamped: true }
 		: { timeoutMs: askMs, clamped: false };
 }
@@ -442,8 +448,8 @@ export function createAskChannel(
 
 	const policy: PermissionPolicy = (req, ctx) => {
 		if (closed) return deny(req, "stopped", "the run ended");
-		const windowMs = ctx.timeoutMs ?? timeoutMs;
-		if (windowMs <= 0)
+		const windowMs = ctx.timeoutMs === undefined ? timeoutMs : ctx.timeoutMs;
+		if (windowMs !== null && windowMs <= 0)
 			return deny(req, "timed_out", "the run's time limit was reached");
 		return new Promise<PermissionDecision>((resolve) => {
 			const askedAt = now();
@@ -460,24 +466,31 @@ export function createAskChannel(
 						? deny(req, "restarted", "PrismaLens restarted")
 						: deny(req, "stopped", "the turn was stopped"),
 				);
-			const timer = setTimeout(
-				() =>
-					settle(
-						deny(
-							req,
-							"timed_out",
-							ctx.clamped
-								? "no answer before the run's time limit"
-								: `no answer in ${Math.round(windowMs / 60_000)} minutes`,
-						),
-					),
-				windowMs,
-			);
-			timer.unref?.();
+			const timer =
+				windowMs === null
+					? undefined
+					: setTimeout(
+							() =>
+								settle(
+									deny(
+										req,
+										"timed_out",
+										ctx.clamped
+											? "no answer before the run's time limit"
+											: `no answer in ${Math.round(windowMs / 60_000)} minutes`,
+									),
+								),
+							windowMs,
+						);
+			timer?.unref?.();
 			waiting.set(ctx.askId, {
 				askId: ctx.askId,
 				askedAt,
-				expiresAt: new Date(askedAt.getTime() + windowMs),
+				// No window: the latest date a Date holds, as a held ask's.
+				expiresAt:
+					windowMs === null
+						? new Date(8.64e15)
+						: new Date(askedAt.getTime() + windowMs),
 				req,
 				settle,
 			});

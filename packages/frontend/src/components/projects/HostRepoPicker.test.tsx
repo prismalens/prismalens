@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -18,17 +19,11 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useHostImages: () => true,
 }));
 
-vi.mock("@/components/settings/SourceConnectDialog", async () => {
-	const real = await vi.importActual<
-		typeof import("@/components/settings/SourceConnectDialog")
-	>("@/components/settings/SourceConnectDialog");
-	return {
-		SOURCE_KINDS: real.SOURCE_KINDS,
-		SourceConnectDialog: ({ initialKind }: { initialKind: string }) => (
-			<div data-testid="connect-dialog">{initialKind}</div>
-		),
-	};
-});
+vi.mock("@/components/settings/SourceConnectDialog", () => ({
+	SourceConnectDialog: ({ forHost }: { forHost: string }) => (
+		<div data-testid="connect-dialog">{forHost}</div>
+	),
+}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -115,7 +110,33 @@ describe("HostRepoPicker", () => {
 		]);
 	});
 
-	it("shows Connect GitHub for a none credential and opens the connect dialog on GitHub", async () => {
+	it("lists a host no member names after the declared ones, under the member that claims it", () => {
+		const selfManaged: GitHostView = {
+			host: "git.corp.example",
+			order: ["env"],
+			stored: [],
+			env: { variable: "GITLAB_TOKEN", fingerprint: "fp" },
+			machine: null,
+			ambiguous: false,
+			unpinnedRepos: [],
+		};
+		expect(
+			hostChoices([selfManaged]).map((c) => [c.host, c.kindId, c.connected]),
+		).toEqual([
+			["github.com", "github", false],
+			["gitlab.com", "gitlab", false],
+			["bitbucket.org", "bitbucket", false],
+			["git.corp.example", "gitlab", true],
+		]);
+	});
+
+	it("lists a host's choice for every code host in the registry, in its order", () => {
+		expect(hostChoices([]).map((c) => c.kindId)).toEqual(
+			CODE_HOSTS.map((c) => memberOf(c)),
+		);
+	});
+
+	it("shows Connect GitHub for a none credential and opens the connect dialog for github.com", async () => {
 		useHostRepositoriesMock.mockReturnValue({
 			data: { credential: "none", repositories: [] },
 			isLoading: false,
@@ -152,7 +173,7 @@ describe("HostRepoPicker", () => {
 		const connectDialog = container.querySelector(
 			'[data-testid="connect-dialog"]',
 		);
-		expect(connectDialog?.textContent).toBe("github");
+		expect(connectDialog?.textContent).toBe("github.com");
 	});
 
 	it("renders repository items for resolved credential and updates hook on search input", async () => {

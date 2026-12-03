@@ -32,7 +32,10 @@ import {
 import { cn } from "@/lib/utils";
 import { ConnectionFormDialog } from "./ConnectionFormDialog";
 import { DeleteConnectionDialog } from "./DeleteConnectionDialog";
-import { SourceConnectDialog } from "./SourceConnectDialog";
+import {
+	type ReplacingToken,
+	SourceConnectDialog,
+} from "./SourceConnectDialog";
 import {
 	ConnectionDetail,
 	HostDetail,
@@ -108,12 +111,6 @@ export function sourceItems(
 	];
 }
 
-/** Which page an "Add source" opens on; an "Add a token" opens on its vendor. */
-function kindForHost(host: string): string {
-	const v = hostVendor(host).toLowerCase();
-	return v === "git host" ? "github" : v;
-}
-
 /** The page's primary: Add source, three steps (Kind, Details, Test and save). */
 export function AddSourceButton() {
 	const [open, setOpen] = useState(false);
@@ -146,6 +143,8 @@ export function SourcesSettings({ source }: { source?: string }) {
 	const [editing, setEditing] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<string | null>(null);
 	const [adding, setAdding] = useState<string | null>(null);
+	const [addingFor, setAddingFor] = useState<string | null>(null);
+	const [replacing, setReplacing] = useState<ReplacingToken | null>(null);
 	const [selected, setSelected] = useState<string | null>(source ?? null);
 	// A source reached through history selects afresh; an open edit keeps its draft (#848).
 	const [shownSource, setShownSource] = useState(source);
@@ -165,7 +164,8 @@ export function SourcesSettings({ source }: { source?: string }) {
 			remove.reset();
 			setDeleting(id);
 		},
-		onAddToken: (host) => setAdding(kindForHost(host)),
+		onAddToken: setAddingFor,
+		onReplaceToken: setReplacing,
 	};
 
 	if (isError)
@@ -201,6 +201,16 @@ export function SourcesSettings({ source }: { source?: string }) {
 				onOpenChange={(o) => !o && setAdding(null)}
 				initialKind={adding ?? undefined}
 			/>
+			<SourceConnectDialog
+				open={!!addingFor || !!replacing}
+				onOpenChange={(o) => {
+					if (o) return;
+					setAddingFor(null);
+					setReplacing(null);
+				}}
+				forHost={addingFor ?? undefined}
+				replacing={replacing ?? undefined}
+			/>
 		</>
 	);
 
@@ -227,7 +237,8 @@ export function SourcesSettings({ source }: { source?: string }) {
 			</div>
 		);
 
-	const dialogOpen = !!editing || !!deleting || !!adding;
+	const dialogOpen =
+		!!editing || !!deleting || !!adding || !!addingFor || !!replacing;
 	return (
 		<>
 			{items.length > MANY_SOURCES ? (
