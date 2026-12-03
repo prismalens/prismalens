@@ -728,7 +728,8 @@ test("cr-971: switching to a nightly this copy verified keeps the digest it was 
 	);
 });
 
-test("cr-1011: going back to a previous stable needs that stable's launcher, so nothing silently overrides it", async () => {
+/** Stable 0.5.5 ran, then 0.5.6: the pointer's previous is the older stable. */
+async function afterStableUpgrade() {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
 	const cache = join(dir, "cache");
@@ -750,13 +751,47 @@ test("cr-1011: going back to a previous stable needs that stable's launcher, so 
 	);
 	const bin = installLauncher(join(dir, "new"), "0.5.6");
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
-	const back = await launch(bin, ["--launcher-switch", "previous"], env);
+	const pointer = join(cache, `active-${HOST}.json`);
+	return { bin, env, pointer, before: readFileSync(pointer, "utf8") };
+}
+
+test("cr-1011: going back to an older previous stable is refused as a downgrade first, and the pointer is unchanged", async () => {
+	const { bin, env, pointer, before } = await afterStableUpgrade();
+	const back = await launch(bin, ["--launcher-switch", "previous"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "",
+	});
 	assert.equal(back.status, 1, back.stderr);
-	assert.match(
+	assert.ok(
+		back.stderr.includes(
+			"stable 0.5.5 is older than the stable 0.5.6 this copy runs",
+		),
 		back.stderr,
-		/the previous runtime is stable 0\.5\.5, but this launcher runs stable 0\.5\.6; install that launcher with npm install -g prismalens@0\.5\.5/,
 	);
-	assert.equal(readPointer(cache, HOST).current.version, "0.5.6");
+	assert.ok(
+		back.stderr.includes(
+			"Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file",
+		),
+		back.stderr,
+	);
+	assert.ok(!back.stderr.includes("npm install"), back.stderr);
+	assert.equal(readFileSync(pointer, "utf8"), before);
+});
+
+test("cr-1011: with PRISMALENS_ALLOW_DOWNGRADE=1, a previous stable still needs that stable's launcher, so nothing silently overrides it", async () => {
+	const { bin, env, pointer, before } = await afterStableUpgrade();
+	const back = await launch(bin, ["--launcher-switch", "previous"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
+	});
+	assert.equal(back.status, 1, back.stderr);
+	assert.ok(
+		back.stderr.includes(
+			"the previous runtime is stable 0.5.5, but this launcher runs stable 0.5.6; install that launcher with npm install -g prismalens@0.5.5, then run pl again with PRISMALENS_ALLOW_DOWNGRADE=1 set",
+		),
+		back.stderr,
+	);
+	assert.equal(readFileSync(pointer, "utf8"), before);
 });
 
 test("cr-1015: a launch that waited never overwrites a channel switch made meanwhile", async () => {
