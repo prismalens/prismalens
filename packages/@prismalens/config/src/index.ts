@@ -88,6 +88,7 @@ export {
 	workspaceCheck,
 } from "./utils/diagnostics.js";
 export {
+	appUpgradeCommand,
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
@@ -111,15 +112,23 @@ export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export { FILE_SUFFIX, SecretEnvVars, secretFileName } from "./utils/secrets.js";
 export {
+	APP_OWNERS,
+	type AppOwner,
+	appOwnerOf,
 	effectiveUpdateChannel,
+	isAppOwner,
 	isNightlyBuild,
 	isUpdateChannel,
 	leavingNightlyNote,
-	NIGHTLY_NPM_ONLY,
+	NIGHTLY_BLOCKS,
+	type NightlyBlock,
 	nightlyBlockedBy,
+	nightlyBlockedText,
 	readUpdateChannel,
 	UPDATE_CHANNELS,
 	type UpdateChannel,
+	type UpdateOwner,
+	updateOwner,
 	writeUpdateChannel,
 } from "./utils/update-channel.js";
 export {
@@ -152,6 +161,13 @@ export {
 	sanitiseReleaseNotes,
 	underServiceManager,
 } from "./utils/update-install.js";
+export {
+	compareVersions,
+	isNightlyVersion,
+	isOlder,
+	isReleaseVersion,
+	parseVersion,
+} from "./utils/version-order.js";
 export {
 	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,

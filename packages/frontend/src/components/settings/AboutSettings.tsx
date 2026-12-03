@@ -42,7 +42,7 @@ export const CHANNEL_LABEL: Record<About["channel"], string> = {
 /** Settings → About and the nav dot share one query (#717). */
 export { useAbout };
 
-/** Stable or nightly (#1024). Nightly ships on npm only, and an env override can't be changed here. */
+/** Stable or nightly (#1024). Nightly is off where this copy's owner has none (#1239), and an env override can't be changed here. */
 function ReleaseChannelRow({ about }: { about: About }) {
 	const queryClient = useQueryClient();
 	const save = useMutation({
@@ -57,9 +57,10 @@ function ReleaseChannelRow({ about }: { about: About }) {
 		: channel.fromEnv
 			? "PRISMALENS_UPDATE_CHANNEL sets it; unset it to choose here"
 			: channel.nightlyBlockedBy
-				? `Nightly builds run through npm's launcher; this copy was installed with ${CHANNEL_LABEL[about.channel]}`
+				? (channel.nightlyBlockedText ??
+					`This copy, installed with ${CHANNEL_LABEL[about.channel]}, follows stable`)
 				: channel.current === "nightly"
-					? "A build of main each night its checks pass. pl upgrade follows it too"
+					? "A build of main each night its checks pass"
 					: "Tested releases. Nightly gets a build of main each night its checks pass";
 	return (
 		<SettingRow

@@ -24,12 +24,18 @@ import path, { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
+	type AppOwner,
+	appUpgradeCommand,
 	ensureInstanceFile,
 	installedService,
 	installerDataDir,
+	isNightlyVersion,
+	nightlyBlockedBy,
+	readUpdateChannel,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
+	type UpdateChannel,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
 import {
@@ -94,6 +100,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
+import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import {
 	PICK_FOLDER_CHANNEL,
 	pickFolder,
@@ -130,7 +137,7 @@ import {
 	availableUpdate,
 	backendVersion,
 	latestReleaseUrl,
-	releaseUrl,
+	type Update,
 	updateCheckEnabled,
 } from "./updates.js";
 import {
@@ -186,8 +193,8 @@ let stderrTail: string[] = [];
 /** A stop dialog is up; the poll must not stack a second one. */
 let stopShown = false;
 let running = 0;
-/** A newer release with its downloads attached, once the check has found one. */
-let update: string | null = null;
+/** A newer release this copy's owner can install, once the check has found one. */
+let update: Update | null = null;
 /** The app's theme, read from its cookie at boot and pushed by the page after. */
 let theme: Theme = "dark";
 /** Rebuilds the tray menu; set once the tray exists. */
@@ -201,9 +208,9 @@ const readText = (path: string): string | null => {
 	}
 };
 
-/** An update for the installer's copy comes through `pl upgrade`, which reruns the installer; any other copy downloads it. */
-async function openUpdate(version: string | null): Promise<void> {
-	const installed = receiptPaths(
+/** Whether the install script put this copy here: its receipt names this app and the app carries its id. */
+function installedByScript(): boolean {
+	return receiptPaths(
 		process.platform,
 		process.execPath,
 		installerDataDir(),
@@ -239,22 +246,58 @@ async function openUpdate(version: string | null): Promise<void> {
 			},
 		}),
 	);
-	if (!installed) {
-		await shell.openExternal(
-			version ? releaseUrl(version) : latestReleaseUrl(),
-		);
+}
+
+let ownerCache: AppOwner | null = null;
+/** Who upgrades this copy; see owner.ts. A dev run has no stamp, so it is `unknown`. */
+function appOwner(): AppOwner {
+	ownerCache ??= resolveAppOwner({
+		platform: process.platform,
+		execPath: process.execPath,
+		stamp: app.isPackaged ? readAppStamp(process.resourcesPath) : null,
+		installedByScript,
+		caskRecord: (version) =>
+			CASKROOMS.some((root) => existsSync(join(root, version))),
+		version: app.getVersion(),
+	});
+	return ownerCache;
+}
+
+/** The channel the shell's checks follow: the served workspace's choice, stable where the owner has no nightly. */
+function updateChannel(): UpdateChannel {
+	const saved = readUpdateChannel(workspaceDir());
+	return saved === "nightly" && nightlyBlockedBy(appOwner()) ? "stable" : saved;
+}
+
+/**
+ * Opens what upgrades this copy to `found`: its installer's download for a native copy, the
+ * command for a copy the install script or a package manager owns. A result found for another
+ * channel than the one saved now is looked up again first (#1239).
+ */
+async function openUpdate(found: Update | null): Promise<void> {
+	const fresh =
+		found && found.channel !== updateChannel() ? await newerRelease() : found;
+	const owner = appOwner();
+	if (owner === "installer" || owner === "homebrew" || owner === "scoop") {
+		const command =
+			owner === "installer" ? "pl upgrade" : appUpgradeCommand(owner);
+		const { response } = await dialog.showMessageBox({
+			title: TITLE,
+			message: fresh
+				? `PrismaLens ${fresh.version} is out`
+				: "Upgrade PrismaLens",
+			detail:
+				owner === "installer"
+					? "Quit PrismaLens (tray icon, then Quit), run pl upgrade in a terminal, then open the app again. pl upgrade upgrades the app and the pl command together."
+					: `Quit PrismaLens (tray icon, then Quit), run ${command} in a terminal, then open the app again.`,
+			buttons: [`Copy ${command}`, "Close"],
+			defaultId: 0,
+			cancelId: 1,
+		});
+		if (response === 0) clipboard.writeText(command);
 		return;
 	}
-	const { response } = await dialog.showMessageBox({
-		title: TITLE,
-		message: version ? `PrismaLens ${version} is out` : "Upgrade PrismaLens",
-		detail:
-			"Quit PrismaLens (tray icon, then Quit), run pl upgrade in a terminal, then open the app again. pl upgrade upgrades the app and the pl command together.",
-		buttons: ["Copy pl upgrade", "Close"],
-		defaultId: 0,
-		cancelId: 1,
-	});
-	if (response === 0) clipboard.writeText("pl upgrade");
+	await shell.openExternal(fresh?.url ?? latestReleaseUrl());
 }
 
 /**
@@ -482,7 +525,7 @@ async function spawnOwned(target: Target): Promise<void> {
 				backendMain: backendMainPath,
 				port: target.port,
 				workspaceDir: workspaceDir(),
-				env: process.env,
+				env: { ...process.env, PRISMALENS_APP_OWNER: appOwner() },
 				loginShellPath,
 				loginShellEnv,
 			}),
@@ -895,9 +938,11 @@ async function showStop(input: {
 	}
 }
 
-async function newerRelease(): Promise<string | null> {
+async function newerRelease(): Promise<Update | null> {
 	const current = backendVersion(backendMainPath);
-	return current ? availableUpdate(current) : null;
+	return current
+		? availableUpdate({ current, channel: updateChannel(), owner: appOwner() })
+		: null;
 }
 
 /** A launch that cannot go on: its dialog, then quit. */
@@ -1249,11 +1294,13 @@ function buildTray(): void {
 				...(update
 					? [
 							{
-								label: `Download PrismaLens ${update}…`,
-								click: () => void openUpdate(update as string),
+								label: `Download PrismaLens ${update.version}…`,
+								click: () => void openUpdate(update),
 							},
 						]
 					: []),
+				// Windows and Linux have no app menu, so the tray is where a check is asked for.
+				{ label: "Check for Updates…", click: () => void checkForUpdatesNow() },
 				{ type: "separator" },
 				{ label: "Open PrismaLens", click: () => openWindow() },
 				{
@@ -1355,17 +1402,26 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 /** The macOS menu's "Check for Updates…": always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
 	const current = backendVersion(backendMainPath);
-	const found = current ? await availableUpdate(current) : null;
+	const found = await newerRelease();
 	if (found) {
 		void openUpdate(found);
 		return;
 	}
+	// On stable while running a nightly, nothing newer means waiting, never "up to date" (#1239).
+	const waiting =
+		current && isNightlyVersion(current) && updateChannel() === "stable";
 	await dialog.showMessageBox({
 		title: TITLE,
-		message: current
-			? "PrismaLens is up to date"
-			: "Could not read this build's version",
-		detail: current ? `You have ${current}.` : undefined,
+		message: !current
+			? "Could not read this build's version"
+			: waiting
+				? `Stable selected; still on nightly ${current}`
+				: "PrismaLens is up to date",
+		detail: !current
+			? undefined
+			: waiting
+				? `Waiting for ${current.slice(0, current.indexOf("-"))} or later.`
+				: `You have ${current}.`,
 	});
 }
 
@@ -1375,13 +1431,15 @@ function startUpdateChecks(): void {
 	const current = backendVersion(backendMainPath);
 	if (!current || !updateCheckEnabled(process.env)) return;
 	const check = async () => {
-		const found = await availableUpdate(current);
-		if (!found || found === update) return;
+		const found = await newerRelease();
+		const known = update;
+		// Replaced whole, so a channel switched since the last check drops that channel's offer.
 		update = found;
 		refreshTray();
+		if (!found || found.version === known?.version) return;
 		if (Notification.isSupported()) {
 			const n = new Notification({
-				title: `PrismaLens ${found} is available`,
+				title: `PrismaLens ${found.version} is available`,
 				body: `You have ${current}. Click to download the new version.`,
 			});
 			n.on("click", () => void openUpdate(found));

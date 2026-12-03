@@ -13,6 +13,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
 import type { UpdateChannel } from "./update-channel.js";
+import {
+	compareVersions,
+	isNightlyVersion,
+	isReleaseVersion,
+	parseVersion,
+} from "./version-order.js";
 
 const RELEASES_LATEST_URL =
 	"https://github.com/prismalens/prismalens/releases/latest";
@@ -39,12 +45,7 @@ export interface UpdateCheckCache {
 	channel?: UpdateChannel;
 }
 
-/** True only for two valid semver versions where `latest` is higher; a prerelease sorts below its release. */
-export function isNewer(latest: string, current: string): boolean {
-	const a = semver.valid(latest.trim());
-	const b = semver.valid(current.trim());
-	return a !== null && b !== null && semver.gt(a, b);
-}
+export { isNewer } from "./version-order.js";
 
 /** `DO_NOT_TRACK` counts as set for anything but empty, `0`, `false`, `off`. */
 export function doNotTrack(env: NodeJS.ProcessEnv): boolean {
@@ -140,10 +141,8 @@ export async function fetchLatestVersion(
 		if (!location) return null;
 		const tag = /\/releases\/tag\/(.+)$/.exec(location)?.[1];
 		if (!tag) return null;
-		const version = decodeURIComponent(tag).replace(/^v/, "");
-		return semver.valid(version) && !semver.prerelease(version)
-			? version
-			: null;
+		const version = parseVersion(decodeURIComponent(tag));
+		return version && !isNightlyVersion(version) ? version : null;
 	} catch {
 		return null;
 	}
@@ -172,12 +171,9 @@ async function fetchNightlyVersion(
 				(r) =>
 					r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
 			)
-			.map((r) => String(r.tag_name).replace(/^v/, ""))
-			.filter((v) => {
-				const pre = semver.valid(v) ? semver.prerelease(v) : null;
-				return semver.valid(v) !== null && (!pre || pre[0] === "nightly");
-			});
-		return candidates.sort(semver.rcompare)[0] ?? null;
+			.map((r) => parseVersion(String(r.tag_name)))
+			.filter((v): v is string => v !== null);
+		return candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0] ?? null;
 	} catch {
 		return null;
 	}
@@ -250,9 +246,9 @@ export async function refreshUpdateCache(
 	writeCache(workspaceDir, { checkedAt: now, latest, channel });
 }
 
-/** True for a full semver version written exactly as semver prints it (`0.5.4-nightly.20261111.1`). */
+/** True for a stable or nightly version of the one grammar, written without a `v` (`0.5.4-nightly.20261111.1`). */
 export function isExactVersion(version: string): boolean {
-	return semver.valid(version) === version;
+	return isReleaseVersion(version);
 }
 
 /** Each agent package's newest npm version and when it was read (#1180). */

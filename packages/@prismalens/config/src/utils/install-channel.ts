@@ -9,6 +9,7 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { AppOwner } from "./update-channel.js";
 
 export const INSTALL_CHANNELS = [
 	"npm",
@@ -57,6 +58,24 @@ export function upgradeCommand(
 			return updateChannel === "nightly"
 				? `pl upgrade --channel nightly${version ? ` --version ${version}` : ""}`
 				: `npm install -g prismalens@${version ?? "latest"}`;
+	}
+}
+
+/** How the desktop app owned by `owner` upgrades, optionally to `version`; a download until it updates itself (#697). */
+export function appUpgradeCommand(
+	owner: AppOwner,
+	platform: NodeJS.Platform = process.platform,
+	version?: string,
+): string {
+	switch (owner) {
+		case "installer":
+			return upgradeCommand("installer", platform, version);
+		case "homebrew":
+			return "brew upgrade --cask prismalens-app";
+		case "scoop":
+			return "scoop update prismalens-app";
+		default:
+			return upgradeCommand("electron", platform, version);
 	}
 }
 

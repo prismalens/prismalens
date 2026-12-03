@@ -911,8 +911,12 @@ export const AboutSchema = /* @__PURE__ */ lazySchema(() =>
 				current: UpdateChannelSchema,
 				/** Set when `PRISMALENS_UPDATE_CHANNEL` decides it; About then can't change it. */
 				fromEnv: z.boolean(),
-				/** Why this copy can't follow nightly, or null when it can. */
-				nightlyBlockedBy: z.enum(["not_npm"]).nullable(),
+				/** Why this copy's owner can't follow nightly, or null when it can (#1239). */
+				nightlyBlockedBy: z
+					.enum(["no_nightly_package", "unknown_owner"])
+					.nullable(),
+				/** The sentence that explains `nightlyBlockedBy` to the user. */
+				nightlyBlockedText: z.string().nullable().optional(),
 				/** On stable while running a nightly that no stable has overtaken: why it waits. */
 				leavingNightly: z.string().nullable(),
 				/** This copy is a nightly build, whatever channel is saved. */

@@ -26,12 +26,12 @@
 
 import {
 	effectiveUpdateChannel,
-	installChannel,
 	isNewer,
 	isStale,
 	readCache,
 	refreshUpdateCache,
 	updateCheckDisabledBy,
+	updateOwner,
 } from "@prismalens/config";
 
 export {
@@ -112,11 +112,7 @@ export function updateNotice(options: {
 	}
 
 	// A cache for the other channel reads as null, so switching never shows the old channel's offer.
-	const channel = effectiveUpdateChannel(
-		workspaceDir,
-		installChannel(env),
-		env,
-	);
+	const channel = effectiveUpdateChannel(workspaceDir, updateOwner(env), env);
 	const cache = readCache(workspaceDir, channel);
 	const line = noticeFor(cache?.latest ?? null, current);
 	if (!isStale(cache, now)) return { line, refresh: Promise.resolve() };

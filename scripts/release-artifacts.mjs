@@ -28,7 +28,7 @@ export const SMART_APP_CONTROL_NOTE =
 export const HOMEBREW_NOTE =
 	"Installed PrismaLens with Homebrew? Run `brew uninstall --cask prismalens-app` first (your data stays), or keep upgrading with Homebrew.";
 export const NIGHTLY_NATIVE_NOTE =
-	"A nightly desktop install doesn't tell you about newer versions yet. To go back to stable, install a stable download newer than this nightly. If it says your workspace was written by a newer build, wait for the next stable.";
+	"A nightly desktop install tells you about newer nightlies once you choose Nightly in Settings → About. To go back to stable, choose Stable there: the app links the first stable release newer than this nightly.";
 export const INSTALL_COMMANDS = {
 	unix: "curl -fsSL https://prismalens.io/install.sh | sh",
 	win32: "irm https://prismalens.io/install.ps1 | iex",
