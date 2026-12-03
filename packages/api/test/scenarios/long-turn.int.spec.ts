@@ -255,11 +255,10 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 	});
 
 	it("Given the host set the limit to 5 minutes, When the alert's run passes it, Then it ends there", async () => {
-		const harness = pl.resolve<{ updateSettings(p: unknown, o: { host: boolean }): Promise<unknown> }>(
-			(await import("../../src/core/harness/harness.service.js")).HarnessService,
-		);
-		if (!harness) throw new Error("no harness service");
-		await harness.updateSettings({ unattendedTurnMinutes: 5 }, { host: true });
+		// As the host, through the settings route a click would call.
+		const setLimit = (unattendedTurnMinutes: number | null) =>
+			pl.api("/settings/harness", { method: "PATCH", body: { unattendedTurnMinutes } });
+		await setLimit(5);
 		try {
 			const hold = `hold-${randomUUID().slice(0, 8)}`;
 			const id = await alertRun("inventory", hold);
@@ -275,7 +274,7 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 			expect(ended.status).toBe("failed");
 			releaseRun(hold, pl.fakeState);
 		} finally {
-			await harness.updateSettings({ unattendedTurnMinutes: null }, { host: true });
+			await setLimit(null);
 		}
 	});
 });

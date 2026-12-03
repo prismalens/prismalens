@@ -492,7 +492,119 @@ describe("HarnessSettings unattended turn limit (#1334)", () => {
 			await act(async () => {
 				reset?.click();
 			});
-			expect(mutateSpy).toHaveBeenCalledWith({ unattendedTurnMinutes: null });
+			expect(mutateAsyncSpy).toHaveBeenCalledTimes(1);
+			expect(mutateAsyncSpy).toHaveBeenCalledWith({
+				unattendedTurnMinutes: null,
+			});
+		} finally {
+			delete mockSettings.unattendedTurnMinutes;
+		}
+	});
+
+	const reset = () =>
+		Array.from(row()?.querySelectorAll("button") ?? []).find(
+			(b) => b.textContent === "Reset",
+		);
+
+	/** Opens the select and picks `label`, the way a pointer does. */
+	async function pick(label: string) {
+		await act(async () => {
+			select()?.dispatchEvent(
+				new PointerEvent("pointerdown", {
+					bubbles: true,
+					button: 0,
+					ctrlKey: false,
+					pointerType: "mouse",
+				}),
+			);
+		});
+		const option = Array.from(
+			document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+		).find((o) => o.textContent === label);
+		if (!option) throw new Error(`no option ${label}`);
+		await act(async () => {
+			option.dispatchEvent(
+				new PointerEvent("pointerdown", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			option.dispatchEvent(
+				new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }),
+			);
+		});
+	}
+
+	it("saves one change at a time in click order: a Reset pressed while a selection is still saving waits for it, and is the last save", async () => {
+		let settleFirst: () => void = () => {};
+		mutateAsyncSpy.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					settleFirst = resolve;
+				}),
+		);
+		await act(async () => {
+			root.render(<HarnessSettings />);
+		});
+		await pick("30 minutes");
+		expect(mutateAsyncSpy.mock.calls).toEqual([
+			[{ unattendedTurnMinutes: 30 }],
+		]);
+
+		// The row shows what is saved or on its way; Reset is offered, and pressed.
+		mockSettings.unattendedTurnMinutes = 30;
+		try {
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			await act(async () => {
+				reset()?.click();
+			});
+			// The first save has not settled, so the second is not sent.
+			await act(async () => {
+				await Promise.resolve();
+			});
+			expect(mutateAsyncSpy).toHaveBeenCalledTimes(1);
+
+			await act(async () => {
+				settleFirst();
+			});
+			expect(mutateAsyncSpy.mock.calls).toEqual([
+				[{ unattendedTurnMinutes: 30 }],
+				[{ unattendedTurnMinutes: null }],
+			]);
+		} finally {
+			delete mockSettings.unattendedTurnMinutes;
+		}
+	});
+
+	it("a save that fails does not hold back the next one", async () => {
+		let failFirst: (e: Error) => void = () => {};
+		mutateAsyncSpy.mockImplementationOnce(
+			() =>
+				new Promise<void>((_resolve, reject) => {
+					failFirst = reject;
+				}),
+		);
+		mockSettings.unattendedTurnMinutes = 30;
+		try {
+			await act(async () => {
+				root.render(<HarnessSettings />);
+			});
+			await act(async () => {
+				reset()?.click();
+			});
+			await act(async () => {
+				reset()?.click();
+			});
+			expect(mutateAsyncSpy).toHaveBeenCalledTimes(1);
+			await act(async () => {
+				failFirst(new Error("offline"));
+			});
+			expect(mutateAsyncSpy.mock.calls).toEqual([
+				[{ unattendedTurnMinutes: null }],
+				[{ unattendedTurnMinutes: null }],
+			]);
 		} finally {
 			delete mockSettings.unattendedTurnMinutes;
 		}

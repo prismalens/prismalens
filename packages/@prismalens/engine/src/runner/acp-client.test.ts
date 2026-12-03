@@ -23,6 +23,7 @@ import type { HarnessChild, HarnessLauncher } from "../launch/types.js";
 import {
 	type AcpDrift,
 	AcpSession,
+	CANCEL_GRACE_MS,
 	CLOSE_EXIT_MS,
 	type AcpStreamItem,
 	offeredEffort,
@@ -1375,5 +1376,106 @@ describe("AcpSession turn clock (#1334)", () => {
 			kind: "error",
 			message: expect.stringContaining("session/prompt timed out after 200ms"),
 		});
+	});
+});
+
+describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const alive = (pid: number) => {
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	/** A session on a harness in `mode`, opened, with its prompt's wire line and its pid noted. */
+	async function opened(mode: "deaf" | "silent") {
+		const seen = { sent: false, pid: -1 };
+		const session = new AcpSession({
+			command: process.execPath,
+			args: [FAKE],
+			cwd: tmpdir(),
+			env: { ...process.env, FAKE_ACP_MODE: mode },
+			permission: () => ({ allow: true, optionId: "once" }),
+			initTimeoutMs: 5_000,
+			onWire: (d, line) => {
+				if (d === "out" && line.includes("session/prompt")) seen.sent = true;
+			},
+			onSpawn: (p) => {
+				seen.pid = p ?? -1;
+			},
+		});
+		await session.open();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		return { session, seen };
+	}
+
+	/** Drives `session.prompt` into `items` until the prompt is on the wire. */
+	async function prompting(session: AcpSession, seen: { sent: boolean }, text = "go") {
+		const items: AcpStreamItem[] = [];
+		const turn = (async () => {
+			for await (const item of session.prompt(text)) items.push(item);
+		})();
+		for (let i = 0; i < 1_000 && !seen.sent; i++) await new Promise<void>((r) => setImmediate(r));
+		expect(seen.sent).toBe(true);
+		return { items, turn };
+	}
+
+	it("a harness that ignores session/cancel: the turn ends cancelled after CANCEL_GRACE_MS, not before, and the session is closed", async () => {
+		expect(CANCEL_GRACE_MS).toBe(10_000);
+		const { session, seen } = await opened("deaf");
+		const { items, turn } = await prompting(session, seen);
+
+		session.stop();
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(items).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1);
+		await turn;
+		expect(items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
+
+		// Closed: the child is gone, and a later prompt says so.
+		for (let i = 0; i < 2_000 && alive(seen.pid); i++) await new Promise<void>((r) => setImmediate(r));
+		expect(alive(seen.pid)).toBe(false);
+		const after: AcpStreamItem[] = [];
+		for await (const item of session.prompt("again")) after.push(item);
+		expect(after).toEqual([{ kind: "error", message: "ACP session closed" }]);
+	});
+
+	it("cancel() alone arms no grace: a turn the agent ignores stays open, and the session stays open (steer's send now)", async () => {
+		const { session, seen } = await opened("deaf");
+		const { items, turn } = await prompting(session, seen);
+
+		session.cancel();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(items).toEqual([]);
+		expect(alive(seen.pid)).toBe(true);
+
+		await session.close();
+		await turn;
+		expect(items.at(-1)).toMatchObject({ kind: "error" });
+	});
+
+	it("a harness that answers session/cancel in time ends the turn itself, and the session is not closed after the grace passes", async () => {
+		const { session, seen } = await opened("silent");
+		const first = await prompting(session, seen);
+
+		session.stop();
+		await first.turn;
+		expect(first.items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
+
+		await vi.advanceTimersByTimeAsync(CANCEL_GRACE_MS + 1);
+		expect(alive(seen.pid)).toBe(true);
+		seen.sent = false;
+		const second = await prompting(session, seen, "once more");
+		expect(second.items).toEqual([]);
+		session.cancel();
+		await second.turn;
+		expect(second.items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
+		await session.close();
 	});
 });

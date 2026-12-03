@@ -4199,6 +4199,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			});
 		});
 		afterEach(() => {
+			vi.useRealTimers();
 			vi.unstubAllEnvs();
 			rmSync(tmp, { recursive: true, force: true });
 		});
@@ -4244,12 +4245,16 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 		});
 
 		it("on an alert's thread keeps the 15-minute kill and prompt timeout, counted from the follow-up's own start", async () => {
+			// Only Date is frozen, so the follow-up's start is a known instant.
+			const startedAt = new Date("2026-11-20T10:00:00.000Z");
+			vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
 			const { opts, lease } = await follow({ startedBy: "alert" });
+			vi.useRealTimers();
 			expect(opts.limits).toEqual({ wallClockMs: 900_000 });
 			expect(opts.promptTimeoutMs).toBe(900_000);
 			expect(opts).not.toHaveProperty("askTimeoutMs");
 			expect(opts.questionTimeoutMs).toBe(120_000);
-			expect(lease.mock.calls[0]?.[3]).toBeInstanceOf(Date);
+			expect(lease.mock.calls[0]?.[3]).toEqual(startedAt);
 			expect(lease.mock.calls[0]?.[5]).toBe(900_000);
 		});
 	});

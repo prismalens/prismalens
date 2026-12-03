@@ -3453,10 +3453,76 @@ describe("a turn with no clock (#1334)", () => {
 		};
 		await collect("elicit", { elicit, questionTimeoutMs: null });
 		await collect("elicit", { elicit });
-		await collect("elicit", { elicit, questionTimeoutMs: null, limits: { wallClockMs: 61_500 } });
 		expect(windows[0]).toBe(0);
 		expect(windows[1]).toBe(30 * 60_000);
-		// Under a wall clock the window is what the kill leaves, never unbounded.
-		expect(windows[2]).toBeLessThanOrEqual(1_500);
+	});
+
+	it("questionTimeoutMs null under a wall clock is bounded: what the kill leaves less the margin, never the no-window 0", async () => {
+		const windows: number[] = [];
+		const elicit = (_id: string, _ask: unknown, ctx: { timeoutMs: number }) => {
+			windows.push(ctx.timeoutMs);
+			return Promise.resolve({ outcome: "expired" } as const);
+		};
+		// A frozen clock: no time has passed since spawn, so 70 s less the 60 s margin is 10 s.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T00:00:00Z") });
+		await collect("elicit", { elicit, questionTimeoutMs: null, limits: { wallClockMs: 70_000 } });
+		expect(windows).toEqual([10_000]);
+	});
+});
+
+describe("Stop always ends a turn (#1334)", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** Starts a run under a faked setTimeout and waits until its prompt is on the wire. */
+	async function started(mode: "deaf" | "silent") {
+		const stop = new AbortController();
+		const events: CanonicalEvent[] = [];
+		const o = opts(mode, { signal: stop.signal, promptTimeoutMs: undefined });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const state = { ended: false };
+		const run = (async () => {
+			for await (const ev of runInvestigation(o)) events.push(ev);
+			state.ended = true;
+		})();
+		const transcript = () => {
+			try {
+				return readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
+			} catch {
+				return "";
+			}
+		};
+		for (let i = 0; i < 2_000 && !transcript().includes("session/prompt"); i++)
+			await new Promise<void>((r) => setImmediate(r));
+		expect(transcript()).toContain("session/prompt");
+		return { stop, events, run, state };
+	}
+
+	/** Real time on the event loop, for the harness's pipes and exit; the faked clock does not move. */
+	async function drain(state: { ended: boolean }): Promise<void> {
+		const end = performance.now() + 8_000;
+		while (!state.ended && performance.now() < end) await new Promise<void>((r) => setImmediate(r));
+	}
+
+	it("a harness that ignores session/cancel: the run ends cancelled once the grace passes, not before", async () => {
+		const { stop, events, state } = await started("deaf");
+		stop.abort();
+		await vi.advanceTimersByTimeAsync(9_999);
+		await new Promise<void>((r) => setImmediate(r));
+		expect(state.ended).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1);
+		await drain(state);
+		expect(state.ended).toBe(true);
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	});
+
+	it("a harness that answers session/cancel ends the run cancelled at once, with no grace to wait out", async () => {
+		const { stop, events, state } = await started("silent");
+		stop.abort();
+		await drain(state);
+		expect(state.ended).toBe(true);
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 	});
 });

@@ -378,11 +378,17 @@ describe("createAskChannel", () => {
 		const channel = createAskChannel({ timeoutMs: 60_000 });
 		const reject = [{ optionId: "reject", kind: "reject_once" }] as const;
 		const ac = new AbortController();
-		const own = channel.policy(
-			{ options: [...reject] },
-			{ askId: "ask1", signal: ac.signal },
-		);
-		vi.advanceTimersByTime(60_000);
+		let settled = false;
+		const own = channel
+			.policy({ options: [...reject] }, { askId: "ask1", signal: ac.signal })
+			.then((d) => {
+				settled = true;
+				return d;
+			});
+		await vi.advanceTimersByTimeAsync(59_999);
+		expect(settled).toBe(false);
+		expect(channel.pending().map((a) => a.askId)).toEqual(["ask1"]);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(await own).toMatchObject({ outcome: "timed_out" });
 		expect(
 			await channel.policy(
