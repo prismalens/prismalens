@@ -1350,21 +1350,20 @@ describe("AcpSession turn clock (#1334)", () => {
 			},
 		});
 		await session.open();
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const items: AcpStreamItem[] = [];
 		const turn = (async () => {
 			for await (const item of session.prompt("go")) items.push(item);
 		})();
-		// The prompt, and the timer it arms, exist once it is on the wire.
-		for (let i = 0; i < 1_000 && !sent; i++) await new Promise<void>((r) => setImmediate(r));
-		expect(sent).toBe(true);
+		// The prompt, and the timer it would arm, exist once it is on the wire; the clock is faked after.
+		await vi.waitFor(() => expect(sent).toBe(true), { timeout: 10_000, interval: 10 });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		await vi.advanceTimersByTimeAsync(16 * 60_000);
 		expect(items).toEqual([]);
 		session.cancel();
 		await turn;
 		expect(items.at(-1)).toEqual({ kind: "done", stopReason: "cancelled" });
 		await session.close();
-	});
+	}, 15_000);
 
 	it("a promptTimeoutMs still fails a turn that outruns it with the error naming it", async () => {
 		const session = silent({ promptTimeoutMs: 200 });
@@ -1411,18 +1410,17 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 			},
 		});
 		await session.open();
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		return { session, seen };
 	}
 
-	/** Drives `session.prompt` into `items` until the prompt is on the wire. */
+	/** Drives `session.prompt` into `items`, on real timers until the prompt is on the wire, then on a faked clock. */
 	async function prompting(session: AcpSession, seen: { sent: boolean }, text = "go") {
 		const items: AcpStreamItem[] = [];
 		const turn = (async () => {
 			for await (const item of session.prompt(text)) items.push(item);
 		})();
-		for (let i = 0; i < 1_000 && !seen.sent; i++) await new Promise<void>((r) => setImmediate(r));
-		expect(seen.sent).toBe(true);
+		await vi.waitFor(() => expect(seen.sent).toBe(true), { timeout: 10_000, interval: 10 });
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		return { items, turn };
 	}
 
@@ -1439,12 +1437,12 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		expect(items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
 
 		// Closed: the child is gone, and a later prompt says so.
-		for (let i = 0; i < 2_000 && alive(seen.pid); i++) await new Promise<void>((r) => setImmediate(r));
-		expect(alive(seen.pid)).toBe(false);
+		vi.useRealTimers();
+		await vi.waitFor(() => expect(alive(seen.pid)).toBe(false), { timeout: 10_000, interval: 10 });
 		const after: AcpStreamItem[] = [];
 		for await (const item of session.prompt("again")) after.push(item);
 		expect(after).toEqual([{ kind: "error", message: "ACP session closed" }]);
-	});
+	}, 15_000);
 
 	it("cancel() alone arms no grace: a turn the agent ignores stays open, and the session stays open (steer's send now)", async () => {
 		const { session, seen } = await opened("deaf");
@@ -1458,7 +1456,7 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		await session.close();
 		await turn;
 		expect(items.at(-1)).toMatchObject({ kind: "error" });
-	});
+	}, 15_000);
 
 	it("a harness that answers session/cancel in time ends the turn itself, and the session is not closed after the grace passes", async () => {
 		const { session, seen } = await opened("silent");
@@ -1469,6 +1467,7 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		expect(first.items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
 
 		await vi.advanceTimersByTimeAsync(CANCEL_GRACE_MS + 1);
+		vi.useRealTimers();
 		expect(alive(seen.pid)).toBe(true);
 		seen.sent = false;
 		const second = await prompting(session, seen, "once more");
@@ -1477,5 +1476,5 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		await second.turn;
 		expect(second.items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
 		await session.close();
-	});
+	}, 15_000);
 });

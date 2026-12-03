@@ -3342,17 +3342,39 @@ describe("a shared value reaches no record of a run, however it ends (#1180 §3.
 	});
 });
 
+/** Starts a run in `mode` on real timers and resolves once its `session/prompt` is on the wire. */
+async function runWithPromptSent(mode: string, signal: AbortSignal) {
+	const events: CanonicalEvent[] = [];
+	const o = opts(mode, { signal, promptTimeoutMs: undefined });
+	const state = { ended: false };
+	const run = (async () => {
+		for await (const ev of runInvestigation(o)) events.push(ev);
+		state.ended = true;
+	})();
+	await vi.waitFor(
+		() => {
+			let wire = "";
+			try {
+				wire = readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
+			} catch {}
+			if (!wire.includes("session/prompt")) throw new Error("the prompt is not on the wire yet");
+		},
+		{ timeout: 10_000, interval: 10 },
+	);
+	return { events, run, state };
+}
+
+/** Resolves once the run's stream has ended; real timers, so the wait is real time. */
+const runEnded = (state: { ended: boolean }) =>
+	vi.waitFor(
+		() => {
+			if (!state.ended) throw new Error("the run has not ended");
+		},
+		{ timeout: 10_000, interval: 10 },
+	);
+
 describe("a turn with no clock (#1334)", () => {
 	const decision: PermissionPolicy = autoApprovePolicy;
-
-	/** Polls until `ok` or `ms` of real time, on setImmediate so fake timers cannot stall it. */
-	async function until(ok: () => boolean, what: string, ms = 20_000): Promise<void> {
-		const end = performance.now() + ms;
-		while (!ok()) {
-			if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
-			await new Promise<void>((r) => setImmediate(r));
-		}
-	}
 
 	afterEach(() => {
 		vi.useRealTimers();
@@ -3360,30 +3382,17 @@ describe("a turn with no clock (#1334)", () => {
 
 	it("a turn that runs past 15 minutes with no prompt timeout is not cut, and Stop still ends it", async () => {
 		const stop = new AbortController();
-		const events: CanonicalEvent[] = [];
-		const o = opts("silent", { signal: stop.signal, promptTimeoutMs: undefined });
+		const { events, run } = await runWithPromptSent("silent", stop.signal);
+		// The prompt is on the wire with no timer armed for it; only now is the clock faked.
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const run = (async () => {
-			for await (const ev of runInvestigation(o)) events.push(ev);
-		})();
-		const transcript = () => {
-			try {
-				return readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
-			} catch {
-				return "";
-			}
-		};
-		await until(
-			() => transcript().includes("session/prompt"),
-			"the prompt to reach the agent",
-		);
 		await vi.advanceTimersByTimeAsync(16 * 60_000);
 		expect(events.filter((e) => e.kind === "error")).toEqual([]);
 		expect(events.at(-1)?.kind).not.toBe("report");
+		vi.useRealTimers();
 		stop.abort();
 		await run;
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
-	});
+	}, 15_000);
 
 	it("a prompt timeout still ends a turn that outruns it, as an alert's or a schedule's does", async () => {
 		const { events } = await collect("silent", { promptTimeoutMs: 300 });
@@ -3475,54 +3484,26 @@ describe("Stop always ends a turn (#1334)", () => {
 		vi.useRealTimers();
 	});
 
-	/** Starts a run under a faked setTimeout and waits until its prompt is on the wire. */
-	async function started(mode: "deaf" | "silent") {
-		const stop = new AbortController();
-		const events: CanonicalEvent[] = [];
-		const o = opts(mode, { signal: stop.signal, promptTimeoutMs: undefined });
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const state = { ended: false };
-		const run = (async () => {
-			for await (const ev of runInvestigation(o)) events.push(ev);
-			state.ended = true;
-		})();
-		const transcript = () => {
-			try {
-				return readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
-			} catch {
-				return "";
-			}
-		};
-		for (let i = 0; i < 2_000 && !transcript().includes("session/prompt"); i++)
-			await new Promise<void>((r) => setImmediate(r));
-		expect(transcript()).toContain("session/prompt");
-		return { stop, events, run, state };
-	}
-
-	/** Real time on the event loop, for the harness's pipes and exit; the faked clock does not move. */
-	async function drain(state: { ended: boolean }): Promise<void> {
-		const end = performance.now() + 3_000;
-		while (!state.ended && performance.now() < end) await new Promise<void>((r) => setImmediate(r));
-	}
-
 	it("a harness that ignores session/cancel: the run ends cancelled once the grace passes, not before", async () => {
-		const { stop, events, state } = await started("deaf");
+		const stop = new AbortController();
+		const { events, state } = await runWithPromptSent("deaf", stop.signal);
+		// The grace timer is armed by the Stop, so the clock is faked just before it.
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		stop.abort();
 		await vi.advanceTimersByTimeAsync(9_999);
-		await new Promise<void>((r) => setImmediate(r));
 		expect(state.ended).toBe(false);
 
 		await vi.advanceTimersByTimeAsync(1);
-		await drain(state);
-		expect(state.ended).toBe(true);
+		vi.useRealTimers();
+		await runEnded(state);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
-	});
+	}, 15_000);
 
 	it("a harness that answers session/cancel ends the run cancelled at once, with no grace to wait out", async () => {
-		const { stop, events, state } = await started("silent");
+		const stop = new AbortController();
+		const { events, state } = await runWithPromptSent("silent", stop.signal);
 		stop.abort();
-		await drain(state);
-		expect(state.ended).toBe(true);
+		await runEnded(state);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
-	});
+	}, 15_000);
 });
