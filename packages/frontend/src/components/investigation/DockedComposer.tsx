@@ -355,8 +355,20 @@ export function DockedComposer({
 					: { ...now, accessLevel: c.level, agentMode: c.agentMode };
 		// On a run, the draft is this run with one change; a follow-up takes a level, never an unmapped mode.
 		if (draft) record.setDraftChoice(next);
-		else if (finished && inv) setPicks({ id: inv.id, to: next });
-		else record.newRun({ choice: next });
+		else if (finished && inv) {
+			// A follow-up sends only what was picked: a level alone pins no agent, model or effort.
+			const { accessLevel: _shown, agentMode: _mode, ...agent } = next;
+			setPicks({
+				id: inv.id,
+				to:
+					c.kind === "level"
+						? { ...to, accessLevel: c.level }
+						: {
+								...agent,
+								...(to.accessLevel ? { accessLevel: to.accessLevel } : {}),
+							},
+			});
+		} else record.newRun({ choice: next });
 	};
 	const sent = {
 		...(own.harness ? { harness: own.harness } : {}),
@@ -444,10 +456,10 @@ export function DockedComposer({
 					attachments,
 					fields: messageFields(env),
 					...(kind ? { kind } : {}),
-					...(finished && to.harness
+					...(finished && (to.harness || to.accessLevel)
 						? {
 								to: {
-									harness: to.harness,
+									...(to.harness ? { harness: to.harness } : {}),
 									// The picker's "" is the agent's own model, which the API spells null.
 									...(to.model !== undefined
 										? { model: to.model || null }
