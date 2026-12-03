@@ -107,12 +107,22 @@ describe("Settings → Triggers", () => {
 		expect(h.refetch).toHaveBeenCalledTimes(1);
 	});
 
-	it("shows neither the delivery line nor the problem while the read is pending", () => {
+	it("shows Loading, never a guess, while the read is pending", () => {
 		h.pending = true;
 		act(() => root.render(<TriggersSettings />));
 		expect(q("auto-nothing-yet")).toBeNull();
 		expect(q("auto-receiving")).toBeNull();
 		expect(q("state-problem")).toBeNull();
+		expect(q("state-loading")).not.toBeNull();
+		expect(q("automation-page")?.contains(q("state-loading"))).toBe(true);
+	});
+
+	it("shows no Loading once the read has settled, with or without a delivery", () => {
+		act(() => root.render(<TriggersSettings />));
+		expect(q("state-loading")).toBeNull();
+		h.last = { at: new Date().toISOString(), accepted: 1 };
+		act(() => root.render(<TriggersSettings />));
+		expect(q("state-loading")).toBeNull();
 	});
 
 	it("keeps the last delivery it has when a refresh fails", () => {

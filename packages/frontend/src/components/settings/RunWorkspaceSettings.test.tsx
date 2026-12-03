@@ -38,6 +38,7 @@ const state = {
 	threadSettings: undefined as ThreadSettings | undefined,
 	updateThreadSettings: vi.fn(),
 	threadSettingsError: false,
+	threadSettingsPending: false,
 	refetchThreadSettings: vi.fn(),
 	copies: undefined as
 		| { location: string | null; defaultLocation: string; previous: string[] }
@@ -82,6 +83,7 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadSettings: () => ({
 		data: state.threadSettings,
 		isError: state.threadSettingsError,
+		isPending: state.threadSettingsPending,
 		refetch: state.refetchThreadSettings,
 	}),
 	useUpdateThreadSettings: () => ({
@@ -134,6 +136,7 @@ beforeEach(() => {
 	state.threadSettings = undefined;
 	state.updateThreadSettings = vi.fn();
 	state.threadSettingsError = false;
+	state.threadSettingsPending = false;
 	state.refetchThreadSettings = vi.fn();
 	state.copies = undefined;
 	container = document.createElement("div");
@@ -174,6 +177,26 @@ describe("Settings → Runs → New threads work in", () => {
 		expect(
 			container.querySelector('[data-testid="runs-work-in-row"]')?.textContent,
 		).toContain("New threads work in");
+	});
+
+	const group = () =>
+		container.querySelector<HTMLElement>('[data-testid="runs-new-threads"]');
+
+	it("shows Loading in place of the select while the setting is pending, so no value is guessed", async () => {
+		state.threadSettingsPending = true;
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(
+			group()?.querySelector('[data-testid="state-loading"]'),
+		).not.toBeNull();
+		expect(trigger()).toBeNull();
+		expect(group()?.textContent).not.toContain("New worktree");
+		expect(group()?.textContent).not.toContain("My checkout");
+	});
+
+	it("shows the select, and no Loading, once the read settles", async () => {
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(group()?.querySelector('[data-testid="state-loading"]')).toBeNull();
+		expect(trigger().textContent).toBe("New worktree");
 	});
 
 	const problem = () =>

@@ -250,6 +250,35 @@ const shownFacts = (page: Page) =>
 	}, FACT_PLACES);
 
 /** The app writes its theme as a host-only cookie, which outlives a domain one: clear both, set one. */
+/**
+ * Once the import list shows in the Add project dialog, the body is the one scroller and it has
+ * scrolled the count to its top edge; the page and the dialog panel stay put (rule 20).
+ */
+async function expectImportAtTop(page: Page) {
+	const body = page.getByTestId("add-project-body");
+	await expect
+		.poll(() => body.evaluate((el) => el.scrollTop), { timeout: 5_000 })
+		.toBeGreaterThan(0);
+	expect(
+		await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
+		"the page does not scroll",
+	).toBe(0);
+	expect(
+		await page.getByTestId("add-project-dialog").evaluate((el) => el.scrollTop),
+		"the dialog panel does not scroll",
+	).toBe(0);
+	await expect
+		.poll(
+			async () => {
+				const count = await page.getByTestId("import-count").boundingBox();
+				const edge = await body.boundingBox();
+				return count && edge ? Math.abs(count.y - edge.y) : null;
+			},
+			{ timeout: 5_000 },
+		)
+		.toBeLessThanOrEqual(8);
+}
+
 async function theme(page: Page, value: Theme) {
 	const url = test.info().project.use.baseURL ?? "http://localhost";
 	await page.context().clearCookies({ name: "prismalens-theme" });
@@ -501,6 +530,7 @@ test("design coverage matrix", async ({
 			await page.getByRole("option", { name: "Add project" }).click();
 			await page.getByTestId("add-project-row-agents").click();
 			await expect(page.getByTestId("import-list")).toBeVisible();
+			await expectImportAtTop(page);
 			await shotHere(`dialog-import-long-${DESK.w}x${h}-${t}`);
 			await page.keyboard.press("Escape");
 		}

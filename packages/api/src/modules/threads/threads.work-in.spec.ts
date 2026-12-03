@@ -125,6 +125,34 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		});
 	});
 
+	it("a stand-in workIn runs this thread but is never remembered: rememberWorkIn false", async () => {
+		await start({ workIn: "checkout", rememberWorkIn: false });
+		expect(job().thread.checkout).toBe("/code/shop");
+		expect(lease.takeLease).toHaveBeenCalledWith(TX, "/code/shop", RUN);
+		expect(prisma.repository?.update).not.toHaveBeenCalled();
+	});
+
+	it("a stand-in worktree workIn is not remembered either", async () => {
+		await start({ workIn: "worktree", rememberWorkIn: false });
+		expect(job().thread.checkout).toBeUndefined();
+		expect(prisma.repository?.update).not.toHaveBeenCalled();
+	});
+
+	it("remembers a workIn when rememberWorkIn is true or absent", async () => {
+		await start({ workIn: "checkout", rememberWorkIn: true });
+		expect(prisma.repository?.update).toHaveBeenCalledTimes(1);
+		expect(prisma.repository?.update).toHaveBeenCalledWith({
+			where: { id: REPO },
+			data: { workIn: "checkout" },
+		});
+		vi.clearAllMocks();
+		await start({ workIn: "worktree" });
+		expect(prisma.repository?.update).toHaveBeenCalledWith({
+			where: { id: REPO },
+			data: { workIn: "worktree" },
+		});
+	});
+
 	it("a checkout that cannot be read right now is retryable, not reported gone", async () => {
 		const { CheckoutUnreadable } = await import(
 			"../../infrastructure/dispatch/checkout-lease.js"

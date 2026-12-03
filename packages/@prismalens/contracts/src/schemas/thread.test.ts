@@ -83,6 +83,18 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		expect(StartThreadSchema.parse({ subject, text: "hi" })).not.toHaveProperty("worktree");
 	});
 
+	it("takes rememberWorkIn as a boolean beside workIn, and refuses anything else", () => {
+		const subject = { kind: "project", repositoryId: REPO };
+		expect(
+			StartThreadSchema.parse({ subject, text: "hi", workIn: "worktree", rememberWorkIn: false }),
+		).toMatchObject({ workIn: "worktree", rememberWorkIn: false });
+		expect(StartThreadSchema.parse({ subject, text: "hi", rememberWorkIn: true }).rememberWorkIn).toBe(true);
+		expect(StartThreadSchema.parse({ subject, text: "hi" })).not.toHaveProperty("rememberWorkIn");
+		const refused = StartThreadSchema.safeParse({ subject, text: "hi", rememberWorkIn: "no" });
+		expect(refused.success).toBe(false);
+		expect(refused.error?.issues.map((i) => i.path)).toEqual([["rememberWorkIn"]]);
+	});
+
 	it("refuses a worktree beside workIn worktree, naming the field and the choice", () => {
 		const refused = StartThreadSchema.safeParse({
 			subject: { kind: "project", repositoryId: REPO },

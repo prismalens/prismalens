@@ -225,6 +225,7 @@ describe("what a send carries from the workspace chip", () => {
 		await pick("workspace-checkout");
 		await h.send?.(message);
 		expect(sent()).toMatchObject({ workIn: "checkout" });
+		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
 
@@ -236,6 +237,7 @@ describe("what a send carries from the workspace chip", () => {
 		await pick("workspace-new");
 		await h.send?.(message);
 		expect(sent()).toMatchObject({ workIn: "worktree" });
+		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
 
@@ -399,10 +401,13 @@ describe("a send that fails in a worktree", () => {
 		const focus = vi.fn();
 		await act(async () => root.render(withFocus(base(), focus)));
 		await pick("workspace-existing", 0);
-		// Focus entering the box also reads the run base; count only what the failure adds.
-		const before = focus.mock.calls.length;
+		// Focus entering the box also reads the run base, and when that lands is timing. It passes
+		// its focus event; the failure's own read passes nothing, so only that one is counted.
+		const failureReads = () =>
+			focus.mock.calls.filter((args) => args.length === 0).length;
+		expect(failureReads()).toBe(0);
 		await failOnce(new Error("The connection dropped"));
-		expect(focus).toHaveBeenCalledTimes(before + 1);
+		expect(failureReads()).toBe(1);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
 		await h.send?.(message);
 		expect(h.startThread).toHaveBeenCalledTimes(2);
@@ -644,8 +649,27 @@ describe("one workspace for the chip and the send", () => {
 		await act(async () => root.render(project("r1", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
 		await h.send?.(message);
-		expect(sent()).toMatchObject({ workIn: "worktree" });
+		// A stand-in for the unknown default: it runs this thread and is never remembered.
+		expect(sent()).toMatchObject({ workIn: "worktree", rememberWorkIn: false });
 		expect(sent()).not.toHaveProperty("worktree");
+	});
+
+	it("names New worktree as a pick, with no rememberWorkIn, when it was chosen over another row while the default is unknown", async () => {
+		h.settings = undefined;
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-checkout");
+		await pick("workspace-new");
+		await h.send?.(message);
+		expect(sent()).toMatchObject({ workIn: "worktree" });
+		expect(sent()).not.toHaveProperty("rememberWorkIn");
+	});
+
+	it("sends no workIn and no rememberWorkIn once the default is known", async () => {
+		h.settings = {};
+		await act(async () => root.render(project("r1", base())));
+		await h.send?.(message);
+		expect(sent()).not.toHaveProperty("workIn");
+		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
 
 	it("names nothing once the settings load, and the chip still reads New worktree", async () => {
@@ -677,6 +701,7 @@ describe("one workspace for the chip and the send", () => {
 		await h.send?.(message);
 		expect(sent()).toMatchObject({ worktree: "C:/work/shop-spike" });
 		expect(sent()).not.toHaveProperty("workIn");
+		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
 });
 
