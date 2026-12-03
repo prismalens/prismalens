@@ -246,25 +246,21 @@ function CategoryItems({
 				</span>
 				<span className="shrink-0 tabular-nums">{tokenCount(row.tokens)}</span>
 			</p>
-			{row.items.length === 0 ? (
-				<p className="text-meta text-text-3">Counted as one total</p>
-			) : (
-				row.items.map((it) => (
-					<p
-						// Merged by label within a category, so a label names one row.
-						key={it.label}
-						className="flex min-w-0 gap-2 text-meta"
-						data-testid="context-category-item"
-					>
-						<span className="min-w-0 flex-1 truncate text-text-2">
-							{it.label}
-						</span>
-						<span className="shrink-0 text-text-1 tabular-nums">
-							{tokenCount(it.tokens)}
-						</span>
-					</p>
-				))
-			)}
+			{row.items.map((it) => (
+				<p
+					// Merged by label within a category, so a label names one row.
+					key={it.label}
+					className="flex min-w-0 gap-2 text-meta"
+					data-testid="context-category-item"
+				>
+					<span className="min-w-0 flex-1 truncate text-text-2">
+						{it.label}
+					</span>
+					<span className="shrink-0 text-text-1 tabular-nums">
+						{tokenCount(it.tokens)}
+					</span>
+				</p>
+			))}
 		</div>
 	);
 }
@@ -303,8 +299,8 @@ export function ContextTable({
 							<tbody>
 								{breakdown.rows.map((r) => (
 									<tr key={r.category} data-category={r.category}>
-										{onPick ? (
-											// The whole row opens the category, so its numbers are part of the button's name.
+										{onPick && r.items.length > 0 ? (
+											// The whole row opens a category with items, so its numbers are part of the button's name.
 											<td colSpan={3} className="py-0">
 												<button
 													type="button"
