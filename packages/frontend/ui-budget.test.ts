@@ -72,9 +72,13 @@ describe("the ui budget's window scroll (rule 20)", () => {
 		return from;
 	};
 	/** A complete clean run, every state the budget holds, with `scroll` set on `state`. */
-	const run = (state: string, scroll: string[]) =>
-		matrixOf(
-			Object.fromEntries(
+	const run = (
+		state: string,
+		scroll: string[],
+		unlisted: Record<string, unknown> = {},
+	) =>
+		matrixOf({
+			...Object.fromEntries(
 				Object.keys(budget.states).map((name) => [
 					name,
 					clean(
@@ -83,7 +87,8 @@ describe("the ui budget's window scroll (rule 20)", () => {
 					),
 				]),
 			),
-		);
+			...unlisted,
+		});
 	afterAll(() => {
 		for (const d of runDirs) rmSync(d, { recursive: true, force: true });
 	});
@@ -147,6 +152,28 @@ describe("the ui budget's window scroll (rule 20)", () => {
 
 	it("passes a clean run: a field the budget lacks is a ceiling of 0, and 0 holds", () => {
 		const result = check("win32", run("empty-home-1280-dark", []));
+		expect(result.stdout).toContain("ui budget: pass");
+		expect(result.status).toBe(0);
+	});
+
+	it("fails a state with no row in the budget that scrolls as a whole, from a ceiling of 0", () => {
+		expect("add-project-1280-dark" in budget.states).toBe(false);
+		const result = check(
+			"win32",
+			run("", [], { "add-project-1280-dark": clean(1280, scrolled) }),
+		);
+		expect(result.status).toBe(1);
+		expect(result.stdout).toBe("add-project-1280-dark windowScroll: 0 -> 1\n");
+	});
+
+	it("holds only window scroll on a state with no row: its other counts still pass", () => {
+		expect("add-project-1280-dark" in budget.states).toBe(false);
+		const result = check(
+			"win32",
+			run("", [], {
+				"add-project-1280-dark": { ...clean(1280), controls: 999 },
+			}),
+		);
 		expect(result.stdout).toContain("ui budget: pass");
 		expect(result.status).toBe(0);
 	});
