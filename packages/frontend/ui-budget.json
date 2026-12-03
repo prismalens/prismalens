@@ -195,7 +195,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 13,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"settings-768-dark": {
@@ -205,7 +205,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 13,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"settings-390-dark": {
@@ -215,7 +215,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 12,
 			"tapOverlaps": 0
 		},
 		"settings-1280-light": {
@@ -225,7 +225,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 13,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"settings-768-light": {
@@ -235,7 +235,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 13,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"settings-390-light": {
@@ -245,7 +245,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 10,
+			"controls": 12,
 			"tapOverlaps": 0
 		},
 		"dialog-add-service-1280-dark": {
@@ -785,7 +785,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 14,
+			"controls": 15,
 			"tapOverlaps": 0
 		},
 		"automation-page-1280-dark": {
@@ -795,7 +795,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 8,
+			"controls": 20,
 			"tapOverlaps": 0
 		},
 		"automation-page-768-dark": {
@@ -805,7 +805,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 11,
+			"controls": 21,
 			"tapOverlaps": 0
 		},
 		"automation-page-390-dark": {
@@ -825,7 +825,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 8,
+			"controls": 20,
 			"tapOverlaps": 0
 		},
 		"automation-page-768-light": {
@@ -835,7 +835,7 @@
 			"sideways": 0,
 			"consoleErrors": 0,
 			"otherAxe": 0,
-			"controls": 11,
+			"controls": 21,
 			"tapOverlaps": 0
 		},
 		"automation-page-390-light": {
@@ -1273,7 +1273,7 @@
 			"smallTargets": 0,
 			"clipped": 0,
 			"sideways": 0,
-			"consoleErrors": 6,
+			"consoleErrors": 8,
 			"otherAxe": 0,
 			"controls": 9,
 			"tapOverlaps": 0

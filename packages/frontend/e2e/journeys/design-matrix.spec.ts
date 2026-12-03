@@ -443,6 +443,15 @@ test("design coverage matrix", async ({
 		await page.getByTestId("service-more").click();
 		await shotHere(`dialog-add-service-more-${DESK.w}-${t}`);
 		await page.keyboard.press("Escape");
+		// Add project at the desk and in a short window: its box never scrolls, its body does (rule 20).
+		for (const h of [DESK.h, 600]) {
+			await page.setViewportSize({ width: DESK.w, height: h });
+			await visit(page, "/settings?tab=projects&add=1");
+			await expect(page.getByTestId("add-project-dialog")).toBeVisible();
+			await shotHere(`dialog-add-project-${DESK.w}x${h}-${t}`);
+			await page.keyboard.press("Escape");
+		}
+		await page.setViewportSize({ width: DESK.w, height: DESK.h });
 		await visit(page, "/new");
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
