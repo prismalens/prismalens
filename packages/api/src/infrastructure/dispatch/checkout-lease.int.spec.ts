@@ -495,7 +495,7 @@ describe("checkout leases (#1024)", () => {
 		expect(git(shop, "stash", "list")).toBe("");
 	});
 
-	it("lists a checkout's other worktrees at their canonical paths, branch or detached, never the checkout itself", async () => {
+	it("lists the other trees of a checkout at their canonical paths, the main one first, never the folder asked about", async () => {
 		const trees = repo("trees");
 		const fix = join(env.root, "trees-fix");
 		const spike = join(env.root, "trees-spike");
@@ -506,6 +506,18 @@ describe("checkout leases (#1024)", () => {
 			{ path: await canonical(spike), branch: null },
 		]);
 		expect(await lease.checkoutWorktrees(shop)).toEqual([]);
+	}, 30_000);
+
+	it("a project added at a linked worktree still lists the main checkout, and not itself", async () => {
+		const trees = repo("trees-linked");
+		const fix = join(env.root, "trees-linked-fix");
+		const spike = join(env.root, "trees-linked-spike");
+		git(trees, "worktree", "add", "-q", "-b", "fix/cart", fix);
+		git(trees, "worktree", "add", "-q", "--detach", spike);
+		expect(await lease.checkoutWorktrees(fix)).toEqual([
+			{ path: await canonical(trees), branch: "main" },
+			{ path: await canonical(spike), branch: null },
+		]);
 	}, 30_000);
 
 	it("a worktree add on the borrowed checkout is refused and leaves no worktree behind", async () => {

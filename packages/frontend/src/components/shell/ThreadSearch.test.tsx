@@ -383,4 +383,39 @@ describe("the palette's Projects and Triggers go to Settings pages", () => {
 		});
 		expect(h.navigate).toHaveBeenCalledTimes(2);
 	});
+
+	const type = async (text: string) => {
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		const set = Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			set?.call(input, text);
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	};
+	const places = () =>
+		Array.from(
+			document.querySelectorAll('[data-testid="thread-search-place"]'),
+			(e) => e.textContent,
+		);
+
+	it("finds Go to Triggers by the old name automation, and not Go to Projects", async () => {
+		await open();
+		await type("automation");
+		expect(places()).toEqual(["Go to Triggers"]);
+	});
+
+	it("finds Go to Projects by repositories, and not Go to Triggers", async () => {
+		await open();
+		await type("repositories");
+		expect(places()).toEqual(["Go to Projects"]);
+	});
+
+	it("still finds a place by its own name", async () => {
+		await open();
+		await type("triggers");
+		expect(places()).toEqual(["Go to Triggers"]);
+	});
 });

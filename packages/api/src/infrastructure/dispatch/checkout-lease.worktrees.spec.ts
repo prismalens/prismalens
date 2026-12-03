@@ -19,21 +19,25 @@ const porcelain = (...trees: string[][]) =>
 	`${trees.map((t) => t.join("\n")).join("\n\n")}\n`;
 
 describe("parseWorktrees", () => {
-	it("drops the main tree and returns each other tree's path and branch, in order", () => {
+	it("keeps the main tree first and returns each tree's path and branch, in git's order", () => {
 		expect(parseWorktrees(porcelain(MAIN, FIX, SPIKE))).toEqual([
+			{ path: "C:/work/shop", branch: "main" },
 			{ path: "C:/work/shop-fix", branch: "fix/cart" },
 			{ path: "C:/work/shop-spike", branch: null },
 		]);
 	});
 
-	it("returns nothing for a checkout with no other tree, and for no output", () => {
-		expect(parseWorktrees(porcelain(MAIN))).toEqual([]);
+	it("returns the main tree alone for a checkout with no other tree, and nothing for no output", () => {
+		expect(parseWorktrees(porcelain(MAIN))).toEqual([
+			{ path: "C:/work/shop", branch: "main" },
+		]);
 		expect(parseWorktrees("")).toEqual([]);
 	});
 
 	it("gives branch null for a detached tree and strips only the leading refs/heads/", () => {
 		const nested = ["worktree C:/work/n", "HEAD eeee", "branch refs/heads/a/refs/heads/b"];
 		expect(parseWorktrees(porcelain(MAIN, SPIKE, nested))).toEqual([
+			{ path: "C:/work/shop", branch: "main" },
 			{ path: "C:/work/shop-spike", branch: null },
 			{ path: "C:/work/n", branch: "a/refs/heads/b" },
 		]);
@@ -41,6 +45,13 @@ describe("parseWorktrees", () => {
 
 	it("drops a bare entry and a prunable one", () => {
 		expect(parseWorktrees(porcelain(MAIN, BARE, GONE, FIX))).toEqual([
+			{ path: "C:/work/shop", branch: "main" },
+			{ path: "C:/work/shop-fix", branch: "fix/cart" },
+		]);
+	});
+
+	it("drops a bare first entry too, and keeps the trees linked to it", () => {
+		expect(parseWorktrees(porcelain(BARE, FIX))).toEqual([
 			{ path: "C:/work/shop-fix", branch: "fix/cart" },
 		]);
 	});
@@ -48,6 +59,7 @@ describe("parseWorktrees", () => {
 	it("reads CRLF output the same as LF output", () => {
 		const crlf = porcelain(MAIN, FIX, SPIKE).replaceAll("\n", "\r\n");
 		expect(parseWorktrees(crlf)).toEqual([
+			{ path: "C:/work/shop", branch: "main" },
 			{ path: "C:/work/shop-fix", branch: "fix/cart" },
 			{ path: "C:/work/shop-spike", branch: null },
 		]);
@@ -56,6 +68,7 @@ describe("parseWorktrees", () => {
 	it("keeps a path with spaces whole", () => {
 		const spaced = ["worktree /home/me/my shop/fix", "HEAD ffff", "branch refs/heads/x"];
 		expect(parseWorktrees(porcelain(["worktree /home/me/shop", "HEAD aaaa"], spaced))).toEqual([
+			{ path: "/home/me/shop", branch: null },
 			{ path: "/home/me/my shop/fix", branch: "x" },
 		]);
 	});

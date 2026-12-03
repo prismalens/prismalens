@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
 		syncBranch: null;
 	}[],
 	navigate: vi.fn(),
+	failed: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -41,9 +42,11 @@ vi.mock("./AddProjectFlow", () => ({
 	AddProjectFlow: ({
 		onOpenChange,
 		onAdded,
+		onImported,
 	}: {
 		onOpenChange: (open: boolean) => void;
 		onAdded: (id: string) => void;
+		onImported: (done: { added: number }) => void;
 	}) => (
 		<div data-testid="add-project-flow">
 			<button
@@ -56,14 +59,20 @@ vi.mock("./AddProjectFlow", () => ({
 				data-testid="flow-added"
 				onClick={() => onAdded("p9")}
 			/>
+			<button
+				type="button"
+				data-testid="flow-imported"
+				onClick={() => onImported({ added: 2 })}
+			/>
 		</div>
 	),
 }));
 vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepositories: () => ({
-		data: { data: h.rows },
+		data: h.failed ? undefined : { data: h.rows },
 		isLoading: false,
-		error: null,
+		error: h.failed ? new Error("down") : null,
+		refetch: vi.fn(),
 	}),
 }));
 
@@ -72,6 +81,7 @@ let root: Root;
 beforeEach(() => {
 	h.rows = [];
 	h.navigate.mockClear();
+	h.failed = false;
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -211,5 +221,93 @@ describe("ProjectList rows", () => {
 				(e) => e.textContent,
 			),
 		).toEqual(["C:/work/a/shop", "C:/work/b/shop/api"]);
+	});
+});
+
+describe("ProjectList when the list fails", () => {
+	it("shows the problem and keeps the Add project bar beside it", () => {
+		h.failed = true;
+		act(() => root.render(<ProjectList />));
+		expect(
+			host.querySelector('[data-testid="state-problem"]')?.textContent,
+		).toContain("down");
+		expect(adds()).toHaveLength(1);
+		expect(
+			host
+				.querySelector('[data-testid="projects-services"]')
+				?.getAttribute("href"),
+		).toBe("/services");
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		expect(
+			host.querySelector('[data-testid="add-project-flow"]'),
+		).not.toBeNull();
+	});
+});
+
+describe("closing Add project on the Settings page", () => {
+	const shop = {
+		id: "p1",
+		fullName: "shop",
+		url: "C:/work/shop",
+		subPath: null,
+		iconUrl: null,
+		syncBranch: null,
+	} as const;
+	const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+	const closeBy = async (id: string) => {
+		await act(async () => {
+			(
+				host.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement
+			).click();
+			await frame();
+		});
+	};
+	const replaced = {
+		to: "/settings",
+		search: { tab: "projects" },
+		replace: true,
+	};
+
+	it("replaces the URL with /settings?tab=projects, dropping add, when it closes by Cancel or Escape", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		await closeBy("flow-close");
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith(replaced);
+	});
+
+	it("replaces the URL too when an import closes it, and counts the added projects", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList add />));
+		await closeBy("flow-imported");
+		expect(host.querySelector('[data-testid="add-project-flow"]')).toBeNull();
+		expect(h.navigate).toHaveBeenCalledTimes(1);
+		expect(h.navigate).toHaveBeenCalledWith(replaced);
+	});
+
+	it("leaves the URL alone when the dialog was opened by the button", async () => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy("flow-close");
+		expect(h.navigate).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["Cancel or Escape", "flow-close"],
+		["an import", "flow-imported"],
+	])("hands focus back to the Add project button after %s", async (_, id) => {
+		h.rows = [shop];
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy(id);
+		expect(document.activeElement).toBe(adds()[0]);
+	});
+
+	it("hands focus back to the page's one Add project when the list is empty", async () => {
+		act(() => root.render(<ProjectList />));
+		act(() => (adds()[0] as HTMLButtonElement).click());
+		await closeBy("flow-close");
+		expect(document.activeElement).toBe(adds()[0]);
 	});
 });

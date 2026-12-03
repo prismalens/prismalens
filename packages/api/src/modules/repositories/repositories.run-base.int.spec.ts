@@ -171,6 +171,21 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		]);
 	});
 
+	it("lists the main checkout, and not itself, for a project added at a linked worktree", async () => {
+		const dir = folderRepo("linked-main", "main");
+		const fix = join(env.root, "w", "linked-main-fix");
+		const spike = join(env.root, "w", "linked-main-spike");
+		git(dir, "worktree", "add", "-q", "-b", "fix/cart", fix);
+		git(dir, "worktree", "add", "-q", "--detach", spike);
+		const added = await repos.addSource({ source: fix });
+
+		const base = await runBase(added.id);
+		expect(base.worktrees).toEqual([
+			{ path: await canonical(dir), branch: "main" },
+			{ path: await canonical(spike), branch: null },
+		]);
+	});
+
 	it("answers an empty worktree list when git cannot list them, and still answers the branch", async () => {
 		const dir = folderRepo("unlistable", "main");
 		const added = await repos.addSource({ source: dir });

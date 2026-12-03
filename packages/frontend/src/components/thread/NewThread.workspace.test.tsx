@@ -182,7 +182,7 @@ describe("the composer's workspace chip", () => {
 		expect(chip()).toBeNull();
 	});
 
-	it("lists New worktree, My checkout and each existing worktree by its last folder", async () => {
+	it("lists New worktree, My checkout and each existing worktree by its short path and branch, under a heading that says it is for this thread", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await act(async () => chip().click());
 		await act(async () => {
@@ -195,13 +195,16 @@ describe("the composer's workspace chip", () => {
 			);
 		expect(rows("workspace-new")).toEqual(["New worktree"]);
 		expect(rows("workspace-checkout")).toEqual(["My checkout"]);
-		expect(rows("workspace-existing")).toEqual(["shop-fix", "shop-spike"]);
+		expect(rows("workspace-existing")).toEqual([
+			"shop-fix · fix/cart",
+			"shop-spike",
+		]);
 		expect(
 			Array.from(
 				document.querySelectorAll("[cmdk-group-heading]"),
 				(e) => e.textContent,
 			),
-		).toEqual(["Existing worktrees"]);
+		).toEqual(["Existing worktrees, for this thread"]);
 	});
 });
 
@@ -245,7 +248,9 @@ describe("what a send carries from the workspace chip", () => {
 	it("forgets the pick when the project changes, and sends nothing for the new one", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-existing", 0);
-		expect(chip().getAttribute("aria-label")).toBe("Workspace: shop-fix");
+		expect(chip().getAttribute("aria-label")).toBe(
+			"Workspace: shop-fix · fix/cart",
+		);
 		await act(async () => root.render(project("r2", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
 		await h.send?.(message);
@@ -275,5 +280,111 @@ describe("what a send carries from the workspace chip", () => {
 			),
 		);
 		expect(chip().getAttribute("aria-label")).toBe(`Workspace: ${name}`);
+	});
+});
+
+describe("worktrees that share a folder name", () => {
+	const twins = base({
+		worktrees: [
+			{ path: "C:/alpha/latest", branch: "fix/a" },
+			{ path: "C:/beta/latest", branch: null },
+		],
+	});
+
+	it("read apart by their shortest unshared path, in the rows and on the chip", async () => {
+		await act(async () => root.render(project("r1", twins)));
+		await act(async () => chip().click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			Array.from(
+				document.querySelectorAll('[data-testid="workspace-existing"]'),
+				(e) => e.textContent,
+			),
+		).toEqual(["alpha/latest · fix/a", "beta/latest"]);
+		await act(async () =>
+			(
+				document.querySelectorAll(
+					'[data-testid="workspace-existing"]',
+				)[1] as HTMLElement
+			).click(),
+		);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: beta/latest");
+	});
+});
+
+describe("a run base that could not be read", () => {
+	const retry = vi.fn();
+	beforeEach(() => retry.mockClear());
+	const failed = (kind: "project" | "service" = "project") => (
+		<NewThread
+			subject={
+				kind === "project"
+					? { kind: "project", repositoryId: "r1" }
+					: { kind: "service", serviceId: "s1" }
+			}
+			branch={null}
+			onRetryRunBase={retry}
+		/>
+	);
+	const problem = () =>
+		container.querySelector<HTMLElement>('[data-testid="state-problem"]');
+
+	it("says so in the chip's place, with a Retry that calls the caller's retry", async () => {
+		await act(async () => root.render(failed()));
+		expect(chip()).toBeNull();
+		expect(problem()?.textContent).toBe(
+			"Couldn't read this project's worktrees.Retry",
+		);
+		const button = problem()?.querySelector("button") as HTMLButtonElement;
+		expect(button.textContent).toBe("Retry");
+		await act(async () => button.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+	});
+
+	it("says nothing when no retry is given, and nothing on a service", async () => {
+		await act(async () => root.render(project("r1")));
+		expect(problem()).toBeNull();
+		await act(async () => root.render(failed("service")));
+		expect(problem()).toBeNull();
+	});
+});
+
+describe("a send that fails in a worktree", () => {
+	it("falls back to the default when the picked worktree is gone, and the error still surfaces", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-existing", 0);
+		h.startThread.mockRejectedValueOnce(
+			Object.assign(
+				new Error(
+					"C:/work/shop-fix is not a worktree of this project any more.",
+				),
+				{
+					code: "CONFLICT",
+				},
+			),
+		);
+		await act(async () => {
+			await expect(h.send?.(message)).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "C:/work/shop-fix is not a worktree of this project any more.",
+			});
+		});
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
+		await h.send?.(message);
+		expect(h.startThread).toHaveBeenCalledTimes(2);
+		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("worktree");
+		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("workIn");
+	});
+
+	it("keeps a My checkout pick through a failed send", async () => {
+		await act(async () => root.render(project("r1", base())));
+		await pick("workspace-checkout");
+		h.startThread.mockRejectedValueOnce(new Error("busy"));
+		await act(async () => {
+			await expect(h.send?.(message)).rejects.toThrow("busy");
+		});
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: My checkout");
 	});
 });

@@ -3,7 +3,11 @@
 
 import type { RunBase } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { defaultWorkspace, workspaceFields } from "./WorkspacePicker";
+import {
+	defaultWorkspace,
+	shortPaths,
+	workspaceFields,
+} from "./WorkspacePicker";
 
 const base = (over: Partial<RunBase> = {}): RunBase => ({
 	workspace: "worktree",
@@ -53,5 +57,50 @@ describe("workspaceFields", () => {
 		expect(workspaceFields({ worktree: "C:/work/shop-fix" })).toEqual({
 			worktree: "C:/work/shop-fix",
 		});
+	});
+});
+
+describe("shortPaths", () => {
+	it("reads each path by its last folder when no other path shares it", () => {
+		expect(
+			shortPaths(["C:/work/shop-fix", "C:/work/shop-spike"]),
+		).toEqual(
+			new Map([
+				["C:/work/shop-fix", "shop-fix"],
+				["C:/work/shop-spike", "shop-spike"],
+			]),
+		);
+	});
+
+	it("reads two folders with one name apart by their shortest unshared tail", () => {
+		expect(shortPaths(["C:/alpha/latest", "C:/beta/latest"])).toEqual(
+			new Map([
+				["C:/alpha/latest", "alpha/latest"],
+				["C:/beta/latest", "beta/latest"],
+			]),
+		);
+	});
+
+	it("goes as deep as the paths need, and leaves a folder with a unique name short", () => {
+		expect(
+			shortPaths([
+				"/a/x/latest",
+				"/b/x/latest",
+				"/a/shop",
+				String.raw`C:\one\two`,
+			]),
+		).toEqual(
+			new Map([
+				["/a/x/latest", "a/x/latest"],
+				["/b/x/latest", "b/x/latest"],
+				["/a/shop", "shop"],
+				[String.raw`C:\one\two`, "two"],
+			]),
+		);
+	});
+
+	it("gives a lone path its last folder, and nothing for no paths", () => {
+		expect(shortPaths(["/code/shop"])).toEqual(new Map([["/code/shop", "shop"]]));
+		expect(shortPaths([])).toEqual(new Map());
 	});
 });
