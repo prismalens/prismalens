@@ -18,7 +18,7 @@ export interface RunStatusView {
 		size: number;
 		cost?: { amount: number; currency: string };
 	} | null;
-	/** Of the run's wall clock; null when the run has no start recorded. */
+	/** Before the turn's limit; null on a person's thread, which has none, or with no start recorded. */
 	secondsLeft: number | null;
 	accessLevel: string | null;
 	repos: {

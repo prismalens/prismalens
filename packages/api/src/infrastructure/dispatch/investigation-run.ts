@@ -80,7 +80,10 @@ import type {
 	RunUsage,
 	Urgency,
 } from "@prismalens/contracts/schemas";
-import { heldSharedRevision } from "@prismalens/contracts/schemas";
+import {
+	heldSharedRevision,
+	UNATTENDED_TURN_DEFAULT_MINUTES,
+} from "@prismalens/contracts/schemas";
 import {
 	buildFreshSummary,
 	buildHandoff,
@@ -558,6 +561,7 @@ async function runJobInternal(
 				harness,
 				undefined,
 				toolScope(data, kind, harness),
+				turnLimitMsOf(data, runtime),
 			)
 			.catch((e) => {
 				logger.warn(
@@ -598,10 +602,8 @@ async function runJobInternal(
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, runId),
 				...deliveredPort(ports, runId, harness),
-				limits: { wallClockMs: INVESTIGATION_DEFAULTS.harnessWallClockMs },
 				...(afterSetup !== null ? { seqStart: afterSetup } : {}),
 				initTimeoutMs: INVESTIGATION_DEFAULTS.harnessInitTimeoutMs,
-				promptTimeoutMs: INVESTIGATION_DEFAULTS.harnessWallClockMs,
 				onHarnessStderr: (chunk) => {
 					const line = chunk.trimEnd();
 					if (line) logger.debug(`harness stderr: ${line}`);
@@ -617,6 +619,7 @@ async function runJobInternal(
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
 				...(await askOptions(ports, runId, harness)),
+				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(runId),
 				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
 				...(brief ? { brief } : {}),
@@ -1275,6 +1278,7 @@ async function runFollowUp(
 				harness,
 				clock.date(),
 				toolScope(data, kind, harness),
+				turnLimitMsOf(data, runtime),
 			)
 			.catch((e) => {
 				logger.warn(
@@ -1372,9 +1376,7 @@ async function runFollowUp(
 				sessionCause: resume.restart
 					? "restart"
 					: (resume.cause ?? "follow_up"),
-				limits: { wallClockMs: INVESTIGATION_DEFAULTS.harnessWallClockMs },
 				initTimeoutMs: INVESTIGATION_DEFAULTS.harnessInitTimeoutMs,
-				promptTimeoutMs: INVESTIGATION_DEFAULTS.harnessWallClockMs,
 				onHarnessStderr: (chunk) => {
 					const line = chunk.trimEnd();
 					if (line) logger.debug(`harness stderr: ${line}`);
@@ -1390,6 +1392,7 @@ async function runFollowUp(
 				...io.asks,
 				...(io.subagents ? { subagents: io.subagents } : {}),
 				...(await askOptions(ports, id, harness)),
+				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(id),
 				...(seed || sessionId || fork
 					? {
@@ -1859,6 +1862,34 @@ function refuseByTerms(
 		startedBy,
 	);
 	if (gate) throw new Error(gate.refuse);
+}
+
+/** How long an alert's or a schedule's turn may run, or null for a person's thread (#1334). */
+export function turnLimitMsOf(
+	data: InvestigationJobData,
+	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
+): number | null {
+	if (startedByOf(data) === "person") return null;
+	return (
+		runtime.unattendedTurnLimitMs ?? UNATTENDED_TURN_DEFAULT_MINUTES * 60_000
+	);
+}
+
+/**
+ * A person's thread has no turn clock and its asks wait until answered or
+ * stopped; nobody can Stop an alert's or a schedule's turn, so it keeps one.
+ */
+function turnLimitsOf(
+	data: InvestigationJobData,
+	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
+): Pick<
+	RunInvestigationOptions,
+	"limits" | "promptTimeoutMs" | "askTimeoutMs" | "questionTimeoutMs"
+> {
+	const ms = turnLimitMsOf(data, runtime);
+	return ms === null
+		? { askTimeoutMs: null, questionTimeoutMs: null }
+		: { limits: { wallClockMs: ms }, promptTimeoutMs: ms };
 }
 
 /** A run's spawn inputs from Settings → Agent (#907). */

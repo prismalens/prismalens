@@ -676,7 +676,8 @@ export class AcpAdapter {
 					_meta?: unknown;
 			  }
 			| undefined,
-		expiresAt: Date,
+		/** Null: the ask waits until it is answered or the turn ends (#1334). */
+		expiresAt: Date | null,
 		clamped = false,
 		sessionId?: string,
 		options: readonly PermissionOption[] = [],
@@ -712,7 +713,7 @@ export class AcpAdapter {
 			title,
 			detail,
 			toolKind: toolCall?.kind ?? meta?.kind ?? null,
-			expiresAt: expiresAt.toISOString(),
+			...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
 			...(clamped ? { clamped } : {}),
 			...(toolCall?.toolCallId ? { toolCallId: toolCall.toolCallId } : {}),
 			...(shown ? { input: shown } : {}),

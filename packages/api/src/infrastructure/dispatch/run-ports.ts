@@ -304,6 +304,8 @@ export interface RunPorts {
 			turnStartedAt?: Date,
 			/** What the run is about and owes; its tools follow (#1020). */
 			scope?: HarnessScope,
+			/** The turn's limit for `pl_run_status`; null or absent, the turn has none (#1334). */
+			turnLimitMs?: number | null,
 		): Promise<GatewayEntry | null>;
 		revoke(runId: string): void;
 	};

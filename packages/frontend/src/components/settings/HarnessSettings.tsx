@@ -20,7 +20,13 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
-import { ACCESS_LEVEL_LABEL, type HarnessStatus } from "@prismalens/contracts";
+import {
+	ACCESS_LEVEL_LABEL,
+	type HarnessStatus,
+	UNATTENDED_TURN_DEFAULT_MINUTES,
+	UNATTENDED_TURN_MINUTES,
+	type UnattendedTurnMinutes,
+} from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -197,6 +203,7 @@ export function HarnessSettings() {
 				<Pool>
 					<ResumeAfterLimitRow />
 					<ResumeAfterRestartRow />
+					<UnattendedTurnLimitRow />
 				</Pool>
 				<AdvancedFold testId="harness-long-advanced">
 					<Pool>
@@ -357,6 +364,51 @@ function ResumeAfterRestartRow() {
 				}
 				data-testid="harness-resume-after-restart"
 			/>
+		</SettingRow>
+	);
+}
+
+/** How long an alert's or a schedule's turn may run (#1334); a person's thread has no limit. */
+function UnattendedTurnLimitRow() {
+	const { data: settings } = useHarnessSettings();
+	const update = useUpdateHarnessSettings();
+	const minutes =
+		settings?.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES;
+	const s = settingOf("agent.unattendedTurnLimit");
+	return (
+		<SettingRow
+			label={<span id="harness-unattended-turn-limit-label">{s.label}</span>}
+			description={s.sentence}
+			testId={s.anchor}
+			changed={minutes !== UNATTENDED_TURN_DEFAULT_MINUTES}
+			onReset={() => update.mutate({ unattendedTurnMinutes: null })}
+			locked={settings?.canEditRuntime === false ? HOST_ONLY : undefined}
+		>
+			<Select
+				value={String(minutes)}
+				onValueChange={(v) =>
+					update.mutate({
+						unattendedTurnMinutes: Number(v) as UnattendedTurnMinutes,
+					})
+				}
+				disabled={update.isPending || settings?.canEditRuntime === false}
+			>
+				<SelectTrigger
+					aria-labelledby="harness-unattended-turn-limit-label"
+					data-testid="harness-unattended-turn-limit"
+				>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{UNATTENDED_TURN_MINUTES.map((m) => (
+						<SelectItem key={m} value={String(m)}>
+							{m < 60
+								? `${m} minutes`
+								: `${m / 60} ${m === 60 ? "hour" : "hours"}`}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
 		</SettingRow>
 	);
 }

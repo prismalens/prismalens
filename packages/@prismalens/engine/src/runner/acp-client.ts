@@ -45,6 +45,7 @@ import {
 import type { GatewayCall } from "../run/gateway.js";
 import {
 	type AskContext,
+	type AskWindow,
 	type HeldOutcome,
 	newAskId,
 	type PermissionDecision,
@@ -71,8 +72,8 @@ export type AcpStreamItem =
 			kind: "permission_asked";
 			askId: string;
 			request: PermissionRequest;
-			/** The ask's window, when the run's wall clock shortened it (#673 w21). */
-			window?: { timeoutMs: number; clamped: boolean };
+			/** The ask's window, as {@link AcpSessionConfig.askWindow} gave it (#673 w21). */
+			window?: AskWindow;
 			/** Why the run asked instead of answering by its level (#1193). */
 			why?: AskWhy;
 	  }
@@ -218,6 +219,7 @@ export interface AcpSessionConfig {
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
 	authenticate?: { methodId: string; unlisted?: boolean };
 	initTimeoutMs?: number;
+	/** Absent, a turn runs until it ends or is cancelled (#1334). */
 	promptTimeoutMs?: number;
 	/** Raw wire lines, both directions, for the run transcript. Best effort. */
 	onWire?: (direction: "in" | "out", line: string) => void;
@@ -234,7 +236,7 @@ export interface AcpSessionConfig {
 		ctx: { askId: string; signal: AbortSignal },
 	) => { timeoutMs: number; outcome: Promise<HeldOutcome> } | HeldOutcome;
 	/** Each ask's window, read when it arrives; the policy's own timeout when absent (#673 w21). */
-	askWindow?: () => { timeoutMs: number; clamped: boolean };
+	askWindow?: () => AskWindow;
 	/** Reopen this session instead of starting one, by the path {@link reopenPath} picks (#747, #942). */
 	resume?: {
 		/** Absent only with `fork`: a rewind never reopens the thread's saved session (#1193 R2). */
@@ -345,7 +347,6 @@ function endsReplay(u: Record<string, unknown>): boolean {
 const AUTH_STATUS_UPDATE = "_auth/status_update";
 
 const DEFAULT_INIT_TIMEOUT_MS = 120_000;
-const DEFAULT_PROMPT_TIMEOUT_MS = 900_000;
 /** Write errors that mean "the child is gone", not "the pipe misbehaved". */
 const PIPE_GONE = new Set(["EPIPE", "ERR_STREAM_DESTROYED"]);
 /** How long an EPIPE waits for the child's own `close` to explain itself. */
@@ -1190,7 +1191,7 @@ export class AcpSession {
 		this.request(
 			"session/prompt",
 			{ sessionId: this.currentSessionId, prompt },
-			this.config.promptTimeoutMs ?? DEFAULT_PROMPT_TIMEOUT_MS,
+			this.config.promptTimeoutMs,
 		)
 			.then((res) => {
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
@@ -1371,14 +1372,19 @@ export class AcpSession {
 	private request(
 		method: string,
 		params: Record<string, unknown>,
-		timeoutMs: number,
+		timeoutMs: number | undefined,
 	): Promise<unknown> {
 		return new Promise<unknown>((resolve, reject) => {
 			const id = this.nextId++;
-			const timer = setTimeout(() => {
-				if (this.pending.delete(id))
-					reject(new Error(`ACP ${method} timed out after ${timeoutMs}ms`));
-			}, timeoutMs);
+			const timer =
+				timeoutMs === undefined
+					? undefined
+					: setTimeout(() => {
+							if (this.pending.delete(id))
+								reject(
+									new Error(`ACP ${method} timed out after ${timeoutMs}ms`),
+								);
+						}, timeoutMs);
 			this.pending.set(id, {
 				resolve: (r) => {
 					clearTimeout(timer);

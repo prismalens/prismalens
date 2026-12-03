@@ -235,8 +235,8 @@ export interface RunInvestigationOptions {
 	promptTimeoutMs?: number;
 	/** Shows an ask to the operator; without one nobody can answer, so each that reaches it is denied (#673 w21). */
 	permission?: PermissionPolicy;
-	/** How long the policy lets an ask wait; the conversation shows when it lapses. */
-	askTimeoutMs?: number;
+	/** How long the policy lets an ask wait; the conversation shows when it lapses. Null waits until answered or stopped (#1334). */
+	askTimeoutMs?: number | null;
 	/** An alert started the run: past reads, every ask is refused at once (#818 w5-29). */
 	unattended?: boolean;
 	/** Wait for me: a run nobody watches whose asks still wait for a person (#1020). */
@@ -258,8 +258,8 @@ export interface RunInvestigationOptions {
 		ask: ElicitationAsk,
 		ctx: { signal: AbortSignal; timeoutMs: number },
 	) => Promise<HeldOutcome>;
-	/** How long a question waits (Settings → Agent); QUESTION_ASK_TIMEOUT_MS when absent. */
-	questionTimeoutMs?: number;
+	/** How long a question waits (Settings → Agent); QUESTION_ASK_TIMEOUT_MS when absent, null waits until answered or stopped. */
+	questionTimeoutMs?: number | null;
 	/** The agent's advertised commands, validated, each time it sends them (#1024). */
 	onCommands?: (commands: AgentCommand[]) => void;
 	/**
@@ -1174,11 +1174,15 @@ async function* sessionRun(
 	): { timeoutMs: number; outcome: Promise<HeldOutcome> } | HeldOutcome => {
 		if ((opts.unattended && !opts.waitForAsks) || !opts.elicit)
 			return { outcome: "unattended" };
-		const timeoutMs = askWindow(
-			opts.questionTimeoutMs ?? QUESTION_ASK_TIMEOUT_MS,
-			opts.limits?.wallClockMs,
-			Date.now() - spawnedAt,
-		).timeoutMs;
+		// A held ask's 0 is no window.
+		const timeoutMs =
+			askWindow(
+				opts.questionTimeoutMs === undefined
+					? QUESTION_ASK_TIMEOUT_MS
+					: opts.questionTimeoutMs,
+				opts.limits?.wallClockMs,
+				Date.now() - spawnedAt,
+			).timeoutMs ?? 0;
 		return {
 			timeoutMs,
 			outcome: opts.elicit(ctx.askId, ask, { signal: ctx.signal, timeoutMs }),
@@ -1229,7 +1233,7 @@ async function* sessionRun(
 		// An ask never outlives the launcher's kill: its window ends a minute before (#673 w21).
 		askWindow: () =>
 			askWindow(
-				opts.askTimeoutMs ?? ASK_TIMEOUT_MS,
+				opts.askTimeoutMs === undefined ? ASK_TIMEOUT_MS : opts.askTimeoutMs,
 				opts.limits?.wallClockMs,
 				Date.now() - spawnedAt,
 			),
@@ -1445,13 +1449,18 @@ async function* sessionRun(
 				openAsks.add(item.askId);
 				for (const flushed of adapter.flush()) yield flushed;
 				const window = item.window ?? {
-					timeoutMs: opts.askTimeoutMs ?? ASK_TIMEOUT_MS,
+					timeoutMs:
+						opts.askTimeoutMs === undefined
+							? ASK_TIMEOUT_MS
+							: opts.askTimeoutMs,
 					clamped: false,
 				};
 				yield adapter.permissionAsk(
 					item.askId,
 					item.request.toolCall,
-					new Date(Date.now() + window.timeoutMs),
+					window.timeoutMs === null
+						? null
+						: new Date(Date.now() + window.timeoutMs),
 					window.clamped,
 					item.request.sessionId,
 					item.request.options,

@@ -236,7 +236,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "This run's own state",
 		describe: withRules(
-			"This run's state: context used and its size (and cost when the agent reports it), seconds left on the run's wall clock, the access level, and the workspace repositories with the commit each was checked out at. Use it to pace the work or to say which commit you read.",
+			"This run's state: context used and its size (and cost when the agent reports it), seconds left before the turn's time limit (null when it has none, as on a thread a person started), the access level, and the workspace repositories with the commit each was checked out at. Use it to pace the work or to say which commit you read.",
 			"other threads' state: use pl_thread_read.",
 		),
 	}),
