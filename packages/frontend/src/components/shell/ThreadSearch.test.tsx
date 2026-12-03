@@ -285,13 +285,15 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 	});
 
 	it("omits AltEnter Actions and ignores Alt+Enter when a focused surface action is highlighted while recent threads are listed", async () => {
+		const onSelect = vi.fn();
+		const onOpenChange = vi.fn();
 		setActiveSurface({
 			id: "sample.row",
-			ctx: () => ({ command: "echo hi", facts: {}, log: vi.fn() }),
+			ctx: () => ({ command: "echo hi", facts: {}, log: onSelect }),
 		});
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
-			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+			root.render(<ThreadSearch open onOpenChange={onOpenChange} />),
 		);
 		await act(async () => {
 			await vi.dynamicImportSettled();
@@ -319,6 +321,8 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[data-testid^="palette-row-action-"]'),
 		).toBeNull();
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(onOpenChange).not.toHaveBeenCalled();
 	});
 });
 
