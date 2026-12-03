@@ -133,60 +133,19 @@ export interface CheckoutWorktree {
 	branch: string | null;
 }
 
-const C_ESCAPES: Record<string, number> = {
-	a: 7,
-	b: 8,
-	t: 9,
-	n: 10,
-	v: 11,
-	f: 12,
-	r: 13,
-	'"': 34,
-	"\\": 92,
-};
-
 /**
- * A path as git's C-style quoting writes it (`"a\nb"`, octal bytes for UTF-8), back to the path;
- * an unquoted path is returned as given. Git 2.36+ quotes this way without `-z`.
- */
-export function unquoteC(s: string): string {
-	if (s.length < 2 || !s.startsWith('"') || !s.endsWith('"')) return s;
-	const bytes: number[] = [];
-	const body = Array.from(s.slice(1, -1));
-	for (let i = 0; i < body.length; i++) {
-		const c = body[i] ?? "";
-		if (c !== "\\") {
-			bytes.push(...Buffer.from(c, "utf8"));
-			continue;
-		}
-		const next = body[i + 1] ?? "";
-		const oct = /^[0-3][0-7]{2}/.exec(body.slice(i + 1, i + 4).join(""));
-		if (oct) {
-			bytes.push(Number.parseInt(oct[0], 8));
-			i += 3;
-		} else {
-			bytes.push(C_ESCAPES[next] ?? next.charCodeAt(0));
-			i += 1;
-		}
-	}
-	return Buffer.from(bytes).toString("utf8");
-}
-
-/**
- * Parses `git worktree list --porcelain`, the main tree first; drops bare and prunable entries.
- * With `-z` each field ends in NUL, so a path holding a newline stays whole (git-worktree(1)).
+ * Parses `git worktree list --porcelain -z`, the main tree first; drops bare and prunable entries.
+ * NUL ends each field and a double NUL each record, so a path holding a newline stays whole.
  */
 export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
-	const nul = porcelain.includes("\0");
 	const trees = porcelain
-		.split(nul ? /\0\0+/ : /\r?\n\r?\n+/)
-		.map((block) => block.split(nul ? "\0" : /\r?\n/).filter(Boolean))
-		.filter((lines) => lines[0]?.startsWith("worktree "));
-	return trees.flatMap((lines) => {
-		if (lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
-		const raw = (lines[0] ?? "").slice("worktree ".length);
-		const path = nul ? raw : unquoteC(raw);
-		const ref = lines.find((l) => l.startsWith("branch "))?.slice(7);
+		.split(/\0\0+/)
+		.map((block) => block.split("\0").filter(Boolean))
+		.filter((fields) => fields[0]?.startsWith("worktree "));
+	return trees.flatMap((fields) => {
+		if (fields.some((f) => f === "bare" || f.startsWith("prunable"))) return [];
+		const path = (fields[0] ?? "").slice("worktree ".length);
+		const ref = fields.find((f) => f.startsWith("branch "))?.slice(7);
 		return [{ path, branch: ref?.replace(/^refs\/heads\//, "") ?? null }];
 	});
 }
@@ -198,11 +157,11 @@ export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
 export async function checkoutWorktrees(
 	folder: string,
 ): Promise<CheckoutWorktree[]> {
-	// `-z` came in git 2.36; an older git lists the same without it.
+	// Only `-z` (git 2.36+) names every path whole; without it a failed read is unread, never guessed.
 	const out = await checkoutGit(
 		["worktree", "list", "--porcelain", "-z"],
 		folder,
-	).catch(() => checkoutGit(["worktree", "list", "--porcelain"], folder));
+	);
 	const self = (await canonical(folder)) ?? folder;
 	const trees = await Promise.all(
 		parseWorktrees(out.stdout).map(async (t) => ({
