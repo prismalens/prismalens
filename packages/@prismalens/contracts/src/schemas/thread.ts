@@ -67,6 +67,8 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			...MessageContextShape,
 			/** Only on a local git project; absent takes the project's remembered choice (#1024). */
 			workIn: WorkInSchema.optional(),
+			/** False when `workIn` is a stand-in the person didn't pick: it applies to this thread only. */
+			rememberWorkIn: z.boolean().optional(),
 			/** An existing worktree of a local git project, from its run base's `worktrees`; borrowed like a checkout. */
 			worktree: z.string().min(1).optional(),
 		})

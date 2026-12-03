@@ -9,7 +9,7 @@ import {
 	SchedulesSection,
 } from "@/components/schedules/SchedulesSection";
 import { Hint } from "@/components/shared/Hint";
-import { Problem } from "@/components/shared/State";
+import { Loading, Problem } from "@/components/shared/State";
 import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
 import { formatDayClock } from "@/lib/format-time";
 
@@ -64,7 +64,9 @@ export function TriggersSettings() {
 				</div>
 				{/* The address and token sit behind one disclosure, received or not (#1101 budget). */}
 				<div className="flex flex-col gap-1">
-					{delivery.isPending ? null : delivery.isError && !last ? (
+					{delivery.isPending ? (
+						<Loading rows={1} className="w-40 py-0" />
+					) : delivery.isError && !last ? (
 						// A failed read says nothing about deliveries, so it never reads as none.
 						<Problem
 							text="Couldn't read deliveries."

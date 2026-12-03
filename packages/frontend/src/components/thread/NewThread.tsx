@@ -332,7 +332,11 @@ export function NewThread({
 				...messageContext(env),
 				...(place ? { place } : {}),
 				...(offersWorkspace && sentWorkspace
-					? workspaceFields(sentWorkspace)
+					? {
+							...workspaceFields(sentWorkspace),
+							// A stand-in for an unknown default runs this thread only; it is no preference.
+							...(workspace ? {} : { rememberWorkIn: false }),
+						}
 					: {}),
 				...run,
 				...(uploaded.length

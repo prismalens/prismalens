@@ -57,25 +57,32 @@ function WorkInGroup() {
 					description={entry.sentence}
 					testId={entry.anchor}
 				>
-					<Select
-						value={value}
-						disabled={!settings.data || update.isPending}
-						onValueChange={(v) =>
-							update.mutate({
-								settleAfterDays:
-									settings.data?.settleAfterDays ?? DEFAULT_SETTLE_AFTER_DAYS,
-								newThreadsWorkIn: v as WorkIn,
-							})
-						}
-					>
-						<SelectTrigger aria-label={entry.label} data-testid="runs-work-in">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="worktree">New worktree</SelectItem>
-							<SelectItem value="checkout">My checkout</SelectItem>
-						</SelectContent>
-					</Select>
+					{settings.isPending ? (
+						<Loading rows={1} className="w-40 py-0" />
+					) : (
+						<Select
+							value={value}
+							disabled={!settings.data || update.isPending}
+							onValueChange={(v) =>
+								update.mutate({
+									settleAfterDays:
+										settings.data?.settleAfterDays ?? DEFAULT_SETTLE_AFTER_DAYS,
+									newThreadsWorkIn: v as WorkIn,
+								})
+							}
+						>
+							<SelectTrigger
+								aria-label={entry.label}
+								data-testid="runs-work-in"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="worktree">New worktree</SelectItem>
+								<SelectItem value="checkout">My checkout</SelectItem>
+							</SelectContent>
+						</Select>
+					)}
 				</SettingRow>
 			</Pool>
 			{settings.isError && !settings.data && (

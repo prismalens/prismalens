@@ -370,8 +370,13 @@ export class ThreadsService {
 			const thread = tree
 				? { ...pinned, byAgent: true }
 				: { ...pinned, ...(checkout ? { checkout } : {}) };
-			// The project remembers the person's own choice for its next thread (#1024).
-			if (repositoryId && input.workIn && !tree)
+			// The project remembers the person's own choice for its next thread (#1024), never a stand-in.
+			if (
+				repositoryId &&
+				input.workIn &&
+				input.rememberWorkIn !== false &&
+				!tree
+			)
 				await this.prisma.repository.update({
 					where: { id: repositoryId },
 					data: { workIn: input.workIn },
