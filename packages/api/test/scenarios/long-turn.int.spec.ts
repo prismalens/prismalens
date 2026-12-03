@@ -208,7 +208,8 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 	});
 });
 
-describe("An alert's run keeps the Unattended turn limit (#1334)", () => {
+// Alert runs take about 5.7 s here (webhook, agent spawn, kill); CI runs slower, so 30 s.
+describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30_000 }, () => {
 	/** An alert that starts its own run, which holds in its turn on `hold`. */
 	async function alertRun(service: string, hold: string) {
 		const alert = am.fire({
