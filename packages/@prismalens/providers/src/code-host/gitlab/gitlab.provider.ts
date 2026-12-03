@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { secret } from "../../descriptor.ts";
 import { defineCodeHost } from "../family.ts";
 
 // REST takes `Bearer` or PRIVATE-TOKEN: https://docs.gitlab.com/api/rest/authentication/
@@ -27,6 +26,16 @@ export const gitlab = defineCodeHost({
 		},
 		claimsOtherHosts: true,
 		tokenPage: "https://gitlab.com/-/user_settings/personal_access_tokens",
+		fields: [
+			{
+				name: "token",
+				label: "Token",
+				description:
+					"A personal, group or project access token with read_api and read_repository.",
+				secret: true,
+				required: true,
+			},
+		],
 	},
 	auth: {
 		schemes: [
@@ -34,13 +43,7 @@ export const gitlab = defineCodeHost({
 				id: "token",
 				label: "Token",
 				apply: { bearer: "{{token}}" },
-				fields: {
-					token: secret({
-						title: "Token",
-						description:
-							"A personal, group or project access token with read_api and read_repository.",
-					}),
-				},
+				fields: {},
 				scopes: [
 					{ scope: "read_repository", why: "Clone the repository." },
 					{ scope: "read_api", why: "List repositories to pick from." },

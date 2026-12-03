@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { z } from "zod";
 import {
 	type AuthApply,
 	type AuthScheme,
 	defineProvider,
-	isSecret,
 	type ProviderDef,
 	type ProviderSpec,
 } from "../descriptor.ts";
@@ -25,6 +23,11 @@ export interface CodeHostFacts {
 	readonly claimsOtherHosts?: true;
 	/** Where the user makes the token, opened from the form. */
 	readonly tokenPage: string;
+	/**
+	 * The form fields, the token marked secret. Plain data, not zod: the UI's first paint loads
+	 * this barrel and must stay zod-free (entry-budget homeZod, #1130).
+	 */
+	readonly fields: readonly CodeHostField[];
 }
 
 export type CodeHostSpec = ProviderSpec<"code-host"> & {
@@ -76,23 +79,9 @@ export interface CodeHostField {
 	readonly required: boolean;
 }
 
-export function fieldsOf(c: CodeHostDef): CodeHostField[] {
-	return Object.entries(schemeOf(c).fields).map(([name, f]) => {
-		const meta = (z.globalRegistry.get(f) ?? {}) as {
-			title?: string;
-			description?: string;
-			placeholder?: string;
-		};
-		return {
-			name,
-			label: meta.title ?? name,
-			...(meta.description ? { description: meta.description } : {}),
-			...(meta.placeholder ? { placeholder: meta.placeholder } : {}),
-			secret: isSecret(f),
-			required: !f.safeParse(undefined).success,
-		};
-	});
-}
+export const fieldsOf = (c: CodeHostDef): CodeHostField[] => [
+	...c.facts.fields,
+];
 
 /** `{{field}}` in an apply template filled from `values`; undefined when one is missing. */
 export function applyAuth(

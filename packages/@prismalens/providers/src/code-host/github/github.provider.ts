@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { secret } from "../../descriptor.ts";
 import { defineCodeHost } from "../family.ts";
 
 // REST takes `Bearer`: https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api
@@ -26,6 +25,16 @@ export const github = defineCodeHost({
 			selfManaged: "https://{host}/api/v3",
 		},
 		tokenPage: "https://github.com/settings/personal-access-tokens/new",
+		fields: [
+			{
+				name: "token",
+				label: "Token",
+				description:
+					"A fine-grained token with Contents: read and Metadata: read on the repositories your runs read.",
+				secret: true,
+				required: true,
+			},
+		],
 	},
 	auth: {
 		schemes: [
@@ -33,13 +42,7 @@ export const github = defineCodeHost({
 				id: "token",
 				label: "Token",
 				apply: { bearer: "{{token}}" },
-				fields: {
-					token: secret({
-						title: "Token",
-						description:
-							"A fine-grained token with Contents: read and Metadata: read on the repositories your runs read.",
-					}),
-				},
+				fields: {},
 				scopes: [
 					{ scope: "Contents: read", why: "Clone the repository." },
 					{ scope: "Metadata: read", why: "List repositories to pick from." },
