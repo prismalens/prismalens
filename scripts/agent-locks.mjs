@@ -41,6 +41,7 @@ import {
 	pythonPins,
 	readPins,
 } from "./agent-pins.mjs";
+import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const WINDOWS = process.platform === "win32";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -245,28 +246,24 @@ async function regenOne(pin, version, locksDir) {
 		return;
 	}
 	const asOf = resolvedAsOf(npmPublishedAt(pin, version));
-	writeFileSync(
-		join(dir, "package.json"),
-		`${JSON.stringify(
+	writeJsonFormatted([
+		[
+			join(dir, "package.json"),
 			{
 				name: `agent-lock-${lockName(pin)}`,
 				version: "0.0.0",
 				private: true,
 				dependencies: { [pin]: version },
 			},
-			null,
-			"\t",
-		)}\n`,
-	);
+		],
+	]);
 	lockNpm(dir, asOf);
 	if (!PLUGIN_DEPS[pin]) return;
 	const deps = join(dir, PLUGIN_DEPS_DIR);
 	mkdirSync(deps);
-	writeFileSync(
-		join(deps, "package.json"),
-		`${JSON.stringify(pluginDepsManifest(pin, version), null, "	")}
-`,
-	);
+	writeJsonFormatted([
+		[join(deps, "package.json"), pluginDepsManifest(pin, version)],
+	]);
 	lockNpm(deps, asOf);
 }
 
