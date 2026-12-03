@@ -613,6 +613,17 @@ export const transcriptGallery: GallerySection[] = [
 					<ContextMeter usage={{ used: 152_000, size: 200_000 }} autoAt={85} />
 					<ContextMeter usage={{ used: 174_000, size: 200_000 }} autoAt={85} />
 					<ContextMeter usage={null} agent="Gemini CLI" />
+					{/* Opens the /context dialog with its categories and Compact. */}
+					<span data-testid="gallery-context-dialog" className="contents">
+						<ContextMeter
+							usage={{ used: 164_000, size: 200_000 }}
+							autoAt={85}
+							breakdown={BREAKDOWN}
+							session={{ cache: "warm", compactCommand: "/compact" }}
+							cacheUntil="14:05"
+							onCompact={() => {}}
+						/>
+					</span>
 				</div>
 				<div className="w-80 rounded-surface bg-surface-1 p-3">
 					<ContextTable breakdown={BREAKDOWN} />
