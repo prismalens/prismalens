@@ -6,6 +6,7 @@
  * ui-budget.mjs (writes the ceilings) and check-ui-budget.mjs (holds a run to them).
  * The phone composer's chip row scrolls sideways on purpose, so it never counts.
  * Window scroll counts from the desktop shell's width up; a phone page scrolls its document.
+ * `/_design` is a frameless catalogue of every state, one long page by design, so it never counts.
  */
 import { readFileSync } from "node:fs";
 
@@ -25,7 +26,8 @@ export function measures(dir) {
 				(s) => !s.startsWith("composer-chips"),
 			).length,
 			windowScroll:
-				(m.viewport?.width ?? 0) >= WINDOW_SCROLL_FROM
+				(m.viewport?.width ?? 0) >= WINDOW_SCROLL_FROM &&
+				!state.startsWith("design-gallery")
 					? (m.windowScroll ?? []).length
 					: 0,
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,

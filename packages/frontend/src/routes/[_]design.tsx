@@ -175,7 +175,7 @@ const ITEMS: TranscriptItem[] = [
 
 function Gallery() {
 	return (
-		<div className="h-dvh overflow-y-auto" data-testid="design-gallery">
+		<div className="h-full overflow-y-auto" data-testid="design-gallery">
 			<div className="mx-auto flex max-w-[960px] flex-col gap-10 px-6 py-8">
 				<h1 className="text-display">States</h1>
 

@@ -275,7 +275,7 @@ function MainBar({
 					to="/new"
 					aria-label="Home"
 					aria-current={pathname === "/new" ? "page" : undefined}
-					className="flex items-center gap-2.5 rounded-control text-body font-semibold"
+					className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold"
 					data-testid="nav-home"
 				>
 					<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
