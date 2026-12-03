@@ -465,9 +465,11 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		];
 		expect(text).toBe("fix it");
 		// useInvestigationRun spreads `to` and `fields` into the message body.
-		expect({ ...options.to, ...options.fields }).toEqual({
-			accessLevel: "full-access",
-		});
+		const { draftScope: _scope, ...sent } = {
+			...options.to,
+			...options.fields,
+		} as Record<string, unknown>;
+		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 
 	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {

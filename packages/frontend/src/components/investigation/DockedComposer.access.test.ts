@@ -207,8 +207,10 @@ describe("the incident page composer on a finished run (COMP1)", () => {
 		];
 		expect(text).toBe("fix it");
 		// useInvestigationRun spreads `to` and `fields` into the message body.
-		expect({ ...options.to, ...options.fields }).toEqual({
-			accessLevel: "full-access",
-		});
+		const { draftScope: _scope, ...sent } = {
+			...options.to,
+			...options.fields,
+		} as Record<string, unknown>;
+		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 });

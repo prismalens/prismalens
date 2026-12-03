@@ -45,14 +45,18 @@ vi.mock("@/components/agent/AgentPicker", async (importOriginal) => {
 		}),
 	};
 });
-vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [] } }),
-	useRepositories: () => ({ data: { data: [] } }),
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({ data: { data: [] } });
+	return {
+		useServices: () => ({ data: { data: [] } }),
+		useRepositories,
+		useAllRepositories: useRepositories,
+		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
+		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
+		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
+	};
+});
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")

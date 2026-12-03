@@ -92,9 +92,10 @@ describe("Settings › Projects with more than one page of projects (COMP1)", ()
 });
 
 type All = {
-	data?: { id: string }[];
-	total?: number;
+	data?: { data: { id: string }[]; total: number };
 	isLoading: boolean;
+	isPending: boolean;
+	isError: boolean;
 	error: unknown;
 	refetch: unknown;
 };
@@ -110,9 +111,9 @@ describe("useAllRepositories (COMP1)", () => {
 			.useAllRepositories;
 		if (!useAll) throw new Error("useAllRepositories is not exported");
 		await render(<Probe useAll={useAll} />);
-		await act(() => vi.waitFor(() => expect(got?.data?.length).toBe(150)));
-		expect(got?.data?.map((r) => r.id)).toEqual(rows.map((r) => r.id));
-		expect(got?.total).toBe(150);
+		await act(() => vi.waitFor(() => expect(got?.data?.data.length).toBe(150)));
+		expect(got?.data?.data.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+		expect(got?.data?.total).toBe(150);
 		expect(got?.isLoading).toBe(false);
 		expect(got?.error ?? null).toBeNull();
 		expect(typeof got?.refetch).toBe("function");
