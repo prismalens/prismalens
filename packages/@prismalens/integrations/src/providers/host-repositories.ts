@@ -232,13 +232,47 @@ async function listGitlab(
 	};
 }
 
-/** Workspaces a listing without one reads; each is one request. */
-const BITBUCKET_WORKSPACES = 10;
+/** The most a page of Bitbucket's answers holds; a listing reads in pages this size. */
+const BITBUCKET_PAGELEN = 100;
+/** Pages of `/user/workspaces` read before asking for the workspace instead (10,000 workspaces). */
+const BITBUCKET_WORKSPACE_PAGES = 100;
+/** Workspaces read at once. */
+const BITBUCKET_CONCURRENCY = 5;
+
+/** Follows `next` from `url` until `need` rows are read or `maxPages` pages; `more` says rows remain. */
+async function readPages(
+	get: HostGet,
+	url: string,
+	need: number,
+	maxPages = Number.POSITIVE_INFINITY,
+): Promise<{ rows: unknown[]; more: boolean }> {
+	const rows: unknown[] = [];
+	let next: string | undefined = url;
+	for (let pages = 0; next && rows.length < need && pages < maxPages; pages++) {
+		const body = obj(await get(next));
+		if (Array.isArray(body.values)) rows.push(...body.values);
+		next = text(body.next);
+	}
+	return { rows, more: !!next };
+}
+
+/** `fn` over `items`, `limit` at a time, results in order. */
+async function inBatches<T, R>(
+	items: readonly T[],
+	limit: number,
+	fn: (t: T) => Promise<R>,
+): Promise<R[]> {
+	const out: R[] = [];
+	for (let i = 0; i < items.length; i += limit)
+		out.push(...(await Promise.all(items.slice(i, i + limit).map(fn))));
+	return out;
+}
 
 /**
  * Bitbucket retired the cross-workspace `/2.0/repositories` listing, so repositories are read
- * per workspace: the one the token names, else each from `/2.0/user/workspaces`, which an
- * access token may not call (it is bound to one workspace).
+ * per workspace: the one the token names, else every one `/2.0/user/workspaces` lists (an
+ * access token, bound to one workspace, may not call it). Page N of the merged, newest-first
+ * list needs each workspace's newest N pages, so it reads those, merges, sorts, then slices.
  */
 async function listBitbucket(
 	apiBase: string,
@@ -250,9 +284,14 @@ async function listBitbucket(
 	let slugs: string[];
 	if (named) slugs = [named];
 	else {
-		let body: unknown;
+		let listed: { rows: unknown[]; more: boolean };
 		try {
-			body = await get(`${apiBase}/user/workspaces?pagelen=100`);
+			listed = await readPages(
+				get,
+				`${apiBase}/user/workspaces?pagelen=${BITBUCKET_PAGELEN}`,
+				Number.POSITIVE_INFINITY,
+				BITBUCKET_WORKSPACE_PAGES,
+			);
 		} catch (error) {
 			if (error instanceof HostAnswerError && error.status === 403)
 				throw new HostFieldNeeded(
@@ -261,36 +300,40 @@ async function listBitbucket(
 				);
 			throw error;
 		}
-		const values = obj(body).values;
-		slugs = (Array.isArray(values) ? values : [])
+		if (listed.more)
+			throw new HostFieldNeeded(
+				"workspace",
+				"This token sees too many workspaces to list them all. Add the one to pick from on Details.",
+			);
+		slugs = listed.rows
 			.map((v) => text(obj(obj(v).workspace).slug))
-			.filter((s): s is string => !!s)
-			.slice(0, BITBUCKET_WORKSPACES);
+			.filter((s): s is string => !!s);
 	}
+	const page = opts.page ?? 1;
 	const q = new URLSearchParams({
 		sort: "-updated_on",
-		pagelen: String(HOST_PAGE_SIZE),
-		page: String(opts.page ?? 1),
+		pagelen: String(BITBUCKET_PAGELEN),
 	});
 	// An access token is a bot with no role of its own; only a listing across workspaces filters by role.
 	if (!named) q.set("role", "member");
 	const search = opts.search?.trim();
 	if (search) q.set("q", `name ~ "${search.replace(/["\\]/g, "")}"`);
-	const pages = await Promise.all(
-		slugs.map((s) =>
-			get(`${apiBase}/repositories/${encodeURIComponent(s)}?${q}`),
+	const end = page * HOST_PAGE_SIZE;
+	const read = await inBatches(slugs, BITBUCKET_CONCURRENCY, (s) =>
+		readPages(
+			get,
+			`${apiBase}/repositories/${encodeURIComponent(s)}?${q}`,
+			end,
 		),
 	);
-	const rows = pages.flatMap((p) => {
-		const values = obj(p).values;
-		return Array.isArray(values) ? values : [];
-	});
-	const repositories = bitbucket(rows).sort((a, b) =>
-		(b.pushedAt ?? "").localeCompare(a.pushedAt ?? ""),
+	const merged = bitbucket(read.flatMap((r) => r.rows)).sort(
+		(a, b) =>
+			(b.pushedAt ?? "").localeCompare(a.pushedAt ?? "") ||
+			a.fullName.localeCompare(b.fullName),
 	);
 	return {
-		repositories,
-		hasMore: pages.some((p) => typeof obj(p).next === "string"),
+		repositories: merged.slice(end - HOST_PAGE_SIZE, end),
+		hasMore: merged.length > end || read.some((r) => r.more),
 	};
 }
 

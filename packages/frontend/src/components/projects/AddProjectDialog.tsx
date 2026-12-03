@@ -94,6 +94,15 @@ export function AddProjectDialog({
 	// Local folder leads and stays the default: the list never reorders with the tokens.
 	const [picked, setPicked] = useState(FOLDER);
 	const [connecting, setConnecting] = useState<HostChoice | null>(null);
+	// A save selects its host once the hosts reload, unless a newer pick or a close came first.
+	const savedPick = useRef<string | null>(null);
+	const pick = (row: string) => {
+		savedPick.current = null;
+		setPicked(row);
+	};
+	useEffect(() => {
+		if (!open) savedPick.current = null;
+	}, [open]);
 	const [pasted, setPasted] = useState("");
 	const from = folderOnly ? FOLDER : picked;
 	const choice = choices.find((c) => c.host === from && c.connected);
@@ -179,7 +188,7 @@ export function AddProjectDialog({
 							failed={hosts.isError && !hosts.data}
 							locked={picking}
 							onRetry={() => void hosts.refetch()}
-							onPick={setPicked}
+							onPick={pick}
 							onConnect={setConnecting}
 							fromAgents={canImport && !!onImported}
 						/>
@@ -196,7 +205,11 @@ export function AddProjectDialog({
 							// A saved token opens its repositories, so the next step is a pick.
 							onSaved={() => {
 								const host = connecting.host;
-								void hosts.refetch().then(() => setPicked(host));
+								savedPick.current = host;
+								void hosts.refetch().then(() => {
+									if (savedPick.current === host) setPicked(host);
+									savedPick.current = null;
+								});
 							}}
 						/>
 					)}
@@ -204,7 +217,7 @@ export function AddProjectDialog({
 						<ImportProjects
 							autoStart
 							onDone={onImported}
-							onChooseFolder={() => setPicked(FOLDER)}
+							onChooseFolder={() => pick(FOLDER)}
 						/>
 					) : choice ? (
 						<>

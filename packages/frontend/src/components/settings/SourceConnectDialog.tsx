@@ -562,7 +562,12 @@ export function SourceConnectDialog({
 							variant="primary"
 							onClick={() => {
 								// A code host's address is known; only a self-managed one is typed.
-								if (kind.git && !url.trim()) setUrl(kind.url);
+								// A code host's address follows the kind; a typed one stays.
+								const filled = SOURCE_KINDS.some(
+									(k) => k.git && k.url === url.trim(),
+								);
+								if (kind.git && (!url.trim() || filled)) setUrl(kind.url);
+								else if (!kind.git && filled) setUrl("");
 								setStep(1);
 							}}
 						>

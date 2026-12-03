@@ -214,7 +214,7 @@ export class SourcesService {
 			: await this.test(draft);
 		if (!report.ok && !report.untested) return { connectionId: null, report };
 		if (draft.replaces) {
-			await this.replaceToken(draft.replaces, plan);
+			await this.replaceToken(draft.replaces, plan, draft.label);
 			// The old token's failure and expiry are not the new one's.
 			await this.prisma.connection.update({
 				where: { id: draft.replaces },
@@ -358,17 +358,36 @@ export class SourcesService {
 	}
 
 	/** Replace a saved git host token's secret and fields in place; its pins stay. */
-	private async replaceToken(connectionId: string, plan: Plan): Promise<void> {
-		const row = await this.integrations.findConnectionById(connectionId);
-		if (row?.integration.templateId !== GIT_TOKEN_TYPE)
+	private async replaceToken(
+		connectionId: string,
+		plan: Plan,
+		label?: string,
+	): Promise<void> {
+		const saved = await this.gitCredentials.tokenFor(
+			`https://${plan.host}/_/_`,
+			connectionId,
+		);
+		if (!saved)
 			throw new BadRequestException(
-				"Only a git host token can be replaced here",
+				`Only a ${plan.host} token can be replaced here`,
 			);
+		// A legacy github-token row keeps its template, so its token goes where that template reads it.
+		const legacy = saved.templateId !== GIT_TOKEN_TYPE;
 		await this.integrations.updateConnection(connectionId, {
-			credentials: plan.credentials,
-			connectionConfig: plan.connectionConfig,
+			credentials: legacy
+				? {
+						apiKey: plan.credentials.token as string,
+						baseUrl: githubApiBase(plan.host),
+					}
+				: plan.credentials,
+			...(legacy ? {} : { connectionConfig: plan.connectionConfig }),
 			status: "ACTIVE",
 		});
+		if (label && label !== saved.label)
+			await this.prisma.connection.update({
+				where: { id: connectionId },
+				data: { label },
+			});
 	}
 
 	/** The one integration a key-based template keeps its connections under, made on first use. */
@@ -395,4 +414,11 @@ function seesText(page: HostRepositoryPage): string {
 	const names = page.repositories.slice(0, 3).map((r) => r.fullName);
 	const count = `${n}${page.hasMore ? "+" : ""} ${n === 1 && !page.hasMore ? "repository" : "repositories"}`;
 	return `Signed in. Sees ${count}, such as ${names.join(", ")}.`;
+}
+
+/** The API base a legacy github-token row stores for its host. */
+function githubApiBase(host: string): string {
+	return host === "github.com"
+		? "https://api.github.com"
+		: `https://${host}/api/v3`;
 }
