@@ -300,6 +300,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 	it("a disconnected PR subscription is still live: the settle pass leaves it disconnected, with no end reason", async () => {
 		const prisma = await pl.prisma();
 		const { id, now } = await quietThread("pr-host-down");
+		await retiredCron(id, "spent");
 		const pr = await prisma.pullRequest.create({
 			data: {
 				investigationId: id,
