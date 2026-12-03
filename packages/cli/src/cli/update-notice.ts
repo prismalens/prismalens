@@ -25,13 +25,13 @@
  */
 
 import {
-	doNotTrack,
 	effectiveUpdateChannel,
 	installChannel,
 	isNewer,
 	isStale,
 	readCache,
 	refreshUpdateCache,
+	updateCheckDisabledBy,
 } from "@prismalens/config";
 
 export {
@@ -64,10 +64,9 @@ export function updateCheckEnabled(
 	env: NodeJS.ProcessEnv,
 	stdoutIsTTY: boolean,
 ): boolean {
-	if (env.PRISMALENS_UPDATE_CHECK === "off") return false;
+	if (updateCheckDisabledBy(env) !== null) return false;
 	if (!stdoutIsTTY) return false;
 	if (env.CI !== undefined && env.CI !== "") return false;
-	if (doNotTrack(env)) return false;
 	return runMode(env) === "npm";
 }
 

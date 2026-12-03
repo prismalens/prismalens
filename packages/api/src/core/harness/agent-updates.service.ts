@@ -4,7 +4,7 @@
 /**
  * The agent's own account and update lines for Settings → Agents (#1180): Sign out,
  * Change account and Update, each staged in the user's terminal, and the newer npm
- * release, read once a day under About's Check for updates.
+ * release, read once a day while update checks are on.
  */
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -26,7 +26,7 @@ import {
 import { resolveOnPath } from "@prismalens/config/harness-selection";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { updatePrefs } from "../settings/update.service.js";
+import { updateChecksOn } from "../settings/update.service.js";
 
 const RELEASES_KEY = "AGENT_RELEASES";
 const EXEC_TIMEOUT_MS = 5_000;
@@ -180,7 +180,7 @@ export class AgentUpdatesService {
 		packages: string[],
 		cache: AgentReleaseCache,
 	): Promise<void> {
-		const enabled = (await updatePrefs(this.prisma)).checkForUpdates;
+		const enabled = await updateChecksOn(this.prisma, this.env);
 		const next = await refreshAgentReleases(packages, cache, {
 			enabled,
 			now: this.now(),
