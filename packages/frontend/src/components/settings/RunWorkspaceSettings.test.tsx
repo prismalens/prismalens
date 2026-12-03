@@ -156,7 +156,7 @@ describe("Settings → Runs → New threads work in", () => {
 
 	it("starts on a new worktree before Settings load, and shows what Settings hold after", async () => {
 		await act(async () => root.render(createElement(RunWorkspaceSettings)));
-		expect(trigger().textContent).toBe("A new worktree");
+		expect(trigger().textContent).toBe("New worktree");
 		state.threadSettings = {
 			settleAfterDays: 5,
 			newThreadsWorkIn: "checkout",
@@ -184,7 +184,7 @@ describe("Settings → Runs → New threads work in", () => {
 			document.body.querySelectorAll('[role="option"]'),
 			(o) => o.textContent,
 		);
-		expect(options).toEqual(["A new worktree", "My checkout"]);
+		expect(options).toEqual(["New worktree", "My checkout"]);
 		const checkout = Array.from(
 			document.body.querySelectorAll('[role="option"]'),
 		).find((o) => o.textContent === "My checkout") as HTMLElement;
