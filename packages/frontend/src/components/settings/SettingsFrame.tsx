@@ -261,31 +261,30 @@ function SectionList({
 			data-testid="settings-sections"
 		>
 			<SettingsSearchBox query={query} />
-			{SETTINGS_NAV.map((s) => {
-				const open = navOf(current)?.tab === s.tab && !!s.pages;
-				// The lit entry is the page you are on: a folded group lists its pages under it (#1101 cat 18).
-				return (
-					<div key={s.tab} className="contents">
-						<NavEntry
-							tab={s.tab}
-							label={s.label}
-							on={!open && navOf(current)?.tab === s.tab}
-							testId={`settings-nav-${s.tab}`}
-						/>
-						{open &&
-							s.pages?.map((tab) => (
-								<NavEntry
-									key={tab}
-									tab={tab}
-									label={pageWord(tab)}
-									on={current === tab}
-									testId={`settings-sub-${tab}`}
-									sub
-								/>
-							))}
-					</div>
-				);
-			})}
+			{SETTINGS_NAV.map((s) => (
+				// Every group's pages stay listed, so each is one click from anywhere.
+				// The entry itself is the group's first page; its other pages sit under it.
+				<div key={s.tab} className="contents">
+					<NavEntry
+						tab={s.tab}
+						label={s.label}
+						on={current === s.tab}
+						testId={`settings-nav-${s.tab}`}
+					/>
+					{s.pages
+						?.filter((tab) => tab !== s.tab)
+						.map((tab) => (
+							<NavEntry
+								key={tab}
+								tab={tab}
+								label={settingsPageWord(tab)}
+								on={current === tab}
+								testId={`settings-sub-${tab}`}
+								sub
+							/>
+						))}
+				</div>
+			))}
 		</nav>
 	);
 }
@@ -321,7 +320,7 @@ function NavEntry({
 }
 
 /** A folded page's short word, as its tab and its nav entry name it. */
-const pageWord = (tab: SettingsTab): string =>
+export const settingsPageWord = (tab: SettingsTab): string =>
 	TAB_WORD[tab] ?? SETTINGS_SECTIONS.find((s) => s.tab === tab)?.label ?? tab;
 
 /** A folded entry's pages as one tab row over the page; a single page draws none. */
@@ -342,7 +341,7 @@ function PageTabs({ section }: { section: SettingsSection }) {
 				}
 				items={nav.pages.map((tab) => ({
 					value: tab,
-					label: pageWord(tab),
+					label: settingsPageWord(tab),
 					testId: `settings-tab-${tab}`,
 				}))}
 			/>

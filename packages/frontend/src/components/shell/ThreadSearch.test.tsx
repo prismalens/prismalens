@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setActiveSurface } from "@/components/kit/registry";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
@@ -125,6 +126,7 @@ beforeEach(() => {
 	root = createRoot(container);
 });
 afterEach(async () => {
+	setActiveSurface(null);
 	await act(async () => root.unmount());
 	container.remove();
 });
@@ -147,6 +149,12 @@ describe("the search palette (#1101 category 19)", () => {
 			document.querySelectorAll("[cmdk-group-heading]"),
 		).map((g) => g.textContent);
 		expect(headings).toEqual(["Recent threads", "Actions"]);
+		const actionsGroup = Array.from(
+			document.querySelectorAll("[cmdk-group]"),
+		).find(
+			(g) => g.querySelector("[cmdk-group-heading]")?.textContent === "Actions",
+		);
+		expect(actionsGroup?.querySelectorAll("[cmdk-item]").length).toBe(4);
 		expect(
 			document.querySelector('[data-testid="thread-search-filters"]'),
 		).toBeNull();
@@ -159,6 +167,51 @@ describe("the search palette (#1101 category 19)", () => {
 			document.querySelector('[data-testid="thread-search-action-theme"]')
 				?.textContent,
 		).toBe("Use the light theme");
+	});
+
+	it("lists every action on the Actions tab at rest and every matching action when typing on All", async () => {
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Tab",
+					shiftKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+		expect(
+			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+		).toBe("Actions");
+		expect(document.querySelectorAll("[cmdk-item]").length).toBe(9);
+
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+			);
+		});
+		expect(
+			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+		).toBe("All");
+		const set = Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			set?.call(input, "services");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const labels = Array.from(document.querySelectorAll("[cmdk-item]")).map(
+			(i) => i.textContent,
+		);
+		expect(labels).toContain("Go to Services");
 	});
 });
 
@@ -208,7 +261,68 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 		).toBe("Threads");
 		expect(
 			document.querySelector('[data-testid="palette-keys"]')?.textContent,
-		).toBe("↑↓ MoveEnter OpenAltEnter ActionsTab TypeEsc Close");
+		).toBe("Enter OpenAltEnter ActionsTab TypeEsc Close");
+		expect(
+			document.querySelector('[data-testid="palette-keys"]')?.textContent,
+		).not.toContain("Move");
+	});
+
+	it("omits AltEnter Actions from the footer when the highlighted row is not a thread", async () => {
+		h.threads = [];
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={() => {}} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="palette-keys"]')?.textContent,
+		).toBe("Enter OpenTab TypeEsc Close");
+		expect(
+			document.querySelector('[data-testid="palette-keys"]')?.textContent,
+		).not.toContain("Move");
+	});
+
+	it("omits AltEnter Actions and ignores Alt+Enter when a focused surface action is highlighted while recent threads are listed", async () => {
+		const onSelect = vi.fn();
+		const onOpenChange = vi.fn();
+		setActiveSurface({
+			id: "sample.row",
+			ctx: () => ({ command: "echo hi", facts: {}, log: onSelect }),
+		});
+		const { ThreadSearch } = await import("./SearchHost");
+		await act(async () =>
+			root.render(<ThreadSearch open onOpenChange={onOpenChange} />),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			document.querySelector('[data-testid="palette-surface-action-copy"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="thread-search-result"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="palette-keys"]')?.textContent,
+		).toBe("Enter OpenTab TypeEsc Close");
+
+		const input = document.querySelector("[cmdk-input]") as HTMLInputElement;
+		await act(async () => {
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					altKey: true,
+					bubbles: true,
+				}),
+			);
+		});
+		expect(
+			document.querySelector('[data-testid^="palette-row-action-"]'),
+		).toBeNull();
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(onOpenChange).not.toHaveBeenCalled();
 	});
 });
 
@@ -371,6 +485,7 @@ describe("the palette's Projects and Triggers go to Settings pages", () => {
 
 	it("opens Settings → Projects from Go to Projects and Settings → Triggers from Go to Triggers", async () => {
 		await open();
+		await type("go to");
 		await act(async () => row("Go to Projects").click());
 		expect(h.navigate).toHaveBeenLastCalledWith({
 			to: "/settings",

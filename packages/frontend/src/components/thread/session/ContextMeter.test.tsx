@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextMeter, ContextTable, MeterRing } from "./ContextMeter";
@@ -43,6 +43,37 @@ vi.mock("@/components/shared/Hint", () => ({
 
 let container: HTMLDivElement;
 let root: Root;
+
+function dialogName(el: Element | null): string | null {
+	if (!el) return null;
+	const ariaLabel = el.getAttribute("aria-label");
+	if (ariaLabel) return ariaLabel;
+	const labelledBy = el.getAttribute("aria-labelledby");
+	if (!labelledBy) return null;
+	return labelledBy
+		.split(/\s+/)
+		.map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+		.filter(Boolean)
+		.join(" ");
+}
+
+async function renderNode(node: ReactNode) {
+	await act(async () => root.render(node));
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+}
+
+function ControlledOpenMeter() {
+	const [open, setOpen] = useState(true);
+	return (
+		<ContextMeter
+			usage={{ used: 50_000, size: 200_000 }}
+			open={open}
+			onOpenChange={setOpen}
+		/>
+	);
+}
 
 beforeEach(() => {
 	container = document.createElement("div");
@@ -90,80 +121,68 @@ describe("MeterRing", () => {
 });
 
 describe("ContextMeter", () => {
-	it("ContextMeter with usage {used: 142000, size: 200000}, open true: the trigger reads 142k/200k (5cda95060), the popover line is 142k of 200k (71%)", async () => {
-		await act(async () =>
-			root.render(
-				<ContextMeter usage={{ used: 142_000, size: 200_000 }} open={true} />,
-			),
+	it("ContextMeter with usage {used: 142000, size: 200000}, open true: the trigger reads 142k/200k (5cda95060), the dialog line is 142k of 200k (71%)", async () => {
+		await renderNode(
+			<ContextMeter usage={{ used: 142_000, size: 200_000 }} open={true} />,
 		);
 		const trigger = container.querySelector('[data-testid="context-meter"]');
 		expect(trigger?.textContent).toBe("142k/200k");
-		const line = container.querySelector('[data-testid="context-meter-line"]');
+		const line = document.querySelector('[data-testid="context-meter-line"]');
 		expect(line?.textContent).toBe("142k of 200k (71%)");
 	});
 
 	it("Cache warm shows Cache warm", async () => {
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "warm" }}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "warm" }}
+				open={true}
+			/>,
 		);
-		const cache = container.querySelector(
-			'[data-testid="context-meter-cache"]',
-		);
+		const cache = document.querySelector('[data-testid="context-meter-cache"]');
 		expect(cache?.textContent).toBe("Cache warm");
 	});
 
 	it("cache unknown says the cache state is not reported (#1101)", async () => {
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown" }}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown" }}
+				open={true}
+			/>,
 		);
 		expect(
-			container.querySelector('[data-testid="context-meter-cache"]')
+			document.querySelector('[data-testid="context-meter-cache"]')
 				?.textContent,
 		).toBe("Cache state not reported");
 	});
 
 	it("without compactCommand there is no context-meter-compact", async () => {
 		const onCompact = vi.fn();
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown", compactCommand: undefined }}
-					onCompact={onCompact}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown", compactCommand: undefined }}
+				onCompact={onCompact}
+				open={true}
+			/>,
 		);
 		expect(
-			container.querySelector('[data-testid="context-meter-compact"]'),
+			document.querySelector('[data-testid="context-meter-compact"]'),
 		).toBeNull();
 	});
 
 	it("with compactCommand compact and onCompact it shows", async () => {
 		const onCompact = vi.fn();
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown", compactCommand: "compact" }}
-					onCompact={onCompact}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown", compactCommand: "compact" }}
+				onCompact={onCompact}
+				open={true}
+			/>,
 		);
-		const button = container.querySelector(
+		const button = document.querySelector(
 			'[data-testid="context-meter-compact"]',
 		);
 		expect(button?.textContent).toBe("Compact");
@@ -171,21 +190,19 @@ describe("ContextMeter", () => {
 
 	it("without compactTakesFocus there is no context-meter-focus and clicking Compact calls onCompact with undefined", async () => {
 		const onCompact = vi.fn();
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown", compactCommand: "compact" }}
-					onCompact={onCompact}
-					compactTakesFocus={false}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown", compactCommand: "compact" }}
+				onCompact={onCompact}
+				compactTakesFocus={false}
+				open={true}
+			/>,
 		);
 		expect(
-			container.querySelector('[data-testid="context-meter-focus"]'),
+			document.querySelector('[data-testid="context-meter-focus"]'),
 		).toBeNull();
-		const button = container.querySelector(
+		const button = document.querySelector(
 			'[data-testid="context-meter-compact"]',
 		) as HTMLButtonElement;
 		await act(async () => {
@@ -197,18 +214,16 @@ describe("ContextMeter", () => {
 
 	it("with compactTakesFocus, typing keep the API notes then Compact calls onCompact with keep the API notes", async () => {
 		const onCompact = vi.fn();
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown", compactCommand: "compact" }}
-					onCompact={onCompact}
-					compactTakesFocus={true}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown", compactCommand: "compact" }}
+				onCompact={onCompact}
+				compactTakesFocus={true}
+				open={true}
+			/>,
 		);
-		const textarea = container.querySelector(
+		const textarea = document.querySelector(
 			'[data-testid="context-meter-focus"]',
 		) as HTMLTextAreaElement;
 		await act(async () => {
@@ -220,7 +235,7 @@ describe("ContextMeter", () => {
 			textarea.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		expect(textarea.value).toBe("keep the API notes");
-		const button = container.querySelector(
+		const button = document.querySelector(
 			'[data-testid="context-meter-compact"]',
 		) as HTMLButtonElement;
 		await act(async () => {
@@ -232,51 +247,233 @@ describe("ContextMeter", () => {
 
 	it("running disables Compact", async () => {
 		const onCompact = vi.fn();
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					session={{ cache: "unknown", compactCommand: "compact" }}
-					onCompact={onCompact}
-					running={true}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				session={{ cache: "unknown", compactCommand: "compact" }}
+				onCompact={onCompact}
+				running={true}
+				open={true}
+			/>,
 		);
-		const button = container.querySelector(
+		const button = document.querySelector(
 			'[data-testid="context-meter-compact"]',
 		) as HTMLButtonElement;
 		expect(button?.disabled).toBe(true);
 	});
 
 	it("ContextMeter with usage null reads 'Context' and line '<agent> does not report its context use.'", async () => {
-		await act(async () =>
-			root.render(
-				<ContextMeter usage={null} agent="Claude Code" open={true} />,
-			),
+		await renderNode(
+			<ContextMeter usage={null} agent="Claude Code" open={true} />,
 		);
 		const trigger = container.querySelector('[data-testid="context-meter"]');
 		expect(trigger?.textContent).toBe("Context");
-		const line = container.querySelector('[data-testid="context-meter-line"]');
+		const line = document.querySelector('[data-testid="context-meter-line"]');
 		expect(line?.textContent).toBe(
 			"Claude Code does not report its context use.",
 		);
 	});
 
 	it("renders auto line 'Compacts by itself at 170k (85%)' for size 200000 autoAt 85", async () => {
-		await act(async () =>
-			root.render(
-				<ContextMeter
-					usage={{ used: 50_000, size: 200_000 }}
-					autoAt={85}
-					open={true}
-				/>,
-			),
+		await renderNode(
+			<ContextMeter
+				usage={{ used: 50_000, size: 200_000 }}
+				autoAt={85}
+				open={true}
+			/>,
 		);
-		const autoLine = container.querySelector(
+		const autoLine = document.querySelector(
 			'[data-testid="context-meter-auto-line"]',
 		);
 		expect(autoLine?.textContent).toBe("Compacts by itself at 170k (85%)");
+	});
+
+	it("renders a Context dialog with no popover and drills down into category items with a back button", async () => {
+		const breakdown = {
+			used: 142_000,
+			size: 200_000,
+			free: 58_000,
+			rows: [
+				{
+					category: "brief" as const,
+					tokens: 2000,
+					percent: 1,
+					items: [
+						{ label: "The brief", category: "brief" as const, tokens: 2000 },
+					],
+				},
+				{
+					category: "tools" as const,
+					tokens: 15_000,
+					percent: 8,
+					items: [
+						{
+							label: "runbooks.md",
+							category: "tools" as const,
+							tokens: 12_000,
+						},
+						{ label: "search ×2", category: "tools" as const, tokens: 3000 },
+					],
+				},
+			],
+			largest: [
+				{ label: "runbooks.md", category: "tools" as const, tokens: 12_000 },
+			],
+			trim: null,
+		};
+
+		await renderNode(
+			<ContextMeter
+				open={true}
+				usage={{ used: 142_000, size: 200_000 }}
+				breakdown={breakdown}
+			/>,
+		);
+
+		const dialog = document.querySelector(
+			'[role="dialog"][data-testid="context-meter-dialog"]',
+		);
+		expect(dialog).not.toBeNull();
+		expect(dialogName(dialog)).toBe("Context");
+		expect(
+			document.querySelector('[data-testid="context-meter-popover"]'),
+		).toBeNull();
+
+		const briefRow = document.querySelector(
+			'[data-testid="context-category-brief"]',
+		) as HTMLButtonElement | null;
+		expect(briefRow?.tagName).toBe("BUTTON");
+		expect(briefRow?.textContent).toContain("Brief and alert");
+		expect(briefRow?.textContent).toContain("2k");
+		expect(briefRow?.textContent).toContain("1%");
+
+		const toolsRow = document.querySelector(
+			'[data-testid="context-category-tools"]',
+		) as HTMLButtonElement | null;
+		expect(toolsRow?.tagName).toBe("BUTTON");
+		expect(toolsRow?.textContent).toContain("Other tool results");
+		expect(toolsRow?.textContent).toContain("15k");
+		expect(toolsRow?.textContent).toContain("8%");
+
+		await act(async () => {
+			toolsRow?.click();
+		});
+
+		expect(
+			document.querySelector('[data-testid="context-breakdown"]'),
+		).toBeNull();
+		const itemsBox = document.querySelector(
+			'[data-testid="context-category-items"]',
+		);
+		expect(itemsBox).not.toBeNull();
+		expect(itemsBox?.textContent).toContain("runbooks.md");
+		expect(itemsBox?.textContent).toContain("12k");
+		expect(itemsBox?.textContent).toContain("search ×2");
+		expect(itemsBox?.textContent).toContain("3k");
+		expect(itemsBox?.textContent).not.toContain("The brief");
+
+		const backBtn = document.querySelector(
+			'[data-testid="context-back"]',
+		) as HTMLButtonElement | null;
+		expect(backBtn?.tagName).toBe("BUTTON");
+
+		await act(async () => {
+			backBtn?.click();
+		});
+
+		expect(
+			document.querySelector('[data-testid="context-breakdown"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="context-category-items"]'),
+		).toBeNull();
+	});
+
+	it("resets the category drill-down when closed by the parent", async () => {
+		const breakdown = {
+			used: 142_000,
+			size: 200_000,
+			free: 58_000,
+			rows: [
+				{
+					category: "tools" as const,
+					tokens: 15_000,
+					percent: 8,
+					items: [
+						{
+							label: "runbooks.md",
+							category: "tools" as const,
+							tokens: 12_000,
+						},
+					],
+				},
+			],
+			largest: [
+				{ label: "runbooks.md", category: "tools" as const, tokens: 12_000 },
+			],
+			trim: null,
+		};
+		const usage = { used: 142_000, size: 200_000 };
+
+		await renderNode(
+			<ContextMeter open={true} usage={usage} breakdown={breakdown} />,
+		);
+
+		const toolsRow = document.querySelector(
+			'[data-testid="context-category-tools"]',
+		) as HTMLButtonElement | null;
+		expect(toolsRow).not.toBeNull();
+		await act(async () => {
+			toolsRow?.click();
+		});
+		expect(
+			document.querySelector('[data-testid="context-category-items"]'),
+		).not.toBeNull();
+
+		await renderNode(
+			<ContextMeter open={false} usage={usage} breakdown={breakdown} />,
+		);
+		await renderNode(
+			<ContextMeter open={true} usage={usage} breakdown={breakdown} />,
+		);
+
+		expect(
+			document.querySelector('[data-testid="context-breakdown"]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('[data-testid="context-category-items"]'),
+		).toBeNull();
+	});
+
+	it("restores focus to the previously focused textarea rather than the context-meter button when closed", async () => {
+		const textarea = document.createElement("textarea");
+		document.body.appendChild(textarea);
+		textarea.focus();
+		expect(document.activeElement).toBe(textarea);
+
+		try {
+			await renderNode(<ControlledOpenMeter />);
+			const dialog = document.querySelector(
+				'[role="dialog"][data-testid="context-meter-dialog"]',
+			);
+			expect(dialog).not.toBeNull();
+			const closeButton = Array.from(
+				dialog?.querySelectorAll("button") ?? [],
+			).find((b) => b.textContent?.trim() === "Close");
+			expect(closeButton).not.toBeUndefined();
+			await act(async () => {
+				closeButton?.click();
+			});
+			await act(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			});
+			expect(
+				document.querySelector('[data-testid="context-meter-dialog"]'),
+			).toBeNull();
+			expect(document.activeElement).toBe(textarea);
+		} finally {
+			textarea.remove();
+		}
 	});
 });
 
@@ -287,8 +484,22 @@ describe("ContextTable (#1101)", () => {
 			size: 200_000,
 			free: 80_000,
 			rows: [
-				{ category: "brief" as const, tokens: 2000, percent: 1 },
-				{ category: "tools" as const, tokens: 10_000, percent: 5 },
+				{
+					category: "brief" as const,
+					tokens: 2000,
+					percent: 1,
+					items: [
+						{ label: "The brief", category: "brief" as const, tokens: 2000 },
+					],
+				},
+				{
+					category: "tools" as const,
+					tokens: 10_000,
+					percent: 5,
+					items: [
+						{ label: "runbooks.md", category: "tools" as const, tokens: 6000 },
+					],
+				},
 			],
 			largest: [
 				{ label: "runbooks.md", category: "tools" as const, tokens: 6000 },

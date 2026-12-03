@@ -113,4 +113,70 @@ test.describe("#523 — the settings frame", () => {
 		await expect(problem.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
 	});
+
+	test("desktop section list always shows nested pages under their group", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto("/settings?tab=general");
+		const sections = page.getByTestId("settings-sections");
+		await expect(sections).toBeVisible({ timeout: 15_000 });
+
+		await expect(
+			sections.getByTestId("settings-sub-permissions"),
+		).toBeVisible();
+		await expect(sections.getByTestId("settings-sub-organizer")).toBeVisible();
+		await expect(sections.getByTestId("settings-sub-runs")).toBeVisible();
+		await expect(sections.getByTestId("settings-sub-devices")).toBeVisible();
+		await expect(
+			sections.getByTestId("settings-sub-alert-intake"),
+		).toBeVisible();
+		await expect(sections.getByTestId("settings-sub-telemetry")).toBeVisible();
+
+		await expect(sections.getByTestId("settings-sub-agent")).toHaveCount(0);
+		await expect(
+			sections.getByTestId("settings-sub-notifications"),
+		).toHaveCount(0);
+		await expect(sections.getByTestId("settings-sub-sources")).toHaveCount(0);
+		await expect(sections.getByTestId("settings-sub-about")).toHaveCount(0);
+
+		await page.goto("/settings?tab=runs");
+		await expect(sections.getByTestId("settings-sub-runs")).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(
+			sections.getByTestId("settings-nav-agent"),
+		).not.toHaveAttribute("aria-current", /.*/);
+
+		await page.goto("/settings?tab=agent");
+		await expect(sections.getByTestId("settings-nav-agent")).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+	});
+
+	test("phone section list shows nested pages directly and tapping Devices opens Devices", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/settings");
+		const list = page.getByTestId("settings-section-list");
+		await expect(list).toBeVisible({ timeout: 15_000 });
+
+		await expect(
+			list.getByTestId("settings-section-permissions"),
+		).toBeVisible();
+		await expect(list.getByTestId("settings-section-organizer")).toBeVisible();
+		await expect(list.getByTestId("settings-section-runs")).toBeVisible();
+		await expect(list.getByTestId("settings-section-devices")).toBeVisible();
+		await expect(
+			list.getByTestId("settings-section-alert-intake"),
+		).toBeVisible();
+		await expect(list.getByTestId("settings-section-telemetry")).toBeVisible();
+
+		await list.getByTestId("settings-section-devices").click();
+		await expect(page).toHaveURL(/\/settings\?tab=devices$/);
+		await expect(page.getByTestId("settings-title")).toHaveText("Devices");
+	});
 });

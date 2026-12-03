@@ -60,7 +60,6 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { appFacts } from "@/lib/app-commands";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
@@ -98,6 +97,8 @@ interface Item {
 }
 
 const RECENT = 8;
+/** Actions All lists before anything is typed. */
+const REST_ACTIONS = 4;
 
 /** The thread link with find set on a message hit (#1101 category 19 item 4). */
 function findLink(threadId: string, q: string, key: string) {
@@ -414,8 +415,20 @@ export function Palette({
 						: `thread-search-action-${a.id}`,
 				}),
 			),
-	].filter((i) => on(i.tab));
+	]
+		.filter((i) => on(i.tab))
+		// At rest All leads with recents; the rest of the actions wait on a word or the Actions tab.
+		.filter(
+			(i, _, all) =>
+				q ||
+				tab !== "all" ||
+				i.tab !== "actions" ||
+				all.filter((x) => x.tab === "actions").indexOf(i) < REST_ACTIONS,
+		);
 	const current = items.find((i) => i.key === active) ?? items[0];
+	// A focused surface's actions sit outside `items`; with one highlighted, no thread is.
+	const pickedThread = (active ? items.find((i) => i.key === active) : items[0])
+		?.thread;
 	// With no thread among the results the preview could only repeat a label; the list takes the room.
 	const previews = items.some((i) => i.thread);
 	const go = (fn: () => void) => {
@@ -430,9 +443,10 @@ export function Palette({
 				tabs[(at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
 			if (next) setTab(next.id);
 			setActionsFor(null);
-		} else if (e.key === "Enter" && e.altKey && current?.thread) {
+		} else if (e.key === "Enter" && e.altKey) {
+			// Alt Enter means row actions; on a row with none it does nothing, never Open.
 			e.preventDefault();
-			setActionsFor(current.thread);
+			if (pickedThread) setActionsFor(pickedThread);
 		} else if (e.key === "Escape" && actionsFor) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -562,14 +576,13 @@ export function Palette({
 					data-testid="palette-keys"
 				>
 					<span>
-						<Keys keys={["↑", "↓"]} /> Move
-					</span>
-					<span>
 						<Keys keys={["Enter"]} /> Open
 					</span>
-					<span>
-						<Keys keys={["Alt", "Enter"]} /> Actions
-					</span>
+					{pickedThread && !actionsFor && (
+						<span>
+							<Keys keys={["Alt", "Enter"]} /> Actions
+						</span>
+					)}
 					<span>
 						<Keys keys={["Tab"]} /> Type
 					</span>

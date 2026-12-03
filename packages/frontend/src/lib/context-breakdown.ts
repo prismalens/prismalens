@@ -39,6 +39,8 @@ export interface ContextRow {
 	category: ContextCategory;
 	tokens: number;
 	percent: number;
+	/** Every named item in this category, largest first: the dialog's drill-down. */
+	items: ContextItem[];
 }
 
 export interface ContextItem {
@@ -136,13 +138,6 @@ export function contextBreakdown(
 	const base = estimateOnly ? total : usage.size;
 	const pct = (n: number) =>
 		base > 0 ? Math.round((n / base) * 1000) / 10 : 0;
-	const rows = (Object.keys(CATEGORY_LABEL) as ContextCategory[])
-		.filter((c) => (sums.get(c) ?? 0) > 0)
-		.map((category) => ({
-			category,
-			tokens: sums.get(category) ?? 0,
-			percent: pct(sums.get(category) ?? 0),
-		}));
 	// The same call made again is one row with its count, so the list names different things.
 	const merged = new Map<string, ContextItem & { times: number }>();
 	for (const it of items) {
@@ -155,12 +150,20 @@ export function contextBreakdown(
 				: { ...it, times: 1 },
 		);
 	}
-	const largest = Array.from(merged.values())
+	const ranked = Array.from(merged.values())
 		.map(({ times, ...it }) =>
 			times > 1 ? { ...it, label: `${it.label} ×${times}` } : it,
 		)
-		.sort((a, b) => b.tokens - a.tokens)
-		.slice(0, LARGEST);
+		.sort((a, b) => b.tokens - a.tokens);
+	const rows = (Object.keys(CATEGORY_LABEL) as ContextCategory[])
+		.filter((c) => (sums.get(c) ?? 0) > 0)
+		.map((category) => ({
+			category,
+			tokens: sums.get(category) ?? 0,
+			percent: pct(sums.get(category) ?? 0),
+			items: ranked.filter((it) => it.category === category),
+		}));
+	const largest = ranked.slice(0, LARGEST);
 	const top = largest[0];
 	return {
 		used: estimateOnly ? known : usage.used,

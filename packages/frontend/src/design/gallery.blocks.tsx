@@ -202,8 +202,19 @@ function Blocks() {
 							used: 120_000,
 							size: 200_000,
 							rows: [
-								{ category: "tools", tokens: 80_000, percent: 40 },
-								{ category: "replies", tokens: 40_000, percent: 20 },
+								{
+									category: "tools",
+									tokens: 80_000,
+									percent: 40,
+									items: [
+										{
+											label: "kubectl logs",
+											category: "tools",
+											tokens: 30_000,
+										},
+									],
+								},
+								{ category: "replies", tokens: 40_000, percent: 20, items: [] },
 							],
 							free: 80_000,
 							largest: [

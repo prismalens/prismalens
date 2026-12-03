@@ -158,6 +158,10 @@ export class AttentionService
 			this.firstUnseen(id, p).then((u) => u.key),
 		);
 		void this.follow();
+		void this.settleCovered(null, clock.date()).then(
+			(n) => n && liveChanges.noteTopic("attention"),
+			() => undefined,
+		);
 		this.timer = clock.setInterval(() => this.soon(), TICK_MS);
 		this.timer.unref();
 		this.soon();
@@ -243,6 +247,15 @@ export class AttentionService
 			})),
 			now,
 		);
+		// An event at or behind where the operator has read to is born read (What changed, #1101 cat 3).
+		const reads = new Map(
+			(
+				await this.prisma.threadRead.findMany({
+					where: { investigationId: { in: rows.map((r) => r.id) } },
+					select: { investigationId: true, generation: true, ordinal: true },
+				})
+			).map((r) => [r.investigationId, r]),
+		);
 		// The scan's writes go in one transaction, not three per row: 500 new threads were ~1500 fsyncs (#1154).
 		const marks: Prisma.PrismaPromise<unknown>[] = [];
 		const events: Prisma.AttentionEventCreateManyInput[] = [];
@@ -310,16 +323,83 @@ export class AttentionService
 				new Date(event.resetsAt) > now
 			)
 				limitTold = true;
-			events.push(event);
+			const read = reads.get(row.id);
+			events.push(
+				read &&
+					read.generation === row.eventGeneration &&
+					read.ordinal >= row.eventOrdinal
+					? { ...event, readAt: now }
+					: event,
+			);
 		}
-		if (!marks.length) return 0;
-		await this.prisma.$transaction([
-			...marks,
-			this.prisma.attentionEvent.createMany({ data: events }),
-		]);
-		// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
-		liveChanges.noteTopic("attention");
+		if (marks.length) {
+			await this.prisma.$transaction([
+				...marks,
+				this.prisma.attentionEvent.createMany({ data: events }),
+			]);
+			// A scan that changed nothing says nothing: each hint re-reads every attention list (#1130).
+			liveChanges.noteTopic("attention");
+		}
+		// A read can land between the look above and the insert; an unchanged scan retries a failed settle.
+		if (
+			await this.settleCovered(
+				rows.map((r) => r.id),
+				now,
+			)
+		)
+			liveChanges.noteTopic("attention");
 		return events.length;
+	}
+
+	/**
+	 * Unread events at or behind their thread's read position turn read, so What changed
+	 * leaves out what was already read; at start, it also clears rows older builds left.
+	 */
+	private async settleCovered(
+		ids: string[] | null,
+		now: Date,
+	): Promise<number> {
+		const unread = await this.prisma.attentionEvent.findMany({
+			where: {
+				readAt: null,
+				...(ids ? { investigationId: { in: ids } } : {}),
+			},
+			select: {
+				id: true,
+				investigationId: true,
+				ordinal: true,
+				generation: true,
+			},
+		});
+		if (!unread.length) return 0;
+		const reads = new Map(
+			(
+				await this.prisma.threadRead.findMany({
+					where: {
+						investigationId: {
+							in: [...new Set(unread.map((e) => e.investigationId))],
+						},
+					},
+					select: { investigationId: true, generation: true, ordinal: true },
+				})
+			).map((r) => [r.investigationId, r]),
+		);
+		const covered = unread
+			.filter((e) => {
+				const read = reads.get(e.investigationId);
+				return (
+					!!read &&
+					read.generation === e.generation &&
+					read.ordinal >= e.ordinal
+				);
+			})
+			.map((e) => e.id);
+		if (!covered.length) return 0;
+		const { count } = await this.prisma.attentionEvent.updateMany({
+			where: { id: { in: covered }, readAt: null },
+			data: { readAt: now },
+		});
+		return count;
 	}
 
 	/**
