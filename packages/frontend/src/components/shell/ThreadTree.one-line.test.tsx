@@ -142,3 +142,45 @@ describe("a settled row in the sidebar is one line", () => {
 		expect(active.querySelector('[data-testid="row-one-line"]')).toBeNull();
 	});
 });
+
+describe("a one-line row's hover actions", () => {
+	const actionsOf = (row: HTMLElement) =>
+		row
+			.closest('[data-testid="thread-row-wrap"]')
+			?.querySelector<HTMLElement>("[data-row-actions]");
+
+	it("are centred on the 32 px row, not held at the second line's height, so they never reach the next row", async () => {
+		await draw();
+		const actions = actionsOf(rowIn("thread-section-settled"));
+		expect(actions?.className).toContain("top-1/2");
+		expect(actions?.className).toContain("-translate-y-1/2");
+		expect(actions?.className).not.toContain("top-[1.375rem]");
+	});
+
+	it("take the place of the status and age, which hide on hover and on keyboard focus", async () => {
+		await draw();
+		const line = rowIn("thread-section-settled").querySelector(
+			'[data-testid="row-one-line"]',
+		);
+		const corner = line?.querySelector(
+			'[data-testid="row-age"]',
+		)?.parentElement;
+		expect(corner?.className).toContain("group-hover/row:invisible");
+		expect(corner?.className).toContain(
+			"group-has-[:focus-visible]/row:invisible",
+		);
+	});
+
+	it("leave a multi-line row as it was: actions at the second line, status and age always shown", async () => {
+		await draw();
+		const active = rowIn("thread-section-threads");
+		const actions = actionsOf(active);
+		expect(actions?.className).toContain("top-[1.375rem]");
+		expect(actions?.className).not.toContain("top-1/2");
+		const corner = active.querySelector('[data-testid="row-corner"]');
+		expect(corner?.className ?? "").not.toContain("invisible");
+		expect(
+			active.querySelector('[data-testid="row-age"]')?.parentElement?.className,
+		).not.toContain("invisible");
+	});
+});

@@ -130,6 +130,9 @@ describe("ProjectList with no projects", () => {
 				?.querySelector('[data-testid="projects-services"]')
 				?.getAttribute("href"),
 		).toBe("/services");
+		expect(
+			top?.querySelector('[data-testid="projects-services"]')?.textContent,
+		).toBe("Manage services");
 		expect(top?.closest('[data-testid="projects-page"]')).not.toBeNull();
 	});
 });

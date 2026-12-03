@@ -450,3 +450,60 @@ describe("ImportProjects scan notes (#1239 round 2)", () => {
 		]);
 	});
 });
+
+describe("where the list takes focus once the scan lands", () => {
+	const scrolls = vi.fn();
+	const renderIn = (actionsIn?: HTMLElement) =>
+		act(() =>
+			root.render(
+				<TooltipProvider>
+					<ImportProjects
+						autoStart
+						onDone={(d) => done.push(d)}
+						onChooseFolder={() => {}}
+						actionsIn={actionsIn}
+					/>
+				</TooltipProvider>,
+			),
+		);
+	/** What each call of `focus` and `scrollIntoView` was on, and with what. */
+	const focused = (spy: ReturnType<typeof vi.spyOn>) =>
+		spy.mock.calls.map((args, i) => [
+			(spy.mock.contexts[i] as HTMLElement).getAttribute("data-testid"),
+			args[0],
+		]);
+	let focus: ReturnType<typeof vi.spyOn>;
+	beforeEach(() => {
+		scrolls.mockClear();
+		Object.assign(Element.prototype, { scrollIntoView: scrolls });
+		focus = vi.spyOn(HTMLElement.prototype, "focus");
+	});
+	afterEach(() => focus.mockRestore());
+
+	it("in a dialog, focuses the count without scrolling to it and scrolls it to the top of the body", () => {
+		const footer = document.createElement("div");
+		document.body.append(footer);
+		renderIn(footer);
+		expect(byId("import-count")?.textContent).toBe("3 projects found");
+		expect(focused(focus)).toEqual([["import-count", { preventScroll: true }]]);
+		expect(scrolls).toHaveBeenCalledTimes(1);
+		expect(scrolls).toHaveBeenCalledWith({ block: "start" });
+		expect(
+			(scrolls.mock.contexts[0] as HTMLElement).getAttribute("data-testid"),
+		).toBe("import-count");
+		footer.remove();
+	});
+
+	it("on Welcome's own screen, only focuses the count and never scrolls", () => {
+		renderIn();
+		expect(byId("import-count")?.textContent).toBe("3 projects found");
+		// A plain focus: it may scroll to the count, as a focus does.
+		expect(
+			focused(focus).map(([id, o]) => [
+				id,
+				(o as { preventScroll?: boolean } | undefined)?.preventScroll === true,
+			]),
+		).toEqual([["import-count", false]]);
+		expect(scrolls).not.toHaveBeenCalled();
+	});
+});

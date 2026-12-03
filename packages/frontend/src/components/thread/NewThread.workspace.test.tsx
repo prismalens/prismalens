@@ -182,7 +182,7 @@ describe("the composer's workspace chip", () => {
 		expect(chip()).toBeNull();
 	});
 
-	it("lists New worktree, My checkout and each existing worktree by its short path and branch, under a heading that says it is for this thread", async () => {
+	it("lists New worktree, My checkout and each existing worktree by its branch, or its short path when detached, under a heading that says it is for this time only", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await act(async () => chip().click());
 		await act(async () => {
@@ -195,16 +195,13 @@ describe("the composer's workspace chip", () => {
 			);
 		expect(rows("workspace-new")).toEqual(["New worktree"]);
 		expect(rows("workspace-checkout")).toEqual(["My checkout"]);
-		expect(rows("workspace-existing")).toEqual([
-			"shop-fix · fix/cart",
-			"shop-spike",
-		]);
+		expect(rows("workspace-existing")).toEqual(["fix/cart", "shop-spike"]);
 		expect(
 			Array.from(
 				document.querySelectorAll("[cmdk-group-heading]"),
 				(e) => e.textContent,
 			),
-		).toEqual(["Existing worktrees, for this thread"]);
+		).toEqual(["Existing worktrees, this time only"]);
 	});
 });
 
@@ -248,9 +245,7 @@ describe("what a send carries from the workspace chip", () => {
 	it("forgets the pick when the project changes, and sends nothing for the new one", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-existing", 0);
-		expect(chip().getAttribute("aria-label")).toBe(
-			"Workspace: shop-fix · fix/cart",
-		);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
 		await act(async () => root.render(project("r2", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
 		await h.send?.(message);
@@ -291,7 +286,7 @@ describe("worktrees that share a folder name", () => {
 		],
 	});
 
-	it("read apart by their shortest unshared path, in the rows and on the chip", async () => {
+	it("read apart: the branch leads, and a detached one falls back to its shortest unshared path, in the rows and on the chip", async () => {
 		await act(async () => root.render(project("r1", twins)));
 		await act(async () => chip().click());
 		await act(async () => {
@@ -302,7 +297,7 @@ describe("worktrees that share a folder name", () => {
 				document.querySelectorAll('[data-testid="workspace-existing"]'),
 				(e) => e.textContent,
 			),
-		).toEqual(["alpha/latest · fix/a", "beta/latest"]);
+		).toEqual(["fix/a", "beta/latest"]);
 		await act(async () =>
 			(
 				document.querySelectorAll(
@@ -311,6 +306,27 @@ describe("worktrees that share a folder name", () => {
 			).click(),
 		);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: beta/latest");
+	});
+});
+
+describe("a run folder named by a uuid", () => {
+	const uuid = "pl-0b9d6f3e-4c1a-4f7e-9d52-8a3c1e7b2f10";
+
+	it("is named by its branch, never by its folder, in the row and on the chip", async () => {
+		await act(async () =>
+			root.render(
+				project(
+					"r1",
+					base({
+						worktrees: [{ path: `C:/runs/${uuid}`, branch: "agent/fix-cart" }],
+					}),
+				),
+			),
+		);
+		await pick("workspace-existing");
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: agent/fix-cart");
+		await h.send?.(message);
+		expect(sent()).toMatchObject({ worktree: `C:/runs/${uuid}` });
 	});
 });
 
