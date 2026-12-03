@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The shell's left bar, the same on every page (#1020): Search and New as icons, the
- * Operations door, the thread groups, icons at the foot. Below 1280 it folds
+ * The shell's left bar, the same on every page (#1020): Search, New and the earned
+ * Operations as icons, the thread groups, icons at the foot. Below 1280 it folds
  * to a labelled rail; `[` hides it. On the phone the doors are a strip across the top.
  */
 import {
@@ -262,6 +262,7 @@ function MainBar({
 }) {
 	const openSearch = useOpenSearch();
 	const settingsDoor = doors.find((d) => d.to === "/settings");
+	const opsDoor = doors.find((d) => d.earned);
 	// Same query as the Settings door's dot; it marks a nightly build in every screenshot (#1024).
 	const nightlyBuild = useAbout(signedIn).data?.updateChannel?.nightlyBuild;
 	return (
@@ -330,10 +331,37 @@ function MainBar({
 						<SquarePen className={ICON} aria-hidden />
 					</NavLink>
 				</Hint>
+				{opsDoor && (
+					// One labelled door alone read as a tab; it rides the icon row once earned.
+					<span className={EARNED}>
+						<Hint
+							label={
+								opsDoor.hint
+									? `${opsDoor.label}: ${opsDoor.hint}`
+									: opsDoor.label
+							}
+							keys={goKey(opsDoor.label)}
+							side="right"
+						>
+							<NavLink
+								to={opsDoor.to}
+								aria-current={isOn(pathname, opsDoor.to) ? "page" : undefined}
+								aria-label={opsDoor.label}
+								className={cn(
+									FOOT_ICON,
+									isOn(pathname, opsDoor.to) && "bg-surface-3 text-text-1",
+								)}
+								data-testid={`nav-${opsDoor.slug}`}
+							>
+								{opsDoor.icon}
+							</NavLink>
+						</Hint>
+					</span>
+				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
 				{doors
-					.filter((d) => d.to !== "/settings")
+					.filter((d) => d.to !== "/settings" && !d.earned)
 					.map((door) =>
 						door.sheet ? (
 							// The rail's door to the list; at full width the list itself shows.
@@ -350,10 +378,7 @@ function MainBar({
 								)}
 							</div>
 						) : (
-							<div
-								key={door.label}
-								className={door.earned ? EARNED : "contents"}
-							>
+							<div key={door.label} className="contents">
 								<DoorLink
 									door={door}
 									on={!door.narrowOnly && isOn(pathname, door.to)}
