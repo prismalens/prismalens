@@ -227,7 +227,7 @@ function CategoryItems({
 				<span className="shrink-0 tabular-nums">{tokenCount(row.tokens)}</span>
 			</p>
 			{row.items.length === 0 ? (
-				<p className="text-meta text-text-3">No single items</p>
+				<p className="text-meta text-text-3">Counted as one total</p>
 			) : (
 				row.items.map((it, i) => (
 					<p
