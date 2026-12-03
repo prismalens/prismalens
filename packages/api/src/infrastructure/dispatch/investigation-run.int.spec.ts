@@ -4132,7 +4132,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			mocks.conductRun.mockResolvedValue(noReport);
 		});
 		const start = async (job: Partial<InvestigationJobData>, unattendedTurnLimitMs?: number) => {
-			const lease = vi.fn(async () => null);
+			const lease = vi.fn(async (..._args: unknown[]) => null);
 			const ports = fakePorts({
 				agentRuntime: vi.fn(async () => ({ env: {}, note: null, ...(unattendedTurnLimitMs ? { unattendedTurnLimitMs } : {}) })),
 				questionTimeoutMs: vi.fn(async () => 120_000),
@@ -4205,7 +4205,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 		const resume = { text: "why the pool?", mode: "queue" as const, restore: { status: "completed" as const, completedAt: "2026-09-30T10:00:00.000Z", error: null } };
 		const follow = async (job: Partial<InvestigationJobData>) => {
 			const dir = join(tmp, "worktrees", "pl-inv-1");
-			const lease = vi.fn(async () => null);
+			const lease = vi.fn(async (..._args: unknown[]) => null);
 			const ports = fakePorts({
 				findInvestigation: vi.fn(async () => ({
 					id: "inv-1",

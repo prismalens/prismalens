@@ -359,6 +359,8 @@ describe("createAskChannel", () => {
 			{ options: [...reject] },
 			{ askId: "a-close", signal: new AbortController().signal, timeoutMs: null },
 		);
+		// Past any window the channel could have had, none of them has lapsed.
+		await vi.advanceTimersByTimeAsync(60 * 60_000);
 		stopped.abort();
 		restarted.abort(SHUTDOWN_REASON);
 		channel.close();

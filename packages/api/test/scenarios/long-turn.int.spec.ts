@@ -134,8 +134,8 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 	async function askedThread(name: string) {
 		const id = await personThread(`Please look into ${name} fake-session:ask`, "supervised");
 		const ask = await eventually(
-			async () => kinds(await eventsOf(id), "permission_ask")[0],
-			Boolean,
+			async () => (await eventsOf(id)).find((e) => e.kind === "permission_ask"),
+			(e) => e !== undefined,
 			"the agent's ask",
 			END_MS,
 		);
