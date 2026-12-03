@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DefaultAgent } from "@/components/kit/MarkBadges";
 import { threadList } from "@/lib/thread-list";
+import { RowProjectIcons } from "./RowLines";
 import { ThreadTreeView } from "./ThreadTree";
 
 (
@@ -342,6 +343,64 @@ describe("the meta line leads with the starter, then the reason and the branch (
 		expect(
 			wrapOf("started").querySelector(
 				'[data-testid="row-context"] [data-testid="mark-started-by"]',
+			),
+		).toBeNull();
+	});
+
+	it("shows a project mark inside thread-row when projectName is set, using RowProjectIcons when provided, and omits it when projectName is null", async () => {
+		await act(async () =>
+			root.render(
+				createElement(
+					RowProjectIcons.Provider,
+					{ value: new Map([["r1", "https://x/shop.png"]]) },
+					createElement(
+						DefaultAgent.Provider,
+						{ value: { id: "claude-code" } },
+						createElement(ThreadTreeView, {
+							model: threadList(
+								[
+									thread({
+										id: "img",
+										projectName: "acme/shop",
+										repositoryId: "r1",
+									}),
+									thread({
+										id: "mono",
+										projectName: "acme/billing",
+										repositoryId: "r2",
+									}),
+									thread({
+										id: "none",
+										projectName: null,
+										repositoryId: null,
+									}),
+								].map(one),
+							),
+							asks: new Map(),
+							now: NOW,
+							currentId: null,
+						}),
+					),
+				),
+			),
+		);
+		const imgMark = wrapOf("img").querySelector(
+			'[data-testid="thread-row"] [data-testid="project-mark"]',
+		);
+		expect(imgMark?.tagName).toBe("IMG");
+		expect(imgMark?.getAttribute("data-mark")).toBe("image");
+		expect(imgMark?.getAttribute("src")).toBe("https://x/shop.png");
+
+		const monoMark = wrapOf("mono").querySelector(
+			'[data-testid="thread-row"] [data-testid="project-mark"]',
+		);
+		expect(monoMark?.tagName).toBe("SPAN");
+		expect(monoMark?.getAttribute("data-mark")).toBe("monogram");
+		expect(monoMark?.textContent).toBe("B");
+
+		expect(
+			wrapOf("none").querySelector(
+				'[data-testid="thread-row"] [data-testid="project-mark"]',
 			),
 		).toBeNull();
 	});

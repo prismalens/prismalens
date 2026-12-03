@@ -60,7 +60,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			"nav-new",
 			"nav-settings",
 			"nav-usage",
-			"nav-terminal",
 		]);
 		await expect(page.getByTestId("nav-projects")).toHaveCount(0);
 		await expect(page.getByTestId("nav-automation")).toHaveCount(0);

@@ -7,7 +7,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RowBadges } from "./RowBadges";
-import { RowPlace, useRest } from "./RowLines";
+import { RowPlace, RowProjectIcons, RowProjectMark, useRest } from "./RowLines";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -124,6 +124,117 @@ describe("RowPlace", () => {
 		).toBe("Project shop");
 		await draw(<RowPlace t={{ serviceName: null, projectName: null }} />);
 		expect(host.innerHTML).toBe("");
+	});
+
+	it("shows the project mark without a generic svg icon for a project thread, and puts the project mark before the service icon when a service thread has a projectName", async () => {
+		await draw(
+			<RowPlace
+				t={{
+					serviceName: null,
+					projectName: "acme/shop",
+					repositoryId: "r1",
+				}}
+			/>,
+		);
+		const place = host.querySelector(
+			'[data-testid="row-place"]',
+		) as HTMLElement;
+		expect(place.getAttribute("aria-label")).toBe("Project acme/shop");
+		expect(place.getAttribute("data-place")).toBe("project");
+		expect(place.querySelector("svg")).toBeNull();
+		expect(
+			Array.from(
+				place.children,
+				(el) => el.getAttribute("data-testid") ?? el.tagName.toLowerCase(),
+			),
+		).toEqual(["project-mark", "span"]);
+		const projectMark = place.querySelector('[data-testid="project-mark"]');
+		expect(projectMark?.getAttribute("data-mark")).toBe("monogram");
+		expect(projectMark?.textContent).toBe("S");
+		expect(place.lastElementChild?.textContent).toBe("acme/shop");
+
+		await draw(
+			<RowPlace
+				t={{
+					serviceName: "checkout-api",
+					projectName: "acme/shop",
+					repositoryId: "r1",
+				}}
+			/>,
+		);
+		const svcWithProject = host.querySelector(
+			'[data-testid="row-place"]',
+		) as HTMLElement;
+		expect(svcWithProject.getAttribute("aria-label")).toBe(
+			"Service checkout-api",
+		);
+		expect(svcWithProject.getAttribute("data-place")).toBe("service");
+		expect(
+			Array.from(
+				svcWithProject.children,
+				(el) => el.getAttribute("data-testid") ?? el.tagName.toLowerCase(),
+			),
+		).toEqual(["project-mark", "svg", "span"]);
+		expect(svcWithProject.lastElementChild?.textContent).toBe("checkout-api");
+
+		await draw(
+			<RowPlace
+				t={{
+					serviceName: "checkout-api",
+					projectName: null,
+					repositoryId: null,
+				}}
+			/>,
+		);
+		const svcOnly = host.querySelector(
+			'[data-testid="row-place"]',
+		) as HTMLElement;
+		expect(svcOnly.getAttribute("aria-label")).toBe("Service checkout-api");
+		expect(svcOnly.querySelector('[data-testid="project-mark"]')).toBeNull();
+		expect(
+			Array.from(svcOnly.children, (el) => el.tagName.toLowerCase()),
+		).toEqual(["svg", "span"]);
+	});
+});
+
+describe("RowProjectMark", () => {
+	it("renders nothing when projectName is null, and draws a monogram without a QueryClientProvider when no icon is provided", async () => {
+		await draw(
+			<RowProjectMark t={{ projectName: null, repositoryId: "r1" }} />,
+		);
+		expect(host.innerHTML).toBe("");
+
+		await draw(
+			<RowProjectMark t={{ projectName: "acme/cart", repositoryId: "r1" }} />,
+		);
+		const mark = host.querySelector('[data-testid="project-mark"]');
+		expect(mark?.tagName).toBe("SPAN");
+		expect(mark?.getAttribute("data-mark")).toBe("monogram");
+		expect(mark?.textContent).toBe("C");
+	});
+
+	it("draws the image from RowProjectIcons when repositoryId matches, and falls back to monogram when it does not", async () => {
+		await draw(
+			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
+				<RowProjectMark t={{ projectName: "acme/cart", repositoryId: "r1" }} />
+			</RowProjectIcons.Provider>,
+		);
+		const mark = host.querySelector('[data-testid="project-mark"]');
+		expect(mark?.tagName).toBe("IMG");
+		expect(mark?.getAttribute("data-mark")).toBe("image");
+		expect(mark?.getAttribute("src")).toBe("https://x/cart.png");
+
+		await draw(
+			<RowProjectIcons.Provider value={new Map([["r1", "https://x/cart.png"]])}>
+				<RowProjectMark
+					t={{ projectName: "acme/cart", repositoryId: "other" }}
+				/>
+			</RowProjectIcons.Provider>,
+		);
+		const fallback = host.querySelector('[data-testid="project-mark"]');
+		expect(fallback?.tagName).toBe("SPAN");
+		expect(fallback?.getAttribute("data-mark")).toBe("monogram");
+		expect(fallback?.textContent).toBe("C");
 	});
 });
 
