@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// `pl upgrade` offered an older version, run as the command (#1239 (c)). `--check` on every run,
-// so no case installs anything.
+// `pl upgrade` offered an older version, run as the command (#1239 (c)). No case installs anything:
+// each run passes `--check` or relies on the faked `spawnSync`.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "citty";
@@ -14,6 +19,7 @@ const h = vi.hoisted(() => ({
 	current: "",
 	workspace: "",
 	releaseReady: vi.fn(async (_version: string) => true),
+	spawnSync: vi.fn(() => ({ status: 0 })),
 	log: {
 		error: vi.fn(),
 		warn: vi.fn(),
@@ -24,6 +30,11 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("consola", () => ({ default: h.log, consola: h.log }));
+// Every install step goes through spawnSync.
+vi.mock("node:child_process", async (original) => ({
+	...(await original<typeof import("node:child_process")>()),
+	spawnSync: h.spawnSync,
+}));
 vi.mock("../version.js", () => ({ cliVersion: () => h.current }));
 vi.mock("./update-notice.js", async (original) => ({
 	...(await original<typeof import("./update-notice.js")>()),
@@ -58,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
 	rmSync(h.workspace, { recursive: true, force: true });
 });
 
@@ -120,4 +132,61 @@ describe("pl upgrade offered an older version (#1239)", () => {
 			expect(h.releaseReady).not.toHaveBeenCalled();
 		},
 	);
+});
+
+describe("pl upgrade --channel stable on a nightly (#1239)", () => {
+	const current = "0.5.9-nightly.20261117.1";
+	const channelFile = () => join(h.workspace, "update-channel.json");
+	// Without --check, so an upgrade that went ahead would reach spawnSync.
+	const switchToStable = (...args: string[]) => {
+		writeFileSync(channelFile(), '{"channel":"nightly"}\n');
+		h.current = current;
+		return runCommand(upgrade, {
+			rawArgs: ["--channel", "stable", ...args],
+		});
+	};
+
+	it("with GitHub unreachable exits 0, saves stable, says it stays on the nightly and installs nothing", async () => {
+		const fetchFails = vi.fn(async () => {
+			throw new TypeError("fetch failed");
+		});
+		vi.stubGlobal("fetch", fetchFails);
+
+		await switchToStable();
+
+		expect(process.exit).not.toHaveBeenCalled();
+		expect(fetchFails).toHaveBeenCalledExactlyOnceWith(
+			"https://github.com/prismalens/prismalens/releases/latest",
+			expect.objectContaining({ method: "HEAD" }),
+		);
+		expect(h.log.info.mock.calls).toEqual([
+			["Release channel set to stable."],
+			[
+				`This copy stays on nightly ${current} until a stable release newer than it is out. GitHub couldn't be reached to check for one now.`,
+			],
+		]);
+		expect(h.log.error).not.toHaveBeenCalled();
+		expect(h.log.warn).not.toHaveBeenCalled();
+		expect(readFileSync(channelFile(), "utf8")).toBe('{"channel":"stable"}\n');
+		expect(h.releaseReady).not.toHaveBeenCalled();
+		expect(h.log.start).not.toHaveBeenCalled();
+		expect(h.spawnSync).not.toHaveBeenCalled();
+	});
+
+	it("with a pinned older --version exits 1, still saves stable and installs nothing", async () => {
+		const fetchUnused = vi.fn();
+		vi.stubGlobal("fetch", fetchUnused);
+
+		await expect(switchToStable("--version", "0.5.8")).rejects.toThrow(
+			"exit 1",
+		);
+
+		expect(h.log.error.mock.calls).toEqual([[refusal("0.5.8", current)]]);
+		expect(h.log.info.mock.calls).toEqual([["Release channel set to stable."]]);
+		expect(readFileSync(channelFile(), "utf8")).toBe('{"channel":"stable"}\n');
+		expect(fetchUnused).not.toHaveBeenCalled();
+		expect(h.releaseReady).not.toHaveBeenCalled();
+		expect(h.log.start).not.toHaveBeenCalled();
+		expect(h.spawnSync).not.toHaveBeenCalled();
+	});
 });

@@ -517,6 +517,13 @@ export default defineCommand({
 			target = pinned;
 		} else {
 			const latest = await fetchLatestVersion(fetch, updateChannel);
+			// Choosing stable on a nightly only records the channel; going back to a stable waits (#1239).
+			if (!latest && updateChannel === "stable" && isNightlyVersion(current)) {
+				consola.info(
+					`This copy stays on nightly ${current} until a stable release newer than it is out. GitHub couldn't be reached to check for one now.`,
+				);
+				return;
+			}
 			if (!latest) {
 				consola.error(
 					"Couldn't reach GitHub to find the newest release. Pass --version to pick one.",

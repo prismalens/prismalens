@@ -223,17 +223,31 @@ async function main() {
 		`pl upgrade --channel nightly --version ${nightly}: the service runs it, and again after a restart`,
 	);
 
-	const toStable = pl("upgrade", "--channel", "stable", "--version", stable);
+	const toStable = pl("upgrade", "--channel", "stable");
 	check(
 		toStable.code === 0,
 		`pl upgrade --channel stable: ${toStable.out.slice(-1200)}`,
 	);
 	check(
-		(await health()) === stable,
-		"the service did not switch back to stable",
+		toStable.out.includes("stays on"),
+		`pl upgrade --channel stable did not say it stays on ${nightly}: ${toStable.out.slice(-1200)}`,
+	);
+	check(
+		(await health()) === nightly,
+		"choosing stable moved the service off the nightly",
 	);
 	ok(
-		`pl upgrade --channel stable --version ${stable}: the service runs it again`,
+		`pl upgrade --channel stable: the channel is saved and the service stays on ${nightly}`,
+	);
+
+	const older = pl("upgrade", "--channel", "stable", "--version", stable);
+	check(
+		older.code === 1 && older.out.includes("is older than"),
+		`pl upgrade --version ${stable} on a nightly was not refused: ${older.out.slice(-1200)}`,
+	);
+	check((await health()) === nightly, "a refused downgrade moved the service");
+	ok(
+		`pl upgrade --channel stable --version ${stable}: refused as a downgrade; the service stays on ${nightly}`,
 	);
 
 	await stopOnce("cgroup", "systemctl stop (SIGTERM to the whole cgroup)");
