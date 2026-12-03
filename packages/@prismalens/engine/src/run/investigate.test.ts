@@ -3501,7 +3501,7 @@ describe("Stop always ends a turn (#1334)", () => {
 
 	/** Real time on the event loop, for the harness's pipes and exit; the faked clock does not move. */
 	async function drain(state: { ended: boolean }): Promise<void> {
-		const end = performance.now() + 8_000;
+		const end = performance.now() + 3_000;
 		while (!state.ended && performance.now() < end) await new Promise<void>((r) => setImmediate(r));
 	}
 
