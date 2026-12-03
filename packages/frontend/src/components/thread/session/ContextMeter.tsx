@@ -3,7 +3,7 @@
 
 import type { RunUsage, ThreadSession } from "@prismalens/contracts";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";
 import { Hint } from "@/components/shared/Hint";
 import { contextBreakdownBlock } from "@/components/thread/session/context.blocks";
@@ -80,6 +80,21 @@ export function ContextMeter({
 	const autoTokens =
 		usage && autoAt ? Math.round((usage.size * autoAt) / 100) : null;
 	const pickedRow = breakdown?.rows.find((r) => r.category === picked);
+	// The pressed button unmounts on each step, so focus moves to its counterpart.
+	const drill = useRef<HTMLDivElement>(null);
+	const was = useRef<ContextCategory | null>(null);
+	useEffect(() => {
+		const from = was.current;
+		was.current = picked;
+		if (picked === from) return;
+		drill.current
+			?.querySelector<HTMLElement>(
+				picked
+					? '[data-testid="context-back"]'
+					: `[data-testid="context-category-${from}"]`,
+			)
+			?.focus();
+	}, [picked]);
 	return (
 		<Dialog
 			open={open}
@@ -114,41 +129,46 @@ export function ContextMeter({
 			>
 				<DialogTitle className="shrink-0">Context</DialogTitle>
 				<DialogBody>
-					<p className="text-body text-text-1" data-testid="context-meter-line">
-						{usage
-							? `${meterLine(usage.used, usage.size)} (${percent}%)`
-							: breakdown?.rows.length
-								? `${agent} does not report its context use; this thread holds about ${tokenCount(breakdown.used)}.`
-								: `${agent} does not report its context use.`}
-					</p>
-					{usage && (
+					<div ref={drill} className="contents">
 						<p
-							className="text-meta text-text-3"
-							data-testid="context-meter-auto-line"
+							className="text-body text-text-1"
+							data-testid="context-meter-line"
 						>
-							{/* Past the point it still reads full: compaction runs inside a turn, never while idle (#1101 cat 11). */}
-							{autoTokens && usage.used >= autoTokens
-								? `Past its compaction point, ${tokenCount(autoTokens)} (${autoAt}%): it compacts during its next turn${canCompact ? ", or Compact now" : ""}.`
-								: autoTokens
-									? `Compacts by itself at ${tokenCount(autoTokens)} (${autoAt}%)`
-									: "Its automatic compaction point is not reported"}
+							{usage
+								? `${meterLine(usage.used, usage.size)} (${percent}%)`
+								: breakdown?.rows.length
+									? `${agent} does not report its context use; this thread holds about ${tokenCount(breakdown.used)}.`
+									: `${agent} does not report its context use.`}
 						</p>
-					)}
-					{breakdownFailed ? (
-						<p
-							className="text-meta text-text-3"
-							data-testid="context-breakdown-failed"
-						>
-							Breakdown didn't load
-						</p>
-					) : pickedRow ? (
-						<CategoryItems row={pickedRow} onBack={() => setPicked(null)} />
-					) : (
-						breakdown &&
-						breakdown.rows.length > 0 && (
-							<ContextTable breakdown={breakdown} onPick={setPicked} />
-						)
-					)}
+						{usage && (
+							<p
+								className="text-meta text-text-3"
+								data-testid="context-meter-auto-line"
+							>
+								{/* Past the point it still reads full: compaction runs inside a turn, never while idle (#1101 cat 11). */}
+								{autoTokens && usage.used >= autoTokens
+									? `Past its compaction point, ${tokenCount(autoTokens)} (${autoAt}%): it compacts during its next turn${canCompact ? ", or Compact now" : ""}.`
+									: autoTokens
+										? `Compacts by itself at ${tokenCount(autoTokens)} (${autoAt}%)`
+										: "Its automatic compaction point is not reported"}
+							</p>
+						)}
+						{breakdownFailed ? (
+							<p
+								className="text-meta text-text-3"
+								data-testid="context-breakdown-failed"
+							>
+								Breakdown didn't load
+							</p>
+						) : pickedRow ? (
+							<CategoryItems row={pickedRow} onBack={() => setPicked(null)} />
+						) : (
+							breakdown &&
+							breakdown.rows.length > 0 && (
+								<ContextTable breakdown={breakdown} onPick={setPicked} />
+							)
+						)}
+					</div>
 					<p
 						className="text-meta text-text-3"
 						data-testid="context-meter-cache"
