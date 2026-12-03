@@ -155,6 +155,7 @@ async function retiredCron(threadId: string, name: string) {
 describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 	it("a wake due in the future survives the settle pass, waits for its time and then reaches the thread", async () => {
 		const { id, now } = await quietThread("future-wake");
+		await retiredCron(id, "spent");
 		const wake = await agentWake(id, new Date(now.getTime() + DAY), "Check the future rollout");
 
 		await settlePass(now);
@@ -169,6 +170,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 
 	it("a wake due exactly at the pass's now survives the settle pass and reaches the thread", async () => {
 		const { id, now } = await quietThread("due-now-wake");
+		await retiredCron(id, "spent");
 		const wake = await agentWake(id, now, "Check the rollout due now");
 
 		await settlePass(now);
@@ -181,6 +183,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 
 	it("an overdue wake survives the settle pass and reaches the thread", async () => {
 		const { id, now } = await quietThread("overdue-wake");
+		await retiredCron(id, "spent");
 		const wake = await agentWake(id, new Date(now.getTime() - HOUR), "Check the overdue rollout");
 
 		await settlePass(now);
@@ -248,6 +251,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 			data: { id: "repo-shop", fullName: "acme/shop", sourceKind: "url", url: "https://github.com/acme/shop.git" },
 		});
 		const { id, now } = await quietThread("pr-under-review");
+		await retiredCron(id, "spent");
 		const pr = await prisma.pullRequest.create({
 			data: {
 				investigationId: id,
