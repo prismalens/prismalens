@@ -1109,6 +1109,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const ask = events.find((e) => e.kind === "permission_ask");
 		if (ask?.kind !== "permission_ask") throw new Error("no permission_ask");
 		expect(ask.clamped).toBe(true);
+		if (!ask.expiresAt) throw new Error("no expiresAt");
 		const expiresMs = new Date(ask.expiresAt).getTime();
 		expect(expiresMs).toBeLessThanOrEqual(spawn + 1500 + 2000);
 
@@ -3339,4 +3340,170 @@ describe("a shared value reaches no record of a run, however it ends (#1180 §3.
 			[],
 		]);
 	});
+});
+
+/** Starts a run in `mode` on real timers and resolves once its `session/prompt` is on the wire. */
+async function runWithPromptSent(mode: string, signal: AbortSignal) {
+	const events: CanonicalEvent[] = [];
+	const o = opts(mode, { signal, promptTimeoutMs: undefined });
+	const state = { ended: false };
+	const run = (async () => {
+		for await (const ev of runInvestigation(o)) events.push(ev);
+		state.ended = true;
+	})();
+	await vi.waitFor(
+		() => {
+			let wire = "";
+			try {
+				wire = readFileSync(join(o.runDir, "transcript.jsonl"), "utf8");
+			} catch {}
+			if (!wire.includes("session/prompt")) throw new Error("the prompt is not on the wire yet");
+		},
+		{ timeout: 10_000, interval: 10 },
+	);
+	return { events, run, state };
+}
+
+/** Resolves once the run's stream has ended; real timers, so the wait is real time. */
+const runEnded = (state: { ended: boolean }) =>
+	vi.waitFor(
+		() => {
+			if (!state.ended) throw new Error("the run has not ended");
+		},
+		{ timeout: 10_000, interval: 10 },
+	);
+
+describe("a turn with no clock (#1334)", () => {
+	const decision: PermissionPolicy = autoApprovePolicy;
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("a turn that runs past 15 minutes with no prompt timeout is not cut, and Stop still ends it", async () => {
+		const stop = new AbortController();
+		const { events, run } = await runWithPromptSent("silent", stop.signal);
+		// The prompt is on the wire with no timer armed for it; only now is the clock faked.
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		await vi.advanceTimersByTimeAsync(16 * 60_000);
+		expect(events.filter((e) => e.kind === "error")).toEqual([]);
+		expect(events.at(-1)?.kind).not.toBe("report");
+		vi.useRealTimers();
+		stop.abort();
+		await run;
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	}, 15_000);
+
+	it("a prompt timeout still ends a turn that outruns it, as an alert's or a schedule's does", async () => {
+		const { events } = await collect("silent", { promptTimeoutMs: 300 });
+		const last = events.at(-1);
+		if (last?.kind !== "error") throw new Error(`ended with ${last?.kind}`);
+		expect(last.message).toContain("session/prompt timed out after 300ms");
+	});
+
+	it("askTimeoutMs null: the policy is given no window, and the ask event carries no expiry or clamp", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const { events } = await collect("ok", {
+			askTimeoutMs: null,
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(seen.length).toBeGreaterThan(0);
+		expect(new Set(seen)).toEqual(new Set([null]));
+		const asks = events.filter((e) => e.kind === "permission_ask");
+		expect(asks.length).toBe(seen.length);
+		for (const ask of asks) {
+			expect(ask).not.toHaveProperty("expiresAt");
+			expect(ask).not.toHaveProperty("clamped");
+		}
+		expect(events.at(-1)?.kind).toBe("report");
+	});
+
+	it("askTimeoutMs null under a wall clock is cut to what is left before the kill, as before", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const { events } = await collect("ok", {
+			askTimeoutMs: null,
+			limits: { wallClockMs: 61_500 },
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(seen.length).toBeGreaterThan(0);
+		for (const ms of seen) expect(ms).toBeLessThanOrEqual(1_500);
+		const ask = events.find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask") throw new Error("no permission_ask");
+		expect(ask.clamped).toBe(true);
+		expect(typeof ask.expiresAt).toBe("string");
+	});
+
+	it("an absent askTimeoutMs keeps the ten-minute window and its expiry on the event", async () => {
+		const seen: (number | null | undefined)[] = [];
+		const before = Date.now();
+		const { events } = await collect("ok", {
+			permission: (req, ctx) => {
+				seen.push(ctx.timeoutMs);
+				return decision(req, ctx);
+			},
+		});
+		expect(new Set(seen)).toEqual(new Set([600_000]));
+		const ask = events.find((e) => e.kind === "permission_ask");
+		if (ask?.kind !== "permission_ask" || !ask.expiresAt) throw new Error("no expiresAt");
+		expect(new Date(ask.expiresAt).getTime()).toBeGreaterThanOrEqual(before + 600_000);
+	});
+
+	it("questionTimeoutMs null holds a question with no window (0), and absent keeps thirty minutes", async () => {
+		const windows: number[] = [];
+		const elicit = (_id: string, _ask: unknown, ctx: { timeoutMs: number }) => {
+			windows.push(ctx.timeoutMs);
+			return Promise.resolve({ outcome: "expired" } as const);
+		};
+		await collect("elicit", { elicit, questionTimeoutMs: null });
+		await collect("elicit", { elicit });
+		expect(windows[0]).toBe(0);
+		expect(windows[1]).toBe(30 * 60_000);
+	});
+
+	it("questionTimeoutMs null under a wall clock is bounded: what the kill leaves less the margin, never the no-window 0", async () => {
+		const windows: number[] = [];
+		const elicit = (_id: string, _ask: unknown, ctx: { timeoutMs: number }) => {
+			windows.push(ctx.timeoutMs);
+			return Promise.resolve({ outcome: "expired" } as const);
+		};
+		// A frozen clock: no time has passed since spawn, so 70 s less the 60 s margin is 10 s.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T00:00:00Z") });
+		await collect("elicit", { elicit, questionTimeoutMs: null, limits: { wallClockMs: 70_000 } });
+		expect(windows).toEqual([10_000]);
+	});
+});
+
+describe("Stop always ends a turn (#1334)", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("a harness that ignores session/cancel: the run ends cancelled once the grace passes, not before", async () => {
+		const stop = new AbortController();
+		const { events, state } = await runWithPromptSent("deaf", stop.signal);
+		// The grace timer is armed by the Stop, so the clock is faked just before it.
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		stop.abort();
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(state.ended).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1);
+		vi.useRealTimers();
+		await runEnded(state);
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	}, 15_000);
+
+	it("a harness that answers session/cancel ends the run cancelled at once, with no grace to wait out", async () => {
+		const stop = new AbortController();
+		const { events, state } = await runWithPromptSent("silent", stop.signal);
+		stop.abort();
+		await runEnded(state);
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+	}, 15_000);
 });

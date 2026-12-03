@@ -12,6 +12,7 @@
 // (emits unknown update kinds, unknown tool kinds, extra fields, and unknown stopReason),
 // "steerable" (like "ok"; with FAKE_WAIT_CANCEL its first turn waits for session/cancel;
 // later turns echo the prompt), "silent" (a turn that emits nothing until cancelled),
+// "deaf" (a turn that emits nothing and ignores session/cancel),
 // "resume" (a turn answers `Heard: <prompt>` with no tool call; FAKE_LOAD_SESSION=1
 // advertises loadSession and replays two updates before answering session/load),
 // "continue" (like "resume", but every turn also writes a valid report: a stopped run taken on, R4.4),
@@ -364,6 +365,8 @@ async function turn(sessionId, promptText) {
 		await cancelled();
 		return { stopReason: "cancelled" };
 	}
+	// "deaf": a turn that never answers, and session/cancel changes nothing (#1334).
+	if (mode === "deaf") return new Promise(() => {});
 	// FAKE_ACP_MODE=elicit asks one form question first and says what came back (#1024).
 	if (mode === "elicit" && turns === 1) {
 		const answer = clientElicits

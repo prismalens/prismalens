@@ -33,7 +33,7 @@ function legacyAsk(
 		title: e.title,
 		detail: e.detail,
 		openedAt: e.ts,
-		expiresAt: e.expiresAt,
+		...(e.expiresAt ? { expiresAt: e.expiresAt } : {}),
 		permission: {
 			toolKind: e.toolKind,
 			...(e.why ? { why: e.why } : {}),

@@ -338,11 +338,13 @@ export function AskCard({
 						Step {ask.step}
 					</button>
 				)}
-				<span className="ml-auto text-text-3 tabular-nums">
-					{ask.clamped
-						? `The run's time limit is near, so this ask expires at ${formatClock(ask.expiresAt)}`
-						: `Denied at ${formatClock(ask.expiresAt)} if no one answers`}
-				</span>
+				{ask.expiresAt && (
+					<span className="ml-auto text-text-3 tabular-nums">
+						{ask.clamped
+							? `The run's time limit is near, so this ask expires at ${formatClock(ask.expiresAt)}`
+							: `Denied at ${formatClock(ask.expiresAt)} if no one answers`}
+					</span>
+				)}
 			</p>
 			<p
 				ref={what}

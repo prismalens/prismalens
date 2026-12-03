@@ -25,7 +25,8 @@ export interface AskRecord {
 	/** What the call would do, hashed; Always allow is offered only with one (#1020). */
 	identity?: string;
 	at: string;
-	expiresAt: string;
+	/** Absent: it waits until answered or stopped. */
+	expiresAt?: string;
 	clamped: boolean;
 	state: AskState;
 	/** The step it asked about; none when the agent named no call the run made. */
@@ -105,7 +106,7 @@ export function deriveAsks(
 				server: e.server ?? null,
 				...(e.identity ? { identity: e.identity } : {}),
 				at: e.ts,
-				expiresAt: e.expiresAt,
+				...(e.expiresAt ? { expiresAt: e.expiresAt } : {}),
 				clamped: e.clamped === true,
 				state: "waiting",
 				...(e.toolCallId ? { call: e.toolCallId } : {}),

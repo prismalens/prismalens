@@ -67,6 +67,9 @@ import {
 	type RunRuntimeNote,
 	type ThreadTitleSettings,
 	ThreadTitleSettingsSchema,
+	UNATTENDED_TURN_DEFAULT_MINUTES,
+	UNATTENDED_TURN_MINUTES,
+	type UnattendedTurnMinutes,
 	type UseDefault,
 	UseDefaultSchema,
 } from "@prismalens/contracts/schemas";
@@ -131,6 +134,8 @@ export interface AgentRuntime {
 	note: RunRuntimeNote | null;
 	/** The host let alert and schedule runs keep the GitHub token (#1020). */
 	unattendedGithub?: boolean;
+	/** How long an alert's or a schedule's turn may run (#1334); absent is the default. */
+	unattendedTurnLimitMs?: number;
 	/** Settings → Agent → Advanced; absent is the agent's own default (#1024 spec B). */
 	subagentLimits?: {
 		depth?: number;
@@ -171,6 +176,8 @@ export interface HarnessSettings {
 	alertAsks?: "wait";
 	/** Stored only when off: runs a restart cut off resume by default (#981). */
 	resumeAfterRestart?: boolean;
+	/** Stored only when not the default: minutes an alert's or a schedule's turn may run (#1334). */
+	unattendedTurnMinutes?: UnattendedTurnMinutes;
 	/** A long-idle thread with a large context (#1024); absent asks. */
 	coldResume?: "ask" | "compact" | "send";
 	/** Only ask above this many context tokens; absent is COLD_RESUME_TOKENS. */
@@ -230,6 +237,15 @@ function cleanProfileStatus(
 }
 
 /** Stored only when it is not the default. */
+function unattendedTurnField(raw: unknown): {
+	unattendedTurnMinutes?: UnattendedTurnMinutes;
+} {
+	return (UNATTENDED_TURN_MINUTES as readonly unknown[]).includes(raw) &&
+		raw !== UNATTENDED_TURN_DEFAULT_MINUTES
+		? { unattendedTurnMinutes: raw as UnattendedTurnMinutes }
+		: {};
+}
+
 function refreshMinutesField(raw: unknown): {
 	refreshMinutes?: RefreshMinutes;
 } {
@@ -268,6 +284,8 @@ export interface HarnessSettingsPatch {
 	unattendedGithub?: boolean;
 	alertAsks?: "decide" | "wait";
 	resumeAfterRestart?: boolean;
+	/** `null` goes back to the default. */
+	unattendedTurnMinutes?: UnattendedTurnMinutes | null;
 	/** A long-idle thread with a large context (#1024); absent asks. */
 	coldResume?: "ask" | "compact" | "send";
 	/** Only ask above this many context tokens; absent is COLD_RESUME_TOKENS. */
@@ -301,6 +319,7 @@ const RUNTIME_FIELDS = [
 	"unattendedGithub",
 	"alertAsks",
 	"resumeAfterRestart",
+	"unattendedTurnMinutes",
 	"subagentDepth",
 	"subagentConcurrency",
 	"subagentsOnStop",
@@ -839,6 +858,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			env,
 			policy: prismalensLaunchPolicy({ strict }),
 			...(s.unattendedGithub === true ? { unattendedGithub: true } : {}),
+			unattendedTurnLimitMs:
+				(s.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES) * 60_000,
 			subagentLimits: {
 				...(s.subagentDepth !== undefined ? { depth: s.subagentDepth } : {}),
 				...(s.subagentConcurrency !== undefined
@@ -1163,6 +1184,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(parsed.resumeAfterRestart === false
 					? { resumeAfterRestart: false }
 					: {}),
+				...unattendedTurnField(parsed.unattendedTurnMinutes),
 				...sessionRows(parsed),
 				...subagentLimitFields(
 					parsed.subagentDepth,
@@ -1283,6 +1305,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...((patch.resumeAfterRestart ?? current.resumeAfterRestart) === false
 				? { resumeAfterRestart: false }
 				: {}),
+			...unattendedTurnField(
+				patch.unattendedTurnMinutes === undefined
+					? current.unattendedTurnMinutes
+					: patch.unattendedTurnMinutes,
+			),
 			...sessionRows({
 				coldResume: patch.coldResume ?? current.coldResume,
 				coldResumeTokens: patch.coldResumeTokens ?? current.coldResumeTokens,

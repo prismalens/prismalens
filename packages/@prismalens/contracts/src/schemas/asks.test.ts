@@ -142,6 +142,26 @@ describe("projectAsks: legacy and new events in one shape (#1024)", () => {
 		});
 	});
 
+	it("a permission_ask with no expiresAt projects to an ask with no expiry, and one with it keeps it (#1334)", () => {
+		const open = (extra: Record<string, unknown>) =>
+			CanonicalEventSchema.parse({
+				...base,
+				kind: "permission_ask",
+				seq: 1,
+				askId: LEGACY,
+				title: "Run kubectl",
+				detail: "kubectl get pods",
+				toolKind: "execute",
+				...extra,
+			});
+		const [waits] = projectAsks(THREAD, [open({})]);
+		expect(waits?.ask).toMatchObject({ askId: LEGACY, kind: "permission" });
+		expect(waits?.ask).not.toHaveProperty("expiresAt");
+		expect(pendingAsks(THREAD, [open({})]).map((a) => a.askId)).toEqual([LEGACY]);
+		const [lapses] = projectAsks(THREAD, [open({ expiresAt: base.ts })]);
+		expect(lapses?.ask.expiresAt).toBe(base.ts);
+	});
+
 	it("pendingAsks keeps only what still waits, and ask_closed closes a new ask", () => {
 		expect(pendingAsks(THREAD, events).map((a) => a.askId)).toEqual([ASK]);
 		const closed = [

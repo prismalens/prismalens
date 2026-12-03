@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	ASK_KILL_MARGIN_MS,
 	type AskContext,
 	askIdentity,
 	askWindow,
@@ -42,6 +43,28 @@ describe("askWindow", () => {
 
 	it("30 s left -> 0 clamped", () => {
 		expect(askWindow(600_000, 130_000, 100_000)).toEqual({
+			timeoutMs: 0,
+			clamped: true,
+		});
+	});
+
+	it("no ask window and no wall clock: the ask never lapses, and nothing clamps it (#1334)", () => {
+		expect(askWindow(null, undefined, 50_000)).toEqual({
+			timeoutMs: null,
+			clamped: false,
+		});
+		expect(askWindow(null, undefined, 9_999_999_999)).toEqual({
+			timeoutMs: null,
+			clamped: false,
+		});
+	});
+
+	it("no ask window under a wall clock: what is left before the kill, less the margin (#1334)", () => {
+		expect(askWindow(null, 1_200_000, 60_000)).toEqual({
+			timeoutMs: 1_200_000 - 60_000 - ASK_KILL_MARGIN_MS,
+			clamped: true,
+		});
+		expect(askWindow(null, 130_000, 100_000)).toEqual({
 			timeoutMs: 0,
 			clamped: true,
 		});
@@ -284,6 +307,98 @@ describe("createAskChannel", () => {
 			outcome: "timed_out",
 		});
 		expect(channel.pending()).toHaveLength(0);
+	});
+
+	it("ctx.timeoutMs null never lapses: it waits through a day of fake time, then takes the person's answer (#1334)", async () => {
+		vi.useFakeTimers();
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const ac = new AbortController();
+		let settled = false;
+		const p = channel
+			.policy(
+				{
+					options: [
+						{ optionId: "once", kind: "allow_once" },
+						{ optionId: "reject", kind: "reject_once" },
+					],
+				},
+				{ askId: "ask1", signal: ac.signal, timeoutMs: null },
+			)
+			.then((d) => {
+				settled = true;
+				return d;
+			});
+		expect(vi.getTimerCount()).toBe(0);
+		await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+		expect(settled).toBe(false);
+		expect(channel.pending().map((a) => a.askId)).toEqual(["ask1"]);
+		expect(channel.answer("ask1", APPROVE)?.outcome).toBe("approved");
+		expect(await p).toEqual({
+			allow: true,
+			optionId: "once",
+			outcome: "approved",
+		});
+		expect(channel.pending()).toEqual([]);
+	});
+
+	it("ctx.timeoutMs null still ends on the turn's stop, a restart and close() (#1334)", async () => {
+		vi.useFakeTimers();
+		const channel = createAskChannel({ timeoutMs: 5000 });
+		const reject = [{ optionId: "reject", kind: "reject_once" }] as const;
+		const stopped = new AbortController();
+		const stoppedAsk = channel.policy(
+			{ options: [...reject] },
+			{ askId: "a-stop", signal: stopped.signal, timeoutMs: null },
+		);
+		const restarted = new AbortController();
+		const restartedAsk = channel.policy(
+			{ options: [...reject] },
+			{ askId: "a-restart", signal: restarted.signal, timeoutMs: null },
+		);
+		const closing = channel.policy(
+			{ options: [...reject] },
+			{ askId: "a-close", signal: new AbortController().signal, timeoutMs: null },
+		);
+		// Past any window the channel could have had, none of them has lapsed.
+		await vi.advanceTimersByTimeAsync(60 * 60_000);
+		stopped.abort();
+		restarted.abort(SHUTDOWN_REASON);
+		channel.close();
+		expect(await stoppedAsk).toMatchObject({ allow: false, outcome: "stopped" });
+		expect(await restartedAsk).toMatchObject({
+			allow: false,
+			outcome: "restarted",
+		});
+		expect(await closing).toMatchObject({ allow: false, outcome: "stopped" });
+		expect(channel.pending()).toEqual([]);
+	});
+
+	it("an absent ctx.timeoutMs keeps the channel's own timeout, and 0 still denies at once (#1334)", async () => {
+		vi.useFakeTimers();
+		const channel = createAskChannel({ timeoutMs: 60_000 });
+		const reject = [{ optionId: "reject", kind: "reject_once" }] as const;
+		const ac = new AbortController();
+		let settled = false;
+		const own = channel
+			.policy({ options: [...reject] }, { askId: "ask1", signal: ac.signal })
+			.then((d) => {
+				settled = true;
+				return d;
+			});
+		await vi.advanceTimersByTimeAsync(59_999);
+		expect(settled).toBe(false);
+		expect(channel.pending().map((a) => a.askId)).toEqual(["ask1"]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await own).toMatchObject({ outcome: "timed_out" });
+		expect(
+			await channel.policy(
+				{ options: [...reject] },
+				{ askId: "ask2", signal: ac.signal, timeoutMs: 0 },
+			),
+		).toMatchObject({
+			outcome: "timed_out",
+			why: "the run's time limit was reached",
+		});
 	});
 
 	it("ctx {timeoutMs: 1000, clamped: true} under fake timers lapses at 1 s with the time-limit why", async () => {
