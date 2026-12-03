@@ -457,9 +457,12 @@ export function makeNet({
 		...bases[0],
 		stallMs: 0,
 		bases,
-		/** The proxy/CA settings in force, applied once before the first request. */
-		ready() {
-			if (!applied && !parsed.base.startsWith("file:")) {
+		/**
+		 * The proxy/CA settings in force, applied once before the first request. A file: base needs
+		 * none for its artifacts; `remote` asks for them anyway, for a request to GitHub itself.
+		 */
+		ready(remote = false) {
+			if (!applied && (remote || !parsed.base.startsWith("file:"))) {
 				applied = networkSettings(env);
 				applyNetwork(applied);
 			}
@@ -1312,7 +1315,7 @@ async function switchTo(argv, ctx) {
 		let version = option(argv, "--version");
 		if (version === undefined) {
 			// The proxy and CA settings apply before the first request, as install() does for its own.
-			net.ready();
+			net.ready(true);
 			const trusted = net.bases?.at(-1) ?? net;
 			let releases;
 			try {

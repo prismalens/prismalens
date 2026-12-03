@@ -982,41 +982,47 @@ test("an uncontended repair points the pointer at the fresh copy", async () => {
 	assert.doesNotMatch(r.stderr, /the pointer moved/);
 });
 
-test("--launcher-switch nightly with no --version lists GitHub's releases through npm's proxy", {
-	skip:
-		!http.setGlobalProxyFromEnv &&
-		`Node ${process.version} has no http.setGlobalProxyFromEnv (24.14 or later)`,
-}, async () => {
-	const { dir, bin, cache } = setup();
-	const tunnels = [];
-	const proxy = http.createServer();
-	proxy.on("connect", (req, socket) => {
-		tunnels.push(req.url);
-		socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+for (const [from, baseOf] of [
+	["the default release base", () => ""],
+	// A file: mirror serves the artifacts, but the listing still goes to GitHub.
+	["a file: release base", (mirror) => pathToFileURL(mirror).href],
+])
+	test(`--launcher-switch nightly with no --version lists GitHub's releases through npm's proxy, with ${from}`, {
+		skip:
+			!http.setGlobalProxyFromEnv &&
+			`Node ${process.version} has no http.setGlobalProxyFromEnv (24.14 or later)`,
+	}, async () => {
+		const { dir, bin, mirror, cache } = setup();
+		const tunnels = [];
+		const proxy = http.createServer();
+		proxy.on("connect", (req, socket) => {
+			tunnels.push(req.url);
+			socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+		});
+		await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+		servers.push(proxy);
+		const npmrc = join(dir, "npmrc");
+		writeFileSync(
+			npmrc,
+			`https-proxy=http://127.0.0.1:${proxy.address().port}\n`,
+		);
+		const r = await launch(bin, ["--launcher-switch", "nightly"], {
+			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_RELEASE_BASE_URL: baseOf(mirror),
+			PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
+			npm_config_userconfig: npmrc,
+			NODE_USE_ENV_PROXY: "",
+			HTTPS_PROXY: "",
+			https_proxy: "",
+			HTTP_PROXY: "",
+			http_proxy: "",
+			NO_PROXY: "",
+			no_proxy: "",
+		});
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual([...new Set(tunnels)], ["api.github.com:443"]);
+		assert.match(
+			r.stderr,
+			/prismalens: couldn't list the nightlies on GitHub \(.*\); pass --version <nightly version>/s,
+		);
 	});
-	await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
-	servers.push(proxy);
-	const npmrc = join(dir, "npmrc");
-	writeFileSync(
-		npmrc,
-		`https-proxy=http://127.0.0.1:${proxy.address().port}\n`,
-	);
-	const r = await launch(bin, ["--launcher-switch", "nightly"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
-		PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
-		npm_config_userconfig: npmrc,
-		NODE_USE_ENV_PROXY: "",
-		HTTPS_PROXY: "",
-		https_proxy: "",
-		HTTP_PROXY: "",
-		http_proxy: "",
-		NO_PROXY: "",
-		no_proxy: "",
-	});
-	assert.equal(r.status, 1, r.stderr);
-	assert.deepEqual([...new Set(tunnels)], ["api.github.com:443"]);
-	assert.match(
-		r.stderr,
-		/prismalens: couldn't list the nightlies on GitHub \(.*\); pass --version <nightly version>/s,
-	);
-});

@@ -100,6 +100,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
+import { type OfferIo, offerToOpen } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import {
 	PICK_FOLDER_CHANNEL,
@@ -270,6 +271,16 @@ function updateChannel(): UpdateChannel {
 	return saved === "nightly" && nightlyBlockedBy(appOwner()) ? "stable" : saved;
 }
 
+const offerIo: OfferIo = {
+	check: () => checkRelease(),
+	channel: () => updateChannel(),
+	publish: (found) => {
+		update = found;
+		refreshTray();
+	},
+	showNoUpdate: (result) => showNoUpdate(result),
+};
+
 /**
  * Opens what upgrades this copy to `found`: its installer's download for a native copy, the
  * command for a copy the install script or a package manager owns. An offer not checked just
@@ -279,18 +290,8 @@ async function openUpdate(
 	found: Update | null,
 	checked = false,
 ): Promise<void> {
-	let fresh = found;
-	if (found && !checked) {
-		// A tray item or notification may predate a channel switch or a pruned nightly: look again.
-		const again = await checkRelease();
-		update = again.kind === "found" ? again.update : null;
-		refreshTray();
-		if (again.kind !== "found") {
-			await showNoUpdate(again);
-			return;
-		}
-		fresh = again.update;
-	}
+	const fresh = await offerToOpen(found, checked, offerIo);
+	if (fresh === undefined) return;
 	const owner = appOwner();
 	if (owner === "installer" || owner === "homebrew" || owner === "scoop") {
 		const command =
@@ -311,7 +312,7 @@ async function openUpdate(
 		if (response === 0) clipboard.writeText(command);
 		return;
 	}
-	// The channel can change while a dialog or check is open: never open another channel's file.
+	// The channel can change while a dialog is open: never open another channel's file.
 	if (fresh && fresh.channel !== updateChannel()) {
 		await openUpdate(fresh);
 		return;

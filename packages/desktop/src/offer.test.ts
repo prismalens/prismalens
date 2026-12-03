@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { UpdateChannel } from "@prismalens/config";
+import { describe, expect, it } from "vitest";
+import { offerToOpen } from "./offer.js";
+import type { Update, UpdateCheck } from "./updates.js";
+
+const offer = (version: string, channel: UpdateChannel): Update => ({
+	version,
+	channel,
+	url: `https://github.com/prismalens/prismalens/releases/tag/v${version}`,
+});
+
+const N9 = offer("0.9.1-nightly.20990101.9", "nightly");
+const N10 = offer("0.9.1-nightly.20990101.10", "nightly");
+const STABLE = offer("0.9.1", "stable");
+
+const found = (update: Update): UpdateCheck => ({ kind: "found", update });
+
+type Answer = {
+	result: UpdateCheck;
+	/** The channel saved by the time this check answers. */
+	switchedTo?: UpdateChannel;
+};
+
+/** An io over scripted check answers, logging every effect in order. */
+function fakeIo(saved: UpdateChannel, answers: Answer[] = []) {
+	const log: unknown[][] = [];
+	let channel = saved;
+	return {
+		log,
+		io: {
+			check: async (): Promise<UpdateCheck> => {
+				log.push(["check"]);
+				const next = answers.shift();
+				if (!next) throw new Error("a check nothing scripted");
+				channel = next.switchedTo ?? channel;
+				return next.result;
+			},
+			channel: () => channel,
+			publish: (update: Update | null) => {
+				log.push(["publish", update]);
+			},
+			showNoUpdate: async (result: UpdateCheck) => {
+				log.push(["showNoUpdate", result]);
+			},
+		},
+	};
+}
+
+describe("offerToOpen", () => {
+	it("returns null for no offer, without a check", async () => {
+		const { io, log } = fakeIo("nightly");
+		expect(await offerToOpen(null, false, io)).toBeNull();
+		expect(log).toEqual([]);
+	});
+
+	it("opens an offer checked just now on the saved channel, without a check", async () => {
+		const { io, log } = fakeIo("nightly");
+		expect(await offerToOpen(N9, true, io)).toBe(N9);
+		expect(log).toEqual([]);
+	});
+
+	it("replaces a pruned nightly with the current offer, the channel unchanged", async () => {
+		const { io, log } = fakeIo("nightly", [{ result: found(N10) }]);
+		expect(await offerToOpen(N9, false, io)).toBe(N10);
+		expect(log).toEqual([["check"], ["publish", N10]]);
+	});
+
+	it("clears a pruned nightly's offer and says there is none", async () => {
+		const { io, log } = fakeIo("nightly", [{ result: { kind: "none" } }]);
+		expect(await offerToOpen(N9, false, io)).toBeUndefined();
+		expect(log).toEqual([
+			["check"],
+			["publish", null],
+			["showNoUpdate", { kind: "none" }],
+		]);
+	});
+
+	it("says the check failed and leaves the published offer alone", async () => {
+		const { io, log } = fakeIo("nightly", [{ result: { kind: "failed" } }]);
+		expect(await offerToOpen(N9, false, io)).toBeUndefined();
+		expect(log).toEqual([["check"], ["showNoUpdate", { kind: "failed" }]]);
+	});
+
+	it("looks again when the channel changed since an offer was checked", async () => {
+		const { io, log } = fakeIo("stable", [{ result: found(STABLE) }]);
+		expect(await offerToOpen(N9, true, io)).toBe(STABLE);
+		expect(log).toEqual([["check"], ["publish", STABLE]]);
+	});
+
+	it("checks again when the channel flips during a check", async () => {
+		const { io, log } = fakeIo("nightly", [
+			{ result: found(N10), switchedTo: "stable" },
+			{ result: found(STABLE) },
+		]);
+		expect(await offerToOpen(N9, false, io)).toBe(STABLE);
+		expect(log).toEqual([
+			["check"],
+			["publish", N10],
+			["check"],
+			["publish", STABLE],
+		]);
+	});
+
+	it("gives up as failed after 3 checks that each met a channel flip", async () => {
+		const { io, log } = fakeIo("nightly", [
+			{ result: found(N10), switchedTo: "stable" },
+			{ result: found(STABLE), switchedTo: "nightly" },
+			{ result: found(N10), switchedTo: "stable" },
+		]);
+		expect(await offerToOpen(N9, false, io)).toBeUndefined();
+		expect(log).toEqual([
+			["check"],
+			["publish", N10],
+			["check"],
+			["publish", STABLE],
+			["check"],
+			["publish", N10],
+			["showNoUpdate", { kind: "failed" }],
+		]);
+	});
+});
