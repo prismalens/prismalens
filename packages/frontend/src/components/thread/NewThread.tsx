@@ -147,6 +147,8 @@ export function NewThread({
 		pick: WorkspacePick | null;
 		gone: boolean;
 	}>({ pick: null, gone: false });
+	// Leaving a project drops its pick; `mine` covers the render before this runs.
+	useEffect(() => setOwn({ pick: null, gone: false }), [projectId]);
 	const mine = own.projectId === projectId;
 	const workspace = mine ? own.pick : null;
 	const gone = mine && own.gone;

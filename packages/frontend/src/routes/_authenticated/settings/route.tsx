@@ -71,7 +71,9 @@ export const validateSettingsSearch = (
 		tab,
 		agent,
 		source,
-		...(add ? { add: true as const } : {}),
+		// Named even when refused: the router merges search over the raw query, so a dropped key
+		// would let `add=0` through.
+		add: add ? (true as const) : undefined,
 		...(q ? { q } : {}),
 		...(legacy ? { legacy: old } : {}),
 		...(legacy && typeof search.agent === "string"
