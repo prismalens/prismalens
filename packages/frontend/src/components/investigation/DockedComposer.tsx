@@ -536,6 +536,7 @@ export function DockedComposer({
 				choice={{ harness, model, effort, accessLevel, agentMode }}
 				onChoice={onChoice}
 				levelModesOnly={finished}
+				locked={live && !draft}
 				onSend={onSend}
 				ended={
 					ended

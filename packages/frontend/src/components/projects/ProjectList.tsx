@@ -89,7 +89,7 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 						text={getErrorMessage(repos.error)}
 						onRetry={() => void repos.refetch()}
 					/>
-				) : none ? (
+				) : none && !repos.restFailed ? (
 					<Blank
 						title="Add your first project"
 						testId="projects-none"
@@ -140,6 +140,12 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 							</li>
 						))}
 					</ul>
+				)}
+				{repos.restFailed && (
+					<Problem
+						text="Couldn't load every project."
+						onRetry={repos.readRest}
+					/>
 				)}
 			</div>
 		</div>

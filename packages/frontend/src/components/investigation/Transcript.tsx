@@ -383,7 +383,15 @@ export const Transcript = memo(function Transcript({
 	// The saved view level, or Full while Expand all holds for this thread (#1101 cat 12).
 	const view = useTranscriptView();
 	const [expandAll, setExpandAll] = useState(false);
-	useAppCommand("transcriptView", nextTranscriptView, !!window);
+	// Alt+V leaves Expand all, so the level its notice names is the one on screen.
+	useAppCommand(
+		"transcriptView",
+		() => {
+			setExpandAll(false);
+			nextTranscriptView();
+		},
+		!!window,
+	);
 	// Alt+V has no control on screen (Settings › Appearance holds it), so a notice says where it went.
 	const { toast } = useToast();
 	useEffect(

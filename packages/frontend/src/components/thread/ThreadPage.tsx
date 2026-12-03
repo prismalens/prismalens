@@ -28,8 +28,13 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { modelName, useAgentChoice } from "@/components/agent/agent-choice";
+import {
+	defaultAccessOf,
+	modelName,
+	useAgentChoice,
+} from "@/components/agent/agent-choice";
 import { useThreadFollow } from "@/components/attention/thread-follow";
+import { runFollowUpLevel } from "@/components/investigation/recheck";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
@@ -358,7 +363,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
-	const { harnesses, effective } = useAgentChoice();
+	const { harnesses, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation();
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -1998,9 +2003,14 @@ ${about}`
 								nextChoice.effort !== undefined
 									? nextChoice.effort
 									: (inv.effort ?? null),
+							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??
-								((inv.accessLevel ?? "supervised") as AccessLevel),
+								runFollowUpLevel(
+									inv,
+									defaultAccessOf(boxHarness, axes).level.level,
+									run.isActive,
+								),
 						}}
 						onChoice={(next) => {
 							// Another agent takes the thread over at the next send; its own model, its own effort.
@@ -2041,8 +2051,12 @@ ${about}`
 						footer={slots.composerFooter}
 						usageRing
 						context={
-							// One exchange has nothing to summarize; the control waits for a second message.
-							inv.usage && (recallable.length > 1 || win?.hasBefore)
+							// One short exchange has nothing to summarize; the control waits for a second message.
+							// A long first turn near the window counts too: the next send may need room.
+							inv.usage &&
+							(recallable.length > 1 ||
+								win?.hasBefore ||
+								(!!inv.usage.size && inv.usage.used * 2 >= inv.usage.size))
 								? {
 										used: inv.usage.used,
 										size: inv.usage.size,

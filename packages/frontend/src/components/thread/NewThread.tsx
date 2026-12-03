@@ -368,6 +368,8 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
+			// Until the workspace shows, a send could land somewhere the person never saw.
+			holdSend={reserveWorkspace}
 			usageRing
 			lean={lean}
 			onSend={onSend}

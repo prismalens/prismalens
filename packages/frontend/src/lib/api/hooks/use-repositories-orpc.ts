@@ -61,10 +61,17 @@ export function useAllRepositories(params?: { enabled?: boolean }) {
 		}),
 		enabled: params?.enabled ?? true,
 	});
-	const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+	const {
+		hasNextPage,
+		isFetchingNextPage,
+		isFetchNextPageError,
+		fetchNextPage,
+	} = q;
+	// A failed later page stops the reading; the rows so far stay and `restFailed` offers Retry.
 	useEffect(() => {
-		if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-	}, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+		if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError)
+			void fetchNextPage();
+	}, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 	// The same shape as one page of `useRepositories`, so a caller swaps the hook alone.
 	const data = useMemo(
 		() =>
@@ -78,9 +85,11 @@ export function useAllRepositories(params?: { enabled?: boolean }) {
 		data,
 		isLoading: q.isLoading,
 		isPending: q.isPending,
-		isError: q.isError,
-		error: q.error,
+		isError: q.isError && !q.data,
+		error: q.data ? null : q.error,
 		refetch: q.refetch,
+		restFailed: isFetchNextPageError ? q.error : null,
+		readRest: () => void fetchNextPage(),
 	};
 }
 

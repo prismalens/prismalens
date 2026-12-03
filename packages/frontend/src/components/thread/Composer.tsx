@@ -1364,8 +1364,11 @@ export function Composer({
 
 	/** Shift+Tab: the next permission level, said in one line (#1101 category 6 item 5). */
 	const cyclePermission = () => {
-		// The agent's own modes when it lists them, else the four levels (sheet §5).
-		const modes = agentModes(harness);
+		// The agent's own modes when it lists them, else the four levels (sheet §5); the menu's filter too.
+		const listed = agentModes(harness);
+		const modes = levelModesOnly
+			? listed?.filter((m) => levelOfMode(harness, m.id))
+			: listed;
 		const now = chosenMode(harness, choice.accessLevel, choice.agentMode);
 		const why = accessHint ?? (locked ? KEPT : null);
 		if (why) {
