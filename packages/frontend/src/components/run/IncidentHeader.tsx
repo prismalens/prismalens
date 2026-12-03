@@ -12,7 +12,7 @@ import {
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronLeft, MoreHorizontal, PanelRight } from "lucide-react";
+import { ChevronLeft, MoreHorizontal } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { MergeDialog } from "@/components/incidents/MergeDialog";
 import { DRAFT } from "@/components/incidents/record-context";
@@ -21,8 +21,11 @@ import { runAction } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import type { SurfaceSection } from "@/components/kit/SurfaceMenus";
 import { Hint } from "@/components/shared/Hint";
+import {
+	LayoutToggles,
+	useRightPanelControl,
+} from "@/components/shell/LayoutToggles";
 import { type MenuThread, useThreadCtx } from "@/components/shell/ThreadMenu";
-import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -153,6 +156,15 @@ export function IncidentHeader({
 	});
 
 	const resolve = () => (firing?.firing ? setConfirmOpen(true) : onResolve());
+	useRightPanelControl(
+		details
+			? {
+					open: details.open,
+					toggle: details.onToggle,
+					controls: "run-details",
+				}
+			: null,
+	);
 	const flagged = !!details && !details.open && details.flagged > 0;
 	const warned = !!details && !details.open && details.warns.length > 0;
 	const moreLabel = [
@@ -328,17 +340,6 @@ export function IncidentHeader({
 						Reopen
 					</Button>
 				)}
-				{details && (
-					<HeaderToggle
-						label={details.open ? "Close pane" : "Open the panel"}
-						pressed={details.open}
-						disabled={false}
-						onToggle={details.onToggle}
-						icon={<PanelRight className="size-4" aria-hidden />}
-						testId="panel-toggle"
-						controls="thread-panel"
-					/>
-				)}
 				<ThreadSection thread={thread}>
 					{(lead) => (
 						<SurfaceMore
@@ -377,6 +378,7 @@ export function IncidentHeader({
 						/>
 					)}
 				</ThreadSection>
+				<LayoutToggles />
 				<NoteDialog open={noteOpen} onOpenChange={setNoteOpen} />
 				<StatusUpdateDialog
 					open={updateOpen}

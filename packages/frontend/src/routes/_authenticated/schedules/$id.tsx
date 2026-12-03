@@ -36,6 +36,7 @@ import {
 import { useOlderTicks } from "@/components/schedules/use-older-ticks";
 import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
+import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useToast } from "@/hooks/use-toast";
@@ -182,6 +183,7 @@ function ScheduleHistoryPage() {
 							<span className="max-sm:sr-only">View only</span>
 						</span>
 					)}
+					<LayoutToggles />
 				</header>
 			</Surface>
 

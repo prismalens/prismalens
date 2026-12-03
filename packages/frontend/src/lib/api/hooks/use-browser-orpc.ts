@@ -106,7 +106,9 @@ export function useBrowserActions(threadId: string) {
 	});
 	const input = (tab: string, i: BrowserInput) =>
 		void client.browser.input({ id: threadId, tab, input: i }).catch(() => {});
-	return { open, navigate, control, close, input };
+	const resize = (tab: string, size: { width: number; height: number }) =>
+		void client.browser.resize({ id: threadId, tab, ...size }).catch(() => {});
+	return { open, navigate, control, close, input, resize };
 }
 
 /** Agent → "Agents can use the browser"; on by default (#1061). */

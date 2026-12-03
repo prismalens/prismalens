@@ -141,6 +141,13 @@ export const BrowserInputRequestSchema = /* @__PURE__ */ lazySchema(() =>
 		input: BrowserInputSchema,
 	}),
 );
+/** The pane's size in CSS pixels: the tab's viewport follows it, so the page fills the pane. */
+export const BrowserResizeInputSchema = /* @__PURE__ */ lazySchema(() =>
+	BrowserTabRefSchema.extend({
+		width: z.number().int().min(200).max(4_096),
+		height: z.number().int().min(150).max(4_096),
+	}),
+);
 export const BrowserControlInputSchema = /* @__PURE__ */ lazySchema(() =>
 	BrowserTabRefSchema.extend({
 		to: BrowserOwnerSchema,

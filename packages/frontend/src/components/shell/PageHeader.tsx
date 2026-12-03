@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { LayoutToggles } from "./LayoutToggles";
 
 /**
  * A list screen's top row (study-v2 §2.5 rule 2): the area's title, its
@@ -37,6 +38,7 @@ export function PageHeader({
 			{children}
 			<span className="flex-1" />
 			{primary}
+			<LayoutToggles />
 		</header>
 	);
 }

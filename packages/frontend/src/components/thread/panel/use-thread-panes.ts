@@ -41,12 +41,16 @@ const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
 export function useThreadPanes(o: {
 	threadId: string;
 	tabs: PanelTab[];
+	/** A git worktree: Changes has a diff to draw. */
 	workspace: boolean;
+	/** Any folder on disk: Files has something to list. */
+	folder?: boolean;
 	/** Kept for callers; the host browser opens in every app (#1061). */
 	desktopBrowser?: boolean;
 	onOpen: (id: PanelId) => void;
 }) {
 	const { threadId, tabs, workspace, onOpen } = o;
+	const folder = o.folder ?? workspace;
 	const terminal = useTerminalAvailability();
 	const [layout, setLayoutState] = useState<PaneLayout>(() =>
 		rememberedLayout(threadId),
@@ -63,12 +67,10 @@ export function useThreadPanes(o: {
 	);
 	const kind = tabs.find((t) => t.id === "kind");
 	const tools = useMemo<PaneTool[]>(() => {
-		const noCode = workspace
-			? undefined
-			: {
-					why: "This thread has no code worktree.",
-					next: "Start a thread from a project to get one.",
-				};
+		const noCode = {
+			why: "This thread has no code worktree.",
+			next: "Start a thread from a project to get one.",
+		};
 		return [
 			{
 				id: "thread",
@@ -81,14 +83,14 @@ export function useThreadPanes(o: {
 				label: "Changes",
 				detail: "The diff, by turn or against base",
 				keys: keysOf("app.paneChanges"),
-				...(noCode ? { unavailable: noCode } : {}),
+				...(workspace ? {} : { unavailable: noCode }),
 			},
 			{
 				id: "files",
 				label: "Files",
 				detail: "The worktree's files",
 				keys: keysOf("app.paneFiles"),
-				...(noCode ? { unavailable: noCode } : {}),
+				...(folder ? {} : { unavailable: noCode }),
 			},
 			{
 				id: "browser",
@@ -116,7 +118,7 @@ export function useThreadPanes(o: {
 					]
 				: []),
 		];
-	}, [workspace, terminal, kind]);
+	}, [workspace, folder, terminal, kind]);
 	const open = useCallback(
 		(id: PaneTool["id"]) => {
 			if (id === "terminal") {

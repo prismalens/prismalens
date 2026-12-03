@@ -349,6 +349,7 @@ function Live({
 			flash={view.flash}
 			onControl={(to) => actions.control.mutate({ tab: tab.id, to })}
 			onInput={(i) => actions.input(tab.id, i)}
+			onResize={(size) => actions.resize(tab.id, size)}
 			menu={menu}
 		/>
 	);
@@ -361,8 +362,11 @@ export function LiveView({
 	flash,
 	onControl,
 	onInput,
+	onResize,
 	menu,
 }: {
+	/** The frame area's size in CSS pixels, so the page is laid out to fill it. */
+	onResize?: (size: { width: number; height: number }) => void;
 	/** The tab's menu on its control strip, so one tab without a strip of tabs has it too. */
 	menu?: BrowserTabCtx;
 	tab: BrowserTab;
@@ -375,16 +379,48 @@ export function LiveView({
 	const view = { frame, flash };
 	const actions = { input: (_tab: string, i: BrowserInput) => onInput(i) };
 	const img = useRef<HTMLImageElement>(null);
+	const area = useRef<HTMLDivElement>(null);
 	const agent = live.owner === "agent";
+	const resized = useRef(onResize);
+	resized.current = onResize;
+	// A drag sends one size when it settles, not one per frame; each size relays out the page.
+	useEffect(() => {
+		const el = area.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let last = "";
+		const observer = new ResizeObserver(([e]) => {
+			if (!e) return;
+			const width = Math.max(200, Math.floor(e.contentRect.width));
+			const height = Math.max(150, Math.floor(e.contentRect.height));
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				const key = `${width}x${height}`;
+				if (key === last) return;
+				last = key;
+				resized.current?.({ width, height });
+			}, 150);
+		});
+		observer.observe(el);
+		return () => {
+			clearTimeout(timer);
+			observer.disconnect();
+		};
+	}, []);
 
-	/** The frame's CSS pixels under a pointer on the scaled image. */
+	/** The frame's CSS pixels under a pointer on the image, drawn contained and top-aligned. */
 	const at = (clientX: number, clientY: number) => {
 		const el = img.current;
 		if (!el || !view.frame) return null;
 		const r = el.getBoundingClientRect();
+		const scale = Math.min(
+			r.width / view.frame.width,
+			r.height / view.frame.height,
+		);
+		const left = (r.width - view.frame.width * scale) / 2;
 		return {
-			x: Math.max(0, ((clientX - r.left) / r.width) * view.frame.width),
-			y: Math.max(0, ((clientY - r.top) / r.height) * view.frame.height),
+			x: Math.max(0, (clientX - r.left - left) / scale),
+			y: Math.max(0, (clientY - r.top) / scale),
 		};
 	};
 	const onKey = (e: KeyboardEvent) => {
@@ -453,7 +489,10 @@ export function LiveView({
 			) : (
 				strip
 			)}
-			<div className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2">
+			<div
+				ref={area}
+				className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
+			>
 				{view.frame ? (
 					<div
 						// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.

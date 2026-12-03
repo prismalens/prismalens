@@ -8,32 +8,36 @@ import { cn } from "@/lib/utils";
 /** A header toggle in its fixed slot: there from the first paint, so nothing pops in. */
 export function HeaderToggle({
 	label,
+	keys,
 	pressed,
-	disabled,
+	disabled = false,
 	onToggle,
 	icon,
 	testId,
 	controls,
 }: {
 	label: string;
+	keys?: string[];
 	pressed: boolean;
-	disabled: boolean;
+	disabled?: boolean;
 	onToggle: () => void;
 	icon: ReactNode;
 	testId: string;
-	controls: string;
+	controls?: string;
 }) {
 	return (
-		<Hint label={label}>
+		<Hint label={label} keys={keys}>
+			{/* aria-disabled, not disabled: an inert toggle still shows its hint saying why. */}
 			<button
 				type="button"
 				aria-label={label}
 				aria-expanded={pressed}
-				aria-controls={controls}
-				disabled={disabled}
-				onClick={onToggle}
+				aria-controls={controls || undefined}
+				aria-disabled={disabled || undefined}
+				onClick={disabled ? undefined : onToggle}
 				className={cn(
-					"flex size-7 shrink-0 items-center justify-center rounded-control transition-colors duration-(--dur-instant) hover:bg-surface-3 disabled:opacity-50",
+					"flex size-7 shrink-0 items-center justify-center rounded-control transition-colors duration-(--dur-instant)",
+					disabled ? "cursor-default opacity-50" : "hover:bg-surface-3",
 					pressed ? "bg-surface-3 text-text-1" : "bg-surface-2 text-text-2",
 				)}
 				data-testid={testId}

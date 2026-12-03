@@ -77,6 +77,7 @@ export function PaneMenu({
 				paneBrowser: works("browser"),
 				terminal: works("terminal"),
 				paneKind: works("kind"),
+				paneAll: true,
 			},
 		},
 	};
