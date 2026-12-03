@@ -470,6 +470,11 @@ export function DockedComposer({
 							}
 						: {}),
 				});
+				// A level pick is for the send that carried it, as on the thread page.
+				if (to.accessLevel && inv) {
+					const { accessLevel: _sent, ...rest } = to;
+					setPicks({ id: inv.id, to: rest });
+				}
 			}
 		}
 	};

@@ -332,34 +332,47 @@ function MainBar({
 					</NavLink>
 				</Hint>
 				{opsDoor && (
-					// One labelled door alone read as a tab; it rides the icon row once earned.
+					// One labelled door alone read as a tab; at full width it rides the icon row once earned.
 					<span className={EARNED}>
-						<Hint
-							label={
-								opsDoor.hint
-									? `${opsDoor.label}: ${opsDoor.hint}`
-									: opsDoor.label
-							}
-							keys={goKey(opsDoor.label)}
-							side="right"
-						>
-							<NavLink
-								to={opsDoor.to}
-								aria-current={isOn(pathname, opsDoor.to) ? "page" : undefined}
-								aria-label={opsDoor.label}
-								className={cn(
-									FOOT_ICON,
-									isOn(pathname, opsDoor.to) && "bg-surface-3 text-text-1",
-								)}
-								data-testid={`nav-${opsDoor.slug}`}
+						<span className={FULL_CONTENTS}>
+							<Hint
+								label={
+									opsDoor.hint
+										? `${opsDoor.label}: ${opsDoor.hint}`
+										: opsDoor.label
+								}
+								keys={goKey(opsDoor.label)}
+								side="right"
 							>
-								{opsDoor.icon}
-							</NavLink>
-						</Hint>
+								<NavLink
+									to={opsDoor.to}
+									aria-current={isOn(pathname, opsDoor.to) ? "page" : undefined}
+									aria-label={opsDoor.label}
+									className={cn(
+										FOOT_ICON,
+										isOn(pathname, opsDoor.to) && "bg-surface-3 text-text-1",
+									)}
+									data-testid={`nav-${opsDoor.slug}`}
+								>
+									{opsDoor.icon}
+								</NavLink>
+							</Hint>
+						</span>
 					</span>
 				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
+				{/* The rail names its doors, so there Operations keeps its labelled door. */}
+				{opsDoor && (
+					<span className={EARNED}>
+						<span className={RAIL_ONLY}>
+							<DoorLink
+								door={{ ...opsDoor, slug: "incidents-rail" }}
+								on={isOn(pathname, opsDoor.to)}
+							/>
+						</span>
+					</span>
+				)}
 				{doors
 					.filter((d) => d.to !== "/settings" && !d.earned)
 					.map((door) =>
@@ -534,6 +547,7 @@ const DOOR =
 // Full width (from 1280, not folded) and the rail are CSS, so the prerendered sidebar is
 // already right and hydration changes nothing (#1101 category 12).
 const RAIL_ONLY = "contents xl:hidden [[data-sidebar-folded]_&]:contents";
+const FULL_CONTENTS = "contents max-xl:hidden [[data-sidebar-folded]_&]:hidden";
 const FULL_BLOCK = "hidden xl:block [[data-sidebar-folded]_&]:hidden";
 /** At full width the door's label shows, so its hint stays shut. */
 const sidebarFull = () =>

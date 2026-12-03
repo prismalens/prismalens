@@ -420,10 +420,12 @@ export function NewThread({
 						{top}
 						{reserveWorkspace && (
 							<span
-								aria-hidden
-								className="block h-7 max-sm:h-11"
+								role="status"
+								className="flex h-7 items-center px-2 text-meta text-text-3 max-sm:h-11"
 								data-testid="workspace-reserve"
-							/>
+							>
+								Reading workspaces
+							</span>
 						)}
 						{offersWorkspace && runBase && (
 							<WorkspacePicker

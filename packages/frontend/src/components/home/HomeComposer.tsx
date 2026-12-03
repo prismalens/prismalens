@@ -33,6 +33,7 @@ import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { codeWhere } from "@/components/services/service-detail.utils";
 import { Hint } from "@/components/shared/Hint";
+import { Problem } from "@/components/shared/State";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
@@ -226,6 +227,14 @@ export function HomeComposer({
 				onPick={pick}
 				onAddProject={() => setAdding(true)}
 			/>
+			{/* A partial list would read as every project; it says so beside the picker. */}
+			{reposQ.restFailed && (
+				<Problem
+					className="py-0 text-meta"
+					text="Couldn't load every project."
+					onRetry={reposQ.readRest}
+				/>
+			)}
 			{adding && (
 				<AddProjectFlow
 					onOpenChange={setAdding}
@@ -334,8 +343,11 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				// A project named before the list arrives may be a git one: hold its row until either answers.
 				runBaseLoading={
-					!!repo && projectKindOf(repo) === "repo" && runBase.isPending
+					repo
+						? projectKindOf(repo) === "repo" && runBase.isPending
+						: !!picked.project && reposQ.isPending
 				}
 				onRetryRunBase={
 					repo && runBase.isError ? () => void runBase.refetch() : undefined
