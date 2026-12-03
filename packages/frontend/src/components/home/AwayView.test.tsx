@@ -87,6 +87,7 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", async (importOriginal) => ({
 	>()),
 	useStartThread: () => ({ mutateAsync: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks/use-drafts-orpc")>()),

@@ -5,6 +5,7 @@
 import type {
 	ServiceKeptWorkspace,
 	RunWorkspaceSettings as Settings,
+	ThreadSettings,
 	WorkspaceRemoval,
 } from "@prismalens/contracts";
 import { act, createElement } from "react";
@@ -34,6 +35,8 @@ const state = {
 	removals: [] as WorkspaceRemoval[],
 	kept: [] as ServiceKeptWorkspace[],
 	updateMutate: vi.fn(),
+	threadSettings: undefined as ThreadSettings | undefined,
+	updateThreadSettings: vi.fn(),
 	copies: undefined as
 		| { location: string | null; defaultLocation: string; previous: string[] }
 		| undefined,
@@ -68,6 +71,15 @@ vi.mock("@tanstack/react-query", () => ({
 	},
 	useMutation: () => ({
 		mutate: state.updateMutate,
+		isPending: false,
+		error: null,
+	}),
+}));
+
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadSettings: () => ({ data: state.threadSettings }),
+	useUpdateThreadSettings: () => ({
+		mutate: state.updateThreadSettings,
 		isPending: false,
 		error: null,
 	}),
@@ -113,6 +125,8 @@ beforeEach(() => {
 	state.removals = [];
 	state.kept = [];
 	state.updateMutate = vi.fn();
+	state.threadSettings = undefined;
+	state.updateThreadSettings = vi.fn();
 	state.copies = undefined;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -123,6 +137,73 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	vi.restoreAllMocks();
+});
+
+// Radix Select opens on a pointer event and reads pointer capture.
+const domStubs: Record<string, () => unknown> = {
+	hasPointerCapture: () => false,
+	setPointerCapture: () => undefined,
+	releasePointerCapture: () => undefined,
+	scrollIntoView: () => undefined,
+};
+for (const [k, v] of Object.entries(domStubs)) {
+	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
+}
+
+describe("Settings → Runs → New threads work in", () => {
+	const trigger = () =>
+		container.querySelector('[data-testid="runs-work-in"]') as HTMLElement;
+
+	it("starts on a new worktree before Settings load, and shows what Settings hold after", async () => {
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(trigger().textContent).toBe("A new worktree");
+		state.threadSettings = {
+			settleAfterDays: 5,
+			newThreadsWorkIn: "checkout",
+		};
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(trigger().textContent).toBe("My checkout");
+		expect(
+			container.querySelector('[data-testid="runs-work-in-row"]')?.textContent,
+		).toContain("New threads work in");
+	});
+
+	it("saves newThreadsWorkIn, with the settle days Settings already hold", async () => {
+		state.threadSettings = { settleAfterDays: 5 };
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		await act(async () => {
+			trigger().dispatchEvent(
+				new PointerEvent("pointerdown", {
+					bubbles: true,
+					button: 0,
+					pointerType: "mouse",
+				}),
+			);
+		});
+		const options = Array.from(
+			document.body.querySelectorAll('[role="option"]'),
+			(o) => o.textContent,
+		);
+		expect(options).toEqual(["A new worktree", "My checkout"]);
+		const checkout = Array.from(
+			document.body.querySelectorAll('[role="option"]'),
+		).find((o) => o.textContent === "My checkout") as HTMLElement;
+		await act(async () => {
+			checkout.dispatchEvent(
+				new PointerEvent("pointerup", {
+					bubbles: true,
+					button: 0,
+					pointerType: "mouse",
+				}),
+			);
+			checkout.click();
+		});
+		expect(state.updateThreadSettings).toHaveBeenCalledTimes(1);
+		expect(state.updateThreadSettings).toHaveBeenCalledWith({
+			settleAfterDays: 5,
+			newThreadsWorkIn: "checkout",
+		});
+	});
 });
 
 describe("RunWorkspaceSettings", () => {
