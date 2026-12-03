@@ -400,7 +400,8 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		);
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=thread`);
-		await page.getByTestId("panel-new-tab").click();
+		await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
+		await page.getByTestId("menu-paneAll").click();
 		await expect(page.getByTestId("new-tab-page")).toBeVisible();
 		const listedWithKey = async (id: string) => {
 			const row = page.getByTestId(`new-tab-${id}`);

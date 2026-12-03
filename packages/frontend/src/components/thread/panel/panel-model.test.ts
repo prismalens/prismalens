@@ -79,19 +79,23 @@ describe("panelTabs (#1024)", () => {
 		]);
 	});
 
-	it("appends Browser when browser is true", () => {
+	it("appends Browser when browser is true, and includes Files and New tab when asked", () => {
 		expect(
 			panelTabs({
 				kind: "incident",
 				thread: true,
 				changes: true,
+				files: true,
 				browser: true,
+				newTab: true,
 			}),
 		).toEqual([
 			{ id: "kind", label: "Incident" },
 			{ id: "thread", label: "Details" },
 			{ id: "changes", label: "Changes" },
+			{ id: "files", label: "Files" },
 			{ id: "browser", label: "Browser" },
+			{ id: "new", label: "New tab" },
 		]);
 	});
 });

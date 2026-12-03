@@ -84,11 +84,11 @@ export const appTerminal = define.action({
 /** Opens or closes the right panel of whichever page has one. */
 export const appRightPanel = define.action({
 	id: "app.rightPanel",
-	label: "Show or hide the right panel",
+	label: "Open or close the right panel",
 	icon: PanelRight,
 	keys: {
 		combo: "Mod+Alt+B",
-		label: "Show or hide the right panel",
+		label: "Open or close the right panel",
 		group: "App",
 	},
 	when: (f) => !!f.is?.rightPanel,

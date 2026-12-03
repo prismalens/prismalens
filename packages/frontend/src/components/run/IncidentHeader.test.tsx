@@ -119,7 +119,7 @@ describe("IncidentHeader", () => {
 				details={{
 					open: true,
 					onToggle,
-					label: "Close pane",
+					label: "Close the panel",
 					flagged: 0,
 					warns: [],
 				}}
@@ -130,11 +130,12 @@ describe("IncidentHeader", () => {
 			'[data-testid="panel-toggle"]',
 		);
 		expect(toggleBtn).not.toBeNull();
-		expect(toggleBtn?.getAttribute("aria-label")).toBe("Close pane");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("Close the panel");
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-controls")).toBe("run-details");
 	});
 
-	it("does not render panel-toggle when details prop is omitted", async () => {
+	it("renders inert panel-toggle with aria-disabled when details prop is omitted", async () => {
 		const incident = makeIncident();
 
 		const { container } = await renderWithApp(
@@ -147,7 +148,14 @@ describe("IncidentHeader", () => {
 			/>,
 		);
 
-		const toggleBtn = container.querySelector('[data-testid="panel-toggle"]');
-		expect(toggleBtn).toBeNull();
+		const toggleBtn = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(toggleBtn).not.toBeNull();
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("No panel on this page");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
+		expect(toggleBtn?.hasAttribute("aria-controls")).toBe(false);
 	});
 });

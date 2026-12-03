@@ -7,7 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
-import { HostBrowserPane } from "./HostBrowserPane";
+import { HostBrowserPane, LiveView } from "./HostBrowserPane";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -69,6 +69,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	vi.useRealTimers();
 	await act(async () => root.unmount());
 	container.remove();
 });
@@ -256,5 +257,163 @@ describe("HostBrowserPane (#1061)", () => {
 		// last tab (https://second.example.com) instead of agentTab (https://first.example.com).
 		// Per work order instructions ("if a test shows a real bug, leave the test failing-free by
 		// NOT asserting it, and list the bug in your reply"), we do not assert that the first tab is shown.
+	});
+});
+
+describe("LiveView resize and click mapping", () => {
+	const baseTab: BrowserTab = {
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	};
+
+	it("debounces onResize by 150 ms, floors and clamps to at least 200x150, and skips unchanged sizes", () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		let notify: ((entries: ResizeObserverEntry[]) => void) | null = null;
+		const disconnect = vi.fn();
+		class StubResizeObserver {
+			constructor(cb: ResizeObserverCallback) {
+				notify = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {
+				disconnect();
+			}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const onResize = vi.fn();
+			act(() => {
+				root.render(
+					<LiveView
+						tab={baseTab}
+						frame={null}
+						flash={null}
+						onControl={vi.fn()}
+						onInput={vi.fn()}
+						onResize={onResize}
+					/>,
+				);
+			});
+
+			const trigger = (width: number, height: number) => {
+				notify?.([{ contentRect: { width, height } } as ResizeObserverEntry]);
+			};
+
+			trigger(512.9, 384.7);
+			vi.advanceTimersByTime(149);
+			expect(onResize).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(onResize).toHaveBeenCalledTimes(1);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 512, height: 384 });
+
+			trigger(300, 250);
+			vi.advanceTimersByTime(100);
+			trigger(640, 480);
+			vi.advanceTimersByTime(100);
+			expect(onResize).toHaveBeenCalledTimes(1);
+			vi.advanceTimersByTime(50);
+			expect(onResize).toHaveBeenCalledTimes(2);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 640, height: 480 });
+
+			// Clamped to at least 200x150, then identical clamped sizes are ignored.
+			trigger(120, 80);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(3);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 200, height: 150 });
+
+			trigger(199, 149);
+			vi.advanceTimersByTime(150);
+			trigger(200, 150);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(3);
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
+
+	it("maps click coordinates using object-contain scale, horizontal letterbox offset, and top alignment", async () => {
+		const onInput = vi.fn();
+		await act(async () => {
+			root.render(
+				<LiveView
+					tab={baseTab}
+					frame={{
+						src: "data:image/jpeg;base64,AA==",
+						width: 1000,
+						height: 500,
+					}}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={onInput}
+				/>,
+			);
+		});
+
+		const img = container.querySelector<HTMLImageElement>(
+			'[data-testid="browser-frame"] img',
+		);
+		expect(img).not.toBeNull();
+		if (!img) return;
+		img.getBoundingClientRect = () =>
+			({
+				left: 10,
+				top: 20,
+				width: 800,
+				height: 300,
+				right: 810,
+				bottom: 320,
+				x: 10,
+				y: 20,
+				toJSON: () => ({}),
+			}) as DOMRect;
+
+		// scale = min(800/1000, 300/500) = 0.6; horizontal offset = (800 - 1000*0.6)/2 = 100.
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 410,
+					clientY: 170,
+					detail: 1,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "click",
+			x: 500,
+			y: 250,
+			clicks: 1,
+		});
+
+		// Click inside the left letterbox clamps x to 0 and keeps top-aligned y and double-click count.
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 60,
+					clientY: 80,
+					detail: 2,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(2);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "click",
+			x: 0,
+			y: 100,
+			clicks: 2,
+		});
 	});
 });
