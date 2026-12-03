@@ -41,7 +41,7 @@
 		"new": "node packages/@prismalens/registry/src/cli.ts --config packages/frontend/registry.config.json new"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
+		"@biomejs/biome": "2.6.9",
 		"@copilotkit/aimock": "1.48.1",
 		"@lydell/node-pty": "1.2.0-beta.18",
 		"@sinonjs/fake-timers": "15.5.0",
