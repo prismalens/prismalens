@@ -7,6 +7,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SETTINGS_PAGES } from "./settings-pages";
 
+const h = vi.hoisted(() => ({ attempts: 0 }));
+
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,6 +18,12 @@ vi.mock("@/components/projects/ProjectList", () => ({
 		<div data-testid="projects-page" data-add={String(add)} />
 	),
 }));
+// General's code fails to load once, then arrives.
+vi.mock("./GeneralSettings", () => {
+	h.attempts += 1;
+	if (h.attempts < 2) throw new Error("chunk failed");
+	return { GeneralSettings: () => <div data-testid="general-page" /> };
+});
 vi.mock("./TriggersSettings", () => ({
 	TriggersSettings: () => <div data-testid="automation-page" />,
 }));
@@ -61,5 +69,28 @@ describe("the Projects and Triggers settings pages", () => {
 		expect(
 			host.querySelector('[data-testid="automation-page"]'),
 		).not.toBeNull();
+	});
+});
+
+describe("a settings page whose code does not load", () => {
+	const q = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+
+	it("holds the Loading placeholder while it loads, then says the page didn't load, and Retry loads it", async () => {
+		const Page = SETTINGS_PAGES.general;
+		act(() => root.render(<Page />));
+		expect(q("state-loading")).not.toBeNull();
+		expect(q("state-problem")).toBeNull();
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(q("state-problem")?.textContent).toBe("This page didn't load.Retry");
+		expect(q("state-loading")).toBeNull();
+		expect(q("general-page")).toBeNull();
+		await act(async () => q("state-problem")?.querySelector("button")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(q("state-problem")).toBeNull();
+		expect(q("general-page")).not.toBeNull();
 	});
 });

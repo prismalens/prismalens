@@ -20,9 +20,21 @@ vi.mock("../../infrastructure/dispatch/checkout-lease.js", async (real) => ({
 }));
 
 // A path the disk would resolve: an alias of the worktree git lists.
+const disk = vi.hoisted(() => ({
+	canonical: vi.fn(async (p: string): Promise<string | null> =>
+		p === "/alias/shop-fix" ? "/code/shop-fix" : p,
+	),
+	access: vi.fn(async (_: string): Promise<void> => {
+		throw Object.assign(new Error("no such file"), { code: "ENOENT" });
+	}),
+}));
 vi.mock("../../infrastructure/dispatch/folder-lock.js", async (real) => ({
 	...(await real<object>()),
-	canonical: vi.fn(async (p: string) => (p === "/alias/shop-fix" ? "/code/shop-fix" : p)),
+	canonical: disk.canonical,
+}));
+vi.mock("node:fs/promises", async (real) => ({
+	...(await real<object>()),
+	access: disk.access,
 }));
 
 const { ThreadsService } = await import("./threads.service.js");
@@ -331,6 +343,43 @@ describe("Work in: an existing worktree of the project", () => {
 			message:
 				"/code/shop is not a worktree of this project any more. Pick another, or start in a new worktree.",
 		});
+	});
+
+	it("takes a path git listed exactly as given, without resolving it on disk", async () => {
+		await start({ worktree: "/code/shop-fix" });
+		expect(disk.canonical).not.toHaveBeenCalled();
+		expect(disk.access).not.toHaveBeenCalled();
+		expect(job().thread.checkout).toBe("/code/shop-fix");
+	});
+
+	it("answers SERVICE_UNAVAILABLE, not CONFLICT, when the disk cannot resolve a path that still exists", async () => {
+		const message = "Couldn't read /code/slow-tree just now. Try again.";
+		disk.canonical.mockResolvedValueOnce(null);
+		disk.access.mockResolvedValueOnce(undefined);
+		await expect(start({ worktree: "/code/slow-tree" })).rejects.toMatchObject({
+			code: "SERVICE_UNAVAILABLE",
+			message,
+		});
+		disk.canonical.mockResolvedValueOnce(null);
+		disk.access.mockRejectedValueOnce(Object.assign(new Error("busy"), { code: "EBUSY" }));
+		await expect(start({ worktree: "/code/slow-tree" })).rejects.toMatchObject({
+			code: "SERVICE_UNAVAILABLE",
+			message,
+		});
+		expect(disk.access).toHaveBeenCalledWith("/code/slow-tree");
+		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(lease.takeLease).not.toHaveBeenCalled();
+	});
+
+	it("answers CONFLICT, as before, when the path is not on disk at all", async () => {
+		disk.canonical.mockResolvedValueOnce(null);
+		disk.access.mockRejectedValueOnce(Object.assign(new Error("no such file"), { code: "ENOENT" }));
+		await expect(start({ worktree: "/code/gone-tree" })).rejects.toMatchObject({
+			code: "CONFLICT",
+			message:
+				"/code/gone-tree is not a worktree of this project any more. Pick another, or start in a new worktree.",
+		});
+		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
 	});
 
 	it("refuses a second thread in a worktree another is working in, offering a new worktree", async () => {

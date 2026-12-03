@@ -520,6 +520,19 @@ describe("checkout leases (#1024)", () => {
 		]);
 	}, 30_000);
 
+	it.skipIf(process.platform === "win32")(
+		"lists a worktree whose path holds a newline, whole (a newline cannot be in a Windows path)",
+		async () => {
+			const trees = repo("trees-newline");
+			const odd = join(env.root, "trees-new\nline");
+			git(trees, "worktree", "add", "-q", "-b", "odd", odd);
+			expect(await lease.checkoutWorktrees(trees)).toEqual([
+				{ path: await canonical(odd), branch: "odd" },
+			]);
+		},
+		30_000,
+	);
+
 	it("a worktree add on the borrowed checkout is refused and leaves no worktree behind", async () => {
 		const trees = repo("trees-refused");
 		const made = join(env.root, "trees-refused-new");

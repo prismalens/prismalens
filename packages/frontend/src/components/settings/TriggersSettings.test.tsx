@@ -14,6 +14,9 @@ import { TriggersSettings } from "./TriggersSettings";
 
 const h = vi.hoisted(() => ({
 	last: undefined as { at: string; accepted: number } | undefined,
+	pending: false,
+	error: false,
+	refetch: undefined as unknown as () => void,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -27,7 +30,12 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
 vi.mock("@/lib/api/hooks/use-webhooks-orpc", () => ({
-	useLastDelivery: () => ({ data: h.last }),
+	useLastDelivery: () => ({
+		data: h.last,
+		isPending: h.pending,
+		isError: h.error,
+		refetch: h.refetch,
+	}),
 }));
 vi.mock("@/components/schedules/SchedulesSection", () => ({
 	NewScheduleAction: () => <button type="button" data-testid="new-schedule" />,
@@ -41,6 +49,9 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	h.last = undefined;
+	h.pending = false;
+	h.error = false;
+	h.refetch = vi.fn();
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -72,12 +83,43 @@ describe("Settings → Triggers", () => {
 		expect(q("auto-receiving")).toBeNull();
 	});
 
-	it("names the last delivery and how many alerts it accepted", () => {
-		h.last = { at: "2020-03-04T09:30:00.000Z", accepted: 3 };
+	it("names the last delivery's time and how many alerts it accepted", () => {
+		// Local noon and local 09:30 the same day: the shown time does not move with the zone.
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date(2020, 2, 4, 12, 0));
+		h.last = { at: new Date(2020, 2, 4, 9, 30).toISOString(), accepted: 3 };
 		act(() => root.render(<TriggersSettings />));
 		expect(q("auto-nothing-yet")).toBeNull();
-		expect(q("auto-receiving")?.textContent).toMatch(
-			/^Last delivery .*3 accepted$/,
+		expect(q("auto-receiving")?.textContent).toBe(
+			"Last delivery 09:303 accepted",
 		);
+		vi.useRealTimers();
+	});
+
+	it("says it couldn't read deliveries when the read failed, never that nothing was received, and Retry reads again", () => {
+		h.error = true;
+		act(() => root.render(<TriggersSettings />));
+		expect(q("auto-nothing-yet")).toBeNull();
+		expect(q("auto-receiving")).toBeNull();
+		const problem = q("state-problem");
+		expect(problem?.textContent).toBe("Couldn't read deliveries.Retry");
+		act(() => problem?.querySelector("button")?.click());
+		expect(h.refetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows neither the delivery line nor the problem while the read is pending", () => {
+		h.pending = true;
+		act(() => root.render(<TriggersSettings />));
+		expect(q("auto-nothing-yet")).toBeNull();
+		expect(q("auto-receiving")).toBeNull();
+		expect(q("state-problem")).toBeNull();
+	});
+
+	it("keeps the last delivery it has when a refresh fails", () => {
+		h.error = true;
+		h.last = { at: new Date().toISOString(), accepted: 1 };
+		act(() => root.render(<TriggersSettings />));
+		expect(q("auto-receiving")).not.toBeNull();
+		expect(q("state-problem")).toBeNull();
 	});
 });

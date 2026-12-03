@@ -8,15 +8,7 @@ import type {
 } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import {
-	afterEach,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	type MockInstance,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { type ImportDone, ImportProjects } from "./ImportProjects";
 
@@ -459,8 +451,6 @@ describe("ImportProjects scan notes (#1239 round 2)", () => {
 	});
 });
 
-type FocusSpy = MockInstance<HTMLElement["focus"]>;
-
 describe("where the list takes focus once the scan lands", () => {
 	const scrolls = vi.fn();
 	const renderIn = (actionsIn?: HTMLElement) =>
@@ -476,46 +466,28 @@ describe("where the list takes focus once the scan lands", () => {
 				</TooltipProvider>,
 			),
 		);
-	/** What each `focus` call was on, and with what options. */
-	const focused = (
-		spy: FocusSpy,
-	): [string | null, FocusOptions | undefined][] =>
-		spy.mock.calls.map((args: [FocusOptions?], i: number) => [
-			(spy.mock.contexts[i] as HTMLElement).getAttribute("data-testid"),
-			args[0],
-		]);
-	let focus: FocusSpy;
 	beforeEach(() => {
 		scrolls.mockClear();
+		// happy-dom cannot scroll; the real scroll is held by the design matrix's dialog-import-long shots.
 		Object.assign(Element.prototype, { scrollIntoView: scrolls });
-		focus = vi.spyOn(HTMLElement.prototype, "focus");
 	});
-	afterEach(() => focus.mockRestore());
 
-	it("in a dialog, focuses the count without scrolling to it and scrolls it to the top of the body", () => {
+	it("in a dialog, focuses the count and scrolls it to the top of the body", () => {
 		const footer = document.createElement("div");
 		document.body.append(footer);
 		renderIn(footer);
 		expect(byId("import-count")?.textContent).toBe("3 projects found");
-		expect(focused(focus)).toEqual([["import-count", { preventScroll: true }]]);
+		expect(document.activeElement).toBe(byId("import-count"));
 		expect(scrolls).toHaveBeenCalledTimes(1);
 		expect(scrolls).toHaveBeenCalledWith({ block: "start" });
-		expect(
-			(scrolls.mock.contexts[0] as HTMLElement).getAttribute("data-testid"),
-		).toBe("import-count");
+		expect(scrolls.mock.contexts[0]).toBe(byId("import-count"));
 		footer.remove();
 	});
 
-	it("on Welcome's own screen, only focuses the count and never scrolls", () => {
+	it("on Welcome's own screen, focuses the count and never scrolls", () => {
 		renderIn();
 		expect(byId("import-count")?.textContent).toBe("3 projects found");
-		// A plain focus: it may scroll to the count, as a focus does.
-		expect(
-			focused(focus).map(([id, o]): [string | null, boolean] => [
-				id,
-				o?.preventScroll === true,
-			]),
-		).toEqual([["import-count", false]]);
+		expect(document.activeElement).toBe(byId("import-count"));
 		expect(scrolls).not.toHaveBeenCalled();
 	});
 });

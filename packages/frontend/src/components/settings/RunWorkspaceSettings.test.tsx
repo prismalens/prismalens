@@ -37,6 +37,8 @@ const state = {
 	updateMutate: vi.fn(),
 	threadSettings: undefined as ThreadSettings | undefined,
 	updateThreadSettings: vi.fn(),
+	threadSettingsError: false,
+	refetchThreadSettings: vi.fn(),
 	copies: undefined as
 		| { location: string | null; defaultLocation: string; previous: string[] }
 		| undefined,
@@ -77,7 +79,11 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadSettings: () => ({ data: state.threadSettings }),
+	useThreadSettings: () => ({
+		data: state.threadSettings,
+		isError: state.threadSettingsError,
+		refetch: state.refetchThreadSettings,
+	}),
 	useUpdateThreadSettings: () => ({
 		mutate: state.updateThreadSettings,
 		isPending: false,
@@ -127,6 +133,8 @@ beforeEach(() => {
 	state.updateMutate = vi.fn();
 	state.threadSettings = undefined;
 	state.updateThreadSettings = vi.fn();
+	state.threadSettingsError = false;
+	state.refetchThreadSettings = vi.fn();
 	state.copies = undefined;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -166,6 +174,29 @@ describe("Settings → Runs → New threads work in", () => {
 		expect(
 			container.querySelector('[data-testid="runs-work-in-row"]')?.textContent,
 		).toContain("New threads work in");
+	});
+
+	const problem = () =>
+		container.querySelector<HTMLElement>(
+			'[data-testid="runs-new-threads"] [data-testid="state-problem"]',
+		);
+
+	it("says it couldn't read the setting when the read failed with nothing cached, and Retry reads it again", async () => {
+		state.threadSettingsError = true;
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(problem()?.textContent).toBe("Couldn't read this setting.Retry");
+		await act(async () => problem()?.querySelector("button")?.click());
+		expect(state.refetchThreadSettings).toHaveBeenCalledTimes(1);
+	});
+
+	it("says nothing while the read is fine, or when a failed refresh left cached settings", async () => {
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(problem()).toBeNull();
+		state.threadSettingsError = true;
+		state.threadSettings = { settleAfterDays: 5, newThreadsWorkIn: "checkout" };
+		await act(async () => root.render(createElement(RunWorkspaceSettings)));
+		expect(problem()).toBeNull();
+		expect(trigger().textContent).toBe("My checkout");
 	});
 
 	it("saves newThreadsWorkIn, with the settle days Settings already hold", async () => {
