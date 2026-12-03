@@ -304,30 +304,45 @@ export function ContextTable({
 							<tbody>
 								{breakdown.rows.map((r) => (
 									<tr key={r.category} data-category={r.category}>
-										<td className="py-0.5 text-text-2">
-											{onPick ? (
+										{onPick ? (
+											// The whole row opens the category, so its numbers are part of the button's name.
+											<td colSpan={3} className="py-0">
 												<button
 													type="button"
 													onClick={() => onPick(r.category)}
-													className="-mx-1 flex min-h-6 items-center gap-1 rounded-control px-1 text-left hover:bg-surface-3 hover:text-text-1"
+													className="-mx-1 grid min-h-6 w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-2 rounded-control px-1 text-left hover:bg-surface-3"
 													data-testid={`context-category-${r.category}`}
 												>
-													{CATEGORY_LABEL[r.category]}
-													<ChevronRight
-														aria-hidden
-														className="size-3.5 text-text-3"
-													/>
+													<span className="flex min-w-0 items-center gap-1 text-text-2">
+														<span className="truncate">
+															{CATEGORY_LABEL[r.category]}
+														</span>
+														<ChevronRight
+															aria-hidden
+															className="size-3.5 shrink-0 text-text-3"
+														/>
+													</span>
+													<span className="text-right text-text-1">
+														{tokenCount(r.tokens)}
+													</span>
+													<span className="text-right text-text-3">
+														{percentWord(r.percent, r.tokens)}
+													</span>
 												</button>
-											) : (
-												CATEGORY_LABEL[r.category]
-											)}
-										</td>
-										<td className="py-0.5 text-right text-text-1">
-											{tokenCount(r.tokens)}
-										</td>
-										<td className="w-12 py-0.5 text-right text-text-3">
-											{percentWord(r.percent, r.tokens)}
-										</td>
+											</td>
+										) : (
+											<>
+												<td className="py-0.5 text-text-2">
+													{CATEGORY_LABEL[r.category]}
+												</td>
+												<td className="py-0.5 text-right text-text-1">
+													{tokenCount(r.tokens)}
+												</td>
+												<td className="w-12 py-0.5 text-right text-text-3">
+													{percentWord(r.percent, r.tokens)}
+												</td>
+											</>
+										)}
 									</tr>
 								))}
 								{!breakdown.estimateOnly && (
