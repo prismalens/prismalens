@@ -247,6 +247,8 @@ export function SourceConnectDialog({
 	const [kindId, setKindId] = useState(initialKind);
 	const [name, setName] = useState("");
 	const [url, setUrl] = useState("");
+	// The kind the address was filled or typed for: a credential never goes to another kind's host.
+	const [urlKind, setUrlKind] = useState<string | null>(null);
 	const [credKind, setCredKind] = useState<SourceCredentialKind>("bearer");
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [showErrors, setShowErrors] = useState(false);
@@ -284,6 +286,7 @@ export function SourceConnectDialog({
 		setKindId(start);
 		setName(replacing?.label ?? "");
 		setUrl(fixed ? `https://${fixed}` : "");
+		setUrlKind(fixed ? start : null);
 		setCredKind("bearer");
 		setValues({});
 		setShowErrors(false);
@@ -460,7 +463,10 @@ export function SourceConnectDialog({
 								<Input
 									id={urlId}
 									value={url}
-									onChange={(e) => setUrl(e.target.value)}
+									onChange={(e) => {
+										setUrl(e.target.value);
+										setUrlKind(kindId);
+									}}
 									placeholder={kind.url}
 									aria-describedby={describedBy}
 									aria-invalid={showErrors && !host ? true : undefined}
@@ -561,13 +567,11 @@ export function SourceConnectDialog({
 						<Button
 							variant="primary"
 							onClick={() => {
-								// A code host's address is known; only a self-managed one is typed.
-								// A code host's address follows the kind; a typed one stays.
-								const filled = SOURCE_KINDS.some(
-									(k) => k.git && k.url === url.trim(),
-								);
-								if (kind.git && (!url.trim() || filled)) setUrl(kind.url);
-								else if (!kind.git && filled) setUrl("");
+								// An address is kept only for the kind it was given for; a code host's is known.
+								if (urlKind !== kindId || !url.trim()) {
+									setUrl(kind.git ? kind.url : "");
+									setUrlKind(kindId);
+								}
 								setStep(1);
 							}}
 						>
