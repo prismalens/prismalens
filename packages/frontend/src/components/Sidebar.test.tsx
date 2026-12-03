@@ -236,8 +236,8 @@ describe("Sidebar doors (#1101 navigation)", () => {
 			),
 			(e) => e.getAttribute("data-testid"),
 		);
-		// Threads is the rail's sheet button; the list shows at full width.
-		expect(doors).toEqual(["nav-threads"]);
+		// Operations is the rail's labelled door and Threads is its sheet button; full width shows the list.
+		expect(doors).toEqual(["nav-incidents-rail", "nav-threads"]);
 		expect(
 			container.querySelector(
 				'[data-testid="sidebar"] nav[aria-label="Areas"] [data-testid="nav-incidents"]',
@@ -290,15 +290,47 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(topOps()?.getAttribute("aria-current")).toBeNull();
 	});
 
-	it("wraps the Operations icon in a span carrying the earned-visibility class", async () => {
+	it("wraps the Operations icon in full-width-only and earned-visibility spans", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
-		const wrapper = container.querySelector(
+		const inner = container.querySelector(
 			'[data-testid="nav-incidents"]',
 		)?.parentElement;
-		expect(wrapper?.tagName).toBe("SPAN");
-		expect(wrapper?.className).toBe(
-			"hidden [[data-nav-operations]_&]:contents",
+		expect(inner?.tagName).toBe("SPAN");
+		expect(inner?.className).toBe(
+			"contents max-xl:hidden [[data-sidebar-folded]_&]:hidden",
 		);
+		const outer = inner?.parentElement;
+		expect(outer?.tagName).toBe("SPAN");
+		expect(outer?.className).toBe("hidden [[data-nav-operations]_&]:contents");
+	});
+
+	it('draws Operations on the rail with aria-label and visible text "Operations", aria-current="page" on /incidents, inside earned and rail-only spans', async () => {
+		state.pathname = "/incidents";
+		await act(async () => root.render(createElement(Sidebar)));
+		const door = container.querySelector('[data-testid="nav-incidents-rail"]');
+		expect(door?.tagName).toBe("A");
+		expect(door?.getAttribute("aria-label")).toBe("Operations");
+		expect(door?.getAttribute("aria-current")).toBe("page");
+		const spans = Array.from(door?.querySelectorAll(":scope > span") ?? []);
+		expect(spans[1]?.textContent).toBe("Operations");
+		expect(spans[2]?.textContent).toBe("Operations");
+		expect(spans[2]?.className).toContain("max-xl:block");
+		const railOnly = door?.parentElement;
+		expect(railOnly?.tagName).toBe("SPAN");
+		expect(railOnly?.className).toBe(
+			"contents xl:hidden [[data-sidebar-folded]_&]:contents",
+		);
+		const earned = railOnly?.parentElement;
+		expect(earned?.tagName).toBe("SPAN");
+		expect(earned?.className).toBe("hidden [[data-nav-operations]_&]:contents");
+
+		state.pathname = "/new";
+		await act(async () => root.render(createElement(Sidebar)));
+		expect(
+			container
+				.querySelector('[data-testid="nav-incidents-rail"]')
+				?.getAttribute("aria-current"),
+		).toBeNull();
 	});
 
 	it("draws Search and New thread as icon buttons with no visible text, New thread a link to /new", async () => {

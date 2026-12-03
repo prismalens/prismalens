@@ -3,25 +3,29 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadStartSubject } from "@prismalens/contracts";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeComposer } from "./HomeComposer";
 
 const h = vi.hoisted(() => ({
 	repos: undefined as Record<string, unknown>[] | undefined,
+	reposPending: false,
+	restFailed: null as Error | null,
+	readRest: vi.fn(),
 	pending: true,
 	box: null as {
 		runBaseLoading?: boolean;
 		scopeSubject: ThreadStartSubject;
 		onText: (text: string) => void;
+		top?: ReactNode;
 	} | null,
 }));
 
 vi.mock("@/components/thread/NewThread", () => ({
 	NewThread: (props: NonNullable<typeof h.box>) => {
 		h.box = props;
-		return null;
+		return <>{props.top ?? null}</>;
 	},
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({
@@ -30,7 +34,12 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	useAgentChoice: () => ({ isLoading: true }),
 }));
 vi.mock("@/lib/api/hooks", () => {
-	const useRepositories = () => ({ data: h.repos && { data: h.repos } });
+	const useRepositories = () => ({
+		data: h.repos && { data: h.repos },
+		isPending: h.reposPending,
+		restFailed: h.restFailed,
+		readRest: h.readRest,
+	});
 	return {
 		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
@@ -72,6 +81,9 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	h.repos = undefined;
+	h.reposPending = false;
+	h.restFailed = null;
+	h.readRest.mockReset();
 	h.pending = true;
 	h.box = null;
 	container = document.createElement("div");
@@ -115,5 +127,31 @@ describe("Home's box while a project's run base loads (COMP1)", () => {
 			repositoryId: "r1",
 		});
 		expect(h.box?.runBaseLoading ?? false).toBe(false);
+	});
+
+	it("tells NewThread the run base is loading when search.project is set and the project list is still pending", async () => {
+		h.repos = undefined;
+		h.reposPending = true;
+		await act(async () =>
+			root.render(<HomeComposer search={{ project: "r1" }} />),
+		);
+		expect(h.box?.scopeSubject).toEqual({
+			kind: "project",
+			repositoryId: "r1",
+		});
+		expect(h.box?.runBaseLoading).toBe(true);
+	});
+
+	it("shows a state-problem with Retry inside composer-top when useAllRepositories reports restFailed, calling readRest on click", async () => {
+		h.repos = [project("folder", false)];
+		h.restFailed = new Error("page 2 failed");
+		await act(async () => root.render(<HomeComposer />));
+		const top = container.querySelector('[data-testid="composer-top"]');
+		const problem = top?.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toBe("Couldn't load every project.Retry");
+		const retry = problem?.querySelector("button") as HTMLButtonElement;
+		expect(retry.textContent).toBe("Retry");
+		await act(async () => retry.click());
+		expect(h.readRest).toHaveBeenCalledTimes(1);
 	});
 });

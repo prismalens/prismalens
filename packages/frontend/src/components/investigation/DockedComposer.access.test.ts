@@ -214,6 +214,39 @@ describe("the incident page composer on a finished run (COMP1)", () => {
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 
+	it("clears the picked access level after sending so the next untouched send carries no accessLevel", async () => {
+		setRecord({});
+		await render();
+		const chip = q2("access-chip");
+		if (!chip) throw new Error("no access chip");
+		await act(async () => chip.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const row = q2("access-level-full-access");
+		if (!row) throw new Error("the access chip did not open");
+		await act(async () => row.click());
+		await type("fix it");
+		await click("composer-send");
+
+		expect(h.sendMessage).toHaveBeenCalledTimes(1);
+		const firstOptions = h.sendMessage.mock.calls[0]?.[2] as {
+			to?: { accessLevel?: string };
+		};
+		expect(firstOptions.to).toEqual({ accessLevel: "full-access" });
+
+		await type("next step");
+		await click("composer-send");
+
+		expect(h.sendMessage).toHaveBeenCalledTimes(2);
+		const secondOptions = h.sendMessage.mock.calls[1]?.[2] as {
+			to?: { accessLevel?: string };
+			fields?: { accessLevel?: string };
+		};
+		expect(secondOptions.to).toBeUndefined();
+		expect(secondOptions.fields?.accessLevel).toBeUndefined();
+	});
+
 	it("locks the access chip while the run is live and picking does not call record.newRun", async () => {
 		setRecord({});
 		(h.record.run as { state: string }).state = "working";

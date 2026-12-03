@@ -790,9 +790,10 @@ describe("the new-thread box while the run base loads (COMP1)", () => {
 		/>
 	);
 
-	it("holds the workspace chip's place with an aria-hidden h-7 reserve, then swaps it for the picker", async () => {
+	it("holds the workspace chip's place with a status Reading workspaces h-7 reserve, then swaps it for the picker", async () => {
 		await act(async () => root.render(loading(undefined, true)));
-		expect(reserve()?.getAttribute("aria-hidden")).toBe("true");
+		expect(reserve()?.getAttribute("role")).toBe("status");
+		expect(reserve()?.textContent).toBe("Reading workspaces");
 		// The chip's own height class (kit/Picker).
 		expect(reserve()?.classList.contains("h-7")).toBe(true);
 		expect(chip()).toBeNull();
