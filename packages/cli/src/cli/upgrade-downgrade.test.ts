@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+// `pl upgrade` offered an older version, run as the command (#1239 (c)). `--check` on every run,
+// so no case installs anything.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runCommand } from "citty";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+	current: "",
+	workspace: "",
+	releaseReady: vi.fn(async (_version: string) => true),
+	log: {
+		error: vi.fn(),
+		warn: vi.fn(),
+		info: vi.fn(),
+		success: vi.fn(),
+		start: vi.fn(),
+	},
+}));
+
+vi.mock("consola", () => ({ default: h.log, consola: h.log }));
+vi.mock("../version.js", () => ({ cliVersion: () => h.current }));
+vi.mock("./update-notice.js", async (original) => ({
+	...(await original<typeof import("./update-notice.js")>()),
+	releaseReady: h.releaseReady,
+}));
+// The machine's own service, workspace and install channel must not decide these cases.
+vi.mock("@prismalens/config", async (original) => ({
+	...(await original<typeof import("@prismalens/config")>()),
+	installChannel: () => "npm",
+	updateOwner: () => "npm",
+	installedService: () => null,
+	getAppDataDir: () => h.workspace,
+}));
+
+import upgrade from "./upgrade.js";
+
+const NIGHTLY = "0.5.7-nightly.20261127.37";
+
+beforeEach(() => {
+	h.workspace = mkdtempSync(join(tmpdir(), "pl-downgrade-"));
+	vi.clearAllMocks();
+	vi.stubEnv("PRISMALENS_ALLOW_DOWNGRADE", "");
+	vi.stubEnv("PRISMALENS_UPDATE_CHANNEL", "");
+	// What npm's launcher tells the runtime it started.
+	vi.stubEnv("PRISMALENS_LAUNCHER", "/usr/local/bin/pl");
+	vi.stubEnv("PRISMALENS_LAUNCHER_NODE", "/usr/local/bin/node");
+	vi.stubEnv("PRISMALENS_LAUNCHER_VERSION", "0.5.6");
+	vi.spyOn(process, "exit").mockImplementation((code) => {
+		throw new Error(`exit ${code}`);
+	});
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+	rmSync(h.workspace, { recursive: true, force: true });
+});
+
+const run = (current: string, ...args: string[]) => {
+	h.current = current;
+	return runCommand(upgrade, { rawArgs: [...args, "--check"] });
+};
+
+const refusal = (pinned: string, current: string) =>
+	`${pinned} is older than the ${current} installed. A workspace ${current} has migrated won't open in ${pinned}; see https://docs.prismalens.io/install/ before going back. Set PRISMALENS_ALLOW_DOWNGRADE=1 to install it anyway.`;
+
+describe("pl upgrade offered an older version (#1239)", () => {
+	it.each([
+		[NIGHTLY, ["--channel", "stable", "--version", "0.5.6"]],
+		[NIGHTLY, ["--version", "0.5.6"]],
+		["0.5.8", ["--version", "v0.5.6"]],
+	])("on npm at %s refuses %j and checks no download", async (current, args) => {
+		await expect(run(current, ...args)).rejects.toThrow("exit 1");
+		expect(h.log.error.mock.calls).toEqual([[refusal("0.5.6", current)]]);
+		expect(h.releaseReady).not.toHaveBeenCalled();
+		expect(h.log.info).not.toHaveBeenCalledWith(
+			expect.stringContaining("is available"),
+		);
+	});
+
+	it("goes ahead under PRISMALENS_ALLOW_DOWNGRADE=1, naming the backup to restore", async () => {
+		vi.stubEnv("PRISMALENS_ALLOW_DOWNGRADE", "1");
+		await run(NIGHTLY, "--channel", "stable", "--version", "0.5.6");
+		expect(h.log.error).not.toHaveBeenCalled();
+		expect(h.log.warn.mock.calls).toEqual([
+			[
+				`Installing 0.5.6, older than the ${NIGHTLY} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${NIGHTLY} migrated the workspace, pl up refuses to start until you restore the prismalens.db.bak-* file in ${h.workspace} made before that migration.`,
+			],
+		]);
+		expect(h.releaseReady).toHaveBeenCalledWith("0.5.6");
+		expect(h.log.info).toHaveBeenCalledWith(
+			`0.5.6 is available on the stable channel (you have ${NIGHTLY}, installed with npm). Upgrade with: pl upgrade --version 0.5.6`,
+		);
+	});
+
+	it("still takes a newer pin, its v dropped", async () => {
+		await run("0.5.6", "--version", "v0.9.0");
+		expect(h.log.error).not.toHaveBeenCalled();
+		expect(h.log.warn).not.toHaveBeenCalled();
+		expect(h.releaseReady).toHaveBeenCalledWith("0.9.0");
+		expect(h.log.info).toHaveBeenCalledWith(
+			"0.9.0 is available on the stable channel (you have 0.5.6, installed with npm). Upgrade with: pl upgrade --version 0.9.0",
+		);
+	});
+
+	it.each(["0.09.1", "0.9.1-nightly.20990101.01"])(
+		"refuses --version %s before any download is checked",
+		async (raw) => {
+			await expect(run("0.5.6", "--version", raw)).rejects.toThrow("exit 1");
+			expect(h.log.error.mock.calls).toEqual([
+				[
+					`--version takes an exact version like 0.5.1 or 0.5.2-nightly.20261111.1, not "${raw}".`,
+				],
+			]);
+			expect(h.releaseReady).not.toHaveBeenCalled();
+		},
+	);
+});

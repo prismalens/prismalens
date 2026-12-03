@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AboutSchema } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AboutService, latestBackup } from "./about.service.js";
 
@@ -104,7 +105,9 @@ describe("AboutService", () => {
 		expect(a.updateChannel).toEqual({
 			current: "stable",
 			fromEnv: false,
-			nightlyBlockedBy: "not_npm",
+			nightlyBlockedBy: "no_nightly_package",
+			nightlyBlockedText:
+				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 			leavingNightly: null,
 			nightlyBuild: false,
 		});
@@ -114,6 +117,50 @@ describe("AboutService", () => {
 		const a = await about({ PRISMALENS_UPDATE_CHANNEL: "nightly", PRISMALENS_UPDATE_CHECK: "off" }, github(false));
 		expect(a.updateChannel?.current).toBe("nightly");
 		expect(a.updateChannel?.fromEnv).toBe(true);
+	});
+});
+
+describe("AboutService nightly by owner, and the channel it then follows (#1239)", () => {
+	const spawned = (owner: string | undefined): NodeJS.ProcessEnv => ({
+		PRISMALENS_RUN_MODE: "electron",
+		PRISMALENS_APP_OWNER: owner,
+		PRISMALENS_UPDATE_CHECK: "off",
+	});
+
+	it.each([
+		["native-nsis", null, null, "nightly"],
+		["native-dmg", null, null, "nightly"],
+		["native-deb", null, null, "nightly"],
+		[
+			"scoop",
+			"no_nightly_package",
+			"Scoop carries stable releases only, so this copy follows stable. scoop update moves it.",
+			"stable",
+		],
+		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
+		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
+		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.", "stable"],
+	])(
+		"a spawned backend owned by %s with nightly saved reports block %s and the text for it: %s",
+		async (owner, block, text, current) => {
+			writeFileSync(
+				join(workspace, "update-channel.json"),
+				JSON.stringify({ channel: "nightly" }),
+			);
+			const a = await about(spawned(owner), github(false));
+			expect(a.updateChannel?.nightlyBlockedBy).toBe(block);
+			expect(a.updateChannel?.nightlyBlockedText).toBe(text);
+			expect(a.updateChannel?.current).toBe(current);
+		},
+	);
+
+	it("the contract takes the two owner blocks and no longer not_npm", () => {
+		const block =
+			AboutSchema.shape.updateChannel.unwrap().shape.nightlyBlockedBy;
+		expect(block.unwrap().options).toEqual([
+			"no_nightly_package",
+			"unknown_owner",
+		]);
 	});
 });
 

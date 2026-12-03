@@ -84,7 +84,9 @@ describe("AboutSettings release channel", () => {
 			updateChannel: {
 				current: "stable",
 				fromEnv: false,
-				nightlyBlockedBy: "not_npm",
+				nightlyBlockedBy: "no_nightly_package",
+				nightlyBlockedText:
+					"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 				leavingNightly: null,
 			},
 		};
@@ -100,7 +102,7 @@ describe("AboutSettings release channel", () => {
 				(e) => e.getAttribute("aria-description"),
 			).join("\n"),
 		).toContain(
-			"Nightly builds run through npm's launcher; this copy was installed with the installer",
+			"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 		);
 	});
 

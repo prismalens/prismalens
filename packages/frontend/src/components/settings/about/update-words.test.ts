@@ -100,7 +100,7 @@ describe("update-words", () => {
 			...availableAbout,
 			updateChannel: {
 				current: "nightly",
-				nightlyBlockedBy: "not_npm",
+				nightlyBlockedBy: "no_nightly_package",
 				fromEnv: false,
 				leavingNightly: null,
 			},

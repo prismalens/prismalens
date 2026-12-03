@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { describe, expect, it } from "vitest";
+import { type OwnerEvidence, resolveAppOwner } from "./owner.js";
+
+const MAC = "/Applications/PrismaLens.app/Contents/MacOS/PrismaLens";
+const SCOOP =
+	"C:\\Users\\ada\\scoop\\apps\\prismalens-app\\current\\PrismaLens.exe";
+
+/** A copy with no evidence at all; each case adds what its layout leaves behind. */
+const evidence = (over: Partial<OwnerEvidence>): OwnerEvidence => ({
+	platform: "darwin",
+	execPath: MAC,
+	stamp: "zip",
+	installedByScript: () => false,
+	caskRecord: () => false,
+	version: "0.9.0",
+	...over,
+});
+/** A Caskroom that records exactly 0.9.0. */
+const cask = (version: string) => version === "0.9.0";
+
+describe("resolveAppOwner (#1239)", () => {
+	it.each([
+		["nsis", "win32", "C:\\p\\PrismaLens.exe", "native-nsis"],
+		["dmg", "darwin", MAC, "native-dmg"],
+		["deb", "linux", "/opt/PrismaLens/prismalens", "native-deb"],
+	] as const)(
+		"a %s stamp on %s at %s is %s",
+		(stamp, platform, execPath, owner) => {
+			expect(resolveAppOwner(evidence({ stamp, platform, execPath }))).toBe(
+				owner,
+			);
+		},
+	);
+
+	it("is native-dmg for a cask later replaced by the dmg: the stamp wins over the record", () => {
+		expect(resolveAppOwner(evidence({ stamp: "dmg", caskRecord: cask }))).toBe(
+			"native-dmg",
+		);
+	});
+
+	it("is homebrew for a dmg later replaced by the cask: a zip stamp with a Caskroom record", () => {
+		expect(resolveAppOwner(evidence({ caskRecord: cask }))).toBe("homebrew");
+	});
+
+	it("is unknown when the Caskroom record names another version", () => {
+		expect(
+			resolveAppOwner(evidence({ caskRecord: cask, version: "0.9.1" })),
+		).toBe("unknown");
+	});
+
+	it("is unknown for a zip bundle outside /Applications beside a Caskroom record", () => {
+		expect(
+			resolveAppOwner(
+				evidence({
+					execPath: "/Users/ada/PrismaLens.app/Contents/MacOS/PrismaLens",
+					caskRecord: cask,
+				}),
+			),
+		).toBe("unknown");
+	});
+
+	it("is installer when the script's receipt names this bundle", () => {
+		expect(
+			resolveAppOwner(
+				evidence({
+					platform: "linux",
+					execPath: "/home/ada/.local/share/prismalens/desktop/app/prismalens",
+					installedByScript: () => true,
+				}),
+			),
+		).toBe("installer");
+	});
+
+	it("is unknown for a script bundle copied to another path", () => {
+		expect(
+			resolveAppOwner(
+				evidence({
+					platform: "linux",
+					execPath: "/home/ada/Downloads/app/prismalens",
+					installedByScript: () => false,
+				}),
+			),
+		).toBe("unknown");
+	});
+
+	it("is scoop under apps\\prismalens-app\\current", () => {
+		expect(
+			resolveAppOwner(evidence({ platform: "win32", execPath: SCOOP })),
+		).toBe("scoop");
+	});
+
+	it("is unknown for a Scoop app moved out of that folder", () => {
+		expect(
+			resolveAppOwner(
+				evidence({ platform: "win32", execPath: "D:\\tools\\PrismaLens.exe" }),
+			),
+		).toBe("unknown");
+	});
+
+	it("is unknown for an unstamped bundle, whatever records sit beside it", () => {
+		const records = { installedByScript: () => true, caskRecord: cask };
+		expect(resolveAppOwner(evidence({ stamp: null, ...records }))).toBe(
+			"unknown",
+		);
+		expect(
+			resolveAppOwner(
+				evidence({
+					stamp: null,
+					platform: "win32",
+					execPath: SCOOP,
+					...records,
+				}),
+			),
+		).toBe("unknown");
+	});
+});

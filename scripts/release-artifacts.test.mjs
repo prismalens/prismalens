@@ -565,7 +565,7 @@ test("the Smart App Control, Homebrew and nightly notes and the install commands
 		[
 			"Smart App Control, where it is on, blocks unsigned apps with no override, so the PrismaLens app can't open there until it is signed (#697).",
 			"Installed PrismaLens with Homebrew? Run `brew uninstall --cask prismalens-app` first (your data stays), or keep upgrading with Homebrew.",
-			"A nightly desktop install doesn't tell you about newer versions yet. To go back to stable, install a stable download newer than this nightly. If it says your workspace was written by a newer build, wait for the next stable.",
+			"A nightly desktop install tells you about newer nightlies once you choose Nightly in Settings → About. To go back to stable, choose Stable there: the app links the first stable release newer than this nightly.",
 			{
 				unix: "curl -fsSL https://prismalens.io/install.sh | sh",
 				win32: "irm https://prismalens.io/install.ps1 | iex",

@@ -63,6 +63,8 @@ test("1: a runtime installed for a switch survives a concurrent switch's prune",
 	const env = {
 		PRISMALENS_LAUNCHER_DIR: cache,
 		PRISMALENS_RELEASE_BASE_URL: url,
+		// Both orders must switch here: the older one landing second is otherwise refused (#1239).
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
 	for (let round = 0; round < 4; round++) {

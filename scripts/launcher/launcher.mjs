@@ -1350,10 +1350,13 @@ async function switchTo(argv, ctx) {
 		if (!pointer?.previous)
 			throw new LauncherError("there is no previous runtime to switch to");
 		want = pointer.previous;
+		// Refused before the npm advice below, which an older launcher would only meet again at start.
+		const refused = downgradeRefusal(want, pointer.current, { restore });
+		if (refused) throw new LauncherError(refused);
 		// A stable runtime is this launcher's own version; another one comes from npm.
 		if (want.channel === "stable" && want.version !== own.version)
 			throw new LauncherError(
-				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run pl again`,
+				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run pl again${older(want.version, pointer.current.version) ? " with PRISMALENS_ALLOW_DOWNGRADE=1 set" : ""}`,
 			);
 	} else
 		throw new LauncherError(

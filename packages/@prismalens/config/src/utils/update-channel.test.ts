@@ -12,12 +12,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	APP_OWNERS,
+	appOwnerOf,
 	effectiveUpdateChannel,
 	isNightlyBuild,
 	isUpdateChannel,
 	leavingNightlyNote,
 	nightlyBlockedBy,
+	nightlyBlockedText,
 	readUpdateChannel,
+	updateOwner,
 	writeUpdateChannel,
 } from "./update-channel.js";
 
@@ -154,27 +158,104 @@ describe("writeUpdateChannel", () => {
 	});
 });
 
-describe("nightlyBlockedBy", () => {
-	it("returns null for npm and not_npm for other install channels", () => {
-		expect(nightlyBlockedBy("npm")).toBe(null);
-		expect(nightlyBlockedBy("installer")).toBe("not_npm");
-		expect(nightlyBlockedBy("homebrew")).toBe("not_npm");
-		expect(nightlyBlockedBy("scoop")).toBe("not_npm");
-		expect(nightlyBlockedBy("electron")).toBe("not_npm");
-	});
-});
+// Every owner a copy can have (#1239 (a)). The script app is blocked until the scripts read nightly.
+const OWNERS = [
+	["npm", null, null],
+	["native-nsis", null, null],
+	["native-dmg", null, null],
+	["native-deb", null, null],
+	[
+		"installer",
+		"no_nightly_package",
+		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+	],
+	[
+		"homebrew",
+		"no_nightly_package",
+		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade moves it.",
+	],
+	[
+		"scoop",
+		"no_nightly_package",
+		"Scoop carries stable releases only, so this copy follows stable. scoop update moves it.",
+	],
+	[
+		"unknown",
+		"unknown_owner",
+		"PrismaLens can't tell how this copy was installed, so it follows stable. Install a download from the release page to follow nightly.",
+	],
+] as const;
 
-describe("effectiveUpdateChannel", () => {
-	it("maps saved nightly to stable for installer and nightly for npm", () => {
-		const dir = makeTmpDir();
-		try {
-			writeUpdateChannel(dir, "nightly");
-			expect(effectiveUpdateChannel(dir, "installer", {})).toBe("stable");
-			expect(effectiveUpdateChannel(dir, "npm", {})).toBe("nightly");
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+// Every owner but the npm CLI can be an app's.
+const APP = OWNERS.slice(1).map(([owner]) => owner);
+
+describe("the owner table (#1239)", () => {
+	it("names the app owners", () => {
+		expect(APP_OWNERS).toEqual([
+			"native-nsis",
+			"native-dmg",
+			"native-deb",
+			"installer",
+			"homebrew",
+			"scoop",
+			"unknown",
+		]);
 	});
+
+	it.each(OWNERS)(
+		"%s: blocked by %s, saying so, and a saved nightly reads accordingly",
+		(owner, block, text) => {
+			expect(nightlyBlockedBy(owner)).toBe(block);
+			expect(nightlyBlockedText(owner)).toBe(text);
+			const dir = makeTmpDir();
+			try {
+				writeUpdateChannel(dir, "nightly");
+				expect(effectiveUpdateChannel(dir, owner, {})).toBe(
+					block === null ? "nightly" : "stable",
+				);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it.each(APP)(
+		"a backend the app spawns takes %s from PRISMALENS_APP_OWNER",
+		(owner) => {
+			const env = {
+				PRISMALENS_RUN_MODE: "electron",
+				PRISMALENS_APP_OWNER: owner,
+			};
+			expect(appOwnerOf(env)).toBe(owner);
+			expect(updateOwner(env, "/usr/bin/node")).toBe(owner);
+		},
+	);
+
+	it.each([undefined, "", "npm", "native", "electron"])(
+		"a spawned backend given %j as its app owner is unknown",
+		(value) => {
+			const env = {
+				PRISMALENS_RUN_MODE: "electron",
+				PRISMALENS_APP_OWNER: value,
+			};
+			expect(appOwnerOf(env)).toBe("unknown");
+			expect(updateOwner(env, "/usr/bin/node")).toBe("unknown");
+		},
+	);
+
+	it.each([
+		[{}, "/usr/bin/node", "npm"],
+		[{ PRISMALENS_INSTALL: "standalone" }, "/x/node", "installer"],
+		[{}, "/opt/homebrew/Cellar/prismalens/0.9.0/bin/node", "homebrew"],
+		[{}, "C:\\u\\scoop\\apps\\prismalens\\current\\node.exe", "scoop"],
+	] as const)(
+		"outside the app, %j at %s is owned by %s, whatever PRISMALENS_APP_OWNER says",
+		(env, execPath, owner) => {
+			expect(
+				updateOwner({ ...env, PRISMALENS_APP_OWNER: "native-dmg" }, execPath),
+			).toBe(owner);
+		},
+	);
 });
 
 describe("leavingNightlyNote", () => {

@@ -5,13 +5,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-	NIGHTLY_NPM_ONLY,
 	nightlyBlockedBy,
+	nightlyBlockedText,
 	readUpdateChannel,
 	writeUpdateChannel,
 } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	allowDowngrade,
 	commandVersion,
 	pinnedVersionValid,
 	launcherInfo,
@@ -50,9 +51,9 @@ describe("launcherSteps (#717)", () => {
 	});
 });
 
-describe("rollbackSteps (#717)", () => {
+describe("rollbackSteps, marked --restore (#717, #1239)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.7" };
-	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--workspace", "/w"];
+	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--restore", "--workspace", "/w"];
 	const trial = { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" };
 	it("puts back the recorded stable runtime: its launcher first, never the shared previous", () => {
 		const steps = rollbackSteps(
@@ -183,13 +184,32 @@ describe("upgradeEnv (#965)", () => {
 });
 
 describe("pinnedVersionValid", () => {
-	it("accepts valid pinned versions and rejects invalid or unsupported on npm and installer", () => {
-		expect(pinnedVersionValid("0.5.4-nightly.20261111.7", "npm")).toBe(true);
-		expect(pinnedVersionValid("0.5.4", "npm")).toBe(true);
-		expect(pinnedVersionValid("v0.5.4", "npm")).toBe(false);
-		expect(pinnedVersionValid("0.5.4-nightly.01", "npm")).toBe(false);
-		expect(pinnedVersionValid("0.5.4-nightly.20261111.7", "installer")).toBe(false);
-		expect(pinnedVersionValid("0.5.4", "installer")).toBe(true);
+	it.each([
+		["0.5.4", "0.5.4"],
+		["v0.9.0", "0.9.0"],
+		["0.5.4-nightly.20261111.7", "0.5.4-nightly.20261111.7"],
+	])("reads %s as %s, whatever the channel", (raw, version) => {
+		expect(pinnedVersionValid(raw)).toBe(version);
+	});
+
+	it.each([
+		"0.09.1",
+		"0.9.1-nightly.20990101.01",
+		"0.5.4-nightly.01",
+		"0.9.1-rc.1",
+		"vv0.9.0",
+		"latest",
+	])("refuses %s", (raw) => {
+		expect(pinnedVersionValid(raw)).toBe(null);
+	});
+});
+
+describe("allowDowngrade (#1239)", () => {
+	it("is on for PRISMALENS_ALLOW_DOWNGRADE=1 only", () => {
+		expect(allowDowngrade({ PRISMALENS_ALLOW_DOWNGRADE: "1" })).toBe(true);
+		expect(allowDowngrade({ PRISMALENS_ALLOW_DOWNGRADE: "0" })).toBe(false);
+		expect(allowDowngrade({ PRISMALENS_ALLOW_DOWNGRADE: "true" })).toBe(false);
+		expect(allowDowngrade({})).toBe(false);
 	});
 });
 
@@ -198,6 +218,7 @@ describe("resolveUpdateChannel", () => {
 		readUpdateChannel,
 		writeUpdateChannel,
 		nightlyBlockedBy,
+		nightlyBlockedText,
 	};
 
 	it("requested nightly on npm sets nightly, saves to workspace file, and returns note", () => {
@@ -214,11 +235,13 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("requested nightly on installer returns error NIGHTLY_NPM_ONLY and writes no file", () => {
+	it("requested nightly on installer returns the installer's error and writes no file", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "nightly", {});
-			expect(res).toEqual({ error: NIGHTLY_NPM_ONLY });
+			expect(res).toEqual({
+				error: "The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+			});
 			expect(readUpdateChannel(workspace, {})).toBe("stable");
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
@@ -259,7 +282,7 @@ describe("resolveUpdateChannel", () => {
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "stable", env);
 			expect(res).toEqual({
 				channel: "stable",
-				note: `Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set. This copy was installed with installer, so it follows stable. ${NIGHTLY_NPM_ONLY}`,
+				note: `Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set. The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.`,
 			});
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
@@ -273,7 +296,7 @@ describe("resolveUpdateChannel", () => {
 			const res = resolveUpdateChannel(realConfig, workspace, "homebrew", undefined, {});
 			expect(res).toEqual({
 				channel: "stable",
-				note: `This copy was installed with homebrew, so it follows stable. ${NIGHTLY_NPM_ONLY}`,
+				note: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade moves it.",
 			});
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
