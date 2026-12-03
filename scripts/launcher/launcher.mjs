@@ -1311,6 +1311,8 @@ async function switchTo(argv, ctx) {
 	else if (kind === "nightly") {
 		let version = option(argv, "--version");
 		if (version === undefined) {
+			// The proxy and CA settings apply before the first request, as install() does for its own.
+			net.ready();
 			const trusted = net.bases?.at(-1) ?? net;
 			let releases;
 			try {
@@ -1466,16 +1468,23 @@ async function repair({ root, target, own, net }) {
 		unlock();
 	}
 	const current = record(want, rt);
-	await claim(root, target, net, rt, (now) =>
-		now?.current?.dir === current.dir
+	await claim(root, target, net, rt, (now) => {
+		// A switch that landed during the download wins: repair rewrites only the runtime it repaired.
+		if (now?.current && !same(now.current, current)) {
+			net.log(
+				`the pointer moved to ${now.current.channel} ${now.current.version} while repairing ${want.version}; it was left as it is`,
+			);
+			return null;
+		}
+		return now?.current?.dir === current.dir
 			? null
 			: {
 					current,
 					previous:
 						(same(now?.current, current) ? now?.previous : now?.current) ??
 						null,
-				},
-	);
+				};
+	});
 	for (const f of old) {
 		if (!fs.existsSync(f.dir)) net.log(`removed ${f.dir}`);
 		else if (leased(f.dir))

@@ -92,6 +92,27 @@ describe("resolveAppOwner (#1239)", () => {
 		).toBe("scoop");
 	});
 
+	const win32 = (execPath: string) =>
+		resolveAppOwner(evidence({ platform: "win32", execPath }));
+
+	it("is scoop under Scoop's version folder, where no_junction runs it from", () => {
+		expect(
+			win32("C:\\Users\\ada\\scoop\\apps\\prismalens-app\\0.9.0\\PrismaLens.exe"),
+		).toBe("scoop");
+	});
+
+	it("is unknown under prismalens-app\\<version> with no Scoop apps parent", () => {
+		expect(win32("D:\\tools\\prismalens-app\\0.9.0\\PrismaLens.exe")).toBe(
+			"unknown",
+		);
+	});
+
+	it("is unknown under a Scoop folder that is neither current nor a version", () => {
+		expect(
+			win32("C:\\Users\\ada\\scoop\\apps\\prismalens-app\\old\\PrismaLens.exe"),
+		).toBe("unknown");
+	});
+
 	it("is unknown for a Scoop app moved out of that folder", () => {
 		expect(
 			resolveAppOwner(

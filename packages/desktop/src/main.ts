@@ -272,13 +272,16 @@ function updateChannel(): UpdateChannel {
 
 /**
  * Opens what upgrades this copy to `found`: its installer's download for a native copy, the
- * command for a copy the install script or a package manager owns. A result found for another
- * channel than the one saved now is looked up again first (#1239).
+ * command for a copy the install script or a package manager owns. An offer not checked just
+ * now is looked up again first: the channel may have changed or the nightly been pruned (#1239).
  */
-async function openUpdate(found: Update | null): Promise<void> {
+async function openUpdate(
+	found: Update | null,
+	checked = false,
+): Promise<void> {
 	let fresh = found;
-	if (found && found.channel !== updateChannel()) {
-		// A tray item or notification from before a channel switch: never open its stale target.
+	if (found && !checked) {
+		// A tray item or notification may predate a channel switch or a pruned nightly: look again.
 		const again = await checkRelease();
 		update = again.kind === "found" ? again.update : null;
 		refreshTray();
@@ -1429,7 +1432,7 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await checkRelease();
 	if (result.kind === "found") {
-		void openUpdate(result.update);
+		void openUpdate(result.update, true);
 		return;
 	}
 	await showNoUpdate(result);

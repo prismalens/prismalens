@@ -19,6 +19,7 @@ import fsModule, {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import http from "node:http";
 import { join, resolve, sep } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -887,4 +888,135 @@ test("cr-1051: repair works when the cache folder is gone", async () => {
 	});
 	assert.equal(r.status, 0, r.stderr);
 	assert.match(r.stderr, /repaired stable 0\.5\.6/);
+});
+
+const NIGHTLY_9 = "0.5.7-nightly.20261117.9";
+const NIGHTLY_10 = "0.5.7-nightly.20261117.10";
+
+for (const [channel, repairing, landing] of [
+	["stable", "0.5.6", NIGHTLY_9],
+	["nightly", NIGHTLY_9, NIGHTLY_10],
+])
+	test(`a repair of ${channel} ${repairing} leaves the pointer as a switch to nightly ${landing} wrote it during the download`, async () => {
+		const { bin, mirror, cache } = setup();
+		for (const v of ["0.5.6", NIGHTLY_9, NIGHTLY_10]) release(mirror, v);
+		// Armed, the mirror holds the repair's archive until the switch has finished.
+		let armed = false;
+		let held;
+		const downloading = new Promise((r) => {
+			held = r;
+		});
+		const srv = await httpsServer((req, res) => {
+			const send = () => serveDir(mirror)(req, res);
+			if (armed && req.url.includes(`/v${repairing}/prismalens-`)) {
+				armed = false;
+				held(send);
+			} else send();
+		});
+		servers.push(srv);
+		const env = {
+			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_RELEASE_BASE_URL: srv.url,
+			NODE_EXTRA_CA_CERTS: tlsCert().file,
+			PRISMALENS_ALLOW_DOWNGRADE: "",
+		};
+		const toNightly = (v) => ["--launcher-switch", "nightly", "--version", v];
+		const started = await launch(
+			bin,
+			channel === "stable" ? ["--exit", "0"] : toNightly(repairing),
+			env,
+		);
+		assert.equal(started.status, 0, started.stderr);
+
+		armed = true;
+		const repair = launch(bin, ["--launcher-repair"], env);
+		const send = await Promise.race([
+			downloading,
+			repair.then((r) => {
+				throw new Error(`the repair ended before downloading: ${r.stderr}`);
+			}),
+		]);
+		const pointer = join(cache, `active-${HOST}.json`);
+		let written;
+		try {
+			const sw = await launch(bin, toNightly(landing), env);
+			assert.equal(sw.status, 0, sw.stderr);
+			written = readFileSync(pointer, "utf8");
+			assert.equal(readPointer(cache, HOST).current.version, landing);
+		} finally {
+			send();
+		}
+		const repaired = await repair;
+		assert.equal(repaired.status, 0, repaired.stderr);
+		assert.equal(readFileSync(pointer, "utf8"), written);
+		assert.ok(
+			repaired.stderr.includes(
+				`prismalens: the pointer moved to nightly ${landing} while repairing ${repairing}; it was left as it is\n`,
+			),
+			repaired.stderr,
+		);
+	});
+
+test("an uncontended repair points the pointer at the fresh copy", async () => {
+	const { bin, mirror, cache } = setup();
+	const { url } = release(mirror, "0.5.6");
+	const env = {
+		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_RELEASE_BASE_URL: url,
+	};
+	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
+	const before = readPointer(cache, HOST).current.dir;
+	const r = await launch(bin, ["--launcher-repair"], env);
+	assert.equal(r.status, 0, r.stderr);
+	const { current } = readPointer(cache, HOST);
+	assert.notEqual(current.dir, before);
+	assert.equal(current.version, "0.5.6");
+	assert.ok(existsSync(join(cache, current.dir)));
+	assert.ok(!existsSync(join(cache, before)), "the old copy was left in place");
+	assert.ok(
+		r.stderr.includes(
+			`prismalens: repaired stable 0.5.6 in ${join(cache, current.dir)}\n`,
+		),
+		r.stderr,
+	);
+	assert.doesNotMatch(r.stderr, /the pointer moved/);
+});
+
+test("--launcher-switch nightly with no --version lists GitHub's releases through npm's proxy", {
+	skip:
+		!http.setGlobalProxyFromEnv &&
+		`Node ${process.version} has no http.setGlobalProxyFromEnv (24.14 or later)`,
+}, async () => {
+	const { dir, bin, cache } = setup();
+	const tunnels = [];
+	const proxy = http.createServer();
+	proxy.on("connect", (req, socket) => {
+		tunnels.push(req.url);
+		socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+	});
+	await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+	servers.push(proxy);
+	const npmrc = join(dir, "npmrc");
+	writeFileSync(
+		npmrc,
+		`https-proxy=http://127.0.0.1:${proxy.address().port}\n`,
+	);
+	const r = await launch(bin, ["--launcher-switch", "nightly"], {
+		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
+		npm_config_userconfig: npmrc,
+		NODE_USE_ENV_PROXY: "",
+		HTTPS_PROXY: "",
+		https_proxy: "",
+		HTTP_PROXY: "",
+		http_proxy: "",
+		NO_PROXY: "",
+		no_proxy: "",
+	});
+	assert.equal(r.status, 1, r.stderr);
+	assert.deepEqual([...new Set(tunnels)], ["api.github.com:443"]);
+	assert.match(
+		r.stderr,
+		/prismalens: couldn't list the nightlies on GitHub \(.*\); pass --version <nightly version>/s,
+	);
 });

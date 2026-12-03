@@ -154,12 +154,29 @@ describe("AboutService nightly by owner, and the channel it then follows (#1239)
 		},
 	);
 
-	it("the contract takes the two owner blocks and no longer not_npm", () => {
-		const block =
-			AboutSchema.shape.updateChannel.unwrap().shape.nightlyBlockedBy;
-		expect(block.unwrap().options).toEqual([
-			"no_nightly_package",
-			"unknown_owner",
+	/** A whole About answer from the service, with `nightlyBlockedBy` replaced. */
+	const parsedWith = async (nightlyBlockedBy: unknown) => {
+		const a = await about(spawned("native-nsis"), github(false));
+		return AboutSchema.safeParse({
+			...a,
+			updateChannel: { ...a.updateChannel, nightlyBlockedBy },
+		});
+	};
+
+	it.each(["no_nightly_package", "unknown_owner", null])(
+		"the contract takes an About whose nightlyBlockedBy is %s",
+		async (block) => {
+			const parsed = await parsedWith(block);
+			expect(parsed.error).toBe(undefined);
+			expect(parsed.data?.updateChannel?.nightlyBlockedBy).toBe(block);
+		},
+	);
+
+	it("the contract no longer takes an About whose nightlyBlockedBy is not_npm", async () => {
+		const parsed = await parsedWith("not_npm");
+		expect(parsed.success).toBe(false);
+		expect(parsed.error?.issues.map((i) => i.path)).toEqual([
+			["updateChannel", "nightlyBlockedBy"],
 		]);
 	});
 });

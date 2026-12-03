@@ -32,10 +32,12 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 	if (e.stamp && e.stamp !== "zip") return NATIVE[e.stamp];
 	if (e.stamp !== "zip") return "unknown";
 	if (e.installedByScript()) return "installer";
-	// Scoop runs an app from <root>\apps\prismalens-app\current\, whatever its root.
+	// Scoop runs an app from <root>\apps\prismalens-app\current\, or its version folder under no_junction.
 	if (
 		e.platform === "win32" &&
-		/[\\/]apps[\\/]prismalens-app[\\/]current[\\/]/i.test(e.execPath)
+		/[\\/]apps[\\/]prismalens-app[\\/](?:current|\d+\.\d+\.\d+[^\\/]*)[\\/]/i.test(
+			e.execPath,
+		)
 	)
 		return "scoop";
 	if (e.platform === "darwin" && e.version) {
