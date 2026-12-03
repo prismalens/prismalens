@@ -48,9 +48,8 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [{ id: SERVICE, name: "checkout" }] } }),
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
 		data: {
 			data: [
 				{
@@ -69,8 +68,15 @@ vi.mock("@/lib/api/hooks", () => ({
 				},
 			],
 		},
-	}),
-}));
+	});
+	return {
+		useServices: () => ({
+			data: { data: [{ id: SERVICE, name: "checkout" }] },
+		}),
+		useRepositories,
+		useAllRepositories: useRepositories,
+	};
+});
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useCreateSchedule: () => ({ mutateAsync: create, isPending: false }),
 	useUpdateSchedule: () => ({ mutateAsync: vi.fn(), isPending: false }),

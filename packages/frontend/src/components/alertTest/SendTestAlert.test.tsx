@@ -23,14 +23,15 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
-vi.mock("@/lib/api/hooks", () => ({
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({
 		data: h.query === "success" ? { data: h.projects } : undefined,
 		isPending: h.query === "pending",
 		isError: h.query === "error",
 		refetch: h.refetch,
-	}),
-}));
+	});
+	return { useRepositories, useAllRepositories: useRepositories };
+});
 vi.mock("@/lib/api/hooks/use-webhooks-orpc", () => ({
 	useSendTestAlert: () => ({ mutate: h.mutate, isPending: false, error: null }),
 	webhookUrl: () => "http://localhost:3000/api/webhooks/generic",

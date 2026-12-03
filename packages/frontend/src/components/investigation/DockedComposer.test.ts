@@ -218,14 +218,14 @@ describe("DockedComposer chips (#673 w52)", () => {
 		expect(h.mutate).not.toHaveBeenCalled();
 	});
 
-	it("on a finished run, a pick stays with the follow-up: no draft, no level change, never Settings (rulings 2, 3)", async () => {
+	it("on a finished run, a pick stays with the follow-up, the level too: no draft, never Settings (rulings 2, 3)", async () => {
 		setRecord({});
 		await render();
 		await click("pick-effort");
 		await click("pick-mode");
 		expect(h.record.newRun).not.toHaveBeenCalled();
 		expect(q("effort").dataset.value).toBe("high");
-		expect(q("mode").dataset.value).toBe("auto-edits");
+		expect(q("mode").dataset.value).toBe("full-access");
 		expect(h.mutate).not.toHaveBeenCalled();
 	});
 

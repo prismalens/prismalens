@@ -53,11 +53,15 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-	useServices: () => ({ data: { data: [] } }),
-	useRepositories: () => ({ data: { data: [] } }),
-}));
+vi.mock("@/lib/api/hooks", () => {
+	const useRepositories = () => ({ data: { data: [] } });
+	return {
+		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+		useServices: () => ({ data: { data: [] } }),
+		useRepositories,
+		useAllRepositories: useRepositories,
+	};
+});
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")

@@ -239,7 +239,7 @@ describe("the one composer (#1020)", () => {
 		expect(shell?.lastElementChild).toBe(q("composer-blocked"));
 	});
 
-	it("shows the effort control whether or not the agent has levels; it locks itself when it has none", async () => {
+	it("shows the effort control on an agent with a context window, and on one with levels", async () => {
 		await render();
 		expect(q("effort-chip")).not.toBeNull();
 		await render({

@@ -71,15 +71,16 @@ vi.mock("./AddProjectFlow", () => ({
 		</div>
 	),
 }));
-vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
+	const useRepositories = () => ({
 		data: h.failed ? undefined : { data: h.rows },
 		isLoading: false,
 		isError: h.failed || h.stale,
 		error: h.failed || h.stale ? new Error("down") : null,
 		refetch: vi.fn(),
-	}),
-}));
+	});
+	return { useRepositories, useAllRepositories: useRepositories };
+});
 
 let host: HTMLDivElement;
 let root: Root;

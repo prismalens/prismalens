@@ -297,7 +297,7 @@ describe("ImportResults retry error (#1239 round 2)", () => {
 		},
 	];
 
-	it("shows the Retry failure under the kept rows, with Continue primary and Retry secondary", () => {
+	it("shows the Retry failure under the kept rows, with Continue primary and Retry on the failure line", () => {
 		draw(
 			<ImportResults
 				results={results}
@@ -317,9 +317,10 @@ describe("ImportResults retry error (#1239 round 2)", () => {
 				(e) => e.getAttribute("data-outcome"),
 			),
 		).toEqual(["added", "failed"]);
-		expect(byId("import-retry")?.getAttribute("data-variant")).toBe(
-			"secondary",
-		);
+		expect(byId("import-retry")?.getAttribute("data-variant")).toBe("text");
+		expect(
+			byId("import-retry")?.closest('[data-testid="import-results-summary"]'),
+		).not.toBeNull();
 		expect(byId("import-continue")?.getAttribute("data-variant")).toBe(
 			"default",
 		);

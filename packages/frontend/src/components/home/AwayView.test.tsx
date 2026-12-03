@@ -32,30 +32,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	useNavigate: () => vi.fn(),
 	Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
 }));
-vi.mock("@/lib/api/hooks", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/lib/api/hooks")>()),
-	useServices: () => ({
-		data: {
-			data: [
-				{
-					id: "s1",
-					name: "shop",
-					displayName: "shop",
-					repositories: [
-						{
-							repositoryId: "r1",
-							subPath: null,
-							repository: {
-								sourceKind: "git",
-								url: "https://example.test/acme/shop.git",
-							},
-						},
-					],
-				},
-			],
-		},
-	}),
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks", async (importOriginal) => {
+	const useRepositories = () => ({
 		data: {
 			data: [
 				{
@@ -66,12 +44,38 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => ({
 				},
 			],
 		},
-	}),
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+	});
+	return {
+		...(await importOriginal<typeof import("@/lib/api/hooks")>()),
+		useServices: () => ({
+			data: {
+				data: [
+					{
+						id: "s1",
+						name: "shop",
+						displayName: "shop",
+						repositories: [
+							{
+								repositoryId: "r1",
+								subPath: null,
+								repository: {
+									sourceKind: "git",
+									url: "https://example.test/acme/shop.git",
+								},
+							},
+						],
+					},
+				],
+			},
+		}),
+		useRepositories,
+		useAllRepositories: useRepositories,
+		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
+		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
+		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
+	};
+});
 vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")

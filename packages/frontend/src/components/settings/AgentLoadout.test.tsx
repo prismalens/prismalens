@@ -29,8 +29,8 @@ vi.mock("@/lib/api/hooks/use-agent-setup-orpc", () => ({
 	useSetSharedMembership: () => ({ mutate: membershipSpy, isPending: false }),
 }));
 
-vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
-	useRepositories: () => ({
+vi.mock("@/lib/api/hooks/use-repositories-orpc", () => {
+	const useRepositories = () => ({
 		isLoading: false,
 		data: {
 			data: [
@@ -46,8 +46,9 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 				},
 			],
 		},
-	}),
-}));
+	});
+	return { useRepositories, useAllRepositories: useRepositories };
+});
 
 vi.mock("@tanstack/react-router", () => ({
 	useSearch: ({ select }: { select: (s: typeof mockSearch) => unknown }) =>
