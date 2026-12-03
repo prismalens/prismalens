@@ -5,10 +5,13 @@ import { expect, test } from "@playwright/test";
 
 test.describe("#523 — the settings frame", () => {
 	// Agent default saves the rail's agent as the choice; later scenarios expect Auto.
+	let projectId: string | null = null;
 	test.afterEach(async ({ page }) => {
 		await page.request.patch("/api/settings/harness", {
 			data: { harness: "auto", models: { opencode: null } },
 		});
+		if (projectId) await page.request.delete(`/api/repositories/${projectId}`);
+		projectId = null;
 	});
 
 	test("Settings keeps the sidebar and lists sections inside the page, the agent picker sets a model, Projects door opens Services", async ({
@@ -69,7 +72,12 @@ test.describe("#523 — the settings frame", () => {
 		await expect(picker).toBeVisible();
 		await expect(picker).not.toHaveText(/default$/i);
 
-		// 3. Projects is a Settings page; its Services link leaves Settings
+		// 3. Projects is a Settings page; with a project it offers Services, which leaves Settings
+		const added = await page.request.post("/api/repositories/source", {
+			data: { source: process.cwd() },
+		});
+		expect(added.ok(), await added.text()).toBe(true);
+		projectId = ((await added.json()) as { id: string }).id;
 		await sections.getByTestId("settings-nav-projects").click();
 		await expect(page).toHaveURL(/\/settings\?tab=projects/);
 		await expect(sections.getByTestId("settings-nav-projects")).toHaveAttribute(
