@@ -148,15 +148,21 @@ export function NewThread({
 		(!!onRetryRunBase || !!runBase?.worktreesUnread);
 	const pickedTree =
 		workspace && "worktree" in workspace ? workspace.worktree : null;
-	// A picked worktree that the run base no longer lists is gone; the chip falls back to the default.
+	// A picked worktree that a good read no longer lists is gone: the chip falls back to the
+	// default and says why. An unread list proves nothing, so the pick stays.
+	const [gone, setGone] = useState(false);
+	useEffect(() => setGone(false), [projectId]);
 	useEffect(() => {
 		if (
 			pickedTree &&
 			runBase?.worktrees &&
+			!runBase.worktreesUnread &&
 			!runBase.worktrees.some((w) => w.path === pickedTree)
-		)
+		) {
 			setWorkspace(null);
-	}, [pickedTree, runBase?.worktrees]);
+			setGone(true);
+		}
+	}, [pickedTree, runBase?.worktrees, runBase?.worktreesUnread]);
 	const workspaceNow =
 		workspace ??
 		defaultWorkspace(runBase, threadSettings.data?.newThreadsWorkIn);
@@ -382,7 +388,16 @@ export function NewThread({
 							<WorkspacePicker
 								base={runBase}
 								value={workspaceNow}
-								onChange={setWorkspace}
+								onChange={(pick) => {
+									setWorkspace(pick);
+									setGone(false);
+								}}
+							/>
+						)}
+						{gone && (
+							<Problem
+								className="py-0 text-meta"
+								text="The worktree you picked is gone. Pick another workspace."
 							/>
 						)}
 						{runBaseFailed && (

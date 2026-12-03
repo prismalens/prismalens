@@ -79,7 +79,15 @@ export function WorkspacePicker({
 	onChange: (pick: WorkspacePick) => void;
 	disabled?: boolean;
 }) {
-	const names = worktreeNames(base.worktrees ?? []);
+	// A pick the list can't show right now (an unread list) stays on the chip.
+	const trees = [
+		...(base.worktrees ?? []),
+		...("worktree" in value &&
+		!(base.worktrees ?? []).some((w) => w.path === value.worktree)
+			? [{ path: value.worktree, branch: null }]
+			: []),
+	];
+	const names = worktreeNames(trees);
 	const options: PickerOption[] = [
 		{
 			id: NEW,
@@ -97,7 +105,7 @@ export function WorkspacePicker({
 			description: "Works in your own folder; you see each change as it lands",
 			testId: "workspace-checkout",
 		},
-		...(base.worktrees ?? []).map((w) => ({
+		...trees.map((w) => ({
 			id: `${EXISTING}${w.path}`,
 			name: names.get(w.path) ?? w.path,
 			icon: FolderGit,
