@@ -443,9 +443,10 @@ export function Palette({
 				tabs[(at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
 			if (next) setTab(next.id);
 			setActionsFor(null);
-		} else if (e.key === "Enter" && e.altKey && pickedThread) {
+		} else if (e.key === "Enter" && e.altKey) {
+			// Alt Enter means row actions; on a row with none it does nothing, never Open.
 			e.preventDefault();
-			setActionsFor(pickedThread);
+			if (pickedThread) setActionsFor(pickedThread);
 		} else if (e.key === "Escape" && actionsFor) {
 			e.preventDefault();
 			e.stopPropagation();
