@@ -445,7 +445,7 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 	const claudePin = `${AGENTS_DIR}/claude-code/pin.json`;
 	const manifest = "packages/@prismalens/agent-adapters/package.json";
 	write(deepPin, {
-		cli: { package: "deepagents-code", version: "0.2.15", channel: "pypi" },
+		cli: { package: "deepagents-code", version: "0.1.0", channel: "pypi" },
 		with: ["deepagents-acp"],
 	});
 	write(claudePin, {
@@ -463,7 +463,7 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 			[join(repo, "scripts/agent-bump.mjs"), "apply", ...args],
 			{ cwd: repo, stdio: "pipe" },
 		);
-	apply("--agent", "deepagents", "--cli", "0.2.16", "--date", "2026-11-25");
+	apply("--agent", "deepagents", "--cli", "0.1.1", "--date", "2026-11-25");
 	apply(
 		"--agent",
 		"claude-code",
@@ -480,7 +480,7 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 		`{
 	"cli": {
 		"package": "deepagents-code",
-		"version": "0.2.16",
+		"version": "0.1.1",
 		"channel": "pypi"
 	},
 	"with": ["deepagents-acp"]
