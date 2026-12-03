@@ -48,17 +48,21 @@ export function useRepositories(params?: {
 /** The API's page cap; every project is read in pages of this size. */
 const REPO_PAGE = 100;
 
+/** The pages `useAllRepositories` reads; a route loader prefetches the same key. */
+export const allRepositoriesOptions = () =>
+	orpc.repositories.list.infiniteOptions({
+		input: (offset: number) => ({ limit: REPO_PAGE, offset }),
+		initialPageParam: 0,
+		getNextPageParam: (last, pages) => {
+			const read = pages.reduce((n, p) => n + p.data.length, 0);
+			return last.data.length > 0 && read < last.total ? read : undefined;
+		},
+	});
+
 /** Every project, page after page, so a list never stops at the API's cap. */
 export function useAllRepositories(params?: { enabled?: boolean }) {
 	const q = useInfiniteQuery({
-		...orpc.repositories.list.infiniteOptions({
-			input: (offset: number) => ({ limit: REPO_PAGE, offset }),
-			initialPageParam: 0,
-			getNextPageParam: (last, pages) => {
-				const read = pages.reduce((n, p) => n + p.data.length, 0);
-				return last.data.length > 0 && read < last.total ? read : undefined;
-			},
-		}),
+		...allRepositoriesOptions(),
 		enabled: params?.enabled ?? true,
 	});
 	const {
