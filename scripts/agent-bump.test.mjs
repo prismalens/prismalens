@@ -487,6 +487,15 @@ test("apply writes the pin and the adapters manifest Biome-clean, a short array 
 }
 `,
 	);
+	const { cli, adapter, tested } = JSON.parse(read(claudePin));
+	assert.deepEqual(
+		{ cli, adapter, tested },
+		{
+			cli: { ...claude.cli, version: "2.1.0" },
+			adapter: { ...claude.adapter, version: "0.10.0" },
+			tested: { version: "0.10.0", date: "2026-11-25", companion: "2.1.0" },
+		},
+	);
 	// Biome keeps a package.json's arrays expanded, unlike any other JSON file's.
 	assert.equal(
 		read(manifest),
