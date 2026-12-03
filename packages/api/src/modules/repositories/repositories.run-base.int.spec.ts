@@ -186,12 +186,24 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		]);
 	});
 
-	it("answers an empty worktree list when git cannot list them, and still answers the branch", async () => {
+	it("flags the worktrees as unread, with an empty list, when git cannot list them, and still answers the branch", async () => {
 		const dir = folderRepo("unlistable", "main");
 		const added = await repos.addSource({ source: dir });
 		rmSync(join(dir, ".git"), { recursive: true, force: true });
 
-		expect(await runBase(added.id)).toMatchObject({ workspace: "worktree", worktrees: [] });
+		expect(await runBase(added.id)).toMatchObject({
+			workspace: "worktree",
+			worktrees: [],
+			worktreesUnread: true,
+		});
+	});
+
+	it("leaves worktreesUnread off whenever git listed them, even an empty list or a URL project", async () => {
+		const dir = folderRepo("listed", "main");
+		const added = await repos.addSource({ source: dir });
+		const base = await runBase(added.id);
+		expect(base.worktrees).toEqual([]);
+		expect(base).not.toHaveProperty("worktreesUnread");
 	});
 
 	it("carries the workIn the project remembers, and none while it remembers none", async () => {

@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
 	}[],
 	navigate: vi.fn(),
 	failed: false,
+	stale: false,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -71,7 +72,8 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 	useRepositories: () => ({
 		data: h.failed ? undefined : { data: h.rows },
 		isLoading: false,
-		error: h.failed ? new Error("down") : null,
+		isError: h.failed || h.stale,
+		error: h.failed || h.stale ? new Error("down") : null,
 		refetch: vi.fn(),
 	}),
 }));
@@ -82,6 +84,7 @@ beforeEach(() => {
 	h.rows = [];
 	h.navigate.mockClear();
 	h.failed = false;
+	h.stale = false;
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -244,6 +247,29 @@ describe("ProjectList when the list fails", () => {
 		expect(
 			host.querySelector('[data-testid="add-project-flow"]'),
 		).not.toBeNull();
+	});
+});
+
+describe("ProjectList when a refresh fails over an empty list", () => {
+	it("shows the Add project bar with the problem, though the cached list is empty", () => {
+		h.rows = [];
+		h.stale = true;
+		act(() => root.render(<ProjectList />));
+		expect(
+			host.querySelector('[data-testid="state-problem"]')?.textContent,
+		).toContain("down");
+		expect(adds().length).toBe(1);
+		expect(
+			host.querySelector('[data-testid="projects-services"]'),
+		).not.toBeNull();
+	});
+
+	it("still shows the empty page's one Add project when nothing failed", () => {
+		h.rows = [];
+		act(() => root.render(<ProjectList />));
+		expect(host.querySelector('[data-testid="projects-none"]')).not.toBeNull();
+		expect(adds()).toHaveLength(1);
+		expect(host.querySelector('[data-testid="projects-services"]')).toBeNull();
 	});
 });
 

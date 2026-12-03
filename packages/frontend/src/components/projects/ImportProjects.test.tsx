@@ -8,7 +8,15 @@ import type {
 } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	type MockInstance,
+	vi,
+} from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { type ImportDone, ImportProjects } from "./ImportProjects";
 
@@ -451,6 +459,8 @@ describe("ImportProjects scan notes (#1239 round 2)", () => {
 	});
 });
 
+type FocusSpy = MockInstance<HTMLElement["focus"]>;
+
 describe("where the list takes focus once the scan lands", () => {
 	const scrolls = vi.fn();
 	const renderIn = (actionsIn?: HTMLElement) =>
@@ -466,13 +476,15 @@ describe("where the list takes focus once the scan lands", () => {
 				</TooltipProvider>,
 			),
 		);
-	/** What each call of `focus` and `scrollIntoView` was on, and with what. */
-	const focused = (spy: ReturnType<typeof vi.spyOn>) =>
-		spy.mock.calls.map((args, i) => [
+	/** What each `focus` call was on, and with what options. */
+	const focused = (
+		spy: FocusSpy,
+	): [string | null, FocusOptions | undefined][] =>
+		spy.mock.calls.map((args: [FocusOptions?], i: number) => [
 			(spy.mock.contexts[i] as HTMLElement).getAttribute("data-testid"),
 			args[0],
 		]);
-	let focus: ReturnType<typeof vi.spyOn>;
+	let focus: FocusSpy;
 	beforeEach(() => {
 		scrolls.mockClear();
 		Object.assign(Element.prototype, { scrollIntoView: scrolls });
@@ -499,9 +511,9 @@ describe("where the list takes focus once the scan lands", () => {
 		expect(byId("import-count")?.textContent).toBe("3 projects found");
 		// A plain focus: it may scroll to the count, as a focus does.
 		expect(
-			focused(focus).map(([id, o]) => [
+			focused(focus).map(([id, o]): [string | null, boolean] => [
 				id,
-				(o as { preventScroll?: boolean } | undefined)?.preventScroll === true,
+				o?.preventScroll === true,
 			]),
 		).toEqual([["import-count", false]]);
 		expect(scrolls).not.toHaveBeenCalled();

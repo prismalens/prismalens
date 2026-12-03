@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	defaultWorkspace,
 	shortPaths,
+	worktreeNames,
 	workspaceFields,
 } from "./WorkspacePicker";
 
@@ -102,5 +103,53 @@ describe("shortPaths", () => {
 	it("gives a lone path its last folder, and nothing for no paths", () => {
 		expect(shortPaths(["/code/shop"])).toEqual(new Map([["/code/shop", "shop"]]));
 		expect(shortPaths([])).toEqual(new Map());
+	});
+});
+
+describe("worktreeNames", () => {
+	const names = (trees: { path: string; branch: string | null }[]) =>
+		[...worktreeNames(trees)];
+
+	it("names a tree by its branch, else by its short path", () => {
+		expect(
+			names([
+				{ path: "C:/work/shop-fix", branch: "fix/cart" },
+				{ path: "C:/work/shop-spike", branch: null },
+			]),
+		).toEqual([
+			["C:/work/shop-fix", "fix/cart"],
+			["C:/work/shop-spike", "shop-spike"],
+		]);
+	});
+
+	it("reads two rows that would share a name apart: branch first falls back to path and branch, detached to its path", () => {
+		const trees = [
+			{ path: "C:/x/review-linked", branch: "review" },
+			{ path: "C:/x/review", branch: null },
+		];
+		expect(names(trees)).toEqual([
+			["C:/x/review-linked", "review-linked · review"],
+			["C:/x/review", "review"],
+		]);
+		const all = [...worktreeNames(trees).values()];
+		expect(new Set(all).size).toBe(all.length);
+	});
+
+	it("leaves a unique name alone beside a pair that shares one", () => {
+		expect(
+			names([
+				{ path: "C:/a/latest", branch: null },
+				{ path: "C:/b/latest", branch: null },
+				{ path: "C:/work/shop-fix", branch: "fix/cart" },
+			]),
+		).toEqual([
+			["C:/a/latest", "a/latest"],
+			["C:/b/latest", "b/latest"],
+			["C:/work/shop-fix", "fix/cart"],
+		]);
+	});
+
+	it("gives no names for no trees", () => {
+		expect(names([])).toEqual([]);
 	});
 });

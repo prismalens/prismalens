@@ -368,30 +368,70 @@ describe("a run base that could not be read", () => {
 });
 
 describe("a send that fails in a worktree", () => {
-	it("falls back to the default when the picked worktree is gone, and the error still surfaces", async () => {
-		await act(async () => root.render(project("r1", base())));
-		await pick("workspace-existing", 0);
-		h.startThread.mockRejectedValueOnce(
-			Object.assign(
-				new Error(
-					"C:/work/shop-fix is not a worktree of this project any more.",
-				),
-				{
-					code: "CONFLICT",
-				},
-			),
-		);
+	const gone = Object.assign(
+		new Error("C:/work/shop-fix is not a worktree of this project any more."),
+		{ code: "CONFLICT" },
+	);
+	const withFocus = (runBase: RunBase, onFocusBox: () => void) => (
+		<NewThread
+			subject={{ kind: "project", repositoryId: "r1" }}
+			branch="main"
+			runBase={runBase}
+			onFocusBox={onFocusBox}
+		/>
+	);
+	const failOnce = async (error: unknown) => {
+		h.startThread.mockRejectedValueOnce(error);
 		await act(async () => {
-			await expect(h.send?.(message)).rejects.toMatchObject({
-				code: "CONFLICT",
-				message: "C:/work/shop-fix is not a worktree of this project any more.",
-			});
+			await expect(h.send?.(message)).rejects.toBe(error);
 		});
-		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
+	};
+
+	it("keeps the picked worktree through a failed send, asks the caller to read the run base again, and the retry sends the same worktree", async () => {
+		const focus = vi.fn();
+		await act(async () => root.render(withFocus(base(), focus)));
+		await pick("workspace-existing", 0);
+		// Focus entering the box also reads the run base; count only what the failure adds.
+		const before = focus.mock.calls.length;
+		await failOnce(new Error("The connection dropped"));
+		expect(focus).toHaveBeenCalledTimes(before + 1);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
 		await h.send?.(message);
 		expect(h.startThread).toHaveBeenCalledTimes(2);
+		expect(h.startThread.mock.calls[1]?.[0]).toMatchObject({
+			worktree: "C:/work/shop-fix",
+		});
+		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("workIn");
+	});
+
+	it("drops the pick to the default once the run base comes back without that worktree, and the error still surfaces", async () => {
+		const focus = vi.fn();
+		await act(async () => root.render(withFocus(base(), focus)));
+		await pick("workspace-existing", 0);
+		await failOnce(gone);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
+		await act(async () =>
+			root.render(
+				withFocus(
+					base({ worktrees: [{ path: "C:/work/shop-spike", branch: null }] }),
+					focus,
+				),
+			),
+		);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
+		await h.send?.(message);
 		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("worktree");
 		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("workIn");
+	});
+
+	it("keeps the pick while the run base still lists the worktree, whatever else changes in it", async () => {
+		const focus = vi.fn();
+		await act(async () => root.render(withFocus(base(), focus)));
+		await pick("workspace-existing", 0);
+		await act(async () =>
+			root.render(withFocus(base({ head: "def456" }), focus)),
+		);
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
 	});
 
 	it("keeps a My checkout pick through a failed send", async () => {
@@ -402,5 +442,67 @@ describe("a send that fails in a worktree", () => {
 			await expect(h.send?.(message)).rejects.toThrow("busy");
 		});
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: My checkout");
+	});
+});
+
+describe("a run base whose worktrees git could not list", () => {
+	const unread = base({ worktrees: [], worktreesUnread: true });
+	const problem = () =>
+		container.querySelector<HTMLElement>('[data-testid="state-problem"]');
+	const render = (over: Partial<React.ComponentProps<typeof NewThread>> = {}) =>
+		act(async () =>
+			root.render(
+				<NewThread
+					subject={{ kind: "project", repositoryId: "r1" }}
+					branch="main"
+					runBase={unread}
+					{...over}
+				/>,
+			),
+		);
+
+	it("says so and keeps the chip, with New worktree and My checkout still offered", async () => {
+		await render();
+		// Neither retry is given here, so there is no button to press.
+		expect(problem()?.textContent).toBe(
+			"Couldn't read this project's worktrees.",
+		);
+		expect(problem()?.querySelector("button")).toBeNull();
+		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
+		await act(async () => chip().click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(
+			Array.from(
+				document.querySelectorAll(
+					'[data-testid="workspace-new"], [data-testid="workspace-checkout"], [data-testid="workspace-existing"]',
+				),
+				(e) => e.textContent,
+			),
+		).toEqual(["New worktree", "My checkout"]);
+	});
+
+	it("retries through onRetryRunBase when given, else through onFocusBox", async () => {
+		const retry = vi.fn();
+		const focus = vi.fn();
+		await render({ onRetryRunBase: retry, onFocusBox: focus });
+		await act(async () => problem()?.querySelector("button")?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+		expect(focus).not.toHaveBeenCalled();
+		await render({ onRetryRunBase: undefined, onFocusBox: focus });
+		await act(async () => problem()?.querySelector("button")?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+		expect(focus).toHaveBeenCalledTimes(1);
+	});
+
+	it("says nothing for a run base that listed its worktrees, even none", async () => {
+		await render({ runBase: base({ worktrees: [] }) });
+		expect(problem()).toBeNull();
+	});
+
+	it("says nothing on a service whose run base says so", async () => {
+		await render({ subject: { kind: "service", serviceId: "s1" } });
+		expect(problem()).toBeNull();
 	});
 });
