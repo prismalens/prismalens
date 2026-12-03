@@ -8,6 +8,7 @@ import {
 	checkoutWorktrees,
 	parseWorktrees,
 	setCheckoutGit,
+	unquoteC,
 } from "./checkout-lease.js";
 
 const MAIN = ["worktree C:/work/shop", "HEAD aaaa", "branch refs/heads/main"];
@@ -187,5 +188,66 @@ describe("checkoutWorktrees asks git for -z", () => {
 			throw new Error("git timed out");
 		});
 		await expect(checkoutWorktrees(FOLDER)).rejects.toThrow("git timed out");
+	});
+});
+
+describe("parseWorktrees on newline output that git C-quotes", () => {
+	it("unquotes a path whose newline git wrote as \\n, and keeps its branch", () => {
+		const out = [
+			"worktree /code/shop",
+			"HEAD aaaa",
+			"branch refs/heads/main",
+			"",
+			String.raw`worktree "/code/shop\nfix"`,
+			"HEAD bbbb",
+			"branch refs/heads/fix/cart",
+			"",
+		].join("\n");
+		expect(parseWorktrees(out)).toEqual([
+			{ path: "/code/shop", branch: "main" },
+			{ path: "/code/shop\nfix", branch: "fix/cart" },
+		]);
+	});
+
+	it("leaves an unquoted path alone, spaces included", () => {
+		const out = ["worktree /code/my shop", "HEAD aaaa", "branch refs/heads/main", ""].join(
+			"\n",
+		);
+		expect(parseWorktrees(out)).toEqual([{ path: "/code/my shop", branch: "main" }]);
+	});
+
+	it("never unquotes -z output: a path that merely starts and ends with a quote stays as written", () => {
+		const odd = String.raw`worktree "/code/quoted\nname"`;
+		expect(parseWorktrees(nul(["worktree /code/shop", "HEAD aaaa"], [odd, "HEAD bbbb"]))).toEqual([
+			{ path: "/code/shop", branch: null },
+			{ path: String.raw`"/code/quoted\nname"`, branch: null },
+		]);
+	});
+});
+
+describe("unquoteC", () => {
+	it.each([
+		["a newline", String.raw`"a\nb"`, "a\nb"],
+		["a tab", String.raw`"tab\there"`, "tab\there"],
+		["an escaped quote", String.raw`"q\"uote"`, 'q"uote'],
+		["an escaped backslash", String.raw`"back\\slash"`, "back\\slash"],
+		["the other C escapes", String.raw`"\a\b\v\f\r"`, "\x07\b\v\f\r"],
+		["octal UTF-8 bytes", String.raw`"caf\303\251"`, "café"],
+		["a four-byte octal sequence", String.raw`"\360\237\230\200"`, "\u{1F600}"],
+		["an emoji left raw inside the quotes", '"x\u{1F600}y"', "x\u{1F600}y"],
+		["a path with no escape", '"/code/shop"', "/code/shop"],
+	])("maps %s back to the raw path", (_, quoted, raw) => {
+		expect(unquoteC(quoted)).toBe(raw);
+	});
+
+	it.each([
+		["a path with no quotes", "/code/shop"],
+		["a path with spaces", "/code/my shop"],
+		["a lone quote", '"'],
+		["only a leading quote", '"/code/shop'],
+		["only a trailing quote", '/code/shop"'],
+		["an empty string", ""],
+	])("returns %s unchanged", (_, s) => {
+		expect(unquoteC(s)).toBe(s);
 	});
 });
