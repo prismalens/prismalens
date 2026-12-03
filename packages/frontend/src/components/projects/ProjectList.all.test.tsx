@@ -38,11 +38,13 @@ const rows = Array.from({ length: 150 }, (_, i) => ({
 }));
 /** Each page the screen asked for, as `limit:offset`. */
 let asked: string[] = [];
+let failOffset100 = false;
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
 	asked = [];
+	failOffset100 = false;
 	// GET /repositories as the API answers it: at most 100 rows a call.
 	vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
 		const url = new URL(
@@ -55,6 +57,8 @@ beforeEach(() => {
 		const offset = Number(url.searchParams.get("offset") ?? 0);
 		asked.push(`${limit}:${offset}`);
 		if (limit > 100) return new Response("{}", { status: 400 });
+		if (offset === 100 && failOffset100)
+			return Response.json({ message: "boom" }, { status: 500 });
 		return Response.json({
 			data: rows.slice(offset, offset + limit),
 			total: rows.length,
@@ -88,6 +92,31 @@ describe("Settings › Projects with more than one page of projects (COMP1)", ()
 		await render(<ProjectList />);
 		await act(() => vi.waitFor(() => expect(rendered()).toBe(150)));
 		expect(asked.map((a) => a.split(":")[1])).toEqual(["0", "100"]);
+	});
+
+	it("keeps the 100 rows from page 1 when page 2 fails, shows Retry once, and loads the rest on Retry", async () => {
+		failOffset100 = true;
+		await render(<ProjectList />);
+		await act(() =>
+			vi.waitFor(() =>
+				expect(
+					container.querySelector('[data-testid="state-problem"]')?.textContent,
+				).toBe("Couldn't load every project.Retry"),
+			),
+		);
+		expect(rendered()).toBe(100);
+		await act(async () => {});
+		expect(asked.map((a) => a.split(":")[1])).toEqual(["0", "100"]);
+
+		failOffset100 = false;
+		const retry = container.querySelector<HTMLButtonElement>(
+			'[data-testid="state-problem"] button',
+		);
+		if (!retry) throw new Error("Retry button missing");
+		await act(async () => retry.click());
+		await act(() => vi.waitFor(() => expect(rendered()).toBe(150)));
+		expect(container.querySelector('[data-testid="state-problem"]')).toBeNull();
+		expect(asked.map((a) => a.split(":")[1])).toEqual(["0", "100", "100"]);
 	});
 });
 

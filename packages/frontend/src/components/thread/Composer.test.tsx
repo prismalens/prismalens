@@ -1276,4 +1276,48 @@ describe("a schedule's composer (#1020)", () => {
 		expect(props.onChoice).toHaveBeenCalledWith({ agentMode: "plan" });
 		expect(q("composer-hint")?.textContent).toBe("Permission: Plan");
 	});
+
+	it("with levelModesOnly and an unmapped mode, Shift+Tab skips the unmapped mode and never sends an agentMode id", async () => {
+		const props = await render({
+			levelModesOnly: true,
+			choice: {
+				harness: {
+					id: "claude-code",
+					label: "Claude Code",
+					checked: {
+						outcome: "answers-acp",
+						images: true,
+						efforts: [],
+						modes: [
+							{ id: "default", name: "Manual" },
+							{ id: "plan", name: "Plan" },
+							{ id: "acceptEdits", name: "Accept edits" },
+						],
+					},
+				} as unknown as HarnessStatus,
+				model: "sonnet",
+				effort: null,
+				accessLevel: "supervised",
+			},
+		});
+		const box = q("composer-input") as HTMLElement;
+		await act(async () => {
+			box.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Tab",
+					shiftKey: true,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+		expect(props.onChoice).toHaveBeenCalledTimes(1);
+		expect(props.onChoice).toHaveBeenCalledWith({
+			accessLevel: "auto-edits",
+			agentMode: null,
+		});
+		expect(q("composer-hint")?.textContent).toBe(
+			"Permission: Auto-accept edits",
+		);
+	});
 });

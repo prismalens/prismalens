@@ -485,6 +485,14 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 			"The agent is working. Change it when the turn ends.",
 		);
 	});
+
+	it("on a finished alert thread shows Settings' Supervised level rather than the alert's Auto level", async () => {
+		finished({ triggerType: "auto_critical", accessLevel: "auto" });
+		await render();
+		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
+			"Permission: Ask always",
+		);
+	});
 });
 
 describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
@@ -495,6 +503,18 @@ describe("the thread page's Summarize / Compact / Keep control (COMP1)", () => {
 		invState.events = [said(1, "first")];
 		await render();
 		expect(q("composer-input")).not.toBeNull();
+		expect(q("context-control")).toBeNull();
+	});
+
+	it("is shown on a thread with one operator message at 120000/200000 usage and absent at 20000/200000", async () => {
+		finished({ usage: { used: 120_000, size: 200_000 } });
+		invState.events = [said(1, "first")];
+		await render();
+		expect(q("context-control")?.textContent).toContain("Keep");
+
+		finished({ usage: { used: 20_000, size: 200_000 } });
+		invState.events = [said(1, "first")];
+		await render();
 		expect(q("context-control")).toBeNull();
 	});
 
@@ -535,5 +555,22 @@ describe("the thread page's view level (COMP1)", () => {
 		expect(h.toast.mock.calls[0]?.[0]).toMatchObject({
 			title: "Focus view",
 		});
+	});
+
+	it("leaves Expand all on transcriptView so the transcript root's data-level matches the toast title", async () => {
+		finished();
+		h.realTranscript = true;
+		(invState as { window?: unknown }).window = windowOf();
+		invState.events = [said(1, "first")];
+		setTranscriptView("standard");
+		await render();
+		await act(async () => runAppCommand("expandAll"));
+		expect(q("transcript")?.getAttribute("data-level")).toBe("full");
+
+		await act(async () => runAppCommand("transcriptView"));
+		expect(h.toast.mock.calls[0]?.[0]).toMatchObject({
+			title: "Focus view",
+		});
+		expect(q("transcript")?.getAttribute("data-level")).toBe("focus");
 	});
 });

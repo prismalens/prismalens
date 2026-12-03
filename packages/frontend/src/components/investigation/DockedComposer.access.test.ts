@@ -213,4 +213,21 @@ describe("the incident page composer on a finished run (COMP1)", () => {
 		} as Record<string, unknown>;
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
+
+	it("locks the access chip while the run is live and picking does not call record.newRun", async () => {
+		setRecord({});
+		(h.record.run as { state: string }).state = "working";
+		await render();
+		const chip = q2("access-chip");
+		if (!chip) throw new Error("no access chip");
+		expect(chip.getAttribute("data-locked")).toBe("");
+		await act(async () => chip.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const row = q2("access-level-full-access");
+		await act(async () => row?.click());
+		expect(row).toBeNull();
+		expect(h.record.newRun).not.toHaveBeenCalled();
+	});
 });

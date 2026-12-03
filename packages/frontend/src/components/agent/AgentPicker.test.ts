@@ -151,7 +151,7 @@ describe("the box's chips (#673)", () => {
 		expect(unreadyLine(claude())).toBeNull();
 	});
 
-	it("shows the effort and the window in one trigger, and locks with its reason without levels", () => {
+	it("shows the effort and the window in one trigger, and offers the window alone without levels", () => {
 		const on = renderToStaticMarkup(
 			React.createElement(EffortChip, {
 				harness: claude(),
@@ -177,9 +177,16 @@ describe("the box's chips (#673)", () => {
 				onModel: () => {},
 			}),
 		);
-		expect(off).toContain('data-hint="Claude Code sets its own effort"');
-		expect(off).toContain('data-locked=""');
+		expect(off).toContain('aria-label="Effort: 200k"');
+		expect(off).not.toContain('data-locked=""');
 		expect(off).not.toContain('data-testid="effort-option"');
+		const windows = Array.from(
+			off.matchAll(
+				/data-testid="window-option"[\s\S]*?<span[^>]*truncate[^>]*>([^<]+)<\/span>/g,
+			),
+			(m) => m[1],
+		);
+		expect(windows).toEqual(["200k", "1M"]);
 	});
 
 	// $adab5e11c: a mode that is one of the four levels takes the level's name; the agent's name joins the tooltip.

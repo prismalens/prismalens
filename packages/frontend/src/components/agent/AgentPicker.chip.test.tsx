@@ -7,7 +7,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ModelChip } from "./AgentPicker";
+import { EffortChip, ModelChip } from "./AgentPicker";
 
 const GOOGLE_MODEL = "google/gemini-4-neon";
 
@@ -153,5 +153,74 @@ describe("ModelChip", () => {
 		expect(logos).toHaveLength(1);
 		expect(logos[0]?.getAttribute("data-brand")).toBe("opencode");
 		expect(host.querySelector("[data-testid=maker-lettermark]")).toBeNull();
+	});
+
+	it("offers the context window on Claude Code without effort levels, and picking 1M calls onModel with [1m]", async () => {
+		const claudeNoEfforts: HarnessStatus = {
+			...opencode,
+			id: "claude-code",
+			label: "Claude Code",
+			binary: "claude",
+			models: {
+				source: "harness",
+				asOf: "",
+				entries: [
+					{ id: "claude-sonnet-5-5", name: "Sonnet 5.5", status: null },
+				],
+			},
+			checked: {
+				at: "",
+				outcome: "answers-acp",
+				detail: "answers ACP",
+				version: null,
+				companionVersion: null,
+				servedModel: "claude-sonnet-5-5",
+				effort: null,
+				modes: null,
+				efforts: [],
+				images: true,
+				sandbox: null,
+			},
+		};
+		const onModel = vi.fn();
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<EffortChip
+							harness={claudeNoEfforts}
+							model=""
+							effort={null}
+							onEffort={vi.fn()}
+							onModel={onModel}
+						/>
+					</TooltipProvider>,
+				),
+			);
+			const chip = host.querySelector(
+				"[data-testid=effort-chip]",
+			) as HTMLButtonElement;
+			expect(chip.getAttribute("data-locked")).toBeNull();
+			await act(async () => chip.click());
+			await act(async () => {
+				await vi.dynamicImportSettled();
+			});
+			const option = Array.from(
+				document.body.querySelectorAll<HTMLElement>(
+					"[data-testid=window-option]",
+				),
+			).find((el) => el.textContent?.includes("1M"));
+			if (!option) throw new Error("1M window-option not rendered");
+			await act(async () => option.click());
+			expect(onModel).toHaveBeenCalledTimes(1);
+			expect(onModel.mock.calls[0]?.[0]).toBe("claude-sonnet-5-5[1m]");
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+			document.body.innerHTML = "";
+		}
 	});
 });
