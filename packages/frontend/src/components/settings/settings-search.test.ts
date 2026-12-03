@@ -11,8 +11,8 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("model")[0]?.name).toBe("New thread");
 	});
 
-	it("needs every word of a multi-word query", () => {
-		expect(searchSettings("alert webhook").map((r) => r.name)).toEqual(["Alert webhooks"]);
+	it("needs every word of a multi-word query, and finds Triggers beside Alert webhooks for 'alert webhook'", () => {
+		expect(searchSettings("alert webhook").map((r) => r.name)).toEqual(["Alert webhooks", "Triggers"]);
 		expect(searchSettings("alert nonexistingwordxyz")).toEqual([]);
 	});
 

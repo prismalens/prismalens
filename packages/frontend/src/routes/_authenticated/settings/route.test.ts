@@ -76,6 +76,39 @@ describe("Settings tab search (w8-2)", () => {
 	});
 });
 
+describe("Projects and Triggers tabs", () => {
+	it("keeps projects and triggers as known tabs", () => {
+		expect(merged({ tab: "projects" }).tab).toBe("projects");
+		expect(merged({ tab: "triggers" }).tab).toBe("triggers");
+	});
+
+	it("keeps add only on the Projects tab, from 1, true and the boolean", () => {
+		expect(merged({ tab: "projects", add: "1" }).add).toBe(true);
+		expect(merged({ tab: "projects", add: 1 }).add).toBe(true);
+		expect(merged({ tab: "projects", add: "true" }).add).toBe(true);
+		expect(merged({ tab: "projects", add: true }).add).toBe(true);
+		expect("add" in validateSettingsSearch({ tab: "projects", add: "0" })).toBe(
+			false,
+		);
+		expect("add" in validateSettingsSearch({ tab: "projects" })).toBe(false);
+		expect("add" in validateSettingsSearch({ tab: "triggers", add: "1" })).toBe(
+			false,
+		);
+	});
+
+	it("does not treat a live ?tab=projects or ?tab=triggers as an old tab", () => {
+		const beforeLoad = Route.options.beforeLoad as (ctx: {
+			location: { searchStr: string };
+		}) => void;
+		expect(() =>
+			beforeLoad({ location: { searchStr: "?tab=projects&add=1" } }),
+		).not.toThrow();
+		expect(() =>
+			beforeLoad({ location: { searchStr: "?tab=triggers" } }),
+		).not.toThrow();
+	});
+});
+
 describe("Old tabs on a page load (#1020)", () => {
 	type Ctx = {
 		location: { searchStr: string };
@@ -103,18 +136,17 @@ describe("Old tabs on a page load (#1020)", () => {
 
 	it("moves an old tab when the URL itself no longer carries it", () => {
 		expect(
-			target({ location: { searchStr: "" }, search: { legacy: "schedules" } })
-				?.to,
-		).toBe("/automation");
+			target({ location: { searchStr: "" }, search: { legacy: "schedules" } }),
+		).toMatchObject({ to: "/settings", search: { tab: "triggers" } });
 		expect(
 			target({
 				location: { searchStr: "" },
 				search: { legacy: "harness", legacyAgent: "codex" },
 			})?.search,
 		).toEqual({ tab: "agent", agent: "codex" });
-		expect(target({ location: { searchStr: "?tab=schedules" } })?.to).toBe(
-			"/automation",
-		);
+		expect(
+			target({ location: { searchStr: "?tab=schedules" } }),
+		).toMatchObject({ to: "/settings", search: { tab: "triggers" } });
 	});
 });
 
