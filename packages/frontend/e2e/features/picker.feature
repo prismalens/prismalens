@@ -19,7 +19,7 @@ Feature: Agent and model picker
     Then the effort chip reads Codex's default "Medium", and its menu tags it "Codex's pick"
     And the model chip's list is the one Codex offers, with no "List its models"
     When I pick Claude Code and open a new run's draft
-    Then the effort chip is locked and says "Claude Code sets its own effort"
+    Then the effort chip offers only Claude Code's context window "200k"
     And every agent's access chip lists its own modes, or the four levels where it lists none, the one a run takes ticked
 
   Scenario: The access chip lists the agent's own modes, the level a run takes named for it
