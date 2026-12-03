@@ -79,6 +79,6 @@ No workflow in this repo holds `statuses: write` or `checks: write`; keep it tha
 | --- | --- | --- |
 | `RELEASE_PAT` | `release.yml`, `agent-release-watch.yml`, `dependabot-app-lock.yml` (Dependabot secret) | PRs they open start no CI; `release.yml` falls back to `GITHUB_TOKEN` (`docs/contributing/release-pipeline.md`); a stale app lock stays red |
 | `PACKAGE_MANAGERS_TOKEN` | `release.yml` | the release run fails at the Homebrew and Scoop step |
-| `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml` | the lane cannot run |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml`, `release-journey.yml` | none can run |
 | `REVIEW_TELEMETRY_URL`, `REVIEW_TELEMETRY_TOKEN` | the review stubs, `pr-state.yml`, `review-findings-sweep.yml`, `telemetry-health.yml` | review telemetry is not reported |
 | `RELEASE_ENABLED`, `NIGHTLY_ENABLED`, `NIGHTLY_PUBLISH` (variables) | `release.yml`, `nightly.yml` | the release, the nightly and its publication stay off |
