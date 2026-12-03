@@ -143,8 +143,10 @@ export async function sampleSockets(
 	for (const fd of fds) closeSync(fd);
 	const read = () => readFileSync(trace, "utf8");
 	const said = () => readFileSync(errors, "utf8").slice(-600);
-	for (let i = 0; i < 60 && !lastPassEnd(read()); i++) await sleep(500);
-	if (!lastPassEnd(read())) {
+	// Ready only once a pass has worked.
+	const ready = () => /^sample\r?\n/m.test(read());
+	for (let i = 0; i < 60 && !ready(); i++) await sleep(500);
+	if (!ready()) {
 		kill(child);
 		throw new Error(`the connection sampler did not start: ${said()}`);
 	}
@@ -155,6 +157,8 @@ export async function sampleSockets(
 			from = lastPassEnd(read());
 		},
 		async stop() {
+			// Counted now: a pass that ends after the step did not watch it.
+			const { samples } = readSamples(read(), from);
 			// One more pass must end after the step, or a stalled sampler would go unseen.
 			const passes = () => {
 				const r = readSamples(read(), from);
@@ -167,7 +171,7 @@ export async function sampleSockets(
 			}
 			const ended = processEnded(child);
 			const stalled = passes() === seen;
-			const { before, during, samples, failures } = readSamples(read(), from);
+			const { before, during, failures } = readSamples(read(), from);
 			kill(child);
 			const problem = ended
 				? "ended early"

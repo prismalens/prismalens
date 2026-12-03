@@ -213,9 +213,9 @@ export function readSamples(text, from = 0) {
 	};
 }
 
-/** The index just past the last complete `sample` line, or 0 when no pass has finished. */
+/** The index just past the last finished pass, worked or not; 0 when none has finished. */
 export function lastPassEnd(text) {
-	const last = [...text.matchAll(/^sample\r?\n/gm)].at(-1);
+	const last = [...text.matchAll(/^(?:sample|failed)\r?\n/gm)].at(-1);
 	return last ? last.index + last[0].length : 0;
 }
 

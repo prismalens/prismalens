@@ -4,7 +4,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -218,7 +224,24 @@ const settled = (promise) =>
 		(value) => ({ value }),
 		(error) => ({ error }),
 	);
-const sortedOf = (result) => ({ ...result, before: [...result.before].sort() });
+const sortedOf = (result) => ({
+	...result,
+	before: [...result.before].sort(),
+	offHost: [...result.offHost].sort(),
+});
+const otherNewLine =
+	"node 1 u 28u IPv4 0x1 0t0 TCP 10.0.0.2:50005->93.184.216.34:443 (ESTABLISHED)";
+const oneFailedPass =
+	"the connection sampler had 1 failed passes in the watched window: ";
+
+// Completed pass lines the watcher has in hand, read from the file it samples into.
+const passLines = (ctx) =>
+	readFileSync(join(ctx.out, "import-connections.txt"), "utf8").match(
+		/^(sample|failed)\r?\n/gm,
+	) ?? [];
+const passesReach = (ctx, count) =>
+	waitFor(`${count} passes seen`, () => passLines(ctx).length >= count, 20_000);
+const nextPass = (ctx) => passesReach(ctx, passLines(ctx).length + 1);
 
 function scripted(phases) {
 	const dir = tempDir();
@@ -259,25 +282,27 @@ setInterval(() => {
 
 const ctxFor = () => ({ env: process.env, out: tempDir() });
 
-test("sampleSockets stop resolves the off-host remotes open before the mark, deduplicated, those opened after it and the passes after it", {
+test("sampleSockets stop resolves the off-host remotes open before the mark, deduplicated, those opened after it up to the pass stop() waits for, and the passes before stop()", {
 	timeout: 30_000,
 }, async () => {
 	const s = scripted({
 		pre: [`${preLine}\n${preOnly}\nsample\n`],
 		watch: [`${preLine}\n${newLine}\nsample\n`, "sample\n"],
-		after: ["sample\n"],
+		after: [`${otherNewLine}\nsample\n`],
 	});
-	const watcher = await sampleSockets(ctxFor(), s.opts);
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, s.opts);
 	watcher.mark();
 	await s.phase("watch");
+	await passesReach(ctx, 3);
 	const stopped = settled(watcher.stop());
 	await s.phase("after");
 	const { value, error } = await stopped;
 	assert.ifError(error);
 	assert.deepEqual(sortedOf(value), {
 		before: ["104.16.1.34:443", "151.101.1.1:443"],
-		offHost: ["104.16.1.34:443"],
-		samples: 3,
+		offHost: ["104.16.1.34:443", "93.184.216.34:443"],
+		samples: 2,
 	});
 });
 
@@ -289,12 +314,16 @@ test("sampleSockets stop rejects when a pass after the mark failed, even with go
 		watch: ["failed\n", `${preLine}\nsample\n`],
 		after: [`${preLine}\nsample\n`],
 	});
-	const watcher = await sampleSockets(ctxFor(), s.opts);
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, s.opts);
 	watcher.mark();
 	await s.phase("watch");
-	const rejected = assert.rejects(watcher.stop(), Error);
+	await passesReach(ctx, 3);
+	const rejected = settled(
+		assert.rejects(watcher.stop(), { message: oneFailedPass }),
+	);
 	await s.phase("after");
-	await rejected;
+	assert.ifError((await rejected).error);
 });
 
 test("sampleSockets stop resolves when the only failed pass came before the mark", {
@@ -305,9 +334,11 @@ test("sampleSockets stop resolves when the only failed pass came before the mark
 		watch: [`${preLine}\nsample\n`],
 		after: [`${preLine}\nsample\n`],
 	});
-	const watcher = await sampleSockets(ctxFor(), s.opts);
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, s.opts);
 	watcher.mark();
 	await s.phase("watch");
+	await passesReach(ctx, 3);
 	const stopped = settled(watcher.stop());
 	await s.phase("after");
 	const { value, error } = await stopped;
@@ -315,7 +346,48 @@ test("sampleSockets stop resolves when the only failed pass came before the mark
 	assert.deepEqual(sortedOf(value), {
 		before: ["104.16.1.34:443", "151.101.1.1:443"],
 		offHost: [],
-		samples: 2,
+		samples: 1,
+	});
+});
+
+test("sampleSockets stop rejects as having no sample when no pass completed between the mark and the stop call, though one completes while it waits", {
+	timeout: 30_000,
+}, async () => {
+	const s = scripted({
+		pre: [`${preLine}\nsample\n`],
+		after: [`${preLine}\nsample\n`],
+	});
+	const watcher = await sampleSockets(ctxFor(), s.opts);
+	watcher.mark();
+	const rejected = settled(
+		assert.rejects(watcher.stop(), /completed no sample/),
+	);
+	await s.phase("after");
+	assert.ifError((await rejected).error);
+});
+
+test("sampleSockets stop resolves when a pass failed after the last good one but before the mark", {
+	timeout: 30_000,
+}, async () => {
+	const s = scripted({
+		pre: [`${preLine}\nsample\n`, "failed\n"],
+		watch: [`${preLine}\nsample\n`],
+		after: [`${preLine}\nsample\n`],
+	});
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, s.opts);
+	await passesReach(ctx, 2);
+	watcher.mark();
+	await s.phase("watch");
+	await passesReach(ctx, 3);
+	const stopped = settled(watcher.stop());
+	await s.phase("after");
+	const { value, error } = await stopped;
+	assert.ifError(error);
+	assert.deepEqual(value, {
+		before: ["104.16.1.34:443"],
+		offHost: [],
+		samples: 1,
 	});
 });
 
@@ -330,7 +402,9 @@ test("sampleSockets stop rejects when the sampler process has ended", {
 	watcher.mark();
 	writeFileSync(join(s.dir, "phase"), "watch");
 	await sleep(1_500);
-	await assert.rejects(watcher.stop(), Error);
+	await assert.rejects(watcher.stop(), {
+		message: "the connection sampler ended early: ",
+	});
 });
 
 test("sampleSockets stop rejects when no pass ends after stop was called", {
@@ -340,11 +414,14 @@ test("sampleSockets stop rejects when no pass ends after stop was called", {
 		pre: [`${preLine}\nsample\n`],
 		watch: [`${preLine}\nsample\n`],
 	});
-	const watcher = await sampleSockets(ctxFor(), s.opts);
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, s.opts);
 	watcher.mark();
 	await s.phase("watch");
-	await sleep(300);
-	await assert.rejects(watcher.stop(), Error);
+	await passesReach(ctx, 2);
+	await assert.rejects(watcher.stop(), {
+		message: "the connection sampler stalled: ",
+	});
 });
 
 // --- the real sampler scripts, with the OS query faked
@@ -384,11 +461,20 @@ test("the lsof sampler's stop rejects when lsof fails on every pass after the ma
 	timeout: 40_000,
 }, async () => {
 	const flag = join(tempDir(), "lsof-fails");
-	const watcher = await sampleSockets(ctxFor(), lsofSampler(flag));
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, lsofSampler(flag));
 	watcher.mark();
 	writeFileSync(flag, "");
-	await sleep(1_500);
-	await assert.rejects(watcher.stop(), Error);
+	await waitFor(
+		"a failed pass was printed",
+		() => passLines(ctx).some((line) => line.startsWith("failed")),
+		20_000,
+	);
+	// How many passes fail before stop() ends depends on timing; none may be 0.
+	await assert.rejects(watcher.stop(), {
+		message:
+			/^the connection sampler had [1-9]\d* failed passes in the watched window: (lsof: status error\r?\n)+$/,
+	});
 });
 
 test("the lsof sampler's stop resolves with passes and no off-host remote when lsof succeeds throughout", {
@@ -396,9 +482,10 @@ test("the lsof sampler's stop resolves with passes and no off-host remote when l
 	timeout: 40_000,
 }, async () => {
 	const flag = join(tempDir(), "never-created");
-	const watcher = await sampleSockets(ctxFor(), lsofSampler(flag));
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, lsofSampler(flag));
 	watcher.mark();
-	await sleep(1_500);
+	await nextPass(ctx);
 	const result = await watcher.stop();
 	assert.deepEqual(result.before, []);
 	assert.deepEqual(result.offHost, []);
@@ -447,23 +534,34 @@ test("the Windows sampler's stop rejects when one pass after the mark failed bet
 	timeout: 60_000,
 }, async () => {
 	const flag = join(tempDir(), "fail-once");
-	const watcher = await sampleSockets(ctxFor(), windowsSampler(flag));
+	const ctx = ctxFor();
+	const watcher = await sampleSockets(ctx, windowsSampler(flag));
 	watcher.mark();
+	await nextPass(ctx);
 	writeFileSync(flag, "");
-	await waitFor("the failing pass ran", () => !existsSync(flag), 20_000);
-	await assert.rejects(watcher.stop(), Error);
+	await waitFor(
+		"the failed pass was printed",
+		() => passLines(ctx).some((line) => line.startsWith("failed")),
+		20_000,
+	);
+	await nextPass(ctx);
+	await assert.rejects(watcher.stop(), (error) => {
+		assert.equal(error.message.slice(0, oneFailedPass.length), oneFailedPass);
+		return true;
+	});
 });
 
 test("the Windows sampler's stop resolves with passes and no off-host remote when every pass works", {
 	skip: noPs,
 	timeout: 60_000,
 }, async () => {
+	const ctx = ctxFor();
 	const watcher = await sampleSockets(
-		ctxFor(),
+		ctx,
 		windowsSampler(join(tempDir(), "never-created")),
 	);
 	watcher.mark();
-	await sleep(1_500);
+	await nextPass(ctx);
 	const result = await watcher.stop();
 	assert.deepEqual(result.offHost, []);
 	assert.ok(result.samples > 0, `samples ${result.samples}`);
@@ -471,21 +569,28 @@ test("the Windows sampler's stop resolves with passes and no off-host remote whe
 
 // --- lastPassEnd and processEnded
 
-test("lastPassEnd returns the index just past the last complete sample line, LF or CRLF", () => {
+test("lastPassEnd returns the index just past the last complete pass line, sample or failed, LF or CRLF", () => {
 	const lf = "a:1->b:2\nsample\nc:3->d:4\nsample\nx:5->y:6\n";
 	assert.equal(lastPassEnd(lf), lf.indexOf("x:5"));
 	const crlf = "a:1->b:2\r\nsample\r\nx:5->y:6\r\n";
 	assert.equal(lastPassEnd(crlf), crlf.indexOf("x:5"));
+	const failedLast = "a:1->b:2\nsample\nfailed\nx:5->y:6\n";
+	assert.equal(lastPassEnd(failedLast), failedLast.indexOf("x:5"));
+	const failedOnly = "a:1->b:2\r\nfailed\r\n";
+	assert.equal(lastPassEnd(failedOnly), failedOnly.length);
 });
 
-test("lastPassEnd ignores a trailing sample without its newline", () => {
-	const text = "a:1->b:2\nsample\nc:3->d:4\nsample";
-	assert.equal(lastPassEnd(text), text.indexOf("c:3"));
+test("lastPassEnd ignores a trailing sample or failed without its newline", () => {
+	const afterSample = "a:1->b:2\nsample\nc:3->d:4\nsample";
+	assert.equal(lastPassEnd(afterSample), afterSample.indexOf("c:3"));
+	const afterFailed = "a:1->b:2\nsample\nc:3->d:4\nfailed";
+	assert.equal(lastPassEnd(afterFailed), afterFailed.indexOf("c:3"));
 });
 
-test("lastPassEnd is 0 when no sample line is complete", () => {
+test("lastPassEnd is 0 when no pass line is complete", () => {
 	assert.equal(lastPassEnd(""), 0);
-	assert.equal(lastPassEnd("a:1->b:2\nfailed\nsample"), 0);
+	assert.equal(lastPassEnd("a:1->b:2\nsample"), 0);
+	assert.equal(lastPassEnd("a:1->b:2\nfailed"), 0);
 });
 
 test("processEnded is true for an exit code or a signal and false while both are null", () => {
