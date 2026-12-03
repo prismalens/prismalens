@@ -38,6 +38,74 @@ const HOUR = 3_600_000;
 export class LauncherError extends Error {}
 class NotFound extends LauncherError {}
 
+// --- versions ----------------------------------------------------------------------------------
+
+// @prismalens/config's version-order.ts, inlined: the launcher has no dependencies (#1239).
+const VERSION =
+	/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-nightly\.([2-9]\d{7})\.(0|[1-9]\d*))?$/;
+
+/** Semver precedence over the one release grammar; null when either is outside it. */
+export function compareVersions(a, b) {
+	const x = VERSION.exec(a);
+	const y = VERSION.exec(b);
+	if (!x || !y) return null;
+	for (let i = 1; i <= 3; i++)
+		if (x[i] !== y[i]) return Number(x[i]) - Number(y[i]);
+	if (x[4] === undefined || y[4] === undefined)
+		return (x[4] === undefined ? 0 : -1) - (y[4] === undefined ? 0 : -1);
+	return Number(x[4]) - Number(y[4]) || Number(x[5]) - Number(y[5]);
+}
+
+const older = (a, b) => (compareVersions(a, b) ?? 0) < 0;
+
+/**
+ * A move to `want` from the committed `current` that would go back a version, refused unless the
+ * user opted in or it restores a failed trial's runtime: an older build can't open a workspace
+ * a newer one migrated.
+ */
+export function downgradeRefusal(
+	want,
+	current,
+	{ restore = false, env = process.env } = {},
+) {
+	if (!current || restore || env.PRISMALENS_ALLOW_DOWNGRADE === "1")
+		return null;
+	if (!older(want.version, current.version)) return null;
+	return `${want.channel} ${want.version} is older than the ${current.channel} ${current.version} this copy runs, and a workspace ${current.version} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file made before those migrations.`;
+}
+
+/** The workspace a switch checks when not given one: the app's default, as pl up resolves it. */
+export function defaultWorkspace(env = process.env) {
+	return env.PRISMALENS_WORKSPACE_DIR || path.join(os.homedir(), ".prismalens");
+}
+
+const RELEASES_API =
+	"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30";
+
+/**
+ * The newest nightly on GitHub with this target's archive and SHA256SUMS attached, not older than
+ * `floor`; null when none is.
+ */
+export function newestNightly(releases, target, floor = null) {
+	return (
+		releases
+			.filter((r) => r && r.draft === false && typeof r.tag_name === "string")
+			.map((r) => ({
+				version: r.tag_name.replace(/^v/, ""),
+				names: new Set((r.assets ?? []).map((a) => a?.name)),
+			}))
+			.filter(
+				({ version, names }) =>
+					VERSION.exec(version)?.[4] !== undefined &&
+					names.has("SHA256SUMS") &&
+					names.has(archiveName(version, target)) &&
+					!(floor && older(version, floor)),
+			)
+			.map(({ version }) => version)
+			.sort((a, b) => compareVersions(b, a))[0] ?? null
+	);
+}
+
 /** `{target}` or `{error}`; musl is told apart by the C library node itself was built against. */
 export function detectTarget({
 	platform = process.platform,
@@ -389,9 +457,12 @@ export function makeNet({
 		...bases[0],
 		stallMs: 0,
 		bases,
-		/** The proxy/CA settings in force, applied once before the first request. */
-		ready() {
-			if (!applied && !parsed.base.startsWith("file:")) {
+		/**
+		 * The proxy/CA settings in force, applied once before the first request. A file: base needs
+		 * none for its artifacts; `remote` asks for them anyway, for a request to GitHub itself.
+		 */
+		ready(remote = false) {
+			if (!applied && (remote || !parsed.base.startsWith("file:"))) {
 				applied = networkSettings(env);
 				applyNetwork(applied);
 			}
@@ -1188,8 +1259,9 @@ has no copy, checks it against the SHA256SUMS of its GitHub release,
 keeps it in ${root}, and runs it. Later runs start from that copy offline.
 
 npm carries stable releases. Inside the app, pl upgrade --channel nightly moves this
-copy to the newest nightly and pl upgrade --channel stable moves it back; the
-switch refuses when the workspace database is newer than the target.
+copy to the newest nightly, and pl upgrade --channel stable moves it back once a
+stable release newer than that nightly is out. No switch goes to an older version,
+and a switch refuses when the workspace database is newer than the target.
 
 Commands
   pl --launcher-help     This text.
@@ -1210,6 +1282,7 @@ Environment
   HTTPS_PROXY, NO_PROXY        Proxy for the download; npm's https-proxy, proxy and
                                noproxy are used when these are unset.
   NODE_EXTRA_CA_CERTS          Extra CA certificates; npm's cafile when unset.
+  PRISMALENS_ALLOW_DOWNGRADE=1 Let a switch or this launcher go to an older version.
 
 Behind Artifactory, Nexus or another registry proxy
   1. Create a generic remote repository whose URL is
@@ -1234,14 +1307,38 @@ function option(argv, name) {
 async function switchTo(argv, ctx) {
 	const { root, target, own, net } = ctx;
 	const kind = option(argv, "--launcher-switch");
+	const restore = argv.includes("--restore");
 	const pointer = readPointer(root, target);
 	let want;
 	if (kind === "stable") want = own;
 	else if (kind === "nightly") {
-		const version = option(argv, "--version");
-		if (!version?.includes("-nightly."))
+		let version = option(argv, "--version");
+		if (version === undefined) {
+			// The proxy and CA settings apply before the first request, as install() does for its own.
+			net.ready(true);
+			const trusted = net.bases?.at(-1) ?? net;
+			let releases;
+			try {
+				releases = await (await get(RELEASES_API, trusted)).json();
+			} catch (error) {
+				if (!(error instanceof LauncherError)) throw error;
+				throw new LauncherError(
+					`couldn't list the nightlies on GitHub (${error.message}); pass --version <nightly version>`,
+				);
+			}
+			version = newestNightly(
+				Array.isArray(releases) ? releases : [],
+				target,
+				pointer?.current?.version,
+			);
+			if (!version)
+				throw new LauncherError(
+					`no nightly for ${target} is newer than ${pointer?.current?.version ?? "this copy"}; nothing was changed`,
+				);
+		}
+		if (VERSION.exec(version)?.[4] === undefined)
 			throw new LauncherError(
-				"--launcher-switch nightly needs --version <nightly version>",
+				`--launcher-switch nightly takes a nightly version like 0.5.2-nightly.20261111.1, not "${version}"`,
 			);
 		// A nightly this copy verified before must keep the digest it was verified with.
 		const known = [pointer?.current, pointer?.previous].find(
@@ -1258,49 +1355,56 @@ async function switchTo(argv, ctx) {
 		if (!pointer?.previous)
 			throw new LauncherError("there is no previous runtime to switch to");
 		want = pointer.previous;
+		// Refused before the npm advice below, which an older launcher would only meet again at start.
+		const refused = downgradeRefusal(want, pointer.current, { restore });
+		if (refused) throw new LauncherError(refused);
 		// A stable runtime is this launcher's own version; another one comes from npm.
 		if (want.channel === "stable" && want.version !== own.version)
 			throw new LauncherError(
-				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run pl again`,
+				`the previous runtime is stable ${want.version}, but this launcher runs stable ${own.version}; install that launcher with npm install -g prismalens@${want.version}, then run prismalens --launcher-switch previous${older(want.version, pointer.current.version) ? " with PRISMALENS_ALLOW_DOWNGRADE=1 set" : ""}`,
 			);
 	} else
 		throw new LauncherError(
 			`--launcher-switch takes stable, nightly or previous, not "${kind}"`,
 		);
+	// Checked before any download, then again under the pointer lock against what is committed then.
+	const early = downgradeRefusal(want, pointer?.current, { restore });
+	if (early) throw new LauncherError(early);
 	const rt = await ensureRuntime(root, want, net);
 	if (!(await claim(root, target, net, rt)))
 		throw new LauncherError(
 			`the ${want.version} runtime changed while switching; run the switch again`,
 		);
-	const workspace = option(argv, "--workspace");
-	if (workspace) {
-		const dbFile = path.join(workspace, "prismalens.db");
-		const skew = await migrationSkew(rt.dir, dbFile);
-		if (skew.length)
-			throw new LauncherError(
-				skewMessage(dbFile, want, skew, pointer?.current),
-			);
-	}
+	const workspace = option(argv, "--workspace") ?? defaultWorkspace();
+	const dbFile = path.join(workspace, "prismalens.db");
+	const skew = await migrationSkew(rt.dir, dbFile);
+	if (skew.length)
+		throw new LauncherError(skewMessage(dbFile, want, skew, pointer?.current));
 	const current = record(want, rt);
-	await claim(root, target, net, rt, (now) => ({
-		current,
-		previous:
-			(same(now?.current, current) ? now?.previous : now?.current) ?? null,
-	}));
+	await claim(root, target, net, rt, (now) => {
+		const refused = downgradeRefusal(want, now?.current, { restore });
+		if (refused) throw new LauncherError(refused);
+		return {
+			current,
+			previous:
+				(same(now?.current, current) ? now?.previous : now?.current) ?? null,
+		};
+	});
 	net.log(`now running ${current.channel} ${current.version}`);
 	process.stdout.write(`${JSON.stringify(current)}\n`);
 }
 
 /**
- * The runtime to run now: the pointer's nightly, else this launcher's own stable version.
- * A nightly that is gone runs the recorded previous this once and leaves the pointer alone;
- * the app's migration runner still refuses a database newer than that runtime.
+ * The runtime to run now: the pointer's nightly, else this launcher's own stable version, never
+ * older than the committed pointer. A nightly that is gone and not cached starts nothing.
  */
 async function resolveRuntime({ root, target, own, net }) {
 	for (let attempt = 0; ; attempt++) {
 		const pointer = readPointer(root, target);
 		const want =
 			pointer?.current?.channel === "nightly" ? pointer.current : own;
+		const stale = downgradeRefusal(want, pointer?.current);
+		if (stale) throw new LauncherError(staleLauncher(stale, own));
 		let moved = false;
 		try {
 			const rt = await ensureClaimed(root, want, net, (now, claimed) => {
@@ -1331,12 +1435,9 @@ async function resolveRuntime({ root, target, own, net }) {
 		} catch (error) {
 			if (!(error instanceof NotFound) || want.channel !== "nightly")
 				throw error;
-			const fallback = pointer.previous ?? own;
-			net.log(
-				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here. Running ${fallback.channel} ${fallback.version}, recorded as previous, this once; if the nightly migrated this workspace, pl up refuses to start it and says how to restore. pl upgrade --channel nightly moves to the newest nightly, --channel stable stays on stable.`,
+			throw new LauncherError(
+				`nightly ${want.version} is no longer on the release server (nightlies are pruned) and is not cached here, so nothing was started. Run prismalens --launcher-switch nightly to move to a newer nightly, or install a stable newer than it with npm install -g prismalens@latest and run prismalens --launcher-switch stable. If neither is out yet, wait for one.`,
 			);
-			const rt = await ensureClaimed(root, fallback, net);
-			return { ...rt, current: record(fallback, rt) };
 		}
 	}
 }
@@ -1349,6 +1450,8 @@ async function resolveRuntime({ root, target, own, net }) {
 async function repair({ root, target, own, net }) {
 	const pointer = readPointer(root, target);
 	const want = pointer?.current?.channel === "nightly" ? pointer.current : own;
+	const stale = downgradeRefusal(want, pointer?.current);
+	if (stale) throw new LauncherError(staleLauncher(stale, own));
 	const old = cachedAll(root, want);
 	for (const f of old) {
 		const problems = damage(f.dir, target, f.meta, { full: true });
@@ -1368,16 +1471,23 @@ async function repair({ root, target, own, net }) {
 		unlock();
 	}
 	const current = record(want, rt);
-	await claim(root, target, net, rt, (now) =>
-		now?.current?.dir === current.dir
+	await claim(root, target, net, rt, (now) => {
+		// A switch that landed during the download wins: repair rewrites only the runtime it repaired.
+		if (now?.current && !same(now.current, current)) {
+			net.log(
+				`the pointer moved to ${now.current.channel} ${now.current.version} while repairing ${want.version}; it was left as it is`,
+			);
+			return null;
+		}
+		return now?.current?.dir === current.dir
 			? null
 			: {
 					current,
 					previous:
 						(same(now?.current, current) ? now?.previous : now?.current) ??
 						null,
-				},
-	);
+				};
+	});
 	for (const f of old) {
 		if (!fs.existsSync(f.dir)) net.log(`removed ${f.dir}`);
 		else if (leased(f.dir))
@@ -1387,6 +1497,11 @@ async function repair({ root, target, own, net }) {
 		else net.log(`moved ${aside(f.dir, "damaged")} aside`);
 	}
 	net.log(`repaired ${want.channel} ${want.version} in ${rt.dir}`);
+}
+
+/** A launcher older than the runtime its pointer commits: npm put an older prismalens in place. */
+function staleLauncher(refusal, own) {
+	return `this launcher is prismalens ${own.version}. ${refusal} Or install the newer launcher with npm install -g prismalens@latest.`;
 }
 
 function run(rt, ctx, args) {

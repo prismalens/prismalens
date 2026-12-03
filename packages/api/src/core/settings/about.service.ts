@@ -12,6 +12,8 @@ import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import {
+	appOwnerOf,
+	appUpgradeCommand,
 	effectiveUpdateChannel,
 	getAppDataDir,
 	installChannel,
@@ -22,12 +24,14 @@ import {
 	isUpdateChannel,
 	leavingNightlyNote,
 	nightlyBlockedBy,
+	nightlyBlockedText,
 	RELEASES_URL,
 	readCache,
 	refreshUpdateCache,
 	type UpdateChannel,
 	uninstallCommand,
 	updateCheckDisabledBy,
+	updateOwner,
 	upgradeCommand,
 } from "@prismalens/config";
 import type { About } from "@prismalens/contracts";
@@ -101,13 +105,10 @@ export class AboutService {
 	): Promise<About> {
 		const workspaceDir = getAppDataDir();
 		const channel = installChannel(this.env);
+		const owner = updateOwner(this.env);
 		const disabledBy = updateCheckDisabledBy(this.env);
 		const checking = !disabledBy && opts.checkEnabled !== false;
-		const updateChannel = effectiveUpdateChannel(
-			workspaceDir,
-			channel,
-			this.env,
-		);
+		const updateChannel = effectiveUpdateChannel(workspaceDir, owner, this.env);
 
 		if (
 			checking &&
@@ -135,12 +136,14 @@ export class AboutService {
 				disabledBy,
 				releaseNotesUrl: latest ? `${RELEASES_URL}/tag/v${latest}` : null,
 			},
-			upgradeCommand: upgradeCommand(
-				channel,
-				process.platform,
-				undefined,
-				updateChannel,
-			),
+			upgradeCommand:
+				channel === "electron"
+					? appUpgradeCommand(
+							appOwnerOf(this.env),
+							process.platform,
+							available ? (latest ?? undefined) : undefined,
+						)
+					: upgradeCommand(channel, process.platform, undefined, updateChannel),
 			uninstallCommand: installedService()
 				? `pl service uninstall && ${uninstallCommand(channel)}`
 				: uninstallCommand(channel),
@@ -155,7 +158,8 @@ export class AboutService {
 			updateChannel: {
 				current: updateChannel,
 				fromEnv: isUpdateChannel(envChannel),
-				nightlyBlockedBy: nightlyBlockedBy(channel),
+				nightlyBlockedBy: nightlyBlockedBy(owner),
+				nightlyBlockedText: nightlyBlockedText(owner),
 				nightlyBuild: isNightlyBuild(this.version),
 				leavingNightly:
 					updateChannel === "stable"

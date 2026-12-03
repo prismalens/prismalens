@@ -28,14 +28,15 @@ import {
 	installerDataDir,
 	installerEnv,
 	isNewer,
-	NIGHTLY_NPM_ONLY,
 	nightlyBlockedBy,
+	nightlyBlockedText,
 	RESTART_EXIT_CODE,
 	readCache,
 	releaseNotesFor,
 	resolvePort,
 	underServiceManager,
 	updateCheckDisabledBy,
+	updateOwner,
 	upgradeCommand,
 	writeUpdateChannel,
 } from "@prismalens/config";
@@ -179,8 +180,12 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		const { channel, ...rest } = input;
 		if (channel) {
 			// The workspace file, not the DB: `pl upgrade` reads it without the API.
-			if (channel === "nightly" && nightlyBlockedBy(installChannel(this.env)))
-				throw new UpdateRefused("BAD_REQUEST", NIGHTLY_NPM_ONLY);
+			const owner = updateOwner(this.env);
+			if (channel === "nightly" && nightlyBlockedBy(owner))
+				throw new UpdateRefused(
+					"BAD_REQUEST",
+					nightlyBlockedText(owner) ?? "This copy can't follow nightly.",
+				);
 			writeUpdateChannel(getAppDataDir(), channel);
 		}
 		const next = { ...(await this.prefs()), ...rest };
@@ -259,7 +264,11 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				channel,
 				this.platform,
 				undefined,
-				effectiveUpdateChannel(getAppDataDir(), channel, this.env),
+				effectiveUpdateChannel(
+					getAppDataDir(),
+					updateOwner(this.env),
+					this.env,
+				),
 			),
 		};
 		if (this.status.phase !== "idle") return base;

@@ -299,16 +299,13 @@ async function versionOf(line) {
 	return (await exec(cliOf(line.prefix), ["--version"], line.env)).out.trim();
 }
 
-/** stable -> nightly -> stable inside the app (#717): each switch fetches, verifies and boots. */
+/** stable -> nightly -> refused downgrade -> opt-in stable (#717, #1239): each switch fetches, verifies and boots. */
 async function switchChannels(line, stable, nightly, written) {
-	for (const [channel, version] of [
-		["nightly", nightly],
-		["stable", stable],
-	]) {
+	const switchTo = async (channel, version, env, via) => {
 		const r = await exec(
 			cliOf(line.prefix),
 			["upgrade", "--channel", channel, "--version", version],
-			line.env,
+			env,
 		);
 		if (r.code !== 0)
 			throw new Error(
@@ -321,9 +318,46 @@ async function switchChannels(line, stable, nightly, written) {
 			);
 		await survives(line, written);
 		ok(
-			`channel: ${channel} ${version} through pl upgrade --channel; booted, ${written.length} earlier incident(s) kept`,
+			`channel: ${channel} ${version} through ${via}; booted, ${written.length} earlier incident(s) kept`,
 		);
-	}
+	};
+
+	await switchTo("nightly", nightly, line.env, "pl upgrade --channel");
+
+	const refused = await exec(
+		cliOf(line.prefix),
+		["upgrade", "--channel", "stable", "--version", stable],
+		line.env,
+	);
+	if (
+		refused.code !== 1 ||
+		!refused.out.includes("is older than") ||
+		!refused.out.includes("PRISMALENS_ALLOW_DOWNGRADE=1")
+	)
+		throw new Error(
+			`pl upgrade --channel stable --version ${stable} on ${nightly} should refuse downgrade; exited ${refused.code}: ${refused.out.slice(-800)}`,
+		);
+	const still = await versionOf(line);
+	if (still !== nightly)
+		throw new Error(
+			`pl --version printed ${still} after refused downgrade from ${nightly} to ${stable}`,
+		);
+	const channelPath = join(line.env.HOME, ".prismalens", "update-channel.json");
+	const saved = JSON.parse(readFileSync(channelPath, "utf8"));
+	if (saved?.channel !== "stable")
+		throw new Error(
+			`${channelPath} holds ${JSON.stringify(saved)}, expected channel "stable"`,
+		);
+	ok(
+		`channel: stable --version ${stable} on ${nightly} refused as a downgrade; still ${nightly}, channel saved as stable`,
+	);
+
+	await switchTo(
+		"stable",
+		stable,
+		{ ...line.env, PRISMALENS_ALLOW_DOWNGRADE: "1" },
+		"PRISMALENS_ALLOW_DOWNGRADE=1",
+	);
 }
 
 async function walk(line, plan, written, label) {

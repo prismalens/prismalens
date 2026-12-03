@@ -9,8 +9,8 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import semver from "semver";
-import type { InstallChannel } from "./install-channel.js";
+import { type InstallChannel, installChannel } from "./install-channel.js";
+import { isNewer, isNightlyVersion } from "./version-order.js";
 
 export const UPDATE_CHANNELS = ["stable", "nightly"] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
@@ -54,15 +54,82 @@ export function writeUpdateChannel(
 	);
 }
 
-/** Why `installChannel` can't follow nightly, or null when it can. Nightlies have no archives. */
-export function nightlyBlockedBy(
-	installChannel: InstallChannel,
-): "not_npm" | null {
-	return installChannel === "npm" ? null : "not_npm";
+/**
+ * Who changes this copy's version (#1239). A CLI is owned by how it was installed; a backend the
+ * desktop app spawns (`installChannel` electron) is owned by the app, whose shell resolves its owner
+ * from the build stamp and passes it as `PRISMALENS_APP_OWNER`.
+ */
+export const APP_OWNERS = [
+	"native-nsis",
+	"native-dmg",
+	"native-deb",
+	"installer",
+	"homebrew",
+	"scoop",
+	"unknown",
+] as const;
+export type AppOwner = (typeof APP_OWNERS)[number];
+export type UpdateOwner = Exclude<InstallChannel, "electron"> | AppOwner;
+
+export const NIGHTLY_BLOCKS = ["no_nightly_package", "unknown_owner"] as const;
+export type NightlyBlock = (typeof NIGHTLY_BLOCKS)[number];
+
+export function isAppOwner(value: unknown): value is AppOwner {
+	return APP_OWNERS.includes(value as AppOwner);
 }
 
-export const NIGHTLY_NPM_ONLY =
-	"Nightly builds run through npm's launcher: install the stable release with npm install -g prismalens, then switch with pl upgrade --channel nightly";
+/** The owner the desktop shell passed its backend, or `unknown` when it passed none it knows. */
+export function appOwnerOf(env: NodeJS.ProcessEnv = process.env): AppOwner {
+	return isAppOwner(env.PRISMALENS_APP_OWNER)
+		? env.PRISMALENS_APP_OWNER
+		: "unknown";
+}
+
+export function updateOwner(
+	env: NodeJS.ProcessEnv = process.env,
+	execPath: string = process.execPath,
+): UpdateOwner {
+	const channel = installChannel(env, execPath);
+	return channel === "electron" ? appOwnerOf(env) : channel;
+}
+
+// The install scripts and their app zips follow stable only until the scripts read the nightly channel (#1239 (b)).
+const NO_SCRIPT_NIGHTLY =
+	"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.";
+
+/** The one table of which owners can follow nightly, and what to say when one can't. */
+const NIGHTLY: Record<
+	UpdateOwner,
+	{ block: NightlyBlock; text: string } | null
+> = {
+	npm: null,
+	"native-nsis": null,
+	"native-dmg": null,
+	"native-deb": null,
+	installer: { block: "no_nightly_package", text: NO_SCRIPT_NIGHTLY },
+	homebrew: {
+		block: "no_nightly_package",
+		text: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
+	},
+	scoop: {
+		block: "no_nightly_package",
+		text: "Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
+	},
+	unknown: {
+		block: "unknown_owner",
+		text: "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
+	},
+};
+
+/** Why `owner` can't follow nightly, or null when it can. */
+export function nightlyBlockedBy(owner: UpdateOwner): NightlyBlock | null {
+	return NIGHTLY[owner]?.block ?? null;
+}
+
+/** What to tell the user when `owner` can't follow nightly, or null when it can. */
+export function nightlyBlockedText(owner: UpdateOwner): string | null {
+	return NIGHTLY[owner]?.text ?? null;
+}
 
 /**
  * What to say when a nightly install is set to stable and no stable release is
@@ -73,31 +140,23 @@ export function leavingNightlyNote(
 	current: string,
 	latestStable: string | null,
 ): string | null {
-	const parsed = semver.parse(current);
-	if (!parsed || parsed.prerelease.length === 0) return null;
-	if (
-		latestStable &&
-		semver.valid(latestStable) &&
-		semver.gt(latestStable, current)
-	)
-		return null;
-	const next = `${parsed.major}.${parsed.minor}.${parsed.patch}`;
+	if (!isNightlyVersion(current)) return null;
+	if (latestStable && isNewer(latestStable, current)) return null;
+	const next = current.slice(0, current.indexOf("-"));
 	return `You're on nightly ${current}${latestStable ? ` and stable ${latestStable} is older` : ""}. A nightly may have migrated your workspace past an older release, so this install stays on ${current} and moves to stable when ${next} or later ships.`;
 }
 
 /** The channel an update check follows: the saved one, except nightly on a copy that can't take it. */
 export function effectiveUpdateChannel(
 	workspaceDir: string,
-	installChannel: InstallChannel,
+	owner: UpdateOwner,
 	env: NodeJS.ProcessEnv = process.env,
 ): UpdateChannel {
 	const saved = readUpdateChannel(workspaceDir, env);
-	return saved === "nightly" && nightlyBlockedBy(installChannel)
-		? "stable"
-		: saved;
+	return saved === "nightly" && nightlyBlockedBy(owner) ? "stable" : saved;
 }
 
 /** True when `version` is a nightly build (`0.5.6-nightly.20261111.1`), whatever channel is saved. */
 export function isNightlyBuild(version: string): boolean {
-	return semver.prerelease(version)?.[0] === "nightly";
+	return isNightlyVersion(version);
 }

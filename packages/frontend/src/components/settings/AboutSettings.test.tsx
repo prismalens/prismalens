@@ -25,10 +25,20 @@ const baseAbout = {
 	update: { available: false, latest: null },
 };
 
+const mutation: { error: Error | null } = { error: null };
+
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: () => ({ data: about.current, isError: false, refetch: vi.fn() }),
-	useMutation: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+	useMutation: () => ({
+		mutate: vi.fn(),
+		isPending: false,
+		error: mutation.error,
+	}),
 	useQueryClient: () => ({ setQueryData: vi.fn() }),
+}));
+
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadFeed: () => ({ data: undefined }),
 }));
 
 vi.mock("@/hooks/use-operator", () => ({
@@ -49,6 +59,7 @@ let root: Root;
 
 beforeEach(() => {
 	about.current = baseAbout;
+	mutation.error = null;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -58,6 +69,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 describe("AboutSettings (case 1)", () => {
@@ -68,6 +80,38 @@ describe("AboutSettings (case 1)", () => {
 	});
 });
 
+const BLOCKED_TEXT =
+	"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.";
+
+const blockedAbout = (over: Record<string, unknown> = {}) => ({
+	...baseAbout,
+	channel: "installer",
+	updateChannel: {
+		current: "stable",
+		fromEnv: false,
+		nightlyBlockedBy: "no_nightly_package",
+		nightlyBlockedText: BLOCKED_TEXT,
+		leavingNightly: null,
+		...over,
+	},
+});
+
+const channelRow = (): Element => {
+	const row = container.querySelector("#setting-release-channel");
+	if (!row) throw new Error("no Release channel row");
+	return row;
+};
+/** The row's visible words; a hint's sentence is an attribute, so it is not among them. */
+const rowText = () => channelRow().textContent;
+const channelHint = () =>
+	channelRow()
+		.querySelector('[data-testid="setting-about"]')
+		?.getAttribute("aria-description");
+const allHints = () =>
+	Array.from(container.querySelectorAll("[aria-description]"), (e) =>
+		e.getAttribute("aria-description"),
+	).join("\n");
+
 describe("AboutSettings release channel", () => {
 	it("shows no Release channel row when the API sends no channel", async () => {
 		await act(async () => root.render(createElement(AboutSettings)));
@@ -76,33 +120,126 @@ describe("AboutSettings release channel", () => {
 		).toBe(null);
 	});
 
-	// 2ef62511e moves setting explanations behind Help (?) popovers.
-	it("explains that an installer copy can't follow nightly", async () => {
-		about.current = {
-			...baseAbout,
-			channel: "installer",
-			updateChannel: {
-				current: "stable",
-				fromEnv: false,
-				nightlyBlockedBy: "not_npm",
-				leavingNightly: null,
-			},
-		};
+	// A blocked channel is a live state of this copy, so it is not behind a hint (#1239).
+	it("shows why an installer copy can't follow nightly on the row, not in a hint", async () => {
+		about.current = blockedAbout();
 		await act(async () => root.render(createElement(AboutSettings)));
 		expect(
 			container.querySelector('[data-testid="about-release-channel"]')
 				?.textContent,
 		).toBe("Stable");
-		// 729edb0d1: a setting's sentence is its label's hint, not a ? button.
-		expect(
-			Array.from(
-				container.querySelectorAll('[data-testid="setting-about"]'),
-				(e) => e.getAttribute("aria-description"),
-			).join("\n"),
-		).toContain(
-			"Nightly builds run through npm's launcher; this copy was installed with the installer",
+		expect(rowText()).toContain(BLOCKED_TEXT);
+		expect(channelRow().querySelector('[data-testid="setting-about"]')).toBe(
+			null,
+		);
+		expect(allHints()).not.toContain(BLOCKED_TEXT);
+	});
+
+	it("shows why Nightly is off on a phone's row too, with no ? popover", async () => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(max-width: 767px)",
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		}));
+		about.current = blockedAbout();
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(rowText()).toContain(BLOCKED_TEXT);
+		expect(channelRow().querySelector('[data-testid="help"]')).toBe(null);
+	});
+
+	it("names the installer in the row's line when the API sends no blocked text", async () => {
+		about.current = {
+			...baseAbout,
+			channel: "homebrew",
+			updateChannel: {
+				current: "stable",
+				fromEnv: false,
+				nightlyBlockedBy: "no_nightly_package",
+				leavingNightly: null,
+			},
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(rowText()).toContain(
+			"This copy, installed with Homebrew, follows stable",
+		);
+		expect(channelRow().querySelector('[data-testid="setting-about"]')).toBe(
+			null,
 		);
 	});
+
+	it("keeps a save error as the hint instead of the blocked line", async () => {
+		mutation.error = new Error("The channel did not save.");
+		about.current = blockedAbout();
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(channelHint()).toBe("The channel did not save.");
+		expect(rowText()).not.toContain(BLOCKED_TEXT);
+	});
+
+	it("keeps the environment's sentence as the hint when a blocked copy is set by it", async () => {
+		about.current = blockedAbout({ fromEnv: true });
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(channelHint()).toBe(
+			"PRISMALENS_UPDATE_CHANNEL sets it; unset it to choose here",
+		);
+		expect(rowText()).not.toContain(BLOCKED_TEXT);
+	});
+
+	it.each([
+		[
+			"stable",
+			"npm",
+			"Tested releases. Nightly gets a build of main each night its checks pass",
+		],
+		["nightly", "npm", "A build of main each night its checks pass"],
+		[
+			"nightly",
+			"electron",
+			"A build of main each night its checks pass. Check for Updates… in the tray or app menu opens this computer's installer download",
+		],
+	])(
+		"explains the %s channel on an unblocked %s copy in the hint",
+		async (current, installedWith, hint) => {
+			about.current = {
+				...baseAbout,
+				channel: installedWith,
+				updateChannel: {
+					current,
+					fromEnv: false,
+					nightlyBlockedBy: null,
+					leavingNightly: null,
+				},
+			};
+			await act(async () => root.render(createElement(AboutSettings)));
+			expect(channelHint()).toBe(hint);
+			expect(rowText()).not.toContain(hint);
+		},
+	);
+
+	it.each([
+		["nightly", "This copy follows stable"],
+		["stable", null],
+	])(
+		"beside an update on a blocked copy set to %s, the Updates panel's blocked line is %s",
+		async (current, line) => {
+			about.current = {
+				...blockedAbout({ current }),
+				update: {
+					available: true,
+					latest: "0.5.3",
+					install: { available: true },
+				},
+			};
+			await act(async () => root.render(createElement(AboutSettings)));
+			expect(
+				container.querySelector('[data-testid="about-update-available"]'),
+			).not.toBe(null);
+			expect(
+				container.querySelector('[data-testid="about-install-blocked"]')
+					?.textContent ?? null,
+			).toBe(line);
+		},
+	);
 
 	it("shows why a nightly install set to stable waits", async () => {
 		const note =

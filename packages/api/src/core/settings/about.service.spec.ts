@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AboutSchema } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AboutService, latestBackup } from "./about.service.js";
 
@@ -104,7 +105,9 @@ describe("AboutService", () => {
 		expect(a.updateChannel).toEqual({
 			current: "stable",
 			fromEnv: false,
-			nightlyBlockedBy: "not_npm",
+			nightlyBlockedBy: "no_nightly_package",
+			nightlyBlockedText:
+				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 			leavingNightly: null,
 			nightlyBuild: false,
 		});
@@ -114,6 +117,67 @@ describe("AboutService", () => {
 		const a = await about({ PRISMALENS_UPDATE_CHANNEL: "nightly", PRISMALENS_UPDATE_CHECK: "off" }, github(false));
 		expect(a.updateChannel?.current).toBe("nightly");
 		expect(a.updateChannel?.fromEnv).toBe(true);
+	});
+});
+
+describe("AboutService nightly by owner, and the channel it then follows (#1239)", () => {
+	const spawned = (owner: string | undefined): NodeJS.ProcessEnv => ({
+		PRISMALENS_RUN_MODE: "electron",
+		PRISMALENS_APP_OWNER: owner,
+		PRISMALENS_UPDATE_CHECK: "off",
+	});
+
+	it.each([
+		["native-nsis", null, null, "nightly"],
+		["native-dmg", null, null, "nightly"],
+		["native-deb", null, null, "nightly"],
+		[
+			"scoop",
+			"no_nightly_package",
+			"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
+			"stable",
+		],
+		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
+		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
+		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
+	])(
+		"a spawned backend owned by %s with nightly saved reports block %s and the text for it: %s",
+		async (owner, block, text, current) => {
+			writeFileSync(
+				join(workspace, "update-channel.json"),
+				JSON.stringify({ channel: "nightly" }),
+			);
+			const a = await about(spawned(owner), github(false));
+			expect(a.updateChannel?.nightlyBlockedBy).toBe(block);
+			expect(a.updateChannel?.nightlyBlockedText).toBe(text);
+			expect(a.updateChannel?.current).toBe(current);
+		},
+	);
+
+	/** A whole About answer from the service, with `nightlyBlockedBy` replaced. */
+	const parsedWith = async (nightlyBlockedBy: unknown) => {
+		const a = await about(spawned("native-nsis"), github(false));
+		return AboutSchema.safeParse({
+			...a,
+			updateChannel: { ...a.updateChannel, nightlyBlockedBy },
+		});
+	};
+
+	it.each(["no_nightly_package", "unknown_owner", null])(
+		"the contract takes an About whose nightlyBlockedBy is %s",
+		async (block) => {
+			const parsed = await parsedWith(block);
+			expect(parsed.error).toBe(undefined);
+			expect(parsed.data?.updateChannel?.nightlyBlockedBy).toBe(block);
+		},
+	);
+
+	it("the contract no longer takes an About whose nightlyBlockedBy is not_npm", async () => {
+		const parsed = await parsedWith("not_npm");
+		expect(parsed.success).toBe(false);
+		expect(parsed.error?.issues.map((i) => i.path)).toEqual([
+			["updateChannel", "nightlyBlockedBy"],
+		]);
 	});
 });
 

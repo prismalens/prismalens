@@ -13,9 +13,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	type InstallChannel,
-	isExactVersion,
-	NIGHTLY_NPM_ONLY,
+	isNightlyVersion,
+	isOlder,
+	parseVersion,
 	type UpdateChannel,
+	type UpdateOwner,
 } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
@@ -107,8 +109,6 @@ export function launcherSteps(
 	};
 }
 
-const isNightlyVersion = (version: string) => version.includes("-nightly.");
-
 /**
  * The steps that put back the runtime a failed trial started from: the one the trial
  * recorded, never the launcher's shared `previous`, which another workspace may have moved.
@@ -119,11 +119,13 @@ export function rollbackSteps(
 	workspace: string,
 	platform: NodeJS.Platform = process.platform,
 ): string[][] {
+	// --restore: putting back the recorded runtime is no downgrade; older launchers ignore it.
 	const launcher = (...args: string[]) => [
 		info.node,
 		info.launcher,
 		"--launcher-switch",
 		...args,
+		"--restore",
 		"--workspace",
 		workspace,
 	];
@@ -231,14 +233,14 @@ export function commandVersion(
 	return pinned ?? (channel === "npm" ? target : undefined);
 }
 
-/** Whether `--version` may name `version` on this install channel. */
-export function pinnedVersionValid(
-	version: string,
-	channel: InstallChannel,
-): boolean {
-	if (channel === "npm") return isExactVersion(version);
-	return /^\d+\.\d+\.\d+$/.test(version);
+/** `--version`'s value in the one release grammar (#1239), one leading `v` dropped; null when it isn't one. */
+export function pinnedVersionValid(version: string): string | null {
+	return parseVersion(version);
 }
+
+/** The opt-in for an older version: the user's own call, warned about, never a default (#1239). */
+export const allowDowngrade = (env: NodeJS.ProcessEnv = process.env) =>
+	env.PRISMALENS_ALLOW_DOWNGRADE === "1";
 
 /**
  * The release channel this upgrade follows. `requested` (`--channel`) is
@@ -248,10 +250,13 @@ export function pinnedVersionValid(
 export function resolveUpdateChannel(
 	config: Pick<
 		Config,
-		"readUpdateChannel" | "writeUpdateChannel" | "nightlyBlockedBy"
+		| "readUpdateChannel"
+		| "writeUpdateChannel"
+		| "nightlyBlockedBy"
+		| "nightlyBlockedText"
 	>,
 	workspace: string,
-	channel: InstallChannel,
+	owner: UpdateOwner,
 	requested: string | undefined,
 	env: NodeJS.ProcessEnv = process.env,
 ): { channel: UpdateChannel; note?: string } | { error: string } {
@@ -262,8 +267,8 @@ export function resolveUpdateChannel(
 			return {
 				error: `--channel takes stable or nightly, not "${requested}".`,
 			};
-		if (wanted === "nightly" && config.nightlyBlockedBy(channel))
-			return { error: NIGHTLY_NPM_ONLY };
+		if (wanted === "nightly" && config.nightlyBlockedBy(owner))
+			return { error: config.nightlyBlockedText(owner) ?? "" };
 		config.writeUpdateChannel(workspace, wanted);
 		const read = config.readUpdateChannel(workspace, env);
 		saveNote =
@@ -273,8 +278,8 @@ export function resolveUpdateChannel(
 	}
 	// One fallback for both paths: the env can still say nightly after --channel stable.
 	const saved = config.readUpdateChannel(workspace, env);
-	if (saved === "nightly" && config.nightlyBlockedBy(channel)) {
-		const fallback = `This copy was installed with ${channel}, so it follows stable. ${NIGHTLY_NPM_ONLY}`;
+	if (saved === "nightly" && config.nightlyBlockedBy(owner)) {
+		const fallback = config.nightlyBlockedText(owner) ?? "";
 		return {
 			channel: "stable",
 			note: saveNote ? `${saveNote} ${fallback}` : fallback,
@@ -428,7 +433,7 @@ export default defineCommand({
 		channel: {
 			type: "string",
 			description:
-				"Follow this release channel from now on: stable (the default) or nightly (npm installs only; switches this copy through npm's launcher)",
+				"Follow this release channel from now on: stable (the default) or nightly. Homebrew, Scoop and the install script follow stable",
 		},
 		check: {
 			type: "boolean",
@@ -453,10 +458,11 @@ export default defineCommand({
 		const service = config.installedService();
 		const workspace = service?.workspace ?? config.getAppDataDir();
 
+		const owner = config.updateOwner();
 		const chosen = resolveUpdateChannel(
 			config,
 			workspace,
-			channel,
+			owner,
 			args.channel === undefined ? undefined : String(args.channel),
 		);
 		if ("error" in chosen) {
@@ -465,22 +471,18 @@ export default defineCommand({
 		}
 		if (chosen.note) consola.info(chosen.note);
 		const updateChannel = chosen.channel;
-		// Through npm's launcher a nightly goes back to stable at once; the launcher refuses
-		// when the workspace database is newer than the stable runtime (#717).
-		const leaving =
-			info !== null &&
-			updateChannel === "stable" &&
-			config.isNightlyBuild(current);
 		const needsArchives = channel !== "npm" || info !== null;
 
-		const pinned = args.version ? String(args.version).replace(/^v/, "") : null;
-		// npm takes any exact version; the installer puts it into a shell command, so x.y.z only there.
-		if (pinned && !pinnedVersionValid(pinned, channel)) {
+		const raw = args.version === undefined ? null : String(args.version);
+		const pinned = raw === null ? null : pinnedVersionValid(raw);
+		if (raw !== null && pinned === null) {
 			consola.error(
-				channel === "npm"
-					? `--version takes an exact version like 0.5.1 or 0.5.2-nightly.20261111.1, not "${pinned}".`
-					: `--version takes a plain version like 0.5.1, not "${pinned}".`,
+				`--version takes an exact version like 0.5.1 or 0.5.2-nightly.20261111.1, not "${raw}".`,
 			);
+			process.exit(1);
+		}
+		if (pinned && isNightlyVersion(pinned) && config.nightlyBlockedBy(owner)) {
+			consola.error(config.nightlyBlockedText(owner));
 			process.exit(1);
 		}
 		if (pinned && (channel === "homebrew" || channel === "scoop")) {
@@ -492,14 +494,19 @@ export default defineCommand({
 
 		let target: string;
 		if (pinned) {
-			if (!isNewer(pinned, current) && !(leaving && pinned !== current)) {
+			const downgrade = isOlder(pinned, current) && allowDowngrade();
+			if (!isNewer(pinned, current) && !downgrade) {
 				consola.error(
 					pinned === current
 						? `PrismaLens ${current} is already installed.`
-						: `${pinned} is older than the ${current} installed. A workspace ${current} has migrated won't open in ${pinned}; see https://docs.prismalens.io/install/ before going back.`,
+						: `${pinned} is older than the ${current} installed. A workspace ${current} has migrated won't open in ${pinned}; see https://docs.prismalens.io/install/ before going back. Set PRISMALENS_ALLOW_DOWNGRADE=1 to install it anyway.`,
 				);
 				process.exit(1);
 			}
+			if (downgrade)
+				consola.warn(
+					`Installing ${pinned}, older than the ${current} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${current} migrated the workspace, pl up refuses to start until you restore the prismalens.db.bak-* file in ${workspace} made before that migration.`,
+				);
 			// Refused above without the network; the archives are checked only for a version that may install.
 			if (needsArchives && !(await releaseReady(pinned))) {
 				consola.error(
@@ -510,13 +517,20 @@ export default defineCommand({
 			target = pinned;
 		} else {
 			const latest = await fetchLatestVersion(fetch, updateChannel);
+			// Choosing stable on a nightly only records the channel; going back to a stable waits (#1239).
+			if (!latest && updateChannel === "stable" && isNightlyVersion(current)) {
+				consola.info(
+					`This copy stays on nightly ${current} until a stable release newer than it is out. GitHub couldn't be reached to check for one now.`,
+				);
+				return;
+			}
 			if (!latest) {
 				consola.error(
 					"Couldn't reach GitHub to find the newest release. Pass --version to pick one.",
 				);
 				process.exit(1);
 			}
-			if (!isNewer(latest, current) && !leaving) {
+			if (!isNewer(latest, current)) {
 				const note =
 					updateChannel === "stable"
 						? config.leavingNightlyNote(current, latest)

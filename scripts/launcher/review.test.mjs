@@ -19,6 +19,7 @@ import fsModule, {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
+import http from "node:http";
 import { join, resolve, sep } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -63,6 +64,8 @@ test("1: a runtime installed for a switch survives a concurrent switch's prune",
 	const env = {
 		PRISMALENS_LAUNCHER_DIR: cache,
 		PRISMALENS_RELEASE_BASE_URL: url,
+		// Both orders must switch here: the older one landing second is otherwise refused (#1239).
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
 	for (let round = 0; round < 4; round++) {
@@ -726,7 +729,8 @@ test("cr-971: switching to a nightly this copy verified keeps the digest it was 
 	);
 });
 
-test("cr-1011: going back to a previous stable needs that stable's launcher, so nothing silently overrides it", async () => {
+/** Stable 0.5.5 ran, then 0.5.6: the pointer's previous is the older stable. */
+async function afterStableUpgrade() {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
 	const cache = join(dir, "cache");
@@ -748,13 +752,47 @@ test("cr-1011: going back to a previous stable needs that stable's launcher, so 
 	);
 	const bin = installLauncher(join(dir, "new"), "0.5.6");
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
-	const back = await launch(bin, ["--launcher-switch", "previous"], env);
+	const pointer = join(cache, `active-${HOST}.json`);
+	return { bin, env, pointer, before: readFileSync(pointer, "utf8") };
+}
+
+test("cr-1011: going back to an older previous stable is refused as a downgrade first, and the pointer is unchanged", async () => {
+	const { bin, env, pointer, before } = await afterStableUpgrade();
+	const back = await launch(bin, ["--launcher-switch", "previous"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "",
+	});
 	assert.equal(back.status, 1, back.stderr);
-	assert.match(
+	assert.ok(
+		back.stderr.includes(
+			"stable 0.5.5 is older than the stable 0.5.6 this copy runs",
+		),
 		back.stderr,
-		/the previous runtime is stable 0\.5\.5, but this launcher runs stable 0\.5\.6; install that launcher with npm install -g prismalens@0\.5\.5/,
 	);
-	assert.equal(readPointer(cache, HOST).current.version, "0.5.6");
+	assert.ok(
+		back.stderr.includes(
+			"Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file",
+		),
+		back.stderr,
+	);
+	assert.ok(!back.stderr.includes("npm install"), back.stderr);
+	assert.equal(readFileSync(pointer, "utf8"), before);
+});
+
+test("cr-1011: with PRISMALENS_ALLOW_DOWNGRADE=1, a previous stable still needs that stable's launcher, so nothing silently overrides it", async () => {
+	const { bin, env, pointer, before } = await afterStableUpgrade();
+	const back = await launch(bin, ["--launcher-switch", "previous"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
+	});
+	assert.equal(back.status, 1, back.stderr);
+	assert.ok(
+		back.stderr.includes(
+			"the previous runtime is stable 0.5.5, but this launcher runs stable 0.5.6; install that launcher with npm install -g prismalens@0.5.5, then run prismalens --launcher-switch previous with PRISMALENS_ALLOW_DOWNGRADE=1 set",
+		),
+		back.stderr,
+	);
+	assert.equal(readFileSync(pointer, "utf8"), before);
 });
 
 test("cr-1015: a launch that waited never overwrites a channel switch made meanwhile", async () => {
@@ -851,3 +889,140 @@ test("cr-1051: repair works when the cache folder is gone", async () => {
 	assert.equal(r.status, 0, r.stderr);
 	assert.match(r.stderr, /repaired stable 0\.5\.6/);
 });
+
+const NIGHTLY_9 = "0.5.7-nightly.20261117.9";
+const NIGHTLY_10 = "0.5.7-nightly.20261117.10";
+
+for (const [channel, repairing, landing] of [
+	["stable", "0.5.6", NIGHTLY_9],
+	["nightly", NIGHTLY_9, NIGHTLY_10],
+])
+	test(`a repair of ${channel} ${repairing} leaves the pointer as a switch to nightly ${landing} wrote it during the download`, async () => {
+		const { bin, mirror, cache } = setup();
+		for (const v of ["0.5.6", NIGHTLY_9, NIGHTLY_10]) release(mirror, v);
+		// Armed, the mirror holds the repair's archive until the switch has finished.
+		let armed = false;
+		let held;
+		const downloading = new Promise((r) => {
+			held = r;
+		});
+		const srv = await httpsServer((req, res) => {
+			const send = () => serveDir(mirror)(req, res);
+			if (armed && req.url.includes(`/v${repairing}/prismalens-`)) {
+				armed = false;
+				held(send);
+			} else send();
+		});
+		servers.push(srv);
+		const env = {
+			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_RELEASE_BASE_URL: srv.url,
+			NODE_EXTRA_CA_CERTS: tlsCert().file,
+			PRISMALENS_ALLOW_DOWNGRADE: "",
+		};
+		const toNightly = (v) => ["--launcher-switch", "nightly", "--version", v];
+		const started = await launch(
+			bin,
+			channel === "stable" ? ["--exit", "0"] : toNightly(repairing),
+			env,
+		);
+		assert.equal(started.status, 0, started.stderr);
+
+		armed = true;
+		const repair = launch(bin, ["--launcher-repair"], env);
+		const send = await Promise.race([
+			downloading,
+			repair.then((r) => {
+				throw new Error(`the repair ended before downloading: ${r.stderr}`);
+			}),
+		]);
+		const pointer = join(cache, `active-${HOST}.json`);
+		let written;
+		try {
+			const sw = await launch(bin, toNightly(landing), env);
+			assert.equal(sw.status, 0, sw.stderr);
+			written = readFileSync(pointer, "utf8");
+			assert.equal(readPointer(cache, HOST).current.version, landing);
+		} finally {
+			send();
+		}
+		const repaired = await repair;
+		assert.equal(repaired.status, 0, repaired.stderr);
+		assert.equal(readFileSync(pointer, "utf8"), written);
+		assert.ok(
+			repaired.stderr.includes(
+				`prismalens: the pointer moved to nightly ${landing} while repairing ${repairing}; it was left as it is\n`,
+			),
+			repaired.stderr,
+		);
+	});
+
+test("an uncontended repair points the pointer at the fresh copy", async () => {
+	const { bin, mirror, cache } = setup();
+	const { url } = release(mirror, "0.5.6");
+	const env = {
+		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_RELEASE_BASE_URL: url,
+	};
+	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
+	const before = readPointer(cache, HOST).current.dir;
+	const r = await launch(bin, ["--launcher-repair"], env);
+	assert.equal(r.status, 0, r.stderr);
+	const { current } = readPointer(cache, HOST);
+	assert.notEqual(current.dir, before);
+	assert.equal(current.version, "0.5.6");
+	assert.ok(existsSync(join(cache, current.dir)));
+	assert.ok(!existsSync(join(cache, before)), "the old copy was left in place");
+	assert.ok(
+		r.stderr.includes(
+			`prismalens: repaired stable 0.5.6 in ${join(cache, current.dir)}\n`,
+		),
+		r.stderr,
+	);
+	assert.doesNotMatch(r.stderr, /the pointer moved/);
+});
+
+for (const [from, baseOf] of [
+	["the default release base", () => ""],
+	// A file: mirror serves the artifacts, but the listing still goes to GitHub.
+	["a file: release base", (mirror) => pathToFileURL(mirror).href],
+])
+	test(`--launcher-switch nightly with no --version lists GitHub's releases through npm's proxy, with ${from}`, {
+		skip:
+			!http.setGlobalProxyFromEnv &&
+			`Node ${process.version} has no http.setGlobalProxyFromEnv (24.14 or later)`,
+	}, async () => {
+		const { dir, bin, mirror, cache } = setup();
+		const tunnels = [];
+		const proxy = http.createServer();
+		proxy.on("connect", (req, socket) => {
+			tunnels.push(req.url);
+			socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+		});
+		await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+		servers.push(proxy);
+		const npmrc = join(dir, "npmrc");
+		writeFileSync(
+			npmrc,
+			`https-proxy=http://127.0.0.1:${proxy.address().port}\n`,
+		);
+		const r = await launch(bin, ["--launcher-switch", "nightly"], {
+			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_RELEASE_BASE_URL: baseOf(mirror),
+			PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
+			npm_config_userconfig: npmrc,
+			NODE_USE_ENV_PROXY: "",
+			HTTPS_PROXY: "",
+			https_proxy: "",
+			HTTP_PROXY: "",
+			http_proxy: "",
+			NO_PROXY: "",
+			no_proxy: "",
+		});
+		assert.equal(r.status, 1, r.stderr);
+		assert.deepEqual([...new Set(tunnels)], ["api.github.com:443"]);
+		assert.match(
+			r.stderr,
+			/prismalens: couldn't list the nightlies on GitHub \(.*\); pass --version <nightly version>/s,
+		);
+	});

@@ -144,7 +144,11 @@ test("stable -> nightly -> stable switches only after verifying, and runs what t
 		"a failed switch moved the pointer",
 	);
 
-	const back = await launch(bin, ["--launcher-switch", "stable"], env);
+	// Going back from the nightly to the older stable takes the opt-in (#1239).
+	const back = await launch(bin, ["--launcher-switch", "stable"], {
+		...env,
+		PRISMALENS_ALLOW_DOWNGRADE: "1",
+	});
 	assert.equal(back.status, 0, back.stderr);
 	assert.equal(lastJson((await launch(bin, [], env)).stdout).version, "0.5.6");
 	assert.equal(readPointer(cache, HOST).previous.channel, "nightly");
@@ -194,7 +198,8 @@ test("a switch to a runtime older than the workspace database is refused before 
 	const down = await launch(
 		bin,
 		["--launcher-switch", "stable", "--workspace", workspace],
-		env,
+		// Past the older-version refusal, to the migration check.
+		{ ...env, PRISMALENS_ALLOW_DOWNGRADE: "1" },
 	);
 	assert.equal(down.status, 1);
 	assert.equal(
@@ -204,7 +209,7 @@ test("a switch to a runtime older than the workspace database is refused before 
 	assert.equal(readPointer(cache, HOST).current.channel, "nightly");
 });
 
-test("cr-4602067336: under a newer launcher, a pruned nightly falls back to the previous stable it recorded and says so to the runtime", async () => {
+test("under a newer launcher too, a pruned nightly never falls back to the older stable it recorded", async () => {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
 	const cache = join(dir, "cache");
@@ -234,52 +239,13 @@ test("cr-4602067336: under a newer launcher, a pruned nightly falls back to the 
 		["--exit", "0"],
 		env,
 	);
-	assert.equal(r.status, 0, r.stderr);
-	// The runtime pl upgrade records: stable 0.5.5 under launcher 0.5.6.
-	const ran = lastJson(r.stdout);
-	assert.equal(ran.version, "0.5.5");
-	assert.equal(ran.channel, "stable");
-});
-
-test("a pointed-at nightly that was pruned from the server falls back to the recorded previous", async () => {
-	const { bin, mirror, cache } = setup();
-	release(mirror, "0.5.6");
-	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
-	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
-		PRISMALENS_RELEASE_BASE_URL: url,
-	};
-	assert.equal(
-		(
-			await launch(
-				bin,
-				[
-					"--launcher-switch",
-					"nightly",
-					"--version",
-					"0.5.7-nightly.20261117.3",
-				],
-				env,
-			)
-		).status,
-		0,
-	);
-	const pointer = readPointer(cache, HOST);
-	rmSync(join(cache, pointer.current.dir), { recursive: true });
-	rmSync(join(mirror, "v0.5.7-nightly.20261117.3"), { recursive: true });
-	const r = await launch(bin, ["--exit", "0"], env);
-	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.status, 1, r.stderr);
+	assert.equal(r.stdout, "");
 	assert.match(
 		r.stderr,
-		/nightly 0\.5\.7-nightly\.20261117\.3 is no longer on the release server \(nightlies are pruned\) and is not cached here\. Running stable 0\.5\.6, recorded as previous/,
+		/nightly 0\.5\.7-nightly\.20261117\.3 is no longer on the release server \(nightlies are pruned\) and is not cached here, so nothing was started\. Run prismalens --launcher-switch nightly/,
 	);
-	assert.doesNotMatch(r.stderr, /404|does not exist/);
-	assert.equal(lastJson(r.stdout).version, "0.5.6");
-	assert.equal(
-		readPointer(cache, HOST).current.channel,
-		"nightly",
-		"the fallback moved the pointer",
-	);
+	assert.deepEqual(readPointer(cache, HOST).current, pointer.current);
 });
 
 test("eight launchers starting on an empty cache download once and all run", async () => {
@@ -467,13 +433,13 @@ test("a mirror URL must be https: or file:, and its credentials never reach the 
 	assert.ok(auths.every((a) => a?.startsWith("Basic ")));
 	const bad = await launch(
 		bin,
-		["--launcher-switch", "nightly", "--version", "0.5.9-nightly.1.1"],
+		["--launcher-switch", "nightly", "--version", "0.5.9-nightly.20990101.1"],
 		{ ...env, PRISMALENS_RELEASE_BASE_URL: base },
 	);
 	assert.equal(bad.status, 1);
 	assert.match(
 		bad.stderr,
-		/https:\/\/127\.0\.0\.1:\d+\/v0\.5\.9-nightly\.1\.1\/SHA256SUMS does not exist/,
+		/https:\/\/127\.0\.0\.1:\d+\/v0\.5\.9-nightly\.20990101\.1\/SHA256SUMS does not exist/,
 	);
 	for (const r of [ok, bad]) assert.doesNotMatch(r.stdout + r.stderr, /S3CRET/);
 	const plain = await launch(bin, [], {

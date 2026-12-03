@@ -235,12 +235,20 @@ export function serveDir(root) {
 	};
 }
 
+let emptyWorkspace;
 /** Runs the launcher with `node`; resolves {status, stdout, stderr, ms}. */
 export function launch(bin, args, env, opts = {}) {
 	const started = Date.now();
+	// A switch checks the default workspace (#1239): never the developer's own ~/.prismalens.
+	emptyWorkspace ??= workdir("pl-ws-");
 	return new Promise((done) => {
 		const child = spawn(process.execPath, [bin, ...args], {
-			env: { ...process.env, PRISMALENS_RELEASE_BASE_URL: "", ...env },
+			env: {
+				...process.env,
+				PRISMALENS_RELEASE_BASE_URL: "",
+				PRISMALENS_WORKSPACE_DIR: emptyWorkspace,
+				...env,
+			},
 			windowsHide: true,
 			...opts,
 		});

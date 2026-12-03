@@ -6,7 +6,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { NIGHTLY_NPM_ONLY } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
@@ -99,6 +98,7 @@ function service(opts: {
 	running?: () => number;
 	spawn?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
+	env?: NodeJS.ProcessEnv;
 }) {
 	const { prisma, settings, prefsReads } = fakePrisma(opts.running ?? (() => 0));
 	const admission = new AdmissionService();
@@ -111,6 +111,7 @@ function service(opts: {
 		LOCALAPPDATA: workspace,
 		XDG_DATA_HOME: workspace,
 		PRISMALENS_PORT: "3999",
+		...opts.env,
 	};
 	about.env = env;
 	const s = new UpdateService(prisma, about, admission);
@@ -289,11 +290,12 @@ describe("About with the update controls", () => {
 		expect(s.getStatus().upgradeCommand).toBe("pl upgrade --channel nightly");
 	});
 
-	it("refuses channel nightly on installer install with BAD_REQUEST and NIGHTLY_NPM_ONLY and writes no file", async () => {
+	it("refuses channel nightly on installer install with BAD_REQUEST and its text and writes no file", async () => {
 		const { s } = service({});
 		await expect(s.setPrefs({ channel: "nightly" }, true)).rejects.toMatchObject({
 			code: "BAD_REQUEST",
-			message: NIGHTLY_NPM_ONLY,
+			message:
+				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 		});
 		expect(() => readFileSync(join(workspace, "update-channel.json"), "utf8")).toThrow();
 	});
@@ -303,6 +305,67 @@ describe("About with the update controls", () => {
 		await expect(s.setPrefs({ channel: "stable" }, false)).rejects.toMatchObject({
 			code: "FORBIDDEN",
 		});
+	});
+});
+
+describe("UpdateService in a backend the app spawned (#1239)", () => {
+	const spawned = (owner?: string) =>
+		service({
+			env: { PRISMALENS_RUN_MODE: "electron", PRISMALENS_APP_OWNER: owner },
+		});
+
+	it("writes the nightly channel for a native-nsis app", async () => {
+		const { s } = spawned("native-nsis");
+		// A fresh nightly answer, so the save asks GitHub nothing.
+		writeFileSync(
+			join(workspace, "update-check.json"),
+			JSON.stringify({
+				checkedAt: Date.now(),
+				latest: "99.0.0-nightly.20991111.1",
+				channel: "nightly",
+			}),
+		);
+		s.fetchImpl = (() => {
+			throw new Error("no network in this test");
+		}) as unknown as typeof fetch;
+		const about = await s.setPrefs({ channel: "nightly" }, true);
+		expect(
+			readFileSync(join(workspace, "update-channel.json"), "utf8"),
+		).toBe('{"channel":"nightly"}\n');
+		expect(about.updateChannel?.current).toBe("nightly");
+		expect(about.updateChannel?.nightlyBlockedBy).toBe(null);
+	});
+
+	it.each([undefined, "garbage"])(
+		"refuses nightly with the unknown owner's text when the app passed %s, and writes no file",
+		async (owner) => {
+			const { s } = spawned(owner);
+			await expect(
+				s.setPrefs({ channel: "nightly" }, true),
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message:
+					"PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
+			});
+			expect(() =>
+				readFileSync(join(workspace, "update-channel.json"), "utf8"),
+			).toThrow(/ENOENT/);
+		},
+	);
+
+	it("never installs itself: not_installer, refused on request and by the idle timer", async () => {
+		const { s, installer } = spawned("installer");
+		expect((await s.aboutFor(true)).update.install).toEqual({
+			available: false,
+			blockedBy: "not_installer",
+		});
+		await expect(s.install(NEXT, true)).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		s.now = () => Date.now() + 16 * 60_000;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
 	});
 });
 

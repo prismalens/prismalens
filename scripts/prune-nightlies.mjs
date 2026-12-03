@@ -3,8 +3,8 @@
 // Copyright 2026 Sumit Patel
 
 // Deletes nightly prereleases beyond the newest `--keep`, never a stable release, a draft, or a
-// tag a published npm launcher downloads from (#717). A launcher pointed at a pruned nightly
-// falls back to its recorded previous runtime.
+// tag a published npm launcher downloads from (#717). A launcher pointed at a pruned nightly it
+// hasn't cached starts nothing and says to run prismalens --launcher-switch nightly (#1239).
 //   node scripts/prune-nightlies.mjs [--keep 10] [--dry-run] [--releases <json>] [--registry <json>]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
