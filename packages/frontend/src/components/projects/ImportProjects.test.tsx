@@ -519,3 +519,21 @@ describe("where the list takes focus once the scan lands", () => {
 		expect(scrolls).not.toHaveBeenCalled();
 	});
 });
+
+describe("an import row's checkbox tap area", () => {
+	const classes = () =>
+		container
+			.querySelector('[data-testid="import-row"] [role="checkbox"]')
+			?.className.split(" ") ?? [];
+
+	it("is 24 px with a fine pointer from 768 px up, and 48 px on touch or below 768 px", () => {
+		render();
+		expect(classes()).toEqual(
+			expect.arrayContaining([
+				"after:size-6",
+				"pointer-coarse:after:size-12",
+				"max-md:after:size-12",
+			]),
+		);
+	});
+});

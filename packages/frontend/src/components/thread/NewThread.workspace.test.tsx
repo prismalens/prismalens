@@ -132,23 +132,21 @@ const pick = async (testId: string, nth = 0) => {
 	] as HTMLElement;
 	await act(async () => row.click());
 };
+const branchLine = () =>
+	container.querySelector<HTMLElement>('[data-testid="composer-branch"]');
 const sent = () => h.startThread.mock.calls[0]?.[0] as Record<string, unknown>;
 
 describe("the composer's workspace chip", () => {
-	it("shows on a project whose run base lists worktrees, and then hides the branch line", async () => {
+	it("shows on a project whose run base lists worktrees, beside the Run copy line, which a new worktree makes true", async () => {
 		await act(async () => root.render(project("r1", base())));
 		expect(chip()?.getAttribute("aria-label")).toBe("Workspace: New worktree");
-		expect(
-			container.querySelector('[data-testid="composer-branch"]'),
-		).toBeNull();
+		expect(branchLine()?.textContent).toBe("main");
 	});
 
-	it("shows an empty worktree list too: the chip is for any local git project", async () => {
+	it("shows an empty worktree list too: the chip is for any local git project, with its Run copy line", async () => {
 		await act(async () => root.render(project("r1", base({ worktrees: [] }))));
 		expect(chip()).not.toBeNull();
-		expect(
-			container.querySelector('[data-testid="composer-branch"]'),
-		).toBeNull();
+		expect(branchLine()?.textContent).toBe("main");
 	});
 
 	it("is absent on a URL project, which keeps the branch line", async () => {
@@ -589,5 +587,39 @@ describe("a picked worktree the run base stops listing", () => {
 	it("shows no notice when nothing was picked, whatever the list holds", async () => {
 		await act(async () => root.render(project("r1", base({ worktrees: [] }))));
 		expect(gone()).toBeUndefined();
+	});
+});
+
+describe("the Run copy line beside the workspace chip", () => {
+	it("shows for a new worktree, hides for My checkout or an existing worktree, and returns for a new worktree", async () => {
+		await act(async () => root.render(project("r1", base())));
+		expect(branchLine()?.textContent).toBe("main");
+		await pick("workspace-checkout");
+		expect(branchLine()).toBeNull();
+		await pick("workspace-new");
+		expect(branchLine()?.textContent).toBe("main");
+		await pick("workspace-existing", 0);
+		expect(branchLine()).toBeNull();
+		await pick("workspace-new");
+		expect(branchLine()?.textContent).toBe("main");
+	});
+
+	it("starts hidden when the project remembers My checkout, and shown when it remembers a new worktree", async () => {
+		await act(async () =>
+			root.render(project("r1", base({ workIn: "checkout" }))),
+		);
+		expect(branchLine()).toBeNull();
+		await act(async () =>
+			root.render(project("r1", base({ workIn: "worktree" }))),
+		);
+		expect(branchLine()?.textContent).toBe("main");
+	});
+
+	it("keeps the line on a URL project, which has no chip", async () => {
+		await act(async () =>
+			root.render(project("r1", base({ worktrees: undefined }))),
+		);
+		expect(chip()).toBeNull();
+		expect(branchLine()?.textContent).toBe("main");
 	});
 });

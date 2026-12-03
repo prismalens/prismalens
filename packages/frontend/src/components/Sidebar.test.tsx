@@ -210,8 +210,18 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const home = container.querySelector('[data-testid="nav-home"]');
 		expect(home?.tagName).toBe("A");
-		expect(home?.getAttribute("aria-label")).toBe("Home");
 		expect(home?.getAttribute("to")).toBe("/new");
+		// Its name comes from its content, so the visible word is part of it (axe label-content-name-mismatch).
+		expect(home?.hasAttribute("aria-label")).toBe(false);
+		expect(home?.textContent).toBe("Home, PrismaLens");
+		const [hidden, shown] = Array.from(
+			home?.querySelectorAll(":scope > span") ?? [],
+		);
+		expect(hidden?.className).toContain("sr-only");
+		expect(hidden?.textContent).toBe("Home, ");
+		expect(shown?.textContent).toBe("PrismaLens");
+		expect(shown?.className).toContain("max-xl:hidden");
+		expect(shown?.className).not.toContain("sr-only");
 		// The mark is a 32 px target even with its words hidden on the rail.
 		expect(home?.className).toContain("min-h-8");
 		expect(home?.className).toContain("min-w-8");
