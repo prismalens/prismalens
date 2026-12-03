@@ -27,7 +27,12 @@ const now = measures(dir);
 const fails = [];
 for (const [state, m] of Object.entries(now)) {
 	const ceiling = budget.states[state];
-	if (!ceiling) continue;
+	// Rule 20 holds every state, listed or not: no window may scroll whole.
+	if (!ceiling) {
+		if (m.windowScroll > 0)
+			fails.push(`${state} windowScroll: 0 -> ${m.windowScroll}`);
+		continue;
+	}
 	for (const [field, value] of Object.entries(m))
 		if (value > (ceiling[field] ?? 0))
 			fails.push(`${state} ${field}: ${ceiling[field] ?? 0} -> ${value}`);

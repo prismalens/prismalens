@@ -1277,6 +1277,50 @@
 			"otherAxe": 0,
 			"controls": 9,
 			"tapOverlaps": 0
+		},
+		"dialog-add-project-1280x800-dark": {
+			"contrastFails": 0,
+			"smallTargets": 0,
+			"tapOverlaps": 0,
+			"clipped": 0,
+			"sideways": 0,
+			"windowScroll": 0,
+			"consoleErrors": 0,
+			"otherAxe": 0,
+			"controls": 14
+		},
+		"dialog-add-project-1280x600-dark": {
+			"contrastFails": 0,
+			"smallTargets": 0,
+			"tapOverlaps": 0,
+			"clipped": 0,
+			"sideways": 0,
+			"windowScroll": 0,
+			"consoleErrors": 0,
+			"otherAxe": 0,
+			"controls": 14
+		},
+		"dialog-add-project-1280x800-light": {
+			"contrastFails": 0,
+			"smallTargets": 0,
+			"tapOverlaps": 0,
+			"clipped": 0,
+			"sideways": 0,
+			"windowScroll": 0,
+			"consoleErrors": 0,
+			"otherAxe": 0,
+			"controls": 14
+		},
+		"dialog-add-project-1280x600-light": {
+			"contrastFails": 0,
+			"smallTargets": 0,
+			"tapOverlaps": 0,
+			"clipped": 0,
+			"sideways": 0,
+			"windowScroll": 0,
+			"consoleErrors": 0,
+			"otherAxe": 0,
+			"controls": 14
 		}
 	}
 }
