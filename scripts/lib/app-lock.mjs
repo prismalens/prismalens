@@ -7,7 +7,7 @@
  * npm-shrinkwrap.json; the standalone and desktop builds install the tarball as a root project,
  * because npm 11 ignores the shrinkwrap of a tarball installed with `npm install -g`.
  *
- *   pnpm lock:app    regenerate the lock after a dependency change (needs network)
+ *   pnpm lock:app    update the lock after a dependency change (needs network)
  */
 
 import { execFileSync } from "node:child_process";
@@ -18,6 +18,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,6 +52,35 @@ export function lockFor(manifest, lock) {
 	out.version = manifest.version;
 	out.packages[""].version = manifest.version;
 	return out;
+}
+
+/**
+ * Writes the lock for the app staged at `stagingDir` to `lockPath`, running npm through
+ * `run(command, args, cwd)`. npm starts from the lock already at `lockPath`, so only packages whose
+ * range no longer admits their locked version move; the root keeps that lock's version.
+ */
+export function updateLock(stagingDir, lockPath, run) {
+	const seeded = join(stagingDir, "package-lock.json");
+	const previous = existsSync(lockPath)
+		? JSON.parse(readFileSync(lockPath, "utf8"))
+		: null;
+	if (previous) writeFileSync(seeded, readFileSync(lockPath));
+	run(
+		"npm",
+		[
+			"install",
+			"--package-lock-only",
+			"--ignore-scripts",
+			"--no-audit",
+			"--no-fund",
+			"--loglevel=error",
+		],
+		stagingDir,
+	);
+	const fresh = JSON.parse(readFileSync(seeded, "utf8"));
+	rmSync(seeded);
+	const lock = previous ? lockFor(previous, fresh) : fresh;
+	writeFileSync(lockPath, `${JSON.stringify(lock, null, "\t")}\n`);
 }
 
 /** Every installed package under `appDir`, keyed by its lockfile path (`node_modules/a/node_modules/b`). */

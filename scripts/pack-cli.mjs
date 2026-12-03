@@ -114,7 +114,13 @@ import {
 	NATIVE_COPIES,
 	stageAdapters,
 } from "../packages/@prismalens/agent-adapters/scripts/pack.mjs";
-import { APP_LOCK, lockFor, lockStale, SHRINKWRAP } from "./lib/app-lock.mjs";
+import {
+	APP_LOCK,
+	lockFor,
+	lockStale,
+	SHRINKWRAP,
+	updateLock,
+} from "./lib/app-lock.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -1058,20 +1064,8 @@ export function packCli() {
 	// --- lock: the tree every install of this tarball gets ----------------------
 	const lockName = relative(ROOT, APP_LOCK);
 	if (flag("--write-lock")) {
-		console.log(`==> resolving ${lockName}`);
-		run(
-			"npm",
-			[
-				"install",
-				"--package-lock-only",
-				"--ignore-scripts",
-				"--no-audit",
-				"--no-fund",
-				"--loglevel=error",
-			],
-			STAGING,
-		);
-		renameSync(join(STAGING, "package-lock.json"), APP_LOCK);
+		console.log(`==> updating ${lockName}`);
+		updateLock(STAGING, APP_LOCK, run);
 	}
 	if (!existsSync(APP_LOCK))
 		fail(`${lockName} is missing; run \`pnpm lock:app\``);
