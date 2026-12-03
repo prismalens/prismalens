@@ -1,0 +1,30 @@
+{
+	"pagelen": 30,
+	"page": 1,
+	"values": [
+		{
+			"type": "repository",
+			"full_name": "side-project/notes",
+			"is_private": false,
+			"description": "Scratch notes",
+			"updated_on": "2026-11-06T19:45:00.000000+00:00",
+			"links": {
+				"clone": [
+					{
+						"name": "https",
+						"href": "https://jdoe@bitbucket.org/side-project/notes.git"
+					},
+					{ "name": "ssh", "href": "git@bitbucket.org:side-project/notes.git" }
+				]
+			},
+			"owner": {
+				"type": "team",
+				"links": {
+					"avatar": {
+						"href": "https://bitbucket.org/account/side-project/avatar/"
+					}
+				}
+			}
+		}
+	]
+}

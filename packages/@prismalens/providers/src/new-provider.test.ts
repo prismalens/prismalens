@@ -44,18 +44,6 @@ beforeAll(() => {
 		CFG,
 		JSON.stringify({ collect: "module", src: "src", kinds: "src/kinds", out: "src" }),
 	);
-	writeFileSync(
-		join(ROOT, "src/code-host.entry-points.ts"),
-		`import { defineEntryPoint } from "./descriptor.ts";
-export const projectsAdd = defineEntryPoint({
-	id: "projects.add",
-	family: "code-host",
-	required: true,
-	about: "Add project lists every code host.",
-	screen: "packages/frontend/src/components/projects/AddProjectDialog.tsx",
-});
-`,
-	);
 });
 
 afterAll(() => {
@@ -71,7 +59,9 @@ describe("pnpm registry new provider", () => {
 		expect(made.out.join("\n")).toContain(
 			"wrote src/code-host/fixturehost/fixturehost.provider.ts",
 		);
-		expect(readFileSync(DESCRIPTOR, "utf8")).toContain('entryPoints: ["projects.add"]');
+		expect(readFileSync(DESCRIPTOR, "utf8")).toContain(
+			'entryPoints: ["projects.add","settings.sources"]',
+		);
 		expect(
 			JSON.parse(readFileSync(join(ROOT, "src/code-host/fixturehost/fixtures/rejected.json"), "utf8")),
 		).toEqual({ status: 401, body: {} });
@@ -81,13 +71,18 @@ describe("pnpm registry new provider", () => {
 		expect(gen.code).toBe(0);
 		const barrel = await import(pathToFileURL(join(ROOT, "src/registry.gen.ts")).href);
 		const registry = new ProviderRegistry(barrel.builtIn);
-		expect(registry.list("code-host").map((p) => p.id)).toEqual(["code-host.fixturehost"]);
+		expect(registry.list("code-host").map((p) => p.id)).toEqual([
+			"code-host.github",
+			"code-host.gitlab",
+			"code-host.bitbucket",
+			"code-host.fixturehost",
+		]);
 		expect(run("ls", "provider").out.join("\n")).toContain("code-host.fixturehost");
 	});
 
-	it("fails gen, naming the member and the entry point, once the descriptor drops a required entry point", () => {
+	it("fails gen, naming the member and its first missing entry point, once the descriptor drops its required entry points", () => {
 		const text = readFileSync(DESCRIPTOR, "utf8");
-		writeFileSync(DESCRIPTOR, text.replace('entryPoints: ["projects.add"]', "entryPoints: []"));
+		writeFileSync(DESCRIPTOR, text.replace('entryPoints: ["projects.add","settings.sources"]', "entryPoints: []"));
 		const gen = run("gen");
 		expect(gen.code).toBe(1);
 		expect(gen.err.join("\n")).toContain(
