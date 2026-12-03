@@ -9,6 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { updateCheckDisabledBy } from "@prismalens/config";
 
 const RELEASES = "https://github.com/prismalens/prismalens/releases";
 const TIMEOUT_MS = 5_000;
@@ -30,9 +31,7 @@ export function isNewer(latest: string, current: string): boolean {
 
 /** Off under `PRISMALENS_UPDATE_CHECK=off` or a truthy `DO_NOT_TRACK`, as in the CLI. */
 export function updateCheckEnabled(env: NodeJS.ProcessEnv): boolean {
-	if (env.PRISMALENS_UPDATE_CHECK === "off") return false;
-	const dnt = env.DO_NOT_TRACK?.trim().toLowerCase();
-	return dnt === undefined || dnt === "" || ["0", "false", "off"].includes(dnt);
+	return updateCheckDisabledBy(env) === null;
 }
 
 /** The version of the packed backend the app runs, from its package.json. */

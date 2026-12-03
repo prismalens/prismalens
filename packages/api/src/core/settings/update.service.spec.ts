@@ -45,12 +45,18 @@ afterEach(() => {
 /** A fake Prisma with the settings table and a running-run count. */
 function fakePrisma(running: () => number) {
 	const settings = new Map<string, string>();
+	/** What successive `update.prefs` reads answer, as saves landing between them would; the last one stays. */
+	const prefsReads: string[] = [];
 	return {
 		settings,
+		prefsReads,
 		prisma: {
 			setting: {
-				findUnique: async ({ where }: { where: { key: string } }) =>
-					settings.has(where.key) ? { value: settings.get(where.key) } : null,
+				findUnique: async ({ where }: { where: { key: string } }) => {
+					if (where.key === "update.prefs" && prefsReads.length > 0)
+						return { value: prefsReads.length > 1 ? prefsReads.shift() : prefsReads[0] };
+					return settings.has(where.key) ? { value: settings.get(where.key) } : null;
+				},
 				upsert: async ({ where, create }: { where: { key: string }; create: { value: string } }) => {
 					settings.set(where.key, create.value);
 				},
@@ -94,7 +100,7 @@ function service(opts: {
 	spawn?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
 }) {
-	const { prisma, settings } = fakePrisma(opts.running ?? (() => 0));
+	const { prisma, settings, prefsReads } = fakePrisma(opts.running ?? (() => 0));
 	const admission = new AdmissionService();
 	const drain = vi.fn();
 	admission.attach({ drain, running: () => 0 });
@@ -116,7 +122,7 @@ function service(opts: {
 		file === process.execPath
 			? (handoff as (...a: unknown[]) => unknown)(file, ...rest)
 			: (installer as (...a: unknown[]) => unknown)(file, ...rest)) as never;
-	return { s, admission, drain, handoff, installer, settings };
+	return { s, admission, drain, handoff, installer, settings, prefsReads };
 }
 
 // The install waits only on the fake installer's setImmediate, so one fake tick ends it.
@@ -157,6 +163,20 @@ describe("UpdateService.install refusals", () => {
 		await s.setPrefs({ checkForUpdates: false }, true);
 		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT" });
 		await expect(s.setPrefs({ autoInstall: "idle" }, false)).rejects.toMatchObject({ code: "FORBIDDEN" });
+	});
+
+	it.each([
+		["PRISMALENS_UPDATE_CHECK", "off"],
+		["DO_NOT_TRACK", "1"],
+	])("%s=%s: About blocks the install as disabled and install refuses with CONFLICT, running no installer", async (name, value) => {
+		const { s, installer } = service({});
+		// About reads the same env object.
+		s.env[name] = value;
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "disabled" });
+		const refused = await s.install(NEXT, true).catch((e: unknown) => e);
+		expect(refused).toBeInstanceOf(UpdateRefused);
+		expect(refused).toMatchObject({ code: "CONFLICT", message: "Update checks are off." });
+		expect(installer).not.toHaveBeenCalled();
 	});
 });
 
@@ -320,6 +340,66 @@ describe("autoInstallTick", () => {
 		live = 0;
 		now += 5 * 60_000;
 		expect(await s.autoInstallTick()).toBe(false);
+	});
+});
+
+describe("one prefs snapshot per decision", () => {
+	const idleChecksOff = '{"autoInstall":"idle","checkForUpdates":false}';
+	const notifyChecksOn = '{"autoInstall":"notify","checkForUpdates":true}';
+	const idleChecksOn = '{"autoInstall":"idle","checkForUpdates":true}';
+	const notifyChecksOff = '{"autoInstall":"notify","checkForUpdates":false}';
+
+	/** Everything but the preferences allows an automatic install. */
+	function quietInstallerCopy() {
+		const made = service({});
+		const now = Date.now() + 16 * 60_000;
+		made.s.now = () => now;
+		return made;
+	}
+
+	it("autoInstallTick returns false and starts no installer when neither the stored prefs nor the save landing mid-tick allows one", async () => {
+		const { s, installer, prefsReads } = quietInstallerCopy();
+		prefsReads.push(idleChecksOff, notifyChecksOn);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(s.getStatus().phase).toBe("idle");
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("autoInstallTick returns true and starts one installer when the prefs it first reads allow it, though a save lands mid-tick", async () => {
+		const { s, installer, prefsReads } = quietInstallerCopy();
+		prefsReads.push(idleChecksOn, notifyChecksOff);
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(installer).toHaveBeenCalledOnce();
+		await settled(s);
+	});
+
+	it.each([
+		["PRISMALENS_UPDATE_CHECK", "off"],
+		["DO_NOT_TRACK", "1"],
+	])("autoInstallTick returns false and starts no installer under %s=%s though the stored prefs allow one", async (name, value) => {
+		const { s, installer, prefsReads } = quietInstallerCopy();
+		s.env[name] = value;
+		prefsReads.push(idleChecksOn);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("About reports checks off and the install disabled from one snapshot when a save turns checks on mid-read", async () => {
+		const { s, prefsReads } = service({});
+		prefsReads.push(idleChecksOff, notifyChecksOn);
+		const about = await s.aboutFor(true);
+		expect(about.checkForUpdates).toBe(false);
+		expect(about.autoInstall).toBe("idle");
+		expect(about.update.install).toEqual({ available: false, blockedBy: "disabled" });
+	});
+
+	it("About reports checks on and the install available from one snapshot when a save turns checks off mid-read", async () => {
+		const { s, prefsReads } = service({});
+		prefsReads.push(idleChecksOn, notifyChecksOff);
+		const about = await s.aboutFor(true);
+		expect(about.checkForUpdates).toBe(true);
+		expect(about.autoInstall).toBe("idle");
+		expect(about.update.install).toEqual({ available: true });
 	});
 });
 
