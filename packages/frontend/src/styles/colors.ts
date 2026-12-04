@@ -135,7 +135,7 @@ const ROLES: Record<Mode, Record<string, Recipe | Fixed | string>> = {
 	},
 };
 
-/** Shadows, built from the same recipes: a 1px ring is part of each (GUIDELINES rule 14). */
+/** Shadows, from the same recipes; each one's 1px ring is part of the shadow, not an edge. */
 const SHADOWS: Record<
 	Mode,
 	Record<string, readonly (readonly [string, Recipe])[]>
