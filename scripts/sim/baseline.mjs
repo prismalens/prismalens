@@ -98,16 +98,19 @@ export function artifactOf(
 	const pkg = readJson(
 		join(simDir, "prefix", "node_modules", "prismalens", "package.json"),
 	);
-	const packDir = join(ROOT, "packages/cli/dist-pack");
-	const tgz = existsSync(packDir)
-		? readdirSync(packDir).find((f) => f.endsWith(".tgz"))
-		: undefined;
+	// The tarball this sim installed, as its launcher logged it (scripts/pl-up-e2e.mjs).
+	const appLog = join(simDir, "logs", "app.log");
+	const tgz = existsSync(appLog)
+		? (readFileSync(appLog, "utf8").match(
+				/\[pl-up-e2e\] installing (.+?\.tgz) into/,
+			)?.[1] ?? null)
+		: null;
 	const build = pkg?.build ?? null;
 	return {
 		version: pkg?.version ?? null,
 		build,
-		tarball: tgz ?? null,
-		sha256: tgz ? digest(join(packDir, tgz)) : null,
+		tarball: tgz,
+		sha256: tgz ? digest(tgz) : null,
 		verified:
 			typeof build === "string" && build.length >= 7 && sha.startsWith(build),
 	};
@@ -134,11 +137,14 @@ export function evidenceOf(/** @type {string} */ dir) {
 		compareImages: existsSync(compare)
 			? readdirSync(compare).filter((f) => f.endsWith(".png")).length
 			: 0,
-		frontendBuild: digest(
-			join(ROOT, "packages/frontend/dist/client/index.html"),
-		),
+		frontendBuild: existsSync(join(dir, FRONTEND_BUILD))
+			? readFileSync(join(dir, FRONTEND_BUILD), "utf8").trim()
+			: null,
 	};
 }
+
+/** judge-evidence writes the digest of the build its matrix shot here. */
+const FRONTEND_BUILD = "frontend-build.sha256";
 
 /** @param {string[]} argv @param {Partial<Deps>} [over] @returns {Promise<number>} */
 export async function main(argv, over = {}) {
@@ -257,9 +263,10 @@ export async function main(argv, over = {}) {
 		await step("down", ["down"]);
 	}
 	const evidence = judge ? evidenceOf(join(out, "evidence")) : null;
-	const f1Stamps = f1
-		? ["h", "f"].map((c) => readJson(join(out, "f1", `f1-${c}.json`)))
-		: [];
+	// One entry per case, null where no stamp was written (skipped, or the sim never came up).
+	const f1Stamps = ["h", "f"].map((c) =>
+		readJson(join(out, "f1", `f1-${c}.json`)),
+	);
 	/** @type {string[]} */
 	const problems = [];
 	for (const s of steps)
