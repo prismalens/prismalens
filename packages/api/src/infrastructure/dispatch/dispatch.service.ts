@@ -896,8 +896,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 			set?.total ??
 			DISPATCH_CONCURRENCY_DEFAULT;
 		const perAgent = set?.perAgent ?? {};
-		if (!Object.keys(perAgent).length)
-			return { total, perAgent, agentOf: () => null };
+		// Every run's agent is known even with no caps, so a cap set later counts the runs already live.
 		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
 		const fallback =
 			pinned ??
