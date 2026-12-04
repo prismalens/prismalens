@@ -25,7 +25,7 @@ async function menuTrigger(page: Page) {
 	return trigger;
 }
 
-async function openWith(page: Page, key: "Enter" | " " | "ArrowDown") {
+async function openMenu(page: Page, key: "Enter" | " " | "ArrowDown") {
 	const trigger = await menuTrigger(page);
 	await trigger.focus();
 	await page.keyboard.press(key);
@@ -37,8 +37,14 @@ async function openWith(page: Page, key: "Enter" | " " | "ArrowDown") {
 	await expect(menu).toBeVisible();
 	await expect(menu).toHaveAttribute("aria-label", "Thread actions");
 	await expect(menu.getByRole("menuitem")).toHaveText(HEADER);
-	await expect(menu.getByTestId("menu-rename")).toBeFocused();
 	return { trigger, menu };
+}
+
+/** APG menu button: Enter, Space and Down open the menu and focus the first item. */
+async function openWith(page: Page, key: "Enter" | " " | "ArrowDown") {
+	const opened = await openMenu(page, key);
+	await expect(opened.menu.getByTestId("menu-rename")).toBeFocused();
+	return opened;
 }
 
 async function enterOpens(page: Page) {
@@ -58,7 +64,10 @@ async function downOpens(page: Page) {
 
 async function arrowsMove(page: Page) {
 	await gallery(page);
-	const { menu } = await openWith(page, "Enter");
+	const { menu } = await openMenu(page, "Enter");
+	const rename = menu.getByRole("menuitem", { name: "Rename", exact: true });
+	await rename.focus();
+	await expect(rename).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(
 		menu.getByRole("menuitem", { name: "Settle", exact: true }),
@@ -75,7 +84,8 @@ async function arrowsMove(page: Page) {
 
 async function escapeReturns(page: Page) {
 	await gallery(page);
-	const { trigger, menu } = await openWith(page, "Enter");
+	const { trigger, menu } = await openMenu(page, "Enter");
+	await menu.getByTestId("menu-rename").focus();
 	await page.keyboard.press("Escape");
 	await expect(menu).toHaveCount(0);
 	await expect(trigger).toBeFocused();
@@ -83,7 +93,8 @@ async function escapeReturns(page: Page) {
 
 async function tabCloses(page: Page) {
 	await gallery(page);
-	const { menu } = await openWith(page, "Enter");
+	const { menu } = await openMenu(page, "Enter");
+	await menu.getByTestId("menu-rename").focus();
 	await page.keyboard.press("Tab");
 	await expect(menu).toHaveCount(0);
 }
