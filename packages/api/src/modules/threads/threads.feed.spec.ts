@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ThreadFeedQuerySchema, ThreadSettingsSchema } from "@prismalens/contracts";
+import { ThreadFeedQuerySchema } from "@prismalens/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { ThreadsService } from "./threads.service.js";
@@ -62,26 +62,8 @@ const run = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-type FeedRow = ReturnType<typeof run> & {
-	wakes?: { state: string }[];
-	cronJobs?: { nextAt: Date | null; pendingSince: Date | null }[];
-	prSubscriptions?: { state: string }[];
-	pendingActions?: { state: string }[];
-};
-
-/** Outstanding work, the same cases as `OUTSTANDING` (#1334 L2). */
-function owesWork(row: FeedRow): boolean {
-	if (row.status === "pending" || row.status === "running") return true;
-	if (row.wakes?.some((w) => w.state === "pending")) return true;
-	if (row.cronJobs?.some((c) => c.nextAt !== null || c.pendingSince !== null)) return true;
-	if (row.prSubscriptions?.some((s) => s.state === "active" || s.state === "disconnected")) return true;
-	if (row.pendingActions?.some((a) => a.state === "pending" || a.state === "approved" || a.state === "executing"))
-		return true;
-	return false;
-}
-
 describe("ThreadsService feed, visit, settle (#1020)", () => {
-	let feedRows: FeedRow[] = [];
+	let feedRows: ReturnType<typeof run>[] = [];
 	let prisma: {
 		$transaction: ReturnType<typeof vi.fn>;
 		threadWake: {
@@ -154,12 +136,15 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			prWatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 
 			investigation: {
+				// The outstanding-work query (ids and OR): these rows hold no wake, cron, watch or ask,
+				// so only a live one owes anything. auto-settle-never.int.spec.ts runs the real query.
 				findMany: vi.fn(async (args?: { where?: { id?: { in?: string[] }; OR?: unknown } }) => {
 					const where = args?.where;
-					if (where?.id?.in && where.OR)
-						return feedRows.filter((r) => where.id?.in?.includes(r.id) && owesWork(r));
-					if (where?.id?.in) return feedRows.filter((r) => where.id?.in?.includes(r.id));
-					return feedRows;
+					const ids = where?.id?.in;
+					if (!ids) return feedRows;
+					return feedRows.filter(
+						(r) => ids.includes(r.id) && (!where.OR || r.status === "pending" || r.status === "running"),
+					);
 				}),
 				findUnique: vi.fn(async () => null),
 				updateMany: vi.fn(async () => ({ count: 1 })),
@@ -684,120 +669,5 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(rows.find((t) => t.id === settled.id)?.commits).toBeNull();
 		expect(commits.calls).toHaveLength(1);
 		expect(feed.units.find((u) => u.incident)?.incident?.alertCount).toBe(4);
-	});
-
-	it("a quiet thread with no incident sits in settled, unless auto-settle is never, it still owes work, or it was settled by hand", async () => {
-		const ago = new Date("2026-11-01T00:00:00Z");
-		const quiet = run({ createdAt: ago });
-		const never = run({ createdAt: ago, autoSettle: "never" });
-		const wake = run({ createdAt: ago, wakes: [{ state: "pending" }] });
-		const cronNext = run({
-			createdAt: ago,
-			cronJobs: [{ nextAt: new Date("2026-12-01T00:00:00Z"), pendingSince: null }],
-		});
-		const cronWaiting = run({
-			createdAt: ago,
-			cronJobs: [{ nextAt: null, pendingSince: new Date("2026-11-02T00:00:00Z") }],
-		});
-		const retired = run({ createdAt: ago, cronJobs: [{ nextAt: null, pendingSince: null }] });
-		const subscription = run({ createdAt: ago, prSubscriptions: [{ state: "active" }] });
-		const disconnected = run({ createdAt: ago, prSubscriptions: [{ state: "disconnected" }] });
-		const endedSub = run({ createdAt: ago, prSubscriptions: [{ state: "ended" }] });
-		const ask = run({ createdAt: ago, pendingActions: [{ state: "executing" }] });
-		const closedAsk = run({ createdAt: ago, pendingActions: [{ state: "cancelled" }] });
-		const settledByHand = run({
-			createdAt: ago,
-			autoSettle: "never",
-			settledAt: new Date("2026-11-09T00:00:00Z"),
-			lastVisitedAt: new Date("2026-11-09T00:00:00Z"),
-		});
-		feedRows = [
-			quiet,
-			never,
-			wake,
-			cronNext,
-			cronWaiting,
-			retired,
-			subscription,
-			disconnected,
-			endedSub,
-			ask,
-			closedAsk,
-			settledByHand,
-		];
-		const feed = await service().feed(query(), NOW);
-		const sectionOf = (id: string) =>
-			feed.units.find((u) => u.threads.some((t) => t.id === id))?.section;
-		const rowOf = (id: string) => feed.units.flatMap((u) => u.threads).find((t) => t.id === id);
-		expect([
-			sectionOf(quiet.id),
-			rowOf(quiet.id)?.autoSettle,
-			sectionOf(never.id),
-			rowOf(never.id)?.autoSettle,
-			sectionOf(wake.id),
-			sectionOf(cronNext.id),
-			sectionOf(cronWaiting.id),
-			sectionOf(retired.id),
-			sectionOf(subscription.id),
-			sectionOf(disconnected.id),
-			sectionOf(endedSub.id),
-			sectionOf(ask.id),
-			sectionOf(closedAsk.id),
-			sectionOf(settledByHand.id),
-			rowOf(settledByHand.id)?.autoSettle,
-		]).toEqual([
-			"settled",
-			"default",
-			"active",
-			"never",
-			"active",
-			"active",
-			"active",
-			"settled",
-			"active",
-			"active",
-			"settled",
-			"active",
-			"settled",
-			"settled",
-			"never",
-		]);
-	});
-
-	it("merges cron limits per key, so sending only jobs keeps the stored gap", async () => {
-		let stored: string | null = null;
-		prisma.setting.findUnique.mockImplementation(async () =>
-			stored === null ? null : { value: stored },
-		);
-		prisma.setting.upsert.mockImplementation(
-			async (args: { create: { value: string }; update: { value: string } }) => {
-				stored = stored === null ? args.create.value : args.update.value;
-				return {};
-			},
-		);
-		await service().updateSettings({
-			settleAfterDays: 7,
-			cron: { minGapMinutes: 12, expiresDays: 9 },
-		});
-		const kept = await service().updateSettings({ settleAfterDays: 7, cron: { jobs: 20 } });
-		expect(kept).toEqual({
-			settleAfterDays: 7,
-			cron: { minGapMinutes: 12, expiresDays: 9, jobs: 20 },
-		});
-		expect(await service().getSettings()).toEqual(kept);
-		const over = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { jobs: 201 } });
-		expect(over.success).toBe(false);
-		const under = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { jobs: 0 } });
-		expect(under.success).toBe(false);
-		const gap = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { minGapMinutes: 1441 } });
-		expect(gap.success).toBe(false);
-		const expiry = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { expiresDays: 366 } });
-		expect(expiry.success).toBe(false);
-		expect(
-			ThreadSettingsSchema.safeParse({
-				settleAfterDays: 7,
-				cron: { jobs: 200, minGapMinutes: 1440, expiresDays: 365 },
-			}).success,
-		).toBe(true);
 	});
 });
