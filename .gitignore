@@ -135,5 +135,6 @@ sim-report/
 packages/frontend/src/registry/registry.gen.ts
 packages/frontend/src/registry/registry.manifest.json
 packages/@prismalens/providers/src/registry.gen.ts
+packages/@prismalens/providers/src/registry.*.gen.ts
 packages/@prismalens/providers/src/registry.manifest.json
 packages/@prismalens/providers/.tmp/

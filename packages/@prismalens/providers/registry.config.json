@@ -1,5 +1,6 @@
 {
 	"collect": "module",
+	"barrelBy": "family",
 	"src": "src",
 	"kinds": "src/kinds",
 	"out": "src",

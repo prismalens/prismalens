@@ -33,6 +33,21 @@ const ZOD =
 const REGISTRY =
 	/[\\/]src[\\/](?:registry[\\/]|.*\.(?:actions|blocks|conditions|lenses|settings|surface)\.ts$)/;
 
+/** What no first paint may load, by reason; each renders only behind a route that loads it. */
+export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
+	"a code-host provider, which only Settings → Sources and Add project render":
+		/[\\/]providers[\\/](?:src|dist)[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
+};
+
+/** Each module id `NOT_AT_FIRST_PAINT` names, with its reason, sorted. */
+export function notAtFirstPaint(ids: Iterable<string>): string[] {
+	const out = new Set<string>();
+	for (const id of ids)
+		for (const [why, re] of Object.entries(NOT_AT_FIRST_PAINT))
+			if (re.test(id)) out.add(`${id}: ${why}`);
+	return Array.from(out).sort();
+}
+
 /**
  * Writes `<dist>/first-paint.json` from the client build's chunk graph: the gzip bytes each page
  * loads before its first content (entry, the page's chunks, their static imports and CSS), and
@@ -59,6 +74,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				}
 				return n;
 			};
+			const loaded = new Set<string>();
 			const pages: Record<
 				string,
 				{ bytes: number; files: number; zod: number }
@@ -93,6 +109,12 @@ export function firstPaintReport(dist: string): Plugin[] {
 					bytes += size(f);
 				});
 				scripts[page] = Array.from(files).filter((f) => f.endsWith(".js"));
+				for (const f of files) {
+					const c = byName.get(f);
+					if (c?.type === "chunk")
+						for (const id of c.moduleIds)
+							loaded.add(id.replace(/^.*?[\\/](?=packages[\\/])/, ""));
+				}
 				// What each module adds, gzipped alone: a ranking, not a sum of the page's bytes.
 				modules[page] = Array.from(files)
 					.flatMap((f) => {
@@ -126,6 +148,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				`${JSON.stringify(
 					{
 						pages,
+						forbidden: notAtFirstPaint(loaded),
 						registryShareOfShell: all
 							? Math.round((registry / all) * 1000) / 1000
 							: 0,

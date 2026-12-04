@@ -3,11 +3,11 @@
 
 import { type AgentDef, isAgent } from "./agent/family.ts";
 import type { ProviderDef } from "./descriptor.ts";
-import { builtIn } from "./registry.gen.ts";
+import { builtIn } from "./registry.agent.gen.ts";
 
 /**
  * The built-in agents in their declared order, read from the generated barrel without the
- * ProviderRegistry, so the UI's first paint carries the descriptors and not the registry (#1082).
+ * ProviderRegistry or the other families, so the UI's first paint carries only these (#1082).
  */
 export const agents = (): AgentDef[] =>
 	Object.values(builtIn)
