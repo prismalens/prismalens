@@ -136,6 +136,7 @@
 		"eslint": "catalog:",
 		"happy-dom": "^21.0.3",
 		"playwright-bdd": "^9.2.1",
+		"postcss": "8.5.34",
 		"subset-font": "^2.9.0",
 		"typescript": "catalog:",
 		"vite": "^8.4.0",
