@@ -22,6 +22,7 @@ export default defineConfig({
 			"src/**/*.test.ts",
 			"src/**/*.test.tsx",
 			"e2e/*.test.ts",
+			"scripts/*.test.ts",
 			"*.test.ts",
 		],
 	},
