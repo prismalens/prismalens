@@ -18,8 +18,6 @@ export interface RightPanelControl {
 	disabled?: boolean;
 	/** The panel's element id, for `aria-controls`. */
 	controls: string;
-	/** The toggle stays on a phone, where the panel is a sheet only it opens. */
-	phone?: boolean;
 }
 
 let current: RightPanelControl | null = null;
@@ -41,21 +39,19 @@ export function useRightPanelControl(control: RightPanelControl | null) {
 	const open = !!control?.open;
 	const disabled = !!control?.disabled;
 	const controls = control?.controls ?? "";
-	const phone = !!control?.phone;
 	useEffect(() => {
 		if (!has) return;
 		const mine: RightPanelControl = {
 			open,
 			disabled,
 			controls,
-			phone,
 			toggle: () => latest.current?.toggle(),
 		};
 		publish(mine);
 		return () => {
 			if (current === mine) publish(null);
 		};
-	}, [has, open, disabled, controls, phone]);
+	}, [has, open, disabled, controls]);
 	useAppCommand("rightPanel", () => latest.current?.toggle(), has && !disabled);
 }
 
@@ -73,24 +69,22 @@ export function LayoutToggles() {
 		() => current,
 		() => null,
 	);
-	// A phone has no bottom panel; its right panel is a sheet, toggled here only where the page asks.
-	if (phone && !right?.phone) return null;
+	// A phone has no bottom panel, and its right panel is a sheet the page opens.
+	if (phone) return null;
 	return (
 		<div
 			className="flex shrink-0 items-center gap-1"
 			data-testid="layout-toggles"
 		>
-			{!phone && (
-				<HeaderToggle
-					label={bottomPanel ? "Hide the terminal" : "Show the terminal"}
-					keys={keysOf("app.terminal")}
-					pressed={bottomPanel}
-					onToggle={() => runAppCommand("terminal")}
-					icon={<PanelBottom className="size-4" aria-hidden />}
-					testId="terminal-toggle"
-					controls="bottom"
-				/>
-			)}
+			<HeaderToggle
+				label={bottomPanel ? "Hide the terminal" : "Show the terminal"}
+				keys={keysOf("app.terminal")}
+				pressed={bottomPanel}
+				onToggle={() => runAppCommand("terminal")}
+				icon={<PanelBottom className="size-4" aria-hidden />}
+				testId="terminal-toggle"
+				controls="bottom"
+			/>
 			<HeaderToggle
 				label={
 					!right

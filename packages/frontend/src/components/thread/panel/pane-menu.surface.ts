@@ -14,7 +14,6 @@ export const paneOpen = defineSurface({
 			"app.paneChanges",
 			"app.paneFiles",
 			"app.paneBrowser",
-			"app.terminal",
 			"app.paneKind",
 			"-",
 			"app.paneAll",

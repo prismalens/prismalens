@@ -30,14 +30,16 @@ function PanelOwner({
 	open,
 	disabled = false,
 	controls = "thread-panel",
+	phone,
 	onToggle,
 }: {
 	open: boolean;
 	disabled?: boolean;
 	controls?: string;
+	phone?: boolean;
 	onToggle: () => void;
 }) {
-	useRightPanelControl({ open, toggle: onToggle, disabled, controls });
+	useRightPanelControl({ open, toggle: onToggle, disabled, controls, phone });
 	return null;
 }
 
@@ -76,6 +78,96 @@ describe("LayoutToggles and useRightPanelControl", () => {
 		width = 390;
 		await act(async () => {
 			root.render(<LayoutToggles />);
+		});
+		expect(
+			container.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
+		expect(container.innerHTML).toBe("");
+	});
+
+	it("renders nothing on a phone viewport when the mounted right panel control does not opt into phone", async () => {
+		width = 390;
+		await act(async () => {
+			root.render(
+				<>
+					<TerminalHarness />
+					<PanelOwner open={false} controls="thread-panel" onToggle={vi.fn()} />
+					<LayoutToggles />
+				</>,
+			);
+		});
+		expect(
+			container.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
+		expect(container.innerHTML).toBe("");
+	});
+
+	it("renders only panel-toggle on a phone viewport when the mounted control has phone: true", async () => {
+		width = 390;
+		const toggle = vi.fn();
+		await act(async () => {
+			root.render(
+				<>
+					<TerminalHarness />
+					<PanelOwner
+						open={false}
+						controls="run-details"
+						phone={true}
+						onToggle={toggle}
+					/>
+					<LayoutToggles />
+				</>,
+			);
+		});
+
+		expect(
+			container.querySelector('[data-testid="layout-toggles"]'),
+		).not.toBeNull();
+		expect(
+			container.querySelector('[data-testid="terminal-toggle"]'),
+		).toBeNull();
+		const panelBtn = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(panelBtn?.getAttribute("aria-label")).toBe("Open the panel");
+		expect(panelBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(panelBtn?.getAttribute("aria-controls")).toBe("run-details");
+
+		await act(async () => {
+			panelBtn?.click();
+		});
+		expect(toggle).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			root.render(
+				<>
+					<TerminalHarness />
+					<PanelOwner
+						open={true}
+						controls="run-details"
+						phone={true}
+						onToggle={toggle}
+					/>
+					<LayoutToggles />
+				</>,
+			);
+		});
+		expect(panelBtn?.getAttribute("aria-label")).toBe("Close the panel");
+		expect(panelBtn?.getAttribute("aria-expanded")).toBe("true");
+
+		await act(async () => {
+			root.render(
+				<>
+					<TerminalHarness />
+					<PanelOwner
+						open={true}
+						controls="run-details"
+						phone={false}
+						onToggle={toggle}
+					/>
+					<LayoutToggles />
+				</>,
+			);
 		});
 		expect(
 			container.querySelector('[data-testid="layout-toggles"]'),
