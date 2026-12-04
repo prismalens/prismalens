@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Menu and tabs rows on the design gallery (#1335). Tester 1 had not tagged
- * them (`pnpm registry brief menu tabs`). Both viewports run each row.
+ * Menu and tabs rows on the design gallery (#1335). Both viewports run each row.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { openGallery } from "../steps/gallery";
@@ -132,6 +131,7 @@ async function shiftF10(page: Page) {
 	const menu = page.getByRole("menu", { name: "Row actions", exact: true });
 	await expect(menu).toBeVisible();
 	await expect(menu.getByRole("menuitem")).toHaveText(ROW);
+	await expect(menu.getByTestId("menu-rename")).toBeVisible();
 }
 
 async function tabsOf(page: Page) {
@@ -154,22 +154,15 @@ async function tabsOf(page: Page) {
 
 async function oneTabStop(page: Page) {
 	await openGallery(page);
-	const { checks, reviews, files } = await tabsOf(page);
+	const { stage, list, checks, reviews, files } = await tabsOf(page);
+	await expect(list.getByRole("tab")).toHaveCount(3);
 	await expect(checks).toHaveAttribute("aria-selected", "true");
 	await checks.focus();
 	await expect(checks).toHaveAttribute("tabindex", "0");
 	await expect(reviews).toHaveAttribute("tabindex", "-1");
 	await expect(files).toHaveAttribute("tabindex", "-1");
 	await page.keyboard.press("Tab");
-	expect(
-		await page.evaluate(() => {
-			const el = document.activeElement;
-			const list = document.querySelector(
-				'[data-kit-state="tabs"] [role="tablist"]',
-			);
-			return list?.contains(el) ? "inside" : "outside";
-		}),
-	).toBe("outside");
+	await expect(stage.getByRole("tabpanel")).toBeFocused();
 }
 
 async function arrowNext(page: Page) {
@@ -207,6 +200,7 @@ async function wrap(page: Page) {
 	await page.keyboard.press("ArrowLeft");
 	await expect(files).toBeFocused();
 	await expect(files).toHaveAttribute("aria-selected", "true");
+	await expect(checks).toHaveAttribute("aria-selected", "false");
 	await page.keyboard.press("ArrowRight");
 	await expect(checks).toBeFocused();
 	await expect(checks).toHaveAttribute("aria-selected", "true");

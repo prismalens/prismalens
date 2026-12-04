@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
 import type { Manifest, ManifestKind } from "../manifest.ts";
 import {
@@ -501,7 +501,9 @@ describe("registry coverage command", () => {
 });
 
 describe("the frontend behaviour index", () => {
-	it("pnpm registry ls behaviour prints menu and tabs with their owners, where names behaviour first, and brief menu prints its contract", () => {
+	let live: Manifest;
+	// One scan of the whole frontend, shared: it takes tens of seconds on CI.
+	beforeAll(() => {
 		const repo = join(
 			dirname(fileURLToPath(import.meta.url)),
 			"..",
@@ -513,7 +515,10 @@ describe("the frontend behaviour index", () => {
 		const cfg = loadConfig(
 			join(repo, "packages/frontend/registry.config.json"),
 		);
-		const { manifest: live } = generate(cfg, { write: false });
+		live = generate(cfg, { write: false }).manifest;
+	}, 120_000);
+
+	it("pnpm registry ls behaviour prints menu and tabs with their owners", () => {
 		const lines = ls(live, "behaviour").split("\n");
 		expect(
 			lines.filter((l) => l.startsWith("menu\t") || l.startsWith("tabs\t")),
@@ -521,6 +526,9 @@ describe("the frontend behaviour index", () => {
 			"menu\tA menu of actions opened from a button or a right-click\tsrc/components/kit/menu.behaviour.ts\towner src/components/kit/MenuImpl.tsx#Menu",
 			"tabs\tA row of tabs: one tab stop, arrows move and select\tsrc/components/kit/tabs.behaviour.ts\towner src/components/kit/Tabs.tsx#Tabs",
 		]);
+	});
+
+	it("where names behaviour first", () => {
 		const answer = where(live, "dropdown menu");
 		expect(answer.startsWith("behaviour:")).toBe(true);
 		expect(answer).toContain(
@@ -529,32 +537,40 @@ describe("the frontend behaviour index", () => {
 		expect(answer).toContain(
 			"    tabs\tA row of tabs: one tab stop, arrows move and select\tsrc/components/kit/Tabs.tsx#Tabs",
 		);
+	});
+
+	it("brief menu prints its contract, every row with a tagged test, and a correct brief-hash", () => {
 		const text = behaviourBrief(live, ["menu"]);
 		const hashLine = text.split("\n").at(-1) ?? "";
 		const body = text.slice(0, text.length - hashLine.length - 1);
-		expect(body).toContain(
-			"behaviour menu (composite): A menu of actions opened from a button or a right-click",
-		);
-		expect(body).toContain("  owner:    src/components/kit/MenuImpl.tsx#Menu");
-		expect(body).toContain(
-			"  standard: https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/",
-		);
-		expect(body).toContain("  lint:     none");
-		expect(body).toContain(
+		const [contract, rows = ""] = body.split("\n  rows:\n");
+		expect(contract).toBe(
 			[
-				"  rows:",
-				"    enter-opens\te2e/journeys/kit-behaviour.spec.ts",
-				"    space-opens\te2e/journeys/kit-behaviour.spec.ts",
-				"    down-opens\te2e/journeys/kit-behaviour.spec.ts",
-				"    arrows-move\te2e/journeys/kit-behaviour.spec.ts",
-				"    escape-returns\te2e/journeys/kit-behaviour.spec.ts",
-				"    tab-closes\te2e/journeys/kit-behaviour.spec.ts",
-				"    shift-f10\te2e/journeys/kit-behaviour.spec.ts",
+				"behaviour menu (composite): A menu of actions opened from a button or a right-click",
+				"  owner:    src/components/kit/MenuImpl.tsx#Menu",
+				"  standard: https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/",
+				"  lint:     none",
 			].join("\n"),
 		);
-		expect(body.includes("NO TEST")).toBe(false);
+		// Which test files tag a row is free; each row names at least one.
+		expect(
+			rows
+				.split("\n")
+				.map((row) =>
+					row.replace(/\t[^\t]+\.(spec|test)\.tsx?$/, "\t<tagged>"),
+				),
+		).toEqual([
+			"    enter-opens\t<tagged>",
+			"    space-opens\t<tagged>",
+			"    down-opens\t<tagged>",
+			"    arrows-move\t<tagged>",
+			"    escape-returns\t<tagged>",
+			"    tab-closes\t<tagged>",
+			"    shift-f10\t<tagged>",
+		]);
+		expect(text.includes("NO TEST")).toBe(false);
 		expect(hashLine).toBe(
 			`brief-hash: ${createHash("sha256").update(body).digest("hex").slice(0, 12)}`,
 		);
-	}, 120_000);
+	});
 });
