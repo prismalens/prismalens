@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { AUTONOMOUS_TURNS_PER_DAY, type WakeKind } from "@prismalens/contracts";
+import type { WakeKind } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { CEILING_LINE, SessionLifecycleService } from "./session-lifecycle.service.js";
+import { SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";
 
 interface MemInvestigation {
@@ -350,194 +350,102 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 	};
 }
 
-describe("SessionLifecycleService Ceiling and holds (#1024 surface F)", () => {
-	it("13 autonomous units in 24 h, mixing pr_status wakes queued into a running thread (sentTo, admittedAt set), resumed ones (state: done, doneAt), and cron wakes: 12 admitted, the 13th held pending, the thread's autoPause is {reason: 'ceiling'} and the event text is exactly Paused automatic updates: 12 in the last day. Your next message releases them.", async () => {
+describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () => {
+	it("admits 13 pr_status and cron wakes in a day, and writes no autoPause and no auto_paused event", async () => {
 		const h = harness();
-		const threadId = "thread-ceiling-13";
-		h.seedThread(threadId, { status: "running" });
-
-		const within24h = new Date(h.now.getTime() - 2 * 60 * 60_000);
-
-		// 4 units from queued pr_status wakes (state: pending, admittedAt set)
-		for (let i = 1; i <= 4; i++) {
-			await h.seedWake(threadId, "pr_status", {
+		const threadId = "thread-no-ceiling";
+		h.seedThread(threadId, { status: "completed" });
+		const states: string[] = [];
+		for (let i = 1; i <= 13; i++) {
+			const kind = i % 2 === 0 ? "cron" : "pr_status";
+			const wake = await h.seedWake(threadId, kind, {
+				at: h.now,
 				state: "pending",
-				payload: { sentTo: threadId, admittedAt: within24h.toISOString(), units: 1 },
-			});
-		}
-		// 4 units from resumed pr_status wakes (state: done, doneAt set)
-		for (let i = 1; i <= 4; i++) {
-			await h.seedWake(threadId, "pr_status", {
-				state: "done",
-				doneAt: within24h,
 				payload: { units: 1 },
 			});
+			await h.svc.process(h.now);
+			states.push(h.wakes.get(wake.id)?.state ?? "missing");
 		}
-		// 4 units from cron wakes (state: done, doneAt set)
-		for (let i = 1; i <= 4; i++) {
-			await h.seedWake(threadId, "cron", {
-				state: "done",
-				doneAt: within24h,
-				payload: { units: 1 },
-			});
-		}
+		expect(states).toEqual([
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+			"done",
+		]);
+		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
+		expect(
+			h.events.filter(
+				(e) => e.investigationId === threadId && e.body.kind === "auto_paused",
+			),
+		).toEqual([]);
+	});
 
-		// 12 autonomous units admitted in the last 24h
-		const used = await h.wakesSvc.autonomousUnits(threadId, new Date(h.now.getTime() - 24 * 60 * 60_000));
-		expect(used).toBe(12);
-
-		// The 13th wake comes due
-		const dueWake = await h.seedWake(threadId, "pr_status", {
+	it("two process() calls started together both admit their wakes", async () => {
+		const h = harness();
+		const threadId = "thread-concurrent";
+		h.seedThread(threadId, { status: "completed" });
+		const wakeA = await h.seedWake(threadId, "pr_status", {
 			at: h.now,
 			state: "pending",
 			payload: { units: 1 },
 		});
-
-		await h.svc.process(h.now);
-
-		// 13th held pending
-		const rowAfter = h.wakes.get(dueWake.id);
-		expect(rowAfter?.state).toBe("pending");
-		const wakePayload = JSON.parse(rowAfter?.payload ?? "{}");
-		expect(wakePayload.admittedAt).toBeUndefined();
-
-		// autoPause is { reason: "ceiling", ... }
-		const thread = h.investigations.get(threadId);
-		expect(JSON.parse(thread?.autoPause ?? "{}")).toMatchObject({ reason: "ceiling" });
-
-		// Event text matches CEILING_LINE exactly
-		const ev = h.events.find((e) => e.investigationId === threadId && e.body.kind === "auto_paused");
-		expect(ev?.body.text).toBe("Paused automatic updates: 12 in the last day. Your next message releases them.");
-		expect(ev?.body.text).toBe(CEILING_LINE);
-	});
-
-	it("A wake created 25 hours ago and admitted now counts now; a cron wake with units: 3 counts 3; deleting and recreating cron jobs does not change the count; agent and pr_watch wakes are not counted and still fire", async () => {
-		const h = harness();
-		const threadId = "thread-counts";
-		h.seedThread(threadId, { status: "completed" });
-
-		const twentyFiveHoursAgo = new Date(h.now.getTime() - 25 * 60 * 60_000);
-		const since = new Date(h.now.getTime() - 24 * 60 * 60_000);
-
-		// A wake created 25 hours ago and admitted now counts now
-		const oldWake = await h.seedWake(threadId, "pr_status", {
-			createdAt: twentyFiveHoursAgo,
-			state: "done",
-			doneAt: h.now,
+		const wakeB = await h.seedWake(threadId, "cron", {
+			at: h.now,
+			state: "pending",
 			payload: { units: 1 },
 		});
-		expect(oldWake.doneAt?.toISOString()).toBe(h.now.toISOString());
-		let count = await h.wakesSvc.autonomousUnits(threadId, since);
-		expect(count).toBe(1);
-
-		// A cron wake with units: 3 counts 3
-		await h.seedWake(threadId, "cron", {
-			state: "done",
-			doneAt: h.now,
-			payload: { units: 3 },
-		});
-		count = await h.wakesSvc.autonomousUnits(threadId, since);
-		expect(count).toBe(4);
-
-		// Deleting and recreating cron jobs does not change the count
-		await h.prisma.cronJob.create({ data: { investigationId: threadId, name: "nightly check" } });
-		await h.prisma.cronJob.deleteMany({ where: { investigationId: threadId } });
-		await h.prisma.cronJob.create({ data: { investigationId: threadId, name: "nightly check 2" } });
-		count = await h.wakesSvc.autonomousUnits(threadId, since);
-		expect(count).toBe(4);
-
-		// Fill up to ceiling of 12
-		await h.seedWake(threadId, "pr_status", {
-			state: "done",
-			doneAt: h.now,
-			payload: { units: 8 },
-		});
-		count = await h.wakesSvc.autonomousUnits(threadId, since);
-		expect(count).toBe(12);
-
-		// agent and pr_watch wakes are not counted and still fire
-		const agentWake = await h.seedWake(threadId, "agent", { at: h.now, state: "pending" });
-		const prWatchWake = await h.seedWake(threadId, "pr_watch", { at: h.now, state: "pending" });
-
-		await h.svc.process(h.now);
-
-		expect(h.wakes.get(agentWake.id)?.state).toBe("done");
-		expect(h.wakes.get(prWatchWake.id)?.state).toBe("done");
-	});
-
-	it("Two process() calls started together never admit past 12", async () => {
-		const h = harness();
-		const threadId = "thread-concurrent";
-		h.seedThread(threadId, { status: "completed" });
-
-		const within24h = new Date(h.now.getTime() - 60 * 60_000);
-		// Pre-fill 11 units
-		await h.seedWake(threadId, "pr_status", {
-			state: "done",
-			doneAt: within24h,
-			payload: { units: 11 },
-		});
-
-		// 2 wakes due now, each units: 1
-		const wakeA = await h.seedWake(threadId, "pr_status", { at: h.now, state: "pending", payload: { units: 1 } });
-		const wakeB = await h.seedWake(threadId, "cron", { at: h.now, state: "pending", payload: { units: 1 } });
-
-		// Start two process() calls concurrently
 		await Promise.all([h.svc.process(h.now), h.svc.process(h.now)]);
-
-		const states = [h.wakes.get(wakeA.id)?.state, h.wakes.get(wakeB.id)?.state];
-		expect(states).toContain("done");
-		expect(states).toContain("pending");
-
-		const count = await h.wakesSvc.autonomousUnits(threadId, new Date(h.now.getTime() - 24 * 60 * 60_000));
-		expect(count).toBe(AUTONOMOUS_TURNS_PER_DAY);
-		expect(count).toBe(12);
+		expect([
+			h.wakes.get(wakeA.id)?.state,
+			h.wakes.get(wakeB.id)?.state,
+		]).toEqual(["done", "done"]);
+		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
+		expect(h.events.filter((e) => e.body.kind === "auto_paused")).toEqual([]);
 	});
 
-	it("A ceiling pause is not cleared by an operator_message event from the record (OBJ-030); loop guard writes no autoPause and non-ceiling pauses do not hold wakes (OBJ-034)", async () => {
+	it("a stored ceiling pause does not hold a due wake, and a loop_guard pause does not either", async () => {
 		const h = harness();
-		const threadId = "thread-pause-clearing";
 		const pausedAt = new Date(h.now.getTime() - 30 * 60_000);
-
-		// 1. Ceiling pause
-		h.seedThread(threadId, {
-			status: "completed",
-			autoPause: JSON.stringify({ reason: "ceiling", since: pausedAt.toISOString() }),
+		const ceilingPause = JSON.stringify({
+			reason: "ceiling",
+			since: pausedAt.toISOString(),
 		});
-
-		// Due wake pending
-		const dueWake = await h.seedWake(threadId, "pr_status", { at: h.now, state: "pending", payload: { units: 1 } });
-
-		// Process without user message: pause holds wake
-		await h.svc.process(h.now);
-		expect(h.wakes.get(dueWake.id)?.state).toBe("pending");
-
-		// User message in the record does NOT clear ceiling pause (OBJ-030)
-		const messageTime = new Date(h.now.getTime() - 10 * 60_000);
-		h.events.push({
-			investigationId: threadId,
-			body: { kind: "operator_message", ts: messageTime.toISOString() },
+		const ceilingId = "thread-ceiling-stored";
+		h.seedThread(ceilingId, { status: "completed", autoPause: ceilingPause });
+		const ceilingWake = await h.seedWake(ceilingId, "pr_status", {
+			at: h.now,
+			state: "pending",
+			payload: { units: 1 },
 		});
-
 		await h.svc.process(h.now);
-		expect(h.investigations.get(threadId)?.autoPause).not.toBeNull();
-		expect(h.wakes.get(dueWake.id)?.state).toBe("pending");
+		expect(h.wakes.get(ceilingWake.id)?.state).toBe("done");
+		expect(h.investigations.get(ceilingId)?.autoPause).toBe(ceilingPause);
+		expect(h.events.filter((e) => e.body.kind === "auto_paused")).toEqual([]);
 
-		// Released by personSpoke (clearing autoPause)
-		h.investigations.get(threadId)!.autoPause = null;
-		await h.svc.process(h.now);
-		expect(h.wakes.get(dueWake.id)?.state).toBe("done");
-
-		// 2. Loop guard writes no autoPause; non-ceiling pauses ignore held wakes (OBJ-034)
-		const loopGuardThreadId = "thread-loop-guard";
-		h.seedThread(loopGuardThreadId, {
-			status: "completed",
-			autoPause: JSON.stringify({ reason: "loop_guard", prId: "pr-1", since: pausedAt.toISOString() }),
+		const loopPause = JSON.stringify({
+			reason: "loop_guard",
+			prId: "pr-1",
+			since: pausedAt.toISOString(),
 		});
-		const loopDueWake = await h.seedWake(loopGuardThreadId, "pr_status", { at: h.now, state: "pending", payload: { units: 1 } });
-
+		const loopId = "thread-loop-guard";
+		h.seedThread(loopId, { status: "completed", autoPause: loopPause });
+		const loopWake = await h.seedWake(loopId, "pr_status", {
+			at: h.now,
+			state: "pending",
+			payload: { units: 1 },
+		});
 		await h.svc.process(h.now);
-		expect(h.wakes.get(loopDueWake.id)?.state).toBe("done");
+		expect(h.wakes.get(loopWake.id)?.state).toBe("done");
+		expect(h.investigations.get(loopId)?.autoPause).toBe(loopPause);
 	});
 
 	it("A thread with a pending limit wake, or a skipped one with gaveUp: true, admits no pr_status or cron turn while it is not running (wake stays pending), with auto-resume on and off; once the limit wake is cancelled (a turn succeeded) the held wake is admitted", async () => {
@@ -786,177 +694,4 @@ describe("SessionLifecycleService Ceiling and holds (#1024 surface F)", () => {
 		expect(gaveUpEvents).toHaveLength(0);
 	});
 
-	// ---- OBJ-043 (the ceiling release) ---------------------------------------
-
-	it("12 units admitted, ceiling pause set; personSpoke; the next process() pass admits the held wake and does not pause again", async () => {
-		const h = harness();
-		const threadId = "thread-ceiling-release-1";
-		const within24h = new Date(h.now.getTime() - 2 * 60 * 60_000);
-		h.seedThread(threadId, {
-			status: "completed",
-			autoPause: JSON.stringify({ reason: "ceiling", since: within24h.toISOString() }),
-			unitsReleasedAt: null,
-		});
-
-		// 12 units admitted in the last 24h
-		for (let i = 1; i <= 12; i++) {
-			await h.seedWake(threadId, "pr_status", {
-				state: "done",
-				doneAt: within24h,
-				payload: { units: 1 },
-			});
-		}
-
-		// A wake is held pending
-		const heldWake = await h.seedWake(threadId, "pr_status", {
-			at: h.now,
-			state: "pending",
-			payload: { units: 1 },
-		});
-
-		// personSpoke clears autoPause and sets unitsReleasedAt
-		await h.personSpoke(threadId);
-
-		// The next process() pass
-		await h.svc.process(h.now);
-
-		// Admits the held wake and does not pause again
-		expect(h.wakes.get(heldWake.id)?.state).toBe("done");
-		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
-	});
-
-	it("after the release, 12 more single-unit admissions are allowed and the 13th pauses (units after the release count; units before it do not)", async () => {
-		const h = harness();
-		const threadId = "thread-ceiling-release-2";
-		const twentyHoursAgo = new Date(h.now.getTime() - 20 * 60 * 60_000);
-		const releaseTime = new Date(h.now.getTime() - 2 * 60 * 60_000);
-		h.seedThread(threadId, {
-			status: "completed",
-			autoPause: null,
-			unitsReleasedAt: releaseTime,
-		});
-
-		// 12 units admitted before release (should not count)
-		for (let i = 1; i <= 12; i++) {
-			await h.seedWake(threadId, "pr_status", {
-				state: "done",
-				doneAt: twentyHoursAgo,
-				payload: { units: 1 },
-			});
-		}
-
-		// 11 units admitted after release
-		for (let i = 1; i <= 11; i++) {
-			await h.seedWake(threadId, "pr_status", {
-				state: "done",
-				doneAt: new Date(releaseTime.getTime() + i * 60_000),
-				payload: { units: 1 },
-			});
-		}
-
-		// 12th wake due now -> allowed
-		const wake12 = await h.seedWake(threadId, "pr_status", {
-			at: h.now,
-			state: "pending",
-			payload: { units: 1 },
-		});
-		await h.svc.process(h.now);
-		expect(h.wakes.get(wake12.id)?.state).toBe("done");
-		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
-
-		// 13th wake due now -> pauses
-		const wake13 = await h.seedWake(threadId, "pr_status", {
-			at: h.now,
-			state: "pending",
-			payload: { units: 1 },
-		});
-		await h.svc.process(h.now);
-		expect(h.wakes.get(wake13.id)?.state).toBe("pending");
-		expect(
-			JSON.parse(h.investigations.get(threadId)?.autoPause ?? "{}"),
-		).toMatchObject({ reason: "ceiling" });
-	});
-
-	it("a pass whose now is earlier than unitsReleasedAt admits a wake: its stored admittedAt / doneAt is not earlier than unitsReleasedAt, and a later pass counts it", async () => {
-		const h = harness();
-		const threadId = "thread-ceiling-release-3";
-		// Release is stamped in the future relative to h.now
-		const futureRelease = new Date(h.now.getTime() + 2 * 60_000);
-		h.seedThread(threadId, {
-			status: "completed",
-			autoPause: null,
-			unitsReleasedAt: futureRelease,
-		});
-
-		const wake = await h.seedWake(threadId, "pr_status", {
-			at: h.now,
-			state: "pending",
-			payload: { units: 1 },
-		});
-
-		// Pass runs at h.now (earlier than unitsReleasedAt)
-		await h.svc.process(h.now);
-
-		// Wake is admitted, and stored doneAt is stamped with at >= unitsReleasedAt (not earlier)
-		const admittedWake = h.wakes.get(wake.id)!;
-		expect(admittedWake.state).toBe("done");
-		expect(admittedWake.doneAt).not.toBeNull();
-		expect(admittedWake.doneAt!.getTime()).toBeGreaterThanOrEqual(futureRelease.getTime());
-
-		// A later pass counting from unitsReleasedAt counts this wake
-		const laterCount = await h.wakesSvc.autonomousUnits(threadId, futureRelease);
-		expect(laterCount).toBe(1);
-	});
-
-	it("a count that started before the release does not write the pause after it (call the path so countedAt precedes a personSpoke that lands before pause())", async () => {
-		const h = harness();
-		const threadId = "thread-ceiling-release-4";
-		h.seedThread(threadId, {
-			status: "completed",
-			autoPause: null,
-			unitsReleasedAt: null,
-		});
-
-		// Count began at countedAt
-		const countedAt = new Date(h.now.getTime() - 10_000);
-		// personSpoke landed after countedAt
-		const releaseTime = new Date(h.now.getTime() - 5_000);
-		h.investigations.get(threadId)!.unitsReleasedAt = releaseTime;
-
-		// Call pause() with countedAt that precedes personSpoke
-		await (h.svc as unknown as {
-			pause: (id: string, now: Date, countedAt: Date) => Promise<void>;
-		}).pause(threadId, h.now, countedAt);
-
-		// Pause was not written because release intervened
-		expect(h.investigations.get(threadId)?.autoPause).toBeNull();
-		expect(h.events.filter((e) => e.investigationId === threadId)).toHaveLength(0);
-	});
-
-	it("a tree-io message or a tool-ask answer does not set unitsReleasedAt", async () => {
-		const h = harness();
-		const threadId = "thread-ceiling-release-5";
-		h.seedThread(threadId, {
-			status: "running",
-			autoPause: JSON.stringify({ reason: "ceiling" }),
-			unitsReleasedAt: null,
-		});
-
-		// Tree-io / tool-ask answer arriving does not call personSpoke
-		h.events.push({
-			investigationId: threadId,
-			body: { kind: "operator_message", source: "tree", text: "tree reply" },
-		});
-
-		let thread = h.investigations.get(threadId)!;
-		expect(thread.unitsReleasedAt).toBeNull();
-		expect(thread.autoPause).not.toBeNull();
-
-		// Calling personSpoke releases units and sets unitsReleasedAt
-		await h.personSpoke(threadId);
-
-		thread = h.investigations.get(threadId)!;
-		expect(thread.unitsReleasedAt).not.toBeNull();
-		expect(thread.autoPause).toBeNull();
-	});
 });

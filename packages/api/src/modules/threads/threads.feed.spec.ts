@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ThreadFeedQuerySchema } from "@prismalens/contracts";
+import { ThreadFeedQuerySchema, ThreadSettingsSchema } from "@prismalens/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { ThreadsService } from "./threads.service.js";
@@ -62,7 +62,26 @@ const run = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
+type FeedRow = ReturnType<typeof run> & {
+	wakes?: { state: string }[];
+	cronJobs?: { nextAt: Date | null; pendingSince: Date | null }[];
+	prSubscriptions?: { state: string }[];
+	pendingActions?: { state: string }[];
+};
+
+/** Outstanding work, the same cases as `OUTSTANDING` (#1334 L2). */
+function owesWork(row: FeedRow): boolean {
+	if (row.status === "pending" || row.status === "running") return true;
+	if (row.wakes?.some((w) => w.state === "pending")) return true;
+	if (row.cronJobs?.some((c) => c.nextAt !== null || c.pendingSince !== null)) return true;
+	if (row.prSubscriptions?.some((s) => s.state === "active" || s.state === "disconnected")) return true;
+	if (row.pendingActions?.some((a) => a.state === "pending" || a.state === "approved" || a.state === "executing"))
+		return true;
+	return false;
+}
+
 describe("ThreadsService feed, visit, settle (#1020)", () => {
+	let feedRows: FeedRow[] = [];
 	let prisma: {
 		$transaction: ReturnType<typeof vi.fn>;
 		threadWake: {
@@ -110,6 +129,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		ThreadFeedQuerySchema.parse(over);
 
 	beforeEach(() => {
+		feedRows = [];
 		lifecycle = {
 			block: vi.fn(async (id: string) => [id]),
 			descendants: vi.fn(async () => []),
@@ -134,7 +154,13 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			prWatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 
 			investigation: {
-				findMany: vi.fn(async () => []),
+				findMany: vi.fn(async (args?: { where?: { id?: { in?: string[] }; OR?: unknown } }) => {
+					const where = args?.where;
+					if (where?.id?.in && where.OR)
+						return feedRows.filter((r) => where.id?.in?.includes(r.id) && owesWork(r));
+					if (where?.id?.in) return feedRows.filter((r) => where.id?.in?.includes(r.id));
+					return feedRows;
+				}),
 				findUnique: vi.fn(async () => null),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
@@ -168,7 +194,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			},
 		});
 		const old = run({ createdAt: new Date("2026-11-01T00:00:00Z") });
-		prisma.investigation.findMany.mockResolvedValue([project, old, ask]);
+		feedRows = [project, old, ask];
 		const feed = await service().feed(query(), NOW);
 		expect(feed.units.map((u) => [u.section, u.threads[0]?.id])).toEqual([
 			["needs", ask.id],
@@ -195,7 +221,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			awaitingApprovalAt: new Date("2026-11-10T11:30:00Z"),
 		});
 		const quiet = run({});
-		prisma.investigation.findMany.mockResolvedValue([waiting, quiet]);
+		feedRows = [waiting, quiet];
 		const base = { runId: waiting.id, branchId: "run", path: [], label: null, ts: "2026-11-10T11:30:00.000Z" };
 		const askId = "3f0c9a52-6f42-4c55-9c1a-1d6bb0f4f2a1";
 		prisma.investigationEvent.findMany.mockResolvedValue([
@@ -244,7 +270,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const a = run({ incidentId: inc.id, incident: inc, kind: "investigation" });
 		const b = run({ incidentId: inc.id, incident: inc });
 		const c = run({ createdAt: new Date("2026-11-10T10:00:00Z") });
-		prisma.investigation.findMany.mockResolvedValue([a, c, b]);
+		feedRows = [a, c, b];
 		const first = await service().feed(query({ limit: 1 }), NOW);
 		expect(first.units).toHaveLength(1);
 		expect(first.units[0]?.threads.map((t) => t.id).sort()).toEqual(
@@ -261,7 +287,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			settledAt: new Date("2026-11-10T11:10:00Z"),
 			lastVisitedAt: new Date("2026-11-10T11:58:00Z"),
 		});
-		prisma.investigation.findMany.mockResolvedValue([t]);
+		feedRows = [t];
 		expect((await service().feed(query(), NOW)).units[0]?.section).toBe(
 			"settled",
 		);
@@ -279,7 +305,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 	it("filters by section and time, and searches titles, names and INC numbers", async () => {
 		const quiet = run({ createdAt: new Date("2026-11-01T00:00:00Z") });
 		const fresh = run();
-		prisma.investigation.findMany.mockResolvedValue([fresh, quiet]);
+		feedRows = [fresh, quiet];
 		const settled = await service().feed(query({ section: "settled" }), NOW);
 		expect(settled.units.map((u) => u.threads[0]?.id)).toEqual([quiet.id]);
 		expect(settled.counts.active).toBe(1);
@@ -290,7 +316,9 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(recent.units.map((u) => u.threads[0]?.id)).toEqual([fresh.id]);
 
 		await service().feed(query({ search: "INC-7", kind: "investigation" }), NOW);
-		const where = prisma.investigation.findMany.mock.calls.at(-1)?.[0].where;
+		const where = prisma.investigation.findMany.mock.calls
+			.map((c) => c[0]?.where)
+			.find((w) => w?.kind === "investigation");
 		expect(where.kind).toBe("investigation");
 		expect(where.OR).toContainEqual({ title: { contains: "INC-7" } });
 		expect(where.OR).toContainEqual({
@@ -308,7 +336,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			value: JSON.stringify({ settleAfterDays: 30 }),
 		});
 		const quiet = run({ createdAt: new Date("2026-11-01T00:00:00Z") });
-		prisma.investigation.findMany.mockResolvedValue([quiet]);
+		feedRows = [quiet];
 		expect((await service().feed(query(), NOW)).units[0]?.section).toBe(
 			"active",
 		);
@@ -634,7 +662,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 
 	it("shows the agent's latest sentence as the row's third line", async () => {
 		const t = run({ status: "running" });
-		prisma.investigation.findMany.mockResolvedValue([t]);
+		feedRows = [t];
 		prisma.investigationEvent.findFirst.mockResolvedValue({
 			investigationId: t.id,
 			event: JSON.stringify({ kind: "agent_step", text: "Reading retry.ts" }),
@@ -648,7 +676,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const inc = incident({ alertCount: 4 });
 		const live = run({ status: "running", workspace, incidentId: inc.id, incident: inc });
 		const settled = run({ workspace, settledAt: new Date("2026-11-10T11:30:00Z") });
-		prisma.investigation.findMany.mockResolvedValue([live, settled]);
+		feedRows = [live, settled];
 		commits.calls = [];
 		const feed = await service().feed(query(), NOW);
 		const rows = feed.units.flatMap((u) => u.threads);
@@ -656,5 +684,120 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		expect(rows.find((t) => t.id === settled.id)?.commits).toBeNull();
 		expect(commits.calls).toHaveLength(1);
 		expect(feed.units.find((u) => u.incident)?.incident?.alertCount).toBe(4);
+	});
+
+	it("a quiet thread with no incident sits in settled, unless auto-settle is never, it still owes work, or it was settled by hand", async () => {
+		const ago = new Date("2026-11-01T00:00:00Z");
+		const quiet = run({ createdAt: ago });
+		const never = run({ createdAt: ago, autoSettle: "never" });
+		const wake = run({ createdAt: ago, wakes: [{ state: "pending" }] });
+		const cronNext = run({
+			createdAt: ago,
+			cronJobs: [{ nextAt: new Date("2026-12-01T00:00:00Z"), pendingSince: null }],
+		});
+		const cronWaiting = run({
+			createdAt: ago,
+			cronJobs: [{ nextAt: null, pendingSince: new Date("2026-11-02T00:00:00Z") }],
+		});
+		const retired = run({ createdAt: ago, cronJobs: [{ nextAt: null, pendingSince: null }] });
+		const subscription = run({ createdAt: ago, prSubscriptions: [{ state: "active" }] });
+		const disconnected = run({ createdAt: ago, prSubscriptions: [{ state: "disconnected" }] });
+		const endedSub = run({ createdAt: ago, prSubscriptions: [{ state: "ended" }] });
+		const ask = run({ createdAt: ago, pendingActions: [{ state: "executing" }] });
+		const closedAsk = run({ createdAt: ago, pendingActions: [{ state: "cancelled" }] });
+		const settledByHand = run({
+			createdAt: ago,
+			autoSettle: "never",
+			settledAt: new Date("2026-11-09T00:00:00Z"),
+			lastVisitedAt: new Date("2026-11-09T00:00:00Z"),
+		});
+		feedRows = [
+			quiet,
+			never,
+			wake,
+			cronNext,
+			cronWaiting,
+			retired,
+			subscription,
+			disconnected,
+			endedSub,
+			ask,
+			closedAsk,
+			settledByHand,
+		];
+		const feed = await service().feed(query(), NOW);
+		const sectionOf = (id: string) =>
+			feed.units.find((u) => u.threads.some((t) => t.id === id))?.section;
+		const rowOf = (id: string) => feed.units.flatMap((u) => u.threads).find((t) => t.id === id);
+		expect([
+			sectionOf(quiet.id),
+			rowOf(quiet.id)?.autoSettle,
+			sectionOf(never.id),
+			rowOf(never.id)?.autoSettle,
+			sectionOf(wake.id),
+			sectionOf(cronNext.id),
+			sectionOf(cronWaiting.id),
+			sectionOf(retired.id),
+			sectionOf(subscription.id),
+			sectionOf(disconnected.id),
+			sectionOf(endedSub.id),
+			sectionOf(ask.id),
+			sectionOf(closedAsk.id),
+			sectionOf(settledByHand.id),
+			rowOf(settledByHand.id)?.autoSettle,
+		]).toEqual([
+			"settled",
+			"default",
+			"active",
+			"never",
+			"active",
+			"active",
+			"active",
+			"settled",
+			"active",
+			"active",
+			"settled",
+			"active",
+			"settled",
+			"settled",
+			"never",
+		]);
+	});
+
+	it("merges cron limits per key, so sending only jobs keeps the stored gap", async () => {
+		let stored: string | null = null;
+		prisma.setting.findUnique.mockImplementation(async () =>
+			stored === null ? null : { value: stored },
+		);
+		prisma.setting.upsert.mockImplementation(
+			async (args: { create: { value: string }; update: { value: string } }) => {
+				stored = stored === null ? args.create.value : args.update.value;
+				return {};
+			},
+		);
+		await service().updateSettings({
+			settleAfterDays: 7,
+			cron: { minGapMinutes: 12, expiresDays: 9 },
+		});
+		const kept = await service().updateSettings({ settleAfterDays: 7, cron: { jobs: 20 } });
+		expect(kept).toEqual({
+			settleAfterDays: 7,
+			cron: { minGapMinutes: 12, expiresDays: 9, jobs: 20 },
+		});
+		expect(await service().getSettings()).toEqual(kept);
+		const over = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { jobs: 201 } });
+		expect(over.success).toBe(false);
+		const under = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { jobs: 0 } });
+		expect(under.success).toBe(false);
+		const gap = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { minGapMinutes: 1441 } });
+		expect(gap.success).toBe(false);
+		const expiry = ThreadSettingsSchema.safeParse({ settleAfterDays: 7, cron: { expiresDays: 366 } });
+		expect(expiry.success).toBe(false);
+		expect(
+			ThreadSettingsSchema.safeParse({
+				settleAfterDays: 7,
+				cron: { jobs: 200, minGapMinutes: 1440, expiresDays: 365 },
+			}).success,
+		).toBe(true);
 	});
 });

@@ -568,6 +568,8 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		const gotEv = (await events(f.root)).find((e) => e.kind === "thread_message");
 		expect(sentEv).toMatchObject({ direction: "sent", peerTitle: "root", peerLink: `/threads/${f.root}`, type: "message", text: "the pool is 10" });
 		expect(gotEv).toMatchObject({ direction: "received", peerTitle: "api", peerLink: `/threads/${f.api}`, messageId: expect.any(String) });
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: f.api } })).lastPersonMessageAt).toBeNull();
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: f.root } })).lastPersonMessageAt).toBeNull();
 	});
 
 	it("reopens an idle receiver, as a person's message does, and tells the sender it reopened", async () => {
@@ -658,7 +660,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		await prisma.threadMessage.create({ data: { rootId: f.root, fromId: f.root, toId: f.api, type: "message", text: "x", requestId: "u1" } });
 		const fork = await thread({ parentId: f.root, role: "fork", title: "fork" });
 		const rootLinks = await tree.links(f.root);
-		expect(rootLinks).toMatchObject({ startedBy: null, chainId: f.root, limits: { perStarter: 4, total: 10, pairPerDay: 20 } });
+		expect(rootLinks).toMatchObject({ startedBy: null, chainId: f.root, limits: { perStarter: 4, total: 10, pairPerDay: 200, turnsPerDay: 1000 } });
 		expect(rootLinks?.started.map((l) => [l.id, l.state, l.unread])).toEqual([
 			[f.api, "queued", 1],
 			[f.db, "queued", 0],
@@ -1016,7 +1018,7 @@ describe("delivery (#1024 spec F)", () => {
 		await prisma.setting.create({ data: { key: "threads.tree", value: "{not json" } });
 		expect((await settings.get()).agentsStartThreads).toBe("ask");
 		await prisma.setting.update({ where: { key: "threads.tree" }, data: { value: JSON.stringify({ children: 2 }) } });
-		expect(await settings.get()).toMatchObject({ children: 2, perTree: 10, pairPerDay: 20 });
+		expect(await settings.get()).toMatchObject({ children: 2, perTree: 10, pairPerDay: 200, turnsPerDay: 1000 });
 	});
 
 	it("TreeIo.deliver(id, 'x', { reopen: true }) to a failed thread with endReason: 'limited' returns { state: 'parked' } and never calls dispatch.resumeInvestigation when TreeIo gets an InboxService", async () => {
