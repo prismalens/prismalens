@@ -88,6 +88,10 @@ export const PL_TOOL_FACES = {
 		kind: "schedule",
 		label: { step: "Listed scheduled prompts" },
 	},
+	pl_usage_read: {
+		kind: "lookup",
+		label: { step: "Read the agents' usage and limits" },
+	},
 	pl_cron_delete: {
 		kind: "schedule",
 		label: { step: "Deleted a scheduled prompt" },

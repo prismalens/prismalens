@@ -19,8 +19,10 @@ export const dispatchSchema = /* @__PURE__ */ lazySchema(() =>
 			.int()
 			.min(1, "Concurrency must be at least 1")
 			.max(100, "Concurrency must not exceed 100")
-			.default(3)
-			.describe("Global cap on concurrently running investigation jobs"),
+			.optional()
+			.describe(
+				"Runs at once; when set it wins over Settings → Agents → Runs at once (#1334 L10)",
+			),
 	}),
 );
 

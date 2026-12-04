@@ -240,6 +240,15 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_usage_read",
+		access: "read",
+		title: "Agents' usage and plan limits",
+		describe: withRules(
+			"Each agent's plan-limit windows as last reported (used percent, reset time, status, or why none is known) and the tokens and cost PrismaLens's threads used in `range` (default 24h), with `agent` narrowing both. It reads what is recorded and never checks the agent's account itself. Use it to pace long or parallel work before a window fills.",
+			"this run's own context: use pl_run_status.",
+		),
+	}),
+	defineTool({
 		name: "pl_runbooks_list",
 		access: "read",
 		title: "Runbooks in the bound repos",

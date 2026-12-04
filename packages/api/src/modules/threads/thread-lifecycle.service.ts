@@ -18,7 +18,6 @@ import {
 	type SettlePreview,
 	type WorktreeVerdict,
 } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";

@@ -63,7 +63,6 @@ const REFUSED_FOR_MS = 24 * 60 * 60_000;
 const DUE_PAGE = 50;
 /** A no-time limit that comes back within this long of its wake's resume counts as the next attempt. */
 const RETRY_LINK_MS = 2 * NO_TIME_RETRY_MS;
-const DAY_MS = 24 * 60 * 60_000;
 /** This process: a wake queued into a run of another boot reads as never sent (#1179 D23). */
 export const BOOT_ID = randomUUID();
 
