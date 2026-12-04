@@ -74,12 +74,18 @@ import { ReferencesService } from "../references/references.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { nextTryOf } from "../wakes/session.js";
+import { OUTSTANDING } from "./outstanding.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
-import { isUnseen, threadSection, unitsOf } from "./thread-sections.js";
+import {
+	isQuiet,
+	isUnseen,
+	threadSection,
+	unitsOf,
+} from "./thread-sections.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
 
@@ -580,10 +586,26 @@ export class ThreadsService {
 			})),
 			now,
 		) ?? new Map<string, ThreadStatusInfo>());
+		const holding = await this.holdingWork(
+			rows.filter(
+				(row) =>
+					!row.incidentId &&
+					row.autoSettle !== "never" &&
+					isQuiet(
+						{ lastActivityAt: activityOf(row, lastEventAt.get(row.id)) },
+						now,
+						settleAfterDays,
+					),
+			),
+		);
 		const sectioned = rows
 			.map((row) => {
 				const lastActivityAt = activityOf(row, lastEventAt.get(row.id));
-				const facts = { ...row, lastActivityAt };
+				const facts = {
+					...row,
+					lastActivityAt,
+					holdsWork: holding.has(row.id),
+				};
 				const state = statuses.get(row.id);
 				return {
 					row,
@@ -674,6 +696,7 @@ export class ThreadsService {
 								t.row.titleSetBy === "user" || t.row.titleSetBy === "agent"
 									? t.row.titleSetBy
 									: null,
+							autoSettle: t.row.autoSettle === "never" ? "never" : "default",
 							waitingAsk: asks.get(t.id) ?? null,
 							hasDraft: drafts.has(`thread:${t.id}`),
 							...(prs.has(t.id) ? { pr: prs.get(t.id) } : {}),
@@ -851,6 +874,16 @@ export class ThreadsService {
 	}
 
 	/** The agent's latest sentence per thread, plain text, capped. */
+	/** Of these quiet threads, the ones that still owe work, in one query (#1334 L2). */
+	private async holdingWork(rows: { id: string }[]): Promise<Set<string>> {
+		if (!rows.length) return new Set();
+		const held = await this.prisma.investigation.findMany({
+			where: { id: { in: rows.map((r) => r.id) }, OR: OUTSTANDING },
+			select: { id: true },
+		});
+		return new Set(held.map((r) => r.id));
+	}
+
 	private async latestTexts(ids: string[]): Promise<Map<string, string>> {
 		const found = await Promise.all(
 			ids.map((id) =>

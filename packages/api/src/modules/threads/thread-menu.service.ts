@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/nest";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
+	type AutoSettle,
 	type ForkPreview,
 	type InvestigationReport,
 	isWorkflowLive,
@@ -113,6 +114,21 @@ export class ThreadMenuService {
 		});
 		liveChanges.noteTopic("threads");
 		return { id, at: at?.toISOString() ?? null };
+	}
+
+	/** Auto-settle: never keeps a quiet thread out of Settled; `default` follows the setting (#1334 L2). */
+	async setAutoSettle(id: string, mode: AutoSettle) {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { updatedAt: true },
+		});
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
+		await this.prisma.investigation.update({
+			where: { id },
+			data: { autoSettle: mode, updatedAt: row.updatedAt },
+		});
+		liveChanges.noteTopic("threads");
+		return { id, autoSettle: mode };
 	}
 
 	/** Keep as thread: a side question becomes a fork, listed as a sibling marked forked-from. */

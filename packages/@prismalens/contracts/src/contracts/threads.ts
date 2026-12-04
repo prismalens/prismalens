@@ -8,6 +8,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AttachmentSchema,
+	AutoSettleResponseSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -43,6 +44,7 @@ import {
 	SearchMessagesInputSchema,
 	SearchMessagesSchema,
 	ServedAttachmentSchema,
+	SetAutoSettleSchema,
 	SettlePreviewSchema,
 	SettleRefusalSchema,
 	SettleResponseSchema,
@@ -273,6 +275,21 @@ export const threadsContract = {
 				message: "The thread cannot be settled as asked",
 			},
 		}),
+
+	/**
+	 * Auto-settle: never, or back to the default, for one thread (#1334 L2)
+	 * PUT /threads/:id/auto-settle
+	 */
+	setAutoSettle: oc
+		.route({
+			method: "PUT",
+			path: "/threads/{id}/auto-settle",
+			summary: "Keep a quiet thread out of Settled, or follow the default",
+			tags: ["threads"],
+		})
+		.input(SetAutoSettleSchema)
+		.output(AutoSettleResponseSchema)
+		.errors({ NOT_FOUND: { message: "No such thread" } }),
 
 	/**
 	 * What settling would end: wakes, watches, cron jobs, children, runs, worktrees

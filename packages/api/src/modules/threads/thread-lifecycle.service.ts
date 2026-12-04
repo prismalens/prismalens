@@ -39,6 +39,7 @@ import {
 } from "../../infrastructure/dispatch/investigation-run.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { OUTSTANDING } from "./outstanding.js";
 import { endSubscriptions, LIVE_SUB_STATES } from "./pr-subscriptions/ends.js";
 import { type Ended, endedLine, isSettled } from "./settled.js";
 import { recordWatchEvent } from "./watch-events.js";
@@ -51,27 +52,6 @@ const DAY_MS = 24 * 60 * 60_000;
 const THREAD_SETTINGS_KEY = "threads.list";
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
-/**
- * Work a thread still owes: a live run, a pending wake whatever its due time, a cron
- * with a fire to come or waiting, a live PR watch, or an open ask (#1334 L2).
- */
-const OUTSTANDING: Prisma.InvestigationWhereInput[] = [
-	{ status: { in: LIVE } },
-	{ wakes: { some: { state: "pending" } } },
-	{
-		cronJobs: {
-			some: {
-				OR: [{ nextAt: { not: null } }, { pendingSince: { not: null } }],
-			},
-		},
-	},
-	{ prSubscriptions: { some: { state: { in: [...LIVE_SUB_STATES] } } } },
-	{
-		pendingActions: {
-			some: { state: { in: ["pending", "approved", "executing"] } },
-		},
-	},
-];
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
@@ -271,7 +251,10 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			if (
 				onlyIdle &&
 				(await tx.investigation.count({
-					where: { id: { in: list }, OR: OUTSTANDING },
+					where: {
+						id: { in: list },
+						OR: [...OUTSTANDING, { autoSettle: "never" }],
+					},
 				}))
 			)
 				return null;
@@ -388,6 +371,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					{ lastActivityAt: null, updatedAt: { lt: quiet } },
 				],
 				cronJobs: { some: {} },
+				autoSettle: "default",
 				NOT: { OR: OUTSTANDING },
 			},
 			select: { id: true },

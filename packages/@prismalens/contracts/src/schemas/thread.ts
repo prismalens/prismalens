@@ -160,6 +160,21 @@ export type AutoPause = z.infer<typeof AutoPauseSchema>;
 /** Turns no person asked for (PR deliveries and cron fires) a thread admits per rolling day. */
 export const AUTONOMOUS_TURNS_PER_DAY = 12;
 
+/** Per thread: `default` follows Settle quiet threads; `never` keeps it out of Settled until settled by hand. */
+export const AUTO_SETTLE_MODES = ["default", "never"] as const;
+export const AutoSettleSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(AUTO_SETTLE_MODES),
+);
+export type AutoSettle = z.infer<typeof AutoSettleSchema>;
+
+/** `PUT /threads/{id}/auto-settle`. */
+export const SetAutoSettleSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ id: z.string().uuid(), mode: AutoSettleSchema }),
+);
+export const AutoSettleResponseSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ id: z.string(), autoSettle: AutoSettleSchema }),
+);
+
 export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 	InvestigationSchema.extend({
 		section: ThreadSectionSchema,
@@ -173,6 +188,8 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		projectName: z.string().nullable(),
 		/** Who named the thread last; once `user`, the agent's titles are ignored. */
 		titleSetBy: z.enum(["agent", "user"]).nullable(),
+		/** `never`: quiet days never move it to Settled (#1334 L2). Absent on older APIs. */
+		autoSettle: AutoSettleSchema.optional(),
 		serviceName: z.string().nullable(),
 		/** The newest ask the thread waits on, for the row's approval preview (#1024). */
 		waitingAsk: z
