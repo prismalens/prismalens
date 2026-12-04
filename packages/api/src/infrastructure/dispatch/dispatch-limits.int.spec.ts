@@ -3,9 +3,11 @@
 
 /** Runs at once, a total and a cap per agent, from Settings to the claim (#1334 L10). */
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { resetConfig } from "@prismalens/config";
 import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { DispatchService } from "./dispatch.service.js";
@@ -278,6 +280,8 @@ describe("runs at once (#1334 L10)", () => {
 	it("a follow-up sent to a codex thread counts against codex's cap, not the default agent's, while it waits and while it runs", async () => {
 		await store({ harness: "claude-code" });
 		await store({ concurrency: { perAgent: { codex: 1 } } });
+		// The messages route refuses an agent that is not on this machine, and CI has no Codex.
+		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp"] });
 		const thread = await finishedThread("codex");
 		const l = await loop(5);
 		await l.queue(["live-codex"], "codex");
