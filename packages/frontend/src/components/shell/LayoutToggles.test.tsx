@@ -57,7 +57,9 @@ describe("LayoutToggles and useRightPanelControl", () => {
 		width = 1440;
 		mediaListeners.clear();
 		window.matchMedia = ((query: string) => ({
-			matches: matches(query),
+			get matches() {
+				return matches(query);
+			},
 			media: query,
 			addEventListener: (_: string, l: () => void) => mediaListeners.add(l),
 			removeEventListener: (_: string, l: () => void) =>
@@ -251,11 +253,17 @@ describe("LayoutToggles and useRightPanelControl", () => {
 				<>
 					<PanelOwner open={true} controls="run-details" onToggle={toggle} />
 					<LayoutToggles />
+					<LayoutToggles place="panel" />
 				</>,
 			);
 		});
-		expect(panelBtn?.getAttribute("aria-label")).toBe("Close the panel");
-		expect(panelBtn?.getAttribute("aria-expanded")).toBe("true");
+		const panelPlacementBtn = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(panelPlacementBtn?.getAttribute("aria-label")).toBe(
+			"Close the panel",
+		);
+		expect(panelPlacementBtn?.getAttribute("aria-expanded")).toBe("true");
 
 		await act(async () => {
 			root.render(
@@ -267,13 +275,14 @@ describe("LayoutToggles and useRightPanelControl", () => {
 						onToggle={toggle}
 					/>
 					<LayoutToggles />
+					<LayoutToggles place="panel" />
 				</>,
 			);
 		});
-		expect(panelBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(panelPlacementBtn?.getAttribute("aria-disabled")).toBe("true");
 		expect(runAppCommand("rightPanel")).toBe(false);
 		await act(async () => {
-			panelBtn?.click();
+			panelPlacementBtn?.click();
 		});
 		expect(toggle).toHaveBeenCalledTimes(2);
 
@@ -291,5 +300,110 @@ describe("LayoutToggles and useRightPanelControl", () => {
 		expect(resetBtn?.getAttribute("aria-label")).toBe("No panel on this page");
 		expect(resetBtn?.getAttribute("aria-disabled")).toBe("true");
 		expect(runAppCommand("rightPanel")).toBe(false);
+	});
+
+	it("hides header placement on desktop while open, and renders panel placement only on desktop", async () => {
+		const toggle = vi.fn();
+		await act(async () => {
+			root.render(
+				<>
+					<PanelOwner
+						open={true}
+						controls="thread-panel"
+						phone={true}
+						onToggle={toggle}
+					/>
+					<div data-testid="header-host">
+						<LayoutToggles />
+					</div>
+					<div data-testid="panel-host">
+						<LayoutToggles place="panel" />
+					</div>
+				</>,
+			);
+		});
+
+		const headerHost = container.querySelector('[data-testid="header-host"]');
+		const panelHost = container.querySelector('[data-testid="panel-host"]');
+		expect(
+			headerHost?.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
+		expect(
+			panelHost?.querySelector('[data-testid="terminal-toggle"]'),
+		).not.toBeNull();
+		const panelBtn = panelHost?.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(panelBtn?.getAttribute("aria-label")).toBe("Close the panel");
+		expect(panelBtn?.getAttribute("aria-expanded")).toBe("true");
+		await act(async () => {
+			panelBtn?.click();
+		});
+		expect(toggle).toHaveBeenCalledTimes(1);
+
+		width = 390;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		expect(
+			headerHost?.querySelector('[data-testid="panel-toggle"]'),
+		).not.toBeNull();
+		expect(
+			panelHost?.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
+	});
+
+	it("focuses panel-toggle on the next animation frame when closing drops focus, without stealing connected focus", async () => {
+		const nextFrame = () =>
+			new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const renderState = (open: boolean) =>
+			act(async () => {
+				root.render(
+					<>
+						<button type="button" data-testid="outside-btn">
+							Outside
+						</button>
+						<PanelOwner
+							open={open}
+							controls="thread-panel"
+							onToggle={vi.fn()}
+						/>
+						<LayoutToggles />
+						{open && (
+							<div data-testid="fake-panel">
+								<button type="button" data-testid="inside-btn">
+									Inside
+								</button>
+								<LayoutToggles place="panel" />
+							</div>
+						)}
+					</>,
+				);
+			});
+
+		// Case 1: focus inside the closing panel is disconnected on close -> moves to panel-toggle.
+		await renderState(true);
+		const inside = container.querySelector<HTMLButtonElement>(
+			'[data-testid="inside-btn"]',
+		);
+		inside?.focus();
+		expect(document.activeElement).toBe(inside);
+		await renderState(false);
+		await nextFrame();
+		const headerToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(document.activeElement).toBe(headerToggle);
+
+		// Case 2: focus on a connected outside control stays put when the panel closes.
+		await renderState(true);
+		const outside = container.querySelector<HTMLButtonElement>(
+			'[data-testid="outside-btn"]',
+		);
+		outside?.focus();
+		expect(document.activeElement).toBe(outside);
+		await renderState(false);
+		await nextFrame();
+		expect(document.activeElement).toBe(outside);
 	});
 });

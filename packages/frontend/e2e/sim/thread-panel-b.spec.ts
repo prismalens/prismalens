@@ -374,7 +374,10 @@ test("B7: the incident conversation page has a visible panel toggle that opens t
 	await expect(toggle).toHaveAttribute("aria-expanded", "false");
 	await toggle.click();
 	await expect(page.getByTestId("thread-panel")).toBeVisible();
-	await expect(toggle).toHaveAttribute("aria-expanded", "true");
+	await expect(toggle).toHaveCount(0);
+	await expect(
+		page.getByTestId("thread-panel").getByTestId("panel-toggle"),
+	).toHaveAttribute("aria-expanded", "true");
 	await shot(page, "07", "incident-toggle");
 });
 

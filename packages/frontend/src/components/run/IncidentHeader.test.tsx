@@ -4,7 +4,7 @@
 
 import type { IncidentWithRelations } from "@prismalens/contracts";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { IncidentHeader } from "./IncidentHeader";
 
@@ -70,6 +70,33 @@ const makeIncident = (
 	}) as unknown as IncidentWithRelations;
 
 describe("IncidentHeader", () => {
+	let width = 1440;
+	let realMatchMedia: typeof window.matchMedia;
+
+	beforeEach(() => {
+		width = 1440;
+		realMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => {
+			const min = /min-width:\s*(\d+)px/.exec(query);
+			const max = /max-width:\s*(\d+)px/.exec(query);
+			return {
+				get matches() {
+					return (
+						(!min || width >= Number(min[1])) &&
+						(!max || width <= Number(max[1]))
+					);
+				},
+				media: query,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			};
+		}) as unknown as typeof window.matchMedia;
+	});
+
+	afterEach(() => {
+		window.matchMedia = realMatchMedia;
+	});
+
 	it("renders panel-toggle button when details prop is passed, clicking toggles panel", async () => {
 		const onToggle = vi.fn();
 		const incident = makeIncident();
@@ -105,28 +132,35 @@ describe("IncidentHeader", () => {
 		expect(onToggle).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders panel-toggle button in open state when details.open is true", async () => {
+	it("hides panel-toggle in the desktop header when details.open is true, and keeps it open on a phone", async () => {
 		const onToggle = vi.fn();
 		const incident = makeIncident();
+		const props = {
+			incident,
+			view: "Run 1",
+			onResolve: vi.fn(),
+			onReopen: vi.fn(),
+			onEditCause: vi.fn(),
+			details: {
+				open: true,
+				onToggle,
+				label: "Close the panel",
+				flagged: 0,
+				warns: [],
+			},
+		};
 
-		const { container } = await renderWithApp(
-			<IncidentHeader
-				incident={incident}
-				view="Run 1"
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
-				details={{
-					open: true,
-					onToggle,
-					label: "Close the panel",
-					flagged: 0,
-					warns: [],
-				}}
-			/>,
-		);
+		const desk = await renderWithApp(<IncidentHeader {...props} />);
+		expect(
+			desk.container.querySelector('[data-testid="panel-toggle"]'),
+		).toBeNull();
+		expect(
+			desk.container.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
 
-		const toggleBtn = container.querySelector<HTMLButtonElement>(
+		width = 390;
+		const phone = await renderWithApp(<IncidentHeader {...props} />);
+		const toggleBtn = phone.container.querySelector<HTMLButtonElement>(
 			'[data-testid="panel-toggle"]',
 		);
 		expect(toggleBtn).not.toBeNull();
