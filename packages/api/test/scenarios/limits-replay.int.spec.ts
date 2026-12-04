@@ -58,8 +58,6 @@ const settled = (id: string) =>
 	);
 
 async function say(id: string, text: string) {
-	// The socket kept alive over a long replay stretch is stale; a GET retries on it, a POST does not.
-	await pl.api(`/investigations/${id}`);
 	await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text, mode: "queue" } });
 	await pl.tick();
 	await settled(id);
