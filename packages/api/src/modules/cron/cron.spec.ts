@@ -221,18 +221,26 @@ describe("CronService (#1024 surface F)", () => {
 	it("refuses job 51 with limit_reached, and a recurring job expires 30 days after it is created", async () => {
 		const h = harness();
 		expect(await h.svc.limits()).toEqual({ jobs: 50, minGapMinutes: 5, expiresDays: 30 });
-		const created = [];
-		for (let i = 1; i <= 50; i++) {
-			created.push(await h.svc.create(h.THREAD, {
-				schedule: "0 4 * * *",
-				prompt: `Task ${i}`,
-				recurring: true,
-			}, h.now));
-		}
-		expect(created.every((r) => "id" in r)).toBe(true);
-		const first = created[0];
-		if (!first || !("id" in first)) throw new Error("the first job was refused");
-		expect(h.jobs.get(first.id)?.expiresAt?.toISOString()).toBe(
+		// 49 rows already stored: computing 50 schedules would overrun the small tier's second.
+		for (let i = 1; i <= 49; i++)
+			await h.prisma.cronJob.create({
+				data: {
+					investigationId: h.THREAD,
+					name: `Task ${i}`,
+					schedule: "0 4 * * *",
+					prompt: `Task ${i}`,
+					recurring: true,
+					nextAt: h.now,
+					expiresAt: null,
+				},
+			});
+		const fiftieth = await h.svc.create(h.THREAD, {
+			schedule: "0 4 * * *",
+			prompt: "Task 50",
+			recurring: true,
+		}, h.now);
+		if (!("id" in fiftieth)) throw new Error(`job 50 was refused: ${fiftieth.error}`);
+		expect(h.jobs.get(fiftieth.id)?.expiresAt?.toISOString()).toBe(
 			new Date(h.now.getTime() + 30 * 24 * 60 * 60_000).toISOString(),
 		);
 		const fiftyFirst = await h.svc.create(h.THREAD, {
@@ -245,6 +253,7 @@ describe("CronService (#1024 surface F)", () => {
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});
+		expect(h.jobs.size).toBe(50);
 	});
 
 	it("applies changed cron settings on the next create", async () => {

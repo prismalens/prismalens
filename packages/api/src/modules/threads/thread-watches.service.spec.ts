@@ -159,7 +159,7 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 
 	it("accepts 13 wakes in a day, and each later one replaces the pending wake", async () => {
 		const h = harness();
-		const results = [];
+		const results: Awaited<ReturnType<typeof h.svc.wakeup>>[] = [];
 		for (let i = 0; i < 13; i++) results.push(await h.svc.wakeup(THREAD, 60, `again ${i}`));
 		expect(results.map((r) => ("replaced" in r ? r.replaced : r.error))).toEqual([
 			false,

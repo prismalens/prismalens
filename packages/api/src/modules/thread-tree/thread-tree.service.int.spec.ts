@@ -659,6 +659,8 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		const f = await family();
 		await prisma.threadMessage.create({ data: { rootId: f.root, fromId: f.root, toId: f.api, type: "message", text: "x", requestId: "u1" } });
 		const fork = await thread({ parentId: f.root, role: "fork", title: "fork" });
+		// With nothing stored, the links carry the default limits.
+		await prisma.setting.deleteMany({ where: { key: "threads.tree" } });
 		const rootLinks = await tree.links(f.root);
 		expect(rootLinks).toMatchObject({ startedBy: null, chainId: f.root, limits: { perStarter: 4, total: 10, pairPerDay: 200, turnsPerDay: 1000 } });
 		expect(rootLinks?.started.map((l) => [l.id, l.state, l.unread])).toEqual([
