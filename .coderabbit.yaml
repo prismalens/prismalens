@@ -54,6 +54,10 @@ reviews:
     - "!packages/api/scripts/prove-*.ts"
     - "!packages/api/scripts/fixture-*.ts"
   path_instructions:
+    # CodeRabbit cannot execute code; CI at the head is the proof it reads (github-checks).
+    - path: "**"
+      instructions: >-
+        You cannot run code here. A green `CI gate`, `Unit tests` and `Build & typecheck` at the PR head is the proof that the tests and typecheck pass; never ask the author to confirm a local run. For a test you asked for, read the test itself: it asserts the claim, and its fixture would fail on the old code. When both hold and CI is green at the head, mark the finding addressed.
     - path: "packages/*/src/**"
       instructions: >-
         docs.prismalens.io documents a short contract, not every feature; the list is `docs/POLICY.md` in prismalens/prismalens.io. Flag a documentation gap only when this PR changes an item on that list (install or upgrade commands, the basic use of `pl up`, `pl doctor` or `pl upgrade`, starting a first thread, the supported agents and how each signs in, the alert webhook contract, the report's structure, or what leaves the machine, what the agent can reach and where data lives), and name the page. Do not flag new or changed settings, screens, flags, environment variables, events or internal behaviour as documentation gaps: `--help`, the UI and the release notes describe them. One exception: `packages/cli/README.md` lists every top-level `pl` command, so a new or removed command updates it.
@@ -80,7 +84,7 @@ reviews:
         test never asserts; a bare toBeInstanceOf, toBeDefined, truthiness or ">= 1" where the behaviour has an exact
         value, code or message; an expect inside an if, a loop or a mock; a test that returns early instead of failing
         or being skipped by name; a test that pins internals (private helpers, call order, mock call counts) where the
-        public seam or a journey would show the same behaviour; and a fixture the broken code would still pass on.
+        public seam or a journey would show the same behaviour; and a fixture the broken code would still pass on. You cannot run this test: a green CI run at the head proves it passes, so never ask the author to confirm a local run.
 # `chat` governs comment-chat commands (@coderabbitai ...), which is a separate
 # surface from the `reviews` block above. It defaults to allow_non_org_members:
 # true, so on a public repo any GitHub user who can comment could otherwise
