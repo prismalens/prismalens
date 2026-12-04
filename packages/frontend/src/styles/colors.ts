@@ -2,188 +2,268 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * PrismaLens Design Tokens - Colors
- *
- * Base: Zinc (neutral gray)
- * Primary: Indigo
- * Color space: OKLCH (Tailwind v4 / shadcn v4 standard)
+ * Colour roles from two inputs, a canvas tint and an accent; `scripts/role-tokens.ts` writes them
+ * into tokens.css. A role owns its lightness and takes only hue and chroma from its input, so any
+ * pair keeps the height ladder and AA contrast (`role-contrast.ts`).
  */
 
-// ---------------------------------------------------------------------------
-// Brand palette (supplementary - used alongside shadcn semantic tokens)
-// ---------------------------------------------------------------------------
+export interface Oklch {
+	l: number;
+	c: number;
+	h: number;
+	a?: number;
+}
 
-export const brandColors = {
-	/** Investigation flow accent (gradient use) */
-	investigationPurple: {
-		oklch: "oklch(0.627 0.265 303.9)",
-		hex: "#8B5CF6",
-		hsl: "258 90% 66%",
-	},
-	/** Status: success */
-	successGreen: {
-		oklch: "oklch(0.696 0.17 162.48)",
-		hex: "#10B981",
-		hsl: "160 84% 39%",
-	},
-	/** Status: warning */
-	warningAmber: {
-		oklch: "oklch(0.769 0.188 70.08)",
-		hex: "#F59E0B",
-		hsl: "38 92% 50%",
-	},
-	/** Status: critical / destructive */
-	criticalRed: {
-		oklch: "oklch(0.577 0.245 27.325)",
-		hex: "#EF4444",
-		hsl: "0 84% 60%",
-	},
-} as const;
+export type Mode = "light" | "dark";
 
-// ---------------------------------------------------------------------------
-// Zinc grayscale (OKLCH)
-// ---------------------------------------------------------------------------
+/** What a theme chooses. Lightness is ignored: each role sets its own. */
+export interface ThemeInputs {
+	canvas: Oklch;
+	accent: Oklch;
+}
 
-export const zinc = {
-	50: "oklch(0.985 0 0)",
-	100: "oklch(0.967 0.001 286.375)",
-	200: "oklch(0.92 0.004 286.32)",
-	300: "oklch(0.871 0.006 286.286)",
-	400: "oklch(0.705 0.015 286.067)",
-	500: "oklch(0.552 0.016 285.938)",
-	600: "oklch(0.442 0.017 285.786)",
-	700: "oklch(0.371 0.013 285.805)",
-	800: "oklch(0.274 0.006 286.033)",
-	900: "oklch(0.21 0.006 285.885)",
-	950: "oklch(0.141 0.005 285.823)",
-} as const;
+/** Relief, the default look: a slate canvas and a petrol accent. */
+export const RELIEF: ThemeInputs = {
+	canvas: { l: 0.975, c: 0.004, h: 235 },
+	accent: { l: 0.47, c: 0.11, h: 228 },
+};
 
-// ---------------------------------------------------------------------------
-// Indigo primary (OKLCH)
-// ---------------------------------------------------------------------------
+/** Caps on the inputs' chroma, so a vivid pick still gives neutral surfaces and a calm accent. */
+const CANVAS_C_MAX = 0.008;
+const ACCENT_C_MAX = 0.14;
 
-export const indigo = {
-	50: "oklch(0.962 0.018 272.314)",
-	100: "oklch(0.93 0.034 272.788)",
-	200: "oklch(0.87 0.065 274.039)",
-	300: "oklch(0.785 0.115 274.713)",
-	400: "oklch(0.673 0.182 276.935)",
-	500: "oklch(0.585 0.233 277.117)",
-	600: "oklch(0.511 0.262 276.966)",
-	700: "oklch(0.457 0.24 277.023)",
-	800: "oklch(0.398 0.195 277.366)",
-	900: "oklch(0.359 0.144 278.697)",
-	950: "oklch(0.257 0.09 281.288)",
-} as const;
+/**
+ * One colour: its source, its lightness, a multiple of the source's chroma, a hue offset and
+ * an alpha. `none` is achromatic, and its third field is the chroma itself.
+ */
+type Recipe = readonly [
+	from: "canvas" | "accent" | "none",
+	l: number,
+	c: number,
+	dh?: number,
+	a?: number,
+];
 
-// ---------------------------------------------------------------------------
-// Semantic tokens (light / dark) - shadcn v4 zinc+indigo
-// ---------------------------------------------------------------------------
+/** Status hues mean the same in every theme, so they are fixed, not derived. */
+type Fixed = readonly [l: number, c: number, h: number];
 
-export const semanticColors = {
+const ink = (a: number): Recipe => ["canvas", 0.25, 7.5, 0, a];
+const white = (a: number): Recipe => ["none", 1, 0, 0, a];
+const black = (a: number): Recipe => ["none", 0, 0, 0, a];
+
+/** Each role, per mode. A string is a reference to another token. */
+const ROLES: Record<Mode, Record<string, Recipe | Fixed | string>> = {
 	light: {
-		background: zinc[50], // oklch(0.985 0 0)
-		foreground: zinc[950], // oklch(0.141 0.005 285.823)
-		card: zinc[50], // oklch(0.985 0 0)
-		cardForeground: zinc[950],
-		popover: zinc[50],
-		popoverForeground: zinc[950],
-		primary: indigo[500], // oklch(0.585 0.233 277.117)
-		primaryForeground: zinc[50],
-		secondary: zinc[200], // oklch(0.92 0.004 286.32)
-		secondaryForeground: zinc[950],
-		muted: zinc[200],
-		mutedForeground: zinc[500], // oklch(0.552 0.016 285.938)
-		accent: zinc[200],
-		accentForeground: zinc[950],
-		destructive: "oklch(0.577 0.245 27.325)",
-		destructiveForeground: zinc[50],
-		success: "oklch(0.696 0.17 162.48)",
-		successForeground: zinc[50],
-		warning: "oklch(0.769 0.188 70.08)",
-		warningForeground: zinc[950],
-		border: zinc[300], // oklch(0.871 0.006 286.286)
-		input: zinc[300],
-		ring: indigo[500],
-		chart1: indigo[500],
-		chart2: "oklch(0.627 0.265 303.9)",
-		chart3: "oklch(0.696 0.17 162.48)",
-		chart4: "oklch(0.769 0.188 70.08)",
-		chart5: "oklch(0.577 0.245 27.325)",
+		canvas: ["canvas", 0.975, 1],
+		"surface-1": ["canvas", 0.965, 1.25],
+		"surface-2": ["none", 1, 0],
+		"surface-3": ["canvas", 0.935, 1.75],
+		"surface-4": ["canvas", 0.89, 2.25],
+		track: ["canvas", 0.87, 2.5],
+		well: ["canvas", 0.943, 1.75],
+		sidebar: ["canvas", 0.96, 1.5],
+		hairline: ink(0.09),
+		scrim: ink(0.22),
+		glass: white(0.8),
+		"text-1": ["canvas", 0.21, 3.75, 5],
+		"text-2": ["canvas", 0.43, 3.5, 5],
+		"text-3": ["canvas", 0.48, 3.25, 5],
+		accent: ["accent", 0.47, 1],
+		"accent-solid": ["accent", 0.47, 1],
+		"accent-hover": ["accent", 0.42, 1],
+		"accent-fg": ["none", 0.99, 0],
+		"accent-tint": ["accent", 0.47, 1, 0, 0.1],
+		focus: ["accent", 0.55, 1.18],
+		"row-hover": ink(0.05),
+		"row-selected": ["accent", 0.47, 1, 0, 0.11],
+		control: ["none", 1, 0],
+		"control-hover": ["canvas", 0.982, 1],
+		danger: [0.5, 0.22, 27],
+		"danger-solid": [0.52, 0.22, 27],
+		live: [0.46, 0.11, 195],
+		ok: [0.44, 0.14, 160],
+		warn: [0.47, 0.15, 75],
+		info: [0.47, 0.14, 250],
+		done: [0.47, 0.17, 305],
+		neutral: ["canvas", 0.47, 1],
+		"sev-critical": "danger",
+		"sev-high": [0.52, 0.17, 50],
+		"sev-medium": "warn",
+		"sev-low": [0.5, 0.13, 250],
+		"sev-info": "text-3",
 	},
 	dark: {
-		background: zinc[950], // oklch(0.141 0.005 285.823)
-		foreground: zinc[50],
-		card: zinc[900], // oklch(0.21 0.006 285.885)
-		cardForeground: zinc[50],
-		popover: zinc[900],
-		popoverForeground: zinc[50],
-		primary: indigo[500],
-		primaryForeground: zinc[50],
-		secondary: zinc[800], // oklch(0.274 0.006 286.033)
-		secondaryForeground: zinc[50],
-		muted: zinc[800],
-		mutedForeground: zinc[400], // oklch(0.705 0.015 286.067)
-		accent: zinc[800],
-		accentForeground: zinc[50],
-		destructive: "oklch(0.577 0.245 27.325)",
-		destructiveForeground: zinc[50],
-		success: "oklch(0.696 0.17 162.48)",
-		successForeground: zinc[50],
-		warning: "oklch(0.769 0.188 70.08)",
-		warningForeground: zinc[950],
-		border: zinc[800],
-		input: zinc[800],
-		ring: indigo[400], // oklch(0.673 0.182 276.935)
-		chart1: indigo[400],
-		chart2: "oklch(0.627 0.265 303.9)",
-		chart3: "oklch(0.696 0.17 162.48)",
-		chart4: "oklch(0.769 0.188 70.08)",
-		chart5: "oklch(0.577 0.245 27.325)",
+		canvas: ["canvas", 0.185, 3, 5],
+		"surface-1": ["canvas", 0.205, 3.25, 5],
+		"surface-2": ["canvas", 0.235, 3.5, 5],
+		"surface-3": ["canvas", 0.275, 3.75, 5],
+		"surface-4": ["canvas", 0.325, 4, 5],
+		track: "surface-4",
+		well: ["canvas", 0.155, 2.75, 5],
+		sidebar: ["canvas", 0.17, 3, 5],
+		hairline: white(0.07),
+		scrim: ["canvas", 0.08, 5, 5, 0.5],
+		glass: ["canvas", 0.235, 3.5, 5, 0.8],
+		"text-1": ["canvas", 0.955, 1.5, 5],
+		"text-2": ["canvas", 0.79, 3, 5],
+		"text-3": ["canvas", 0.71, 3, 5],
+		accent: ["accent", 0.8, 0.91, -6],
+		"accent-solid": ["accent", 0.74, 0.91, -6],
+		"accent-hover": ["accent", 0.79, 0.865, -6],
+		"accent-fg": ["canvas", 0.2, 7.5],
+		"accent-tint": ["accent", 0.74, 0.91, -6, 0.14],
+		focus: "accent",
+		"row-hover": white(0.05),
+		"row-selected": ["accent", 0.74, 0.91, -6, 0.15],
+		control: white(0.065),
+		"control-hover": white(0.1),
+		danger: [0.7, 0.19, 25],
+		"danger-solid": [0.55, 0.19, 25],
+		live: [0.78, 0.12, 195],
+		ok: [0.76, 0.14, 160],
+		warn: [0.8, 0.14, 80],
+		info: [0.76, 0.12, 250],
+		done: [0.76, 0.14, 305],
+		neutral: ["canvas", 0.74, 1],
+		"sev-critical": "danger",
+		"sev-high": [0.75, 0.16, 50],
+		"sev-medium": "warn",
+		"sev-low": [0.72, 0.12, 250],
+		"sev-info": "text-3",
 	},
-} as const;
+};
 
-// ---------------------------------------------------------------------------
-// Chart colors (JS object for Recharts / ReactFlow consumers)
-// ---------------------------------------------------------------------------
-
-export const chartColors = {
-	/** Primary chart color (indigo-500) */
-	primary: "#6366F1",
-	/** Secondary / investigation purple */
-	secondary: "#8B5CF6",
-	/** Success / resolved */
-	success: "#10B981",
-	/** Warning / amber */
-	warning: "#F59E0B",
-	/** Critical / destructive red */
-	critical: "#EF4444",
-	/** Muted / inactive (zinc-400) */
-	muted: "#A1A1AA",
-	/** Card background light (zinc-100) */
-	cardLight: "#F4F4F5",
-	/** Card background dark (zinc-900) */
-	cardDark: "#18181B",
-	/** Border light (zinc-300) */
-	borderLight: "#D4D4D8",
-	/** Border dark (zinc-800) */
-	borderDark: "#27272A",
-
-	/** Node status colors for ReactFlow graphs */
-	node: {
-		default: "#D4D4D8", // zinc-300
-		active: "#818CF8", // indigo-400
-		success: "#6EE7B7", // emerald-300
-		error: "#FCA5A5", // red-300
-		idle: "#D4D4D8", // zinc-300
+/** Shadows, built from the same recipes: a 1px ring is part of each (GUIDELINES rule 14). */
+const SHADOWS: Record<
+	Mode,
+	Record<string, readonly (readonly [string, Recipe])[]>
+> = {
+	light: {
+		"shadow-raised": [
+			["0 0 0 1px", ink(0.07)],
+			["0 1px 2px -1px", ink(0.14)],
+			["0 4px 10px -2px", ink(0.08)],
+		],
+		"shadow-float": [
+			["0 0 0 1px", ink(0.09)],
+			["0 6px 12px -6px", ink(0.16)],
+			["0 20px 36px -12px", ink(0.22)],
+		],
+		"shadow-inset": [
+			["inset 0 1px 2px", ink(0.1)],
+			["inset 0 0 0 1px", ink(0.05)],
+		],
+		"shadow-button": [
+			["0 0 0 1px", ink(0.14)],
+			["0 1px 2px", ink(0.09)],
+		],
+		"shadow-primary": [
+			["inset 0 1px 0", white(0.18)],
+			["0 0 0 1px", ["accent", 0.4, 0.91]],
+			["0 1px 2px", ink(0.25)],
+			["0 3px 8px -3px", ["accent", 0.4, 0.91, 0, 0.4]],
+		],
 	},
-
-	/** Severity color map for incident analytics */
-	severity: {
-		critical: "#EF4444",
-		high: "#F97316",
-		medium: "#EAB308",
-		low: "#10B981",
-		info: "#6366F1",
+	dark: {
+		"shadow-raised": [
+			["inset 0 1px 0", white(0.06)],
+			["0 0 0 1px", white(0.08)],
+			["0 2px 4px", black(0.35)],
+			["0 6px 14px -4px", black(0.35)],
+		],
+		"shadow-float": [
+			["inset 0 1px 0", white(0.08)],
+			["0 0 0 1px", white(0.1)],
+			["0 4px 10px", black(0.35)],
+			["0 20px 40px -10px", black(0.6)],
+		],
+		"shadow-inset": [
+			["inset 0 1px 3px", black(0.35)],
+			["inset 0 0 0 1px", white(0.03)],
+		],
+		"shadow-button": [
+			["inset 0 1px 0", white(0.06)],
+			["0 0 0 1px", white(0.1)],
+		],
+		"shadow-primary": [
+			["inset 0 1px 0", white(0.3)],
+			["inset 0 -1px 0", ["accent", 0.3, 0.727, 2, 0.3]],
+			["0 1px 2px", black(0.45)],
+			["0 6px 14px -6px", ["accent", 0.6, 0.91, -6, 0.45]],
+		],
 	},
-} as const;
+};
+
+const isFixed = (v: Recipe | Fixed): v is Fixed => typeof v[0] === "number";
+
+function resolve(v: Recipe | Fixed, inputs: ThemeInputs): Oklch {
+	if (isFixed(v)) return { l: v[0], c: v[1], h: v[2] };
+	const [from, l, c, dh = 0, a] = v;
+	const color: Oklch =
+		from === "none"
+			? { l, c, h: 0 }
+			: {
+					l,
+					c:
+						Math.min(
+							inputs[from].c,
+							from === "canvas" ? CANVAS_C_MAX : ACCENT_C_MAX,
+						) * c,
+					h: (((inputs[from].h + dh) % 360) + 360) % 360,
+				};
+	return a === undefined ? color : { ...color, a };
+}
+
+/** Every colour role for a mode and pair of inputs, references followed. */
+export function deriveRoles(
+	mode: Mode,
+	inputs: ThemeInputs = RELIEF,
+): Record<string, Oklch> {
+	const table = ROLES[mode];
+	const out: Record<string, Oklch> = {};
+	const get = (k: string): Oklch => {
+		const v = table[k];
+		if (v === undefined) throw new Error(`no colour role "${k}" in ${mode}`);
+		return typeof v === "string" ? get(v) : resolve(v, inputs);
+	};
+	for (const k of Object.keys(table)) out[k] = get(k);
+	return out;
+}
+
+const num = (n: number) => String(Math.round(n * 1000) / 1000);
+
+export function oklchCss({ l, c, h, a }: Oklch): string {
+	const base = `${num(l)} ${num(c)} ${num(c === 0 ? 0 : h)}`;
+	return `oklch(${a === undefined ? base : `${base} / ${num(a)}`})`;
+}
+
+/** The custom properties `tokens.css` declares for a mode: colours, then shadows. */
+export function roleDeclarations(
+	mode: Mode,
+	inputs: ThemeInputs = RELIEF,
+): [string, string][] {
+	const colours = Object.entries(ROLES[mode]).map(
+		([k, v]): [string, string] => [
+			k,
+			typeof v === "string" ? `var(--${v})` : oklchCss(resolve(v, inputs)),
+		],
+	);
+	const shadows = Object.entries(SHADOWS[mode]).map(
+		([k, layers]): [string, string] => [
+			k,
+			layers
+				.map(([geo, r]) => `${geo} ${oklchCss(resolve(r, inputs))}`)
+				.join(", "),
+		],
+	);
+	return [...colours, ...shadows];
+}
+
+/** The generated block of `tokens.css`, both modes. */
+export function roleCss(inputs: ThemeInputs = RELIEF): string {
+	const block = (selector: string, mode: Mode) =>
+		`${selector} {\n${roleDeclarations(mode, inputs)
+			.map(([k, v]) => `\t--${k}: ${v};`)
+			.join("\n")}\n}`;
+	return `${block(":root", "light")}\n\n${block(".dark", "dark")}`;
+}

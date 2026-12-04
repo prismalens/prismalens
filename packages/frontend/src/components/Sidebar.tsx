@@ -216,7 +216,7 @@ function Shell({ pathname }: { pathname: string }) {
 				<ShowSidebar onShow={toggleSidebar} signedIn={signedIn} />
 			) : (
 				<aside
-					className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-surface-1 after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex"
+					className="fixed bottom-0 left-0 top-0 z-40 hidden w-(--sidebar-w) flex-col bg-sidebar after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline md:flex"
 					data-testid="sidebar"
 				>
 					<MainBar
@@ -275,7 +275,7 @@ function MainBar({
 					<NavLink
 						to="/new"
 						aria-current={pathname === "/new" ? "page" : undefined}
-						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold hover:bg-surface-3"
+						className="flex min-h-8 min-w-8 items-center justify-center gap-2.5 rounded-control text-body font-semibold hover:bg-row-hover"
 						data-testid="nav-home"
 					>
 						<PrismaLensMark className="size-[18px] shrink-0" aria-hidden />
@@ -299,7 +299,7 @@ function MainBar({
 							type="button"
 							onClick={onHide}
 							aria-label="Hide the sidebar"
-							className="flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
+							className="flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1"
 							data-testid="sidebar-hide"
 						>
 							<PanelLeft className={ICON} />
@@ -349,7 +349,7 @@ function MainBar({
 									aria-label={opsDoor.label}
 									className={cn(
 										FOOT_ICON,
-										isOn(pathname, opsDoor.to) && "bg-surface-3 text-text-1",
+										isOn(pathname, opsDoor.to) && "bg-row-selected text-text-1",
 									)}
 									data-testid={`nav-${opsDoor.slug}`}
 								>
@@ -440,7 +440,7 @@ function UpdateReady() {
 			<NavLink
 				to="/settings"
 				search={{ tab: "about" }}
-				className="mx-2 flex h-8 items-center gap-2 rounded-control px-2 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
+				className="mx-2 flex h-8 items-center gap-2 rounded-control px-2 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1"
 				data-testid="sidebar-update-ready"
 			>
 				<ArrowUpCircle className={ICON} aria-hidden />
@@ -512,7 +512,7 @@ function ShowButton({ onShow }: { onShow: () => void }) {
 				type="button"
 				onClick={onShow}
 				aria-label="Show the sidebar"
-				className="fixed top-(--frame-top) left-1 z-40 hidden size-(--header-h) items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 md:flex"
+				className="fixed top-(--frame-top) left-1 z-40 hidden size-(--header-h) items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1 md:flex"
 				data-testid="sidebar-show"
 			>
 				<PanelLeft className={ICON} />
@@ -522,7 +522,7 @@ function ShowButton({ onShow }: { onShow: () => void }) {
 }
 
 const DOOR =
-	"relative flex h-8 items-center gap-2.5 rounded-control px-2.5 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 max-xl:h-12 max-xl:flex-col max-xl:justify-center max-xl:gap-1 max-xl:px-0 [[data-sidebar-folded]_&]:h-12 [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:gap-1 [[data-sidebar-folded]_&]:px-0";
+	"relative flex h-8 items-center gap-2.5 rounded-control px-2.5 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1 max-xl:h-12 max-xl:flex-col max-xl:justify-center max-xl:gap-1 max-xl:px-0 [[data-sidebar-folded]_&]:h-12 [[data-sidebar-folded]_&]:flex-col [[data-sidebar-folded]_&]:justify-center [[data-sidebar-folded]_&]:gap-1 [[data-sidebar-folded]_&]:px-0";
 // Full width (from 1280, not folded) and the rail are CSS, so the prerendered sidebar is
 // already right and hydration changes nothing (#1101 category 12).
 const RAIL_ONLY = "contents xl:hidden [[data-sidebar-folded]_&]:contents";
@@ -562,7 +562,7 @@ function ThreadsSheet({ door }: { door: Door }) {
 			</Hint>
 			<SheetContent
 				side="left"
-				className="flex w-[300px] flex-col gap-0 bg-surface-1 p-0"
+				className="flex w-[300px] flex-col gap-0 bg-sidebar p-0"
 				onClickCapture={(e) => {
 					if ((e.target as HTMLElement).closest("a")) setOpen(false);
 				}}
@@ -596,7 +596,7 @@ function DoorLink({ door, on }: { door: Door; on: boolean }) {
 					door.countLabel ? `${door.label} ${door.countLabel}` : door.label
 				}
 				data-testid={`nav-${door.slug ?? door.label.toLowerCase()}`}
-				className={cn(DOOR, on && "bg-surface-3 font-medium text-text-1")}
+				className={cn(DOOR, on && "bg-row-selected font-medium text-text-1")}
 			>
 				<span className="relative">
 					{door.icon}
@@ -611,7 +611,7 @@ function DoorLink({ door, on }: { door: Door; on: boolean }) {
 					{door.dot && (
 						<span
 							aria-hidden
-							className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent outline-2 outline-surface-1 outline-solid"
+							className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent outline-2 outline-sidebar outline-solid"
 							data-testid={`nav-${door.slug ?? door.label.toLowerCase()}-dot`}
 						/>
 					)}
@@ -653,7 +653,7 @@ function AreaList() {
 
 /** The foot's controls are icons only; each names itself in its hint and aria-label. */
 const FOOT_ICON =
-	"relative flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1";
+	"relative flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1";
 
 /** Settings at the foot, an icon beside the theme toggle (spec §1). */
 function SettingsIcon({ door }: { door: Door }) {
@@ -669,7 +669,7 @@ function SettingsIcon({ door }: { door: Door }) {
 				{door.dot && (
 					<span
 						aria-hidden
-						className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent outline-2 outline-surface-1 outline-solid"
+						className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent outline-2 outline-sidebar outline-solid"
 						data-testid="nav-settings-dot"
 					/>
 				)}
@@ -705,7 +705,7 @@ function PhoneStrip({
 					<button
 						type="button"
 						aria-label="Menu"
-						className="flex size-12 items-center justify-center rounded-control text-text-1 hover:bg-surface-2"
+						className="flex size-12 items-center justify-center rounded-control text-text-1 hover:bg-row-hover"
 						data-testid="strip-menu"
 					>
 						<Menu className="size-5 shrink-0 stroke-[1.5]" aria-hidden />
@@ -713,7 +713,7 @@ function PhoneStrip({
 				</SheetTrigger>
 				<SheetContent
 					side="left"
-					className="flex w-[280px] flex-col gap-0 bg-surface-1 p-0"
+					className="flex w-[280px] flex-col gap-0 bg-sidebar p-0"
 					onClickCapture={(e) => {
 						if ((e.target as HTMLElement).closest("a")) setOpen(false);
 					}}
@@ -777,7 +777,7 @@ function PhoneStrip({
 				to="/new"
 				aria-label="New"
 				data-testid="strip-new"
-				className="flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-surface-2 hover:text-text-1"
+				className="flex size-12 items-center justify-center rounded-control text-text-2 hover:bg-row-hover hover:text-text-1"
 			>
 				<SquarePen className={ICON} />
 			</NavLink>
@@ -786,5 +786,5 @@ function PhoneStrip({
 }
 
 const MENU_ROW =
-	"flex h-11 min-w-0 items-center gap-3 rounded-control px-3 text-body text-text-2 hover:bg-surface-3 hover:text-text-1";
-const MENU_ON = "bg-surface-3 font-medium text-text-1";
+	"flex h-11 min-w-0 items-center gap-3 rounded-control px-3 text-body text-text-2 hover:bg-row-hover hover:text-text-1";
+const MENU_ON = "bg-row-selected font-medium text-text-1";

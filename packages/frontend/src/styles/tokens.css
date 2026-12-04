@@ -1,53 +1,14 @@
 /*
- * PrismaLens design tokens, look ruling rev 2 §1. Dark-first.
- * Light = :root, dark = .dark (the app toggles the class, #423).
- *
- * Tone separates: a region sits one step above the ground it rests on.
- * Colour means: five hues, each split into a text token and, where a fill
- * exists, a solid token. No border is structure; a hairline only divides rows.
+ * PrismaLens design tokens. Light = :root, dark = .dark (the app toggles the class, #423).
+ * Colours and shadows are the roles block at the end, written from styles/colors.ts.
  */
 
 :root {
 	/* Native controls follow the app's theme, not the OS (#743). */
 	color-scheme: light;
 
-	/* The light ladder is monotonic: s3 and s4 sit below white. */
-	--canvas: oklch(0.975 0.002 285);
-	--surface-1: oklch(0.95 0.003 285);
-	--surface-2: oklch(1 0 0);
-	--surface-3: oklch(0.92 0.004 285);
-	--surface-4: oklch(0.86 0.005 285);
-	--track: oklch(0.8 0.006 285);
 	--well-in-pool: var(--surface-2);
-	--hairline: oklch(0 0 0 / 0.07);
-	--shadow-raised: 0 1px 2px oklch(0 0 0 / 0.07), 0 2px 6px oklch(0 0 0 / 0.04);
-	--shadow-float:
-		0 12px 32px oklch(0 0 0 / 0.14), 0 2px 6px oklch(0 0 0 / 0.08);
-	--scrim: oklch(0 0 0 / 0.35);
-
-	/* text-3, danger, live, ok and warn (and dark text-3) moved 0.02 to 0.06 L for AA on surface-3 (#848).
-	   Text greys keep the surfaces' near-zero chroma so thin meta never reads blue (#1101). */
-	--text-1: oklch(0.18 0.004 285);
-	--text-2: oklch(0.45 0.004 285);
-	--text-3: oklch(0.48 0.004 285);
-
-	--accent: oklch(0.5 0.2 277);
-	--accent-solid: oklch(0.52 0.2 277);
-	--accent-fg: oklch(0.985 0 0);
-	--danger: oklch(0.5 0.22 27);
-	--danger-solid: oklch(0.52 0.22 27);
-	--live: oklch(0.46 0.11 195);
-	--ok: oklch(0.44 0.14 160);
-	--warn: oklch(0.47 0.15 75);
-	/* PR tones (contracts PR_TONE_TOKEN): open, merged and a host with no state; AA on surface-3. */
-	--info: oklch(0.47 0.14 250);
-	--done: oklch(0.47 0.17 305);
-	--neutral: oklch(0.47 0.004 285);
-	--sev-critical: var(--danger);
-	--sev-high: oklch(0.54 0.17 50);
-	--sev-medium: var(--warn);
-	--sev-low: oklch(0.5 0.13 250);
-	--sev-info: var(--text-3);
+	--glass-blur: 22px;
 
 	--sidebar-w: 288px;
 	--rail-w: 64px;
@@ -150,37 +111,8 @@
 
 .dark {
 	color-scheme: dark;
-
-	/* Five steps 0.05 L apart (ruling §7: 0.06 is the fallback if they crush). */
-	--canvas: oklch(0.15 0.004 285);
-	--surface-1: oklch(0.2 0.004 285);
-	--surface-2: oklch(0.245 0.005 285);
-	--surface-3: oklch(0.3 0.006 285);
-	--surface-4: oklch(0.36 0.006 285);
-	--track: var(--surface-4);
 	--well-in-pool: var(--surface-3);
-	--hairline: oklch(1 0 0 / 0.07);
-	--shadow-raised: 0 0 #0000; /* not `none`: it sits in shadow lists (motion.css [data-new]) */
-	--shadow-float:
-		0 12px 32px oklch(0 0 0 / 0.55), 0 2px 6px oklch(0 0 0 / 0.35);
-	--scrim: oklch(0 0 0 / 0.55);
-
-	--text-1: oklch(0.95 0.003 285);
-	--text-2: oklch(0.74 0.004 285);
-	--text-3: oklch(0.68 0.004 285);
-
-	--accent: oklch(0.72 0.15 277);
-	--accent-solid: oklch(0.54 0.17 277);
-	--danger: oklch(0.7 0.19 25);
-	--danger-solid: oklch(0.55 0.19 25);
-	--live: oklch(0.78 0.12 195);
-	--ok: oklch(0.76 0.14 160);
-	--warn: oklch(0.8 0.14 80);
-	--info: oklch(0.76 0.12 250);
-	--done: oklch(0.76 0.14 305);
-	--neutral: oklch(0.74 0.004 285);
-	--sev-high: oklch(0.75 0.16 50);
-	--sev-low: oklch(0.72 0.12 250);
+	--glass-blur: 24px;
 }
 
 /* Touch layouts: every control is a 48 px target (#848, OBJ-012). Rows and fields are a
@@ -313,7 +245,120 @@
    its PR removes it, still wins (ruling §1.4). */
 @layer base {
 	:focus-visible {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--focus);
 		outline-offset: 1px;
 	}
 }
+
+/* roles:begin, written by scripts/role-tokens.ts from styles/colors.ts */
+:root {
+	--canvas: oklch(0.975 0.004 235);
+	--surface-1: oklch(0.965 0.005 235);
+	--surface-2: oklch(1 0 0);
+	--surface-3: oklch(0.935 0.007 235);
+	--surface-4: oklch(0.89 0.009 235);
+	--track: oklch(0.87 0.01 235);
+	--well: oklch(0.943 0.007 235);
+	--sidebar: oklch(0.96 0.006 235);
+	--hairline: oklch(0.25 0.03 235 / 0.09);
+	--scrim: oklch(0.25 0.03 235 / 0.22);
+	--glass: oklch(1 0 0 / 0.8);
+	--text-1: oklch(0.21 0.015 240);
+	--text-2: oklch(0.43 0.014 240);
+	--text-3: oklch(0.48 0.013 240);
+	--accent: oklch(0.47 0.11 228);
+	--accent-solid: oklch(0.47 0.11 228);
+	--accent-hover: oklch(0.42 0.11 228);
+	--accent-fg: oklch(0.99 0 0);
+	--accent-tint: oklch(0.47 0.11 228 / 0.1);
+	--focus: oklch(0.55 0.13 228);
+	--row-hover: oklch(0.25 0.03 235 / 0.05);
+	--row-selected: oklch(0.47 0.11 228 / 0.11);
+	--control: oklch(1 0 0);
+	--control-hover: oklch(0.982 0.004 235);
+	--danger: oklch(0.5 0.22 27);
+	--danger-solid: oklch(0.52 0.22 27);
+	--live: oklch(0.46 0.11 195);
+	--ok: oklch(0.44 0.14 160);
+	--warn: oklch(0.47 0.15 75);
+	--info: oklch(0.47 0.14 250);
+	--done: oklch(0.47 0.17 305);
+	--neutral: oklch(0.47 0.004 235);
+	--sev-critical: var(--danger);
+	--sev-high: oklch(0.52 0.17 50);
+	--sev-medium: var(--warn);
+	--sev-low: oklch(0.5 0.13 250);
+	--sev-info: var(--text-3);
+	--shadow-raised:
+		0 0 0 1px oklch(0.25 0.03 235 / 0.07),
+		0 1px 2px -1px oklch(0.25 0.03 235 / 0.14),
+		0 4px 10px -2px oklch(0.25 0.03 235 / 0.08);
+	--shadow-float:
+		0 0 0 1px oklch(0.25 0.03 235 / 0.09),
+		0 6px 12px -6px oklch(0.25 0.03 235 / 0.16),
+		0 20px 36px -12px oklch(0.25 0.03 235 / 0.22);
+	--shadow-inset:
+		inset 0 1px 2px oklch(0.25 0.03 235 / 0.1),
+		inset 0 0 0 1px oklch(0.25 0.03 235 / 0.05);
+	--shadow-button:
+		0 0 0 1px oklch(0.25 0.03 235 / 0.14), 0 1px 2px oklch(0.25 0.03 235 / 0.09);
+	--shadow-primary:
+		inset 0 1px 0 oklch(1 0 0 / 0.18), 0 0 0 1px oklch(0.4 0.1 228),
+		0 1px 2px oklch(0.25 0.03 235 / 0.25),
+		0 3px 8px -3px oklch(0.4 0.1 228 / 0.4);
+}
+
+.dark {
+	--canvas: oklch(0.185 0.012 240);
+	--surface-1: oklch(0.205 0.013 240);
+	--surface-2: oklch(0.235 0.014 240);
+	--surface-3: oklch(0.275 0.015 240);
+	--surface-4: oklch(0.325 0.016 240);
+	--track: var(--surface-4);
+	--well: oklch(0.155 0.011 240);
+	--sidebar: oklch(0.17 0.012 240);
+	--hairline: oklch(1 0 0 / 0.07);
+	--scrim: oklch(0.08 0.02 240 / 0.5);
+	--glass: oklch(0.235 0.014 240 / 0.8);
+	--text-1: oklch(0.955 0.006 240);
+	--text-2: oklch(0.79 0.012 240);
+	--text-3: oklch(0.71 0.012 240);
+	--accent: oklch(0.8 0.1 222);
+	--accent-solid: oklch(0.74 0.1 222);
+	--accent-hover: oklch(0.79 0.095 222);
+	--accent-fg: oklch(0.2 0.03 235);
+	--accent-tint: oklch(0.74 0.1 222 / 0.14);
+	--focus: var(--accent);
+	--row-hover: oklch(1 0 0 / 0.05);
+	--row-selected: oklch(0.74 0.1 222 / 0.15);
+	--control: oklch(1 0 0 / 0.065);
+	--control-hover: oklch(1 0 0 / 0.1);
+	--danger: oklch(0.7 0.19 25);
+	--danger-solid: oklch(0.55 0.19 25);
+	--live: oklch(0.78 0.12 195);
+	--ok: oklch(0.76 0.14 160);
+	--warn: oklch(0.8 0.14 80);
+	--info: oklch(0.76 0.12 250);
+	--done: oklch(0.76 0.14 305);
+	--neutral: oklch(0.74 0.004 235);
+	--sev-critical: var(--danger);
+	--sev-high: oklch(0.75 0.16 50);
+	--sev-medium: var(--warn);
+	--sev-low: oklch(0.72 0.12 250);
+	--sev-info: var(--text-3);
+	--shadow-raised:
+		inset 0 1px 0 oklch(1 0 0 / 0.06), 0 0 0 1px oklch(1 0 0 / 0.08),
+		0 2px 4px oklch(0 0 0 / 0.35), 0 6px 14px -4px oklch(0 0 0 / 0.35);
+	--shadow-float:
+		inset 0 1px 0 oklch(1 0 0 / 0.08), 0 0 0 1px oklch(1 0 0 / 0.1),
+		0 4px 10px oklch(0 0 0 / 0.35), 0 20px 40px -10px oklch(0 0 0 / 0.6);
+	--shadow-inset:
+		inset 0 1px 3px oklch(0 0 0 / 0.35), inset 0 0 0 1px oklch(1 0 0 / 0.03);
+	--shadow-button:
+		inset 0 1px 0 oklch(1 0 0 / 0.06), 0 0 0 1px oklch(1 0 0 / 0.1);
+	--shadow-primary:
+		inset 0 1px 0 oklch(1 0 0 / 0.3), inset 0 -1px 0 oklch(0.3 0.08 230 / 0.3), 0 1px 2px oklch(
+			0 0 0 / 0.45
+		), 0 6px 14px -6px oklch(0.6 0.1 222 / 0.45);
+}
+/* roles:end */

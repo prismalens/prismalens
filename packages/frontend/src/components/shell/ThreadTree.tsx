@@ -418,7 +418,7 @@ export function ThreadTreeView({
 							<button
 								type="button"
 								onClick={onShowAllNeeds}
-								className="ml-1.5 rounded-control px-1 font-medium text-accent hover:bg-surface-3"
+								className="ml-1.5 rounded-control px-1 font-medium text-accent hover:bg-row-hover"
 								data-testid="needs-show-all"
 							>
 								Show all
@@ -480,7 +480,7 @@ export function ThreadTreeView({
 						type="button"
 						aria-expanded={settledOpen}
 						onClick={() => setSettledOpen((o) => !o)}
-						className="flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta text-text-3 hover:bg-surface-2 hover:text-text-1"
+						className="flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta text-text-3 hover:bg-row-hover hover:text-text-1"
 						data-testid="settled-toggle"
 					>
 						<ChevronRight
@@ -494,7 +494,8 @@ export function ThreadTreeView({
 						<span className="ml-auto tabular-nums">{model.settledCount}</span>
 					</button>
 					{settledOpen && (
-						<>
+						// Settled work sits in the well, below the flat rows that are working.
+						<div className="well flex flex-col gap-px rounded-surface p-0.5">
 							{settledRows
 								.slice(0, settledDrawn)
 								.flatMap((n) => rows(n, false, false, true))}
@@ -508,7 +509,7 @@ export function ThreadTreeView({
 									testId="settled-show-more"
 								/>
 							)}
-						</>
+						</div>
 					)}
 				</section>
 			)}
@@ -582,7 +583,7 @@ function MoreButton({
 		<button
 			type="button"
 			onClick={onClick}
-			className="flex h-7 items-center rounded-control px-2.5 text-meta text-text-3 hover:bg-surface-2 hover:text-text-1"
+			className="flex h-7 items-center rounded-control px-2.5 text-meta text-text-3 hover:bg-row-hover hover:text-text-1"
 			data-testid={testId}
 		>
 			{n === undefined ? "Show more" : `Show ${n} more`}
@@ -873,8 +874,12 @@ function ListRowView({
 						aria-keyshortcuts={entry ? "Y N Space" : "Space"}
 						className={cn(
 							// The scroll margin keeps a focused row clear of the Needs you bar.
-							"flex min-w-0 flex-1 scroll-mt-8 flex-col justify-center gap-0.5 rounded-control py-1.5 pr-2 pl-2.5 text-text-2 max-sm:min-h-11 transition-colors duration-(--dur-instant) hover:bg-surface-2 focus-visible:bg-surface-3",
-							on && "bg-surface-3 hover:bg-surface-3",
+							"flex min-w-0 flex-1 scroll-mt-8 flex-col justify-center gap-0.5 rounded-control py-1.5 pr-2 pl-2.5 text-text-2 max-sm:min-h-11 transition-colors duration-(--dur-instant)",
+							// Height marks attention: only a row that waits on you is raised (GUIDELINES rule 3).
+							inNeeds
+								? "raised hover:bg-surface-2"
+								: "hover:bg-row-hover focus-visible:bg-row-hover",
+							on && "bg-row-selected hover:bg-row-selected",
 						)}
 						data-testid="thread-row"
 						data-list-row
@@ -992,7 +997,7 @@ function ListRowView({
 								aria-label="Answer"
 								aria-expanded={askOpen}
 								onClick={toggleAsk}
-								className="flex size-6 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
+								className="flex size-6 items-center justify-center rounded-control text-text-2 outline-none hover:bg-row-hover hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
 								data-testid="row-answer"
 							>
 								<MessageSquareReply className="size-3.5" aria-hidden />
@@ -1126,7 +1131,7 @@ function NeedsBar({
 					type="button"
 					onClick={go}
 					aria-label={`Needs you, ${count}. Go to the first`}
-					className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-control bg-surface-1 px-2.5 text-meta text-text-3 hover:bg-surface-2 hover:text-text-1"
+					className="absolute inset-x-0 top-0 flex h-7 items-center gap-1.5 rounded-control bg-sidebar px-2.5 text-meta text-text-3 hover:bg-row-hover hover:text-text-1"
 					data-testid="needs-bar"
 				>
 					{first && <StatusMark status={first} />}
