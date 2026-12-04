@@ -20,13 +20,15 @@
 	"homepage": "https://prismalens.io",
 	"bugs": "https://github.com/prismalens/prismalens/issues",
 	"keywords": [
-		"sre",
+		"coding-agents",
+		"ai-agents",
+		"agent-client-protocol",
+		"claude-code",
+		"codex",
+		"git-worktree",
+		"pull-requests",
+		"local-first",
 		"incident-response",
-		"root-cause-analysis",
-		"investigation",
-		"observability",
-		"devops",
-		"ai",
 		"cli"
 	],
 	"engines": {
