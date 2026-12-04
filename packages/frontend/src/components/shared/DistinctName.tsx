@@ -17,8 +17,9 @@ export function DistinctName({
 	className?: string;
 	tail?: number;
 }) {
-	// Code points, so the cut never splits a surrogate pair; `whitespace-pre`
-	// keeps a space at the cut, so runs of whitespace collapse first as `truncate` did.
+	// Code points, so the cut never splits a surrogate pair; `whitespace-pre` keeps a
+	// space at the cut, so whitespace collapses first. `max-w-full` keeps the tail
+	// inside a box narrower than it.
 	const chars = Array.from(name.replace(/\s+/g, " "));
 	if (chars.length <= tail + 8) {
 		return (
@@ -30,7 +31,7 @@ export function DistinctName({
 			<span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
 				{chars.slice(0, -tail).join("")}
 			</span>
-			<span className="shrink-0 whitespace-pre">
+			<span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
 				{chars.slice(-tail).join("")}
 			</span>
 		</span>
