@@ -1,0 +1,17 @@
+// L12: a write runs through the action dispatcher (kit/registry.ts runAction, <ActionButton>,
+// useActionForm), which admits one per target and shows it pending everywhere (#1335).
+// Syntactic only: it sees `.mutate(` or `.mutateAsync(` written inside a JSX onClick or onSubmit
+// value; a named handler that calls one escapes it by design.
+language js
+
+JsxAttribute(name=$n, initializer=$init) as $a where {
+	$n <: or {
+		`onClick`,
+		`onSubmit`
+	},
+	$init <: contains or {
+		`$_.mutate($...)`,
+		`$_.mutateAsync($...)`
+	},
+	register_diagnostic(span=$a, message="[L12] A write started in a JSX handler. Fix: declare it as an action (target, run returning the Promise) and use <ActionButton>, useActionForm or runAction, so one per target is admitted and every control shows it pending.", severity="warn")
+}

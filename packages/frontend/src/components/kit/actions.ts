@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel } from "@prismalens/config/harness";
+import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import type {
 	ActionObjects as GeneratedActionObjects,
@@ -9,6 +10,7 @@ import type {
 	ObjectStates as GeneratedObjectStates,
 	SurfaceObjects as GeneratedSurfaceObjects,
 } from "@/registry/registry.gen";
+import type { Concurrency, RunIo } from "./admission";
 import type { MarkId } from "./marks";
 
 export { defineObject } from "@prismalens/registry";
@@ -94,7 +96,21 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	disabled?: (facts: ActionFacts<Id>) => boolean | string;
 	/** A choice that is on: a tick at the menu row's end. */
 	checked?: (ctx: ActionCtx<Id>) => boolean;
-	run: (ctx: ActionCtx<Id>) => void;
+	/**
+	 * Returns the write's Promise so the dispatcher holds admission until it settles;
+	 * `io.step` keeps a declared step's result across a failed attempt.
+	 */
+	run: (ctx: ActionCtx<Id>, io?: RunIo) => unknown;
+	/** The object it writes to: one run per action and target is admitted at a time. */
+	target?: (ctx: ActionCtx<Id>) => string;
+	/** `single` (default): a second activation on a pending target sends nothing. */
+	concurrency?: Concurrency;
+	/** Steps whose results a retry keeps, e.g. `[{ id: "create", keep: "serviceId" }, { id: "link" }]`. */
+	steps?: readonly { id: string; keep?: string }[];
+	/** Reads a success refreshes before the run counts as settled, so pending covers them. */
+	refreshes?: (ctx: ActionCtx<Id>) => readonly QueryKey[];
+	/** Run from its own form's submit, not placed in a surface's menu. */
+	placement?: "form";
 }
 
 export interface SurfaceDef<Id extends SurfaceId = SurfaceId> {

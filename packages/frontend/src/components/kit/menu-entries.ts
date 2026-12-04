@@ -12,6 +12,8 @@ export type MenuEntry =
 			onSelect: () => void;
 			danger?: boolean;
 			disabled?: boolean;
+			/** Its action is already running on this object: the row is off until it settles. */
+			pending?: boolean;
 			/** Why a disabled entry can't run now, shown at the row's end (#1101 bar 20.3). */
 			why?: string;
 			/** A choice that is on: a tick at the row's end. */

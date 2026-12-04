@@ -16,6 +16,7 @@ import type {
 	SurfaceId,
 } from "./actions";
 import { activeSurface } from "./active-surface";
+import { admit, isPending, type Outcome, refreshReads } from "./admission";
 import type { MenuEntry } from "./Menu";
 import { contextIds } from "./surface-menus";
 
@@ -80,17 +81,19 @@ export function entryOf<Id extends ActionId>(
 	const facts = factsOf(ctx) as ActionFacts<Id>;
 	if (!a || (a.when && !a.when(facts))) return null;
 	const off = a.disabled?.(facts);
+	const pending = isPending(actionKey(id, ctx));
 	return {
 		// The row's id drops the object prefix, so test ids read `menu-archive`.
 		id: id.slice(id.indexOf(".") + 1),
 		label: value<ActionCtx<Id>, string>(a.label, ctx),
 		icon: value<ActionCtx<Id>, LucideIcon>(a.icon, ctx),
 		danger: a.destructive,
-		disabled: !!off,
-		why: typeof off === "string" ? off : undefined,
+		disabled: !!off || pending,
+		why: pending ? "Running" : typeof off === "string" ? off : undefined,
 		checked: a.checked?.(ctx),
 		keys: keysOf(id),
-		onSelect: () => a.run(ctx),
+		pending: pending || undefined,
+		onSelect: () => void runAction(id, ctx),
 	};
 }
 
@@ -109,16 +112,80 @@ export function surfaceEntries<S extends SurfaceId>(
 	});
 }
 
-/** Runs an action by id, as a shortcut or the palette does; false when it can't run. */
+/** The admission key: an action and the object it writes to. */
+export function actionKey<Id extends ActionId>(
+	id: Id,
+	ctx: ActionCtx<Id>,
+): string {
+	const a = actionById(id) as ActionDef<Id> | undefined;
+	return a?.target ? `${id}|${a.target(ctx)}` : id;
+}
+
+/**
+ * Every entry point's one path (menu, palette, shortcut, button, form submit): null when the
+ * action can't run here, else the run's settled outcome. A second activation on a pending
+ * `single` target resolves as `busy` and sends nothing.
+ */
+export function dispatchAction<Id extends ActionId>(
+	id: Id,
+	ctx: ActionCtx<Id>,
+): Promise<Outcome | { status: "busy" }> | null {
+	const a = actionById(id) as ActionDef<Id> | undefined;
+	const facts = factsOf(ctx) as ActionFacts<Id>;
+	if (!a || (a.when && !a.when(facts)) || a.disabled?.(facts)) return null;
+	const admitted = admit(
+		actionKey(id, ctx),
+		a.concurrency ?? "single",
+		async (io) => {
+			const value = await a.run(ctx, io);
+			if (a.refreshes) await refreshReads(a.refreshes(ctx));
+			return value;
+		},
+		{ checkpoints: !!a.steps?.length },
+	);
+	return admitted ?? Promise.resolve({ status: "busy" as const });
+}
+
+/**
+ * Runs an action by id, as a shortcut, the palette or a `?act=` link does. True when it ran or
+ * its target is already running it (the activation is consumed); false when it can't run here.
+ * A failure nobody awaits is reported, never swallowed.
+ */
 export function runAction<Id extends ActionId>(
 	id: Id,
 	ctx: ActionCtx<Id>,
 ): boolean {
-	const a = actionById(id) as ActionDef<Id> | undefined;
-	const facts = factsOf(ctx) as ActionFacts<Id>;
-	if (!a || (a.when && !a.when(facts)) || a.disabled?.(facts)) return false;
-	a.run(ctx);
+	const p = dispatchAction(id, ctx);
+	if (!p) return false;
+	void p.then((o) => {
+		if (o.status === "failed") reportError(o.error);
+	});
 	return true;
+}
+
+/**
+ * Admits a write under an action's key for one target, from an entry point whose payload and
+ * readiness rules are its own (a list row's primary button, a run strip's Retry): it shares the
+ * action's admission, so it and every other entry on that target send one request at a time.
+ */
+export function runOnTarget(
+	id: ActionId,
+	target: string,
+	run: () => unknown,
+): Promise<Outcome | { status: "busy" }> {
+	const a = actionById(id);
+	return (
+		admit(`${id}|${target}`, a?.concurrency ?? "single", run) ??
+		Promise.resolve({ status: "busy" as const })
+	);
+}
+
+/** True while this action's run on this target is in flight. */
+export function actionPending<Id extends ActionId>(
+	id: Id,
+	ctx: ActionCtx<Id>,
+): boolean {
+	return isPending(actionKey(id, ctx));
 }
 
 /** The surface the user last focused or right-clicked: the palette lists its actions. */

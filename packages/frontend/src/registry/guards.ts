@@ -57,7 +57,7 @@ export const labelled = guard(
 /** Every action is placed in some surface's menu, so the palette and right-click reach it. */
 export const reachable = guard(
 	"reachable",
-	"Place its id in a surface's `menus` (its *.surface.ts), or delete the action.",
+	'Place its id in a surface menu (its *.surface.ts), give a form-run action placement: "form", or delete the action.',
 	(c) => {
 		const placed = new Set(
 			(c.manifest.entries.surface ?? []).flatMap((s) => [
@@ -66,7 +66,7 @@ export const reachable = guard(
 			]),
 		);
 		return c.entries
-			.filter((e) => !placed.has(e.id))
+			.filter((e) => !placed.has(e.id) && e.fields.placement !== "form")
 			.map((e) => `action "${e.id}" is in no surface's menu`);
 	},
 );

@@ -12,9 +12,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { MergeDialog } from "@/components/incidents/MergeDialog";
 import { ResolveDialog } from "@/components/incidents/ResolveDialog";
+import { useTargetPending } from "@/components/kit/ActionButton";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
+import { runOnTarget, surfaceEntries } from "@/components/kit/registry";
 import { Tabs } from "@/components/kit/Tabs";
 import { useIncidentRowCtx } from "@/components/run/use-incident-row-ctx";
 import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
@@ -119,8 +120,8 @@ export function NeedsYou({
 			? groups
 			: groups.filter((g) => g.key === filter);
 
-	const run = (incident: IncidentWithRelations, action: RowAction) => {
-		if (action.kind === "investigate") act.investigate(incident);
+	const run = (incident: IncidentWithRelations, action: RowAction): unknown => {
+		if (action.kind === "investigate") return act.investigate(incident);
 		else if (action.kind === "resume") act.resume(incident, action.runId);
 		else if (action.kind === "resolve")
 			setPrompt({ kind: "resolve", incident });
@@ -283,7 +284,8 @@ export function IncidentCard({
 	now: number;
 	fresh?: boolean;
 	busy?: string;
-	onAction: (a: RowAction) => void;
+	/** An investigate returns its request, so the row's button and menu admit one run at a time. */
+	onAction: (a: RowAction) => unknown;
 	onMergePick: () => void;
 }) {
 	const firing = firingOf(incident, now);
@@ -293,6 +295,7 @@ export function IncidentCard({
 	const service = incidentServices(incident)[0]?.name;
 	const severity = incident.severity as Severity;
 	const rowCtx = useIncidentRowCtx();
+	const starting = useTargetPending("incident.investigateAgain", incident.id);
 	const menu = surfaceEntries(
 		"incident.row",
 		"more",
@@ -384,8 +387,16 @@ export function IncidentCard({
 					<Button
 						variant="secondary"
 						size="sm"
-						onClick={() => onAction(primary)}
-						disabled={!!busy}
+						onClick={() =>
+							primary.kind === "investigate"
+								? void runOnTarget(
+										"incident.investigateAgain",
+										incident.id,
+										() => onAction(primary),
+									)
+								: onAction(primary)
+						}
+						disabled={!!busy || starting}
 						data-testid="inbox-row-action"
 						data-action={primary.kind}
 					>
@@ -440,13 +451,9 @@ function useRowActions(
 				return;
 			}
 			setBusy((b) => ({ ...b, [incident.id]: "Starting" }));
-			investigate.mutate(
-				{ id: incident.id },
-				{
-					onSuccess: done(incident.id),
-					onError: fail(incident.id, "Investigation refused"),
-				},
-			);
+			return investigate
+				.mutateAsync({ id: incident.id })
+				.then(done(incident.id), fail(incident.id, "Investigation refused"));
 		},
 		/** Takes up the run a restart cut off, by its own id; never a new investigation (#1010). */
 		resume: (incident: IncidentWithRelations, runId: string) => {
