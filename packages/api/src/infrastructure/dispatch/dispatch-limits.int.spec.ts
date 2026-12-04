@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { resetConfig } from "@prismalens/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { HarnessService } from "../../core/harness/harness.service.js";
 import { DispatchService } from "./dispatch.service.js";
 import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
 import { InProcessEventBus } from "./event-bus.js";
@@ -43,6 +44,10 @@ interface Concurrency {
 
 const patch = (concurrency: Concurrency) =>
 	pl.api<{ concurrency?: unknown }>("/settings/harness", { method: "PATCH", body: { concurrency } });
+
+/** Stores a setting past the route, whose 10-writes-a-second limit the whole suite would trip. */
+const store = (settings: Parameters<HarnessService["updateSettings"]>[0]) =>
+	pl.resolve<HarnessService>(HarnessService)!.updateSettings(settings);
 
 const stored = async () => (await pl.api<{ concurrency?: unknown }>("/settings/harness")).concurrency;
 
@@ -132,7 +137,7 @@ describe("runs at once (#1334 L10)", () => {
 	});
 
 	it("the stored total is the cap, and PRISMALENS_DISPATCH_CONCURRENCY wins over it when set", async () => {
-		await patch({ total: 2 });
+		await store({ concurrency: { total: 2 } });
 		const fromSetting = await loop();
 		await fromSetting.queue(names("set", 4), "codex");
 		await fromSetting.dispatcher.tick();
@@ -150,7 +155,7 @@ describe("runs at once (#1334 L10)", () => {
 	});
 
 	it("with claude-code capped at 2, one pass starts 2 claude and 2 codex jobs from behind 4 claude ones, and a finished claude run frees only its agent's slot", async () => {
-		await patch({ perAgent: { "claude-code": 2 } });
+		await store({ concurrency: { perAgent: { "claude-code": 2 } } });
 		const l = await loop();
 		await l.queue(names("claude", 4), "claude-code");
 		await l.queue(names("codex", 2), "codex");
@@ -170,7 +175,7 @@ describe("runs at once (#1334 L10)", () => {
 	});
 
 	it("more than 50 capped jobs ahead in the queue do not hide the jobs behind them", async () => {
-		await patch({ perAgent: { "claude-code": 1 } });
+		await store({ concurrency: { perAgent: { "claude-code": 1 } } });
 		const l = await loop();
 		await l.queue(names("claude", 70), "claude-code");
 		await l.queue(names("codex", 2), "codex");
@@ -182,8 +187,8 @@ describe("runs at once (#1334 L10)", () => {
 	}, 15_000);
 
 	it("a job that names no agent counts against the default agent's cap", async () => {
-		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "codex" } });
-		await patch({ perAgent: { codex: 1 } });
+		await store({ harness: "codex" });
+		await store({ concurrency: { perAgent: { codex: 1 } } });
 		const l = await loop();
 		await l.queue(names("unnamed", 2));
 		await l.queue(["named"], "claude-code");
@@ -195,7 +200,7 @@ describe("runs at once (#1334 L10)", () => {
 	});
 
 	it("PRISMALENS_HARNESS decides every job's agent, whatever the job names", async () => {
-		await patch({ perAgent: { "claude-code": 1 } });
+		await store({ concurrency: { perAgent: { "claude-code": 1 } } });
 		process.env.PRISMALENS_HARNESS = "claude-code";
 		const l = await loop();
 		await l.queue(names("codex", 3), "codex");
@@ -207,7 +212,7 @@ describe("runs at once (#1334 L10)", () => {
 	});
 
 	it("one scheduled run at a time still holds under per-agent caps", async () => {
-		await patch({ perAgent: { "claude-code": 3 } });
+		await store({ concurrency: { perAgent: { "claude-code": 3 } } });
 		const l = await loop();
 		await l.queue(names("check", 3), "claude-code", "scheduled");
 		await l.queue(["alert"], "claude-code");
@@ -225,7 +230,7 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.tick();
 		expect(l.started).toEqual(["early-1", "early-2"]);
 
-		await patch({ perAgent: { "claude-code": 2 } });
+		await store({ concurrency: { perAgent: { "claude-code": 2 } } });
 		await l.queue(["late"], "claude-code");
 		await l.dispatcher.tick();
 
