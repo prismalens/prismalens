@@ -34,7 +34,7 @@ import {
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
 import { useThreadFollow } from "@/components/attention/thread-follow";
-import { runFollowUpLevel } from "@/components/investigation/recheck";
+import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
 import {
 	RewindRowsProvider,
