@@ -156,20 +156,25 @@ describe("ThreadTree section heights", () => {
 			{ id: "thread-section-threads", hasGap1: true },
 		]);
 
-		const activeRows = ["need-1", "need-2", "pin-1", "act-1"].map((id) => {
-			const row = container.querySelector(
-				`[data-testid="thread-row"][data-id="${id}"]`,
-			);
-			return {
-				id,
-				raised: row?.classList.contains("raised") ?? false,
-			};
-		});
-		expect(activeRows).toEqual([
-			{ id: "need-1", raised: true },
-			{ id: "need-2", raised: true },
-			{ id: "pin-1", raised: false },
-			{ id: "act-1", raised: false },
+		const activeRow = (id: string) =>
+			container.querySelector(`[data-testid="thread-row"][data-id="${id}"]`);
+		const activeRows = [
+			activeRow("need-1"),
+			activeRow("need-2"),
+			activeRow("pin-1"),
+			activeRow("act-1"),
+		];
+		expect(activeRows.map((row) => row?.getAttribute("data-id"))).toEqual([
+			"need-1",
+			"need-2",
+			"pin-1",
+			"act-1",
+		]);
+		expect(activeRows.map((row) => row?.classList.contains("raised"))).toEqual([
+			true,
+			true,
+			false,
+			false,
 		]);
 
 		const settledSection = container.querySelector(

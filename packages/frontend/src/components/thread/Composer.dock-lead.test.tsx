@@ -122,6 +122,82 @@ const PERMISSION_ASK: PendingAsk = {
 	},
 };
 
+const SINGLE_PICK_ASK: PendingAsk = {
+	askId: "ask-single-1",
+	threadId: THREAD,
+	kind: "question",
+	requiresHost: false,
+	source: { kind: "agent" },
+	title: "Which environment?",
+	openedAt: "2026-11-11T10:00:00.000Z",
+	questions: [
+		{
+			id: "env",
+			prompt: "Which environment?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{ id: "prod", label: "Production" },
+				{ id: "staging", label: "Staging" },
+			],
+		},
+	],
+};
+
+const MULTI_SELECT_ASK: PendingAsk = {
+	askId: "ask-multi-select-1",
+	threadId: THREAD,
+	kind: "question",
+	requiresHost: false,
+	source: { kind: "agent" },
+	title: "Which services?",
+	openedAt: "2026-11-11T10:00:00.000Z",
+	questions: [
+		{
+			id: "svc",
+			prompt: "Which services?",
+			multiSelect: true,
+			allowOther: false,
+			options: [
+				{ id: "api", label: "API" },
+				{ id: "web", label: "Web" },
+			],
+		},
+	],
+};
+
+const MULTI_QUESTION_ASK: PendingAsk = {
+	askId: "ask-multi-q-1",
+	threadId: THREAD,
+	kind: "question",
+	requiresHost: false,
+	source: { kind: "agent" },
+	title: "Environment and region",
+	openedAt: "2026-11-11T10:00:00.000Z",
+	questions: [
+		{
+			id: "env",
+			prompt: "Which environment?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{ id: "prod", label: "Production" },
+				{ id: "staging", label: "Staging" },
+			],
+		},
+		{
+			id: "region",
+			prompt: "Which region?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{ id: "us", label: "US" },
+				{ id: "eu", label: "EU" },
+			],
+		},
+	],
+};
+
 const agent = () =>
 	({
 		id: "claude-code",
@@ -219,5 +295,102 @@ describe("composer dock lead (#1345)", () => {
 			);
 		});
 		expect(q("ask-dock-allow")?.getAttribute("data-variant")).toBe("primary");
+	});
+
+	it("makes Deny with a reason submit primary when empty and secondary once typed", async () => {
+		await renderComposer({
+			dock: (
+				<AskDock
+					asks={[PERMISSION_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+		await act(async () => {
+			q("ask-dock-deny-reason")?.click();
+		});
+		const reasonInput = q("ask-dock-reason");
+		expect(reasonInput).not.toBeNull();
+		const denySubmit = reasonInput
+			?.closest("form")
+			?.querySelector<HTMLButtonElement>('button[type="submit"]');
+		expect(denySubmit?.textContent).toBe("Deny");
+
+		const box = q("composer-box") as HTMLElement;
+		expect(denySubmit?.getAttribute("data-variant")).toBe("primary");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
+		expect(
+			Array.from(
+				box.querySelectorAll<HTMLElement>(
+					'[data-variant="primary"], [data-variant="default"]',
+				),
+			),
+		).toEqual([denySubmit]);
+
+		await typeFeedback("Use staging instead");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("primary");
+		expect(denySubmit?.getAttribute("data-variant")).toBe("secondary");
+		expect(primaryControls(box)).toEqual(["composer-send"]);
+	});
+
+	it("keeps Send primary when a lone single-select question is docked and the composer is empty", async () => {
+		await renderComposer({
+			dock: (
+				<AskDock
+					asks={[SINGLE_PICK_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+		const box = q("composer-box") as HTMLElement;
+		expect(q("ask-dock-submit")).toBeNull();
+		expect(
+			q("ask-dock")?.querySelector(
+				'[data-variant="primary"], [data-variant="default"]',
+			),
+		).toBeNull();
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("primary");
+		expect(primaryControls(box)).toEqual(["composer-send"]);
+	});
+
+	it("makes Answer primary when a multi-select question is docked and the composer is empty", async () => {
+		await renderComposer({
+			dock: (
+				<AskDock
+					asks={[MULTI_SELECT_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+		const box = q("composer-box") as HTMLElement;
+		expect(q("ask-dock-submit")?.getAttribute("data-variant")).toBe("primary");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
+		expect(primaryControls(box)).toEqual(["ask-dock-submit"]);
+
+		await typeFeedback("Wait for both");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("primary");
+		expect(q("ask-dock-submit")?.getAttribute("data-variant")).toBe(
+			"secondary",
+		);
+		expect(primaryControls(box)).toEqual(["composer-send"]);
+	});
+
+	it("makes Answer primary when a multi-question ask is docked and the composer is empty", async () => {
+		await renderComposer({
+			dock: (
+				<AskDock
+					asks={[MULTI_QUESTION_ASK]}
+					threadId={THREAD}
+					agent="Claude Code"
+				/>
+			),
+		});
+		const box = q("composer-box") as HTMLElement;
+		expect(q("ask-dock-submit")?.getAttribute("data-variant")).toBe("primary");
+		expect(q("composer-send")?.getAttribute("data-variant")).toBe("secondary");
+		expect(primaryControls(box)).toEqual(["ask-dock-submit"]);
 	});
 });
