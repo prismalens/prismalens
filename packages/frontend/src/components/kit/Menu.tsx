@@ -8,8 +8,10 @@ import {
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
+	type RefObject,
 	Suspense,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -40,16 +42,42 @@ export const ContextMenuAt = lazyPart(
 /** How a trigger was pressed: a key opens a menu on its first item (APG menu button). */
 export type Press = true | "key";
 
+/** Set while a focused trigger is swapped out as its code arrives: its replacement takes focus. */
+export type Handoff = { current: boolean };
+
+/** Hands focus across the swap (the held trigger, then Radix's), else it falls to the page. */
+export function useHandoff(
+	handoff: Handoff | undefined,
+	el: RefObject<HTMLElement | null>,
+) {
+	useLayoutEffect(() => {
+		const node = el.current;
+		if (handoff?.current) {
+			handoff.current = false;
+			node?.focus({ preventScroll: true });
+		}
+		return () => {
+			if (handoff && node && node === document.activeElement)
+				handoff.current = true;
+		};
+	}, [handoff, el]);
+}
+
 /** A trigger pressed before the menu's code arrived: the menu opens once it does. */
 export function Pressed({
 	onPress,
 	children,
+	handoff,
 }: {
 	onPress: (by: Press) => void;
 	children: ReactNode;
+	handoff?: Handoff;
 }) {
+	const el = useRef<HTMLElement>(null);
+	useHandoff(handoff, el);
 	return (
 		<Slot.Root
+			ref={el}
 			onPointerDown={(e: PointerEvent) => {
 				if (e.button !== 0) return;
 				// As Radix's trigger does: the press swaps this button out, and the browser's focus
@@ -72,9 +100,11 @@ export function Pressed({
 export function Menu(props: MenuProps) {
 	const ready = useAfterFirstContent();
 	const [pressed, setPressed] = useState<Press | false>(false);
+	const handoff = useRef(false);
 	// A held-open menu is its parent's: an early press asks the parent too.
 	const held = (
 		<Pressed
+			handoff={handoff}
 			onPress={(by) => {
 				setPressed(by);
 				props.onOpenChange?.(true);
@@ -86,7 +116,11 @@ export function Menu(props: MenuProps) {
 	if (!ready && !pressed) return held;
 	return (
 		<Suspense fallback={held}>
-			<MenuPart {...props} defaultOpen={pressed || undefined} />
+			<MenuPart
+				{...props}
+				defaultOpen={pressed || undefined}
+				handoff={handoff}
+			/>
 		</Suspense>
 	);
 }

@@ -102,6 +102,7 @@ export function SurfaceMore<S extends SurfaceId>({
 }) {
 	const ready = useAfterFirstContent();
 	const [pressed, setPressed] = useState<Press | false>(false);
+	const handoff = useRef(false);
 	const registry = useRegistry();
 	const triggerOf = (label: string) =>
 		trigger ?? (
@@ -116,6 +117,7 @@ export function SurfaceMore<S extends SurfaceId>({
 		);
 	const held = (
 		<Pressed
+			handoff={handoff}
 			onPress={(by) => {
 				setPressed(by);
 				onOpenChange?.(true);
@@ -136,6 +138,7 @@ export function SurfaceMore<S extends SurfaceId>({
 				open={open}
 				onOpenChange={onOpenChange}
 				defaultOpen={pressed || undefined}
+				handoff={handoff}
 				lead={lead}
 			/>
 		</Suspense>

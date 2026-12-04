@@ -8,6 +8,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { plainKey } from "./edges";
+import { type Handoff, useHandoff } from "./Menu";
 import { FAMILY_CLASS, type KitPopoverProps, SURFACE } from "./Popover";
 
 // The popover's Radix half: loaded after a page's first content, or when one opens (#1101 category 12).
@@ -25,15 +26,18 @@ export function KitPopover({
 	contentProps,
 	dismiss,
 	defaultOpen,
+	handoff,
 }: KitPopoverProps & {
 	/** Pressed before this code arrived: it opens as it mounts. */
 	defaultOpen?: boolean;
+	handoff?: Handoff;
 }) {
 	// Beside a row needs room; on a phone the card opens below its trigger.
 	const roomy = useMediaQuery("(min-width: 640px)");
 	const placed = side === "right" && !roomy ? "bottom" : side;
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const tabbedOut = useRef(false);
+	useHandoff(handoff, triggerRef);
 	const t = (
 		<PopoverPrimitive.Trigger ref={triggerRef} asChild>
 			{trigger}
