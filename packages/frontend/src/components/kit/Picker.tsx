@@ -152,7 +152,7 @@ export function Picker({
 			onClick={locked ? () => setTold(true) : undefined}
 			onBlur={locked ? () => setTold(false) : undefined}
 			className={cn(
-				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
+				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
 				locked || disabled
 					? "cursor-default"
 					: "hover:bg-surface-3 hover:text-text-1",
@@ -174,12 +174,15 @@ export function Picker({
 				</span>
 			)}
 			{locked ? (
-				<Lock aria-hidden className="size-3 shrink-0 text-text-3" />
+				<Lock
+					aria-hidden
+					className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
+				/>
 			) : (
 				<ChevronDown
 					aria-hidden
 					className={cn(
-						"size-3 shrink-0 text-text-3",
+						"size-3.5 shrink-0 stroke-[1.75] text-text-3",
 						compact && "max-sm:hidden",
 					)}
 				/>
