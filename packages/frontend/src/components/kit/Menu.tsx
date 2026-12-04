@@ -52,9 +52,12 @@ export function useHandoff(
 ) {
 	useLayoutEffect(() => {
 		const node = el.current;
-		if (handoff?.current) {
+		if (handoff?.current && node) {
 			handoff.current = false;
-			node?.focus({ preventScroll: true });
+			// A ⋯ shown only on hover or focus is hidden at this instant (app.css `[data-handoff]`).
+			node.setAttribute("data-handoff", "");
+			node.focus({ preventScroll: true });
+			node.removeAttribute("data-handoff");
 		}
 		return () => {
 			if (handoff && node && node === document.activeElement)
