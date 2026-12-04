@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fieldAt, guard, stringsIn } from "@prismalens/registry";
 import { g1, g2, g3, g5, g6 } from "@prismalens/registry/ui";
 
@@ -133,5 +136,135 @@ export const rendered = guard(
 				(u) =>
 					`${c.kind} "${u.id}" is rendered in ${u.file} but not registered`,
 			);
+	},
+);
+
+/** The frontend package root, where an owner's `module` path starts. */
+const appRoot = fileURLToPath(new URL("../..", import.meta.url));
+const read = (rel: string) => {
+	const f = join(appRoot, rel);
+	return existsSync(f) ? readFileSync(f, "utf8") : null;
+};
+const field = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** A behaviour's owner module exists and exports its name; a component owner's root carries `data-behaviour`. */
+export const owned = guard(
+	"owned",
+	'Point owner at { module: "src/…", export: "<name>" } that exports it; give a component owner root data-behaviour="<id>".',
+	(c) =>
+		c.entries.flatMap((e) => {
+			const module = field(fieldAt(e.fields, "owner.module"));
+			const name = field(fieldAt(e.fields, "owner.export"));
+			const text = read(module);
+			if (text === null)
+				return [`behaviour "${e.id}" owner module ${module} does not exist`];
+			const exported = new RegExp(
+				`export\\s+(?:async\\s+)?(?:function|const|class|let)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b`,
+			);
+			if (!exported.test(text))
+				return [`behaviour "${e.id}" owner ${module} does not export ${name}`];
+			const component = /\.tsx$/.test(module) && /^[A-Z]/.test(name);
+			const drawn = (c.manifest.uses[c.kind] ?? []).some(
+				(u) => u.id === e.id && u.file === module.replace(/^src\//, ""),
+			);
+			return component && !drawn && !text.includes(`data-behaviour="${e.id}"`)
+				? [
+						`behaviour "${e.id}" owner ${name} is a component whose root has no data-behaviour="${e.id}"`,
+					]
+				: [];
+		}),
+);
+
+/** A composite's states are drawn by the gallery; other classes may omit states. */
+export const statedIfDrawn = guard(
+	"stated",
+	'Give a composite states: { default: "<id>", phone: "<id>" } that a design/gallery.*.tsx draws.',
+	(c) => {
+		const drawn = new Set(c.manifest.gallery);
+		return c.entries.flatMap((e) => {
+			const s = e.fields.states;
+			if (s === undefined)
+				return e.fields.class === "composite"
+					? [`behaviour "${e.id}" is a composite with no states`]
+					: [];
+			if (!s || typeof s !== "object" || Array.isArray(s))
+				return [`behaviour "${e.id}" has no literal states`];
+			const states = s as Readonly<Record<string, unknown>>;
+			return [
+				...["default", "phone"]
+					.filter((n) => !(n in states))
+					.map((n) => `behaviour "${e.id}" has no ${n} state`),
+				...Object.entries(states)
+					.filter(([, g]) => typeof g !== "string" || !drawn.has(g))
+					.map(
+						([n, g]) =>
+							`behaviour "${e.id}" state ${n} names "${String(g)}", which the gallery does not draw`,
+					),
+			];
+		});
+	},
+);
+
+/** Every row has a test whose title carries `@behaviour:<id>#<row>`, and every such tag names a real row. */
+export const contracted = guard(
+	"contracted",
+	'Write a test titled "… @behaviour:<id>#<row>" for each row (the tag counts only in a test( or it( title), or drop the row.',
+	(c) => {
+		const tags = (c.manifest.cases ?? []).flatMap((k) =>
+			(k.behaviours ?? []).map((t) => ({ tag: t, file: k.file })),
+		);
+		const have = new Set(tags.map((t) => t.tag));
+		const rows = new Map(
+			c.entries.map((e) => [
+				e.id,
+				new Set(stringsIn(fieldAt(e.fields, "rows"))),
+			]),
+		);
+		return [
+			...c.entries.flatMap((e) =>
+				[...(rows.get(e.id) ?? [])]
+					.filter((r) => !have.has(`${e.id}#${r}`))
+					.map(
+						(r) =>
+							`behaviour "${e.id}" row ${r} has no test titled @behaviour:${e.id}#${r}`,
+					),
+			),
+			...tags
+				.filter(({ tag }) => {
+					const [id = "", row = ""] = tag.split("#");
+					return !rows.get(id)?.has(row);
+				})
+				.map(
+					({ tag, file }) =>
+						`${file} tags @behaviour:${tag}, which no behaviour registers`,
+				),
+		];
+	},
+);
+
+/** The lint a behaviour names is a registry plugin that biome.json loads. */
+export const linted = guard(
+	"linted",
+	"Name a rule whose plugin is biome-plugins/registry/l<n>-*.grit and listed in biome.json, or drop lint.",
+	(c) => {
+		const dir = join(appRoot, "biome-plugins/registry");
+		const plugins = existsSync(dir) ? readdirSync(dir) : [];
+		const biome = read("../../biome.json") ?? "";
+		return c.entries.flatMap((e) => {
+			const rule = field(e.fields.lint).toLowerCase();
+			if (!rule) return [];
+			const plugin = plugins.find(
+				(p) => p.startsWith(`${rule}-`) && p.endsWith(".grit"),
+			);
+			if (!plugin)
+				return [
+					`behaviour "${e.id}" names ${rule.toUpperCase()}, which has no plugin`,
+				];
+			return biome.includes(`biome-plugins/registry/${plugin}`)
+				? []
+				: [
+						`behaviour "${e.id}" names ${rule.toUpperCase()}, whose plugin biome.json does not load`,
+					];
+		});
 	},
 );

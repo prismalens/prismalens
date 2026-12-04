@@ -118,6 +118,7 @@ export function Menu({
 					collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
 					aria-label={label}
 					data-float="pop"
+					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 				>
 					<Items entries={entries} Item={DM.Item} Separator={DM.Separator} />
@@ -177,6 +178,7 @@ export function ContextMenuAt({
 					collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
 					aria-label={label}
 					data-float="pop"
+					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 					onCloseAutoFocus={(e) => {
 						if (!(back instanceof HTMLElement) || !back.isConnected) return;

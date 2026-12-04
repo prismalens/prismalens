@@ -15,6 +15,7 @@ import {
 	EXPORT,
 	type Forbid,
 	type KindSource,
+	readBehaviourTags,
 	readCaseTags,
 	readClosed,
 	readEntries,
@@ -297,9 +298,16 @@ function readCases(cfg: Config): ManifestCase[] {
 		})
 		.sort()
 		.flatMap((file) => {
-			const tags = readCaseTags(readFileSync(join(cfg.root, file), "utf8"));
-			return tags.conditions.length || tags.walks.length || tags.surfaces.length
-				? [{ file, ...tags }]
+			const text = readFileSync(join(cfg.root, file), "utf8");
+			const tags = readCaseTags(text);
+			const behaviours = /\.tsx?$/.test(file)
+				? readBehaviourTags(file, text)
+				: [];
+			return tags.conditions.length ||
+				tags.walks.length ||
+				tags.surfaces.length ||
+				behaviours.length
+				? [{ file, ...tags, ...(behaviours.length ? { behaviours } : {}) }]
 				: [];
 		});
 }

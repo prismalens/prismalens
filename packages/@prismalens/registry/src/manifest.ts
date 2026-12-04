@@ -85,6 +85,8 @@ export interface ManifestCase {
 	readonly conditions: readonly string[];
 	readonly walks: readonly string[];
 	readonly surfaces: readonly string[];
+	/** `<id>#<row>` from `@behaviour:` tags in its test titles only (`readBehaviourTags`). */
+	readonly behaviours?: readonly string[];
 }
 
 /** Reads a dotted path such as `menus.more` out of an entry's literal fields. */
