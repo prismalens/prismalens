@@ -10,6 +10,7 @@
 //                           [--no-checks] [--checks-sim <running sim dir>]
 // Then the bar checks (scripts/sim/bar-checks.mjs) write checks.md beside measures.md.
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -369,7 +370,10 @@ export async function main(argv) {
 	let stats = null;
 	if (!argv.includes("--compare-only")) {
 		// A built sim serves packages/frontend/dist: rebuilding under it would break its pages.
-		const simState = join(ROOT, ".sim", "state.json");
+		const simState = join(
+			resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim")),
+			"state.json",
+		);
 		const builtSim =
 			existsSync(simState) &&
 			JSON.parse(readFileSync(simState, "utf8")).mode === "built";
@@ -381,6 +385,14 @@ export async function main(argv) {
 			`shooting the matrix and the notification log into ${join(out, "shots")}`,
 		);
 		stats = await runMatrix(out, themes, timeoutMin);
+		// Which build the shots are of: its index.html names every hashed bundle.
+		const index = join(FRONTEND, "dist/client/index.html");
+		if (existsSync(index))
+			writeFileSync(
+				join(out, "frontend-build.sha256"),
+				`${createHash("sha256").update(readFileSync(index)).digest("hex")}
+`,
+			);
 	}
 	const rows = writeMeasures(out, stats);
 	if (!references)
