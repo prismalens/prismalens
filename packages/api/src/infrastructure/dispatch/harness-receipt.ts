@@ -534,7 +534,7 @@ export function coalescedList(
 		return p;
 	};
 	return () => {
-		if (!running) return start();
+		if (!running) return queued ?? start();
 		queued ??= running
 			.catch(() => {})
 			.then(() => {

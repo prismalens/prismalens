@@ -62,11 +62,13 @@ for (const [label, check] of checks) {
 		// Fails closed: a check that cannot run is never read as a pass.
 		process.stderr.write(`${e instanceof Error ? e.message : e}\n`);
 		process.stderr.write(`${label} check could not run (exit 1)\n`);
-		process.exit(2);
+		fail = 2;
+		break;
 	}
 	if (hits.length) {
 		process.stdout.write(`${label}\n${hits.join("\n")}\n\n`);
 		fail = 1;
 	}
 }
-process.exit(fail);
+// exitCode, not exit(): a pipe write is asynchronous on macOS and Windows and exit() cuts it off.
+process.exitCode = fail;
