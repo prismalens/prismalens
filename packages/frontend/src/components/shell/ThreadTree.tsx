@@ -1166,7 +1166,7 @@ const RowFix = lazyPart(
 function ReasonMark({ reason }: { reason: ReasonToken }) {
 	const look = markLook("reason", reason.mark);
 	return (
-		<span className={cn(GLYPH_COL, "text-text-3")} data-reason={reason.mark}>
+		<span className="flex shrink-0 text-text-3" data-reason={reason.mark}>
 			<Mark label={reason.words} testId="row-detail">
 				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
 				{reason.token && <span>{reason.token}</span>}

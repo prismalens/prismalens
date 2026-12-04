@@ -17,15 +17,17 @@ export function DistinctName({
 	className?: string;
 	tail?: number;
 }) {
-	if (name.length <= tail + 8) {
+	// Code points, so the cut never splits a surrogate pair.
+	const chars = Array.from(name);
+	if (chars.length <= tail + 8) {
 		return (
 			<span className={cn("min-w-0 flex-1 truncate", className)}>{name}</span>
 		);
 	}
 	return (
 		<span className={cn("flex min-w-0 flex-1", className)}>
-			<span className="min-w-0 truncate">{name.slice(0, -tail)}</span>
-			<span className="shrink-0">{name.slice(-tail)}</span>
+			<span className="min-w-0 truncate">{chars.slice(0, -tail).join("")}</span>
+			<span className="shrink-0">{chars.slice(-tail).join("")}</span>
 		</span>
 	);
 }
