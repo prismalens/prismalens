@@ -7,6 +7,7 @@
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openGallery } from "../steps/gallery";
+import { visit } from "../steps/product";
 
 const MODEL = [
 	"Opus 5.5 Current",
@@ -618,7 +619,131 @@ async function caret(page: Page) {
 	await caretMid(page, "picker-rail");
 }
 
+/** Where each Picker's focus goes on open: its search, or the list when it has none. */
+const HOME = {
+	search: { testId: "picker-search", role: "combobox", inOption: false },
+	list: { testId: "", role: "listbox", inOption: false },
+};
+
+type Reopened = { trigger: Locator; popup: Locator; home: keyof typeof HOME };
+
+async function galleryPicker(
+	page: Page,
+	id: "picker-mode" | "picker-rail",
+): Promise<Reopened> {
+	await openGallery(page);
+	const meta = PICKERS[id];
+	const trigger = page
+		.locator(`[data-kit-state="${id}"]`)
+		.getByTestId(meta.trigger);
+	await trigger.evaluate((el) => {
+		el.scrollIntoView({ block: "center", inline: "nearest" });
+	});
+	return {
+		trigger,
+		popup: page.locator(pop(meta.label)),
+		home: id === "picker-mode" ? "list" : "search",
+	};
+}
+
+async function agentPicker(page: Page): Promise<Reopened> {
+	for (const id of ["opencode", "claude-code"]) {
+		const res = await page.request.post("/api/settings/harness/check", {
+			data: { id },
+		});
+		expect(res.status(), await res.text()).toBe(200);
+	}
+	await visit(page, "/new?incident=true&none=true");
+	const trigger = page.getByTestId("agent-picker");
+	await expect(trigger).toBeVisible();
+	return {
+		trigger,
+		popup: page.getByTestId("agent-picker-list"),
+		home: "search",
+	};
+}
+
+/** One whole open and close first, so the quick keys meet a loaded popup. */
+async function openedOnce(page: Page, { trigger, home }: Reopened) {
+	await trigger.click();
+	await expect.poll(() => focusInside(page)).toEqual(HOME[home]);
+}
+
+/** Focus arrives within 1 s of the reopen, and is still there (not on the trigger) 1 s on. */
+async function holdsFocus(page: Page, { trigger, popup, home }: Reopened) {
+	await expect
+		.poll(() => focusInside(page), { timeout: 1000 })
+		.toEqual(HOME[home]);
+	await page.evaluate(
+		() => new Promise<void>((done) => setTimeout(done, 1000)),
+	);
+	expect(await focusInside(page)).toEqual(HOME[home]);
+	await expect(popup).toHaveCount(1);
+	await expect(trigger).not.toBeFocused();
+}
+
+async function quickKeys(page: Page, picker: Reopened) {
+	await openedOnce(page, picker);
+	await page.keyboard.press("Escape");
+	await expect(picker.popup).toHaveCount(0);
+	await picker.trigger.focus();
+	await expect(picker.trigger).toBeFocused();
+	for (const key of ["Enter", "Tab", "Shift+Tab", "Enter"]) {
+		await page.keyboard.press(key);
+	}
+	await holdsFocus(page, picker);
+}
+
+async function escapeThenReopen(
+	page: Page,
+	picker: Reopened,
+	by: "click" | "tap",
+) {
+	await openedOnce(page, picker);
+	await page.keyboard.press("Escape");
+	await picker.trigger[by]();
+	await holdsFocus(page, picker);
+}
+
 function desktop() {
+	test("Enter, Tab, Shift+Tab, Enter with no waits on picker-mode puts focus on the list within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await galleryPicker(page, "picker-mode"));
+	});
+	test("Escape then an immediate click on picker-mode puts focus on the list within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(
+			page,
+			await galleryPicker(page, "picker-mode"),
+			"click",
+		);
+	});
+	test("Enter, Tab, Shift+Tab, Enter with no waits on picker-rail puts focus on the search within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await galleryPicker(page, "picker-rail"));
+	});
+	test("Escape then an immediate click on picker-rail puts focus on the search within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(
+			page,
+			await galleryPicker(page, "picker-rail"),
+			"click",
+		);
+	});
+	test("Enter, Tab, Shift+Tab, Enter with no waits on the /new agent picker puts focus on the search within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await agentPicker(page));
+	});
+	test("Escape then an immediate click on the /new agent picker puts focus on the search within 1 s and keeps it off the trigger, at 1280×800 @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(page, await agentPicker(page), "click");
+	});
 	test("picker-model and picker-rail open on the search, picker-effort and picker-mode open on the list, and focus is never a row control, at 1280×800 @behaviour:picker#open-focus", async ({
 		page,
 	}) => {
@@ -738,6 +863,44 @@ function desktop() {
 }
 
 function phone() {
+	test("Enter, Tab, Shift+Tab, Enter with no waits on picker-mode puts focus on the list within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await galleryPicker(page, "picker-mode"));
+	});
+	test("Escape then an immediate tap on picker-mode puts focus on the list within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(
+			page,
+			await galleryPicker(page, "picker-mode"),
+			"tap",
+		);
+	});
+	test("Enter, Tab, Shift+Tab, Enter with no waits on picker-rail puts focus on the search within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await galleryPicker(page, "picker-rail"));
+	});
+	test("Escape then an immediate tap on picker-rail puts focus on the search within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(
+			page,
+			await galleryPicker(page, "picker-rail"),
+			"tap",
+		);
+	});
+	test("Enter, Tab, Shift+Tab, Enter with no waits on the /new agent picker puts focus on the search within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await quickKeys(page, await agentPicker(page));
+	});
+	test("Escape then an immediate tap on the /new agent picker puts focus on the search within 1 s and keeps it off the trigger, at 390×844 with touch @behaviour:picker#open-focus", async ({
+		page,
+	}) => {
+		await escapeThenReopen(page, await agentPicker(page), "tap");
+	});
 	test("picker-model and picker-rail open on the search, picker-effort and picker-mode open on the list, and focus is never a row control, at 390×844 with touch @behaviour:picker#open-focus", async ({
 		page,
 	}) => {

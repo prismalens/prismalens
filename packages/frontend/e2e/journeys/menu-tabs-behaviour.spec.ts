@@ -6,6 +6,7 @@
  */
 import { expect, type Page, test } from "@playwright/test";
 import { openGallery } from "../steps/gallery";
+import { visit } from "../steps/product";
 
 const HEADER = ["Rename", "Settle", "Archive"];
 const ROW = ["Rename", "Pin", "Archive", "Settle"];
@@ -97,6 +98,18 @@ async function tabCloses(page: Page) {
 			exact: true,
 		}),
 	};
+	await recordRuns(page);
+	for (const key of ["Tab", "Shift+Tab"] as const) {
+		const { menu } = await openWith(page, "Enter");
+		await page.keyboard.press(key);
+		await expect(menu).toHaveCount(0);
+		await expect(neighbours[key]).toBeFocused();
+	}
+	expect(await ran(page)).toEqual([]);
+}
+
+/** Records every menu item that is clicked, which is how a menu runs one. */
+async function recordRuns(page: Page) {
 	await page.evaluate(() => {
 		const seen = globalThis as { __ran?: string[] };
 		seen.__ran = [];
@@ -109,29 +122,137 @@ async function tabCloses(page: Page) {
 			true,
 		);
 	});
-	for (const key of ["Tab", "Shift+Tab"] as const) {
-		const { menu } = await openWith(page, "Enter");
-		await page.keyboard.press(key);
-		await expect(menu).toHaveCount(0);
-		await expect(neighbours[key]).toBeFocused();
-	}
-	expect(
-		await page.evaluate(() => (globalThis as { __ran?: string[] }).__ran),
-	).toEqual([]);
 }
 
-async function shiftF10(page: Page) {
-	await openGallery(page);
+function ran(page: Page) {
+	return page.evaluate(() => (globalThis as { __ran?: string[] }).__ran);
+}
+
+async function rowTarget(page: Page) {
 	const target = page.getByTestId("kit-context-target");
 	await target.evaluate((el) => {
 		el.scrollIntoView({ block: "center", inline: "nearest" });
 	});
 	await target.focus();
-	await page.keyboard.press("Shift+F10");
+	await expect(target).toBeFocused();
+	return target;
+}
+
+async function openRowMenu(page: Page, key: "Shift+F10" | "ContextMenu") {
+	await page.keyboard.press(key);
 	const menu = page.getByRole("menu", { name: "Row actions", exact: true });
 	await expect(menu).toBeVisible();
 	await expect(menu.getByRole("menuitem")).toHaveText(ROW);
-	await expect(menu.getByTestId("menu-rename")).toBeVisible();
+	return menu;
+}
+
+async function shiftF10(page: Page) {
+	await openGallery(page);
+	for (const key of ["Shift+F10", "ContextMenu"] as const) {
+		await rowTarget(page);
+		const menu = await openRowMenu(page, key);
+		await expect(menu.getByTestId("menu-rename")).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+	}
+}
+
+/** A context menu is no Tab trap: it closes and the browser moves on from the row. */
+async function rowTabCloses(page: Page, key: "Tab" | "Shift+Tab") {
+	await openGallery(page);
+	const stop = {
+		Tab: page.getByTestId("sample.row-more"),
+		"Shift+Tab": page
+			.locator('[data-kit-state="menu-open"]')
+			.getByTestId("kit-menu-trigger"),
+	}[key];
+	await recordRuns(page);
+	await rowTarget(page);
+	const menu = await openRowMenu(page, "Shift+F10");
+	const rename = menu.getByTestId("menu-rename");
+	await rename.focus();
+	await expect(rename).toBeFocused();
+	await page.keyboard.press(key);
+	await expect(menu).toHaveCount(0);
+	await expect(stop).toBeFocused();
+	expect(await ran(page)).toEqual([]);
+}
+
+const SERVICES = ["alpha-api", "bravo-api", "charlie-api"];
+
+/** The real services list over three served rows, so each stop around bravo-api is known. */
+async function serviceRowMenu(page: Page) {
+	await page.route("**/api/services?*", async (route) => {
+		await route.fulfill({
+			json: {
+				data: SERVICES.map((name, i) => ({
+					id: `00000000-0000-4000-8000-00000000000${i}`,
+					name,
+					displayName: name,
+					description: null,
+					type: "service",
+					tier: "tier_3",
+					team: "platform",
+					slackChannel: null,
+					tags: null,
+					metadata: null,
+					createdAt: "2026-09-19T00:00:00.000Z",
+					updatedAt: "2026-09-19T00:00:00.000Z",
+				})),
+				total: SERVICES.length,
+			},
+		});
+	});
+	await visit(page, "/services");
+	const link = page.getByRole("link", { name: "bravo-api", exact: true });
+	await expect(link).toBeVisible();
+	await recordRuns(page);
+	await link.focus();
+	await expect(link).toBeFocused();
+	await page.keyboard.press("Shift+F10");
+	const menu = page.getByRole("menu", {
+		name: "bravo-api actions",
+		exact: true,
+	});
+	await expect(menu).toBeVisible();
+	await expect(menu.getByRole("menuitem")).toHaveText([
+		"Open",
+		"New thread about it",
+		"Edit",
+		"Copy link",
+		"Delete",
+	]);
+	return menu;
+}
+
+async function serviceFirstItem(page: Page) {
+	const menu = await serviceRowMenu(page);
+	await expect(
+		menu.getByRole("menuitem", { name: "Open", exact: true }),
+	).toBeFocused();
+}
+
+/** `touch` shows every card's actions button, so it is the stop before bravo-api. */
+async function serviceTabCloses(
+	page: Page,
+	key: "Tab" | "Shift+Tab",
+	touch = false,
+) {
+	const menu = await serviceRowMenu(page);
+	const stop = {
+		Tab: page.getByRole("button", { name: "bravo-api actions", exact: true }),
+		"Shift+Tab": touch
+			? page.getByRole("button", { name: "alpha-api actions", exact: true })
+			: page.getByRole("link", { name: "alpha-api", exact: true }),
+	}[key];
+	const open = menu.getByRole("menuitem", { name: "Open", exact: true });
+	await open.focus();
+	await expect(open).toBeFocused();
+	await page.keyboard.press(key);
+	await expect(menu).toHaveCount(0);
+	await expect(stop).toBeFocused();
+	await expect(page).toHaveURL(/\/services$/);
+	expect(await ran(page)).toEqual([]);
 }
 
 async function tabsOf(page: Page) {
@@ -229,6 +350,31 @@ async function end(page: Page) {
 }
 
 function at1280() {
+	test("Tab from Rename in Row actions closes it, runs nothing, and focuses Tool actions, the stop after the row, at 1280×800 @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await rowTabCloses(page, "Tab");
+	});
+	test("Shift+Tab from Rename in Row actions closes it, runs nothing, and focuses Thread actions, the stop before the row, at 1280×800 @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await rowTabCloses(page, "Shift+Tab");
+	});
+	test("Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the bravo-api actions button, at 1280×800 @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await serviceTabCloses(page, "Tab");
+	});
+	test("Shift+Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the alpha-api link, at 1280×800 @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await serviceTabCloses(page, "Shift+Tab");
+	});
+	test("Shift+F10 on the bravo-api service row opens Open, New thread about it, Edit, Copy link, Delete and focuses Open, at 1280×800 @behaviour:menu#shift-f10", async ({
+		page,
+	}) => {
+		await serviceFirstItem(page);
+	});
 	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 1280×800 @behaviour:menu#enter-opens", async ({
 		page,
 	}) => {
@@ -259,7 +405,7 @@ function at1280() {
 	}) => {
 		await tabCloses(page);
 	});
-	test("Shift+F10 on the row opens Row actions with Rename, Pin, Archive, Settle, at 1280×800 @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 and the ContextMenu key on the row each open Row actions with Rename, Pin, Archive, Settle and focus Rename, at 1280×800 @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
 		await shiftF10(page);
@@ -297,6 +443,31 @@ function at1280() {
 }
 
 function at390() {
+	test("Tab from Rename in Row actions closes it, runs nothing, and focuses Tool actions, the stop after the row, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await rowTabCloses(page, "Tab");
+	});
+	test("Shift+Tab from Rename in Row actions closes it, runs nothing, and focuses Thread actions, the stop before the row, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await rowTabCloses(page, "Shift+Tab");
+	});
+	test("Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the bravo-api actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await serviceTabCloses(page, "Tab");
+	});
+	test("Shift+Tab from Open in the bravo-api service row menu closes it, runs nothing, stays on /services, and focuses the alpha-api actions button, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+		page,
+	}) => {
+		await serviceTabCloses(page, "Shift+Tab", true);
+	});
+	test("Shift+F10 on the bravo-api service row opens Open, New thread about it, Edit, Copy link, Delete and focuses Open, at 390×844 with touch @behaviour:menu#shift-f10", async ({
+		page,
+	}) => {
+		await serviceFirstItem(page);
+	});
 	test("Enter on Thread actions opens the menu, focuses Rename, and lists Rename, Settle, Archive, at 390×844 with touch @behaviour:menu#enter-opens", async ({
 		page,
 	}) => {
@@ -327,7 +498,7 @@ function at390() {
 	}) => {
 		await tabCloses(page);
 	});
-	test("Shift+F10 on the row opens Row actions with Rename, Pin, Archive, Settle, at 390×844 with touch @behaviour:menu#shift-f10", async ({
+	test("Shift+F10 and the ContextMenu key on the row each open Row actions with Rename, Pin, Archive, Settle and focus Rename, at 390×844 with touch @behaviour:menu#shift-f10", async ({
 		page,
 	}) => {
 		await shiftF10(page);
