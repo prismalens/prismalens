@@ -8,5 +8,7 @@ if [ $# -gt 0 ]; then files=$(printf '%s\n' "$@" | grep -E '\.css$'); else files
 fail=0
 gate() { if [ -n "$1" ]; then printf '%s\n%s\n\n' "$2" "$1"; fail=1; fi; }
 gate "$(echo "$files" | xargs -r grep -nHE '^\s*border(-(top|right|bottom|left))?\s*:' | grep -vE ':\s*(0|none)\s*;')" "border as structure:"
-gate "$(echo "$files" | xargs -r grep -nHE 'raised-edge|hairline-strong|inset 0 0 0 1px')" "deleted token:"
+gate "$(echo "$files" | xargs -r grep -nHE 'raised-edge|hairline-strong')" "deleted token:"
+# An inset ring is an edge, except inside an elevation token, where it is part of the shadow (rule 14).
+gate "$(echo "$files" | grep -v '^src/styles/tokens.css$' | xargs -r grep -nHE 'inset 0 0 0 1px')" "inset ring outside an elevation token:"
 exit $fail
