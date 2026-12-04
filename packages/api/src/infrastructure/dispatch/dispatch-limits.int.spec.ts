@@ -219,9 +219,7 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.stop();
 	});
 
-	// KNOWN BUG, expected to fail: a job claimed while no cap was set is recorded with no agent,
-	// so a cap set afterwards does not count it. Drop `.fails` with the fix.
-	it.fails("a per-agent cap set while that agent's runs are live counts them", async () => {
+	it("a per-agent cap set while that agent's runs are live counts them", async () => {
 		const l = await loop();
 		await l.queue(names("early", 2), "claude-code");
 		await l.dispatcher.tick();
