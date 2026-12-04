@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
+import {
+	detail,
+	fireIncident,
+	LIVE,
+	visit,
+	waitForRun,
+} from "../steps/product";
+import { fixtureRepo, openMakeService } from "./fresh-workspace";
+
+/** Counts POSTs to `match` and holds the ones `hold` names until `release`. */
+function holdPosts(
+	page: Page,
+	match: (url: URL) => boolean,
+	hold: (url: URL) => boolean,
+) {
+	const posts: string[] = [];
+	const settled: string[] = [];
+	let releaseHeld: () => void = () => {};
+	const gate = new Promise<void>((resolve) => {
+		releaseHeld = resolve;
+	});
+	const ready = page.context().route(
+		(url) => match(url),
+		async (route) => {
+			if (route.request().method() !== "POST") return route.fallback();
+			const url = new URL(route.request().url());
+			posts.push(url.pathname);
+			if (hold(url)) await gate;
+			await route.fallback();
+			settled.push(url.pathname);
+		},
+	);
+	return { posts, settled, release: () => releaseHeld(), ready };
+}
+
+test.describe("action admission", () => {
+	test("a reported incident's Investigate again from the header sends one run request @behaviour:action#investigate-once", async ({
+		page,
+		alertmanager,
+		deliverWebhook,
+		unique,
+	}) => {
+		test.setTimeout(120_000);
+		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+			name: unique("InvestigateOnce"),
+			service: LIVE,
+			session: "success",
+		});
+		const run = await waitForRun(
+			page,
+			made.id,
+			(r) => r.status === "completed",
+			"the reported run",
+		);
+		const held = holdPosts(
+			page,
+			(url) => url.pathname === `/api/incidents/${made.id}/investigate`,
+			() => true,
+		);
+		await held.ready;
+		await visit(
+			page,
+			`/incidents/${made.id}/conversation?investigation=${run.id}`,
+		);
+		await page.getByTestId("header-more").click();
+		await page.getByTestId("menu-investigateAgain").click();
+		await expect.poll(() => held.posts.length).toBe(1);
+		await page.getByTestId("header-more").click();
+		expect(held.posts).toEqual([`/api/incidents/${made.id}/investigate`]);
+		expect(held.settled).toEqual([]);
+		held.release();
+		await expect.poll(() => held.settled.length).toBe(1);
+		await expect
+			.poll(async () => (await detail(page, made.id)).investigations?.length)
+			.toBe(2);
+	});
+
+	test("a second incident's Investigate again proceeds while the first incident's run is held @behaviour:action#other-target", async ({
+		page,
+		alertmanager,
+		deliverWebhook,
+		unique,
+	}) => {
+		test.setTimeout(180_000);
+		const first = await fireIncident(page, alertmanager, deliverWebhook, {
+			name: unique("InvestigateHeld"),
+			service: LIVE,
+			session: "success",
+		});
+		const second = await fireIncident(page, alertmanager, deliverWebhook, {
+			name: unique("InvestigateOther"),
+			service: LIVE,
+			session: "success",
+		});
+		const firstRun = await waitForRun(
+			page,
+			first.id,
+			(r) => r.status === "completed",
+			"the first reported run",
+		);
+		await waitForRun(
+			page,
+			second.id,
+			(r) => r.status === "completed",
+			"the second reported run",
+		);
+		const held = holdPosts(
+			page,
+			(url) => /\/api\/incidents\/[^/]+\/investigate$/.test(url.pathname),
+			(url) => url.pathname === `/api/incidents/${first.id}/investigate`,
+		);
+		await held.ready;
+		await visit(
+			page,
+			`/incidents/${first.id}/conversation?investigation=${firstRun.id}`,
+		);
+		await page.getByTestId("header-more").click();
+		await page.getByTestId("menu-investigateAgain").click();
+		await expect.poll(() => held.posts.length).toBe(1);
+		const other = await page.context().newPage();
+		await visit(other, `/incidents/${second.id}/conversation`);
+		await other.getByTestId("header-more").click();
+		await other.getByTestId("menu-investigateAgain").click();
+		await expect
+			.poll(() => held.settled.slice())
+			.toEqual([`/api/incidents/${second.id}/investigate`]);
+		expect(held.posts).toEqual([
+			`/api/incidents/${first.id}/investigate`,
+			`/api/incidents/${second.id}/investigate`,
+		]);
+		await expect
+			.poll(async () => (await detail(page, second.id)).investigations?.length)
+			.toBe(2);
+		expect((await detail(page, first.id)).investigations?.length).toBe(1);
+		held.release();
+		await expect
+			.poll(async () => (await detail(page, first.id)).investigations?.length)
+			.toBe(2);
+	});
+
+	test("Enter in the service name and a click on Make service send one create, and the button stays pending until it settles @behaviour:action#submit-once", async ({
+		page,
+	}) => {
+		const dir = fixtureRepo("submit-once");
+		const added = await page.request.post("/api/repositories/source", {
+			data: { source: dir },
+		});
+		expect(added.ok(), await added.text()).toBe(true);
+		const repo = (await added.json()) as { id: string; fullName: string };
+		const form = await openMakeService(page, repo.fullName);
+		const name = form.getByTestId("make-service-name");
+		const submit = form.getByTestId("make-service-submit");
+		await name.fill("checkout-api");
+		let creates = 0;
+		let releaseCreate: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			releaseCreate = resolve;
+		});
+		await page.route(
+			(url) => url.pathname === "/api/services",
+			async (route) => {
+				if (route.request().method() !== "POST") return route.fallback();
+				creates += 1;
+				await gate;
+				await route.fallback();
+			},
+		);
+		await submit.click();
+		await expect.poll(() => creates).toBe(1);
+		await expect(submit).toBeDisabled();
+		await expect(name).toHaveJSProperty("readOnly", true);
+		await name.press("Enter");
+		expect(creates).toBe(1);
+		releaseCreate();
+		await expect
+			.poll(async () => {
+				const listed = await page.request.get("/api/services?limit=100");
+				const body = (await listed.json()) as { data: { name: string }[] };
+				return body.data.some((s) => s.name === "checkout-api");
+			})
+			.toBe(true);
+		expect(creates).toBe(1);
+	});
+
+	// Regression guard: main already sends one create and a second link after a
+	// failed link (MakeService keeps the created id). This journey holds that.
+	test("a failed link then retry sends one create and two link requests @behaviour:action#link-retry", async ({
+		page,
+	}) => {
+		const dir = fixtureRepo("link-retry");
+		const added = await page.request.post("/api/repositories/source", {
+			data: { source: dir },
+		});
+		expect(added.ok(), await added.text()).toBe(true);
+		const repo = (await added.json()) as { id: string; fullName: string };
+		const form = await openMakeService(page, repo.fullName);
+		let creates = 0;
+		let links = 0;
+		await page.route(
+			(url) => url.pathname === "/api/services",
+			async (route) => {
+				if (route.request().method() === "POST") creates += 1;
+				await route.fallback();
+			},
+		);
+		await page.route(
+			(url) => url.pathname === `/api/repositories/${repo.id}/link`,
+			async (route) => {
+				if (route.request().method() !== "POST") return route.fallback();
+				links += 1;
+				if (links === 1)
+					await route.fulfill({
+						status: 500,
+						contentType: "application/json",
+						body: JSON.stringify({ message: "link failed" }),
+					});
+				else await route.fallback();
+			},
+		);
+		const serviceName = `link-retry-${Date.now()}`;
+		await form.getByTestId("make-service-name").fill(serviceName);
+		await form.getByTestId("make-service-submit").click();
+		await expect(form.getByRole("alert")).toHaveText("link failed");
+		expect(creates).toBe(1);
+		expect(links).toBe(1);
+		await form.getByTestId("make-service-submit").click();
+		await expect(form).toBeHidden();
+		expect(creates).toBe(1);
+		expect(links).toBe(2);
+	});
+
+	test("Test stays pending and the saved status stays Not tested yet until the connections re-read lands @behaviour:action#refreshes @behaviour:action#saved-status", async ({
+		page,
+		alertmanager,
+	}) => {
+		const label = `Untested ${Date.now()}`;
+		const saved = await page.request.post("/api/sources/connect", {
+			data: {
+				type: "alertmanager",
+				url: alertmanager.url,
+				credential: { kind: "none" },
+				label,
+				saveUntested: true,
+			},
+		});
+		expect(saved.ok(), await saved.text()).toBe(true);
+		await visit(page, "/settings");
+		await page.getByTestId("settings-nav-sources").click();
+		const row = page.getByTestId("source-row").filter({ hasText: label });
+		await expect(row.getByTestId("source-state")).toHaveText("Not tested yet");
+		await row.getByRole("button").first().click();
+		const button = row.getByTestId("source-test-saved");
+		await expect(button).toBeEnabled();
+		let posts = 0;
+		const rereads: string[] = [];
+		let releaseReads: () => void = () => {};
+		const reads = new Promise<void>((resolve) => {
+			releaseReads = resolve;
+		});
+		await page.route(
+			(url) => url.pathname.startsWith("/api/"),
+			async (route) => {
+				const url = new URL(route.request().url());
+				const method = route.request().method();
+				const testing = method === "POST" && url.pathname.endsWith("/test");
+				const reread =
+					method === "GET" &&
+					(url.pathname.includes("/sources") ||
+						url.pathname.includes("/connections"));
+				if (testing) posts += 1;
+				if (reread) {
+					rereads.push(`${method} ${url.pathname}`);
+					await reads;
+				}
+				await route.fallback();
+			},
+		);
+		await button.click();
+		await expect(button).toBeDisabled();
+		await expect(button).toHaveAttribute("aria-busy", "true");
+		await expect(button).toHaveAttribute("data-pending", "true");
+		await expect(row.getByTestId("source-state")).toHaveText("Not tested yet");
+		expect(posts).toBe(1);
+		await expect
+			.poll(() => rereads.slice().sort())
+			.toEqual(["GET /api/integrations/connections", "GET /api/sources"]);
+		releaseReads();
+		await expect(row.getByTestId("source-state")).toHaveText("Connected");
+		await expect(button).toBeEnabled();
+		await expect(button).not.toHaveAttribute("data-pending");
+		expect(posts).toBe(1);
+	});
+});
