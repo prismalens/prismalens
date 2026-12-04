@@ -17,13 +17,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
-import {
-	connect,
-	events,
-	sleep,
-	startThread,
-	waitFor,
-} from "../fakes/conditions/lib.mjs";
+import { connect, events, sleep, waitFor } from "../fakes/conditions/lib.mjs";
 import { ROOT } from "./lib.mjs";
 
 export const CASES = /** @type {const} */ (["h", "f"]);
@@ -155,8 +149,11 @@ export const TARGET = 59;
 /** A slice exactly ten seeded names hold: w050..w059. */
 export const SLICE = "reconciliation-w05";
 
-/** Distinct tails on one long shared stem; RTL names mix Arabic and Hebrew with LTR. */
-export function similarNames(count = 100) {
+/**
+ * Distinct tails on one long shared stem; RTL names mix Arabic and Hebrew with LTR. `tag`
+ * prefixes every name, so a rerun on the same sim never adds a second row of the same name.
+ */
+export function similarNames(count = 100, tag = "") {
 	const stem = "checkout-service-payments-gateway-reconciliation-";
 	const rtl = [
 		"خدمة-الدفع",
@@ -170,8 +167,8 @@ export function similarNames(count = 100) {
 		const tail = `w${String(i).padStart(3, "0")}x${((i * 7919) % 97).toString(36)}`;
 		names.push(
 			i % 10 === 9
-				? `${rtl[((i / 10) % rtl.length) | 0]}-${stem}${tail}`
-				: `${stem}${tail}`,
+				? `${tag}${rtl[((i / 10) % rtl.length) | 0]}-${stem}${tail}`
+				: `${tag}${stem}${tail}`,
 		);
 	}
 	return names;
@@ -202,7 +199,7 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		],
 		template,
 	);
-	const names = similarNames(100);
+	const names = similarNames(100, `r${Date.now().toString(36).slice(-5)}-`);
 	/** @type {{ name: string, source: string, id: string, url: string, fullName: string }[]} */
 	const repos = [];
 	for (const name of names) {
@@ -223,7 +220,7 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 	const target = repos[TARGET];
 	// Every seeded name holding this slice: the target, its RTL twin and eight LTR ones.
 	const slice = SLICE;
-	const twins = repos.filter((r) => r.fullName.includes(slice)).length;
+	const twins = repos.filter((r) => r.fullName.includes(slice));
 
 	const { chromium } = createRequire(
 		join(ROOT, "packages/frontend/package.json"),
@@ -244,33 +241,49 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		await trigger.click();
 		// A slice several rows share, so a list still paging in can't pass by luck.
 		await page.getByTestId("picker-search").fill(slice);
-		const options = page.getByRole("option");
+		// This run's rows holding the slice, each by its project id: all ten must show.
+		const showing = async () => {
+			let n = 0;
+			for (const r of twins)
+				n += await page.getByTestId(`subject-project-${r.id}`).count();
+			return n;
+		};
 		const until = Date.now() + 60_000;
-		while ((await options.count()) !== twins && Date.now() < until)
+		while ((await showing()) !== twins.length && Date.now() < until)
 			await sleep(500);
-		const shown = await options.count();
-		if (shown !== twins)
+		const shown = await showing();
+		if (shown !== twins.length)
 			throw new Error(
-				`the picker shows ${shown} rows for "${slice}", not the ${twins} seeded`,
+				`the picker shows ${shown} of the ${twins.length} seeded rows holding "${slice}"`,
 			);
 		const option = page.getByRole("option", {
 			name: target.fullName,
 			exact: true,
 		});
+		const named = await option.count();
+		if (named !== 1)
+			throw new Error(`${named} rows are named ${target.fullName}, not one`);
+		if (
+			(await option.getAttribute("data-testid")) !==
+			`subject-project-${target.id}`
+		)
+			throw new Error(
+				`the row named ${target.fullName} is not project ${target.id}`,
+			);
 		await page.screenshot({ path: join(out, "f1-h-picker.png") });
 		evidence.push("f1-h-picker.png");
 		await option.click();
-		const startedP = page.waitForResponse(
-			(r) =>
-				r.url().endsWith("/api/threads") && r.request().method() === "POST",
-			{ timeout: 30_000 },
-		);
 		await page
 			.getByTestId("composer-input")
 			.fill("fake-session:echo F1-H start");
+		await page.screenshot({ path: join(out, "f1-h-composer.png") });
+		evidence.push("f1-h-composer.png");
 		await page.getByTestId("composer-input").press("Enter");
-		const started = await (await startedP).json();
-		const id = started.investigationId;
+		// Sending opens the new thread; its id is the route's.
+		await page.waitForURL(/\/threads\/[0-9a-f-]{36}/, { timeout: 60_000 });
+		const id = /** @type {string} */ (
+			page.url().match(/\/threads\/([0-9a-f-]{36})/)?.[1]
+		);
 		const run = await waitFor(
 			call,
 			id,
@@ -417,7 +430,15 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		method: "PATCH",
 		body: { resumeAfterRestart: false },
 	});
-	const id = await startThread(call, "ask", "F1-F approval across a restart");
+	// Supervised: a sim's default level may let the fake agent's write through unasked.
+	const { investigationId: id } = await call("/threads", {
+		method: "POST",
+		body: {
+			subject: { kind: "none" },
+			text: "fake-session:ask F1-F approval across a restart",
+			accessLevel: "supervised",
+		},
+	});
 	try {
 		/** @type {any} */
 		let ask = null;
@@ -454,10 +475,12 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 			after = next;
 		}
 		const { asks } = await call("/threads/asks");
-		const stillPending = asks.some(
+		// A run that ended keeps its ask listed with `ended: true`; only an open one is pending.
+		const listed = asks.find(
 			(/** @type {any} */ a) =>
 				a.ask.threadId === id && a.ask.askId === ask.askId,
 		);
+		const stillPending = !!listed && !listed.ended;
 		const firstAnswer = await answerAsk(call, id, ask.askId);
 		const secondAnswer = await answerAsk(call, id, ask.askId);
 		await sleep(1000);
@@ -470,6 +493,7 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 			before,
 			after,
 			stillPending,
+			listedEnded: listed ? !!listed.ended : null,
 			firstAnswer,
 			secondAnswer,
 			decisions,
