@@ -89,6 +89,8 @@ export interface DispatchLimits {
 	perAgent: Partial<Record<string, number>>;
 	/** The agent a job would start on; null when it can't be told, which no per-agent cap holds. */
 	agentOf(job: ClaimedJob): string | null;
+	/** The job as started on `agent`, so a default changed after the count can't move it. */
+	pin?(job: ClaimedJob, agent: string): ClaimedJob;
 }
 
 export interface DispatcherOptions {
@@ -254,8 +256,9 @@ export class Dispatcher {
 						halted = true;
 						break;
 					}
-					this.agents.set(job.id, limits.agentOf(job));
-					this.startJob(job);
+					const agent = limits.agentOf(job);
+					this.agents.set(job.id, agent);
+					this.startJob(agent && limits.pin ? limits.pin(job, agent) : job);
 					if (!this.inFlight.has(job.id)) this.agents.delete(job.id);
 				}
 				if (halted) break;

@@ -925,6 +925,19 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 					);
 				return data?.harness ?? fallback;
 			},
+			// Only under per-agent caps: a run that names no agent starts where it was counted.
+			...(Object.keys(perAgent).length && !pinned
+				? {
+						pin: (job, agent) => {
+							const data = safeParseJsonObject(job.payload);
+							if (!data || data.harness || data.resume) return job;
+							return {
+								...job,
+								payload: JSON.stringify({ ...data, harness: agent }),
+							};
+						},
+					}
+				: {}),
 		};
 	}
 
