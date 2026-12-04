@@ -97,6 +97,12 @@ export function PickerList({
 		setActive({ tile: rail?.value, value });
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
+	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
+	useEffect(() => {
+		if (control || !controlFocus) return;
+		setControlFocus(false);
+		focusHome(root.current);
+	}, [control, controlFocus]);
 	// The list opens on its search, else on its list: the popover would focus a row's star (#1154).
 	useEffect(() => {
 		const el = root.current;
@@ -276,8 +282,6 @@ function RowControl({
 	onFocusChange: (focused: boolean) => void;
 }) {
 	const p = control.props;
-	// A pointer or key already ran the toggle; the click the browser adds after it must not run it twice.
-	const ran = useRef(false);
 	return (
 		<button
 			ref={controlRef}
@@ -290,17 +294,11 @@ function RowControl({
 			data-testid="picker-row-control"
 			onFocus={() => onFocusChange(true)}
 			onBlur={() => onFocusChange(false)}
-			onPointerDown={(e) => {
-				ran.current = true;
-				p.onPointerDown?.(e);
-			}}
 			onKeyDown={(e) => {
 				if (composing(e)) return;
+				// Enter and Space activate this button natively (one click); the list must not pick (#1154).
 				if (e.key === "Enter" || e.key === " ") {
-					// The list would take Enter for its highlighted row; here it is the control's (#1154).
 					e.stopPropagation();
-					ran.current = true;
-					p.onKeyDown?.(e);
 					return;
 				}
 				if (!plainKey(e)) return;
@@ -310,11 +308,7 @@ function RowControl({
 				} else if (e.key === "ArrowUp" || e.key === "ArrowDown") toList();
 			}}
 			onClick={(e) => {
-				if (ran.current) {
-					ran.current = false;
-					return;
-				}
-				// A click with no key or pointer before it (an assistive tech's activate) runs the toggle once.
+				// The one activation path (a key, or an assistive tech's activate): the row control's own Enter.
 				const enter = {
 					...e,
 					key: "Enter",

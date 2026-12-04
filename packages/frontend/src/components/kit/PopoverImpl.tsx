@@ -57,6 +57,11 @@ export function KitPopover({
 					data-family={family}
 					className={cn(SURFACE, FAMILY_CLASS[family], "p-1")}
 					{...contentProps}
+					onEscapeKeyDown={(e) => {
+						// Escape inside an input method ends the composition; it never closes the popup.
+						if (e.isComposing || e.keyCode === 229) e.preventDefault();
+						else contentProps?.onEscapeKeyDown?.(e);
+					}}
 					onCloseAutoFocus={(e) => {
 						if (tabbedOut.current) {
 							tabbedOut.current = false;
