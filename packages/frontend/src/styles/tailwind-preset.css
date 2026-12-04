@@ -50,6 +50,7 @@
   --color-neutral: var(--neutral);
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
+  --color-danger-fg: var(--danger-fg);
   --color-sev-critical: var(--sev-critical);
   --color-sev-high: var(--sev-high);
   --color-sev-medium: var(--sev-medium);
