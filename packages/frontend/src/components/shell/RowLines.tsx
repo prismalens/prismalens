@@ -18,7 +18,7 @@ import {
 import { fact } from "@/components/kit/fact";
 import { middleCut } from "@/components/kit/MarkBadges";
 import { markLook } from "@/components/kit/marks";
-import { ProjectMarkView } from "@/components/shared/ProjectMark";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { cn } from "@/lib/utils";
 
 const ICON = "size-3 shrink-0";

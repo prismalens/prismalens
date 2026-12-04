@@ -52,9 +52,9 @@ import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
-import { useHostImages } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useAnsweredHere } from "@/lib/api/hooks/use-investigations-orpc";
 import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
@@ -975,7 +975,8 @@ function useAnnouncer(units: ThreadUnit[]): string {
 /** Each project's logo by repository id for the rows' badges; none while "Images from the git host" is off. */
 function useProjectIcons(): ReadonlyMap<string, string> {
 	const { data } = useAllRepositories();
-	const images = useHostImages();
+	// useHostImages's own read, not its module: that one pulls zod into the first paint.
+	const images = useSourcesOverview().data?.hostImages !== false;
 	return useMemo(
 		() =>
 			new Map(
