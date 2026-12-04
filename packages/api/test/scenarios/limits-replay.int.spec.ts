@@ -5,15 +5,15 @@
  * The reference organizer's 13 days through the real admission paths (#1334 L10): `pl_cron_create`'s
  * and `pl_wakeup_schedule`'s services, the cron pass and the wake pass, on a faked `Date`.
  *
- * Scaled down: the agent's turn is stubbed at `resumeInvestigation` (admitting it ends the wake,
- * as the real admission does), PR updates are queued as `pr_status` wakes with no GitHub behind
- * them, and thread messages are left out.
+ * The thread and the person's messages go through the product's routes, run by the fake agent.
+ * Scaled down: a wake's turn is stubbed at `resumeInvestigation` (admitting it ends the wake, as
+ * the real admission does), since 1,500 agent runs would take far past the timeout. PR updates are
+ * queued as `pr_status` wakes: 564 through intake need a host serving and a poll for each one.
  */
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "./support/scenario-app.js";
+import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 270_000 }); // 3x the slowest, 83 s on a Windows laptop (#1154)
+vi.setConfig({ testTimeout: 375_000 }); // 3x the slowest, 125 s on a Windows laptop (#1154)
 
 const pl = new ScenarioApp();
 const STEP = 30 * 60_000;
@@ -38,12 +38,38 @@ afterAll(async () => {
 const share = (i: number, total: number, steps: number) =>
 	Math.floor(((i + 1) * total) / steps) - Math.floor((i * total) / steps);
 
+/** The minutes after `start`, up to the last step, that a schedule matches in the host's time zone. */
+const fires = (start: number, matches: (at: Date) => boolean) =>
+	Array.from({ length: (STEPS * STEP) / 60_000 }, (_, i) => new Date(start + (i + 1) * 60_000)).filter(matches)
+		.length;
+
+/** The thread's turn and its job have both ended. */
+const settled = (id: string) =>
+	eventually(
+		async () => {
+			const prisma = await pl.prisma();
+			const job = await prisma.job.findUnique({ where: { investigationId: id }, select: { status: true } });
+			const thread = await prisma.investigation.findUniqueOrThrow({ where: { id }, select: { status: true } });
+			return [thread.status, job?.status ?? null];
+		},
+		([thread, job]) => thread === "completed" && job !== "pending" && job !== "running",
+		"the person's turn to end",
+		60_000,
+	);
+
+async function say(id: string, text: string) {
+	// The socket kept alive over a long replay stretch is stale; a GET retries on it, a POST does not.
+	await pl.api(`/investigations/${id}`);
+	await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text, mode: "queue" } });
+	await pl.tick();
+	await settled(id);
+}
+
 describe("the reference schedule set over 13 days (#1334 L10)", () => {
 	it("is never paused and never refused while the person writes weekly", async () => {
 		// Imported here: app code read before `ScenarioApp` would open the real workspace.
 		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
 		const { CronService } = await import("../../src/modules/cron/cron.service.js");
-		const { InvestigationsService } = await import("../../src/modules/investigations/investigations.service.js");
 		const { ThreadWatchesService } = await import("../../src/modules/threads/thread-watches.service.js");
 		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
 		const { WakesService } = await import("../../src/modules/wakes/wakes.service.js");
@@ -52,28 +78,30 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		const watches = pl.resolve<InstanceType<typeof ThreadWatchesService>>(ThreadWatchesService)!;
 		const sessions = pl.resolve<InstanceType<typeof SessionLifecycleService>>(SessionLifecycleService)!;
 		const wakes = pl.resolve<InstanceType<typeof WakesService>>(WakesService)!;
-		const person = pl.resolve<InstanceType<typeof InvestigationsService>>(InvestigationsService)!;
 		cron.onModuleDestroy();
-		let turns = 0;
-		vi.spyOn(pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!, "resumeInvestigation").mockImplementation((async (
-			...args: unknown[]
-		) => {
-			const session = args[7] as { wakeId: string; wakeDoneAt: Date };
+		const delivered: string[] = [];
+		const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService)!;
+		const admit = dispatch.resumeInvestigation.bind(dispatch);
+		vi.spyOn(dispatch, "resumeInvestigation").mockImplementation((async (...args: Parameters<typeof admit>) => {
+			const session = args[7] as { wakeId?: string; wakeDoneAt?: Date } | undefined;
+			// A person's message takes the real admission and a real run.
+			if (!session?.wakeId) return admit(...args);
 			await prisma.threadWake.update({
 				where: { id: session.wakeId },
 				data: { state: "done", doneAt: session.wakeDoneAt },
 			});
-			turns += 1;
-			return {};
+			delivered.push(String(args[1]));
+			return true;
 		}) as never);
 
 		const start = Date.parse("2027-01-04T00:00:00.000Z");
 		vi.useFakeTimers({ toFake: ["Date"], now: start });
-		const id = randomUUID();
-		await prisma.investigation.create({
-			data: { id, kind: "chat", status: "completed", harness: "claude-code", title: "organizer", lastTurnOutcome: "answered" },
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: "Run the organizer" },
 		});
-		await person.personSpoke(id);
+		await settled(id);
+		await say(id, "Keep it running");
 
 		const refusals: unknown[] = [];
 		for (const [schedule, prompt] of [
@@ -92,7 +120,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 			vi.setSystemTime(start + step * STEP);
 			const day = Math.floor((step - 1) / STEPS_PER_DAY);
 			// The person writes on day 0, 6 and 12: never more than 7 days apart.
-			if (day % 6 === 0 && day > 0 && (step - 1) % STEPS_PER_DAY === 0) await person.personSpoke(id);
+			if (day % 6 === 0 && day > 0 && (step - 1) % STEPS_PER_DAY === 0) await say(id, `Still here on day ${day}`);
 
 			for (let n = share(step - 1, ONE_SHOTS, STEPS); n > 0; n--) {
 				const answer = await watches.wakeup(id, 5400, `re-time ${++retimes}`);
@@ -137,7 +165,18 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		// Every 30-minute slot of the 13 days had its own turn.
 		expect(count("cron", "done")).toBe(STEPS);
 		expect(count("agent", "done") + count("agent", "cancelled")).toBe(ONE_SHOTS);
-		expect(turns).toBe(count("pr_status", "done") + count("cron", "done") + count("agent", "done"));
+		expect(delivered.length).toBe(count("pr_status", "done") + count("cron", "done") + count("agent", "done"));
+		const fired = (prompt: string) => delivered.filter((t) => t.includes(`Scheduled: ${prompt}
+${prompt}`)).length;
+		expect([fired("Run the slot check"), fired("Sweep the open lanes"), fired("/compact")]).toEqual([
+			fires(start, (t) => t.getMinutes() % 30 === 0),
+			fires(start, (t) => t.getMinutes() === 10 && t.getHours() % 2 === 0),
+			fires(start, (t) => t.getMinutes() === 0 && t.getHours() % 5 === 0),
+		]);
+		const last = await prisma.threadWake.findFirstOrThrow({
+			where: { investigationId: id, kind: "agent", reason: { endsWith: `re-time ${ONE_SHOTS}` } },
+		});
+		expect(last.state).toBe("done");
 		const jobs = await prisma.cronJob.findMany({ where: { investigationId: id }, orderBy: { createdAt: "asc" } });
 		expect(jobs.map((j) => [j.prompt, j.skipped])).toEqual([
 			["Run the slot check", 0],

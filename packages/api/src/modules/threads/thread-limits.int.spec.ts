@@ -7,7 +7,10 @@ import { CRON_LIMIT_DEFAULTS } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { runDirFor } from "../../infrastructure/dispatch/investigation-run.js";
+import { InvestigationsService } from "../investigations/investigations.service.js";
 import { UsageService } from "../usage/usage.service.js";
+import { lastPersonMessageAt } from "./person-clock.js";
+import { ThreadWatchesService } from "./thread-watches.service.js";
 
 vi.setConfig({ testTimeout: 15_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -158,6 +161,32 @@ describe("when the person last wrote (#1334 L10)", () => {
 		expect((await row(id)).lastPersonMessageAt).toEqual(person);
 	});
 
+	it("finds the person's message behind 51 wake deliveries, and does not refuse the wake as silent", async () => {
+		const id = await thread({ createdAt: ago(40) });
+		const prisma = await pl.prisma();
+		const person = ago(2);
+		await operatorMessage(id, 1, person, "m-person");
+		// Seeded: an unstamped thread is only a pre-stamp record, which no product route writes now.
+		const wakeIds = Array.from({ length: 51 }, () => randomUUID());
+		await prisma.threadWake.createMany({
+			data: wakeIds.map((wakeId) => ({
+				id: wakeId,
+				investigationId: id,
+				kind: "cron",
+				at: ago(1),
+				reason: "fire",
+				payload: "{}",
+				state: "done",
+			})),
+		});
+		for (const [i, wakeId] of wakeIds.entries()) await operatorMessage(id, i + 2, ago(1), wakeId);
+
+		const answer = await wake(id, "after many fires");
+
+		expect((await row(id)).lastPersonMessageAt).toEqual(person);
+		expect(answer.isError).toBe(false);
+	});
+
 	it("falls back to the thread's start when the record holds no person's message, and stores it", async () => {
 		const created = ago(8);
 		const id = await thread({ createdAt: created });
@@ -167,28 +196,73 @@ describe("when the person last wrote (#1334 L10)", () => {
 	});
 });
 
+/** The app's database, with a person's send stamping the thread just before the fallback write lands. */
+async function racingPrisma(threadId: string) {
+	const real = await pl.prisma();
+	const person = pl.resolve<InvestigationsService>(InvestigationsService)!;
+	const race: { stamp: Date | null } = { stamp: null };
+	const prisma = {
+		investigation: {
+			findUnique: real.investigation.findUnique.bind(real.investigation),
+			updateMany: async (args: Parameters<typeof real.investigation.updateMany>[0]) => {
+				if (!race.stamp) {
+					await person.personSpoke(threadId);
+					race.stamp = (await row(threadId)).lastPersonMessageAt;
+				}
+				return real.investigation.updateMany(args);
+			},
+		},
+		threadWake: real.threadWake,
+		investigationEvent: real.investigationEvent,
+		prDelivery: real.prDelivery,
+	};
+	return { prisma, race };
+}
+
+describe("the person clock under a concurrent send (#1334 L10)", () => {
+	it("returns the person's new stamp, not the older time read from the record", async () => {
+		const id = await thread({ createdAt: ago(40) });
+		const { prisma, race } = await racingPrisma(id);
+
+		const spoke = await lastPersonMessageAt(prisma as never, id);
+
+		expect(race.stamp!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+		expect(spoke).toEqual(race.stamp);
+		expect((await row(id)).lastPersonMessageAt).toEqual(race.stamp);
+	});
+
+	it("does not refuse pl_wakeup_schedule as silent when the person wrote during the check", async () => {
+		const id = await thread({ createdAt: ago(40) });
+		const { prisma, race } = await racingPrisma(id);
+		const watches = pl.resolve<ThreadWatchesService>(ThreadWatchesService)! as unknown as { prisma: unknown };
+		const real = watches.prisma;
+		// Only the clock check reads through the racing client; the wake is stored as usual.
+		let answer: Awaited<ReturnType<typeof tool>>;
+		watches.prisma = new Proxy(real as object, {
+			get: (target, key) => (key in prisma ? prisma[key as keyof typeof prisma] : Reflect.get(target, key)),
+		});
+		try {
+			answer = await wake(id, "just wrote");
+		} finally {
+			watches.prisma = real;
+		}
+
+		expect(race.stamp!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+		expect(answer.body.error).toBeUndefined();
+		expect(answer.isError).toBe(false);
+	});
+});
+
 describe("cron limits are settings (#1334 L10)", () => {
 	const put = (cronLimits: Record<string, number>) =>
 		pl.api<unknown>("/threads/settings", { method: "PUT", body: { settleAfterDays: 7, cron: cronLimits } });
 	const get = () => pl.api<unknown>("/threads/settings");
 
-	it("PUT /threads/settings merges per key and refuses a value outside each range", async () => {
+	it("PUT /threads/settings merges per key and takes each end of every range", async () => {
 		expect(CRON_LIMIT_DEFAULTS).toEqual({ jobs: 50, minGapMinutes: 5, expiresDays: 30 });
 		await put({ minGapMinutes: 12, expiresDays: 9 });
 		const merged = { settleAfterDays: 7, cron: { jobs: 20, minGapMinutes: 12, expiresDays: 9 } };
 		expect(await put({ jobs: 20 })).toEqual(merged);
-		expect(await get()).toEqual(merged);
-
-		const outOfRange: Record<string, number>[] = [
-			{ jobs: 0 },
-			{ jobs: 201 },
-			{ minGapMinutes: 0 },
-			{ minGapMinutes: 1441 },
-			{ expiresDays: 0 },
-			{ expiresDays: 366 },
-		];
-		for (const bad of outOfRange)
-			await expect(put(bad), JSON.stringify(bad)).rejects.toThrow(/→ 400/);
 		expect(await get()).toEqual(merged);
 
 		const top = { jobs: 200, minGapMinutes: 1440, expiresDays: 365 };
@@ -197,13 +271,34 @@ describe("cron limits are settings (#1334 L10)", () => {
 		expect(await put(bottom)).toEqual({ settleAfterDays: 7, cron: bottom });
 	});
 
+	it.each<[string, Record<string, number>]>([
+		["jobs 0", { jobs: 0 }],
+		["jobs 201", { jobs: 201 }],
+		["minGapMinutes 0", { minGapMinutes: 0 }],
+		["minGapMinutes 1441", { minGapMinutes: 1441 }],
+		["expiresDays 0", { expiresDays: 0 }],
+		["expiresDays 366", { expiresDays: 366 }],
+	])("PUT /threads/settings refuses %s with 400 and keeps the stored settings", async (_input, bad) => {
+		const prisma = await pl.prisma();
+		const value = JSON.stringify({ settleAfterDays: 7, cron: { jobs: 20, minGapMinutes: 12, expiresDays: 9 } });
+		await prisma.setting.create({ data: { key: "threads.list", value } });
+
+		await expect(put(bad)).rejects.toThrow(/→ 400/);
+
+		expect((await prisma.setting.findUniqueOrThrow({ where: { key: "threads.list" } })).value).toBe(value);
+	});
+
 	it("pl_cron_create holds the defaults: 5 minutes apart, a 30-day expiry, and no 51st job", async () => {
 		const id = await thread({ lastPersonMessageAt: new Date() });
 		const prisma = await pl.prisma();
 
-		expect((await cron(id, "*/4 * * * *", "too close")).body).toMatchObject({
-			error: "invalid_input",
-			message: "Fires must be at least 5 minutes apart.",
+		expect(await cron(id, "*/4 * * * *", "too close")).toEqual({
+			isError: true,
+			body: {
+				error: "invalid_input",
+				message: "Fires must be at least 5 minutes apart.",
+				next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
+			},
 		});
 		expect((await cron(id, "*/5 * * * *", "close enough")).isError).toBe(false);
 		const [first] = await prisma.cronJob.findMany({ where: { investigationId: id } });
@@ -238,13 +333,22 @@ describe("cron limits are settings (#1334 L10)", () => {
 
 		await put({ jobs: 2, minGapMinutes: 10, expiresDays: 2 });
 
-		expect((await cron(id, "*/5 * * * *", "too close now")).body).toMatchObject({
-			message: "Fires must be at least 10 minutes apart.",
+		expect(await cron(id, "*/5 * * * *", "too close now")).toEqual({
+			isError: true,
+			body: {
+				error: "invalid_input",
+				message: "Fires must be at least 10 minutes apart.",
+				next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
+			},
 		});
 		expect((await cron(id, "0 4 * * *", "second")).isError).toBe(false);
-		expect((await cron(id, "0 5 * * *", "third")).body).toMatchObject({
-			error: "limit_reached",
-			message: "This thread already has 2 cron jobs, its limit.",
+		expect(await cron(id, "0 5 * * *", "third")).toEqual({
+			isError: true,
+			body: {
+				error: "limit_reached",
+				message: "This thread already has 2 cron jobs, its limit.",
+				next: "Delete one with `pl_cron_delete`.",
+			},
 		});
 		const second = await (await pl.prisma()).cronJob.findFirstOrThrow({
 			where: { investigationId: id, prompt: "second" },

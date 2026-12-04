@@ -258,41 +258,30 @@ describe("CronService (#1024 surface F)", () => {
 
 	it("applies changed cron settings on the next create", async () => {
 		const h = harness();
+		const make = (schedule: string, prompt: string, recurring = true) =>
+			h.svc.create(h.THREAD, { schedule, prompt, recurring }, h.now);
+		const lived = (id: string) => h.jobs.get(id)?.expiresAt?.toISOString();
+		const after = (days: number) => new Date(h.now.getTime() + days * 24 * 60 * 60_000).toISOString();
+		const before = await make("*/5 * * * *", "Defaults");
+		if (!("id" in before)) throw new Error(`the first job was refused: ${before.error}`);
+		expect(lived(before.id)).toBe(after(30));
+
 		h.settings.value = JSON.stringify({
 			settleAfterDays: 7,
-			cron: { jobs: 2, minGapMinutes: 10, expiresDays: 2 },
+			cron: { jobs: 3, minGapMinutes: 10, expiresDays: 2 },
 		});
-		const first = await h.svc.create(h.THREAD, {
-			schedule: "0 4 * * *",
-			prompt: "Kept",
-			recurring: true,
-		}, h.now);
-		if (!("id" in first)) throw new Error("the first job was refused");
-		expect(h.jobs.get(first.id)?.expiresAt?.toISOString()).toBe(
-			new Date(h.now.getTime() + 2 * 24 * 60 * 60_000).toISOString(),
-		);
-		const close = await h.svc.create(h.THREAD, {
-			schedule: "*/5 * * * *",
-			prompt: "Too close",
-			recurring: true,
-		}, h.now);
-		expect(close).toEqual({
+
+		expect(await make("*/5 * * * *", "Too close")).toEqual({
 			error: "Fires must be at least 10 minutes apart.",
 			code: "invalid_input",
 			next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
 		});
-		await h.svc.create(h.THREAD, {
-			schedule: "0 5 * * *",
-			prompt: "Second",
-			recurring: false,
-		}, h.now);
-		const third = await h.svc.create(h.THREAD, {
-			schedule: "0 6 * * *",
-			prompt: "Third",
-			recurring: true,
-		}, h.now);
-		expect(third).toEqual({
-			error: "This thread already has 2 cron jobs, its limit.",
+		const kept = await make("0 4 * * *", "Kept");
+		if (!("id" in kept)) throw new Error(`the second job was refused: ${kept.error}`);
+		expect(lived(kept.id)).toBe(after(2));
+		expect(await make("0 5 * * *", "Third", false)).toMatchObject({ name: "Third" });
+		expect(await make("0 6 * * *", "Fourth")).toEqual({
+			error: "This thread already has 3 cron jobs, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});

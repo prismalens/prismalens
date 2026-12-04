@@ -389,7 +389,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		).toEqual([]);
 	});
 
-	it("two process() calls started together both admit their wakes", async () => {
+	it("two process() calls started together admit each wake exactly once", async () => {
 		const h = harness();
 		const threadId = "thread-concurrent";
 		h.seedThread(threadId, { status: "completed" });
@@ -404,6 +404,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			payload: { units: 1 },
 		});
 		await Promise.all([h.svc.process(h.now), h.svc.process(h.now)]);
+		expect(h.dispatch.resumeInvestigation.mock.calls.map((c) => c[7]?.wakeId)).toEqual([wakeA.id, wakeB.id]);
 		expect([
 			h.wakes.get(wakeA.id)?.state,
 			h.wakes.get(wakeB.id)?.state,

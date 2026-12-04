@@ -4,6 +4,7 @@
 /** Runs at once, a total and a cap per agent, from Settings to the claim (#1334 L10). */
 import { randomUUID } from "node:crypto";
 import { resetConfig } from "@prismalens/config";
+import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -11,6 +12,7 @@ import { DispatchService } from "./dispatch.service.js";
 import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
 import { InProcessEventBus } from "./event-bus.js";
 import { type ClaimedJob, type JobDelegate, PrismaJobStore } from "./job-store.js";
+import { runDirFor } from "./investigation-run.js";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -52,7 +54,7 @@ const store = (settings: Parameters<HarnessService["updateSettings"]>[0]) =>
 const stored = async () => (await pl.api<{ concurrency?: unknown }>("/settings/harness")).concurrency;
 
 /** A dispatcher over the app's jobs table and the app's own limits; its runs end when the test says. */
-async function loop() {
+async function loop(concurrency = 1) {
 	const prisma = await pl.prisma();
 	const store = new PrismaJobStore(prisma.job as unknown as JobDelegate);
 	const dispatch = pl.resolve<DispatchService>(DispatchService)!;
@@ -79,7 +81,7 @@ async function loop() {
 		} as never;
 	};
 	const dispatcher = new Dispatcher(store, new InProcessEventBus(), runner, {
-		concurrency: 1,
+		concurrency,
 		limits: () => dispatch.dispatchLimits(),
 	});
 	const add = async (name: string, harness?: string, kind = "investigation", priority = 3) => {
@@ -96,7 +98,42 @@ async function loop() {
 	};
 	const finish = (name: string) => live.get(name)!({ outcome: "succeeded" });
 	const pending = async () => (await prisma.job.count({ where: { status: "pending" } }));
-	return { dispatcher, started, queue, finish, pending };
+	/** A follow-up job as admission stores it: no top-level `harness`, only `resume`. */
+	const followUp = async (investigationId: string, to?: { harness: string }) => {
+		await store.enqueue({
+			investigationId,
+			incidentId: null,
+			priority: 3,
+			payload: JSON.stringify({
+				investigationId,
+				incidentId: null,
+				resume: {
+					text: "still there?",
+					mode: "queue",
+					restore: { status: "completed", completedAt: null, error: null },
+					...(to ? { to } : {}),
+				},
+			}),
+		});
+	};
+	return { dispatcher, started, queue, followUp, finish, pending };
+}
+
+/** A finished chat thread on `harness`, to send a follow-up to. */
+async function finishedThread(harness: string) {
+	const id = randomUUID();
+	await (await pl.prisma()).investigation.create({
+		data: {
+			id,
+			kind: "chat",
+			status: "completed",
+			harness,
+			title: "follow-up",
+			lastTurnOutcome: "answered",
+			workspace: JSON.stringify({ layout: "unmapped", cwd: runDirFor(id), repos: [] }),
+		},
+	});
+	return id;
 }
 
 const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}-${i + 1}`);
@@ -235,6 +272,63 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.tick();
 
 		expect(l.started).toEqual(["early-1", "early-2"]);
+		await l.dispatcher.stop();
+	});
+
+	it("a follow-up sent to a codex thread counts against codex's cap, not the default agent's, while it waits and while it runs", async () => {
+		await store({ harness: "claude-code" });
+		await store({ concurrency: { perAgent: { codex: 1 } } });
+		const thread = await finishedThread("codex");
+		const l = await loop(5);
+		await l.queue(["live-codex"], "codex");
+		await l.dispatcher.tick();
+
+		await pl.api(`/investigations/${thread}/messages`, { method: "POST", body: { text: "still there?", mode: "queue" } });
+		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: thread } });
+		const payload = JSON.parse(job.payload) as { harness?: string; resume?: { to?: { harness?: string } } };
+		expect([payload.harness, payload.resume?.to?.harness]).toEqual([undefined, "codex"]);
+		await l.dispatcher.tick();
+		expect(l.started).toEqual(["live-codex"]);
+
+		l.finish("live-codex");
+		await vi.waitFor(() => expect(l.started).toEqual(["live-codex", thread]));
+		await l.queue(["later-codex"], "codex");
+		await l.dispatcher.tick();
+		expect(l.started).toEqual(["live-codex", thread]);
+		await l.dispatcher.stop();
+	});
+
+	it("a resume that names no agent counts against its thread's agent", async () => {
+		await store({ harness: "claude-code" });
+		await store({ concurrency: { perAgent: { codex: 1 } } });
+		const thread = await finishedThread("codex");
+		const l = await loop(5);
+		await l.queue(["live-codex"], "codex");
+		await l.dispatcher.tick();
+
+		await l.followUp(thread);
+		await l.dispatcher.tick();
+
+		expect(l.started).toEqual(["live-codex"]);
+		await l.dispatcher.stop();
+	});
+
+	it("a pass whose harness settings cannot be read still starts only PRISMALENS_DISPATCH_CONCURRENCY jobs", async () => {
+		process.env.PRISMALENS_DISPATCH_CONCURRENCY = "2";
+		resetConfig();
+		// Production's fallback cap, so an unreadable pass behaves as the app's loop does.
+		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
+		await l.queue(names("env", 5), "codex");
+		const unreadable = vi
+			.spyOn(pl.resolve<HarnessService>(HarnessService)!, "getSettings")
+			.mockRejectedValue(new Error("settings unreadable"));
+
+		await l.dispatcher.tick();
+		const read = unreadable.mock.calls.length;
+		unreadable.mockRestore();
+
+		expect(read).toBeGreaterThan(0);
+		expect(l.started).toEqual(["env-1", "env-2"]);
 		await l.dispatcher.stop();
 	});
 });
