@@ -225,6 +225,12 @@ async function fire(url, name) {
  * thread start it asks for is approved, as the user would, until the pair cap holds a message.
  */
 async function loopCase(api) {
+	// The default pair cap is 200 (#1334 L10); 20 keeps the hold inside the poll window.
+	const tree = await api("/threads/tree-settings");
+	await api("/threads/tree-settings", {
+		method: "PUT",
+		body: { ...tree, pairPerDay: 20 },
+	});
 	const id = await startThread(
 		api,
 		"message-loop",
