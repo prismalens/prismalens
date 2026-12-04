@@ -631,4 +631,161 @@ describe("LayoutToggles and useRightPanelControl", () => {
 			),
 		).not.toBeNull();
 	});
+
+	it("moves focus to the matching toggle when moving between header and panel without toggling open, and does not steal focus moved outside", async () => {
+		const nextFrame = () =>
+			new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		window.prismalensDesktop = { platform: "win32", setTheme: () => {} };
+		width = 900;
+		await act(async () => {
+			root.render(
+				<PanelShell>
+					<button type="button" data-testid="outside-btn">
+						Outside
+					</button>
+					<PanelOwner open={true} controls="thread-panel" onToggle={vi.fn()} />
+					<div data-testid="header-host">
+						<LayoutToggles />
+					</div>
+					<RightPanel open label="Thread panel" onClose={vi.fn()}>
+						<div data-testid="panel-host">
+							<LayoutToggles place="panel" />
+						</div>
+					</RightPanel>
+				</PanelShell>,
+			);
+		});
+
+		const headerPanelToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="header-host"] [data-testid="panel-toggle"]',
+		);
+		expect(headerPanelToggle).not.toBeNull();
+		headerPanelToggle?.focus();
+		expect(document.activeElement).toBe(headerPanelToggle);
+
+		// Dock the still-open panel by widening past floating -> header instance unmounts, panel instance mounts.
+		width = 1440;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		await nextFrame();
+
+		const dockedPanelToggle = document.body.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+		);
+		expect(
+			container.querySelector(
+				'[data-testid="header-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+		expect(dockedPanelToggle).not.toBeNull();
+		expect(document.activeElement).toBe(dockedPanelToggle);
+
+		// Moving focus to a connected outside button must stay there when the toggles move to the panel.
+		width = 900;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		const floatingHeaderToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="header-host"] [data-testid="panel-toggle"]',
+		);
+		floatingHeaderToggle?.focus();
+		expect(document.activeElement).toBe(floatingHeaderToggle);
+
+		const outside = container.querySelector<HTMLButtonElement>(
+			'[data-testid="outside-btn"]',
+		);
+		outside?.focus();
+		expect(document.activeElement).toBe(outside);
+
+		width = 1440;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		await nextFrame();
+		expect(document.activeElement).toBe(outside);
+
+		// Blurring a still-connected toggle forgets it so even a later blur of the outside button does not return focus.
+		await act(async () => {
+			root.render(
+				<>
+					<button type="button" data-testid="outside-btn">
+						Outside
+					</button>
+					<PanelOwner open={false} controls="thread-panel" onToggle={vi.fn()} />
+					<LayoutToggles key="first" />
+				</>,
+			);
+		});
+		const firstToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		const freshOutside = container.querySelector<HTMLButtonElement>(
+			'[data-testid="outside-btn"]',
+		);
+		firstToggle?.focus();
+		expect(document.activeElement).toBe(firstToggle);
+		freshOutside?.focus();
+		expect(document.activeElement).toBe(freshOutside);
+		await act(async () => {});
+		freshOutside?.blur();
+		await act(async () => {
+			root.render(
+				<>
+					<button type="button" data-testid="outside-btn">
+						Outside
+					</button>
+					<PanelOwner open={false} controls="thread-panel" onToggle={vi.fn()} />
+					<LayoutToggles key="second" />
+				</>,
+			);
+		});
+		await nextFrame();
+		const replacementToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(replacementToggle).not.toBeNull();
+		expect(document.activeElement).not.toBe(replacementToggle);
+	});
+
+	it("updates key hints when shortcuts are remapped", async () => {
+		await act(async () => {
+			root.render(
+				<>
+					<PanelOwner open={false} controls="thread-panel" onToggle={vi.fn()} />
+					<LayoutToggles />
+				</>,
+			);
+			await vi.dynamicImportSettled();
+		});
+
+		const { setRemaps } = await import("@/lib/shortcuts");
+		try {
+			hintCalls.length = 0;
+			await act(async () => {
+				setRemaps({ "app.rightPanel": "Alt+Shift+Y" });
+			});
+			expect(hintCalls).toContainEqual({
+				label: "Open the panel",
+				keys: ["Alt", "Shift", "Y"],
+			});
+			expect(hintCalls).toContainEqual({
+				label: "Show the terminal",
+				keys: ["Ctrl", "`"],
+			});
+
+			hintCalls.length = 0;
+			await act(async () => {
+				setRemaps({});
+			});
+			expect(hintCalls).toContainEqual({
+				label: "Open the panel",
+				keys: ["Ctrl", "Alt", "B"],
+			});
+		} finally {
+			await act(async () => {
+				setRemaps({});
+			});
+		}
+	});
 });

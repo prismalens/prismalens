@@ -125,14 +125,18 @@ export function LayoutToggles({
 	);
 	// The pair moves between header and panel as the panel docks or floats: the focused one's twin
 	// takes focus a frame later.
-	const focused = useRef<string | null>(null);
+	const focused = useRef<HTMLElement | null>(null);
 	useLayoutEffect(() => () => {
-		const id = focused.current;
-		if (!id) return;
+		const was = focused.current;
+		if (!was) return;
 		requestAnimationFrame(() => {
+			if (was.isConnected || focused.current !== was) return;
+			focused.current = null;
 			const at = document.activeElement;
 			if (at && at !== document.body && at.isConnected) return;
-			document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.focus();
+			document
+				.querySelector<HTMLElement>(`[data-testid="${was.dataset.testid}"]`)
+				?.focus();
 		});
 	});
 	const terminalKeys = useKeys("app.terminal");
@@ -148,7 +152,7 @@ export function LayoutToggles({
 			className="flex shrink-0 items-center gap-1"
 			data-testid="layout-toggles"
 			onFocus={(e) => {
-				focused.current = e.target.dataset.testid ?? null;
+				focused.current = e.target;
 			}}
 			onBlur={(e) => {
 				const from = e.target;
