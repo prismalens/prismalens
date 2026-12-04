@@ -56,7 +56,7 @@ const store = (settings: Parameters<HarnessService["updateSettings"]>[0]) =>
 const stored = async () => (await pl.api<{ concurrency?: unknown }>("/settings/harness")).concurrency;
 
 /** A dispatcher over the app's jobs table and the app's own limits; its runs end when the test says. */
-async function loop(concurrency = 1) {
+async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown>; real?: string[] } = {}) {
 	const prisma = await pl.prisma();
 	const store = new PrismaJobStore(prisma.job as unknown as JobDelegate);
 	const dispatch = pl.resolve<DispatchService>(DispatchService)!;
@@ -64,6 +64,8 @@ async function loop(concurrency = 1) {
 	const live = new Map<string, (outcome: RunOutcome) => void>();
 	const runner: JobRunner = (job: ClaimedJob, sink) => {
 		started.push(job.investigationId);
+		// The app's own runner, for a job whose agent the run itself has to pick.
+		if (opts.real?.includes(job.investigationId)) return dispatch["dispatcher"]["runner"](job, sink);
 		let resolve!: (o: RunOutcome) => void;
 		const done = new Promise<RunOutcome>((r) => {
 			resolve = r;
@@ -84,6 +86,7 @@ async function loop(concurrency = 1) {
 	};
 	const dispatcher = new Dispatcher(store, new InProcessEventBus(), runner, {
 		concurrency,
+		beforeStart: async () => void (await opts.beforeStart?.()),
 		limits: () => dispatch.dispatchLimits(),
 	});
 	const add = async (name: string, harness?: string, kind = "investigation", priority = 3) => {
@@ -237,6 +240,52 @@ describe("runs at once (#1334 L10)", () => {
 		expect(l.started).toEqual(["unnamed-1", "named"]);
 		await l.dispatcher.stop();
 	});
+
+	it("a run that names no agent starts on the agent it was counted against, though the default changes before it starts", async () => {
+		await store({ harness: "claude-code" });
+		await store({ concurrency: { perAgent: { codex: 1 } } });
+		// Where it would land on codex it must be able to run there, and CI has no Codex.
+		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp"], stateDir: pl.fakeState });
+		const real: string[] = [];
+		let next: "codex" | null = null;
+		const l = await loop(5, {
+			real,
+			beforeStart: async () => {
+				if (next) await store({ harness: next });
+			},
+		});
+		await l.queue(["live-codex"], "codex");
+		await l.dispatcher.tick();
+
+		// As an alert starts one: the job names no agent.
+		const id = randomUUID();
+		const prisma = await pl.prisma();
+		const incident = await pl.api<{ id: string }>("/incidents", { method: "POST", body: { title: "unnamed" } });
+		await prisma.investigation.create({
+			data: { id, incidentId: incident.id, kind: "investigation", status: "pending", title: "unnamed" },
+		});
+		await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
+			incidentId: incident.id,
+			investigationId: id,
+			startedBy: "alert",
+		});
+		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+		expect((JSON.parse(job.payload) as { harness?: string }).harness).toBeUndefined();
+		real.push(id);
+		next = "codex";
+		await l.dispatcher.tick();
+		const settled = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+		await vi.waitFor(async () => expect((await settled()).status).toMatch(/^(succeeded|failed|cancelled)$/), {
+			timeout: 15_000,
+			interval: 100,
+		});
+
+		expect((await pl.resolve<HarnessService>(HarnessService)!.getSettings()).harness).toBe("codex");
+		expect(l.started).toEqual(["live-codex", id]);
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id } })).harness).toBe("claude-code");
+		expect((await settled()).status).toBe("succeeded");
+		await l.dispatcher.stop();
+	}, 25_000);
 
 	it("PRISMALENS_HARNESS decides every job's agent, whatever the job names", async () => {
 		await store({ concurrency: { perAgent: { "claude-code": 1 } } });

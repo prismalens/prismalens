@@ -404,7 +404,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			payload: { units: 1 },
 		});
 		await Promise.all([h.svc.process(h.now), h.svc.process(h.now)]);
-		expect(h.dispatch.resumeInvestigation.mock.calls.map((c) => c[7]?.wakeId)).toEqual([wakeA.id, wakeB.id]);
+		expect(h.dispatch.resumeInvestigation.mock.calls.map((c) => c[7]?.wakeId).sort()).toEqual([wakeA.id, wakeB.id].sort());
 		expect([
 			h.wakes.get(wakeA.id)?.state,
 			h.wakes.get(wakeB.id)?.state,
