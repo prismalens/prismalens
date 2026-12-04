@@ -41,6 +41,7 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
+import { useAskWaiting, useDockVariant } from "./dock-lead";
 
 export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 
@@ -367,6 +368,11 @@ export function AskDock({
 	);
 }
 
+/** One question with one pick: a tap on an option answers it. */
+function singlePick(questions: readonly AskQuestion[]): boolean {
+	return questions.length === 1 && !questions[0]?.multiSelect;
+}
+
 function AskBody({
 	ask,
 	threadId,
@@ -380,6 +386,10 @@ function AskBody({
 	const secret = useAnswerSecret();
 	const [error, setError] = useState<string | null>(null);
 	const busy = locked || answer.isPending || secret.isPending;
+	// A lone single-select question answers on a tap: it has no one action to lead with.
+	useAskWaiting(
+		!locked && !(ask.kind === "question" && singlePick(ask.questions ?? [])),
+	);
 	const send = (a: AskAnswer) => {
 		setError(null);
 		answer.mutate(
@@ -460,6 +470,7 @@ function Approval({
 		decline: () => onAnswer({ kind: "permission", decision: "deny" }),
 	});
 	const always = alwaysLine(ask);
+	const variant = useDockVariant("ask");
 	if (reason !== null)
 		return (
 			<form
@@ -482,7 +493,7 @@ function Approval({
 					onChange={(e) => setReason(e.target.value)}
 					data-testid="ask-dock-reason"
 				/>
-				<Button type="submit" variant="secondary" disabled={busy}>
+				<Button type="submit" variant={variant} disabled={busy}>
 					Deny
 				</Button>
 			</form>
@@ -491,6 +502,7 @@ function Approval({
 		<div className="flex flex-wrap items-center gap-1.5">
 			{once && (
 				<Button
+					variant={variant}
 					disabled={busy}
 					onClick={() =>
 						onAnswer({ kind: "permission", decision: "approve", scope: "once" })
@@ -554,6 +566,7 @@ function Questions({
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
+	const variant = useDockVariant("ask");
 	const [picks, setPicks] = useState<Picks>({});
 	const toggle = (q: AskQuestion, id: string) =>
 		setPicks((p) => {
@@ -568,7 +581,7 @@ function Questions({
 				[q.id]: { options, other: q.multiSelect ? now.other : null },
 			};
 		});
-	const single = questions.length === 1 && !questions[0]?.multiSelect;
+	const single = singlePick(questions);
 	const submit = (p: Picks) =>
 		onAnswer({
 			kind: "question",
@@ -692,6 +705,7 @@ function Questions({
 			{!single ||
 			(questions.length > 1 && questions.some((q) => q.allowOther)) ? (
 				<Button
+					variant={variant}
 					className="self-start"
 					disabled={busy || !ready}
 					onClick={() => submit(picks)}
@@ -715,6 +729,7 @@ function InputForm({
 	busy: boolean;
 	onAnswer: (a: AskAnswer) => void;
 }) {
+	const variant = useDockVariant("ask");
 	const [values, setValues] = useState<
 		Record<string, string | number | boolean>
 	>(() =>
@@ -781,7 +796,12 @@ function InputForm({
 					)}
 				</label>
 			))}
-			<Button type="submit" className="self-start" disabled={busy}>
+			<Button
+				type="submit"
+				variant={variant}
+				className="self-start"
+				disabled={busy}
+			>
 				Answer
 			</Button>
 		</form>
@@ -797,6 +817,7 @@ function SecretForm({
 	onSecret: (value: string) => void;
 }) {
 	const [value, setValue] = useState("");
+	const variant = useDockVariant("ask");
 	return (
 		<form
 			className="flex items-center gap-2"
@@ -817,7 +838,7 @@ function SecretForm({
 				onChange={(e) => setValue(e.target.value)}
 				data-testid="ask-dock-secret"
 			/>
-			<Button type="submit" disabled={busy || !value}>
+			<Button type="submit" variant={variant} disabled={busy || !value}>
 				Give
 			</Button>
 		</form>

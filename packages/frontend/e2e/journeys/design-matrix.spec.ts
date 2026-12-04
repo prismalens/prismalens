@@ -20,10 +20,15 @@ import {
 	waitForRun,
 	windowScrollFaults,
 } from "../steps/product";
-import { hideQueryDevtools } from "./live-stream-fixtures";
+import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
 import { measurePage } from "./page-measure";
 import { type SlowLinkHandle, slowLink } from "./slow-link";
+import {
+	serveWatchThread,
+	WATCH_THREAD_ID,
+	waitingAskThreadState,
+} from "./thread-watch-fixtures";
 
 /**
  * The look pass's coverage matrix (#1020): every state in both themes at three
@@ -1180,6 +1185,14 @@ test("design coverage matrix", async ({
 		(p) =>
 			expect(p.getByTestId("state-problem")).toBeVisible({ timeout: 30_000 }),
 		{ measureIt: false },
+	);
+	await page.unrouteAll({ behavior: "ignoreErrors" });
+
+	// A person-started thread where the agent's ask is still waiting in the composer dock.
+	await installStreamDouble(page);
+	await serveWatchThread(page, waitingAskThreadState());
+	await shoot("ask-waiting", `/threads/${WATCH_THREAD_ID}`, (p) =>
+		expect(p.getByTestId("dock-ask")).toBeVisible(),
 	);
 	await page.unrouteAll({ behavior: "ignoreErrors" });
 

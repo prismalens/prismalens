@@ -38,15 +38,23 @@
   pointer-events: none;
 }
 
-/* A card or the box: one step up; in the light theme a shadow, never an edge. */
+/* Three heights (GUIDELINES rule 3): raised waits on you, flat is working, the well is settled. */
 @utility raised {
   background-color: var(--surface-2);
   box-shadow: var(--shadow-raised);
 }
-/* Popovers, dialogs, toasts, tooltips: the only structural shadow. */
+@utility well {
+  background-color: var(--well);
+  box-shadow: var(--shadow-inset);
+}
+/* Popovers, dialogs, sheets, toasts: the only translucent layer (rule 8), opaque without blur. */
 @utility floating {
   background-color: var(--surface-2);
   box-shadow: var(--shadow-float);
+  @supports (backdrop-filter: blur(1px)) {
+    background-color: var(--glass);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+  }
 }
 /* A settings pool, a lane, the facts rail: one step above the canvas. */
 @utility pool {

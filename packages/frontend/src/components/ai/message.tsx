@@ -89,7 +89,8 @@ export const Message = ({ className, from, ...props }: MessageProps) => (
 	<div
 		className={cn(
 			"group min-w-0",
-			from === "you" && "raised rounded-[var(--radius-surface)] px-3 py-2",
+			from === "you" &&
+				"rounded-[var(--radius-surface)] bg-surface-3 px-3 py-2",
 			className,
 		)}
 		data-from={from}

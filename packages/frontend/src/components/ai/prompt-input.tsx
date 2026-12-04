@@ -163,7 +163,7 @@ export function PromptInputSubmit({
 			type="submit"
 			variant={variant}
 			className={cn(
-				"size-8 rounded-full p-0 disabled:pointer-events-auto disabled:cursor-default disabled:bg-surface-3 disabled:text-text-3 disabled:opacity-100",
+				"size-8 rounded-full p-0 disabled:pointer-events-auto disabled:cursor-default disabled:bg-surface-3 disabled:text-text-3 disabled:opacity-100 disabled:shadow-none",
 				className,
 			)}
 			{...props}

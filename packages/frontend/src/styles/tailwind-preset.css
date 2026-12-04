@@ -7,7 +7,7 @@
   --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'IBM Plex Sans Fallback', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* surfaces: five steps; tone separates, never a border */
+  /* surfaces: five steps, a sidebar and a well; tone and height separate, never a border */
   --color-canvas: var(--canvas);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
@@ -15,9 +15,19 @@
   --color-surface-4: var(--surface-4);
   --color-track: var(--track);
   --color-well-in-pool: var(--well-in-pool);
+  --color-well: var(--well);
+  --color-sidebar: var(--sidebar);
+  --color-glass: var(--glass);
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: var(--row-selected);
+  --color-control: var(--control);
+  --color-control-hover: var(--control-hover);
   --color-hairline: var(--hairline);
   --shadow-raised: var(--shadow-raised);
   --shadow-float: var(--shadow-float);
+  --shadow-inset: var(--shadow-inset);
+  --shadow-button: var(--shadow-button);
+  --shadow-primary: var(--shadow-primary);
   --color-scrim: var(--scrim);
 
   /* text */
@@ -29,6 +39,9 @@
   --color-accent: var(--accent);
   --color-accent-solid: var(--accent-solid);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-tint: var(--accent-tint);
+  --color-focus: var(--focus);
   --color-live: var(--live);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
@@ -37,6 +50,8 @@
   --color-neutral: var(--neutral);
   --color-danger: var(--danger);
   --color-danger-solid: var(--danger-solid);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-hover: var(--danger-hover);
   --color-sev-critical: var(--sev-critical);
   --color-sev-high: var(--sev-high);
   --color-sev-medium: var(--sev-medium);

@@ -1321,3 +1321,14 @@ describe("a schedule's composer (#1020)", () => {
 		);
 	});
 });
+
+describe("composer-box focus outline", () => {
+	it("renders composer-box with raised and a 2px focus outline instead of a focus-within ring", async () => {
+		await render();
+		const classes = (q("composer-box") as HTMLElement).className.split(/\s+/);
+		expect(classes).toContain("raised");
+		expect(classes).toContain("focus-within:outline-2");
+		expect(classes).toContain("focus-within:outline-focus");
+		expect(classes.filter((c) => c.includes("focus-within:ring-"))).toEqual([]);
+	});
+});

@@ -9,14 +9,14 @@ import { cn } from "@/lib/utils";
 
 /**
  * Five roles (look ruling §2): primary is the one accent fill on a screen;
- * secondary is a step up, no edge; text is quiet; danger is a red word;
+ * secondary is a control with a ring; text is quiet; danger is a red word;
  * danger-fill exists only inside a destructive confirm.
  */
 const PRIMARY =
-	"bg-accent-solid text-accent-fg hover:bg-[oklch(from_var(--accent-solid)_calc(l_+_0.05)_c_h)]";
-const SECONDARY = "bg-surface-3 text-text-1 hover:bg-surface-4";
-const TEXT = "text-text-2 hover:bg-surface-3 hover:text-text-1";
-const DANGER = "text-danger hover:bg-surface-3";
+	"bg-accent-solid text-accent-fg shadow-primary hover:bg-accent-hover";
+const SECONDARY = "bg-control text-text-1 shadow-button hover:bg-control-hover";
+const TEXT = "text-text-2 hover:bg-row-hover hover:text-text-1";
+const DANGER = "text-danger hover:bg-row-hover";
 
 const buttonVariants = cva(
 	"inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control text-body font-medium whitespace-nowrap transition-[background-color,color,transform] duration-(--dur-instant) ease-(--ease-standard) active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
@@ -27,8 +27,7 @@ const buttonVariants = cva(
 				secondary: SECONDARY,
 				text: TEXT,
 				danger: DANGER,
-				"danger-fill":
-					"bg-danger-solid text-accent-fg hover:bg-[oklch(from_var(--danger-solid)_calc(l_+_0.05)_c_h)]",
+				"danger-fill": "bg-danger-solid text-danger-fg hover:bg-danger-hover",
 				/** @deprecated primary; the last look PR removes it. */
 				default: PRIMARY,
 				/** @deprecated secondary; the last look PR removes it. */
