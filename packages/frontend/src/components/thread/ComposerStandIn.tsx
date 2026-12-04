@@ -55,7 +55,7 @@ export function ComposerStandIn({
 	return (
 		<div className="flex flex-col gap-1" data-testid="composer-stand-in-frame">
 			{chipRow && <div className="h-7" aria-hidden />}
-			<div className="overflow-hidden rounded-[10px] bg-surface-2 focus-within:ring-1 focus-within:ring-accent/50">
+			<div className="overflow-hidden rounded-pool bg-surface-2 focus-within:outline-2 focus-within:outline-focus focus-within:outline-solid">
 				<PromptInput
 					className="[&>[data-slot=input-group]]:bg-transparent"
 					onSubmit={() => {}}

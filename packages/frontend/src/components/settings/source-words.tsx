@@ -263,7 +263,7 @@ export function KindIcon({
 			aria-hidden
 			className={cn(
 				"grid shrink-0 place-items-center bg-well-in-pool text-text-2",
-				small ? "size-6 rounded-control" : "size-8 rounded-[9px]",
+				small ? "size-6 rounded-control" : "size-8 rounded-pool",
 				className,
 			)}
 		>

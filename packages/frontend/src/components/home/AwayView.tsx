@@ -22,6 +22,7 @@ import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Status, statusUrgency } from "@/components/kit/Status";
 import { Time } from "@/components/kit/Time";
+import { DistinctName } from "@/components/shared/DistinctName";
 import { Hint } from "@/components/shared/Hint";
 import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
@@ -236,8 +237,8 @@ export function AwayDigestCard({
 							data-state={l.status}
 						>
 							<Status kind={l.status} showWord={false} />
-							<span dir="auto" className="truncate text-body text-text-1">
-								{l.title}
+							<span dir="auto" className="flex min-w-0 text-body text-text-1">
+								<DistinctName name={l.title} />
 							</span>
 							<span dir="auto" className="truncate text-text-3 max-sm:hidden">
 								{l.detail}

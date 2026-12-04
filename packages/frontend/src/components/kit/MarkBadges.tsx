@@ -6,6 +6,7 @@ import { Flag, GitBranch } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { AgentMark as AgentGlyph } from "@/components/agent/AgentMark";
 import { useAgentChoice } from "@/components/agent/agent-choice";
+import { GLYPH } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { cn } from "@/lib/utils";
 import { inRows, MARKS, markLook } from "./marks";
@@ -57,7 +58,7 @@ export function BranchMark({ branch }: { branch: string }) {
 			className="min-w-0 shrink text-text-3"
 			testId="mark-branch"
 		>
-			<GitBranch aria-hidden className="size-3 shrink-0" />
+			<GitBranch aria-hidden className={GLYPH} />
 			<span className="truncate font-mono">{middleCut(branch)}</span>
 		</Mark>
 	);
@@ -86,7 +87,7 @@ export function PrMark({
 			className={cn("shrink-0", g.className)}
 			testId="mark-pr"
 		>
-			<g.icon aria-hidden className="size-3 shrink-0" />
+			<g.icon aria-hidden className={GLYPH} />
 			<span>
 				{prefix}
 				{number}
@@ -109,7 +110,7 @@ export function StartedByMark({
 			className="shrink-0 text-text-3"
 			testId="mark-started-by"
 		>
-			<Icon aria-hidden className="size-3 shrink-0" data-via={by.via} />
+			<Icon aria-hidden className={GLYPH} data-via={by.via} />
 		</Mark>
 	);
 }

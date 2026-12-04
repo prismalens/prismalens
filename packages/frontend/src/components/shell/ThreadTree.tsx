@@ -44,6 +44,8 @@ import {
 	statusWord,
 } from "@/components/kit/Status";
 import { startedByUser } from "@/components/run/trigger-types";
+import { DistinctName } from "@/components/shared/DistinctName";
+import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Problem } from "@/components/shared/State";
@@ -179,21 +181,14 @@ export function StatusMark({
 	const Icon = statusIcon(status);
 	if (!Icon)
 		return (
-			<span
-				className={cn("flex size-4 items-center justify-center", className)}
-			>
+			<span className={cn(GLYPH_COL, className)}>
 				<Ring />
 			</span>
 		);
 	return (
-		<Icon
-			aria-hidden
-			className={cn(
-				"size-3.5 shrink-0 stroke-[1.75]",
-				statusTint(status),
-				className,
-			)}
-		/>
+		<span className={cn(GLYPH_COL, className)}>
+			<Icon aria-hidden className={cn(GLYPH, statusTint(status))} />
+		</span>
 	);
 }
 
@@ -779,7 +774,7 @@ function ListRowView({
 			dir="auto"
 			className={cn(
 				// The hover actions sit at the title line's end; the title ends before them.
-				"min-w-0 truncate text-body group-hover/row:pr-[4.5rem] group-has-[:focus-visible]/row:pr-[4.5rem]",
+				"flex min-w-0 text-body group-hover/row:pr-[4.5rem] group-has-[:focus-visible]/row:pr-[4.5rem]",
 				// Unread is the bold title; the status icon is the row's only coloured mark (#1101).
 				unread
 					? "font-semibold text-text-1"
@@ -790,7 +785,7 @@ function ListRowView({
 			data-testid="row-title"
 			{...fact("title")}
 		>
-			{title}
+			<DistinctName name={title} />
 		</span>
 	);
 	const cause = inNeeds && detail;
@@ -802,7 +797,7 @@ function ListRowView({
 		<>
 			{/* A click on the mark opens the starter; the row's link opens the row (#1101 cat 10). */}
 			{by && (
-				<span className="flex w-3.5 shrink-0" data-starter={by.id}>
+				<span className={GLYPH_COL} data-starter={by.id}>
 					<StartedByMark by={by} />
 				</span>
 			)}
@@ -1173,10 +1168,7 @@ function ReasonMark({ reason }: { reason: ReasonToken }) {
 	return (
 		<span className="flex shrink-0 text-text-3" data-reason={reason.mark}>
 			<Mark label={reason.words} testId="row-detail">
-				<look.icon
-					aria-hidden
-					className={cn("size-3 shrink-0", look.className)}
-				/>
+				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
 				{reason.token && <span>{reason.token}</span>}
 			</Mark>
 		</span>

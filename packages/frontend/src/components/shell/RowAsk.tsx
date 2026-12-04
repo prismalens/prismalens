@@ -4,6 +4,7 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import type { AskAnswer, PendingAsk } from "@prismalens/contracts";
 import { useEffect, useState } from "react";
+import { KEYCAP } from "@/components/shared/glyph";
 import { useOperator } from "@/hooks/use-operator";
 import {
 	useAnswerAsk,
@@ -88,13 +89,7 @@ export function Kbd({
 }) {
 	return (
 		// The button's name stays its verb; the key reaches screen readers as aria-keyshortcuts.
-		<kbd
-			aria-hidden
-			className={cn(
-				"rounded-[4px] bg-surface-4 px-1 font-mono text-[11px] text-text-2 leading-4",
-				className,
-			)}
-		>
+		<kbd aria-hidden className={cn(KEYCAP, "text-text-2", className)}>
 			{children}
 		</kbd>
 	);
