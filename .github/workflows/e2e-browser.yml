@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright (Chromium, ${{ matrix.shard == 'apart' && 'reset and quarantine' || format('shard {0}/4', matrix.shard) }})
+    name: Playwright (Chromium, ${{ matrix.shard == 'apart' && 'reset and quarantine' || matrix.shard == 'behaviour' && 'behaviour coverage' || format('shard {0}/4', matrix.shard) }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # `issues: write` is for the quarantine report step; the workflow-level default is read-only.
@@ -30,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         # `apart` runs the reset and quarantined tests, so no main shard carries them.
-        shard: [1, 2, 3, 4, apart]
+        # `behaviour` runs every @behaviour: test in one unsharded process, so coverage reads one whole report.
+        shard: [1, 2, 3, 4, apart, behaviour]
     # No service containers: dispatch is in-process over a SQLite job table, so the
     # app boots with no broker.
     steps:
@@ -89,14 +90,25 @@ jobs:
 
       # Phone and tablet run nightly (e2e-browser-mobile.yml), not per PR. `@quarantine`
       # tests are excluded here and run in `apart` (docs/contributing/testing.md, "Flaky e2e tests").
+      # Coverage is executed, not collected (#1335): every registered behaviour row needs a test
+      # that ran and passed first time in these reports; skipped, flaky or missing fails.
+      - name: Run the behaviour rows and check their coverage
+        if: ${{ matrix.shard == 'behaviour' }}
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/behaviour-e2e.json
+        run: |
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep "@behaviour:"
+          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json"
+          pnpm registry coverage --report "$RUNNER_TEMP/behaviour-e2e.json" --report "$RUNNER_TEMP/behaviour-unit.json"
+
       - name: Run Playwright E2E Tests
-        if: ${{ matrix.shard != 'apart' }}
+        if: ${{ matrix.shard != 'apart' && matrix.shard != 'behaviour' }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/4
 
       - name: Flaky and failed tests to the job summary
-        if: ${{ !cancelled() && matrix.shard != 'apart' }}
+        if: ${{ !cancelled() && matrix.shard != 'apart' && matrix.shard != 'behaviour' }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-main.json" ]; then
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-main.json" "Playwright E2E, shard ${{ matrix.shard }}/4" | tee -a "$GITHUB_STEP_SUMMARY"
