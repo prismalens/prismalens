@@ -16,6 +16,10 @@ import { RowPlace, RowProjectIcons, RowProjectMark, useRest } from "./RowLines";
 let host: HTMLDivElement;
 let root: Root;
 const draw = (el: ReactElement) => act(() => root.render(el));
+const waitForMark = () =>
+	vi.waitFor(() => {
+		expect(host.querySelector('[data-testid="project-mark"]')).not.toBeNull();
+	});
 const names = () =>
 	[...host.querySelectorAll('[role="img"][data-testid^="row-badge-"]')].map(
 		(e) => [e.getAttribute("data-testid"), e.getAttribute("aria-label")],
@@ -136,6 +140,7 @@ describe("RowPlace", () => {
 				}}
 			/>,
 		);
+		await waitForMark();
 		const place = host.querySelector(
 			'[data-testid="row-place"]',
 		) as HTMLElement;
@@ -162,6 +167,7 @@ describe("RowPlace", () => {
 				}}
 			/>,
 		);
+		await waitForMark();
 		const svcWithProject = host.querySelector(
 			'[data-testid="row-place"]',
 		) as HTMLElement;
@@ -206,6 +212,7 @@ describe("RowPlace", () => {
 				}}
 			/>,
 		);
+		await waitForMark();
 		const both = host.querySelector('[data-testid="row-place"]') as HTMLElement;
 		expect(both.getAttribute("aria-label")).toBe(
 			"Service Checkout API, project acme/cart",
@@ -269,6 +276,7 @@ describe("RowProjectMark", () => {
 				named={true}
 			/>,
 		);
+		await waitForMark();
 		const mark = host.querySelector('[data-testid="project-mark"]');
 		expect(mark?.tagName).toBe("SPAN");
 		expect(mark?.getAttribute("data-mark")).toBe("monogram");
@@ -284,6 +292,7 @@ describe("RowProjectMark", () => {
 				/>
 			</RowProjectIcons.Provider>,
 		);
+		await waitForMark();
 		const mark = host.querySelector('[data-testid="project-mark"]');
 		expect(mark?.tagName).toBe("IMG");
 		expect(mark?.getAttribute("data-mark")).toBe("image");
@@ -310,6 +319,7 @@ describe("RowProjectMark", () => {
 				named={false}
 			/>,
 		);
+		await waitForMark();
 		const unnamedMark = host.querySelector('[data-testid="project-mark"]');
 		expect(unnamedMark?.getAttribute("aria-hidden")).toBe("true");
 		const srName = host.querySelector('[data-testid="row-project-name"]');

@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { generate } from "./index.ts";
+import { barrelFile, generate } from "./index.ts";
 import { scan, scanModules } from "./modules.ts";
 
 const KIND_TS = new URL("../kind.ts", import.meta.url).href;
@@ -111,5 +111,55 @@ describe("generate on a module host", () => {
 		expect(existsSync(join(root, "stored-ids.tsv"))).toBe(false);
 		expect(generate(cfg({ ledger }), { writeLedger: true }).problems).toEqual([]);
 		expect(readFileSync(join(root, "stored-ids.tsv"), "utf8")).toMatch(/\nT\.c\tone\tgadget\.one\n$/);
+	});
+
+	it("splits entry files into one barrel per barrelBy value and keeps mixed or untagged files in registry.gen.ts", () => {
+		expect(barrelFile("agent")).toBe("registry.agent.gen.ts");
+		expect(barrelFile("code-host")).toBe("registry.code-host.gen.ts");
+		put(
+			"src/alpha/x.gadgets.ts",
+			`export const x = { kind: "gadget", id: "gadget.alpha", name: "Alpha", group: "alpha" };\n`,
+		);
+		put(
+			"src/beta/y.gadgets.ts",
+			`export const y = { kind: "gadget", id: "gadget.beta", name: "Beta", group: "beta" };\n`,
+		);
+		put(
+			"src/mixed/m.gadgets.ts",
+			`export const ma = { kind: "gadget", id: "gadget.mixed-a", name: "MA", group: "alpha" };\nexport const mb = { kind: "gadget", id: "gadget.mixed-b", name: "MB", group: "beta" };\n`,
+		);
+
+		const { problems } = generate(cfg({ barrelBy: "group" }));
+		expect(problems).toEqual([]);
+
+		expect(existsSync(join(root, "src/registry.alpha.gen.ts"))).toBe(true);
+		expect(existsSync(join(root, "src/registry.beta.gen.ts"))).toBe(true);
+		expect(existsSync(join(root, "src/registry.mixed.gen.ts"))).toBe(false);
+
+		const alphaBarrel = readFileSync(join(root, "src/registry.alpha.gen.ts"), "utf8");
+		expect(alphaBarrel).toContain('import * as m0 from "./alpha/x.gadgets.ts";');
+		expect(alphaBarrel).toContain('\t"src/alpha/x.gadgets.ts": m0,');
+		expect(alphaBarrel).not.toContain("beta");
+
+		const betaBarrel = readFileSync(join(root, "src/registry.beta.gen.ts"), "utf8");
+		expect(betaBarrel).toContain('import * as m0 from "./beta/y.gadgets.ts";');
+		expect(betaBarrel).toContain('\t"src/beta/y.gadgets.ts": m0,');
+		expect(betaBarrel).not.toContain("alpha");
+
+		const mainBarrel = readFileSync(join(root, "src/registry.gen.ts"), "utf8");
+		expect(mainBarrel).toContain('import { builtIn as b0 } from "./registry.alpha.gen.ts";');
+		expect(mainBarrel).toContain('import { builtIn as b1 } from "./registry.beta.gen.ts";');
+		expect(mainBarrel).toContain('import * as m0 from "./a/a.gadgets.ts";');
+		expect(mainBarrel).toContain('import * as m1 from "./mixed/m.gadgets.ts";');
+		expect(mainBarrel).toContain(
+			[
+				"export const builtIn = {",
+				"\t...b0,",
+				"\t...b1,",
+				'\t"src/a/a.gadgets.ts": m0,',
+				'\t"src/mixed/m.gadgets.ts": m1,',
+				"} as const;",
+			].join("\n"),
+		);
 	});
 });

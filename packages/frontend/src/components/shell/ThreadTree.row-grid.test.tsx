@@ -384,6 +384,13 @@ describe("the meta line leads with the starter, then the reason and the branch (
 				),
 			),
 		);
+		await vi.waitFor(() => {
+			expect(
+				wrapOf("img").querySelector(
+					'[data-testid="thread-row"] [data-testid="project-mark"]',
+				),
+			).not.toBeNull();
+		});
 		const imgMark = wrapOf("img").querySelector(
 			'[data-testid="thread-row"] [data-testid="project-mark"]',
 		);
