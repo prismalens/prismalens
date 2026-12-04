@@ -38,8 +38,25 @@ function holdPosts(
 	return { posts, settled, release: () => releaseHeld(), ready };
 }
 
+/**
+ * A second POST is counted as soon as it is seen. If none arrives, the list is
+ * copied after `quietMs`, so an unguarded second activation fails the count.
+ */
+async function postedQuiet(
+	posts: string[],
+	quietMs: number,
+): Promise<string[]> {
+	const start = posts.length;
+	const deadline = Date.now() + quietMs;
+	while (Date.now() < deadline) {
+		if (posts.length !== start) return posts.slice();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	return posts.slice();
+}
+
 test.describe("action admission", () => {
-	test("a reported incident's Investigate again from the header sends one run request @behaviour:action#investigate-once", async ({
+	test("a reported incident's Investigate again from the header and then the palette sends one run request @behaviour:action#investigate-once", async ({
 		page,
 		alertmanager,
 		deliverWebhook,
@@ -63,18 +80,31 @@ test.describe("action admission", () => {
 			() => true,
 		);
 		await held.ready;
+		const path = `/api/incidents/${made.id}/investigate`;
 		await visit(
 			page,
 			`/incidents/${made.id}/conversation?investigation=${run.id}`,
 		);
+		await page.getByTestId("incident-header").focus();
 		await page.getByTestId("header-more").click();
 		await page.getByTestId("menu-investigateAgain").click();
 		await expect.poll(() => held.posts.length).toBe(1);
-		await page.getByTestId("header-more").click();
-		expect(held.posts).toEqual([`/api/incidents/${made.id}/investigate`]);
+		expect(held.settled).toEqual([]);
+		await page.getByTestId("incident-header").focus();
+		await page.keyboard.press("Control+k");
+		const paletteAgain = page.getByTestId(
+			"palette-surface-action-investigateAgain",
+		);
+		await expect(paletteAgain).toBeVisible();
+		await paletteAgain.scrollIntoViewIfNeeded();
+		await paletteAgain.click({ force: true });
+		const seen = await postedQuiet(held.posts, 2_000);
+		expect(seen).toHaveLength(1);
+		expect(seen).toEqual([path]);
 		expect(held.settled).toEqual([]);
 		held.release();
-		await expect.poll(() => held.settled.length).toBe(1);
+		await expect.poll(() => held.settled.slice()).toEqual([path]);
+		expect(held.posts).toEqual([path]);
 		await expect
 			.poll(async () => (await detail(page, made.id)).investigations?.length)
 			.toBe(2);
