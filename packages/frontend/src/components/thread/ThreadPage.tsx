@@ -977,7 +977,11 @@ export function ThreadPage({ id }: { id: string }) {
 			kind: context.data?.kind ?? null,
 			thread: true,
 			changes: projectCode || panes.layout.opened.includes("changes"),
-			files: projectCode || panes.layout.opened.includes("files"),
+			// A link naming Files opens it on any thread with a folder, though it is not a standing tab.
+			files:
+				projectCode ||
+				panes.layout.opened.includes("files") ||
+				(!!workspace && (search.panel === "files" || search.split === "files")),
 			browser: browserOpened || panes.layout.opened.includes("browser"),
 			newTab: search.panel === "new",
 		}),

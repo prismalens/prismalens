@@ -418,10 +418,12 @@ export function LiveView({
 			r.height / view.frame.height,
 		);
 		const left = (r.width - view.frame.width * scale) / 2;
-		return {
-			x: Math.max(0, (clientX - r.left - left) / scale),
-			y: Math.max(0, (clientY - r.top) / scale),
-		};
+		const x = (clientX - r.left - left) / scale;
+		const y = (clientY - r.top) / scale;
+		// The gutter beside a frame drawn for the old size is not the page.
+		if (x < 0 || y < 0 || x > view.frame.width || y > view.frame.height)
+			return null;
+		return { x, y };
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;

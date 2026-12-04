@@ -2,13 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { PanelBottom, PanelRight } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
-import { keyText } from "@/components/kit/menu-entries";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { runAppCommand, useAppCommand } from "@/lib/app-commands";
-import { bindingOf } from "@/lib/shortcuts";
+import { desktopBridge } from "@/lib/desktop";
+import { useRightPanelWidth } from "./PanelShell";
 
 /** The page's right panel, as the header's toggle drives it. */
 export interface RightPanelControl {
@@ -44,10 +44,10 @@ export function useRightPanelControl(control: RightPanelControl | null) {
 	const phone = !!control?.phone;
 	const was = useRef(open);
 	useEffect(() => {
-		const closed = was.current && !open;
+		const moved = was.current !== open;
 		was.current = open;
-		if (!closed) return;
-		// Closing drops focus with the panel; it lands on the toggle that comes back in the header.
+		if (!moved) return;
+		// The pressed toggle unmounts as the pair moves between header and panel; focus follows it.
 		const frame = requestAnimationFrame(() => {
 			const at = document.activeElement;
 			if (at && at !== document.body && at.isConnected) return;
@@ -74,7 +74,26 @@ export function useRightPanelControl(control: RightPanelControl | null) {
 	useAppCommand("rightPanel", () => latest.current?.toggle(), has && !disabled);
 }
 
-const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
+/** An action's keys, read after first paint: the shortcut registry stays out of every page's shell. */
+function useKeys(action: string): string[] | undefined {
+	const [keys, setKeys] = useState<string[]>();
+	useEffect(() => {
+		let live = true;
+		void Promise.all([
+			import("@/components/kit/menu-entries"),
+			import("@/lib/shortcuts"),
+		]).then(
+			([m, s]) => {
+				if (live) setKeys(m.keyText(s.bindingOf(action)).split("+"));
+			},
+			() => {},
+		);
+		return () => {
+			live = false;
+		};
+	}, [action]);
+	return keys;
+}
 
 /**
  * The terminal and right panel toggles at the window's top right on every page: the header's
@@ -93,9 +112,14 @@ export function LayoutToggles({
 		() => current,
 		() => null,
 	);
+	const terminalKeys = useKeys("app.terminal");
+	const panelKeys = useKeys("app.rightPanel");
+	const width = useRightPanelWidth();
+	// The open panel covers the header's end, except floating in the desktop app, which starts below it.
+	const covered = !!right?.open && !(width.floating && !!desktopBridge());
 	// A phone has no bottom panel; its right panel is a sheet, toggled here only where the page asks.
 	if (phone && (place === "panel" || !right?.phone)) return null;
-	if (place === "header" && !phone && right?.open) return null;
+	if (!phone && (place === "header" ? covered : !covered)) return null;
 	return (
 		<div
 			className="flex shrink-0 items-center gap-1"
@@ -104,7 +128,7 @@ export function LayoutToggles({
 			{!phone && (
 				<HeaderToggle
 					label={bottomPanel ? "Hide the terminal" : "Show the terminal"}
-					keys={keysOf("app.terminal")}
+					keys={terminalKeys}
 					pressed={bottomPanel}
 					onToggle={() => runAppCommand("terminal")}
 					icon={<PanelBottom className="size-4" aria-hidden />}
@@ -120,7 +144,7 @@ export function LayoutToggles({
 							? "Close the panel"
 							: "Open the panel"
 				}
-				keys={right ? keysOf("app.rightPanel") : undefined}
+				keys={right ? panelKeys : undefined}
 				pressed={!!right?.open}
 				disabled={!right || !!right.disabled}
 				onToggle={() => right?.toggle()}
