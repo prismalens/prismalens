@@ -1489,7 +1489,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				return (
 					<li
 						className={cn(
-							"flex flex-col gap-1.5 rounded-[10px] bg-surface-2 px-3.5 py-3",
+							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3",
 							ENTER,
 						)}
 						data-testid="transcript-report"
@@ -1574,7 +1574,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				return (
 					<li
 						className={cn(
-							"flex flex-col gap-2 rounded-[10px] bg-surface-2 px-3.5 py-3",
+							"flex flex-col gap-2 rounded-pool bg-surface-2 px-3.5 py-3",
 							ENTER,
 						)}
 						data-testid="transcript-interrupted"
@@ -2051,7 +2051,7 @@ function OperatorMessage({
 	return (
 		<li
 			className={cn(
-				"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-[10px] bg-surface-3 px-3 py-2 text-read outline-none focus-visible:ring-2 focus-visible:ring-accent",
+				"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-pool bg-surface-3 px-3 py-2 text-read",
 				ENTER,
 			)}
 			data-testid="transcript-operator"

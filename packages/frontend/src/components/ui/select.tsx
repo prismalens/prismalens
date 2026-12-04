@@ -22,14 +22,14 @@ const SelectTrigger = React.forwardRef<
 		ref={ref}
 		className={cn(
 			// The kit Picker's trigger (sheet §5): no box, the value and a chevron, a fill on hover or open.
-			"inline-flex h-7 w-fit max-w-full items-center justify-end gap-1.5 whitespace-nowrap rounded-control px-2 text-body font-medium text-text-2 outline-none transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1 data-[placeholder]:text-text-3 [&>span]:line-clamp-1",
+			"inline-flex h-7 w-fit max-w-full items-center justify-end gap-1.5 whitespace-nowrap rounded-control px-2 text-body font-medium text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 active:bg-surface-4 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1 data-[placeholder]:text-text-3 [&>span]:line-clamp-1",
 			className,
 		)}
 		{...props}
 	>
 		{children}
 		<SelectPrimitive.Icon asChild>
-			<ChevronDown className="size-3.5 text-text-3" />
+			<ChevronDown className="size-3.5 stroke-[1.75] text-text-3" />
 		</SelectPrimitive.Icon>
 	</SelectPrimitive.Trigger>
 ));

@@ -16,6 +16,7 @@ import { linkStates } from "@/components/investigation/transcript/link-states";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { Status } from "@/components/kit/Status";
+import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { sessionLine } from "@/lib/session-boundary";
@@ -181,13 +182,15 @@ export function PlanSection({ plan }: { plan: PlanEntry[] }) {
 						className="flex items-start gap-2"
 						data-status={p.status}
 					>
-						<Icon
-							className={cn(
-								"mt-1 size-3 shrink-0",
-								p.status === "completed" ? "text-ok" : "text-text-3",
-							)}
-							aria-hidden
-						/>
+						<span className={cn(GLYPH_COL, "mt-0.5")}>
+							<Icon
+								className={cn(
+									GLYPH,
+									p.status === "completed" ? "text-ok" : "text-text-3",
+								)}
+								aria-hidden
+							/>
+						</span>
 						<span
 							className={cn(
 								"min-w-0 flex-1",
