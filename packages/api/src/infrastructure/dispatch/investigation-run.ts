@@ -3396,7 +3396,8 @@ export async function settleRun(
 	shutdown: boolean,
 ): Promise<void> {
 	if (shutdown) return dropReceipt(runId, true);
-	await recordLeftovers(runDirFor(runId)).catch((e) =>
+	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
+	void recordLeftovers(runDirFor(runId)).catch((e) =>
 		logger.warn("Could not record what the run left running", e),
 	);
 	await clearRunWorkspace(runId);
