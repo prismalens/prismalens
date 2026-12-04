@@ -18,6 +18,7 @@ import { terminalKey } from "@/lib/terminal/key";
 import { terminalStore } from "@/lib/terminal/store";
 
 const FONT_SIZE = 13;
+const FONT_WAIT_MS = 3_000;
 
 /** Reads the app's tokens so the terminal follows light and dark like every other surface. */
 function themeFromTokens(): {
@@ -178,10 +179,12 @@ export function TerminalView({
 			getComputedStyle(document.documentElement)
 				.getPropertyValue("--font-mono")
 				.trim() || "monospace";
-		// xterm measures its cell once, at open: a font still loading leaves the grid on the fallback's widths.
-		void (
-			document.fonts?.load(`${FONT_SIZE}px ${fontFamily}`) ?? Promise.resolve()
-		)
+		// xterm measures its cell once, at open, so it waits for the font; one that never settles
+		// must not hold the shell back, so past FONT_WAIT_MS it draws with what loaded.
+		void Promise.race([
+			document.fonts?.load(`${FONT_SIZE}px ${fontFamily}`) ?? Promise.resolve(),
+			new Promise((r) => setTimeout(r, FONT_WAIT_MS)),
+		])
 			.catch(() => {})
 			.then(() => {
 				if (!gone) stop = start(el, fontFamily);

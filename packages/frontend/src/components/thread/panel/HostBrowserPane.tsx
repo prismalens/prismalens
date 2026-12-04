@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	BrowserInput,
-	BrowserOwner,
-	BrowserTab,
+import {
+	BROWSER_VIEWPORT_LIMITS,
+	type BrowserInput,
+	type BrowserOwner,
+	type BrowserTab,
 } from "@prismalens/contracts";
 import {
 	Bot,
@@ -152,6 +153,8 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 			/>
 			{current ? (
 				<Live
+					// One per tab: each tab's page takes the pane's size when it is shown.
+					key={current.id}
 					threadId={threadId}
 					tab={current}
 					actions={actions}
@@ -391,8 +394,11 @@ export function LiveView({
 		let last = "";
 		const observer = new ResizeObserver(([e]) => {
 			if (!e) return;
-			const width = Math.max(200, Math.floor(e.contentRect.width));
-			const height = Math.max(150, Math.floor(e.contentRect.height));
+			const { width: w, height: h } = BROWSER_VIEWPORT_LIMITS;
+			const clamp = (n: number, l: { min: number; max: number }) =>
+				Math.min(l.max, Math.max(l.min, Math.floor(n)));
+			const width = clamp(e.contentRect.width, w);
+			const height = clamp(e.contentRect.height, h);
 			clearTimeout(timer);
 			timer = setTimeout(() => {
 				const key = `${width}x${height}`;
