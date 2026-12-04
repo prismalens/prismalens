@@ -890,7 +890,8 @@ function ListRowView({
 								className="flex min-w-0 items-center gap-2"
 								data-testid="row-one-line"
 							>
-								<RowProjectMark t={t} />
+								{/* The one-line row has no place line, so the badge says the project itself. */}
+								<RowProjectMark t={t} named={false} />
 								{titleEl}
 								{/* The hover actions take this spot on a one-line row. */}
 								<span className="ml-auto flex shrink-0 items-center gap-1.5 group-hover/row:invisible group-has-[:focus-visible]/row:invisible group-has-[[data-state=open]]/row:invisible">

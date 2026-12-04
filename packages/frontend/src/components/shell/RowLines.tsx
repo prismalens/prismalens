@@ -22,6 +22,7 @@ import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { cn } from "@/lib/utils";
 
 const ICON = "size-3 shrink-0";
+const PROJECT = markLook("place", "project").word ?? "Project";
 
 /**
  * Project logos by repository id, read once for the whole list. Empty (no provider, or
@@ -31,22 +32,36 @@ export const RowProjectIcons = createContext<ReadonlyMap<string, string>>(
 	new Map(),
 );
 
-/** The repo badge a project thread's row leads with; nothing for a thread with no project. */
+/**
+ * The repo badge a project thread's row leads with; nothing for a thread with no project.
+ * The badge is decorative, so a caller whose label does not name the project (`named`)
+ * gets the name as screen-reader text instead; it is never said twice.
+ */
 export function RowProjectMark({
 	t,
+	named,
 }: {
 	t: Pick<ThreadRow, "projectName" | "repositoryId">;
+	/** The caller's accessible label already says the project's name. */
+	named: boolean;
 }) {
 	const icons = useContext(RowProjectIcons);
 	if (!t.projectName) return null;
 	const iconUrl = t.repositoryId ? icons.get(t.repositoryId) : undefined;
 	return (
-		<ProjectMarkView
-			name={t.projectName}
-			iconUrl={iconUrl}
-			images={!!iconUrl}
-			size="xs"
-		/>
+		<>
+			<ProjectMarkView
+				name={t.projectName}
+				iconUrl={iconUrl}
+				images={!!iconUrl}
+				size="xs"
+			/>
+			{!named && (
+				<span className="sr-only" data-testid="row-project-name">
+					{`${PROJECT} ${t.projectName}, `}
+				</span>
+			)}
+		</>
 	);
 }
 
@@ -60,16 +75,21 @@ export function RowPlace({
 	if (!kind) return null;
 	const look = markLook("place", kind);
 	const name = t.serviceName ?? t.projectName;
+	// A service thread's badge is its project's, so the label names both.
+	const label =
+		kind === "service" && t.projectName
+			? `${look.word} ${name}, ${PROJECT.toLowerCase()} ${t.projectName}`
+			: `${look.word} ${name}`;
 	return (
 		<span
 			role="img"
-			aria-label={`${look.word} ${name}`}
+			aria-label={label}
 			className="flex min-w-0 items-center gap-1.5 text-meta text-text-3"
 			data-testid="row-place"
 			data-place={kind}
 			{...fact("project")}
 		>
-			<RowProjectMark t={t} />
+			<RowProjectMark t={t} named />
 			{/* The badge already says project; a service keeps its own icon after it. */}
 			{kind === "service" && <look.icon aria-hidden className={ICON} />}
 			<span className="truncate">{name}</span>
