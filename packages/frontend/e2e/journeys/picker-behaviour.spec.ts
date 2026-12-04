@@ -6,7 +6,7 @@
  * Titles carry `@behaviour:picker#<row>`. 1280×800 and 390×844 (touch) both run.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { visit } from "../steps/product";
+import { openGallery } from "../steps/gallery";
 
 const MODEL = [
 	"Opus 5.5 Current",
@@ -93,47 +93,19 @@ function pop(label: string) {
 	return `[data-float="pop"][aria-label="${label}"]`;
 }
 
-/**
- * The gallery draws a few menus forced open. They sit in the tab order and take
- * focus back from a tabindex=-1 list. The picker rows are not about those menus.
- */
-async function silenceGalleryMenus(page: Page) {
-	await page.evaluate(() => {
-		const neuter = () => {
-			for (const menu of document.querySelectorAll<HTMLElement>(
-				'[role="menu"]',
-			)) {
-				if (!menu.inert) menu.inert = true;
-			}
-		};
-		neuter();
-		const seen = (globalThis as { __pickerMenuSilence?: MutationObserver })
-			.__pickerMenuSilence;
-		if (seen) return;
-		const obs = new MutationObserver(neuter);
-		obs.observe(document.body, { childList: true, subtree: true });
-		(
-			globalThis as { __pickerMenuSilence?: MutationObserver }
-		).__pickerMenuSilence = obs;
-	});
-}
-
-async function gallery(page: Page) {
-	await visit(page, "/_design", "design-gallery");
-	await silenceGalleryMenus(page);
-}
-
 async function openPicker(page: Page, id: PickerId) {
 	const meta = PICKERS[id];
 	const trigger = page
 		.locator(`[data-kit-state="${id}"]`)
 		.getByTestId(meta.trigger);
+	await expect(trigger).toBeVisible();
 	await trigger.evaluate((el) => {
 		el.scrollIntoView({ block: "center", inline: "nearest" });
 	});
 	await trigger.click();
 	const popup = page.locator(pop(meta.label));
 	await expect(popup.locator('[role="listbox"]')).toBeVisible();
+	await expect(popup.locator(":focus")).toHaveCount(1);
 	return { trigger, popup, meta };
 }
 
@@ -183,19 +155,6 @@ async function focusMark(page: Page): Promise<FocusMark> {
 			text: (el?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
 		};
 	});
-}
-
-/** Where Tab from the closed trigger lands: the browser's own next or previous stop. */
-async function tabNeighbor(
-	page: Page,
-	trigger: Locator,
-	dir: 1 | -1,
-): Promise<FocusMark> {
-	await trigger.focus();
-	await page.keyboard.press(dir === 1 ? "Tab" : "Shift+Tab");
-	const mark = await focusMark(page);
-	await trigger.focus();
-	return mark;
 }
 
 async function focusInside(page: Page) {
@@ -299,21 +258,21 @@ async function escapes(page: Page, id: PickerId) {
 	await expect(trigger).toHaveAccessibleName(meta.value);
 }
 
+/** The gallery's tab stops on each side of a trigger, in document order. */
+const NEIGHBOURS: Record<PickerId, { before: string; after: string }> = {
+	"picker-model": { before: "kit-picker-locked", after: "kit-picker-effort" },
+	"picker-effort": { before: "kit-picker-model", after: "kit-picker-rail" },
+	"picker-rail": { before: "kit-picker-effort", after: "kit-picker-mode" },
+	"picker-mode": { before: "kit-picker-rail", after: "details-changes" },
+};
+
 async function tabs(page: Page, id: PickerId, dir: 1 | -1) {
-	const meta = PICKERS[id];
-	const trigger = page
-		.locator(`[data-kit-state="${id}"]`)
-		.getByTestId(meta.trigger);
-	await trigger.evaluate((el) => {
-		el.scrollIntoView({ block: "center", inline: "nearest" });
-	});
-	// The contract: Tab continues from the trigger, the same stop as with the popup closed.
-	const neighbor = await tabNeighbor(page, trigger, dir);
-	await openPicker(page, id);
+	const { trigger, meta } = await openPicker(page, id);
 	await page.keyboard.press(dir === 1 ? "Tab" : "Shift+Tab");
 	await expect(page.locator(pop(meta.label))).toHaveCount(0);
 	await expect(trigger).toHaveAccessibleName(meta.value);
-	expect(await focusMark(page)).toEqual(neighbor);
+	const stop = NEIGHBOURS[id][dir === 1 ? "after" : "before"];
+	expect((await focusMark(page)).testId).toBe(stop);
 }
 
 async function caretMid(page: Page, id: "picker-model" | "picker-rail") {
@@ -585,7 +544,7 @@ async function starTap(page: Page, kind: "click" | "tap") {
 }
 
 async function openFocus(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await searchHome(page, "picker-model");
 	await listHome(page, "picker-effort");
 	await listHome(page, "picker-mode");
@@ -593,7 +552,7 @@ async function openFocus(page: Page) {
 }
 
 async function down(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await arrows(page, "picker-model", "ArrowDown");
 	await arrows(page, "picker-effort", "ArrowDown");
 	await arrows(page, "picker-mode", "ArrowDown");
@@ -601,7 +560,7 @@ async function down(page: Page) {
 }
 
 async function up(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await arrows(page, "picker-model", "ArrowUp");
 	await arrows(page, "picker-effort", "ArrowUp");
 	await arrows(page, "picker-mode", "ArrowUp");
@@ -609,12 +568,12 @@ async function up(page: Page) {
 }
 
 async function typeFilters(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await filters(page);
 }
 
 async function composing(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await ime(page, "picker-model");
 	await ime(page, "picker-effort");
 	await ime(page, "picker-mode");
@@ -622,7 +581,7 @@ async function composing(page: Page) {
 }
 
 async function enterPicks(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await picks(page, "picker-model");
 	await picks(page, "picker-effort");
 	await picks(page, "picker-mode");
@@ -630,7 +589,7 @@ async function enterPicks(page: Page) {
 }
 
 async function escapeCloses(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await escapes(page, "picker-model");
 	await escapes(page, "picker-effort");
 	await escapes(page, "picker-mode");
@@ -638,7 +597,7 @@ async function escapeCloses(page: Page) {
 }
 
 async function tabOut(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await tabs(page, "picker-model", 1);
 	await tabs(page, "picker-effort", 1);
 	await tabs(page, "picker-mode", 1);
@@ -646,7 +605,7 @@ async function tabOut(page: Page) {
 }
 
 async function shiftTabOut(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await tabs(page, "picker-model", -1);
 	await tabs(page, "picker-effort", -1);
 	await tabs(page, "picker-mode", -1);
@@ -654,7 +613,7 @@ async function shiftTabOut(page: Page) {
 }
 
 async function caret(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await caretMid(page, "picker-model");
 	await caretMid(page, "picker-rail");
 }
@@ -708,7 +667,7 @@ function desktop() {
 	test("Right at the end of the search, and Right from the list, focuses the outside star of Opus 5.5, at 1280×800 on picker-rail @behaviour:picker#right-control", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await rightControl(page);
 	});
 	test("Right with the caret mid-Haiku stays in the search and moves the caret from 2 to 3, at 1280×800, on picker-model and picker-rail @behaviour:picker#caret-mid", async ({
@@ -719,61 +678,61 @@ function desktop() {
 	test("Enter on the outside star of Opus 5.5 toggles it to pressed, picks nothing and leaves the list open, at 1280×800 on picker-rail @behaviour:picker#control-enter", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlEnter(page);
 	});
 	test("Left from the outside star returns focus to the search on Opus 5.5, at 1280×800 on picker-rail @behaviour:picker#control-back", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlBack(page);
 	});
 	test("Down from the outside star returns to the search on Sonnet 5.5, and Up returns to Opus 5.5, at 1280×800 on picker-rail @behaviour:picker#control-down", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlDown(page);
 	});
 	test("Left at the caret start in the search focuses the selected Claude Code tile, at 1280×800 on picker-rail @behaviour:picker#left-rail", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await leftRail(page);
 	});
 	test("Down and Up walk Starred, Claude Code, Codex, OpenCode and Add agent, wrapping, and Down from OpenCode reaches Add agent without changing the shown tile, at 1280×800 on picker-rail @behaviour:picker#rail-walk", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await railWalk(page);
 	});
 	test("Right from Starred, Codex and Add agent focuses the search, at 1280×800 on picker-rail @behaviour:picker#rail-right", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await railRight(page);
 	});
 	test("the highlighted row's star is one ArrowRight toggle outside the options, aria-pressed follows Opus 5.5 then Sonnet 5.5, and the row icons are aria-hidden tabindex -1, at 1280×800 on picker-rail @behaviour:picker#star-exposed", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starExposed(page);
 	});
 	test("Enter then Space on the outside toggle of Opus 5.5 each flip aria-pressed, pick nothing and leave the list open, at 1280×800 on picker-rail @behaviour:picker#star-keyboard", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starKeyboard(page);
 	});
 	test("a click with no pointer or key before it toggles the outside star of Opus 5.5 from false to true exactly once, at 1280×800 on picker-rail @behaviour:picker#star-click", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starClick(page);
 	});
 	test("a click on the visible star icon of Opus 5.5 toggles it to pressed and does not pick the row, at 1280×800 on picker-rail @behaviour:picker#star-tap", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starTap(page, "click");
 	});
 }
@@ -827,7 +786,7 @@ function phone() {
 	test("Right at the end of the search, and Right from the list, focuses the outside star of Opus 5.5, at 390×844 with touch on picker-rail @behaviour:picker#right-control", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await rightControl(page);
 	});
 	test("Right with the caret mid-Haiku stays in the search and moves the caret from 2 to 3, at 390×844 with touch, on picker-model and picker-rail @behaviour:picker#caret-mid", async ({
@@ -838,61 +797,61 @@ function phone() {
 	test("Enter on the outside star of Opus 5.5 toggles it to pressed, picks nothing and leaves the list open, at 390×844 with touch on picker-rail @behaviour:picker#control-enter", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlEnter(page);
 	});
 	test("Left from the outside star returns focus to the search on Opus 5.5, at 390×844 with touch on picker-rail @behaviour:picker#control-back", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlBack(page);
 	});
 	test("Down from the outside star returns to the search on Sonnet 5.5, and Up returns to Opus 5.5, at 390×844 with touch on picker-rail @behaviour:picker#control-down", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await controlDown(page);
 	});
 	test("Left at the caret start in the search focuses the selected Claude Code tile, at 390×844 with touch on picker-rail @behaviour:picker#left-rail", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await leftRail(page);
 	});
 	test("Down and Up walk Starred, Claude Code, Codex, OpenCode and Add agent, wrapping, and Down from OpenCode reaches Add agent without changing the shown tile, at 390×844 with touch on picker-rail @behaviour:picker#rail-walk", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await railWalk(page);
 	});
 	test("Right from Starred, Codex and Add agent focuses the search, at 390×844 with touch on picker-rail @behaviour:picker#rail-right", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await railRight(page);
 	});
 	test("the highlighted row's star is one ArrowRight toggle outside the options, aria-pressed follows Opus 5.5 then Sonnet 5.5, and the row icons are aria-hidden tabindex -1, at 390×844 with touch on picker-rail @behaviour:picker#star-exposed", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starExposed(page);
 	});
 	test("Enter then Space on the outside toggle of Opus 5.5 each flip aria-pressed, pick nothing and leave the list open, at 390×844 with touch on picker-rail @behaviour:picker#star-keyboard", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starKeyboard(page);
 	});
 	test("a click with no pointer or key before it toggles the outside star of Opus 5.5 from false to true exactly once, at 390×844 with touch on picker-rail @behaviour:picker#star-click", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starClick(page);
 	});
 	test("a tap on the visible star icon of Opus 5.5 toggles it to pressed and does not pick the row, at 390×844 with touch on picker-rail @behaviour:picker#star-tap", async ({
 		page,
 	}) => {
-		await gallery(page);
+		await openGallery(page);
 		await starTap(page, "tap");
 	});
 }

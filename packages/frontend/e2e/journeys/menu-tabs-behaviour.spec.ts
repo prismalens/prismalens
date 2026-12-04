@@ -6,14 +6,10 @@
  * them (`pnpm registry brief menu tabs`). Both viewports run each row.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { visit } from "../steps/product";
+import { openGallery } from "../steps/gallery";
 
 const HEADER = ["Rename", "Settle", "Archive"];
 const ROW = ["Rename", "Pin", "Archive", "Settle"];
-
-async function gallery(page: Page) {
-	await visit(page, "/_design", "design-gallery");
-}
 
 async function menuTrigger(page: Page) {
 	const trigger = page
@@ -48,22 +44,22 @@ async function openWith(page: Page, key: "Enter" | " " | "ArrowDown") {
 }
 
 async function enterOpens(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await openWith(page, "Enter");
 }
 
 async function spaceOpens(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await openWith(page, " ");
 }
 
 async function downOpens(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	await openWith(page, "ArrowDown");
 }
 
 async function arrowsMove(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { menu } = await openMenu(page, "Enter");
 	const rename = menu.getByRole("menuitem", { name: "Rename", exact: true });
 	await rename.focus();
@@ -83,7 +79,7 @@ async function arrowsMove(page: Page) {
 }
 
 async function escapeReturns(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { trigger, menu } = await openMenu(page, "Enter");
 	await menu.getByTestId("menu-rename").focus();
 	await page.keyboard.press("Escape");
@@ -92,7 +88,7 @@ async function escapeReturns(page: Page) {
 }
 
 async function tabCloses(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { menu } = await openMenu(page, "Enter");
 	await menu.getByTestId("menu-rename").focus();
 	await page.keyboard.press("Tab");
@@ -100,7 +96,7 @@ async function tabCloses(page: Page) {
 }
 
 async function shiftF10(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const target = page.getByTestId("kit-context-target");
 	await target.evaluate((el) => {
 		el.scrollIntoView({ block: "center", inline: "nearest" });
@@ -131,7 +127,7 @@ async function tabsOf(page: Page) {
 }
 
 async function oneTabStop(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { checks, reviews, files } = await tabsOf(page);
 	await expect(checks).toHaveAttribute("aria-selected", "true");
 	await checks.focus();
@@ -151,7 +147,7 @@ async function oneTabStop(page: Page) {
 }
 
 async function arrowNext(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { stage, checks, reviews } = await tabsOf(page);
 	await checks.focus();
 	await page.keyboard.press("ArrowRight");
@@ -167,7 +163,7 @@ async function arrowNext(page: Page) {
 }
 
 async function arrowPrev(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { checks, reviews } = await tabsOf(page);
 	await checks.focus();
 	await page.keyboard.press("ArrowRight");
@@ -179,7 +175,7 @@ async function arrowPrev(page: Page) {
 }
 
 async function wrap(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { checks, files } = await tabsOf(page);
 	await checks.focus();
 	await page.keyboard.press("ArrowLeft");
@@ -191,7 +187,7 @@ async function wrap(page: Page) {
 }
 
 async function home(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { checks, files } = await tabsOf(page);
 	await checks.focus();
 	await page.keyboard.press("End");
@@ -203,7 +199,7 @@ async function home(page: Page) {
 }
 
 async function end(page: Page) {
-	await gallery(page);
+	await openGallery(page);
 	const { checks, files } = await tabsOf(page);
 	await checks.focus();
 	await page.keyboard.press("End");
