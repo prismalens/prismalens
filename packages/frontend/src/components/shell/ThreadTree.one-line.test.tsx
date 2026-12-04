@@ -175,7 +175,7 @@ describe("a settled row in the sidebar is one line", () => {
 		) as HTMLElement;
 		expect(
 			Array.from(imgLine.children, (c) => c.getAttribute("data-testid")),
-		).toEqual(["project-mark", "row-title", null]);
+		).toEqual(["project-mark", "row-project-name", "row-title", null]);
 		const imgMark = imgLine.querySelector('[data-testid="project-mark"]');
 		expect(imgMark?.tagName).toBe("IMG");
 		expect(imgMark?.getAttribute("data-mark")).toBe("image");
@@ -186,7 +186,7 @@ describe("a settled row in the sidebar is one line", () => {
 		) as HTMLElement;
 		expect(
 			Array.from(monoLine.children, (c) => c.getAttribute("data-testid")),
-		).toEqual(["project-mark", "row-title", null]);
+		).toEqual(["project-mark", "row-project-name", "row-title", null]);
 		const monoMark = monoLine.querySelector('[data-testid="project-mark"]');
 		expect(monoMark?.tagName).toBe("SPAN");
 		expect(monoMark?.getAttribute("data-mark")).toBe("monogram");
@@ -196,12 +196,125 @@ describe("a settled row in the sidebar is one line", () => {
 			'[data-testid="thread-row"][data-id="plain"]',
 		) as HTMLElement;
 		expect(plainRow.querySelector('[data-testid="project-mark"]')).toBeNull();
+		expect(
+			plainRow.querySelector('[data-testid="row-project-name"]'),
+		).toBeNull();
 		const plainLine = plainRow.querySelector(
 			'[data-testid="row-one-line"]',
 		) as HTMLElement;
 		expect(
 			Array.from(plainLine.children, (c) => c.getAttribute("data-testid")),
 		).toEqual(["row-title", null]);
+	});
+
+	it("announces Project <name>, before the title on settled one-line rows and omits both mark and text when projectName is null", async () => {
+		await act(async () =>
+			root.render(
+				createElement(
+					RowProjectIcons.Provider,
+					{ value: new Map([["r1", "https://x/cart.png"]]) },
+					createElement(ThreadTreeView, {
+						model: threadList(
+							[
+								unit("named", "settled", "2026-11-12T08:00:00.000Z", {
+									title: "Fix cart total",
+									projectName: "acme/cart",
+									repositoryId: "r1",
+								}),
+								unit("plain", "settled", "2026-11-12T07:00:00.000Z", {
+									title: "Quick note",
+									projectName: null,
+									repositoryId: null,
+								}),
+							],
+							0,
+							1,
+						),
+						asks: new Map(),
+						now: NOW,
+						currentId: null,
+					}),
+				),
+			),
+		);
+		const namedRow = container.querySelector(
+			'[data-testid="thread-row"][data-id="named"]',
+		) as HTMLElement;
+		const namedLine = namedRow.querySelector(
+			'[data-testid="row-one-line"]',
+		) as HTMLElement;
+		expect(
+			Array.from(namedLine.children, (c) => c.getAttribute("data-testid")),
+		).toEqual(["project-mark", "row-project-name", "row-title", null]);
+		expect(
+			namedLine
+				.querySelector('[data-testid="project-mark"]')
+				?.getAttribute("aria-hidden"),
+		).toBe("true");
+		const srName = namedLine.querySelector('[data-testid="row-project-name"]');
+		expect(srName?.className).toContain("sr-only");
+		expect(srName?.textContent).toBe("Project acme/cart, ");
+		expect(namedRow.textContent).toBe("Project acme/cart, Fix cart total4h");
+
+		const plainRow = container.querySelector(
+			'[data-testid="thread-row"][data-id="plain"]',
+		) as HTMLElement;
+		expect(plainRow.querySelector('[data-testid="project-mark"]')).toBeNull();
+		expect(
+			plainRow.querySelector('[data-testid="row-project-name"]'),
+		).toBeNull();
+		expect(plainRow.textContent).toBe("Quick note5h");
+	});
+
+	it("omits row-project-name on three-line active rows because RowPlace already names the project", async () => {
+		await act(async () =>
+			root.render(
+				createElement(ThreadTreeView, {
+					model: threadList(
+						[
+							unit("proj", "active", "2026-11-12T11:00:00.000Z", {
+								projectName: "acme/cart",
+								repositoryId: "r1",
+								serviceName: null,
+							}),
+							unit("svc", "active", "2026-11-12T10:00:00.000Z", {
+								projectName: "acme/cart",
+								repositoryId: "r1",
+								serviceName: "Checkout API",
+							}),
+						],
+						0,
+						1,
+					),
+					asks: new Map(),
+					now: NOW,
+					currentId: null,
+				}),
+			),
+		);
+		const projRow = container.querySelector(
+			'[data-testid="thread-row"][data-id="proj"]',
+		) as HTMLElement;
+		expect(childIds(projRow)).toEqual(["row-context", "row-title", "row-meta"]);
+		expect(
+			projRow
+				.querySelector('[data-testid="row-place"]')
+				?.getAttribute("aria-label"),
+		).toBe("Project acme/cart");
+		expect(
+			projRow.querySelector('[data-testid="row-project-name"]'),
+		).toBeNull();
+
+		const svcRow = container.querySelector(
+			'[data-testid="thread-row"][data-id="svc"]',
+		) as HTMLElement;
+		expect(childIds(svcRow)).toEqual(["row-context", "row-title", "row-meta"]);
+		expect(
+			svcRow
+				.querySelector('[data-testid="row-place"]')
+				?.getAttribute("aria-label"),
+		).toBe("Service Checkout API, project acme/cart");
+		expect(svcRow.querySelector('[data-testid="row-project-name"]')).toBeNull();
 	});
 
 	it("leaves an active row's lines as they were: context, title and meta", async () => {
