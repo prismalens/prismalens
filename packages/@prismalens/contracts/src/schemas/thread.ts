@@ -19,6 +19,7 @@ import {
 	MessageContextShape,
 	QuoteSchema,
 } from "./composer.js";
+import { CRON_LIMIT_RANGES } from "./cron-values.js";
 import { GitStateSchema } from "./git-state.js";
 import {
 	AttachmentIdsSchema,
@@ -146,8 +147,8 @@ export const ThreadIncidentChipSchema = /* @__PURE__ */ lazySchema(() =>
 
 /** A row: the run, its context names, and the plain-text line under its title. */
 /**
- * Automatic PR updates and cron fires held (#1024 surface F): `ceiling` clears on
- * the user's next message; `loop_guard` only when the user watches that PR again.
+ * Automatic PR updates and cron fires held (#1024 surface F): `loop_guard` clears when the
+ * user watches that PR again. `ceiling` is history only: the daily ceiling is gone (#1334 L10).
  */
 export const AutoPauseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -157,8 +158,6 @@ export const AutoPauseSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type AutoPause = z.infer<typeof AutoPauseSchema>;
-/** Turns no person asked for (PR deliveries and cron fires) a thread admits per rolling day. */
-export const AUTONOMOUS_TURNS_PER_DAY = 12;
 
 /** Per thread: `default` follows Settle quiet threads; `never` keeps it out of Settled until settled by hand. */
 export const AUTO_SETTLE_MODES = ["default", "never"] as const;
@@ -423,6 +422,29 @@ export const ThreadSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		settleAfterDays: z.number().int().min(1).max(90),
 		/** Where a new local repo's threads start working; absent is a new worktree (#1024). */
 		newThreadsWorkIn: WorkInSchema.optional(),
+		/** A thread's cron limits (#1334 L10); an absent one is `CRON_LIMIT_DEFAULTS`. */
+		cron: z
+			.object({
+				jobs: z
+					.number()
+					.int()
+					.min(CRON_LIMIT_RANGES.jobs.min)
+					.max(CRON_LIMIT_RANGES.jobs.max)
+					.optional(),
+				minGapMinutes: z
+					.number()
+					.int()
+					.min(CRON_LIMIT_RANGES.minGapMinutes.min)
+					.max(CRON_LIMIT_RANGES.minGapMinutes.max)
+					.optional(),
+				expiresDays: z
+					.number()
+					.int()
+					.min(CRON_LIMIT_RANGES.expiresDays.min)
+					.max(CRON_LIMIT_RANGES.expiresDays.max)
+					.optional(),
+			})
+			.optional(),
 	}),
 );
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;

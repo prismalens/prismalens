@@ -1151,7 +1151,14 @@ export class ThreadsService {
 
 	async updateSettings(given: ThreadSettings): Promise<ThreadSettings> {
 		// Each page saves its own field; one left out keeps its stored value.
-		const next = { ...(await this.getSettings()), ...given };
+		const prev = await this.getSettings();
+		const next = {
+			...prev,
+			...given,
+			...(given.cron || prev.cron
+				? { cron: { ...prev.cron, ...given.cron } }
+				: {}),
+		};
 		const value = JSON.stringify(next);
 		await this.prisma.setting.upsert({
 			where: { key: SETTINGS_KEY },

@@ -148,8 +148,8 @@ export type ProposalKind = z.infer<typeof ProposalKindSchema>;
 export const THREAD_TREE_RANGES = {
 	children: { min: 1, max: 20 },
 	perTree: { min: 2, max: 50 },
-	turnsPerDay: { min: 10, max: 1000 },
-	pairPerDay: { min: 2, max: 200 },
+	turnsPerDay: { min: 10, max: 10_000 },
+	pairPerDay: { min: 2, max: 1000 },
 } as const;
 
 /** One change per kind, validated before the card is shown. */
@@ -257,7 +257,7 @@ export const ThreadTreeSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			.int()
 			.min(THREAD_TREE_RANGES.pairPerDay.min)
 			.max(THREAD_TREE_RANGES.pairPerDay.max)
-			.default(20),
+			.default(200),
 	}),
 );
 export type ThreadTreeSettings = z.infer<typeof ThreadTreeSettingsSchema>;
@@ -268,8 +268,8 @@ export const THREAD_TREE_DEFAULTS: ThreadTreeSettings = {
 	agentsStartThreads: "ask",
 	children: 4,
 	perTree: 10,
-	turnsPerDay: 200,
-	pairPerDay: 20,
+	turnsPerDay: 1000,
+	pairPerDay: 200,
 };
 
 export const ThreadTreeIdSchema = /* @__PURE__ */ lazySchema(() =>

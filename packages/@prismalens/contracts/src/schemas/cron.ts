@@ -10,7 +10,7 @@ import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DateStringSchema } from "./common.js";
 import {
-	CRON_JOBS_MAX,
+	CRON_LIMIT_RANGES,
 	CRON_NAME_MAX,
 	CRON_PROMPT_MAX,
 } from "./cron-values.js";
@@ -50,7 +50,7 @@ export type CronJob = z.infer<typeof CronJobSchema>;
 /** `GET /threads/{id}/cron`: the thread's Scheduled section. */
 export const ThreadCronSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		jobs: z.array(CronJobSchema).max(CRON_JOBS_MAX),
+		jobs: z.array(CronJobSchema).max(CRON_LIMIT_RANGES.jobs.max),
 	}),
 );
 export type ThreadCron = z.infer<typeof ThreadCronSchema>;

@@ -5,7 +5,6 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
-import { CRON_JOBS_MAX, CRON_MIN_GAP_MINUTES } from "./cron-values.js";
 import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
 import {
 	humanizeTool,
@@ -119,7 +118,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, at least ${CRON_MIN_GAP_MINUTES} minutes apart; \`recurring: false\` fires once. A recurring job ends after 7 days. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. At most ${CRON_JOBS_MAX} per thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),

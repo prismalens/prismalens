@@ -52,7 +52,7 @@ export interface WatchesData {
 		delaySeconds: number,
 		reason: string,
 	): Promise<
-		{ at: string; replaced: boolean } | { error: string; limit?: true }
+		{ at: string; replaced: boolean } | { error: string; silent?: true }
 	>;
 	link(
 		runId: string,
@@ -88,12 +88,8 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			run: async ({ delaySeconds, reason }, ctx) => {
 				const r = await data.wakeup(ctx.runId, delaySeconds, reason);
 				if ("error" in r)
-					return r.limit
-						? fail(
-								"limit_reached",
-								r.error,
-								"Finish without a wake; the user can continue the thread.",
-							)
+					return r.silent
+						? fail("disabled", r.error, "Ask the user to keep this running.")
 						: fail("run_ended", r.error, "Finish without a wake.");
 				return { value: { scheduled: r.at, replacedEarlier: r.replaced } };
 			},
