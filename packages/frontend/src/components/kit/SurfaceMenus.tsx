@@ -3,6 +3,7 @@
 
 import { type ReactNode, useEffect } from "react";
 import type { SurfaceCtx, SurfaceId } from "./actions";
+import type { Press } from "./Menu";
 import { ContextMenuAt, Menu } from "./MenuImpl";
 import { surfaceById, surfaceEntries } from "./registry";
 import { contextIds } from "./surface-menus";
@@ -65,7 +66,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 	align?: "start" | "end";
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
-	defaultOpen?: boolean;
+	defaultOpen?: Press;
 }) {
 	const label = surfaceById(id)?.label ?? "Actions";
 	return (

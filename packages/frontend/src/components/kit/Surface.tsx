@@ -16,7 +16,7 @@ import { useAfterFirstContent } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import type { SurfaceCtx, SurfaceId } from "./actions";
 import { setActiveSurface } from "./active-surface";
-import { focusable, Pressed, useContextTrigger } from "./Menu";
+import { focusable, type Press, Pressed, useContextTrigger } from "./Menu";
 import { useRegistry } from "./registry-load";
 import type { SurfaceSection } from "./SurfaceMenus";
 import { contextIds } from "./surface-menus";
@@ -101,7 +101,7 @@ export function SurfaceMore<S extends SurfaceId>({
 	onOpenChange?: (open: boolean) => void;
 }) {
 	const ready = useAfterFirstContent();
-	const [pressed, setPressed] = useState(false);
+	const [pressed, setPressed] = useState<Press | false>(false);
 	const registry = useRegistry();
 	const triggerOf = (label: string) =>
 		trigger ?? (
@@ -116,8 +116,8 @@ export function SurfaceMore<S extends SurfaceId>({
 		);
 	const held = (
 		<Pressed
-			onPress={() => {
-				setPressed(true);
+			onPress={(by) => {
+				setPressed(by);
 				onOpenChange?.(true);
 			}}
 		>
@@ -135,7 +135,7 @@ export function SurfaceMore<S extends SurfaceId>({
 				align={align}
 				open={open}
 				onOpenChange={onOpenChange}
-				defaultOpen={pressed}
+				defaultOpen={pressed || undefined}
 				lead={lead}
 			/>
 		</Suspense>

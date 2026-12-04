@@ -37,12 +37,15 @@ export const ContextMenuAt = lazyPart(
 	{ now: true },
 );
 
+/** How a trigger was pressed: a key opens a menu on its first item (APG menu button). */
+export type Press = true | "key";
+
 /** A trigger pressed before the menu's code arrived: the menu opens once it does. */
 export function Pressed({
 	onPress,
 	children,
 }: {
-	onPress: () => void;
+	onPress: (by: Press) => void;
 	children: ReactNode;
 }) {
 	return (
@@ -52,12 +55,12 @@ export function Pressed({
 				// As Radix's trigger does: the press swaps this button out, and the browser's focus
 				// would land on the row around it, which closes the menu that just opened (#1154).
 				e.preventDefault();
-				onPress();
+				onPress(true);
 			}}
 			onKeyDown={(e: KeyboardEvent) => {
 				if (e.key !== "Enter" && e.key !== " " && e.key !== "ArrowDown") return;
 				e.preventDefault();
-				onPress();
+				onPress("key");
 			}}
 		>
 			{children}
@@ -68,12 +71,12 @@ export function Pressed({
 /** The one menu: 220 px, opening down from its trigger unless `side` says up. */
 export function Menu(props: MenuProps) {
 	const ready = useAfterFirstContent();
-	const [pressed, setPressed] = useState(false);
+	const [pressed, setPressed] = useState<Press | false>(false);
 	// A held-open menu is its parent's: an early press asks the parent too.
 	const held = (
 		<Pressed
-			onPress={() => {
-				setPressed(true);
+			onPress={(by) => {
+				setPressed(by);
 				props.onOpenChange?.(true);
 			}}
 		>
@@ -83,7 +86,7 @@ export function Menu(props: MenuProps) {
 	if (!ready && !pressed) return held;
 	return (
 		<Suspense fallback={held}>
-			<MenuPart {...props} defaultOpen={pressed} />
+			<MenuPart {...props} defaultOpen={pressed || undefined} />
 		</Suspense>
 	);
 }

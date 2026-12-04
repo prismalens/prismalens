@@ -3,10 +3,11 @@
 
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { Check } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import type { Press } from "./Menu";
 import { isMac, keyText, type MenuEntry, orderEntries } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
 
@@ -100,12 +101,14 @@ export function Menu({
 	defaultOpen,
 }: MenuProps & {
 	/** Pressed before this code arrived: it opens as it mounts. */
-	defaultOpen?: boolean;
+	defaultOpen?: Press;
 }) {
+	// Radix never saw that key, so it would focus the menu, not its first item.
+	const byKey = useRef(defaultOpen === "key");
 	return (
 		<DM.Root
 			open={open}
-			defaultOpen={defaultOpen}
+			defaultOpen={!!defaultOpen}
 			onOpenChange={onOpenChange}
 			modal={false}
 		>
@@ -120,6 +123,15 @@ export function Menu({
 					data-float="pop"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
+					onFocus={(e) => {
+						if (!byKey.current || e.target !== e.currentTarget) return;
+						byKey.current = false;
+						e.currentTarget
+							.querySelector<HTMLElement>(
+								"[role=menuitem]:not([data-disabled])",
+							)
+							?.focus({ preventScroll: true });
+					}}
 				>
 					<Items entries={entries} Item={DM.Item} Separator={DM.Separator} />
 				</DM.Content>
