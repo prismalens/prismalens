@@ -174,7 +174,7 @@ describe("Dispatcher", () => {
 	describe("the global concurrency cap", () => {
 		it("never runs more than the cap, however many jobs are waiting", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3, 4, 5, 6].map(job);
+			store.pending = [1, 2, 3, 4, 5, 6].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
 
 			await dispatcher.tick();
@@ -194,7 +194,7 @@ describe("Dispatcher", () => {
 
 		it("claims into a freed slot as soon as a run settles, and no earlier", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3, 4].map(job);
+			store.pending = [1, 2, 3, 4].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
 
 			await dispatcher.tick();
@@ -213,7 +213,7 @@ describe("Dispatcher", () => {
 
 		it("a cap of 1 serialises the whole pool", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3].map(job);
+			store.pending = [1, 2, 3].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, {
 				...OPTS,
 				concurrency: 1,
