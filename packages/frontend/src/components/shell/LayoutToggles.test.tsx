@@ -8,9 +8,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { appFacts, runAppCommand, useAppCommand } from "@/lib/app-commands";
 import { LayoutToggles, useRightPanelControl } from "./LayoutToggles";
+import { PanelShell, RightPanel, useRightPanelWidth } from "./PanelShell";
+
+const hintCalls = vi.hoisted(
+	() => [] as Array<{ label: string; keys: string[] | undefined }>,
+);
 
 vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children: ReactNode }) => children,
+	Hint: ({
+		label,
+		keys,
+		children,
+	}: {
+		label: string;
+		keys?: string[];
+		children: ReactNode;
+	}) => {
+		hintCalls.push({ label, keys });
+		return children;
+	},
 }));
 
 (
@@ -49,12 +65,23 @@ function TerminalHarness() {
 	return null;
 }
 
+function WidthProbe({
+	onSetFull,
+}: {
+	onSetFull: (fn: (full: boolean) => void) => void;
+}) {
+	const w = useRightPanelWidth();
+	onSetFull(w.setFull);
+	return null;
+}
+
 describe("LayoutToggles and useRightPanelControl", () => {
 	let container: HTMLDivElement;
 	let root: Root;
 
 	beforeEach(() => {
 		width = 1440;
+		hintCalls.length = 0;
 		mediaListeners.clear();
 		window.matchMedia = ((query: string) => ({
 			get matches() {
@@ -72,6 +99,7 @@ describe("LayoutToggles and useRightPanelControl", () => {
 	});
 
 	afterEach(async () => {
+		delete window.prismalensDesktop;
 		await act(async () => root.unmount());
 		container.remove();
 	});
@@ -405,5 +433,202 @@ describe("LayoutToggles and useRightPanelControl", () => {
 		await renderState(false);
 		await nextFrame();
 		expect(document.activeElement).toBe(outside);
+	});
+
+	it("focuses panel-toggle on the next animation frame when opening drops focus, without stealing on mount or connected focus", async () => {
+		const nextFrame = () =>
+			new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const renderState = (open: boolean) =>
+			act(async () => {
+				root.render(
+					<>
+						<button type="button" data-testid="outside-btn">
+							Outside
+						</button>
+						<PanelOwner
+							open={open}
+							controls="thread-panel"
+							onToggle={vi.fn()}
+						/>
+						<div data-testid="header-host">
+							<LayoutToggles />
+						</div>
+						{open && (
+							<div data-testid="panel-host">
+								<LayoutToggles place="panel" />
+							</div>
+						)}
+					</>,
+				);
+			});
+
+		// Initial mount with open={true} must not steal focus onto panel-toggle.
+		(document.activeElement as HTMLElement | null)?.blur?.();
+		await renderState(true);
+		await nextFrame();
+		const mountedPanelToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+		);
+		expect(mountedPanelToggle).not.toBeNull();
+		expect(document.activeElement).not.toBe(mountedPanelToggle);
+
+		// Opening while header panel-toggle had focus unmounts it and moves focus to panel's toggle.
+		await renderState(false);
+		const headerToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="header-host"] [data-testid="panel-toggle"]',
+		);
+		headerToggle?.focus();
+		expect(document.activeElement).toBe(headerToggle);
+		await renderState(true);
+		await nextFrame();
+		const panelToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+		);
+		expect(document.activeElement).toBe(panelToggle);
+
+		// Opening while an outside control is focused keeps focus there.
+		await renderState(false);
+		const outside = container.querySelector<HTMLButtonElement>(
+			'[data-testid="outside-btn"]',
+		);
+		outside?.focus();
+		expect(document.activeElement).toBe(outside);
+		await renderState(true);
+		await nextFrame();
+		expect(document.activeElement).toBe(outside);
+	});
+
+	it("loads key hints after first paint so initial render passes undefined keys and updates once resolved", async () => {
+		act(() => {
+			root.render(
+				<>
+					<PanelOwner open={false} controls="thread-panel" onToggle={vi.fn()} />
+					<LayoutToggles />
+				</>,
+			);
+		});
+		expect(hintCalls).toEqual([
+			{ label: "Show the terminal", keys: undefined },
+			{ label: "No panel on this page", keys: undefined },
+			{ label: "Show the terminal", keys: undefined },
+			{ label: "Open the panel", keys: undefined },
+		]);
+
+		hintCalls.length = 0;
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(hintCalls).toContainEqual({
+			label: "Show the terminal",
+			keys: ["Ctrl", "`"],
+		});
+		expect(hintCalls).toContainEqual({
+			label: "Open the panel",
+			keys: ["Ctrl", "Alt", "B"],
+		});
+
+		// Without a right panel control, panel-toggle stays without keys even after load.
+		hintCalls.length = 0;
+		await act(async () => {
+			root.render(<LayoutToggles />);
+			await vi.dynamicImportSettled();
+		});
+		expect(hintCalls.at(-1)).toEqual({
+			label: "No panel on this page",
+			keys: undefined,
+		});
+	});
+
+	it("keeps toggles in the header when floating in the desktop app, unless expanded full-width", async () => {
+		let setFullRef: ((full: boolean) => void) | null = null;
+		const renderWithShell = async () => {
+			await act(async () => {
+				root.render(
+					<PanelShell>
+						<WidthProbe
+							onSetFull={(fn) => {
+								setFullRef = fn;
+							}}
+						/>
+						<PanelOwner
+							open={true}
+							controls="thread-panel"
+							onToggle={vi.fn()}
+						/>
+						<div data-testid="header-host">
+							<LayoutToggles />
+						</div>
+						<RightPanel open label="Thread panel" onClose={vi.fn()}>
+							<div data-testid="panel-host">
+								<LayoutToggles place="panel" />
+							</div>
+						</RightPanel>
+					</PanelShell>,
+				);
+			});
+		};
+
+		// 900px floating without desktop bridge: header hides, panel renders.
+		width = 900;
+		await renderWithShell();
+		expect(
+			container.querySelector(
+				'[data-testid="header-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+		expect(
+			document.body.querySelector(
+				'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+			),
+		).not.toBeNull();
+
+		// 900px floating with desktop bridge: header keeps toggles, panel hides.
+		window.prismalensDesktop = { platform: "win32", setTheme: () => {} };
+		await renderWithShell();
+		const headerPanelToggle = container.querySelector(
+			'[data-testid="header-host"] [data-testid="panel-toggle"]',
+		);
+		expect(headerPanelToggle?.getAttribute("aria-label")).toBe(
+			"Close the panel",
+		);
+		expect(
+			document.body.querySelector(
+				'[data-testid="panel-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+
+		// Expanded full-width at 900px in desktop app: no longer floating, so panel keeps toggles.
+		await act(async () => {
+			setFullRef?.(true);
+		});
+		expect(
+			container.querySelector(
+				'[data-testid="header-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+		expect(
+			document.body.querySelector(
+				'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+			),
+		).not.toBeNull();
+
+		// Reset full and switch to 1440px (beside, not floating) in desktop app: panel keeps toggles.
+		await act(async () => {
+			setFullRef?.(false);
+		});
+		width = 1440;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		expect(
+			container.querySelector(
+				'[data-testid="header-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+		expect(
+			document.body.querySelector(
+				'[data-testid="panel-host"] [data-testid="panel-toggle"]',
+			),
+		).not.toBeNull();
 	});
 });

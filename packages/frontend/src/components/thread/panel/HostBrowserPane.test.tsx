@@ -342,7 +342,7 @@ describe("LiveView resize and click mapping", () => {
 		}
 	});
 
-	it("maps click coordinates using object-contain scale, horizontal letterbox offset, and top alignment", async () => {
+	it("maps click coordinates using object-contain scale, horizontal letterbox offset, and top alignment, and ignores gutter clicks", async () => {
 		const onInput = vi.fn();
 		await act(async () => {
 			root.render(
@@ -379,6 +379,7 @@ describe("LiveView resize and click mapping", () => {
 			}) as DOMRect;
 
 		// scale = min(800/1000, 300/500) = 0.6; horizontal offset = (800 - 1000*0.6)/2 = 100.
+		// Drawn frame spans clientX [110, 710], clientY [20, 320].
 		await act(async () => {
 			img.dispatchEvent(
 				new MouseEvent("click", {
@@ -397,12 +398,12 @@ describe("LiveView resize and click mapping", () => {
 			clicks: 1,
 		});
 
-		// Click inside the left letterbox clamps x to 0 and keeps top-aligned y and double-click count.
+		// Double-click at the left edge of the drawn frame maps to x = 0 and keeps top-aligned y.
 		await act(async () => {
 			img.dispatchEvent(
 				new MouseEvent("click", {
 					bubbles: true,
-					clientX: 60,
+					clientX: 110,
 					clientY: 80,
 					detail: 2,
 				}),
@@ -415,5 +416,119 @@ describe("LiveView resize and click mapping", () => {
 			y: 100,
 			clicks: 2,
 		});
+
+		// Clicks in the left or right letterbox gutters are ignored (no onInput call).
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 60,
+					clientY: 80,
+					detail: 2,
+				}),
+			);
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 740,
+					clientY: 80,
+					detail: 1,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(2);
+	});
+
+	it("ignores click and wheel in empty space below a top-aligned frame and in horizontal gutters, while mapping inside wheel events", async () => {
+		const onInput = vi.fn();
+		await act(async () => {
+			root.render(
+				<LiveView
+					tab={baseTab}
+					frame={{
+						src: "data:image/jpeg;base64,AA==",
+						width: 1000,
+						height: 500,
+					}}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={onInput}
+				/>,
+			);
+		});
+
+		const img = container.querySelector<HTMLImageElement>(
+			'[data-testid="browser-frame"] img',
+		);
+		expect(img).not.toBeNull();
+		if (!img) return;
+		// scale = min(500/1000, 400/500) = 0.5; drawn frame is 500x250 at top (clientY [0, 250]).
+		img.getBoundingClientRect = () =>
+			({
+				left: 0,
+				top: 0,
+				width: 500,
+				height: 400,
+				right: 500,
+				bottom: 400,
+				x: 0,
+				y: 0,
+				toJSON: () => ({}),
+			}) as DOMRect;
+
+		const wheelAt = (
+			clientX: number,
+			clientY: number,
+			deltaX: number,
+			deltaY: number,
+		) =>
+			Object.assign(
+				new WheelEvent("wheel", { bubbles: true, deltaX, deltaY }),
+				{ clientX, clientY },
+			);
+
+		await act(async () => {
+			img.dispatchEvent(wheelAt(250, 125, 10, 40));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "wheel",
+			x: 500,
+			y: 250,
+			dx: 10,
+			dy: 40,
+		});
+
+		// Click and wheel below the top-aligned frame (y > 500) are ignored.
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 250,
+					clientY: 300,
+					detail: 1,
+				}),
+			);
+			img.dispatchEvent(wheelAt(250, 300, 0, 50));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+
+		// Wheel in the horizontal gutter is also ignored.
+		img.getBoundingClientRect = () =>
+			({
+				left: 10,
+				top: 20,
+				width: 800,
+				height: 300,
+				right: 810,
+				bottom: 320,
+				x: 10,
+				y: 20,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		await act(async () => {
+			img.dispatchEvent(wheelAt(60, 80, 0, 50));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
 	});
 });

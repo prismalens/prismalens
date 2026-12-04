@@ -118,6 +118,9 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
+	tabs: [] as Array<{ id: string; label: string }>,
+	tab: null as string | null,
+	split: undefined as { label: string } | undefined,
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
 }));
 const invState = vi.hoisted(() => ({
@@ -136,7 +139,11 @@ const invState = vi.hoisted(() => ({
 		stopRequested: false,
 		lastTurnOutcome: null,
 		endReason: null,
-		workspace: { layout: "single" as const, cwd: "/app", repos: [] },
+		workspace: { layout: "single", cwd: "/app", repos: [] } as {
+			layout: "single" | "folder" | "unmapped";
+			cwd: string;
+			repos: never[];
+		} | null,
 	},
 	isLoading: false,
 	error: null,
@@ -312,8 +319,14 @@ vi.mock("@/components/shell/PanelShell", () => ({
 
 vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
+		tabs?: Array<{ id: string; label: string }>;
+		tab?: string | null;
+		split?: { label: string };
 		paneCtx?: (p: string) => { closeTab: () => void };
 	}) => {
+		panelState.tabs = props.tabs ?? [];
+		panelState.tab = props.tab ?? null;
+		panelState.split = props.split;
 		panelState.paneCtx = props.paneCtx ?? null;
 		return <div data-testid="thread-panel" />;
 	},
@@ -387,6 +400,9 @@ beforeEach(() => {
 	navigate.mockClear();
 	panelState.search = {};
 	panelState.paneCtx = null;
+	panelState.tabs = [];
+	panelState.tab = null;
+	panelState.split = undefined;
 	panelState.layouts = [];
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -685,6 +701,63 @@ describe("ThreadPage pane tabs (#1199)", () => {
 		expect(panelState.layouts.at(-1)?.(layout)).toMatchObject({
 			closed: ["files"],
 			split: null,
+		});
+	});
+
+	describe("Files tab on folder and unmapped workspaces", () => {
+		const defaultWorkspace = invState.investigation.workspace;
+		afterEach(() => {
+			invState.investigation.workspace = defaultWorkspace;
+		});
+
+		it.each(["folder" as const, "unmapped" as const])(
+			"keeps Files absent on %s without ?panel=files or ?split=files, and adds and opens it when asked",
+			async (layout) => {
+				invState.investigation.workspace = {
+					layout,
+					cwd: "/app/folder",
+					repos: [],
+				};
+
+				panelState.search = { panel: "thread" };
+				await act(async () => {
+					root.render(<ThreadPage id="inv-1" />);
+				});
+				expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
+				expect(panelState.tab).toBe("thread");
+				expect(panelState.split).toBeUndefined();
+
+				panelState.search = { panel: "files" };
+				await act(async () => {
+					root.render(<ThreadPage id="inv-1" />);
+				});
+				expect(panelState.tabs).toEqual([
+					{ id: "thread", label: "Details" },
+					{ id: "files", label: "Files" },
+				]);
+				expect(panelState.tab).toBe("files");
+
+				panelState.search = { panel: "thread", split: "files" };
+				await act(async () => {
+					root.render(<ThreadPage id="inv-1" />);
+				});
+				expect(panelState.tabs).toEqual([
+					{ id: "thread", label: "Details" },
+					{ id: "files", label: "Files" },
+				]);
+				expect(panelState.tab).toBe("thread");
+				expect(panelState.split?.label).toBe("Files");
+			},
+		);
+
+		it("does not show Files when workspace is absent even with ?panel=files", async () => {
+			invState.investigation.workspace = null;
+			panelState.search = { panel: "files" };
+			await act(async () => {
+				root.render(<ThreadPage id="inv-1" />);
+			});
+			expect(panelState.tabs).toEqual([{ id: "thread", label: "Details" }]);
+			expect(panelState.tab).toBe("thread");
 		});
 	});
 });
