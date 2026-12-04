@@ -7,7 +7,8 @@ import { type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import type { Press } from "./Menu";
+import { plainKey } from "./edges";
+import { type Handoff, type Press, useHandoff } from "./Menu";
 import { isMac, keyText, type MenuEntry, orderEntries } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
 
@@ -99,20 +100,27 @@ export function Menu({
 	open,
 	onOpenChange,
 	defaultOpen,
+	handoff,
 }: MenuProps & {
 	/** Pressed before this code arrived: it opens as it mounts. */
 	defaultOpen?: Press;
+	handoff?: Handoff;
 }) {
 	// Radix never saw that key, so it would focus the menu, not its first item.
 	const byKey = useRef(defaultOpen === "key");
+	const [shown, setShown] = useState(!!defaultOpen);
+	const setOpen = (next: boolean) => {
+		setShown(next);
+		onOpenChange?.(next);
+	};
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const tabbedOut = useRef(false);
+	useHandoff(handoff, triggerRef);
 	return (
-		<DM.Root
-			open={open}
-			defaultOpen={!!defaultOpen}
-			onOpenChange={onOpenChange}
-			modal={false}
-		>
-			<DM.Trigger asChild>{trigger}</DM.Trigger>
+		<DM.Root open={open ?? shown} onOpenChange={setOpen} modal={false}>
+			<DM.Trigger ref={triggerRef} asChild>
+				{trigger}
+			</DM.Trigger>
 			<DM.Portal>
 				<DM.Content
 					side={side}
@@ -131,6 +139,20 @@ export function Menu({
 								"[role=menuitem]:not([data-disabled])",
 							)
 							?.focus({ preventScroll: true });
+					}}
+					// APG menu button: Tab closes and moves on from the trigger. Radix traps Tab in the
+					// menu, so its handler is skipped and the browser tabs on natively from the trigger.
+					onKeyDownCapture={(e) => {
+						if (e.key !== "Tab" || !plainKey(e, true)) return;
+						e.stopPropagation();
+						tabbedOut.current = true;
+						triggerRef.current?.focus({ preventScroll: true });
+						setOpen(false);
+					}}
+					onCloseAutoFocus={(e) => {
+						if (!tabbedOut.current) return;
+						tabbedOut.current = false;
+						e.preventDefault();
 					}}
 				>
 					<Items entries={entries} Item={DM.Item} Separator={DM.Separator} />

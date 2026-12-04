@@ -3,7 +3,7 @@
 
 import { type ReactNode, useEffect } from "react";
 import type { SurfaceCtx, SurfaceId } from "./actions";
-import type { Press } from "./Menu";
+import type { Handoff, Press } from "./Menu";
 import { ContextMenuAt, Menu } from "./MenuImpl";
 import { surfaceById, surfaceEntries } from "./registry";
 import { contextIds } from "./surface-menus";
@@ -55,6 +55,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 	open,
 	onOpenChange,
 	defaultOpen,
+	handoff,
 	lead = [],
 }: {
 	id: S;
@@ -67,6 +68,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 	defaultOpen?: Press;
+	handoff?: Handoff;
 }) {
 	const label = surfaceById(id)?.label ?? "Actions";
 	return (
@@ -84,6 +86,7 @@ export function SurfaceMoreMenu<S extends SurfaceId>({
 			open={open}
 			onOpenChange={onOpenChange}
 			defaultOpen={defaultOpen}
+			handoff={handoff}
 			trigger={trigger(label)}
 		/>
 	);
