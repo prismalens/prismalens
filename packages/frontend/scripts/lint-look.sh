@@ -5,10 +5,42 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 if [ $# -gt 0 ]; then files=$(printf '%s\n' "$@" | grep -E '\.css$'); else files=$(git ls-files 'src/*.css'); fi
+mapfile -t list < <(printf '%s\n' "$files" | sed '/^$/d')
 fail=0
-gate() { if [ -n "$1" ]; then printf '%s\n%s\n\n' "$2" "$1"; fail=1; fi; }
-gate "$(echo "$files" | xargs -r grep -nHE '^\s*border(-(top|right|bottom|left))?\s*:' | grep -vE ':\s*(0|none)\s*;')" "border as structure:"
-gate "$(echo "$files" | xargs -r grep -nHE 'raised-edge|hairline-strong')" "deleted token:"
+
+# A check prints its findings and exits 0; any other status means it could not run, and the
+# gate fails closed (exit 2) rather than reading the empty output as a pass.
+gate() {
+	local label=$1 out status
+	shift
+	out=$("$@")
+	status=$?
+	if [ "$status" -ne 0 ]; then
+		printf '%s check could not run (exit %s)\n' "$label" "$status" >&2
+		exit 2
+	fi
+	if [ -n "$out" ]; then
+		printf '%s\n%s\n\n' "$label" "$out"
+		fail=1
+	fi
+}
+# grep's 1 means no match; 2 and above is an error.
+search() {
+	[ ${#list[@]} -eq 0 ] && return 0
+	grep -nHE "$1" "${list[@]}"
+	local status=$?
+	[ "$status" -le 1 ] || return "$status"
+}
+borders() {
+	local hits
+	hits=$(search '^\s*border(-(top|right|bottom|left))?\s*:') || return
+	[ -z "$hits" ] || printf '%s\n' "$hits" | grep -vE ':\s*(0|none)\s*;' || true
+}
+deleted() { search 'raised-edge|hairline-strong'; }
 # An inset ring is an edge, except as a --shadow-* declaration's value: parsed by declaration, not line.
-gate "$(echo "$files" | xargs -r node scripts/inset-rings.mjs)" "inset ring outside an elevation token:"
+rings() { [ ${#list[@]} -eq 0 ] || node scripts/inset-rings.mjs "${list[@]}"; }
+
+gate "border as structure:" borders
+gate "deleted token:" deleted
+gate "inset ring outside an elevation token:" rings
 exit $fail
