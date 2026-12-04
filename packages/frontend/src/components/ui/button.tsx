@@ -27,8 +27,7 @@ const buttonVariants = cva(
 				secondary: SECONDARY,
 				text: TEXT,
 				danger: DANGER,
-				"danger-fill":
-					"bg-danger-solid text-danger-fg hover:bg-[oklch(from_var(--danger-solid)_calc(l_+_0.05)_c_h)]",
+				"danger-fill": "bg-danger-solid text-danger-fg hover:bg-danger-hover",
 				/** @deprecated primary; the last look PR removes it. */
 				default: PRIMARY,
 				/** @deprecated secondary; the last look PR removes it. */

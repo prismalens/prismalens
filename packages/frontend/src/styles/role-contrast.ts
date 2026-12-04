@@ -72,6 +72,7 @@ export function contrastTable(
 		on("accent-fg on accent-solid", t["accent-fg"], [t["accent-solid"]]),
 		on("accent-fg on accent-hover", t["accent-fg"], [t["accent-hover"]]),
 		on("danger-fg on danger-solid", t["danger-fg"], [t["danger-solid"]]),
+		on("danger-fg on danger-hover", t["danger-fg"], [t["danger-hover"]]),
 		on("text-1 on control", t["text-1"], [t.canvas, t.control]),
 		on("text-1 on control hover", t["text-1"], [t.canvas, t["control-hover"]]),
 		on("text-1 on glass over canvas", t["text-1"], [t.canvas, t.glass]),
