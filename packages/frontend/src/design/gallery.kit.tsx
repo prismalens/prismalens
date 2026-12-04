@@ -10,7 +10,9 @@ import {
 	MoreHorizontal,
 	Pencil,
 	Pin,
+	Plus,
 	SquareTerminal,
+	Star,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -338,6 +340,85 @@ function PickerStage({
 	);
 }
 
+const AGENT_GROUPS = [...new Set(MODEL_OPTIONS.map((o) => o.group ?? ""))];
+
+/** The model picker's rail state: tiles, Add agent, and rows with a real star (AgentPicker's shape). */
+function RailPicker() {
+	const [model, setModel] = useState("claude-Opus 5.5");
+	const [tile, setTile] = useState(AGENT_GROUPS[0] ?? "");
+	const [starred, setStarred] = useState<string[]>(["claude-Sonnet 5.5"]);
+	const toggle = (id: string) =>
+		setStarred((s) =>
+			s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
+		);
+	const star = (o: PickerOption) => {
+		const on = starred.includes(o.id);
+		return (
+			<button
+				type="button"
+				aria-label={on ? `Unstar ${o.name}` : `Star ${o.name}`}
+				aria-pressed={on}
+				onPointerDown={(e) => {
+					e.preventDefault();
+					e.stopPropagation();
+					toggle(o.id);
+				}}
+				onKeyDown={(e) => {
+					if (e.key !== "Enter" && e.key !== " ") return;
+					e.preventDefault();
+					e.stopPropagation();
+					toggle(o.id);
+				}}
+				onClick={(e) => {
+					e.preventDefault();
+					e.stopPropagation();
+				}}
+				className="inline-flex size-6 shrink-0 items-center justify-center rounded-control text-text-3 hover:bg-surface-4 hover:text-text-1"
+				data-testid="model-star"
+			>
+				<Star
+					className={on ? "size-3.5 fill-current text-text-1" : "size-3.5"}
+				/>
+			</button>
+		);
+	};
+	const shown =
+		tile === "starred"
+			? MODEL_OPTIONS.filter((o) => starred.includes(o.id)).map((o) => ({
+					...o,
+					group: "",
+				}))
+			: MODEL_OPTIONS.filter((o) => o.group === tile);
+	return (
+		<Picker
+			label="Model"
+			options={shown.map((o) => ({
+				...o,
+				trailing: star(o),
+				testId: "model-option",
+			}))}
+			value={model}
+			onChange={setModel}
+			testId="kit-picker-rail"
+			rail={{
+				label: "Agents",
+				value: tile,
+				onChange: setTile,
+				items: [
+					{ id: "starred", name: "Starred", icon: Star },
+					// One tile per agent group in the model rows, marked with that group's own mark.
+					...AGENT_GROUPS.map((g) => ({
+						id: g,
+						name: g,
+						mark: MODEL_OPTIONS.find((o) => o.group === g)?.mark,
+					})),
+					{ id: "add", name: "Add agent", icon: Plus, run: noop },
+				],
+			}}
+		/>
+	);
+}
+
 function Pickers() {
 	const [model, setModel] = useState("claude-Opus 5.5");
 	const [effort, setEffort] = useState("high");
@@ -394,6 +475,13 @@ function Pickers() {
 						onChange={setEffort}
 						testId="kit-picker-effort"
 					/>
+				</PickerStage>
+				<PickerStage
+					id="picker-rail"
+					caption="Model with agent rail and stars"
+					tall
+				>
+					<RailPicker />
 				</PickerStage>
 				<PickerStage id="picker-mode" caption="The agent's own modes">
 					<Picker

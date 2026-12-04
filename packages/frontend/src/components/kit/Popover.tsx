@@ -50,6 +50,11 @@ export interface KitPopoverProps {
 	/** A tooltip on the trigger, for an icon-only trigger. */
 	hint?: string;
 	children: ReactNode;
+	/**
+	 * `tab-out`: Tab and Shift+Tab close it, pick nothing, and continue from the trigger to the
+	 * next or previous control (APG menu; the Picker's popup, #1284).
+	 */
+	dismiss?: "tab-out";
 	contentProps?: Omit<
 		ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>,
 		"side" | "align" | "className"

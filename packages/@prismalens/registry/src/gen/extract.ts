@@ -504,7 +504,7 @@ export function readForbidden(
 	return Array.from(counts, ([rule, count]) => ({ rule, count }));
 }
 
-/** Gallery ids a design file draws: `<Stage id>`, `data-kit-state` and `{ id, title }` sections. */
+/** Gallery ids a design file draws: `<Stage id>` and `<…Stage id>`, `data-kit-state` and `{ id, title }` sections. */
 export function readGallery(file: string, text: string): string[] {
 	const sf = parse(file, text);
 	const out: string[] = [];
@@ -512,7 +512,8 @@ export function readGallery(file: string, text: string): string[] {
 		if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
 			const state = attr(n, "data-kit-state");
 			if (state) out.push(state);
-			if (n.tagName.getText() === "Stage") {
+			// `<Stage id>` or a wrapper named for it (`<PickerStage id>`) that passes the id on.
+			if (/^(?:[A-Z]\w*)?Stage$/.test(n.tagName.getText())) {
 				const id = attr(n, "id");
 				if (id) out.push(id);
 			}

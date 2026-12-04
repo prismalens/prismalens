@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { useRef } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { plainKey } from "./edges";
 import { FAMILY_CLASS, type KitPopoverProps, SURFACE } from "./Popover";
 
 // The popover's Radix half: loaded after a page's first content, or when one opens (#1101 category 12).
@@ -21,6 +23,7 @@ export function KitPopover({
 	hint,
 	children,
 	contentProps,
+	dismiss,
 	defaultOpen,
 }: KitPopoverProps & {
 	/** Pressed before this code arrived: it opens as it mounts. */
@@ -29,8 +32,12 @@ export function KitPopover({
 	// Beside a row needs room; on a phone the card opens below its trigger.
 	const roomy = useMediaQuery("(min-width: 640px)");
 	const placed = side === "right" && !roomy ? "bottom" : side;
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const tabbedOut = useRef(false);
 	const t = (
-		<PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>
+		<PopoverPrimitive.Trigger ref={triggerRef} asChild>
+			{trigger}
+		</PopoverPrimitive.Trigger>
 	);
 	return (
 		<PopoverPrimitive.Root
@@ -50,6 +57,22 @@ export function KitPopover({
 					data-family={family}
 					className={cn(SURFACE, FAMILY_CLASS[family], "p-1")}
 					{...contentProps}
+					onCloseAutoFocus={(e) => {
+						if (tabbedOut.current) {
+							tabbedOut.current = false;
+							e.preventDefault();
+						}
+						contentProps?.onCloseAutoFocus?.(e);
+					}}
+					onKeyDown={(e) => {
+						contentProps?.onKeyDown?.(e);
+						// Edge popup → after-trigger: the browser tabs on natively from the trigger.
+						if (dismiss !== "tab-out" || e.key !== "Tab") return;
+						if (e.defaultPrevented || !plainKey(e, true)) return;
+						tabbedOut.current = true;
+						triggerRef.current?.focus({ preventScroll: true });
+						onOpenChange?.(false);
+					}}
 				>
 					{children}
 				</PopoverPrimitive.Content>

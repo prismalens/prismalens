@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { KeyboardEvent } from "react";
+
+/**
+ * The kit's only hand-written key code (#1335, KIT1-2): the edges between composites, each from
+ * one composite's boundary to a named neighbour. Inside a composite, cmdk (virtual focus) or
+ * Radix's roving group (DOM focus) owns the keys.
+ */
+export type Edge =
+	| { from: "list"; key: "ArrowRight"; at: "caret-end"; to: "row-control" }
+	| {
+			from: "row-control";
+			key: "ArrowLeft" | "ArrowUp" | "ArrowDown";
+			to: "list";
+	  }
+	| { from: "search"; key: "ArrowLeft"; at: "caret-start"; to: "rail" }
+	| { from: "rail"; key: "ArrowRight"; to: "search" }
+	| { from: "rail-last"; key: "ArrowDown"; to: "rail-action" }
+	| { from: "rail-action"; key: "ArrowUp"; to: "rail-last" }
+	| { from: "popup"; key: "Tab"; to: "after-trigger" };
+
+/** A key an input method is composing with is its own; 229 is where `isComposing` is missing. */
+export function composing(e: KeyboardEvent) {
+	return e.nativeEvent.isComposing || e.keyCode === 229;
+}
+
+/** Edges take bare keys only (Shift allowed for Tab): a modified arrow or a composing key is never an edge. */
+export function plainKey(e: KeyboardEvent, allowShift = false) {
+	if (composing(e)) return false;
+	return !(e.altKey || e.ctrlKey || e.metaKey || (!allowShift && e.shiftKey));
+}
+
+/** Where the caret sits in a text field the key came from; a non-field counts as both ends. */
+export function caretAt(e: KeyboardEvent): { start: boolean; end: boolean } {
+	const at = e.target;
+	if (!(at instanceof HTMLInputElement)) return { start: true, end: true };
+	return {
+		start: at.selectionStart === 0,
+		end: at.selectionStart === at.value.length,
+	};
+}

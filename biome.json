@@ -368,6 +368,35 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/registry/l10-composite.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/components/kit/**",
+				"!packages/frontend/src/components/ui/**",
+				"!packages/frontend/src/components/ai/model-selector.tsx",
+				"!packages/frontend/src/components/settings/AppearanceSettings.tsx",
+				"!packages/frontend/src/components/settings/SourceConnectDialog.tsx",
+				"!packages/frontend/src/components/shell/Palette.tsx",
+				"!packages/frontend/src/components/terminal/TerminalPanel.tsx",
+				"!packages/frontend/src/components/thread/Composer.tsx",
+				"!packages/frontend/src/components/thread/composer/ComposerMenu.tsx",
+				"!packages/frontend/src/components/thread/composer/QuoteIn.tsx",
+				"!packages/frontend/src/components/thread/composer/QuotePopover.tsx",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
+		},
+		{
+			"path": "./packages/frontend/biome-plugins/registry/l11-arrow-keys.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/components/kit/**",
+				"!packages/frontend/src/components/ui/**",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/registry/l12-mutate-in-handler.grit",
 			"includes": [
 				"packages/frontend/src/**",
