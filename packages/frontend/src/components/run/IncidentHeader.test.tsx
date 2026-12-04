@@ -172,7 +172,7 @@ describe("IncidentHeader", () => {
 	it("renders inert panel-toggle with aria-disabled when details prop is omitted", async () => {
 		const incident = makeIncident();
 
-		const { container } = await renderWithApp(
+		const { container, calls } = await renderWithApp(
 			<IncidentHeader
 				incident={incident}
 				view="Run 1"
@@ -191,5 +191,14 @@ describe("IncidentHeader", () => {
 		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
 		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
 		expect(toggleBtn?.hasAttribute("aria-controls")).toBe(false);
+
+		await act(async () => {
+			toggleBtn?.click();
+		});
+
+		expect(calls).toEqual([]);
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("No panel on this page");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
 	});
 });

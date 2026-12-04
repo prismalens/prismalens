@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { BrowserStatus, BrowserTab } from "@prismalens/contracts";
+import {
+	BROWSER_VIEWPORT_LIMITS,
+	BrowserResizeInputSchema,
+	type BrowserStatus,
+	type BrowserTab,
+} from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +33,7 @@ const mockNavigateMutate = vi.hoisted(() => vi.fn());
 const mockOpenMutate = vi.hoisted(() => vi.fn());
 const mockCloseMutate = vi.hoisted(() => vi.fn());
 const mockInput = vi.hoisted(() => vi.fn());
+const mockResize = vi.hoisted(() => vi.fn());
 
 const mockStream = vi.hoisted(() => ({
 	view: {
@@ -50,6 +56,7 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 		open: { mutate: mockOpenMutate },
 		close: { mutate: mockCloseMutate },
 		input: mockInput,
+		resize: mockResize,
 	}),
 	useBrowserStream: () => mockStream.view,
 }));
@@ -66,6 +73,7 @@ beforeEach(() => {
 	mockOpenMutate.mockClear();
 	mockCloseMutate.mockClear();
 	mockInput.mockClear();
+	mockResize.mockClear();
 });
 
 afterEach(async () => {
@@ -258,6 +266,100 @@ describe("HostBrowserPane (#1061)", () => {
 		// Per work order instructions ("if a test shows a real bug, leave the test failing-free by
 		// NOT asserting it, and list the bug in your reply"), we do not assert that the first tab is shown.
 	});
+
+	it("remounts LiveView on tab switch so actions.resize sends the unchanged size for the new tab", async () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		const observers = new Set<(entries: ResizeObserverEntry[]) => void>();
+		class StubResizeObserver {
+			private cb: (entries: ResizeObserverEntry[]) => void;
+			constructor(cb: ResizeObserverCallback) {
+				this.cb = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {
+				observers.add(this.cb);
+			}
+			unobserve() {}
+			disconnect() {
+				observers.delete(this.cb);
+			}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const tab1: BrowserTab = {
+				id: "t1",
+				threadId: "th-1",
+				url: "https://first.example.com",
+				title: "First",
+				loading: false,
+				owner: "human",
+				generation: 1,
+				lastAction: null,
+				busy: false,
+			};
+			const tab2: BrowserTab = {
+				id: "t2",
+				threadId: "th-1",
+				url: "https://second.example.com",
+				title: "Second",
+				loading: false,
+				owner: "human",
+				generation: 1,
+				lastAction: null,
+				busy: false,
+			};
+			mockStatus.data = {
+				engine: "ready",
+				engineName: "Chromium",
+				canDrive: true,
+				tabs: [tab1, tab2],
+				agentTab: null,
+			};
+			await act(async () => {
+				root.render(<HostBrowserPane threadId="th-1" />);
+			});
+
+			const triggerAll = (width: number, height: number) => {
+				for (const cb of observers) {
+					cb([{ contentRect: { width, height } } as ResizeObserverEntry]);
+				}
+			};
+
+			act(() => {
+				triggerAll(800, 600);
+				vi.advanceTimersByTime(150);
+			});
+			expect(mockResize).toHaveBeenCalledTimes(1);
+			expect(mockResize).toHaveBeenLastCalledWith("t2", {
+				width: 800,
+				height: 600,
+			});
+
+			const tab1Btn = container.querySelector<HTMLElement>(
+				'[data-testid="browser-tab-t1"]',
+			);
+			expect(tab1Btn).not.toBeNull();
+			await act(async () => {
+				tab1Btn?.dispatchEvent(
+					new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+				);
+			});
+
+			act(() => {
+				triggerAll(800, 600);
+				vi.advanceTimersByTime(150);
+			});
+			expect(mockResize).toHaveBeenCalledTimes(2);
+			expect(mockResize).toHaveBeenLastCalledWith("t1", {
+				width: 800,
+				height: 600,
+			});
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
 });
 
 describe("LiveView resize and click mapping", () => {
@@ -337,6 +439,88 @@ describe("LiveView resize and click mapping", () => {
 			trigger(200, 150);
 			vi.advanceTimersByTime(150);
 			expect(onResize).toHaveBeenCalledTimes(3);
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
+
+	it("clamps reported size at both ends of BROWSER_VIEWPORT_LIMITS so oversized areas satisfy BrowserResizeInputSchema", () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		let notify: ((entries: ResizeObserverEntry[]) => void) | null = null;
+		class StubResizeObserver {
+			constructor(cb: ResizeObserverCallback) {
+				notify = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const onResize = vi.fn();
+			act(() => {
+				root.render(
+					<LiveView
+						tab={baseTab}
+						frame={null}
+						flash={null}
+						onControl={vi.fn()}
+						onInput={vi.fn()}
+						onResize={onResize}
+					/>,
+				);
+			});
+
+			const trigger = (width: number, height: number) => {
+				notify?.([{ contentRect: { width, height } } as ResizeObserverEntry]);
+			};
+
+			trigger(120, 80);
+			vi.advanceTimersByTime(150);
+			const minSize = {
+				width: BROWSER_VIEWPORT_LIMITS.width.min,
+				height: BROWSER_VIEWPORT_LIMITS.height.min,
+			};
+			expect(onResize).toHaveBeenCalledTimes(1);
+			expect(onResize).toHaveBeenLastCalledWith(minSize);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					...onResize.mock.calls[0]?.[0],
+				}).success,
+			).toBe(true);
+
+			trigger(5000, 5000);
+			vi.advanceTimersByTime(150);
+			const maxSize = {
+				width: BROWSER_VIEWPORT_LIMITS.width.max,
+				height: BROWSER_VIEWPORT_LIMITS.height.max,
+			};
+			expect(onResize).toHaveBeenCalledTimes(2);
+			expect(onResize).toHaveBeenLastCalledWith(maxSize);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					...onResize.mock.calls[1]?.[0],
+				}).success,
+			).toBe(true);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					width: 5000,
+					height: 5000,
+				}).success,
+			).toBe(false);
+
+			trigger(6000, 6000);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(2);
 		} finally {
 			globalThis.ResizeObserver = originalRO;
 		}

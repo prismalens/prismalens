@@ -748,6 +748,52 @@ describe("LayoutToggles and useRightPanelControl", () => {
 		expect(document.activeElement).not.toBe(replacementToggle);
 	});
 
+	it("moves focus to the matching terminal-toggle when moving between header and panel", async () => {
+		const nextFrame = () =>
+			new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		window.prismalensDesktop = { platform: "win32", setTheme: () => {} };
+		width = 900;
+		await act(async () => {
+			root.render(
+				<PanelShell>
+					<PanelOwner open={true} controls="thread-panel" onToggle={vi.fn()} />
+					<div data-testid="header-host">
+						<LayoutToggles />
+					</div>
+					<RightPanel open label="Thread panel" onClose={vi.fn()}>
+						<div data-testid="panel-host">
+							<LayoutToggles place="panel" />
+						</div>
+					</RightPanel>
+				</PanelShell>,
+			);
+		});
+
+		const headerTerminalToggle = container.querySelector<HTMLButtonElement>(
+			'[data-testid="header-host"] [data-testid="terminal-toggle"]',
+		);
+		expect(headerTerminalToggle).not.toBeNull();
+		headerTerminalToggle?.focus();
+		expect(document.activeElement).toBe(headerTerminalToggle);
+
+		width = 1440;
+		await act(async () => {
+			for (const l of Array.from(mediaListeners)) l();
+		});
+		await nextFrame();
+
+		const dockedTerminalToggle = document.body.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-host"] [data-testid="terminal-toggle"]',
+		);
+		expect(
+			container.querySelector(
+				'[data-testid="header-host"] [data-testid="layout-toggles"]',
+			),
+		).toBeNull();
+		expect(dockedTerminalToggle).not.toBeNull();
+		expect(document.activeElement).toBe(dockedTerminalToggle);
+	});
+
 	it("updates key hints when shortcuts are remapped", async () => {
 		await act(async () => {
 			root.render(

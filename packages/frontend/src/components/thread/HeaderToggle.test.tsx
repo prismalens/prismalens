@@ -7,23 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeaderToggle } from "./HeaderToggle";
 
-const hintSpy = vi.hoisted(() => vi.fn());
-
-vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({
-		children,
-		label,
-		keys,
-	}: {
-		children: React.ReactNode;
-		label: string;
-		keys?: string[];
-	}) => {
-		hintSpy({ label, keys });
-		return children;
-	},
-}));
-
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,13 +16,13 @@ describe("HeaderToggle", () => {
 	let root: Root;
 
 	beforeEach(() => {
-		hintSpy.mockClear();
 		container = document.createElement("div");
 		document.body.appendChild(container);
 		root = createRoot(container);
 	});
 
 	afterEach(async () => {
+		vi.useRealTimers();
 		await act(async () => root.unmount());
 		container.remove();
 	});
@@ -107,7 +90,10 @@ describe("HeaderToggle", () => {
 		expect(onToggle).not.toHaveBeenCalled();
 	});
 
-	it("omits aria-controls when controls is omitted or empty, and passes keys to Hint", async () => {
+	it("omits aria-controls when controls is omitted or empty, and shows label and shortcut kbd keys in Hint", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(Date.now() + 1_000);
+
 		await act(async () => {
 			root.render(
 				<HeaderToggle
@@ -127,10 +113,46 @@ describe("HeaderToggle", () => {
 		);
 		expect(btn?.hasAttribute("aria-controls")).toBe(false);
 		expect(btn?.hasAttribute("aria-disabled")).toBe(false);
-		expect(hintSpy).toHaveBeenCalledWith({
-			label: "Open the panel",
-			keys: ["Ctrl", "Alt", "B"],
+
+		await act(async () => {
+			btn?.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			vi.advanceTimersByTime(400);
 		});
+
+		const hint = document.querySelector('[data-testid="hint"]');
+		expect(hint).not.toBeNull();
+		expect(hint?.textContent).toContain("Open the panel");
+		expect(
+			Array.from(hint?.querySelectorAll("kbd") ?? []).map((k) => k.textContent),
+		).toEqual(["Ctrl", "Alt", "B"]);
+
+		await act(async () => {
+			btn?.dispatchEvent(
+				new PointerEvent("pointerout", {
+					bubbles: true,
+					pointerType: "mouse",
+					relatedTarget: document.body,
+				}),
+			);
+		});
+		expect(document.querySelector('[data-testid="hint"]')).toBeNull();
+
+		await act(async () => {
+			btn?.focus();
+		});
+		const focusedHint = document.querySelector('[data-testid="hint"]');
+		expect(focusedHint).not.toBeNull();
+		expect(focusedHint?.textContent).toContain("Open the panel");
+		expect(
+			Array.from(focusedHint?.querySelectorAll("kbd") ?? []).map(
+				(k) => k.textContent,
+			),
+		).toEqual(["Ctrl", "Alt", "B"]);
 
 		await act(async () => {
 			root.render(

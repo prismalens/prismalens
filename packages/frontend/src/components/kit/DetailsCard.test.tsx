@@ -101,4 +101,38 @@ describe("DetailsDock", () => {
 			app.container.querySelector('[data-testid="details-button"]'),
 		).toBeNull();
 	});
+
+	it("docks the card when resized from narrow to wide with button={false}", async () => {
+		const app = await renderWithApp(
+			<DetailsDock rows={ROWS} layout={LAYOUT} button={false}>
+				<div data-testid="transcript-col">Transcript</div>
+			</DetailsDock>,
+		);
+
+		await resize(600);
+		expect(
+			app.container
+				.querySelector('[data-testid="details-dock"]')
+				?.getAttribute("data-dock"),
+		).toBe("off");
+		expect(
+			app.container.querySelector('[data-testid="details-button"]'),
+		).toBeNull();
+		expect(
+			app.container.querySelector('[data-testid="details-card"]'),
+		).toBeNull();
+
+		await resize(900);
+		expect(
+			app.container
+				.querySelector('[data-testid="details-dock"]')
+				?.getAttribute("data-dock"),
+		).toBe("docked");
+		expect(
+			app.container.querySelector('[data-testid="details-card"]'),
+		).not.toBeNull();
+		expect(
+			app.container.querySelector('[data-testid="details-button"]'),
+		).toBeNull();
+	});
 });
