@@ -5,6 +5,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRightPanelControl } from "@/components/shell/LayoutToggles";
+import { PanelShell, RightPanel } from "@/components/shell/PanelShell";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { PanelTab } from "./panel-model";
 import { ThreadSidePanel } from "./ThreadSidePanel";
 
@@ -14,6 +17,36 @@ import { ThreadSidePanel } from "./ThreadSidePanel";
 
 let container: HTMLDivElement;
 let root: Root;
+
+function PanelHarness({
+	tabs,
+	onClose,
+}: {
+	tabs: PanelTab[];
+	onClose: () => void;
+}) {
+	useRightPanelControl({
+		open: true,
+		toggle: onClose,
+		controls: "thread-panel",
+		phone: true,
+	});
+	return (
+		<TooltipProvider>
+			<PanelShell>
+				<RightPanel open label="Thread panel" onClose={onClose}>
+					<ThreadSidePanel
+						tabs={tabs}
+						tab={tabs[0]?.id ?? null}
+						onTab={vi.fn()}
+						onClose={onClose}
+						content={<div>Panel content</div>}
+					/>
+				</RightPanel>
+			</PanelShell>
+		</TooltipProvider>
+	);
+}
 
 beforeEach(() => {
 	container = document.createElement("div");
@@ -122,5 +155,88 @@ describe("ThreadSidePanel (#1024)", () => {
 		});
 		const kindTab = container.querySelector('[data-testid="panel-tab-kind"]');
 		expect(kindTab?.textContent).toBe("Incident2");
+	});
+
+	it("renders panel-toggle and no close X on desktop, and keeps closeTestId on a phone, with data-title-row on both top rows", async () => {
+		let width = 1440;
+		const listeners = new Set<() => void>();
+		const realMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => {
+			const min = /min-width:\s*(\d+)px/.exec(query);
+			const max = /max-width:\s*(\d+)px/.exec(query);
+			return {
+				get matches() {
+					return (
+						(!min || width >= Number(min[1])) &&
+						(!max || width <= Number(max[1]))
+					);
+				},
+				media: query,
+				addEventListener: (_: string, l: () => void) => listeners.add(l),
+				removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+			};
+		}) as unknown as typeof window.matchMedia;
+
+		const onClose = vi.fn();
+
+		try {
+			const oneTab: PanelTab[] = [{ id: "thread", label: "Details" }];
+			const twoTabs: PanelTab[] = [
+				{ id: "thread", label: "Details" },
+				{ id: "changes", label: "Changes" },
+			];
+
+			await act(async () => {
+				root.render(<PanelHarness tabs={oneTab} onClose={onClose} />);
+			});
+			const singlePanel = document.querySelector(
+				'[data-testid="thread-panel"]',
+			);
+			expect(singlePanel?.querySelector("[data-title-row]")).not.toBeNull();
+			expect(
+				singlePanel?.querySelector('[data-testid="thread-panel-close"]'),
+			).toBeNull();
+			const singleToggle = singlePanel?.querySelector<HTMLButtonElement>(
+				'[data-testid="panel-toggle"]',
+			);
+			expect(singleToggle).not.toBeNull();
+			expect(singleToggle?.getAttribute("aria-label")).toBe("Close the panel");
+
+			await act(async () => {
+				root.render(<PanelHarness tabs={twoTabs} onClose={onClose} />);
+			});
+			const multiPanel = document.querySelector('[data-testid="thread-panel"]');
+			expect(multiPanel?.querySelector("[data-title-row]")).not.toBeNull();
+			expect(
+				multiPanel?.querySelector('[data-testid="thread-panel-close"]'),
+			).toBeNull();
+			const multiToggle = multiPanel?.querySelector<HTMLButtonElement>(
+				'[data-testid="panel-toggle"]',
+			);
+			expect(multiToggle).not.toBeNull();
+			await act(async () => {
+				multiToggle?.click();
+			});
+			expect(onClose).toHaveBeenCalledTimes(1);
+
+			width = 390;
+			await act(async () => {
+				for (const l of Array.from(listeners)) l();
+			});
+			const phonePanel = document.querySelector('[data-testid="thread-panel"]');
+			expect(
+				phonePanel?.querySelector('[data-testid="panel-toggle"]'),
+			).toBeNull();
+			const phoneClose = phonePanel?.querySelector<HTMLButtonElement>(
+				'[data-testid="thread-panel-close"]',
+			);
+			expect(phoneClose).not.toBeNull();
+			await act(async () => {
+				phoneClose?.click();
+			});
+			expect(onClose).toHaveBeenCalledTimes(2);
+		} finally {
+			window.matchMedia = realMatchMedia;
+		}
 	});
 });

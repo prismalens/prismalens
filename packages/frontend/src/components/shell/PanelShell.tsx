@@ -68,6 +68,8 @@ export interface RightWidth {
 	/** Expanded over the whole main column, the sidebar left as it is (#1101 category 21 item 5). */
 	full: boolean;
 	setFull: (full: boolean) => void;
+	/** Over the page rather than beside it; in the desktop app it starts below the header. */
+	floating: boolean;
 }
 
 const SlotsContext = createContext<Slots | null>(null);
@@ -204,6 +206,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
 		},
 		full: full && !!right && !phone,
 		setFull,
+		floating: floating && !(full && !!right),
 	};
 	const expanded = width.full;
 	const open = !!right;
@@ -538,6 +541,7 @@ const NO_WIDTH: RightWidth = {
 	setWide: () => {},
 	full: false,
 	setFull: () => {},
+	floating: false,
 };
 
 /** A page's bottom-panel content, under the page; a phone gets none (#931). Closed, it stays mounted, hidden. */

@@ -87,6 +87,18 @@ export class BrowserController {
 					return { ok: true };
 				},
 			),
+			resize: implement(browserContract.resize).handler(
+				async ({ input, context }) => {
+					owner(context.request);
+					await mapped(() =>
+						this.browser.resize(input.id, input.tab, {
+							width: input.width,
+							height: input.height,
+						}),
+					);
+					return { ok: true };
+				},
+			),
 			control: implement(browserContract.control).handler(
 				({ input, context }) => {
 					owner(context.request);

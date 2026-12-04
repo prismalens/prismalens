@@ -9,6 +9,7 @@ import {
 	BrowserInputRequestSchema,
 	BrowserNavigateInputSchema,
 	BrowserOpenInputSchema,
+	BrowserResizeInputSchema,
 	BrowserSettingsSchema,
 	BrowserStatusSchema,
 	BrowserStreamEventSchema,
@@ -59,6 +60,15 @@ export const browserContract = {
 		"Send input to a browser tab",
 	)
 		.input(BrowserInputRequestSchema)
+		.output(z.object({ ok: z.boolean() })),
+
+	/** POST /threads/:id/browser/:tab/resize — the page takes the pane's size. Owner only. */
+	resize: route(
+		"POST",
+		"/threads/{id}/browser/{tab}/resize",
+		"Resize a browser tab to its pane",
+	)
+		.input(BrowserResizeInputSchema)
 		.output(z.object({ ok: z.boolean() })),
 
 	/** POST /threads/:id/browser/:tab/control — take control, or hand it back. Owner only. */

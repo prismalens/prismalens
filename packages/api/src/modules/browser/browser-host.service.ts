@@ -162,6 +162,8 @@ export class BrowserHostService implements OnModuleDestroy {
 	/** Each thread's current tab: the one its agent last opened or switched to. */
 	private readonly current = new Map<string, string>();
 	private serial = 0;
+	/** The pane's last size per thread: a tab the agent opens later starts at it. */
+	private readonly sizes = new Map<string, { width: number; height: number }>();
 	private idle: ReturnType<typeof setTimeout> | undefined;
 	private readonly profileDir: string;
 
@@ -340,6 +342,8 @@ export class BrowserHostService implements OnModuleDestroy {
 			network: [],
 		};
 		this.tabs.set(tab.id, tab);
+		const size = this.sizes.get(threadId);
+		if (size) void page.setViewportSize(size).catch(() => {});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			void page.title().then(
@@ -1045,6 +1049,20 @@ export class BrowserHostService implements OnModuleDestroy {
 		else await p.keyboard.insertText(input.text);
 	}
 
+	/** The pane's size; the page relays out to fill it, and the screencast follows. */
+	async resize(
+		threadId: string,
+		id: string,
+		size: { width: number; height: number },
+	): Promise<void> {
+		const tab = this.userTab(threadId, id);
+		this.sizes.set(threadId, size);
+		const now = tab.page.viewportSize();
+		if (now?.width === size.width && now.height === size.height) return;
+		await tab.page.setViewportSize(size);
+		if (tab.cast) await this.screencast(tab.cast, size);
+	}
+
 	control(threadId: string, id: string, to: BrowserOwner): BrowserTab {
 		const tab = this.userTab(threadId, id);
 		if (tab.owner !== to) this.setOwner(tab, to);
@@ -1090,7 +1108,11 @@ export class BrowserHostService implements OnModuleDestroy {
 				.screenshot({ type: "jpeg", quality: 60, timeout: 5_000 })
 				.catch(() => null);
 			if (first)
-				yield { kind: "frame", data: first.toString("base64"), ...VIEWPORT };
+				yield {
+					kind: "frame",
+					data: first.toString("base64"),
+					...(tab.page.viewportSize() ?? VIEWPORT),
+				};
 			while (!signal?.aborted && this.tabs.has(tab.id)) {
 				if (!queue.length && !frame)
 					await new Promise<void>((r) => {
@@ -1129,11 +1151,20 @@ export class BrowserHostService implements OnModuleDestroy {
 				height: f.metadata.deviceHeight,
 			});
 		});
+		await this.screencast(cdp, tab.page.viewportSize() ?? VIEWPORT);
+	}
+
+	/** (Re)starts the screencast at the page's size: frames past `max` are scaled down. */
+	private async screencast(
+		cdp: CDPSession,
+		max: { width: number; height: number },
+	): Promise<void> {
+		await cdp.send("Page.stopScreencast").catch(() => {});
 		await cdp.send("Page.startScreencast", {
 			format: "jpeg",
 			quality: 60,
-			maxWidth: VIEWPORT.width,
-			maxHeight: VIEWPORT.height,
+			maxWidth: max.width,
+			maxHeight: max.height,
 			everyNthFrame: 1,
 		});
 	}

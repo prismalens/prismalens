@@ -842,7 +842,9 @@ test("design coverage matrix", async ({
 	await shoot("failed", `/incidents/${failed.id}/conversation`, async (p) => {
 		await expect(p.getByTestId("run-page")).toBeVisible();
 		// The remembered panel renders deferred (#1130), so it can show after the page does.
-		const close = p.getByTestId("run-details-close");
+		const close = p
+			.getByTestId("run-details-close")
+			.or(p.getByTestId("run-details").getByTestId("panel-toggle"));
 		await close.waitFor({ timeout: 3000 }).then(
 			() => close.click(),
 			() => {},

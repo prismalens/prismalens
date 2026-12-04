@@ -517,17 +517,25 @@ export function RunPage() {
 		// opener (a link, a key), to the header's details toggle (#1176).
 		afterClose.current = () => {
 			const from = opener.current as HTMLElement | null;
-			const back =
+			if (
 				from?.isConnected &&
 				from !== document.body &&
 				!from.closest("#run-details")
-					? from
-					: document.querySelector<HTMLElement>(
-							from && !from.isConnected
-								? '[data-testid="header-more"]'
-								: '[data-testid="panel-toggle"], [data-testid="header-more"]',
-						);
-			back?.focus();
+			)
+				return from.focus();
+			// The header's toggle mounts again only after the panel closes, so it is found a frame later.
+			const toggle =
+				!from || from.isConnected || from.dataset.testid === "panel-toggle";
+			requestAnimationFrame(() =>
+				(
+					(toggle
+						? document.querySelector<HTMLElement>(
+								'[data-testid="panel-toggle"]',
+							)
+						: null) ??
+					document.querySelector<HTMLElement>('[data-testid="header-more"]')
+				)?.focus(),
+			);
 		};
 	}, [hidePanel]);
 	useEffect(() => {

@@ -93,8 +93,23 @@ test.describe("Terminal panel (#931)", () => {
 		await page.reload();
 		await inboxLoaded(page);
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
-		await page.getByRole("button", { name: "Hide the terminal" }).click();
+		await panel
+			.getByTestId("terminal-panel")
+			.getByRole("button", { name: "Hide the terminal" })
+			.click();
 		await expect(panel).toHaveCount(0);
+
+		const toggle = page.getByTestId("terminal-toggle");
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle).toHaveAttribute("aria-label", "Show the terminal");
+		await toggle.click();
+		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
+		await expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await expect(toggle).toHaveAttribute("aria-label", "Hide the terminal");
+		await toggle.click();
+		await expect(panel).toHaveCount(0);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(toggle).toHaveAttribute("aria-label", "Show the terminal");
 	});
 
 	test("a command's Run in terminal shows with the panel closed, opens it and stages the command", async ({

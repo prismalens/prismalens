@@ -6,7 +6,12 @@ import { act, type ReactNode, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFocusLater } from "@/components/run/HypothesesCard";
-import { BottomPanel, PanelShell, RightPanel } from "./PanelShell";
+import {
+	BottomPanel,
+	PanelShell,
+	RightPanel,
+	useRightPanelWidth,
+} from "./PanelShell";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -32,7 +37,9 @@ let root: Root;
 beforeEach(() => {
 	width = 1440;
 	window.matchMedia = ((query: string) => ({
-		matches: matches(query),
+		get matches() {
+			return matches(query);
+		},
 		media: query,
 		addEventListener: (_: string, l: () => void) => listeners.add(l),
 		removeEventListener: (_: string, l: () => void) => listeners.delete(l),
@@ -55,6 +62,15 @@ function render(node: ReactNode) {
 
 const q = (sel: string) => document.querySelector<HTMLElement>(sel);
 const noop = () => {};
+
+function WidthProbe({
+	onWidth,
+}: {
+	onWidth: (w: ReturnType<typeof useRightPanelWidth>) => void;
+}) {
+	onWidth(useRightPanelWidth());
+	return null;
+}
 
 describe("PanelShell", () => {
 	it("shows the route alone when no page contributes a panel", () => {
@@ -333,5 +349,59 @@ describe("PanelShell under adversary review (#974)", () => {
 		act(() => q("#inside")?.focus());
 		resize(900);
 		expect(document.activeElement?.id).toBe("inside");
+	});
+
+	it("reports floating on useRightPanelWidth only when an open non-full panel floats between 768 and 1023 px, and false outside PanelShell", () => {
+		const seen: { current: ReturnType<typeof useRightPanelWidth> | null } = {
+			current: null,
+		};
+		const capture = (w: ReturnType<typeof useRightPanelWidth>) => {
+			seen.current = w;
+		};
+
+		// Outside PanelShell: floating is false.
+		act(() => root.render(<WidthProbe onWidth={capture} />));
+		expect(seen.current?.floating).toBe(false);
+
+		// At 1440px with an open panel: beside, not floating.
+		render(
+			<>
+				<WidthProbe onWidth={capture} />
+				<RightPanel open label="Run details" onClose={noop}>
+					<p>details</p>
+				</RightPanel>
+			</>,
+		);
+		expect(seen.current?.floating).toBe(false);
+
+		// At 900px with closed panel: floating is false.
+		resize(900);
+		render(
+			<>
+				<WidthProbe onWidth={capture} />
+				<RightPanel open={false} label="Run details" onClose={noop}>
+					<p>details</p>
+				</RightPanel>
+			</>,
+		);
+		expect(seen.current?.floating).toBe(false);
+
+		// At 900px with open panel: floating is true until expanded full-width.
+		render(
+			<>
+				<WidthProbe onWidth={capture} />
+				<RightPanel open label="Run details" onClose={noop}>
+					<p>details</p>
+				</RightPanel>
+			</>,
+		);
+		expect(seen.current?.floating).toBe(true);
+		act(() => seen.current?.setFull(true));
+		expect(seen.current?.floating).toBe(false);
+
+		// On a phone (390px): modal sheet, not floating.
+		act(() => seen.current?.setFull(false));
+		resize(390);
+		expect(seen.current?.floating).toBe(false);
 	});
 });

@@ -3,8 +3,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { IncidentWithRelations } from "@prismalens/contracts";
-import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { act, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRightPanelControl } from "@/components/shell/LayoutToggles";
+import { PanelShell, RightPanel } from "@/components/shell/PanelShell";
+import { runAppCommand, useAppCommand } from "@/lib/app-commands";
 import { renderWithApp } from "@/test/render";
 import { IncidentHeader } from "./IncidentHeader";
 
@@ -69,7 +72,74 @@ const makeIncident = (
 		...overrides,
 	}) as unknown as IncidentWithRelations;
 
+function PanelHarness({
+	incident,
+	registerControl,
+}: {
+	incident: IncidentWithRelations;
+	registerControl: boolean;
+}) {
+	const [open, setOpen] = useState(false);
+	useRightPanelControl(
+		registerControl
+			? {
+					open,
+					toggle: () => setOpen(true),
+					disabled: true,
+					controls: "harness-panel",
+				}
+			: null,
+	);
+	useAppCommand("rightPanel", () => setOpen(true), !registerControl);
+	return (
+		<PanelShell>
+			<IncidentHeader
+				incident={incident}
+				view="Run 1"
+				onResolve={vi.fn()}
+				onReopen={vi.fn()}
+				onEditCause={vi.fn()}
+			/>
+			<RightPanel
+				open={open}
+				label="Harness panel"
+				onClose={() => setOpen(false)}
+			>
+				<div data-testid="harness-panel-content">Harness panel content</div>
+			</RightPanel>
+		</PanelShell>
+	);
+}
+
 describe("IncidentHeader", () => {
+	let width = 1440;
+	let realMatchMedia: typeof window.matchMedia;
+
+	beforeEach(() => {
+		width = 1440;
+		window.localStorage.clear();
+		realMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => {
+			const min = /min-width:\s*(\d+)px/.exec(query);
+			const max = /max-width:\s*(\d+)px/.exec(query);
+			return {
+				get matches() {
+					return (
+						(!min || width >= Number(min[1])) &&
+						(!max || width <= Number(max[1]))
+					);
+				},
+				media: query,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			};
+		}) as unknown as typeof window.matchMedia;
+	});
+
+	afterEach(() => {
+		window.matchMedia = realMatchMedia;
+	});
+
 	it("renders panel-toggle button when details prop is passed, clicking toggles panel", async () => {
 		const onToggle = vi.fn();
 		const incident = makeIncident();
@@ -105,49 +175,125 @@ describe("IncidentHeader", () => {
 		expect(onToggle).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders panel-toggle button in open state when details.open is true", async () => {
+	it("hides panel-toggle in the desktop header when details.open is true, and keeps it open on a phone", async () => {
 		const onToggle = vi.fn();
+		const incident = makeIncident();
+		const props = {
+			incident,
+			view: "Run 1",
+			onResolve: vi.fn(),
+			onReopen: vi.fn(),
+			onEditCause: vi.fn(),
+			details: {
+				open: true,
+				onToggle,
+				label: "Close the panel",
+				flagged: 0,
+				warns: [],
+			},
+		};
+
+		const desk = await renderWithApp(<IncidentHeader {...props} />);
+		expect(
+			desk.container.querySelector('[data-testid="panel-toggle"]'),
+		).toBeNull();
+		expect(
+			desk.container.querySelector('[data-testid="layout-toggles"]'),
+		).toBeNull();
+
+		width = 390;
+		const phone = await renderWithApp(<IncidentHeader {...props} />);
+		const toggleBtn = phone.container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(toggleBtn).not.toBeNull();
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("Close the panel");
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-controls")).toBe("run-details");
+	});
+
+	it("keeps the panel closed when clicking inert panel-toggle with no registered control, while rightPanel command still opens it", async () => {
 		const incident = makeIncident();
 
 		const { container } = await renderWithApp(
-			<IncidentHeader
-				incident={incident}
-				view="Run 1"
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
-				details={{
-					open: true,
-					onToggle,
-					label: "Close pane",
-					flagged: 0,
-					warns: [],
-				}}
-			/>,
+			<PanelHarness incident={incident} registerControl={false} />,
 		);
 
 		const toggleBtn = container.querySelector<HTMLButtonElement>(
 			'[data-testid="panel-toggle"]',
 		);
 		expect(toggleBtn).not.toBeNull();
-		expect(toggleBtn?.getAttribute("aria-label")).toBe("Close pane");
-		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("No panel on this page");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
+		expect(toggleBtn?.hasAttribute("aria-controls")).toBe(false);
+		expect(document.querySelector('[data-testid="panel-right"]')).toBeNull();
+		expect(
+			document.querySelector('[data-testid="harness-panel-content"]'),
+		).toBeNull();
+
+		await act(async () => {
+			toggleBtn?.click();
+		});
+
+		expect(document.querySelector('[data-testid="panel-right"]')).toBeNull();
+		expect(
+			document.querySelector('[data-testid="harness-panel-content"]'),
+		).toBeNull();
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("No panel on this page");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
+		expect(toggleBtn?.hasAttribute("aria-controls")).toBe(false);
+
+		let ran = false;
+		await act(async () => {
+			ran = runAppCommand("rightPanel");
+		});
+		expect(ran).toBe(true);
+		const panel = document.querySelector('[data-testid="panel-right"]');
+		const content = document.querySelector(
+			'[data-testid="harness-panel-content"]',
+		);
+		expect(panel).not.toBeNull();
+		expect(content?.textContent).toBe("Harness panel content");
+		expect(panel?.contains(content)).toBe(true);
 	});
 
-	it("does not render panel-toggle when details prop is omitted", async () => {
+	it("keeps the panel closed when clicking inert panel-toggle with a disabled control", async () => {
 		const incident = makeIncident();
 
 		const { container } = await renderWithApp(
-			<IncidentHeader
-				incident={incident}
-				view="Run 1"
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
-			/>,
+			<PanelHarness incident={incident} registerControl={true} />,
 		);
 
-		const toggleBtn = container.querySelector('[data-testid="panel-toggle"]');
-		expect(toggleBtn).toBeNull();
+		const toggleBtn = container.querySelector<HTMLButtonElement>(
+			'[data-testid="panel-toggle"]',
+		);
+		expect(toggleBtn).not.toBeNull();
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("Open the panel");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.getAttribute("aria-controls")).toBe("harness-panel");
+		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
+		expect(document.querySelector('[data-testid="panel-right"]')).toBeNull();
+		expect(
+			document.querySelector('[data-testid="harness-panel-content"]'),
+		).toBeNull();
+
+		await act(async () => {
+			toggleBtn?.click();
+		});
+
+		expect(document.querySelector('[data-testid="panel-right"]')).toBeNull();
+		expect(
+			document.querySelector('[data-testid="harness-panel-content"]'),
+		).toBeNull();
+		expect(toggleBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(toggleBtn?.getAttribute("aria-label")).toBe("Open the panel");
+		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
+		expect(toggleBtn?.getAttribute("aria-controls")).toBe("harness-panel");
+		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
 	});
 });

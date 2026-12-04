@@ -13,6 +13,7 @@ import { keyText } from "@/components/kit/menu-entries";
 import { Surface } from "@/components/kit/Surface";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
 import { Hint } from "@/components/shared/Hint";
+import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { useRightPanelWidth } from "@/components/shell/PanelShell";
 import { Button } from "@/components/ui/button";
 import { bindingOf } from "@/lib/shortcuts";
@@ -137,7 +138,10 @@ export function ThreadSidePanel({
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
 	};
-	const close = (
+	// Beside the page the toggles close it, where the header held them; a phone's sheet keeps its X.
+	const close = width.can ? (
+		<LayoutToggles place="panel" />
+	) : (
 		<Button
 			variant="text"
 			size="icon"
@@ -205,7 +209,10 @@ export function ThreadSidePanel({
 		>
 			{override || !tab || tabs.length < 2 ? (
 				<>
-					<div className="flex h-9 shrink-0 items-center gap-1 px-2">
+					<div
+						className="flex h-9 shrink-0 items-center gap-1 px-2"
+						data-title-row
+					>
 						<h2 className="min-w-0 flex-1 truncate px-1 text-heading">
 							{override ? overrideLabel : tabs[0]?.label}
 						</h2>
@@ -246,7 +253,10 @@ export function ThreadSidePanel({
 							: undefined
 					}
 					trailing={
-						<div className="flex shrink-0 items-center gap-0.5 pr-1">
+						<div
+							className="flex shrink-0 items-center gap-0.5 pr-1"
+							data-title-row
+						>
 							{newTab}
 							{paneMenu}
 							{widen}

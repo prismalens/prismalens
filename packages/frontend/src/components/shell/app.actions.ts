@@ -8,6 +8,7 @@ import {
 	FolderTree,
 	Globe,
 	Layers,
+	LayoutGrid,
 	Maximize2,
 	MessagesSquare,
 	PanelLeft,
@@ -78,6 +79,20 @@ export const appTerminal = define.action({
 	keys: { combo: "Ctrl+`", label: "Show or hide the terminal", group: "App" },
 	when: (f) => !!f.is?.terminal,
 	run: () => runAppCommand("terminal"),
+});
+
+/** Opens or closes the right panel of whichever page has one. */
+export const appRightPanel = define.action({
+	id: "app.rightPanel",
+	label: "Open or close the right panel",
+	icon: PanelRight,
+	keys: {
+		combo: "Mod+Alt+B",
+		label: "Open or close the right panel",
+		group: "App",
+	},
+	when: (f) => !!f.is?.rightPanel,
+	run: () => runAppCommand("rightPanel"),
 });
 
 export const appHelp = define.action({
@@ -204,6 +219,15 @@ export const appPaneKind = define.action({
 	},
 	when: (f) => !!f.is?.paneKind,
 	run: () => runAppCommand("paneKind"),
+});
+
+/** The New tab page: every pane, why one cannot open here, and tiling. */
+export const appPaneAll = define.action({
+	id: "app.paneAll",
+	label: "All panes",
+	icon: LayoutGrid,
+	when: (f) => !!f.is?.paneAll,
+	run: () => runAppCommand("paneAll"),
 });
 
 /** Widens the open right panel over the main column, or brings it back (#1101 category 21 item 5). */

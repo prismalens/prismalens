@@ -88,7 +88,7 @@ test.describe("Shared panel layout (#973)", () => {
 			)
 			.toBeLessThan(3);
 
-		await page.getByTestId("run-details-close").click();
+		await page.getByTestId("panel-toggle").click();
 		await expect(panel).toHaveCount(0);
 		await expect(page.getByTestId("panel-toggle")).toBeFocused();
 		await page.reload();

@@ -322,7 +322,7 @@ test.describe("Panel views (#973)", () => {
 			"true",
 		);
 		await expect(page.getByTestId("changes-diff")).toBeVisible();
-		await page.getByTestId("run-details-close").click();
+		await page.getByTestId("panel-toggle").click();
 		await expect(page.getByTestId("run-details-tab-changes")).toHaveCount(0);
 		await expect(page).not.toHaveURL(/panel=/);
 

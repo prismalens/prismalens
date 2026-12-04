@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	BrowserInput,
-	BrowserOwner,
-	BrowserTab,
+import {
+	BROWSER_VIEWPORT_LIMITS,
+	type BrowserInput,
+	type BrowserOwner,
+	type BrowserTab,
 } from "@prismalens/contracts";
 import {
 	Bot,
@@ -152,6 +153,8 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 			/>
 			{current ? (
 				<Live
+					// One per tab: each tab's page takes the pane's size when it is shown.
+					key={current.id}
 					threadId={threadId}
 					tab={current}
 					actions={actions}
@@ -349,6 +352,7 @@ function Live({
 			flash={view.flash}
 			onControl={(to) => actions.control.mutate({ tab: tab.id, to })}
 			onInput={(i) => actions.input(tab.id, i)}
+			onResize={(size) => actions.resize(tab.id, size)}
 			menu={menu}
 		/>
 	);
@@ -361,8 +365,11 @@ export function LiveView({
 	flash,
 	onControl,
 	onInput,
+	onResize,
 	menu,
 }: {
+	/** The frame area's size in CSS pixels, so the page is laid out to fill it. */
+	onResize?: (size: { width: number; height: number }) => void;
 	/** The tab's menu on its control strip, so one tab without a strip of tabs has it too. */
 	menu?: BrowserTabCtx;
 	tab: BrowserTab;
@@ -375,17 +382,54 @@ export function LiveView({
 	const view = { frame, flash };
 	const actions = { input: (_tab: string, i: BrowserInput) => onInput(i) };
 	const img = useRef<HTMLImageElement>(null);
+	const area = useRef<HTMLDivElement>(null);
 	const agent = live.owner === "agent";
+	const resized = useRef(onResize);
+	resized.current = onResize;
+	// A drag sends one size when it settles, not one per frame; each size relays out the page.
+	useEffect(() => {
+		const el = area.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let last = "";
+		const observer = new ResizeObserver(([e]) => {
+			if (!e) return;
+			const { width: w, height: h } = BROWSER_VIEWPORT_LIMITS;
+			const clamp = (n: number, l: { min: number; max: number }) =>
+				Math.min(l.max, Math.max(l.min, Math.floor(n)));
+			const width = clamp(e.contentRect.width, w);
+			const height = clamp(e.contentRect.height, h);
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				const key = `${width}x${height}`;
+				if (key === last) return;
+				last = key;
+				resized.current?.({ width, height });
+			}, 150);
+		});
+		observer.observe(el);
+		return () => {
+			clearTimeout(timer);
+			observer.disconnect();
+		};
+	}, []);
 
-	/** The frame's CSS pixels under a pointer on the scaled image. */
+	/** The frame's CSS pixels under a pointer on the image, drawn contained and top-aligned. */
 	const at = (clientX: number, clientY: number) => {
 		const el = img.current;
 		if (!el || !view.frame) return null;
 		const r = el.getBoundingClientRect();
-		return {
-			x: Math.max(0, ((clientX - r.left) / r.width) * view.frame.width),
-			y: Math.max(0, ((clientY - r.top) / r.height) * view.frame.height),
-		};
+		const scale = Math.min(
+			r.width / view.frame.width,
+			r.height / view.frame.height,
+		);
+		const left = (r.width - view.frame.width * scale) / 2;
+		const x = (clientX - r.left - left) / scale;
+		const y = (clientY - r.top) / scale;
+		// The gutter beside a frame drawn for the old size is not the page.
+		if (x < 0 || y < 0 || x > view.frame.width || y > view.frame.height)
+			return null;
+		return { x, y };
 	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -453,7 +497,10 @@ export function LiveView({
 			) : (
 				strip
 			)}
-			<div className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2">
+			<div
+				ref={area}
+				className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
+			>
 				{view.frame ? (
 					<div
 						// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.

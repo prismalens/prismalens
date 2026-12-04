@@ -9,6 +9,7 @@ import { TickDot } from "@/components/schedules/TickDot";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
+import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
 import { useOperator } from "@/hooks/use-operator";
@@ -88,6 +89,7 @@ export function ProjectPage({ id }: { id: string }) {
 				>
 					{p.fullName}
 				</h1>
+				<LayoutToggles />
 			</header>
 			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
 				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-4">

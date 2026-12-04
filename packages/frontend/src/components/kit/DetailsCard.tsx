@@ -273,10 +273,13 @@ export function DetailsDock({
 	layout,
 	height,
 	off = false,
+	button = true,
 	children,
 	className,
 	wrapCard = (card) => card,
 }: {
+	/** Too narrow to dock, the card waits behind a button; false when the page's own toggle opens the details. */
+	button?: boolean;
 	/** Null while the thread's facts load: the box shows its slots as placeholders. */
 	rows: DetailsRow[] | null;
 	layout: readonly BoxSlot[];
@@ -294,7 +297,7 @@ export function DetailsDock({
 }) {
 	const { ref, box } = useBox();
 	const fits = box.w ? dockFor(box.w) === "docked" : true;
-	const mode = off ? "off" : !fits ? "button" : "docked";
+	const mode = off ? "off" : fits ? "docked" : button ? "button" : "off";
 	return (
 		<div
 			ref={ref}

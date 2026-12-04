@@ -2,12 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { BrowserStatus, BrowserTab } from "@prismalens/contracts";
+import {
+	BROWSER_VIEWPORT_LIMITS,
+	BrowserResizeInputSchema,
+	type BrowserStatus,
+	type BrowserTab,
+} from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
-import { HostBrowserPane } from "./HostBrowserPane";
+import { HostBrowserPane, LiveView } from "./HostBrowserPane";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -28,6 +33,7 @@ const mockNavigateMutate = vi.hoisted(() => vi.fn());
 const mockOpenMutate = vi.hoisted(() => vi.fn());
 const mockCloseMutate = vi.hoisted(() => vi.fn());
 const mockInput = vi.hoisted(() => vi.fn());
+const mockResize = vi.hoisted(() => vi.fn());
 
 const mockStream = vi.hoisted(() => ({
 	view: {
@@ -50,6 +56,7 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 		open: { mutate: mockOpenMutate },
 		close: { mutate: mockCloseMutate },
 		input: mockInput,
+		resize: mockResize,
 	}),
 	useBrowserStream: () => mockStream.view,
 }));
@@ -66,9 +73,11 @@ beforeEach(() => {
 	mockOpenMutate.mockClear();
 	mockCloseMutate.mockClear();
 	mockInput.mockClear();
+	mockResize.mockClear();
 });
 
 afterEach(async () => {
+	vi.useRealTimers();
 	await act(async () => root.unmount());
 	container.remove();
 });
@@ -256,5 +265,454 @@ describe("HostBrowserPane (#1061)", () => {
 		// last tab (https://second.example.com) instead of agentTab (https://first.example.com).
 		// Per work order instructions ("if a test shows a real bug, leave the test failing-free by
 		// NOT asserting it, and list the bug in your reply"), we do not assert that the first tab is shown.
+	});
+
+	it("remounts LiveView on tab switch so actions.resize sends the unchanged size for the new tab", async () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		const observers = new Set<(entries: ResizeObserverEntry[]) => void>();
+		class StubResizeObserver {
+			private cb: (entries: ResizeObserverEntry[]) => void;
+			constructor(cb: ResizeObserverCallback) {
+				this.cb = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {
+				observers.add(this.cb);
+			}
+			unobserve() {}
+			disconnect() {
+				observers.delete(this.cb);
+			}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const tab1: BrowserTab = {
+				id: "t1",
+				threadId: "th-1",
+				url: "https://first.example.com",
+				title: "First",
+				loading: false,
+				owner: "human",
+				generation: 1,
+				lastAction: null,
+				busy: false,
+			};
+			const tab2: BrowserTab = {
+				id: "t2",
+				threadId: "th-1",
+				url: "https://second.example.com",
+				title: "Second",
+				loading: false,
+				owner: "human",
+				generation: 1,
+				lastAction: null,
+				busy: false,
+			};
+			mockStatus.data = {
+				engine: "ready",
+				engineName: "Chromium",
+				canDrive: true,
+				tabs: [tab1, tab2],
+				agentTab: null,
+			};
+			await act(async () => {
+				root.render(<HostBrowserPane threadId="th-1" />);
+			});
+
+			const triggerAll = (width: number, height: number) => {
+				for (const cb of observers) {
+					cb([{ contentRect: { width, height } } as ResizeObserverEntry]);
+				}
+			};
+
+			act(() => {
+				triggerAll(800, 600);
+				vi.advanceTimersByTime(150);
+			});
+			expect(mockResize).toHaveBeenCalledTimes(1);
+			expect(mockResize).toHaveBeenLastCalledWith("t2", {
+				width: 800,
+				height: 600,
+			});
+
+			const tab1Btn = container.querySelector<HTMLElement>(
+				'[data-testid="browser-tab-t1"]',
+			);
+			expect(tab1Btn).not.toBeNull();
+			await act(async () => {
+				tab1Btn?.dispatchEvent(
+					new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+				);
+			});
+
+			act(() => {
+				triggerAll(800, 600);
+				vi.advanceTimersByTime(150);
+			});
+			expect(mockResize).toHaveBeenCalledTimes(2);
+			expect(mockResize).toHaveBeenLastCalledWith("t1", {
+				width: 800,
+				height: 600,
+			});
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
+});
+
+describe("LiveView resize and click mapping", () => {
+	const baseTab: BrowserTab = {
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	};
+
+	it("debounces onResize by 150 ms, floors and clamps to at least 200x150, and skips unchanged sizes", () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		let notify: ((entries: ResizeObserverEntry[]) => void) | null = null;
+		const disconnect = vi.fn();
+		class StubResizeObserver {
+			constructor(cb: ResizeObserverCallback) {
+				notify = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {
+				disconnect();
+			}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const onResize = vi.fn();
+			act(() => {
+				root.render(
+					<LiveView
+						tab={baseTab}
+						frame={null}
+						flash={null}
+						onControl={vi.fn()}
+						onInput={vi.fn()}
+						onResize={onResize}
+					/>,
+				);
+			});
+
+			const trigger = (width: number, height: number) => {
+				notify?.([{ contentRect: { width, height } } as ResizeObserverEntry]);
+			};
+
+			trigger(512.9, 384.7);
+			vi.advanceTimersByTime(149);
+			expect(onResize).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(onResize).toHaveBeenCalledTimes(1);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 512, height: 384 });
+
+			trigger(300, 250);
+			vi.advanceTimersByTime(100);
+			trigger(640, 480);
+			vi.advanceTimersByTime(100);
+			expect(onResize).toHaveBeenCalledTimes(1);
+			vi.advanceTimersByTime(50);
+			expect(onResize).toHaveBeenCalledTimes(2);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 640, height: 480 });
+
+			// Clamped to at least 200x150, then identical clamped sizes are ignored.
+			trigger(120, 80);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(3);
+			expect(onResize).toHaveBeenLastCalledWith({ width: 200, height: 150 });
+
+			trigger(199, 149);
+			vi.advanceTimersByTime(150);
+			trigger(200, 150);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(3);
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
+
+	it("clamps reported size at both ends of BROWSER_VIEWPORT_LIMITS so oversized areas satisfy BrowserResizeInputSchema", () => {
+		vi.useFakeTimers();
+		const originalRO = globalThis.ResizeObserver;
+		let notify: ((entries: ResizeObserverEntry[]) => void) | null = null;
+		class StubResizeObserver {
+			constructor(cb: ResizeObserverCallback) {
+				notify = (entries) => cb(entries, this as unknown as ResizeObserver);
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+		globalThis.ResizeObserver =
+			StubResizeObserver as unknown as typeof ResizeObserver;
+
+		try {
+			const onResize = vi.fn();
+			act(() => {
+				root.render(
+					<LiveView
+						tab={baseTab}
+						frame={null}
+						flash={null}
+						onControl={vi.fn()}
+						onInput={vi.fn()}
+						onResize={onResize}
+					/>,
+				);
+			});
+
+			const trigger = (width: number, height: number) => {
+				notify?.([{ contentRect: { width, height } } as ResizeObserverEntry]);
+			};
+
+			trigger(120, 80);
+			vi.advanceTimersByTime(150);
+			const minSize = {
+				width: BROWSER_VIEWPORT_LIMITS.width.min,
+				height: BROWSER_VIEWPORT_LIMITS.height.min,
+			};
+			expect(onResize).toHaveBeenCalledTimes(1);
+			expect(onResize).toHaveBeenLastCalledWith(minSize);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					...onResize.mock.calls[0]?.[0],
+				}).success,
+			).toBe(true);
+
+			trigger(5000, 5000);
+			vi.advanceTimersByTime(150);
+			const maxSize = {
+				width: BROWSER_VIEWPORT_LIMITS.width.max,
+				height: BROWSER_VIEWPORT_LIMITS.height.max,
+			};
+			expect(onResize).toHaveBeenCalledTimes(2);
+			expect(onResize).toHaveBeenLastCalledWith(maxSize);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					...onResize.mock.calls[1]?.[0],
+				}).success,
+			).toBe(true);
+			expect(
+				BrowserResizeInputSchema.safeParse({
+					id: "th-1",
+					tab: baseTab.id,
+					width: 5000,
+					height: 5000,
+				}).success,
+			).toBe(false);
+
+			trigger(6000, 6000);
+			vi.advanceTimersByTime(150);
+			expect(onResize).toHaveBeenCalledTimes(2);
+		} finally {
+			globalThis.ResizeObserver = originalRO;
+		}
+	});
+
+	it("maps click coordinates using object-contain scale, horizontal letterbox offset, and top alignment, and ignores gutter clicks", async () => {
+		const onInput = vi.fn();
+		await act(async () => {
+			root.render(
+				<LiveView
+					tab={baseTab}
+					frame={{
+						src: "data:image/jpeg;base64,AA==",
+						width: 1000,
+						height: 500,
+					}}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={onInput}
+				/>,
+			);
+		});
+
+		const img = container.querySelector<HTMLImageElement>(
+			'[data-testid="browser-frame"] img',
+		);
+		expect(img).not.toBeNull();
+		if (!img) return;
+		img.getBoundingClientRect = () =>
+			({
+				left: 10,
+				top: 20,
+				width: 800,
+				height: 300,
+				right: 810,
+				bottom: 320,
+				x: 10,
+				y: 20,
+				toJSON: () => ({}),
+			}) as DOMRect;
+
+		// scale = min(800/1000, 300/500) = 0.6; horizontal offset = (800 - 1000*0.6)/2 = 100.
+		// Drawn frame spans clientX [110, 710], clientY [20, 320].
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 410,
+					clientY: 170,
+					detail: 1,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "click",
+			x: 500,
+			y: 250,
+			clicks: 1,
+		});
+
+		// Double-click at the left edge of the drawn frame maps to x = 0 and keeps top-aligned y.
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 110,
+					clientY: 80,
+					detail: 2,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(2);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "click",
+			x: 0,
+			y: 100,
+			clicks: 2,
+		});
+
+		// Clicks in the left or right letterbox gutters are ignored (no onInput call).
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 60,
+					clientY: 80,
+					detail: 2,
+				}),
+			);
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 740,
+					clientY: 80,
+					detail: 1,
+				}),
+			);
+		});
+		expect(onInput).toHaveBeenCalledTimes(2);
+	});
+
+	it("ignores click and wheel in empty space below a top-aligned frame and in horizontal gutters, while mapping inside wheel events", async () => {
+		const onInput = vi.fn();
+		await act(async () => {
+			root.render(
+				<LiveView
+					tab={baseTab}
+					frame={{
+						src: "data:image/jpeg;base64,AA==",
+						width: 1000,
+						height: 500,
+					}}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={onInput}
+				/>,
+			);
+		});
+
+		const img = container.querySelector<HTMLImageElement>(
+			'[data-testid="browser-frame"] img',
+		);
+		expect(img).not.toBeNull();
+		if (!img) return;
+		// scale = min(500/1000, 400/500) = 0.5; drawn frame is 500x250 at top (clientY [0, 250]).
+		img.getBoundingClientRect = () =>
+			({
+				left: 0,
+				top: 0,
+				width: 500,
+				height: 400,
+				right: 500,
+				bottom: 400,
+				x: 0,
+				y: 0,
+				toJSON: () => ({}),
+			}) as DOMRect;
+
+		const wheelAt = (
+			clientX: number,
+			clientY: number,
+			deltaX: number,
+			deltaY: number,
+		) =>
+			Object.assign(
+				new WheelEvent("wheel", { bubbles: true, deltaX, deltaY }),
+				{ clientX, clientY },
+			);
+
+		await act(async () => {
+			img.dispatchEvent(wheelAt(250, 125, 10, 40));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+		expect(onInput).toHaveBeenLastCalledWith({
+			kind: "wheel",
+			x: 500,
+			y: 250,
+			dx: 10,
+			dy: 40,
+		});
+
+		// Click and wheel below the top-aligned frame (y > 500) are ignored.
+		await act(async () => {
+			img.dispatchEvent(
+				new MouseEvent("click", {
+					bubbles: true,
+					clientX: 250,
+					clientY: 300,
+					detail: 1,
+				}),
+			);
+			img.dispatchEvent(wheelAt(250, 300, 0, 50));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
+
+		// Wheel in the horizontal gutter is also ignored.
+		img.getBoundingClientRect = () =>
+			({
+				left: 10,
+				top: 20,
+				width: 800,
+				height: 300,
+				right: 810,
+				bottom: 320,
+				x: 10,
+				y: 20,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		await act(async () => {
+			img.dispatchEvent(wheelAt(60, 80, 0, 50));
+		});
+		expect(onInput).toHaveBeenCalledTimes(1);
 	});
 });

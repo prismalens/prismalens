@@ -14,6 +14,7 @@ export const appSurface = define.surface({
 			"app.newIncident",
 			"app.foldSidebar",
 			"app.terminal",
+			"app.rightPanel",
 			"app.help",
 			"app.find",
 			"app.findMessages",

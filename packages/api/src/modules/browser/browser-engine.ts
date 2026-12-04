@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import type { BrowserContext } from "playwright-core";
 
-/** The CSS-pixel size every tab renders at; the pane scales the frame to fit. */
+/** A tab's CSS-pixel size until a pane reports its own; the page then takes the pane's size. */
 export const VIEWPORT = { width: 1280, height: 800 } as const;
 
 export interface Engine {

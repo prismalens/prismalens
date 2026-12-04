@@ -11,9 +11,9 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
 	ChevronLeft,
-	Columns2,
 	FileDiff,
 	PanelRight,
+	Plus,
 	TriangleAlert,
 } from "lucide-react";
 import {
@@ -65,6 +65,10 @@ import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { FaultBoundary } from "@/components/shell/Fault";
+import {
+	LayoutToggles,
+	useRightPanelControl,
+} from "@/components/shell/LayoutToggles";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
 import { StatusLabel } from "@/components/shell/ThreadTree";
 import type {
@@ -140,7 +144,6 @@ import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import { gitAsk } from "./git/git-state";
 import type { GitStateCtx } from "./git/git-state.actions";
-import { HeaderToggle } from "./HeaderToggle";
 import { ParentLink } from "./ParentLink";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
@@ -949,17 +952,23 @@ export function ThreadPage({ id }: { id: string }) {
 		}),
 		[id, threadPath, openPanel, navigate, openSubagent],
 	);
+	// Only a project's git worktree keeps Changes and Files as standing tabs; elsewhere `+` adds them.
+	const projectCode =
+		!!workspace &&
+		workspace.layout !== "folder" &&
+		workspace.layout !== "unmapped";
 	const baseTabs = panelTabs({
 		kind: context.data?.kind ?? null,
 		thread: true,
-		changes: !!workspace,
-		files: !!workspace,
+		changes: projectCode,
+		files: projectCode,
 		browser: browserOpened,
 	});
 	const panes = useThreadPanes({
 		threadId: id,
 		tabs: baseTabs,
-		workspace: !!workspace && workspace.layout !== "folder",
+		workspace: projectCode,
+		folder: !!workspace,
 		desktopBrowser: hasDesktopBrowser(),
 		onOpen: (t) => openPanel({ panel: t }),
 	});
@@ -967,8 +976,12 @@ export function ThreadPage({ id }: { id: string }) {
 		panelTabs({
 			kind: context.data?.kind ?? null,
 			thread: true,
-			changes: !!workspace,
-			files: !!workspace,
+			changes: projectCode || panes.layout.opened.includes("changes"),
+			// A link naming Files opens it on any thread with a folder, though it is not a standing tab.
+			files:
+				projectCode ||
+				panes.layout.opened.includes("files") ||
+				(!!workspace && (search.panel === "files" || search.split === "files")),
 			browser: browserOpened || panes.layout.opened.includes("browser"),
 			newTab: search.panel === "new",
 		}),
@@ -1097,20 +1110,32 @@ export function ThreadPage({ id }: { id: string }) {
 		: null;
 	// The box holds the PR on wide screens; the header carries it when the box gives way.
 	const boxShown = !phone && !panelOpen && wide;
+	// The tab row's `+`: add a tab of the chosen type; All panes says why the rest can't open here.
+	useAppCommand("paneAll", () =>
+		openPanel({
+			panel: "new",
+			...(search.split ? { split: search.split } : {}),
+		}),
+	);
+	// The hint sits on a wrapper: the menu's trigger slot takes one element, not the hint's pair.
 	const paneMenu = (
-		<PaneMenu
-			tools={panes.tools}
-			trigger={
-				<button
-					type="button"
-					aria-label="Open a pane"
-					className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3"
-					data-testid="pane-menu"
-				>
-					<Columns2 className="size-4" aria-hidden />
-				</button>
-			}
-		/>
+		<Hint label="Add a tab">
+			<span className="flex">
+				<PaneMenu
+					tools={panes.tools}
+					trigger={
+						<button
+							type="button"
+							aria-label="Add a tab"
+							className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3"
+							data-testid="pane-menu"
+						>
+							<Plus className="size-3.5" aria-hidden />
+						</button>
+					}
+				/>
+			</span>
+		</Hint>
 	);
 	// Settling clears the view the thread opened (#1024); leaving the page does too.
 	useEffect(
@@ -1256,6 +1281,12 @@ export function ThreadPage({ id }: { id: string }) {
 		);
 
 	const ready = !run.isLoading && !run.error && !!inv;
+	useRightPanelControl({
+		open: panelOpen,
+		toggle: toggleDetails,
+		disabled: !ready,
+		controls: "thread-panel",
+	});
 	const back = inv ? backOf(inv) : backOf({});
 	const prs = context.data?.pullRequests ?? [];
 	const chipPr = headerPr(prs);
@@ -1584,45 +1615,7 @@ export function ThreadPage({ id }: { id: string }) {
 					onSettled={setSettledHere}
 				/>
 			)}
-			{!phone && (
-				<>
-					{ready && paneMenu}
-					{!panelOpen && !wide && detailRows ? (
-						<KitPopover
-							family="picker"
-							align="end"
-							label="Details"
-							hint="Details"
-							trigger={
-								<button
-									type="button"
-									aria-label="Details"
-									className="flex size-7 shrink-0 items-center justify-center rounded-control bg-surface-2 text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1"
-									data-testid="details-button"
-								>
-									<PanelRight className="size-4" aria-hidden />
-								</button>
-							}
-						>
-							<DetailsCard
-								rows={cardRows ?? []}
-								layout={boxLayout}
-								className="bg-transparent p-0"
-							/>
-						</KitPopover>
-					) : (
-						<HeaderToggle
-							label={panelOpen ? "Close pane" : "Open the panel"}
-							pressed={panelOpen}
-							disabled={!ready}
-							onToggle={toggleDetails}
-							icon={<PanelRight className="size-4" aria-hidden />}
-							testId="panel-toggle"
-							controls="thread-panel"
-						/>
-					)}
-				</>
-			)}
+			<LayoutToggles />
 		</header>
 	);
 
@@ -2089,6 +2082,7 @@ ${about}`
 						{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 						<DetailsDock
 							off={phone || panelOpen}
+							button={false}
 							rows={cardRows ?? null}
 							layout={boxLayout}
 							height={BOX_H}
@@ -2145,12 +2139,6 @@ ${about}`
 											: "Sub-agent"
 								}
 								paneMenu={paneMenu}
-								onNewTab={() =>
-									openPanel({
-										panel: "new",
-										...(search.split ? { split: search.split } : {}),
-									})
-								}
 								paneCtx={(p) => ({
 									show: () => openPanel({ panel: p }),
 									tile: () => tilePane(p),
