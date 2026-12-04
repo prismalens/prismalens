@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
@@ -38,20 +38,33 @@ export function KitPopover({
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const tabbedOut = useRef(false);
 	useHandoff(handoff, triggerRef);
+	const [own, setOwn] = useState(!!defaultOpen);
+	const shown = open ?? own;
+	const change = (next: boolean) => {
+		setOwn(next);
+		onOpenChange?.(next);
+	};
+	// A reopen inside the close animation would reuse the closing content, which never takes
+	// focus again: each open mounts its own, and a late close from the last one moves nothing.
+	const [opens, setOpens] = useState(0);
+	const [was, setWas] = useState(shown);
+	if (shown !== was) {
+		setWas(shown);
+		if (shown) setOpens(opens + 1);
+	}
+	const live = useRef(shown);
+	live.current = shown;
 	const t = (
 		<PopoverPrimitive.Trigger ref={triggerRef} asChild>
 			{trigger}
 		</PopoverPrimitive.Trigger>
 	);
 	return (
-		<PopoverPrimitive.Root
-			open={open}
-			defaultOpen={defaultOpen}
-			onOpenChange={onOpenChange}
-		>
+		<PopoverPrimitive.Root open={shown} onOpenChange={change}>
 			{hint ? <Hint label={hint}>{t}</Hint> : t}
 			<PopoverPrimitive.Portal>
 				<PopoverPrimitive.Content
+					key={opens}
 					side={placed}
 					align={align}
 					sideOffset={6}
@@ -67,6 +80,11 @@ export function KitPopover({
 						else contentProps?.onEscapeKeyDown?.(e);
 					}}
 					onCloseAutoFocus={(e) => {
+						if (live.current) {
+							tabbedOut.current = false;
+							e.preventDefault();
+							return;
+						}
 						if (tabbedOut.current) {
 							tabbedOut.current = false;
 							e.preventDefault();
@@ -80,7 +98,7 @@ export function KitPopover({
 						if (e.defaultPrevented || !plainKey(e, true)) return;
 						tabbedOut.current = true;
 						triggerRef.current?.focus({ preventScroll: true });
-						onOpenChange?.(false);
+						change(false);
 					}}
 				>
 					{children}
