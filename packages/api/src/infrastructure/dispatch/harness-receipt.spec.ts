@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	clearReceipt,
+	coalescedList,
 	containPrevious,
+	endLeftovers,
 	type OsProcess,
 	type ProcessHost,
 	procStartTime,
 	readReceipt,
+	recordLeftovers,
 	snapshotReceipt,
 	stampOf,
 	treeOf,
@@ -19,6 +22,16 @@ import {
 } from "./harness-receipt.js";
 
 const T = 1_700_000_000_000;
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	let reject!: (reason?: unknown) => void;
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
 
 function winHost(table: OsProcess[], stubborn = new Set<number>()): ProcessHost & { killed: number[] } {
 	const killed: number[] = [];
@@ -312,5 +325,189 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("recordLeftovers captures the receipt before it is cleared, even when queued behind an earlier pending record", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		try {
+			const firstList = deferred<OsProcess[]>();
+			const firstHost = winHost([]);
+			firstHost.list = () => firstList.promise;
+			const secondHost = winHost([{ pid: 200, parent: 1, created: T }]);
+
+			writeReceipt(dir, 100, T);
+			const first = recordLeftovers(dir, firstHost);
+			clearReceipt(dir);
+
+			writeReceipt(dir, 200, T);
+			const second = recordLeftovers(dir, secondHost);
+			clearReceipt(dir);
+
+			firstList.resolve([{ pid: 100, parent: 1, created: T }]);
+			await Promise.all([first, second]);
+
+			expect(JSON.parse(readFileSync(join(dir, "harness.left"), "utf8"))).toEqual({
+				root: { pid: 200, startedAt: T },
+				members: [{ pid: 200, created: T }],
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("endLeftovers waits for a pending recordLeftovers call before reading harness.left and ending its live members", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		try {
+			const table: OsProcess[] = [{ pid: 4120, parent: 1, created: T }];
+			const pendingList = deferred<OsProcess[]>();
+			const recordHost = winHost([]);
+			recordHost.list = () => pendingList.promise;
+			const endHost = winHost(table);
+
+			writeReceipt(dir, 4120, T);
+			const recording = recordLeftovers(dir, recordHost);
+			clearReceipt(dir);
+
+			let settled = false;
+			const ending = endLeftovers(dir, endHost).then((count) => {
+				settled = true;
+				return count;
+			});
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(settled).toBe(false);
+			expect(endHost.killed).toEqual([]);
+
+			pendingList.resolve(table);
+			await recording;
+			expect(await ending).toBe(1);
+			expect(settled).toBe(true);
+			expect(endHost.killed).toEqual([4120]);
+			expect(existsSync(join(dir, "harness.left"))).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("successive recordLeftovers calls for the same runDir complete in call order, so a slower earlier call cannot overwrite a faster later one", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-receipt-"));
+		try {
+			const order: string[] = [];
+			const firstList = deferred<OsProcess[]>();
+			const firstHost = winHost([]);
+			firstHost.list = () => firstList.promise;
+			const secondHost = winHost([]);
+
+			writeReceipt(dir, 100, T);
+			const first = recordLeftovers(dir, firstHost).then(() => {
+				order.push("first");
+			});
+			writeReceipt(dir, 200, T);
+			const second = recordLeftovers(dir, secondHost).then(() => {
+				order.push("second");
+			});
+
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(order).toEqual([]);
+
+			firstList.resolve([{ pid: 100, parent: 1, created: T }]);
+			await Promise.all([first, second]);
+
+			expect(order).toEqual(["first", "second"]);
+			expect(existsSync(join(dir, "harness.left"))).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("coalescedList gives an idle caller the active call, while callers arriving mid-call share one next call and never get the in-flight result", async () => {
+		const first = deferred<OsProcess[]>();
+		const second = deferred<OsProcess[]>();
+		const list = vi
+			.fn<() => Promise<OsProcess[]>>()
+			.mockReturnValueOnce(first.promise)
+			.mockReturnValueOnce(second.promise);
+		const coalesced = coalescedList(list);
+
+		const c1 = coalesced();
+		const c2 = coalesced();
+		const c3 = coalesced();
+		expect(list).toHaveBeenCalledTimes(1);
+
+		const snap1: OsProcess[] = [{ pid: 1, parent: 0, created: T }];
+		const snap2: OsProcess[] = [{ pid: 2, parent: 0, created: T + 10 }];
+		first.resolve(snap1);
+		expect(await c1).toEqual(snap1);
+		await Promise.resolve();
+		expect(list).toHaveBeenCalledTimes(2);
+
+		second.resolve(snap2);
+		expect(await Promise.all([c2, c3])).toEqual([snap2, snap2]);
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it("coalescedList rejects all sharers of a failing call without blocking the next call", async () => {
+		const first = deferred<OsProcess[]>();
+		const second = deferred<OsProcess[]>();
+		const thirdResult: OsProcess[] = [{ pid: 3, parent: 0, created: T + 20 }];
+		const list = vi
+			.fn<() => Promise<OsProcess[]>>()
+			.mockReturnValueOnce(first.promise)
+			.mockReturnValueOnce(second.promise)
+			.mockResolvedValueOnce(thirdResult);
+		const coalesced = coalescedList(list);
+
+		const c1 = coalesced();
+		const c2 = coalesced();
+		const c3 = coalesced();
+
+		first.reject(new Error("first failed"));
+		await expect(c1).rejects.toThrow("first failed");
+		expect(list).toHaveBeenCalledTimes(2);
+
+		second.reject(new Error("second failed"));
+		await expect(c2).rejects.toThrow("second failed");
+		await expect(c3).rejects.toThrow("second failed");
+
+		expect(await coalesced()).toEqual(thirdResult);
+		expect(list).toHaveBeenCalledTimes(3);
+	});
+
+	it("coalescedList never runs two list calls at once when a caller resumes from the first call and immediately asks while a queued call is about to start", async () => {
+		const snap1: OsProcess[] = [{ pid: 1, parent: 0, created: T }];
+		const snap2: OsProcess[] = [{ pid: 2, parent: 0, created: T + 10 }];
+		const snap3: OsProcess[] = [{ pid: 3, parent: 0, created: T + 20 }];
+		const pending = [
+			deferred<OsProcess[]>(),
+			deferred<OsProcess[]>(),
+			deferred<OsProcess[]>(),
+		];
+		let calls = 0;
+		let inFlight = 0;
+		let maxInFlight = 0;
+		const coalesced = coalescedList(() => {
+			const entry = pending[calls] ?? deferred<OsProcess[]>();
+			calls++;
+			inFlight++;
+			maxInFlight = Math.max(maxInFlight, inFlight);
+			return entry.promise.finally(() => {
+				inFlight--;
+			});
+		});
+
+		const a = coalesced();
+		const b = coalesced();
+		pending[0].resolve(snap1);
+		expect(await a).toEqual(snap1);
+		const c = coalesced();
+
+		pending[1].resolve(snap2);
+		pending[2].resolve(snap3);
+		const [bResult, cResult] = await Promise.all([b, c]);
+		expect(maxInFlight).toBe(1);
+		expect(calls).toBe(2);
+		expect(bResult).toEqual(snap2);
+		expect(cResult).toEqual(snap2);
 	});
 });

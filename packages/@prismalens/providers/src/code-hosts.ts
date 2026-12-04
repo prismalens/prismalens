@@ -3,7 +3,7 @@
 
 import { type CodeHostDef, isCodeHost } from "./code-host/family.ts";
 import type { ProviderDef } from "./descriptor.ts";
-import { builtIn } from "./registry.gen.ts";
+import { builtIn } from "./registry.code-host.gen.ts";
 
 /** The built-in code hosts in their declared order, read from the barrel like `agents()`. */
 export const codeHosts = (): CodeHostDef[] =>

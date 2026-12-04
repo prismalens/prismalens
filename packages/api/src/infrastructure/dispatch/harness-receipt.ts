@@ -114,15 +114,35 @@ export interface Leftovers {
 	members: { pid: number; created: number }[];
 }
 
+/** Each run dir's leftovers record still in progress, so records land in order and Settle waits for one. */
+const recording = new Map<string, Promise<void>>();
+
 /**
  * Records what of the receipt's tree is still running as the run ends, so Settle can end
- * exactly those processes later, never by name (#1101 settle.cleanup).
+ * exactly those processes later, never by name (#1101 settle.cleanup). The receipt is read
+ * before this returns; the listing may finish later, and `endLeftovers` waits for it.
  */
-export async function recordLeftovers(
+export function recordLeftovers(
 	runDir: string,
 	host: ProcessHost & { members?: (pgid: number) => number[] } = osHost(),
 ): Promise<void> {
 	const receipt = readReceipt(runDir);
+	const prior = recording.get(runDir);
+	const done: Promise<void> = (prior ?? Promise.resolve())
+		.catch(() => {})
+		.then(() => writeLeftovers(runDir, receipt, host))
+		.finally(() => {
+			if (recording.get(runDir) === done) recording.delete(runDir);
+		});
+	recording.set(runDir, done);
+	return done;
+}
+
+async function writeLeftovers(
+	runDir: string,
+	receipt: Receipt | null,
+	host: ProcessHost & { members?: (pgid: number) => number[] },
+): Promise<void> {
 	if (!receipt) return;
 	let members: Leftovers["members"] = [];
 	if (host.platform === "win32")
@@ -152,6 +172,7 @@ export async function endLeftovers(
 	runDir: string,
 	host: ProcessHost = osHost(),
 ): Promise<number> {
+	await recording.get(runDir)?.catch(() => {});
 	const path = join(runDir, LEFT);
 	if (!existsSync(path)) return 0;
 	let left: Leftovers;
@@ -496,7 +517,38 @@ function parseList(stdout: string): OsProcess[] {
 		}));
 }
 
-async function listWindowsProcessesAsync(): Promise<OsProcess[]> {
+/**
+ * `list`, shared: concurrent callers share one call, and one that asks while a call runs
+ * shares the next, so it never sees processes from before it asked.
+ */
+export function coalescedList(
+	list: () => Promise<OsProcess[]>,
+): () => Promise<OsProcess[]> {
+	let running: Promise<OsProcess[]> | null = null;
+	let queued: Promise<OsProcess[]> | null = null;
+	const start = () => {
+		const p = list().finally(() => {
+			if (running === p) running = null;
+		});
+		running = p;
+		return p;
+	};
+	return () => {
+		if (!running) return queued ?? start();
+		queued ??= running
+			.catch(() => {})
+			.then(() => {
+				queued = null;
+				return start();
+			});
+		return queued;
+	};
+}
+
+/** Every process on this Windows machine, one PowerShell at a time for every caller in this process. */
+const listWindowsProcessesAsync = coalescedList(listOnce);
+
+async function listOnce(): Promise<OsProcess[]> {
 	const { stdout } = await promisify(execFile)("powershell.exe", LIST_ARGS, {
 		encoding: "utf8",
 		windowsHide: true,

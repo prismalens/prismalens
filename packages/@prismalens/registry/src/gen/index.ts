@@ -46,6 +46,8 @@ export interface Config {
 	readonly out: string;
 	/** `source` (default) reads literals from source and collects through a Vite glob; `module` imports the files in Node. */
 	readonly collect?: "source" | "module";
+	/** A module host's entry field that splits its barrel into one `registry.<value>.gen.ts` per value, so a reader imports only its own. */
+	readonly barrelBy?: string;
 	readonly gallery?: string;
 	/** The ratchet TSV, and the dirs whose text rules it counts. */
 	readonly ratchet?: string;
@@ -424,30 +426,79 @@ export function emitTypes(cfg: Config, manifest: Manifest): string {
 	return `${lines.join("\n")}\n`;
 }
 
-/** A module host's runtime barrel: one static import per entry file, so Node and bundlers load it without a glob. */
-function emitBarrel(cfg: Config, manifest: Manifest): string {
-	const files = Array.from(
-		new Set(
-			Object.values(manifest.entries)
-				.flat()
-				.map((e) => e.file),
-		),
-	).sort();
+/** A module host's entry files, grouped by `barrelBy`: a file whose entries share one value goes in that value's barrel, the rest in the main one. */
+function barrelGroups(cfg: Config, manifest: Manifest): Map<string, string[]> {
+	const values = new Map<string, Set<string>>();
+	for (const e of Object.values(manifest.entries).flat()) {
+		const v = cfg.barrelBy ? e.fields[cfg.barrelBy] : undefined;
+		const set = values.get(e.file) ?? new Set<string>();
+		set.add(typeof v === "string" ? v : "");
+		values.set(e.file, set);
+	}
+	const groups = new Map<string, string[]>();
+	for (const [file, set] of values) {
+		const group = set.size === 1 ? ([...set][0] ?? "") : "";
+		groups.set(group, [...(groups.get(group) ?? []), file]);
+	}
+	for (const files of groups.values()) files.sort();
+	return new Map([...groups].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/** The barrel file a `barrelBy` value's entry files are emitted to. */
+export const barrelFile = (value: string) => `registry.${value}.gen.ts`;
+
+const importsOf = (cfg: Config, files: readonly string[]) => {
 	const spec = (f: string) => {
 		const rel = posix.relative(cfg.out, f);
 		return rel.startsWith(".") ? rel : `./${rel}`;
 	};
-	const out = files.map(
+	return files.map(
 		(f, i) => `import * as m${i} from ${JSON.stringify(spec(f))};`,
 	);
-	out.push(
+};
+
+const builtInOf = (
+	files: readonly string[],
+	spread: readonly string[] = [],
+) => [
+	"/** Every entry file this host declares, by path: what `collect` reads at runtime. */",
+	"export const builtIn = {",
+	...spread.map((b) => `\t...${b},`),
+	...files.map((f, i) => `\t${JSON.stringify(f)}: m${i},`),
+	"} as const;",
+];
+
+/** A module host's runtime barrel: one static import per entry file, so Node and bundlers load it without a glob. */
+function emitBarrel(cfg: Config, manifest: Manifest): string {
+	const groups = barrelGroups(cfg, manifest);
+	const split = [...groups.keys()].filter((g) => g !== "");
+	const out = [
+		...split.map(
+			(g, i) =>
+				`import { builtIn as b${i} } from ${JSON.stringify(`./${barrelFile(g)}`)};`,
+		),
+		...importsOf(cfg, groups.get("") ?? []),
 		"",
-		"/** Every entry file this host declares, by path: what `collect` reads at runtime. */",
-		"export const builtIn = {",
-		...files.map((f, i) => `\t${JSON.stringify(f)}: m${i},`),
-		"} as const;",
-	);
+		...builtInOf(
+			groups.get("") ?? [],
+			split.map((_, i) => `b${i}`),
+		),
+	];
 	return `${out.join("\n")}\n`;
+}
+
+/** Each `barrelBy` value's own barrel, by output file name. */
+function emitSplitBarrels(
+	cfg: Config,
+	manifest: Manifest,
+): Record<string, string> {
+	if (cfg.collect !== "module" || !cfg.barrelBy) return {};
+	const out: Record<string, string> = {};
+	for (const [g, files] of barrelGroups(cfg, manifest))
+		if (g !== "")
+			out[barrelFile(g)] =
+				`${HEADER}\n${[...importsOf(cfg, files), "", ...builtInOf(files)].join("\n")}\n`;
+	return out;
 }
 
 export const emitManifest = (manifest: Manifest) =>
@@ -492,6 +543,12 @@ export function generate(
 	const files = {
 		[posix.join(cfg.out, OUT_TYPES)]: emitTypes(cfg, manifest),
 		[posix.join(cfg.out, OUT_MANIFEST)]: emitManifest(manifest),
+		...Object.fromEntries(
+			Object.entries(emitSplitBarrels(cfg, manifest)).map(([f, text]) => [
+				posix.join(cfg.out, f),
+				text,
+			]),
+		),
 	};
 	for (const [f, text] of Object.entries(opts.write === false ? {} : files)) {
 		const abs = join(cfg.root, f);

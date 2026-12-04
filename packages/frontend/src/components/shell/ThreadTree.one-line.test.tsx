@@ -167,6 +167,13 @@ describe("a settled row in the sidebar is one line", () => {
 				),
 			),
 		);
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector(
+					'[data-testid="thread-row"][data-id="img"] [data-testid="project-mark"]',
+				),
+			).not.toBeNull();
+		});
 		const imgRow = container.querySelector(
 			'[data-testid="thread-row"][data-id="img"]',
 		) as HTMLElement;
@@ -237,6 +244,13 @@ describe("a settled row in the sidebar is one line", () => {
 				),
 			),
 		);
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector(
+					'[data-testid="thread-row"][data-id="named"] [data-testid="project-mark"]',
+				),
+			).not.toBeNull();
+		});
 		const namedRow = container.querySelector(
 			'[data-testid="thread-row"][data-id="named"]',
 		) as HTMLElement;

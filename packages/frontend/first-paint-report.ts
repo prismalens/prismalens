@@ -33,6 +33,41 @@ const ZOD =
 const REGISTRY =
 	/[\\/]src[\\/](?:registry[\\/]|.*\.(?:actions|blocks|conditions|lenses|settings|surface)\.ts$)/;
 
+/** What no first paint may load, by reason; each renders only behind a route that loads it. */
+export const NOT_AT_FIRST_PAINT: Readonly<Record<string, RegExp>> = {
+	"a code-host provider, which only Settings → Sources and Add project render":
+		/[\\/]providers[\\/](?:src|dist)[\\/](?:code-host[\\/]|code-hosts\.|registry\.code-host\.gen\.)/,
+};
+
+const AGENT_PICKER =
+	/[\\/]src[\\/]components[\\/](?:agent[\\/]AgentPicker|kit[\\/]Picker)\.tsx$/;
+const PICKER_WHY =
+	"the agent picker, which a thread opens only from its composer";
+
+/** What one page's first paint may not load, by page and reason, beside `NOT_AT_FIRST_PAINT`. */
+export const NOT_ON_PAGE: Readonly<
+	Record<string, Readonly<Record<string, RegExp>>>
+> = {
+	thread: { [PICKER_WHY]: AGENT_PICKER },
+	diff: { [PICKER_WHY]: AGENT_PICKER },
+};
+
+/** Each module id `NOT_AT_FIRST_PAINT`, or `page`'s `NOT_ON_PAGE` rules, name, with its reason, sorted. */
+export function notAtFirstPaint(
+	ids: Iterable<string>,
+	page?: string,
+): string[] {
+	const rules = {
+		...NOT_AT_FIRST_PAINT,
+		...(page ? NOT_ON_PAGE[page] : undefined),
+	};
+	const out = new Set<string>();
+	for (const id of ids)
+		for (const [why, re] of Object.entries(rules))
+			if (re.test(id)) out.add(`${id}: ${why}`);
+	return Array.from(out).sort();
+}
+
 /**
  * Writes `<dist>/first-paint.json` from the client build's chunk graph: the gzip bytes each page
  * loads before its first content (entry, the page's chunks, their static imports and CSS), and
@@ -59,6 +94,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				}
 				return n;
 			};
+			const forbidden = new Set<string>();
 			const pages: Record<
 				string,
 				{ bytes: number; files: number; zod: number }
@@ -93,6 +129,15 @@ export function firstPaintReport(dist: string): Plugin[] {
 					bytes += size(f);
 				});
 				scripts[page] = Array.from(files).filter((f) => f.endsWith(".js"));
+				const ids = Array.from(files).flatMap((f) => {
+					const c = byName.get(f);
+					return c?.type === "chunk"
+						? c.moduleIds.map((id) =>
+								id.replace(/^.*?[\\/](?=packages[\\/])/, ""),
+							)
+						: [];
+				});
+				for (const line of notAtFirstPaint(ids, page)) forbidden.add(line);
 				// What each module adds, gzipped alone: a ranking, not a sum of the page's bytes.
 				modules[page] = Array.from(files)
 					.flatMap((f) => {
@@ -126,6 +171,7 @@ export function firstPaintReport(dist: string): Plugin[] {
 				`${JSON.stringify(
 					{
 						pages,
+						forbidden: Array.from(forbidden).sort(),
 						registryShareOfShell: all
 							? Math.round((registry / all) * 1000) / 1000
 							: 0,

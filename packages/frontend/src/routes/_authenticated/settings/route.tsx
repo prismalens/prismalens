@@ -11,7 +11,7 @@ import {
 	SETTINGS_SECTIONS,
 	type SettingsTab,
 } from "@/components/settings/settings-sections";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { PageHeaderFrame } from "@/components/shell/PageHeaderFrame";
 
 export type { SettingsTab };
 
@@ -137,7 +137,7 @@ function SettingsPending() {
 			aria-busy
 			data-testid="settings-pending"
 		>
-			<PageHeader title="Settings" />
+			<PageHeaderFrame title="Settings" />
 			<div className="flex min-h-0 flex-1">
 				<div className="hidden w-52 shrink-0 flex-col gap-2 px-4 pt-4 md:flex">
 					{[0, 1, 2, 3, 4, 5, 6].map((i) => (

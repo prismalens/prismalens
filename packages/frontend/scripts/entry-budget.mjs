@@ -8,6 +8,7 @@
 // - `registryShare`: the registry's own modules as a share of the shell chunk they load in;
 // - `homeZod`, `threadZod`: zod's gzip bytes before that page's first content: 0, so no runtime
 //   schema loads before a first paint; a thread's schemas load beside it (lib/thread-schemas.ts).
+// - `forbidden`: modules no first paint may load (`NOT_AT_FIRST_PAINT` in first-paint-report.ts).
 // Each budget ratchets: `--write` lowers it to 2% over a lower measure and never raises it.
 // A PR may run up to 5% over with a warning; `--exact` (release PRs) allows none.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -76,6 +77,12 @@ for (const [k, n] of Object.entries(measured)) {
 		console.log(
 			`OVER ${line}${TOLERANCE ? `, past the ${TOLERANCE * 100}% PR tolerance` : ""}. Fix: ${FIX[k]}.`,
 		);
+}
+for (const line of report.forbidden) {
+	over++;
+	console.log(
+		`OVER first paint loads ${line}. Fix: import it from the lazy part that renders it, not from the shell or a page's first content.`,
+	);
 }
 if (process.argv.includes("--write")) {
 	let lowered = 0;
