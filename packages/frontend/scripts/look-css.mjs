@@ -70,5 +70,5 @@ for (const [label, check] of checks) {
 		fail = 1;
 	}
 }
-// exitCode, not exit(): a pipe write is asynchronous on macOS and Windows and exit() cuts it off.
+// exitCode, not exit(): a pipe write is asynchronous on POSIX (Linux, macOS) and exit() cuts it off.
 process.exitCode = fail;
