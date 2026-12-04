@@ -87,12 +87,38 @@ async function escapeReturns(page: Page) {
 	await expect(trigger).toBeFocused();
 }
 
+/** APG menu button: Tab and Shift+Tab close the menu and move on from its trigger. */
 async function tabCloses(page: Page) {
 	await openGallery(page);
-	const { menu } = await openMenu(page, "Enter");
-	await menu.getByTestId("menu-rename").focus();
-	await page.keyboard.press("Tab");
-	await expect(menu).toHaveCount(0);
+	// The gallery's tab stops on each side of the trigger, in document order.
+	const neighbours = {
+		Tab: page.getByTestId("kit-context-target"),
+		"Shift+Tab": page.getByRole("button", {
+			name: "Pull alerts",
+			exact: true,
+		}),
+	};
+	await page.evaluate(() => {
+		const seen = globalThis as { __ran?: string[] };
+		seen.__ran = [];
+		document.addEventListener(
+			"click",
+			(e) => {
+				const item = (e.target as Element).closest("[role='menuitem']");
+				if (item) seen.__ran?.push(item.textContent ?? "");
+			},
+			true,
+		);
+	});
+	for (const key of ["Tab", "Shift+Tab"] as const) {
+		const { menu } = await openWith(page, "Enter");
+		await page.keyboard.press(key);
+		await expect(menu).toHaveCount(0);
+		await expect(neighbours[key]).toBeFocused();
+	}
+	expect(
+		await page.evaluate(() => (globalThis as { __ran?: string[] }).__ran),
+	).toEqual([]);
 }
 
 async function shiftF10(page: Page) {
@@ -234,7 +260,7 @@ function at1280() {
 	}) => {
 		await escapeReturns(page);
 	});
-	test("Tab closes the Thread actions menu, at 1280×800 @behaviour:menu#tab-closes", async ({
+	test("Tab and Shift+Tab from Rename close Thread actions, run nothing, and focus the stop after and before the trigger, at 1280×800 @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
 		await tabCloses(page);
@@ -302,7 +328,7 @@ function at390() {
 	}) => {
 		await escapeReturns(page);
 	});
-	test("Tab closes the Thread actions menu, at 390×844 with touch @behaviour:menu#tab-closes", async ({
+	test("Tab and Shift+Tab from Rename close Thread actions, run nothing, and focus the stop after and before the trigger, at 390×844 with touch @behaviour:menu#tab-closes", async ({
 		page,
 	}) => {
 		await tabCloses(page);
