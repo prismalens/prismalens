@@ -23,29 +23,43 @@ describe("role contrast hue sweep at max chroma (0.008 / 0.14)", () => {
 				accent: { l: 0.5, c: 0.14, h: accentHue },
 			};
 			const rows = contrastTable(mode, inputs);
-			expect(rows.length).toBe(33);
+			expect(rows.length).toBe(34);
 			expect(rows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		},
 	);
 });
 
+const contrastRow = (mode: Mode, pair: string) =>
+	contrastTable(mode).find((r) => r.pair === pair);
+
 describe("danger-fg on danger-solid contrast", () => {
 	it("passes at min 4.5 in both light (5.87) and dark (5.20) modes", () => {
-		const lightRow = contrastTable("light").find(
-			(r) => r.pair === "danger-fg on danger-solid",
-		);
-		const darkRow = contrastTable("dark").find(
-			(r) => r.pair === "danger-fg on danger-solid",
-		);
-		expect(lightRow).toEqual({
+		expect(contrastRow("light", "danger-fg on danger-solid")).toEqual({
 			pair: "danger-fg on danger-solid",
 			ratio: 5.87,
 			min: 4.5,
 			pass: true,
 		});
-		expect(darkRow).toEqual({
+		expect(contrastRow("dark", "danger-fg on danger-solid")).toEqual({
 			pair: "danger-fg on danger-solid",
 			ratio: 5.2,
+			min: 4.5,
+			pass: true,
+		});
+	});
+});
+
+describe("danger-fg on danger-hover contrast", () => {
+	it("passes at min 4.5 in both light (7.43) and dark (6.44) modes", () => {
+		expect(contrastRow("light", "danger-fg on danger-hover")).toEqual({
+			pair: "danger-fg on danger-hover",
+			ratio: 7.43,
+			min: 4.5,
+			pass: true,
+		});
+		expect(contrastRow("dark", "danger-fg on danger-hover")).toEqual({
+			pair: "danger-fg on danger-hover",
+			ratio: 6.44,
 			min: 4.5,
 			pass: true,
 		});

@@ -111,6 +111,13 @@ describe("Relief colour roles", () => {
 		expect(darkFg && oklchCss(darkFg)).toBe("oklch(0.99 0 0)");
 	});
 
+	it("derives danger-hover as oklch(0.46 0.2 27) in light and oklch(0.5 0.18 25) in dark mode", () => {
+		const lightHover = deriveRoles("light")["danger-hover"];
+		const darkHover = deriveRoles("dark")["danger-hover"];
+		expect(lightHover && oklchCss(lightHover)).toBe("oklch(0.46 0.2 27)");
+		expect(darkHover && oklchCss(darkHover)).toBe("oklch(0.5 0.18 25)");
+	});
+
 	it("caps input chroma at 0.008 for canvas and 0.14 for accent while keeping role lightness", () => {
 		const vivid: ThemeInputs = {
 			canvas: { l: 0.1, c: 0.25, h: 120 },
@@ -148,8 +155,8 @@ describe("throwaway theme pair invariants", () => {
 	it("passes every contrastTable row in both light and dark modes", () => {
 		const lightRows = contrastTable("light", throwaway);
 		const darkRows = contrastTable("dark", throwaway);
-		expect(lightRows.length).toBe(33);
-		expect(darkRows.length).toBe(33);
+		expect(lightRows.length).toBe(34);
+		expect(darkRows.length).toBe(34);
 		expect(lightRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		expect(darkRows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 	});

@@ -33,4 +33,14 @@ describe("Button", () => {
 		expect(classes).toContain("text-danger-fg");
 		expect(classes).not.toContain("text-accent-fg");
 	});
+
+	it("hovers danger-fill with hover:bg-danger-hover and no oklch(from class", async () => {
+		await act(async () =>
+			root.render(<Button variant="danger-fill">Delete</Button>),
+		);
+		const button = container.firstElementChild as HTMLElement;
+		const classes = button.className.split(/\s+/);
+		expect(classes).toContain("hover:bg-danger-hover");
+		expect(classes.filter((c) => c.includes("oklch(from"))).toEqual([]);
+	});
 });
