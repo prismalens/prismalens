@@ -522,11 +522,14 @@ export function RunPage() {
 				from !== document.body &&
 				!from.closest("#run-details")
 					? from
-					: document.querySelector<HTMLElement>(
-							from && !from.isConnected
-								? '[data-testid="header-more"]'
-								: '[data-testid="panel-toggle"], [data-testid="header-more"]',
-						);
+					: from && !from.isConnected
+						? document.querySelector<HTMLElement>('[data-testid="header-more"]')
+						: (document.querySelector<HTMLElement>(
+								'[data-testid="panel-toggle"]',
+							) ??
+							document.querySelector<HTMLElement>(
+								'[data-testid="header-more"]',
+							));
 			back?.focus();
 		};
 	}, [hidePanel]);

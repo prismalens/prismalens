@@ -162,6 +162,7 @@ export function IncidentHeader({
 					open: details.open,
 					toggle: details.onToggle,
 					controls: "run-details",
+					phone: true,
 				}
 			: null,
 	);
