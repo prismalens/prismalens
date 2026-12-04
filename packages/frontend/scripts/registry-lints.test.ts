@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * L10, L11 and L12 fire on the spellings they name and stay quiet on the
+ * exclusions (#1335). Fixtures live under src/ so biome.json's plugin scopes
+ * apply, and they are removed before the test returns.
+ */
+import { spawnSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const src = join(repoRoot, "packages/frontend/src");
+const fixtureDir = join(src, "lint-fixture-kit1");
+const kitFile = join(src, "components/kit/lint-fixture-kit1.tsx");
+
+const L10_IMPORT =
+	"[L10] A composite built by hand. Fix: pnpm registry ls behaviour, then use the kit's; a new pattern is a new behaviour entry.";
+const L10_ROLE =
+	"[L10] A composite role written by hand. Fix: pnpm registry ls behaviour, then use the kit's; a new pattern is a new behaviour entry.";
+const L10_ACTIVE =
+	"[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.";
+const L10_TAB =
+	"[L10] A roving tabIndex by hand. Fix: pnpm registry ls behaviour, then use the kit's tabs, rail or menu.";
+const L11_ARROW =
+	"[L11] Arrow or Home/End keys handled outside the kit. Fix: use the kit composite (pnpm registry ls behaviour) or add an edge in kit/edges.ts.";
+const L12_MUTATE =
+	"[L12] A write started in a JSX handler. Fix: declare it as an action (target, run returning the Promise) and use <ActionButton>, useActionForm or runAction, so one per target is admitted and every control shows it pending.";
+
+const FIRE = `import { Command } from "cmdk";
+import { Command as UICommand } from "@/components/ui/command";
+import { Tabs } from "radix-ui";
+
+const on = true;
+const active = { "aria-activedescendant": "row-1" };
+const m = {
+	mutate(_body: object) {
+		return undefined;
+	},
+	mutateAsync(_body: object) {
+		return Promise.resolve(undefined);
+	},
+};
+
+export function Fire() {
+	return (
+		<form onSubmit={() => m.mutateAsync({})}>
+			<div role="listbox" aria-activedescendant="row-1" tabIndex={on ? 0 : -1}>
+				<button
+					type="button"
+					onKeyDown={(e) => {
+						if (e.key === "ArrowDown") e.preventDefault();
+					}}
+				>
+					down
+				</button>
+				<button type="button" onClick={() => m.mutate({})}>
+					save
+				</button>
+				<button type="submit">go</button>
+			</div>
+			{Command}
+			{UICommand}
+			{Tabs}
+			{active["aria-activedescendant"]}
+		</form>
+	);
+}
+`;
+
+const QUIET = `import type { Command } from "cmdk";
+
+type Mut = { mutate: (body: object) => void };
+
+export function Quiet(m: Mut, _cmd: Command | null) {
+	function save() {
+		m.mutate({});
+	}
+	return (
+		<div>
+			<span role="img" aria-label="star" />
+			<div role="dialog" aria-label="note" />
+			<div role="status">Saved</div>
+			<button type="button" onClick={save}>
+				save
+			</button>
+		</div>
+	);
+}
+`;
+
+const QUERY = `export function query() {
+	return getByRole("listbox");
+}
+
+declare function getByRole(role: string): string;
+`;
+
+const KIT = `export function KitHand() {
+	return (
+		<div
+			role="listbox"
+			onKeyDown={(e) => {
+				if (e.key === "ArrowDown") e.preventDefault();
+			}}
+		/>
+	);
+}
+`;
+
+function writeFixtures() {
+	mkdirSync(fixtureDir, { recursive: true });
+	writeFileSync(join(fixtureDir, "fire.tsx"), FIRE, "utf8");
+	writeFileSync(join(fixtureDir, "quiet.tsx"), QUIET, "utf8");
+	writeFileSync(join(fixtureDir, "query.test.tsx"), QUERY, "utf8");
+	writeFileSync(kitFile, KIT, "utf8");
+}
+
+function removeFixtures() {
+	rmSync(fixtureDir, { recursive: true, force: true });
+	rmSync(kitFile, { force: true });
+}
+
+/** `[L10]` / `[L11]` / `[L12]` lines, grouped by the file header above them. */
+function messagesByFile(output: string): Map<string, string[]> {
+	const grouped = new Map<string, string[]>();
+	let current = "";
+	for (const raw of output.split(/\r?\n/)) {
+		const line = raw.trim();
+		const header = /^(.*\.(?:tsx|ts)):\d+:\d+\s/.exec(line);
+		if (header?.[1]) {
+			current = header[1].replaceAll("\\", "/");
+			if (!grouped.has(current)) grouped.set(current, []);
+			continue;
+		}
+		const message = line.replace(/^[×!]\s*/, "");
+		if (
+			current &&
+			(message.startsWith("[L10]") ||
+				message.startsWith("[L11]") ||
+				message.startsWith("[L12]"))
+		) {
+			grouped.get(current)?.push(message);
+		}
+	}
+	return grouped;
+}
+
+function linesFor(grouped: Map<string, string[]>, suffix: string): string[] {
+	const hit = [...grouped.entries()].find(([file]) => file.endsWith(suffix));
+	return hit?.[1] ?? [];
+}
+
+function counts(lines: string[]): Record<string, number> {
+	const tally: Record<string, number> = {};
+	for (const line of lines) tally[line] = (tally[line] ?? 0) + 1;
+	return tally;
+}
+
+describe("L10, L11 and L12", () => {
+	afterAll(removeFixtures);
+
+	it(
+		"counts each [L10], [L11] and [L12] line on the spellings that must fire, and none on img, dialog, status, a test getByRole(\"listbox\"), a kit file, a named mutate handler or import type from cmdk",
+		{ timeout: 60_000 },
+		() => {
+			removeFixtures();
+			writeFixtures();
+			const result = spawnSync(
+				"pnpm",
+				[
+					"exec",
+					"biome",
+					"lint",
+					"--max-diagnostics=100",
+					"packages/frontend/src/lint-fixture-kit1/fire.tsx",
+					"packages/frontend/src/lint-fixture-kit1/quiet.tsx",
+					"packages/frontend/src/lint-fixture-kit1/query.test.tsx",
+					"packages/frontend/src/components/kit/lint-fixture-kit1.tsx",
+				],
+				{ cwd: repoRoot, encoding: "utf8", shell: true },
+			);
+			const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+			const grouped = messagesByFile(output);
+			expect(counts(linesFor(grouped, "lint-fixture-kit1/fire.tsx"))).toEqual({
+				[L10_IMPORT]: 3,
+				[L10_ROLE]: 1,
+				[L10_ACTIVE]: 2,
+				[L10_TAB]: 1,
+				[L11_ARROW]: 1,
+				[L12_MUTATE]: 2,
+			});
+			expect(linesFor(grouped, "lint-fixture-kit1/quiet.tsx")).toEqual([]);
+			expect(linesFor(grouped, "lint-fixture-kit1/query.test.tsx")).toEqual(
+				[],
+			);
+			expect(
+				linesFor(grouped, "components/kit/lint-fixture-kit1.tsx"),
+			).toEqual([]);
+			removeFixtures();
+		},
+	);
+});
