@@ -147,7 +147,7 @@ export function focusable(el: HTMLElement | null) {
 	el.classList.add(...FOCUS_RING);
 }
 
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; byKey?: boolean };
 
 /** Marks an element that opens a context menu; the keyboard fallback looks for it. */
 const MENU_ATTR = "data-context-menu";
@@ -249,7 +249,7 @@ export function useContextTrigger(nativeOnLinks = false) {
 			native.current = false;
 			fromKeys.current = Date.now();
 			const box = (e.target as Element).getBoundingClientRect();
-			setAt({ x: box.left + 8, y: box.bottom });
+			setAt({ x: box.left + 8, y: box.bottom, byKey: true });
 		},
 		onContextMenu: (e: MouseEvent<HTMLElement>) => {
 			if (e.defaultPrevented) return;

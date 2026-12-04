@@ -3,7 +3,13 @@
 
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { Check } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import {
+	type FocusEvent,
+	type KeyboardEvent,
+	type ReactNode,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
@@ -90,6 +96,44 @@ export interface MenuProps {
 	onOpenChange?: (open: boolean) => void;
 }
 
+/**
+ * The APG menu keys Radix leaves out: a menu opened by a key lands on its first item, and Tab
+ * closes it, then the browser tabs on from `home` (the trigger, or the object right-clicked).
+ * Radix traps Tab in a menu, so its handler is skipped.
+ */
+function useMenuKeys(
+	openedByKey: boolean,
+	home: () => HTMLElement | null,
+	close: () => void,
+) {
+	const byKey = useRef(openedByKey);
+	const tabbedOut = useRef(false);
+	return {
+		/** True once, for the close a Tab caused: focus has already moved on. */
+		tabbed: () => {
+			const was = tabbedOut.current;
+			tabbedOut.current = false;
+			return was;
+		},
+		props: {
+			onFocus: (e: FocusEvent<HTMLDivElement>) => {
+				if (!byKey.current || e.target !== e.currentTarget) return;
+				byKey.current = false;
+				e.currentTarget
+					.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")
+					?.focus({ preventScroll: true });
+			},
+			onKeyDownCapture: (e: KeyboardEvent<HTMLDivElement>) => {
+				if (e.key !== "Tab" || !plainKey(e, true)) return;
+				e.stopPropagation();
+				tabbedOut.current = true;
+				home()?.focus({ preventScroll: true });
+				close();
+			},
+		},
+	};
+}
+
 /** The one menu: 220 px, opening down from its trigger unless `side` says up. */
 export function Menu({
 	trigger,
@@ -106,15 +150,18 @@ export function Menu({
 	defaultOpen?: Press;
 	handoff?: Handoff;
 }) {
-	// Radix never saw that key, so it would focus the menu, not its first item.
-	const byKey = useRef(defaultOpen === "key");
 	const [shown, setShown] = useState(!!defaultOpen);
 	const setOpen = (next: boolean) => {
 		setShown(next);
 		onOpenChange?.(next);
 	};
 	const triggerRef = useRef<HTMLButtonElement>(null);
-	const tabbedOut = useRef(false);
+	// Radix never saw a key pressed before this code arrived, so it would focus the menu.
+	const keys = useMenuKeys(
+		defaultOpen === "key",
+		() => triggerRef.current,
+		() => setOpen(false),
+	);
 	useHandoff(handoff, triggerRef);
 	return (
 		<DM.Root open={open ?? shown} onOpenChange={setOpen} modal={false}>
@@ -131,28 +178,9 @@ export function Menu({
 					data-float="pop"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
-					onFocus={(e) => {
-						if (!byKey.current || e.target !== e.currentTarget) return;
-						byKey.current = false;
-						e.currentTarget
-							.querySelector<HTMLElement>(
-								"[role=menuitem]:not([data-disabled])",
-							)
-							?.focus({ preventScroll: true });
-					}}
-					// APG menu button: Tab closes and moves on from the trigger. Radix traps Tab in the
-					// menu, so its handler is skipped and the browser tabs on natively from the trigger.
-					onKeyDownCapture={(e) => {
-						if (e.key !== "Tab" || !plainKey(e, true)) return;
-						e.stopPropagation();
-						tabbedOut.current = true;
-						triggerRef.current?.focus({ preventScroll: true });
-						setOpen(false);
-					}}
+					{...keys.props}
 					onCloseAutoFocus={(e) => {
-						if (!tabbedOut.current) return;
-						tabbedOut.current = false;
-						e.preventDefault();
+						if (keys.tabbed()) e.preventDefault();
 					}}
 				>
 					<Items entries={entries} Item={DM.Item} Separator={DM.Separator} />
@@ -172,7 +200,8 @@ export function ContextMenuAt({
 	label,
 	onClose,
 }: {
-	at: { x: number; y: number };
+	/** `byKey`: opened by Shift+F10 or the Menu key, so it lands on its first item. */
+	at: { x: number; y: number; byKey?: boolean };
 	entries: () => MenuEntry[];
 	label: string;
 	onClose: () => void;
@@ -180,6 +209,11 @@ export function ContextMenuAt({
 	// Esc puts focus back where the menu was opened from, never on the page (#1101, right-click).
 	const [back] = useState(() =>
 		typeof document === "undefined" ? null : document.activeElement,
+	);
+	const keys = useMenuKeys(
+		!!at.byKey,
+		() => (back instanceof HTMLElement && back.isConnected ? back : null),
+		onClose,
 	);
 	return (
 		<DM.Root
@@ -214,7 +248,9 @@ export function ContextMenuAt({
 					data-float="pop"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
+					{...keys.props}
 					onCloseAutoFocus={(e) => {
+						if (keys.tabbed()) return e.preventDefault();
 						if (!(back instanceof HTMLElement) || !back.isConnected) return;
 						e.preventDefault();
 						// An item that moved focus on purpose (a fork's composer) keeps it.
