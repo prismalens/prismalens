@@ -23,8 +23,31 @@ describe("role contrast hue sweep at max chroma (0.008 / 0.14)", () => {
 				accent: { l: 0.5, c: 0.14, h: accentHue },
 			};
 			const rows = contrastTable(mode, inputs);
-			expect(rows.length).toBe(32);
+			expect(rows.length).toBe(33);
 			expect(rows.filter((r) => !r.pass).map((r) => r.pair)).toEqual([]);
 		},
 	);
+});
+
+describe("danger-fg on danger-solid contrast", () => {
+	it("passes at min 4.5 in both light (5.87) and dark (5.20) modes", () => {
+		const lightRow = contrastTable("light").find(
+			(r) => r.pair === "danger-fg on danger-solid",
+		);
+		const darkRow = contrastTable("dark").find(
+			(r) => r.pair === "danger-fg on danger-solid",
+		);
+		expect(lightRow).toEqual({
+			pair: "danger-fg on danger-solid",
+			ratio: 5.87,
+			min: 4.5,
+			pass: true,
+		});
+		expect(darkRow).toEqual({
+			pair: "danger-fg on danger-solid",
+			ratio: 5.2,
+			min: 4.5,
+			pass: true,
+		});
+	});
 });
