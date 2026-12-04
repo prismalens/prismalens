@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { monogramOf, ProjectMark } from "./ProjectMark";
+import { monogramOf, ProjectMark, ProjectMarkView } from "./ProjectMark";
 
 let mockHostImages = true;
 
@@ -97,5 +97,59 @@ describe("ProjectMark", () => {
 		expect(monogramOf("C:\\code\\shop")).toBe("S");
 		expect(monogramOf("42-things")).toBe("4");
 		expect(monogramOf("---")).toBe("?");
+	});
+});
+
+describe("ProjectMarkView", () => {
+	it("renders img only when images is true and iconUrl is set, and applies size-4 for xs", async () => {
+		await act(async () => {
+			root.render(
+				<ProjectMarkView
+					name="acme/api"
+					iconUrl="https://x/a.png"
+					images={true}
+					size="xs"
+				/>,
+			);
+		});
+		const mark = container.querySelector('[data-testid="project-mark"]');
+		expect(mark?.tagName).toBe("IMG");
+		expect(mark?.getAttribute("data-mark")).toBe("image");
+		expect(mark?.getAttribute("src")).toBe("https://x/a.png");
+		expect(mark?.className).toContain("size-4");
+
+		await act(async () => {
+			root.render(
+				<ProjectMarkView
+					name="acme/api"
+					iconUrl="https://x/a.png"
+					images={false}
+					size="xs"
+				/>,
+			);
+		});
+		expect(container.querySelector("img")).toBeNull();
+		const mono = container.querySelector('[data-testid="project-mark"]');
+		expect(mono?.tagName).toBe("SPAN");
+		expect(mono?.getAttribute("data-mark")).toBe("monogram");
+		expect(mono?.textContent).toBe("A");
+		expect(mono?.className).toContain("size-4");
+
+		await act(async () => {
+			root.render(
+				<ProjectMarkView
+					name="acme/api"
+					iconUrl={null}
+					images={true}
+					size="xs"
+				/>,
+			);
+		});
+		expect(container.querySelector("img")).toBeNull();
+		const absent = container.querySelector('[data-testid="project-mark"]');
+		expect(absent?.tagName).toBe("SPAN");
+		expect(absent?.getAttribute("data-mark")).toBe("monogram");
+		expect(absent?.textContent).toBe("A");
+		expect(absent?.className).toContain("size-4");
 	});
 });

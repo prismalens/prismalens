@@ -9,12 +9,14 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { THREAD_STATUSES } from "@prismalens/contracts";
+import type { ComponentProps } from "react";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
 import type { IncidentCtx } from "@/components/run/incident.actions";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
+import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
 import { StatusMark, ThreadTreeView } from "@/components/shell/ThreadTree";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
@@ -274,15 +276,33 @@ const BRANCHES = [
 	"agent/flaky-payments-retry",
 ];
 
+// Three projects and some threads with none, so the list shows each badge form (monogram, logo, none).
+const PROJECTS = [
+	null,
+	"acme/checkout",
+	"acme/payments",
+	"booklogr/api",
+] as const;
+const projectOf = (n: number) => PROJECTS[n % PROJECTS.length];
+const repoId = (name: string) => `repo-${name.replace("/", "-")}`;
+/** acme/checkout has a logo; the others draw their monogram. */
+export const GALLERY_PROJECT_ICONS: ReadonlyMap<string, string> = new Map([
+	[
+		repoId("acme/checkout"),
+		`data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#2f6f8f"/><circle cx="8" cy="8" r="4" fill="#fff"/></svg>')}`,
+	],
+]);
+
 function row(f: Fx): ThreadRow {
+	const project = projectOf(f.n);
 	const starter = f.parent ? FX.find((x) => x.n === f.parent) : undefined;
 	return {
 		id: uuid(f.n),
 		incidentId: null,
 		serviceId: null,
 		scheduleId: null,
-		repositoryId: null,
-		subject: "none",
+		repositoryId: project ? repoId(project) : null,
+		subject: project ? "project" : "none",
 		status:
 			f.state.status === "working"
 				? "running"
@@ -314,7 +334,7 @@ function row(f: Fx): ThreadRow {
 		settledAt: f.settled ? ago(f.ago - 1) : null,
 		unseen: !f.seen,
 		latestText: f.say || null,
-		projectName: null,
+		projectName: project,
 		titleSetBy: "agent",
 		serviceName: null,
 		waitingAsk: null,
@@ -419,6 +439,15 @@ const ASKS = new Map<string, RowAskEntry[]>([
 	],
 ]);
 
+/** The sidebar's tree with the list's project logos, as ThreadList provides them. */
+function GalleryTree(props: ComponentProps<typeof ThreadTreeView>) {
+	return (
+		<RowProjectIcons.Provider value={GALLERY_PROJECT_ICONS}>
+			<ThreadTreeView {...props} />
+		</RowProjectIcons.Provider>
+	);
+}
+
 const MODEL = threadList(units(), undefined, 7);
 /** The 40-thread fixture, for Home's Needs you in the attention gallery. */
 export const LIST_FIXTURE = { model: MODEL, asks: ASKS, now: NOW };
@@ -446,8 +475,9 @@ export const listGallery: GallerySection[] = [
 			<div
 				className="w-[300px] bg-surface-1 py-2"
 				data-testid="gallery-list-collapsed"
+				data-kit-state="list-rows"
 			>
-				<ThreadTreeView
+				<GalleryTree
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
@@ -464,8 +494,9 @@ export const listGallery: GallerySection[] = [
 			<div
 				className="w-[300px] bg-surface-1 py-2"
 				data-testid="gallery-list-expanded"
+				data-kit-state="list-rows-settled"
 			>
-				<ThreadTreeView
+				<GalleryTree
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}
@@ -504,7 +535,7 @@ export const listGallery: GallerySection[] = [
 				className="w-[300px] bg-surface-1 py-2"
 				data-testid="gallery-list-by-starter"
 			>
-				<ThreadTreeView
+				<GalleryTree
 					model={MODEL}
 					asks={ASKS}
 					now={NOW}

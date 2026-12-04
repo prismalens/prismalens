@@ -7,34 +7,91 @@
  * load after first content (`RowBadges`); resting on the row opens one card with them all.
  */
 import type { ThreadRow } from "@prismalens/contracts";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { fact } from "@/components/kit/fact";
 import { middleCut } from "@/components/kit/MarkBadges";
 import { markLook } from "@/components/kit/marks";
+import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
 import { cn } from "@/lib/utils";
 
 const ICON = "size-3 shrink-0";
+const PROJECT = markLook("place", "project").word ?? "Project";
 
-/** The service or project a thread runs on, by its icon and name; nothing for neither. */
+/**
+ * Project logos by repository id, read once for the whole list. Empty (no provider, or
+ * "Images from the git host" off) draws every badge as its monogram.
+ */
+export const RowProjectIcons = createContext<ReadonlyMap<string, string>>(
+	new Map(),
+);
+
+/**
+ * The repo badge a project thread's row leads with; nothing for a thread with no project.
+ * The badge is decorative, so a caller whose label does not name the project (`named`)
+ * gets the name as screen-reader text instead; it is never said twice.
+ */
+export function RowProjectMark({
+	t,
+	named,
+}: {
+	t: Pick<ThreadRow, "projectName" | "repositoryId">;
+	/** The caller's accessible label already says the project's name. */
+	named: boolean;
+}) {
+	const icons = useContext(RowProjectIcons);
+	if (!t.projectName) return null;
+	const iconUrl = t.repositoryId ? icons.get(t.repositoryId) : undefined;
+	return (
+		<>
+			<ProjectMarkView
+				name={t.projectName}
+				iconUrl={iconUrl}
+				images={!!iconUrl}
+				size="xs"
+			/>
+			{!named && (
+				<span className="sr-only" data-testid="row-project-name">
+					{`${PROJECT} ${t.projectName}, `}
+				</span>
+			)}
+		</>
+	);
+}
+
+/** The service or project a thread runs on, by its badge or icon and name; nothing for neither. */
 export function RowPlace({
 	t,
 }: {
-	t: Pick<ThreadRow, "serviceName" | "projectName">;
+	t: Pick<ThreadRow, "serviceName" | "projectName" | "repositoryId">;
 }) {
 	const kind = t.serviceName ? "service" : t.projectName ? "project" : null;
 	if (!kind) return null;
 	const look = markLook("place", kind);
 	const name = t.serviceName ?? t.projectName;
+	// A service thread's badge is its project's, so the label names both.
+	const label =
+		kind === "service" && t.projectName
+			? `${look.word} ${name}, ${PROJECT.toLowerCase()} ${t.projectName}`
+			: `${look.word} ${name}`;
 	return (
 		<span
 			role="img"
-			aria-label={`${look.word} ${name}`}
-			className="flex min-w-0 items-center gap-1 text-meta text-text-3"
+			aria-label={label}
+			className="flex min-w-0 items-center gap-1.5 text-meta text-text-3"
 			data-testid="row-place"
 			data-place={kind}
 			{...fact("project")}
 		>
-			<look.icon aria-hidden className={ICON} />
+			<RowProjectMark t={t} named />
+			{/* The badge already says project; a service keeps its own icon after it. */}
+			{kind === "service" && <look.icon aria-hidden className={ICON} />}
 			<span className="truncate">{name}</span>
 		</span>
 	);

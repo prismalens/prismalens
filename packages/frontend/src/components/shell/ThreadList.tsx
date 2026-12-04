@@ -39,6 +39,7 @@ import { startedByUser } from "@/components/run/trigger-types";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
+import { RowProjectIcons } from "@/components/shell/RowLines";
 import {
 	FilterTrigger,
 	type ListFilterParams,
@@ -52,6 +53,8 @@ import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
 import { useAnsweredHere } from "@/lib/api/hooks/use-investigations-orpc";
+import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
+import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
@@ -360,6 +363,7 @@ export function ThreadList() {
 	// The rows' agent marks read the default once here, not one query watch per row (#1101 cat 1.8).
 	const defaultAgent = useAgentChoice().effective?.id;
 	const agentNow = useMemo(() => ({ id: defaultAgent }), [defaultAgent]);
+	const projectIcons = useProjectIcons();
 	const said = useAnnouncer(units);
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
@@ -497,45 +501,47 @@ export function ThreadList() {
 				/>
 			)}
 			<DefaultAgent.Provider value={agentNow}>
-				<ThreadTreeView
-					model={shown}
-					{...(by || typed
-						? {
-								filter: (n: ListNode) =>
-									(!by || n.thread.startedBy?.id === by) &&
-									(!typed || !filterLib || filterLib.nodeMatches(typed, n)),
-							}
-						: {})}
-					threadsAction={
-						<>
-							<FilterMenu
-								value={{
-									state: stateParam || undefined,
-									pr: prParam || undefined,
-								}}
-								onChange={(v) => writeSearch({ state: v.state, pr: v.pr })}
-							/>
-							<HideAgentsToggle
-								on={hideAgents}
-								hidden={hideAgents ? agentRows(model) : 0}
-								onToggle={() => setHideAgents(!hideAgents)}
-							/>
-						</>
-					}
-					asks={asks}
-					now={now}
-					currentId={currentId}
-					onSettle={onSettle}
-					onMoreSettled={more}
-					onMoreActive={more}
-					onMoreNeeds={more}
-					activeTotal={activeTotal}
-					pages={feed.data?.pages.length}
-					hasMoreActive={feed.hasNextPage}
-					moving={held.moving}
-					needsAll={needsAllFor === filterKey}
-					onShowAllNeeds={() => setNeedsAllFor(filterKey)}
-				/>
+				<RowProjectIcons.Provider value={projectIcons}>
+					<ThreadTreeView
+						model={shown}
+						{...(by || typed
+							? {
+									filter: (n: ListNode) =>
+										(!by || n.thread.startedBy?.id === by) &&
+										(!typed || !filterLib || filterLib.nodeMatches(typed, n)),
+								}
+							: {})}
+						threadsAction={
+							<>
+								<FilterMenu
+									value={{
+										state: stateParam || undefined,
+										pr: prParam || undefined,
+									}}
+									onChange={(v) => writeSearch({ state: v.state, pr: v.pr })}
+								/>
+								<HideAgentsToggle
+									on={hideAgents}
+									hidden={hideAgents ? agentRows(model) : 0}
+									onToggle={() => setHideAgents(!hideAgents)}
+								/>
+							</>
+						}
+						asks={asks}
+						now={now}
+						currentId={currentId}
+						onSettle={onSettle}
+						onMoreSettled={more}
+						onMoreActive={more}
+						onMoreNeeds={more}
+						activeTotal={activeTotal}
+						pages={feed.data?.pages.length}
+						hasMoreActive={feed.hasNextPage}
+						moving={held.moving}
+						needsAll={needsAllFor === filterKey}
+						onShowAllNeeds={() => setNeedsAllFor(filterKey)}
+					/>
+				</RowProjectIcons.Provider>
 			</DefaultAgent.Provider>
 			{held.pending > 0 && (
 				// Takes no room at the list's foot; the moves it holds apply on a click (#1247 D25).
@@ -964,4 +970,22 @@ function useAnnouncer(units: ThreadUnit[]): string {
 		before.current = next;
 	}, [units]);
 	return said;
+}
+
+/** Each project's logo by repository id for the rows' badges; none while "Images from the git host" is off. */
+function useProjectIcons(): ReadonlyMap<string, string> {
+	const { data } = useAllRepositories();
+	// useHostImages's own read, not its module: that one pulls zod into the first paint.
+	const images = useSourcesOverview().data?.hostImages !== false;
+	return useMemo(
+		() =>
+			new Map(
+				images
+					? (data?.data ?? []).flatMap((r) =>
+							r.iconUrl ? [[r.id, r.iconUrl] as const] : [],
+						)
+					: [],
+			),
+		[data, images],
+	);
 }

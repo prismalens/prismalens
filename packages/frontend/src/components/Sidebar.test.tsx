@@ -343,7 +343,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		expect(openSearch).toHaveBeenCalledTimes(1);
 	});
 
-	it("draws the foot as icons only: Settings, Usage and Terminal each keep their aria-label and show no text", async () => {
+	it("draws the foot as icons only: Settings and Usage keep their aria-label and show no text, with no Terminal door", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
 		const foot = container.querySelector('[data-testid="nav-settings"]')
 			?.parentElement as HTMLElement;
@@ -355,8 +355,8 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		).toEqual([
 			["nav-settings", "Settings"],
 			["nav-usage", "Usage"],
-			["nav-terminal", "Terminal"],
 		]);
+		expect(container.querySelector('[data-testid="nav-terminal"]')).toBeNull();
 		expect(foot.textContent).toBe("");
 	});
 

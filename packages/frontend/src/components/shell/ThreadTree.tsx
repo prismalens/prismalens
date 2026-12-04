@@ -57,6 +57,7 @@ import {
 	RowBranch,
 	RowLines,
 	RowPlace,
+	RowProjectMark,
 	useRest,
 } from "@/components/shell/RowLines";
 import { Button } from "@/components/ui/button";
@@ -537,9 +538,10 @@ function Section({
 	children: ReactNode;
 }) {
 	return (
+		// Space, not height, parts the multi-line rows: height is kept for a row that waits on you.
 		<section
 			aria-label={label}
-			className="flex flex-col gap-px"
+			className="flex flex-col gap-1"
 			data-testid={testId}
 		>
 			<h2
@@ -888,6 +890,8 @@ function ListRowView({
 								className="flex min-w-0 items-center gap-2"
 								data-testid="row-one-line"
 							>
+								{/* The one-line row has no place line, so the badge says the project itself. */}
+								<RowProjectMark t={t} named={false} />
 								{titleEl}
 								{/* The hover actions take this spot on a one-line row. */}
 								<span className="ml-auto flex shrink-0 items-center gap-1.5 group-hover/row:invisible group-has-[:focus-visible]/row:invisible group-has-[[data-state=open]]/row:invisible">
