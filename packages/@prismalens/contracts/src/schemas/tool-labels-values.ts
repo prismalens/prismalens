@@ -90,7 +90,7 @@ export const PL_TOOL_FACES = {
 	},
 	pl_usage_read: {
 		kind: "lookup",
-		label: { step: "Read the agents' usage and limits" },
+		label: { step: "Read agent usage and limits" },
 	},
 	pl_cron_delete: {
 		kind: "schedule",
