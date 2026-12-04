@@ -847,7 +847,9 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 			this.bus,
 			createInProcessRunner(ports),
 			{
-				concurrency: DISPATCH_CONCURRENCY_DEFAULT,
+				concurrency:
+					getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
+					DISPATCH_CONCURRENCY_DEFAULT,
 				limits: () => this.dispatchLimits(),
 				// A claim still races the stream controller's own subscribe, so
 				// attaching the relay here (before the run's first event) stays
@@ -889,12 +891,13 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 	 * A job's agent is the one resolution would start: the env pin, its own, else the default.
 	 */
 	async dispatchLimits(): Promise<DispatchLimits> {
-		const settings = await this.harnessService.getSettings();
-		const set = settings.concurrency;
-		const total =
-			getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
-			set?.total ??
-			DISPATCH_CONCURRENCY_DEFAULT;
+		const env = getConfig().PRISMALENS_DISPATCH_CONCURRENCY;
+		// Unreadable settings keep the env cap: the pass runs at the default only when none is set.
+		const set = await this.harnessService
+			.getSettings()
+			.then((s) => s.concurrency)
+			.catch(() => undefined);
+		const total = env ?? set?.total ?? DISPATCH_CONCURRENCY_DEFAULT;
 		const perAgent = set?.perAgent ?? {};
 		// Every run's agent is known even with no caps, so a cap set later counts the runs already live.
 		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
@@ -904,17 +907,41 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 				.resolveSelection({})
 				.then((sel) => sel.harness ?? null)
 				.catch(() => null));
+		const threadAgent = pinned ? new Map() : await this.pendingThreadAgents();
 		return {
 			total,
 			perAgent,
 			agentOf: (job) => {
 				if (pinned) return pinned;
-				const own = InvestigationJobDataSchema.safeParse(
+				const data = InvestigationJobDataSchema.safeParse(
 					safeParseJsonObject(job.payload),
-				).data?.harness;
-				return own ?? fallback;
+				).data;
+				// A resume runs where the runner starts it: its target, else the thread's own agent.
+				if (data?.resume)
+					return (
+						data.resume.to?.harness ??
+						threadAgent.get(job.investigationId) ??
+						fallback
+					);
+				return data?.harness ?? fallback;
 			},
 		};
+	}
+
+	/** The stored agent of each thread with a pending job. */
+	private async pendingThreadAgents(): Promise<Map<string, string>> {
+		const pending = await this.prisma.job.findMany({
+			where: { status: "pending" },
+			select: { investigationId: true },
+		});
+		if (!pending.length) return new Map();
+		const rows = await this.prisma.investigation.findMany({
+			where: { id: { in: pending.map((j) => j.investigationId) } },
+			select: { id: true, harness: true },
+		});
+		return new Map(
+			rows.flatMap((r) => (r.harness ? [[r.id, r.harness] as const] : [])),
+		);
 	}
 
 	async resolveHarness(
