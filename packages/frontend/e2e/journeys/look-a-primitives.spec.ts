@@ -331,14 +331,14 @@ test.describe("dialog height lock", () => {
 });
 
 for (const theme of ["dark", "light"] as const) {
-	test(`${theme}: keyboard focus draws one solid accent outline`, async ({
+	test(`${theme}: keyboard focus draws one solid focus outline`, async ({
 		page,
 	}) => {
 		await page.goto("/incidents");
 		await setTheme(page, theme);
-		const accent = await page.evaluate(() => {
+		const focus = await page.evaluate(() => {
 			const probe = document.createElement("i");
-			probe.style.color = "var(--accent)";
+			probe.style.color = "var(--focus)";
 			document.body.append(probe);
 			const c = getComputedStyle(probe).color;
 			probe.remove();
@@ -351,6 +351,6 @@ for (const theme of ["dark", "light"] as const) {
 		await expect(target).toHaveCSS("outline-style", "solid");
 		await expect(target).toHaveCSS("outline-width", "2px");
 		// The colour eases in over a transition; wait for it.
-		await expect(target).toHaveCSS("outline-color", accent);
+		await expect(target).toHaveCSS("outline-color", focus);
 	});
 }
