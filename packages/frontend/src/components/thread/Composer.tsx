@@ -131,6 +131,7 @@ import {
 } from "./composer/ContextControl";
 import { ConflictLine, SendKeys } from "./composer/chips";
 import { menuResult } from "./composer/commands";
+import { DockLeadProvider, dockLead, leadVariant } from "./composer/dock-lead";
 import {
 	draftFileBytes,
 	dropFile,
@@ -716,6 +717,8 @@ export function Composer({
 	const parts = useMemo(() => docParts(doc), [doc]);
 	const command = parts.command;
 	const hasText = !!parts.text;
+	const [askWaiting, setAskWaiting] = useState(false);
+	const lead = dockLead(askWaiting, hasText);
 	const keptFiles = parts.files.flatMap((f, i) => {
 		const got = !f.refusal && files.get(f.key);
 		return got
@@ -1846,6 +1849,7 @@ export function Composer({
 				<Hint label={sendLabel} keys={["Enter"]} side="top">
 					<span className="inline-flex">
 						<PromptInputSubmit
+							variant={leadVariant(lead, "send")}
 							status={busy ? "submitted" : undefined}
 							disabled={!canSend}
 							aria-label={sendLabel}
@@ -1897,302 +1901,307 @@ export function Composer({
 				: "Images: not checked yet. Other files attach.";
 	const docked = !!dock;
 	return (
-		<div
-			ref={root}
-			className="flex flex-col gap-1"
-			data-testid="thread-composer"
-		>
-			{above}
-			{(top || branch || mode) && (
-				<div className="flex min-w-0 flex-wrap items-center gap-1.5">
-					{top}
-					{mode && (
-						<span
-							className="inline-flex h-7 items-center gap-1 rounded-control bg-surface-3 pr-1 pl-2 text-meta font-medium text-text-1"
-							data-testid="composer-mode"
-							data-mode={mode.id}
-						>
-							{mode.label}
-							{mode.onClear && (
-								<button
-									type="button"
-									aria-label={`Clear ${mode.label}`}
-									onClick={mode.onClear}
-									className="rounded-[4px] p-0.5 text-text-3 hover:bg-surface-4 hover:text-text-1"
-									data-testid="composer-mode-clear"
-								>
-									<X className="size-3" />
-								</button>
-							)}
-						</span>
-					)}
-					{branch && (
-						<span
-							className="inline-flex h-7 min-w-0 items-center gap-1 px-1.5 text-meta text-text-3"
-							data-testid="composer-branch"
-						>
-							<GitBranch className="size-3.5 shrink-0" aria-hidden />
-							<span className="truncate">{branch}</span>
-						</span>
-					)}
-				</div>
-			)}
-			{draft.conflict && (
-				<ConflictLine
-					at={draft.conflict.theirs.updatedAt}
-					onKeepMine={draft.keepMine}
-					onUseTheirs={draft.useTheirs}
-				/>
-			)}
-			{(nextSession ||
-				(compactNext && contextAlternative(context) === "fresh")) && (
-				<NextSessionLine
-					line={
-						compactNext && contextAlternative(context) === "fresh"
-							? "Starts fresh from summary"
-							: (nextSession ?? "")
-					}
-					detail={
-						compactNext && contextAlternative(context) === "fresh"
-							? "Next send starts a new session from a summary"
-							: nextSessionDetail
-					}
-				/>
-			)}
-			{strip && (
-				<div className="-mb-1 mx-3 flex flex-col" data-testid="composer-strip">
-					{strip}
-				</div>
-			)}
-			{/* The menu floats above the box at one width and never pushes the page (sheet §0.5, §5). */}
-			<div className="relative" ref={menuAnchor}>
-				{menuOpen &&
-					trigger &&
-					(result || search.isFetching || search.error) && (
-						<div
-							className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
-							style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
-						>
-							<ComposerMenu
-								trigger={trigger.trigger}
-								query={trigger.query}
-								result={result}
-								loading={search.isFetching}
-								failed={search.error ? getErrorMessage(search.error) : null}
-								active={activeRow}
-								onActive={setActive}
-								onPick={pick}
-								statuses={hitStatuses}
-							/>
-						</div>
-					)}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
-				<div
-					className={cn(
-						"raised overflow-hidden rounded-[10px] focus-within:outline-2 focus-within:outline-focus focus-within:outline-solid",
-						floating && "shadow-float",
-					)}
-					data-testid="composer-box"
-					onDragOver={(e) => {
-						if (!noFiles && e.dataTransfer?.types.includes("Files"))
-							e.preventDefault();
-					}}
-					onDrop={(e) => {
-						// The editor takes drops on itself at the drop point; this catches the rest of the box.
-						if (e.defaultPrevented || noFiles) return;
-						const list = Array.from(e.dataTransfer?.files ?? []);
-						if (!list.length) return;
-						e.preventDefault();
-						void add(list);
-					}}
-				>
-					{/* One surface inside the box (sheet §5): the dock sits on it over a hairline, and hides when empty. */}
-					{docked && (
-						<div
-							className="relative flex flex-col gap-2.5 px-3 pt-2.5 pb-2 after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-hairline empty:hidden"
-							data-testid="composer-dock"
-						>
-							{dock}
-						</div>
-					)}
-					<PromptInput
-						data-live={live ? "" : undefined}
-						className="[&>[data-slot=input-group]]:bg-transparent"
-						onSubmit={() => void submit(false)}
-					>
-						<PromptInputBody>
-							{!agentless && (
-								<span id={keysId} className="sr-only">
-									Shift+Tab changes the permission level. {FOCUS_BACK}
-								</span>
-							)}
-							<ChipContext.Provider value={chipContext}>
-								{kitReady ? (
-									<KitEditor
-										options={editorOptions}
-										placeholder={placeholderOf}
-										onEditor={setEditor}
-										// The stand-in's height before the editor draws its first frame, so the chips don't jump.
-										className="min-h-13.5 w-full min-w-0 px-3 pt-2.5"
-										testId="composer-editor"
-									/>
-								) : (
-									<EditorStandIn
-										doc={doc}
-										placeholder={placeholder}
-										autoFocus={autoFocus}
-										onDoc={setDoc}
-										onEnter={() => void submit(false)}
-										onFocusChange={(on) => {
-											standInFocused.current = on;
-										}}
-										onEngage={engage}
-									/>
-								)}
-							</ChipContext.Provider>
-						</PromptInputBody>
-						<PromptInputFooter className="-ml-1.5">
-							{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
-							<PromptInputTools
-								className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0"
-								data-testid="composer-chips"
+		<DockLeadProvider lead={lead} setAskWaiting={setAskWaiting}>
+			<div
+				ref={root}
+				className="flex flex-col gap-1"
+				data-testid="thread-composer"
+			>
+				{above}
+				{(top || branch || mode) && (
+					<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+						{top}
+						{mode && (
+							<span
+								className="inline-flex h-7 items-center gap-1 rounded-control bg-surface-3 pr-1 pl-2 text-meta font-medium text-text-1"
+								data-testid="composer-mode"
+								data-mode={mode.id}
 							>
-								{!noFiles && (
-									<Hint label={clipHint} side="top">
-										<PromptInputButton
-											aria-label="Attach a file"
-											disabled={blocked}
-											onClick={() => picker.current?.click()}
-											className="w-8 text-text-3"
-											data-testid="composer-attach"
-										>
-											<Paperclip className="size-3.5" />
-										</PromptInputButton>
-									</Hint>
+								{mode.label}
+								{mode.onClear && (
+									<button
+										type="button"
+										aria-label={`Clear ${mode.label}`}
+										onClick={mode.onClear}
+										className="rounded-[4px] p-0.5 text-text-3 hover:bg-surface-4 hover:text-text-1"
+										data-testid="composer-mode-clear"
+									>
+										<X className="size-3" />
+									</button>
 								)}
-								<input
-									ref={picker}
-									type="file"
-									multiple
-									hidden
-									onChange={(e) => {
-										if (e.target.files) void add(Array.from(e.target.files));
-										e.target.value = "";
-									}}
-									data-testid="composer-file-input"
+							</span>
+						)}
+						{branch && (
+							<span
+								className="inline-flex h-7 min-w-0 items-center gap-1 px-1.5 text-meta text-text-3"
+								data-testid="composer-branch"
+							>
+								<GitBranch className="size-3.5 shrink-0" aria-hidden />
+								<span className="truncate">{branch}</span>
+							</span>
+						)}
+					</div>
+				)}
+				{draft.conflict && (
+					<ConflictLine
+						at={draft.conflict.theirs.updatedAt}
+						onKeepMine={draft.keepMine}
+						onUseTheirs={draft.useTheirs}
+					/>
+				)}
+				{(nextSession ||
+					(compactNext && contextAlternative(context) === "fresh")) && (
+					<NextSessionLine
+						line={
+							compactNext && contextAlternative(context) === "fresh"
+								? "Starts fresh from summary"
+								: (nextSession ?? "")
+						}
+						detail={
+							compactNext && contextAlternative(context) === "fresh"
+								? "Next send starts a new session from a summary"
+								: nextSessionDetail
+						}
+					/>
+				)}
+				{strip && (
+					<div
+						className="-mb-1 mx-3 flex flex-col"
+						data-testid="composer-strip"
+					>
+						{strip}
+					</div>
+				)}
+				{/* The menu floats above the box at one width and never pushes the page (sheet §0.5, §5). */}
+				<div className="relative" ref={menuAnchor}>
+					{menuOpen &&
+						trigger &&
+						(result || search.isFetching || search.error) && (
+							<div
+								className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(100%,480px)]"
+								style={{ "--menu-room": `${menuRoom}px` } as CSSProperties}
+							>
+								<ComposerMenu
+									trigger={trigger.trigger}
+									query={trigger.query}
+									result={result}
+									loading={search.isFetching}
+									failed={search.error ? getErrorMessage(search.error) : null}
+									active={activeRow}
+									onActive={setActive}
+									onPick={pick}
+									statuses={hitStatuses}
 								/>
-								{tools}
+							</div>
+						)}
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
+					<div
+						className={cn(
+							"raised overflow-hidden rounded-[10px] focus-within:outline-2 focus-within:outline-focus focus-within:outline-solid",
+							floating && "shadow-float",
+						)}
+						data-testid="composer-box"
+						onDragOver={(e) => {
+							if (!noFiles && e.dataTransfer?.types.includes("Files"))
+								e.preventDefault();
+						}}
+						onDrop={(e) => {
+							// The editor takes drops on itself at the drop point; this catches the rest of the box.
+							if (e.defaultPrevented || noFiles) return;
+							const list = Array.from(e.dataTransfer?.files ?? []);
+							if (!list.length) return;
+							e.preventDefault();
+							void add(list);
+						}}
+					>
+						{/* One surface inside the box (sheet §5): the dock sits on it over a hairline, and hides when empty. */}
+						{docked && (
+							<div
+								className="relative flex flex-col gap-2.5 px-3 pt-2.5 pb-2 after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-hairline empty:hidden"
+								data-testid="composer-dock"
+							>
+								{dock}
+							</div>
+						)}
+						<PromptInput
+							data-live={live ? "" : undefined}
+							className="[&>[data-slot=input-group]]:bg-transparent"
+							onSubmit={() => void submit(false)}
+						>
+							<PromptInputBody>
 								{!agentless && (
-									<LockedWhy why={lockedWhy}>
-										<ModelChip
-											harness={harness}
-											model={choice.model}
-											known={choice.recorded ?? "default"}
-											disabled={locked || blocked}
-											onPick={(h, m) =>
-												onChoice({ harnessId: h.id as HarnessId, model: m })
-											}
-										/>
-									</LockedWhy>
+									<span id={keysId} className="sr-only">
+										Shift+Tab changes the permission level. {FOCUS_BACK}
+									</span>
 								)}
-								{!agentless && !lean && offersEffort(harness) && (
-									<LockedWhy why={lockedWhy}>
-										<EffortChip
+								<ChipContext.Provider value={chipContext}>
+									{kitReady ? (
+										<KitEditor
+											options={editorOptions}
+											placeholder={placeholderOf}
+											onEditor={setEditor}
+											// The stand-in's height before the editor draws its first frame, so the chips don't jump.
+											className="min-h-13.5 w-full min-w-0 px-3 pt-2.5"
+											testId="composer-editor"
+										/>
+									) : (
+										<EditorStandIn
+											doc={doc}
+											placeholder={placeholder}
+											autoFocus={autoFocus}
+											onDoc={setDoc}
+											onEnter={() => void submit(false)}
+											onFocusChange={(on) => {
+												standInFocused.current = on;
+											}}
+											onEngage={engage}
+										/>
+									)}
+								</ChipContext.Provider>
+							</PromptInputBody>
+							<PromptInputFooter className="-ml-1.5">
+								{/* One row on a phone: Effort and Permission shrink to their icons, Send stays put (#1020). */}
+								<PromptInputTools
+									className="min-w-0 flex-1 flex-wrap gap-0.5 gap-y-1 max-sm:flex-nowrap max-sm:overflow-hidden [&>*]:shrink-0"
+									data-testid="composer-chips"
+								>
+									{!noFiles && (
+										<Hint label={clipHint} side="top">
+											<PromptInputButton
+												aria-label="Attach a file"
+												disabled={blocked}
+												onClick={() => picker.current?.click()}
+												className="w-8 text-text-3"
+												data-testid="composer-attach"
+											>
+												<Paperclip className="size-3.5" />
+											</PromptInputButton>
+										</Hint>
+									)}
+									<input
+										ref={picker}
+										type="file"
+										multiple
+										hidden
+										onChange={(e) => {
+											if (e.target.files) void add(Array.from(e.target.files));
+											e.target.value = "";
+										}}
+										data-testid="composer-file-input"
+									/>
+									{tools}
+									{!agentless && (
+										<LockedWhy why={lockedWhy}>
+											<ModelChip
+												harness={harness}
+												model={choice.model}
+												known={choice.recorded ?? "default"}
+												disabled={locked || blocked}
+												onPick={(h, m) =>
+													onChoice({ harnessId: h.id as HarnessId, model: m })
+												}
+											/>
+										</LockedWhy>
+									)}
+									{!agentless && !lean && offersEffort(harness) && (
+										<LockedWhy why={lockedWhy}>
+											<EffortChip
+												harness={harness}
+												model={choice.model}
+												effort={choice.effort}
+												disabled={locked || blocked}
+												onEffort={(effort) => onChoice({ effort })}
+												onModel={(model) => onChoice({ model })}
+												compact
+											/>
+										</LockedWhy>
+									)}
+									{!agentless && !lean && (
+										<ModeChip
 											harness={harness}
-											model={choice.model}
-											effort={choice.effort}
-											disabled={locked || blocked}
-											onEffort={(effort) => onChoice({ effort })}
-											onModel={(model) => onChoice({ model })}
+											level={choice.accessLevel}
+											agentMode={choice.agentMode ?? null}
+											onPick={(next) => onChoice(next)}
+											lockedHint={
+												accessHint ??
+												(locked ? KEPT : (blockedReason ?? undefined))
+											}
+											disabled={blocked}
+											levelsOnly={levelModesOnly}
 											compact
 										/>
-									</LockedWhy>
-								)}
-								{!agentless && !lean && (
-									<ModeChip
-										harness={harness}
-										level={choice.accessLevel}
-										agentMode={choice.agentMode ?? null}
-										onPick={(next) => onChoice(next)}
-										lockedHint={
-											accessHint ??
-											(locked ? KEPT : (blockedReason ?? undefined))
-										}
-										disabled={blocked}
-										levelsOnly={levelModesOnly}
-										compact
-									/>
-								)}
-								{context && (
-									<ContextControl
-										choice={context}
-										compact={compactNext}
-										onCompact={setCompactNext}
-										onBreakdown={openContextMeter}
-									/>
-								)}
-								{usageRing && !agentless && (
-									<ComposerUsageRing agent={harness?.id} />
-								)}
-							</PromptInputTools>
-							<div className="ml-auto flex shrink-0 items-center gap-0.5">
-								{action}
-							</div>
-						</PromptInputFooter>
-					</PromptInput>
+									)}
+									{context && (
+										<ContextControl
+											choice={context}
+											compact={compactNext}
+											onCompact={setCompactNext}
+											onBreakdown={openContextMeter}
+										/>
+									)}
+									{usageRing && !agentless && (
+										<ComposerUsageRing agent={harness?.id} />
+									)}
+								</PromptInputTools>
+								<div className="ml-auto flex shrink-0 items-center gap-0.5">
+									{action}
+								</div>
+							</PromptInputFooter>
+						</PromptInput>
+					</div>
 				</div>
+				{((blocked && !blockedQuiet) || refusal || notice) && (
+					<p
+						className={cn(
+							"flex items-start gap-1.5 px-3 text-meta",
+							refusal ? "text-danger" : "text-text-2",
+						)}
+						data-testid={refusal ? "composer-refusal" : "composer-blocked"}
+						role={refusal ? "alert" : undefined}
+					>
+						{refusal && (
+							<CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+						)}
+						<span>
+							{refusal ?? (blocked && !blockedQuiet ? blockedReason : notice)}
+						</span>
+					</p>
+				)}
+				{(hint || draft.unsaved) && (
+					<p
+						className="flex items-center gap-1 px-3 text-meta text-text-3"
+						data-testid="composer-hint"
+					>
+						{hint ?? "Not saved yet"}
+						{hint?.startsWith("Connect") && (
+							<Button variant="text" size="sm" asChild>
+								<Link to="/settings" search={{ tab: "sources" }}>
+									Settings
+								</Link>
+							</Button>
+						)}
+					</p>
+				)}
+				{footer}
+				{undeliverable && (
+					<div
+						className="flex flex-wrap items-center gap-2 px-3 text-meta text-danger"
+						data-testid="composer-undeliverable"
+					>
+						The run ended before your message reached it.
+						{onSaveAsNote && (
+							<Button
+								variant="text"
+								size="sm"
+								onClick={() => onSaveAsNote(undeliverable)}
+							>
+								Save as note
+							</Button>
+						)}
+					</div>
+				)}
 			</div>
-			{((blocked && !blockedQuiet) || refusal || notice) && (
-				<p
-					className={cn(
-						"flex items-start gap-1.5 px-3 text-meta",
-						refusal ? "text-danger" : "text-text-2",
-					)}
-					data-testid={refusal ? "composer-refusal" : "composer-blocked"}
-					role={refusal ? "alert" : undefined}
-				>
-					{refusal && (
-						<CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-					)}
-					<span>
-						{refusal ?? (blocked && !blockedQuiet ? blockedReason : notice)}
-					</span>
-				</p>
-			)}
-			{(hint || draft.unsaved) && (
-				<p
-					className="flex items-center gap-1 px-3 text-meta text-text-3"
-					data-testid="composer-hint"
-				>
-					{hint ?? "Not saved yet"}
-					{hint?.startsWith("Connect") && (
-						<Button variant="text" size="sm" asChild>
-							<Link to="/settings" search={{ tab: "sources" }}>
-								Settings
-							</Link>
-						</Button>
-					)}
-				</p>
-			)}
-			{footer}
-			{undeliverable && (
-				<div
-					className="flex flex-wrap items-center gap-2 px-3 text-meta text-danger"
-					data-testid="composer-undeliverable"
-				>
-					The run ended before your message reached it.
-					{onSaveAsNote && (
-						<Button
-							variant="text"
-							size="sm"
-							onClick={() => onSaveAsNote(undeliverable)}
-						>
-							Save as note
-						</Button>
-					)}
-				</div>
-			)}
-		</div>
+		</DockLeadProvider>
 	);
 }
 
