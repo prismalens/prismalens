@@ -1,3 +1,5 @@
 # Check out LF everywhere: migration checksums are over raw bytes (#717), and
 # tests that parse source text (installer.nsh macros) break on a CRLF checkout.
 * text=auto eol=lf
+# Vendored verbatim and pinned by hash (launcher.test.mjs): keep its own bytes.
+scripts/launcher/ini.cjs -text
