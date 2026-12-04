@@ -1,3 +1,3 @@
-# Migration checksums are over raw bytes: a CRLF checkout on Windows would make
-# every shipped migration look edited (#717). Keep SQL byte-identical everywhere.
-*.sql text eol=lf
+# Check out LF everywhere: migration checksums are over raw bytes (#717), and
+# tests that parse source text (installer.nsh macros) break on a CRLF checkout.
+* text=auto eol=lf
