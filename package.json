@@ -1,6 +1,6 @@
 {
 	"name": "prismalens-monorepo",
-	"version": "0.5.8",
+	"version": "0.5.9",
 	"private": true,
 	"description": "Run the coding agents you already use, such as Claude Code, Codex and OpenCode, in threads and git worktrees on your machine.",
 	"license": "Apache-2.0",

@@ -1,5 +1,34 @@
 # prismalens
 
+## [0.5.9](https://github.com/prismalens/prismalens/compare/v0.5.8...v0.5.9) (2026-12-04)
+
+
+### Features
+
+* **frontend:** calm the less-used surfaces: Search, /context, What changed, Settings ([#1342](https://github.com/prismalens/prismalens/issues/1342)) ([c365df5](https://github.com/prismalens/prismalens/commit/c365df586e4007eb4b5129335d11804da7285c77))
+* **runs:** no turn clock on threads a person started; Unattended turn limit for alert and schedule runs ([#1336](https://github.com/prismalens/prismalens/issues/1336)) ([82c541d](https://github.com/prismalens/prismalens/commit/82c541d62c1c4c99e37226746c6d3fb683bb069e))
+* **shell:** no window scroll, workspace pick in the composer, Projects and Triggers in Settings ([#1333](https://github.com/prismalens/prismalens/issues/1333)) ([785d79e](https://github.com/prismalens/prismalens/commit/785d79e1bac903f0699e0f7335c296c765b0468f))
+* **sidebar:** repo badge on every thread row, rows spaced apart, one terminal door ([#1343](https://github.com/prismalens/prismalens/issues/1343)) ([ff80ef2](https://github.com/prismalens/prismalens/commit/ff80ef287c9d606e2e712ae179bd2ed7e9b5b222))
+* **thread:** layout toggles on every page, a filled browser, crisp terminal glyphs ([#1344](https://github.com/prismalens/prismalens/issues/1344)) ([6e041e8](https://github.com/prismalens/prismalens/commit/6e041e80615eb9bee37c440741e95024b2093064))
+* **ui:** Relief look as the default theme ([#1345](https://github.com/prismalens/prismalens/issues/1345)) ([5b5b84e](https://github.com/prismalens/prismalens/commit/5b5b84edb2a00c91eb3fabba854c84e1555a9dca))
+* **updates:** nightly per upgrade owner, one version order, no downgrade doors ([#1339](https://github.com/prismalens/prismalens/issues/1339)) ([9357e63](https://github.com/prismalens/prismalens/commit/9357e63a304ba1898323a04f61a610a8637394f5))
+
+
+### Bug Fixes
+
+* **composer:** every thread's composer offers only controls that act ([#1340](https://github.com/prismalens/prismalens/issues/1340)) ([6faa01d](https://github.com/prismalens/prismalens/commit/6faa01d447d9b72382664d60f288827c82042330))
+* **lock:** update the app lock from the committed one instead of re-resolving it ([#1331](https://github.com/prismalens/prismalens/issues/1331)) ([9d17ee3](https://github.com/prismalens/prismalens/commit/9d17ee383f6ddd6071d1fb15a7a6139fe90a77aa))
+* **repo:** check out every text file with LF on every platform ([#1347](https://github.com/prismalens/prismalens/issues/1347)) ([51c7782](https://github.com/prismalens/prismalens/commit/51c77825d31a981610542fe82c997aeb209e206c))
+* **scripts:** format every JSON file the nightly agent bump writes with Biome ([#1330](https://github.com/prismalens/prismalens/issues/1330)) ([77ce606](https://github.com/prismalens/prismalens/commit/77ce60613587a957d2b8b34b29a680a6318e8d97))
+* **sources:** one code-host credential contract for Sources and Add project ([#1332](https://github.com/prismalens/prismalens/issues/1332)) ([23436fc](https://github.com/prismalens/prismalens/commit/23436fcb2e82202e9f1f10364b5f4634e8e340ed))
+* **threads:** auto-settle never ends a thread's outstanding work; 7-day default ([#1341](https://github.com/prismalens/prismalens/issues/1341)) ([9d81500](https://github.com/prismalens/prismalens/commit/9d81500bbd989da0a16a1dad035721685313fed9))
+* **updates:** PRISMALENS_UPDATE_CHECK=off and DO_NOT_TRACK stop the agents' npm lookup ([#1324](https://github.com/prismalens/prismalens/issues/1324)) ([fbbab29](https://github.com/prismalens/prismalens/commit/fbbab29770b1ee546147f6d6f0e9f81bed80735a))
+
+
+### Performance Improvements
+
+* **frontend:** first paint back on budget, Windows turn settlement and macOS look gate ([#1346](https://github.com/prismalens/prismalens/issues/1346)) ([1e7ac04](https://github.com/prismalens/prismalens/commit/1e7ac043ec22149fbbb5a16f93b4eebc58a2e112))
+
 ## [0.5.8](https://github.com/prismalens/prismalens/compare/v0.5.7...v0.5.8) (2026-12-02)
 
 
