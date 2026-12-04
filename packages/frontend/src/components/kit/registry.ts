@@ -18,6 +18,7 @@ import type {
 import { activeSurface } from "./active-surface";
 import { admit, isPending, type Outcome, refreshReads } from "./admission";
 import type { MenuEntry } from "./Menu";
+import type { MenuItemEntry } from "./menu-entries";
 import { contextIds } from "./surface-menus";
 
 /** The kernel's one collector over every kind's files; built on first use, since a module still loading in an import cycle has no exports yet. */
@@ -76,7 +77,7 @@ const factsOf = (ctx: unknown): Facts =>
 export function entryOf<Id extends ActionId>(
 	id: Id,
 	ctx: ActionCtx<Id>,
-): MenuEntry | null {
+): MenuItemEntry | null {
 	const a = actionById(id) as ActionDef<Id> | undefined;
 	const facts = factsOf(ctx) as ActionFacts<Id>;
 	if (!a || (a.when && !a.when(facts))) return null;

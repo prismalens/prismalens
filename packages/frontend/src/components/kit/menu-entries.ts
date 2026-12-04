@@ -23,6 +23,9 @@ export type MenuEntry =
 	  }
 	| { id: string; separator: true };
 
+/** A menu row that runs something: every entry but a separator. */
+export type MenuItemEntry = Exclude<MenuEntry, { separator: true }>;
+
 /**
  * One order for every menu: destructive entries last behind one separator,
  * and no leading, trailing or doubled separators.
