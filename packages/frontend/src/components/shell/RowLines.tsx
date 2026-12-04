@@ -18,10 +18,29 @@ import {
 import { fact } from "@/components/kit/fact";
 import { middleCut } from "@/components/kit/MarkBadges";
 import { markLook } from "@/components/kit/marks";
-import { ProjectMarkView } from "@/components/shared/ProjectMarkView";
+import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 
 const ICON = "size-3 shrink-0";
+
+/**
+ * The badge's code loads after first content; its stand-in is the xs mark's own box,
+ * so the row does not move when the letter or logo arrives.
+ */
+const ProjectMarkPart = lazyPart(
+	() =>
+		import("@/components/shared/ProjectMarkView").then(
+			(m) => m.ProjectMarkView,
+		),
+	() => (
+		<span
+			aria-hidden
+			className="size-4 shrink-0 rounded-[4px] bg-surface-3"
+			data-testid="project-mark-pending"
+		/>
+	),
+	{ afterFirstContent: true },
+);
 const PROJECT = markLook("place", "project").word ?? "Project";
 
 /**
@@ -50,7 +69,7 @@ export function RowProjectMark({
 	const iconUrl = t.repositoryId ? icons.get(t.repositoryId) : undefined;
 	return (
 		<>
-			<ProjectMarkView
+			<ProjectMarkPart
 				name={t.projectName}
 				iconUrl={iconUrl}
 				images={!!iconUrl}

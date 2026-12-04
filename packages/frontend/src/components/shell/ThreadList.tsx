@@ -53,8 +53,6 @@ import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
 import { useAnsweredHere } from "@/lib/api/hooks/use-investigations-orpc";
-import { useAllRepositories } from "@/lib/api/hooks/use-repositories-orpc";
-import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
@@ -363,7 +361,8 @@ export function ThreadList() {
 	// The rows' agent marks read the default once here, not one query watch per row (#1101 cat 1.8).
 	const defaultAgent = useAgentChoice().effective?.id;
 	const agentNow = useMemo(() => ({ id: defaultAgent }), [defaultAgent]);
-	const projectIcons = useProjectIcons();
+	const [projectIcons, setProjectIcons] =
+		useState<ReadonlyMap<string, string>>(NO_ICONS);
 	const said = useAnnouncer(units);
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef, 'a[data-testid="thread-row"]');
@@ -501,6 +500,7 @@ export function ThreadList() {
 				/>
 			)}
 			<DefaultAgent.Provider value={agentNow}>
+				<ProjectIconsFeedPart onIcons={setProjectIcons} />
 				<RowProjectIcons.Provider value={projectIcons}>
 					<ThreadTreeView
 						model={shown}
@@ -572,6 +572,13 @@ const takeFilterOpen = () => {
 	filterOpenOnLoad = false;
 	return open;
 };
+const NO_ICONS: ReadonlyMap<string, string> = new Map();
+/** The rows' project logos load after first content; until then each badge draws its placeholder. */
+const ProjectIconsFeedPart = lazyPart(
+	() => import("./ProjectIconsFeed").then((m) => m.ProjectIconsFeed),
+	null,
+	{ afterFirstContent: true },
+);
 // The field loads when a rename starts.
 const RenameField = lazyPart(
 	() => import("./RenameField").then((m) => m.RenameField),
@@ -970,22 +977,4 @@ function useAnnouncer(units: ThreadUnit[]): string {
 		before.current = next;
 	}, [units]);
 	return said;
-}
-
-/** Each project's logo by repository id for the rows' badges; none while "Images from the git host" is off. */
-function useProjectIcons(): ReadonlyMap<string, string> {
-	const { data } = useAllRepositories();
-	// useHostImages's own read, not its module: that one pulls zod into the first paint.
-	const images = useSourcesOverview().data?.hostImages !== false;
-	return useMemo(
-		() =>
-			new Map(
-				images
-					? (data?.data ?? []).flatMap((r) =>
-							r.iconUrl ? [[r.id, r.iconUrl] as const] : [],
-						)
-					: [],
-			),
-		[data, images],
-	);
 }
