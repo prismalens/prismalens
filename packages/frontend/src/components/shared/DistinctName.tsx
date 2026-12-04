@@ -17,7 +17,8 @@ export function DistinctName({
 	className?: string;
 	tail?: number;
 }) {
-	// Code points, so the cut never splits a surrogate pair.
+	// Code points, so the cut never splits a surrogate pair; `whitespace-pre`
+	// keeps a space that lands at the cut, which a flex item would drop.
 	const chars = Array.from(name);
 	if (chars.length <= tail + 8) {
 		return (
@@ -26,8 +27,12 @@ export function DistinctName({
 	}
 	return (
 		<span className={cn("flex min-w-0 flex-1", className)}>
-			<span className="min-w-0 truncate">{chars.slice(0, -tail).join("")}</span>
-			<span className="shrink-0">{chars.slice(-tail).join("")}</span>
+			<span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
+				{chars.slice(0, -tail).join("")}
+			</span>
+			<span className="shrink-0 whitespace-pre">
+				{chars.slice(-tail).join("")}
+			</span>
 		</span>
 	);
 }
