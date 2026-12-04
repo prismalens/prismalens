@@ -1989,7 +1989,7 @@ export function Composer({
 				{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
 				<div
 					className={cn(
-						"raised overflow-hidden rounded-[10px] focus-within:ring-1 focus-within:ring-accent/50",
+						"raised overflow-hidden rounded-[10px] focus-within:outline-1 focus-within:outline-accent/50 focus-within:outline-solid",
 						floating && "shadow-float",
 					)}
 					data-testid="composer-box"

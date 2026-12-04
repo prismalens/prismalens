@@ -182,7 +182,7 @@ export function StatusMark({
 			<span
 				className={cn("flex size-4 items-center justify-center", className)}
 			>
-				<Ring className="text-accent" />
+				<Ring />
 			</span>
 		);
 	return (
@@ -765,7 +765,7 @@ function ListRowView({
 				dateTime={slotAt ? new Date(slotAt).toISOString() : undefined}
 				className={cn(
 					"whitespace-nowrap text-right text-meta tabular-nums",
-					running ? "text-accent" : "text-text-3",
+					"text-text-3",
 				)}
 				data-testid="row-age"
 				{...fact("activity")}
@@ -879,7 +879,8 @@ function ListRowView({
 							inNeeds
 								? "raised hover:bg-surface-2"
 								: "hover:bg-row-hover focus-visible:bg-row-hover",
-							on && "bg-row-selected hover:bg-row-selected",
+							on &&
+								"bg-row-selected hover:bg-row-selected focus-visible:bg-row-selected",
 						)}
 						data-testid="thread-row"
 						data-list-row
