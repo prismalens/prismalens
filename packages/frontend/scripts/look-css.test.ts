@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const TEST_TIMEOUT_MS = 20_000;
+const PIPE_TEST_TIMEOUT_MS = 30_000;
+const LARGE_FIXTURE_LINES = 25_000;
 const frontendDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function findSh(): string | null {
@@ -51,6 +53,91 @@ function runLookCss(args: string[]) {
 	return spawnSync(process.execPath, ["scripts/look-css.mjs", ...args], {
 		cwd: frontendDir,
 		encoding: "utf8",
+	});
+}
+
+function buildExpectedBorderBlock(file: string, count: number): string {
+	const hits = Array.from(
+		{ length: count },
+		(_, i) => `${file}:${i + 2}:\tborder: 1px solid red;`,
+	);
+	return `border as structure:\n${hits.join("\n")}\n\n`;
+}
+
+function runLookCssWithSlowReader(args: string[]): Promise<{
+	code: number | null;
+	signal: NodeJS.Signals | null;
+	stdout: string;
+	stderr: string;
+}> {
+	return new Promise((resolvePromise, rejectPromise) => {
+		const child = spawn(process.execPath, ["scripts/look-css.mjs", ...args], {
+			cwd: frontendDir,
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+		let stdoutDone = false;
+		let stderrDone = false;
+		let closed = false;
+		let exitCode: number | null = null;
+		let exitSignal: NodeJS.Signals | null = null;
+		let settled = false;
+		let startTimer: ReturnType<typeof setTimeout> | undefined;
+		let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+
+		const clearTimers = () => {
+			if (startTimer) clearTimeout(startTimer);
+			if (resumeTimer) clearTimeout(resumeTimer);
+		};
+
+		const maybeResolve = () => {
+			if (!settled && closed && stdoutDone && stderrDone) {
+				settled = true;
+				clearTimers();
+				resolvePromise({
+					code: exitCode,
+					signal: exitSignal,
+					stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+					stderr: Buffer.concat(stderrChunks).toString("utf8"),
+				});
+			}
+		};
+
+		child.on("error", (err) => {
+			clearTimers();
+			if (!settled) {
+				settled = true;
+				rejectPromise(err);
+			}
+		});
+
+		child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+		child.stderr.on("end", () => {
+			stderrDone = true;
+			maybeResolve();
+		});
+
+		child.stdout.on("data", (chunk: Buffer) => {
+			stdoutChunks.push(chunk);
+			child.stdout.pause();
+			if (resumeTimer) clearTimeout(resumeTimer);
+			resumeTimer = setTimeout(() => child.stdout.resume(), 5);
+		});
+		child.stdout.pause();
+		child.stdout.on("end", () => {
+			stdoutDone = true;
+			maybeResolve();
+		});
+
+		child.on("close", (code, signal) => {
+			exitCode = code;
+			exitSignal = signal;
+			closed = true;
+			maybeResolve();
+		});
+
+		startTimer = setTimeout(() => child.stdout.resume(), 400);
 	});
 }
 
@@ -374,6 +461,66 @@ describe("look-css.mjs", () => {
 				`inset ring outside an elevation token:\n${file}:1: box-shadow: inset 0 0 0 1px red\n\n`,
 			);
 			expect(result.stderr).toBe("");
+		},
+	);
+
+	it(
+		"flushes large border-check stdout to a slow pipe reader before exiting 1",
+		{ timeout: PIPE_TEST_TIMEOUT_MS },
+		async () => {
+			const file = writeFixture(
+				"large-borders.css",
+				[
+					".card {",
+					...Array.from(
+						{ length: LARGE_FIXTURE_LINES },
+						() => "\tborder: 1px solid red;",
+					),
+					"}",
+					"",
+				].join("\n"),
+			);
+			const expectedStdout = buildExpectedBorderBlock(
+				file,
+				LARGE_FIXTURE_LINES,
+			);
+			const result = await runLookCssWithSlowReader([file]);
+			expect(result.signal).toBeNull();
+			expect(result.code).toBe(1);
+			expect(result.stdout).toBe(expectedStdout);
+			expect(result.stderr).toBe("");
+		},
+	);
+
+	it(
+		"flushes large border-check stdout to a slow pipe reader and reports ring-check failure on stderr before exiting 2",
+		{ timeout: PIPE_TEST_TIMEOUT_MS },
+		async () => {
+			const file = writeFixture(
+				"large-borders-invalid.css",
+				[
+					".card {",
+					...Array.from(
+						{ length: LARGE_FIXTURE_LINES },
+						() => "\tborder: 1px solid red;",
+					),
+					"}",
+					".a {",
+					"",
+				].join("\n"),
+			);
+			const expectedStdout = buildExpectedBorderBlock(
+				file,
+				LARGE_FIXTURE_LINES,
+			);
+			const result = await runLookCssWithSlowReader([file]);
+			expect(result.signal).toBeNull();
+			expect(result.code).toBe(2);
+			expect(result.stdout).toBe(expectedStdout);
+			const stderrLines = result.stderr.trimEnd().split(/\r?\n/);
+			expect(stderrLines.at(-1)).toBe(
+				"inset ring outside an elevation token: check could not run (exit 1)",
+			);
 		},
 	);
 });
