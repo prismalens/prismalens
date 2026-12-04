@@ -473,4 +473,41 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		expect(await coalesced()).toEqual(thirdResult);
 		expect(list).toHaveBeenCalledTimes(3);
 	});
+
+	it("coalescedList never runs two list calls at once when a caller resumes from the first call and immediately asks while a queued call is about to start", async () => {
+		const snap1: OsProcess[] = [{ pid: 1, parent: 0, created: T }];
+		const snap2: OsProcess[] = [{ pid: 2, parent: 0, created: T + 10 }];
+		const snap3: OsProcess[] = [{ pid: 3, parent: 0, created: T + 20 }];
+		const pending = [
+			deferred<OsProcess[]>(),
+			deferred<OsProcess[]>(),
+			deferred<OsProcess[]>(),
+		];
+		let calls = 0;
+		let inFlight = 0;
+		let maxInFlight = 0;
+		const coalesced = coalescedList(() => {
+			const entry = pending[calls] ?? deferred<OsProcess[]>();
+			calls++;
+			inFlight++;
+			maxInFlight = Math.max(maxInFlight, inFlight);
+			return entry.promise.finally(() => {
+				inFlight--;
+			});
+		});
+
+		const a = coalesced();
+		const b = coalesced();
+		pending[0].resolve(snap1);
+		expect(await a).toEqual(snap1);
+		const c = coalesced();
+
+		pending[1].resolve(snap2);
+		pending[2].resolve(snap3);
+		const [bResult, cResult] = await Promise.all([b, c]);
+		expect(maxInFlight).toBe(1);
+		expect(calls).toBe(2);
+		expect(bResult).toEqual(snap2);
+		expect(cResult).toEqual(snap2);
+	});
 });

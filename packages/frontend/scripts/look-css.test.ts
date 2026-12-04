@@ -3,10 +3,12 @@
 
 import { spawnSync } from "node:child_process";
 import {
+	copyFileSync,
 	existsSync,
 	mkdtempSync,
 	mkdirSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -293,6 +295,63 @@ describe("look-css.mjs", () => {
 			expect(result.error).toBeUndefined();
 			expect(result.status).toBe(0);
 			expect(result.stdout).toBe("");
+			expect(result.stderr).toBe("");
+		},
+	);
+
+	it(
+		"discovers tracked src/*.css files via git ls-files when called with no arguments and ignores untracked CSS",
+		{ timeout: TEST_TIMEOUT_MS },
+		() => {
+			const repoDir = join(tmpRoot, "git-discovery");
+			const scriptsDir = join(repoDir, "scripts");
+			const srcDir = join(repoDir, "src");
+			mkdirSync(scriptsDir, { recursive: true });
+			mkdirSync(srcDir, { recursive: true });
+
+			const scriptCopy = join(scriptsDir, "look-css.mjs");
+			copyFileSync(join(frontendDir, "scripts", "look-css.mjs"), scriptCopy);
+			symlinkSync(
+				join(frontendDir, "node_modules"),
+				join(repoDir, "node_modules"),
+				process.platform === "win32" ? "junction" : "dir",
+			);
+
+			writeFileSync(
+				join(srcDir, "a.css"),
+				".a {\n\tborder: 1px solid red;\n}\n",
+				"utf8",
+			);
+			writeFileSync(
+				join(srcDir, "b.css"),
+				".b {\n\tborder: 1px solid blue;\n}\n",
+				"utf8",
+			);
+
+			const init = spawnSync("git", ["init"], {
+				cwd: repoDir,
+				encoding: "utf8",
+			});
+			expect(init.error).toBeUndefined();
+			expect(init.status).toBe(0);
+
+			const add = spawnSync("git", ["add", "src/a.css"], {
+				cwd: repoDir,
+				encoding: "utf8",
+			});
+			expect(add.error).toBeUndefined();
+			expect(add.status).toBe(0);
+
+			const result = spawnSync(process.execPath, [scriptCopy], {
+				cwd: tmpRoot,
+				encoding: "utf8",
+			});
+			expect(result.error).toBeUndefined();
+			expect(result.status).toBe(1);
+			expect(result.stdout).toBe(
+				"border as structure:\nsrc/a.css:2:\tborder: 1px solid red;\n\n",
+			);
+			expect(result.stdout).not.toContain("src/b.css");
 			expect(result.stderr).toBe("");
 		},
 	);
