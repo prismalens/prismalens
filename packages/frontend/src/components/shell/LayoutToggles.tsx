@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { PanelBottom, PanelRight } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { HeaderToggle } from "@/components/thread/HeaderToggle";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
@@ -79,17 +85,22 @@ function useKeys(action: string): string[] | undefined {
 	const [keys, setKeys] = useState<string[]>();
 	useEffect(() => {
 		let live = true;
+		let off = () => {};
 		void Promise.all([
 			import("@/components/kit/menu-entries"),
 			import("@/lib/shortcuts"),
 		]).then(
 			([m, s]) => {
-				if (live) setKeys(m.keyText(s.bindingOf(action)).split("+"));
+				if (!live) return;
+				const read = () => setKeys(m.keyText(s.bindingOf(action)).split("+"));
+				read();
+				off = s.onRemaps(read);
 			},
 			() => {},
 		);
 		return () => {
 			live = false;
+			off();
 		};
 	}, [action]);
 	return keys;
@@ -112,6 +123,18 @@ export function LayoutToggles({
 		() => current,
 		() => null,
 	);
+	// The pair moves between header and panel as the panel docks or floats: the focused one's twin
+	// takes focus a frame later.
+	const focused = useRef<string | null>(null);
+	useLayoutEffect(() => () => {
+		const id = focused.current;
+		if (!id) return;
+		requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (at && at !== document.body && at.isConnected) return;
+			document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.focus();
+		});
+	});
 	const terminalKeys = useKeys("app.terminal");
 	const panelKeys = useKeys("app.rightPanel");
 	const width = useRightPanelWidth();
@@ -124,6 +147,16 @@ export function LayoutToggles({
 		<div
 			className="flex shrink-0 items-center gap-1"
 			data-testid="layout-toggles"
+			onFocus={(e) => {
+				focused.current = e.target.dataset.testid ?? null;
+			}}
+			onBlur={(e) => {
+				const from = e.target;
+				// A button removed while focused still blurs; only one still on the page lets go.
+				queueMicrotask(() => {
+					if (from.isConnected) focused.current = null;
+				});
+			}}
 		>
 			{!phone && (
 				<HeaderToggle
