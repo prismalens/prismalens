@@ -2,12 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 // `pnpm sim baseline` (LOOK2-0a): today's sim walk as one repeatable run, stamped with the
-// commit it ran on. Up with every condition, the conditions report, the judge evidence, the
-// F1 journeys, then down; manifest.json records each step's command, exit code and time.
+// commit it ran on. On a sim of its own: up with every condition (a freshly packed tarball),
+// the conditions report, the judge evidence, the F1 journeys, then down. manifest.json
+// records each step, the artifact's verified build and what each step was checked to write.
 //   pnpm sim baseline [--out <dir>] [--profile all] [--themes dark,light]
-//                     [--skip-walk] [--skip-judge] [--skip-f1] [--allow-dirty]
+//                     [--skip-judge] [--skip-f1] [--allow-dirty]
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
+	cpSync,
 	createWriteStream,
 	existsSync,
 	mkdirSync,
@@ -20,10 +23,12 @@ import { join, relative, resolve } from "node:path";
 import { ROOT } from "./lib.mjs";
 
 const SIM_JS = join(ROOT, "scripts/sim/sim.mjs");
+/** The sim this command owns; short, since the packed install nests deep under it. */
+const OWN_SIM = join(ROOT, ".sim-bl");
 
 /**
- * @typedef {{ name: string, args: string[], exit: number, ms: number, log: string, skipped?: boolean }} Step
- * @typedef {{ sha: () => string, dirty: () => boolean, branch: () => string, now: () => Date, simDir: string, run: (args: string[], log: string) => Promise<number>, readSimState: () => { run?: string } | null, log: (m: string) => void }} Deps
+ * @typedef {{ name: string, args: string[], exit: number, ms: number, log: string, skipped?: boolean, diagnostic?: boolean }} Step
+ * @typedef {{ sha: () => string, dirty: () => boolean, branch: () => string, now: () => Date, simDir: string, run: (args: string[], log: string, env: Record<string, string>) => Promise<number>, log: (m: string) => void }} Deps
  */
 
 const git = (/** @type {string[]} */ args) =>
@@ -34,12 +39,16 @@ const git = (/** @type {string[]} */ args) =>
 	}).trim();
 
 /** Runs `node sim.mjs <args>` with its output teed into `log`; resolves its exit code. */
-function runSim(/** @type {string[]} */ args, /** @type {string} */ log) {
+function runSim(
+	/** @type {string[]} */ args,
+	/** @type {string} */ log,
+	/** @type {Record<string, string>} */ env,
+) {
 	return new Promise((done) => {
 		const file = createWriteStream(log);
 		const child = spawn(process.execPath, [SIM_JS, ...args], {
 			cwd: ROOT,
-			env: process.env,
+			env: { ...process.env, ...env },
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 		});
@@ -53,23 +62,14 @@ function runSim(/** @type {string[]} */ args, /** @type {string} */ log) {
 	});
 }
 
-/** @param {string} simDir */
-const simState = (simDir) => () => {
-	const f = join(simDir, "state.json");
-	return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
-};
-
-const SIM_DIR = resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim"));
-
 /** @type {Deps} */
 export const defaultDeps = {
 	sha: () => git(["rev-parse", "HEAD"]),
 	dirty: () => git(["status", "--porcelain"]).length > 0,
 	branch: () => git(["rev-parse", "--abbrev-ref", "HEAD"]),
 	now: () => new Date(),
-	simDir: SIM_DIR,
+	simDir: OWN_SIM,
 	run: runSim,
-	readSimState: simState(SIM_DIR),
 	log: (m) => console.log(`[baseline] ${m}`),
 };
 
@@ -78,6 +78,67 @@ const opt = (argv, name) => {
 	const i = argv.indexOf(name);
 	return i > -1 ? argv[i + 1] : undefined;
 };
+
+const readJson = (/** @type {string} */ f) =>
+	existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
+
+const digest = (/** @type {string} */ f) =>
+	existsSync(f)
+		? createHash("sha256").update(readFileSync(f)).digest("hex")
+		: null;
+
+/**
+ * The packed artifact the sim installed: its `build` stamp (pack-cli.mjs writes the short
+ * commit) checked against `sha`, and the tarball's digest.
+ */
+export function artifactOf(
+	/** @type {string} */ simDir,
+	/** @type {string} */ sha,
+) {
+	const pkg = readJson(
+		join(simDir, "prefix", "node_modules", "prismalens", "package.json"),
+	);
+	const packDir = join(ROOT, "packages/cli/dist-pack");
+	const tgz = existsSync(packDir)
+		? readdirSync(packDir).find((f) => f.endsWith(".tgz"))
+		: undefined;
+	const build = pkg?.build ?? null;
+	return {
+		version: pkg?.version ?? null,
+		build,
+		tarball: tgz ?? null,
+		sha256: tgz ? digest(join(packDir, tgz)) : null,
+		verified:
+			typeof build === "string" && build.length >= 7 && sha.startsWith(build),
+	};
+}
+
+/** What the up step left: the sheet's stage rows that failed. */
+export function stagesOf(
+	/** @type {{ rows?: { id: string, ok: boolean }[] } | null} */ sheet,
+) {
+	const rows = sheet?.rows ?? [];
+	return {
+		staged: rows.length,
+		failed: rows.filter((r) => !r.ok).map((r) => r.id),
+	};
+}
+
+/** The files judge-evidence must have written for its evidence to count. */
+export function evidenceOf(/** @type {string} */ dir) {
+	const compare = join(dir, "compare");
+	return {
+		playwrightReport: existsSync(join(dir, "playwright.json")),
+		measures: existsSync(join(dir, "measures.md")),
+		checks: existsSync(join(dir, "checks.md")),
+		compareImages: existsSync(compare)
+			? readdirSync(compare).filter((f) => f.endsWith(".png")).length
+			: 0,
+		frontendBuild: digest(
+			join(ROOT, "packages/frontend/dist/client/index.html"),
+		),
+	};
+}
 
 /** @param {string[]} argv @param {Partial<Deps>} [over] @returns {Promise<number>} */
 export async function main(argv, over = {}) {
@@ -91,10 +152,15 @@ export async function main(argv, over = {}) {
 		);
 		return 2;
 	}
+	if (existsSync(join(deps.simDir, "state.json"))) {
+		console.error(
+			`[baseline] ${deps.simDir} holds a sim already (another baseline?); take it down with PRISMALENS_SIM_DIR=${deps.simDir} pnpm sim down`,
+		);
+		return 2;
+	}
 	const started = deps.now();
 	const profile = opt(argv, "--profile") ?? "all";
 	const themes = opt(argv, "--themes") ?? "dark,light";
-	// Outside the sim dir: `sim up` empties it.
 	const out = resolve(
 		opt(argv, "--out") ??
 			join(
@@ -108,50 +174,53 @@ export async function main(argv, over = {}) {
 		return 2;
 	}
 	mkdirSync(join(out, "logs"), { recursive: true });
+	// Every step reads and writes this sim only; the commit stamps F1 too.
+	const env = { PRISMALENS_SIM_DIR: deps.simDir, PRISMALENS_STAMP_COMMIT: sha };
 
 	/** @type {Step[]} */
 	const steps = [];
 	const step = async (
 		/** @type {string} */ name,
 		/** @type {string[]} */ args,
-		skip = false,
+		/** @type {{ skip?: boolean, diagnostic?: boolean }} */ o = {},
 	) => {
 		const log = join(out, "logs", `${name}.log`);
-		if (skip) {
-			steps.push({
-				name,
-				args,
-				exit: 0,
-				ms: 0,
-				log: relative(out, log),
-				skipped: true,
-			});
+		const base = {
+			name,
+			args,
+			log: relative(out, log),
+			...(o.diagnostic ? { diagnostic: true } : {}),
+		};
+		if (o.skip) {
+			steps.push({ ...base, exit: 0, ms: 0, skipped: true });
 			return 0;
 		}
 		deps.log(`${name}: node scripts/sim/sim.mjs ${args.join(" ")}`);
 		const t = Date.now();
-		const exit = await deps.run(args, log);
-		steps.push({
-			name,
-			args,
-			exit,
-			ms: Date.now() - t,
-			log: relative(out, log),
+		const exit = await deps.run(args, log, env).catch((e) => {
+			deps.log(`${name} threw: ${e instanceof Error ? e.message : String(e)}`);
+			return 1;
 		});
+		steps.push({ ...base, exit, ms: Date.now() - t });
 		return exit;
 	};
 
-	const walk = !has("--skip-walk");
 	const f1 = !has("--skip-f1");
-	const needSim = walk || f1;
+	const judge = !has("--skip-judge");
+	/** @type {string | null} */
 	let run = null;
+	/** @type {ReturnType<typeof artifactOf> | null} */
+	let artifact = null;
+	/** @type {ReturnType<typeof stagesOf> | null} */
+	let stages = null;
+	let upOk = false;
 	try {
 		// --rebuild: a packed sim otherwise reuses whatever tarball an earlier commit left.
-		const upExit = needSim
-			? await step("up", ["up", "--profile", profile, "--rebuild"])
-			: await step("up", [], true);
-		run = deps.readSimState()?.run ?? null;
-		const simOk = needSim && upExit === 0;
+		upOk = (await step("up", ["up", "--profile", profile, "--rebuild"])) === 0;
+		run = readJson(join(deps.simDir, "state.json"))?.run ?? null;
+		artifact = artifactOf(deps.simDir, sha);
+		stages = stagesOf(readJson(join(deps.simDir, "sheet.json")));
+		// Diagnostic: it fails on any untested condition, which is today's state, not this run's.
 		await step(
 			"report",
 			[
@@ -161,7 +230,7 @@ export async function main(argv, over = {}) {
 				"--out",
 				join(out, "report"),
 			],
-			!walk || !simOk,
+			{ skip: !upOk, diagnostic: true },
 		);
 		await step(
 			"judge-evidence",
@@ -171,23 +240,49 @@ export async function main(argv, over = {}) {
 				join(out, "evidence"),
 				"--themes",
 				themes,
-				...(simOk ? ["--checks-sim", deps.simDir] : []),
+				...(upOk ? ["--checks-sim", deps.simDir] : []),
 			],
-			has("--skip-judge"),
+			{ skip: !judge },
 		);
-		await step(
-			"f1",
-			["f1", "--case", "all", "--out", join(out, "f1")],
-			!f1 || !simOk,
-		);
+		await step("f1", ["f1", "--case", "all", "--out", join(out, "f1")], {
+			skip: !f1 || !upOk,
+		});
 	} finally {
-		await step("down", ["down"], !needSim);
+		// The sim's own record (sheet, stamps, logs) outlives it, beside the evidence.
+		for (const part of ["sheet.json", "sheet.md", "stamps", "logs"]) {
+			const from = join(deps.simDir, part);
+			if (existsSync(from))
+				cpSync(from, join(out, "sim", part), { recursive: true });
+		}
+		await step("down", ["down"]);
 	}
-	// A step skipped because `up` failed is a failure of the run, not a choice.
-	const upFailed = steps.some(
-		(s) => s.name === "up" && !s.skipped && s.exit !== 0,
-	);
-	const failed = upFailed || steps.some((s) => !s.skipped && s.exit !== 0);
+	const evidence = judge ? evidenceOf(join(out, "evidence")) : null;
+	const f1Stamps = f1
+		? ["h", "f"].map((c) => readJson(join(out, "f1", `f1-${c}.json`)))
+		: [];
+	/** @type {string[]} */
+	const problems = [];
+	for (const s of steps)
+		if (!s.skipped && !s.diagnostic && s.exit !== 0)
+			problems.push(`${s.name} exited ${s.exit}`);
+	if (!upOk)
+		problems.push("the sim did not come up, so the walk and F1 did not run");
+	if (upOk && !artifact?.verified)
+		problems.push(
+			`the installed build is ${artifact?.build ?? "unknown"}, not ${sha.slice(0, 7)}`,
+		);
+	if (stages?.failed.length)
+		problems.push(`stages failed: ${stages.failed.join(", ")}`);
+	if (evidence) {
+		if (!evidence.playwrightReport)
+			problems.push("no Playwright report from the matrix");
+		if (!evidence.measures) problems.push("no measures.md");
+		if (!evidence.checks) problems.push("no checks.md");
+		if (!evidence.compareImages) problems.push("no comparison images");
+	}
+	if (f1 && upOk)
+		for (const [i, s] of f1Stamps.entries())
+			if (!s) problems.push(`no F1-${i ? "F" : "H"} stamp`);
 	const manifest = {
 		version: 1,
 		sha,
@@ -200,9 +295,18 @@ export async function main(argv, over = {}) {
 		os: `${platform()} ${release()} ${arch()}`,
 		profile,
 		themes,
-		ok: !failed,
+		ok: problems.length === 0,
+		complete: steps.every((s) => !s.skipped),
+		problems,
+		artifact,
+		stages,
+		evidence,
+		f1: f1Stamps.map((s) =>
+			s ? { case: s.case, result: s.result, cause: s.cause ?? null } : null,
+		),
 		steps,
 		paths: {
+			sim: "sim",
 			report: "report",
 			evidence: "evidence",
 			compare: "evidence/compare",
@@ -215,6 +319,8 @@ export async function main(argv, over = {}) {
 		join(out, "manifest.json"),
 		`${JSON.stringify(manifest, null, "\t")}\n`,
 	);
-	deps.log(`${failed ? "failed" : "done"}: ${join(out, "manifest.json")}`);
-	return failed ? 1 : 0;
+	deps.log(
+		`${manifest.ok ? "ok" : `not ok: ${problems.join("; ")}`}; ${join(out, "manifest.json")}`,
+	);
+	return manifest.ok ? 0 : 1;
 }

@@ -150,6 +150,11 @@ const samePath = (/** @type {string} */ a, /** @type {string} */ b) => {
 	return norm(a) === norm(b);
 };
 
+/** The F1-H target: an RTL name (every tenth is one) whose twin at index 9 shares its prefix. */
+export const TARGET = 59;
+/** A slice exactly ten seeded names hold: w050..w059. */
+export const SLICE = "reconciliation-w05";
+
 /** Distinct tails on one long shared stem; RTL names mix Arabic and Hebrew with LTR. */
 export function similarNames(count = 100) {
 	const stem = "checkout-service-payments-gateway-reconciliation-";
@@ -198,7 +203,7 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		template,
 	);
 	const names = similarNames(100);
-	/** @type {{ name: string, source: string, id: string, fullName: string }[]} */
+	/** @type {{ name: string, source: string, id: string, url: string, fullName: string }[]} */
 	const repos = [];
 	for (const name of names) {
 		const source = join(root, name);
@@ -211,11 +216,14 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 			name,
 			source,
 			id: p.id,
+			url: p.url ?? source,
 			fullName: p.fullName ?? p.name ?? name,
 		});
 	}
-	// A middle twin: its neighbours share every char but the last few.
-	const target = repos[57];
+	const target = repos[TARGET];
+	// Every seeded name holding this slice: the target, its RTL twin and eight LTR ones.
+	const slice = SLICE;
+	const twins = repos.filter((r) => r.fullName.includes(slice)).length;
 
 	const { chromium } = createRequire(
 		join(ROOT, "packages/frontend/package.json"),
@@ -234,13 +242,21 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		const trigger = page.getByRole("button", { name: /^Subject:/ });
 		await trigger.waitFor({ timeout: 60_000 });
 		await trigger.click();
-		await page.getByTestId("picker-search").fill(target.name.slice(-6));
+		// A slice several rows share, so a list still paging in can't pass by luck.
+		await page.getByTestId("picker-search").fill(slice);
+		const options = page.getByRole("option");
+		const until = Date.now() + 60_000;
+		while ((await options.count()) !== twins && Date.now() < until)
+			await sleep(500);
+		const shown = await options.count();
+		if (shown !== twins)
+			throw new Error(
+				`the picker shows ${shown} rows for "${slice}", not the ${twins} seeded`,
+			);
 		const option = page.getByRole("option", {
 			name: target.fullName,
 			exact: true,
 		});
-		await option.waitFor({ timeout: 20_000 });
-		const shown = await page.getByRole("option").count();
 		await page.screenshot({ path: join(out, "f1-h-picker.png") });
 		evidence.push("f1-h-picker.png");
 		await option.click();
@@ -267,26 +283,29 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		await page.screenshot({ path: join(out, "f1-h-thread.png") });
 		evidence.push("f1-h-thread.png");
 		const repo = run.workspace.repos[0];
-		const commonDir = resolve(
-			run.workspace.cwd,
-			git(["rev-parse", "--git-common-dir"], run.workspace.cwd),
-		);
+		const commonOf = (/** @type {string} */ dir) =>
+			resolve(dir, git(["rev-parse", "--git-common-dir"], dir));
+		const commonDir = commonOf(run.workspace.cwd);
+		const targetCommon = commonOf(target.source);
 		const observed = {
 			repos: repos.length,
+			slice,
 			optionsShown: shown,
-			target: target.source,
+			target: target.fullName,
+			targetUrl: target.url,
 			threadId: id,
 			repositoryId: run.repositoryId ?? null,
 			repoUrl: repo.url,
 			worktree: run.workspace.cwd,
 			gitCommonDir: commonDir,
+			targetGitCommonDir: targetCommon,
 		};
 		const fails = [];
 		if (run.repositoryId && run.repositoryId !== target.id)
 			fails.push(`thread's project is ${run.repositoryId}, not ${target.id}`);
-		if (!samePath(repo.url, target.source))
-			fails.push(`thread's repo is ${repo.url}, not ${target.source}`);
-		if (!samePath(commonDir, join(target.source, ".git")))
+		if (!samePath(repo.url, target.url))
+			fails.push(`thread's repo is ${repo.url}, not ${target.url}`);
+		if (!samePath(commonDir, targetCommon))
 			fails.push(`worktree's git dir is ${commonDir}, not the target's`);
 		await call(`/investigations/${id}/cancel`, {
 			method: "POST",
@@ -317,111 +336,160 @@ export function decisionsFor(
 	).length;
 }
 
-/** F1-F: an approval pending across a host restart. */
-async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
-	let { api: call } = await api(sim);
-	const id = await startThread(call, "ask", "F1-F approval across a restart");
-	/** @type {any} */
-	let ask = null;
-	for (let i = 0; i < 120 && !ask; i++) {
-		const { asks } = await call("/threads/asks");
-		ask =
-			asks.find((/** @type {any} */ a) => a.ask.threadId === id)?.ask ?? null;
-		if (!ask) await sleep(500);
+/** `sim restart`'s line: the old and new server pids and the downtime. */
+export function parseRestart(/** @type {string} */ text) {
+	const m = text.match(/\(pid (\d+) -> (\d+)\) in (\d+) ms/);
+	return m
+		? { oldPid: Number(m[1]), newPid: Number(m[2]), ms: Number(m[3]) }
+		: null;
+}
+
+const alive = (/** @type {number} */ pid) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
 	}
-	if (!ask) throw new Error(`thread ${id} raised no ask within 60 s`);
-	const statusOf = async () =>
-		(await call("/threads/statuses", { method: "POST", body: { ids: [id] } }))
-			.statuses?.[id]?.status ?? null;
-	const before = await statusOf();
-	const restartOut = execFileSync(
-		process.execPath,
-		[join(ROOT, "scripts/sim/sim.mjs"), "restart"],
-		{ cwd: ROOT, encoding: "utf8", windowsHide: true, env: process.env },
-	);
-	const restartMs = Number(restartOut.match(/in (\d+) ms/)?.[1] ?? -1);
-	({ api: call } = await api(sim));
-	// The server settles a cut-off turn shortly after boot: read once it stops moving.
-	let after = await statusOf();
-	for (let i = 0; i < 40; i++) {
-		await sleep(500);
-		const next = await statusOf();
-		if (next === after && i >= 10) break;
-		after = next;
-	}
-	const { asks } = await call("/threads/asks");
-	const stillPending = asks.some(
-		(/** @type {any} */ a) =>
-			a.ask.threadId === id && a.ask.askId === ask.askId,
-	);
-	const answer = (/** @type {string} */ decision) =>
-		call(`/investigations/${id}/asks/${ask.askId}`, {
+};
+
+/** An answer's HTTP outcome: `answered:<outcome>` or `refused:<status>`. */
+async function answerAsk(
+	/** @type {(p: string, i?: any) => Promise<any>} */ call,
+	/** @type {string} */ id,
+	/** @type {string} */ askId,
+) {
+	try {
+		const r = await call(`/investigations/${id}/asks/${askId}`, {
 			method: "POST",
-			body: { decision },
-			ok: [400, 403, 404, 409, 410],
-		}).then(
-			(r) =>
-				r?.outcome
-					? `answered:${r.outcome}`
-					: `refused:${r?.code ?? r?.message ?? "?"}`,
-			(e) =>
-				`refused:${e instanceof Error ? e.message.slice(0, 80) : String(e)}`,
-		);
-	const first = await answer("approve");
-	const second = await answer("approve");
-	await sleep(1000);
-	const decisions = decisionsFor(await events(call, id), ask.askId);
-	const observed = {
-		threadId: id,
-		askId: ask.askId,
-		before,
-		after,
-		stillPending,
-		firstAnswer: first,
-		secondAnswer: second,
-		decisions,
-		restartMs,
-	};
-	writeFileSync(
-		join(out, "f1-f-detail.json"),
-		`${JSON.stringify(observed, null, "\t")}\n`,
-	);
-	await call(`/investigations/${id}/cancel`, {
-		method: "POST",
-		body: {},
-		ok: [404, 409],
-	});
-	if (before !== "approval")
+			body: { decision: "approve" },
+		});
+		return `answered:${r?.outcome ?? "?"}`;
+	} catch (e) {
+		const status = String(e instanceof Error ? e.message : e).match(
+			/→ (\d{3})/,
+		)?.[1];
+		return `refused:${status ?? "error"}`;
+	}
+}
+
+/**
+ * F1-F's verdict from what was observed. Pass: still pending after the restart, answered
+ * once, the duplicate refused with 409, one decision. Skip by name (L3 not built): read
+ * Interrupted, the ask gone from pending, the stale answer refused with 409, no decision.
+ * @param {{ before: string | null, after: string | null, stillPending: boolean, firstAnswer: string, secondAnswer: string, decisions: number }} o
+ * @returns {{ result: "pass" | "fail" | "skipped", cause?: string }}
+ */
+export function verdictF(o) {
+	if (o.before !== "approval")
 		return {
 			result: "fail",
-			cause: `before the restart the thread read ${before}, not approval`,
-			observed,
-			evidence: ["f1-f-detail.json"],
+			cause: `before the restart the thread read ${o.before}, not approval`,
 		};
-	const full =
-		after === "approval" &&
-		stillPending &&
-		first.startsWith("answered:") &&
-		second.startsWith("refused:") &&
-		decisions === 1;
-	if (full) return { result: "pass", observed, evidence: ["f1-f-detail.json"] };
-	// Today's honest outcome: Interrupted, the stale ask can't be approved, nothing decided.
-	const honest =
-		after === "interrupted" &&
-		first.startsWith("refused:") &&
-		second.startsWith("refused:") &&
-		decisions === 0;
-	if (honest)
-		return {
-			result: "skipped",
-			cause: F_SKIP_CAUSE,
-			observed,
-			evidence: ["f1-f-detail.json"],
-		};
+	if (
+		o.after === "approval" &&
+		o.stillPending &&
+		o.firstAnswer === "answered:approved" &&
+		o.secondAnswer === "refused:409" &&
+		o.decisions === 1
+	)
+		return { result: "pass" };
+	if (
+		o.after === "interrupted" &&
+		!o.stillPending &&
+		o.firstAnswer === "refused:409" &&
+		o.secondAnswer === "refused:409" &&
+		o.decisions === 0
+	)
+		return { result: "skipped", cause: F_SKIP_CAUSE };
 	return {
 		result: "fail",
-		cause: `after the restart: status ${after}, pending ${stillPending}, answers ${first} / ${second}, decisions ${decisions}`,
-		observed,
-		evidence: ["f1-f-detail.json"],
+		cause: `after the restart: status ${o.after}, pending ${o.stillPending}, answers ${o.firstAnswer} / ${o.secondAnswer}, decisions ${o.decisions}`,
 	};
+}
+
+/** F1-F: an approval pending across a host restart, with Resume after a restart off. */
+async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
+	let { api: call } = await api(sim);
+	// Off, as host.restart sets it: the outcome doesn't depend on whoever ran the sim before.
+	const { resumeAfterRestart: policyWas } = await call("/settings/harness");
+	await call("/settings/harness", {
+		method: "PATCH",
+		body: { resumeAfterRestart: false },
+	});
+	const id = await startThread(call, "ask", "F1-F approval across a restart");
+	try {
+		/** @type {any} */
+		let ask = null;
+		for (let i = 0; i < 120 && !ask; i++) {
+			const { asks } = await call("/threads/asks");
+			ask =
+				asks.find((/** @type {any} */ a) => a.ask.threadId === id)?.ask ?? null;
+			if (!ask) await sleep(500);
+		}
+		if (!ask) throw new Error(`thread ${id} raised no ask within 60 s`);
+		const statusOf = async () =>
+			(await call("/threads/statuses", { method: "POST", body: { ids: [id] } }))
+				.statuses?.[id]?.status ?? null;
+		const before = await statusOf();
+		const restartOut = execFileSync(
+			process.execPath,
+			[join(ROOT, "scripts/sim/sim.mjs"), "restart"],
+			{ cwd: ROOT, encoding: "utf8", windowsHide: true, env: process.env },
+		);
+		const restart = parseRestart(restartOut);
+		if (!restart)
+			throw new Error(`sim restart printed no restart line: ${restartOut}`);
+		if (restart.oldPid === restart.newPid || alive(restart.oldPid))
+			throw new Error(
+				`the old server (pid ${restart.oldPid}) did not stop: ${restartOut}`,
+			);
+		({ api: call } = await api(sim));
+		// The server settles a cut-off turn shortly after boot: read once it stops moving.
+		let after = await statusOf();
+		for (let i = 0, still = 0; i < 60 && still < 10; i++) {
+			await sleep(500);
+			const next = await statusOf();
+			still = next === after ? still + 1 : 0;
+			after = next;
+		}
+		const { asks } = await call("/threads/asks");
+		const stillPending = asks.some(
+			(/** @type {any} */ a) =>
+				a.ask.threadId === id && a.ask.askId === ask.askId,
+		);
+		const firstAnswer = await answerAsk(call, id, ask.askId);
+		const secondAnswer = await answerAsk(call, id, ask.askId);
+		await sleep(1000);
+		const decisions = decisionsFor(await events(call, id), ask.askId);
+		const observed = {
+			threadId: id,
+			askId: ask.askId,
+			resumeAfterRestart: false,
+			resumeAfterRestartWas: policyWas ?? null,
+			before,
+			after,
+			stillPending,
+			firstAnswer,
+			secondAnswer,
+			decisions,
+			restart,
+		};
+		writeFileSync(
+			join(out, "f1-f-detail.json"),
+			`${JSON.stringify(observed, null, "\t")}\n`,
+		);
+		return { ...verdictF(observed), observed, evidence: ["f1-f-detail.json"] };
+	} finally {
+		await call(`/investigations/${id}/cancel`, {
+			method: "POST",
+			body: {},
+			ok: [404, 409],
+		}).catch(() => undefined);
+		if (policyWas !== undefined && policyWas !== false)
+			await call("/settings/harness", {
+				method: "PATCH",
+				body: { resumeAfterRestart: policyWas },
+			}).catch(() => undefined);
+	}
 }
