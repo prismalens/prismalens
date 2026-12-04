@@ -368,6 +368,11 @@ export function AskDock({
 	);
 }
 
+/** One question with one pick: a tap on an option answers it. */
+function singlePick(questions: readonly AskQuestion[]): boolean {
+	return questions.length === 1 && !questions[0]?.multiSelect;
+}
+
 function AskBody({
 	ask,
 	threadId,
@@ -381,7 +386,10 @@ function AskBody({
 	const secret = useAnswerSecret();
 	const [error, setError] = useState<string | null>(null);
 	const busy = locked || answer.isPending || secret.isPending;
-	useAskWaiting(!locked);
+	// A lone single-select question answers on a tap: it has no one action to lead with.
+	useAskWaiting(
+		!locked && !(ask.kind === "question" && singlePick(ask.questions ?? [])),
+	);
 	const send = (a: AskAnswer) => {
 		setError(null);
 		answer.mutate(
@@ -485,7 +493,7 @@ function Approval({
 					onChange={(e) => setReason(e.target.value)}
 					data-testid="ask-dock-reason"
 				/>
-				<Button type="submit" variant="secondary" disabled={busy}>
+				<Button type="submit" variant={variant} disabled={busy}>
 					Deny
 				</Button>
 			</form>
@@ -573,7 +581,7 @@ function Questions({
 				[q.id]: { options, other: q.multiSelect ? now.other : null },
 			};
 		});
-	const single = questions.length === 1 && !questions[0]?.multiSelect;
+	const single = singlePick(questions);
 	const submit = (p: Picks) =>
 		onAnswer({
 			kind: "question",
