@@ -2051,7 +2051,7 @@ function OperatorMessage({
 	return (
 		<li
 			className={cn(
-				"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-[10px] bg-surface-2 px-3 py-2 text-read outline-none focus-visible:ring-2 focus-visible:ring-accent",
+				"group/msg relative flex max-w-(--own-w) flex-col gap-0.5 self-end rounded-[10px] bg-surface-3 px-3 py-2 text-read outline-none focus-visible:ring-2 focus-visible:ring-accent",
 				ENTER,
 			)}
 			data-testid="transcript-operator"
