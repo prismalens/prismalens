@@ -42,6 +42,21 @@ export function useRightPanelControl(control: RightPanelControl | null) {
 	const disabled = !!control?.disabled;
 	const controls = control?.controls ?? "";
 	const phone = !!control?.phone;
+	const was = useRef(open);
+	useEffect(() => {
+		const closed = was.current && !open;
+		was.current = open;
+		if (!closed) return;
+		// Closing drops focus with the panel; it lands on the toggle that comes back in the header.
+		const frame = requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (at && at !== document.body && at.isConnected) return;
+			document
+				.querySelector<HTMLElement>('[data-testid="panel-toggle"]')
+				?.focus();
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [open]);
 	useEffect(() => {
 		if (!has) return;
 		const mine: RightPanelControl = {
@@ -62,10 +77,15 @@ export function useRightPanelControl(control: RightPanelControl | null) {
 const keysOf = (action: string) => keyText(bindingOf(action)).split("+");
 
 /**
- * The terminal and right panel toggles at every page header's end, in one fixed place.
+ * The terminal and right panel toggles at the window's top right on every page: the header's
+ * end, or the panel's tab row while the panel is open, so they never move under the pointer.
  * A page with no right panel shows its toggle inert, with a hint saying so.
  */
-export function LayoutToggles() {
+export function LayoutToggles({
+	place = "header",
+}: {
+	place?: "header" | "panel";
+}) {
 	const phone = useMediaQuery(PHONE);
 	const { bottomPanel } = useLayoutPrefs();
 	const right = useSyncExternalStore(
@@ -74,7 +94,8 @@ export function LayoutToggles() {
 		() => null,
 	);
 	// A phone has no bottom panel; its right panel is a sheet, toggled here only where the page asks.
-	if (phone && !right?.phone) return null;
+	if (phone && (place === "panel" || !right?.phone)) return null;
+	if (place === "header" && !phone && right?.open) return null;
 	return (
 		<div
 			className="flex shrink-0 items-center gap-1"

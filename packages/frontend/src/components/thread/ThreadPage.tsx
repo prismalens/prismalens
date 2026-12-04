@@ -1113,20 +1113,25 @@ export function ThreadPage({ id }: { id: string }) {
 			...(search.split ? { split: search.split } : {}),
 		}),
 	);
+	// The hint sits on a wrapper: the menu's trigger slot takes one element, not the hint's pair.
 	const paneMenu = (
-		<PaneMenu
-			tools={panes.tools}
-			trigger={
-				<button
-					type="button"
-					aria-label="Add a tab"
-					className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3"
-					data-testid="pane-menu"
-				>
-					<Plus className="size-3.5" aria-hidden />
-				</button>
-			}
-		/>
+		<Hint label="Add a tab">
+			<span className="flex">
+				<PaneMenu
+					tools={panes.tools}
+					trigger={
+						<button
+							type="button"
+							aria-label="Add a tab"
+							className="flex size-7 shrink-0 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 data-[state=open]:bg-surface-3"
+							data-testid="pane-menu"
+						>
+							<Plus className="size-3.5" aria-hidden />
+						</button>
+					}
+				/>
+			</span>
+		</Hint>
 	);
 	// Settling clears the view the thread opened (#1024); leaving the page does too.
 	useEffect(
@@ -2073,6 +2078,7 @@ ${about}`
 						{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
 						<DetailsDock
 							off={phone || panelOpen}
+							button={false}
 							rows={cardRows ?? null}
 							layout={boxLayout}
 							height={BOX_H}
