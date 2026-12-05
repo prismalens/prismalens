@@ -94,10 +94,10 @@ export function KitPopover({
 					{...contentProps}
 					onEscapeKeyDown={(e) => {
 						// Escape inside an input method ends the composition; it never closes the popup.
+						escapeAsked.current = e;
 						escapeKept.current = false;
 						if (e.isComposing || e.keyCode === 229) return e.preventDefault();
-						contentProps?.onEscapeKeyDown?.(e);
-						escapeKept.current = e.defaultPrevented;
+						escapeKept.current = callerKeeps(e);
 						// Focus inside: the content closes on this key after its caller's onKeyDown,
 						// which may still cancel it. Focus elsewhere (the trigger): Radix dismisses.
 						const at = e.target instanceof Node ? e.target : null;
@@ -126,8 +126,13 @@ export function KitPopover({
 						contentProps?.onKeyDown?.(e);
 						e.preventDefault = prevent;
 						if (escapedHere(e)) {
-							const kept = escapeKept.current || cancelled;
+							// A newer layer (a toast) took the key from Radix: the caller is asked here.
+							const asked = escapeAsked.current === e.nativeEvent;
+							const kept =
+								(asked ? escapeKept.current : callerKeeps(e.nativeEvent)) ||
+								cancelled;
 							escapeKept.current = false;
+							escapeAsked.current = null;
 							if (!kept) change(false);
 							return;
 						}
