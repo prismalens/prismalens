@@ -82,7 +82,9 @@ export function entryOf<Id extends ActionId>(
 	const facts = factsOf(ctx) as ActionFacts<Id>;
 	if (!a || (a.when && !a.when(facts))) return null;
 	const off = a.disabled?.(facts);
-	const pending = isPending(actionKey(id, ctx));
+	const key = actionKey(id, ctx);
+	const pending = isPending(key);
+	const offWhy = typeof off === "string" ? off : undefined;
 	return {
 		// The row's id drops the object prefix, so test ids read `menu-archive`.
 		id: id.slice(id.indexOf(".") + 1),
@@ -90,7 +92,9 @@ export function entryOf<Id extends ActionId>(
 		icon: value<ActionCtx<Id>, LucideIcon>(a.icon, ctx),
 		danger: a.destructive,
 		disabled: !!off || pending,
-		why: pending ? "Running" : typeof off === "string" ? off : undefined,
+		why: pending ? "Running" : offWhy,
+		pendingKey: key,
+		idle: { disabled: !!off, why: offWhy },
 		checked: a.checked?.(ctx),
 		keys: keysOf(id),
 		pending: pending || undefined,

@@ -37,6 +37,8 @@ export function KitPopover({
 	const placed = side === "right" && !roomy ? "bottom" : side;
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const tabbedOut = useRef(false);
+	// A caller that cancelled Escape keeps the popup open, whichever layer Radix gave the key.
+	const escapeKept = useRef(false);
 	useHandoff(handoff, triggerRef);
 	const [own, setOwn] = useState(!!defaultOpen);
 	const shown = open ?? own;
@@ -71,13 +73,16 @@ export function KitPopover({
 					collisionPadding={{ top: titleRowHeight(), bottom: 8, left: 8 }}
 					aria-label={label}
 					data-float="pop"
+					data-escape="own"
 					data-family={family}
 					className={cn(SURFACE, FAMILY_CLASS[family], "p-1")}
 					{...contentProps}
 					onEscapeKeyDown={(e) => {
 						// Escape inside an input method ends the composition; it never closes the popup.
-						if (e.isComposing || e.keyCode === 229) e.preventDefault();
-						else contentProps?.onEscapeKeyDown?.(e);
+						escapeKept.current = false;
+						if (e.isComposing || e.keyCode === 229) return e.preventDefault();
+						contentProps?.onEscapeKeyDown?.(e);
+						escapeKept.current = e.defaultPrevented;
 					}}
 					onCloseAutoFocus={(e) => {
 						if (live.current) {
@@ -92,8 +97,15 @@ export function KitPopover({
 						contentProps?.onCloseAutoFocus?.(e);
 					}}
 					onKeyDown={(e) => {
+						const before = e.defaultPrevented;
 						contentProps?.onKeyDown?.(e);
-						if (escapedHere(e)) return change(false);
+						if (escapedHere(e)) {
+							const kept =
+								escapeKept.current || (!before && e.defaultPrevented);
+							escapeKept.current = false;
+							if (!kept) change(false);
+							return;
+						}
 						// Edge popup → after-trigger: the browser tabs on natively from the trigger.
 						if (dismiss !== "tab-out" || e.key !== "Tab") return;
 						if (e.defaultPrevented || !plainKey(e, true)) return;

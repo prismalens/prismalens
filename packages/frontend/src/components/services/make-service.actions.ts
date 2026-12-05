@@ -7,6 +7,7 @@ import {
 	defineObject,
 	type Facts,
 } from "@/components/kit/actions";
+import { keptStep } from "@/components/kit/admission";
 
 /** Make it a service, from a project's own form: create a service by name, then link the project. */
 export interface MakeServiceCtx {
@@ -31,10 +32,30 @@ export const makeServiceSubmit = defineAction({
 	steps: [{ id: "create", keep: "serviceId" }, { id: "link" }],
 	run: async (c, io) => {
 		const step = io?.step ?? (<T>(_: string, fn: () => Promise<T>) => fn());
-		// A failed link keeps the created id in this attempt, so a retry only links (#1027).
+		// A failed link keeps the created service in this attempt, so a retry only links (#1027);
+		// the form restores its name from there (`keptService`).
 		const id =
-			c.made ?? (await step("create", async () => (await c.create(c.name)).id));
+			c.made ??
+			(
+				await step("create", async () => ({
+					id: (await c.create(c.name)).id,
+					name: c.name,
+				}))
+			).id;
 		await step("link", () => c.link(id));
 		return id;
 	},
 });
+
+/**
+ * The service an unfinished attempt on this project made, if any: a form that lost its own
+ * state (a route change) shows it again, so a retry links that service under its own name.
+ */
+export function keptService(
+	repositoryId: string,
+): { id: string; name: string } | undefined {
+	const v = keptStep(`${makeServiceSubmit.id}|${repositoryId}`, "create") as
+		| { id: string; name: string }
+		| undefined;
+	return v && typeof v.id === "string" ? v : undefined;
+}

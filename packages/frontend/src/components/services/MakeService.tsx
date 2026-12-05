@@ -13,6 +13,7 @@ import {
 	useService,
 } from "@/lib/api/hooks/use-services-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { keptService } from "./make-service.actions";
 
 /**
  * Make it a service: a name only, the project's by default. Alerts reach it by the
@@ -41,10 +42,12 @@ export function MakeService({
 	const create = useCreateService();
 	const link = useLinkRepository();
 	const service = useService(linked[0] ?? "");
-	const [name, setName] = useState(created?.name ?? defaultName);
+	// The service made by an attempt whose link failed, from the caller or from admission:
+	// a retry links it under its own name, never makes another.
+	const [kept] = useState(() => created ?? keptService(repositoryId));
+	const [name, setName] = useState(kept?.name ?? defaultName);
 	const [error, setError] = useState<string | null>(null);
-	// The service made by an attempt whose link failed: a retry links it, never makes another.
-	const [made, setMade] = useState<string | null>(created?.id ?? null);
+	const [made, setMade] = useState<string | null>(kept?.id ?? null);
 	const n = name.trim();
 	const form = useActionForm(
 		"makeService.submit",

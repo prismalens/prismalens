@@ -38,6 +38,8 @@ interface Slot {
 
 const slots = new Map<string, Slot>();
 const attempts = new Map<string, Attempt>();
+/** How many `every` runs are in flight per key: none queue, but each shows the key pending. */
+const running = new Map<string, number>();
 const listeners = new Set<() => void>();
 let nextAttempt = 1;
 let version = 0;
@@ -58,7 +60,7 @@ export const admissionVersion = () => version;
 /** True while a run for this key is in flight or queued. */
 export function isPending(key: string): boolean {
 	const s = slots.get(key);
-	return !!(s?.inFlight || s?.queued);
+	return !!(s?.inFlight || s?.queued || running.get(key));
 }
 
 /** The attempt a failed run left behind for this key, if any: its id and the steps it kept. */
@@ -67,6 +69,11 @@ export function attemptOf(
 ): { id: number; steps: string[] } | undefined {
 	const a = attempts.get(key);
 	return a && { id: a.id, steps: [...a.kept.keys()] };
+}
+
+/** The value an unfinished attempt kept for one step, so a form can show what a retry resumes. */
+export function keptStep(key: string, stepId: string): unknown {
+	return attempts.get(key)?.kept.get(stepId);
 }
 
 function ioFor(key: string, checkpoints: boolean): RunIo {
@@ -108,7 +115,13 @@ function start(
 	run: (io: RunIo) => unknown,
 	checkpoints: boolean,
 ): Promise<Outcome> {
-	const p = settle(key, run, checkpoints).finally(() => {
+	let done!: (o: Outcome) => void;
+	const p = new Promise<Outcome>((resolve) => {
+		done = resolve;
+	});
+	// Reserved before `run` starts: an activation of this key from inside it sees it pending.
+	slot.inFlight = p;
+	void settle(key, run, checkpoints).then((o) => {
 		slot.inFlight = null;
 		const next = slot.queued;
 		slot.queued = null;
@@ -117,9 +130,24 @@ function start(
 			void q.then(next.resolve);
 		} else slots.delete(key);
 		tell();
+		done(o);
 	});
-	slot.inFlight = p;
 	return p;
+}
+
+function startEvery(
+	key: string,
+	run: (io: RunIo) => unknown,
+): Promise<Outcome> {
+	running.set(key, (running.get(key) ?? 0) + 1);
+	tell();
+	return settle(key, run, false).then((o) => {
+		const left = (running.get(key) ?? 1) - 1;
+		if (left) running.set(key, left);
+		else running.delete(key);
+		tell();
+		return o;
+	});
 }
 
 /**
@@ -133,7 +161,7 @@ export function admit(
 	run: (io: RunIo) => unknown,
 	opts: { checkpoints?: boolean } = {},
 ): Promise<Outcome> | null {
-	if (concurrency === "every") return settle(key, run, false);
+	if (concurrency === "every") return startEvery(key, run);
 	const checkpoints = !!opts.checkpoints && concurrency === "single";
 	let slot = slots.get(key);
 	if (!slot) {
@@ -167,5 +195,6 @@ export const refreshReads = (keys: readonly QueryKey[]) => refresh(keys);
 export function resetAdmission(): void {
 	slots.clear();
 	attempts.clear();
+	running.clear();
 	tell();
 }

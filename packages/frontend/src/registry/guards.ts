@@ -165,7 +165,7 @@ export const owned = guard(
 				return [`behaviour "${e.id}" owner ${module} does not export ${name}`];
 			const component = /\.tsx$/.test(module) && /^[A-Z]/.test(name);
 			const drawn = (c.manifest.uses[c.kind] ?? []).some(
-				(u) => u.id === e.id && u.file === module.replace(/^src\//, ""),
+				(u) => u.id === e.id && u.file === module,
 			);
 			return component && !drawn && !text.includes(`data-behaviour="${e.id}"`)
 				? [

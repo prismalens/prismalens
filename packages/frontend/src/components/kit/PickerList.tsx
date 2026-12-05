@@ -6,6 +6,7 @@ import {
 	cloneElement,
 	isValidElement,
 	type KeyboardEvent,
+	type MouseEvent,
 	type PointerEvent,
 	type ReactElement,
 	type ReactNode,
@@ -44,8 +45,10 @@ const rowValue = (o: PickerOption) => `${o.group ?? ""}\u0000${o.id}`;
 interface ControlProps {
 	"aria-label": string;
 	"aria-pressed"?: boolean;
+	disabled?: boolean;
 	onPointerDown?: (e: PointerEvent<HTMLButtonElement>) => void;
 	onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
+	onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
 }
 
 /**
@@ -289,6 +292,7 @@ function RowControl({
 			tabIndex={-1}
 			aria-label={p["aria-label"]}
 			aria-pressed={p["aria-pressed"]}
+			disabled={p.disabled}
 			aria-keyshortcuts="ArrowRight"
 			className="sr-only"
 			data-testid="picker-row-control"
@@ -308,7 +312,9 @@ function RowControl({
 				} else if (e.key === "ArrowUp" || e.key === "ArrowDown") toList();
 			}}
 			onClick={(e) => {
-				// The one activation path (a key, or an assistive tech's activate): the row control's own Enter.
+				// The one activation path (a key, or an assistive tech's activate): the control's own
+				// click, else its own Enter.
+				if (p.onClick) return p.onClick(e);
 				const enter = {
 					...e,
 					key: "Enter",

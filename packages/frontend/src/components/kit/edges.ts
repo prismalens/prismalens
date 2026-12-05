@@ -44,12 +44,16 @@ export function plainKey(e: KeyboardEvent, allowShift = false) {
 	return !(e.altKey || e.ctrlKey || e.metaKey || (!allowShift && e.shiftKey));
 }
 
-/** Where the caret sits in a text field the key came from; a non-field counts as both ends. */
+/**
+ * Where the caret sits in a text field the key came from; a non-field counts as both ends.
+ * A selection is at neither end: the arrow collapses it first, as the field's own key does.
+ */
 export function caretAt(e: KeyboardEvent): { start: boolean; end: boolean } {
 	const at = e.target;
 	if (!(at instanceof HTMLInputElement)) return { start: true, end: true };
+	const collapsed = at.selectionStart === at.selectionEnd;
 	return {
-		start: at.selectionStart === 0,
-		end: at.selectionStart === at.value.length,
+		start: collapsed && at.selectionStart === 0,
+		end: collapsed && at.selectionStart === at.value.length,
 	};
 }

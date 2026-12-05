@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { LucideIcon } from "lucide-react";
+import { isPending } from "./admission";
 
 /** A menu row is an icon and a verb, nothing under it (pattern sheet §0.3). */
 export type MenuEntry =
@@ -14,6 +15,9 @@ export type MenuEntry =
 			disabled?: boolean;
 			/** Its action is already running on this object: the row is off until it settles. */
 			pending?: boolean;
+			/** The admission key a row reads live while its menu is open; then `idle` is its state between runs. */
+			pendingKey?: string;
+			idle?: { disabled: boolean; why?: string };
 			/** Why a disabled entry can't run now, shown at the row's end (#1101 bar 20.3). */
 			why?: string;
 			/** A choice that is on: a tick at the row's end. */
@@ -77,4 +81,21 @@ export function selectedWithin(el: Element): boolean {
 	const sel = typeof window === "undefined" ? null : window.getSelection();
 	if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
 	return sel.getRangeAt(0).intersectsNode(el);
+}
+
+/**
+ * A row's state now: a menu or palette left open while its action ran frees the row when the
+ * run settles. Its renderer subscribes to admission so this is read again then.
+ */
+export function liveRow(e: MenuItemEntry): {
+	disabled: boolean;
+	why?: string;
+	pending: boolean;
+} {
+	if (!e.pendingKey || !e.idle)
+		return { disabled: !!e.disabled, why: e.why, pending: !!e.pending };
+	const pending = isPending(e.pendingKey);
+	return pending
+		? { disabled: true, why: "Running", pending }
+		: { ...e.idle, pending };
 }

@@ -10,13 +10,21 @@ import {
 	useLayoutEffect,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
+import { admissionVersion, subscribeAdmission } from "./admission";
 import { escapedHere, plainKey } from "./edges";
 import { type Handoff, type Press, useHandoff } from "./Menu";
-import { isMac, keyText, type MenuEntry, orderEntries } from "./menu-entries";
+import {
+	isMac,
+	keyText,
+	liveRow,
+	type MenuEntry,
+	orderEntries,
+} from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
 
 // The menus' Radix half: loaded after a page's first content, or on the first open (#1101 category 12).
@@ -33,9 +41,14 @@ function Items({
 	Item: typeof DM.Item;
 	Separator: typeof DM.Separator;
 }) {
-	return orderEntries(entries).map((e) => {
-		if ("separator" in e)
-			return <Separator key={e.id} className="mx-1 my-1 h-px bg-hairline" />;
+	// A run that settles while the menu is open frees its row (menu-entries `liveRow`).
+	useSyncExternalStore(subscribeAdmission, admissionVersion, admissionVersion);
+	return orderEntries(entries).map((entry) => {
+		if ("separator" in entry)
+			return (
+				<Separator key={entry.id} className="mx-1 my-1 h-px bg-hairline" />
+			);
+		const e = { ...entry, ...liveRow(entry) };
 		const keys = e.keys ?? "";
 		return (
 			<Item
@@ -173,6 +186,16 @@ export function Menu({
 	};
 	// Once it has closed, not when Radix asks: a menu its parent holds open keeps its focus.
 	const isOpen = open ?? shown;
+	// A reopen inside the exit animation reused the closing content, which never takes focus
+	// again: each open mounts its own, as the kit popover does.
+	const [opens, setOpens] = useState(0);
+	const [seen, setSeen] = useState(isOpen);
+	if (isOpen !== seen) {
+		setSeen(isOpen);
+		if (isOpen) setOpens(opens + 1);
+	}
+	const live = useRef(isOpen);
+	live.current = isOpen;
 	const wasOpen = useRef(isOpen);
 	useLayoutEffect(() => {
 		if (wasOpen.current && !isOpen)
@@ -193,6 +216,7 @@ export function Menu({
 			</DM.Trigger>
 			<DM.Portal>
 				<DM.Content
+					key={opens}
 					ref={contentRef}
 					side={side}
 					align={align}
@@ -200,11 +224,13 @@ export function Menu({
 					collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
 					aria-label={label}
 					data-float="pop"
+					data-escape="own"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 					{...keys.props}
 					onCloseAutoFocus={(e) => {
-						if (keys.tabbed()) e.preventDefault();
+						// The last open's content closing late moves nothing: the new one has focus.
+						if (keys.tabbed() || live.current) e.preventDefault();
 					}}
 				>
 					<Items entries={entries} Item={DM.Item} Separator={DM.Separator} />
@@ -270,6 +296,7 @@ export function ContextMenuAt({
 					collisionPadding={{ top: titleRowHeight(), bottom: 8 }}
 					aria-label={label}
 					data-float="pop"
+					data-escape="own"
 					data-behaviour="menu"
 					className={cn(SURFACE, FAMILY_CLASS.menu, "p-1")}
 					{...keys.props}

@@ -4,7 +4,7 @@
 import { defineKind } from "@prismalens/registry";
 import { defineBehaviour } from "../defines";
 import { contracted, labelled, linted, owned, statedIfDrawn } from "../guards";
-import { plainId, states, text, z } from "./schema";
+import { states, text, z } from "./schema";
 
 export type BehaviourClass =
 	| "action"
@@ -51,7 +51,8 @@ export const behaviour = defineKind({
 		"The one owner of a UI behaviour class (actions, a composite's keys and focus, reads, drafts): its module, standard, rows and lint. Use the owner; never rebuild the behaviour by hand.",
 	schema: z.object({
 		kind: z.literal("behaviour"),
-		id: plainId,
+		// The test-tag grammar (`@behaviour:<id>#<row>`): an id its readers can't parse is never covered.
+		id: row,
 		class: z.enum(["action", "input", "async", "composite", "intent", "layer"]),
 		label: text,
 		owner: z.object({ module: text, export: text }),

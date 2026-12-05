@@ -183,8 +183,15 @@ export function planEntry(
 		throw new Error(
 			`No kind "${kind}" with a scaffold. Kinds: ${Object.keys(manifest.kinds).join(", ")}.`,
 		);
-	const single = kind === BEHAVIOUR && /^[a-z][a-z0-9-]*$/.test(id);
-	if (!single && !/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id))
+	// A behaviour id is read back from test titles (`@behaviour:<id>#<row>`): lower-case words joined by -.
+	if (kind === BEHAVIOUR && !/^[a-z][a-z0-9-]*$/.test(id))
+		throw new Error(
+			`"${id}" is not a behaviour id: write lower-case words joined by -, e.g. picker-rail.`,
+		);
+	if (
+		kind !== BEHAVIOUR &&
+		!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id)
+	)
 		throw new Error(
 			`"${id}" is not an id: write <object>.<name>, e.g. thread.archive.`,
 		);

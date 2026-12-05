@@ -26,10 +26,16 @@ import {
 	useEffect,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
+import {
+	admissionVersion,
+	subscribeAdmission,
+} from "@/components/kit/admission";
 import { fact } from "@/components/kit/fact";
 import { keyText, type MenuEntry } from "@/components/kit/Menu";
 import { markLook } from "@/components/kit/marks";
+import { liveRow } from "@/components/kit/menu-entries";
 import {
 	activeEntries,
 	activeSurface,
@@ -719,12 +725,14 @@ function ActionItems({
 	prefix: string;
 	onDone?: () => void;
 }) {
+	// A run that settles while the palette is open frees its row (menu-entries `liveRow`).
+	useSyncExternalStore(subscribeAdmission, admissionVersion, admissionVersion);
 	return entries.map((e) =>
 		"separator" in e ? null : (
 			<CommandItem
 				key={e.id}
 				value={`${prefix}-${e.id}`}
-				disabled={e.disabled}
+				disabled={liveRow(e).disabled}
 				onSelect={() => {
 					onDone?.();
 					e.onSelect();

@@ -53,7 +53,8 @@ export const queryClient: QueryClient = new QueryClient({
 		},
 	},
 });
-// An action's `refreshes` re-reads before its run counts as settled (kit/admission.ts).
+// An action's `refreshes` re-reads every shown query before its run counts as settled
+// (kit/admission.ts); an unshown one is marked stale and re-reads when it mounts.
 setActionRefresh((keys) =>
 	Promise.all(
 		keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),

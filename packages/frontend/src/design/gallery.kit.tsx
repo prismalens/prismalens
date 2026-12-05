@@ -399,6 +399,8 @@ function RailPicker() {
 			}))}
 			value={model}
 			onChange={setModel}
+			// The rail filters the rows, never the selection: the trigger names the chosen model.
+			display={MODEL_OPTIONS.find((o) => o.id === model)}
 			testId="kit-picker-rail"
 			rail={{
 				label: "Agents",
