@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	Component,
 	type ComponentType,
 	type ReactNode,
 	startTransition,
@@ -10,6 +11,48 @@ import {
 	useState,
 } from "react";
 import { firstContentPending, later, onFirstContent } from "@/lib/first-paint";
+
+/** Where focus sits, as child indexes from `<body>`, plus what the element was. */
+type FocusAt = { path: number[]; tag: string; testId: string | null };
+
+function focusAt(): FocusAt | null {
+	const el = document.activeElement;
+	if (!el || el === document.body) return null;
+	const path: number[] = [];
+	for (let n: Element = el; n !== document.body; ) {
+		const up = n.parentElement;
+		if (!up) return null;
+		path.unshift(Array.prototype.indexOf.call(up.children, n));
+		n = up;
+	}
+	return { path, tag: el.tagName, testId: el.getAttribute("data-testid") };
+}
+
+/**
+ * A part swapping in for its fallback remounts what it wraps, so focus inside fell to the
+ * page (a thread row while its context menu loads). The snapshot is read before the swap's
+ * DOM changes; after them, the same element in the same place takes focus back.
+ */
+class KeepFocus extends Component<{ children: ReactNode }> {
+	getSnapshotBeforeUpdate(): FocusAt | null {
+		return focusAt();
+	}
+	componentDidUpdate(_: unknown, __: unknown, at: FocusAt | null) {
+		const now = document.activeElement;
+		if (!at || (now && now !== document.body)) return;
+		let n: Element | undefined = document.body;
+		for (const i of at.path) n = n?.children[i];
+		if (
+			n instanceof HTMLElement &&
+			n.tagName === at.tag &&
+			n.getAttribute("data-testid") === at.testId
+		)
+			n.focus({ preventScroll: true });
+	}
+	render() {
+		return this.props.children;
+	}
+}
 
 /**
  * A component whose code loads on its first render, so a page's first paint ships only
@@ -79,12 +122,21 @@ export function lazyPart<P extends object>(
 				live = false;
 			};
 		}, [Part, broke]);
-		if (Part) return <Part {...props} />;
+		if (Part)
+			return (
+				<KeepFocus>
+					<Part {...props} />
+				</KeepFocus>
+			);
 		if (broke && opts.failed) return opts.failed(() => setBroke(false), props);
-		return held(props);
+		return <KeepFocus>{held(props)}</KeepFocus>;
 	}
 	function AfterFirstContent(props: P) {
-		return useAfterFirstContent() ? <Lazy {...props} /> : held(props);
+		return (
+			<KeepFocus>
+				{useAfterFirstContent() ? <Lazy {...props} /> : held(props)}
+			</KeepFocus>
+		);
 	}
 	return Object.assign(opts.afterFirstContent ? AfterFirstContent : Lazy, {
 		/** In the later lane; `now` for code the page draws next, or from inside a lane turn. */
