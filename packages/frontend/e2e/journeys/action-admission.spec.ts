@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
@@ -53,6 +55,28 @@ async function postedQuiet(
 		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
 	return posts.slice();
+}
+
+/** Delete any created service first so its repository link cascades before deleting the project. */
+async function removeProject(page: Page, repoId: string, serviceName: string) {
+	const listed = await page.request.get(
+		`/api/services?search=${encodeURIComponent(serviceName)}&limit=100`,
+	);
+	expect(listed.ok(), await listed.text()).toBe(true);
+	const { data } = (await listed.json()) as {
+		data: { id: string; name: string }[];
+	};
+	const serviceDeletes = await Promise.all(
+		data
+			.filter((s) => s.name === serviceName)
+			.map((s) => page.request.delete(`/api/services/${s.id}`)),
+	);
+	expect(
+		serviceDeletes.map((r) => r.ok()),
+		`service delete statuses: ${serviceDeletes.map((r) => r.status()).join(", ")}`,
+	).toEqual(serviceDeletes.map(() => true));
+	const deleted = await page.request.delete(`/api/repositories/${repoId}`);
+	expect(deleted.ok(), await deleted.text()).toBe(true);
 }
 
 test.describe("action admission", () => {
@@ -177,44 +201,58 @@ test.describe("action admission", () => {
 		page,
 	}) => {
 		const dir = fixtureRepo("submit-once");
-		const added = await page.request.post("/api/repositories/source", {
-			data: { source: dir },
-		});
-		expect(added.ok(), await added.text()).toBe(true);
-		const repo = (await added.json()) as { id: string; fullName: string };
-		const form = await openMakeService(page, repo.fullName);
-		const name = form.getByTestId("make-service-name");
-		const submit = form.getByTestId("make-service-submit");
-		await name.fill("checkout-api");
-		let creates = 0;
+		let aborted = false;
 		let releaseCreate: () => void = () => {};
-		const gate = new Promise<void>((resolve) => {
-			releaseCreate = resolve;
-		});
-		await page.route(
-			(url) => url.pathname === "/api/services",
-			async (route) => {
-				if (route.request().method() !== "POST") return route.fallback();
-				creates += 1;
-				await gate;
-				await route.fallback();
-			},
-		);
-		await submit.click();
-		await expect.poll(() => creates).toBe(1);
-		await expect(submit).toBeDisabled();
-		await expect(name).toHaveJSProperty("readOnly", true);
-		await name.press("Enter");
-		expect(creates).toBe(1);
-		releaseCreate();
-		await expect
-			.poll(async () => {
-				const listed = await page.request.get("/api/services?limit=100");
-				const body = (await listed.json()) as { data: { name: string }[] };
-				return body.data.some((s) => s.name === "checkout-api");
-			})
-			.toBe(true);
-		expect(creates).toBe(1);
+		try {
+			const added = await page.request.post("/api/repositories/source", {
+				data: { source: dir },
+			});
+			expect(added.ok(), await added.text()).toBe(true);
+			const repo = (await added.json()) as { id: string; fullName: string };
+			try {
+				const form = await openMakeService(page, repo.fullName);
+				const name = form.getByTestId("make-service-name");
+				const submit = form.getByTestId("make-service-submit");
+				await name.fill("checkout-api");
+				let creates = 0;
+				const gate = new Promise<void>((resolve) => {
+					releaseCreate = resolve;
+				});
+				await page.route(
+					(url) => url.pathname === "/api/services",
+					async (route) => {
+						if (route.request().method() !== "POST") return route.fallback();
+						creates += 1;
+						await gate;
+						if (aborted) return route.abort();
+						await route.fallback();
+					},
+				);
+				await submit.click();
+				await expect.poll(() => creates).toBe(1);
+				await expect(submit).toBeDisabled();
+				await expect(name).toHaveJSProperty("readOnly", true);
+				await name.press("Enter");
+				expect(creates).toBe(1);
+				releaseCreate();
+				await expect
+					.poll(async () => {
+						const listed = await page.request.get("/api/services?limit=100");
+						const body = (await listed.json()) as { data: { name: string }[] };
+						return body.data.some((s) => s.name === "checkout-api");
+					})
+					.toBe(true);
+				await expect(form).toBeHidden();
+				expect(creates).toBe(1);
+			} finally {
+				aborted = true;
+				releaseCreate();
+				await page.unrouteAll({ behavior: "ignoreErrors" });
+				await removeProject(page, repo.id, "checkout-api");
+			}
+		} finally {
+			rmSync(dirname(dir), { recursive: true, force: true });
+		}
 	});
 
 	// Regression guard: main already sends one create and a second link after a
@@ -223,45 +261,54 @@ test.describe("action admission", () => {
 		page,
 	}) => {
 		const dir = fixtureRepo("link-retry");
-		const added = await page.request.post("/api/repositories/source", {
-			data: { source: dir },
-		});
-		expect(added.ok(), await added.text()).toBe(true);
-		const repo = (await added.json()) as { id: string; fullName: string };
-		const form = await openMakeService(page, repo.fullName);
-		let creates = 0;
-		let links = 0;
-		await page.route(
-			(url) => url.pathname === "/api/services",
-			async (route) => {
-				if (route.request().method() === "POST") creates += 1;
-				await route.fallback();
-			},
-		);
-		await page.route(
-			(url) => url.pathname === `/api/repositories/${repo.id}/link`,
-			async (route) => {
-				if (route.request().method() !== "POST") return route.fallback();
-				links += 1;
-				if (links === 1)
-					await route.fulfill({
-						status: 500,
-						contentType: "application/json",
-						body: JSON.stringify({ message: "link failed" }),
-					});
-				else await route.fallback();
-			},
-		);
-		const serviceName = `link-retry-${Date.now()}`;
-		await form.getByTestId("make-service-name").fill(serviceName);
-		await form.getByTestId("make-service-submit").click();
-		await expect(form.getByRole("alert")).toHaveText("link failed");
-		expect(creates).toBe(1);
-		expect(links).toBe(1);
-		await form.getByTestId("make-service-submit").click();
-		await expect(form).toBeHidden();
-		expect(creates).toBe(1);
-		expect(links).toBe(2);
+		try {
+			const added = await page.request.post("/api/repositories/source", {
+				data: { source: dir },
+			});
+			expect(added.ok(), await added.text()).toBe(true);
+			const repo = (await added.json()) as { id: string; fullName: string };
+			const serviceName = `link-retry-${Date.now()}`;
+			try {
+				const form = await openMakeService(page, repo.fullName);
+				let creates = 0;
+				let links = 0;
+				await page.route(
+					(url) => url.pathname === "/api/services",
+					async (route) => {
+						if (route.request().method() === "POST") creates += 1;
+						await route.fallback();
+					},
+				);
+				await page.route(
+					(url) => url.pathname === `/api/repositories/${repo.id}/link`,
+					async (route) => {
+						if (route.request().method() !== "POST") return route.fallback();
+						links += 1;
+						if (links === 1)
+							await route.fulfill({
+								status: 500,
+								contentType: "application/json",
+								body: JSON.stringify({ message: "link failed" }),
+							});
+						else await route.fallback();
+					},
+				);
+				await form.getByTestId("make-service-name").fill(serviceName);
+				await form.getByTestId("make-service-submit").click();
+				await expect(form.getByRole("alert")).toHaveText("link failed");
+				expect(creates).toBe(1);
+				expect(links).toBe(1);
+				await form.getByTestId("make-service-submit").click();
+				await expect(form).toBeHidden();
+				expect(creates).toBe(1);
+				expect(links).toBe(2);
+			} finally {
+				await page.unrouteAll({ behavior: "ignoreErrors" });
+				await removeProject(page, repo.id, serviceName);
+			}
+		} finally {
+			rmSync(dirname(dir), { recursive: true, force: true });
+		}
 	});
 
 	test("Test stays pending and the saved status stays Not tested yet until the connections re-read lands @behaviour:action#refreshes @behaviour:action#saved-status", async ({
