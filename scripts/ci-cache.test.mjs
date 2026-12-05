@@ -413,7 +413,7 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 	const chain = jobs["upgrade-chain"];
 	assert.equal(
 		chain.if,
-		"(!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full && (startsWith(github.head_ref, 'release-please--') || contains(github.event.pull_request.labels.*.name, 'full-ci')))",
+		"(!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full && (!inputs.code || startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') || contains(github.event.pull_request.labels.*.name, 'full-ci')))",
 	);
 	assert.equal(chain["runs-on"], "${{ matrix.os }}");
 	assert.equal(chain.strategy["fail-fast"], false);

@@ -392,10 +392,12 @@ jobs:
   upgrade-chain:
     name: "Tarball: every published release upgrades to it (${{ matrix.os }})"
     needs: pack
-    # On a PR only a release PR or `full-ci` runs it; main and the nightly run it on all three OSes.
+    # On a PR only a release PR, a pin bump, a PR with no code or `full-ci` runs it; main and the nightly
+    # run it on all three OSes.
     if: >-
       (!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full &&
-      (startsWith(github.head_ref, 'release-please--') || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+      (!inputs.code || startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
+      contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:

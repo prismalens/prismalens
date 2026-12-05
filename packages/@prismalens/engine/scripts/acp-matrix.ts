@@ -49,7 +49,14 @@ const rows = matrixRows();
 const [shard = 1, shards = 1] = (process.env.PL_MATRIX_SHARD || "1/1")
 	.split("/")
 	.map(Number);
-if (!(Number.isInteger(shards) && shard >= 1 && shard <= shards)) {
+if (
+	!(
+		Number.isInteger(shard) &&
+		Number.isInteger(shards) &&
+		shard >= 1 &&
+		shard <= shards
+	)
+) {
 	console.error(
 		`PL_MATRIX_SHARD must be "i/n", got ${process.env.PL_MATRIX_SHARD}`,
 	);

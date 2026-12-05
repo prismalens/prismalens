@@ -56,6 +56,10 @@ describe("acp-matrix PL_MATRIX_SHARD", { timeout: 120_000 }, () => {
 		expect(halves.flatMap((h) => h.rows)).toEqual([NA]);
 	});
 
+	it("exits 2 on a shard index that is not a whole number", () => {
+		expect(shard("1.5/2")).toEqual({ code: 2, rows: [] });
+	});
+
 	it("exits 2 on a shard outside its count", () => {
 		expect(shard("3/2")).toEqual({ code: 2, rows: [] });
 	});

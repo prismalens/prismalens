@@ -265,7 +265,9 @@ jobs:
           DRAFT: ${{ needs.changes.outputs.draft }}
           TURBO_SCM_BASE: HEAD^1
         run: |
-          if [ "$DRAFT" = "true" ] && ! pnpm turbo ls --affected --output=json | grep -q '"@prismalens/api"'; then
+          # A failed lookup falls through and runs the shard.
+          if [ "$DRAFT" = "true" ] && affected=$(pnpm turbo ls --affected --output=json) &&
+            ! grep -q '"@prismalens/api"' <<<"$affected"; then
             echo "draft: the api is not affected"; exit 0
           fi
           pnpm turbo run build --filter=@prismalens/api...
@@ -716,6 +718,7 @@ jobs:
           pnpm build
           pnpm --filter @prismalens/frontend exec playwright install chromium
           pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:
