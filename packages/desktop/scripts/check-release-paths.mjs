@@ -9,17 +9,22 @@
  * C:\Users\<name>\Downloads\<zip name>\ (#673 w53: 23,144 files, 12 paths past
  * 260, a missing migration.sql).
  *
- *   node scripts/check-release-paths.mjs [--paths] [--prefix 100] [--max-files 1000] [--max-mb <n>]
+ *   node scripts/check-release-paths.mjs [--paths] [--prefix 100] [--max-files 1000] [--max-mb <n>] [--base-files <n>] [--base-mb <n>]
  *
  * --max-mb holds the unpacked app to the scripts/artifact-budgets.json size (#906).
- * --pr lets the size and file count run up to 5% over with a warning; a release gets none.
+ * The --max values are ceilings; a --base value (default: the ceiling) only warns with
+ * the change against it (#1353).
  */
 
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { PR_TOLERANCE, verdict } from "../../../scripts/lib/budget-verdict.mjs";
+import {
+	delta,
+	summarize,
+	verdict,
+} from "../../../scripts/lib/budget-verdict.mjs";
 
 const MAX_PATH = 259; // 260 with the terminating NUL
 
@@ -29,7 +34,8 @@ const { values } = parseArgs({
 		prefix: { type: "string", default: "100" },
 		"max-files": { type: "string", default: "1000" },
 		"max-mb": { type: "string" },
-		pr: { type: "boolean", default: false },
+		"base-files": { type: "string" },
+		"base-mb": { type: "string" },
 	},
 });
 const prefix = Number(values.prefix);
@@ -66,24 +72,36 @@ console.log(
 );
 const problems = [];
 const warnings = [];
-const tolerance = values.pr ? PR_TOLERANCE : 0;
-const judge = (measured, budget, what) => {
-	const v = verdict(measured, budget, tolerance);
-	if (v === "warn")
-		warnings.push(`${what}, within the ${tolerance * 100}% PR tolerance`);
-	if (v === "over") problems.push(what);
+const summary = [];
+const judge = (measured, ceiling, baseline, unit, what) => {
+	const v = verdict(measured, ceiling, baseline);
+	const say = (n) => (unit === "bytes" ? `${n / 1e6} MB` : `${n}`);
+	const shown = `${what}, ceiling ${say(ceiling)}, baseline ${say(baseline)} (${delta(measured, baseline, unit)})`;
+	summary.push(shown);
+	if (v === "over") problems.push(`over the ceiling: ${shown}`);
+	else if (v === "warn") warnings.push(shown);
+	else console.log(shown);
+	if (measured < baseline)
+		console.log(
+			`below the baseline: lower the desktop ${unit === "bytes" ? "mb" : "files"} baseline in scripts/artifact-budgets.json`,
+		);
 };
 if (maxMb !== undefined)
 	judge(
 		bytes,
 		maxMb * 1e6,
-		`${(bytes / 1e6).toFixed(1)} MB unpacked is over the budget of ${maxMb} MB`,
+		Number(values["base-mb"] ?? maxMb) * 1e6,
+		"bytes",
+		`${(bytes / 1e6).toFixed(1)} MB unpacked`,
 	);
 judge(
 	files.length,
 	maxFiles,
-	`${files.length} files is over the budget of ${maxFiles}`,
+	Number(values["base-files"] ?? maxFiles),
+	"files",
+	`${files.length} files`,
 );
+summarize(summary);
 for (const w of warnings) console.log(`::warning::${w}`);
 // Only this platform's native prebuilds ship (#673 walk 4).
 const own = [`${process.platform}-${process.arch}`];

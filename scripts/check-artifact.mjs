@@ -9,8 +9,9 @@
  * adapters and the Claude Agent SDK) are measured apart and only reported, so an agent pin
  * bump cannot fail our budget and our own growth still does (#1082 P1).
  *
- *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>] [--pr]
- * --pr lets a budget run up to 5% over with a warning; a release gets none.
+ *   node scripts/check-artifact.mjs <file.tgz|file.tar.gz|file.zip> [--budgets <json>] [--write]
+ * `bytes` and `files` are ceilings; `baseline` only warns with the change (#1353).
+ * --write lowers a baseline to a smaller measure.
  *
  * The limit is 260 - 40 for a 20-char username: the margin keeps the next deeper
  * dependency or migration folder from reaching MAX_PATH on a default Windows box.
@@ -24,19 +25,21 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import { PR_TOLERANCE, verdict } from "./lib/budget-verdict.mjs";
+import { delta, summarize, verdict } from "./lib/budget-verdict.mjs";
 import { missingLicences } from "./lib/node-modules-tree.mjs";
 
 export const LIMIT = 220;
 const U = "u".repeat(20);
 const HOME = `C:\\Users\\${U}`;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_BUDGETS = join(ROOT, "scripts", "artifact-budgets.json");
 
 const win = (entry) => entry.split("/").join("\\");
 
@@ -175,13 +178,15 @@ export function largest(root, entries, count = 5) {
 }
 
 /**
- * `tolerance` is the share a budget may be overrun by with a warning (PRs);
- * 0, the default, holds it exactly (releases).
+ * `problems` are past a ceiling and `warnings` above a baseline. `measured` holds what the
+ * budget was judged on.
  */
-export function checkArtifact(file, budgets, tolerance = 0) {
+export function checkArtifact(file, budgets, lowerWith = "--write") {
 	const problems = [];
 	const warnings = [];
 	const lines = [];
+	const summary = [];
+	let measured;
 	const root = mkdtempSync(join(tmpdir(), "pl-artifact-"));
 	try {
 		extract(resolve(file), root);
@@ -203,24 +208,33 @@ export function checkArtifact(file, budgets, tolerance = 0) {
 		const upBytes = upstream.length ? compressedBytes(file, root, upstream) : 0;
 		const count = own.length;
 		const budget = budgets[info.key];
+		measured = { key: info.key, bytes, files: count };
 		lines.push(
-			`${info.key} ${bytes} bytes, ${count} files of our own (budget ${budget ? `${budget.bytes} bytes, ${budget.files} files` : "none"}); upstream agent packages ${upBytes} bytes, ${upstream.length} files, not budgeted`,
+			`${info.key} ${bytes} bytes, ${count} files of our own (ceiling ${budget ? `${budget.bytes} bytes, ${budget.files} files` : "none"}); upstream agent packages ${upBytes} bytes, ${upstream.length} files, not budgeted`,
 		);
 		if (!budget) problems.push(`no budget for ${info.key} in the budget file`);
 		else {
-			const judge = (n, max, unit) => {
-				const what = `${info.key}: ${n} ${unit} is over its budget of ${max}`;
-				const v = verdict(n, max, tolerance);
-				if (v === "warn")
-					warnings.push(`${what}, within the ${tolerance * 100}% PR tolerance`);
-				if (v === "over") problems.push(what);
+			let grew = false;
+			const judge = (n, unit) => {
+				const ceiling = budget[unit];
+				const baseline = budget.baseline?.[unit] ?? ceiling;
+				const state = verdict(n, ceiling, baseline);
+				const what = `${info.key}: ${n} ${unit}, ceiling ${ceiling}, baseline ${baseline} (${delta(n, baseline, unit)})`;
+				summary.push(what);
+				if (state === "over") problems.push(`over the ceiling: ${what}`);
+				if (state === "warn") warnings.push(what);
+				grew ||= state !== "ok";
+				if (n < baseline)
+					lines.push(
+						`${info.key} ${unit} is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> ${lowerWith}\``,
+					);
 			};
-			judge(bytes, budget.bytes, "bytes");
-			judge(count, budget.files, "files");
+			judge(bytes, "bytes");
+			judge(count, "files");
+			if (grew)
+				for (const { entry, size } of largest(root, entries))
+					lines.push(`  largest unpacked: ${size} bytes ${entry}`);
 		}
-		if ([...problems, ...warnings].some((p) => p.includes("over its budget")))
-			for (const { entry, size } of largest(root, entries))
-				lines.push(`  largest unpacked: ${size} bytes ${entry}`);
 		// An npm tarball's own bundled.json sits under package/, which the node_modules walk skips.
 		const missing = missingLicences(
 			info.kind === "npm" ? join(root, info.top) : root,
@@ -232,7 +246,7 @@ export function checkArtifact(file, budgets, tolerance = 0) {
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
-	return { lines, problems, warnings };
+	return { lines, problems, warnings, summary, measured };
 }
 
 if (
@@ -244,30 +258,47 @@ if (
 		options: {
 			budgets: {
 				type: "string",
-				default: join(ROOT, "scripts", "artifact-budgets.json"),
+				default: DEFAULT_BUDGETS,
 			},
-			pr: { type: "boolean", default: false },
+			write: { type: "boolean", default: false },
 		},
 	});
 	if (positionals.length === 0) {
 		console.error(
-			"usage: check-artifact.mjs <artifact>... [--budgets <json>] [--pr]",
+			"usage: check-artifact.mjs <artifact>... [--budgets <json>] [--write]",
 		);
 		process.exit(2);
 	}
 	const budgets = JSON.parse(readFileSync(values.budgets, "utf8"));
 	let failed = false;
+	let lowered = false;
 	for (const file of positionals) {
 		console.log(`==> ${basename(file)}`);
-		const { lines, problems, warnings } = checkArtifact(
+		const { lines, problems, warnings, summary, measured } = checkArtifact(
 			file,
 			budgets,
-			values.pr ? PR_TOLERANCE : 0,
+			values.budgets === DEFAULT_BUDGETS
+				? "--write"
+				: `--budgets "${values.budgets}" --write`,
 		);
 		for (const l of lines) console.log(`  ${l}`);
 		for (const w of warnings) console.log(`::warning::${basename(file)}: ${w}`);
 		for (const p of problems) console.log(`::error::${basename(file)}: ${p}`);
+		summarize(summary);
 		failed ||= problems.length > 0;
+		const budget = budgets[measured.key];
+		if (!values.write || !budget) continue;
+		for (const unit of ["bytes", "files"]) {
+			const was = budget.baseline?.[unit] ?? budget[unit];
+			if (measured[unit] >= was) continue;
+			console.log(
+				`  lowered ${measured.key} ${unit} baseline: ${was} -> ${measured[unit]}`,
+			);
+			budget.baseline = { ...budget.baseline, [unit]: measured[unit] };
+			lowered = true;
+		}
 	}
+	if (lowered)
+		writeFileSync(values.budgets, `${JSON.stringify(budgets, null, "\t")}\n`);
 	process.exit(failed ? 1 : 0);
 }
