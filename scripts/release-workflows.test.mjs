@@ -585,7 +585,21 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		{ ...results, pack: "skipped" },
 		{ ...outputs, reused: "true" },
 	);
+	assert.equal(packed.status, 1, packed.out);
 	assert.match(packed.out, /did not succeed: pack=skipped\n/);
+});
+
+test("the registry guard skips its steps only on a release PR of release metadata", () => {
+	const { guard } = workflow("registry-guard.yml").jobs;
+	assert.equal(guard.if, undefined);
+	const [checkout, release, ...rest] = guard.steps;
+	assert.equal(checkout.with["fetch-depth"], 2);
+	assert.equal(release.if, "startsWith(github.head_ref, 'release-please--')");
+	assert.equal(release.run, "node scripts/ci-plan.mjs release-only");
+	assert.deepEqual(
+		rest.map((s) => s.if),
+		rest.map(() => "steps.release.outputs.metadata != 'true'"),
+	);
 });
 
 // The release workflow's Windows draft-install gate, dry run and release notes (#1238).

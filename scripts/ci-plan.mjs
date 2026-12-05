@@ -9,7 +9,7 @@
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
-//   reused  "true": a release PR that changes only release metadata, on a base commit whose push run passed;
+//   reused  "true": a release PR that changes only release metadata (manifests: their version), on a base commit whose push run passed;
 //           unit tests, the clock-ahead run, e2e and lint do not repeat, and the shipping proofs still run.
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
 //   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
@@ -160,6 +160,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
  *   basePassed?: boolean,
+ *   metadataOnly?: boolean,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
@@ -171,6 +172,33 @@ const RELEASE_METADATA = [
 	/^(packages\/[^/]+\/)?CHANGELOG\.md$/,
 	/^packages\/@prismalens\/config\/src\/acp-registry\.json$/,
 ];
+
+/**
+ * Whether a release PR changes only release metadata; a `package.json` may differ in `version` alone.
+ * `show` reads a file at a revision and may throw, and the caller then runs everything.
+ * @param {string[]} files
+ * @param {(rev: string, file: string) => string} show
+ */
+export function releaseMetadataOnly(files, show) {
+	const rest = (/** @type {string} */ rev, /** @type {string} */ file) => {
+		const { version, ...others } = JSON.parse(show(rev, file));
+		return JSON.stringify(others);
+	};
+	return (
+		files.length > 0 &&
+		files.every(
+			(f) =>
+				RELEASE_METADATA.some((p) => p.test(f)) &&
+				(!f.endsWith("package.json") || rest("HEAD^1", f) === rest("HEAD", f)),
+		)
+	);
+}
+
+/** @param {string[]} args */
+const git = (args) => execFileSync("git", args, { encoding: "utf8" });
+
+const gitShow = (/** @type {string} */ rev, /** @type {string} */ file) =>
+	git(["show", `${rev}:${file}`]);
 
 /**
  * @param {PlanInput} input
@@ -209,6 +237,7 @@ function planFull({
 	draft = false,
 	readyOnPassedHead = false,
 	basePassed = false,
+	metadataOnly = false,
 }) {
 	const none = {
 		skip: true,
@@ -269,12 +298,7 @@ function planFull({
 		};
 	const release = headRef.startsWith("release-please--");
 	const forced = labels.includes("full-ci");
-	if (
-		release &&
-		!forced &&
-		basePassed &&
-		files.every((f) => RELEASE_METADATA.some((p) => p.test(f)))
-	)
+	if (release && !forced && basePassed && metadataOnly)
 		return {
 			...everything,
 			e2e: false,
@@ -489,22 +513,23 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		}
 	}
 	let basePassed = false;
+	let metadataOnly = false;
 	if (
 		event === "pull_request" &&
 		(env.HEAD_REF || "").startsWith("release-please--")
 	) {
 		try {
 			// HEAD is the merge commit, so its first parent is the base tip this PR is built on.
-			const base = execFileSync("git", ["rev-parse", "HEAD^1"], {
-				encoding: "utf8",
-			}).trim();
+			const base = git(["rev-parse", "HEAD^1"]).trim();
 			basePassed = pushRunPassed(env.REPO, base);
+			metadataOnly = releaseMetadataOnly(files, gitShow);
 		} catch (error) {
 			console.log(`base lookup failed, running everything: ${error}`);
 		}
 	}
 	const result = plan({
 		basePassed,
+		metadataOnly,
 		event,
 		files,
 		packages,
@@ -539,5 +564,21 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		);
 }
 
+/** `release-only`: whether this PR's merge commit changes only release metadata, for the registry guard. */
+function releaseOnly(/** @type {NodeJS.ProcessEnv} */ env) {
+	const files = git(["diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"])
+		.split("\n")
+		.filter(Boolean);
+	let metadata = false;
+	try {
+		metadata = releaseMetadataOnly(files, gitShow);
+	} catch (error) {
+		console.log(`manifest read failed, running the guard: ${error}`);
+	}
+	console.log(`metadata=${metadata}`);
+	if (env.GITHUB_OUTPUT)
+		appendFileSync(env.GITHUB_OUTPUT, `metadata=${metadata}\n`);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-	main(process.env);
+	(process.argv[2] === "release-only" ? releaseOnly : main)(process.env);
