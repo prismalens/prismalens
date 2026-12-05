@@ -28,13 +28,13 @@
 		"name": "Autohand Code",
 		"description": "Autohand Code CLI with native ACP support",
 		"install": [
-			"darwin-aarch64: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-macos-arm64.tar.gz",
-			"darwin-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-macos-x64.tar.gz",
-			"linux-aarch64: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-linux-arm64.tar.gz",
-			"linux-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-linux-x64.tar.gz",
-			"linux-aarch64-musl: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-linux-arm64-musl.tar.gz",
-			"linux-x86_64-musl: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-linux-x64-musl.tar.gz",
-			"windows-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.13/autohand-windows-x64.zip"
+			"darwin-aarch64: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-macos-arm64.tar.gz",
+			"darwin-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-macos-x64.tar.gz",
+			"linux-aarch64: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-linux-arm64.tar.gz",
+			"linux-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-linux-x64.tar.gz",
+			"linux-aarch64-musl: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-linux-arm64-musl.tar.gz",
+			"linux-x86_64-musl: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-linux-x64-musl.tar.gz",
+			"windows-x86_64: https://github.com/autohandai/code-cli/releases/download/v0.9.14/autohand-windows-x64.zip"
 		]
 	},
 	{
@@ -48,13 +48,13 @@
 		"name": "Claude Agent",
 		"description": "ACP wrapper for Anthropic's Claude",
 		"install": [
-			"npx -y @agentclientprotocol/claude-agent-acp@0.114.0",
-			"darwin-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-darwin-arm64.zip",
-			"darwin-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-darwin-x64.zip",
-			"linux-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-linux-arm64.tar.gz",
-			"linux-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-linux-x64.tar.gz",
-			"linux-aarch64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-linux-arm64-musl.tar.gz",
-			"linux-x86_64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.114.0/claude-agent-acp-linux-x64-musl.tar.gz"
+			"npx -y @agentclientprotocol/claude-agent-acp@0.115.0",
+			"darwin-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-darwin-arm64.zip",
+			"darwin-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-darwin-x64.zip",
+			"linux-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-arm64.tar.gz",
+			"linux-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-x64.tar.gz",
+			"linux-aarch64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-arm64-musl.tar.gz",
+			"linux-x86_64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.0/claude-agent-acp-linux-x64-musl.tar.gz"
 		]
 	},
 	{
@@ -67,7 +67,7 @@
 		"id": "codebuddy-code",
 		"name": "Codebuddy Code",
 		"description": "Tencent Cloud's official intelligent coding tool",
-		"install": ["npx -y @tencent-ai/codebuddy-code@2.188.1 --acp"]
+		"install": ["npx -y @tencent-ai/codebuddy-code@2.189.0 --acp"]
 	},
 	{
 		"id": "codex-acp",
@@ -159,7 +159,7 @@
 		"id": "factory-droid",
 		"name": "Factory Droid",
 		"description": "Factory Droid - AI coding agent powered by Factory AI",
-		"install": ["npx -y droid@1.27.0 exec --output-format acp-daemon"]
+		"install": ["npx -y droid@1.28.0 exec --output-format acp-daemon"]
 	},
 	{
 		"id": "fast-agent",
@@ -177,7 +177,7 @@
 		"id": "github-copilot-cli",
 		"name": "GitHub Copilot",
 		"description": "GitHub's AI pair programmer",
-		"install": ["npx -y @github/copilot@1.0.120 --acp"]
+		"install": ["npx -y @github/copilot@1.0.121 --acp"]
 	},
 	{
 		"id": "glm-acp-agent",
@@ -216,7 +216,7 @@
 		"id": "grok-build",
 		"name": "Grok Build",
 		"description": "xAI's coding agent and CLI",
-		"install": ["npx -y @xai-official/grok@1.0.103 agent stdio"]
+		"install": ["npx -y @xai-official/grok@1.0.105 agent stdio"]
 	},
 	{
 		"id": "harn",
@@ -263,11 +263,11 @@
 		"name": "Kimchi",
 		"description": "Coding agent powered by multi-model orchestration",
 		"install": [
-			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.46.1/kimchi_darwin_arm64.tar.gz",
-			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.46.1/kimchi_darwin_amd64.tar.gz",
-			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.46.1/kimchi_linux_arm64.tar.gz",
-			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.46.1/kimchi_linux_amd64.tar.gz",
-			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.46.1/kimchi_windows_amd64.zip"
+			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.47.1/kimchi_darwin_arm64.tar.gz",
+			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.47.1/kimchi_darwin_amd64.tar.gz",
+			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.47.1/kimchi_linux_arm64.tar.gz",
+			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.47.1/kimchi_linux_amd64.tar.gz",
+			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.47.1/kimchi_windows_amd64.zip"
 		]
 	},
 	{
@@ -305,7 +305,7 @@
 		"id": "minimax-code",
 		"name": "MiniMax Code",
 		"description": "MiniMax Code is an AI coding agent with Agent Client Protocol support.",
-		"install": ["npx -y @minimax-ai/code-acp@0.8.2 acp"]
+		"install": ["npx -y @minimax-ai/code-acp@0.8.3 acp"]
 	},
 	{
 		"id": "minion-code",
@@ -336,14 +336,14 @@
 		"name": "OpenCode",
 		"description": "The open source coding agent",
 		"install": [
-			"darwin-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-arm64.zip",
-			"darwin-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-x64.zip",
-			"linux-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-arm64.tar.gz",
-			"linux-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-x64.tar.gz",
-			"linux-aarch64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-arm64-musl.tar.gz",
-			"linux-x86_64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-x64-musl.tar.gz",
-			"windows-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-arm64.zip",
-			"windows-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-x64.zip"
+			"darwin-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-arm64.zip",
+			"darwin-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-x64.zip",
+			"linux-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64.tar.gz",
+			"linux-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz",
+			"linux-aarch64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64-musl.tar.gz",
+			"linux-x86_64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64-musl.tar.gz",
+			"windows-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-windows-arm64.zip",
+			"windows-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-windows-x64.zip"
 		]
 	},
 	{
@@ -351,14 +351,14 @@
 		"name": "OpenCode (legacy ID)",
 		"description": "Compatibility entry for existing opencode-v2 installations. Select OpenCode (opencode) for new installations.",
 		"install": [
-			"darwin-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-arm64.zip",
-			"darwin-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-darwin-x64.zip",
-			"linux-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-arm64.tar.gz",
-			"linux-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-x64.tar.gz",
-			"linux-aarch64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-arm64-musl.tar.gz",
-			"linux-x86_64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-x64-musl.tar.gz",
-			"windows-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-arm64.zip",
-			"windows-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-windows-x64.zip"
+			"darwin-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-arm64.zip",
+			"darwin-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-x64.zip",
+			"linux-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64.tar.gz",
+			"linux-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz",
+			"linux-aarch64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64-musl.tar.gz",
+			"linux-x86_64-musl: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64-musl.tar.gz",
+			"windows-aarch64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-windows-arm64.zip",
+			"windows-x86_64: https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-windows-x64.zip"
 		]
 	},
 	{
@@ -384,7 +384,7 @@
 		"id": "qoder",
 		"name": "Qoder CLI",
 		"description": "AI coding assistant with agentic capabilities",
-		"install": ["npx -y @qoder-ai/qodercli@1.1.105 --acp"]
+		"install": ["npx -y @qoder-ai/qodercli@1.1.106 --acp"]
 	},
 	{
 		"id": "qwen-code",
