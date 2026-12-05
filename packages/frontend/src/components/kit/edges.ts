@@ -26,14 +26,23 @@ export function composing(e: KeyboardEvent) {
 	return e.nativeEvent.isComposing || e.keyCode === 229;
 }
 
+const claimed = new WeakSet<Event>();
+
+/** A layer that handled Escape for itself (a tooltip over a row) claims it: the popup stays. */
+export function claimEscape(e: Event): void {
+	claimed.add(e);
+}
+
 /**
- * Escape pressed inside this layer, not in one portalled from it. Radix gives Escape only to the
- * newest layer (a toast, a menu opened since), so the layer that holds focus closes itself.
+ * Escape pressed inside this layer, not in one portalled from it, and not claimed by a layer
+ * over it. Radix gives Escape only to the newest layer (a toast, a menu opened since), so the
+ * layer that holds focus closes itself.
  */
 export function escapedHere(e: KeyboardEvent<HTMLElement>) {
 	return (
 		e.key === "Escape" &&
 		!composing(e) &&
+		!claimed.has(e.nativeEvent) &&
 		e.currentTarget.contains(e.target as Node)
 	);
 }

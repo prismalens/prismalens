@@ -3,6 +3,7 @@
 
 import * as P from "@radix-ui/react-popover";
 import type { RefObject } from "react";
+import { claimEscape } from "@/components/kit/edges";
 
 /**
  * A hint's floating half, loaded when a hint first shows (#1101 category 12): placed at its
@@ -46,7 +47,10 @@ export function HintTip({
 					sideOffset={6}
 					onOpenAutoFocus={(e) => e.preventDefault()}
 					onCloseAutoFocus={(e) => e.preventDefault()}
-					onEscapeKeyDown={onEscape}
+					onEscapeKeyDown={(e) => {
+						claimEscape(e);
+						onEscape();
+					}}
 					data-float="tip"
 					className="pointer-events-none z-50 max-w-[280px] rounded-control bg-surface-4 px-2 py-1 text-meta text-text-1 shadow-float [@media(hover:none)]:hidden"
 					data-testid="hint"

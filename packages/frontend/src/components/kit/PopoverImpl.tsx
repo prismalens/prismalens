@@ -39,6 +39,7 @@ export function KitPopover({
 	const tabbedOut = useRef(false);
 	// A caller that cancelled Escape keeps the popup open, whichever layer Radix gave the key.
 	const escapeKept = useRef(false);
+	const contentRef = useRef<HTMLDivElement>(null);
 	useHandoff(handoff, triggerRef);
 	const [own, setOwn] = useState(!!defaultOpen);
 	const shown = open ?? own;
@@ -67,6 +68,7 @@ export function KitPopover({
 			<PopoverPrimitive.Portal>
 				<PopoverPrimitive.Content
 					key={opens}
+					ref={contentRef}
 					side={placed}
 					align={align}
 					sideOffset={6}
@@ -83,6 +85,10 @@ export function KitPopover({
 						if (e.isComposing || e.keyCode === 229) return e.preventDefault();
 						contentProps?.onEscapeKeyDown?.(e);
 						escapeKept.current = e.defaultPrevented;
+						// Focus inside: the content closes on this key after its caller's onKeyDown,
+						// which may still cancel it. Focus elsewhere (the trigger): Radix dismisses.
+						const at = e.target instanceof Node ? e.target : null;
+						if (at && contentRef.current?.contains(at)) e.preventDefault();
 					}}
 					onCloseAutoFocus={(e) => {
 						if (live.current) {
@@ -97,11 +103,17 @@ export function KitPopover({
 						contentProps?.onCloseAutoFocus?.(e);
 					}}
 					onKeyDown={(e) => {
-						const before = e.defaultPrevented;
+						// Radix may have prevented this key already: a cancel is the caller's own call.
+						let cancelled = false;
+						const prevent = e.preventDefault;
+						e.preventDefault = () => {
+							cancelled = true;
+							prevent.call(e);
+						};
 						contentProps?.onKeyDown?.(e);
+						e.preventDefault = prevent;
 						if (escapedHere(e)) {
-							const kept =
-								escapeKept.current || (!before && e.defaultPrevented);
+							const kept = escapeKept.current || cancelled;
 							escapeKept.current = false;
 							if (!kept) change(false);
 							return;
