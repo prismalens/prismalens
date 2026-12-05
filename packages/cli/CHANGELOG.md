@@ -1,5 +1,18 @@
 # prismalens
 
+## [0.5.10](https://github.com/prismalens/prismalens/compare/v0.5.9...v0.5.10) (2026-12-05)
+
+
+### Features
+
+* **frontend:** one owner for actions and the Picker, indexed as behaviours (KIT1-0..2) ([#1351](https://github.com/prismalens/prismalens/issues/1351)) ([6d4e1cd](https://github.com/prismalens/prismalens/commit/6d4e1cdd789902db4382bb20345603338e6b8bc7))
+* **sim:** LOOK2-0a rig — pnpm sim f1 and pnpm sim baseline, SHA-stamped ([#1350](https://github.com/prismalens/prismalens/issues/1350)) ([e26990e](https://github.com/prismalens/prismalens/commit/e26990e8e218f41415c4ca084d07f7f3c2b77435))
+
+
+### Bug Fixes
+
+* **ui:** pixel consistency pass across the app ([#1355](https://github.com/prismalens/prismalens/issues/1355)) ([8c33012](https://github.com/prismalens/prismalens/commit/8c3301247e35b0d7a4a8697fcc93bd1568d16680))
+
 ## [0.5.9](https://github.com/prismalens/prismalens/compare/v0.5.8...v0.5.9) (2026-12-04)
 
 
