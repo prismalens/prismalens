@@ -341,6 +341,46 @@ describe("KitPopover when its caller handles Escape", () => {
 		},
 	);
 
+	const LAYERS = [
+		["no later layer", null, 0],
+		["a later toast", <LateToast key="t" />, 1],
+	] as const;
+
+	it.each(LAYERS)(
+		"stays open when contentProps.onEscapeKeyDown cancels every key it is given, with %s",
+		async (_name, later, toasts) => {
+			await openThenMount(
+				withProps({ onEscapeKeyDown: (e) => e.preventDefault() }),
+				openPopover,
+				later,
+			);
+			expect(document.querySelectorAll('[data-float="toast"]')).toHaveLength(
+				toasts,
+			);
+			expect(document.activeElement).toBe(find('[data-testid="field"]'));
+
+			await pressEscape();
+
+			expect(popup()?.getAttribute("aria-label")).toBe("Details");
+		},
+	);
+
+	it.each(LAYERS)(
+		"closes on Escape when contentProps.onEscapeKeyDown does not cancel it, with %s",
+		async (_name, later, toasts) => {
+			const onEscapeKeyDown = vi.fn();
+			await openThenMount(withProps({ onEscapeKeyDown }), openPopover, later);
+			expect(document.querySelectorAll('[data-float="toast"]')).toHaveLength(
+				toasts,
+			);
+			expect(document.activeElement).toBe(find('[data-testid="field"]'));
+
+			await pressEscape();
+
+			expect(popup()).toBeNull();
+		},
+	);
+
 	it("closes on a plain Escape when neither handler cancels it", async () => {
 		const onKeyDown = vi.fn();
 		const onEscapeKeyDown = vi.fn();

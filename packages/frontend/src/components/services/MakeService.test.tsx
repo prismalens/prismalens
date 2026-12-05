@@ -254,3 +254,80 @@ describe("MakeService remounted after a failed link (#1335)", () => {
 		]);
 	});
 });
+
+describe("MakeService remounted while the create is still pending (#1335)", () => {
+	beforeEach(() => {
+		create.mockReset();
+		link.mockReset();
+		pending.create = false;
+	});
+
+	const input = (host: HTMLElement) =>
+		host.querySelector<HTMLInputElement>('[data-testid="make-service-name"]');
+	const submit = async (host: HTMLElement) => {
+		await act(async () => {
+			host
+				.querySelector<HTMLButtonElement>('[data-testid="make-service-submit"]')
+				?.click();
+		});
+	};
+	const deferred = () => {
+		let resolve: (value: unknown) => void = () => {};
+		let reject: (error: Error) => void = () => {};
+		const promise = new Promise<unknown>((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		return { promise, resolve, reject };
+	};
+
+	it.each([
+		["shop", "shop"],
+		["checkout-api", "shop"],
+	])(
+		"takes the name %s (default %s) read-only once the earlier mount's link fails, and a retry only links",
+		async (submitted, defaultName) => {
+			const creating = deferred();
+			const linking = deferred();
+			create.mockReturnValue(creating.promise);
+			link.mockReturnValueOnce(linking.promise).mockResolvedValue({});
+			const form = (
+				<MakeService
+					repositoryId={REPO}
+					defaultName={defaultName}
+					linked={[]}
+				/>
+			);
+			const first = await renderWithApp(form);
+			await act(async () => {
+				Object.getOwnPropertyDescriptor(
+					HTMLInputElement.prototype,
+					"value",
+				)?.set?.call(input(first.container), submitted);
+				input(first.container)?.dispatchEvent(
+					new Event("input", { bubbles: true }),
+				);
+			});
+			await submit(first.container);
+			expect(create.mock.calls).toEqual([[{ name: submitted }]]);
+			await first.unmount();
+			const { container } = await renderWithApp(form);
+
+			await act(async () => {
+				creating.resolve({ id: "svc-1" });
+			});
+			await act(async () => {
+				linking.reject(new Error("link failed"));
+			});
+
+			expect(input(container)?.value).toBe(submitted);
+			expect(input(container)?.readOnly).toBe(true);
+			await submit(container);
+			expect(link.mock.calls).toEqual([
+				[{ id: REPO, serviceId: "svc-1" }],
+				[{ id: REPO, serviceId: "svc-1" }],
+			]);
+			expect(create.mock.calls).toEqual([[{ name: submitted }]]);
+		},
+	);
+});
