@@ -94,7 +94,7 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
           # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
-          PWTEST_SHARD_WEIGHTS: "93:60:46:25:53:92:57:41"
+          PWTEST_SHARD_WEIGHTS: "84:59:44:36:55:86:52:51"
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
 
       - name: Flaky and failed tests to the job summary

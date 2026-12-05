@@ -1,10 +1,10 @@
 # Workflows
 
-Each workflow file's header comment says what it is for and when it runs. This file holds what the YAML cannot say: what blocks a merge, what a contributor must keep true when editing a workflow, what a workflow needs from the repository settings, and how to run the things people run by hand.
+Each workflow file's header comment says what it is for and when it runs. This file adds what YAML cannot: what blocks a merge, what a contributor must keep true when editing a workflow, what a workflow needs from the repository settings, and how to run the things people run by hand.
 
 ## The merge gate
 
-Ruleset `18441175` on `main` is the authority. Edit it with `gh api repos/prismalens/prismalens/rulesets/18441175`; no file in the tree declares it, so none can go stale. It requires:
+Ruleset `18441175` on `main` is the authority. Edit it with `gh api repos/prismalens/prismalens/rulesets/18441175`; no file in the tree declares it, so none can go stale. Requires:
 
 | Required check | Published by |
 | --- | --- |
@@ -17,14 +17,14 @@ It also sets `required_review_thread_resolution: true`: an unresolved review thr
 - A red gate means the code is wrong, never that a free model was slow or refused (#884): no job spends a model call (#914).
 - `strict_required_status_checks_policy` is `false`. With many PRs open, strict would make every merge invalidate the rest; the push run on `main` is the backstop for two green PRs that break `main` together.
 - There is no merge queue in the ruleset (#1023): a PR can merge without a run on top of current `main`. `ci.yml` and `pr-title.yml` also run on `merge_group`, so a queue can be switched on without a workflow edit. A merge group plans like a push to `main`. `pr-title.yml` passes there with its title step skipped.
-- A check that must block a merge joins `CI gate`'s `needs`. A separate workflow file is advisory, because the ruleset requires only the two contexts above. Prefer a native GitHub rule to a workflow that emulates one.
+- A check that must block a merge joins `CI gate`'s `needs`. A separate workflow file is advisory, because the ruleset requires only the two contexts above. Prefer native GitHub rules to emulating workflows.
 
 ## What a CI run runs
 
-The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`skip`, `code`, `e2e`, `intake`, `full`, `agents`, `installer`, `defer`, `draft`) and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
+The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`skip`, `code`, `e2e`, `intake`, `full`, `agents`, `installer`, `reused`, `defer`, `draft`) and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
 
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. A renamed file counts under both its names.
-- Ordinary PRs skip agent qualification and the upgrade chain. The `full-ci` label is read at the next push or re-run. To run the proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
+- Ordinary PRs skip agent qualification and the upgrade chain; `reused` release PRs also skip tests and lint. The `full-ci` label is read at the next push or re-run. To run proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`: `lint`, `build`, `test` (affected only) and `e2e-changed` run; `e2e`, the tarball jobs, `test-later`, `proofs` and `installer` do not, and `CI gate` allows exactly those skips; marking it ready plans the rest. A draft run's plan job is named `Plan (draft)`; `scripts/ci-plan.mjs` never counts such a run as an earlier pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.

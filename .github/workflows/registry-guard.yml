@@ -18,6 +18,8 @@ concurrency:
 jobs:
   guard:
     name: Registry guard
+    # A release PR changes release metadata only; the ratchet held on the commits it releases.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

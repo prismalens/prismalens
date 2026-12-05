@@ -64,6 +64,7 @@ jobs:
       installer: ${{ steps.plan.outputs.installer }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
+      reused: ${{ steps.plan.outputs.reused }}
       reason: ${{ steps.plan.outputs.reason }}
     steps:
       # Turbo reads the history to list the packages a PR changes; blobs come on demand.
@@ -206,7 +207,7 @@ jobs:
   test:
     name: Unit tests (ubuntu-latest, ${{ matrix.part }})
     needs: [changes, build]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
@@ -288,7 +289,7 @@ jobs:
   test-coverage:
     name: Unit tests (api coverage floors)
     needs: [changes, test]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 10
@@ -337,7 +338,7 @@ jobs:
   test-later:
     name: Unit tests, clock 40 days ahead (api ${{ matrix.shard }}/2)
     needs: [changes, build]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
@@ -612,7 +613,7 @@ jobs:
   lint:
     name: Lint (Biome)
     needs: changes
-    if: needs.changes.outputs.skip != 'true'
+    if: needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 8
@@ -795,7 +796,8 @@ jobs:
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
-            | def tier: if . == "build" or . == "test" then $p.code
+            | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
+                elif . == "build" or . == "test" then $p.code
                 elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
                 elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
                 elif . == "packed-intake" or . == "packed-upgrade-smoke" then $p.intake

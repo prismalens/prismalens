@@ -9,6 +9,8 @@
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
+//   reused  "true": a release PR that changes only release metadata, on a base commit whose push run passed;
+//           unit tests, the clock-ahead run, e2e and lint do not repeat, and the shipping proofs still run.
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
 //   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
 //   installer "true": `full` is on (any `scripts/install/` change turns it on), or a push or merge group; the Windows installer test runs.
@@ -157,9 +159,18 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   sameTreeAs?: string | null,
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
+ *   basePassed?: boolean,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
+
+/** What release-please writes (release-please-config.json), and nothing else. */
+const RELEASE_METADATA = [
+	/^\.release-please-manifest\.json$/,
+	/^(packages\/[^/]+\/)?package\.json$/,
+	/^(packages\/[^/]+\/)?CHANGELOG\.md$/,
+	/^packages\/@prismalens\/config\/src\/acp-registry\.json$/,
+];
 
 /**
  * @param {PlanInput} input
@@ -197,6 +208,7 @@ function planFull({
 	sameTreeAs = null,
 	draft = false,
 	readyOnPassedHead = false,
+	basePassed = false,
 }) {
 	const none = {
 		skip: true,
@@ -257,6 +269,19 @@ function planFull({
 		};
 	const release = headRef.startsWith("release-please--");
 	const forced = labels.includes("full-ci");
+	if (
+		release &&
+		!forced &&
+		basePassed &&
+		files.every((f) => RELEASE_METADATA.some((p) => p.test(f)))
+	)
+		return {
+			...everything,
+			e2e: false,
+			reused: true,
+			reason:
+				"release PR on a passed base: unit tests, e2e and lint are the base's; the shipping proofs run",
+		};
 	if (release || forced)
 		return {
 			...everything,
@@ -306,6 +331,22 @@ function planFull({
 				? "affected packages and path rules"
 				: "CI-only paths: lint and its script tests",
 	};
+}
+
+/**
+ * Whether `sha` has a successful push run of `CI`.
+ * @param {string | undefined} repo
+ * @param {string} sha
+ * @param {(args: string[]) => string} [run]
+ */
+export function pushRunPassed(repo, sha, run = gh) {
+	const count = run([
+		"api",
+		`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&status=success`,
+		"--jq",
+		".total_count",
+	]);
+	return Number(count) > 0;
 }
 
 /** @param {string[]} args */
@@ -447,7 +488,23 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			console.log(`pass lookup failed, running everything: ${error}`);
 		}
 	}
+	let basePassed = false;
+	if (
+		event === "pull_request" &&
+		(env.HEAD_REF || "").startsWith("release-please--")
+	) {
+		try {
+			// HEAD is the merge commit, so its first parent is the base tip this PR is built on.
+			const base = execFileSync("git", ["rev-parse", "HEAD^1"], {
+				encoding: "utf8",
+			}).trim();
+			basePassed = pushRunPassed(env.REPO, base);
+		} catch (error) {
+			console.log(`base lookup failed, running everything: ${error}`);
+		}
+	}
 	const result = plan({
+		basePassed,
 		event,
 		files,
 		packages,
@@ -469,6 +526,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`installer=${result.installer}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
+		`reused=${Boolean(result.reused)}`,
 		`reason=${result.reason}`,
 	];
 	console.log(lines.join("\n"));

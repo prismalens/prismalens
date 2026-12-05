@@ -434,7 +434,10 @@ test("a draft run skips the tarball, the clock-ahead tests and the proofs, and n
 		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
-	assert.equal(jobs.lint.if, "needs.changes.outputs.skip != 'true'");
+	assert.equal(
+		jobs.lint.if,
+		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
+	);
 	for (const id of ["test", "build", "lint"])
 		assert.doesNotMatch(String(jobs[id].if), /draft/, id);
 });
@@ -539,6 +542,50 @@ test("CI gate accepts a skipped installer test only when the plan says `installe
 	const failed = runGate({ ...results, installer: "failure" }, plan);
 	assert.equal(failed.status, 1, failed.out);
 	assert.match(failed.out, /did not succeed: installer=failure\n/);
+});
+
+test("CI gate accepts a reused release PR's skips of unit tests and lint only when the plan says reused", () => {
+	const results = {
+		changes: "success",
+		build: "success",
+		test: "skipped",
+		"test-coverage": "skipped",
+		"test-later": "skipped",
+		pack: "success",
+		"packed-smoke": "success",
+		"packed-intake": "success",
+		"packed-upgrade-smoke": "success",
+		installer: "success",
+		lint: "skipped",
+		e2e: "skipped",
+		proofs: "success",
+	};
+	const outputs = {
+		skip: "false",
+		code: "true",
+		e2e: "false",
+		intake: "true",
+		full: "true",
+		agents: "true",
+		scan: "true",
+		installer: "true",
+		draft: "false",
+	};
+	const reused = runGate(results, { ...outputs, reused: "true" });
+	assert.equal(reused.status, 0, reused.out);
+	for (const value of ["false", "", undefined]) {
+		const r = runGate(results, { ...outputs, reused: value });
+		assert.equal(r.status, 1, r.out);
+		assert.match(
+			r.out,
+			/did not succeed: test=skipped, test-coverage=skipped, test-later=skipped, lint=skipped\n/,
+		);
+	}
+	const packed = runGate(
+		{ ...results, pack: "skipped" },
+		{ ...outputs, reused: "true" },
+	);
+	assert.match(packed.out, /did not succeed: pack=skipped\n/);
 });
 
 // The release workflow's Windows draft-install gate, dry run and release notes (#1238).
