@@ -34,6 +34,7 @@ import {
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
+	runAgentTopic,
 	runAskTopic,
 	runCancelTopic,
 	runEventsTopic,
@@ -323,6 +324,13 @@ export class Dispatcher {
 			runCancelTopic(job.investigationId),
 			() => running.cancel(),
 		);
+		// The agent the run actually resolved at start replaces the one counted at the claim.
+		const agentSub = this.bus.subscribe<string>(
+			runAgentTopic(job.investigationId),
+			(agent) => {
+				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
+			},
+		);
 		const messageSub = this.bus.subscribe<RunMessageRequest>(
 			runMessageTopic(job.investigationId),
 			(m) =>
@@ -368,6 +376,7 @@ export class Dispatcher {
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))
 			.finally(() => {
 				cancelSub.unsubscribe();
+				agentSub.unsubscribe();
 				messageSub.unsubscribe();
 				askSub.unsubscribe();
 				subagentSub.unsubscribe();

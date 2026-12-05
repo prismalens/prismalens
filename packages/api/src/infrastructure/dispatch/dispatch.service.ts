@@ -127,6 +127,7 @@ import {
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
+	runAgentTopic,
 	runAskTopic,
 	runCancelTopic,
 	runMessageTopic,
@@ -681,6 +682,8 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 				await this.timelineService.create(dto);
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
+			startedOn: (id, harness) =>
+				this.bus.publish<string>(runAgentTopic(id), harness),
 			agentRuntime: (id) => this.harnessService.runtimeFor(id),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
