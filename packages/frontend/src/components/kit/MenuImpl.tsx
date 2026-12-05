@@ -134,6 +134,17 @@ function useMenuKeys(
 	};
 }
 
+/**
+ * A closed menu stays mounted for its exit animation, and focus would stay on the chosen
+ * item, so a key pressed then (Escape) went to the dying menu: focus leaves it at once.
+ * An item that moved focus on purpose (a dialog it opened) keeps it.
+ */
+function leaveMenu(home: HTMLElement | null) {
+	const at = document.activeElement;
+	if (home?.isConnected && at && at !== home && at.closest("[role=menu]"))
+		home.focus({ preventScroll: true });
+}
+
 /** The one menu: 220 px, opening down from its trigger unless `side` says up. */
 export function Menu({
 	trigger,
@@ -151,11 +162,12 @@ export function Menu({
 	handoff?: Handoff;
 }) {
 	const [shown, setShown] = useState(!!defaultOpen);
+	const triggerRef = useRef<HTMLButtonElement>(null);
 	const setOpen = (next: boolean) => {
 		setShown(next);
 		onOpenChange?.(next);
+		if (!next) leaveMenu(triggerRef.current);
 	};
-	const triggerRef = useRef<HTMLButtonElement>(null);
 	// Radix never saw a key pressed before this code arrived, so it would focus the menu.
 	const keys = useMenuKeys(
 		defaultOpen === "key",
@@ -220,7 +232,11 @@ export function ContextMenuAt({
 			key={`${at.x},${at.y}`}
 			open
 			modal={false}
-			onOpenChange={(open) => !open && onClose()}
+			onOpenChange={(open) => {
+				if (open) return;
+				leaveMenu(back instanceof HTMLElement ? back : null);
+				onClose();
+			}}
 		>
 			{/* On the body: a contained or transformed row would move a fixed anchor off its point. */}
 			{createPortal(
