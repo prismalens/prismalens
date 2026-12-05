@@ -26,9 +26,9 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. A renamed file counts under both its names.
 - The `full-ci` label is read at the next push or re-run. To run the proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
-- A draft PR plans `draft`: `lint`, `build` and the ubuntu `test` run; `e2e`, the tarball jobs, `test-later`, `proofs` and `installer` do not, and `CI gate` allows exactly those skips; marking it ready plans the rest. A draft run's plan job is named `Plan (draft)`; `scripts/ci-plan.mjs` never counts such a run as an earlier pass, so a green draft proves nothing for a ready PR.
+- A draft PR plans `draft`: `lint`, `build` and the ubuntu `test` run; `e2e`, the tarball jobs, `test-later`, `proofs` and `installer` do not, and `CI gate` allows exactly those skips; marking it ready plans the rest. A draft run's plan job is named `Plan (draft)`; `scripts/ci-plan.mjs` never counts such a run as an earlier pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
-- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
+- One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `test-coverage` holds the api shards' floors. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build` or `Nightly` run once, when its only red jobs never got a runner or failed on a network fault their log names.
 
 ## `e2e-browser.yml`
@@ -39,14 +39,14 @@ The suite runs as 8 shards plus two reset legs, each on its own runner with its 
 
 - The schedule does nothing until the repository variable `NIGHTLY_ENABLED` is `true`. Publishing the nightly prerelease needs `NIGHTLY_PUBLISH` (RELEASING.md, "Nightly").
 - Its `report` job keeps one issue titled `Nightly CI failing`, found by that exact title: a red night opens or rewrites it, a recurrence reopens it, a green night closes it. A cancelled or skipped `proofs` run and a failed `Live:` job count as red. On dispatch `report` only prints what it would do unless its input is on.
-- The `Live:` jobs check that the pinned OpenCode and its own free model still complete an investigation, with no secret (#1085). The intake passes on 2 valid reports of 3, then one run cut off by a restart must resume. They run every scheduled night and on dispatch with `live`; the agent version is its pin, not the latest release (#639, #712).
+- The `Live:` jobs check that the pinned OpenCode and its own free model still complete an investigation, keyless (#1085). The intake passes on 2 valid reports of 3, then one run cut off by a restart must resume. They run every scheduled night and on dispatch with `live`; the agent version is its pin, not the latest release (#639, #712).
 - Release gate: dispatch on `main`, not on a PR branch, with `ref` set to the release PR's base SHA, and link the run from the PR: `gh workflow run nightly.yml --ref main -f ref=<sha> -f live=true`.
 - Each packed-intake attempt uploads its event stream as `intake-events-attempt-<n>`, kept 30 days.
 - Agent qualification runs its 3 admissions one at a time, because each writes a probe file into the checkout. Its 3 behaviour matrices run at once on Linux only, where `/proc` lets the `cancel` row tell its own tool process from another run's (#885).
 
 ## `agent-release-watch.yml`
 
-It probes each agent row at its channel's latest release and at its pin on Linux, Windows and macOS, and moves the pins. No job spends a model call and none is required.
+It probes each agent row at its channel's latest release and at its pin on Linux, Windows and macOS, and moves the pins. None is required or spends a model call.
 
 - A red scheduled leg (or a dispatch with `file-issues`) opens or rewrites one issue per agent and OS titled `Agent probe failing: <agent> on <os>`.
 - The `bump` job calls `agent-bump.yml` once per agent. A release past its soak (default 3 days) that passes Linux, macOS and Windows moves `pin-bump/<agent>`'s pull request; else it is held on the issue `Agent pin bumps held`. `models` refreshes the catalogue.
