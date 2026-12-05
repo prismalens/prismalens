@@ -3,9 +3,14 @@
 // Copyright 2026 Sumit Patel
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { act, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import {
 	Toast,
 	ToastProvider,
@@ -285,4 +290,88 @@ describe("Escape with several dismissable layers", () => {
 			expect(popup()?.getAttribute("aria-label")).toBe("Details");
 		},
 	);
+});
+
+describe("KitPopover when its caller handles Escape", () => {
+	const cancel = (e: { key: string; preventDefault: () => void }) => {
+		if (e.key === "Escape") e.preventDefault();
+	};
+
+	const withProps = (
+		contentProps: ComponentProps<typeof KitPopover>["contentProps"],
+	) => (
+		<KitPopover
+			family="card"
+			label="Details"
+			contentProps={contentProps}
+			trigger={
+				<button type="button" data-testid="trigger">
+					Open
+				</button>
+			}
+		>
+			<input data-testid="field" />
+		</KitPopover>
+	);
+
+	it.each(["onKeyDown", "onEscapeKeyDown"] as const)(
+		"stays open when contentProps.%s calls preventDefault on Escape",
+		async (prop) => {
+			const seen = vi.fn(cancel);
+			await openThenMount(withProps({ [prop]: seen }), openPopover, null);
+			expect(document.activeElement).toBe(find('[data-testid="field"]'));
+
+			await pressEscape();
+
+			expect(seen.mock.calls.map(([e]) => e.key)).toEqual(["Escape"]);
+			expect(popup()?.getAttribute("aria-label")).toBe("Details");
+		},
+	);
+
+	it("closes on a plain Escape when neither handler cancels it", async () => {
+		const onKeyDown = vi.fn();
+		const onEscapeKeyDown = vi.fn();
+		await openThenMount(
+			withProps({ onKeyDown, onEscapeKeyDown }),
+			openPopover,
+			null,
+		);
+
+		await pressEscape();
+
+		expect(onKeyDown.mock.calls.map(([e]) => e.key)).toEqual(["Escape"]);
+		expect(onEscapeKeyDown.mock.calls.map(([e]) => e.key)).toEqual(["Escape"]);
+		expect(popup()).toBeNull();
+	});
+});
+
+describe("Escape with a popover that is not the kit's", () => {
+	it("dismisses a toast mounted after a focused ui/Popover, and the popover stays open", async () => {
+		const onToast = vi.fn();
+		const plain = (
+			<Popover>
+				<PopoverTrigger asChild>
+					<button type="button" data-testid="trigger">
+						Open
+					</button>
+				</PopoverTrigger>
+				<PopoverContent aria-label="Plain">
+					<input data-testid="field" />
+				</PopoverContent>
+			</Popover>
+		);
+		await openThenMount(
+			plain,
+			openPopover,
+			<LateToast onOpenChange={onToast} />,
+		);
+		expect(toast()?.textContent).toBe("Copied");
+		expect(document.activeElement).toBe(find('[data-testid="field"]'));
+
+		await pressEscape();
+
+		expect(onToast.mock.calls).toEqual([[false]]);
+		expect(toast()).toBeNull();
+		expect(popup()?.getAttribute("aria-label")).toBe("Plain");
+	});
 });

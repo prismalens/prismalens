@@ -327,6 +327,26 @@ describe("new behaviour", () => {
 	});
 });
 
+describe("new behaviour ids", () => {
+	const plan = (id: string) =>
+		planEntry(manifest(), "behaviour", id, () => null, {
+			extra: { rows: "show" },
+		});
+
+	it("refuses a dotted id, which no @behaviour tag can name", () => {
+		expect(() => plan("toast.notice")).toThrow(
+			/^"toast\.notice" is not [^:]*\bid\b/,
+		);
+	});
+
+	it("accepts words joined by -", () => {
+		expect(plan("toast-notice").edits.map((e) => e.file)).toEqual([
+			"src/components/kit/toast-notice.behaviour.ts",
+			"e2e/behaviour/toast-notice.spec.ts",
+		]);
+	});
+});
+
 describe("generate keeps behaviour tags from test titles only", () => {
 	let root = "";
 	afterEach(() => {

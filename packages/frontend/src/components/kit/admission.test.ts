@@ -8,6 +8,7 @@ import {
 	isPending,
 	type Outcome,
 	resetAdmission,
+	subscribeAdmission,
 } from "./admission";
 
 /** A promise this test releases, so one run can stay in flight. */
@@ -81,35 +82,84 @@ describe("admit", () => {
 	});
 
 	it("admits every activation and does not keep a checkpoint when checkpoints were asked for @behaviour:action#every", async () => {
+		const held = gate();
+		const effects: string[] = [];
 		let calls = 0;
-		const failed = await admit(
+		const first = admit(
 			"note.save",
 			"every",
 			async (io) => {
 				await io.step("write", () => {
 					calls += 1;
+					effects.push("first");
 					return "draft";
 				});
+				await held.promise;
 				throw new Error("lost");
 			},
 			{ checkpoints: true },
 		);
-		expect(failed).toEqual({ status: "failed", error: new Error("lost") });
-		expect(attemptOf("note.save")).toBe(undefined);
-		expect(calls).toBe(1);
-		const again = await admit(
+		const second = admit(
 			"note.save",
 			"every",
-			async (io) =>
-				io.step("write", () => {
+			async (io) => {
+				const value = await io.step("write", () => {
 					calls += 1;
+					effects.push("second");
 					return "draft-2";
-				}),
+				});
+				await held.promise;
+				return value;
+			},
 			{ checkpoints: true },
 		);
-		expect(again).toEqual({ status: "done", value: "draft-2" });
+		// A serialized `every` would not have run the second effect before the release.
+		for (let i = 0; i < 20; i++) await Promise.resolve();
+		expect(effects).toEqual(["first", "second"]);
+		expect(attemptOf("note.save")).toBe(undefined);
+		held.release();
+		expect(await first).toEqual({ status: "failed", error: new Error("lost") });
+		expect(await second).toEqual({ status: "done", value: "draft-2" });
 		expect(calls).toBe(2);
 		expect(attemptOf("note.save")).toBe(undefined);
+	});
+
+	it("returns null for the same key activated inside run, before its first await, while that run is pending @behaviour:action#single", async () => {
+		const held = gate();
+		let innerCalls = 0;
+		let inner: unknown = "not activated";
+		const outer = admit("incident.investigateAgain|inc-1", "single", () => {
+			inner = admit("incident.investigateAgain|inc-1", "single", () => {
+				innerCalls += 1;
+				return "again";
+			});
+			return held.promise.then(() => "started");
+		});
+		expect(inner).toBe(null);
+		expect(innerCalls).toBe(0);
+		held.release();
+		expect(await outer).toEqual({ status: "done", value: "started" });
+	});
+
+	it("keeps an every key pending from its start until the last concurrent run settles, telling subscribers on each start and settle @behaviour:action#every", async () => {
+		const one = gate();
+		const two = gate();
+		const told: boolean[] = [];
+		const stop = subscribeAdmission(() => told.push(isPending("note.save")));
+		const first = admit("note.save", "every", () => one.promise);
+		expect(isPending("note.save")).toBe(true);
+		expect(told).toEqual([true]);
+		const second = admit("note.save", "every", () => two.promise);
+		expect(told).toEqual([true, true]);
+		one.release();
+		await first;
+		expect(isPending("note.save")).toBe(true);
+		expect(told).toEqual([true, true, true]);
+		two.release();
+		await second;
+		expect(isPending("note.save")).toBe(false);
+		expect(told).toEqual([true, true, true, false]);
+		stop();
 	});
 
 	it("admits a different target while the first key is still in flight @behaviour:action#other-target", async () => {
@@ -165,11 +215,12 @@ describe("admit", () => {
 			error: new Error("link failed"),
 		});
 		expect(attemptOf("makeService.submit|repo-1")).toEqual(during);
+		let resumed: string | undefined;
 		const retry: Outcome | null = await admit(
 			"makeService.submit|repo-1",
 			"single",
 			async (io) => {
-				await io.step("create", () => {
+				resumed = await io.step("create", () => {
 					creates += 1;
 					return "svc-2";
 				});
@@ -181,6 +232,7 @@ describe("admit", () => {
 			status: "failed",
 			error: new Error("link failed"),
 		});
+		expect(resumed).toBe("svc-1");
 		expect(creates).toBe(1);
 		expect(attemptOf("makeService.submit|repo-1")).toEqual(during);
 	});

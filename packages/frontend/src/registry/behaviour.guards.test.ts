@@ -4,6 +4,7 @@
 import type { GuardCtx, Manifest, ManifestEntry } from "@prismalens/registry";
 import { describe, expect, it } from "vitest";
 import { contracted, linted, owned, statedIfDrawn } from "./guards";
+import { behaviour } from "./kinds/behaviour";
 
 function entry(
 	id: string,
@@ -87,6 +88,56 @@ describe("behaviour guards", () => {
 			),
 		).toEqual([]);
 	});
+
+	it("owned passes a component owner whose marker the manifest's uses records for its module, as for data-behaviour in expression form", () => {
+		// PickerList holds no literal data-behaviour="probe", so only the recorded use can pass it.
+		expect(
+			owned.check(
+				ctx(
+					[
+						entry("probe", {
+							owner: {
+								module: "src/components/kit/PickerList.tsx",
+								export: "PickerList",
+							},
+						}),
+					],
+					{
+						uses: {
+							behaviour: [
+								{ id: "probe", file: "src/components/kit/PickerList.tsx" },
+							],
+						},
+					},
+				),
+			),
+		).toEqual([]);
+	});
+
+	it.each([
+		["picker.rail", false],
+		["filePicker", false],
+		["picker-rail", true],
+	])(
+		"the behaviour schema reads the id %s as valid: %s, as the tag readers do",
+		(id, valid) => {
+			const parsed = behaviour.schema["~standard"].validate({
+				kind: "behaviour",
+				id,
+				class: "action",
+				label: "Picker rail",
+				owner: {
+					module: "src/components/kit/TileRail.tsx",
+					export: "TileRail",
+				},
+				standard: [],
+				rows: ["show"],
+				keywords: ["picker"],
+			}) as { issues?: readonly { path?: readonly PropertyKey[] }[] };
+			const fields = (parsed.issues ?? []).map((i) => i.path?.join("."));
+			expect(fields).toEqual(valid ? [] : ["id"]);
+		},
+	);
 
 	it("stated requires a composite's default and phone states to be ids the gallery draws", () => {
 		expect(
