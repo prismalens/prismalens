@@ -80,6 +80,8 @@ import {
 	type ThreadView,
 	type TimelineItem,
 	TOOL_ASKS,
+	USAGE_READ,
+	type UsageData,
 	type WatchesData,
 } from "./tools/index.js";
 
@@ -647,6 +649,17 @@ export class GatewayService {
 		}
 	}
 
+	/** UsageService, looked up at call time; absent outside the full app. */
+	private usage(): UsageData | null {
+		try {
+			return (
+				this.moduleRef?.get<UsageData>(USAGE_READ, { strict: false }) ?? null
+			);
+		} catch {
+			return null;
+		}
+	}
+
 	/** BrowserHostService, looked up at call time; absent outside the full app. */
 	private browser(): BrowserData | null {
 		try {
@@ -693,6 +706,14 @@ export class GatewayService {
 			list: async (runId) => (await this.cron()?.list(runId)) ?? [],
 			remove: async (runId, jobId) =>
 				(await this.cron()?.remove(runId, jobId)) ?? false,
+		},
+		usage: {
+			limits: async () => (await this.usage()?.limits()) ?? { agents: [] },
+			summary: async (query) => {
+				const usage = this.usage();
+				if (!usage) throw new Error("Usage is not recorded here.");
+				return usage.summary(query);
+			},
 		},
 		watches: {
 			wakeup: async (runId, delay, reason) =>

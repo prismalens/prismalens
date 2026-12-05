@@ -119,6 +119,7 @@ describe("InvestigationsController.message (#743)", () => {
 		const result = await messageHandler()({ input: { id: "inv-1", text: "check the TTL", mode: "queue" } });
 
 		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", "check the TTL", "queue", [], undefined, expect.any(String));
+		expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		// The id its message_queued and operator_message events carry (#820).
 		expect(result).toEqual({ state: "queued", messageId: expect.any(String) });
 	});
@@ -144,6 +145,7 @@ describe("InvestigationsController.message (#743)", () => {
 			messageHandler()({ input: { id: "inv-1", text: "hi", mode: "now" } }),
 		).rejects.toMatchObject({ code: "CONFLICT" });
 		expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
+		expect(mockInvestigationsService.personSpoke).not.toHaveBeenCalled();
 	});
 
 	it("retries while nothing holds the run yet, then refuses", async () => {
@@ -195,6 +197,7 @@ describe("InvestigationsController.message (#743)", () => {
 			expect(result).toEqual({ state: "resumed" });
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", "why the pool?", "queue", "chat", [], {});
 			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
+			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		});
 
 		it("passes the follow-up's permission level to dispatch (COMP1)", async () => {

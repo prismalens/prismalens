@@ -245,6 +245,7 @@ const ALL_TOOLS = [
 	"pl_thread_read",
 	"pl_thread_title",
 	"pl_timeline_read",
+	"pl_usage_read",
 	"pl_wakeup_schedule",
 ];
 
@@ -348,6 +349,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_pr_unsubscribe",
 			"pl_propose_action",
 			"pl_thread_title",
+			"pl_usage_read",
 			"pl_wakeup_schedule",
 		]);
 		expect(none?.promptLine).not.toContain("pl_evidence_record");
@@ -2304,6 +2306,7 @@ describe("read tools for the coding agent (#848)", () => {
 			"pl_thread_list",
 			"pl_thread_read",
 			"pl_timeline_read",
+			"pl_usage_read",
 		];
 
 		it("is read-only and takes no run id", async () => {

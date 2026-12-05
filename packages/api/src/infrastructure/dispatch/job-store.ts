@@ -62,6 +62,8 @@ export interface EnqueueJobInput {
 /** Scheduled runs take one slot at a time, so they never crowd out runs a person or an alert started (#979). */
 export const SCHEDULED_KIND = "scheduled";
 export const SCHEDULED_CAP = 1;
+/** Rows read past `limit` per page of a claim. */
+const CLAIM_PAGE = 50;
 
 export interface JobStore {
 	/** Insert a claimable job. Returns the row id. */
@@ -72,7 +74,13 @@ export interface JobStore {
 	 * Only jobs whose guard still matched at write time are returned, so two
 	 * concurrent callers can never receive the same job.
 	 */
-	claim(owner: string, limit: number, now?: Date): Promise<ClaimedJob[]>;
+	claim(
+		owner: string,
+		limit: number,
+		now?: Date,
+		/** False skips a job (its agent is at its cap) and the claim looks further down the queue. */
+		admit?: (job: ClaimedJob) => boolean,
+	): Promise<ClaimedJob[]>;
 
 	/**
 	 * Mark a running job terminal. Returns whether the write landed — false
@@ -235,33 +243,41 @@ export class PrismaJobStore implements JobStore {
 		owner: string,
 		limit: number,
 		now: Date = clock.date(),
+		admit: (job: ClaimedJob) => boolean = () => true,
 	): Promise<ClaimedJob[]> {
 		if (limit <= 0) return [];
 
 		// Read candidates, then race for each one. The read is advisory — the write's
 		// `status: "pending"` guard is what makes the claim exclusive, so a stale
 		// candidate list costs a wasted UPDATE, never a double-claim.
-		const [rows, scheduledRunning] = await Promise.all([
-			this.jobs.findMany({
+		const scheduledRunning = await this.jobs.findMany({
+			where: { status: "running", kind: SCHEDULED_KIND },
+			select: { id: true },
+		});
+		let scheduledRoom = SCHEDULED_CAP - scheduledRunning.length;
+		// Paged, so a long queue of one capped agent never hides the jobs behind it.
+		const candidates: Record<string, unknown>[] = [];
+		const page = limit + CLAIM_PAGE;
+		for (let skip = 0; candidates.length < limit; skip += page) {
+			const rows = await this.jobs.findMany({
 				where: { status: "pending", runAt: { lte: now } },
 				orderBy: [{ priority: "asc" }, { runAt: "asc" }, { createdAt: "asc" }],
-				take: limit + 50,
+				skip,
+				take: page,
 				select: CLAIMABLE_SELECT,
-			}),
-			this.jobs.findMany({
-				where: { status: "running", kind: SCHEDULED_KIND },
-				select: { id: true },
-			}),
-		]);
-		let scheduledRoom = SCHEDULED_CAP - scheduledRunning.length;
-		const candidates = rows
-			.filter((row) => {
+			});
+			for (const row of rows) {
+				if (candidates.length >= limit) break;
 				const startBy = row.startBy as Date | null | undefined;
-				if (startBy && startBy.getTime() < now.getTime()) return false;
-				if (row.kind !== SCHEDULED_KIND) return true;
-				return scheduledRoom-- > 0;
-			})
-			.slice(0, limit);
+				if (startBy && startBy.getTime() < now.getTime()) continue;
+				const scheduled = row.kind === SCHEDULED_KIND;
+				if (scheduled && scheduledRoom <= 0) continue;
+				if (!admit(toJobFields(row))) continue;
+				if (scheduled) scheduledRoom--;
+				candidates.push(row);
+			}
+			if (rows.length < page) break;
+		}
 
 		const claimed: ClaimedJob[] = [];
 		for (const row of candidates) {

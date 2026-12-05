@@ -69,6 +69,11 @@ export function runCancelTopic(investigationId: string): string {
 	return `investigation:cancel:${investigationId}`;
 }
 
+/** The agent a run resolved at start; the dispatcher counts the run against it (#1334 L10). */
+export function runAgentTopic(investigationId: string): string {
+	return `investigation:agent:${investigationId}`;
+}
+
 export function runMessageTopic(investigationId: string): string {
 	return `investigation:message:${investigationId}`;
 }

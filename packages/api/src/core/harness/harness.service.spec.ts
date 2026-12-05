@@ -914,6 +914,28 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("claude-code")).unattendedTurnLimitMs).toBe(900_000);
 	});
 
+	it("stores runs-at-once, merges a per-agent cap, and null resets the total or removes one agent", async () => {
+		const { svc } = runtimeService();
+		expect((await svc.getSettings()).concurrency).toBeUndefined();
+		const saved = await svc.updateSettings({
+			concurrency: { total: 8, perAgent: { "claude-code": 2 } },
+		});
+		expect(saved.concurrency).toEqual({ total: 8, perAgent: { "claude-code": 2 } });
+		expect((await svc.getSettings()).concurrency).toEqual({ total: 8, perAgent: { "claude-code": 2 } });
+		const merged = await svc.updateSettings({ concurrency: { perAgent: { codex: 3 } } });
+		expect(merged.concurrency).toEqual({
+			total: 8,
+			perAgent: { "claude-code": 2, codex: 3 },
+		});
+		const dropped = await svc.updateSettings({
+			concurrency: { perAgent: { "claude-code": null } },
+		});
+		expect(dropped.concurrency).toEqual({ total: 8, perAgent: { codex: 3 } });
+		const reset = await svc.updateSettings({ concurrency: { total: null } });
+		expect(reset.concurrency).toEqual({ perAgent: { codex: 3 } });
+		expect((await svc.getSettings()).concurrency).toEqual({ perAgent: { codex: 3 } });
+	});
+
 	it("the session rows keep their defaults unstored, persist a change, and survive other patches (#1024)", async () => {
 		const { svc } = runtimeService();
 		const stored = () => JSON.parse(store.HARNESS?.value ?? "{}");

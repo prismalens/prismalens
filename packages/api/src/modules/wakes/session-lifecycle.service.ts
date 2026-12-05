@@ -11,7 +11,6 @@ import {
 	Optional,
 } from "@nestjs/common";
 import {
-	AUTONOMOUS_TURNS_PER_DAY,
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
 	continuableRun,
@@ -64,8 +63,6 @@ const REFUSED_FOR_MS = 24 * 60 * 60_000;
 const DUE_PAGE = 50;
 /** A no-time limit that comes back within this long of its wake's resume counts as the next attempt. */
 const RETRY_LINK_MS = 2 * NO_TIME_RETRY_MS;
-const DAY_MS = 24 * 60 * 60_000;
-export const CEILING_LINE = `Paused automatic updates: ${AUTONOMOUS_TURNS_PER_DAY} in the last day. Your next message releases them.`;
 /** This process: a wake queued into a run of another boot reads as never sent (#1179 D23). */
 export const BOOT_ID = randomUUID();
 
@@ -567,8 +564,7 @@ export class SessionLifecycleService implements OnModuleInit {
 
 	/**
 	 * A PR status batch or a cron fire (#1024 surface F): held while the thread is
-	 * paused or limited, then counted against the thread's one autonomous ceiling at
-	 * admission, in the same step as the delivery. Over it, held, never dropped.
+	 * limited, then admitted with no daily ceiling (#1334 L10).
 	 */
 	private async fireAutonomous(
 		wake: Wake,
@@ -581,38 +577,13 @@ export class SessionLifecycleService implements OnModuleInit {
 		if (!running && wake.payload.resume === false) return;
 		// Already admitted into a running thread: it waits for delivery or the resume below.
 		const admitted = typeof wake.payload.admittedAt === "string";
-		if (!admitted) {
-			if (await this.paused(row, now)) return;
-			if (!running && (await this.limited(row.id))) return;
-		}
+		if (!admitted && !running && (await this.limited(row.id))) return;
 		await this.withThreadLock(row.id, async () => {
 			const fresh = await this.wakes.latest(row.id, wake.kind);
 			if (fresh?.id !== wake.id || fresh.state !== "pending") return;
 			// A rebuild under the lock may have left only next-pause members.
 			if (!running && fresh.payload.resume === false) return;
-			const units =
-				typeof fresh.payload.units === "number" ? fresh.payload.units : 1;
-			const already = typeof fresh.payload.admittedAt === "string";
-			// An admission is stamped no earlier than a person's release, or later counts skip it (OBJ-043).
-			let at = now;
-			if (!already) {
-				// Units admitted before a person's release stop counting (OBJ-043).
-				const countedAt = clock.date();
-				const released = (
-					await this.prisma.investigation.findUnique({
-						where: { id: row.id },
-						select: { unitsReleasedAt: true },
-					})
-				)?.unitsReleasedAt;
-				const dayAgo = new Date(now.getTime() - DAY_MS);
-				const from = released && released > dayAgo ? released : dayAgo;
-				if (released && released > now) at = released;
-				const used = await this.wakes.autonomousUnits(row.id, from);
-				if (used + units > AUTONOMOUS_TURNS_PER_DAY) {
-					await this.pause(row.id, now, countedAt);
-					return;
-				}
-			}
+			const at = now;
 			// Lost with its run, or queued into a run of another boot: sent again (D23).
 			const send =
 				seen === "lost" ||
@@ -648,21 +619,6 @@ export class SessionLifecycleService implements OnModuleInit {
 		});
 	}
 
-	/**
-	 * Automatic updates are paused at the ceiling. Only a person's message through the send
-	 * handler releases it (`personSpoke`), never anything read from the record (#1179 OBJ-030).
-	 */
-	private async paused(row: ThreadRow, _now: Date): Promise<boolean> {
-		if (!row.autoPause) return false;
-		try {
-			return (
-				(JSON.parse(row.autoPause) as { reason?: string }).reason === "ceiling"
-			);
-		} catch {
-			return false;
-		}
-	}
-
 	/** Under any provider stop, gave-up and Blocked included: no PR, cron or agent wake starts a retry. */
 	private async limited(id: string): Promise<boolean> {
 		if (this.inbox) return !!(await this.inbox.providerStop(id));
@@ -673,27 +629,6 @@ export class SessionLifecycleService implements OnModuleInit {
 				(w.state === "skipped" &&
 					(w.payload.gaveUp === true || w.payload.blocked === true)))
 		);
-	}
-
-	private async pause(id: string, now: Date, countedAt: Date): Promise<void> {
-		// A release after the count began wins: the count it paused on is stale.
-		const { count } = await this.prisma.investigation.updateMany({
-			where: {
-				id,
-				autoPause: null,
-				OR: [{ unitsReleasedAt: null }, { unitsReleasedAt: { lt: countedAt } }],
-			},
-			data: {
-				autoPause: JSON.stringify({
-					reason: "ceiling",
-					since: now.toISOString(),
-				}),
-			},
-		});
-		if (count)
-			await this.say(id, [
-				{ kind: "auto_paused", reason: "ceiling", text: CEILING_LINE },
-			]);
 	}
 
 	private readonly locks = new Map<string, Promise<void>>();

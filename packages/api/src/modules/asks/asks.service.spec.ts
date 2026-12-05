@@ -68,7 +68,11 @@ function store(events: CanonicalEvent[] = []) {
 		return row;
 	});
 	const prisma = {
-		investigation: { findUnique: vi.fn(async () => ({ id: THREAD })) },
+		investigation: {
+			findUnique: vi.fn(async () => ({ id: THREAD, lastPersonMessageAt: null })),
+			update: vi.fn(async () => ({})),
+			updateMany: vi.fn(async () => ({ count: 0 })),
+		},
 		investigationEvent: {
 			findFirst: vi.fn(async ({ where }: { where: { event: { contains: string } } }) =>
 				log.some((e) => JSON.stringify(e).includes(where.event.contains)) ? { investigationId: THREAD } : null,
@@ -106,7 +110,7 @@ function store(events: CanonicalEvent[] = []) {
 	const bus = { publish: vi.fn(() => 1) };
 	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })) };
 	const make = () => new AsksService(prisma as never, dispatch as never, investigations as never, bus as never);
-	return { make, rows, log, dispatch, bus, pushes };
+	return { make, rows, log, dispatch, bus, pushes, prisma };
 }
 
 const toolAsk = {
@@ -147,7 +151,7 @@ describe("AsksService (#1024)", () => {
 	});
 
 	it("outlives the run and a restart: a new instance lists it, and the host answers it with no run live", async () => {
-		const { make, log, dispatch } = store();
+		const { make, log, dispatch, prisma } = store();
 		const askId = await make().open(THREAD, toolAsk);
 		const afterRestart = make();
 		expect((await afterRestart.get(askId))?.closed).toBeNull();
@@ -163,6 +167,8 @@ describe("AsksService (#1024)", () => {
 			outcome: "approved",
 		});
 		expect((await afterRestart.get(askId))?.closed?.outcome).toBe("approved");
+		expect(prisma.investigation.update.mock.calls).toEqual([]);
+		expect(prisma.investigation.updateMany.mock.calls).toEqual([]);
 		await expect(
 			afterRestart.answer(THREAD, askId, approve, HOST),
 		).rejects.toBeInstanceOf(AskConflict);

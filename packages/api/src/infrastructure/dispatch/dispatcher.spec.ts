@@ -39,9 +39,21 @@ class StubStore implements JobStore {
 		throw new Error("not used");
 	}
 
-	async claim(owner: string, limit: number): Promise<ClaimedJob[]> {
-		const taken = this.pending.splice(0, limit);
-		for (const job of taken) this.claimed.set(job.id, owner);
+	async claim(
+		owner: string,
+		limit: number,
+		_now?: Date,
+		admit: (job: ClaimedJob) => boolean = () => true,
+	): Promise<ClaimedJob[]> {
+		const taken: ClaimedJob[] = [];
+		const stay: JobFields[] = [];
+		for (const job of this.pending) {
+			if (taken.length < limit && admit(job)) {
+				taken.push(job);
+				this.claimed.set(job.id, owner);
+			} else stay.push(job);
+		}
+		this.pending = stay;
 		return taken;
 	}
 
@@ -89,13 +101,17 @@ class StubStore implements JobStore {
 	}
 }
 
-function job(n: number): JobFields {
+function job(n: number, over: { kind?: string; harness?: string } = {}): JobFields {
 	return {
 		id: `job-${n}`,
-		kind: "investigation",
+		kind: over.kind ?? "investigation",
 		investigationId: `inv-${n}`,
 		incidentId: `inc-${n}`,
-		payload: JSON.stringify({ investigationId: `inv-${n}` }),
+		payload: JSON.stringify({
+			investigationId: `inv-${n}`,
+			incidentId: `inc-${n}`,
+			...(over.harness ? { harness: over.harness } : {}),
+		}),
 		priority: 3,
 		attempts: 1,
 	};
@@ -158,7 +174,7 @@ describe("Dispatcher", () => {
 	describe("the global concurrency cap", () => {
 		it("never runs more than the cap, however many jobs are waiting", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3, 4, 5, 6].map(job);
+			store.pending = [1, 2, 3, 4, 5, 6].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
 
 			await dispatcher.tick();
@@ -178,7 +194,7 @@ describe("Dispatcher", () => {
 
 		it("claims into a freed slot as soon as a run settles, and no earlier", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3, 4].map(job);
+			store.pending = [1, 2, 3, 4].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
 
 			await dispatcher.tick();
@@ -197,7 +213,7 @@ describe("Dispatcher", () => {
 
 		it("a cap of 1 serialises the whole pool", async () => {
 			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3].map(job);
+			store.pending = [1, 2, 3].map((n) => job(n));
 			const dispatcher = new Dispatcher(store, bus, runner, {
 				...OPTS,
 				concurrency: 1,

@@ -11,6 +11,7 @@ import {
 	REFRESH_PORT,
 } from "../../core/harness/harness-refresh.service.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { USAGE_READ } from "../gateway/tools/usage.js";
 import { harnessLimitSource, LIMIT_SOURCE } from "./limit-reads.js";
 import { UsageController } from "./usage.controller.js";
 import { UsageService } from "./usage.service.js";
@@ -20,6 +21,7 @@ import { UsageService } from "./usage.service.js";
 	controllers: [UsageController],
 	providers: [
 		UsageService,
+		{ provide: USAGE_READ, useExisting: UsageService },
 		{
 			provide: LIMIT_SOURCE,
 			useFactory: harnessLimitSource,
@@ -32,6 +34,6 @@ import { UsageService } from "./usage.service.js";
 		},
 		HarnessRefreshService,
 	],
-	exports: [HarnessRefreshService],
+	exports: [HarnessRefreshService, USAGE_READ],
 })
 export class UsageModule {}

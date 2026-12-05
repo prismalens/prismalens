@@ -26,18 +26,18 @@ describe("a proposal to change a threads setting", () => {
 	});
 
 	it("refuses a value outside the setting's range, naming the range", () => {
-		const bad = ProposalChangeSchema.safeParse(setting("turnsPerDay", 1001));
+		const bad = ProposalChangeSchema.safeParse(setting("turnsPerDay", 10001));
 		expect(bad.success).toBe(false);
 		expect(bad.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
-			["value", "turnsPerDay takes a value from 10 to 1000."],
+			["value", "turnsPerDay takes a value from 10 to 10000."],
 		]);
 		const low = ProposalChangeSchema.safeParse(setting("children", 0));
 		expect(low.error?.issues.map((i) => i.message)).toEqual([
 			"children takes a value from 1 to 20.",
 		]);
-		const pair = ProposalChangeSchema.safeParse(setting("pairPerDay", 201));
+		const pair = ProposalChangeSchema.safeParse(setting("pairPerDay", 1001));
 		expect(pair.error?.issues.map((i) => i.message)).toEqual([
-			"pairPerDay takes a value from 2 to 200.",
+			"pairPerDay takes a value from 2 to 1000.",
 		]);
 	});
 
@@ -48,6 +48,8 @@ describe("a proposal to change a threads setting", () => {
 	});
 
 	it("keeps the settings schema on the same ranges, defaults included", () => {
+		expect(THREAD_TREE_DEFAULTS.pairPerDay).toBe(200);
+		expect(THREAD_TREE_DEFAULTS.turnsPerDay).toBe(1000);
 		expect(ThreadTreeSettingsSchema.safeParse(THREAD_TREE_DEFAULTS).success).toBe(true);
 		const max = {
 			...THREAD_TREE_DEFAULTS,

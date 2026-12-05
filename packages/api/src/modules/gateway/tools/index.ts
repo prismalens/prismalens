@@ -28,6 +28,7 @@ import { runbookTools } from "./runbooks.js";
 import { type ServiceLookup, serviceTools } from "./services.js";
 import { type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 import { type ThreadsData, threadTools } from "./threads.js";
+import { type UsageData, usageTools } from "./usage.js";
 import { type WatchesData, watchTools } from "./watches.js";
 
 export type { ArtifactsData } from "./artifacts.js";
@@ -69,6 +70,7 @@ export type {
 	ThreadsData,
 	ThreadView,
 } from "./threads.js";
+export { USAGE_READ, type UsageData } from "./usage.js";
 export { THREAD_WATCHES, type WatchesData } from "./watches.js";
 
 /** What the tools read; the api answers from its own database. */
@@ -90,6 +92,7 @@ export interface GatewayToolData {
 	asks: AsksData;
 	watches: WatchesData;
 	cron: CronData;
+	usage: UsageData;
 	browser: BrowserData;
 }
 
@@ -117,6 +120,7 @@ export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 		...askTools(data.asks),
 		...watchTools(data.watches),
 		...cronTools(data.cron),
+		...usageTools(data.usage),
 		...browserTools(data.browser),
 	])
 		registry.register(tool);

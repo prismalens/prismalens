@@ -46,6 +46,44 @@ export const pairPerDay = define.setting({
 	key: "threads.tree.pairPerDay",
 });
 
+/** A thread's cron limits (#1334 L10); a refusal names the one it hit. */
+export const cronJobs = define.setting({
+	id: "organizer.cronJobs",
+	page: "organizer",
+	label: "Repeated prompts per thread",
+	sentence: "How many repeated prompts an agent may keep on one thread.",
+	also: "cron jobs schedule limit recurring",
+	key: "threads.list.cron.jobs",
+});
+
+export const cronMinGap = define.setting({
+	id: "organizer.cronMinGap",
+	page: "organizer",
+	label: "Least time between repeats",
+	sentence: "Minutes between two fires of one repeated prompt.",
+	also: "cron gap interval minutes schedule",
+	key: "threads.list.cron.minGapMinutes",
+});
+
+export const cronExpiry = define.setting({
+	id: "organizer.cronExpiry",
+	page: "organizer",
+	label: "Repeated prompts last",
+	sentence: "Days a repeated prompt keeps firing before it ends.",
+	also: "cron expiry expires days schedule",
+	key: "threads.list.cron.expiresDays",
+});
+
+/** Runs past the cap wait in the queue; `PRISMALENS_DISPATCH_CONCURRENCY` wins when set. */
+export const runsAtOnce = define.setting({
+	id: "agent.runsAtOnce",
+	page: "agent",
+	label: "Runs at once",
+	sentence: "How many runs work at the same time, in total and per agent.",
+	also: "concurrency parallel queue limit slots",
+	key: "HARNESS.concurrency",
+});
+
 /** What each agent can honour comes from its registry fact `subagentsOnStop`, never from here. */
 export const subagentsOnStop = define.setting({
 	id: "agent.subagentsOnStop",

@@ -51,6 +51,8 @@ import {
 	type AgentEnvVar,
 	COLD_RESUME_TOKENS,
 	type CustomModel,
+	type DispatchConcurrency,
+	DispatchConcurrencySchema,
 	effectiveAccess,
 	type FavouriteModel,
 	type HarnessesResponse,
@@ -191,6 +193,8 @@ export interface HarnessSettings {
 	subagentConcurrency?: number;
 	/** Stored only when "finish": a stopped turn's sub-agents stop with it otherwise. */
 	subagentsOnStop?: "stop" | "finish";
+	/** Runs at once (#1334 L10); stored only where set. */
+	concurrency?: DispatchConcurrency;
 	/** Stored only when "replay": an edited message keeps the agent's session up to it otherwise (#1193). */
 	rewindSession?: "fork" | "replay";
 	/** Per-use agent and model (#1101 cat 18). */
@@ -234,6 +238,38 @@ function cleanProfileStatus(
 			...(reason ? { reason } : {}),
 		},
 	};
+}
+
+/** Only valid caps are kept; an empty block is not stored. */
+function concurrencyField(raw: unknown): { concurrency?: DispatchConcurrency } {
+	const read = DispatchConcurrencySchema.safeParse(raw).data;
+	if (!read) return {};
+	const perAgent = Object.fromEntries(
+		Object.entries(read.perAgent ?? {}).filter(([id]) =>
+			HARNESS_IDS.includes(id as HarnessId),
+		),
+	);
+	const out: DispatchConcurrency = {
+		...(read.total !== undefined ? { total: read.total } : {}),
+		...(Object.keys(perAgent).length ? { perAgent } : {}),
+	};
+	return Object.keys(out).length ? { concurrency: out } : {};
+}
+
+function mergeConcurrency(
+	current: DispatchConcurrency | undefined,
+	patch: HarnessSettingsPatch["concurrency"],
+): DispatchConcurrency | undefined {
+	if (!patch) return current;
+	const total = patch.total === undefined ? current?.total : patch.total;
+	const perAgent: Partial<Record<HarnessId, number>> = { ...current?.perAgent };
+	for (const [id, cap] of Object.entries(patch.perAgent ?? {}) as [
+		HarnessId,
+		number | null,
+	][])
+		if (cap === null) delete perAgent[id];
+		else perAgent[id] = cap;
+	return { ...(total != null ? { total } : {}), perAgent };
 }
 
 /** Stored only when it is not the default. */
@@ -298,6 +334,11 @@ export interface HarnessSettingsPatch {
 	subagentDepth?: number | null;
 	subagentConcurrency?: number | null;
 	subagentsOnStop?: "stop" | "finish";
+	/** `total: null` clears it; `perAgent` merges per agent and `null` removes that cap. */
+	concurrency?: {
+		total?: number | null;
+		perAgent?: Partial<Record<HarnessId, number | null>>;
+	};
 	rewindSession?: "fork" | "replay";
 	/** Merged per use; `null` clears that use. */
 	useDefaults?: Partial<Record<ModelUse, UseDefault | null>>;
@@ -323,6 +364,7 @@ const RUNTIME_FIELDS = [
 	"subagentDepth",
 	"subagentConcurrency",
 	"subagentsOnStop",
+	"concurrency",
 	"useDefaults",
 	"threadTitles",
 	"cleanProfile",
@@ -1193,6 +1235,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(parsed.subagentsOnStop === "finish"
 					? { subagentsOnStop: "finish" as const }
 					: {}),
+				...concurrencyField(parsed.concurrency),
 				...(parsed.rewindSession === "replay"
 					? { rewindSession: "replay" as const }
 					: {}),
@@ -1327,6 +1370,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			...((patch.subagentsOnStop ?? current.subagentsOnStop) === "finish"
 				? { subagentsOnStop: "finish" as const }
 				: {}),
+			...concurrencyField(
+				mergeConcurrency(current.concurrency, patch.concurrency),
+			),
 			...((patch.rewindSession ?? current.rewindSession) === "replay"
 				? { rewindSession: "replay" as const }
 				: {}),

@@ -43,15 +43,28 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		expect(r.body).toEqual({ scheduled: "2026-01-01T01:00:00.000Z", replacedEarlier: false });
 	});
 
-	it("pl_wakeup_schedule answers limit_reached past the budget, and run_ended for any other refusal", async () => {
-		const over = tools({ wakeup: async () => ({ error: "12 wakes in a day", limit: true }) });
-		const limited = await over.call("pl_wakeup_schedule", { delaySeconds: 60, reason: "again" });
-		expect(limited.isError).toBe(true);
-		expect(limited.body.error).toBe("limit_reached");
+	it("pl_wakeup_schedule answers disabled when the user has been silent, and run_ended for any other refusal", async () => {
+		const silent = tools({
+			wakeup: async () => ({
+				error: "The user has not written in this thread for 7 days.",
+				silent: true,
+			}),
+		});
+		const held = await silent.call("pl_wakeup_schedule", { delaySeconds: 60, reason: "again" });
+		expect(held.isError).toBe(true);
+		expect(held.body).toEqual({
+			error: "disabled",
+			message: "The user has not written in this thread for 7 days.",
+			next: "Ask the user to keep this running.",
+		});
 		const ended = tools({ wakeup: async () => ({ error: "the thread has ended" }) });
 		const r = await ended.call("pl_wakeup_schedule", { delaySeconds: 60, reason: "again" });
 		expect(r.isError).toBe(true);
-		expect(r.body.error).toBe("run_ended");
+		expect(r.body).toEqual({
+			error: "run_ended",
+			message: "the thread has ended",
+			next: "Finish without a wake.",
+		});
 	});
 
 	it("pl_wakeup_schedule refuses a delay outside 60 to 86,400 seconds", async () => {

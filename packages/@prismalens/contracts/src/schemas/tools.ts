@@ -5,7 +5,6 @@
  * The one registry of PrismaLens's own `pl_*` tools (#1125): the MCP server reads the name,
  * title and description, the gateway the access level, and the UI every label and kind.
  */
-import { CRON_JOBS_MAX, CRON_MIN_GAP_MINUTES } from "./cron-values.js";
 import { ARTIFACT_HTML_CHARS, plToolName } from "./investigation-values.js";
 import {
 	humanizeTool,
@@ -119,7 +118,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Repeat a prompt on this thread",
 		describe: withRules(
-			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, at least ${CRON_MIN_GAP_MINUTES} minutes apart; \`recurring: false\` fires once. A recurring job ends after 7 days. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. At most ${CRON_JOBS_MAX} per thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
+			`Have PrismaLens send this thread \`prompt\` on a 5-field cron \`schedule\` in the host's time zone, within the thread's limits on jobs, gap between fires and how long a recurring job lasts; a refusal names them. \`recurring: false\` fires once. Each fire reaches you as a message headed "Scheduled: <name>", at your next pause or by reopening the thread. Returns its id and next fire. Use it for a check that repeats, such as a nightly look at a flaky test.`,
 			"one later check: use pl_wakeup_schedule. Not for starting new runs: that is a Schedule the user sets in Settings.",
 		),
 	}),
@@ -241,6 +240,15 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_usage_read",
+		access: "read",
+		title: "Agents' usage and plan limits",
+		describe: withRules(
+			"Each agent's plan-limit windows as last reported (used percent, reset time, status, or why none is known) and the tokens and cost PrismaLens's threads used in `range` (default 24h), with `agent` narrowing both. It reads what is recorded and never checks the agent's account itself. Use it to pace long or parallel work before a window fills.",
+			"this run's own context: use pl_run_status.",
+		),
+	}),
+	defineTool({
 		name: "pl_runbooks_list",
 		access: "read",
 		title: "Runbooks in the bound repos",
@@ -281,7 +289,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Message a thread",
 		describe: withRules(
-			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` delivers now and cancels the receiver's current step. Past the daily cap between two threads (20 by default), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
+			"Send plain text to a thread you can read: `to` is its link or id, or `starter` for the thread that started yours. Use it to report back when a brief asks, or for what changes the receiver's work; never acknowledge. Asynchronous: it reaches a running thread at its next pause and reopens an idle one; a settled thread keeps it unread, and the result says which. Do not poll for a reply. `steer` delivers now and cancels the receiver's current step. Past the daily cap between two threads (200 by default; the user can change it), messages stay unread. `requestId` is your key: a retry with it is not sent twice.",
 			"status updates, or threads you cannot read.",
 		),
 	}),

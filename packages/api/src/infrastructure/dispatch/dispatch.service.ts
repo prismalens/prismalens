@@ -46,6 +46,7 @@ import {
 	asksLeftOpen,
 	type CustomModel,
 	customModelsOf,
+	DISPATCH_CONCURRENCY_DEFAULT,
 	ENDED_INCIDENT_STATUSES,
 	effectiveAccess,
 	HelperPlaceSchema,
@@ -117,7 +118,7 @@ import {
 	sameCheckout,
 	takeLease,
 } from "./checkout-lease.js";
-import { Dispatcher } from "./dispatcher.js";
+import { Dispatcher, type DispatchLimits } from "./dispatcher.js";
 import {
 	EVENT_BUS,
 	type EventBus,
@@ -126,6 +127,7 @@ import {
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
+	runAgentTopic,
 	runAskTopic,
 	runCancelTopic,
 	runMessageTopic,
@@ -680,6 +682,8 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 				await this.timelineService.create(dto);
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
+			startedOn: (id, harness) =>
+				this.bus.publish<string>(runAgentTopic(id), harness),
 			agentRuntime: (id) => this.harnessService.runtimeFor(id),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
@@ -846,7 +850,10 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 			this.bus,
 			createInProcessRunner(ports),
 			{
-				concurrency: getConfig().PRISMALENS_DISPATCH_CONCURRENCY,
+				concurrency:
+					getConfig().PRISMALENS_DISPATCH_CONCURRENCY ??
+					DISPATCH_CONCURRENCY_DEFAULT,
+				limits: () => this.dispatchLimits(),
 				// A claim still races the stream controller's own subscribe, so
 				// attaching the relay here (before the run's first event) stays
 				// correct even though there is no reclaim any more to re-attach for.
@@ -882,6 +889,77 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 	 * The run's agent, model and effort: each the request's when it named one, else
 	 * Settings' for that agent (#673 w52). `null` asks for the agent's own default.
 	 */
+	/**
+	 * Runs at once (#1334 L10): `PRISMALENS_DISPATCH_CONCURRENCY` when set, else the setting.
+	 * A job's agent is the one resolution would start: the env pin, its own, else the default.
+	 */
+	async dispatchLimits(): Promise<DispatchLimits> {
+		const env = getConfig().PRISMALENS_DISPATCH_CONCURRENCY;
+		// Unreadable settings keep the env cap: the pass runs at the default only when none is set.
+		const set = await this.harnessService
+			.getSettings()
+			.then((s) => s.concurrency)
+			.catch(() => undefined);
+		const total = env ?? set?.total ?? DISPATCH_CONCURRENCY_DEFAULT;
+		const perAgent = set?.perAgent ?? {};
+		// Every run's agent is known even with no caps, so a cap set later counts the runs already live.
+		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
+		const fallback =
+			pinned ??
+			(await this.harnessService
+				.resolveSelection({})
+				.then((sel) => sel.harness ?? null)
+				.catch(() => null));
+		const threadAgent = pinned ? new Map() : await this.pendingThreadAgents();
+		return {
+			total,
+			perAgent,
+			agentOf: (job) => {
+				if (pinned) return pinned;
+				const data = InvestigationJobDataSchema.safeParse(
+					safeParseJsonObject(job.payload),
+				).data;
+				// A resume runs where the runner starts it: its target, else the thread's own agent.
+				if (data?.resume)
+					return (
+						data.resume.to?.harness ??
+						threadAgent.get(job.investigationId) ??
+						fallback
+					);
+				return data?.harness ?? fallback;
+			},
+			// Only under per-agent caps: a run that names no agent starts where it was counted.
+			...(Object.keys(perAgent).length && !pinned
+				? {
+						pin: (job, agent) => {
+							const data = safeParseJsonObject(job.payload);
+							if (!data || data.harness || data.resume) return job;
+							return {
+								...job,
+								payload: JSON.stringify({ ...data, harness: agent }),
+							};
+						},
+					}
+				: {}),
+		};
+	}
+
+	/** The stored agent of each thread with a pending job. */
+	private async pendingThreadAgents(): Promise<Map<string, string>> {
+		const pending = await this.prisma.job.findMany({
+			where: { status: "pending" },
+			select: { investigationId: true },
+		});
+		if (!pending.length) return new Map();
+		const rows = await this.prisma.investigation.findMany({
+			where: { id: { in: pending.map((j) => j.investigationId) } },
+			select: { id: true, harness: true },
+		});
+		return new Map(
+			rows.flatMap((r) => (r.harness ? [[r.id, r.harness] as const] : [])),
+		);
+	}
+
 	async resolveHarness(
 		requested: RunChoice = {},
 	): ReturnType<RunPorts["resolveHarness"]> {
@@ -1070,7 +1148,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 				)
 				.unref();
 		this.logger.debug(
-			`Dispatch loop started, concurrency cap ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY}, owner ${this.dispatcher.ownerToken}`,
+			`Dispatch loop started, concurrency cap ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY ?? "from settings"}, owner ${this.dispatcher.ownerToken}`,
 		);
 	}
 
