@@ -23,7 +23,7 @@ import {
 	largest,
 	pathModels,
 } from "./check-artifact.mjs";
-import { PR_TOLERANCE, verdict } from "./lib/budget-verdict.mjs";
+import { delta, summarize, verdict } from "./lib/budget-verdict.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-artifact.mjs", import.meta.url));
 const MIGRATION =
@@ -177,7 +177,8 @@ function run(tarball, budgets, dir, ...flags) {
 	return spawnSync(
 		process.execPath,
 		[SCRIPT, tarball, "--budgets", file, ...flags],
-		{ encoding: "utf8" },
+		// A fixture's lines must not reach the CI job's summary.
+		{ encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } },
 	);
 }
 
@@ -195,8 +196,8 @@ test("a missing budget key, a breach and a missing licence each fail", () => {
 	assert.match(r.stdout, /::error::.*no budget for fixture/);
 	assert.match(r.stdout, /::error::.*no licence text: dep@2\.0\.0/);
 	r = run(tarball, { fixture: { bytes: 1, files: 1 } }, dir);
-	assert.match(r.stdout, /bytes is over its budget of 1/);
-	assert.match(r.stdout, /files is over its budget of 1/);
+	assert.match(r.stdout, /over the ceiling: fixture: \d+ bytes, ceiling 1,/);
+	assert.match(r.stdout, /over the ceiling: fixture: 3 files, ceiling 1,/);
 });
 
 test("a package's own inlined dependency without a licence text fails", () => {
@@ -250,16 +251,19 @@ test("upstream agent packages are reported and never budgeted; the same growth i
 	const own = fixture({ own: 6 });
 	r = run(own.tarball, budget, own.dir);
 	assert.equal(r.status, 1);
-	assert.match(r.stdout, /fixture: \d+ bytes is over its budget/);
-	assert.match(r.stdout, /fixture: 10 files is over its budget of 5/);
+	assert.match(r.stdout, /over the ceiling: fixture: \d+ bytes, ceiling \d+,/);
+	assert.match(r.stdout, /over the ceiling: fixture: 10 files, ceiling 5,/);
 });
 
 test("repeated upstream payloads never hide our own growth past the byte budget", () => {
 	const { tarball, dir } = fixture({ repeated: 10, blob: 20_000 });
 	const r = run(tarball, { fixture: { bytes: 10_000, files: 10 } }, dir);
 	assert.equal(r.status, 1, r.stdout);
-	assert.match(r.stdout, /fixture: \d+ bytes is over its budget of 10000/);
-	assert.doesNotMatch(r.stdout, /files is over its budget/);
+	assert.match(
+		r.stdout,
+		/over the ceiling: fixture: \d+ bytes, ceiling 10000,/,
+	);
+	assert.doesNotMatch(r.stdout, /over the ceiling: fixture: \d+ files/);
 });
 
 test("our own bytes stay counted when the archive packs upstream tighter than the estimate", () => {
@@ -268,7 +272,10 @@ test("our own bytes stay counted when the archive packs upstream tighter than th
 	const { tarball, dir } = fixture({ packed: letters });
 	const r = run(tarball, { fixture: { bytes: 1, files: 10 } }, dir);
 	assert.equal(r.status, 1, r.stdout);
-	assert.match(r.stdout, /fixture: [1-9]\d* bytes is over its budget of 1/);
+	assert.match(
+		r.stdout,
+		/over the ceiling: fixture: [1-9]\d* bytes, ceiling 1,/,
+	);
 });
 
 test("the licence texts packed for upstream packages are upstream; any other file is ours", () => {
@@ -301,94 +308,104 @@ test("root licence texts are upstream in the adapters tarball alone; another pac
 });
 
 // A fixture holds 4 files of its own; `texts` adds one more each, so `texts: 101` is 105 files.
-const OVER = (n, max, unit = "files") =>
-	`fixture: ${n} ${unit} is over its budget of ${max}`;
-const WITHIN = ", within the 5% PR tolerance";
-const roomy = { bytes: 1e6, files: 105 };
-
-test("the PR tolerance is 5%, and the real +0.05% linux-x64 overrun is a warning with it and an overrun without", () => {
-	assert.equal(PR_TOLERANCE, 0.05);
-	assert.equal(verdict(11442, 11436, PR_TOLERANCE), "warn");
-	assert.equal(verdict(11442, 11436, 0), "over");
+const FILES = (n, ceiling, baseline, change) =>
+	`fixture: ${n} files, ceiling ${ceiling}, baseline ${baseline} (${change} vs baseline)`;
+const held = (files, baseline) => ({
+	fixture: { bytes: 1e6, files, baseline: { bytes: 1e6, files: baseline } },
 });
+const lowerHint = (unit) =>
+	`fixture ${unit} is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> --write\``;
 
-test("checkArtifact: a file count over its budget by exactly 5% is a warning and no problem", () => {
-	const { tarball } = fixture({ texts: 101 });
-	const r = checkArtifact(
-		tarball,
-		{ fixture: { bytes: 1e6, files: 100 } },
-		PR_TOLERANCE,
+test("verdict: over past the ceiling by one, warn above the baseline up to the ceiling, ok at or below the baseline", () => {
+	assert.deepEqual(
+		[90, 100, 101, 120, 121].map((n) => verdict(n, 120, 100)),
+		["ok", "ok", "warn", "warn", "over"],
 	);
-	assert.deepEqual(r.problems, []);
-	assert.deepEqual(r.warnings, [`${OVER(105, 100)}${WITHIN}`]);
 });
 
-test("checkArtifact: a file count one over the 5% tolerance is a problem and no warning", () => {
-	const { tarball } = fixture({ texts: 102 });
-	const r = checkArtifact(
-		tarball,
-		{ fixture: { bytes: 1e6, files: 100 } },
-		PR_TOLERANCE,
+test("verdict: without a baseline the ceiling holds exactly, with no tolerance", () => {
+	assert.deepEqual(
+		[100, 101].map((n) => verdict(n, 100)),
+		["ok", "over"],
 	);
-	assert.deepEqual(r.problems, [OVER(106, 100)]);
-	assert.deepEqual(r.warnings, []);
 });
 
-test("checkArtifact: tolerance 0, the default, holds the count exactly, as a problem with the old text", () => {
-	const { tarball } = fixture({ texts: 101 });
-	const budgets = { fixture: { bytes: 1e6, files: 100 } };
-	for (const r of [
-		checkArtifact(tarball, budgets),
-		checkArtifact(tarball, budgets, 0),
-	]) {
-		assert.deepEqual(r.problems, [OVER(105, 100)]);
-		assert.deepEqual(r.warnings, []);
+test("delta: signs the change and picks B, KB, MB, files or a share", () => {
+	assert.deepEqual(
+		[
+			delta(100, 100, "bytes"),
+			delta(1999, 1000, "bytes"),
+			delta(1000, 2400, "bytes"),
+			delta(3_500_000, 1_000_000, "bytes"),
+			delta(95, 100, "files"),
+			delta(0.21, 0.2, "share"),
+		],
+		[
+			"+0 B vs baseline",
+			"+999 B vs baseline",
+			"-1.4 KB vs baseline",
+			"+2.5 MB vs baseline",
+			"-5 files vs baseline",
+			"+0.01 vs baseline",
+		],
+	);
+});
+
+test("summarize: appends a list to GITHUB_STEP_SUMMARY, and nothing for no lines", () => {
+	const file = join(mkdtempSync(join(tmpdir(), "pl-summary-")), "s.md");
+	writeFileSync(file, "before\n");
+	const was = process.env.GITHUB_STEP_SUMMARY;
+	process.env.GITHUB_STEP_SUMMARY = file;
+	try {
+		summarize([]);
+		summarize(["a", "b"]);
+	} finally {
+		process.env.GITHUB_STEP_SUMMARY = was ?? "";
 	}
+	assert.equal(readFileSync(file, "utf8"), "before\n- a\n- b\n");
 });
 
-test("checkArtifact: a count exactly at its budget has neither problem nor warning, even with tolerance", () => {
+test("checkArtifact: a count above its baseline and at its ceiling is a warning with the change, and no problem", () => {
 	const { tarball } = fixture({ texts: 101 });
-	const r = checkArtifact(
-		tarball,
-		{ fixture: { bytes: 1e6, files: 105 } },
-		PR_TOLERANCE,
-	);
+	const r = checkArtifact(tarball, held(105, 100));
 	assert.deepEqual(r.problems, []);
+	assert.deepEqual(r.warnings, [FILES(105, 105, 100, "+5 files")]);
+	assert.equal(r.summary[1], FILES(105, 105, 100, "+5 files"));
+});
+
+test("checkArtifact: a count one over its ceiling is a problem and no warning", () => {
+	const { tarball } = fixture({ texts: 101 });
+	const r = checkArtifact(tarball, held(104, 100));
+	assert.deepEqual(r.problems, [
+		`over the ceiling: ${FILES(105, 104, 100, "+5 files")}`,
+	]);
 	assert.deepEqual(r.warnings, []);
 });
 
-test("checkArtifact: bytes one over the budget warn with tolerance and fail without, and far past it fail with it", () => {
+test("checkArtifact: bytes above the baseline warn, and one over the ceiling fails", () => {
 	const { tarball } = fixture();
 	const size = statSync(tarball).size;
-	const tight = { fixture: { bytes: size - 1, files: 10 } };
-	const warned = checkArtifact(tarball, tight, PR_TOLERANCE);
+	const what = (ceiling) =>
+		`fixture: ${size} bytes, ceiling ${ceiling}, baseline ${size - 1} (+1 B vs baseline)`;
+	const budget = (bytes) => ({
+		fixture: { bytes, files: 4, baseline: { bytes: size - 1, files: 4 } },
+	});
+	const warned = checkArtifact(tarball, budget(size));
+	assert.deepEqual(warned.warnings, [what(size)]);
 	assert.deepEqual(warned.problems, []);
-	assert.deepEqual(warned.warnings, [
-		`${OVER(size, size - 1, "bytes")}${WITHIN}`,
-	]);
-	const held = checkArtifact(tarball, tight);
-	assert.deepEqual(held.problems, [OVER(size, size - 1, "bytes")]);
-	assert.deepEqual(held.warnings, []);
-	const far = Math.floor(size / 1.1);
-	const past = checkArtifact(
-		tarball,
-		{ fixture: { bytes: far, files: 10 } },
-		PR_TOLERANCE,
-	);
-	assert.deepEqual(past.problems, [OVER(size, far, "bytes")]);
-	assert.deepEqual(past.warnings, []);
+	const over = checkArtifact(tarball, budget(size - 1));
+	assert.deepEqual(over.problems, [`over the ceiling: ${what(size - 1)}`]);
+	assert.deepEqual(over.warnings, []);
 });
 
-test("checkArtifact: a bytes warning and a files problem come out together, each in its own list", () => {
-	const { tarball } = fixture({ texts: 102 });
-	const size = statSync(tarball).size;
-	const r = checkArtifact(
-		tarball,
-		{ fixture: { bytes: size - 1, files: 100 } },
-		PR_TOLERANCE,
+test("checkArtifact: below the baseline neither warns nor fails and says how to lower it", () => {
+	const { tarball } = fixture();
+	const r = checkArtifact(tarball, held(10, 10));
+	assert.deepEqual([r.problems, r.warnings], [[], []]);
+	assert.deepEqual(
+		r.lines.filter((l) => l.includes("below the baseline")),
+		[lowerHint("bytes"), lowerHint("files")],
 	);
-	assert.deepEqual(r.warnings, [`${OVER(size, size - 1, "bytes")}${WITHIN}`]);
-	assert.deepEqual(r.problems, [OVER(106, 100)]);
 });
 
 // Written out of size order, over the 4 files of every fixture and 96 small texts: 105 files in all.
@@ -401,80 +418,118 @@ const BIGGEST_FIRST = [
 	"  largest unpacked: 1000 bytes package/dist/sized2.js",
 ];
 
-test("checkArtifact: the five largest unpacked files print for a warning, biggest first with their sizes, and none for an artifact within budget", () => {
+test("checkArtifact: the five largest unpacked files print above a baseline, biggest first, and none at it", () => {
 	const { tarball } = fixture({ texts: 96, sized: SIZED });
-	const warned = checkArtifact(
-		tarball,
-		{ fixture: { bytes: 1e6, files: 100 } },
-		PR_TOLERANCE,
-	);
-	assert.deepEqual(warned.warnings, [`${OVER(105, 100)}${WITHIN}`]);
-	assert.deepEqual(
-		warned.lines.filter((l) => l.startsWith("  largest unpacked: ")),
-		BIGGEST_FIRST,
-	);
-	const within = checkArtifact(tarball, { fixture: roomy }, PR_TOLERANCE);
-	assert.deepEqual(
-		within.lines.filter((l) => l.startsWith("  largest unpacked: ")),
-		[],
-	);
+	const largestLines = (budgets) =>
+		checkArtifact(tarball, budgets).lines.filter((l) =>
+			l.startsWith("  largest unpacked: "),
+		);
+	assert.deepEqual(largestLines(held(200, 100)), BIGGEST_FIRST);
+	assert.deepEqual(largestLines(held(200, 105)), []);
 });
 
-test("CLI --pr: a file count 5% over prints a ::warning:: line, still lists the five largest files in order and exits 0", () => {
-	const { tarball, dir } = fixture({ texts: 96, sized: SIZED });
-	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
+test("CLI: above the baseline prints a ::warning:: line, exits 0 and writes both measures to the job summary", () => {
+	const { tarball, dir } = fixture({ texts: 101 });
+	const file = join(dir, "budgets.json");
+	const summary = join(dir, "summary.md");
+	writeFileSync(file, JSON.stringify(held(105, 100)));
+	const r = spawnSync(process.execPath, [SCRIPT, tarball, "--budgets", file], {
+		encoding: "utf8",
+		env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
+	});
 	assert.equal(r.status, 0, r.stdout + r.stderr);
+	const line = FILES(105, 105, 100, "+5 files");
 	assert.ok(
-		r.stdout
-			.split("\n")
-			.includes(`::warning::fixture-1.0.0.tgz: ${OVER(105, 100)}${WITHIN}`),
+		r.stdout.split("\n").includes(`::warning::fixture-1.0.0.tgz: ${line}`),
 		r.stdout,
 	);
 	assert.doesNotMatch(r.stdout, /::error::/);
-	assert.deepEqual(
-		r.stdout.split("\n").filter((l) => l.includes("largest unpacked: ")),
-		BIGGEST_FIRST.map((l) => `  ${l}`),
-	);
+	const written = readFileSync(summary, "utf8").split("\n");
+	assert.match(written[0], /^- fixture: \d+ bytes, ceiling 1000000,/);
+	assert.deepEqual(written.slice(1), [`- ${line}`, ""]);
 });
 
-test("CLI without --pr: the same artifact fails with the exact ::error:: line and no warning", () => {
+test("CLI: over the ceiling prints the ::error:: line and exits 1", () => {
 	const { tarball, dir } = fixture({ texts: 101 });
-	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir);
+	const r = run(tarball, held(104, 104), dir);
 	assert.equal(r.status, 1, r.stdout + r.stderr);
 	assert.ok(
 		r.stdout
 			.split("\n")
-			.includes(`::error::fixture-1.0.0.tgz: ${OVER(105, 100)}`),
+			.includes(
+				`::error::fixture-1.0.0.tgz: over the ceiling: ${FILES(105, 104, 104, "+1 files")}`,
+			),
 		r.stdout,
 	);
-	assert.doesNotMatch(r.stdout, /::warning::/);
 });
 
-test("CLI --pr: an overrun past 5% still fails with the ::error:: line", () => {
-	const { tarball, dir } = fixture({ texts: 102 });
-	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
-	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.ok(
-		r.stdout
-			.split("\n")
-			.includes(`::error::fixture-1.0.0.tgz: ${OVER(106, 100)}`),
-		r.stdout,
-	);
-	assert.doesNotMatch(r.stdout, /::warning::/);
-});
-
-test("CLI --pr: a warning does not excuse another problem, a missing licence text", () => {
+test("CLI: a baseline warning does not excuse a missing licence text", () => {
 	const { tarball, dir } = fixture({ texts: 101, licence: false });
-	const r = run(tarball, { fixture: { bytes: 1e6, files: 100 } }, dir, "--pr");
+	const r = run(tarball, held(200, 100), dir);
 	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.ok(
-		r.stdout
-			.split("\n")
-			.includes(`::warning::fixture-1.0.0.tgz: ${OVER(104, 100)}${WITHIN}`),
+	assert.match(
 		r.stdout,
+		/::warning::fixture-1\.0\.0\.tgz: fixture: 104 files,/,
 	);
 	assert.match(
 		r.stdout,
 		/::error::fixture-1\.0\.0\.tgz: no licence text: dep@2\.0\.0/,
 	);
+});
+
+test("CLI --write: lowers each baseline to the smaller measure and leaves the ceilings", () => {
+	const { tarball, dir } = fixture();
+	const r = run(tarball, held(10, 10), dir, "--write");
+	assert.equal(r.status, 0, r.stdout + r.stderr);
+	const size = statSync(tarball).size;
+	assert.deepEqual(
+		JSON.parse(readFileSync(join(dir, "budgets.json"), "utf8")),
+		{
+			fixture: {
+				bytes: 1e6,
+				files: 10,
+				baseline: { bytes: size, files: 4 },
+			},
+		},
+	);
+	assert.ok(
+		r.stdout.split("\n").includes("  lowered fixture files baseline: 10 -> 4"),
+		r.stdout,
+	);
+});
+
+test("CLI --write: never raises a baseline", () => {
+	const { tarball, dir } = fixture();
+	const budgets = {
+		fixture: { bytes: 1e6, files: 10, baseline: { bytes: 1, files: 1 } },
+	};
+	const r = run(tarball, budgets, dir, "--write");
+	assert.equal(r.status, 0, r.stdout + r.stderr);
+	assert.deepEqual(
+		JSON.parse(readFileSync(join(dir, "budgets.json"), "utf8")),
+		budgets,
+	);
+});
+
+const repo = (rel) =>
+	readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
+
+test("the linux-x64 ceilings are 12000 files and 102131731 bytes", () => {
+	const { files, bytes } = JSON.parse(repo("scripts/artifact-budgets.json"))[
+		"linux-x64"
+	];
+	assert.deepEqual({ files, bytes }, { files: 12000, bytes: 102131731 });
+});
+
+test("no budget step passes a PR or exact switch", () => {
+	const switches = [
+		"ci.yml",
+		"build-standalone-cli.yml",
+		"build-desktop-app.yml",
+		"registry-guard.yml",
+	].flatMap(
+		(f) =>
+			repo(`.github/workflows/${f}`).match(/PR_BUDGET|--exact|--pr\b/g) ?? [],
+	);
+	assert.deepEqual(switches, []);
 });
