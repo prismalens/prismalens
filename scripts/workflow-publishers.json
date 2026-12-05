@@ -955,7 +955,7 @@
 				}
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep \"@behaviour:\"\npnpm --filter @prismalens/frontend exec vitest run -t \"@behaviour:\" --reporter=json --outputFile=\"$RUNNER_TEMP/behaviour-unit.json\"\npnpm registry coverage --report \"$RUNNER_TEMP/behaviour-e2e.json\" --report \"$RUNNER_TEMP/behaviour-unit.json\"",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep \"@behaviour:\"\npnpm --filter @prismalens/frontend exec vitest run -t \"@behaviour:\" --reporter=json --outputFile=\"$RUNNER_TEMP/behaviour-unit.json\" $(git grep -l \"@behaviour:\" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')\npnpm registry coverage --report \"$RUNNER_TEMP/behaviour-e2e.json\" --report \"$RUNNER_TEMP/behaviour-unit.json\"",
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/behaviour-e2e.json"

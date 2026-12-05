@@ -92,13 +92,14 @@ jobs:
       # tests are excluded here and run in `apart` (docs/contributing/testing.md, "Flaky e2e tests").
       # Coverage is executed, not collected (#1335): every registered behaviour row needs a test
       # that ran and passed first time in these reports; skipped, flaky or missing fails.
+      # Vitest gets only the files whose titles carry the tag: `-t` alone loads all ~440 files.
       - name: Run the behaviour rows and check their coverage
         if: ${{ matrix.shard == 'behaviour' }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/behaviour-e2e.json
         run: |
           pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep "@behaviour:"
-          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json"
+          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')
           pnpm registry coverage --report "$RUNNER_TEMP/behaviour-e2e.json" --report "$RUNNER_TEMP/behaviour-unit.json"
 
       - name: Run Playwright E2E Tests
