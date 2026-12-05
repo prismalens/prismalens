@@ -83,9 +83,10 @@ export function Pressed({
 			ref={el}
 			onPointerDown={(e: PointerEvent) => {
 				if (e.button !== 0) return;
-				// As Radix's trigger does: the press swaps this button out, and the browser's focus
-				// would land on the row around it, which closes the menu that just opened (#1154).
+				// The browser's focus would land on the row around this button, closing the menu that
+				// just opened (#1154); left on the page, a late autofocus takes it the same way.
 				e.preventDefault();
+				el.current?.focus({ preventScroll: true });
 				onPress(true);
 			}}
 			onKeyDown={(e: KeyboardEvent) => {

@@ -1030,10 +1030,12 @@ export function Composer({
 	// stand-in, never back from wherever the user has since moved (#1101 category 12).
 	const editorFirst = useRef(kitReady);
 	useEffect(() => {
-		// A late editor never takes focus from a row or field the person has since moved to.
+		// A late editor takes focus only from the page or the stand-in's field: never from a chip,
+		// row or field the person has since moved to, which would close a chip's open popup.
+		const at = document.activeElement;
 		const free =
-			document.activeElement === document.body ||
-			!!root.current?.contains(document.activeElement);
+			at === document.body ||
+			(!!root.current?.contains(at) && !!at?.matches("textarea"));
 		if (autoFocus && editorFirst.current && free) editor?.commands.focus("end");
 	}, [autoFocus, editor]);
 	useEffect(() => {
