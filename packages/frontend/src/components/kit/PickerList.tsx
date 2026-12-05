@@ -313,8 +313,8 @@ function RowControl({
 			}}
 			onClick={(e) => {
 				// The one activation path (a key, or an assistive tech's activate): the control's own
-				// click, else its own Enter.
-				if (p.onClick) return p.onClick(e);
+				// Enter; a click-only control (no key handler) gets its click.
+				if (!p.onKeyDown) return p.onClick?.(e);
 				const enter = {
 					...e,
 					key: "Enter",
