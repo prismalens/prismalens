@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router";
 import { Server } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useActionForm } from "@/components/kit/ActionButton";
-import { keptStep } from "@/components/kit/admission";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLinkRepository } from "@/lib/api/hooks/use-repositories-orpc";
@@ -14,21 +13,6 @@ import {
 	useService,
 } from "@/lib/api/hooks/use-services-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-
-/**
- * The service an unfinished `makeService.submit` on this project made, if any: a form that lost
- * its own state (a route change) shows it again, so a retry links it under its own name.
- */
-function keptService(
-	repositoryId: string,
-): { id: string; name: string } | undefined {
-	const v = keptStep(`makeService.submit|${repositoryId}`, "create") as
-		| { serviceId?: unknown; name?: unknown }
-		| undefined;
-	return typeof v?.serviceId === "string" && typeof v.name === "string"
-		? { id: v.serviceId, name: v.name }
-		: undefined;
-}
 
 /**
  * Make it a service: a name only, the project's by default. Alerts reach it by the
@@ -57,12 +41,10 @@ export function MakeService({
 	const create = useCreateService();
 	const link = useLinkRepository();
 	const service = useService(linked[0] ?? "");
-	// The service made by an attempt whose link failed, from the caller or from admission:
-	// a retry links it under its own name, never makes another.
-	const [kept] = useState(() => created ?? keptService(repositoryId));
-	const [name, setName] = useState(kept?.name ?? defaultName);
+	// The service an attempt made before its link failed, kept by the caller: a retry links it.
+	const [name, setName] = useState(created?.name ?? defaultName);
 	const [error, setError] = useState<string | null>(null);
-	const [made, setMade] = useState<string | null>(kept?.id ?? null);
+	const [made, setMade] = useState<string | null>(created?.id ?? null);
 	const n = name.trim();
 	const form = useActionForm(
 		"makeService.submit",
@@ -84,6 +66,15 @@ export function MakeService({
 			else if (o.status === "failed") setError(getErrorMessage(o.error));
 		},
 	);
+	// Or kept by admission, even for a run an earlier mount started that settles after this one
+	// mounted: the form takes its name before retry is open, so a retry only links it (#1027).
+	const kept = form.kept("create") as
+		| { serviceId?: unknown; name?: unknown }
+		| undefined;
+	if (!made && typeof kept?.serviceId === "string") {
+		setMade(kept.serviceId);
+		if (typeof kept.name === "string") setName(kept.name);
+	}
 	const first = linked[0];
 	if (first) {
 		const serviceName = service.data?.name;

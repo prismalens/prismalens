@@ -32,7 +32,7 @@ export const makeServiceSubmit = defineAction({
 	run: async (c, io) => {
 		const step = io?.step ?? (<T>(_: string, fn: () => Promise<T>) => fn());
 		// A failed link keeps the created service in this attempt, so a retry only links (#1027);
-		// the form restores its name from there (`keptService`).
+		// the form restores its name from there (`useActionForm` `kept`).
 		const id =
 			c.made ??
 			(

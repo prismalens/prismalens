@@ -11,10 +11,16 @@ import type { ActionCtx, ActionId } from "./actions";
 import {
 	admissionVersion,
 	isPending,
+	keptStep,
 	type Outcome,
 	subscribeAdmission,
 } from "./admission";
-import { actionPending, dispatchAction, runAction } from "./registry";
+import {
+	actionKey,
+	actionPending,
+	dispatchAction,
+	runAction,
+} from "./registry";
 
 /** True while this action runs on this target, from any entry point; re-renders when it settles. */
 export function useActionPending<Id extends ActionId>(
@@ -57,15 +63,21 @@ export function ActionButton<Id extends ActionId>({
 /**
  * A form's native submit (Enter or its submit button) as one more entry point of an action:
  * `settled` gets the outcome, so the form can show a failure; a duplicate submit sends nothing.
+ * `kept(step)` reads a step an unfinished attempt kept, from any mount, again as runs settle.
  */
 export function useActionForm<Id extends ActionId>(
 	id: Id,
 	ctx: ActionCtx<Id>,
 	settled?: (o: Outcome | { status: "busy" }) => void,
-): { onSubmit: (e: FormEvent) => void; pending: boolean } {
+): {
+	onSubmit: (e: FormEvent) => void;
+	pending: boolean;
+	kept: (stepId: string) => unknown;
+} {
 	const pending = useActionPending(id, ctx);
 	return {
 		pending,
+		kept: (stepId) => keptStep(actionKey(id, ctx), stepId),
 		onSubmit: (e) => {
 			e.preventDefault();
 			const p = dispatchAction(id, ctx);

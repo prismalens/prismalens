@@ -39,6 +39,19 @@ export function KitPopover({
 	const tabbedOut = useRef(false);
 	// A caller that cancelled Escape keeps the popup open, whichever layer Radix gave the key.
 	const escapeKept = useRef(false);
+	const escapeAsked = useRef<Event | null>(null);
+	/** True when the caller cancels this Escape; Radix or a toast may have prevented it already. */
+	const callerKeeps = (e: KeyboardEvent) => {
+		let kept = false;
+		const prevent = e.preventDefault;
+		e.preventDefault = () => {
+			kept = true;
+			prevent.call(e);
+		};
+		contentProps?.onEscapeKeyDown?.(e);
+		e.preventDefault = prevent;
+		return kept;
+	};
 	const contentRef = useRef<HTMLDivElement>(null);
 	useHandoff(handoff, triggerRef);
 	const [own, setOwn] = useState(!!defaultOpen);
