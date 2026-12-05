@@ -955,26 +955,20 @@
 				}
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep \"@behaviour:\"\npnpm --filter @prismalens/frontend exec vitest run -t \"@behaviour:\" --reporter=json --outputFile=\"$RUNNER_TEMP/behaviour-unit.json\" $(git grep -l \"@behaviour:\" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')\npnpm registry coverage --report \"$RUNNER_TEMP/behaviour-e2e.json\" --report \"$RUNNER_TEMP/behaviour-unit.json\"",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8",
 				"cwd": ".",
 				"env": {
-					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/behaviour-e2e.json"
+					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json",
+					"PRISMALENS_E2E_BUILT": "1"
 				}
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/4",
-				"cwd": ".",
-				"env": {
-					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json"
-				}
-			},
-			{
-				"run": "if [ -f \"$RUNNER_TEMP/playwright-main.json\" ]; then\n  sh scripts/playwright-summary.sh \"$RUNNER_TEMP/playwright-main.json\" \"Playwright E2E, shard ${{ matrix.shard }}/4\" | tee -a \"$GITHUB_STEP_SUMMARY\"\nfi",
+				"run": "if [ -f \"$RUNNER_TEMP/playwright-main.json\" ]; then\n  sh scripts/playwright-summary.sh \"$RUNNER_TEMP/playwright-main.json\" \"Playwright E2E, shard ${{ matrix.shard }}/8\" | tee -a \"$GITHUB_STEP_SUMMARY\"\nfi",
 				"cwd": ".",
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --shard=${{ matrix.shard == 'reset-1' && '1' || '2' }}/2",
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-reset.json",
@@ -1007,6 +1001,15 @@
 					"ok": "${{ steps.quarantine.outcome == 'success' }}",
 					"body": "The quarantined e2e run ended ${{ steps.quarantine.outcome }} without a summary: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
 					"body-file": "${{ runner.temp }}/quarantine-summary.md"
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "behaviour-e2e-${{ matrix.shard }}",
+					"path": "${{ runner.temp }}/playwright-main.json",
+					"retention-days": 1
 				},
 				"env": null
 			},

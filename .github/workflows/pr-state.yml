@@ -5,8 +5,8 @@
 name: PR State
 
 on:
-  # pull_request_target so a fork PR reports its state too; the callee checks nothing out (gh-workflows#211).
-  pull_request_target:
+  # GitHub blocks `pull_request_target` on public repositories by default, so a fork PR reports no state.
+  pull_request:
     types: [opened, reopened, synchronize, closed, edited, ready_for_review, converted_to_draft]
 
 permissions:
@@ -23,7 +23,10 @@ concurrency:
 jobs:
   pr-state:
     # The callee records title, base, head and state: a body-only edit changes none of them.
-    if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.base
+    # A fork or Dependabot run gets no secrets and no OIDC token.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' &&
+      (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)
     uses: prismalens/gh-workflows/.github/workflows/pr-state.yml@86342cb105815ce2ed6887fdcf23dd668643ab9e # main
     # explicit mapping: `inherit` does not cross ownership boundaries.
     secrets:

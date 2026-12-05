@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright (Chromium, ${{ matrix.shard == 'apart' && 'reset and quarantine' || matrix.shard == 'behaviour' && 'behaviour coverage' || format('shard {0}/4', matrix.shard) }})
+    name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2 and quarantine' || matrix.shard == 'reset-2' && 'reset 2/2' || format('shard {0}/8', matrix.shard) }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # `issues: write` is for the quarantine report step; the workflow-level default is read-only.
@@ -29,9 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `apart` runs the reset and quarantined tests, so no main shard carries them.
-        # `behaviour` runs every @behaviour: test in one unsharded process, so coverage reads one whole report.
-        shard: [1, 2, 3, 4, apart, behaviour]
+        # `reset-*` run the reset tests (and, on one, the quarantined), so no main shard carries them.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, reset-1, reset-2]
     # No service containers: dispatch is in-process over a SQLite job table, so the
     # app boots with no broker.
     steps:
@@ -89,43 +88,33 @@ jobs:
           fi
 
       # Phone and tablet run nightly (e2e-browser-mobile.yml), not per PR. `@quarantine`
-      # tests are excluded here and run in `apart` (docs/contributing/testing.md, "Flaky e2e tests").
-      # Coverage is executed, not collected (#1335): every registered behaviour row needs a test
-      # that ran and passed first time in these reports; skipped, flaky or missing fails.
-      # Vitest gets only the files whose titles carry the tag: `-t` alone loads all ~440 files.
-      - name: Run the behaviour rows and check their coverage
-        if: ${{ matrix.shard == 'behaviour' }}
-        env:
-          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/behaviour-e2e.json
-        run: |
-          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --grep "@behaviour:"
-          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')
-          pnpm registry coverage --report "$RUNNER_TEMP/behaviour-e2e.json" --report "$RUNNER_TEMP/behaviour-unit.json"
-
+      # tests are excluded here and run on `reset-1` (docs/contributing/testing.md, "Flaky e2e tests").
       - name: Run Playwright E2E Tests
-        if: ${{ matrix.shard != 'apart' && matrix.shard != 'behaviour' }}
+        if: ${{ !startsWith(matrix.shard, 'reset-') }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/4
+          # The production build the API serves: a dev server loads ~320 modules per navigation.
+          PRISMALENS_E2E_BUILT: "1"
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
 
       - name: Flaky and failed tests to the job summary
-        if: ${{ !cancelled() && matrix.shard != 'apart' && matrix.shard != 'behaviour' }}
+        if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-main.json" ]; then
-            sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-main.json" "Playwright E2E, shard ${{ matrix.shard }}/4" | tee -a "$GITHUB_STEP_SUMMARY"
+            sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-main.json" "Playwright E2E, shard ${{ matrix.shard }}/8" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       # Tests that empty their stack (Settings, Reset data) run here on their own, one
       # worker, so no other test finds its seed gone (#1154).
       - name: Run the scenarios that reset their stack
-        if: ${{ matrix.shard == 'apart' }}
+        if: ${{ startsWith(matrix.shard, 'reset-') }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-reset.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report-reset
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --shard=${{ matrix.shard == 'reset-1' && '1' || '2' }}/2
 
       - name: Reset scenarios to the job summary
-        if: ${{ !cancelled() && matrix.shard == 'apart' }}
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'reset-') }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-reset.json" ]; then
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-reset.json" "Playwright E2E, reset scenarios" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -135,7 +124,7 @@ jobs:
       # Each has an open issue; the summary lists how it did.
       - name: Run quarantined tests (non-blocking)
         id: quarantine
-        if: ${{ !cancelled() && matrix.shard == 'apart' }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-1' }}
         continue-on-error: true
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-quarantine.json
@@ -144,7 +133,7 @@ jobs:
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine
 
       - name: Quarantined tests to the job summary
-        if: ${{ !cancelled() && matrix.shard == 'apart' }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-1' }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-quarantine.json" ]; then
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-quarantine.json" "Playwright E2E, quarantined (non-blocking)" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/quarantine-summary.md"
@@ -153,7 +142,7 @@ jobs:
       # A failing quarantined test reaches its owner on the default branch, where the token may write issues;
       # pnpm quarantine:check holds the tag to an open issue (#1154). The calling job grants `issues: write`.
       - name: Report the quarantined tests
-        if: ${{ !cancelled() && matrix.shard == 'apart' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-1' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         continue-on-error: true
         uses: ./.github/actions/report-failure
         with:
@@ -163,6 +152,14 @@ jobs:
           # Used when the quarantine run wrote no summary (the reporter reads body-file when it exists).
           body: "The quarantined e2e run ended ${{ steps.quarantine.outcome }} without a summary: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           body-file: ${{ runner.temp }}/quarantine-summary.md
+
+      - name: Keep this shard's report for behaviour coverage
+        if: ${{ !startsWith(matrix.shard, 'reset-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: behaviour-e2e-${{ matrix.shard }}
+          path: ${{ runner.temp }}/playwright-main.json
+          retention-days: 1
 
       - name: Upload Playwright Report
         if: ${{ failure() || steps.quarantine.outcome == 'failure' }}
@@ -175,3 +172,49 @@ jobs:
             packages/frontend/playwright-report-quarantine/
             packages/frontend/test-results/
           retention-days: 7
+
+  # Coverage is executed, not collected (#1335): every registered behaviour row needs a test that ran
+  # and passed first time in these reports; skipped, flaky or missing fails.
+  behaviour:
+    name: Behaviour coverage
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Build monorepo packages
+        run: pnpm build
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: behaviour-e2e-*
+          path: ${{ runner.temp }}/behaviour-e2e
+
+      # Vitest gets only the files whose titles carry the tag: `-t` alone loads all ~440 files.
+      - name: Check the behaviour rows' coverage
+        run: |
+          pnpm --filter @prismalens/frontend exec vitest run -t "@behaviour:" --reporter=json --outputFile="$RUNNER_TEMP/behaviour-unit.json" $(git grep -l "@behaviour:" -- 'packages/frontend/src/*.test.ts' 'packages/frontend/src/*.test.tsx' | sed 's|^packages/frontend/||')
+          reports=()
+          for f in "$RUNNER_TEMP"/behaviour-e2e/*/playwright-main.json; do reports+=(--report "$f"); done
+          pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json"
+
