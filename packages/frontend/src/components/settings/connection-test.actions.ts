@@ -14,7 +14,7 @@ export interface ConnectionTestCtx {
 	connectionId: string;
 	test: () => Promise<unknown>;
 	/** The reads that show the saved status: the run settles only once they re-read. */
-	reads: readonly QueryKey[];
+	reads: () => readonly QueryKey[];
 	facts: Facts;
 }
 
@@ -27,6 +27,6 @@ export const connectionTestRun = defineAction({
 	icon: RefreshCw,
 	placement: "form",
 	target: (c) => c.connectionId,
-	refreshes: (c) => c.reads,
+	refreshes: (c) => c.reads(),
 	run: (c) => c.test(),
 });

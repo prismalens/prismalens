@@ -127,7 +127,7 @@ function TestButton({
 		connectionId,
 		test: () => test.mutateAsync({ id: connectionId }),
 		// The saved status, not the Test's own answer: pending holds until these re-read.
-		reads: [integrationsKeys.connections.all(), orpc.sources.key()],
+		reads: () => [integrationsKeys.connections.all(), orpc.sources.key()],
 		facts: {},
 	};
 	const pending = useActionPending("connectionTest.run", ctx);
