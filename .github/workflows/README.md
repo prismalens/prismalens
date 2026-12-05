@@ -16,7 +16,7 @@ It also sets `required_review_thread_resolution: true`: an unresolved review thr
 - `CI gate` fails unless every job it `needs` succeeded, and accepts a skipped job only where `scripts/ci-plan.mjs` says `false` for that job's tier. When red, it labels each failed job `failed`, `timed out`, `never started` or `cancelled mid-run` (`scripts/ci-gate-report.mjs`), and says when `gh run rerun --failed` is enough.
 - A red gate means the code is wrong, never that a free model was slow or refused (#884): no job spends a model call (#914).
 - `strict_required_status_checks_policy` is `false`. With many PRs open, strict would make every merge invalidate the rest; the push run on `main` is the backstop for two green PRs that break `main` together.
-- There is no merge queue in the ruleset (#1023): a PR can merge without a run on top of current `main`. `ci.yml` and `pr-title.yml` also run on `merge_group`, so a queue can be switched on without a workflow edit. A merge group plans like a push to `main`: the PR tiers, not the network-bound proofs. `pr-title.yml` passes there with its title step skipped.
+- There is no merge queue in the ruleset (#1023): a PR can merge without a run on top of current `main`. `ci.yml` and `pr-title.yml` also run on `merge_group`, so a queue can be switched on without a workflow edit. A merge group plans like a push to `main`. `pr-title.yml` passes there with its title step skipped.
 - A check that must block a merge joins `CI gate`'s `needs`. A separate workflow file is advisory, because the ruleset requires only the two contexts above. Prefer a native GitHub rule to a workflow that emulates one.
 
 ## What a CI run runs
@@ -33,7 +33,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 
 ## `e2e-browser.yml`
 
-The suite runs as 4 shards plus one `apart` job, each on its own runner with its own stacks, within a 15-minute limit. `apart` runs the `@reset-data` tests, then those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR.
+The suite runs as 8 shards plus two reset legs, each on its own runner with its own stacks, within a 15-minute limit. The reset legs split the `@reset-data` tests, and `reset-1` then runs those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `behaviour` reads the shards' reports for `@behaviour:` coverage. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR.
 
 ## `nightly.yml`
 
