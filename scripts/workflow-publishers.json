@@ -959,7 +959,8 @@
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json",
-					"PRISMALENS_E2E_BUILT": "1"
+					"PRISMALENS_E2E_BUILT": "1",
+					"PWTEST_SHARD_WEIGHTS": "93:60:46:25:53:92:57:41"
 				}
 			},
 			{

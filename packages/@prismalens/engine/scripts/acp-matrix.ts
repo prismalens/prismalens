@@ -45,13 +45,25 @@ for (const [key, value] of Object.entries(overrides)) {
 console.log(`SEARCH ${stubSearch(harness) ? "on" : "off"}`);
 let failed = 0;
 const rows = matrixRows();
+// `PL_MATRIX_SHARD=1/2` runs half the rows, dealt there and back so the slow ones split (proofs.yml).
+const [shard = 1, shards = 1] = (process.env.PL_MATRIX_SHARD || "1/1")
+	.split("/")
+	.map(Number);
+if (!(Number.isInteger(shards) && shard >= 1 && shard <= shards)) {
+	console.error(
+		`PL_MATRIX_SHARD must be "i/n", got ${process.env.PL_MATRIX_SHARD}`,
+	);
+	process.exit(2);
+}
 if (required)
 	for (const name of only ?? [])
 		if (!rows.some((r) => r.row === name)) {
 			failed++;
 			console.log(`ROW ${name}: fail (no such row, and --require names it)`);
 		}
-for (const row of rows) {
+for (const [index, row] of rows.entries()) {
+	const turn = index % (2 * shards);
+	if (Math.min(turn, 2 * shards - 1 - turn) !== shard - 1) continue;
 	if (only && !only.includes(row.row)) continue;
 	const na = row.na?.[harness];
 	if (na) {

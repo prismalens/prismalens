@@ -275,13 +275,14 @@ jobs:
           persist-credentials: false
       - id: legs
         run: |
-          legs=$(node scripts/agent-bump.mjs legs)
+          # The two slow agents run their matrix rows as two halves.
+          legs=$(node scripts/agent-bump.mjs legs | jq -c '[.[] | if .harness == "opencode" or .harness == "deepagents" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]')
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
   harness-admission:
     # The pinned agent against aimock, so a red run is the code's and not a model's (#884, #914).
     # One leg per pin.json, whose `tier` 2 leaves the job green on a red leg (`continue-on-error`).
-    name: Agent qualification (${{ matrix.harness }}, scripted model)
+    name: Agent qualification (${{ matrix.harness }}${{ matrix.shard != 0 && format(' {0}/2', matrix.shard) || '' }}, scripted model)
     needs: agent-legs
     if: inputs.agents
     runs-on: ubuntu-latest
@@ -332,15 +333,21 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run the admission (R1-R11) and the behaviour matrix against aimock, 3 times
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
+          # The admission is not split, so the first half alone runs it.
+          ONLY: ${{ matrix.shard == 2 && '--only matrix' || '' }}
         run: |
           set -o pipefail
-          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 | tee admission.log
+          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 $ONLY | tee admission.log
 
       # Tool search (#848): the run above uses each agent's shipped setting; a PR labelled
       # `tool-search` also runs the other mode, so both costs and pass rates show.
       - name: The behaviour matrix with tool search in the other mode
         if: contains(github.event.pull_request.labels.*.name, 'tool-search')
         continue-on-error: true
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
         run: |
           shipped=$(grep -E "^SEARCH (on|off)$" admission.log | head -1 | cut -d' ' -f2)
           export PL_TOOL_SEARCH=$([ "$shipped" = on ] && echo off || echo on)
@@ -359,7 +366,7 @@ jobs:
 
       # The negative run (#848): with no gateway the model calls no PrismaLens tool, so R8 must fail the gate.
       - name: Without the gateway, the admission must fail
-        if: matrix.harness == 'opencode'
+        if: matrix.harness == 'opencode' && matrix.shard == 1
         env:
           ADMISSION_NO_GATEWAY: "1"
         run: |

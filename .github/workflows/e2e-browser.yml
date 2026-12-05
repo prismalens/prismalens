@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2 and quarantine' || matrix.shard == 'reset-2' && 'reset 2/2' || format('shard {0}/8', matrix.shard) }})
+    name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2' || matrix.shard == 'reset-2' && 'reset 2/2 and quarantine' || format('shard {0}/8', matrix.shard) }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # `issues: write` is for the quarantine report step; the workflow-level default is read-only.
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `reset-*` run the reset tests (and, on one, the quarantined), so no main shard carries them.
+        # `reset-*` run the reset tests (and, on the second, the quarantined), so no main shard carries them.
         shard: [1, 2, 3, 4, 5, 6, 7, 8, reset-1, reset-2]
     # No service containers: dispatch is in-process over a SQLite job table, so the
     # app boots with no broker.
@@ -88,13 +88,15 @@ jobs:
           fi
 
       # Phone and tablet run nightly (e2e-browser-mobile.yml), not per PR. `@quarantine`
-      # tests are excluded here and run on `reset-1` (docs/contributing/testing.md, "Flaky e2e tests").
+      # tests are excluded here and run on `reset-2` (docs/contributing/testing.md, "Flaky e2e tests").
       - name: Run Playwright E2E Tests
         if: ${{ !startsWith(matrix.shard, 'reset-') }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
           # The production build the API serves: a dev server loads ~320 modules per navigation.
           PRISMALENS_E2E_BUILT: "1"
+          # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
+          PWTEST_SHARD_WEIGHTS: "93:60:46:25:53:92:57:41"
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
 
       - name: Flaky and failed tests to the job summary
@@ -124,7 +126,7 @@ jobs:
       # Each has an open issue; the summary lists how it did.
       - name: Run quarantined tests (non-blocking)
         id: quarantine
-        if: ${{ !cancelled() && matrix.shard == 'reset-1' }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-2' }}
         continue-on-error: true
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-quarantine.json
@@ -133,7 +135,7 @@ jobs:
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine
 
       - name: Quarantined tests to the job summary
-        if: ${{ !cancelled() && matrix.shard == 'reset-1' }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-2' }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-quarantine.json" ]; then
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-quarantine.json" "Playwright E2E, quarantined (non-blocking)" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/quarantine-summary.md"
@@ -142,7 +144,7 @@ jobs:
       # A failing quarantined test reaches its owner on the default branch, where the token may write issues;
       # pnpm quarantine:check holds the tag to an open issue (#1154). The calling job grants `issues: write`.
       - name: Report the quarantined tests
-        if: ${{ !cancelled() && matrix.shard == 'reset-1' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-2' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         continue-on-error: true
         uses: ./.github/actions/report-failure
         with:

@@ -33,7 +33,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 
 ## `e2e-browser.yml`
 
-The suite runs as 8 shards plus two reset legs, each on its own runner with its own stacks, within a 15-minute limit. The reset legs split the `@reset-data` tests, and `reset-1` then runs those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `behaviour` reads the shards' reports for `@behaviour:` coverage. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR.
+The suite runs as 8 shards plus two reset legs, each on its own runner with its own stacks, within a 15-minute limit. The reset legs split the `@reset-data` tests, and `reset-2` then runs those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `behaviour` reads the shards' reports for `@behaviour:` coverage. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR.
 
 ## `nightly.yml`
 
