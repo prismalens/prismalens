@@ -192,6 +192,19 @@ describe("Escape with several dismissable layers", () => {
 		expect(document.activeElement).toBe(find('[data-testid="trigger"]'));
 	});
 
+	it("KitPopover closes on Escape when focus is on its trigger, outside the content", async () => {
+		await openThenMount(popover, openPopover, null);
+		await act(async () => find('[data-testid="trigger"]').focus());
+		await settle();
+		expect(document.activeElement).toBe(find('[data-testid="trigger"]'));
+		expect(popup()?.getAttribute("aria-label")).toBe("Details");
+
+		await pressEscape();
+
+		expect(popup()).toBeNull();
+		expect(document.activeElement).toBe(find('[data-testid="trigger"]'));
+	});
+
 	it.each(LATER_LAYERS)(
 		"KitPopover holding focus closes on Escape when %s mounted after it",
 		async (_name, later, selector) => {
