@@ -136,6 +136,11 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	],
 	attention: () => [orpc.attention.key(), orpc.threads.key()],
 	visits: () => [orpc.threads.feed.key()],
+	projects: () => [
+		orpc.repositories.key(),
+		orpc.services.key(),
+		orpc.threads.key(),
+	],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];
