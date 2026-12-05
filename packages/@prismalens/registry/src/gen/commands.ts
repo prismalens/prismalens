@@ -7,6 +7,7 @@ import ts from "typescript";
 import { GENERIC_GUARDS } from "../guards.ts";
 import type { Scaffold } from "../kind.ts";
 import { fieldAt, type Manifest, stringsIn } from "../manifest.ts";
+import { BEHAVIOUR, behaviourList } from "./behaviour.ts";
 import { parse } from "./extract.ts";
 
 /** The placeholders an id fills in a scaffold. */
@@ -93,6 +94,8 @@ export function where(manifest: Manifest, request: string): string {
 		`  scaffold: pnpm new ${best.kind} <object>.<name>${k.scaffold?.entry.includes("{{said}}") ? ' --said "<their words>" --date <utc> --where <source>' : ""}`,
 		`  guards:   ${[...GENERIC_GUARDS.map((g) => g.name), ...k.guards].join(", ")}`,
 	];
+	if (best.kind === BEHAVIOUR)
+		out.push("  entries:", ...behaviourList(manifest));
 	const others = ranked.slice(1, 3).map((r) => r.kind);
 	if (others.length) out.push(`  also:     ${others.join(", ")}`);
 	return out.join("\n");
@@ -137,7 +140,7 @@ export function ls(
 		.filter((e) => !ids || ids.has(e.id))
 		.map(
 			(e) =>
-				`${e.id}\t${typeof e.fields.label === "string" ? e.fields.label : ""}\t${e.file}`,
+				`${e.id}\t${typeof e.fields.label === "string" ? e.fields.label : ""}\t${e.file}${kind === BEHAVIOUR ? `\towner ${String(fieldAt(e.fields, "owner.module") ?? "")}#${String(fieldAt(e.fields, "owner.export") ?? "")}` : ""}`,
 		)
 		.join("\n");
 }
@@ -180,7 +183,15 @@ export function planEntry(
 		throw new Error(
 			`No kind "${kind}" with a scaffold. Kinds: ${Object.keys(manifest.kinds).join(", ")}.`,
 		);
-	if (!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id))
+	// A behaviour id is read back from test titles (`@behaviour:<id>#<row>`): lower-case words joined by -.
+	if (kind === BEHAVIOUR && !/^[a-z][a-z0-9-]*$/.test(id))
+		throw new Error(
+			`"${id}" is not a behaviour id: write lower-case words joined by -, e.g. picker-rail.`,
+		);
+	if (
+		kind !== BEHAVIOUR &&
+		!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id)
+	)
 		throw new Error(
 			`"${id}" is not an id: write <object>.<name>, e.g. thread.archive.`,
 		);
@@ -225,7 +236,16 @@ export function planEntry(
 	text = `${text.replace(/\n*$/, "\n")}\n${fill(k.scaffold.entry, names).replace(/\n*$/, "\n")}`;
 	const edits: Edit[] = [{ file, text, created: before === null }];
 	const test = file.replace(/\.ts$/, ".test.ts");
-	if (k.scaffold.test !== false && read(test) === null)
+	const rows = (opts.extra?.rows ?? "").split(",").filter(Boolean);
+	const spec = `e2e/behaviour/${id}.spec.ts`;
+	if (kind === BEHAVIOUR && rows.length && read(spec) === null)
+		edits.push({
+			file: spec,
+			created: true,
+			// fixme is not a test that runs, so `contracted` and coverage fail until each row is written.
+			text: `${HEADER}import { test } from "@playwright/test";\n\n${rows.map((r) => `test.fixme("${r}: assert it at the owner's public seam @behaviour:${id}#${r}", async () => {});\n`).join("\n")}`,
+		});
+	else if (k.scaffold.test !== false && read(test) === null)
 		edits.push({
 			file: test,
 			created: true,

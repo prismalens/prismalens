@@ -136,6 +136,14 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	],
 	attention: () => [orpc.attention.key(), orpc.threads.key()],
 	visits: () => [orpc.threads.feed.key()],
+	// Database reads only: a project's git reads (runBase, scripts) stay with their own pages.
+	projects: () => [
+		orpc.repositories.list.key(),
+		orpc.repositories.get.key(),
+		orpc.repositories.unlinkedCount.key(),
+		orpc.services.key(),
+		orpc.threads.key(),
+	],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];

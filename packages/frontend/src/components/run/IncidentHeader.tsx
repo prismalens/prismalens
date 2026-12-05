@@ -90,7 +90,7 @@ export function IncidentHeader({
 	onReopen: () => void;
 	onEditCause: () => void;
 	/** A reported run: start a new run with its report quoted. */
-	onInvestigateAgain?: (() => void) | null;
+	onInvestigateAgain?: (() => unknown) | null;
 	/** The page's own state before the menu, e.g. the run strip. */
 	trailing?: ReactNode;
 	/** The run's details panel: its toggle sits in the header (#1176 F1); its flags ride on the ⋯. */
@@ -178,6 +178,7 @@ export function IncidentHeader({
 		...(warned && details ? details.warns : []),
 	].join(", ");
 	const ctx: IncidentCtx = {
+		id: incident.id,
 		open: () =>
 			void navigate({ to: "/incidents/$id", params: { id: incident.id } }),
 		toggleDetails: () => details?.onToggle(),

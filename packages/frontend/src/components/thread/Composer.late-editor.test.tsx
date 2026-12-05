@@ -59,6 +59,21 @@ let root: Root;
 beforeEach(() => {
 	gate.held = false;
 	gate.release = null;
+	window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+		matches: false,
+		media: query,
+		onchange: null,
+		addListener: vi.fn(),
+		removeListener: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		dispatchEvent: vi.fn(),
+	})) as unknown as typeof window.matchMedia;
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	} as unknown as typeof ResizeObserver;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -148,4 +163,88 @@ it("a late editor takes the stand-in's dropped focus at once, so a press before 
 	raf.mockRestore();
 	expect(document.activeElement).toBe(chip);
 	chip.remove();
+});
+
+async function renderEditorArriving(buildTools?: () => Promise<ReactNode>) {
+	vi.resetModules();
+	const tools = buildTools ? await buildTools() : undefined;
+	const { loadEditorKit } = await import("./composer/editor/load-kit");
+	await loadEditorKit();
+	const { Composer } = await import("./Composer");
+	gate.held = true;
+	await act(async () =>
+		root.render(
+			<Composer
+				state="ready"
+				onSend={vi.fn()}
+				placeholder="Brief the agent"
+				autoFocus
+				tools={tools}
+				choice={{
+					harness: {
+						id: "claude-code",
+						label: "Claude Code",
+						checked: { outcome: "answers-acp", images: true, efforts: [] },
+					} as unknown as HarnessStatus,
+					model: "",
+					effort: null,
+					accessLevel: "supervised",
+				}}
+				onChoice={vi.fn()}
+			/>,
+		),
+	);
+	expect(gate.release).not.toBeNull();
+}
+
+it("a late editor with autoFocus takes focus when focus is on document.body", async () => {
+	await renderEditorArriving();
+	expect(document.activeElement).toBe(document.body);
+	await act(async () => gate.release?.());
+	await frames();
+	expect(document.activeElement).toBe(q("composer-input"));
+});
+
+it("a late editor does not take focus from a chip button inside the composer box and keeps its open popup open", async () => {
+	let releaseList!: () => void;
+	const listPending = new Promise<void>((r) => {
+		releaseList = r;
+	});
+	await renderEditorArriving(async () => {
+		vi.doMock("@/components/kit/PickerList", async () => {
+			await listPending;
+			return vi.importActual<typeof import("@/components/kit/PickerList")>(
+				"@/components/kit/PickerList",
+			);
+		});
+		const { Picker } = await import("@/components/kit/Picker");
+		return (
+			<Picker
+				label="Subject"
+				options={[{ id: "s1", name: "API" }]}
+				value="s1"
+				onChange={vi.fn()}
+				testId="subject-chip"
+			/>
+		);
+	});
+
+	const chip = q("subject-chip");
+	expect(chip).not.toBeNull();
+	expect(q("composer-box")?.contains(chip)).toBe(true);
+	await act(async () => {
+		chip?.focus();
+		chip?.click();
+		await new Promise((r) => setTimeout(r, 20));
+	});
+	expect(document.querySelector('[data-float="pop"]')).not.toBeNull();
+	expect(document.activeElement).toBe(chip);
+
+	await act(async () => gate.release?.());
+	await frames();
+	expect(q("composer-input")).not.toBeNull();
+	expect(document.activeElement).toBe(chip);
+	expect(document.querySelector('[data-float="pop"]')).not.toBeNull();
+
+	releaseList();
 });

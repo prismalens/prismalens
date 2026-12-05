@@ -4,6 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { Server } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { useActionForm } from "@/components/kit/ActionButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLinkRepository } from "@/lib/api/hooks/use-repositories-orpc";
@@ -40,10 +41,40 @@ export function MakeService({
 	const create = useCreateService();
 	const link = useLinkRepository();
 	const service = useService(linked[0] ?? "");
+	// The service an attempt made before its link failed, kept by the caller: a retry links it.
 	const [name, setName] = useState(created?.name ?? defaultName);
 	const [error, setError] = useState<string | null>(null);
-	// The service made by an attempt whose link failed: a retry links it, never makes another.
 	const [made, setMade] = useState<string | null>(created?.id ?? null);
+	const n = name.trim();
+	const form = useActionForm(
+		"makeService.submit",
+		{
+			repositoryId,
+			name: n,
+			made,
+			create: async (typed) => {
+				const s = await create.mutateAsync({ name: typed });
+				setMade(s.id);
+				onCreated?.({ id: s.id, name: typed });
+				return s;
+			},
+			link: (serviceId) => link.mutateAsync({ id: repositoryId, serviceId }),
+			facts: {},
+		},
+		(o) => {
+			if (o.status === "done") onMade?.(o.value as string);
+			else if (o.status === "failed") setError(getErrorMessage(o.error));
+		},
+	);
+	// Or kept by admission, even for a run an earlier mount started that settles after this one
+	// mounted: the form takes its name before retry is open, so a retry only links it (#1027).
+	const kept = form.kept("create") as
+		| { serviceId?: unknown; name?: unknown }
+		| undefined;
+	if (!made && typeof kept?.serviceId === "string") {
+		setMade(kept.serviceId);
+		if (typeof kept.name === "string") setName(kept.name);
+	}
 	const first = linked[0];
 	if (first) {
 		const serviceName = service.data?.name;
@@ -74,23 +105,13 @@ export function MakeService({
 			</section>
 		);
 	}
-	const onMake = async (e: FormEvent) => {
-		e.preventDefault();
-		const n = name.trim();
-		if (!n) return;
-		setError(null);
-		try {
-			let serviceId = made;
-			if (!serviceId) {
-				serviceId = (await create.mutateAsync({ name: n })).id;
-				setMade(serviceId);
-				onCreated?.({ id: serviceId, name: n });
-			}
-			await link.mutateAsync({ id: repositoryId, serviceId });
-			onMade?.(serviceId);
-		} catch (err) {
-			setError(getErrorMessage(err));
+	const onMake = (e: FormEvent) => {
+		if (!n) {
+			e.preventDefault();
+			return;
 		}
+		setError(null);
+		form.onSubmit(e);
 	};
 	return (
 		<section
@@ -101,7 +122,7 @@ export function MakeService({
 			{!inline && (
 				<h2 className="ml-1 text-heading text-text-2">Make it a service</h2>
 			)}
-			<form onSubmit={(e) => void onMake(e)} className="flex gap-2">
+			<form onSubmit={onMake} className="flex gap-2">
 				<Input
 					value={name}
 					onChange={(e) => setName(e.target.value)}
@@ -113,7 +134,7 @@ export function MakeService({
 				<Button
 					type="submit"
 					variant="secondary"
-					disabled={!name.trim() || create.isPending || link.isPending}
+					disabled={!name.trim() || form.pending}
 					data-testid="make-service-submit"
 				>
 					Make service

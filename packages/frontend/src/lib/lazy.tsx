@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	Component,
 	type ComponentType,
 	type ReactNode,
 	startTransition,
@@ -10,6 +11,55 @@ import {
 	useState,
 } from "react";
 import { firstContentPending, later, onFirstContent } from "@/lib/first-paint";
+
+/** Where focus sits, as child indexes from `<body>`, plus what the element was. */
+type FocusAt = { path: number[]; tag: string; name: string };
+
+/** What the focused element is, beyond its place: a match on the tag alone moves focus to a stranger. */
+const nameOf = (el: Element) =>
+	["data-testid", "data-id", "href", "aria-label", "id"]
+		.map((a) => el.getAttribute(a) ?? "")
+		.join("|");
+
+function focusAt(): FocusAt | null {
+	const el = document.activeElement;
+	if (!el || el === document.body) return null;
+	const path: number[] = [];
+	for (let n: Element = el; n !== document.body; ) {
+		const up = n.parentElement;
+		if (!up) return null;
+		path.unshift(Array.prototype.indexOf.call(up.children, n));
+		n = up;
+	}
+	const name = nameOf(el);
+	return name.replaceAll("|", "") ? { path, tag: el.tagName, name } : null;
+}
+
+/**
+ * A part swapping in for its fallback remounts what it wraps, so focus inside fell to the
+ * page (a thread row while its context menu loads). The snapshot is read before the swap's
+ * DOM changes; after them, the same element in the same place takes focus back.
+ */
+class KeepFocus extends Component<{ part: unknown; children: ReactNode }> {
+	getSnapshotBeforeUpdate(prev: { part: unknown }): FocusAt | null {
+		return prev.part === this.props.part ? null : focusAt();
+	}
+	componentDidUpdate(_: unknown, __: unknown, at: FocusAt | null) {
+		const now = document.activeElement;
+		if (!at || (now && now !== document.body)) return;
+		let n: Element | undefined = document.body;
+		for (const i of at.path) n = n?.children[i];
+		if (
+			n instanceof HTMLElement &&
+			n.tagName === at.tag &&
+			nameOf(n) === at.name
+		)
+			n.focus({ preventScroll: true });
+	}
+	render() {
+		return this.props.children;
+	}
+}
 
 /**
  * A component whose code loads on its first render, so a page's first paint ships only
@@ -79,12 +129,22 @@ export function lazyPart<P extends object>(
 				live = false;
 			};
 		}, [Part, broke]);
-		if (Part) return <Part {...props} />;
+		if (Part)
+			return (
+				<KeepFocus part={Part}>
+					<Part {...props} />
+				</KeepFocus>
+			);
 		if (broke && opts.failed) return opts.failed(() => setBroke(false), props);
-		return held(props);
+		return <KeepFocus part={null}>{held(props)}</KeepFocus>;
 	}
 	function AfterFirstContent(props: P) {
-		return useAfterFirstContent() ? <Lazy {...props} /> : held(props);
+		const ready = useAfterFirstContent();
+		return (
+			<KeepFocus part={ready}>
+				{ready ? <Lazy {...props} /> : held(props)}
+			</KeepFocus>
+		);
 	}
 	return Object.assign(opts.afterFirstContent ? AfterFirstContent : Lazy, {
 		/** In the later lane; `now` for code the page draws next, or from inside a lane turn. */

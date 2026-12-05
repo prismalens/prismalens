@@ -54,6 +54,7 @@ export function useIncidentRowCtx() {
 		const chat = isPlainChat(incident);
 		const merged = incident.mergedInto;
 		return {
+			id: incident.id,
 			open: page(),
 			toggleDetails: () => {},
 			detailsLabel: "Details",

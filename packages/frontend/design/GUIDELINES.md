@@ -1,8 +1,8 @@
 # App guidelines
 
-The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's Look, Motion and states, and Accessibility rules (its rules 8 to 15); this file says where the app differs. Judgement rules are held by review (`JUDGE.md`); the rest are held by a check.
+The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's Look, Motion and states, and Accessibility rules (its rules 8 to 15); this file says how the app differs. Judgement rules are held by review (`JUDGE.md`); the rest by a check.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static` (seconds), and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `windowScroll`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with the reason in the PR.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `windowScroll`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with a reason in the PR.
 
 ## Judgement rules
 
@@ -36,7 +36,7 @@ Plugins live in `biome-plugins/`, one rule each. A plugin's `includes` in `biome
 
 ## Shared components
 
-Use these instead of building a variant; their file headers state their one constraint.
+Use these, never a variant.
 
 | Need | Component |
 | :- | :- |
@@ -47,6 +47,7 @@ Use these instead of building a variant; their file headers state their one cons
 | Working indicator | `shared/Ring` |
 | Composer | `thread/Composer` (Home wraps it in `home/HomeComposer`) |
 | Search palette | `shell/SearchHost` |
+| List, tabs, menu, write | `pnpm registry ls behaviour` |
 
 ## Recipes
 

@@ -7,6 +7,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
+import { behaviourBrief, behaviourIds, coverage } from "./gen/behaviour.ts";
 import {
 	apply,
 	ls,
@@ -38,6 +39,8 @@ export const USAGE = `usage: registry [--config <file>] <command>
   ls [kind] [--surface <id>]    what exists
   new <kind> <object.name> [--said "<quote>" --date <utc> --where <source>]
                                 scaffold an entry, a test stub and a gallery stub, then regenerate
+  new behaviour <id> --rows <a,b,…>
+                                scaffold a behaviour owner's entry and one test stub per row
   new kind <name>               scaffold a kind, its place in the kinds list and its L1 plugin
   ratchet [--write] [--own-host] [--report <json> --report-cwd <dir>]
                                 check, or write, the lint and suppression counts of every host that
@@ -57,6 +60,10 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 null each category resting on an unstamped cell; --sim fails a
                                 sim run that left an active condition unstamped
   brief <surface…>              the conditions and lenses in force on those surfaces, with a hash
+  brief <behaviour…>            a behaviour owner's class, standard, rows, lint rule and literal tests, with a hash
+  coverage --report <json> [--report <json>…]
+                                fail when a registered behaviour row has no passed test in the
+                                Playwright or Vitest JSON reports (skipped counts as not run)
   profile <name> [--seeds] [--json]
                                 the conditions a sim profile applies: bare, ci, all, or one condition
                                 id; --seeds lists the data it seeds after them`;
@@ -164,8 +171,26 @@ export function main(argv: string[]): number {
 	}
 	if (cmd === "brief") {
 		if (!rest.length) return fail([USAGE]);
-		console.log(briefRun(readManifest(cfg), rest));
+		const m = readManifest(cfg);
+		const owned = behaviourIds(m);
+		console.log(
+			rest.every((id) => owned.has(id))
+				? behaviourBrief(m, rest)
+				: briefRun(m, rest),
+		);
 		return 0;
+	}
+	if (cmd === "coverage") {
+		const files: string[] = [];
+		for (let f = opt(rest, "--report"); f; f = opt(rest, "--report"))
+			files.push(f);
+		if (!files.length) return fail([USAGE]);
+		const r = coverage(
+			readManifest(cfg),
+			files.map((f) => JSON.parse(readFileSync(f, "utf8")) as unknown),
+		);
+		console.log(`behaviour rows: ${r.covered} of ${r.total} passed`);
+		return fail(r.problems);
 	}
 	if (cmd === "render") {
 		if (rest[0] !== "bar") return fail([USAGE]);
@@ -261,7 +286,7 @@ export function main(argv: string[]): number {
 			const plan = planEntry(readManifest(cfg), kind, id, reader(host.root), {
 				dir: opt(rest, "--dir"),
 				gallery: host.newGallery,
-				extra: intake(rest),
+				extra: { ...intake(rest), rows: opt(rest, "--rows") ?? "" },
 			});
 			apply(host.root, plan.edits);
 			format(

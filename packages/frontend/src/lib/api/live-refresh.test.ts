@@ -2,8 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadFeed } from "@prismalens/contracts";
-import { type InfiniteData, QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+	type InfiniteData,
+	InfiniteQueryObserver,
+	QueryClient,
+	QueryObserver,
+} from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
+import { allRepositoriesOptions } from "./hooks/use-repositories-orpc";
 import { invalidateTopics, reconnectAsOf, refresh } from "./live-refresh";
 import { applyActivity, applyChange } from "./live-stream";
 import { orpc } from "./orpc-client";
@@ -443,6 +449,83 @@ describe("live refresh and query invalidation (#1181)", () => {
 		);
 		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+	});
+});
+
+describe("a projects hint (#1335)", () => {
+	it("re-reads fresh, shown project, service and thread queries, and leaves a shown alerts query alone", async () => {
+		const queryClient = new QueryClient({
+			defaultOptions: { queries: { staleTime: 60_000 } },
+		});
+		const projectsKey: readonly unknown[] = allRepositoriesOptions().queryKey;
+		const servicesKey: readonly unknown[] = orpc.services.list.queryOptions({
+			input: {},
+		}).queryKey;
+		const asksKey: readonly unknown[] = orpc.threads.asks.key({ input: {} });
+		const alertsKey: readonly unknown[] = orpc.alerts.list.key({ input: {} });
+		const reads = () =>
+			vi.fn().mockResolvedValueOnce("before").mockResolvedValue("after");
+		const readProjects = reads();
+		const readServices = reads();
+		const readAsks = reads();
+		const readAlerts = reads();
+
+		const projects = new InfiniteQueryObserver(queryClient, {
+			queryKey: projectsKey,
+			queryFn: readProjects,
+			initialPageParam: 0,
+			getNextPageParam: () => undefined,
+		});
+		const services = new QueryObserver(queryClient, {
+			queryKey: servicesKey,
+			queryFn: readServices,
+		});
+		const asks = new QueryObserver(queryClient, {
+			queryKey: asksKey,
+			queryFn: readAsks,
+		});
+		const alerts = new QueryObserver(queryClient, {
+			queryKey: alertsKey,
+			queryFn: readAlerts,
+		});
+		const off = [
+			projects.subscribe(() => {}),
+			services.subscribe(() => {}),
+			asks.subscribe(() => {}),
+			alerts.subscribe(() => {}),
+		];
+		await vi.waitFor(() => {
+			expect(projects.getCurrentResult().data?.pages).toEqual(["before"]);
+			expect(services.getCurrentResult().data).toBe("before");
+			expect(asks.getCurrentResult().data).toBe("before");
+			expect(alerts.getCurrentResult().data).toBe("before");
+		});
+		expect(projects.getCurrentResult().isStale).toBe(false);
+		expect(services.getCurrentResult().isStale).toBe(false);
+		expect(asks.getCurrentResult().isStale).toBe(false);
+		expect(alerts.getCurrentResult().isStale).toBe(false);
+
+		applyChange(queryClient, {
+			cursor: "projects-epoch.1",
+			topics: ["projects"],
+		});
+
+		expect(queryClient.getQueryState(projectsKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(servicesKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(asksKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(false);
+		await vi.waitFor(() => {
+			expect(projects.getCurrentResult().data?.pages).toEqual(["after"]);
+			expect(services.getCurrentResult().data).toBe("after");
+			expect(asks.getCurrentResult().data).toBe("after");
+		});
+		expect(readProjects).toHaveBeenCalledTimes(2);
+		expect(readServices).toHaveBeenCalledTimes(2);
+		expect(readAsks).toHaveBeenCalledTimes(2);
+		expect(readAlerts).toHaveBeenCalledTimes(1);
+		expect(alerts.getCurrentResult().data).toBe("before");
+
+		for (const unsubscribe of off) unsubscribe();
 	});
 });
 

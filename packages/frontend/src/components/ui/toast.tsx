@@ -49,13 +49,20 @@ const Toast = React.forwardRef<
 	React.ElementRef<typeof ToastPrimitives.Root>,
 	React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
 		VariantProps<typeof toastVariants>
->(({ className, variant, ...props }, ref) => {
+>(({ className, variant, onEscapeKeyDown, ...props }, ref) => {
 	return (
 		<ToastPrimitives.Root
 			ref={ref}
 			data-float="toast"
 			className={cn(toastVariants({ variant }), className)}
 			{...props}
+			onEscapeKeyDown={(e) => {
+				onEscapeKeyDown?.(e);
+				// Radix hands Escape to the newest layer. A kit popup holding focus closes itself
+				// (`data-escape="own"`); any other popup still takes the toast's Escape first.
+				const at = e.target instanceof Element ? e.target : null;
+				if (at?.closest('[data-escape="own"]')) e.preventDefault();
+			}}
 		/>
 	);
 });

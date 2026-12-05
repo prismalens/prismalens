@@ -4,6 +4,7 @@
 import { ORPCError } from "@orpc/client";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { setActionRefresh } from "@/components/kit/admission";
 import { RouteFault } from "@/components/shell/Fault";
 import { operatorQueryOptions } from "@/hooks/use-operator";
 import { hasConnected } from "@/lib/api/live-refresh";
@@ -52,6 +53,13 @@ export const queryClient: QueryClient = new QueryClient({
 		},
 	},
 });
+// An action's `refreshes` re-reads every shown query before its run counts as settled
+// (kit/admission.ts); an unshown one is marked stale and re-reads when it mounts.
+setActionRefresh((keys) =>
+	Promise.all(
+		keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+	),
+);
 
 /**
  * Router context type

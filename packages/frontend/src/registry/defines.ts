@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { entry } from "@prismalens/registry";
+import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";
 import type { ConditionDef, ConditionSpec } from "./kinds/condition";
 import type { LensDef, LensSpec } from "./kinds/lens";
@@ -30,4 +31,8 @@ export function defineCondition(spec: ConditionSpec): ConditionDef {
 
 export function defineLens(spec: LensSpec): LensDef {
 	return entry("lens", spec);
+}
+
+export function defineBehaviour(spec: BehaviourSpec): BehaviourDef {
+	return entry("behaviour", spec);
 }

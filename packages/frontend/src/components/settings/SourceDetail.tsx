@@ -16,6 +16,7 @@ import {
 	TriangleAlert,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { ActionButton, useActionPending } from "@/components/kit/ActionButton";
 import { Button } from "@/components/ui/button";
 import {
 	Select,
@@ -24,11 +25,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { useTestConnection } from "@/lib/api/hooks";
+import { integrationsKeys, useTestConnection } from "@/lib/api/hooks";
 import { useSetRepositoryCredential } from "@/lib/api/hooks/use-repositories-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
+import type { ConnectionTestCtx } from "./connection-test.actions";
 import {
 	AlsoInNote,
 	CredentialChip,
@@ -121,23 +123,28 @@ function TestButton({
 	size?: "sm" | "default";
 }) {
 	const test = useTestConnection();
+	const ctx: ConnectionTestCtx = {
+		connectionId,
+		test: () => test.mutateAsync({ id: connectionId }),
+		// The saved status, not the Test's own answer: pending holds until these re-read.
+		reads: () => [integrationsKeys.connections.all(), orpc.sources.key()],
+		facts: {},
+	};
+	const pending = useActionPending("connectionTest.run", ctx);
 	return (
 		<>
-			<Button
+			<ActionButton
+				action="connectionTest.run"
+				ctx={ctx}
 				variant="secondary"
 				size={size}
-				disabled={test.isPending}
-				onClick={() => test.mutate({ id: connectionId })}
 				data-testid="source-test-saved"
 			>
 				<RefreshCw
-					className={cn(
-						"size-3.5",
-						test.isPending && "motion-safe:animate-spin",
-					)}
+					className={cn("size-3.5", pending && "motion-safe:animate-spin")}
 				/>
 				Test
-			</Button>
+			</ActionButton>
 			<span className="order-last basis-full">
 				<TestAnswer result={test.data} error={test.error} />
 			</span>

@@ -29,6 +29,15 @@ export const action = defineKind({
 		disabled: z.optional(fn),
 		checked: z.optional(fn),
 		run: fn,
+		target: z.optional(fn),
+		concurrency: z.optional(z.enum(["single", "latest", "every"])),
+		steps: z.optional(
+			z
+				.array(z.object({ id: text, keep: z.optional(text) }))
+				.check(z.minLength(1)),
+		),
+		refreshes: z.optional(fn),
+		placement: z.optional(z.literal("form")),
 	}),
 	refs: {},
 	guards: [labelled, reachable],

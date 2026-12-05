@@ -70,6 +70,7 @@ describe("Menu and ContextMenu", () => {
 		container.remove();
 		document.body.innerHTML = "";
 		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 	});
 
 	it("orderEntries: a danger entry listed first ends last, behind exactly one separator with id sep-danger; leading, trailing and doubled separators are dropped", () => {
@@ -425,6 +426,68 @@ describe("Menu and ContextMenu", () => {
 		);
 		expect(keysKbd).not.toBeNull();
 		expect(keysKbd?.textContent).toBe("Ctrl+F");
+	});
+
+	it("Menu reopened with Enter while its closed content is still mounted takes focus into the menu again", async () => {
+		// An exit animation keeps closed content mounted; happy-dom runs no CSS, so name one per state.
+		const real = window.getComputedStyle.bind(window);
+		vi.stubGlobal("getComputedStyle", (el: Element) => {
+			const style = real(el as HTMLElement);
+			if (el.getAttribute("role") !== "menu") return style;
+			return new Proxy(style, {
+				get(target, prop) {
+					if (prop === "animationName")
+						return el.getAttribute("data-state") === "open" ? "in" : "out";
+					const v = Reflect.get(target, prop);
+					return typeof v === "function" ? v.bind(target) : v;
+				},
+			});
+		});
+		const tick = () =>
+			act(async () => {
+				await new Promise((r) => setTimeout(r, 0));
+			});
+		const key = async (k: string) => {
+			await act(async () => {
+				document.activeElement?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: k,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			});
+			await tick();
+		};
+		await act(async () => {
+			root.render(
+				<Menu
+					trigger={
+						<button type="button" data-testid="reopen-trig">
+							Open
+						</button>
+					}
+					entries={[{ id: "copy", label: "Copy", onSelect: () => {} }]}
+					label="Reopen"
+				/>,
+			);
+		});
+		const trigger = container.querySelector<HTMLButtonElement>(
+			'[data-testid="reopen-trig"]',
+		) as HTMLButtonElement;
+		trigger.focus();
+		const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
+
+		await key("Enter");
+		expect(menu()?.contains(document.activeElement)).toBe(true);
+		await key("Escape");
+		expect(menu()?.getAttribute("data-state")).toBe("closed");
+		expect(document.activeElement).toBe(trigger);
+		await key("Enter");
+
+		expect(menu()?.getAttribute("data-state")).toBe("open");
+		expect(document.activeElement).not.toBe(trigger);
+		expect(menu()?.contains(document.activeElement)).toBe(true);
 	});
 
 	it("Selecting an entry calls its onSelect once", async () => {

@@ -87,6 +87,16 @@ export default defineConfig({
 	},
 	server: {
 		port: resolveDevPort(),
+		// An e2e worker's first gallery visit compiled its whole graph cold, past the 15 s
+		// first-paint wait (#1335); e2e stacks compile it at start instead.
+		warmup: process.env.PRISMALENS_VITE_CACHE_DIR
+			? {
+					clientFiles: [
+						"./src/routes/*design.tsx",
+						"./src/design/gallery*.tsx",
+					],
+				}
+			: undefined,
 		proxy: {
 			// Proxy API calls to backend in development (and `vite preview`, which inherits this)
 			"/api": apiProxy(API_ORIGIN),

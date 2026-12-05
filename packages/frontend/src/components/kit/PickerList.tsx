@@ -1,19 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Command } from "cmdk";
 import { Check, TriangleAlert } from "lucide-react";
-import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
+import {
+	cloneElement,
+	isValidElement,
+	type KeyboardEvent,
+	type MouseEvent,
+	type PointerEvent,
+	type ReactElement,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { caretAt, composing, plainKey } from "./edges";
+import { Listbox } from "./Listbox";
 import {
-	composing,
 	OptionIcon,
 	type PickerOption,
 	type PickerRail,
 	type PickerRailItem,
 } from "./Picker";
+import { TileRail } from "./TileRail";
 
 /** Past this many rows the picker gets a search field. */
 const SEARCH_FROM = 9;
@@ -24,6 +37,30 @@ function focusHome(root: HTMLElement | null) {
 		root?.querySelector<HTMLElement>("[cmdk-input]") ??
 		root?.querySelector<HTMLElement>("[cmdk-list]")
 	)?.focus();
+}
+
+const rowValue = (o: PickerOption) => `${o.group ?? ""}\u0000${o.id}`;
+
+/** The props a row control (a star) carries; the list lifts them onto one control outside the options. */
+interface ControlProps {
+	"aria-label": string;
+	"aria-pressed"?: boolean;
+	disabled?: boolean;
+	onPointerDown?: (e: PointerEvent<HTMLButtonElement>) => void;
+	onKeyDown?: (e: KeyboardEvent<HTMLButtonElement>) => void;
+	onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
+}
+
+/**
+ * A row control the list can lift: a native button with a name. APG's listbox cannot hold an
+ * interactive child, so the row keeps only a pointer copy, hidden from assistive tech and Tab.
+ */
+function liftable(node: ReactNode): node is ReactElement<ControlProps> {
+	return (
+		isValidElement<ControlProps>(node) &&
+		node.type === "button" &&
+		typeof node.props["aria-label"] === "string"
+	);
 }
 
 /** A picker's searchable list: loaded when the picker first opens (#1101 category 12). */
@@ -52,37 +89,54 @@ export function PickerList({
 }) {
 	const root = useRef<HTMLDivElement>(null);
 	const railRef = useRef<HTMLDivElement>(null);
+	const controlRef = useRef<HTMLButtonElement>(null);
+	const [controlFocus, setControlFocus] = useState(false);
 	const searchable = !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
+	// The highlighted row, which the one row control acts on; a new tile starts on its first row.
+	const [active, setActive] = useState({ tile: rail?.value, value: "" });
+	const highlighted = active.tile === rail?.value ? active.value : "";
+	const setHighlighted = (value: string) =>
+		setActive({ tile: rail?.value, value });
+	const activeRow = options.find((o) => rowValue(o) === highlighted);
+	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
+	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
+	useEffect(() => {
+		if (control || !controlFocus) return;
+		setControlFocus(false);
+		focusHome(root.current);
+	}, [control, controlFocus]);
 	// The list opens on its search, else on its list: the popover would focus a row's star (#1154).
 	useEffect(() => {
 		const el = root.current;
 		if (el && !el.contains(document.activeElement)) focusHome(el);
 	}, []);
 	const list = (
-		<Command
+		<Listbox
 			// Each tile is its own list: its first row is highlighted and the search starts empty.
 			key={rail?.value}
 			ref={root}
 			tabIndex={-1}
 			loop
 			label={label}
+			value={highlighted}
+			onValueChange={setHighlighted}
 			className="flex min-h-0 min-w-0 flex-1 flex-col outline-none"
 			data-testid={listTestId}
+			data-behaviour="picker"
 			onKeyDown={(e) => {
-				// Tab leaves the picker, so Right at the caret's end reaches the highlighted row's control.
-				if (e.key !== "ArrowRight" || composing(e)) return;
-				if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-				const at = e.target;
-				if (at instanceof HTMLInputElement) {
-					if (at.selectionStart !== at.value.length) return;
-				}
-				const control = root.current?.querySelector<HTMLElement>(
-					'[cmdk-item][data-selected="true"] [data-row-control] button',
-				);
-				if (!control) return;
+				// Edge list → row control: Right at the caret's end (Tab leaves the picker).
+				if (e.key !== "ArrowRight" || !plainKey(e) || !caretAt(e).end) return;
+				if (e.target === controlRef.current) return;
+				// A control the list can't lift stays in its row and takes focus there.
+				const target = control
+					? controlRef.current
+					: root.current?.querySelector<HTMLElement>(
+							'[cmdk-item][data-selected="true"] [data-row-control] button',
+						);
+				if (!target) return;
 				e.preventDefault();
-				control.focus();
+				target.focus();
 			}}
 			filter={(_, search, keywords) =>
 				keywords?.some((k) => k.toLowerCase().includes(search.toLowerCase()))
@@ -92,16 +146,15 @@ export function PickerList({
 		>
 			{searchable && (
 				<>
-					<Command.Input
+					<Listbox.Search
 						onKeyDown={(e) => {
-							// Left at the start of the search goes back to the rail, as Right came from it.
-							const at = e.currentTarget.selectionStart === 0;
-							if (rail && e.key === "ArrowLeft" && at && !composing(e)) {
-								e.preventDefault();
-								railRef.current
-									?.querySelector<HTMLElement>('[aria-selected="true"]')
-									?.focus();
-							}
+							// Edge search → rail: Left at the start of the search, as Right came from it.
+							if (!rail || e.key !== "ArrowLeft" || !plainKey(e)) return;
+							if (!caretAt(e).start) return;
+							e.preventDefault();
+							railRef.current
+								?.querySelector<HTMLElement>('[aria-selected="true"]')
+								?.focus();
 						}}
 						placeholder={searchPlaceholder ?? `Search ${label.toLowerCase()}`}
 						className="h-8 w-full bg-transparent px-2 text-body text-text-1 outline-none placeholder:text-text-3"
@@ -110,14 +163,13 @@ export function PickerList({
 					<div className="-mx-1 my-1 h-px bg-hairline" />
 				</>
 			)}
-			<Command.List
+			<Listbox.Items
 				tabIndex={-1}
 				onKeyDown={(e) => {
+					// Edge row control → list, for a control left in its row (one the list can't lift).
 					if (!(e.target as Element).closest("[data-row-control]")) return;
-					// cmdk would take Enter for its highlighted row; here it is the control's (#1154).
 					if (e.key === "Enter") e.stopPropagation();
 					if (e.key === "ArrowLeft") e.preventDefault();
-					// Up and Down bubble on, so cmdk moves the highlight.
 					if (["ArrowLeft", "ArrowUp", "ArrowDown"].includes(e.key)) toList();
 				}}
 				// A short list shows whole and the popover scrolls at the room it has; only a searchable one caps itself.
@@ -128,11 +180,11 @@ export function PickerList({
 						: searchable && "max-h-[320px] overflow-y-auto",
 				)}
 			>
-				<Command.Empty className="px-2 py-1.5 text-body text-text-3">
+				<Listbox.Empty className="px-2 py-1.5 text-body text-text-3">
 					{emptyText}
-				</Command.Empty>
+				</Listbox.Empty>
 				{groups.map((g) => (
-					<Command.Group
+					<Listbox.Group
 						key={g || "all"}
 						heading={g || undefined}
 						className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-text-3"
@@ -145,12 +197,13 @@ export function PickerList({
 									option={o}
 									on={!o.run && values.includes(o.id)}
 									onPick={() => pick(o)}
+									controlFocused={controlFocus && o === activeRow}
 								/>
 							))}
-					</Command.Group>
+					</Listbox.Group>
 				))}
 				{actions?.length ? (
-					<Command.Group forceMount>
+					<Listbox.Group forceMount>
 						<div className="-mx-1 my-1 h-px bg-hairline" />
 						{actions.map((o) => (
 							<Row
@@ -161,62 +214,48 @@ export function PickerList({
 								always
 							/>
 						))}
-					</Command.Group>
+					</Listbox.Group>
 				) : null}
-			</Command.List>
-		</Command>
+			</Listbox.Items>
+			{control && (
+				<RowControl
+					control={control}
+					controlRef={controlRef}
+					toList={toList}
+					onFocusChange={setControlFocus}
+				/>
+			)}
+		</Listbox>
 	);
 	if (!rail) return list;
 	return (
 		// Both panes fit the room the popover has, so the rail's foot (Add agent) stays in view.
 		<div className="flex h-[min(400px,calc(var(--radix-popper-available-height,400px)-8px))]">
-			<Rail rail={rail} railRef={railRef} toSearch={toList} />
+			<TileRail
+				label={rail.label}
+				tiles={rail.items.map((t) => ({
+					id: t.id,
+					name: t.name,
+					run: t.run,
+					testId: t.testId,
+					face: (on) => <TileFace tile={t} on={on} />,
+				}))}
+				value={rail.value}
+				onChange={rail.onChange}
+				toSearch={toList}
+				railRef={railRef}
+			/>
 			{list}
 		</div>
 	);
 }
 
-/**
- * Up and Down walk every tile, showing a tile's rows as they reach it; Right goes to the search.
- * An action tile (Add agent) runs only on Enter or a click.
- */
-function Rail({
-	rail,
-	railRef,
-	toSearch,
-}: {
-	rail: PickerRail;
-	railRef: RefObject<HTMLDivElement | null>;
-	toSearch: () => void;
-}) {
-	const shows = rail.items.filter((t) => !t.run);
-	const actions = rail.items.filter((t) => t.run);
-	// The buttons' DOM order is `[...shows, ...actions]`, the order they draw in.
-	const move = (from: HTMLButtonElement, by: number) => {
-		const pane = railRef.current?.parentElement;
-		const buttons = [...(pane?.querySelectorAll("button") ?? [])];
-		const i = (buttons.indexOf(from) + by + buttons.length) % buttons.length;
-		buttons[i]?.focus();
-		const next = shows[i];
-		if (next) rail.onChange(next.id);
-	};
-	const arrows = (e: KeyboardEvent<HTMLButtonElement>) => {
-		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-			e.preventDefault();
-			move(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
-		} else if (e.key === "ArrowRight") {
-			e.preventDefault();
-			toSearch();
-		}
-	};
-	// The tablist scrolls, so an outline outside a tile would be clipped: draw it inside.
-	const look =
-		"relative flex size-9 shrink-0 items-center justify-center rounded-control focus-visible:-outline-offset-2 text-text-2 hover:bg-surface-3 hover:text-text-1 data-[on]:bg-surface-3 data-[on]:text-text-1";
-	const face = (t: PickerRailItem, on: boolean) => (
+function TileFace({ tile, on }: { tile: PickerRailItem; on: boolean }) {
+	return (
 		<>
-			{t.mark ??
-				(t.icon && (
-					<t.icon aria-hidden className="size-4 shrink-0 stroke-[1.75]" />
+			{tile.mark ??
+				(tile.icon && (
+					<tile.icon aria-hidden className="size-4 shrink-0 stroke-[1.75]" />
 				))}
 			{on && (
 				<span
@@ -226,54 +265,65 @@ function Rail({
 			)}
 		</>
 	);
-	const tab = (t: PickerRailItem, on: boolean) => (
-		<Hint key={t.id} label={t.name} side="left">
-			<button
-				type="button"
-				role="tab"
-				aria-selected={on}
-				aria-label={t.name}
-				tabIndex={on ? 0 : -1}
-				onClick={() => rail.onChange(t.id)}
-				onKeyDown={arrows}
-				data-on={on || undefined}
-				data-testid={t.testId ?? `rail-${t.id}`}
-				className={look}
-			>
-				{face(t, on)}
-			</button>
-		</Hint>
-	);
-	const action = (t: PickerRailItem) => (
-		<Hint key={t.id} label={t.name} side="left">
-			<button
-				type="button"
-				aria-label={t.name}
-				onClick={() => t.run?.()}
-				onKeyDown={arrows}
-				data-testid={t.testId ?? `rail-${t.id}`}
-				className={look}
-			>
-				{face(t, false)}
-			</button>
-		</Hint>
-	);
+}
+
+/**
+ * The highlighted row's control (its star), outside the options so assistive tech reaches it
+ * as a toggle: its name and pressed state are the row control's own, and it runs that control's
+ * handlers. Right from the list reaches it; Left, Up and Down return (Up and Down move the
+ * highlight, since they bubble to the list). Enter on it is its own, never a pick.
+ */
+function RowControl({
+	control,
+	controlRef,
+	toList,
+	onFocusChange,
+}: {
+	control: ReactElement<ControlProps>;
+	controlRef: RefObject<HTMLButtonElement | null>;
+	toList: () => void;
+	onFocusChange: (focused: boolean) => void;
+}) {
+	const p = control.props;
 	return (
-		<div className="relative mr-1 flex shrink-0 flex-col items-center gap-1 py-0.5 pr-1 after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-hairline">
-			<div
-				ref={railRef}
-				role="tablist"
-				aria-orientation="vertical"
-				aria-label={rail.label}
-				className="flex min-h-0 flex-col items-center gap-1 overflow-y-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent max-md:gap-3 pointer-coarse:gap-3"
-				data-testid="picker-rail"
-			>
-				{shows.map((t) => tab(t, t.id === rail.value))}
-			</div>
-			<div className="mt-auto flex shrink-0 flex-col items-center">
-				{actions.map((t) => action(t))}
-			</div>
-		</div>
+		<button
+			ref={controlRef}
+			type="button"
+			tabIndex={-1}
+			aria-label={p["aria-label"]}
+			aria-pressed={p["aria-pressed"]}
+			disabled={p.disabled}
+			aria-keyshortcuts="ArrowRight"
+			className="sr-only"
+			data-testid="picker-row-control"
+			onFocus={() => onFocusChange(true)}
+			onBlur={() => onFocusChange(false)}
+			onKeyDown={(e) => {
+				if (composing(e)) return;
+				// Enter and Space activate this button natively (one click); the list must not pick (#1154).
+				if (e.key === "Enter" || e.key === " ") {
+					e.stopPropagation();
+					return;
+				}
+				if (!plainKey(e)) return;
+				if (e.key === "ArrowLeft") {
+					e.preventDefault();
+					toList();
+				} else if (e.key === "ArrowUp" || e.key === "ArrowDown") toList();
+			}}
+			onClick={(e) => {
+				// The one activation path (a key, or an assistive tech's activate): the control's own
+				// Enter; a click-only control (no key handler) gets its click.
+				if (!p.onKeyDown) return p.onClick?.(e);
+				const enter = {
+					...e,
+					key: "Enter",
+					preventDefault: () => e.preventDefault(),
+					stopPropagation: () => e.stopPropagation(),
+				} as unknown as KeyboardEvent<HTMLButtonElement>;
+				p.onKeyDown?.(enter);
+			}}
+		/>
 	);
 }
 
@@ -282,12 +332,15 @@ function Row({
 	on,
 	onPick,
 	always,
+	controlFocused,
 }: {
 	option: PickerOption;
 	on: boolean;
 	onPick: () => void;
 	/** Shown whatever the search says (an action row). */
 	always?: boolean;
+	/** The one row control outside the list has focus and acts on this row: ring its visible copy. */
+	controlFocused?: boolean;
 }) {
 	const roomy = useMediaQuery("(min-width: 640px)");
 	// cmdk's item sets its own pointer handlers, so the hint hangs on a span that fills the row.
@@ -304,9 +357,16 @@ function Row({
 			{on && <Check aria-label="Current" className="size-3.5 shrink-0" />}
 		</span>
 	);
+	const trailing = liftable(option.trailing)
+		? // The pointer copy: a tap toggles it; keys and assistive tech use the control outside the list.
+			cloneElement(option.trailing, {
+				tabIndex: -1,
+				"aria-hidden": true,
+			} as Partial<ControlProps>)
+		: option.trailing;
 	return (
-		<Command.Item
-			value={`${option.group ?? ""}\u0000${option.id}`}
+		<Listbox.Option
+			value={rowValue(option)}
 			keywords={[option.name, option.group ?? "", ...(option.keywords ?? [])]}
 			forceMount={always}
 			onSelect={onPick}
@@ -322,10 +382,14 @@ function Row({
 				body
 			)}
 			{option.trailing && (
-				<span data-row-control className="flex shrink-0 items-center">
-					{option.trailing}
+				<span
+					data-row-control
+					data-control-focus={controlFocused || undefined}
+					className="flex shrink-0 items-center rounded-control data-[control-focus]:outline-2 data-[control-focus]:outline-accent"
+				>
+					{trailing}
 				</span>
 			)}
-		</Command.Item>
+		</Listbox.Option>
 	);
 }

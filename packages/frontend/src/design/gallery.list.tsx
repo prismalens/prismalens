@@ -645,6 +645,7 @@ export const listGallery: GallerySection[] = [
 const noop = () => {};
 /** A standalone, unpinned thread that can settle. */
 const INCIDENT_CTX: IncidentCtx = {
+	id: "gallery-incident",
 	open: noop,
 	toggleDetails: noop,
 	detailsLabel: "Run details",

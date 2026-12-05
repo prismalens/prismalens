@@ -8,8 +8,10 @@ import {
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
+	type RefObject,
 	Suspense,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -37,27 +39,60 @@ export const ContextMenuAt = lazyPart(
 	{ now: true },
 );
 
+/** How a trigger was pressed: a key opens a menu on its first item (APG menu button). */
+export type Press = true | "key";
+
+/** Set while a focused trigger is swapped out as its code arrives: its replacement takes focus. */
+export type Handoff = { current: boolean };
+
+/** Hands focus across the swap (the held trigger, then Radix's), else it falls to the page. */
+export function useHandoff(
+	handoff: Handoff | undefined,
+	el: RefObject<HTMLElement | null>,
+) {
+	useLayoutEffect(() => {
+		const node = el.current;
+		if (handoff?.current && node) {
+			handoff.current = false;
+			// A ⋯ shown only on hover or focus is hidden at this instant (app.css `[data-handoff]`).
+			node.setAttribute("data-handoff", "");
+			node.focus({ preventScroll: true });
+			node.removeAttribute("data-handoff");
+		}
+		return () => {
+			if (handoff && node && node === document.activeElement)
+				handoff.current = true;
+		};
+	}, [handoff, el]);
+}
+
 /** A trigger pressed before the menu's code arrived: the menu opens once it does. */
 export function Pressed({
 	onPress,
 	children,
+	handoff,
 }: {
-	onPress: () => void;
+	onPress: (by: Press) => void;
 	children: ReactNode;
+	handoff?: Handoff;
 }) {
+	const el = useRef<HTMLElement>(null);
+	useHandoff(handoff, el);
 	return (
 		<Slot.Root
+			ref={el}
 			onPointerDown={(e: PointerEvent) => {
 				if (e.button !== 0) return;
-				// As Radix's trigger does: the press swaps this button out, and the browser's focus
-				// would land on the row around it, which closes the menu that just opened (#1154).
+				// The browser's focus would land on the row around this button, closing the menu that
+				// just opened (#1154); left on the page, a late autofocus takes it the same way.
 				e.preventDefault();
-				onPress();
+				el.current?.focus({ preventScroll: true });
+				onPress(true);
 			}}
 			onKeyDown={(e: KeyboardEvent) => {
 				if (e.key !== "Enter" && e.key !== " " && e.key !== "ArrowDown") return;
 				e.preventDefault();
-				onPress();
+				onPress("key");
 			}}
 		>
 			{children}
@@ -68,12 +103,14 @@ export function Pressed({
 /** The one menu: 220 px, opening down from its trigger unless `side` says up. */
 export function Menu(props: MenuProps) {
 	const ready = useAfterFirstContent();
-	const [pressed, setPressed] = useState(false);
+	const [pressed, setPressed] = useState<Press | false>(false);
+	const handoff = useRef(false);
 	// A held-open menu is its parent's: an early press asks the parent too.
 	const held = (
 		<Pressed
-			onPress={() => {
-				setPressed(true);
+			handoff={handoff}
+			onPress={(by) => {
+				setPressed(by);
 				props.onOpenChange?.(true);
 			}}
 		>
@@ -83,7 +120,11 @@ export function Menu(props: MenuProps) {
 	if (!ready && !pressed) return held;
 	return (
 		<Suspense fallback={held}>
-			<MenuPart {...props} defaultOpen={pressed} />
+			<MenuPart
+				{...props}
+				defaultOpen={pressed || undefined}
+				handoff={handoff}
+			/>
 		</Suspense>
 	);
 }
@@ -107,7 +148,7 @@ export function focusable(el: HTMLElement | null) {
 	el.classList.add(...FOCUS_RING);
 }
 
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; byKey?: boolean };
 
 /** Marks an element that opens a context menu; the keyboard fallback looks for it. */
 const MENU_ATTR = "data-context-menu";
@@ -209,7 +250,7 @@ export function useContextTrigger(nativeOnLinks = false) {
 			native.current = false;
 			fromKeys.current = Date.now();
 			const box = (e.target as Element).getBoundingClientRect();
-			setAt({ x: box.left + 8, y: box.bottom });
+			setAt({ x: box.left + 8, y: box.bottom, byKey: true });
 		},
 		onContextMenu: (e: MouseEvent<HTMLElement>) => {
 			if (e.defaultPrevented) return;
