@@ -7,6 +7,7 @@ import {
 	type FocusEvent,
 	type KeyboardEvent,
 	type ReactNode,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -168,8 +169,15 @@ export function Menu({
 	const setOpen = (next: boolean) => {
 		setShown(next);
 		onOpenChange?.(next);
-		if (!next) leaveMenu(triggerRef.current, contentRef.current);
 	};
+	// Once it has closed, not when Radix asks: a menu its parent holds open keeps its focus.
+	const isOpen = open ?? shown;
+	const wasOpen = useRef(isOpen);
+	useLayoutEffect(() => {
+		if (wasOpen.current && !isOpen)
+			leaveMenu(triggerRef.current, contentRef.current);
+		wasOpen.current = isOpen;
+	}, [isOpen]);
 	// Radix never saw a key pressed before this code arrived, so it would focus the menu.
 	const keys = useMenuKeys(
 		defaultOpen === "key",
@@ -178,7 +186,7 @@ export function Menu({
 	);
 	useHandoff(handoff, triggerRef);
 	return (
-		<DM.Root open={open ?? shown} onOpenChange={setOpen} modal={false}>
+		<DM.Root open={isOpen} onOpenChange={setOpen} modal={false}>
 			<DM.Trigger ref={triggerRef} asChild>
 				{trigger}
 			</DM.Trigger>
@@ -225,7 +233,6 @@ export function ContextMenuAt({
 	const [back] = useState(() =>
 		typeof document === "undefined" ? null : document.activeElement,
 	);
-	const contentRef = useRef<HTMLDivElement>(null);
 	const keys = useMenuKeys(
 		!!at.byKey,
 		() => (back instanceof HTMLElement && back.isConnected ? back : null),
@@ -236,14 +243,7 @@ export function ContextMenuAt({
 			key={`${at.x},${at.y}`}
 			open
 			modal={false}
-			onOpenChange={(open) => {
-				if (open) return;
-				leaveMenu(
-					back instanceof HTMLElement ? back : null,
-					contentRef.current,
-				);
-				onClose();
-			}}
+			onOpenChange={(open) => !open && onClose()}
 		>
 			{/* On the body: a contained or transformed row would move a fixed anchor off its point. */}
 			{createPortal(
@@ -263,7 +263,6 @@ export function ContextMenuAt({
 			)}
 			<DM.Portal>
 				<DM.Content
-					ref={contentRef}
 					side="bottom"
 					align="start"
 					sideOffset={0}
