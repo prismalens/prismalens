@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Server } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useActionForm } from "@/components/kit/ActionButton";
+import { keptStep } from "@/components/kit/admission";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLinkRepository } from "@/lib/api/hooks/use-repositories-orpc";
@@ -13,7 +14,21 @@ import {
 	useService,
 } from "@/lib/api/hooks/use-services-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { keptService } from "./make-service.actions";
+
+/**
+ * The service an unfinished `makeService.submit` on this project made, if any: a form that lost
+ * its own state (a route change) shows it again, so a retry links it under its own name.
+ */
+function keptService(
+	repositoryId: string,
+): { id: string; name: string } | undefined {
+	const v = keptStep(`makeService.submit|${repositoryId}`, "create") as
+		| { serviceId?: unknown; name?: unknown }
+		| undefined;
+	return typeof v?.serviceId === "string" && typeof v.name === "string"
+		? { id: v.serviceId, name: v.name }
+		: undefined;
+}
 
 /**
  * Make it a service: a name only, the project's by default. Alerts reach it by the
