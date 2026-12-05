@@ -50,74 +50,73 @@ function checker({ files, size = 1 }) {
 			[join(scripts, "check-release-paths.mjs"), ...args],
 			{
 				encoding: "utf8",
+				// A fixture's lines must not reach the CI job's summary.
+				env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
 			},
 		);
 }
 
 // `big.bin` counts as a file, so `files: 104` is 105 files in the app.
-const FILES = (n, max) => `${n} files is over the budget of ${max}`;
-const WITHIN = ", within the 5% PR tolerance";
+const FILES = (n, ceiling, baseline, change) =>
+	`${n} files, ceiling ${ceiling}, baseline ${baseline} (${change} vs baseline)`;
+const HINT = (unit) =>
+	`below the baseline: lower the desktop ${unit} baseline in scripts/artifact-budgets.json`;
+const out = (r) => r.stdout.trimEnd().split(/\r?\n/);
 
-test("--pr: a file count 5% over its budget prints a ::warning:: line and passes", () => {
-	const r = checker({ files: 104 })("--max-files", "100", "--pr");
+test("above --base-files and at --max-files: a ::warning:: line with the change, and it passes", () => {
+	const r = checker({ files: 104 })(
+		"--max-files",
+		"105",
+		"--base-files",
+		"100",
+	);
 	assert.equal(r.status, 0, r.stdout + r.stderr);
 	assert.ok(
-		r.stdout.split("\n").includes(`::warning::${FILES(105, 100)}${WITHIN}`),
+		out(r).includes(`::warning::${FILES(105, 105, 100, "+5 files")}`),
 		r.stdout,
 	);
-	assert.equal(r.stdout.trimEnd().split("\n").at(-1), "ok");
-	assert.doesNotMatch(r.stderr, /::error::/);
-});
-
-test("without --pr: the same app fails on stderr with the exact ::error:: line", () => {
-	const r = checker({ files: 104 })("--max-files", "100");
-	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.equal(r.stderr.trim(), `::error::${FILES(105, 100)}`);
-	assert.doesNotMatch(r.stdout, /::warning::/);
-});
-
-test("--pr: one file past the 5% tolerance fails with the ::error:: line and no warning", () => {
-	const r = checker({ files: 105 })("--max-files", "100", "--pr");
-	assert.equal(r.status, 1, r.stdout + r.stderr);
-	assert.equal(r.stderr.trim(), `::error::${FILES(106, 100)}`);
-	assert.doesNotMatch(r.stdout, /::warning::/);
-});
-
-test("--pr: a file count exactly at its budget prints neither a warning nor an error", () => {
-	const r = checker({ files: 99 })("--max-files", "100", "--pr");
-	assert.equal(r.status, 0, r.stdout + r.stderr);
-	assert.doesNotMatch(r.stdout, /::warning::/);
+	assert.equal(out(r).at(-1), "ok");
 	assert.equal(r.stderr, "");
 });
 
-test("--pr: unpacked size within 5% over --max-mb warns, and past it fails", () => {
-	const warned = checker({ files: 0, size: 1_040_000 })(
-		"--max-mb",
-		"1",
-		"--pr",
-	);
-	assert.equal(warned.status, 0, warned.stdout + warned.stderr);
-	assert.ok(
-		warned.stdout
-			.split("\n")
-			.includes(
-				`::warning::1.0 MB unpacked is over the budget of 1 MB${WITHIN}`,
-			),
-		warned.stdout,
-	);
-	const past = checker({ files: 0, size: 1_050_001 })("--max-mb", "1", "--pr");
-	assert.equal(past.status, 1, past.stdout + past.stderr);
-	assert.equal(
-		past.stderr.trim(),
-		"::error::1.1 MB unpacked is over the budget of 1 MB",
-	);
-});
-
-test("without --pr: unpacked size one byte over --max-mb fails", () => {
-	const r = checker({ files: 0, size: 1_000_001 })("--max-mb", "1");
+test("one file over --max-files fails on stderr with the exact ::error:: line", () => {
+	const r = checker({ files: 104 })("--max-files", "104");
 	assert.equal(r.status, 1, r.stdout + r.stderr);
 	assert.equal(
 		r.stderr.trim(),
-		"::error::1.0 MB unpacked is over the budget of 1 MB",
+		`::error::over the ceiling: ${FILES(105, 104, 104, "+1 files")}`,
+	);
+	assert.doesNotMatch(r.stdout, /::warning::/);
+});
+
+test("below the baseline: the line prints plainly with how to lower it", () => {
+	const r = checker({ files: 99 })("--max-files", "105");
+	assert.equal(r.status, 0, r.stdout + r.stderr);
+	assert.deepEqual(out(r).slice(1), [
+		FILES(100, 105, 105, "-5 files"),
+		HINT("files"),
+		"ok",
+	]);
+});
+
+test("unpacked size above --base-mb warns, and one byte over --max-mb fails", () => {
+	const warned = checker({ files: 0, size: 1_040_000 })(
+		"--max-mb",
+		"2",
+		"--base-mb",
+		"1",
+	);
+	assert.equal(warned.status, 0, warned.stdout + warned.stderr);
+	assert.ok(
+		out(warned).includes(
+			"::warning::1.0 MB unpacked, ceiling 2 MB, baseline 1 MB (+40.0 KB vs baseline)",
+		),
+		warned.stdout,
+	);
+	const past = checker({ files: 0, size: 1_000_001 })("--max-mb", "1");
+	assert.equal(past.status, 1, past.stdout + past.stderr);
+	assert.equal(
+		past.stderr.trim(),
+		"::error::over the ceiling: 1.0 MB unpacked, ceiling 1 MB, baseline 1 MB (+1 B vs baseline)",
 	);
 });

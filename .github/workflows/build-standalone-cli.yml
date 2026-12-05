@@ -95,11 +95,8 @@ jobs:
 
       # Deepest path under the installer and Scoop prefixes (limit 220), size budget and
       # licence texts (#906). It replaces #905's inline cap.
-      # A PR may run 5% over a budget with a warning; release.yml and the release PR are held exactly.
       - name: Gate the archive
-        env:
-          PR_BUDGET: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '--pr' || '' }}
-        run: node scripts/check-artifact.mjs $PR_BUDGET dist/standalone/prismalens-*
+        run: node scripts/check-artifact.mjs dist/standalone/prismalens-*
 
       - name: install.ps1 parses under Windows PowerShell 5.1 -File
         if: runner.os == 'Windows'

@@ -9,22 +9,24 @@
 // - `homeZod`, `threadZod`: zod's gzip bytes before that page's first content: 0, so no runtime
 //   schema loads before a first paint; a thread's schemas load beside it (lib/thread-schemas.ts).
 // - `forbidden`: modules no first paint may load (`NOT_AT_FIRST_PAINT` in first-paint-report.ts).
-// Each budget ratchets: `--write` lowers it to 2% over a lower measure and never raises it.
-// A PR may run up to 5% over with a warning; `--exact` (release PRs) allows none.
+// A ceiling blocks PRs and releases; a baseline only warns with the change (#1353).
+// `--write` lowers a baseline to a smaller measure and never moves a ceiling.
+// `--budgets <json>` reads another budget file.
 import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import { PR_TOLERANCE, verdict } from "./entry-budget-verdict.mjs";
+import { delta, summarize, verdict } from "./entry-budget-verdict.mjs";
 
 const dir = new URL("../dist/client/", import.meta.url);
-const budgetFile = new URL("../entry-budget.json", import.meta.url);
+const { values } = parseArgs({
+	options: {
+		budgets: { type: "string" },
+		write: { type: "boolean", default: false },
+	},
+});
+const budgetFile =
+	values.budgets ?? new URL("../entry-budget.json", import.meta.url);
 const budget = JSON.parse(readFileSync(budgetFile, "utf8"));
-const HEADROOM = 1.02;
-const TOLERANCE = process.argv.includes("--exact") ? 0 : PR_TOLERANCE;
-/** The budget a measure earns: 2% over it, bytes whole and the share to three places. */
-const earned = (k, n) =>
-	k === "registryShare"
-		? Math.ceil(n * HEADROOM * 1000) / 1000
-		: Math.ceil(n * HEADROOM);
 const html = readFileSync(new URL("index.html", dir), "utf8");
 const entry = html.match(/<script[^>]*src="\/(assets\/[^"]+\.js)"/)?.[1];
 if (!entry)
@@ -64,33 +66,39 @@ const FIX = {
 };
 const unit = (k) => (k === "registryShare" ? "of the shell" : "B gzip");
 let over = 0;
+const summary = [];
+const from = values.budgets ? ` --budgets "${values.budgets}"` : "";
 for (const [k, n] of Object.entries(measured)) {
-	const state = verdict(n, budget[k], TOLERANCE);
-	if (state === "over") over++;
-	const line = `${k}: ${n} ${unit(k)}, budget ${budget[k]}`;
-	if (state === "ok") console.log(`ok   ${line}`);
-	else if (state === "warn")
+	const ceiling = budget[k];
+	const baseline = budget.baseline?.[k] ?? ceiling;
+	const state = verdict(n, ceiling, baseline);
+	const change = delta(n, baseline, k === "registryShare" ? "share" : "bytes");
+	const line = `${k}: ${n} ${unit(k)}, ceiling ${ceiling}, baseline ${baseline} (${change})`;
+	summary.push(line);
+	if (state === "over") {
+		over++;
+		console.log(`OVER ${line}. Fix: ${FIX[k]}.`);
+	} else if (state === "warn") console.log(`::warning::${line}`);
+	else console.log(`ok   ${line}`);
+	if (n < baseline && !values.write)
 		console.log(
-			`::warning::${line}, within the ${TOLERANCE * 100}% PR tolerance. Fix before release: ${FIX[k]}.`,
-		);
-	else
-		console.log(
-			`OVER ${line}${TOLERANCE ? `, past the ${TOLERANCE * 100}% PR tolerance` : ""}. Fix: ${FIX[k]}.`,
+			`     below the baseline: lower it with \`pnpm --filter @prismalens/frontend entry:budget${from} --write\``,
 		);
 }
+summarize(summary);
 for (const line of report.forbidden) {
 	over++;
 	console.log(
 		`OVER first paint loads ${line}. Fix: import it from the lazy part that renders it, not from the shell or a page's first content.`,
 	);
 }
-if (process.argv.includes("--write")) {
+if (values.write) {
 	let lowered = 0;
 	for (const [k, n] of Object.entries(measured)) {
-		const next = earned(k, n);
-		if (next < budget[k]) {
-			console.log(`lowered ${k}: ${budget[k]} -> ${next}`);
-			budget[k] = next;
+		const was = budget.baseline?.[k] ?? budget[k];
+		if (n < was) {
+			console.log(`lowered ${k} baseline: ${was} -> ${n}`);
+			budget.baseline = { ...budget.baseline, [k]: n };
 			lowered++;
 		}
 	}

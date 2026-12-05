@@ -15,7 +15,7 @@ Pick `module` for a kind the server reads, and keep its entry files free of buil
 
 ## The guard
 
-`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets allow PRs 5% over, releases none.
+`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets: ceilings block, baselines warn.
 
 ## Add an entry
 
