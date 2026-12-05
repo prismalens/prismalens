@@ -75,7 +75,7 @@ export function FileGroupBar({
 							aria-label={`${view.label}, ${c.files} ${c.files === 1 ? "file" : "files"}`}
 							onClick={() => onToggle(c.group)}
 							className={cn(
-								"inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-meta tabular-nums outline-none transition-colors duration-(--dur-instant) hover:bg-surface-3 focus-visible:ring-1 focus-visible:ring-accent",
+								"inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-meta tabular-nums transition-colors duration-(--dur-instant) hover:bg-surface-3",
 								on ? "text-text-1" : "text-text-3 line-through",
 							)}
 							data-testid={`diff-group-${c.group}`}

@@ -179,7 +179,7 @@ export function TurnVerdict({
 						<button
 							type="button"
 							onClick={onOpenDiff}
-							className="shrink-0 rounded-control px-1 font-mono text-mono tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-accent"
+							className="shrink-0 rounded-control px-1 font-mono text-mono tabular-nums underline-offset-2 hover:underline"
 							data-testid="turn-changes-open"
 						>
 							<span className="text-ok">+{review.reviewed.add}</span>{" "}
@@ -338,7 +338,7 @@ function VerdictLine({
 					<button
 						type="button"
 						onClick={() => compose(SPLIT_ASK)}
-						className="rounded-control font-medium text-text-1 outline-none hover:text-accent focus-visible:ring-1 focus-visible:ring-accent"
+						className="rounded-control font-medium text-text-1 hover:text-accent"
 						data-testid="turn-ask-split"
 					>
 						Ask to split

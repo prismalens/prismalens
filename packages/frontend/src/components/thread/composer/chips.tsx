@@ -4,6 +4,7 @@
 import { ChevronDown } from "lucide-react";
 import { markLook } from "@/components/kit/marks";
 import { SurfaceMore } from "@/components/kit/Surface";
+import { KEYCAP } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { formatClock } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
@@ -52,8 +53,7 @@ export function ConflictLine({
 	);
 }
 
-const KEYCAP =
-	"inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] bg-surface-4 px-1 font-mono text-[11px] text-text-1";
+const KEYCAP_TONE = cn(KEYCAP, "text-text-1");
 
 /** The queue's Enter (shortcut sheet: "Send, at the agent's next pause"). */
 export const QUEUE_HINT = "Enter queues it for the agent's next pause";
@@ -95,7 +95,7 @@ export function SendKeys() {
 								)}
 							/>
 							{c.keys.map((k) => (
-								<kbd key={k} className={KEYCAP}>
+								<kbd key={k} className={KEYCAP_TONE}>
 									{k}
 								</kbd>
 							))}

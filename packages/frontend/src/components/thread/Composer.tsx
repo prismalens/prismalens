@@ -1865,7 +1865,7 @@ export function Composer({
 			<div className="flex flex-col gap-1" data-testid="thread-composer">
 				{above}
 				<div
-					className="flex items-center gap-3 rounded-[10px] bg-surface-2 px-3 py-2.5 text-text-2"
+					className="flex items-center gap-3 rounded-pool bg-surface-2 px-3 py-2.5 text-text-2"
 					data-testid="composer-no-session"
 				>
 					<span className="min-w-0 flex-1">
@@ -1997,7 +1997,7 @@ export function Composer({
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the editor and the attach button are the keyboard paths. */}
 					<div
 						className={cn(
-							"raised overflow-hidden rounded-[10px] focus-within:outline-2 focus-within:outline-focus focus-within:outline-solid",
+							"raised overflow-hidden rounded-pool focus-within:outline-2 focus-within:outline-focus focus-within:outline-solid",
 							floating && "shadow-float",
 						)}
 						data-testid="composer-box"
