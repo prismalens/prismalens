@@ -83,6 +83,7 @@ function build(budget: object) {
 			);
 			return { status: r.status, out: r.stdout.trimEnd().split(/\r?\n/) };
 		},
+		file,
 		budget: () => JSON.parse(readFileSync(file, "utf8")),
 		summary: () => readFileSync(summary, "utf8").trimEnd().split("\n"),
 	};
@@ -91,8 +92,8 @@ function build(budget: object) {
 const ceilings = { ...MEASURED, home: 2500 };
 const HOME = (ceiling: number, baseline: number, change: string) =>
 	`home: 2000 B gzip, ceiling ${ceiling}, baseline ${baseline} (${change} vs baseline)`;
-const HINT =
-	"     below the baseline: lower it with `pnpm --filter @prismalens/frontend entry:budget --write`";
+const HINT = (file: string) =>
+	`     below the baseline: lower it with \`pnpm --filter @prismalens/frontend entry:budget --budgets "${file}" --write\``;
 
 describe("entry-budget.mjs", () => {
 	it("warns with the change above a baseline, exits 0 and writes every line to the job summary", () => {
@@ -113,14 +114,12 @@ describe("entry-budget.mjs", () => {
 	});
 
 	it("says how to lower a baseline the measure is below", () => {
-		const r = build({
-			...ceilings,
-			baseline: { ...MEASURED, home: 2100 },
-		}).run();
+		const b = build({ ...ceilings, baseline: { ...MEASURED, home: 2100 } });
+		const r = b.run();
 		expect(r.status).toBe(0);
 		expect(r.out.slice(1, 3)).toEqual([
 			`ok   ${HOME(2500, 2100, "-100 B")}`,
-			HINT,
+			HINT(b.file),
 		]);
 	});
 

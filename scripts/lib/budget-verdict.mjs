@@ -12,7 +12,8 @@ import { appendFileSync } from "node:fs";
  * @returns {"ok" | "warn" | "over"}
  */
 export function verdict(measured, ceiling, baseline = ceiling) {
-	if (measured > ceiling) return "over";
+	// Negated so a missing or non-numeric ceiling reads as over, never as unlimited.
+	if (!(measured <= ceiling)) return "over";
 	return measured > baseline ? "warn" : "ok";
 }
 

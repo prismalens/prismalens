@@ -67,6 +67,7 @@ const FIX = {
 const unit = (k) => (k === "registryShare" ? "of the shell" : "B gzip");
 let over = 0;
 const summary = [];
+const from = values.budgets ? ` --budgets "${values.budgets}"` : "";
 for (const [k, n] of Object.entries(measured)) {
 	const ceiling = budget[k];
 	const baseline = budget.baseline?.[k] ?? ceiling;
@@ -81,7 +82,7 @@ for (const [k, n] of Object.entries(measured)) {
 	else console.log(`ok   ${line}`);
 	if (n < baseline && !values.write)
 		console.log(
-			`     below the baseline: lower it with \`pnpm --filter @prismalens/frontend entry:budget --write\``,
+			`     below the baseline: lower it with \`pnpm --filter @prismalens/frontend entry:budget${from} --write\``,
 		);
 }
 summarize(summary);

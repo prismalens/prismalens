@@ -39,6 +39,7 @@ export const LIMIT = 220;
 const U = "u".repeat(20);
 const HOME = `C:\\Users\\${U}`;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_BUDGETS = join(ROOT, "scripts", "artifact-budgets.json");
 
 const win = (entry) => entry.split("/").join("\\");
 
@@ -180,7 +181,7 @@ export function largest(root, entries, count = 5) {
  * `problems` are past a ceiling and `warnings` above a baseline. `measured` holds what the
  * budget was judged on.
  */
-export function checkArtifact(file, budgets) {
+export function checkArtifact(file, budgets, lowerWith = "--write") {
 	const problems = [];
 	const warnings = [];
 	const lines = [];
@@ -225,7 +226,7 @@ export function checkArtifact(file, budgets) {
 				grew ||= state !== "ok";
 				if (n < baseline)
 					lines.push(
-						`${info.key} ${unit} is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> --write\``,
+						`${info.key} ${unit} is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> ${lowerWith}\``,
 					);
 			};
 			judge(bytes, "bytes");
@@ -257,7 +258,7 @@ if (
 		options: {
 			budgets: {
 				type: "string",
-				default: join(ROOT, "scripts", "artifact-budgets.json"),
+				default: DEFAULT_BUDGETS,
 			},
 			write: { type: "boolean", default: false },
 		},
@@ -276,6 +277,9 @@ if (
 		const { lines, problems, warnings, summary, measured } = checkArtifact(
 			file,
 			budgets,
+			values.budgets === DEFAULT_BUDGETS
+				? "--write"
+				: `--budgets "${values.budgets}" --write`,
 		);
 		for (const l of lines) console.log(`  ${l}`);
 		for (const w of warnings) console.log(`::warning::${basename(file)}: ${w}`);

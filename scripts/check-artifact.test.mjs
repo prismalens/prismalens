@@ -445,8 +445,13 @@ test("CLI: above the baseline prints a ::warning:: line, exits 0 and writes both
 	);
 	assert.doesNotMatch(r.stdout, /::error::/);
 	const written = readFileSync(summary, "utf8").split("\n");
-	assert.match(written[0], /^- fixture: \d+ bytes, ceiling 1000000,/);
-	assert.deepEqual(written.slice(1), [`- ${line}`, ""]);
+	const size = statSync(tarball).size;
+	const under = delta(size, 1e6, "bytes");
+	assert.deepEqual(written, [
+		`- fixture: ${size} bytes, ceiling 1000000, baseline 1000000 (${under})`,
+		`- ${line}`,
+		"",
+	]);
 });
 
 test("CLI: over the ceiling prints the ::error:: line and exits 1", () => {
@@ -532,4 +537,28 @@ test("no budget step passes a PR or exact switch", () => {
 			repo(`.github/workflows/${f}`).match(/PR_BUDGET|--exact|--pr\b/g) ?? [],
 	);
 	assert.deepEqual(switches, []);
+});
+
+test("CLI: an entry with no byte ceiling fails instead of passing unlimited", () => {
+	const { tarball, dir } = fixture();
+	const r = run(tarball, { fixture: { files: 10 } }, dir);
+	assert.equal(r.status, 1, r.stdout + r.stderr);
+	assert.match(
+		r.stdout,
+		/::error::fixture-1\.0\.0\.tgz: over the ceiling: fixture: \d+ bytes, ceiling undefined,/,
+	);
+});
+
+test("CLI --budgets: the lowering command names that budget file", () => {
+	const { tarball, dir } = fixture();
+	const r = run(tarball, held(10, 10), dir);
+	const file = join(dir, "budgets.json");
+	assert.ok(
+		r.stdout
+			.split("\n")
+			.includes(
+				`  fixture files is below the baseline: lower it with \`node scripts/check-artifact.mjs <artifact> --budgets "${file}" --write\``,
+			),
+		r.stdout,
+	);
 });
