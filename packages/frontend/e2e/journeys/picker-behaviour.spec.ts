@@ -378,9 +378,9 @@ async function expectTile(
 		popup.locator('[role="tab"][aria-selected="true"]'),
 	).toHaveAttribute("aria-label", selected);
 	await expect(popup.getByRole("option")).toHaveText(options);
-	// Opus is only in the Claude Code rows. Any other tile drops it, so the trigger says none.
+	// Walking the rail never changes the choice, so the trigger names it on every tile.
 	await expect(page.getByTestId("kit-picker-rail")).toHaveAccessibleName(
-		selected === "Claude Code" ? "Model: Opus 5.5" : "Model: none",
+		"Model: Opus 5.5",
 	);
 	await expect(popup).toBeVisible();
 }
