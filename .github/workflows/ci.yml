@@ -261,14 +261,19 @@ jobs:
           VITEST_TIMEOUT_BUDGET: "0.4"
           VITEST_SHARDED: "1"
           PART: ${{ matrix.part }}
+          DRAFT: ${{ needs.changes.outputs.draft }}
+          TURBO_SCM_BASE: HEAD^1
         run: |
+          if [ "$DRAFT" = "true" ] && ! pnpm turbo ls --affected --output=json | grep -q '"@prismalens/api"'; then
+            echo "draft: the api is not affected"; exit 0
+          fi
           pnpm turbo run build --filter=@prismalens/api...
           cd packages/api
           pnpm exec vitest run --coverage --shard="${PART#api-}/2" \
             --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part != 'packages'
+        if: matrix.part != 'packages' && needs.changes.outputs.draft != 'true'
         with:
           name: api-blob-${{ matrix.part }}
           path: packages/api/.vitest/blob/
@@ -283,7 +288,7 @@ jobs:
   test-coverage:
     name: Unit tests (api coverage floors)
     needs: [changes, test]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 10
@@ -655,6 +660,55 @@ jobs:
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
 
+  # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
+  e2e-changed:
+    name: E2E (changed specs, draft)
+    needs: [build, changes]
+    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    cache-mode: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Specs this PR changes
+        id: specs
+        run: |
+          count=$(git diff --name-only HEAD^1 -- packages/frontend/e2e | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: steps.specs.outputs.count != '0'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        if: steps.specs.outputs.count != '0'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.specs.outputs.count != '0'
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the build from the build job
+        if: steps.specs.outputs.count != '0'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Run the changed specs
+        if: steps.specs.outputs.count != '0'
+        run: |
+          pnpm build
+          pnpm --filter @prismalens/frontend exec playwright install chromium
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests
+
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:
     name: Proofs
@@ -700,6 +754,7 @@ jobs:
       - installer
       - lint
       - e2e
+      - e2e-changed
       - proofs
     if: always()
     permissions:
@@ -733,14 +788,15 @@ jobs:
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
-            | def tier: if . == "build" or . == "test" or . == "test-coverage" then $p.code
+            | def tier: if . == "build" or . == "test" then $p.code
+                elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
                 elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
                 elif . == "packed-intake" or . == "packed-upgrade-smoke" then $p.intake
                 elif . == "e2e" then $p.e2e
                 elif . == "installer" then $p.installer
                 elif . == "lint" then (if $p.skip == "true" then "false" else "true" end)
                 elif . == "proofs" then (if $p.draft == "true" or ($p.full == "false" and $p.agents == "false" and $p.code == "false" and $p.scan == "false") then "false" else "true" end)
-                elif . == "test-later" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
+                elif . == "test-later" or . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
                 else "true" end;
             to_entries
             | map(select(.value.result != "success"

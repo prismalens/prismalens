@@ -93,6 +93,8 @@ jobs:
         if: ${{ !startsWith(matrix.shard, 'reset-') }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
+          # The production build the API serves: a dev server loads ~320 modules per navigation.
+          PRISMALENS_E2E_BUILT: "1"
         run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
 
       - name: Flaky and failed tests to the job summary

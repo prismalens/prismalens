@@ -958,7 +958,8 @@
 				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8",
 				"cwd": ".",
 				"env": {
-					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json"
+					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json",
+					"PRISMALENS_E2E_BUILT": "1"
 				}
 			},
 			{
