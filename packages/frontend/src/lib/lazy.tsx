@@ -13,7 +13,13 @@ import {
 import { firstContentPending, later, onFirstContent } from "@/lib/first-paint";
 
 /** Where focus sits, as child indexes from `<body>`, plus what the element was. */
-type FocusAt = { path: number[]; tag: string; testId: string | null };
+type FocusAt = { path: number[]; tag: string; name: string };
+
+/** What the focused element is, beyond its place: a match on the tag alone moves focus to a stranger. */
+const nameOf = (el: Element) =>
+	["data-testid", "data-id", "href", "aria-label", "id"]
+		.map((a) => el.getAttribute(a) ?? "")
+		.join("|");
 
 function focusAt(): FocusAt | null {
 	const el = document.activeElement;
@@ -25,7 +31,8 @@ function focusAt(): FocusAt | null {
 		path.unshift(Array.prototype.indexOf.call(up.children, n));
 		n = up;
 	}
-	return { path, tag: el.tagName, testId: el.getAttribute("data-testid") };
+	const name = nameOf(el);
+	return name.replaceAll("|", "") ? { path, tag: el.tagName, name } : null;
 }
 
 /**
@@ -33,9 +40,9 @@ function focusAt(): FocusAt | null {
  * page (a thread row while its context menu loads). The snapshot is read before the swap's
  * DOM changes; after them, the same element in the same place takes focus back.
  */
-class KeepFocus extends Component<{ children: ReactNode }> {
-	getSnapshotBeforeUpdate(): FocusAt | null {
-		return focusAt();
+class KeepFocus extends Component<{ part: unknown; children: ReactNode }> {
+	getSnapshotBeforeUpdate(prev: { part: unknown }): FocusAt | null {
+		return prev.part === this.props.part ? null : focusAt();
 	}
 	componentDidUpdate(_: unknown, __: unknown, at: FocusAt | null) {
 		const now = document.activeElement;
@@ -45,7 +52,7 @@ class KeepFocus extends Component<{ children: ReactNode }> {
 		if (
 			n instanceof HTMLElement &&
 			n.tagName === at.tag &&
-			n.getAttribute("data-testid") === at.testId
+			nameOf(n) === at.name
 		)
 			n.focus({ preventScroll: true });
 	}
@@ -124,17 +131,18 @@ export function lazyPart<P extends object>(
 		}, [Part, broke]);
 		if (Part)
 			return (
-				<KeepFocus>
+				<KeepFocus part={Part}>
 					<Part {...props} />
 				</KeepFocus>
 			);
 		if (broke && opts.failed) return opts.failed(() => setBroke(false), props);
-		return <KeepFocus>{held(props)}</KeepFocus>;
+		return <KeepFocus part={null}>{held(props)}</KeepFocus>;
 	}
 	function AfterFirstContent(props: P) {
+		const ready = useAfterFirstContent();
 		return (
-			<KeepFocus>
-				{useAfterFirstContent() ? <Lazy {...props} /> : held(props)}
+			<KeepFocus part={ready}>
+				{ready ? <Lazy {...props} /> : held(props)}
 			</KeepFocus>
 		);
 	}

@@ -139,9 +139,10 @@ function useMenuKeys(
  * item, so a key pressed then (Escape) went to the dying menu: focus leaves it at once.
  * An item that moved focus on purpose (a dialog it opened) keeps it.
  */
-function leaveMenu(home: HTMLElement | null) {
+function leaveMenu(home: HTMLElement | null, menu: HTMLElement | null) {
 	const at = document.activeElement;
-	if (home?.isConnected && at && at !== home && at.closest("[role=menu]"))
+	// Only this menu's own focus: another menu that just took it keeps it.
+	if (home?.isConnected && at && menu?.contains(at))
 		home.focus({ preventScroll: true });
 }
 
@@ -163,10 +164,11 @@ export function Menu({
 }) {
 	const [shown, setShown] = useState(!!defaultOpen);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const contentRef = useRef<HTMLDivElement>(null);
 	const setOpen = (next: boolean) => {
 		setShown(next);
 		onOpenChange?.(next);
-		if (!next) leaveMenu(triggerRef.current);
+		if (!next) leaveMenu(triggerRef.current, contentRef.current);
 	};
 	// Radix never saw a key pressed before this code arrived, so it would focus the menu.
 	const keys = useMenuKeys(
@@ -182,6 +184,7 @@ export function Menu({
 			</DM.Trigger>
 			<DM.Portal>
 				<DM.Content
+					ref={contentRef}
 					side={side}
 					align={align}
 					sideOffset={4}
@@ -222,6 +225,7 @@ export function ContextMenuAt({
 	const [back] = useState(() =>
 		typeof document === "undefined" ? null : document.activeElement,
 	);
+	const contentRef = useRef<HTMLDivElement>(null);
 	const keys = useMenuKeys(
 		!!at.byKey,
 		() => (back instanceof HTMLElement && back.isConnected ? back : null),
@@ -234,7 +238,10 @@ export function ContextMenuAt({
 			modal={false}
 			onOpenChange={(open) => {
 				if (open) return;
-				leaveMenu(back instanceof HTMLElement ? back : null);
+				leaveMenu(
+					back instanceof HTMLElement ? back : null,
+					contentRef.current,
+				);
 				onClose();
 			}}
 		>
@@ -256,6 +263,7 @@ export function ContextMenuAt({
 			)}
 			<DM.Portal>
 				<DM.Content
+					ref={contentRef}
 					side="bottom"
 					align="start"
 					sideOffset={0}
