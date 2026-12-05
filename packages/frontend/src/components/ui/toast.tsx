@@ -49,13 +49,20 @@ const Toast = React.forwardRef<
 	React.ElementRef<typeof ToastPrimitives.Root>,
 	React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
 		VariantProps<typeof toastVariants>
->(({ className, variant, ...props }, ref) => {
+>(({ className, variant, onEscapeKeyDown, ...props }, ref) => {
 	return (
 		<ToastPrimitives.Root
 			ref={ref}
 			data-float="toast"
 			className={cn(toastVariants({ variant }), className)}
 			{...props}
+			onEscapeKeyDown={(e) => {
+				onEscapeKeyDown?.(e);
+				// Radix hands Escape to the newest layer; a popup holding focus closes itself instead.
+				const at = e.target instanceof Element ? e.target : null;
+				if (at?.closest("[data-radix-popper-content-wrapper]"))
+					e.preventDefault();
+			}}
 		/>
 	);
 });

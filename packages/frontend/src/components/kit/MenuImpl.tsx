@@ -14,7 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { plainKey } from "./edges";
+import { escapedHere, plainKey } from "./edges";
 import { type Handoff, type Press, useHandoff } from "./Menu";
 import { isMac, keyText, type MenuEntry, orderEntries } from "./menu-entries";
 import { FAMILY_CLASS, SURFACE } from "./Popover";
@@ -125,6 +125,7 @@ function useMenuKeys(
 					?.focus({ preventScroll: true });
 			},
 			onKeyDownCapture: (e: KeyboardEvent<HTMLDivElement>) => {
+				if (escapedHere(e)) return close();
 				if (e.key !== "Tab" || !plainKey(e, true)) return;
 				e.stopPropagation();
 				tabbedOut.current = true;

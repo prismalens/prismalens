@@ -7,7 +7,7 @@ import { Hint } from "@/components/shared/Hint";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { titleRowHeight } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { plainKey } from "./edges";
+import { escapedHere, plainKey } from "./edges";
 import { type Handoff, useHandoff } from "./Menu";
 import { FAMILY_CLASS, type KitPopoverProps, SURFACE } from "./Popover";
 
@@ -93,6 +93,7 @@ export function KitPopover({
 					}}
 					onKeyDown={(e) => {
 						contentProps?.onKeyDown?.(e);
+						if (escapedHere(e)) return change(false);
 						// Edge popup → after-trigger: the browser tabs on natively from the trigger.
 						if (dismiss !== "tab-out" || e.key !== "Tab") return;
 						if (e.defaultPrevented || !plainKey(e, true)) return;

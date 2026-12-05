@@ -26,6 +26,18 @@ export function composing(e: KeyboardEvent) {
 	return e.nativeEvent.isComposing || e.keyCode === 229;
 }
 
+/**
+ * Escape pressed inside this layer, not in one portalled from it. Radix gives Escape only to the
+ * newest layer (a toast, a menu opened since), so the layer that holds focus closes itself.
+ */
+export function escapedHere(e: KeyboardEvent<HTMLElement>) {
+	return (
+		e.key === "Escape" &&
+		!composing(e) &&
+		e.currentTarget.contains(e.target as Node)
+	);
+}
+
 /** Edges take bare keys only (Shift allowed for Tab): a modified arrow or a composing key is never an edge. */
 export function plainKey(e: KeyboardEvent, allowShift = false) {
 	if (composing(e)) return false;
