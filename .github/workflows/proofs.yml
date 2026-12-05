@@ -267,7 +267,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      legs: ${{ steps.legs.outputs.legs }}
+      legs: ${{ steps.split.outputs.legs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -275,8 +275,14 @@ jobs:
           persist-credentials: false
       - id: legs
         run: |
-          # The two slow agents run their matrix rows as two halves.
-          legs=$(node scripts/agent-bump.mjs legs | jq -c '[.[] | if .harness == "opencode" or .harness == "deepagents" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]')
+          legs=$(node scripts/agent-bump.mjs legs)
+          echo "legs=$legs" >> "$GITHUB_OUTPUT"
+      # The two slow agents run their matrix rows as two halves.
+      - id: split
+        env:
+          LEGS: ${{ steps.legs.outputs.legs }}
+        run: |
+          legs=$(jq -c '[.[] | if .harness == "opencode" or .harness == "deepagents" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
   harness-admission:

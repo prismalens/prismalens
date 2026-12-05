@@ -455,7 +455,10 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
+		// Escape reaches the dialog only once it holds focus.
+		await expect(page.getByTestId("thread-search-input")).toBeFocused();
 		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("thread-search")).toBeHidden();
 		await page.getByTestId("sidebar-show").click();
 
 		await page.getByTestId("nav-settings").click();
