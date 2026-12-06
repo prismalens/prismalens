@@ -52,7 +52,7 @@ export interface TranscriptWindow {
 	folded: ReadonlyMap<string, FoldedTurn>;
 	onUnfold: (turnKey: string) => Promise<void>;
 	/** Scroll here once its row renders; a new nonce repeats the jump. */
-	target: { key: string; nonce: number } | null;
+	target: { key: string; nonce: number; hold?: boolean } | null;
 	/** The first and last event keys on screen, for the rail. */
 	onRange?: (first: string | null, last: string | null) => void;
 	/** Index entries before the loaded window, for the phone's "N earlier". */
@@ -102,8 +102,15 @@ export function rowIndexOf(
 	return found;
 }
 
-const AT_BOTTOM_PX = 1.5;
+const TAIL_FOLLOW_RATIO = 0.25;
 const EDGE_PX = 600;
+
+function nearTail(el: HTMLElement): boolean {
+	return (
+		el.scrollHeight - el.scrollTop - el.clientHeight <=
+		el.clientHeight * TAIL_FOLLOW_RATIO
+	);
+}
 
 /**
  * virtua's item wrapper is the list item; each row's own items sit in a nested list.
@@ -163,6 +170,24 @@ export function WindowedTranscript({
 	// The reader asked for earlier messages: the live tail holds until they come back (#1181).
 	const asked = useRef(false);
 	const [seenMessages, setSeenMessages] = useState(win.messages);
+	const followAfterPage = useRef(false);
+	// Rows can still resize after an explicit item jump has stopped scrolling.
+	const holdingItem = useRef(false);
+	const followState = useRef({
+		onFollow: win.onFollow,
+		messages: win.messages,
+	});
+	followState.current = { onFollow: win.onFollow, messages: win.messages };
+	const setFollowing = useCallback((following: boolean) => {
+		atBottom.current = following;
+		const nextAway = !following;
+		if (nextAway === wasAway.current) return;
+		wasAway.current = nextAway;
+		if (following) asked.current = false;
+		followState.current.onFollow?.(following);
+		setSeenMessages(followState.current.messages);
+		setAway(nextAway);
+	}, []);
 	const shift = win.change === "prepend";
 
 	const all: TranscriptRowNode[] = [
@@ -240,25 +265,9 @@ export function WindowedTranscript({
 
 	const onScroll = useCallback(
 		(offset: number) => {
-			const h = v.current;
 			const el = scroller.current;
-			if (!h || !el) return;
-			// The element's own metrics: virtua's sizes are estimates until rows are measured.
-			const bottom =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
-			// Rows measured taller on a narrow screen move the offset with no input (#1101 bar 5.3);
-			// the native scroll handler decides whether the tail was left, and a held tail follows.
-			if (bottom || win.hasAfter) atBottom.current = bottom && !win.hasAfter;
-			else if (atBottom.current) pinSoon();
-			const nextAway = !atBottom.current;
-			// Messages count as new from the moment the reader leaves the bottom.
-			if (nextAway !== wasAway.current) {
-				wasAway.current = nextAway;
-				if (!nextAway) asked.current = false;
-				win.onFollow?.(!nextAway);
-				setSeenMessages(win.messages);
-				setAway(nextAway);
-			}
+			if (!el) return;
+			if (atBottom.current && !win.hasAfter && !nearTail(el)) pinSoon();
 			if (offset < EDGE_PX && win.hasBefore && win.edges.before === "idle")
 				win.onBefore();
 			if (
@@ -290,8 +299,13 @@ export function WindowedTranscript({
 	const content = useRef<HTMLDivElement>(null);
 	const pin = useCallback(() => {
 		const el = scroller.current;
-		if (el && atBottom.current && !win.hasAfter) el.scrollTop = el.scrollHeight;
-	}, [win.hasAfter]);
+		if (!el || win.hasAfter) return;
+		if (followAfterPage.current) {
+			followAfterPage.current = false;
+			if (nearTail(el)) setFollowing(true);
+		}
+		if (atBottom.current) el.scrollTop = el.scrollHeight;
+	}, [win.hasAfter, setFollowing]);
 	const lastKey = all[all.length - 1]?.key;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
@@ -304,6 +318,7 @@ export function WindowedTranscript({
 		const el = scroller.current;
 		if (!el) return;
 		const mark = () => {
+			holdingItem.current = false;
 			readerAt.current = Date.now();
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -322,36 +337,44 @@ export function WindowedTranscript({
 	}, [pin]);
 
 	// A jump lands its row; instant, since smooth scrollToIndex is unreliable in virtua.
-	const target = win.target;
+	const targetKey = win.target?.key;
+	const targetNonce = win.target?.nonce;
+	const holdTarget = win.target?.hold;
 	useLayoutEffect(() => {
-		if (!target) return;
-		const i = rowIndexOf(all, target.key);
+		if (!targetKey || targetNonce === undefined) return;
+		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
-		atBottom.current = false;
+		holdingItem.current = holdTarget === true;
+		followAfterPage.current = false;
+		if (holdTarget) setFollowing(false);
+		else atBottom.current = false;
 		v.current?.scrollToIndex(i, { align: "center" });
-	}, [target?.nonce, target?.key]);
+	}, [targetKey, targetNonce, holdTarget, setFollowing]);
 
 	// The rows on screen change with the row set; scrolling reports through onScrollEnd.
 	useEffect(() => {
 		if (all.length > 0 && lastKey) reportRange();
 	}, [all.length, lastKey, reportRange]);
 
-	// The reader's position, read on the scroll event itself: a pin queued for the next
-	// frame must see a scroll the reader just made, before virtua reports it.
-	const hasAfter = win.hasAfter;
+	// Keep the follow ref and badge state in the native handler. Virtua can report
+	// the same scroll before this listener, including when it is the last scroll.
+	const { hasAfter } = win;
 	useEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
 		const onNative = () => {
-			const bottom =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
-			// Only the reader, or a move up, leaves the tail (leftTail).
+			const near = nearTail(el);
+			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
 			const left = leftTail(el);
-			if (bottom || hasAfter || left) atBottom.current = bottom && !hasAfter;
+			if (hasAfter) {
+				if (towardTail || left) followAfterPage.current = towardTail && near;
+				setFollowing(false);
+			} else if (near && towardTail) setFollowing(true);
+			else if (!near && left) setFollowing(false);
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
-	}, [hasAfter, leftTail]);
+	}, [hasAfter, leftTail, setFollowing]);
 
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;
@@ -374,9 +397,10 @@ export function WindowedTranscript({
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={scroller}
-				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+				className="peer min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
 				data-testid="transcript-scroller"
 				role="log"
+				aria-label="Transcript"
 				tabIndex={-1}
 				aria-busy={
 					win.edges.before === "loading" || win.edges.after === "loading"
@@ -446,12 +470,13 @@ export function WindowedTranscript({
 				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-2">
 					<button
 						type="button"
-						onClick={() => {
-							atBottom.current = true;
-							wasAway.current = false;
+						onClick={(event) => {
+							if (event.detail === 0)
+								scroller.current?.focus({ preventScroll: true });
+							holdingItem.current = false;
+							followAfterPage.current = false;
 							asked.current = false;
-							win.onFollow?.(true);
-							setAway(false);
+							setFollowing(true);
 							setSeenMessages(win.messages);
 							win.onToTail();
 							pin();
@@ -463,6 +488,14 @@ export function WindowedTranscript({
 						{fresh > 0 ? `${fresh} new` : "Scroll to end"}
 					</button>
 				</div>
+			)}
+			{!away && !win.hasAfter && (
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto hidden w-fit rounded-full bg-surface-1 px-3 py-1.5 text-meta text-text-1 shadow-md peer-focus-visible:block"
+				>
+					Transcript
+				</span>
 			)}
 		</div>
 	);
