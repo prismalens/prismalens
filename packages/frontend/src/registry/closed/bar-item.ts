@@ -566,7 +566,7 @@ export const barItems = defineClosed(
 		"8.2": {
 			category: "8",
 			mark: "checked",
-			text: 'From the list:\n   - clicking or tapping a thread row opens its conversation;\n   - hovering or focusing a needs-you row shows a little more about the ask (for example the full command or question, the agent, how long it has waited) in the row\'s own spare space, moving nothing else; Answer or Space opens its card;\n   - a question is answered by a click or its number key;\n   - a permission ask offers Approve and Decline with the exact command or path visible, never an Approve button without the thing being approved;\n   - Always and "Deny with reason" are one step away.',
+			text: 'From the list:\n   - clicking or tapping a thread row opens its conversation;\n   - hovering or focusing a needs-you row shows a little more about the ask (for example the full command or question, the agent, how long it has waited) in the row\'s own spare space, moving nothing else; Answer or Space opens its card;\n   - a question is answered by a click or its number key;\n   - a permission ask offers Approve and Decline with the exact command or path visible, never an Approve button without the thing being approved;\n   - "Always allow" and "Deny with reason" are one step away.',
 		},
 		"8.3": {
 			category: "8",

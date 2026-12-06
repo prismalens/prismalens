@@ -323,7 +323,7 @@ export default defineChecks([
 
 			return verdict(
 				fails,
-				`hover and focus reveal "${revealed.join(" | ")}" in the row, moving no other row, closed by Escape; Space and the Answer button open the ask while a click on the row opens its thread; the ask's card shows the command "${subject}" with Approve, Decline, Always and Deny with a reason; a question answered by a click, and another opened by Space on its focused row and answered by key 1`,
+				`hover and focus reveal "${revealed.join(" | ")}" in the row, moving no other row, closed by Escape; Space and the Answer button open the ask while a click on the row opens its thread; the ask's card shows the command "${subject}" with Approve, Decline, Always allow and Deny with a reason; a question answered by a click, and another opened by Space on its focused row and answered by key 1`,
 			);
 		}),
 	},
@@ -509,7 +509,7 @@ export default defineChecks([
 				fails.push(
 					`dock line "${whyText}" is not "Asked because <mode>. Always <what>."`,
 				);
-			if (!/Always (allows|stops)/.test(rowWhyText))
+			if (!/Always (allow lets|allows)/.test(rowWhyText))
 				fails.push(
 					`row card line "${rowWhyText}" does not say what Always keeps`,
 				);

@@ -52,7 +52,7 @@ export function alwaysLine(ask: PendingAsk): string | null {
 	if (!p || p.variant === "plan") return null;
 	if (ask.source.kind !== "tool")
 		return p.options.some((o) => o.kind === "allow_always")
-			? "Always allow lets the agent reuse your approval for matching requests in this session."
+			? "Always allow lets the agent decide which future requests your approval covers in this session."
 			: null;
 	if (!p.identity) return null;
 	return p.pattern

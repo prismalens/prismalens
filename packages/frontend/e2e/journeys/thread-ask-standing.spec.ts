@@ -71,12 +71,13 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await expect(dock).toBeHidden({ timeout: 10_000 });
 	});
 
-	test("a click on a waiting thread's sidebar title opens its chat, and its Answer button and Space open the ask card", async ({
+	test("the sidebar title opens a waiting chat on click or Enter and releases the row's answer shortcuts", async ({
 		page,
 		unique,
 	}) => {
 		const title = unique("Rotate the staging key");
 		const threadId = await askingThread(page, title);
+		const originalAsk = await waitForAsk(page, threadId);
 		await visit(page, "/new");
 		const wrap = page
 			.getByTestId("thread-row-wrap")
@@ -93,6 +94,10 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		});
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
 		await expect(page.getByTestId("row-ask-card")).toHaveCount(0);
+		await expect(row).not.toBeFocused();
+		await page.keyboard.press("n");
+		const pending = await waitForAsk(page, threadId);
+		expect(pending.ask.askId).toBe(originalAsk.ask.askId);
 
 		await wrap.hover();
 		await wrap.getByTestId("row-answer").click();
@@ -104,5 +109,12 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await row.focus();
 		await page.keyboard.press("Space");
 		await expect(page.getByTestId("row-ask-card")).toBeVisible();
+
+		await visit(page, "/new");
+		await row.focus();
+		await page.keyboard.press("Enter");
+		await expect(page).toHaveURL(new RegExp(`/threads/${threadId}$`));
+		await expect(page.getByTestId("ask-dock")).toBeVisible();
+		await expect(row).not.toBeFocused();
 	});
 });

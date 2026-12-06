@@ -853,6 +853,15 @@ function ListRowView({
 								e.preventDefault();
 								void navigate({ to: "/threads/$id", params: { id: by.id } });
 							}
+							// Any plain activation (pointer, Enter, assistive) ends the row's turn, so bare
+							// Y/N/digits typed in the opened thread never answer its ask.
+							const plain =
+								e.button === 0 &&
+								!(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+							if (plain) {
+								closeCard();
+								e.currentTarget.blur();
+							}
 						}}
 						aria-current={on ? "page" : undefined}
 						aria-description={more ?? undefined}

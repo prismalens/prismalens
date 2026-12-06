@@ -116,7 +116,7 @@ describe("ask-lines (#1101 category 8)", () => {
 			},
 		});
 		expect(alwaysLine(offeredAsk)).toBe(
-			"Always allow lets the agent reuse your approval for matching requests in this session.",
+			"Always allow lets the agent decide which future requests your approval covers in this session.",
 		);
 
 		const tool = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };
