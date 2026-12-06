@@ -51,7 +51,7 @@ jobs:
   build:
     name: Build & smoke (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Measured bounded set: about 22 min on win32-x64; the upgrade guard below caps its share at 20.
+    # Bounded set measured at 15 min on win32-x64 (run 47633608602); the upgrade guard caps its share at 20.
     timeout-minutes: 45
     strategy:
       fail-fast: false
