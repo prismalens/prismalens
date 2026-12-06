@@ -968,6 +968,22 @@
 				"env": null
 			},
 			{
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=${{ matrix.shard }}/8",
+				"cwd": ".",
+				"env": {
+					"PRISMALENS_E2E_BUILT": "1",
+					"PRISMALENS_SIM_PREBUILT": "1",
+					"PRISMALENS_E2E_BASIC_ONLY": "1",
+					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-basic.json",
+					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/packages/frontend/playwright-report/basic"
+				}
+			},
+			{
+				"run": "if [ -f \"$RUNNER_TEMP/playwright-basic.json\" ]; then\n  sh scripts/playwright-summary.sh \"$RUNNER_TEMP/playwright-basic.json\" \"Playwright E2E, basic journeys ${{ matrix.shard }}/8\" | tee -a \"$GITHUB_STEP_SUMMARY\"\nfi",
+				"cwd": ".",
+				"env": null
+			},
+			{
 				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --shard=${{ matrix.shard == 'reset-1' && '1' || '2' }}/2",
 				"cwd": ".",
 				"env": {

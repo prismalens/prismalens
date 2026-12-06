@@ -186,6 +186,32 @@ const HOSTS_PRELOAD = pathToFileURL(
 const OUTPUT_DIR = join(__dirname, "test-results");
 const BASIC_JOURNEYS = /journeys[\\/]basic-journeys\.spec\.ts$/;
 
+/** Whether the CLI runs `project`: no --project at all, `--project=a`, or `--project a b`. */
+function runsProject(argv: string[], project: string): boolean {
+	let listing = false;
+	let filtered = false;
+	for (const arg of argv) {
+		if (arg.startsWith("--project=")) {
+			filtered = true;
+			if (arg.slice("--project=".length) === project) return true;
+			listing = false;
+		} else if (arg === "--project") listing = filtered = true;
+		else if (arg.startsWith("-")) listing = false;
+		else if (listing && arg === project) return true;
+	}
+	return !filtered;
+}
+
+// Every stack of the run gets the standby Date (real time plus skips), so other projects in
+// the same run share it; it jumps only when a test calls advanceBasicJourneyClock
+// (e2e/journeys/basic-journey-clock.ts).
+const BASIC_CLOCK =
+	!PL_UP && (BASIC_ONLY || runsProject(process.argv, "basic-journeys"));
+const stackConditions = [
+	...(process.env.PRISMALENS_CONDITIONS ?? "").split(",").filter(Boolean),
+	...(BASIC_CLOCK ? ["standby"] : []),
+].join(",");
+
 const baseURL = PL_UP ? `http://localhost:${PL_UP_PORT}` : ownStack.frontendURL;
 
 export default defineConfig({
@@ -245,6 +271,7 @@ export default defineConfig({
 						PRISMALENS_E2E_OWNED_ROOTS: [e2eRoot, OUTPUT_DIR].join(delimiter),
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_SIM_DIR: join(stack.workspaceDir, "sim"),
+						PRISMALENS_CONDITIONS: stackConditions,
 					},
 					reuseExistingServer: false,
 					// Each stack's sim, API and Vite lines reach the CI log, so a stack that never

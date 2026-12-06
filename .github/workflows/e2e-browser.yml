@@ -95,13 +95,32 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
           # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
           PWTEST_SHARD_WEIGHTS: "84:59:44:36:55:86:52:51"
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --project=basic-journeys --shard=${{ matrix.shard }}/8
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
         run: |
           if [ -f "$RUNNER_TEMP/playwright-main.json" ]; then
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-main.json" "Playwright E2E, shard ${{ matrix.shard }}/8" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The basic journeys on their own run so the standby clock stays out of the projects above and
+      # every shard gets an even share (52 tests, 6-7 each). Built mode reuses `pnpm build` above.
+      - name: Run the basic journeys
+        if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
+        env:
+          PRISMALENS_E2E_BUILT: "1"
+          PRISMALENS_SIM_PREBUILT: "1"
+          PRISMALENS_E2E_BASIC_ONLY: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-basic.json
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report/basic
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=${{ matrix.shard }}/8
+
+      - name: Basic journeys to the job summary
+        if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
+        run: |
+          if [ -f "$RUNNER_TEMP/playwright-basic.json" ]; then
+            sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-basic.json" "Playwright E2E, basic journeys ${{ matrix.shard }}/8" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
       # Tests that empty their stack (Settings, Reset data) run here on their own, one

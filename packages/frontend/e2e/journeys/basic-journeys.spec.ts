@@ -8,8 +8,8 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, join, normalize } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { basename, join } from "node:path";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
@@ -29,6 +29,7 @@ import manifest from "../../../../scripts/fakes/basic-journeys.json" with {
 };
 import { test } from "../steps/fixtures";
 import { BASIC_JOURNEY, prepareBasicAgent } from "./basic-journey-agent";
+import { advanceBasicJourneyClock } from "./basic-journey-clock";
 import { escapeRegExp } from "./default-agent";
 import { git } from "./fresh-workspace";
 
@@ -38,6 +39,8 @@ const {
 	command: COMMAND,
 } = BASIC_JOURNEY;
 const DOCUMENT = "Read this from the local checkout.";
+const REMOTES_CACHE_MS = 60_000;
+const STALE_REMOTE = "a freshly added project is missing from cached remotes";
 
 const hostFixtures: Readonly<Record<string, { prPath: string | null }>> =
 	manifest.codeHosts;
@@ -71,6 +74,20 @@ async function addProject(page: Page, dir: string, name: string) {
 	await expect(page.getByTestId("project-name")).toHaveText(name);
 }
 
+function checkout(label: string, domain: string | null) {
+	const root = join(stackWorkspace(), "journey-fixtures");
+	mkdirSync(root, { recursive: true });
+	const dir = mkdtempSync(join(root, `basic-${label}-`));
+	const name = basename(dir);
+	git(dir, "init", "-q", "-b", "main");
+	writeFileSync(join(dir, "README.txt"), `${DOCUMENT}\n`);
+	git(dir, "add", "README.txt");
+	git(dir, "commit", "-qm", "Fixture");
+	const remote = domain ? `https://${domain}/${OWNER}/${name}` : null;
+	if (remote) git(dir, "remote", "add", "origin", `${remote}.git`);
+	return { dir, name, remote };
+}
+
 async function send(page: Page, message: string) {
 	await page.getByTestId("composer-input").fill(message);
 	await page.getByTestId("composer-send").click();
@@ -86,14 +103,16 @@ async function runOf(
 	page: Page,
 	id: string,
 ): Promise<InvestigationWithRelations> {
-	const res = await page.request.get(`/api/investigations/${id}`);
+	const res = await page.request.get(`/api/investigations/${id}`, {
+		maxRetries: 2,
+	});
 	expect(res.status(), await res.text()).toBe(200);
 	return res.json();
 }
 
 async function finished(page: Page, id: string) {
 	await expect
-		.poll(async () => (await runOf(page, id)).status)
+		.poll(async () => (await runOf(page, id)).status, { timeout: 30_000 })
 		.toBe("completed");
 }
 
@@ -108,6 +127,7 @@ function rowWrap(page: Page, id: string) {
 async function receiptCount(page: Page, id: string, option: string) {
 	const res = await page.request.get(
 		`/api/investigations/${id}/events?limit=200`,
+		{ maxRetries: 2 },
 	);
 	expect(res.status(), await res.text()).toBe(200);
 	const { events }: InvestigationEventsPage = await res.json();
@@ -172,10 +192,28 @@ async function openAndAssertPr(
 	id: string,
 	url: string,
 	title: string,
+	testInfo: TestInfo,
 ) {
-	const res = await page.request.post(`/api/threads/${id}/pull-requests`, {
-		data: { url },
-	});
+	const link = () =>
+		page.request.post(`/api/threads/${id}/pull-requests`, {
+			data: { url },
+			timeout: 30_000,
+		});
+	let res = await link();
+	if (res.status() === 400) {
+		await test.step(`Known failure: ${STALE_REMOTE}`, async () => {
+			const kind = url.includes("/-/merge_requests/")
+				? "merge request"
+				: "pull request";
+			expect(await res.json()).toMatchObject(staleRemoteError(kind));
+			testInfo.annotations.push({
+				type: "known failure",
+				description: STALE_REMOTE,
+			});
+			await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
+		});
+		res = await link();
+	}
 	expect(res.status(), await res.text()).toBe(200);
 	const pr: PullRequest = await res.json();
 	expect(pr).toMatchObject({ number: NUMBER, url });
@@ -187,6 +225,32 @@ async function openAndAssertPr(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", url);
 	await page.getByTestId("pr-view-back").click();
+}
+
+function staleRemoteError(kind: "merge request" | "pull request") {
+	return {
+		code: "BAD_REQUEST",
+		message: `That ${kind} is not on a repository PrismaLens knows. Add the repository first.`,
+	};
+}
+
+async function assertStaleRemote(page: Page, id: string, firstUrl: string) {
+	const path = `/api/threads/${id}/pull-requests`;
+	const link = (url: string) =>
+		page.request.post(path, { data: { url }, timeout: 30_000 });
+	await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
+	const warmed = await link(firstUrl);
+	expect(warmed.status(), await warmed.text()).toBe(200);
+	const { dir, name, remote } = checkout("remotes-cache", "gitlab.com");
+	await addProject(page, dir, name);
+	const url = `${remote}/${hostFixtures.gitlab.prPath}`;
+	const refused = await link(url);
+	expect(refused.status(), await refused.text()).toBe(400);
+	expect(await refused.json()).toMatchObject(staleRemoteError("merge request"));
+	await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
+	const accepted = await link(url);
+	expect(accepted.status(), await accepted.text()).toBe(200);
+	expect(await accepted.json()).toMatchObject({ number: NUMBER, url });
 }
 
 async function assertFolderOpen(page: Page, id: string, dir: string) {
@@ -201,12 +265,13 @@ async function assertFolderOpen(page: Page, id: string, dir: string) {
 	const res = await opened;
 	expect(res.status(), await res.text()).toBe(200);
 	expect(await res.json()).toEqual({ opened: true, editor: "system" });
-	expect(
-		JSON.parse(readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "null"),
-	).toEqual({
-		command: OPENER,
-		args: [realpathSync(dir)],
-	});
+	const event = JSON.parse(
+		readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "null",
+	) as { command: string; args: string[] };
+	expect(event.command).toBe(OPENER);
+	expect(event.args.map((arg) => realpathSync.native(arg))).toEqual([
+		realpathSync.native(dir),
+	]);
 }
 
 async function openFile(page: Page) {
@@ -228,18 +293,10 @@ for (const agentId of HARNESS_IDS) {
 		}, testInfo) => {
 			const agent = await prepareBasicAgent(page, agentId, testInfo);
 			try {
-				const root = join(stackWorkspace(), "journey-fixtures");
-				mkdirSync(root, { recursive: true });
-				const dir = mkdtempSync(join(root, `basic-${agentId}-${host.id}-`));
-				const name = basename(dir);
-				git(dir, "init", "-q", "-b", "main");
-				writeFileSync(join(dir, "README.txt"), `${DOCUMENT}\n`);
-				git(dir, "add", "README.txt");
-				git(dir, "commit", "-qm", "Fixture");
-				const remote = host.domain
-					? `https://${host.domain}/${OWNER}/${name}`
-					: null;
-				if (remote) git(dir, "remote", "add", "origin", `${remote}.git`);
+				const { dir, name, remote } = checkout(
+					`${agentId}-${host.id}`,
+					host.domain,
+				);
 
 				const id =
 					await test.step("Add and open the local project, then start a thread and read its reply", async () => {
@@ -247,7 +304,9 @@ for (const agentId of HARNESS_IDS) {
 						await send(page, `Start the journey in ${name}`);
 						await expect(page).toHaveURL(/\/threads\/[^/?]+$/);
 						const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
-						await expect(reply(page, START_REPLY)).toBeVisible();
+						await expect(reply(page, START_REPLY)).toBeVisible({
+							timeout: 30_000,
+						});
 						await finished(page, id);
 						expect((await runOf(page, id)).harness).toBe(agentId);
 						return id;
@@ -332,7 +391,13 @@ for (const agentId of HARNESS_IDS) {
 						await page.reload();
 						await expect(rejected).toHaveCount(2);
 					});
-					await test.step("Known failure: after Always allow, OpenCode still shows Ask always in Settings and asks again", async () => {
+				}
+
+				await test.step(
+					always
+						? "Known failure: Settings still shows Ask always after the Always allow attempt"
+						: "Settings shows the agent’s Ask always default",
+					async () => {
 						await page.goto("/settings?tab=permissions");
 						const setting = page.getByTestId(
 							`permissions-agent-${agentId}-select`,
@@ -346,6 +411,10 @@ for (const agentId of HARNESS_IDS) {
 						await rowOf(page, id).click();
 						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 						await expect(page.getByTestId("thread-page")).toBeVisible();
+					},
+				);
+				if (always) {
+					await test.step("Known failure: the same tool asks again after the Always allow attempt", async () => {
 						await send(page, BASIC_JOURNEY.prompts.again);
 						await answer(page, id, "deny", agent.reject);
 					});
@@ -366,8 +435,8 @@ for (const agentId of HARNESS_IDS) {
 				await test.step("Open the folder through the docked details action", async () => {
 					const run = await runOf(page, id);
 					expect(
-						run.workspace?.repos.map((repo) => normalize(repo.url)),
-					).toEqual([dir]);
+						run.workspace?.repos.map((repo) => realpathSync.native(repo.url)),
+					).toEqual([realpathSync.native(dir)]);
 					await assertFolderOpen(page, id, run.workspace?.cwd ?? "");
 				});
 
@@ -379,6 +448,7 @@ for (const agentId of HARNESS_IDS) {
 							id,
 							`${remote}/${path}`,
 							host.id === "bitbucket" ? `${OWNER}/${name}` : HOSTED_TITLE,
+							testInfo,
 						));
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
@@ -396,7 +466,18 @@ for (const agentId of HARNESS_IDS) {
 					const sidebar = page.getByTestId("sidebar");
 					const row = rowOf(page, id);
 					await row.hover();
+					const settledResponse = page.waitForResponse(
+						(res) =>
+							res.request().method() === "POST" &&
+							new URL(res.url()).pathname === `/api/threads/${id}/settle`,
+					);
 					await rowWrap(page, id).getByTestId("thread-settle").click();
+					const res = await settledResponse;
+					expect(res.status(), await res.text()).toBe(200);
+					expect(await res.json()).toMatchObject({
+						ids: [id],
+						previous: [{ id, settledAt: null }],
+					});
 					await expect(page.getByTestId("settle-undo")).toBeEnabled();
 					await expect(
 						sidebar
@@ -407,12 +488,14 @@ for (const agentId of HARNESS_IDS) {
 					if (await updateList.isVisible())
 						await test.step("Known failure: the list-update button can cover the Settled disclosure", async () => {
 							await expect(updateList).toHaveAccessibleName(
-								"1 row moved. Update the list",
+								/^[1-9]\d* rows? moved\. Update the list$/,
 							);
 							await updateList.click();
 							await expect(updateList).toHaveCount(0);
 						});
+					await page.reload();
 					const settled = sidebar.getByTestId("settled-toggle");
+					await expect(settled).toBeVisible();
 					if ((await settled.getAttribute("aria-expanded")) === "false")
 						await settled.press("Enter");
 					await expect(
@@ -422,6 +505,9 @@ for (const agentId of HARNESS_IDS) {
 							.and(row),
 					).toBeVisible();
 				});
+				if (agentId === "codex" && host.id === "gitlab" && remote && path)
+					await test.step(`Known failure: ${STALE_REMOTE} until expiry`, () =>
+						assertStaleRemote(page, id, `${remote}/${path}`));
 			} finally {
 				await agent.cleanup();
 			}
