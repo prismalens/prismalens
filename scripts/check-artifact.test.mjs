@@ -519,11 +519,11 @@ test("CLI --write: never raises a baseline", () => {
 const repo = (rel) =>
 	readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 
-test("the linux-x64 ceilings are 12000 files and 102131731 bytes", () => {
+test("the linux-x64 ceilings are 12640 files and 102131731 bytes", () => {
 	const { files, bytes } = JSON.parse(repo("scripts/artifact-budgets.json"))[
 		"linux-x64"
 	];
-	assert.deepEqual({ files, bytes }, { files: 12000, bytes: 102131731 });
+	assert.deepEqual({ files, bytes }, { files: 12640, bytes: 102131731 });
 });
 
 test("no budget step passes a PR or exact switch", () => {

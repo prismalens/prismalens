@@ -2674,3 +2674,160 @@ test("the inventory compares the draft with the payload plus SHA256SUMS by name:
 		r.out,
 	);
 });
+
+// A tag's budgets can't be changed after it is cut, so a build from one is judged by the
+// dispatching commit's (run 47560230288, v0.5.10).
+const TOOLS_BUDGETS = ".release-tools/scripts/artifact-budgets.json";
+const BUDGET_GATES = {
+	"build-standalone-cli.yml": "Gate the archive",
+	"build-desktop-app.yml": "Check the app's size, file count and path lengths",
+};
+
+/** The build job's checkouts, in order, and whether each comes before the budget gate. */
+function budgetCheckouts(file) {
+	const { steps } = workflow(file).jobs.build;
+	const gate = steps.findIndex((s) => s.name === BUDGET_GATES[file]);
+	assert.notEqual(gate, -1, `${file} has no "${BUDGET_GATES[file]}" step`);
+	return steps.flatMap((s, i) =>
+		String(s.uses).startsWith("actions/checkout@")
+			? [
+					{
+						beforeGate: i < gate,
+						if: s.if,
+						with: {
+							...s.with,
+							...(s.with["sparse-checkout"] && {
+								"sparse-checkout": s.with["sparse-checkout"].trim().split("\n"),
+							}),
+						},
+					},
+				]
+			: [],
+	);
+}
+
+const TAG_THEN_TOOLS_CHECKOUT = [
+	{
+		beforeGate: true,
+		if: undefined,
+		with: { ref: "${{ inputs.release-tag }}" },
+	},
+	{
+		beforeGate: true,
+		if: undefined,
+		with: {
+			ref: "${{ github.sha }}",
+			path: ".release-tools",
+			"sparse-checkout": ["scripts/artifact-budgets.json"],
+			"sparse-checkout-cone-mode": false,
+			"persist-credentials": false,
+		},
+	},
+];
+
+test("the standalone build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate", () => {
+	assert.deepEqual(
+		budgetCheckouts("build-standalone-cli.yml"),
+		TAG_THEN_TOOLS_CHECKOUT,
+	);
+});
+
+test("the desktop build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate", () => {
+	assert.deepEqual(
+		budgetCheckouts("build-desktop-app.yml"),
+		TAG_THEN_TOOLS_CHECKOUT,
+	);
+});
+
+/** Runs a step's script in `cwd`, which stands in for the tag's checkout. */
+function runInCheckout(script, cwd, env = {}) {
+	const r = spawnSync("bash", ["-e", "-c", script], {
+		cwd,
+		encoding: "utf8",
+		env: { ...process.env, ...env },
+	});
+	assert.equal(r.status, 0, r.stderr);
+	return r.stdout;
+}
+
+test("the standalone gate hands check-artifact.mjs the archive and the .release-tools budgets", () => {
+	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
+	const archive = "dist/standalone/prismalens-0.5.10-linux-x64.tar.gz";
+	mkdirSync(join(box, "dist", "standalone"), { recursive: true });
+	writeFileSync(join(box, archive), "");
+	const step = stepOf(
+		"build-standalone-cli.yml",
+		"build",
+		BUDGET_GATES["build-standalone-cli.yml"],
+	);
+	// `node` is a shell function here, so the script's arguments are recorded and nothing runs.
+	const out = runInCheckout(`node() { printf '%s\n' "$@"; }\n${step.run}`, box);
+	assert.deepEqual(out.trim().split("\n"), [
+		"scripts/check-artifact.mjs",
+		archive,
+		"--budgets",
+		TOOLS_BUDGETS,
+	]);
+});
+
+test("the desktop gate takes its four numbers from the .release-tools budgets, not the tag's", () => {
+	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
+	const budgets = (path, mb, files, baseMb, baseFiles) => {
+		mkdirSync(dirname(join(box, path)), { recursive: true });
+		writeFileSync(
+			join(box, path),
+			JSON.stringify({
+				"desktop-Linux": {
+					mb,
+					files,
+					baseline: { mb: baseMb, files: baseFiles },
+				},
+			}),
+		);
+	};
+	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
+	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
+	const gate = "packages/desktop/scripts/check-release-paths.mjs";
+	mkdirSync(dirname(join(box, gate)), { recursive: true });
+	writeFileSync(
+		join(box, gate),
+		"console.log(JSON.stringify(process.argv.slice(2)));\n",
+	);
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		BUDGET_GATES["build-desktop-app.yml"],
+	);
+	// The Actions expression adds --paths on Windows only; on Linux it is empty.
+	const out = runInCheckout(step.run.replace(/\$\{\{.*?\}\}/g, ""), box, {
+		RUNNER_OS: "Linux",
+	});
+	assert.deepEqual(JSON.parse(out), [
+		"--max-mb",
+		"11",
+		"--max-files",
+		"22",
+		"--base-mb",
+		"33",
+		"--base-files",
+		"44",
+	]);
+});
+
+test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
+	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
+		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
+			steps
+				.filter(({ run = "" }) => {
+					const byPath =
+						/(?<!\.release-tools\/)scripts\/artifact-budgets\.json/.test(run);
+					const byDefault =
+						run.includes("check-artifact.mjs") &&
+						!run.includes(`--budgets ${TOOLS_BUDGETS}`);
+					return byPath || byDefault;
+				})
+				.map((s) => `${file} ${job}: ${s.name}`),
+		),
+	);
+	assert.deepEqual(readers, []);
+});
