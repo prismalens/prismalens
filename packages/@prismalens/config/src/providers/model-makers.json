@@ -1,5 +1,5 @@
 {
-	"updatedAt": "2026-11-23T00:00:00Z",
+	"updatedAt": "2026-12-06T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"makers": {
 		"alibaba": {
@@ -78,6 +78,10 @@
 			"name": "StepFun (China)",
 			"letters": "SF"
 		},
+		"subquadratic": {
+			"name": "subquadratic",
+			"letters": "SU"
+		},
 		"tencent": {
 			"name": "tencent",
 			"letters": "TE"
@@ -129,9 +133,6 @@
 		},
 		"ai-router": {
 			"name": "AI-ROUTER"
-		},
-		"ai21": {
-			"name": "AI21 Labs"
 		},
 		"aiand": {
 			"name": "ai&"
@@ -185,7 +186,10 @@
 			"name": "Ambient"
 		},
 		"amd": {
-			"name": "AMD"
+			"name": "AMD Token Factory (China)"
+		},
+		"amd-tokenlab": {
+			"name": "AMD Token Lab (Global)"
 		},
 		"anonrouter": {
 			"name": "AnonRouter"
@@ -264,9 +268,6 @@
 		},
 		"chutes": {
 			"name": "Chutes"
-		},
-		"clarifai": {
-			"name": "Clarifai"
 		},
 		"claudinio": {
 			"name": "Claudinio"
@@ -493,9 +494,6 @@
 		"iteracompute": {
 			"name": "IteraCompute"
 		},
-		"jad-ai": {
-			"name": "Jad AI"
-		},
 		"jalapeno": {
 			"name": "Jalapeno Cloud"
 		},
@@ -516,6 +514,9 @@
 		},
 		"kilo": {
 			"name": "Kilo Gateway"
+		},
+		"kimchi": {
+			"name": "Kimchi Inference"
 		},
 		"kimi-code-plan-cn": {
 			"name": "Kimi For Coding (kimi.com)"
@@ -555,9 +556,6 @@
 		},
 		"llmgateway-providers": {
 			"name": "LLM Gateway"
-		},
-		"llmtech": {
-			"name": "LLM Tech"
 		},
 		"llmtr": {
 			"name": "LLMTR"
@@ -773,7 +771,7 @@
 			"name": "Prime Inference"
 		},
 		"privatemode-ai": {
-			"name": "Privatemode AI"
+			"name": "Privatemode"
 		},
 		"proxystacks": {
 			"name": "ProxyStacks Relay"
@@ -892,6 +890,9 @@
 		"submodel": {
 			"name": "submodel"
 		},
+		"subq": {
+			"name": "SubQ"
+		},
 		"superbot-gg": {
 			"name": "superbot"
 		},
@@ -912,6 +913,9 @@
 		},
 		"tencent-token-plan": {
 			"name": "Tencent Token Plan"
+		},
+		"tencent-token-plan-intl": {
+			"name": "Tencent Token Plan (International)"
 		},
 		"tencent-tokenhub": {
 			"name": "Tencent TokenHub"
@@ -942,6 +946,9 @@
 		},
 		"tokengo": {
 			"name": "TokenGo"
+		},
+		"tokenharbor": {
+			"name": "Token Harbor"
 		},
 		"tokenify": {
 			"name": "Tokenify"
