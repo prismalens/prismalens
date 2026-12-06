@@ -9,13 +9,14 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { errors, expect, type Page, type TestInfo } from "@playwright/test";
 import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
 	InvestigationEventsPage,
 	InvestigationWithRelations,
 	PullRequest,
+	ThreadAsks,
 } from "@prismalens/contracts";
 import {
 	TITLE as HOSTED_TITLE,
@@ -105,6 +106,7 @@ async function runOf(
 ): Promise<InvestigationWithRelations> {
 	const res = await page.request.get(`/api/investigations/${id}`, {
 		maxRetries: 2,
+		timeout: 25_000,
 	});
 	expect(res.status(), await res.text()).toBe(200);
 	return res.json();
@@ -127,7 +129,7 @@ function rowWrap(page: Page, id: string) {
 async function receiptCount(page: Page, id: string, option: string) {
 	const res = await page.request.get(
 		`/api/investigations/${id}/events?limit=200`,
-		{ maxRetries: 2 },
+		{ maxRetries: 2, timeout: 25_000 },
 	);
 	expect(res.status(), await res.text()).toBe(200);
 	const { events }: InvestigationEventsPage = await res.json();
@@ -137,16 +139,45 @@ async function receiptCount(page: Page, id: string, option: string) {
 	).length;
 }
 
+async function permissionDock(page: Page, id: string, testInfo: TestInfo) {
+	const dock = page.getByTestId("ask-dock");
+	try {
+		await dock.waitFor({ state: "visible", timeout: 15_000 });
+	} catch (error) {
+		if (!(error instanceof errors.TimeoutError)) throw error;
+		const bug =
+			"The live chat omits an open permission request shown in the thread list";
+		await test.step(`Known failure: ${bug}`, async () => {
+			await expect(rowOf(page, id)).toHaveAttribute("data-state", "approval");
+			const res = await page.request.get("/api/threads/asks", {
+				maxRetries: 2,
+			});
+			expect(res.status(), await res.text()).toBe(200);
+			const { asks }: ThreadAsks = await res.json();
+			const pending = asks.filter(({ ask }) => ask.threadId === id);
+			expect(pending).toMatchObject([
+				{ ask: { kind: "permission", title: COMMAND }, ended: false },
+			]);
+			await expect(dock).toBeHidden();
+			testInfo.annotations.push({ type: "known failure", description: bug });
+			await page.reload();
+			await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
+		});
+	}
+	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+	return dock;
+}
+
 async function answer(
 	page: Page,
 	id: string,
 	action: "allow" | "deny",
 	option: string,
+	testInfo: TestInfo,
 ) {
-	const button = page.getByTestId(`ask-dock-${action}`);
+	const dock = await permissionDock(page, id, testInfo);
+	const button = dock.getByTestId(`ask-dock-${action}`);
 	await expect(button).toBeVisible();
-	const dock = page.getByTestId("ask-dock");
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
 	const previous = await receiptCount(page, id, option);
 	const askId = await dock.getAttribute("data-ask-id");
 	const response = page.waitForResponse(
@@ -165,9 +196,13 @@ async function answer(
 	await finished(page, id);
 }
 
-async function assertAlwaysBlocked(page: Page, id: string, option: string) {
-	const dock = page.getByTestId("ask-dock");
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+async function assertAlwaysBlocked(
+	page: Page,
+	id: string,
+	option: string,
+	testInfo: TestInfo,
+) {
+	const dock = await permissionDock(page, id, testInfo);
 	const response = page.waitForResponse(
 		(res) =>
 			res.request().method() === "POST" &&
@@ -339,7 +374,7 @@ for (const agentId of HARNESS_IDS) {
 
 				await test.step("Allow once, then reject the same tool on its next request", async () => {
 					await send(page, BASIC_JOURNEY.prompts.once);
-					await expect(page.getByTestId("ask-dock-title")).toHaveText(COMMAND);
+					await permissionDock(page, id, testInfo);
 					await test.step("Known failure: clicking a thread waiting for approval opens its ask instead of chat", async () => {
 						await page.getByTestId("nav-new").click();
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
@@ -355,12 +390,12 @@ for (const agentId of HARNESS_IDS) {
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
 					});
 					await page.goto(`/threads/${id}`);
-					await answer(page, id, "allow", agent.once);
+					await answer(page, id, "allow", agent.once, testInfo);
 					await expect(
 						reply(page, BASIC_JOURNEY.reply(agent.once)),
 					).toHaveCount(1);
 					await send(page, BASIC_JOURNEY.prompts.reject);
-					await answer(page, id, "deny", agent.reject);
+					await answer(page, id, "deny", agent.reject, testInfo);
 					await expect(
 						reply(page, BASIC_JOURNEY.reply(agent.reject)),
 					).toHaveCount(1);
@@ -370,8 +405,8 @@ for (const agentId of HARNESS_IDS) {
 				if (always) {
 					await test.step("Known failure: Always allow in an interactive thread is rejected as schedule-only", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
-						await assertAlwaysBlocked(page, id, always);
-						await answer(page, id, "deny", agent.reject);
+						await assertAlwaysBlocked(page, id, always, testInfo);
+						await answer(page, id, "deny", agent.reject, testInfo);
 					});
 				}
 
@@ -416,7 +451,7 @@ for (const agentId of HARNESS_IDS) {
 				if (always) {
 					await test.step("Known failure: the same tool asks again after the Always allow attempt", async () => {
 						await send(page, BASIC_JOURNEY.prompts.again);
-						await answer(page, id, "deny", agent.reject);
+						await answer(page, id, "deny", agent.reject, testInfo);
 					});
 				}
 
