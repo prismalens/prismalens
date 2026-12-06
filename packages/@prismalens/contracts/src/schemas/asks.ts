@@ -207,7 +207,7 @@ export const PendingAskSchema = /* @__PURE__ */ lazySchema(() =>
 		askId: z.string().uuid(),
 		threadId: z.string().uuid(),
 		kind: AskKindSchema,
-		/** Only the host's own session (`admin:access`) may answer (ADR 0004 §6). */
+		/** Only the host's own session (`admin:access`) may answer. */
 		requiresHost: z.boolean(),
 		source: AskSourceSchema,
 		title: z.string().max(500),
@@ -292,7 +292,6 @@ export const AnswerAskResultSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AnswerAskResult = z.infer<typeof AnswerAskResultSchema>;
 
-/** Whether this answer must come from the host's own session (ADR 0004 §6). */
 export function answerRequiresHost(
 	ask: Pick<PendingAsk, "requiresHost">,
 	answer: AskAnswer,

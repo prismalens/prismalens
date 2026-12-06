@@ -1,23 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Compatibility run (ADR 0003 §10): a registry row records `tested` when this
- * passes unattended against a real clone. It checks that prismalens can drive
- * the harness: the agent works in the clone, reads are not refused, the stream
- * terminates on its own and the report validates within one retry. Its
- * permission mode is its own (#673 w21), so nothing here provokes a write.
- *
- *   PRISMALENS_HARNESS_MODEL=opencode/deepseek-v4.1-flash-free \
- *   tsx scripts/acp-admission.ts opencode /path/to/clone
- *
- * The predicates live in `admission-checks.ts` and are tested there; this file
- * is the unimportable top-level-await entrypoint that drives the run.
- *
- * R8 and R9 (#848): a loopback stub of PrismaLens's gateway serves `pl_incident_get`, and
- * the model must call it on the first turn and on the follow-up. ADMISSION_NO_GATEWAY=1
- * omits the stub, so the run must fail.
- */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -97,7 +80,7 @@ const removeCwdProbe = (): void => {
 	try {
 		rmSync(cwdProbeFile, { force: true });
 	} catch {
-		// best effort (ADR 0002 §6); `checks.cwdProbeRemoved` reports the leak.
+		// best effort; `checks.cwdProbeRemoved` reports the leak.
 	}
 };
 

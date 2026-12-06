@@ -90,7 +90,6 @@ export class AsksService implements AsksPort {
 			askId,
 			threadId,
 			openedAt: clock.date().toISOString(),
-			// ADR 0004 §6: what a PrismaLens tool would do is the host's to allow.
 			requiresHost: input.requiresHost || input.source.kind === "tool",
 		});
 		const thread = await this.prisma.investigation.findUnique({
@@ -228,7 +227,7 @@ export class AsksService implements AsksPort {
 		const ask = PendingAskSchema.parse(JSON.parse(row.ask));
 		if (ask.kind === "secret")
 			throw new AskInvalid("A secret is answered through its own endpoint.");
-		// A tool's ask always needs the host (ADR 0004 §6); a run's bearer never answers.
+		// A tool's ask always needs the host; a run's bearer never answers.
 		if (by.via === "run") throw new AskForbidden(ASK_REFUSAL.run);
 		if (!by.host) throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)

@@ -3,7 +3,7 @@
 
 /**
  * The incident overview's Impact chart and its "Stop the impact" options (#811).
- * Query results are returned live and never stored (ADR 0006 §1).
+ * Query results are returned live and never stored.
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
@@ -201,7 +201,7 @@ export const FixCheckSchema = /* @__PURE__ */ lazySchema(() =>
 		stepId: z.string().uuid(),
 		verdict: FixVerdictSchema,
 		checkedAt: DateStringSchema,
-		/** The one value judged, live only: never stored (ADR 0006 §1). */
+		/** The one value judged, live only: never stored. */
 		value: z.number().nullable(),
 		threshold: ThresholdSchema.nullable(),
 		reason: FixCheckReasonSchema.nullable(),

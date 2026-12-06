@@ -30,7 +30,7 @@ export function reachableHost(host: string | undefined): string {
 }
 
 /**
- * Attach to the live owner at its real bind (ADR 0005 §8); else start, never
+ * Attach to the live owner at its real bind; else start, never
  * enable, a service that owns the workspace; else spawn on the workspace's own
  * port, never a random one, so its address and cookies stay put (#763).
  */
@@ -261,10 +261,6 @@ export function backendSpawn(input: {
 	return { command: input.execPath, args, env };
 }
 
-/**
- * `pl pair --operator` on the workspace, run the same way as the backend: the
- * link it prints is the window's way in (ADR 0004 §8).
- */
 export function pairOperatorSpawn(input: {
 	execPath: string;
 	backendMain: string;

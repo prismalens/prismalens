@@ -42,21 +42,6 @@ function parseLabels(raw: string | null): Record<string, string> | null {
 	return out;
 }
 
-/**
- * OverlayService — the app-side reduce overlay (ADR-0016 §5c, "the moat").
- *
- * After the engine's canonical report lands, this computes enrichment BESIDE it
- * (never mutating the report; ADR-0011 keeps the engine db-clean, so all of this
- * lives here in the api, not in @prismalens/engine):
- *   (a) CORRELATE report hypotheses against the ChangeEvent timeline;
- *   (b) RANK named services by service-graph proximity to the affected service;
- *   (c) SIMILARITY vs past incidents (Jaccard on alert labels + bonuses), writing
- *       the top-K back to IncidentSimilarity so memory grows each run.
- *
- * The result is persisted as JSON on `Investigation.overlay`. Everything here is
- * deterministic — NO LLM. Callers invoke {@link computeOverlay} fire-and-forget:
- * overlay failure must never fail the investigation.
- */
 @Injectable()
 export class OverlayService {
 	private readonly logger = new Logger(OverlayService.name);

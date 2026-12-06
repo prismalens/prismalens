@@ -223,7 +223,7 @@ export class AlertsController {
 
 	private serializeAlert(alert: PrismaAlert): Alert {
 		// Explicit whitelist — never spread the raw Prisma row. The `tenantId` column
-		// (ADR-0011 §6 dormant multi-tenancy hedge) and any future internal columns
+		// (dormant multi-tenancy hedge) and any future internal columns
 		// must stay out of the API response (follow-up 4b, issue #302).
 		return {
 			id: alert.id,

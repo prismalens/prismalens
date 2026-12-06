@@ -307,7 +307,7 @@ const NO_HISTORY =
 	"PrismaLens could not read what this run recorded earlier, so nothing was recorded; retry this call";
 
 /**
- * PrismaLens's MCP doorway for the agents it launches (#848, ADR 0007 §5): its own
+ * PrismaLens's MCP doorway for the agents it launches (#848): its own
  * harness tools only. A run leases a bearer valid on its own path until the run ends.
  */
 

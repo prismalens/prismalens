@@ -116,7 +116,7 @@ export function shimTarget(
 }
 
 /**
- * Own-secret isolation (ADR-0009): the child gets a bare-minimum shell env, never
+ * Own-secret isolation: the child gets a bare-minimum shell env, never
  * the host's verbatim. Copied from the engine's `SAFE_ENV_ALLOWLIST`.
  */
 export const SAFE_ENV_ALLOWLIST = [

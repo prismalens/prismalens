@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic tests for the durable event record on InvestigationsService (ADR-0018
- * B.4): the idempotent bulk `appendEvents` and the paginated `getEvents` replay.
- * Prisma is a double covering exactly `investigationEvent.{create,findMany}` and `investigation.updateMany`.
- */
 import { Logger } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type {

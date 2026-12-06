@@ -10,6 +10,7 @@ import {
 	gitFiles,
 	privateNotes,
 	repoContext,
+	retiredKb,
 	run,
 } from "./docs-check.mjs";
 
@@ -127,4 +128,22 @@ test("a comment pointing at private notes fails: the CodeRabbit revert note", ()
 			".coderabbit.yaml:2: points at an agent's private notes; put the record in an issue",
 		],
 	);
+});
+
+test("a pointer at the retired knowledge base or an ADR fails, in code and Markdown alike", () => {
+	const adr = ["ADR", "0004 §8"].join(" ");
+	const kb = ["prismalens", "kb"].join("-");
+	assert.deepEqual(
+		retiredKb(
+			"packages/api/src/a.ts",
+			`const a = 1;\n// Device pairing (${adr}).\n`,
+		),
+		[
+			"packages/api/src/a.ts:2: points at the retired knowledge base; state the rule as the code has it",
+		],
+	);
+	assert.deepEqual(retiredKb("docs/x.md", `see ${kb}\n`), [
+		"docs/x.md:1: points at the retired knowledge base; state the rule as the code has it",
+	]);
+	assert.deepEqual(retiredKb("packages/cli/CHANGELOG.md", `${adr}\n`), []);
 });

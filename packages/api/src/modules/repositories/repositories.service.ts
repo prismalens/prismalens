@@ -86,12 +86,6 @@ export class RepositoriesService {
 		private readonly telemetry: TelemetryService,
 	) {}
 
-	/**
-	 * The service form's Repository field (ADR 0004 §2, #629): classify the input,
-	 * validate it with git under the credential the resolver picks (#673), store what
-	 * git answered or why it could not, and make it the service's primary repo. A
-	 * failed validation still saves, so the card can show why.
-	 */
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
 		const serviceId = input.serviceId;
 		if (serviceId) {

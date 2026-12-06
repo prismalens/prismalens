@@ -288,7 +288,7 @@ export default defineCommand({
 			if (notice.line) consola.info(notice.line);
 		};
 
-		// One process (0005 §1-2): the API runs each investigation in-process.
+		// One process: the API runs each investigation in-process.
 		// Bootstrap exits the process itself on a fatal error, so the poll below
 		// only ever ends in "ready" or "still starting".
 		// The notice is printed only after the readiness probe below, so https never shows it.
@@ -341,7 +341,7 @@ export default defineCommand({
 });
 
 /**
- * The host's own browser pairs like any other device (ADR 0004 §8): one link,
+ * The host's own browser pairs like any other device: one link,
  * minted now, carrying the operator's scopes. A browser that already holds
  * this machine's session skips it, so a restart adds no device.
  */

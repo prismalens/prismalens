@@ -4,7 +4,7 @@
 /**
  * A local-folder run works in a `git worktree` (or a clone) of the user's repo under
  * `<location>/pl-<run>`, so the trust the user gave that repo in their agent covers
- * the run (#918, ADR 0004 §2). The checkout is agent-host's workspace (#916), made and
+ * the run (#918). The checkout is agent-host's workspace (#916), made and
  * released under the user's run workspace settings (#925): global, overridden per service.
  */
 import {

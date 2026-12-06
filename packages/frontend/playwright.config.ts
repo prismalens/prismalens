@@ -241,7 +241,7 @@ export default defineConfig({
 			]
 		: [
 				{
-					// The browser pairs the way the host's own does (ADR 0004 §8):
+					// The browser pairs the way the host's own does:
 					// one operator link per stack, redeemed once, its cookie shared by
 					// that stack's worker.
 					name: "pair",

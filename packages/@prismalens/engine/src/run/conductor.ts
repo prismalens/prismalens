@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * `conductRun` has exactly two ports (ADR 0002 §4): a live sink that may drop
+ * `conductRun` has exactly two ports: a live sink that may drop
  * and a durable store that must be complete. It drives one investigation and
  * classifies the outcome; the API owns concurrency above it.
  */

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Detect and report (ADR 0003 §9): the harness is the first installed registry
- * row, in HARNESS_AUTO_ORDER, unless PRISMALENS_HARNESS pins one. Installed
- * means the agent itself is on PATH; PrismaLens never ships the agent, only
- * the ACP adapter some agents need (#818).
- */
 import { accessSync, constants as fsConstants, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { shippedAdapter } from "@prismalens/agent-adapters";

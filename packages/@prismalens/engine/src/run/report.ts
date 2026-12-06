@@ -3,7 +3,7 @@
 
 /**
  * The report is the last fenced json block of the harness's final message,
- * validated against InvestigationReportSchema (ADR 0002 §3). ACP has no
+ * validated against InvestigationReportSchema. ACP has no
  * structured-output primitive, so this is the contract, with in-session
  * retries that carry the failure back: one for a message with no usable
  * block, one for a block that fails the schema (see `retryBudgetKey`).
@@ -122,7 +122,7 @@ export const CONTEXT_PACK_SOURCE = "context-pack:";
 
 /**
  * A fact the host supplied is never promoted to "verified" by the model
- * (ADR-0016 §5, #633): evidence whose source cites the context pack, or that
+ * (#633): evidence whose source cites the context pack, or that
  * labels itself so, is recorded as inferred with no tool call. Keyed on the
  * source as well as `origin`, so a model that omits `origin` does not escape.
  */

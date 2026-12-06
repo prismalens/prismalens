@@ -19,7 +19,7 @@ function sources(dir: string, out: string[] = []): string[] {
 	return out;
 }
 
-describe("Gemini folder trust (#1180 R5, ADR 0004 §2)", () => {
+describe("Gemini folder trust (#1180 R5)", () => {
 	it("no product source outside scripts/ sets GEMINI_CLI_TRUST_WORKSPACE to true", () => {
 		const setsTrue = /GEMINI_CLI_TRUST_WORKSPACE["'`]?\s*[:=,]\s*["'`]true/;
 		const files = sources(join(REPO, "packages"));

@@ -159,7 +159,7 @@ describe("AlertsController", () => {
 
 	describe("serializeAlert whitelist (#302 follow-up 4b)", () => {
 		// serializeAlert used to spread the raw Prisma row, which put `tenantId`
-		// (ADR-0011 §6's dormant multi-tenancy hedge) on the alert-detail response.
+		// (the dormant multi-tenancy hedge) on the alert-detail response.
 		// Whitelisting must keep it — and any other internal column — out even if the
 		// procedure's `.output(...)` validation is ever loosened or bypassed.
 		it("never leaks tenantId (or other non-contract columns) on GET /alerts/:id", async () => {

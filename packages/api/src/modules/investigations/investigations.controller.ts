@@ -319,7 +319,7 @@ export class InvestigationsController {
 			),
 
 			// POST /investigations/:id/cancel - Request cancellation of a run.
-			// Two terminal-write owners (CANCEL slice, ADR-0018), by run state:
+			// Two terminal-write owners (CANCEL slice), by run state:
 			//   - RUNNING: publish on the run's EventBus cancel topic. The dispatch loop
 			//     that holds the claim forwards it to the run's child, which aborts, tears
 			//     down the harness, and owns the terminal "cancelled" write. The
@@ -641,7 +641,6 @@ export class InvestigationsController {
 			cancelSubagent: implement(investigationsContract.cancelSubagent).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
-					// What a sub-agent may do is the host's to stop, like any run's level (ADR 0004 §6).
 					requireOwner(request, "Only the owner can stop a sub-agent.");
 					const row = await this.investigationsService.subagent(
 						input.id,
@@ -1297,7 +1296,7 @@ export class InvestigationsController {
 				(safeParseJsonObject(
 					investigation.report,
 				) as InvestigationReport | null) ?? null,
-			// Reduce overlay (ADR-0016 §5c) — parsed through OverlaySchema so a
+			// Reduce overlay — parsed through OverlaySchema so a
 			// malformed/absent blob degrades to null rather than corrupting the payload.
 			overlay: this.parseOverlay(investigation.overlay),
 			error: investigation.error ?? null,

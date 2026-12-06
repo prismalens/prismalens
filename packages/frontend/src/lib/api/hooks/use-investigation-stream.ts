@@ -45,17 +45,6 @@ export function applyEvents(
 	return { events: [...prev.events, ...batch], status, latestText };
 }
 
-/**
- * SSE hook for real-time investigation stream events (ADR-0008 canonical stream).
- *
- * Connects to GET /api/investigations/:id/stream and receives `CanonicalEvent`s
- * (kind-tagged: agent_step / tool_result / branch_done / error / report), then a
- * final `{ type: "done" }` marker. Events queue and apply once per animation
- * frame (#874); `done` and a dropped stream apply the queue first.
- *
- * @param investigationId Investigation ID to stream
- * @param options.enabled Whether to enable the SSE connection (default: false)
- */
 export function useInvestigationStream(
 	investigationId: string,
 	options?: { enabled?: boolean },

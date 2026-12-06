@@ -4,7 +4,7 @@
 /**
  * A run's options in rank order, bound to their Recommendation rows by the id the host stamped
  * into the report (#811). A report written before ids is read-only: Copy works, nothing else.
- * The timeline keeps a check's verdict and time, never its value (ADR 0006 §1).
+ * The timeline keeps a check's verdict and time, never its value.
  */
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";

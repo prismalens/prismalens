@@ -12,7 +12,7 @@
 
 import type { Request } from "express";
 
-/** A year. Validity is revocation, not expiry (ADR 0004 §8). */
+/** A year. Validity is revocation, not expiry. */
 const DEVICE_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 
 export interface DeviceCredential {

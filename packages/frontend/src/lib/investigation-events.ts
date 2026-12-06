@@ -470,14 +470,6 @@ export function canonicalEventToRow(event: CanonicalEvent): EventRow | null {
 
 export interface BranchGroup {
 	branchId: string;
-	/**
-	 * Best-effort human label for the branch, for the branch-aware stream header
-	 * (ADR-0007 differentiator / ADR-0016 fan-out seam). Derived from the first
-	 * `agent_step` that carries a `label` (its spawning subagent name); the
-	 * canonical `report` event carries no `branchId` (ADR-0016 §2 — reduce is one
-	 * whole-run join, not per-branch), so there is no report-side signal to fall
-	 * back to yet. Null degrades the header to the id alone.
-	 */
 	focus: string | null;
 	rows: EventRow[];
 }
@@ -490,9 +482,8 @@ export interface GroupedEventRows {
 }
 
 /**
- * Group canonical events by `branchId` for the branch-aware investigation stream
- * (ADR-0007 / ADR-0016 — the fan-out seam is latent today: N=1, single "root"
- * branch). PURE, same contract as {@link canonicalEventToRow}.
+ * Group canonical events by `branchId` for the branch-aware investigation stream.
+ * PURE, same contract as {@link canonicalEventToRow}.
  *
  * Upserts by each row's `(branchId, seq)` key (see `EventRow.key`) so a replayed
  * or duplicated event overwrites its prior row in place rather than appending a

@@ -1,21 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * "Here is what is still missing" — the on-ramp that turns a dead-end empty
- * screen into a next action (#332).
- *
- * A fresh database renders three blank screens (dashboard, incidents, alerts)
- * that each say some variant of "nothing here yet" and offer nowhere to go.
- * This component asks `setup.getStatus` what is genuinely incomplete and names
- * the first one, so the empty state always points at a door.
- *
- * There is no wizard and no account (ADR 0001 §2): `aiProvider` means the chosen
- * agent can run and `codeLocation` means a service has a repository linked, neither
- * of which is a wizard step any more, so both hints point at the screen that
- * actually resolves them instead of `/setup`.
- */
-
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";

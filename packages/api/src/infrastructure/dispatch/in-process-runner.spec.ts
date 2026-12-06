@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The `JobRunner` contract for the in-process runner (0005 §2): parses the
- * payload before running, maps the run's result onto `RunOutcome`, and wires
- * `cancel`/`kill` to the same `AbortController` — there is no separate
- * "ask nicely, then force" distinction once the run is in this process.
- */
 import { describe, expect, it, vi } from "vitest";
 import type { RunSink } from "./dispatcher.js";
 import { createInProcessRunner } from "./in-process-runner.js";

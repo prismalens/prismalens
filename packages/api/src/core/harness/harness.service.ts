@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Detect and report (ADR 0003 §9). The harness is the first registry row on
- * PATH, unless PRISMALENS_HARNESS or the persisted setting pins one.
- * Prismalens never bundles, installs or authenticates a harness.
- */
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

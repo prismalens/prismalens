@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Device pairing (ADR 0004 §8).
+ * Device pairing.
  *
  * The operator mints a one-time link on the host. The device that opens it
  * exchanges the link token for a device token and holds it until the operator

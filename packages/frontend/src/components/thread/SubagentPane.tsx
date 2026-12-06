@@ -24,7 +24,6 @@ import { SubagentMark } from "./SubagentNode";
 
 const QUOTE_TASK = 240;
 
-/** The main composer's quote of a sub-agent: it is asked about, never messaged (ADR 0002 §5). */
 export function askMainQuote(agent: Pick<SubagentView, "title" | "task">) {
 	const task = (agent.task ?? "").replace(/\s+/g, " ").trim();
 	const cut =

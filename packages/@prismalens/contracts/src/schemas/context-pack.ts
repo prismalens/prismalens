@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The CONTEXT PACK (ADR-0016 §5) — host-assembled facts the rented harness cannot
+ * The CONTEXT PACK — host-assembled facts the rented harness cannot
  * reach by iterating over logs, metrics, and the repo in its cwd. Computed
- * app-side BEFORE dispatch (ADR-0011 amendment 2026-07-09), pulled on demand
- * (ADR-0022), and injected as ORDERED EVIDENCE (ADR-0002).
+ * app-side BEFORE dispatch, pulled on demand,
+ * and injected as ORDERED EVIDENCE.
  *
  * SECURITY (#207): every free-text field here may be attacker-controllable —
  * deploy names and branch names come from outside our trust boundary. Each fact
@@ -67,7 +67,7 @@ export type NeighborService = z.infer<typeof NeighborServiceSchema>;
 
 /**
  * A past incident this one resembles. ORDERED most → least similar by array
- * position — deliberately NO score (ADR-0002). `matchedOn` carries the honest
+ * position — deliberately NO score. `matchedOn` carries the honest
  * "why" a number would otherwise stand in for.
  */
 export const PriorIncidentFactSchema = /* @__PURE__ */ lazySchema(() =>
@@ -88,7 +88,6 @@ export const PriorIncidentFactSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type PriorIncidentFact = z.infer<typeof PriorIncidentFactSchema>;
 
-/** A fact family the host TRIED to fill and could not — honest degradation, ADR-0022. */
 export const UnavailableFamilySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		family: z.enum(["changes", "neighbors", "priorIncidents"]),

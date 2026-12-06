@@ -4,7 +4,7 @@
 
 /**
  * Writes packages/@prismalens/config/src/acp-registry.json from the public ACP registry,
- * at release time only: the app never fetches it and installs nothing (#848, ADR 0003 §4).
+ * at release time only: the app never fetches it and installs nothing (#848).
  * Source: the agentclientprotocol/registry repository, served aggregated from REGISTRY_URL.
  *
  *   node scripts/acp-registry-snapshot.mjs [--from <registry.json>]

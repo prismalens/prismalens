@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The {@link JobRunner} that actually runs an investigation: in-process,
- * inside the API's own event loop (0005 §2). Replaces the forked-child runner
- * — the engine still spawns the harness as its own child process; this is the
- * dispatch-loop-facing seam that used to fork a whole `@prismalens/worker`
- * entrypoint per run and now just calls a function.
- */
-
 import { randomUUID } from "node:crypto";
 import type {
 	AskAnswer,

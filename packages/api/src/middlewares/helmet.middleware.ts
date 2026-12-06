@@ -4,14 +4,14 @@
 /**
  * Security response headers (helmet).
  *
- * The app serves the built SPA and the API from one origin (ADR-0029), so one
+ * The app serves the built SPA and the API from one origin, so one
  * header policy has to satisfy both a React document and a JSON API.
  *
  * Two deliberate relaxations, both forced by how the SPA is built:
  *
  * 1. **`script-src 'unsafe-inline'`.** TanStack's `<Scripts />` emits inline
  *    hydration/router-state scripts, and the theme pre-paint script is inline by
- *    design (ADR-0029 §1 deleted the cookie server functions in favour of it).
+ *    design (deleted the cookie server functions in favour of it).
  *    A nonce cannot be applied: Nest serves the SPA as *static files*, so there
  *    is no per-request template pass to stamp one into. `'unsafe-inline'` on
  *    `script-src` is the price of static-file SPA serving.
