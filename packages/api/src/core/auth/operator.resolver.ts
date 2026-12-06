@@ -5,8 +5,8 @@
  * Who is making this request, and why they count as the operator.
  *
  * One answer for the guard and for `operator.whoami`, so the frontend gate and
- * the API agree. There is no account (ADR 0001 §2) and no address grants
- * anything (ADR 0004 §8): the caller is a paired device or nobody. The host's
+ * the API agree. There is no account and no address grants
+ * anything: the caller is a paired device or nobody. The host's
  * own browser is a device too, paired through the startup link `pl up` prints.
  */
 

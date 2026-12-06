@@ -294,7 +294,7 @@ export class IncidentsController {
 							)
 						: [];
 
-					// Refuse unrunnable investigations before modifying status (#520, ADR-0031).
+					// Refuse unrunnable investigations before modifying status (#520).
 					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).
@@ -566,7 +566,7 @@ export class IncidentsController {
 
 	private serializeAlert(alert: PrismaAlert | Record<string, any>): Alert {
 		// Explicit whitelist — never spread the raw Prisma row. The `tenantId` column
-		// (ADR-0011 §6 dormant multi-tenancy hedge) and any future internal columns
+		// (dormant multi-tenancy hedge) and any future internal columns
 		// must stay out of the API response. oRPC output validation strips unknowns,
 		// but defense-in-depth applies.
 		return {
@@ -630,7 +630,7 @@ export class IncidentsController {
 
 		if (incident.service) {
 			// Explicit whitelist — never spread the raw Prisma row. The `tenantId` column
-			// (ADR-0011 §6 dormant multi-tenancy hedge), `discoveryMetadata`, and any
+			// (dormant multi-tenancy hedge), `discoveryMetadata`, and any
 			// future internal columns must stay out of the API response.
 			serialized.service = {
 				id: incident.service.id,

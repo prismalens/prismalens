@@ -2,17 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * ACP → canonical stream adapter (Tier-1, ADR-0008).
+ * ACP → canonical stream adapter (Tier-1).
  *
  * Normalises a rented harness's native event stream — deepagents driven over the
  * **Agent Client Protocol** (`deepagents --acp`, JSON-RPC over stdio) — into the
  * ONE canonical vocabulary the UI consumes (`@prismalens/contracts`
  * `CanonicalEvent`). This seam is what lets every harness look identical to the
  * supervisor + drill-down UI.
- *
- * Supersedes the in-process `deepagentsjs` library + its LangChain
- * `streamEvents(v2)` adapter (ADR-0008, 2026-06-29): the deepagents CLI now runs
- * out-of-process and speaks ACP.
  *
  * ACP shape differences this adapter reconciles into the canonical stream:
  * - Assistant text arrives as incremental `agent_message_chunk` deltas, NOT one

@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 // Standalone entry for `prisma db seed` (packages/@prismalens/database's
-// `prisma.seed`). There is no account to create (ADR 0001 §2); this seeds
+// `prisma.seed`). There is no account to create; this seeds
 // demo data into an empty database.
 import { pathToFileURL } from "node:url";
 import { prisma, seedDemoData } from "@prismalens/database";

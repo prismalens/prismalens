@@ -830,7 +830,7 @@ await assertRefusalGate({
 console.log("==> shutdown leaves nothing behind");
 await sample();
 const observed = [...seenDescendants];
-// One process, one database (0005 §1-2): nothing forks, so zero observed
+// One process, one database: nothing forks, so zero observed
 // descendants here is the correct outcome, not a precondition failure. The
 // orphan assertion below still runs unconditionally and still fails if any
 // descendant pid (a harness process, the only kind `pl up` can spawn) is still

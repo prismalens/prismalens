@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Hermetic tests for the one-ACP-run-per-investigation job (0005 §2, ADR 0002/0004):
- * `resolveWorkspace` (the per-investigation clone under the app-data dir — ADR 0004 §2,
+ * Hermetic tests for the one-ACP-run-per-investigation job:
+ * `resolveWorkspace` (the per-investigation clone under the app-data dir,
  * no user checkout as cwd), and `runInvestigationJob`'s schema-validation/failure-persistence paths.
  * No network, no LLM, no real harness — `@prismalens/engine` is mocked wherever a test
  * needs `conductRun` to run at all.
@@ -116,7 +116,7 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 }
 
 /**
- * ADR 0004 §2: the harness runs in a fresh snapshot of prismalens's own repo,
+ * The harness runs in a fresh snapshot of prismalens's own repo,
  * never the user's checkout. No linked repo means an honest UNMAPPED run in an
  * empty scratch dir; a linked repo means `ports.snapshotWith` is called with the
  * repo's sourceKind/url/connectionId/defaultBranch and a dest under the run dir, and the
@@ -1000,7 +1000,7 @@ describe("runInvestigationJob schema validation", () => {
 		);
 	});
 
-	// Refusal path (#520, ADR-0031): an unrunnable harness selection must fail the run
+	// Refusal path (#520): an unrunnable harness selection must fail the run
 	// with the selection's own reason, not a generic error.
 	it("an unrunnable harness selection fails the job with the selection's reason", async () => {
 		const updateStatus = vi.fn(async () => true);
@@ -1093,7 +1093,7 @@ describe("runInvestigationJob schema validation", () => {
 });
 
 /**
- * 0005 §2 regression: `getIncident` hands back the raw Prisma row now, not a
+ * Regression: `getIncident` hands back the raw Prisma row now, not a
  * JSON-round-tripped one — `triggeredAt` is a real `Date`, not a string. The
  * degenerate no-alerts path used to cast it straight to `string`, which built
  * a `FiringAlert` the contract schema then rejected downstream. Verified here
@@ -1183,7 +1183,7 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 });
 
 /**
- * ADR 0004 §5 / #628: the harness child never gets `process.env` verbatim. The
+ * #628: the harness child never gets `process.env` verbatim. The
  * only env `conductRun` receives is the resolved harness's own provider keys,
  * never a `PRISMALENS_*` name — even one sitting right next to a real
  * provider key in the parent process.

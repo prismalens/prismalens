@@ -88,8 +88,7 @@ export class AlertsService {
 	 * The alert's identity for dedup and the flap window. A labelled alert is
 	 * its label set, the way Alertmanager fingerprints one: two firings that
 	 * differ in any label (`instance`, `pod`) are two alerts, and resolving one
-	 * leaves the other firing. Grouping them is correlation's job (ADR 0006
-	 * §3), not dedup's. Without labels the identity is source, title, severity
+	 * leaves the other firing. Grouping them is correlation's job, not dedup's. Without labels the identity is source, title, severity
 	 * and service. A labelled alert that resolved to a service adds it, so two
 	 * services sharing one label set stay two alerts; one with no service keeps
 	 * its label-only key.
@@ -110,7 +109,7 @@ export class AlertsService {
 	}
 
 	/**
-	 * The alert's correlation key: which open incident it joins (ADR 0006 §3).
+	 * The alert's correlation key: which open incident it joins.
 	 * Title and description, scoped to the alert's `service` label when it has
 	 * one, the label service mapping reads. Two services firing the same alert
 	 * in one grouped delivery stay two incidents even when neither is a
@@ -135,8 +134,8 @@ export class AlertsService {
 
 	/**
 	 * Decide what a refire of an already-known `dedupKey` should do (#231 R1/R2).
-	 * Status-aware: `suppressed` never reopens (suppression is forward-only,
-	 * ADR-0028), `resolved` reopens only inside the flap window.
+	 * Status-aware: `suppressed` never reopens (suppression is forward-only),
+	 * `resolved` reopens only inside the flap window.
 	 */
 	private classifyRefire(existing: ExistingAlert, now: Date): DedupOutcome {
 		// A closed incident is final to the source (walk f32): the refire is a

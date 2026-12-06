@@ -77,6 +77,25 @@ export function privateNotes(file, text) {
 		);
 }
 
+const RETIRED_KB = /prismalens[-.]kb|\bADR[ -]?0?\d{2,4}\b/i;
+// History and generated files keep what they recorded; this file and its test spell the pattern.
+const KB_EXEMPT =
+	/(^|\/)CHANGELOG\.md$|\/migrations\/|(^|\/)pnpm-lock\.yaml$|^scripts\/docs-check(\.test)?\.mjs$/;
+
+/** Any tracked file that points at the retired knowledge base or one of its ADRs; the code is the source of truth. */
+export function retiredKb(file, text) {
+	if (KB_EXEMPT.test(file)) return [];
+	return text
+		.split(/\r?\n/)
+		.flatMap((line, i) =>
+			RETIRED_KB.test(line)
+				? [
+						`${file}:${i + 1}: points at the retired knowledge base; state the rule as the code has it`,
+					]
+				: [],
+		);
+}
+
 /** Finds every problem in one doc. `ctx` answers which paths and scripts exist. */
 export function checkDoc(file, text, budget, ctx) {
 	const problems = [];
@@ -190,8 +209,10 @@ export function run(root) {
 	const problems = docs.flatMap((f) =>
 		checkDoc(f, readFileSync(join(root, f), "utf8"), budgets[f], ctx),
 	);
-	for (const f of files.filter((f) => !BINARY.test(f)))
-		problems.push(...privateNotes(f, readFileSync(join(root, f), "utf8")));
+	for (const f of files.filter((f) => !BINARY.test(f))) {
+		const text = readFileSync(join(root, f), "utf8");
+		problems.push(...privateNotes(f, text), ...retiredKb(f, text));
+	}
 	for (const f of Object.keys(budgets))
 		if (!docs.includes(f))
 			problems.push(`scripts/docs-budgets.json: ${f} has a budget but no file`);

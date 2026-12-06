@@ -3,7 +3,7 @@
 
 /**
  * Pairing straight against a workspace's database, for the CLI. The CLI may
- * depend on this package and not on `@prismalens/database` (ADR 0005 §3), so
+ * depend on this package and not on `@prismalens/database`, so
  * the database is opened here. Whoever can run this already holds the
  * workspace; it grants nothing new.
  */
@@ -47,7 +47,7 @@ export async function createPairingLinkInWorkspace(
 }
 
 /**
- * The link that gives the host its own session (ADR 0004 §8), minted by
+ * The link that gives the host its own session, minted by
  * `pl up` once the API it started in this process is listening. It carries
  * the operator's scopes and is named for this machine.
  *

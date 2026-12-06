@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The window's own session (ADR 0004 §8). Being on the host grants nothing,
+ * The window's own session. Being on the host grants nothing,
  * so the launcher pairs like any browser: it keeps the device token of an
  * earlier run while that still holds the operator's scopes, or runs
  * `pl pair --operator` as its child, reads the link off the child's stdout

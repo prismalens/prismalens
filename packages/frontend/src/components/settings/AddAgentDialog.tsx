@@ -4,7 +4,7 @@
 /**
  * Add agent (#907 decision 4): the one path to set an agent up. Three steps,
  * Agent, Sign-in and Config; it never drives an agent's own login (decision 7)
- * and never installs one (ADR 0003 §4).
+ * and never installs one.
  */
 
 import type { HarnessId } from "@prismalens/config/harness";

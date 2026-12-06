@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The one investigation prompt (ADR 0002). Telemetry surfaces appear only when
+ * The one investigation prompt. Telemetry surfaces appear only when
  * the host configured them; the report contract is the last fenced json block.
  */
 import type { AccessLevel } from "@prismalens/config/harness";
@@ -333,7 +333,7 @@ function accessLine(level: AccessLevel, modeName: string): string {
 	return `Permission: ${ACCESS_LEVEL_LABEL[level]} (${modeName}, the agent's own mode). Stay in this mode; a mode switch is refused. ${RULE_DENIAL}`;
 }
 
-/** The job's scope at every level (ADR 0001 detect-and-report), not a permission rule (#673 w21). */
+/** The job's scope at every level (detect-and-report), not a permission rule (#673 w21). */
 const SCOPE_LINE =
 	"Your job ends at the report. Changing the system (deploys, restarts, config, scaling, data) is not part of it; if your evidence shows a way to stop the impact, put it in nextSteps with kind stop-impact. None is a valid answer.";
 
@@ -535,7 +535,7 @@ export interface NewerRun {
 
 /**
  * The line a follow-up on an older run carries (#673 w27): the run still
- * reasons at its pinned commit (ADR 0004 §2), and a newer run saw newer code.
+ * reasons at its pinned commit, and a newer run saw newer code.
  */
 export function newerRunNote(newer: NewerRun): string {
 	const at =

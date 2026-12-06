@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Hermetic tests for the run's CANCEL path (CANCEL slice, ADR-0018), the #331
+ * Hermetic tests for the run's CANCEL path (CANCEL slice), the #331
  * workspace record, and the rerun fresh-record guard — ported from
  * `packages/worker/src/processor-cancel.test.ts`, `processor-workspace.test.ts`
- * and `processor-retry.test.ts` (0005 §2: in-process, through a fake
+ * and `processor-retry.test.ts` (in-process, through a fake
  * {@link RunPorts} instead of fetch/oRPC mocks). Every other seam (engine /
  * logger) stays mocked — no network, no LLM, no dispatch loop.
  */
@@ -110,7 +110,7 @@ function makePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 	};
 }
 
-describe("run CANCEL path (ADR-0018)", () => {
+describe("run CANCEL path", () => {
 	beforeEach(() => {
 		mocks.conductRun.mockReset();
 	});
@@ -452,7 +452,7 @@ describe("#331 workspace record (in-process run)", () => {
 	});
 });
 
-describe("rerun fresh-record path (ADR-0018 B.4) — defensive today, no live path (0005 §2: no reclaim)", () => {
+describe("rerun fresh-record path — defensive today, no live path (no reclaim)", () => {
 	beforeEach(() => {
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({

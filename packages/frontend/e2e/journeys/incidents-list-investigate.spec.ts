@@ -16,7 +16,7 @@ import { investigateButton } from "./verb";
  * - Captures design evidence in default (light), dark, and error states.
  */
 
-/** A `GET /settings/harnesses` row in today's shape (ADR 0003 §9, #639). */
+/** A `GET /settings/harnesses` row in today's shape (#639). */
 function harnessRow(id: string, label: string, installed: boolean) {
 	return {
 		id,

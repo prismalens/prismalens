@@ -43,10 +43,10 @@ function parseLabels(raw: string | null): Record<string, string> | null {
 }
 
 /**
- * OverlayService — the app-side reduce overlay (ADR-0016 §5c, "the moat").
+ * OverlayService — the app-side reduce overlay ("the moat").
  *
  * After the engine's canonical report lands, this computes enrichment BESIDE it
- * (never mutating the report; ADR-0011 keeps the engine db-clean, so all of this
+ * (never mutating the report; the engine stays db-clean, so all of this
  * lives here in the api, not in @prismalens/engine):
  *   (a) CORRELATE report hypotheses against the ChangeEvent timeline;
  *   (b) RANK named services by service-graph proximity to the affected service;

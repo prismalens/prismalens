@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * A thread a person starts on a local git project may work in their own checkout (#1024,
- * ADR 0004 §2 as amended). The checkout is borrowed: only read-only git ever runs on it,
+ * A thread a person starts on a local git project may work in their own checkout (#1024). The checkout is borrowed: only read-only git ever runs on it,
  * and one lease per canonical working tree admits one live run at a time.
  */
 import { randomUUID } from "node:crypto";

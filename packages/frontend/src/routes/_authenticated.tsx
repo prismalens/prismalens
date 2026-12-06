@@ -6,8 +6,8 @@
  *
  * Pathless layout route that protects all child routes: the browser must be
  * a paired device (`operator.whoami`); the host's own browser pairs through
- * the startup link `pl up` prints (ADR 0004 §8). Anyone else lands on /pair,
- * which explains where a link comes from. There is no account (ADR 0001 §2).
+ * the startup link `pl up` prints. Anyone else lands on /pair,
+ * which explains where a link comes from. There is no account.
  *
  * SSR is disabled because the check needs the browser's cookies.
  */

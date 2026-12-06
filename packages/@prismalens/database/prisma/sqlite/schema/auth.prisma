@@ -99,7 +99,7 @@ model Verification {
 }
 
 // =============================================================================
-// DEVICE PAIRING (ADR 0004 §8)
+// DEVICE PAIRING
 // =============================================================================
 // A device that is not the host gets in by pairing: the operator mints a
 // one-time link on the host, the device that opens it holds a session until
@@ -125,7 +125,7 @@ model DeviceSession {
   id            String    @id @default(uuid())
   tokenHash     String    @unique
   name          String
-  scopes        String // JSON array of scope names (ADR 0004 §8)
+  scopes        String // JSON array of scope names
   userAgent     String?
   createdAt     DateTime  @default(now())
   lastSeenAt    DateTime?

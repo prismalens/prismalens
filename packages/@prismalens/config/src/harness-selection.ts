@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Detect and report (ADR 0003 §9): the harness is the first installed registry
+ * Detect and report: the harness is the first installed registry
  * row, in HARNESS_AUTO_ORDER, unless PRISMALENS_HARNESS pins one. Installed
  * means the agent itself is on PATH; PrismaLens never ships the agent, only
  * the ACP adapter some agents need (#818).

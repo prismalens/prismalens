@@ -9,7 +9,7 @@ import { PrismaService } from "../prisma/prisma.service.js";
 
 /**
  * The on-ramp status behind the empty-state hints. Nothing here gates the
- * app: there is no account (ADR 0001 §2). It returns booleans only, never a
+ * app: there is no account. It returns booleans only, never a
  * provider name, a checkout path or a count.
  */
 @Controller()

@@ -4,7 +4,7 @@
 "use client";
 
 /**
- * Replay an investigation's durable canonical event record (ADR-0018).
+ * Replay an investigation's durable canonical event record.
  *
  * `GET /investigations/:id/events` is seq-cursor paginated (default 100, max 200
  * per page) and never collapses to a single call for a longer investigation, so

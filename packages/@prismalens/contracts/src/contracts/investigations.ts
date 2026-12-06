@@ -124,7 +124,7 @@ export const investigationsContract = {
 		.output(InvestigationStatusSchema),
 
 	/**
-	 * Get the durable canonical event record for replay/history (ADR-0018).
+	 * Get the durable canonical event record for replay/history.
 	 * Paginated by an exclusive `seq` cursor; events are parsed through the
 	 * CanonicalEvent schema on the way out.
 	 * GET /investigations/:id/events

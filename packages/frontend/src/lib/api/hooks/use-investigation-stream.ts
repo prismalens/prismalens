@@ -46,7 +46,7 @@ export function applyEvents(
 }
 
 /**
- * SSE hook for real-time investigation stream events (ADR-0008 canonical stream).
+ * SSE hook for real-time investigation stream events (canonical stream).
  *
  * Connects to GET /api/investigations/:id/stream and receives `CanonicalEvent`s
  * (kind-tagged: agent_step / tool_result / branch_done / error / report), then a

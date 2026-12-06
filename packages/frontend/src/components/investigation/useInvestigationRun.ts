@@ -117,7 +117,7 @@ export function followUpState(
  * One run's state for the incident's layers: the investigation row, its events
  * (live while it runs, replayed from history after), the run's own state word,
  * the messages the operator sent that have not come back as events, and the
- * polling fallback when SSE is down (ADR-0008 §4, #743).
+ * polling fallback when SSE is down (#743).
  */
 const END_CATCH_UP_RETRY_MS = 3000;
 

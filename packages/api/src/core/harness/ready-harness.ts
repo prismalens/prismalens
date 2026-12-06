@@ -6,7 +6,7 @@ import type { RunChoice } from "@prismalens/contracts";
 import type { HarnessService } from "./harness.service.js";
 
 /**
- * Refuses a person's run before anything is written when its agent cannot start (#520, ADR-0031).
+ * Refuses a person's run before anything is written when its agent cannot start (#520).
  * Returns the choice with the admitted agent named, so dispatch runs that agent and no later pick (#1239).
  */
 export async function requireReadyHarness(

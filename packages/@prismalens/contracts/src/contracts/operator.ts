@@ -6,7 +6,7 @@
  *
  * Who the caller is to this instance. `via` is `device` for a paired device
  * and null for anyone else; every caller pairs, the host's own browser through
- * the startup link (ADR 0004 §8). There is no account (ADR 0001 §2): the
+ * the startup link. There is no account: the
  * frontend gate reads this.
  */
 

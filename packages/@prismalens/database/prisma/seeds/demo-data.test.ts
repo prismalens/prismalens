@@ -95,7 +95,7 @@ describe("seedDemoData", () => {
 		expect(stormIncident?.alerts.length).toBeGreaterThanOrEqual(8);
 		expect(stormIncident?.alerts.length).toBeLessThanOrEqual(12);
 
-		// Assert investigations (#282/ADR-0026 culprit rendering proof)
+		// Assert investigations (#282, culprit rendering proof)
 		const invs = await prisma.investigation.findMany();
 		expect(invs.length).toBe(2);
 

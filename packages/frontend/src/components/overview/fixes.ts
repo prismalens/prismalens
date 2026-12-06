@@ -179,7 +179,7 @@ export function afterApplied(from: string, to: string): string {
 
 /**
  * Where the series stands against the rule, from its operator: `up == 0`
- * is not "over" anything. A check's value is never stored (ADR 0006 §1).
+ * is not "over" anything. A check's value is never stored.
  */
 export function againstRule(
 	op: Threshold["op"] | undefined,

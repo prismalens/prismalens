@@ -363,7 +363,7 @@ export const InvestigateIncidentResponseSchema = /* @__PURE__ */ lazySchema(
 );
 
 // =============================================================================
-// INVESTIGATION REFUSAL (ADR-0031, #520)
+// INVESTIGATION REFUSAL (#520)
 // =============================================================================
 
 /**

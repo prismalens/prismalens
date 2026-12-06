@@ -149,7 +149,7 @@ export interface AgentFacts {
 	fastModeOption?: string;
 	/** The model PrismaLens asks for when the operator set none: the id the compatibility run passed on (#337 run e). */
 	defaultModel?: string;
-	/** The version a compatibility run passed on (ADR 0003 §10), or absent: never run. */
+	/** The version a compatibility run passed on, or absent: never run. */
 	tested?: { version: string; date: string; companion?: string };
 	/** Its entries in the bundled ACP registry, so Add agent never lists it twice (#911). */
 	acpRegistryIds?: readonly string[];

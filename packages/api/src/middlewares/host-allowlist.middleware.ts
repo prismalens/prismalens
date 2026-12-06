@@ -4,7 +4,7 @@
 /**
  * Host/Origin allowlist middleware — DNS-rebinding defence.
  *
- * Collapsing the app to one process (ADR-0029) removed the unauthenticated
+ * Collapsing the app to one process removed the unauthenticated
  * frontend origin, but it did not remove the DNS-rebinding *class*: `@Public()`
  * routes (pairing redemption, webhooks, health) stay reachable. CORS does not help here —
  * a rebound page is *same-origin* from the browser's point of view, so no

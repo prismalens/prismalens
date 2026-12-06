@@ -3,7 +3,7 @@
 
 /**
  * JobStore contract tests: claim exclusivity and the terminal transitions
- * (0005 §2 — one process, no heartbeat, no reclaim).
+ * (one process, no heartbeat, no reclaim).
  *
  * These run against an in-memory delegate that models the ONE property the claim
  * algorithm depends on — a conditional UPDATE either matches its guard and writes, or

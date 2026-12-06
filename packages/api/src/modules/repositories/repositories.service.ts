@@ -87,7 +87,7 @@ export class RepositoriesService {
 	) {}
 
 	/**
-	 * The service form's Repository field (ADR 0004 §2, #629): classify the input,
+	 * The service form's Repository field (#629): classify the input,
 	 * validate it with git under the credential the resolver picks (#673), store what
 	 * git answered or why it could not, and make it the service's primary repo. A
 	 * failed validation still saves, so the card can show why.

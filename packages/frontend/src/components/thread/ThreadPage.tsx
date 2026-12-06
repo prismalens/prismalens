@@ -572,7 +572,7 @@ export function ThreadPage({ id }: { id: string }) {
 		},
 		[openPanel, search.panel],
 	);
-	// A sub-agent is never messaged: the quote goes to the main agent's box (ADR 0002 §5).
+	// A sub-agent is never messaged: the quote goes to the main agent's box.
 	const askMain = useCallback((quote: string) => {
 		setDraft((d) => quote + d);
 		setFocusSignal((n) => n + 1);

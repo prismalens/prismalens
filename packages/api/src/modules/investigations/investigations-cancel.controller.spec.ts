@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * CANCEL slice (ADR-0018): POST /investigations/:id/cancel publishes on the run's
+ * CANCEL slice: POST /investigations/:id/cancel publishes on the run's
  * EventBus cancel topic and rejects a run already in a terminal state. A dispatcher
  * that RECEIVED the publish owns the terminal "cancelled" write; when nobody received
  * it (after the grace retries), the API owns the fallback terminal write — the bus has
@@ -58,7 +58,7 @@ function investigation(id: string, status: string) {
 	};
 }
 
-describe("InvestigationsController.cancel (CANCEL slice, ADR-0018)", () => {
+describe("InvestigationsController.cancel (CANCEL slice)", () => {
 	let controller: InvestigationsController;
 
 	beforeEach(async () => {

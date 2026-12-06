@@ -24,7 +24,7 @@ export const harnessKeys = {
 };
 
 /**
- * Fetch per-harness auth verdicts (ADR-0031). The server resolves these from
+ * Fetch per-harness auth verdicts. The server resolves these from
  * local machine evidence — key presence, binary on PATH, session file — so the
  * verdicts move with the machine, not with the app (#501).
  */

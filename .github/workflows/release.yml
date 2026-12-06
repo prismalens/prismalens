@@ -46,7 +46,7 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # The release PR carries this release's snapshot of the public ACP registry; the app
-  # never fetches it (#848, ADR 0003 §4). A failed fetch keeps the last bundled list.
+  # never fetches it (#848). A failed fetch keeps the last bundled list.
   acp-registry:
     name: Refresh the bundled ACP registry list
     needs: release-please

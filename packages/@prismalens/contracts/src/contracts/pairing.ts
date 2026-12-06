@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Device pairing route contracts (ADR 0004 §8)
+ * Device pairing route contracts
  *
  * The operator mints a one-time link on the host; the device that opens it
  * redeems the link for a session it holds until revoked. Managing links and

@@ -7,7 +7,7 @@
  * turns. Every `session/update` is yielded from the turn that caused it; every
  * `session/request_permission` is yielded as an ask, and answered by the injected
  * policy, which may wait on the operator (#673 w21). The child is
- * spawned as a child by the process launcher (ADR 0004 §5).
+ * spawned as a child by the process launcher.
  */
 import { createInterface } from "node:readline";
 import type {

@@ -360,8 +360,7 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * Apply a status write with the cancelled-is-sticky rule (CANCEL slice,
-	 * ADR-0018): a user's terminal "cancelled" is never overwritten by a late or
+	 * Apply a status write with the cancelled-is-sticky rule (CANCEL slice): a user's terminal "cancelled" is never overwritten by a late or
 	 * retried worker write, and once Stop was asked for a run can only end
 	 * cancelled (#673 w59). The guards ride in the UPDATE's WHERE so check-and-write
 	 * is one statement; a blocked (or missing-row) write returns null.
@@ -436,7 +435,7 @@ export class InvestigationsService {
 
 	/**
 	 * Update investigation status — more control than `updateStatus`. Called
-	 * from the in-process run through `RunPorts.updateStatus` (0005 §2).
+	 * from the in-process run through `RunPorts.updateStatus`.
 	 */
 	async updateStatusInternal(
 		id: string,
@@ -594,7 +593,7 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * Cancel a still-PENDING investigation (CANCEL slice, ADR-0018). When a run is
+	 * Cancel a still-PENDING investigation (CANCEL slice). When a run is
 	 * cancelled before any worker picks it up, the queued job is removed directly (no
 	 * worker is subscribed to its cancel channel) and the API owns the terminal write —
 	 * there is no worker to persist "cancelled". Flips the status and records a timeline
@@ -621,7 +620,7 @@ export class InvestigationsService {
 
 	/**
 	 * Write full investigation result with all relations (atomic transaction).
-	 * Called from the in-process run through `RunPorts.writeResult` (0005 §2).
+	 * Called from the in-process run through `RunPorts.writeResult`.
 	 * Writes: investigation, agent_executions, tool_executions, recommendations, timeline
 	 */
 	async writeResultWithRelations(
@@ -761,7 +760,7 @@ export class InvestigationsService {
 				`Wrote full result for investigation ${id} with ${dto.recommendations?.length ?? 0} recommendations`,
 			);
 
-			// Reduce overlay (ADR-0016 §5c) — enrich the report app-side AFTER it
+			// Reduce overlay — enrich the report app-side AFTER it
 			// lands. AWAITED so the worker's __done__ sentinel (published once its
 			// writeResult call returns) cannot beat the overlay row to the UI's
 			// completion refetch; still guarded, because overlay failure must NEVER
@@ -875,8 +874,8 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * Append a batch of canonical events to the durable record (ADR-0018
-	 * `store.append`). Idempotent: each row is keyed on
+	 * Append a batch of canonical events to the durable record
+	 * (`store.append`). Idempotent: each row is keyed on
 	 * `(investigationId, branchId, seq)`, so a duplicate from a batch retry is a
 	 * no-op (P2002 swallowed), not an error. The terminal `report` event carries no
 	 * `branchId`, so it lands under the {@link INVESTIGATION_REPORT_BRANCH} sentinel.
@@ -1039,7 +1038,7 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * Delete the durable canonical event record for an investigation (ADR-0018 B.4).
+	 * Delete the durable canonical event record for an investigation.
 	 *
 	 * Called by the run at the START of a RERUN (attempt 2+ — a retry, or the rerun a
 	 * reclaimed claim produces): each attempt's events are keyed on
@@ -1174,8 +1173,8 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * Read a page of the durable canonical event record for replay/history
-	 * (ADR-0018). Paginated by an exclusive `seq` cursor; each stored blob is parsed
+	 * Read a page of the durable canonical event record for replay/history.
+	 * Paginated by an exclusive `seq` cursor; each stored blob is parsed
 	 * back through {@link CanonicalEventSchema} on the way out (a corrupt row is
 	 * dropped + logged, never surfaced). Ordered by `(seq, branchId)`.
 	 *

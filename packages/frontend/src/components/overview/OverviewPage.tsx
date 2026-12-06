@@ -31,7 +31,7 @@ import { WhyCard } from "./WhyCard";
 
 /**
  * The incident overview (#811 spec screen 2): one page, no tabs. The window
- * never scrolls (ADR 0008 §2): the Situation row takes what it needs, two
+ * never scrolls: the Situation row takes what it needs, two
  * rows of fixed cards split the rest, and each card scrolls inside itself.
  */
 export function OverviewPage() {

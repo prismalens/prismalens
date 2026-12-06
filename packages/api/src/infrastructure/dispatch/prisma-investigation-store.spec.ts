@@ -2,9 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Hermetic tests for the store's BATCHED durable-event append (ADR-0018 B.4) —
- * ported from `packages/worker/src/db-investigation-store.test.ts` (0005 §2:
- * through {@link RunPorts} instead of a fetch-based batch poster). Covers:
+ * Hermetic tests for the store's BATCHED durable-event append —
+ * ported from `packages/worker/src/db-investigation-store.test.ts` (in-process, through {@link RunPorts} instead of a fetch-based batch poster). Covers:
  * flush at the size threshold, flush on the timer, the terminal (finish/fail)
  * flush draining before the status write, and the best-effort
  * drop-on-failure posture that must never throw.
@@ -286,7 +285,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 	});
 });
 
-describe("createPrismaInvestigationStore — lifecycle writes (0005 §2)", () => {
+describe("createPrismaInvestigationStore — lifecycle writes", () => {
 	it("create() writes running status and started timeline through RunPorts", async () => {
 		const updateStatus = vi.fn(async () => true);
 		const createTimelineEntry = vi.fn(async () => {});

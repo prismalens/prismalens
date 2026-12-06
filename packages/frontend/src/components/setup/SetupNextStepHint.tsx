@@ -10,7 +10,7 @@
  * This component asks `setup.getStatus` what is genuinely incomplete and names
  * the first one, so the empty state always points at a door.
  *
- * There is no wizard and no account (ADR 0001 §2): `aiProvider` means the chosen
+ * There is no wizard and no account: `aiProvider` means the chosen
  * agent can run and `codeLocation` means a service has a repository linked, neither
  * of which is a wizard step any more, so both hints point at the screen that
  * actually resolves them instead of `/setup`.

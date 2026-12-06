@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Harness registry: every harness speaks ACP over stdio (ADR 0003). The launch facts
+ * Harness registry: every harness speaks ACP over stdio. The launch facts
  * (binary, args, env, levels, provider keys) are `@prismalens/agent-host`'s; this file
  * keeps what stays in PrismaLens (#916): copy, `tested` pins, model resolution and hints.
  */
@@ -255,7 +255,7 @@ export function modeFidelity(
 /**
  * Why a run on `harnessId` must not start with `model` set, or null. A run
  * refuses what the row lacks rather than dropping it and running anyway
- * (ADR 0003 item 5, #639 rec 4).
+ * (#639 rec 4).
  */
 export function refuseModel(
 	harnessId: HarnessId,

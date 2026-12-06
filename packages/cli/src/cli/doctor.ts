@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * `prismalens doctor` — preflight checklist for `pl up` (ADR-0008/0010, #337/#610):
+ * `prismalens doctor` — preflight checklist for `pl up` (#337/#610):
  * Node, the workspace, PATH, the installs of `pl`, Git, the webhook, port/host and
  * the service. It never checks a coding agent; Settings → Agent does that (#907).
  */

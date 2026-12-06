@@ -24,7 +24,7 @@ const SOURCE_KINDS = new Set<TelemetrySource["kind"]>([
 	"loki",
 ]);
 
-/** ADR 0007 §5: the engine port. Implemented by the API (credentials stay there); uncached; the engine never fetches. */
+/** The engine port. Implemented by the API (credentials stay there); uncached; the engine never fetches. */
 export interface ConnectorProvider {
 	resolve(ctx: { serviceId?: string }): Promise<ResolvedConnector[]>;
 }

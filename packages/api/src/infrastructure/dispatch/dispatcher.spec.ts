@@ -3,7 +3,7 @@
 
 /**
  * Dispatch-loop tests: the global concurrency cap, the cancel path, and settling
- * (0005 §2 — no heartbeat, no reclaim, tick-driven rather than polled).
+ * (no heartbeat, no reclaim, tick-driven rather than polled).
  *
  * The runner is a controllable fake, so a "run" is a promise the test resolves. That is
  * the only way to hold N runs open at once and watch whether the cap holds.

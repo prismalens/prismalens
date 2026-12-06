@@ -47,7 +47,7 @@ export const LocalDefaultSchema = /* @__PURE__ */ lazySchema(() =>
 export type LocalDefault = z.infer<typeof LocalDefaultSchema>;
 
 // =============================================================================
-// HARNESS (detect and report, ADR 0003 §9)
+// HARNESS (detect and report)
 // =============================================================================
 
 /** Harness setting: "auto" or an explicit harness ID. PRISMALENS_HARNESS overrides. */
@@ -1002,7 +1002,7 @@ export type UpdateTelemetrySettings = z.infer<
 >;
 
 /**
- * Where a finished report is posted (#606, ADR 0008 §1: a Slack incoming webhook
+ * Where a finished report is posted (#606: a Slack incoming webhook
  * first). The URL is a secret; it is stored encrypted and never read back.
  */
 export const ReportDeliverySettingsSchema = /* @__PURE__ */ lazySchema(() =>

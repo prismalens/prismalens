@@ -51,7 +51,6 @@ export type {
 	HarnessStatus,
 	PathScanOptions,
 } from "./harness-selection.js";
-// Detect-and-report harness selection (ADR 0003 §9)
 export {
 	AUTO_READINESS_ORDER,
 	isOnPath,

@@ -109,7 +109,7 @@ export const ToolCategorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["file", "search", "github", "logs", "analysis"]),
 );
 
-// Ordered-evidence epistemics (ADR-0002) — replaces numeric confidence.
+// Ordered-evidence epistemics — replaces numeric confidence.
 // Ranking + discrete status carry certainty; no probability scores.
 export const HypothesisStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([

@@ -9,7 +9,7 @@ export interface RunLimits {
 }
 
 export interface LaunchOptions {
-	/** The run's snapshot; never the user's checkout (ADR 0004 §2). */
+	/** The run's snapshot; never the user's checkout. */
 	cwd: string;
 	/** The child's whole env: the launch plan's (#916). */
 	env: Record<string, string>;

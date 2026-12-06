@@ -4,7 +4,7 @@
 /**
  * The Nest-facing face of dispatch: enqueue, cancel, and status, plus ownership of the
  * loop's lifecycle. All of the interesting behaviour lives in {@link Dispatcher} and
- * {@link PrismaJobStore}; this is the wiring — including, since 0005 §2, the
+ * {@link PrismaJobStore}; this is the wiring — including the
  * {@link RunPorts} object the in-process runner uses instead of internal HTTP calls.
  */
 

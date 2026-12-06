@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Compatibility run (ADR 0003 §10): a registry row records `tested` when this
+ * Compatibility run: a registry row records `tested` when this
  * passes unattended against a real clone. It checks that prismalens can drive
  * the harness: the agent works in the clone, reads are not refused, the stream
  * terminates on its own and the report validates within one retry. Its
@@ -97,7 +97,7 @@ const removeCwdProbe = (): void => {
 	try {
 		rmSync(cwdProbeFile, { force: true });
 	} catch {
-		// best effort (ADR 0002 §6); `checks.cwdProbeRemoved` reports the leak.
+		// best effort; `checks.cwdProbeRemoved` reports the leak.
 	}
 };
 

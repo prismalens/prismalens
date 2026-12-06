@@ -56,7 +56,7 @@ describe("createProcessLauncher", () => {
 	});
 });
 
-describe("createProcessLauncher — resource limits (ADR-0020)", () => {
+describe("createProcessLauncher — resource limits", () => {
 	it("wallClockMs SIGKILLs a sleeping child and marks it timedOut", async () => {
 		const launcher = createProcessLauncher();
 		// A child that would otherwise never exit — only the deadline can end it.

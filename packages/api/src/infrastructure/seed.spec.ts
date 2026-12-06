@@ -3,7 +3,7 @@
 
 /**
  * `packages/api/scripts/seed.ts`, the standalone `prisma db seed` entry. There
- * is no account to bootstrap (ADR 0001 §2); what is left to prove is that demo
+ * is no account to bootstrap; what is left to prove is that demo
  * data lands in an empty database and nowhere else. Runs against a fake
  * Prisma delegate, no database.
  *

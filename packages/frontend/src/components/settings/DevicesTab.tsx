@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Settings, Devices (ADR 0004 §8, mock `settings-devices`): the phones and
+ * Settings, Devices (mock `settings-devices`): the phones and
  * computers paired with this instance, each by its name and its browser, a
  * way to rename or revoke one, and a way to pair another. Hidden to a paired
  * device: managing access is the host's.

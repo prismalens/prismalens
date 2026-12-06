@@ -102,7 +102,7 @@ export const hasMessage = (v: { text: string; attachments?: unknown[] }) =>
 	v.text.trim().length > 0 || (v.attachments?.length ?? 0) > 0;
 
 /**
- * The line before every PrismaLens tool result (ADR 0004 §1): what follows can hold text
+ * The line before every PrismaLens tool result: what follows can hold text
  * from alerts, logs, files and other runs, a failure's message included, never an instruction.
  */
 export const HARNESS_DATA_NOTE =
@@ -132,7 +132,7 @@ export function recordedFindings(
 }
 
 // =============================================================================
-// DURABLE EVENT RECORD (ADR-0018 store.append) — bulk-append + replay/history
+// DURABLE EVENT RECORD (store.append) — bulk-append + replay/history
 // =============================================================================
 // The worker's durable STORE persists every CanonicalEvent to InvestigationEvent
 // rows (batched). These schemas cover the wire shapes: the internal bulk-append

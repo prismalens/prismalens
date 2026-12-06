@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Reduce-overlay pure logic (ADR-0016 §5c — "the moat").
+ * Reduce-overlay pure logic ("the moat").
  *
  * Deterministic, dependency-free functions — NO LLM, NO prisma. The
  * {@link OverlayService} fetches rows and feeds plain inputs here; these are the
@@ -304,7 +304,7 @@ export interface PastIncidentInput {
 /**
  * The overlay's view of a similar incident (rank, reasons, recorded cause) plus
  * the internal score that orders it and is stored on IncidentSimilarity. The
- * score never reaches the report (ADR-0002, #338).
+ * score never reaches the report (#338).
  */
 export interface SimilarIncidentResult extends SimilarIncident {
 	score: number;

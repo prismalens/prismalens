@@ -268,7 +268,7 @@ export interface RunPorts {
 		serviceId: string | undefined,
 	): Promise<ResolvedConnector[]>;
 	/**
-	 * Host-assembled facts (ADR-0016 §5). Implemented by ContextPackService; null when the incident
+	 * Host-assembled facts. Implemented by ContextPackService; null when the incident
 	 * does not exist. A service check passes its service and gets no prior incidents (#979).
 	 */
 	contextPack(subject: RunSubject): Promise<ContextPack | null>;

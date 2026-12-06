@@ -6,7 +6,7 @@ import { lazySchema } from "../lazy-schema.js";
 
 /**
  * Dispatch configuration — the one knob of the in-process dispatch loop that
- * claims investigation jobs from the JobStore (0005 §2: one process, no
+ * claims investigation jobs from the JobStore (one process, no
  * worker, no reclaim).
  *
  * Fairness here is a GLOBAL CONCURRENCY CAP and nothing else: there is no fairness

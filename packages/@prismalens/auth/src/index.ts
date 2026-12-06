@@ -4,7 +4,7 @@
 /**
  * @prismalens/auth
  *
- * Device pairing for a single-operator instance (ADR 0004 §8). There is no
+ * Device pairing for a single-operator instance. There is no
  * account: every browser pairs, the host's own through the startup link.
  */
 

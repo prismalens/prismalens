@@ -4,7 +4,7 @@
 /**
  * The Impact chart and the fix check (#811, research-data Q1/Q2): the firing alert's own
  * expression, re-run live on the connected Prometheus within one budget, judged in code.
- * Nothing fetched here is stored (ADR 0006 §1).
+ * Nothing fetched here is stored.
  */
 import { Injectable, Logger } from "@nestjs/common";
 import {

@@ -14,7 +14,7 @@
  * across a reload, a sign-in bounce, or a different browser without a
  * `SETUP_PROGRESS` row that can disagree with reality.
  *
- * There is no account and nothing here gates the app (ADR 0001 §2). The steps
+ * There is no account and nothing here gates the app. The steps
  * drive `currentStep` and the on-ramp hints in empty states.
  */
 import { oc } from "@orpc/contract";

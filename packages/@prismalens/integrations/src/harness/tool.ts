@@ -3,7 +3,7 @@
 
 /**
  * A PrismaLens harness tool: one capability the per-run gateway serves to the agent
- * (#848, ADR 0007 §5). Data-access tools are the user's own, never declared here.
+ * (#848). Data-access tools are the user's own, never declared here.
  */
 import { createHash } from "node:crypto";
 import {

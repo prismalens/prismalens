@@ -16,7 +16,7 @@ import { EventBusModule } from "./event-bus.module.js";
 
 /**
  * Dispatch — the in-process JobStore/EventBus wiring that replaced BullMQ and Redis,
- * and (0005 §2) the forked `@prismalens/worker` too: the run itself now happens
+ * and the forked `@prismalens/worker` too: the run itself now happens
  * in-process, through {@link RunPorts} built from the injected services below.
  *
  * There is no external service in this path and no other process — the job table
