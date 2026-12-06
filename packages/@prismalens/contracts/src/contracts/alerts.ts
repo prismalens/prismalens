@@ -145,7 +145,7 @@ export const alertsContract = {
 	 * Correlate an alert to an incident
 	 * POST /alerts/:id/correlate
 	 *
-	 * This is also the un-suppression path (ADR-0028 §4): re-running the waterfall
+	 * This is also the un-suppression path: re-running the waterfall
 	 * on a suppressed alert is how an operator gets it back onto an incident.
 	 *
 	 * Refuses with `CONFLICT` (409) when an enabled `suppress` rule still matches

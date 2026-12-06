@@ -13,6 +13,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
@@ -44,7 +45,7 @@ const workflow = (name) =>
 	);
 
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
-function runStep(step, env, stubs = {}) {
+function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));
 	const bin = join(dir, "bin");
 	mkdirSync(bin);
@@ -55,6 +56,7 @@ function runStep(step, env, stubs = {}) {
 	const output = join(dir, "output");
 	writeFileSync(output, "");
 	const r = spawnSync("bash", ["-e", "-c", step.run], {
+		cwd,
 		encoding: "utf8",
 		env: {
 			...process.env,
@@ -434,7 +436,10 @@ test("a draft run skips the tarball, the clock-ahead tests and the proofs, and n
 		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
-	assert.equal(jobs.lint.if, "needs.changes.outputs.skip != 'true'");
+	assert.equal(
+		jobs.lint.if,
+		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
+	);
 	for (const id of ["test", "build", "lint"])
 		assert.doesNotMatch(String(jobs[id].if), /draft/, id);
 });
@@ -539,6 +544,148 @@ test("CI gate accepts a skipped installer test only when the plan says `installe
 	const failed = runGate({ ...results, installer: "failure" }, plan);
 	assert.equal(failed.status, 1, failed.out);
 	assert.match(failed.out, /did not succeed: installer=failure\n/);
+});
+
+test("CI gate accepts a reused release PR's skips of unit tests and lint only when the plan says reused", () => {
+	const results = {
+		changes: "success",
+		build: "success",
+		test: "skipped",
+		"test-coverage": "skipped",
+		"test-later": "skipped",
+		pack: "success",
+		"packed-smoke": "success",
+		"packed-intake": "success",
+		"packed-upgrade-smoke": "success",
+		installer: "success",
+		lint: "skipped",
+		e2e: "skipped",
+		proofs: "success",
+	};
+	const outputs = {
+		skip: "false",
+		code: "true",
+		e2e: "false",
+		intake: "true",
+		full: "true",
+		agents: "true",
+		scan: "true",
+		installer: "true",
+		draft: "false",
+	};
+	const reused = runGate(results, { ...outputs, reused: "true" });
+	assert.equal(reused.status, 0, reused.out);
+	for (const value of ["false", "", undefined]) {
+		const r = runGate(results, { ...outputs, reused: value });
+		assert.equal(r.status, 1, r.out);
+		assert.match(
+			r.out,
+			/did not succeed: test=skipped, test-coverage=skipped, test-later=skipped, lint=skipped\n/,
+		);
+	}
+	const packed = runGate(
+		{ ...results, pack: "skipped" },
+		{ ...outputs, reused: "true" },
+	);
+	assert.equal(packed.status, 1, packed.out);
+	assert.match(packed.out, /did not succeed: pack=skipped\n/);
+});
+
+const ciStep = (job, name) =>
+	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
+
+/** Runs a ci.yml step in `cwd` with `pnpm` stubbed; returns each pnpm call's arguments and stdout. */
+function runWithPnpm(step, env, cwd, stub = "") {
+	const log = join(mkdtempSync(join(tmpdir(), "pl-pnpm-")), "calls");
+	writeFileSync(log, "");
+	const { stdout } = runStep(
+		step,
+		{ ...env, PNPM_LOG: log },
+		{ pnpm: `echo "$*" >> "$PNPM_LOG"\n${stub}` },
+		cwd,
+	);
+	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
+}
+
+test("a draft whose affected-package lookup fails still runs the api's shard", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
+	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	const { calls, stdout } = runWithPnpm(
+		ciStep("test", "Test the api's shard"),
+		{ DRAFT: "true", PART: "api-1" },
+		dir,
+		'if [ "$2" = "ls" ]; then exit 1; fi',
+	);
+	assert.deepEqual(calls, [
+		"turbo ls --affected --output=json",
+		"turbo run build --filter=@prismalens/api...",
+		"exec vitest run --coverage --shard=1/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+	]);
+	assert.equal(stdout, "");
+});
+
+test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {
+	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
+	const git = (...args) => {
+		const r = spawnSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd: repo, encoding: "utf8" },
+		);
+		assert.equal(r.status, 0, r.stderr);
+	};
+	const journeys = join(repo, "packages", "frontend", "e2e", "journeys");
+	const spec = join(journeys, "wipe.spec.ts");
+	mkdirSync(journeys, { recursive: true });
+	git("init", "-q");
+	writeFileSync(spec, 'test("wipes @reset-data", () => {});\n');
+	git("add", ".");
+	git("commit", "-qm", "base");
+	writeFileSync(spec, 'test("wipes twice @reset-data", () => {});\n');
+	git("commit", "-qam", "change the reset spec");
+
+	const specs = runStep(
+		ciStep("e2e-changed", "Specs this PR changes"),
+		{},
+		{},
+		repo,
+	);
+	assert.equal(specs.out, "count=1\n");
+	const run = ciStep("e2e-changed", "Run the changed specs");
+	assert.equal(run.if, "steps.specs.outputs.count != '0'");
+	assert.deepEqual(runWithPnpm(run, {}, repo).calls, [
+		"build",
+		"--filter @prismalens/frontend exec playwright install chromium",
+		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests",
+		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests",
+	]);
+});
+
+test("draft E2E runs changed basic journeys separately in built mode", () => {
+	const step = ciStep("e2e-changed", "Run the changed basic journeys");
+	assert.ok(step, "e2e-changed has no basic journeys step");
+	assert.equal(step.if, "steps.specs.outputs.count != '0'");
+	assert.deepEqual(step.env, {
+		PRISMALENS_E2E_BUILT: "1",
+		PRISMALENS_SIM_PREBUILT: "1",
+		PRISMALENS_E2E_BASIC_ONLY: "1",
+	});
+	assert.deepEqual(runWithPnpm(step, step.env).calls, [
+		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests",
+	]);
+});
+
+test("the registry guard skips its steps only on a release PR of release metadata", () => {
+	const { guard } = workflow("registry-guard.yml").jobs;
+	assert.equal(guard.if, undefined);
+	const [checkout, release, ...rest] = guard.steps;
+	assert.equal(checkout.with["fetch-depth"], 2);
+	assert.equal(release.if, "startsWith(github.head_ref, 'release-please--')");
+	assert.equal(release.run, "node scripts/ci-plan.mjs release-only");
+	assert.deepEqual(
+		rest.map((s) => s.if),
+		rest.map(() => "steps.release.outputs.metadata != 'true'"),
+	);
 });
 
 // The release workflow's Windows draft-install gate, dry run and release notes (#1238).
@@ -2541,4 +2688,207 @@ test("the inventory compares the draft with the payload plus SHA256SUMS by name:
 		[true, true, true],
 		r.out,
 	);
+});
+
+// A tag's budgets can't be changed after it is cut, so a build from one is judged by the
+// dispatching commit's (run 47560230288, v0.5.10).
+const TOOLS_BUDGETS = ".release-tools/scripts/artifact-budgets.json";
+const BUDGET_GATES = {
+	"build-standalone-cli.yml": "Gate the archive",
+	"build-desktop-app.yml": "Check the app's size, file count and path lengths",
+};
+
+/** The build job's checkouts, in order, and whether each comes before the budget gate. */
+function budgetCheckouts(file) {
+	const { steps } = workflow(file).jobs.build;
+	const gate = steps.findIndex((s) => s.name === BUDGET_GATES[file]);
+	assert.notEqual(gate, -1, `${file} has no "${BUDGET_GATES[file]}" step`);
+	return steps.flatMap((s, i) =>
+		String(s.uses).startsWith("actions/checkout@")
+			? [
+					{
+						beforeGate: i < gate,
+						if: s.if,
+						with: {
+							...s.with,
+							...(s.with["sparse-checkout"] && {
+								"sparse-checkout": s.with["sparse-checkout"].trim().split("\n"),
+							}),
+						},
+					},
+				]
+			: [],
+	);
+}
+
+const TAG_THEN_TOOLS_CHECKOUT = [
+	{
+		beforeGate: true,
+		if: undefined,
+		with: { ref: "${{ inputs.release-tag }}" },
+	},
+	{
+		beforeGate: true,
+		if: undefined,
+		with: {
+			ref: "${{ github.sha }}",
+			path: ".release-tools",
+			"sparse-checkout": ["scripts/artifact-budgets.json"],
+			"sparse-checkout-cone-mode": false,
+			"persist-credentials": false,
+		},
+	},
+];
+
+test("the standalone build checks out the dispatching commit's budgets and upgrade selector under .release-tools, unconditionally, after the tag and before the gate", () => {
+	const [tag, tools] = TAG_THEN_TOOLS_CHECKOUT;
+	assert.deepEqual(budgetCheckouts("build-standalone-cli.yml"), [
+		tag,
+		{
+			...tools,
+			with: {
+				...tools?.with,
+				"sparse-checkout": [
+					"scripts/artifact-budgets.json",
+					"scripts/install/previous-releases.mjs",
+					"scripts/lib/upgrade-chain.mjs",
+				],
+			},
+		},
+	]);
+});
+
+test("the standalone build prepares archives for the releases the dispatching commit's selector picks, not the tag's", () => {
+	const step = workflow("build-standalone-cli.yml").jobs.build.steps.find(
+		(s) =>
+			s.name === "Build the releases the upgrade tests start from, as archives",
+	);
+	const ws = mkdtempSync(join(tmpdir(), "pl-olds-"));
+	const mark = 'mkdir -p "$1" && echo "$2" > "$1/how"';
+	runStep(
+		step,
+		{ ...step.env, GITHUB_WORKSPACE: ws, RUNNER_TEMP: ws },
+		{
+			node: `mark() { ${mark}; }
+case "$*" in
+  -p*) echo 0.5.10 ;;
+  *.release-tools/scripts/install/previous-releases.mjs*) printf '0.5.0\n0.5.9\n' ;;
+  *scripts/install/previous-releases.mjs*) printf '0.5.1\n' ;;
+  *scripts/build-standalone.mjs*) mark "\${@: -2:1}" built ;;
+esac`,
+			npm: '[ "$1 $2" = "view prismalens@0.5.9" ] && echo v0.5.9; exit 0',
+			gh: `mark() { ${mark}; }; mark "\${@: -1}" downloaded`,
+		},
+		ws,
+	);
+	const old = join(ws, "dist", "old");
+	assert.deepEqual(
+		readdirSync(old)
+			.sort()
+			.map((v) => [v, readFileSync(join(old, v, "how"), "utf8").trim()]),
+		[
+			["0.5.0", "built"],
+			["0.5.9", "downloaded"],
+		],
+	);
+});
+
+test("the desktop build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate", () => {
+	assert.deepEqual(
+		budgetCheckouts("build-desktop-app.yml"),
+		TAG_THEN_TOOLS_CHECKOUT,
+	);
+});
+
+/** Runs a step's script in `cwd`, which stands in for the tag's checkout. */
+function runInCheckout(script, cwd, env = {}) {
+	const r = spawnSync("bash", ["-e", "-c", script], {
+		cwd,
+		encoding: "utf8",
+		env: { ...process.env, ...env },
+	});
+	assert.equal(r.status, 0, r.stderr);
+	return r.stdout;
+}
+
+test("the standalone gate hands check-artifact.mjs the archive and the .release-tools budgets", () => {
+	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
+	const archive = "dist/standalone/prismalens-0.5.10-linux-x64.tar.gz";
+	mkdirSync(join(box, "dist", "standalone"), { recursive: true });
+	writeFileSync(join(box, archive), "");
+	const step = stepOf(
+		"build-standalone-cli.yml",
+		"build",
+		BUDGET_GATES["build-standalone-cli.yml"],
+	);
+	// `node` is a shell function here, so the script's arguments are recorded and nothing runs.
+	const out = runInCheckout(`node() { printf '%s\n' "$@"; }\n${step.run}`, box);
+	assert.deepEqual(out.trim().split("\n"), [
+		"scripts/check-artifact.mjs",
+		archive,
+		"--budgets",
+		TOOLS_BUDGETS,
+	]);
+});
+
+test("the desktop gate takes its four numbers from the .release-tools budgets, not the tag's", () => {
+	const box = mkdtempSync(join(tmpdir(), "pl-budgets-"));
+	const budgets = (path, mb, files, baseMb, baseFiles) => {
+		mkdirSync(dirname(join(box, path)), { recursive: true });
+		writeFileSync(
+			join(box, path),
+			JSON.stringify({
+				"desktop-Linux": {
+					mb,
+					files,
+					baseline: { mb: baseMb, files: baseFiles },
+				},
+			}),
+		);
+	};
+	budgets("scripts/artifact-budgets.json", 1, 2, 3, 4);
+	budgets(TOOLS_BUDGETS, 11, 22, 33, 44);
+	const gate = "packages/desktop/scripts/check-release-paths.mjs";
+	mkdirSync(dirname(join(box, gate)), { recursive: true });
+	writeFileSync(
+		join(box, gate),
+		"console.log(JSON.stringify(process.argv.slice(2)));\n",
+	);
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		BUDGET_GATES["build-desktop-app.yml"],
+	);
+	// The Actions expression adds --paths on Windows only; on Linux it is empty.
+	const out = runInCheckout(step.run.replace(/\$\{\{.*?\}\}/g, ""), box, {
+		RUNNER_OS: "Linux",
+	});
+	assert.deepEqual(JSON.parse(out), [
+		"--max-mb",
+		"11",
+		"--max-files",
+		"22",
+		"--base-mb",
+		"33",
+		"--base-files",
+		"44",
+	]);
+});
+
+test("no step in either build workflow reads the tag checkout's artifact-budgets.json, by path or by check-artifact.mjs's default", () => {
+	const readers = Object.keys(BUDGET_GATES).flatMap((file) =>
+		Object.entries(workflow(file).jobs).flatMap(([job, { steps = [] }]) =>
+			steps
+				.filter(({ run = "" }) => {
+					const byPath =
+						/(?<!\.release-tools\/)scripts\/artifact-budgets\.json/.test(run);
+					const byDefault =
+						run.includes("check-artifact.mjs") &&
+						!run.includes(`--budgets ${TOOLS_BUDGETS}`);
+					return byPath || byDefault;
+				})
+				.map((s) => `${file} ${job}: ${s.name}`),
+		),
+	);
+	assert.deepEqual(readers, []);
 });

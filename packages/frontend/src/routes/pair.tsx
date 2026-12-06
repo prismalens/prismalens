@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The page a pairing link opens (ADR 0004 §8). The token rides in the URL
+ * The page a pairing link opens. The token rides in the URL
  * fragment, so it never reaches a server log. The page reads it, drops it
  * from the address bar and redeems it at once: no
  * form, no click. The device's name is the link's label, else its model, else

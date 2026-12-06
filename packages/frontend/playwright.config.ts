@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { execSync } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
@@ -42,6 +42,12 @@ const repoRoot = resolve(__dirname, "../..");
 const PL_UP = process.env.PL_UP_E2E === "1";
 /** Against a production build the API serves (scripts/ui-shots.sh), not the Vite dev server. */
 const BUILT = process.env.PRISMALENS_E2E_BUILT === "1";
+// The Windows basic-journeys leg (e2e-browser.yml) after a full `pnpm build`: it reuses the built API
+// and skips the sim's profile seeds, since that spec makes its own fixtures.
+const BASIC_ONLY =
+	BUILT &&
+	process.env.PRISMALENS_SIM_PREBUILT === "1" &&
+	process.env.PRISMALENS_E2E_BASIC_ONLY === "1";
 const PL_UP_PORT = process.env.PL_UP_PORT ?? "3100";
 // `pl-up-e2e.mjs` installs into this prefix and runs its workspace under it;
 // the pl-up spec reads the same variable to pair with `pl pair --operator`.
@@ -147,10 +153,15 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 		});
 	}
 	// Built once and run from dist: `nest start` per stack would rebuild one outDir concurrently.
-	execSync("pnpm --filter @prismalens/api build", {
-		cwd: repoRoot,
-		stdio: "inherit",
-	});
+	if (!BASIC_ONLY)
+		execSync("pnpm --filter @prismalens/api build", {
+			cwd: repoRoot,
+			stdio: "inherit",
+		});
+	else if (!existsSync(join(repoRoot, "packages/api/dist/src/main.js")))
+		throw new Error(
+			"PRISMALENS_E2E_BASIC_ONLY=1 needs a built API; run `pnpm build` first",
+		);
 }
 
 const PAIRED_STATE = join(ownStack.workspaceDir, "paired-state.json");
@@ -166,6 +177,40 @@ const QUARANTINE = /@quarantine/;
 // Scenarios that empty their stack (Settings, Reset data) never share one: the main run skips
 // them and e2e-browser.yml runs them on their own, one worker, in a separate job (#1154).
 const RESETS = /@reset-data/;
+
+// basic-journeys.spec.ts reads GitHub and GitLab and opens folders through this preload, in each
+// stack's API only; it fakes nothing outside its fixture repositories and test-owned folders.
+const HOSTS_PRELOAD = pathToFileURL(
+	join(repoRoot, "scripts/fakes/basic-journey-hosts.mjs"),
+).href;
+const OUTPUT_DIR = join(__dirname, "test-results");
+const BASIC_JOURNEYS = /journeys[\\/]basic-journeys\.spec\.ts$/;
+
+/** Whether the CLI runs `project`: no --project at all, `--project=a`, or `--project a b`. */
+function runsProject(argv: string[], project: string): boolean {
+	let listing = false;
+	let filtered = false;
+	for (const arg of argv) {
+		if (arg.startsWith("--project=")) {
+			filtered = true;
+			if (arg.slice("--project=".length) === project) return true;
+			listing = false;
+		} else if (arg === "--project") listing = filtered = true;
+		else if (arg.startsWith("-")) listing = false;
+		else if (listing && arg === project) return true;
+	}
+	return !filtered;
+}
+
+// Every stack of the run gets the standby Date (real time plus skips), so other projects in
+// the same run share it; it jumps only when a test calls advanceBasicJourneyClock
+// (e2e/journeys/basic-journey-clock.ts).
+const BASIC_CLOCK =
+	!PL_UP && (BASIC_ONLY || runsProject(process.argv, "basic-journeys"));
+const stackConditions = [
+	...(process.env.PRISMALENS_CONDITIONS ?? "").split(",").filter(Boolean),
+	...(BASIC_CLOCK ? ["standby"] : []),
+].join(",");
 
 const baseURL = PL_UP ? `http://localhost:${PL_UP_PORT}` : ownStack.frontendURL;
 
@@ -216,13 +261,17 @@ export default defineConfig({
 				// on each server's own ready line, since a URL probe hangs under WSL2 mirrored
 				// networking, and Vite keeps --strictPort so a taken port fails the run.
 				...stacks.map((stack) => ({
-					command: `node "${join(repoRoot, "scripts/sim/sim.mjs")}" up --profile bare --mode ${BUILT ? "built" : "dev"} --foreground`,
+					command: `node "${join(repoRoot, "scripts/sim/sim.mjs")}" up --profile bare --mode ${BUILT ? "built" : "dev"} --foreground${BASIC_ONLY ? " --no-seeds" : ""}`,
 					cwd: repoRoot,
 					wait: { stdout: /sim: ready/ },
 					env: {
 						...stackEnv(stack),
+						NODE_OPTIONS:
+							`${process.env.NODE_OPTIONS ?? ""} --import ${HOSTS_PRELOAD}`.trim(),
+						PRISMALENS_E2E_OWNED_ROOTS: [e2eRoot, OUTPUT_DIR].join(delimiter),
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_SIM_DIR: join(stack.workspaceDir, "sim"),
+						PRISMALENS_CONDITIONS: stackConditions,
 					},
 					reuseExistingServer: false,
 					// Each stack's sim, API and Vite lines reach the CI log, so a stack that never
@@ -241,7 +290,7 @@ export default defineConfig({
 			]
 		: [
 				{
-					// The browser pairs the way the host's own does (ADR 0004 §8):
+					// The browser pairs the way the host's own does:
 					// one operator link per stack, redeemed once, its cookie shared by
 					// that stack's worker.
 					name: "pair",
@@ -261,6 +310,7 @@ export default defineConfig({
 						/\.test\.ts$/,
 						/e2e[\\/]bar[\\/]/,
 						/e2e[\\/]sim[\\/]/,
+						BASIC_JOURNEYS,
 					],
 					grepInvert: [QUARANTINE, RESETS],
 					dependencies: ["pair"],
@@ -274,11 +324,27 @@ export default defineConfig({
 						/\.test\.ts$/,
 						/e2e[\\/]bar[\\/]/,
 						/e2e[\\/]sim[\\/]/,
+						BASIC_JOURNEYS,
 					],
 					grep: RESETS,
 					grepInvert: QUARANTINE,
 					dependencies: ["pair"],
 					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
+				},
+				{
+					// One full journey per agent and code host; e2e-browser.yml runs it on the Linux
+					// shards and on one Windows built-mode leg.
+					name: "basic-journeys",
+					testMatch: BASIC_JOURNEYS,
+					grepInvert: [QUARANTINE, RESETS],
+					dependencies: ["pair"],
+					use: {
+						...devices["Desktop Chrome"],
+						// Keep DOM and network evidence without encoding a continuous filmstrip.
+						trace: { mode: "retain-on-failure", screenshots: false },
+						viewport: { width: 1440, height: 900 },
+						storageState: PAIRED_STATE,
+					},
 				},
 				{
 					name: "journeys",
@@ -305,6 +371,7 @@ export default defineConfig({
 						/\.test\.ts$/,
 						/e2e[\\/]bar[\\/]/,
 						/e2e[\\/]sim[\\/]/,
+						BASIC_JOURNEYS,
 					],
 					grep: QUARANTINE,
 					dependencies: ["pair"],

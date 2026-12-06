@@ -1,38 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * ACP → canonical stream adapter (Tier-1, ADR-0008).
- *
- * Normalises a rented harness's native event stream — deepagents driven over the
- * **Agent Client Protocol** (`deepagents --acp`, JSON-RPC over stdio) — into the
- * ONE canonical vocabulary the UI consumes (`@prismalens/contracts`
- * `CanonicalEvent`). This seam is what lets every harness look identical to the
- * supervisor + drill-down UI.
- *
- * Supersedes the in-process `deepagentsjs` library + its LangChain
- * `streamEvents(v2)` adapter (ADR-0008, 2026-06-29): the deepagents CLI now runs
- * out-of-process and speaks ACP.
- *
- * ACP shape differences this adapter reconciles into the canonical stream:
- * - Assistant text arrives as incremental `agent_message_chunk` deltas, NOT one
- *   "model message end". We accumulate the deltas and flush them as the `text` of
- *   the `agent_step` that announces the next tool call (or as a trailing text-only
- *   step at branch end) — restoring the canonical "text + the tool calls it
- *   decided on" bundling.
- * - A tool call is announced by a `tool_call` update (status `pending`) and
- *   resolved by one or more `tool_call_update`s; we pair them by `toolCallId` and
- *   emit `tool_result` only on a terminal (`completed`/`failed`) update.
- * - A sub-agent the agent announces with `subagent_update` (ACP's Subagent Sessions
- *   RFD) streams in its own session: its steps carry `path: [sessionId]` and its
- *   title as `label`. An agent that sends no sessions but stamps
- *   `_meta.claudeCode.parentToolUseId` nests under that call; anything else is the
- *   branch top, `path: []` (#1025).
- *
- * Scope (Slice 0): a single branch. The adapter owns the per-branch monotonic
- * `seq` and stamps `ts`, so it is the single ordering authority for a branch's
- * stream (the UI's idempotent-upsert key is `(branchId, seq)`).
- */
 import type {
 	AgentLoadoutReport,
 	Artifact,

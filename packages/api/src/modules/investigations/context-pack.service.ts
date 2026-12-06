@@ -75,20 +75,20 @@ function intersect<T>(a: Set<T>, b: Set<T>): Set<T> {
 }
 
 /**
- * Assembles the CONTEXT PACK (ADR-0016 §5) for one incident: host-side facts the
+ * Assembles the CONTEXT PACK for one incident: host-side facts the
  * rented harness cannot reach by iterating over logs, metrics, and the repo in its
  * cwd — deploy/config changes in the alert window, the one-hop service
  * neighbourhood, and prior similar incidents.
  *
- * PRE-dispatch (ADR-0011 amendment 2026-07-09), pulled on demand (ADR-0022).
+ * PRE-dispatch, pulled on demand.
  * Deliberately does NOT import {@link OverlayService} — that one is POST-report
  * enrichment keyed on report hypotheses, computed after the run. This reuses only
  * the query shapes {@link OverlayService} already proved out (affected-service
  * resolution, {@link computeWindow}), not the service itself.
  *
  * {@link assemble} never throws: a family whose query fails is recorded in
- * `unavailable` with its reason and the other families still fill (ADR-0022,
- * honest degradation). Returns `null` only when the incident does not exist.
+ * `unavailable` with its reason and the other families still fill (honest
+ * degradation). Returns `null` only when the incident does not exist.
  */
 @Injectable()
 export class ContextPackService {

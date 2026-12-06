@@ -8,7 +8,7 @@
  *
  * They are serial. There is no first-run wizard and no account: the host's
  * browser pairs like any other device, through a link that carries the
- * operator's scopes (ADR 0001 §2, 0004 §8). The first test pairs through the
+ * operator's scopes. The first test pairs through the
  * startup link `pl up` printed and saves the cookie; the rest start from it.
  */
 
@@ -55,7 +55,7 @@ test("first run: a fresh artifact serves the SPA from the same origin as its API
 	// The root is guarded and this browser holds no device cookie, so the guard
 	// resolves in the browser and sends it to /pair. That proves the bundle
 	// loaded and reached the API on this same origin; a blank page proves it
-	// did not. Being on the host grants nothing (ADR 0004 §8).
+	// did not. Being on the host grants nothing.
 	await page.waitForURL(/\/pair/, { timeout: 30_000 });
 	await expect(page.getByText("Nothing to pair")).toBeVisible();
 
@@ -102,7 +102,6 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 	await expect(phonePage).toHaveURL(/\/incidents/, { timeout: 30_000 });
 	expect((await phonePage.request.get("/api/incidents")).status()).toBe(200);
 
-	// Non-escalation (ADR 0004 §8): a paired device can neither mint nor revoke.
 	const mint = await phonePage.request.post("/api/pairing/links", { data: {} });
 	expect(mint.status()).toBe(403);
 	expect((await phonePage.request.get("/api/pairing/devices")).status()).toBe(

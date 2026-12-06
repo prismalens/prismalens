@@ -119,7 +119,7 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"@prismalens/database": "the engine must not depend on @prismalens/database \u00e2\u20ac\u201d it stays db-clean per ADR-0011.",
+									"@prismalens/database": "the engine must not depend on @prismalens/database \u00e2\u20ac\u201d it stays db-clean.",
 									"@prismalens/integrations": "the engine must not depend on @prismalens/integrations \u00e2\u20ac\u201d that couples it to app-side external services.",
 									"@prismalens/auth": "the engine must not depend on @prismalens/auth \u00e2\u20ac\u201d that couples it to the app's auth layer.",
 									"@prismalens/api": "the engine must not depend on @prismalens/api \u00e2\u20ac\u201d that couples it to the app.",

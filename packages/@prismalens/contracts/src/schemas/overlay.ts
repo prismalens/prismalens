@@ -2,11 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Reduce overlay schema (ADR-0016 §5c — "the moat").
+ * Reduce overlay schema ("the moat").
  *
  * The overlay is APP-SIDE post-report enrichment computed BESIDE the canonical
- * engine report when an investigation result is persisted (ADR-0011 keeps the
- * ENGINE db-clean — none of this lives in @prismalens/engine). It is deterministic
+ * engine report when an investigation result is persisted (the
+ * ENGINE stays db-clean — none of this lives in @prismalens/engine). It is deterministic
  * — NO LLM: keyword correlation against the deploy/change timeline, service-graph
  * proximity ranking, and Jaccard similarity vs past incidents.
  *
@@ -60,17 +60,6 @@ export const ServiceProximitySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ServiceProximity = z.infer<typeof ServiceProximitySchema>;
 
-/**
- * A past incident like this one, ranked, with the reasons it matched and what
- * actually caused it when someone recorded that (#338). No numeric score: the
- * report says why, not how sure (ADR-0002 epistemics).
- *
- * The ordering is still the deterministic one — Jaccard over the incidents'
- * alert-label sets, plus a same-service and a shared-cause-category bonus — and
- * the score it produces is still written to `IncidentSimilarity`. It just does
- * not reach the reader: `rank` and `matchedOn` carry what the score was being
- * used to say.
- */
 export const SimilarIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		incidentId: z.string(),

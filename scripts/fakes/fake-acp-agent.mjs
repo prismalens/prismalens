@@ -108,6 +108,9 @@ const AGENT_MODES = {
 		],
 	},
 };
+// `--cli-version`: what `<bin> --version` prints, as the host's version probe reads it.
+const versionArg = process.argv.indexOf("--cli-version");
+const CLI_VERSION = versionArg > -1 ? process.argv[versionArg + 1] : null;
 const asArg = process.argv.indexOf("--as");
 const AS = asArg > -1 ? process.argv[asArg + 1] : "claude-agent-acp";
 /** The name and version a fake installed as another agent reports; the scripts speak as the default one. */
@@ -117,7 +120,11 @@ const AS_INFO =
 	});
 const agentInfo = (
 	/** @type {{ name: string, version: string } | undefined} */ scripted,
-) => AS_INFO[AS] ?? scripted ?? { name: "fake-acp-agent", version: "0" };
+) => {
+	const info = AS_INFO[AS] ??
+		scripted ?? { name: "fake-acp-agent", version: "0" };
+	return CLI_VERSION ? { ...info, version: CLI_VERSION } : info;
+};
 /** The commands this agent advertises after a session opens, as a real agent does (agent-commands.json). */
 const AGENT_COMMANDS = JSON.parse(
 	readFileSync(join(HERE, "agent-commands.json"), "utf8"),
@@ -227,12 +234,12 @@ export function mcpReplyJson(body, contentType) {
 /**
  * Puts the fake on PATH under the harness binaries the registry looks for.
  * @param {string} binDir
- * @param {{ session?: string, binaries?: string[], stateDir?: string, mcp?: boolean }} [opts]
+ * @param {{ session?: string, binaries?: string[], stateDir?: string, mcp?: boolean, version?: string }} [opts]
  */
 export function installFakeAgent(binDir, opts = {}) {
 	const session = opts.session ?? "success";
 	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp"];
-	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}`;
+	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}${opts.version ? ` --cli-version "${opts.version}"` : ""}`;
 	for (const bin of binaries) {
 		const target = join(binDir, bin);
 		const own = `${args} --as "${bin}"`;
@@ -338,11 +345,17 @@ function run() {
 	const cap = (/** @type {string} */ name) => existsSync(join(CAPS_DIR, name));
 	const configOf = () =>
 		script.configOptions ? { configOptions: script.configOptions } : {};
-	/** The script's modes, or the default set, with the mode a switch took as current. */
+	/** The script's modes, or the default set, with the mode a switch took as current; null: it offers none. */
 	const sessionModes = () => {
+		if (script.modes === null) return null;
 		// A fake installed as another agent speaks that agent's modes, a reloaded script's too (#1168).
 		const modes = (AS_INFO[AS] ? null : script.modes) ?? DEFAULT_MODES;
 		return { ...modes, currentModeId: currentMode ?? modes.currentModeId };
+	};
+	/** `modes` for a session answer; an agent with no modes leaves the field out (ACP session-modes). */
+	const modesOf = () => {
+		const modes = sessionModes();
+		return modes ? { modes } : {};
 	};
 
 	const send = (/** @type {unknown} */ message) =>
@@ -685,9 +698,11 @@ function run() {
 	 */
 	async function tool(sessionId, step, meta = {}) {
 		// `{{cwd}}` in a call is the run's own copy, as a harness would print it.
+		calls += 1;
 		const t = JSON.parse(
 			JSON.stringify(step)
 				.replaceAll("{{cwd}}", JSON.stringify(cwd).slice(1, -1))
+				.replaceAll("{{call}}", `${process.pid}-${calls}`)
 				.replace(/\{\{env:([A-Z0-9_]+)\}\}/g, (_, name) =>
 					JSON.stringify(process.env[name] ?? "").slice(1, -1),
 				),
@@ -724,7 +739,7 @@ function run() {
 					kind,
 					rawInput: t.rawInput,
 				},
-				options: [
+				options: t.permissionOptions ?? [
 					{ optionId: "allow", name: "Allow", kind: "allow_once" },
 					{
 						optionId: "allow_always",
@@ -734,9 +749,24 @@ function run() {
 					{ optionId: "reject", name: "Reject", kind: "reject_once" },
 				],
 			});
-			allowed =
-				answer.outcome?.outcome === "selected" &&
-				answer.outcome.optionId?.startsWith("allow") === true;
+			const selected =
+				answer.outcome?.outcome === "selected" ? answer.outcome.optionId : null;
+			// With its own options, only one it offered counts, so a host sending another id fails.
+			const offered = t.permissionOptions?.find((o) => o.optionId === selected);
+			allowed = t.permissionOptions
+				? offered?.kind.startsWith("allow_") === true
+				: selected?.startsWith("allow") === true;
+			if (t.permissionReceipt)
+				notify(sessionId, {
+					sessionUpdate: "agent_message_chunk",
+					content: text(
+						selected === null
+							? "Permission reply: cancelled."
+							: t.permissionOptions && !offered
+								? `Permission reply: ${selected} was not offered.`
+								: `Permission reply: ${selected}.`,
+					),
+				});
 		}
 		notify(sessionId, {
 			sessionUpdate: "tool_call_update",
@@ -762,6 +792,8 @@ function run() {
 	const forking = () => script.fork === true || cap("fork");
 	/** The agent message a `say` belongs to: one per stretch between tools. */
 	let segment = 0;
+	/** Tool calls this process made, for `{{call}}` in a step's id. */
+	let calls = 0;
 	function logHistory(
 		/** @type {string} */ id,
 		/** @type {"user" | "agent"} */ role,
@@ -842,16 +874,30 @@ function run() {
 		// The host's "your report did not validate" retry gets the script's own answer.
 		const retry =
 			prompt.startsWith("Your final message did not") && script.retry;
+		// The new message picks it on any turn, a fresh process's first too. The host puts it last, after
+		// any handoff, which lists earlier messages, so only the last paragraph counts; its latest match wins.
+		const said =
+			spokenPart(prompt)
+				.split(/\n\s*\n/)
+				.at(-1) ?? "";
+		const asked = (script.promptWhen ?? [])
+			.map((w) => ({ steps: w.steps, at: said.lastIndexOf(w.match) }))
+			.filter((w) => w.at > -1)
+			.sort((a, b) => b.at - a.at)[0]?.steps;
+		const resumed =
+			script.resumedWhen !== undefined && prompt.includes(script.resumedWhen);
 		// `steer` answers a message to the run still in this process; `followUp` one after session/load.
 		const steps = retry
 			? script.retry
-			: turns <= scripted.length
-				? scripted[turns - 1]
-				: !loaded && script.steer
-					? script.steer
-					: (script.followUpWhen?.find((w) => prompt.includes(w.match))
-							?.steps ??
-						script.followUp ?? [{ say: "{{reply}}" }]);
+			: asked
+				? asked
+				: turns <= scripted.length && !resumed
+					? scripted[turns - 1]
+					: !loaded && script.steer
+						? script.steer
+						: (script.followUpWhen?.find((w) => prompt.includes(w.match))
+								?.steps ??
+							script.followUp ?? [{ say: "{{reply}}" }]);
 		respond = {};
 		cancelRequested = false;
 		segment = 0;
@@ -928,7 +974,7 @@ function run() {
 				await connect(msg.params?.mcpServers);
 				reply({
 					sessionId,
-					modes: sessionModes(),
+					...modesOf(),
 					...(script.configOptions
 						? { configOptions: script.configOptions }
 						: {}),
@@ -939,7 +985,7 @@ function run() {
 				// Takes a mode it lists and says so, as an agent reports its own mode (ACP session-modes).
 				const modeId = String(msg.params?.modeId ?? "");
 				if (cap("holdSetMode")) await new Promise((r) => setTimeout(r, 30_000));
-				if (!sessionModes().availableModes.some((m) => m.id === modeId)) {
+				if (!sessionModes()?.availableModes.some((m) => m.id === modeId)) {
 					send({
 						jsonrpc: "2.0",
 						id: msg.id,
@@ -998,14 +1044,14 @@ function run() {
 				// A held mode switch needs one to make: the session comes back in another mode.
 				if (cap("holdSetMode"))
 					currentMode =
-						sessionModes().availableModes.find(
-							(m) => m.id !== sessionModes().currentModeId,
+						sessionModes()?.availableModes.find(
+							(m) => m.id !== sessionModes()?.currentModeId,
 						)?.id ?? null;
 				replayPrompts(sessionId);
 				await play(sessionId, script.load ?? [], "");
 				if (cap("replayComplete"))
 					notify(sessionId, { sessionUpdate: "replay_complete" });
-				reply({ modes: sessionModes(), ...configOf() });
+				reply({ ...modesOf(), ...configOf() });
 				advertise();
 				// A stored goal the agent starts on its own once the session is back (#1168).
 				if (cap("autoTurn"))
@@ -1071,7 +1117,7 @@ function run() {
 				}
 				turns = (script.turns ?? []).length;
 				loaded = true;
-				reply({ modes: sessionModes(), ...configOf() });
+				reply({ ...modesOf(), ...configOf() });
 				advertise();
 				return;
 			}
@@ -1156,4 +1202,10 @@ function run() {
 	});
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) run();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	// A version probe (`<bin> --version`) gets the version alone, as the real CLI prints it.
+	if (CLI_VERSION && process.argv.includes("--version"))
+		process.stdout.write(`${CLI_VERSION}
+`);
+	else run();
+}

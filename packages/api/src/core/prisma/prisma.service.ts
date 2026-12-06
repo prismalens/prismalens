@@ -250,7 +250,6 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 		return db.incidentSimilarity;
 	}
 
-	// Device pairing (ADR 0004 §8)
 	get pairingLink() {
 		return db.pairingLink;
 	}

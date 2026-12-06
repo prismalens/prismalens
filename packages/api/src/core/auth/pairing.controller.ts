@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Device pairing (ADR 0004 §8).
+ * Device pairing.
  *
  * `redeem` is public: a device arrives with nothing but the link. Everything
  * else is the operator's, and a paired device is refused: a device can never

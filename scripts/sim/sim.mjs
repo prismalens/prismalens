@@ -598,7 +598,8 @@ async function up() {
 			"{slowUrl}",
 			slowUrl ?? "no slow link in this profile",
 		);
-	const seeds = profileSeeds(profile);
+	// --no-seeds: a caller that makes its own fixtures (the basic-journeys Windows leg) skips them.
+	const seeds = flag("--no-seeds") ? [] : profileSeeds(profile);
 	for (const seed of seeds) {
 		log(`seed ${seed.id}`);
 		const r = runLine(
@@ -882,7 +883,7 @@ else if (cmd === "sheet" && existsSync(join(SIM, "sheet.md")))
 	console.log(readFileSync(join(SIM, "sheet.md"), "utf8"));
 else {
 	console.log(
-		"Usage: pnpm sim up [--profile bare|ci|all|<condition>] [--only a,b] [--ref <branch|sha>] [--mode packed|built|dev] [--rebuild] [--measure] [--foreground] [--real-agents]\n       pnpm sim down\n       pnpm sim sheet\n       pnpm sim pair\n       pnpm sim restart\n       pnpm sim judge-evidence [--out <dir>] [--references <dir>] [--themes dark,light] [--no-checks] [--checks-sim <dir>]\n       pnpm sim bar-checks [--out <dir>] [--sim <dir>] [--only 1,7] [--fast] [--report-only]\n       pnpm sim recall make --out <dir> --key <key.json> | score --key <key.json> --answers <result.md>\n       pnpm sim real-agent [--agent claude-code|codex] [--case rewind] [--out <dir>]\n       pnpm sim report [--stamps <dir>] [--out <dir>] [--base <dir|sha>] [--compare <old-sha> <new-sha> [--allow-noisy]]\n       pnpm sim f1 [--case h|f|all] [--out <dir>]\n       pnpm sim baseline [--out <dir>] [--profile all] [--themes dark,light] [--skip-walk] [--skip-judge] [--skip-f1] [--allow-dirty]",
+		"Usage: pnpm sim up [--profile bare|ci|all|<condition>] [--only a,b] [--ref <branch|sha>] [--mode packed|built|dev] [--rebuild] [--measure] [--foreground] [--real-agents] [--no-seeds]\n       pnpm sim down\n       pnpm sim sheet\n       pnpm sim pair\n       pnpm sim restart\n       pnpm sim judge-evidence [--out <dir>] [--references <dir>] [--themes dark,light] [--no-checks] [--checks-sim <dir>]\n       pnpm sim bar-checks [--out <dir>] [--sim <dir>] [--only 1,7] [--fast] [--report-only]\n       pnpm sim recall make --out <dir> --key <key.json> | score --key <key.json> --answers <result.md>\n       pnpm sim real-agent [--agent claude-code|codex] [--case rewind] [--out <dir>]\n       pnpm sim report [--stamps <dir>] [--out <dir>] [--base <dir|sha>] [--compare <old-sha> <new-sha> [--allow-noisy]]\n       pnpm sim f1 [--case h|f|all] [--out <dir>]\n       pnpm sim baseline [--out <dir>] [--profile all] [--themes dark,light] [--skip-walk] [--skip-judge] [--skip-f1] [--allow-dirty]",
 	);
 	process.exitCode = cmd ? 1 : 0;
 }

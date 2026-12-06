@@ -156,7 +156,7 @@ export function RowAsk({
 									onClick={state.always}
 									data-testid="row-ask-always"
 								>
-									Always
+									Always allow
 								</Button>
 							</Hint>
 						)}

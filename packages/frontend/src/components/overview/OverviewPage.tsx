@@ -29,11 +29,6 @@ import { StopImpactCard } from "./StopImpactCard";
 import { useOverview } from "./use-overview";
 import { WhyCard } from "./WhyCard";
 
-/**
- * The incident overview (#811 spec screen 2): one page, no tabs. The window
- * never scrolls (ADR 0008 §2): the Situation row takes what it needs, two
- * rows of fixed cards split the rest, and each card scrolls inside itself.
- */
 export function OverviewPage() {
 	const o = useOverview();
 	const { incident } = o.record;

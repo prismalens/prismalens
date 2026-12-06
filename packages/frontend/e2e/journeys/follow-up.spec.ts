@@ -85,7 +85,11 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
 		);
 		const situation = page.getByTestId("situation-brief");
-		await expect(situation).toBeVisible({ timeout: 15_000 });
+		// The brief shows the alerts' sentence until the report loads; the one to keep is the report's.
+		await expect(situation).toContainText(
+			"Database connection pool exhaustion",
+			{ timeout: 15_000 },
+		);
 		const before = await situation.innerText();
 
 		const input = page.getByTestId("composer-input");

@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Auth Guard
- *
- * Global NestJS guard. A request is the operator when it carries a paired
- * device's token (ADR 0004 §8). Respects the @Public() decorator to skip
- * authentication.
- */
-
 import {
 	CanActivate,
 	ExecutionContext,

@@ -89,7 +89,7 @@ export function defaultShell(
 	return { file: shell, args: ["-l"], cwd };
 }
 
-/** The API's environment minus PrismaLens's own secrets, as an agent gets it (ADR 0004 §3). */
+/** The API's environment minus PrismaLens's own secrets, as an agent gets it. */
 export function shellEnv(
 	env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {

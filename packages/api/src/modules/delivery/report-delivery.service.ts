@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Posts a finished investigation to Slack through an incoming webhook (#606,
- * ADR 0008 §1). Off until a webhook is set. A failed post never fails the run:
+ * Posts a finished investigation to Slack through an incoming webhook (#606). Off until a webhook is set. A failed post never fails the run:
  * it lands on the incident timeline so the page says why nothing arrived.
  */
 import { Injectable, Logger } from "@nestjs/common";

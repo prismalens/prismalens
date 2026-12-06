@@ -8,6 +8,7 @@ import {
 	draftPlan,
 	hops,
 	releasesFrom,
+	upgradeSources,
 } from "./upgrade-chain.mjs";
 
 const PUBLISHED = [
@@ -74,4 +75,37 @@ test("each release steps to the next, the newest to the candidate, and the oldes
 	assert.deepEqual(hops(["0.5.0"], "0.5.1"), [
 		{ from: "0.5.0", to: "0.5.1", kind: "step" },
 	]);
+});
+
+test("the installer upgrades from the oldest release, the last patch of each earlier minor and the two newest", () => {
+	const published = [
+		"0.4.0",
+		"0.5.0",
+		"0.5.1",
+		"0.5.2",
+		"0.5.6-nightly.20261111.6",
+		"0.5.9",
+		"0.6.0",
+		"0.6.1",
+		"0.7.0",
+		"0.7.1",
+		"0.7.2",
+		"0.7.3",
+		"0.8.0",
+	];
+	assert.deepEqual(upgradeSources(published, "0.7.4"), [
+		"0.5.0",
+		"0.5.9",
+		"0.6.1",
+		"0.7.2",
+		"0.7.3",
+	]);
+	assert.deepEqual(upgradeSources(published, "0.5.10"), [
+		"0.5.0",
+		"0.5.2",
+		"0.5.9",
+	]);
+	assert.deepEqual(upgradeSources(published, "0.5.2"), ["0.5.0", "0.5.1"]);
+	assert.deepEqual(upgradeSources(published, "0.5.1"), ["0.5.0"]);
+	assert.deepEqual(upgradeSources(published, "0.5.0"), []);
 });

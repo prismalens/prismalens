@@ -18,7 +18,7 @@ import { NotifyChoices } from "./NotifyChoices";
 
 /**
  * Settings, Notifications (#848): where findings go. Finished reports post
- * to a Slack incoming webhook (#606, ADR 0008 §1); the URL is write-only, so
+ * to a Slack incoming webhook (#606); the URL is write-only, so
  * the page only ever learns whether one is set. Threads notify through
  * `NotifyChoices` (#1101 category 4).
  */

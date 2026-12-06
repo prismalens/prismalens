@@ -616,7 +616,6 @@ const GitHostRepoSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** `GET /sources/git-hosts`: one git host's credentials, in the order a repository tries them (#848, ADR 0007 §6). */
 export const GitHostViewSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		host: z.string(),

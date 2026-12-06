@@ -27,10 +27,6 @@ import {
 import { ProjectScriptsSchema } from "../schemas/thread-context.js";
 
 export const repositoriesContract = {
-	/**
-	 * Name a service's code as a local folder or a git URL; validates it and links it as primary (ADR 0004 §2)
-	 * POST /repositories/source
-	 */
 	addSource: oc
 		.route({
 			method: "POST",

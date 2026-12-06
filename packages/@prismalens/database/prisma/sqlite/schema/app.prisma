@@ -20,7 +20,7 @@
 /// A Service is a pure logical entity — source tracking lives in Repository and Deployment.
 model Service {
   id           String  @id @default(uuid())
-  tenantId     String? // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId     String?
   name         String  @unique
   displayName  String?
   description  String?
@@ -47,10 +47,9 @@ model Service {
   @@map("services")
 }
 
-/// Repository is the code a service names: a local folder, a git URL, or a repo a VCS connection discovered (ADR 0004 §2, #629)
 model Repository {
   id            String   @id @default(uuid())
-  tenantId      String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId      String?
   connectionId  String?              // null for a folder or URL the operator typed
   sourceKind    String   @default("url")   // "folder" | "url"
   fullName      String               // "org/repo"
@@ -120,7 +119,7 @@ model ServiceDependency {
 /// Raw event from monitoring systems (immutable)
 model Event {
   id            String    @id @default(uuid())
-  tenantId      String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId      String?
   source        String // prometheus, github, render, generic
   sourceEventId String?
   idempotencyKey String?  @unique
@@ -146,7 +145,7 @@ model Event {
 /// Deduplicated, normalized alert
 model Alert {
   id              String    @id @default(uuid())
-  tenantId        String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId        String?
   // Deliberately NOT unique: a refire outside the flap window opens a NEW
   // episode row under the same key, so reads take the newest row (#231).
   dedupKey        String // Hash for deduplication
@@ -194,7 +193,7 @@ model Alert {
 /// Incident - correlated alerts representing a single business problem
 model Incident {
   id                String    @id @default(uuid())
-  tenantId          String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId          String?
   number            Int       @unique // Managed by application (no autoincrement in SQLite)
   title             String
   description       String?
@@ -269,7 +268,7 @@ model Attachment {
 /// AI-driven investigation of an incident
 model Investigation {
   id                String    @id @default(uuid())
-  tenantId          String?   // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId          String?
   incidentId        String? // null for a scheduled service check until a finding links it (#979)
   serviceId         String? // a scheduled service check's subject (#979)
   repositoryId      String? // a project thread's subject (#1020)
@@ -283,7 +282,7 @@ model Investigation {
   rootCause         String?
   rootCauseCategory String? // code, config, infrastructure, external, unknown
   report            String? // JSON: InvestigationReport
-  overlay           String? // JSON: reduce overlay (ADR-0016 §5c) — app-side post-report enrichment, computed BESIDE the canonical report
+  overlay           String?
   error             String?
   harnessThreadId   String?   @unique // Harness checkpoint thread ID for resume/replay
   harness           String? // the harness the run started with (#743)
@@ -500,7 +499,7 @@ model CheckoutLease {
   @@map("checkout_leases")
 }
 
-/// Durable server-side canonical event record (ADR-0018 store.append) — one row per
+/// Durable server-side canonical event record (store.append) — one row per
 /// CanonicalEvent, the batched target that retired the worker store's no-op append.
 /// Keyed idempotently by (investigationId, branchId, seq): (branchId, seq) is the
 /// canonical stream's per-branch identity, so batch retries are no-ops. The
@@ -604,7 +603,7 @@ model TimelineEntry {
 /// Tracks deployments, commits, config changes that may cause incidents
 model ChangeEvent {
   id          String   @id @default(uuid())
-  tenantId    String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId    String?
   type        String // deployment, config, migration, commit, rollback
   source      String // render, github, manual, argocd, etc.
   timestamp   DateTime
@@ -654,7 +653,7 @@ model IncidentSimilarity {
 /// System settings and configuration
 model Setting {
   id          String   @id @default(uuid())
-  tenantId    String?  // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId    String?
   key         String   @unique
   value       String // JSON
   type        String   @default("string") // string, number, boolean, json, encrypted
@@ -736,7 +735,7 @@ model ReferenceUse {
 /// LOCKED` claim driver is a later, faster implementation of the same contract.
 model Job {
   id              String @id @default(uuid())
-  tenantId        String? // dormant multi-tenancy hedge (ADR-0011 §6) — cloud-only, no reads/writes in OSS core
+  tenantId        String?
   kind            String @default("investigation")
   /// One live job per investigation — the dedupe key that replaced the queue's job id.
   investigationId String @unique

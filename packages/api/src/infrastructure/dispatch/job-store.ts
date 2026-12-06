@@ -5,7 +5,7 @@ import * as clock from "../../core/clock.js";
 
 /**
  * JobStore — the durable claim record behind the in-process dispatch loop
- * (0005 §2: one API process, no worker, no reclaim). A `Job` row is claimed
+ * (one API process, no worker, no reclaim). A `Job` row is claimed
  * exclusively via a conditional UPDATE guarded on `status = 'pending'`; only
  * one caller ever writes it, since dispatch runs inside this one process.
  *

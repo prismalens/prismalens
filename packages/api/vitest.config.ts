@@ -183,6 +183,8 @@ export default defineConfig({
 				"src/modules/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,
 			},
+			// A CI shard sees part of the suite; the merge of the shards holds the floors.
+			...(process.env.VITEST_SHARDED ? { thresholds: undefined } : {}),
 		},
 	},
 });

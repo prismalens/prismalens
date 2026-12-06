@@ -38,7 +38,7 @@ export async function isPaired(
 
 /**
  * `vite dev` only: pair the browser as this machine's host with no link to
- * find. The device is minted and redeemed through the real API (ADR 0004 §8),
+ * find. The device is minted and redeemed through the real API,
  * so dev runs the production auth path; only the click is gone. Off for e2e,
  * which pairs itself (e2e/pair.setup.ts).
  */

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * DB-backed {@link InvestigationStore} adapter (ADR-0018) — folds the run's
+ * DB-backed {@link InvestigationStore} adapter — folds the run's
  * investigation lifecycle (status + timeline + result persistence) into the
  * conductor's create → append → finish|fail ordering, through {@link RunPorts}
  * instead of the internal HTTP surface the forked worker used to call.

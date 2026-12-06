@@ -263,11 +263,17 @@ jobs:
 
   agent-legs:
     name: Agents with a pin
-    if: inputs.agents
+    # Not on an ordinary PR: they run on push to main, nightly, a release PR, a pin bump and a PR labelled
+    # `full-ci` or `tool-search`. A PR with no code runs them, so the called workflow is never all skipped.
+    if: >-
+      (github.event_name == 'push' && inputs.code) || (inputs.agents && (!inputs.pull_request || !inputs.code ||
+      startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
+      contains(github.event.pull_request.labels.*.name, 'full-ci') ||
+      contains(github.event.pull_request.labels.*.name, 'tool-search')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      legs: ${{ steps.legs.outputs.legs }}
+      legs: ${{ steps.split.outputs.legs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -277,13 +283,19 @@ jobs:
         run: |
           legs=$(node scripts/agent-bump.mjs legs)
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
+      # The two slow agents run their matrix rows as two halves.
+      - id: split
+        env:
+          LEGS: ${{ steps.legs.outputs.legs }}
+        run: |
+          legs=$(jq -c '[.[] | if .harness == "opencode" or .harness == "deepagents" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
+          echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
   harness-admission:
     # The pinned agent against aimock, so a red run is the code's and not a model's (#884, #914).
     # One leg per pin.json, whose `tier` 2 leaves the job green on a red leg (`continue-on-error`).
-    name: Agent qualification (${{ matrix.harness }}, scripted model)
+    name: Agent qualification (${{ matrix.harness }}${{ matrix.shard != 0 && format(' {0}/2', matrix.shard) || '' }}, scripted model)
     needs: agent-legs
-    if: inputs.agents
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: ${{ matrix.tier == 2 }}
@@ -332,15 +344,21 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Run the admission (R1-R11) and the behaviour matrix against aimock, 3 times
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
+          # The admission is not split, so the first half alone runs it.
+          ONLY: ${{ matrix.shard == 2 && '--only matrix' || '' }}
         run: |
           set -o pipefail
-          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 | tee admission.log
+          node scripts/admission-fake.mjs "${{ matrix.harness }}" "$GITHUB_WORKSPACE" --repeat 3 $ONLY | tee admission.log
 
       # Tool search (#848): the run above uses each agent's shipped setting; a PR labelled
       # `tool-search` also runs the other mode, so both costs and pass rates show.
       - name: The behaviour matrix with tool search in the other mode
         if: contains(github.event.pull_request.labels.*.name, 'tool-search')
         continue-on-error: true
+        env:
+          PL_MATRIX_SHARD: ${{ matrix.shard != 0 && format('{0}/2', matrix.shard) || '' }}
         run: |
           shipped=$(grep -E "^SEARCH (on|off)$" admission.log | head -1 | cut -d' ' -f2)
           export PL_TOOL_SEARCH=$([ "$shipped" = on ] && echo off || echo on)
@@ -359,7 +377,7 @@ jobs:
 
       # The negative run (#848): with no gateway the model calls no PrismaLens tool, so R8 must fail the gate.
       - name: Without the gateway, the admission must fail
-        if: matrix.harness == 'opencode'
+        if: matrix.harness == 'opencode' && matrix.shard == 1
         env:
           ADMISSION_NO_GATEWAY: "1"
         run: |
@@ -370,11 +388,16 @@ jobs:
 
   # Every release already on npm upgrades through `pl upgrade` to this build's launcher, then switches
   # to a nightly and back (#920, #717). The versions come from `npm view prismalens versions`, never a list.
-  # A pull request runs the Linux leg only; main and the nightly run all three, like `gate-side-checks`.
+  # A release PR runs the Linux leg only, like `gate-side-checks`.
   upgrade-chain:
     name: "Tarball: every published release upgrades to it (${{ matrix.os }})"
     needs: pack
-    if: inputs.full
+    # On a PR only a release PR, a pin bump, a PR with no code or `full-ci` runs it; main and the nightly
+    # run it on all three OSes.
+    if: >-
+      (!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full &&
+      (!inputs.code || startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
+      contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:

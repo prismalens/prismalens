@@ -4,7 +4,7 @@
 import type { FollowUpKind, JobAttachment } from "@prismalens/contracts";
 
 /**
- * The dispatch loop (0005 §2): one process runs every investigation
+ * The dispatch loop: one process runs every investigation
  * in-process, so this loop needs no poll timer, no heartbeat, and no reclaim
  * sweep — there is exactly one writer and it never goes silent without the
  * whole process going down with it. `tick()` runs on `start()`, after every

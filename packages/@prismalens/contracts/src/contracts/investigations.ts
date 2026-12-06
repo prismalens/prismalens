@@ -123,12 +123,6 @@ export const investigationsContract = {
 		.input(IdParamSchema)
 		.output(InvestigationStatusSchema),
 
-	/**
-	 * Get the durable canonical event record for replay/history (ADR-0018).
-	 * Paginated by an exclusive `seq` cursor; events are parsed through the
-	 * CanonicalEvent schema on the way out.
-	 * GET /investigations/:id/events
-	 */
 	getEvents: oc
 		.route({
 			method: "GET",

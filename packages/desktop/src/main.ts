@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The Electron launcher (ADR 0005 §8): a launcher plus a client. It spawns the
- * same backend `pl up` runs as a child, or attaches to one already holding
- * the workspace, opens a window on its loopback URL, and adds presence: a
- * tray, start-at-login, a notification when a run finishes. It
- * never embeds the API.
- */
-
 import { type ChildProcess, execFile, spawnSync } from "node:child_process";
 import {
 	accessSync,
@@ -783,7 +775,6 @@ function writeIdentity(url: string, instanceId: string): void {
 	);
 }
 
-/** The window pairs like any browser (ADR 0004 §8); see `session.ts`. */
 async function pairWindow(dir: string): Promise<void> {
 	const jar = session.defaultSession.cookies;
 	const instanceId = await fetchInstanceId(baseUrl);

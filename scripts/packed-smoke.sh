@@ -406,7 +406,7 @@ const json = (path, init) =>
 		bad("GET /api/pairing/devices", `status ${devices.status}`);
 	}
 
-	// --- the startup link: the host's own session (ADR 0004 §8) ---------------
+	// --- the startup link: the host's own session ---------------
 	// `pl up` prints it after /health answers, so it can trail the boot line.
 	let startupToken = "";
 	for (let i = 0; i < 60 && !startupToken; i++) {

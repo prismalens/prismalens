@@ -2,11 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * `prismalens` / `pl` — the engine CLI (ADR-0010: the engine is a CLI; the desktop
- * app + API drive it). Command bodies live in ../src/cli/* and are loaded lazily so
- * a fast `--help` doesn't pull in the engine. Bodies are implemented separately.
- */
 import { type CommandDef, defineCommand, runMain, showUsage } from "citty";
 import consola from "consola";
 import { cliVersion } from "../src/version.js";

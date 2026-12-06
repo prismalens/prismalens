@@ -8,6 +8,7 @@ import {
 	aliasesFree,
 	entryPointsDeclared,
 	idInFamily,
+	journeyFixtures,
 	orderUnique,
 	secretsMarked,
 } from "./guards.ts";
@@ -136,6 +137,7 @@ export const provider = defineKind({
 		entryPointsDeclared,
 		secretsMarked,
 		aliasesFree,
+		journeyFixtures,
 	],
 	define: defineProvider,
 	index: "ProviderFamilies",

@@ -470,14 +470,6 @@ export function canonicalEventToRow(event: CanonicalEvent): EventRow | null {
 
 export interface BranchGroup {
 	branchId: string;
-	/**
-	 * Best-effort human label for the branch, for the branch-aware stream header
-	 * (ADR-0007 differentiator / ADR-0016 fan-out seam). Derived from the first
-	 * `agent_step` that carries a `label` (its spawning subagent name); the
-	 * canonical `report` event carries no `branchId` (ADR-0016 §2 — reduce is one
-	 * whole-run join, not per-branch), so there is no report-side signal to fall
-	 * back to yet. Null degrades the header to the id alone.
-	 */
 	focus: string | null;
 	rows: EventRow[];
 }
@@ -490,9 +482,8 @@ export interface GroupedEventRows {
 }
 
 /**
- * Group canonical events by `branchId` for the branch-aware investigation stream
- * (ADR-0007 / ADR-0016 — the fan-out seam is latent today: N=1, single "root"
- * branch). PURE, same contract as {@link canonicalEventToRow}.
+ * Group canonical events by `branchId` for the branch-aware investigation stream.
+ * PURE, same contract as {@link canonicalEventToRow}.
  *
  * Upserts by each row's `(branchId, seq)` key (see `EventRow.key`) so a replayed
  * or duplicated event overwrites its prior row in place rather than appending a
@@ -910,11 +901,16 @@ export function summarizeTools(
 	let other = 0;
 	let running = 0;
 	let refused = 0;
+	let failedFiles = 0;
 	for (const r of results) {
 		if (!r) running++;
 		// A refused call never ran: "wrote 1 file" would say it did (#1101 cat 9).
 		else if (opts.refused?.has(r.toolCallId)) refused++;
 		else if (r.toolCategory === "file") {
+			if (!r.ok) {
+				failedFiles++;
+				continue;
+			}
 			const verb = fileVerb(r.name);
 			files.set(verb, (files.get(verb) ?? 0) + 1);
 		} else if (r.toolCategory === "search") search++;
@@ -931,7 +927,11 @@ export function summarizeTools(
 	if (other) parts.push(`ran ${plural(other, "command", "commands")}`);
 	if (running)
 		parts.push(`${running} ${opts.ended ? "not finished" : "running"}`);
-	if (!parts.length && refused) parts.push("nothing ran");
+	if (!parts.length && failedFiles)
+		parts.push(
+			`${plural(failedFiles, "file operation", "file operations")} failed`,
+		);
+	else if (!parts.length && refused) parts.push("nothing ran");
 	return parts.join(", ");
 }
 
@@ -1069,7 +1069,13 @@ function stoppedLine(
 }
 
 const LEVEL_OUTCOMES = new Set(["allowed", "mode_kept", "unattended"]);
-const REFUSED = new Set(["denied", "timed_out", "unattended"]);
+const REFUSED = new Set([
+	"denied",
+	"timed_out",
+	"unattended",
+	"stopped",
+	"restarted",
+]);
 const READS = new Set(["read", "search"]);
 
 /** The one line an ask the level answered leaves; reads and searches leave none (#673 w21). */
@@ -1449,7 +1455,11 @@ export function deriveTranscript(
 				// A follow-up's first message is the boundary, whether or not the end before it was kept (#804 OBJ-028).
 				if (event.resumed && !sawEnd) {
 					sawEnd = true;
-					if (run?.status === "cancelled") {
+					if (
+						run?.status === "cancelled" &&
+						run.completedAt &&
+						Date.parse(run.completedAt) <= Date.parse(event.ts)
+					) {
 						standingAt = items.length;
 						items.push(stoppedLine(run, null));
 					} else if (run?.status === "failed" && providerStopEnd(run)) {
@@ -1972,7 +1982,11 @@ export function deriveTranscript(
 		return items;
 	}
 
-	if (run?.status === "cancelled" && standingAt < 0) {
+	const recordedStop =
+		lastError &&
+		turnOf.get(lastError) === turn &&
+		isStopMessage(lastError.message);
+	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
 		items.push(stoppedLine(run, lastTs));
 	} else if (run?.status === "failed" && standingAt < 0 && !sawError) {

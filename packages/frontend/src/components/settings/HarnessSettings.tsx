@@ -3,18 +3,6 @@
 
 "use client";
 
-/**
- * Settings → Agent (#337/#609 narrowing of #501/ADR-0031).
- *
- * The tier-2 harness that does the investigative legwork. `GET
- * /settings/harnesses` (ADR 0003 §9) is the only source of truth for what is
- * detected on this machine and the gate's own selection verdict, rendered
- * verbatim rather than re-derived here. The picker itself reads and writes
- * `GET`/`PATCH /settings/harness`: the persisted choice and model. That
- * persisted choice loses to `PRISMALENS_HARNESS` when the env var is set
- * (`selection.pinned`), so the picker stays editable but the page says so.
- */
-
 import {
 	ACCESS_LEVELS,
 	HARNESS_REGISTRY,

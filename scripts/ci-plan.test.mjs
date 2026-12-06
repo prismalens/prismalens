@@ -26,6 +26,8 @@ import {
 	firstProof,
 	PLAN_JOB,
 	plan,
+	pushRunPassed,
+	releaseMetadataOnly,
 	SCAN_PATHS,
 	TIER_PACKAGES,
 	turboPackages,
@@ -713,4 +715,100 @@ test("SCAN_PATHS matches the scan files and not their neighbours", () => {
 	assert.equal(hit("packages/api/src/modules/repositories/import/a.ts"), true);
 	assert.equal(hit("packages/api/src/modules/repositories/other.ts"), false);
 	assert.equal(hit(".github/workflows/release.yml"), false);
+});
+
+const RELEASE_FILES = [
+	".release-please-manifest.json",
+	"package.json",
+	"packages/cli/package.json",
+	"packages/cli/CHANGELOG.md",
+	"packages/desktop/package.json",
+	"packages/@prismalens/config/src/acp-registry.json",
+];
+const releasePlan = (over) =>
+	plan({
+		event: "pull_request",
+		headRef: "release-please--branches--main--components--prismalens",
+		files: RELEASE_FILES,
+		packages: [],
+		affected: [],
+		basePassed: true,
+		metadataOnly: true,
+		...over,
+	});
+
+test("a release PR of release metadata on a passed base reuses it: e2e off, every proof tier on", () => {
+	const { reason, ...tiers } = releasePlan({});
+	assert.deepEqual(tiers, {
+		skip: false,
+		code: true,
+		e2e: false,
+		intake: true,
+		full: true,
+		agents: true,
+		scan: true,
+		installer: true,
+		reused: true,
+	});
+	assert.equal(
+		reason,
+		"release PR on a passed base: unit tests, e2e and lint are the base's; the shipping proofs run",
+	);
+});
+
+test("a release PR reuses nothing without a passed base, with any other file, or under full-ci", () => {
+	for (const over of [
+		{ basePassed: false },
+		{ metadataOnly: false },
+		{ labels: ["full-ci"] },
+	]) {
+		const result = releasePlan(over);
+		assert.equal(result.e2e, true, JSON.stringify(over));
+		assert.equal(result.reused, undefined, JSON.stringify(over));
+	}
+	assert.equal(releasePlan({ headRef: "feature" }).reused, undefined);
+});
+
+/** The release files at base and head; `head` overrides what the PR changed in a package.json. */
+const shown = (head) => (rev) =>
+	JSON.stringify({
+		name: "prismalens",
+		scripts: { build: "tsc" },
+		version: rev === "HEAD" ? "0.5.11" : "0.5.10",
+		...(rev === "HEAD" ? head : {}),
+	});
+
+test("releaseMetadataOnly is true for release files whose manifests differ only in version", () => {
+	assert.equal(releaseMetadataOnly(RELEASE_FILES, shown({})), true);
+});
+
+test("releaseMetadataOnly is false for a manifest change beyond version, any other file, or no files", () => {
+	for (const [files, head] of [
+		[RELEASE_FILES, { scripts: { build: "tsc -b" } }],
+		[RELEASE_FILES, { dependencies: { zod: "4.0.0" } }],
+		[["packages/cli/package.json"], { bin: "x.js" }],
+		[[...RELEASE_FILES, "packages/cli/src/index.ts"], {}],
+		[[], {}],
+	])
+		assert.equal(
+			releaseMetadataOnly(files, shown(head)),
+			false,
+			JSON.stringify([files, head]),
+		);
+});
+
+test("pushRunPassed asks for the commit's successful push runs and needs at least one", () => {
+	const calls = [];
+	const answer = (count) => (args) => {
+		calls.push(args);
+		return count;
+	};
+	assert.equal(pushRunPassed("o/r", "abc123", answer("1\n")), true);
+	assert.equal(pushRunPassed("o/r", "abc123", answer("0\n")), false);
+	assert.deepEqual(calls[0], [
+		"api",
+		"repos/o/r/actions/workflows/ci.yml/runs?head_sha=abc123&event=push&status=success",
+		"--jq",
+		".total_count",
+	]);
 });

@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The agents and their launch facts, one row per file under `agents/`. Every agent speaks ACP over stdio
- * (ADR 0003). Copy, `tested` pins and model resolution stay in each product (#916).
- */
 import { antigravity } from "./agents/antigravity.js";
 import { claudeCode } from "./agents/claude-code.js";
 import { codex } from "./agents/codex.js";
@@ -149,7 +145,7 @@ export interface AgentDescriptor {
 	envModelKey?: string;
 	/** The env var that adds one model id to the agent's own list (#673 w57). */
 	customModelEnvKey?: string;
-	/** Provider env vars this agent reads from the host (ADR 0004 §3: an allowlist, never a wildcard). */
+	/** Provider env vars this agent reads from the host (an allowlist, never a wildcard). */
 	providerKeys: readonly string[];
 	/** The env var naming the agent's own config folder (#907). */
 	configDir?: { envKey: string; shownDefault: string };

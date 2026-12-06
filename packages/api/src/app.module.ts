@@ -180,7 +180,7 @@ const orpcLogger = new Logger({ context: "oRPC" });
 
 		// Core
 		PrismaModule,
-		AuthModule, // the loopback rule and device pairing (ADR 0004 §8)
+		AuthModule,
 		SetupModule, // on-ramp status (oRPC)
 		SettingsModule,
 		TelemetryModule,

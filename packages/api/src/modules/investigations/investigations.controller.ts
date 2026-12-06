@@ -319,7 +319,7 @@ export class InvestigationsController {
 			),
 
 			// POST /investigations/:id/cancel - Request cancellation of a run.
-			// Two terminal-write owners (CANCEL slice, ADR-0018), by run state:
+			// Two terminal-write owners (CANCEL slice), by run state:
 			//   - RUNNING: publish on the run's EventBus cancel topic. The dispatch loop
 			//     that holds the claim forwards it to the run's child, which aborts, tears
 			//     down the harness, and owns the terminal "cancelled" write. The
@@ -604,16 +604,21 @@ export class InvestigationsController {
 					// An ask names its own refusal; never a schedule's words (#1101 cat 5).
 					if (run && startedByPrismaLens(run))
 						requireOwner(request, ASK_REFUSAL.startedByPrismaLens);
-					const always =
-						answer.kind === "permission" && answer.scope === "always";
+					const rememberForSchedule = !input.answer && input.always === true;
 					if (
-						always &&
-						(answer.kind !== "permission" ||
-							answer.decision !== "approve" ||
-							!run?.scheduleId)
+						rememberForSchedule &&
+						(input.decision !== "approve" || !run?.scheduleId)
 					)
 						throw new ORPCError("BAD_REQUEST", {
 							message: "Always allow is for a schedule's runs.",
+						});
+					if (
+						answer.kind === "permission" &&
+						answer.scope === "always" &&
+						answer.decision !== "approve"
+					)
+						throw new ORPCError("BAD_REQUEST", {
+							message: "Always allow requires approval.",
 						});
 					const host = isOwner(request);
 					const closed = await this.asks
@@ -631,7 +636,7 @@ export class InvestigationsController {
 							throw e;
 						});
 					const outcome = closed.outcome as AnswerAskResult["outcome"];
-					if (always && outcome === "approved")
+					if (rememberForSchedule && outcome === "approved")
 						await this.investigationsService.rememberAsk(input.id, input.askId);
 					return { outcome };
 				},
@@ -641,7 +646,6 @@ export class InvestigationsController {
 			cancelSubagent: implement(investigationsContract.cancelSubagent).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
-					// What a sub-agent may do is the host's to stop, like any run's level (ADR 0004 §6).
 					requireOwner(request, "Only the owner can stop a sub-agent.");
 					const row = await this.investigationsService.subagent(
 						input.id,
@@ -1297,7 +1301,7 @@ export class InvestigationsController {
 				(safeParseJsonObject(
 					investigation.report,
 				) as InvestigationReport | null) ?? null,
-			// Reduce overlay (ADR-0016 §5c) — parsed through OverlaySchema so a
+			// Reduce overlay — parsed through OverlaySchema so a
 			// malformed/absent blob degrades to null rather than corrupting the payload.
 			overlay: this.parseOverlay(investigation.overlay),
 			error: investigation.error ?? null,

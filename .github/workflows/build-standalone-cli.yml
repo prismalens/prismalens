@@ -51,7 +51,8 @@ jobs:
   build:
     name: Build & smoke (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # Bounded set measured at 15 min on win32-x64 (run 47633608602); the upgrade guard caps its share at 20.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       # A PR builds linux-x64 only; every target runs nightly, on dispatch and in a release.
@@ -64,6 +65,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.release-tag }}
+
+      # A tag build is judged by the dispatching commit's budgets and upgrade set, so a release can still be finished.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/artifact-budgets.json
+            scripts/install/previous-releases.mjs
+            scripts/lib/upgrade-chain.mjs
+          sparse-checkout-cone-mode: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -96,7 +109,7 @@ jobs:
       # Deepest path under the installer and Scoop prefixes (limit 220), size budget and
       # licence texts (#906). It replaces #905's inline cap.
       - name: Gate the archive
-        run: node scripts/check-artifact.mjs dist/standalone/prismalens-*
+        run: node scripts/check-artifact.mjs dist/standalone/prismalens-* --budgets .release-tools/scripts/artifact-budgets.json
 
       - name: install.ps1 parses under Windows PowerShell 5.1 -File
         if: runner.os == 'Windows'
@@ -225,24 +238,39 @@ jobs:
 
           Remove-Item -Path $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
 
-      # Every stable release npm lists from 0.5.0 on, below this build; never a version kept in this file (#920).
+      # The releases `upgradeSources` picks below this build; never a version kept in this file (#920).
       # The installer, Homebrew and Scoop follow stable only; a nightly skips their checks.
       # A release npm serves as the launcher has its archive on its GitHub release (#717).
-      - name: Build every published release since 0.5.0 as an archive, for the upgrade tests
+      # Worst measured costs (release run 47625136118): a rebuild 240 s on win32-x64, an upgrade 140 s on darwin-arm64.
+      - name: Build the releases the upgrade tests start from, as archives
         if: "!contains(inputs.version, '-')"
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
+          REBUILD_S: "240"
+          UPGRADE_S: "140"
+          UPGRADE_BUDGET_S: "1200"
         run: |
           set -eu
           version=$(node -p "require('./packages/cli/package.json').version")
-          olds=$(node scripts/install/previous-releases.mjs "$version")
+          olds=$(node .release-tools/scripts/install/previous-releases.mjs "$version")
           [ -n "$olds" ] || { echo "::error::no published release below $version"; exit 1; }
+          rebuild=""
           for old in $olds; do
-            if [ -n "$(npm view "prismalens@$old" prismalens.release.tag)" ]; then
+            [ -n "$(npm view "prismalens@$old" prismalens.release.tag)" ] || rebuild="$rebuild $old"
+          done
+          n=$(echo $olds | wc -w); r=$(echo $rebuild | wc -w)
+          planned=$(( r * REBUILD_S + n * UPGRADE_S ))
+          echo "Upgrades from: $(echo $olds); rebuilt from npm: ${rebuild:- none}; planned ${planned}s of ${UPGRADE_BUDGET_S}s"
+          if [ "$planned" -gt "$UPGRADE_BUDGET_S" ]; then
+            echo "::error::The upgrade tests plan ${planned}s ($n upgrades, $r rebuilds), over the ${UPGRADE_BUDGET_S}s budget. Narrow upgradeSources in scripts/lib/upgrade-chain.mjs or raise UPGRADE_BUDGET_S with timeout-minutes."
+            exit 1
+          fi
+          for old in $olds; do
+            case " $rebuild " in *" $old "*) ;; *)
               gh release download "v$old" -R "$GITHUB_REPOSITORY" -p "prismalens-$old-$TARGET.*" -D "$GITHUB_WORKSPACE/dist/old/$old"
-              continue
-            fi
+              continue ;;
+            esac
             mkdir -p "$RUNNER_TEMP/old/$old"
             npm pack "prismalens@$old" --pack-destination "$RUNNER_TEMP/old/$old"
             node scripts/build-standalone.mjs --tarball "$RUNNER_TEMP/old/$old/prismalens-$old.tgz" --out "$GITHUB_WORKSPACE/dist/old/$old" --allow-missing-licences

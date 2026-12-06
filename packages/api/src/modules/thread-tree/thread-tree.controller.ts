@@ -11,7 +11,7 @@ import { ProposalsService } from "./proposals.service.js";
 import { ThreadTreeService } from "./thread-tree.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
 
-/** ADR 0004 §6: a paired device and a run's bearer see the tree, never change what agents run. */
+/** A paired device and a run's bearer see the tree, never change what agents run. */
 const hostOnly = (request: Request | undefined) =>
 	requireOwner(request, "Only the owner can change what agents may run.");
 

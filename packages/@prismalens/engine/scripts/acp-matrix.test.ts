@@ -38,3 +38,29 @@ describe("acp-matrix --require (#1180 §0)", { timeout: 60_000 }, () => {
 		});
 	});
 });
+
+describe("acp-matrix PL_MATRIX_SHARD", { timeout: 120_000 }, () => {
+	const NA = "ROW probe-runs-no-user-code: n/a (no documented switch: a background pass never starts it)";
+	const shard = (value: string) => {
+		const r = spawnSync(
+			process.execPath,
+			["--import", "tsx", "scripts/acp-matrix.ts", "cursor", "--only", "probe-runs-no-user-code"],
+			{ cwd: ENGINE, encoding: "utf8", timeout: 120_000, env: { ...process.env, PL_MATRIX_SHARD: value } },
+		);
+		return { code: r.status, rows: r.stdout.split(/\r?\n/).filter((l) => l.startsWith("ROW ")) };
+	};
+
+	it("runs a row in exactly one of the two shards", () => {
+		const halves = [shard("1/2"), shard("2/2")];
+		expect(halves.map((h) => h.code)).toEqual([0, 0]);
+		expect(halves.flatMap((h) => h.rows)).toEqual([NA]);
+	});
+
+	it("exits 2 on a shard index that is not a whole number", () => {
+		expect(shard("1.5/2")).toEqual({ code: 2, rows: [] });
+	});
+
+	it("exits 2 on a shard outside its count", () => {
+		expect(shard("3/2")).toEqual({ code: 2, rows: [] });
+	});
+});

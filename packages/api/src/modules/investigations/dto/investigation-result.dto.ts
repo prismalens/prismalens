@@ -33,10 +33,6 @@ const ResultStatusEnum = {
 	failed: WorkflowStatus.failed,
 } as const;
 
-/**
- * DTO for full investigation result (written when a run completes). Also the
- * shape passed in-process through {@link RunPorts.writeResult} — 0005 §2.
- */
 export class InternalInvestigationResultDto {
 	@IsEnum(ResultStatusEnum)
 	status!: ResultStatus;
@@ -61,7 +57,6 @@ export class InternalInvestigationResultDto {
 	@IsEnum(RootCauseCategory)
 	rootCauseCategory?: RootCauseCategory;
 
-	/** The full ordered-evidence report (ADR-0002), persisted as Investigation.report */
 	@IsOptional()
 	@IsObject()
 	report?: InvestigationReport;

@@ -1,0 +1,532 @@
+{
+	"about": "One fake ACP profile per agent and one fixture per code host (plus the no-host sentinel `none`) for the basic journeys. The provider kind's basic-journey-fixtures guard holds both lists to the registry. Modes and session load restate each agent-host row, and packages/frontend/e2e/journeys/basic-journey-agent.ts fails when they part. permission.verified is `source` when the option ids were read in the pinned upstream source named, `synthetic` when PrismaLens has no readable or pinned source and the named synthetic set stands in. version is what the fake answers to `--version` on the binary and its companion. No option set or version here is a capture from a live agent.",
+	"agents": {
+		"opencode": {
+			"version": {
+				"binary": "1.19.6",
+				"companion": null,
+				"source": "providers agent/opencode/pin.json cli and tested"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/opencode.ts facts.loadSession (probe)",
+			"modeVia": "config",
+			"modes": [
+				{ "id": "build", "name": "Build" },
+				{ "id": "plan", "name": "Plan" }
+			],
+			"currentMode": "build",
+			"supervisedMode": "build",
+			"modesSource": "agent-host agents/opencode.ts levels and modeNames; OpenCode 1.19.6 packages/opencode/src/acp/config-option.ts offers them as the `mode` config option",
+			"permission": {
+				"dialect": "opencode",
+				"verified": "source",
+				"source": "https://raw.githubusercontent.com/anomalyco/opencode/v1.19.6/packages/opencode/src/acp/permission.ts",
+				"options": [
+					{ "optionId": "once", "name": "Allow once", "kind": "allow_once" },
+					{
+						"optionId": "always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "once",
+				"always": "always",
+				"reject": "reject"
+			}
+		},
+		"claude-code": {
+			"version": {
+				"binary": "0.109.0",
+				"companion": "2.1.329",
+				"source": "providers agent/claude-code/pin.json adapter (claude-agent-acp) and cli (claude)"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/claude-code.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "default", "name": "Manual" },
+				{ "id": "acceptEdits", "name": "Accept Edits" },
+				{ "id": "auto", "name": "Auto" },
+				{ "id": "bypassPermissions", "name": "Bypass Permissions" }
+			],
+			"currentMode": "default",
+			"supervisedMode": "default",
+			"modesSource": "agent-host agents/claude-code.ts levels and modeNames",
+			"permission": {
+				"dialect": "claude-agent-acp",
+				"verified": "source",
+				"source": "https://raw.githubusercontent.com/agentclientprotocol/claude-agent-acp/v0.109.0/src/permissions/options/shell.ts",
+				"note": "Ids and the Yes/No names are from shared.ts and shell.ts. The allow-with-updates option is offered only when Claude Code suggests a rule, and its name follows that rule; the `echo` rule here is assumed.",
+				"options": [
+					{ "optionId": "allow-once", "name": "Yes", "kind": "allow_once" },
+					{
+						"optionId": "allow-with-updates",
+						"name": "Yes, and don't ask again for echo commands",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject", "name": "No", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-with-updates",
+				"reject": "reject"
+			}
+		},
+		"codex": {
+			"version": {
+				"binary": "2.12.1",
+				"companion": "0.172.0",
+				"source": "providers agent/codex/pin.json adapter (codex-acp) and cli (codex)"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/codex.ts facts.loadSession (probe)",
+			"modeVia": "config",
+			"modes": [
+				{ "id": "read-only", "name": "Read-only" },
+				{ "id": "workspace-write", "name": "Workspace access" },
+				{ "id": "agent", "name": "Auto review" },
+				{ "id": "agent-full-access", "name": "Full access" }
+			],
+			"currentMode": "agent",
+			"supervisedMode": "read-only",
+			"modesSource": "agent-host agents/codex.ts levels and modeNames; codex-acp 2.12.1 src/AgentMode.ts offers them as the `mode` config option and starts in `agent`",
+			"permission": {
+				"dialect": "codex-acp",
+				"verified": "source",
+				"source": "https://raw.githubusercontent.com/agentclientprotocol/codex-acp/v2.12.1/src/permissions/options.ts",
+				"note": "A command ask with no availableDecisions and no execpolicy amendment (command-decision-contract.ts defaultCommandDecisions).",
+				"options": [
+					{
+						"optionId": "allow_once",
+						"name": "Yes, proceed",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow_for_session",
+						"name": "Yes, and don't ask again for this command in this session",
+						"kind": "allow_always"
+					},
+					{
+						"optionId": "decline",
+						"name": "No, continue without running it",
+						"kind": "reject_once"
+					},
+					{
+						"optionId": "cancel",
+						"name": "No, and tell Codex what to do differently",
+						"kind": "reject_once"
+					}
+				],
+				"once": "allow_once",
+				"always": "allow_for_session",
+				"reject": "decline"
+			}
+		},
+		"gemini": {
+			"version": {
+				"binary": "0.71.1",
+				"companion": null,
+				"source": "providers agent/gemini/pin.json cli"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/gemini.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "default", "name": "Default" },
+				{ "id": "autoEdit", "name": "Auto Edit" },
+				{ "id": "yolo", "name": "YOLO" }
+			],
+			"currentMode": "default",
+			"supervisedMode": "default",
+			"modesSource": "agent-host agents/gemini.ts levels and modeNames",
+			"permission": {
+				"dialect": "gemini-cli",
+				"verified": "source",
+				"source": "https://raw.githubusercontent.com/google-gemini/gemini-cli/v0.71.1/packages/cli/src/acp/acpUtils.ts",
+				"note": "An `exec` confirmation with always-allow on and permanent approval off; ids are ToolConfirmationOutcome in packages/core/src/tools/tools.ts.",
+				"options": [
+					{
+						"optionId": "proceed_always",
+						"name": "Allow for this session",
+						"kind": "allow_always"
+					},
+					{ "optionId": "proceed_once", "name": "Allow", "kind": "allow_once" },
+					{ "optionId": "cancel", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "proceed_once",
+				"always": "proceed_always",
+				"reject": "cancel"
+			}
+		},
+		"cursor": {
+			"version": {
+				"binary": "2026.11.22",
+				"companion": null,
+				"source": "agent-host agents/cursor.ts, the version its sign-in comment names"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/cursor.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "agent", "name": "Agent" },
+				{ "id": "plan", "name": "Plan" },
+				{ "id": "ask", "name": "Ask" }
+			],
+			"currentMode": "agent",
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/cursor.ts modeNames; its levels set no mode",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "Cursor's ACP agent is closed source and no capture is kept.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"antigravity": {
+			"version": {
+				"binary": "1.5.2",
+				"companion": null,
+				"source": "agent-host agents/antigravity.ts, the version its comments name"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/antigravity.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "default", "name": "Default" },
+				{ "id": "auto_edit", "name": "Auto Edit" },
+				{ "id": "yolo", "name": "YOLO" }
+			],
+			"currentMode": "default",
+			"supervisedMode": "default",
+			"modesSource": "agent-host agents/antigravity.ts levels and modeNames",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "agy_acp_server is closed source and no capture is kept.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"copilot": {
+			"version": {
+				"binary": "1.0.114",
+				"companion": null,
+				"source": "agent-host agents/copilot.ts, the version its comments name"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/copilot.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{
+					"id": "https://agentclientprotocol.com/protocol/session-modes#agent",
+					"name": "Agent"
+				},
+				{
+					"id": "https://agentclientprotocol.com/protocol/session-modes#plan",
+					"name": "Plan"
+				},
+				{
+					"id": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+					"name": "Autopilot"
+				}
+			],
+			"currentMode": "https://agentclientprotocol.com/protocol/session-modes#agent",
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/copilot.ts modeNames; its levels set no mode",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "Copilot CLI is closed source and no capture is kept.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"kiro": {
+			"version": {
+				"binary": "3.0.0",
+				"companion": null,
+				"source": "agent-host agents/kiro.ts, the version its comment names"
+			},
+			"loadSession": false,
+			"loadSessionSource": "agent-host agents/kiro.ts facts.loadSession (probe)",
+			"modeVia": "none",
+			"modes": [],
+			"currentMode": null,
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/kiro.ts: no modes, the host answers each ask by level",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "Kiro CLI is closed source and no capture is kept.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"grok": {
+			"version": {
+				"binary": "1.0.93",
+				"companion": null,
+				"source": "agent-host agents/grok.ts, the version its comments name"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/grok.ts facts.loadSession (probe)",
+			"modeVia": "none",
+			"modes": [],
+			"currentMode": null,
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/grok.ts: 1.0.93 offers no modes over ACP",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "Grok Build is closed source and no capture is kept.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"qwen": {
+			"version": {
+				"binary": "0.28.3",
+				"companion": null,
+				"source": "agent-host agents/qwen.ts, the version its comments name"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/qwen.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "plan", "name": "Plan" },
+				{ "id": "default", "name": "Default" },
+				{ "id": "auto-edit", "name": "Auto Edit" },
+				{ "id": "auto", "name": "Auto" },
+				{ "id": "yolo", "name": "YOLO" }
+			],
+			"currentMode": "auto",
+			"supervisedMode": "default",
+			"modesSource": "agent-host agents/qwen.ts levels and modeNames; it starts in `auto`",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "Qwen Code's source is public (packages/cli/src/acp-integration/session/permissionUtils.ts), but PrismaLens pins no Qwen version to read it at.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"goose": {
+			"version": {
+				"binary": "1.60.2",
+				"companion": null,
+				"source": "agent-host agents/goose.ts, the version its comments name"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/goose.ts facts.loadSession (probe)",
+			"modeVia": "modes",
+			"modes": [
+				{ "id": "auto", "name": "auto" },
+				{ "id": "approve", "name": "approve" },
+				{ "id": "smart_approve", "name": "smart_approve" }
+			],
+			"currentMode": "auto",
+			"supervisedMode": "approve",
+			"modesSource": "agent-host agents/goose.ts levels and modeNames; 1.60.2 starts in `auto`",
+			"permission": {
+				"dialect": "goose",
+				"verified": "source",
+				"source": "https://raw.githubusercontent.com/aaif-goose/goose/v1.60.2/crates/goose/src/acp/server.rs",
+				"note": "Each option's id and name is its kind's serde name, in this order.",
+				"options": [
+					{
+						"optionId": "allow_always",
+						"name": "allow_always",
+						"kind": "allow_always"
+					},
+					{
+						"optionId": "allow_once",
+						"name": "allow_once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "reject_once",
+						"name": "reject_once",
+						"kind": "reject_once"
+					},
+					{
+						"optionId": "reject_always",
+						"name": "reject_always",
+						"kind": "reject_always"
+					}
+				],
+				"once": "allow_once",
+				"always": "allow_always",
+				"reject": "reject_once"
+			}
+		},
+		"deepagents": {
+			"version": {
+				"binary": "0.2.16",
+				"companion": null,
+				"source": "providers agent/deepagents/pin.json cli (dcode)"
+			},
+			"loadSession": true,
+			"loadSessionSource": "agent-host agents/deepagents.ts facts.loadSession (probe)",
+			"modeVia": "none",
+			"modes": [],
+			"currentMode": null,
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/deepagents.ts: no modes",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "deepagents-acp's source was not read for this set.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		},
+		"local": {
+			"version": {
+				"binary": "0.0.0",
+				"companion": null,
+				"source": "the fake's own initialize answer; the host asks a local command no --version"
+			},
+			"loadSession": true,
+			"loadSessionSource": "the fake's own initialize answer; a local agent's capabilities are whatever its command reports",
+			"modeVia": "none",
+			"modes": [],
+			"currentMode": null,
+			"supervisedMode": null,
+			"modesSource": "agent-host agents/local.ts: no modes",
+			"permission": {
+				"dialect": "acp-synthetic-v1",
+				"verified": "synthetic",
+				"source": null,
+				"note": "A local agent is any ACP command; this set stands for one.",
+				"options": [
+					{
+						"optionId": "allow-once",
+						"name": "Allow once",
+						"kind": "allow_once"
+					},
+					{
+						"optionId": "allow-always",
+						"name": "Always allow",
+						"kind": "allow_always"
+					},
+					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+				],
+				"once": "allow-once",
+				"always": "allow-always",
+				"reject": "reject-once"
+			}
+		}
+	},
+	"codeHosts": {
+		"github": { "prPath": "pull/17" },
+		"gitlab": { "prPath": "-/merge_requests/17" },
+		"bitbucket": { "prPath": "pull-requests/17" },
+		"none": { "prPath": null }
+	}
+}

@@ -362,10 +362,6 @@ export const InvestigateIncidentResponseSchema = /* @__PURE__ */ lazySchema(
 		}),
 );
 
-// =============================================================================
-// INVESTIGATION REFUSAL (ADR-0031, #520)
-// =============================================================================
-
 /**
  * Derived from the config package's list rather than restated, so a code the
  * selection logic can emit can never be missing here. The previous hand-written

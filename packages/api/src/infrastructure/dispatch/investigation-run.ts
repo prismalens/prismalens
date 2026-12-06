@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One investigation job: detect the harness, snapshot the incident's repo into the
- * run dir, run one ACP session there, persist the stream and the report
- * (ADR 0002, 0003, 0005). No model call; no user checkout as cwd.
- */
 import {
 	existsSync,
 	lstatSync,
@@ -597,7 +592,7 @@ async function runJobInternal(
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...(attachments?.length ? { attachments } : {}),
 				...(data.chat ? { kind: "chat" as const } : {}),
-				// Never process.env: the launcher's allowlist plus this agent's provider keys and Settings rows, never PRISMALENS_* (ADR 0004 §5, #907).
+				// Never process.env: the launcher's allowlist plus this agent's provider keys and Settings rows, never PRISMALENS_* (#907).
 				...runOptionsOf(runtime, data),
 				...secrets,
 				...(shared ? { shared } : {}),
@@ -1167,7 +1162,7 @@ async function runFollowUp(
 			recorded: recorded.cwd,
 			project: data.thread?.name ?? null,
 		});
-		// ADR 0004 §2 keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
+		// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
 		const newer = await ports.newerRun(id).catch(() => null);
 		const moved = newer?.heads.some(
 			(h) => recorded.repos.find((r) => r.name === h.name)?.head !== h.head,
@@ -2525,7 +2520,7 @@ export class HostStopError extends Error {
 }
 
 /**
- * Fresh snapshots of the incident's repos (ADR 0004 §2): one repo is the workspace
+ * Fresh snapshots of the incident's repos: one repo is the workspace
  * `<location>/pl-<run>` (#918), of its folder or of a URL's mirror (#925); several go under
  * `<location>/pl-<run>/<name>/` (#747). A repo not checked out in the budget is skipped
  * and named; with none, the run goes on (#848).

@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One investigation is one ACP session in a clone (ADR 0002). The harness is a
- * registry row; prismalens writes the per-run config it reads, answers its
- * permission asks by the run's level, records the stream, and validates the report with one
- * in-session retry. No model call happens here.
- */
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -194,7 +188,6 @@ export interface RunInvestigationOptions {
 				"modelVia" | "adapterPackage" | "gatewayDelivery" | "facts"
 			>
 		>;
-	/** The snapshot the harness runs in. Never the user's own checkout (ADR 0004 §2). */
 	cwd: string;
 	/** Several repos: where to start and what to add when the agent takes extra directories, else `cwd` holds them all (#918). */
 	roots?: { cwd: string; additional: string[] };
@@ -1085,9 +1078,7 @@ async function* sessionRun(
 		const m = r.held === r.parsed ? r.m : JSON.stringify(r.held);
 		try {
 			appendFileSync(transcript, `${JSON.stringify({ t: r.t, d: r.d, m })}\n`);
-		} catch {
-			// best effort (ADR 0002 §6)
-		}
+		} catch {}
 	};
 	// Inbound records are scrubbed as one stream, so a value split across lines is caught (§3.3).
 	const inbound = new RecordScrubber<WireRecord>(hidden, wireChannel);

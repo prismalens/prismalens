@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Reduce-overlay pure logic (ADR-0016 §5c — "the moat").
- *
- * Deterministic, dependency-free functions — NO LLM, NO prisma. The
- * {@link OverlayService} fetches rows and feeds plain inputs here; these are the
- * unit-tested core (windowing, keyword correlation, service-graph proximity,
- * Jaccard similarity). Keeping them pure is what makes the overlay reproducible
- * and hermetically testable.
- */
-
 import type { SimilarIncident } from "@prismalens/contracts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -304,7 +294,7 @@ export interface PastIncidentInput {
 /**
  * The overlay's view of a similar incident (rank, reasons, recorded cause) plus
  * the internal score that orders it and is stored on IncidentSimilarity. The
- * score never reaches the report (ADR-0002, #338).
+ * score never reaches the report (#338).
  */
 export interface SimilarIncidentResult extends SimilarIncident {
 	score: number;

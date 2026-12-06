@@ -4,7 +4,7 @@
 /**
  * PrismaLens in WSL (#767, walk u20): on Windows the window can attach to a
  * `pl` already running inside a WSL distro instead of starting its own packed
- * copy. The app never starts or stops anything in the distro (ADR 0005 §8: a
+ * copy. The app never starts or stops anything in the distro (a
  * launcher and a client); the distro keeps its own workspace and agent
  * sign-in, and the window reaches it through WSL's localhost forwarding.
  * Everything here is pure so it is testable off Windows.

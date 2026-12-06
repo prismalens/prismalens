@@ -3,24 +3,6 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-/**
- * Investigation-agent surface (#501, ADR-0031; narrowed by #337/#609/#523).
- *
- * The AI-provider card, its per-provider credential UI, and the raw-report
- * banner are gone — there is no LLM router any more. What is left is
- * `GET /settings/harnesses` (ADR 0003 §9): a registry row per harness
- * (installed on this machine, and the version CI tested) plus the gate's own selection
- * verdict, rendered verbatim on Settings, Agents. The picker on Settings, Models
- * (New thread) and the levels on Settings, Permissions read and write
- * `GET`/`PATCH /settings/harness`, the persisted choice and model —
- * `PRISMALENS_HARNESS`, when set, still wins at investigation time
- * (`selection.pinned`), which Agents says plainly rather than disabling
- * the picker (#1101 cat 18 split the old card into these pages).
- *
- * Every verdict here is served from a fixture rather than the machine running
- * the suite, so a CI box and a developer machine assert the same thing.
- */
-
 type HarnessFixture = {
 	id: string;
 	label: string;

@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+/** One ACP `session/request_permission` option, as an agent offers it. */
+export interface PermissionOption {
+	optionId: string;
+	name: string;
+	kind: "allow_once" | "allow_always" | "reject_once" | "reject_always";
+}
+
 export interface ToolStep {
+	/** `{{call}}` is filled with an id unique to this process's call. */
 	id: string;
 	title: string;
 	kind?: string;
 	rawInput: Record<string, unknown>;
 	/** true: send a permission request first; the run waits on the operator's answer (#673 w21). */
 	ask?: boolean;
+	/** With `ask`: the options offered instead of the default three; an answer naming none of them fails the call. */
+	permissionOptions?: PermissionOption[];
+	/** With `ask`: says `Permission reply: <optionId>.` (or `cancelled`, or `<id> was not offered`) once answered. */
+	permissionReceipt?: boolean;
 	/** With `ask`: the agent exits this many ms into the wait, so the run ends with its ask open. */
 	exitWhileAsking?: number;
 	output?: string;
@@ -90,15 +102,19 @@ export interface FakeSession {
 		| { name: string; description: string; input?: { hint: string } }[]
 		| false;
 	configOptions?: unknown[];
-	/** `session/new`'s `modes`; absent advertises Claude Code's modes and OpenCode's agents (#673 w21). */
+	/** `session/new`'s `modes`; absent advertises Claude Code's modes and OpenCode's agents (#673 w21); null, none. */
 	modes?: {
 		currentModeId: string;
 		availableModes: { id: string; name: string; description?: string }[];
-	};
+	} | null;
 	turns?: Step[][];
 	followUp?: Step[];
 	/** A follow-up whose prompt contains `match` plays `steps` instead of `followUp` (#1024). */
 	followUpWhen?: { match: string; steps: Step[] }[];
+	/** Any turn, a fresh process's first too: the `match` latest in the prompt's last paragraph plays its `steps`. */
+	promptWhen?: { match: string; steps: Step[] }[];
+	/** A prompt holding this text (the agent's own earlier reply, restated by a handoff) skips `turns`. */
+	resumedWhen?: string;
 	load?: Step[];
 	/** Answers a message to the run still in this process; `followUp` answers one after session/load. */
 	steer?: Step[];
@@ -164,5 +180,7 @@ export function installFakeAgent(
 		stateDir?: string;
 		/** Advertise HTTP MCP, so runs offer the gateway and `call` steps work. */
 		mcp?: boolean;
+		/** Printed by `<bin> --version` and reported at initialize; absent, `--version` starts the agent as before. */
+		version?: string;
 	},
 ): string[];

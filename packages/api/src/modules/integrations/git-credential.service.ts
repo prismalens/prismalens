@@ -4,8 +4,7 @@
 import { tmpdir } from "node:os";
 import { Injectable, Logger } from "@nestjs/common";
 /**
- * Which credential git uses for one repository, decided before git runs (ADR 0007 §6,
- * #848): the pin, else the one saved token for the host, else an env token, else the
+ * Which credential git uses for one repository, decided before git runs (#848): the pin, else the one saved token for the host, else an env token, else the
  * machine's own git, else public. An unpinned token that is refused falls through once.
  */
 import { codeHostOrder } from "@prismalens/config/code-hosts";
@@ -114,7 +113,6 @@ const SSH: GitCredentialDisplay = {
 	via: "ssh keys",
 };
 
-/** Codes on which an unpinned token falls through to the next credential (ADR 0007 §6). */
 const FALL_THROUGH_ON: GitFailureCode[] = ["no-access", "token-rejected"];
 /** An expired token cannot explain these, so they surface as themselves (#950). */
 const UNRELATED_TO_TOKEN: GitFailureCode[] = ["unreachable", "other"];
@@ -574,7 +572,6 @@ export class GitCredentialService {
 		return value;
 	}
 
-	/** The machine's own git (ADR 0007 §6): asks its helper, keeps the username, drops the rest. */
 	private async probe(
 		effectiveUrl: string,
 		host: string,

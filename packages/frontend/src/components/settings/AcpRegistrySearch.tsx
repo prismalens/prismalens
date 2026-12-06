@@ -39,12 +39,6 @@ export function searchRegistry(
 		.slice(0, limit);
 }
 
-/**
- * "Or find one in the ACP registry" (#848): a search over the registry list
- * bundled with this release. PrismaLens fetches and installs nothing (ADR
- * 0003 §4); choosing an entry shows its install line to copy. It sits under
- * Add agent's tiles and leaves out the agents those tiles already are (#911).
- */
 export function AcpRegistrySearch({
 	entries = OTHER_AGENTS,
 	host,

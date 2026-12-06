@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic parse tests for investigation schemas. No network/LLM.
- *
- * Also covers the context-pack contract (ADR-0016 §5): the pack is optional on
- * `InvestigationContext` (every pre-pack context still parses), its hard `.max()`
- * caps are the injection guard's structural half (#207) and must REJECT rather
- * than truncate, and `Evidence.origin` / `InvestigationReport.flaggedContent` are
- * both optional so persisted report JSON still parses.
- */
 import { describe, expect, it } from "vitest";
 import { ChatIncidentSchema, InvestigateIncidentSchema } from "./incident.js";
 import {
@@ -139,7 +130,7 @@ describe("RunFidelitySchema", () => {
 	});
 });
 
-describe("CulpritSchema and InvestigationReportSchema culprit (ADR-0026)", () => {
+describe("CulpritSchema and InvestigationReportSchema culprit", () => {
 	it("culprit round-trip (present, partial-null, absent)", () => {
 		const baseReport = {
 			summary: "Investigation summary",
@@ -205,7 +196,7 @@ describe("CulpritSchema and InvestigationReportSchema culprit (ADR-0026)", () =>
 	});
 });
 
-describe("InvestigationSchema envelope record identity stamps (ADR-0026)", () => {
+describe("InvestigationSchema envelope record identity stamps", () => {
 	const validUUID1 = "123e4567-e89b-12d3-a456-426614174000";
 	const validUUID2 = "123e4567-e89b-12d3-a456-426614174001";
 
@@ -267,9 +258,6 @@ describe("InvestigationSchema envelope record identity stamps (ADR-0026)", () =>
 	});
 });
 
-// =============================================================================
-// CONTEXT PACK (ADR-0016 §5) — the pre-dispatch host-assembled input
-// =============================================================================
 
 const TELEMETRY = {
 	prometheusUrl: "http://prom:9090",
@@ -319,7 +307,7 @@ function pack(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-describe("InvestigationContextSchema.contextPack (ADR-0016 §5)", () => {
+describe("InvestigationContextSchema.contextPack", () => {
 	it("parses with NO contextPack — every pre-pack context stays valid", () => {
 		const parsed = InvestigationContextSchema.parse({
 			alerts: [ALERT],

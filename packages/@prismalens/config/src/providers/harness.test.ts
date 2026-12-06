@@ -24,7 +24,7 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-describe("provider keys (ADR 0004 §5)", () => {
+describe("provider keys", () => {
 	it("lists real provider keys for every multi-provider harness row, never a bare wildcard", () => {
 		for (const [id, descriptor] of Object.entries(HARNESS_REGISTRY)) {
 			for (const key of descriptor.providerKeys ?? []) {
@@ -229,7 +229,7 @@ describe("sandbox and fidelity (#673 w51)", () => {
 	});
 });
 
-describe("permission levels (ADR 0003, #673 w21 ruling 2026-10-10)", () => {
+describe("permission levels (#673 w21 ruling 2026-10-10)", () => {
 	it("gives every row access for all four levels with non-empty mechanism and non-empty line(null)", () => {
 		for (const [id, descriptor] of Object.entries(HARNESS_REGISTRY)) {
 			for (const level of ACCESS_LEVELS) {

@@ -292,7 +292,7 @@ async function bootstrap() {
 	});
 
 	// Cross-origin access to the API is OFF unless an operator asks for it.
-	// The app serves the SPA and the API from one origin (ADR-0029), so the
+	// The app serves the SPA and the API from one origin, so the
 	// browser never makes a cross-origin call to these routes — in dev the Vite
 	// server proxies `/api` rather than fetching it cross-origin. Webhooks keep
 	// their own permissive, credential-free CORS middleware (AppModule).
@@ -409,8 +409,6 @@ async function bootstrap() {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
 
-	// `pl up` mints the host's startup link itself (ADR 0004 §8). In dev
-	// nothing else does, and the browser is Vite's, so the API prints one.
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";
 		const link = await createPairingLink(
