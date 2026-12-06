@@ -386,13 +386,25 @@ export class GitCredentialService {
 		mode: "preview" | "use",
 		signal?: AbortSignal,
 	): Promise<Resolution> {
-		const effectiveUrl = await this.effectiveUrl(ref.url);
+		let effectiveUrl = await this.effectiveUrl(ref.url);
 		if (isSshUrl(effectiveUrl))
 			return { display: SSH, effectiveUrl, tier: "machine" };
-		const host = urlHost(effectiveUrl);
-		const https = /^https:\/\//i.test(effectiveUrl);
 		signal?.throwIfAborted();
 		const tokens = await this.tokens();
+		const picked = ref.pick
+			? tokens.find((t) => t.connectionId === ref.pick)
+			: undefined;
+		let host = urlHost(effectiveUrl);
+		let https = /^https:\/\//i.test(effectiveUrl);
+		// A cached host mismatch is insufficient evidence to clear a pin.
+		if (mode === "use" && picked && (!https || picked.host !== host)) {
+			effectiveUrl = await this.effectiveUrl(ref.url, true);
+			signal?.throwIfAborted();
+			if (isSshUrl(effectiveUrl))
+				return { display: SSH, effectiveUrl, tier: "machine" };
+			host = urlHost(effectiveUrl);
+			https = /^https:\/\//i.test(effectiveUrl);
+		}
 		const legacy =
 			mode === "preview" && ref.connectionId
 				? await this.legacyLink(ref.connectionId)
@@ -403,7 +415,6 @@ export class GitCredentialService {
 				: r;
 
 		if (ref.pick) {
-			const picked = tokens.find((t) => t.connectionId === ref.pick);
 			if (picked && https && picked.host === host) {
 				if (usable(picked))
 					return {
@@ -554,9 +565,10 @@ export class GitCredentialService {
 	}
 
 	/** Spawns git each time; a PR poll asks once per PR, mostly for the same repository. */
-	private effectiveUrl(url: string): Promise<string> {
+	private effectiveUrl(url: string, refresh = false): Promise<string> {
 		const hit = this.urls.get(url);
-		if (hit && clock.now() - hit.at < PREVIEW_TTL_MS) return hit.value;
+		if (!refresh && hit && clock.now() - hit.at < PREVIEW_TTL_MS)
+			return hit.value;
 		const value = effectiveGitUrl(url);
 		this.urls.set(url, { at: clock.now(), value });
 		return value;

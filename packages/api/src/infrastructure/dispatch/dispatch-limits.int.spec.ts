@@ -421,6 +421,28 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.stop();
 	});
 
+	it("a failed thread-agent read defers claims until the configured limits can be applied", async () => {
+		await store({ concurrency: { total: 2, perAgent: { codex: 1 } } });
+		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
+		await l.queue(["codex-1", "codex-2"], "codex");
+		await l.queue(["claude-1", "claude-2"], "claude-code");
+		const read = vi
+			.spyOn((await pl.prisma()).investigation, "findMany")
+			.mockRejectedValueOnce(new Error("thread agents unreadable"));
+
+		try {
+			await l.dispatcher.tick();
+			expect(l.started).toEqual([]);
+			expect(await l.pending()).toBe(4);
+			await l.dispatcher.tick();
+			expect(l.started).toEqual(["codex-1", "claude-1"]);
+			expect(await l.pending()).toBe(2);
+		} finally {
+			read.mockRestore();
+			await l.dispatcher.stop();
+		}
+	});
+
 	it("a pass whose harness settings cannot be read still starts only PRISMALENS_DISPATCH_CONCURRENCY jobs", async () => {
 		process.env.PRISMALENS_DISPATCH_CONCURRENCY = "2";
 		resetConfig();

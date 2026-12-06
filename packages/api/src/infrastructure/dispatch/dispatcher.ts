@@ -270,14 +270,8 @@ export class Dispatcher {
 	}
 
 	private async readLimits(): Promise<DispatchLimits> {
-		const read = await this.options.limits?.().catch((e: unknown) => {
-			this.log.warn(
-				`Dispatch limits unreadable, using the default: ${String(e)}`,
-			);
-			return undefined;
-		});
 		return (
-			read ?? {
+			(await this.options.limits?.()) ?? {
 				total: this.options.concurrency,
 				perAgent: {},
 				agentOf: () => null,

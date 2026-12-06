@@ -157,6 +157,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		expect(refusals).toEqual([]);
 
 		const actions: ReplayAction[] = [];
+		const wakeTimes: { actual: string; expected: string }[] = [];
 		// The person writes on days 6 and 12: never 7 days apart.
 		for (const day of [6, 12])
 			actions.push({ at: START + day * DAY, run: () => say(`Still here on day ${day}`) });
@@ -168,6 +169,10 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 					run: async () => {
 						const answer = await watches.wakeup(id, 5400, `re-time ${++retimes}`);
 						if ("error" in answer) refusals.push(answer);
+						else wakeTimes.push({
+							actual: answer.at,
+							expected: new Date(replay.at + 5_400_000).toISOString(),
+						});
 					},
 				});
 		await replay.until(END, actions, threads);
@@ -185,6 +190,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		);
 
 		expect(refusals).toEqual([]);
+		expect(wakeTimes.map(({ actual }) => actual)).toEqual(wakeTimes.map(({ expected }) => expected));
 		expect([retimes, host.applied.length]).toEqual([ONE_SHOTS, 564]);
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id } });
 		expect(row.autoPause).toBeNull();

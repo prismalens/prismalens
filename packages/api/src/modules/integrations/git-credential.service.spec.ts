@@ -184,6 +184,42 @@ describe("GitCredentialService & host-token (#810)", () => {
 		});
 	});
 
+	it("credential use keeps a pin after a cached URL rewrite is corrected", async () => {
+		const ref: GitRepoRef = {
+			sourceKind: "url",
+			url: "https://github.com/org/repo.git",
+			connectionId: null,
+			pick: "conn-picked",
+		};
+		const wrongUrl = "https://other.example/org/repo.git";
+		const gitSpawn = await import("../../core/harness/git-spawn.js");
+		vi.mocked(gitSpawn.effectiveGitUrl).mockResolvedValueOnce(wrongUrl);
+		mockPrisma.connection.findMany.mockResolvedValue([
+			{
+				id: ref.pick,
+				label: "Picked Token",
+				status: "ACTIVE",
+				tokenExpiresAt: null,
+				lastErrorMessage: null,
+				credentialsEnc: credentialsService.encrypt({ token: "ghp_picked" }),
+				connectionConfigEnc: credentialsService.encrypt({ host: "github.com" }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+			},
+		]);
+		mockPrisma.connection.findUnique.mockResolvedValue({ id: ref.pick });
+		mockPrisma.repository.findMany.mockResolvedValue([
+			{ id: "repo", metadata: JSON.stringify({ credentialConnectionId: ref.pick }) },
+		]);
+
+		expect((await service.preview(ref)).connectionId).toBeUndefined();
+		vi.mocked(gitSpawn.effectiveGitUrl).mockResolvedValueOnce(ref.url);
+		const credential = await service.resolveForUse(ref);
+
+		expect(mockPrisma.repository.updateMany).not.toHaveBeenCalled();
+		expect(credential.effectiveUrl).toBe(ref.url);
+		expect(credential.display.connectionId).toBe(ref.pick);
+	});
+
 	it("T3b: pick on a connection in ERROR -> preview pinned-unusable and resolveForUse throws token-rejected", async () => {
 		const connEnc = credentialsService.encrypt({ token: "ghp_err" });
 		const configEnc = credentialsService.encrypt({ host: "github.com" });
