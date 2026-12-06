@@ -44,7 +44,7 @@ const workflow = (name) =>
 	);
 
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
-function runStep(step, env, stubs = {}) {
+function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));
 	const bin = join(dir, "bin");
 	mkdirSync(bin);
@@ -55,6 +55,7 @@ function runStep(step, env, stubs = {}) {
 	const output = join(dir, "output");
 	writeFileSync(output, "");
 	const r = spawnSync("bash", ["-e", "-c", step.run], {
+		cwd,
 		encoding: "utf8",
 		env: {
 			...process.env,
@@ -587,6 +588,76 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 	);
 	assert.equal(packed.status, 1, packed.out);
 	assert.match(packed.out, /did not succeed: pack=skipped\n/);
+});
+
+const ciStep = (job, name) =>
+	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
+
+/** Runs a ci.yml step in `cwd` with `pnpm` stubbed; returns each pnpm call's arguments and stdout. */
+function runWithPnpm(step, env, cwd, stub = "") {
+	const log = join(mkdtempSync(join(tmpdir(), "pl-pnpm-")), "calls");
+	writeFileSync(log, "");
+	const { stdout } = runStep(
+		step,
+		{ ...env, PNPM_LOG: log },
+		{ pnpm: `echo "$*" >> "$PNPM_LOG"\n${stub}` },
+		cwd,
+	);
+	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
+}
+
+test("a draft whose affected-package lookup fails still runs the api's shard", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
+	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	const { calls, stdout } = runWithPnpm(
+		ciStep("test", "Test the api's shard"),
+		{ DRAFT: "true", PART: "api-1" },
+		dir,
+		'if [ "$2" = "ls" ]; then exit 1; fi',
+	);
+	assert.deepEqual(calls, [
+		"turbo ls --affected --output=json",
+		"turbo run build --filter=@prismalens/api...",
+		"exec vitest run --coverage --shard=1/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+	]);
+	assert.equal(stdout, "");
+});
+
+test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {
+	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
+	const git = (...args) => {
+		const r = spawnSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd: repo, encoding: "utf8" },
+		);
+		assert.equal(r.status, 0, r.stderr);
+	};
+	const journeys = join(repo, "packages", "frontend", "e2e", "journeys");
+	const spec = join(journeys, "wipe.spec.ts");
+	mkdirSync(journeys, { recursive: true });
+	git("init", "-q");
+	writeFileSync(spec, 'test("wipes @reset-data", () => {});\n');
+	git("add", ".");
+	git("commit", "-qm", "base");
+	writeFileSync(spec, 'test("wipes twice @reset-data", () => {});\n');
+	git("commit", "-qam", "change the reset spec");
+
+	const specs = runStep(
+		ciStep("e2e-changed", "Specs this PR changes"),
+		{},
+		{},
+		repo,
+	);
+	assert.equal(specs.out, "count=1\n");
+	const run = ciStep("e2e-changed", "Run the changed specs");
+	assert.equal(run.if, "steps.specs.outputs.count != '0'");
+	assert.deepEqual(runWithPnpm(run, {}, repo).calls, [
+		"build",
+		"--filter @prismalens/frontend exec playwright install chromium",
+		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests",
+		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests",
+	]);
 });
 
 test("the registry guard skips its steps only on a release PR of release metadata", () => {
