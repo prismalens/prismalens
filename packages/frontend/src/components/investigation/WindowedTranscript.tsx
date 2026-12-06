@@ -102,8 +102,15 @@ export function rowIndexOf(
 	return found;
 }
 
-const AT_BOTTOM_PX = 1.5;
+const TAIL_FOLLOW_RATIO = 0.25;
 const EDGE_PX = 600;
+
+function nearTail(el: HTMLElement): boolean {
+	return (
+		el.scrollHeight - el.scrollTop - el.clientHeight <=
+		el.clientHeight * TAIL_FOLLOW_RATIO
+	);
+}
 
 /**
  * virtua's item wrapper is the list item; each row's own items sit in a nested list.
@@ -240,25 +247,9 @@ export function WindowedTranscript({
 
 	const onScroll = useCallback(
 		(offset: number) => {
-			const h = v.current;
 			const el = scroller.current;
-			if (!h || !el) return;
-			// The element's own metrics: virtua's sizes are estimates until rows are measured.
-			const bottom =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
-			// Rows measured taller on a narrow screen move the offset with no input (#1101 bar 5.3);
-			// the native scroll handler decides whether the tail was left, and a held tail follows.
-			if (bottom || win.hasAfter) atBottom.current = bottom && !win.hasAfter;
-			else if (atBottom.current) pinSoon();
-			const nextAway = !atBottom.current;
-			// Messages count as new from the moment the reader leaves the bottom.
-			if (nextAway !== wasAway.current) {
-				wasAway.current = nextAway;
-				if (!nextAway) asked.current = false;
-				win.onFollow?.(!nextAway);
-				setSeenMessages(win.messages);
-				setAway(nextAway);
-			}
+			if (!el) return;
+			if (atBottom.current && !win.hasAfter && !nearTail(el)) pinSoon();
 			if (offset < EDGE_PX && win.hasBefore && win.edges.before === "idle")
 				win.onBefore();
 			if (
@@ -336,22 +327,28 @@ export function WindowedTranscript({
 		if (all.length > 0 && lastKey) reportRange();
 	}, [all.length, lastKey, reportRange]);
 
-	// The reader's position, read on the scroll event itself: a pin queued for the next
-	// frame must see a scroll the reader just made, before virtua reports it.
-	const hasAfter = win.hasAfter;
+	// Keep the follow ref and badge state in the native handler. Virtua can report
+	// the same scroll before this listener, including when it is the last scroll.
+	const { hasAfter, messages, onFollow } = win;
 	useEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
 		const onNative = () => {
-			const bottom =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_PX;
+			const near = nearTail(el);
 			// Only the reader, or a move up, leaves the tail (leftTail).
 			const left = leftTail(el);
-			if (bottom || hasAfter || left) atBottom.current = bottom && !hasAfter;
+			if (near || hasAfter || left) atBottom.current = near && !hasAfter;
+			const nextAway = !atBottom.current;
+			if (nextAway === wasAway.current) return;
+			wasAway.current = nextAway;
+			if (!nextAway) asked.current = false;
+			onFollow?.(!nextAway);
+			setSeenMessages(messages);
+			setAway(nextAway);
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
-	}, [hasAfter, leftTail]);
+	}, [hasAfter, leftTail, messages, onFollow]);
 
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;

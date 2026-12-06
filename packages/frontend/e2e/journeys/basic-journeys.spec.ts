@@ -106,6 +106,19 @@ function reply(page: Page, text: string) {
 	});
 }
 
+async function readPermissionReply(page: Page, option: string) {
+	const receipt = reply(page, BASIC_JOURNEY.reply(option));
+	const newest = page.getByTestId("transcript-new");
+	await expect(receipt.or(newest).first()).toBeVisible();
+	if (await newest.isVisible()) {
+		await test.step("Jump to the one new reply", async () => {
+			await expect(newest).toHaveText("1 new");
+			await newest.click();
+		});
+	}
+	await expect(receipt).toHaveCount(1);
+}
+
 async function runOf(
 	page: Page,
 	id: string,
@@ -423,14 +436,10 @@ for (const agentId of HARNESS_IDS) {
 						await expect(card).toHaveCount(0);
 					});
 					await answer(page, id, "allow", agent.once, testInfo);
-					await expect(
-						reply(page, BASIC_JOURNEY.reply(agent.once)),
-					).toHaveCount(1);
+					await readPermissionReply(page, agent.once);
 					await send(page, BASIC_JOURNEY.prompts.reject);
 					await answer(page, id, "deny", agent.reject, testInfo);
-					await expect(
-						reply(page, BASIC_JOURNEY.reply(agent.reject)),
-					).toHaveCount(1);
+					await readPermissionReply(page, agent.reject);
 				});
 
 				const always = agent.always;

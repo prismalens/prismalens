@@ -340,6 +340,7 @@ export default defineConfig({
 					dependencies: ["pair"],
 					use: {
 						...devices["Desktop Chrome"],
+						trace: "retain-on-failure",
 						viewport: { width: 1440, height: 900 },
 						storageState: PAIRED_STATE,
 					},
