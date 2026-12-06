@@ -1230,6 +1230,33 @@ describe("refused or unfinished write/edit calls in rendered Transcript", () => 
 		},
 	);
 
+	it("renders '1 file operation failed' and no change summary for an approved edit that fails", async () => {
+		await renderEditRun(
+			"Edit",
+			[
+				ev(4, { kind: "permission_answer", askId: ASK, outcome: "allowed" }),
+				ev(5, {
+					kind: "tool_result",
+					result: {
+						name: "Edit",
+						toolCategory: "file",
+						toolCallId: "call-1",
+						source: "Edit(src/a.ts)",
+						ok: false,
+						preview: "File does not exist",
+					},
+				}),
+			],
+			"completed",
+		);
+		expect(
+			container.querySelector('[data-testid="tools-expand"] span.truncate')
+				?.textContent,
+		).toBe("1 file operation failed");
+		expect(container.querySelector('[data-testid="turn-changes"]')).toBeNull();
+		expect(container.textContent).not.toContain("Changed");
+	});
+
 	it("renders '1 not finished' and no 'Changed' when stopped before a Write call returns a result", async () => {
 		await renderEditRun(
 			"Write",
@@ -1254,11 +1281,16 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 		[
 			"explicit terminal error",
 			[ev(30, { kind: "error", message: "investigation cancelled" })],
+			`Stopped by you at ${formatClock(at(30))}.`,
 		],
-		["dropped terminal event", []],
+		[
+			"dropped terminal event",
+			[],
+			`Stopped by you at ${formatClock(at(30))} after 29s.`,
+		],
 	] as const)(
 		"renders no Stop in the completed first turn and one Stop after the resumed follow-up (%s)",
-		async (_label, tail) => {
+		async (_label, tail, stopText) => {
 			const events: CanonicalEvent[] = [
 				ev(1, {
 					kind: "operator_message",
@@ -1317,11 +1349,7 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 				"transcript-operator",
 				"transcript-end",
 			]);
-			expect(ends[0]?.textContent).toMatch(
-				new RegExp(
-					`^Stopped by you(?: at ${formatClock(at(30))})?(?: after 29s)?\\.$`,
-				),
-			);
+			expect(ends[0]?.textContent).toBe(stopText);
 		},
 	);
 });

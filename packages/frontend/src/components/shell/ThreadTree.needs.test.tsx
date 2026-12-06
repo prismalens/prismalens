@@ -112,12 +112,16 @@ const needsRows = () =>
 		),
 	).map((r) => r.getAttribute("data-id"));
 
-const render = (asks: ReadonlyMap<string, RowAskEntry[]> = new Map()) =>
+const render = (
+	asks: ReadonlyMap<string, RowAskEntry[]> = new Map(),
+	stops?: ReadonlyMap<string, number>,
+) =>
 	act(async () =>
 		root.render(
 			createElement(ThreadTreeView, {
 				model: threadList(units),
 				asks,
+				stops,
 				now: NOW,
 				currentId: null,
 			}),
@@ -154,17 +158,55 @@ describe("Needs you lists each thread that waits, flat (#1101 cat 1)", () => {
 });
 
 describe("an ask row's wait (#1020)", () => {
+	const permission = {
+		askId: "00000000-0000-4000-8000-000000000001",
+		threadId: "a",
+		kind: "permission",
+		requiresHost: false,
+		source: { kind: "agent" },
+		title: "Run the migration",
+		openedAt: "2026-11-12T11:58:00.000Z",
+	} as PendingAsk;
+	const asking = new Map([
+		["a", [{ ask: permission, ended: false, accessLevel: null }]],
+	]);
+	const answerNote = () =>
+		container.querySelector('[data-testid="row-ask-elsewhere"]');
+
+	it("omits the answer note when Stop was requested while the ask was visible", async () => {
+		const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+		try {
+			await render(asking);
+			const stoppedAt = NOW + 500;
+			clock.mockReturnValue(stoppedAt);
+			const stops = new Map([["a", stoppedAt]]);
+			await render(asking, stops);
+			clock.mockReturnValue(NOW + 1000);
+			await render(new Map(), stops);
+			expect(answerNote()).toBeNull();
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
+	it("keeps 'Answered on another device' visible when Stop follows the answer", async () => {
+		const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+		try {
+			await render(asking);
+			clock.mockReturnValue(NOW + 1000);
+			await render();
+			expect(answerNote()?.textContent).toBe("Answered on another device");
+			const stoppedAt = NOW + 1500;
+			clock.mockReturnValue(stoppedAt);
+			await render(new Map(), new Map([["a", stoppedAt]]));
+			expect(answerNote()?.textContent).toBe("Answered on another device");
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
 	it("reserves no line under an approval or question row: its wait lives in the row's card", async () => {
-		const ask = {
-			askId: "00000000-0000-4000-8000-000000000001",
-			threadId: "a",
-			kind: "permission",
-			requiresHost: false,
-			source: { kind: "agent" },
-			title: "Run the migration",
-			openedAt: "2026-11-12T11:58:00.000Z",
-		} as PendingAsk;
-		await render(new Map([["a", [{ ask, ended: false, accessLevel: null }]]]));
+		await render(asking);
 		expect(needsRows()).toEqual(["a", "b"]);
 		expect(
 			container.querySelectorAll('[data-testid="row-ask-more"]'),

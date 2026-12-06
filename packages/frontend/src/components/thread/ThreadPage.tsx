@@ -1100,7 +1100,7 @@ export function ThreadPage({ id }: { id: string }) {
 		: null;
 	const boxLayout = DETAILS_LAYOUT.thread;
 	// The pane hides the docked box, so the Details tab carries its folder row and opener.
-	const placeRows = detailRows?.filter((r) => r.id === "place" && r.value);
+	const placeRows = detailRows?.filter((r) => r.id === "place" && !r.quiet);
 	const panelPlace = placeRows?.length
 		? card.wrap(<DetailsCard rows={placeRows} />)
 		: undefined;

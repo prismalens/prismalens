@@ -3,24 +3,25 @@
 // Copyright 2026 Sumit Patel
 
 import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadList } from "@/lib/thread-list";
-import type { RowAskEntry } from "./RowAsk";
 import { ThreadTreeView } from "./ThreadTree";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const chunk = vi.hoisted(() => ({ fails: true, navigate: vi.fn() }));
+const chunk = vi.hoisted(() => ({ fails: true }));
 
-vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => chunk.navigate,
-	Link: ({ children, ...props }: { children?: ReactNode }) =>
-		createElement("a", props, children),
-}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -90,18 +91,34 @@ afterEach(async () => {
 	container.remove();
 });
 
+async function render() {
+	const route = createRootRoute({
+		component: () => (
+			<ThreadTreeView
+				model={threadList(units)}
+				asks={new Map([["a", [{ ask, ended: false, accessLevel: null }]]])}
+				now={NOW}
+				currentId={null}
+			/>
+		),
+	});
+	const threadRoute = createRoute({
+		getParentRoute: () => route,
+		path: "/threads/$id",
+	});
+	const indexRoute = createRoute({ getParentRoute: () => route, path: "/" });
+	const router = createRouter({
+		routeTree: route.addChildren([indexRoute, threadRoute]),
+		history: createMemoryHistory({ initialEntries: ["/"] }),
+	});
+	await router.load();
+	await act(async () => root.render(createElement(RouterProvider, { router })));
+	return router;
+}
+
 describe("an ask card whose code fails to load (#1020)", () => {
 	it("says so and offers Retry and Open to answer, so the ask stays answerable", async () => {
-		await act(async () =>
-			root.render(
-				createElement(ThreadTreeView, {
-					model: threadList(units),
-					asks: new Map([["a", [{ ask, ended: false, accessLevel: null }]]]),
-					now: NOW,
-					currentId: null,
-				}),
-			),
-		);
+		const router = await render();
 		await act(async () => {
 			(
 				container.querySelector(
@@ -123,11 +140,8 @@ describe("an ask card whose code fails to load (#1020)", () => {
 			[...(problem()?.querySelectorAll("button") ?? [])].find(
 				(b) => b.textContent === name,
 			) as HTMLButtonElement;
-		chunk.navigate.mockClear();
 		await act(async () => button("Open to answer").click());
-		expect(chunk.navigate.mock.calls).toEqual([
-			[{ to: "/threads/$id", params: { id: "a" } }],
-		]);
+		expect(router.state.location.pathname).toBe("/threads/a");
 
 		chunk.fails = false;
 		await act(async () => button("Retry").click());
@@ -149,26 +163,12 @@ describe("an ask card whose code fails to load (#1020)", () => {
 
 describe("a click on an asking thread's row", () => {
 	it("follows the row's link to the thread and opens no ask card", async () => {
-		await act(async () =>
-			root.render(
-				createElement(ThreadTreeView, {
-					model: threadList(units),
-					asks: new Map([["a", [{ ask, ended: false, accessLevel: null }]]]),
-					now: NOW,
-					currentId: null,
-				}),
-			),
-		);
+		const router = await render();
 		const link = container.querySelector(
 			'[data-testid="thread-row"][data-id="a"]',
 		) as HTMLElement;
-		let followed = false;
-		await act(async () => {
-			followed = link.dispatchEvent(
-				new MouseEvent("click", { bubbles: true, cancelable: true }),
-			);
-		});
-		expect(followed).toBe(true);
+		await act(async () => link.click());
+		expect(router.state.location.pathname).toBe("/threads/a");
 		expect(
 			document.body.querySelector('[data-testid="row-ask-card"]'),
 		).toBeNull();

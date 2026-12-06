@@ -140,7 +140,10 @@ export function useAnswerNote(
 	}, [threadId, askId]);
 	if (!note || askId) return null;
 	if (answered.some((a) => a.askId === note.askId)) return "here";
-	return stopRequestedAt !== undefined && stopRequestedAt >= note.shownAt
-		? null
-		: "elsewhere";
+	const stoppedWhileAsking =
+		stopRequestedAt !== undefined &&
+		stopRequestedAt >= note.shownAt &&
+		note.goneAt !== null &&
+		stopRequestedAt <= note.goneAt;
+	return stoppedWhileAsking ? null : "elsewhere";
 }
