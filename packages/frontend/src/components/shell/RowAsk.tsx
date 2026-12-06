@@ -97,25 +97,31 @@ export function Kbd({
 
 /** How long a row says who answered its ask after the ask leaves. */
 const ANSWER_NOTE_MS = 6_000;
+type SeenAsk = { askId: string; shownAt: number; goneAt: number | null };
 /** The ask each thread's row last showed; module-wide so a row that moves sections keeps it. */
-const lastAsk = new Map<string, { askId: string; goneAt: number | null }>();
+const lastAsk = new Map<string, SeenAsk>();
 
 /**
- * Who answered the ask a row just showed, for a while after it leaves (#1101 category 8
- * item 3): this device from any surface, or another device (or the agent closed it).
+ * Keep a local Stop out of the answer note even if the ask refresh arrives before the stopped row.
  */
 export function useAnswerNote(
 	threadId: string,
 	askId: string | null,
+	stopRequestedAt: number | undefined,
 ): "here" | "elsewhere" | null {
 	const answered = useAnsweredHere();
-	const [note, setNote] = useState<string | null>(() => {
+	const [note, setNote] = useState<SeenAsk | null>(() => {
 		const s = lastAsk.get(threadId);
-		return s?.goneAt && Date.now() - s.goneAt < ANSWER_NOTE_MS ? s.askId : null;
+		return s?.goneAt && Date.now() - s.goneAt < ANSWER_NOTE_MS ? s : null;
 	});
 	useEffect(() => {
 		if (askId) {
-			lastAsk.set(threadId, { askId, goneAt: null });
+			const prior = lastAsk.get(threadId);
+			lastAsk.set(threadId, {
+				askId,
+				shownAt: prior?.askId === askId ? prior.shownAt : Date.now(),
+				goneAt: null,
+			});
 			setNote(null);
 			return;
 		}
@@ -128,10 +134,13 @@ export function useAnswerNote(
 			setNote(null);
 		};
 		if (left <= 0) return clear();
-		setNote(s.askId);
+		setNote(s);
 		const t = setTimeout(clear, left);
 		return () => clearTimeout(t);
 	}, [threadId, askId]);
 	if (!note || askId) return null;
-	return answered.some((a) => a.askId === note) ? "here" : "elsewhere";
+	if (answered.some((a) => a.askId === note.askId)) return "here";
+	return stopRequestedAt !== undefined && stopRequestedAt >= note.shownAt
+		? null
+		: "elsewhere";
 }

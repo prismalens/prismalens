@@ -910,11 +910,16 @@ export function summarizeTools(
 	let other = 0;
 	let running = 0;
 	let refused = 0;
+	let failedFiles = 0;
 	for (const r of results) {
 		if (!r) running++;
 		// A refused call never ran: "wrote 1 file" would say it did (#1101 cat 9).
 		else if (opts.refused?.has(r.toolCallId)) refused++;
 		else if (r.toolCategory === "file") {
+			if (!r.ok) {
+				failedFiles++;
+				continue;
+			}
 			const verb = fileVerb(r.name);
 			files.set(verb, (files.get(verb) ?? 0) + 1);
 		} else if (r.toolCategory === "search") search++;
@@ -931,7 +936,11 @@ export function summarizeTools(
 	if (other) parts.push(`ran ${plural(other, "command", "commands")}`);
 	if (running)
 		parts.push(`${running} ${opts.ended ? "not finished" : "running"}`);
-	if (!parts.length && refused) parts.push("nothing ran");
+	if (!parts.length && failedFiles)
+		parts.push(
+			`${plural(failedFiles, "file operation", "file operations")} failed`,
+		);
+	else if (!parts.length && refused) parts.push("nothing ran");
 	return parts.join(", ");
 }
 
@@ -1069,7 +1078,13 @@ function stoppedLine(
 }
 
 const LEVEL_OUTCOMES = new Set(["allowed", "mode_kept", "unattended"]);
-const REFUSED = new Set(["denied", "timed_out", "unattended"]);
+const REFUSED = new Set([
+	"denied",
+	"timed_out",
+	"unattended",
+	"stopped",
+	"restarted",
+]);
 const READS = new Set(["read", "search"]);
 
 /** The one line an ask the level answered leaves; reads and searches leave none (#673 w21). */
@@ -1449,7 +1464,11 @@ export function deriveTranscript(
 				// A follow-up's first message is the boundary, whether or not the end before it was kept (#804 OBJ-028).
 				if (event.resumed && !sawEnd) {
 					sawEnd = true;
-					if (run?.status === "cancelled") {
+					if (
+						run?.status === "cancelled" &&
+						run.completedAt &&
+						Date.parse(run.completedAt) <= Date.parse(event.ts)
+					) {
 						standingAt = items.length;
 						items.push(stoppedLine(run, null));
 					} else if (run?.status === "failed" && providerStopEnd(run)) {
@@ -1972,7 +1991,11 @@ export function deriveTranscript(
 		return items;
 	}
 
-	if (run?.status === "cancelled" && standingAt < 0) {
+	const recordedStop =
+		lastError &&
+		turnOf.get(lastError) === turn &&
+		isStopMessage(lastError.message);
+	if (run?.status === "cancelled" && standingAt < 0 && !recordedStop) {
 		standingAt = items.length;
 		items.push(stoppedLine(run, lastTs));
 	} else if (run?.status === "failed" && standingAt < 0 && !sawError) {

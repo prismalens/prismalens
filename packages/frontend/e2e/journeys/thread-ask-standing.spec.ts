@@ -117,4 +117,67 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		await expect(page.getByTestId("ask-dock")).toBeVisible();
 		await expect(row).not.toBeFocused();
 	});
+
+	test("a local Stop does not attribute the sidebar ask to another device while it refreshes", async ({
+		page,
+		unique,
+	}) => {
+		const threadId = await askingThread(page, unique("Stop a pending edit"));
+		await visit(page, `/threads/${threadId}`);
+		const row = page
+			.getByTestId("thread-row-wrap")
+			.filter({ has: page.locator(`[data-id="${threadId}"]`) });
+		await expect(row.getByTestId("row-answer")).toBeAttached();
+		await expect(page.getByTestId("ask-dock")).toBeVisible();
+		let withheldEndedAsk = false;
+		await page.route("**/api/threads/asks", async (route) => {
+			const response = await route.fetch();
+			const { asks } = (await response.json()) as {
+				asks: { ask: { threadId: string }; ended: boolean }[];
+			};
+			if (
+				asks.some((entry) => entry.ask.threadId === threadId && entry.ended)
+			) {
+				withheldEndedAsk = true;
+				await route.fulfill({
+					response,
+					json: {
+						asks: asks.filter((entry) => entry.ask.threadId !== threadId),
+					},
+				});
+				return;
+			}
+			await route.fulfill({ response });
+		});
+		const elsewhere = await page.evaluateHandle((id) => {
+			const mentions: string[] = [];
+			const observer = new MutationObserver(() => {
+				for (const note of document.querySelectorAll(
+					'[data-testid="row-ask-elsewhere"]',
+				)) {
+					const wrap = note.closest('[data-testid="thread-row-wrap"]');
+					if (wrap?.querySelector(`[data-id="${id}"]`))
+						mentions.push(note.textContent ?? "");
+				}
+			});
+			observer.observe(document.body, { childList: true, subtree: true });
+			return { observer, mentions };
+		}, threadId);
+		const response = page.waitForResponse(
+			(r) =>
+				r.request().method() === "POST" &&
+				new URL(r.url()).pathname === `/api/investigations/${threadId}/cancel`,
+		);
+		await page.getByTestId("composer-stop").click();
+		const stopped = await response;
+		expect(stopped.status(), await stopped.text()).toBe(200);
+		await expect(page.getByTestId("ask-dock")).toHaveCount(0);
+		await expect.poll(() => withheldEndedAsk).toBe(true);
+		await expect(row.getByTestId("row-answer")).toHaveCount(0);
+		const notes = await elsewhere.evaluate(({ observer, mentions }) => {
+			observer.disconnect();
+			return [...new Set(mentions)];
+		});
+		expect(notes).toEqual([]);
+	});
 });

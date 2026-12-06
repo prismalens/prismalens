@@ -258,6 +258,7 @@ export interface TreeProps {
 	model: ThreadListModel;
 	/** Open asks by thread, oldest first. */
 	asks: ReadonlyMap<string, RowAskEntry[]>;
+	stops?: ReadonlyMap<string, number>;
 	now: number;
 	currentId: string | null;
 	onSettle?: (t: ThreadRow) => void;
@@ -294,6 +295,7 @@ export interface TreeProps {
 export function ThreadTreeView({
 	model,
 	asks,
+	stops,
 	now,
 	currentId,
 	onSettle,
@@ -342,6 +344,7 @@ export function ThreadTreeView({
 						now={now}
 						on={currentId === n.id}
 						asks={asks.get(n.id) ?? NO_ASKS}
+						stopRequestedAt={stops?.get(n.id)}
 						onSettle={onSettle ? settle : undefined}
 						inNeeds={inNeeds}
 						oneLine={oneLine}
@@ -599,6 +602,7 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 		a.inNeeds !== b.inNeeds ||
 		a.oneLine !== b.oneLine ||
 		a.moving !== b.moving ||
+		a.stopRequestedAt !== b.stopRequestedAt ||
 		!a.onSettle !== !b.onSettle ||
 		a.asks.length !== b.asks.length ||
 		a.asks.some((e, i) => e !== b.asks[i])
@@ -618,6 +622,7 @@ type RowProps = {
 	now: number;
 	on: boolean;
 	asks: RowAskEntry[];
+	stopRequestedAt?: number;
 	onSettle?: (t: ThreadRow) => void;
 	/** In the Needs you group, which already says why: the icon is enough. */
 	inNeeds?: boolean;
@@ -634,6 +639,7 @@ function ListRowView({
 	now,
 	on,
 	asks,
+	stopRequestedAt,
 	onSettle,
 	inNeeds = false,
 	oneLine = false,
@@ -649,7 +655,11 @@ function ListRowView({
 	const [renaming, setRenaming] = useState(false);
 	const entry = asks[0];
 	const ask = useRowAsk(entry);
-	const answerNote = useAnswerNote(node.id, entry?.ask.askId ?? null);
+	const answerNote = useAnswerNote(
+		node.id,
+		entry?.ask.askId ?? null,
+		stopRequestedAt,
+	);
 	const title = rowTitle(node);
 	const link = threadLink(node.thread);
 	const mark = node.info.status;

@@ -5,12 +5,13 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { formatElapsed } from "@/lib/format-time";
+import { deriveSteps } from "@/components/run/run-steps";
+import { formatClock, formatElapsed } from "@/lib/format-time";
 import {
 	deriveTranscript,
 	type TranscriptItem,
 } from "@/lib/investigation-events";
-import type { AskRecord } from "@/lib/run-asks";
+import { type AskRecord, deriveAsks } from "@/lib/run-asks";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { Transcript } from "./Transcript";
 import { RewindRowsProvider, rewindRowsOf } from "./transcript/nodes.rewind";
@@ -1108,4 +1109,219 @@ describe("a thread's rewind rows (#1193)", () => {
 				?.textContent,
 		).toBe("Rewind interrupted · 0 files may have changed · restored");
 	});
+});
+
+function makeRunClock(runId: string, baseIso: string) {
+	const baseMs = Date.parse(baseIso);
+	const at = (s: number) => new Date(baseMs + s * 1000).toISOString();
+	const ev = (seq: number, body: Record<string, unknown>): CanonicalEvent =>
+		({
+			runId,
+			branchId: "main",
+			path: [],
+			seq,
+			label: null,
+			ts: at(seq),
+			...body,
+		}) as unknown as CanonicalEvent;
+	return { at, ev };
+}
+
+describe("refused or unfinished write/edit calls in rendered Transcript", () => {
+	const RUN = "00000000-0000-0000-0000-0000000000bb";
+	const ASK = "00000000-0000-0000-0000-0000000000c1";
+	const { at, ev } = makeRunClock(RUN, "2026-11-26T06:00:00Z");
+
+	async function renderEditRun(
+		toolName: "Write" | "Edit",
+		tail: CanonicalEvent[],
+		status: "cancelled" | "completed",
+	) {
+		const args =
+			toolName === "Write"
+				? { path: "src/a.ts", content: "export const a = 1;\n" }
+				: { path: "src/a.ts", old_string: "a", new_string: "b" };
+		const events: CanonicalEvent[] = [
+			ev(1, {
+				kind: "operator_message",
+				text: `${toolName} src/a.ts`,
+				mode: "queue",
+				delivered: true,
+			}),
+			ev(2, {
+				kind: "agent_step",
+				text: "",
+				toolCalls: [{ toolCallId: "call-1", name: toolName, args }],
+			}),
+			ev(3, {
+				kind: "permission_ask",
+				askId: ASK,
+				title: `${toolName} src/a.ts`,
+				detail: "src/a.ts",
+				toolKind: "edit",
+				toolCallId: "call-1",
+				expiresAt: at(600),
+			}),
+			...tail,
+		];
+		const items = deriveTranscript(events, {
+			run: {
+				id: RUN,
+				status,
+				live: false,
+				completedAt: events.at(-1)?.ts ?? at(4),
+			},
+		});
+		const allSteps = deriveSteps(events, { ended: true });
+		const asks = deriveAsks(events, allSteps, { live: false });
+		await show(
+			<Transcript
+				items={items}
+				incidentId="inc-1"
+				agent="OpenCode"
+				steps={{
+					all: allSteps,
+					open: new Set<number>(),
+					onToggle: () => {},
+					highlight: null,
+					flagged: new Set<number>(),
+					asks,
+				}}
+			/>,
+		);
+	}
+
+	it.each([
+		["Write", "stopped"],
+		["Write", "restarted"],
+		["Edit", "stopped"],
+		["Edit", "restarted"],
+	] as const)(
+		"renders 'Nothing ran' and no 'Changed' for a %s call with a failed result and permission ask closed as %s",
+		async (toolName, outcome) => {
+			await renderEditRun(
+				toolName,
+				[
+					ev(4, { kind: "permission_answer", askId: ASK, outcome }),
+					ev(5, {
+						kind: "tool_result",
+						result: {
+							name: toolName,
+							toolCategory: "file",
+							toolCallId: "call-1",
+							source: `${toolName}(src/a.ts)`,
+							ok: false,
+							preview: "Denied",
+						},
+					}),
+				],
+				outcome === "stopped" ? "cancelled" : "completed",
+			);
+			expect(
+				container.querySelector('[data-testid="tools-expand"] span.truncate')
+					?.textContent,
+			).toBe("Nothing ran");
+			expect(
+				container.querySelector('[data-testid="turn-changes"]'),
+			).toBeNull();
+			expect(container.textContent).not.toContain("Wrote");
+			expect(container.textContent).not.toContain("Edited");
+			expect(container.textContent).not.toContain("Changed");
+		},
+	);
+
+	it("renders '1 not finished' and no 'Changed' when stopped before a Write call returns a result", async () => {
+		await renderEditRun(
+			"Write",
+			[ev(4, { kind: "error", message: "investigation cancelled" })],
+			"cancelled",
+		);
+		expect(
+			container.querySelector('[data-testid="tools-expand"] span.truncate')
+				?.textContent,
+		).toBe("1 not finished");
+		expect(container.querySelector('[data-testid="turn-changes"]')).toBeNull();
+		expect(container.textContent).not.toContain("Wrote");
+		expect(container.textContent).not.toContain("Changed");
+	});
+});
+
+describe("resumed chat follow-up Stop in rendered Transcript", () => {
+	const RUN = "00000000-0000-0000-0000-0000000000cc";
+	const { at, ev } = makeRunClock(RUN, "2026-11-26T07:00:00Z");
+
+	it.each([
+		[
+			"explicit terminal error",
+			[ev(30, { kind: "error", message: "investigation cancelled" })],
+		],
+		["dropped terminal event", []],
+	] as const)(
+		"renders no Stop in the completed first turn and one Stop after the resumed follow-up (%s)",
+		async (_label, tail) => {
+			const events: CanonicalEvent[] = [
+				ev(1, {
+					kind: "operator_message",
+					text: "Why did latency jump?",
+					mode: "queue",
+					delivered: true,
+				}),
+				ev(5, {
+					kind: "agent_step",
+					text: "The TTL was lowered to 5s.",
+					toolCalls: [],
+				}),
+				ev(6, { kind: "branch_done", reason: "submitted" }),
+				ev(20, {
+					kind: "operator_message",
+					text: "What changed it?",
+					mode: "queue",
+					delivered: true,
+					resumed: [{ name: "api", head: "1a2b3c4" }],
+					followUp: "chat",
+				}),
+				...tail,
+			];
+			const items = deriveTranscript(events, {
+				run: {
+					id: RUN,
+					kind: "chat",
+					status: "cancelled",
+					live: false,
+					startedAt: at(1),
+					completedAt: at(30),
+					error: "Chat stopped",
+					lastTurnOutcome: "stopped",
+				},
+			});
+
+			await show(
+				<Transcript
+					items={items}
+					incidentId={null}
+					agent="Claude Code"
+					chat
+					foldTurns={{ live: false }}
+				/>,
+			);
+
+			const ends = container.querySelectorAll('[data-testid="transcript-end"]');
+			expect(ends).toHaveLength(1);
+			const sequence = Array.from(
+				container.querySelectorAll(
+					'[data-testid="transcript-operator"], [data-testid="transcript-end"]',
+				),
+			).map((el) => el.getAttribute("data-testid"));
+			expect(sequence).toEqual([
+				"transcript-operator",
+				"transcript-operator",
+				"transcript-end",
+			]);
+			expect(ends[0]?.textContent).toMatch(
+				new RegExp(
+					`^Stopped by you(?: at ${formatClock(at(30))})?(?: after 29s)?\\.$`,
+				),
+			);
+		},
+	);
 });

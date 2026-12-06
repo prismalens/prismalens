@@ -855,11 +855,13 @@ function turnEnds(
 			const it = items[i];
 			if (it?.kind === "tools") {
 				toolGroups++;
-				// A step its ask refused never ran: it changed no file, as its group line says.
+				// Only a completed edit can contribute its proposed changes.
 				const g = groups.get(it.key);
 				if (g)
 					steps.push(
-						...g.own.filter((_, j) => {
+						...g.own.filter((step, j) => {
+							if (step.ok !== true && (step.edit || step.node === "edit"))
+								return false;
 							const ask = g.asks[j];
 							return !ask || refusedVerb(ask.state) === null;
 						}),
