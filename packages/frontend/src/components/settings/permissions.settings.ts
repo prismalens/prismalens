@@ -19,7 +19,7 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	anchor: "permissions-agents",
 	label: "Default permission per agent",
 	sentence:
-		"New threads start at this level. Change a thread's level in its message box. Always allow applies to the request you answer.",
+		"New threads start at this level. Change a thread’s level in its message box. Always allow lets the agent reuse your approval for matching requests in its current session.",
 	also: "permission access full access",
 });
 

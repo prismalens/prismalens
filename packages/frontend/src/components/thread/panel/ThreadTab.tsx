@@ -104,7 +104,11 @@ export function ThreadTab({
 		} as never);
 	return (
 		<PanelStack>
-			{place}
+			{place && (
+				<PanelSection id="workspace" title="Workspace">
+					{place}
+				</PanelSection>
+			)}
 			{prs.length > 0 && (
 				<PanelSection id="pull-requests" title="Pull requests">
 					<PullRequestList prs={prs} focusId={focusPr} onOpen={onOpenPr} />
