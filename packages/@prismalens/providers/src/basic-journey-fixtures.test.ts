@@ -157,6 +157,23 @@ describe("basic-journey-fixtures guard", () => {
 		]);
 	});
 
+	it("requires an Always allow answer only when the profile offers it", () => {
+		expect(
+			run((f) => {
+				perm(f, "codex").always = null;
+			}),
+		).toEqual([
+			"agent.codex offers allow_always but has no always answer",
+		]);
+		expect(
+			run((f) => {
+				const p = perm(f, "codex");
+				p.always = null;
+				p.options = p.options.filter((option) => option.kind !== "allow_always");
+			}),
+		).toEqual([]);
+	});
+
 	it("does not read the repository fixture for a copied or hand-made host", () => {
 		const live = own();
 		const copied = manifest.entries.provider.map((e) => ({ ...e, file: `src/copied/${e.file}` }));

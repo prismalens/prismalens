@@ -100,6 +100,11 @@ function profileProblems(id: string, p: z.infer<typeof PROFILE>): string[] {
 	offered(p.permission.once, ["allow_once"], "once");
 	offered(p.permission.always, ["allow_always"], "always");
 	offered(p.permission.reject, ["reject_once", "reject_always"], "reject");
+	if (
+		p.permission.always === null &&
+		p.permission.options.some((option) => option.kind === "allow_always")
+	)
+		out.push(`agent.${id} offers allow_always but has no always answer`);
 	if ((p.permission.verified === "source") !== (p.permission.source !== null))
 		out.push(
 			`agent.${id} permission is "${p.permission.verified}" but its source is ${p.permission.source ?? "null"}`,
