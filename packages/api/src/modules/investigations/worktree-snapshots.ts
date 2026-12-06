@@ -8,11 +8,13 @@
  */
 import { statSync } from "node:fs";
 import {
+	copyFile,
 	lstat,
 	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
+	rename,
 	rm,
 	writeFile,
 } from "node:fs/promises";
@@ -286,7 +288,7 @@ export async function takeSnapshot(
 	if (!o.signal) return captureSnapshot(store, o);
 	o.signal.throwIfAborted();
 	// A killed Git process can leave its index lock behind (#1370).
-	const index = await scratchIndex();
+	const index = await scratchIndex(store.gitDir);
 	try {
 		return await captureSnapshot(store, o, index.path);
 	} finally {
@@ -308,16 +310,14 @@ async function captureSnapshot(
 	const head = await worktreeHead(store);
 	// Ours from HEAD's tree, never a copy of the worktree's index; read again when HEAD moves,
 	// or a file the agent committed would count as untracked (and a large one be skipped).
+	const savedIndex = join(store.gitDir, "index");
 	const baseFile = join(store.gitDir, "pl-index-base");
-	const base = index ? "" : await readFile(baseFile, "utf8").catch(() => "");
-	if (base.trim() !== head || !(await exists(join(store.gitDir, "index")))) {
+	const base = (await readFile(baseFile, "utf8").catch(() => "")).trim();
+	if (base === head && (await exists(savedIndex))) {
+		if (index) await copyFile(savedIndex, index);
+	} else {
 		await store.git(["read-tree", head], work);
-		if (!index)
-			await writeFile(
-				baseFile,
-				`${head}
-`,
-			);
+		if (!index) await writeFile(baseFile, `${head}\n`);
 	}
 	const [changed, others, extras] = await Promise.all([
 		store
@@ -427,6 +427,11 @@ async function captureSnapshot(
 			signal,
 		})
 	).trim();
+	// Keep the last captured entries for paths a later snapshot must skip (#1370).
+	if (index && !signal?.aborted) {
+		await rename(index, savedIndex);
+		if (base !== head) await writeFile(baseFile, `${head}\n`);
+	}
 	// A snapshot that came too late is never published.
 	if (o.ref && !signal?.aborted) await store.git(["update-ref", o.ref, commit]);
 	return { commit, head, skipped };
@@ -585,11 +590,11 @@ export async function statesAt(
 }
 
 /** A throwaway index file, removed by `done`. */
-export async function scratchIndex(): Promise<{
+export async function scratchIndex(parent = tmpdir()): Promise<{
 	path: string;
 	done: () => Promise<void>;
 }> {
-	const dir = await mkdtemp(join(tmpdir(), "pl-revert-"));
+	const dir = await mkdtemp(join(parent, "pl-index-"));
 	return {
 		path: join(dir, "index"),
 		done: () => rm(dir, { recursive: true, force: true, maxRetries: 3 }),
