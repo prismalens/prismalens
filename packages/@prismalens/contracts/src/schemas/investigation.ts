@@ -79,13 +79,6 @@ import {
 	ThreadStartedShape,
 } from "./thread-tree.js";
 
-// =============================================================================
-// ORDERED-EVIDENCE REPORT — no numeric confidence
-// =============================================================================
-// The structured investigation result. Supersedes the untyped `rawOutput` blob:
-// ordered hypotheses + discrete evidence status carry certainty. Defined first so
-// the persisted-result schemas below can reference it (eager z.object evaluation).
-
 /** A line of a tool's output, or of a file in the run's workspace, that holds a recorded quote. */
 export const QuoteAnchorSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("in", [
@@ -111,12 +104,6 @@ export const EvidenceSchema = /* @__PURE__ */ lazySchema(() =>
 		source: z.string().min(1),
 		direction: EvidenceDirectionSchema,
 		status: EvidenceStatusSchema,
-		/**
-		 * Links a finding to the live tool call that produced it
-		 * (StreamToolResult.toolCallId), so the report view can drill into the
-		 * originating output. Null for `inferred` evidence with no single
-		 * originating call.
-		 */
 		toolCallId: z.string().nullable().optional(),
 		/**
 		 * Where this evidence came from. "tool" = a command/query the harness ran
@@ -142,8 +129,6 @@ export const EvidenceSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const HypothesisSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		// Ordering is by ARRAY POSITION (most → least plausible) — the single source of
-		// truth, as an "ordered list". No numeric rank/confidence.
 		statement: z.string().min(1),
 		status: HypothesisStatusSchema,
 		evidence: z.array(EvidenceSchema),
@@ -215,7 +200,6 @@ export const RuledOutSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** What was queried vs not — makes the investigation auditable. */
 export const CoverageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		queried: z.array(z.string()),
@@ -223,11 +207,6 @@ export const CoverageSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/**
- * A recommended next step (recommended next steps). Carried inline so
- * the report delivered over the wire is self-contained; the persistence layer also
- * writes these as relational Recommendation rows.
- */
 export const NextStepKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["stop-impact", "lasting", "probe"]),
 );
@@ -327,10 +306,6 @@ export const RunFidelitySchema = /* @__PURE__ */ lazySchema(() =>
 export type RunFidelity = z.infer<typeof RunFidelitySchema>;
 export type RunRuntimeNote = NonNullable<RunFidelity["runtime"]>;
 
-/**
- * Structured culprit identification (D3).
- * Identification only — no numeric confidence or ordering.
- */
 export const CulpritSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The service the root cause lives in. */
@@ -347,18 +322,12 @@ export const InvestigationReportSchema = /* @__PURE__ */ lazySchema(() =>
 		summary: z.string().min(1),
 		rootCause: z.string().nullable(),
 		rootCauseCategory: RootCauseCategorySchema.nullable(),
-		/** Structured culprit sub-object. All fields nullable; whole object optional. */
 		culprit: CulpritSchema.nullable().optional(),
 		/** Ordered most → least plausible (array order is the ordering). */
 		hypotheses: z.array(HypothesisSchema),
 		ruledOut: z.array(RuledOutSchema),
 		coverage: CoverageSchema,
 		nextSteps: z.array(NextStepSchema),
-		/**
-		 * Run-metadata: the enforcement the harness
-		 * actually applied. Attached deterministically after synthesis; never
-		 * LLM-generated.
-		 */
 		fidelity: RunFidelitySchema.nullable().optional(),
 		/**
 		 * Content in the input that attempted to instruct the model rather than
@@ -917,13 +886,7 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		summary: z.string().nullable(),
 		rootCause: z.string().nullable(),
 		rootCauseCategory: RootCauseCategorySchema.nullable(),
-		/** The full ordered-evidence report; supersedes the old confidence/dataQuality/rawOutput columns. */
 		report: InvestigationReportSchema.nullable().optional(),
-		/**
-		 * App-side reduce overlay — post-report enrichment computed
-		 * BESIDE the canonical report (related changes, service-graph proximity, similar
-		 * incidents). Absent until computed; the engine never sees it.
-		 */
 		overlay: OverlaySchema.nullable().optional(),
 		error: z.string().nullable(),
 		/** The harness and model the run started with; the report's fidelity says what actually ran (#743). */
@@ -973,9 +936,7 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		agentCommands: AgentCommandsSchema.nullable().optional(),
 		/** The incident's number, on list rows: a notification names `INC-n`. */
 		incidentNumber: z.number().int().nullable().optional(),
-		/** Record identity origin stamp. Optional, defaults to "local". */
 		origin: z.string().optional().default("local"),
-		/** Persisted schema version. Optional, defaults to 1. */
 		schemaVersion: z.number().int().optional().default(1),
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
@@ -1101,7 +1062,6 @@ export const WriteInvestigationResultSchema = /* @__PURE__ */ lazySchema(() =>
 		summary: z.string().optional(),
 		rootCause: z.string().optional(),
 		rootCauseCategory: z.string().optional(),
-		/** The full ordered-evidence report, persisted as Investigation.report. */
 		report: InvestigationReportSchema.optional(),
 		error: z.string().optional(),
 		recommendations: z.array(CreateRecommendationInputSchema).optional(),
@@ -1109,14 +1069,6 @@ export const WriteInvestigationResultSchema = /* @__PURE__ */ lazySchema(() =>
 		schemaVersion: z.number().int().optional(),
 	}),
 );
-
-// =============================================================================
-// CANONICAL INVESTIGATION STREAM (harness-agnostic)
-// =============================================================================
-// The adapter normalises each rented harness's native events into this ONE
-// vocabulary, superseding the LangGraph `[mode, data]` tuple stream.
-// Drill-down tree: branch → node (`path`) → tool call. Slice 0 is a single
-// branch; fan-out (Slice 1) varies `branchId` and reuses this shape unchanged.
 
 /** Normalised tool-call provenance — one harness tool call (OpenSRE evidence model). */
 export const StreamToolResultSchema = /* @__PURE__ */ lazySchema(() =>
@@ -2117,8 +2069,6 @@ export type InvestigationEventsPage = z.infer<
 	typeof InvestigationEventsPageSchema
 >;
 
-// ENGINE INVESTIGATION INPUTS — the seed alert + telemetry surfaces
-
 /** A firing alert, normalised from the Alertmanager v2 API. */
 export const FiringAlertSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -2155,16 +2105,6 @@ export function telemetrySources(t?: TelemetryEndpoints): TelemetrySource[] {
 			out.push({ kind, label: kind, url });
 	return out;
 }
-
-// =============================================================================
-// ENGINE INVESTIGATION CONTEXT — the host-assembled input contract
-// =============================================================================
-// The ONE domain payload the Tier-1 supervisor consumes. An incident-
-// shaped SUPERSET: a single-alert CLI run is the DEGENERATE case (one alert), NOT
-// context-free — it still carries the repo/service/telemetry/logs the host knows
-// from `prismalens.config.yaml`. These are engine-local PROJECTIONS: deliberately
-// lifecycle-field-free (no id/number/status/assignee/MTTx) and NOT the DB
-// Alert/Incident/Service schemas (the engine stays db-clean).
 
 /** Incident meta for framing — no lifecycle fields. */
 export const IncidentContextSchema = /* @__PURE__ */ lazySchema(() =>
@@ -2217,12 +2157,6 @@ export const PriorInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type PriorInvestigation = z.infer<typeof PriorInvestigationSchema>;
 
-/**
- * The host-assembled investigation context. `alerts` (≥1) + `telemetry`
- * are the always-present core; the rest are optional enrichments a richer host (the
- * app/cloud) supplies, and the context-pack rides on. A later
- * per-alert fan-out needs no change here — the context is already 1..N.
- */
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.object({
@@ -2251,7 +2185,6 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 					project: z.string().optional(),
 				})
 				.optional(),
-			/** Read-only telemetry surfaces, only when the host has them configured. */
 			telemetry: TelemetryEndpointsSchema.optional(),
 			incident: IncidentContextSchema.optional(),
 			service: ServiceContextSchema.optional(),
@@ -2259,11 +2192,6 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 			repos: z.array(z.string()).optional(),
 			logs: LogSystemContextSchema.optional(),
 			priorInvestigations: z.array(PriorInvestigationSchema).optional(),
-			/**
-			 * Host-assembled facts the harness cannot reach by iterating.
-			 * Absent on the CLI/degenerate path and on any host that could not assemble
-			 * one — the engine renders nothing and behaves exactly as before.
-			 */
 			contextPack: ContextPackSchema.optional(),
 			/** The pre-run fetch; a follow-up reads its run's saved one again (#848 ruling 2026-10-24). */
 			preRun: PreRunContextSchema.optional(),
@@ -2298,20 +2226,6 @@ export interface InvestigationContextExtras {
 	contextPack?: ContextPack;
 }
 
-/**
- * Build an InvestigationContext from N correlated firing alerts belonging to ONE
- * incident.
- *
- * `alerts` has always been `.min(1)` rather than exactly-one, but until now the
- * only builder was {@link singleAlertContext}, which hardcodes a single-element
- * array — a storm was expressible in the contract and not constructible in code.
- * Scenarios whose entire discrimination axis is grouping a storm into one
- * incident (sreforge#65) could not be driven at all.
- *
- * The app still assembles its context from DB rows. This is the collapse for
- * hosts holding alerts in memory (the CLI, the eval harness), and it is where the
- * "alerts → context" shape now lives once.
- */
 export function correlatedAlertsContext(
 	alerts: readonly FiringAlert[],
 	telemetry: TelemetryEndpoints | undefined,
@@ -2381,10 +2295,6 @@ export function threadChatContext(
 	};
 }
 
-/**
- * Build an InvestigationContext from ONE firing alert — the degenerate/CLI path
- * (the CLI is single-alert; incidents are an app/cloud feature).
- */
 export function singleAlertContext(
 	alert: FiringAlert,
 	telemetry: TelemetryEndpoints | undefined,

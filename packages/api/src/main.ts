@@ -409,8 +409,6 @@ async function bootstrap() {
 		process.stderr.write(`INFO: ${readyMessage}\n`);
 	}
 
-	// `pl up` mints the host's startup link itself. In dev
-	// nothing else does, and the browser is Vite's, so the API prints one.
 	if (process.env.NODE_ENV !== "production") {
 		const frontendPort = process.env.PRISMALENS_FRONTEND_PORT ?? "3000";
 		const link = await createPairingLink(

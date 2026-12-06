@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic tests for the one-ACP-run-per-investigation job:
- * `resolveWorkspace` (the per-investigation clone under the app-data dir,
- * no user checkout as cwd), and `runInvestigationJob`'s schema-validation/failure-persistence paths.
- * No network, no LLM, no real harness — `@prismalens/engine` is mocked wherever a test
- * needs `conductRun` to run at all.
- */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -115,13 +108,6 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 	};
 }
 
-/**
- * The harness runs in a fresh snapshot of prismalens's own repo,
- * never the user's checkout. No linked repo means an honest UNMAPPED run in an
- * empty scratch dir; a linked repo means `ports.snapshotWith` is called with the
- * repo's sourceKind/url/connectionId/defaultBranch and a dest under the run dir, and the
- * cwd is the snapshot path plus the repo's subPath.
- */
 describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	function minimalData(overrides: Partial<InvestigationJobData> = {}): InvestigationJobData {
 		return { investigationId: "inv-1", incidentId: "inc-1", ...overrides };
@@ -1000,8 +986,6 @@ describe("runInvestigationJob schema validation", () => {
 		);
 	});
 
-	// Refusal path (#520): an unrunnable harness selection must fail the run
-	// with the selection's own reason, not a generic error.
 	it("an unrunnable harness selection fails the job with the selection's reason", async () => {
 		const updateStatus = vi.fn(async () => true);
 		const ports = fakePorts({
@@ -1092,13 +1076,6 @@ describe("runInvestigationJob schema validation", () => {
 	});
 });
 
-/**
- * Regression: `getIncident` hands back the raw Prisma row now, not a
- * JSON-round-tripped one — `triggeredAt` is a real `Date`, not a string. The
- * degenerate no-alerts path used to cast it straight to `string`, which built
- * a `FiringAlert` the contract schema then rejected downstream. Verified here
- * through the context `conductRun` actually receives.
- */
 describe("assembled investigation context (Date-typed incident fields)", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();

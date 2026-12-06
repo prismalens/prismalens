@@ -125,7 +125,7 @@ model DeviceSession {
   id            String    @id @default(uuid())
   tokenHash     String    @unique
   name          String
-  scopes        String // JSON array of scope names
+  scopes        String
   userAgent     String?
   createdAt     DateTime  @default(now())
   lastSeenAt    DateTime?

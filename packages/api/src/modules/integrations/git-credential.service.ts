@@ -113,7 +113,6 @@ const SSH: GitCredentialDisplay = {
 	via: "ssh keys",
 };
 
-/** Codes on which an unpinned token falls through to the next credential. */
 const FALL_THROUGH_ON: GitFailureCode[] = ["no-access", "token-rejected"];
 /** An expired token cannot explain these, so they surface as themselves (#950). */
 const UNRELATED_TO_TOKEN: GitFailureCode[] = ["unreachable", "other"];
@@ -551,7 +550,6 @@ export class GitCredentialService {
 		return effectiveGitUrl(url);
 	}
 
-	/** The machine's own git: asks its helper, keeps the username, drops the rest. */
 	private async probe(
 		effectiveUrl: string,
 		host: string,

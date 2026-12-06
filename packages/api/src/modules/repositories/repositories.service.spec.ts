@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * addSource (#629): the service form's Repository field always
- * saves, even when git fails — a failed validation lands as `syncError`, never
- * a thrown request — and becomes the service's one primary repo, demoting
- * whichever repo held that slot before. PrismaService, RepoSourceService and
- * GitCredentialService are doubles; `$transaction(async (tx) => …)` is
- * exercised through the same interactive-tx double as
- * `incidents.service.spec.ts` uses.
- */
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";

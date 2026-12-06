@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * HarnessService is the server half of detect-and-report: it owns
- * the precedence between PRISMALENS_HARNESS, the persisted pin and auto
- * detection, and it is what `incidents.investigate` consults before refusing a
- * run with 412 (#520). The selection itself is PATH-based, so these tests drive
- * a temp PATH holding stub binaries rather than mocking @prismalens/config —
- * the wiring between the service and the registry is the part worth covering.
- */
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

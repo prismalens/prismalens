@@ -170,10 +170,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 		);
 	});
 
-	// Follow-up 4b, issue #302: serializeAlert used to spread the raw Prisma
-	// row, which put `tenantId` (the dormant multi-tenancy hedge) on
-	// the incident-detail response. Whitelisting must keep it out even if oRPC
-	// output validation is ever loosened or bypassed — defense in depth.
 	it("never leaks tenantId (or other non-contract columns) via serializeAlert", async () => {
 		const incidentsService = {
 			findDetail(id: string) { return this.findById(id); },

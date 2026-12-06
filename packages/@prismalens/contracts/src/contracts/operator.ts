@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Operator route contracts
- *
- * Who the caller is to this instance. `via` is `device` for a paired device
- * and null for anyone else; every caller pairs, the host's own browser through
- * the startup link. There is no account: the
- * frontend gate reads this.
- */
-
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";

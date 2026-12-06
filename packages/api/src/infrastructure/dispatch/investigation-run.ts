@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One investigation job: detect the harness, snapshot the incident's repo into the
- * run dir, run one ACP session there, persist the stream and the report.
- * No model call; no user checkout as cwd.
- */
 import {
 	existsSync,
 	lstatSync,

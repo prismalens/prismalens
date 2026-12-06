@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * A service names its code as a local folder or a git URL. Every run gets a
- * fresh snapshot of the committed HEAD under the app-data dir, never the user's
- * checkout: a folder as a worktree of it (#918), a URL as a clone of its bare
- * mirror, refreshed before each snapshot (#629). A saved token
- * rides as a per-command header, never in the URL or the mirror's config.
- */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";

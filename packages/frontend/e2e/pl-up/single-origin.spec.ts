@@ -102,7 +102,6 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 	await expect(phonePage).toHaveURL(/\/incidents/, { timeout: 30_000 });
 	expect((await phonePage.request.get("/api/incidents")).status()).toBe(200);
 
-	// Non-escalation: a paired device can neither mint nor revoke.
 	const mint = await phonePage.request.post("/api/pairing/links", { data: {} });
 	expect(mint.status()).toBe(403);
 	expect((await phonePage.request.get("/api/pairing/devices")).status()).toBe(

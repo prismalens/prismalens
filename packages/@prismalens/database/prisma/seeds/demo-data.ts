@@ -288,10 +288,6 @@ export async function seedDemoData(prisma: SeedPrismaClient): Promise<void> {
 		});
 	}
 
-	// ---------------------------------------------------------------------------
-	// 4. Investigations (#282, culprit rendering proof)
-	// ---------------------------------------------------------------------------
-	// (a) Investigation with populated culprit (under Storm Incident 1)
 	const inv1Report = {
 		summary:
 			"Database connection pool exhaustion caused cascading 5xx gateway errors.",

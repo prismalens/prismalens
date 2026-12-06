@@ -60,17 +60,6 @@ export const ServiceProximitySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ServiceProximity = z.infer<typeof ServiceProximitySchema>;
 
-/**
- * A past incident like this one, ranked, with the reasons it matched and what
- * actually caused it when someone recorded that (#338). No numeric score: the
- * report says why, not how sure (epistemics).
- *
- * The ordering is still the deterministic one — Jaccard over the incidents'
- * alert-label sets, plus a same-service and a shared-cause-category bonus — and
- * the score it produces is still written to `IncidentSimilarity`. It just does
- * not reach the reader: `rank` and `matchedOn` carry what the score was being
- * used to say.
- */
 export const SimilarIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		incidentId: z.string(),

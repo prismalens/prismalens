@@ -292,7 +292,6 @@ export const AnswerAskResultSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AnswerAskResult = z.infer<typeof AnswerAskResultSchema>;
 
-/** Whether this answer must come from the host's own session. */
 export function answerRequiresHost(
 	ask: Pick<PendingAsk, "requiresHost">,
 	answer: AskAnswer,

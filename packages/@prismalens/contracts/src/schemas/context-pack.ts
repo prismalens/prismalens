@@ -88,7 +88,6 @@ export const PriorIncidentFactSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type PriorIncidentFact = z.infer<typeof PriorIncidentFactSchema>;
 
-/** A fact family the host TRIED to fill and could not — honest degradation. */
 export const UnavailableFamilySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		family: z.enum(["changes", "neighbors", "priorIncidents"]),

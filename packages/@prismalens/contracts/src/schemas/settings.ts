@@ -46,10 +46,6 @@ export const LocalDefaultSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type LocalDefault = z.infer<typeof LocalDefaultSchema>;
 
-// =============================================================================
-// HARNESS (detect and report)
-// =============================================================================
-
 /** Harness setting: "auto" or an explicit harness ID. PRISMALENS_HARNESS overrides. */
 export const HarnessSettingSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["auto", ...HARNESS_IDS]),

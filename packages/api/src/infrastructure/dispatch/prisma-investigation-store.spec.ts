@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic tests for the store's BATCHED durable-event append —
- * ported from `packages/worker/src/db-investigation-store.test.ts` (in-process, through {@link RunPorts} instead of a fetch-based batch poster). Covers:
- * flush at the size threshold, flush on the timer, the terminal (finish/fail)
- * flush draining before the status write, and the best-effort
- * drop-on-failure posture that must never throw.
- */
 import type { CanonicalEvent, InvestigationReport } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";

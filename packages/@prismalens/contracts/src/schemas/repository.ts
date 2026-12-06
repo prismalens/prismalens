@@ -131,7 +131,6 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		defaultBranch: z.string(),
 		isPrivate: z.boolean(),
 		metadata: z.record(z.string(), z.unknown()).nullable(),
-		/** What the last save validated: branch and commit, or the git error verbatim. */
 		syncBranch: z.string().nullable(),
 		syncHead: z.string().nullable(),
 		syncError: z.string().nullable(),

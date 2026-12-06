@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * CANCEL slice: POST /investigations/:id/cancel publishes on the run's
- * EventBus cancel topic and rejects a run already in a terminal state. A dispatcher
- * that RECEIVED the publish owns the terminal "cancelled" write; when nobody received
- * it (after the grace retries), the API owns the fallback terminal write — the bus has
- * no retention, so zero receivers means nobody else ever will. Mocked service +
- * dispatch; no DB, no broker.
- */
 
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import { Test, type TestingModule } from "@nestjs/testing";

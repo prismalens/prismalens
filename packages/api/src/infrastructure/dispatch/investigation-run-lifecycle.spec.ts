@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic tests for the run's CANCEL path (CANCEL slice), the #331
- * workspace record, and the rerun fresh-record guard — ported from
- * `packages/worker/src/processor-cancel.test.ts`, `processor-workspace.test.ts`
- * and `processor-retry.test.ts` (in-process, through a fake
- * {@link RunPorts} instead of fetch/oRPC mocks). Every other seam (engine /
- * logger) stays mocked — no network, no LLM, no dispatch loop.
- */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";

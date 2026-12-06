@@ -294,7 +294,6 @@ export class IncidentsController {
 							)
 						: [];
 
-					// Refuse unrunnable investigations before modifying status (#520).
 					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).

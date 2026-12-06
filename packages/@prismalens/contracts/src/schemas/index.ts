@@ -22,7 +22,6 @@ export * from "./common-values.js";
 export * from "./composer.js";
 export * from "./composer-doc.js";
 export * from "./composer-values.js";
-// The PRE-dispatch context pack — not ./overlay.js's post-report object.
 export * from "./context-pack.js";
 export * from "./cron.js";
 export * from "./cron-values.js";

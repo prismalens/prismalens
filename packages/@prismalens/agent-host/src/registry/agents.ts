@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The agents and their launch facts, one row per file under `agents/`. Every agent speaks ACP over stdio.
- * Copy, `tested` pins and model resolution stay in each product (#916).
- */
 import { antigravity } from "./agents/antigravity.js";
 import { claudeCode } from "./agents/claude-code.js";
 import { codex } from "./agents/codex.js";

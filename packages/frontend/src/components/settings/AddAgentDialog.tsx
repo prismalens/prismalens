@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Add agent (#907 decision 4): the one path to set an agent up. Three steps,
- * Agent, Sign-in and Config; it never drives an agent's own login (decision 7)
- * and never installs one.
- */
-
 import type { HarnessId } from "@prismalens/config/harness";
 import type { HarnessStatus } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";

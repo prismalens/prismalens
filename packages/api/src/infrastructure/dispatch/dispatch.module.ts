@@ -14,17 +14,6 @@ import { TimelineModule } from "../../modules/timeline/timeline.module.js";
 import { DispatchService } from "./dispatch.service.js";
 import { EventBusModule } from "./event-bus.module.js";
 
-/**
- * Dispatch — the in-process JobStore/EventBus wiring that replaced BullMQ and Redis,
- * and the forked `@prismalens/worker` too: the run itself now happens
- * in-process, through {@link RunPorts} built from the injected services below.
- *
- * There is no external service in this path and no other process — the job table
- * lives in the application database, the relay and the cancel channel are
- * in-process. `pnpm dev` needs no broker and forks nothing to start.
- *
- * Global because `DispatchService` is reached from several feature modules.
- */
 @Global()
 @Module({
 	imports: [

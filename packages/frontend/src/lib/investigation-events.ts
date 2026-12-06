@@ -470,14 +470,6 @@ export function canonicalEventToRow(event: CanonicalEvent): EventRow | null {
 
 export interface BranchGroup {
 	branchId: string;
-	/**
-	 * Best-effort human label for the branch, for the branch-aware stream header
-	 * (the fan-out seam). Derived from the first
-	 * `agent_step` that carries a `label` (its spawning subagent name); the
-	 * canonical `report` event carries no `branchId` (reduce is one
-	 * whole-run join, not per-branch), so there is no report-side signal to fall
-	 * back to yet. Null degrades the header to the id alone.
-	 */
 	focus: string | null;
 	rows: EventRow[];
 }

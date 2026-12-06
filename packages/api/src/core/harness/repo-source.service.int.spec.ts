@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * RepoSourceService puts the investigated repo under the app-data dir so the
- * harness cwd is never the user's own checkout: a folder as a locked worktree of
- * it, a URL as a clone of its mirror (#629, #918). Real git throughout, no `execFile` mock: every
- * fixture is a working `mkdtemp` repo or a local bare "remote", and every
- * assertion is on what git actually produced, not on the argv we built.
- * `PRISMALENS_WORKSPACE_DIR` is stubbed per test so `mirrorPathFor`'s default
- * root (under `getAppDataDir()`) lands in a throwaway dir.
- */
 import { execFileSync } from "node:child_process";
 import {
 	chmodSync,

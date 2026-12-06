@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * `packages/api/scripts/seed.ts`, the standalone `prisma db seed` entry. There
- * is no account to bootstrap; what is left to prove is that demo
- * data lands in an empty database and nowhere else. Runs against a fake
- * Prisma delegate, no database.
- *
- * `seedDemoData` is mocked at the module boundary: it is a real
- * `@prismalens/database` export that expects a full Prisma client, out of
- * scope for this fake-delegate test — only whether it gets CALLED matters here.
- */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

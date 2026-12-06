@@ -433,10 +433,6 @@ export class InvestigationsService {
 		}
 	}
 
-	/**
-	 * Update investigation status — more control than `updateStatus`. Called
-	 * from the in-process run through `RunPorts.updateStatus`.
-	 */
 	async updateStatusInternal(
 		id: string,
 		status: string,
@@ -592,13 +588,6 @@ export class InvestigationsService {
 		return count === 1;
 	}
 
-	/**
-	 * Cancel a still-PENDING investigation (CANCEL slice). When a run is
-	 * cancelled before any worker picks it up, the queued job is removed directly (no
-	 * worker is subscribed to its cancel channel) and the API owns the terminal write —
-	 * there is no worker to persist "cancelled". Flips the status and records a timeline
-	 * entry, mirroring the worker's cancelled record for a running run.
-	 */
 	async cancelPending(
 		id: string,
 		incidentId: string | null,
@@ -618,11 +607,6 @@ export class InvestigationsService {
 		return updated;
 	}
 
-	/**
-	 * Write full investigation result with all relations (atomic transaction).
-	 * Called from the in-process run through `RunPorts.writeResult`.
-	 * Writes: investigation, agent_executions, tool_executions, recommendations, timeline
-	 */
 	async writeResultWithRelations(
 		id: string,
 		dto: InternalInvestigationResultDto,
@@ -1172,21 +1156,6 @@ export class InvestigationsService {
 		return all;
 	}
 
-	/**
-	 * Read a page of the durable canonical event record for replay/history.
-	 * Paginated by an exclusive `seq` cursor; each stored blob is parsed
-	 * back through {@link CanonicalEventSchema} on the way out (a corrupt row is
-	 * dropped + logged, never surfaced). Ordered by `(seq, branchId)`.
-	 *
-	 * NOTE: `seq` is per-branch monotonic (fan-out, B.2), so across N branches the
-	 * same `seq` recurs and the numeric cursor cannot address inside a same-seq
-	 * group. A page therefore never splits a seq group: trailing rows sharing the
-	 * page's final seq are held back for the next page (whose `gt` cursor re-reads
-	 * the whole group). A group larger than `limit` is returned whole in one
-	 * oversized page — group size is bounded by the branch count, not the record.
-	 *
-	 * @returns the parsed events plus the `nextCursor` (`seq` to resume from, or null).
-	 */
 	async getEvents(
 		investigationId: string,
 		cursor: number | undefined,

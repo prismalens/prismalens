@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * @prismalens/auth
- *
- * Device pairing for a single-operator instance. There is no
- * account: every browser pairs, the host's own through the startup link.
- */
-
 export { DEVICE_COOKIE_PREFIX, deviceCookieName } from "./device-cookie.js";
 export {
 	ACCESS_SCOPE,

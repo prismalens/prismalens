@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Hermetic parse tests for investigation schemas. No network/LLM.
- *
- * Also covers the context-pack contract: the pack is optional on
- * `InvestigationContext` (every pre-pack context still parses), its hard `.max()`
- * caps are the injection guard's structural half (#207) and must REJECT rather
- * than truncate, and `Evidence.origin` / `InvestigationReport.flaggedContent` are
- * both optional so persisted report JSON still parses.
- */
 import { describe, expect, it } from "vitest";
 import { ChatIncidentSchema, InvestigateIncidentSchema } from "./incident.js";
 import {
@@ -267,9 +258,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 	});
 });
 
-// =============================================================================
-// CONTEXT PACK — the pre-dispatch host-assembled input
-// =============================================================================
 
 const TELEMETRY = {
 	prometheusUrl: "http://prom:9090",

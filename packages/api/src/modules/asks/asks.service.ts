@@ -90,7 +90,6 @@ export class AsksService implements AsksPort {
 			askId,
 			threadId,
 			openedAt: clock.date().toISOString(),
-			// What a PrismaLens tool would do is the host's to allow.
 			requiresHost: input.requiresHost || input.source.kind === "tool",
 		});
 		const thread = await this.prisma.investigation.findUnique({

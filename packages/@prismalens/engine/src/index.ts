@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * @prismalens/engine: one investigation is one ACP session in a clone.
- * Adapter, session, run loop, child launch. No model call lives here.
- */
 export * from "./adapter/acp-adapter.js";
 export * from "./launch/policy.js";
 export * from "./launch/process.js";

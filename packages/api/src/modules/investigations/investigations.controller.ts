@@ -641,7 +641,6 @@ export class InvestigationsController {
 			cancelSubagent: implement(investigationsContract.cancelSubagent).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
-					// What a sub-agent may do is the host's to stop, like any run's level.
 					requireOwner(request, "Only the owner can stop a sub-agent.");
 					const row = await this.investigationsService.subagent(
 						input.id,

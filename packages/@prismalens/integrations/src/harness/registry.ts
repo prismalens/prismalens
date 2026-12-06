@@ -74,7 +74,6 @@ export interface HarnessCall {
 	images?: readonly ToolImage[];
 }
 
-/** The line before every result; the transcript shows it once (#1020). */
 export const DATA_NOTE = HARNESS_DATA_NOTE;
 
 export interface CallContext {

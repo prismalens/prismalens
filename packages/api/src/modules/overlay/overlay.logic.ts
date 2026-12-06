@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Reduce-overlay pure logic ("the moat").
- *
- * Deterministic, dependency-free functions — NO LLM, NO prisma. The
- * {@link OverlayService} fetches rows and feeds plain inputs here; these are the
- * unit-tested core (windowing, keyword correlation, service-graph proximity,
- * Jaccard similarity). Keeping them pure is what makes the overlay reproducible
- * and hermetically testable.
- */
-
 import type { SimilarIncident } from "@prismalens/contracts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

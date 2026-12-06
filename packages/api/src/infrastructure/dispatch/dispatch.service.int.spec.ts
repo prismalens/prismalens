@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * DispatchService over a real SQLite database (#673 w59): the boot-time
- * reconciliation that replaces reclaim, follow-up admission as one
- * transaction, the ports' refused writes, and an upgrade from a database that
- * predates `investigation_turns`. The workspace is set before anything reads
- * the config, the way the API scenarios do it.
- */
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { InvestigationJobData } from "@prismalens/contracts";

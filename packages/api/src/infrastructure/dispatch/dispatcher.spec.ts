@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Dispatch-loop tests: the global concurrency cap, the cancel path, and settling
- * (no heartbeat, no reclaim, tick-driven rather than polled).
- *
- * The runner is a controllable fake, so a "run" is a promise the test resolves. That is
- * the only way to hold N runs open at once and watch whether the cap holds.
- */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanonicalEvent } from "@prismalens/contracts";

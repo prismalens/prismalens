@@ -131,13 +131,6 @@ export function recordedFindings(
 	};
 }
 
-// =============================================================================
-// DURABLE EVENT RECORD (store.append) — bulk-append + replay/history
-// =============================================================================
-// The worker's durable STORE persists every CanonicalEvent to InvestigationEvent
-// rows (batched). These schemas cover the wire shapes: the internal bulk-append
-// payload (validated per-event, invalid ones dropped) and the public replay page.
-
 /**
  * The sentinel `branchId` under which the terminal `report` event — the one
  * CanonicalEvent kind that carries no `branchId` — is stored, so the durable

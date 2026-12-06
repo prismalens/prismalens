@@ -261,10 +261,6 @@ export function backendSpawn(input: {
 	return { command: input.execPath, args, env };
 }
 
-/**
- * `pl pair --operator` on the workspace, run the same way as the backend: the
- * link it prints is the window's way in.
- */
 export function pairOperatorSpawn(input: {
 	execPath: string;
 	backendMain: string;
