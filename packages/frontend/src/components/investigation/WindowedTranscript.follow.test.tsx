@@ -12,15 +12,20 @@ import {
 
 const virtualizer = vi.hoisted(() => ({
 	onScroll: (_offset: number) => {},
+	onScrollEnd: () => {},
 	jump: () => {},
 }));
 
 vi.mock("virtua", () => ({
 	Virtualizer: forwardRef(function VirtualizerProbe(
-		{ onScroll }: { onScroll: (offset: number) => void },
+		{
+			onScroll,
+			onScrollEnd,
+		}: { onScroll: (offset: number) => void; onScrollEnd: () => void },
 		ref,
 	) {
 		virtualizer.onScroll = onScroll;
+		virtualizer.onScrollEnd = onScrollEnd;
 		useImperativeHandle(ref, () => ({
 			scrollToIndex: () => virtualizer.jump(),
 		}));
@@ -91,6 +96,14 @@ it.each([
 		badge: "1 new",
 		nativeFirst: true,
 		transition: "message-jump",
+	},
+	{
+		viewport: 400,
+		distance: 200,
+		follows: true,
+		badge: null,
+		nativeFirst: true,
+		transition: "message-jump-scroll",
 	},
 ])(
 	"a $viewport px viewport at $distance px from the end shows $badge after $transition with native scroll first=$nativeFirst",
@@ -191,13 +204,28 @@ it.each([
 					);
 				});
 				scrollHeight += 100;
-			} else if (transition === "message-jump") {
+			} else if (
+				transition === "message-jump" ||
+				transition === "message-jump-scroll"
+			) {
 				readerTop = scrollHeight - viewport - 80;
 				virtualizer.jump = () => {
 					scroller.scrollTop = readerTop;
 					scroller.dispatchEvent(new Event("scroll"));
 				};
 				render(1, false, { key: "run:1", nonce: 1, hold: true });
+				act(() => {
+					virtualizer.onScrollEnd();
+					scrollHeight += 40;
+					readerTop += 40;
+					scroller.scrollTop = readerTop;
+					scroller.dispatchEvent(new Event("scroll"));
+					if (transition === "message-jump-scroll") {
+						scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20 }));
+						scroller.scrollTop += 20;
+						scroller.dispatchEvent(new Event("scroll"));
+					}
+				});
 				scrollHeight += 100;
 			} else {
 				scrollHeight += 100;
@@ -208,7 +236,7 @@ it.each([
 			);
 			expect(newest?.textContent ?? null).toBe(badge);
 			expect(onFollow.mock.calls).toEqual(
-				transition === "page-return"
+				transition === "page-return" || transition === "message-jump-scroll"
 					? [[false], [true]]
 					: follows
 						? []

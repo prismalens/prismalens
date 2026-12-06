@@ -171,7 +171,8 @@ export function WindowedTranscript({
 	const asked = useRef(false);
 	const [seenMessages, setSeenMessages] = useState(win.messages);
 	const followAfterPage = useRef(false);
-	const jumpingToItem = useRef(false);
+	// Rows can still resize after an explicit item jump has stopped scrolling.
+	const holdingItem = useRef(false);
 	const followState = useRef({
 		onFollow: win.onFollow,
 		messages: win.messages,
@@ -261,10 +262,6 @@ export function WindowedTranscript({
 		};
 		onRange(keyAt(first, 1), keyAt(last, -1));
 	}, []);
-	const onScrollEnd = useCallback(() => {
-		jumpingToItem.current = false;
-		reportRange();
-	}, [reportRange]);
 
 	const onScroll = useCallback(
 		(offset: number) => {
@@ -321,7 +318,7 @@ export function WindowedTranscript({
 		const el = scroller.current;
 		if (!el) return;
 		const mark = () => {
-			jumpingToItem.current = false;
+			holdingItem.current = false;
 			readerAt.current = Date.now();
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -347,7 +344,7 @@ export function WindowedTranscript({
 		if (!targetKey || targetNonce === undefined) return;
 		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
-		jumpingToItem.current = holdTarget === true;
+		holdingItem.current = holdTarget === true;
 		followAfterPage.current = false;
 		if (holdTarget) setFollowing(false);
 		else atBottom.current = false;
@@ -367,8 +364,7 @@ export function WindowedTranscript({
 		if (!el) return;
 		const onNative = () => {
 			const near = nearTail(el);
-			const towardTail =
-				!jumpingToItem.current && el.scrollTop > lastTop.current;
+			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
 			const left = leftTail(el);
 			if (hasAfter) {
 				if (towardTail || left) followAfterPage.current = towardTail && near;
@@ -425,7 +421,7 @@ export function WindowedTranscript({
 						keepMounted={keepMounted}
 						shift={shift}
 						onScroll={onScroll}
-						onScrollEnd={onScrollEnd}
+						onScrollEnd={reportRange}
 					>
 						{all.map((r, i) => (
 							<ul
@@ -477,7 +473,7 @@ export function WindowedTranscript({
 						onClick={(event) => {
 							if (event.detail === 0)
 								scroller.current?.focus({ preventScroll: true });
-							jumpingToItem.current = false;
+							holdingItem.current = false;
 							followAfterPage.current = false;
 							asked.current = false;
 							setFollowing(true);
