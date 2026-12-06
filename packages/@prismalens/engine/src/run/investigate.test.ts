@@ -522,21 +522,35 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(errCalls).toEqual([{ phase: "start", turnId: 1 }]);
 	});
 
-	it("a hook that never resolves lets the turn go on after TURN_HOOK_MS, and its signal is aborted", async () => {
+	it("delivers the prompt after a two-second start snapshot deadline and aborts stalled snapshots", async () => {
 		vi.useFakeTimers();
 		try {
-			const signals: AbortSignal[] = [];
+			const aborts: { phase: string; turnId: number; elapsed: number }[] = [];
+			const deliveries: number[] = [];
+			const started = Date.now();
 			const { events, runDir } = await collect("ok", {
-				onTurn: (_phase, _turnId, signal) => {
-					signals.push(signal);
-					vi.advanceTimersByTime(15_000);
+				brief: "Use the snapshot deadline.",
+				onTurn: (phase, turnId, signal) => {
+					const began = Date.now();
+					signal.addEventListener("abort", () => {
+						aborts.push({ phase, turnId, elapsed: Date.now() - began });
+					}, { once: true });
+					if (phase === "start") vi.advanceTimersByTime(2_000);
+					if (!signal.aborted) vi.advanceTimersByTime(15_000 - (Date.now() - began));
 					return new Promise<void>(() => {});
 				},
+				onDelivered: async () => { deliveries.push(Date.now() - started); },
 			});
+			expect(deliveries).toEqual([2_000]);
 			expect(events.at(-1)?.kind).toBe("report");
-			expect(promptsSent(runDir).length).toBeGreaterThan(0);
-			expect(signals.length).toBeGreaterThan(0);
-			expect(signals.every((s) => s.aborted)).toBe(true);
+			expect(promptsSent(runDir)).toEqual([[expect.objectContaining({
+				type: "text",
+				text: expect.stringContaining("Use the snapshot deadline."),
+			})]]);
+			expect(aborts).toEqual([
+				{ phase: "start", turnId: 2, elapsed: 2_000 },
+				{ phase: "end", turnId: 2, elapsed: 15_000 },
+			]);
 		} finally {
 			vi.useRealTimers();
 		}

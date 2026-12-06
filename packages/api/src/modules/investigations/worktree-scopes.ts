@@ -7,7 +7,7 @@
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
 import { realpathSync } from "node:fs";
-import { lstat, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import { lstat, realpath, unlink } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -69,6 +69,7 @@ import {
 	withStoreLock,
 	worktreeHead,
 } from "./worktree-snapshots.js";
+import { createWorktreeSummaryCache } from "./worktree-summary-cache.js";
 
 const DIFF = [
 	"--no-ext-diff",
@@ -178,8 +179,7 @@ async function outsidePaths(
  * skips git's content diff over every changed file (#1101 category 12, the diff's first
  * content). A changed file is a new tree and a fresh read.
  */
-const between = new Map<string, WorktreeFile[]>();
-const BETWEEN_MAX = 32;
+const between = createWorktreeSummaryCache();
 
 async function filesBetween(
 	store: SnapshotStore,
@@ -199,22 +199,8 @@ async function filesBetween(
 				...only,
 			].join("\0")
 		: null;
-	// The last summary also sits in the run's own store, so a restarted server has it.
-	const file = join(store.gitDir, "pl-between.json");
-	const kept =
-		key === null
-			? undefined
-			: (between.get(key) ??
-				(await readFile(file, "utf8")
-					.then(
-						(t) => JSON.parse(t) as { key?: string; files?: WorktreeFile[] },
-					)
-					.then((j) => (j.key === key ? j.files : undefined))
-					.catch(() => undefined)));
-	if (kept) {
-		if (key) between.set(key, kept);
-		return kept.map((f) => ({ ...f }));
-	}
+	const kept = key ? await between.get(store.gitDir, key) : undefined;
+	if (kept) return kept;
 	const [statuses, counts] = await Promise.all([
 		store
 			.git(["diff", "--name-status", "-z", ...DIFF, from, to, ...only], {
@@ -240,17 +226,7 @@ async function filesBetween(
 			deletions,
 		};
 	});
-	if (key) {
-		if (between.size >= BETWEEN_MAX) {
-			const oldest = between.keys().next().value;
-			if (oldest !== undefined) between.delete(oldest);
-		}
-		between.set(
-			key,
-			files.map((f) => ({ ...f })),
-		);
-		await writeFile(file, JSON.stringify({ key, files })).catch(() => {});
-	}
+	if (key) await between.set(store.gitDir, key, files);
 	return files;
 }
 
@@ -405,13 +381,14 @@ export async function snapshotTurn(
 		const repo = ws.repos[i] as RunWorkspace["repos"][number];
 		const store = await openStore(runId, i, repo, rootsOf(ws, ctx));
 		const snap = await withStoreLock(store.gitDir, async () => {
+			if (signal.aborted) return;
 			forgetNow(store);
 			return takeSnapshot(store, {
 				ref: `${TURN_REF}/${turnId}/${phase}`,
 				signal,
 			});
 		});
-		if (phase === "end" && !signal.aborted)
+		if (snap && phase === "end" && !signal.aborted)
 			void warmSummary(store, snap.commit).catch(() => {});
 	}
 }
