@@ -30,6 +30,10 @@ export interface SectionFacts {
 	limitResetsAt?: Date | null;
 	/** The thread's incident, when it has one. */
 	incident: { status: string; closedAt: Date | null } | null;
+	/** `never`: quiet days alone never settle it (#1334 L2). */
+	autoSettle?: string | null;
+	/** It still owes work (a pending wake, cron fire, PR watch or open ask), so quiet days don't settle it. */
+	holdsWork?: boolean;
 }
 
 /** An answer, a report or a failure landed after the operator last opened the thread. */
@@ -81,9 +85,20 @@ export function threadSection(
 			? "settled"
 			: "active";
 	}
-	return now.getTime() - t.lastActivityAt.getTime() >= settleAfterDays * DAY_MS
+	return isQuiet(t, now, settleAfterDays) &&
+		t.autoSettle !== "never" &&
+		!t.holdsWork
 		? "settled"
 		: "active";
+}
+
+/** Past the quiet days with no settle and no incident: the only case `holdsWork` can change. */
+export function isQuiet(
+	t: Pick<SectionFacts, "lastActivityAt">,
+	now: Date,
+	settleAfterDays: number,
+): boolean {
+	return now.getTime() - t.lastActivityAt.getTime() >= settleAfterDays * DAY_MS;
 }
 
 export interface Sectioned {

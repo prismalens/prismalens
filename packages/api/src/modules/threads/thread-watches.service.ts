@@ -3,7 +3,7 @@
 
 import { Inject, Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import type { PullRequest } from "@prismalens/contracts";
+import { CRON_USER_QUIET_DAYS, type PullRequest } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
@@ -12,6 +12,7 @@ import {
 } from "../../infrastructure/dispatch/event-bus.js";
 import type { WatchesData } from "../gateway/tools/watches.js";
 import { WakesService } from "../wakes/wakes.service.js";
+import { lastPersonMessageAt, personSilent } from "./person-clock.js";
 import {
 	PrSubscriptionsService,
 	type SubscribeInput,
@@ -26,10 +27,6 @@ export {
 	WATCHES_BRANCH,
 	watchMet,
 } from "./watch-events.js";
-
-/** An agent may wake its own thread this often per day (#1024 spec B). */
-export const WAKES_PER_DAY = 12;
-const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * The agent's `pl_wakeup_schedule`, `pl_pr_link` and its PR subscription tools (#1024 spec B,
@@ -51,13 +48,15 @@ export class ThreadWatchesService implements WatchesData {
 		delaySeconds: number,
 		reason: string,
 	): Promise<
-		{ at: string; replaced: boolean } | { error: string; limit?: true }
+		{ at: string; replaced: boolean } | { error: string; silent?: true }
 	> {
-		if (!(await this.thread(runId))) return { error: "This run is gone." };
-		if (await this.overBudget(runId))
+		// No daily quota (#1334 L10): a wake chain stops only when no person writes for 7 days.
+		const spoke = await lastPersonMessageAt(this.prisma, runId);
+		if (!spoke) return { error: "This run is gone." };
+		if (personSilent(spoke, clock.date()))
 			return {
-				error: `This thread already woke itself ${WAKES_PER_DAY} times in the last 24 hours.`,
-				limit: true,
+				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
+				silent: true,
 			};
 		const replaced =
 			(await this.wakes.latest(runId, "agent"))?.state === "pending";
@@ -102,25 +101,6 @@ export class ThreadWatchesService implements WatchesData {
 
 	subscriptions(runId: string): Promise<ToolAnswer> {
 		return this.subs.forTool(runId);
-	}
-
-	/** The thread's own wakes in the last 24 hours, agent and PR watch alike, at the budget. */
-	private async overBudget(runId: string): Promise<boolean> {
-		const recent = await this.prisma.threadWake.count({
-			where: {
-				investigationId: runId,
-				kind: { in: ["agent", "pr_watch"] },
-				createdAt: { gte: new Date(clock.now() - DAY_MS) },
-			},
-		});
-		return recent >= WAKES_PER_DAY;
-	}
-
-	private thread(id: string) {
-		return this.prisma.investigation.findUnique({
-			where: { id },
-			select: { id: true },
-		});
 	}
 
 	private record(

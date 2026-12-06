@@ -7,12 +7,12 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import {
-	CRON_EXPIRES_DAYS,
-	CRON_JOBS_MAX,
-	CRON_MIN_GAP_MINUTES,
+	CRON_LIMIT_DEFAULTS,
 	CRON_USER_QUIET_DAYS,
 	type CronCreateInput,
 	type CronJob,
+	type CronLimits,
+	ThreadSettingsSchema,
 } from "@prismalens/contracts";
 import type { CronJob as CronJobRow } from "@prismalens/database";
 import { Logger } from "@prismalens/logger";
@@ -23,6 +23,7 @@ import {
 	type Recurrence,
 	recurrenceError,
 } from "../schedules/recurrence.js";
+import { lastPersonMessageAt, personSilent } from "../threads/person-clock.js";
 import { isSettled } from "../threads/settled.js";
 import { WakesService } from "../wakes/wakes.service.js";
 
@@ -49,8 +50,12 @@ const recurrenceOf = (schedule: string): Recurrence => ({
 	timezone: hostTimeZone(),
 });
 
-/** Why a schedule cannot be a cron job, or null: five fields, fires at least 60 minutes apart. */
-export function cronScheduleError(schedule: string, now: Date): string | null {
+/** Why a schedule cannot be a cron job, or null: five fields, fires at least `minGapMinutes` apart. */
+export function cronScheduleError(
+	schedule: string,
+	now: Date,
+	minGapMinutes: number = CRON_LIMIT_DEFAULTS.minGapMinutes,
+): string | null {
 	const r = recurrenceOf(schedule);
 	const base = recurrenceError(r);
 	if (base && !/minutes apart/.test(base)) return base;
@@ -59,9 +64,9 @@ export function cronScheduleError(schedule: string, now: Date): string | null {
 	for (let i = 1; i < slots.length; i++)
 		if (
 			(slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() <
-			CRON_MIN_GAP_MINUTES * 60_000
+			minGapMinutes * 60_000
 		)
-			return `Fires must be at least ${CRON_MIN_GAP_MINUTES} minutes apart.`;
+			return `Fires must be at least ${minGapMinutes} minutes apart.`;
 	return null;
 }
 
@@ -130,18 +135,14 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		input: CronCreateInput,
 		now: Date = clock.date(),
 	): Promise<{ id: string; name: string; next: string } | CronRefusal> {
-		const thread = await this.prisma.investigation.findUnique({
-			where: { id: threadId },
-			select: { id: true, createdAt: true },
-		});
-		if (!thread)
+		const spoke = await lastPersonMessageAt(this.prisma, threadId);
+		if (!spoke)
 			return {
 				error: "This thread is gone.",
 				code: "invalid_input",
 				next: "Finish without a cron job.",
 			};
-		const spoke = await this.lastUserMessageAt(threadId, thread.createdAt);
-		if (now.getTime() - spoke.getTime() > CRON_USER_QUIET_DAYS * DAY_MS)
+		if (personSilent(spoke, now))
 			return {
 				error: `The user has not written in this thread for ${CRON_USER_QUIET_DAYS} days.`,
 				code: "disabled",
@@ -150,18 +151,19 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		const count = await this.prisma.cronJob.count({
 			where: { investigationId: threadId },
 		});
-		if (count >= CRON_JOBS_MAX)
+		const limits = await this.limits();
+		if (count >= limits.jobs)
 			return {
-				error: `This thread already has ${CRON_JOBS_MAX} cron jobs.`,
+				error: `This thread already has ${limits.jobs} cron jobs, its limit.`,
 				code: "limit_reached",
 				next: "Delete one with `pl_cron_delete`.",
 			};
-		const why = cronScheduleError(input.schedule, now);
+		const why = cronScheduleError(input.schedule, now, limits.minGapMinutes);
 		if (why)
 			return {
 				error: why,
 				code: "invalid_input",
-				next: `Pass five cron fields in the host's time zone, at least ${CRON_MIN_GAP_MINUTES} minutes apart.`,
+				next: `Pass five cron fields in the host's time zone, at least ${limits.minGapMinutes} minutes apart.`,
 			};
 		const next = nextFire(input.schedule, now);
 		if (!next)
@@ -179,7 +181,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				recurring: input.recurring,
 				nextAt: next,
 				expiresAt: input.recurring
-					? new Date(now.getTime() + CRON_EXPIRES_DAYS * DAY_MS)
+					? new Date(now.getTime() + limits.expiresDays * DAY_MS)
 					: null,
 			},
 		});
@@ -318,36 +320,16 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
-	/** When a person last wrote in the thread: its start, or a message no wake delivered. */
-	private async lastUserMessageAt(
-		threadId: string,
-		createdAt: Date,
-	): Promise<Date> {
-		const wakeIds = new Set(
-			(
-				await this.prisma.threadWake.findMany({
-					where: { investigationId: threadId },
-					select: { id: true },
-				})
-			).map((w) => w.id),
-		);
-		const rows = await this.prisma.investigationEvent.findMany({
-			where: {
-				foldedBy: null,
-				investigationId: threadId,
-				event: { contains: '"kind":"operator_message"' },
-			},
-			orderBy: { seq: "desc" },
-			take: 50,
-			select: { event: true },
+	/** The cron limits from Settings (`threads.list` `cron`), each absent one at its default. */
+	async limits(): Promise<CronLimits> {
+		const row = await this.prisma.setting.findUnique({
+			where: { key: "threads.list" },
 		});
-		for (const r of rows) {
-			try {
-				const e = JSON.parse(r.event) as { messageId?: string; ts?: string };
-				if (e.messageId && wakeIds.has(e.messageId)) continue;
-				if (e.ts) return new Date(e.ts);
-			} catch {}
-		}
-		return createdAt;
+		let stored: unknown = null;
+		try {
+			stored = row ? JSON.parse(row.value) : null;
+		} catch {}
+		const cron = ThreadSettingsSchema.safeParse(stored).data?.cron;
+		return { ...CRON_LIMIT_DEFAULTS, ...cron };
 	}
 }

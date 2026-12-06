@@ -336,6 +336,8 @@ model Investigation {
   eventsLost      Int @default(0) // events a run could not store this generation
   limitResetsAt  DateTime?
   autoResume     Boolean? // null: the "Resume after a usage limit" setting decides
+  autoSettle     String    @default("default") // `never`: quiet days never settle it (#1334 L2)
+  lastPersonMessageAt DateTime? // a person's own send; null reads the event record once (#1334 L10)
   agentPlan String? // JSON PlanEntry[]: the agent's latest ACP plan (#1024)
 
   // Threads that start threads (#1024 spec F): null on a thread no agent started

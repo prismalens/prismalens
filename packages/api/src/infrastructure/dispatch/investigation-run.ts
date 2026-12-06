@@ -418,6 +418,7 @@ async function runJobInternal(
 		});
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
+		ports.startedOn?.(data.investigationId, selection.harness);
 		const runtime = await ports.agentRuntime(selection.harness);
 		const secrets = await secretOptions(ports, data.investigationId, runtime);
 		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));

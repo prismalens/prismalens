@@ -34,6 +34,7 @@ import {
 	type RunMessageRequest,
 	type RunQueueRequest,
 	type RunSubagentRequest,
+	runAgentTopic,
 	runAskTopic,
 	runCancelTopic,
 	runEventsTopic,
@@ -83,8 +84,21 @@ export interface RunningJob {
 
 export type JobRunner = (job: ClaimedJob, sink: RunSink) => RunningJob;
 
+/** The caps one pass claims under (#1334 L10): a total, and per agent where one is set. */
+export interface DispatchLimits {
+	total: number;
+	perAgent: Partial<Record<string, number>>;
+	/** The agent a job would start on; null when it can't be told, which no per-agent cap holds. */
+	agentOf(job: ClaimedJob): string | null;
+	/** The job as started on `agent`, so a default changed after the count can't move it. */
+	pin?(job: ClaimedJob, agent: string): ClaimedJob;
+}
+
 export interface DispatcherOptions {
+	/** The total cap when `limits` is absent. */
 	concurrency: number;
+	/** Read once per pass, so a changed setting applies to the next claim. */
+	limits?: () => Promise<DispatchLimits>;
 	/** Owner token for this loop's claims. Defaults to a per-process uuid. */
 	owner?: string;
 	/** Called when a job is claimed, before it starts. */
@@ -112,6 +126,8 @@ const NOOP_LOG = {
 export class Dispatcher {
 	private readonly owner: string;
 	private readonly inFlight = new Map<string, RunningJob>();
+	/** Each in-flight job's agent, for the per-agent caps. */
+	private readonly agents = new Map<string, string | null>();
 	private readonly log: NonNullable<DispatcherOptions["log"]>;
 	private ticking: Promise<void> | null = null;
 	/** A tick asked for while one ran; it runs once that one ends, so no wake is lost (#981 OBJ-016). */
@@ -166,6 +182,7 @@ export class Dispatcher {
 		const runs = [...this.inFlight.values()];
 		for (const run of runs) run.kill();
 		this.inFlight.clear();
+		this.agents.clear();
 		// A killed run still writes its last events; exiting first leaves them for the next boot to trip on (#981).
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([
@@ -199,10 +216,29 @@ export class Dispatcher {
 			// A failed claim still honours a wake that came in meanwhile (#981 OBJ-016).
 			try {
 				// THE CAP. Claim only what there is room to run.
-				const slots = this.options.concurrency - this.inFlight.size;
+				const limits = await this.readLimits();
+				const slots = limits.total - this.inFlight.size;
 				if (slots <= 0) break;
 
-				const claimed = await this.store.claim(this.owner, slots);
+				const used = new Map<string, number>();
+				for (const a of this.agents.values())
+					if (a) used.set(a, (used.get(a) ?? 0) + 1);
+				// Counted as each job is admitted, so one claim never takes more than an agent's room.
+				const admit = (job: ClaimedJob): boolean => {
+					const agent = limits.agentOf(job);
+					const cap = agent ? limits.perAgent[agent] : undefined;
+					if (!agent || cap === undefined) return true;
+					const n = used.get(agent) ?? 0;
+					if (n >= cap) return false;
+					used.set(agent, n + 1);
+					return true;
+				};
+				const claimed = await this.store.claim(
+					this.owner,
+					slots,
+					undefined,
+					admit,
+				);
 				// A claim that lands after stop() or a drain is handed back, never started (#981 OBJ-017).
 				const handBack = async (jobs: ClaimedJob[]) => {
 					for (const job of jobs)
@@ -221,13 +257,26 @@ export class Dispatcher {
 						halted = true;
 						break;
 					}
-					this.startJob(job);
+					const agent = limits.agentOf(job);
+					this.agents.set(job.id, agent);
+					this.startJob(agent && limits.pin ? limits.pin(job, agent) : job);
+					if (!this.inFlight.has(job.id)) this.agents.delete(job.id);
 				}
 				if (halted) break;
 			} catch (error) {
 				this.log.error("Dispatch tick failed", error);
 			}
 		} while (this.again && !this.stopped);
+	}
+
+	private async readLimits(): Promise<DispatchLimits> {
+		return (
+			(await this.options.limits?.()) ?? {
+				total: this.options.concurrency,
+				perAgent: {},
+				agentOf: () => null,
+			}
+		);
 	}
 
 	private startJob(job: ClaimedJob): void {
@@ -268,6 +317,13 @@ export class Dispatcher {
 		const cancelSub = this.bus.subscribe(
 			runCancelTopic(job.investigationId),
 			() => running.cancel(),
+		);
+		// The agent the run actually resolved at start replaces the one counted at the claim.
+		const agentSub = this.bus.subscribe<string>(
+			runAgentTopic(job.investigationId),
+			(agent) => {
+				if (this.inFlight.has(job.id)) this.agents.set(job.id, agent);
+			},
 		);
 		const messageSub = this.bus.subscribe<RunMessageRequest>(
 			runMessageTopic(job.investigationId),
@@ -314,11 +370,13 @@ export class Dispatcher {
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))
 			.finally(() => {
 				cancelSub.unsubscribe();
+				agentSub.unsubscribe();
 				messageSub.unsubscribe();
 				askSub.unsubscribe();
 				subagentSub.unsubscribe();
 				queueSub.unsubscribe();
 				this.inFlight.delete(job.id);
+				this.agents.delete(job.id);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.
 				setImmediate(() => void this.tick());

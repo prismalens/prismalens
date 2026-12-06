@@ -34,8 +34,9 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 	let idSeq = 1;
 	const jobs = new Map<string, MemCronJob>();
 	const wakes: MemWake[] = [];
-	const threads = new Map<string, { id: string; createdAt: Date; settledAt: Date | null; lastActivityAt: Date | null; updatedAt: Date }>();
+	const threads = new Map<string, { id: string; createdAt: Date; settledAt: Date | null; lastActivityAt: Date | null; updatedAt: Date; lastPersonMessageAt: Date | null }>();
 	const events: Array<{ investigationId: string; seq: number; event: string }> = [];
+	const settings = { value: null as string | null };
 
 	const THREAD = "thread-1";
 	threads.set(THREAD, {
@@ -44,13 +45,23 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 		settledAt: null,
 		lastActivityAt: null,
 		updatedAt: now,
+		lastPersonMessageAt: null,
 	});
 
 	const prisma = {
 		investigation: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
 				const t = threads.get(where.id);
-				return t ? { id: t.id, createdAt: t.createdAt } : null;
+				return t
+					? { id: t.id, createdAt: t.createdAt, lastPersonMessageAt: t.lastPersonMessageAt }
+					: null;
+			}),
+			updateMany: vi.fn(async ({ where, data }: { where: { id: string; lastPersonMessageAt?: null }; data: { lastPersonMessageAt?: Date } }) => {
+				const t = threads.get(where.id);
+				if (!t) return { count: 0 };
+				if (where.lastPersonMessageAt === null && t.lastPersonMessageAt !== null) return { count: 0 };
+				if (data.lastPersonMessageAt) t.lastPersonMessageAt = data.lastPersonMessageAt;
+				return { count: 1 };
 			}),
 		},
 		investigationEvent: {
@@ -149,6 +160,9 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				return { count };
 			}),
 		},
+		setting: {
+			findUnique: vi.fn(async () => (settings.value === null ? null : { value: settings.value })),
+		},
 		$transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
 	};
 
@@ -179,40 +193,95 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 	};
 
 	const svc = new CronService(prisma as never, wakesService as never);
-	return { svc, jobs, wakes, threads, events, THREAD, prisma, wakesService, now };
+	return { svc, jobs, wakes, threads, events, THREAD, prisma, wakesService, now, settings };
 }
 
 describe("CronService (#1024 surface F)", () => {
-	it("refuses schedule with gap under 60 minutes", async () => {
+	it("refuses a schedule under 5 minutes and accepts one 30 minutes apart", async () => {
 		const h = harness();
-		const res = await h.svc.create(h.THREAD, {
+		const tight = await h.svc.create(h.THREAD, {
+			schedule: "*/4 * * * *",
+			prompt: "Check deployment status",
+			recurring: true,
+		}, h.now);
+		expect(tight).toEqual({
+			error: "Fires must be at least 5 minutes apart.",
+			code: "invalid_input",
+			next: "Pass five cron fields in the host's time zone, at least 5 minutes apart.",
+		});
+		const halfHour = await h.svc.create(h.THREAD, {
 			schedule: "*/30 * * * *",
 			prompt: "Check deployment status",
 			recurring: true,
 		}, h.now);
-		expect(res).toEqual({
-			error: "Fires must be at least 60 minutes apart.",
-			code: "invalid_input",
-			next: "Pass five cron fields in the host's time zone, at least 60 minutes apart.",
-		});
+		expect(halfHour).toMatchObject({ name: "Check deployment status" });
+		expect("id" in halfHour && halfHour.id).toBe("job-1");
 	});
 
-	it("refuses a fourth job with limit_reached and delete suggestion", async () => {
+	it("refuses job 51 with limit_reached, and a recurring job expires 30 days after it is created", async () => {
 		const h = harness();
-		for (let i = 1; i <= 3; i++) {
-			await h.svc.create(h.THREAD, {
-				schedule: `0 ${i + 1} * * *`,
-				prompt: `Task ${i}`,
-				recurring: true,
-			}, h.now);
-		}
-		const fourth = await h.svc.create(h.THREAD, {
-			schedule: "0 10 * * *",
-			prompt: "Task 4",
+		expect(await h.svc.limits()).toEqual({ jobs: 50, minGapMinutes: 5, expiresDays: 30 });
+		// 49 rows already stored: computing 50 schedules would overrun the small tier's second.
+		for (let i = 1; i <= 49; i++)
+			await h.prisma.cronJob.create({
+				data: {
+					investigationId: h.THREAD,
+					name: `Task ${i}`,
+					schedule: "0 4 * * *",
+					prompt: `Task ${i}`,
+					recurring: true,
+					nextAt: h.now,
+					expiresAt: null,
+				},
+			});
+		const fiftieth = await h.svc.create(h.THREAD, {
+			schedule: "0 4 * * *",
+			prompt: "Task 50",
 			recurring: true,
 		}, h.now);
-		expect(fourth).toEqual({
-			error: "This thread already has 3 cron jobs.",
+		if (!("id" in fiftieth)) throw new Error(`job 50 was refused: ${fiftieth.error}`);
+		expect(h.jobs.get(fiftieth.id)?.expiresAt?.toISOString()).toBe(
+			new Date(h.now.getTime() + 30 * 24 * 60 * 60_000).toISOString(),
+		);
+		const fiftyFirst = await h.svc.create(h.THREAD, {
+			schedule: "0 10 * * *",
+			prompt: "Task 51",
+			recurring: true,
+		}, h.now);
+		expect(fiftyFirst).toEqual({
+			error: "This thread already has 50 cron jobs, its limit.",
+			code: "limit_reached",
+			next: "Delete one with `pl_cron_delete`.",
+		});
+		expect(h.jobs.size).toBe(50);
+	});
+
+	it("applies changed cron settings on the next create", async () => {
+		const h = harness();
+		const make = (schedule: string, prompt: string, recurring = true) =>
+			h.svc.create(h.THREAD, { schedule, prompt, recurring }, h.now);
+		const lived = (id: string) => h.jobs.get(id)?.expiresAt?.toISOString();
+		const after = (days: number) => new Date(h.now.getTime() + days * 24 * 60 * 60_000).toISOString();
+		const before = await make("*/5 * * * *", "Defaults");
+		if (!("id" in before)) throw new Error(`the first job was refused: ${before.error}`);
+		expect(lived(before.id)).toBe(after(30));
+
+		h.settings.value = JSON.stringify({
+			settleAfterDays: 7,
+			cron: { jobs: 3, minGapMinutes: 10, expiresDays: 2 },
+		});
+
+		expect(await make("*/5 * * * *", "Too close")).toEqual({
+			error: "Fires must be at least 10 minutes apart.",
+			code: "invalid_input",
+			next: "Pass five cron fields in the host's time zone, at least 10 minutes apart.",
+		});
+		const kept = await make("0 4 * * *", "Kept");
+		if (!("id" in kept)) throw new Error(`the second job was refused: ${kept.error}`);
+		expect(lived(kept.id)).toBe(after(2));
+		expect(await make("0 5 * * *", "Third", false)).toMatchObject({ name: "Third" });
+		expect(await make("0 6 * * *", "Fourth")).toEqual({
+			error: "This thread already has 3 cron jobs, its limit.",
 			code: "limit_reached",
 			next: "Delete one with `pl_cron_delete`.",
 		});

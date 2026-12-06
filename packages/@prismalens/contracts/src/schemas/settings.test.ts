@@ -3,6 +3,7 @@
 
 import {
 	AgentEnvVarSchema,
+	DISPATCH_CONCURRENCY_DEFAULT,
 	HarnessSettingsSchema,
 	HarnessStatusSchema,
 	LocalDefaultSchema,
@@ -291,5 +292,27 @@ describe("Unattended turn limit (#1334)", () => {
 	it.each([0, 1, 7, 10, 20, 16, 481, -15, "15", true])("refuses %j, which is not one of the offered limits", (bad) => {
 		expect(UpdateHarnessSettingsSchema.safeParse({ unattendedTurnMinutes: bad }).success).toBe(false);
 		expect(HarnessSettingsSchema.safeParse({ harness: "auto", unattendedTurnMinutes: bad }).success).toBe(false);
+	});
+});
+
+describe("runs at once (#1334 L10)", () => {
+	it("defaults the total to 5 and takes 1 to 100 for the total and each agent", () => {
+		expect(DISPATCH_CONCURRENCY_DEFAULT).toBe(5);
+		expect(UpdateHarnessSettingsSchema.parse({ concurrency: { total: 1, perAgent: { "claude-code": 100 } } })).toEqual({
+			concurrency: { total: 1, perAgent: { "claude-code": 100 } },
+		});
+		expect(UpdateHarnessSettingsSchema.parse({ concurrency: { total: null, perAgent: { codex: null } } })).toEqual({
+			concurrency: { total: null, perAgent: { codex: null } },
+		});
+		const low = UpdateHarnessSettingsSchema.safeParse({ concurrency: { total: 0 } });
+		const high = UpdateHarnessSettingsSchema.safeParse({ concurrency: { perAgent: { "claude-code": 101 } } });
+		expect(low.success).toBe(false);
+		expect(high.success).toBe(false);
+		expect(low.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
+			["concurrency.total", "Too small: expected number to be >=1"],
+		]);
+		expect(high.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
+			["concurrency.perAgent.claude-code", "Too big: expected number to be <=100"],
+		]);
 	});
 });

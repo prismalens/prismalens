@@ -57,6 +57,8 @@ export class InvestigationFactory {
 			eventsLost: 0,
 			limitResetsAt: null,
 			autoResume: null,
+			autoSettle: "default",
+			lastPersonMessageAt: null,
 			agentPlan: null,
 			parentId: null,
 			rootId: null,

@@ -226,6 +226,11 @@ export class ThreadsController {
 				}),
 			),
 
+			// PUT /threads/:id/auto-settle
+			setAutoSettle: implement(threadsContract.setAutoSettle).handler(
+				({ input }) => this.need(this.menu).setAutoSettle(input.id, input.mode),
+			),
+
 			// GET /threads/:id/settle-preview - What settling would end (#1024 surface F)
 			settlePreview: implement(threadsContract.settlePreview).handler(
 				({ input }) => this.lifecycle.preview(input.id),

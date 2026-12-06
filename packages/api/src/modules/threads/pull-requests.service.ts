@@ -511,8 +511,8 @@ export class PullRequestsService implements OnModuleInit {
 			}
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
 			try {
-				const read = await this.read(pr, remote, cache);
-				const detail = await this.withExtras(pr, remote, row, read);
+				const { read, req } = await this.read(pr, remote, cache);
+				const detail = await this.withExtras(pr, req, row, read);
 				out.push(
 					await this.withPrRow(row.id, (now) =>
 						this.prisma.pullRequest.update({
@@ -557,8 +557,7 @@ export class PullRequestsService implements OnModuleInit {
 		const host = codeHost(pr?.shape);
 		if (!first || !pr || !remote || !host) return null;
 		const cache = (safeParseJsonObject(first.etag) ?? {}) as EtagCache;
-		const read = await this.read(pr, remote, cache);
-		const req = await this.requestFn(host.apiBase(pr.host), remote);
+		const { read, req } = await this.read(pr, remote, cache);
 		// Comments are read by the subscription's own paged reads (#1179), not here.
 		// A merged or closed PR's branch going away is the normal end, not news.
 		const head =
@@ -567,7 +566,7 @@ export class PullRequestsService implements OnModuleInit {
 						.readHead(req, pr.repo, pr.number, read.headRef, activityCache)
 						.catch(() => null)
 				: null;
-		const detail = await this.withExtras(pr, remote, first, read);
+		const detail = await this.withExtras(pr, req, first, read);
 		for (const r of rows)
 			await this.withPrRow(r.id, (now) =>
 				this.prisma.pullRequest.update({
@@ -718,15 +717,16 @@ export class PullRequestsService implements OnModuleInit {
 		});
 	}
 
+	/** One credential per read: resolving it spawns git, and a poll reads every PR. */
 	private async read(
 		pr: PrUrl,
 		remote: Remote,
 		cache: EtagCache,
-	): Promise<HostRead> {
+	): Promise<{ read: HostRead; req: AuthenticatedRequestFn }> {
 		const host = codeHost(pr.shape);
 		if (!host) throw new Error(`no API for ${pr.host}`);
 		const req = await this.requestFn(host.apiBase(pr.host), remote);
-		return host.read(req, pr.repo, pr.number, cache);
+		return { read: await host.read(req, pr.repo, pr.number, cache), req };
 	}
 
 	/**
@@ -774,7 +774,7 @@ export class PullRequestsService implements OnModuleInit {
 	 */
 	private async withExtras(
 		pr: PrUrl,
-		remote: Remote,
+		req: AuthenticatedRequestFn,
 		row: PullRequestRow,
 		read: HostRead,
 	): Promise<PrDetail> {
@@ -787,7 +787,7 @@ export class PullRequestsService implements OnModuleInit {
 		let note: string | undefined;
 		try {
 			threads = await codeHost(pr.shape)?.readReviewThreads(
-				await this.requestFn(base, remote),
+				req,
 				pr.repo,
 				pr.number,
 				base,

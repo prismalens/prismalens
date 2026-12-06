@@ -1172,19 +1172,18 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(updated?.expiresAt).toBeNull();
 	});
 
-	it("personSpoke clears ceiling autoPause and releases parked deliveries, while tree-io and tool-ask do not (OBJ-028, OBJ-030)", async () => {
+	it("personSpoke stamps lastPersonMessageAt and releases parked deliveries, and leaves a stored pause alone", async () => {
 		const prisma = await pl.prisma();
-		const threadId = await createThread(prisma, "person spoke ceiling");
+		const threadId = await createThread(prisma, "person spoke");
 		const pr = await createPr(prisma, threadId, 113);
 		const investigations = pl["app"]!.get(InvestigationsService);
+		const pause = JSON.stringify({ reason: "loop_guard", prId: pr.id, since: "2026-11-01T00:00:00.000Z" });
 
-		// Directly set autoPause to ceiling
 		await prisma.investigation.update({
 			where: { id: threadId },
-			data: { autoPause: JSON.stringify({ reason: "ceiling" }) },
+			data: { autoPause: pause, lastPersonMessageAt: null },
 		});
 
-		// Create parked delivery
 		const parked = await prisma.prDelivery.create({
 			data: {
 				investigationId: threadId,
@@ -1195,26 +1194,31 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 				occurredAt: new Date(),
 				state: "parked",
 				resends: 3,
-				parkedAt: new Date(),
+				parkedAt: new Date("2026-11-02T00:00:00.000Z"),
 			},
 		});
 
-		// Tree-io / tool-ask do not call personSpoke: pause and parked remain, unitsReleasedAt remains null
 		let row = await prisma.investigation.findUnique({ where: { id: threadId } });
 		let del = await prisma.prDelivery.findUnique({ where: { id: parked.id } });
-		expect(row?.autoPause).toContain("ceiling");
+		expect(row?.lastPersonMessageAt).toBeNull();
+		expect(row?.autoPause).toBe(pause);
 		expect(row?.unitsReleasedAt).toBeNull();
 		expect(del?.state).toBe("parked");
 
-		// personSpoke clears ceiling pause and releases parked deliveries, setting unitsReleasedAt (OBJ-043)
+		const before = Date.now();
 		await investigations.personSpoke(threadId);
+		const after = Date.now();
 
 		row = await prisma.investigation.findUnique({ where: { id: threadId } });
 		del = await prisma.prDelivery.findUnique({ where: { id: parked.id } });
-		expect(row?.autoPause).toBeNull();
-		expect(row?.unitsReleasedAt).not.toBeNull();
+		expect(row?.autoPause).toBe(pause);
+		expect(row?.unitsReleasedAt).toBeNull();
+		expect(row?.lastPersonMessageAt?.getTime()).toBeGreaterThanOrEqual(before);
+		expect(row?.lastPersonMessageAt?.getTime()).toBeLessThanOrEqual(after);
 		expect(del?.state).toBe("queued");
 		expect(del?.resends).toBe(0);
+		expect(del?.parkedAt).toBeNull();
+		expect(del?.retryAt).toBeNull();
 	});
 
 	it("a migrated watch past expiresAt ends expired with 12-hours line", async () => {
