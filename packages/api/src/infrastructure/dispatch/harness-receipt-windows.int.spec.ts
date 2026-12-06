@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { osHost } from "./harness-receipt.js";
 
+vi.setConfig({ testTimeout: 20_000 });
+
 const platformReason = "Windows PowerShell process listing requires Windows";
 const listProcesses = process.platform === "win32" ? it : it.skip;
 
@@ -23,5 +25,4 @@ listProcesses(
 			vi.unstubAllEnvs();
 		}
 	},
-	20_000,
 );
