@@ -902,15 +902,20 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 			.catch(() => undefined);
 		const total = env ?? set?.total ?? DISPATCH_CONCURRENCY_DEFAULT;
 		const perAgent = set?.perAgent ?? {};
-		// Every run's agent is known even with no caps, so a cap set later counts the runs already live.
 		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
+		// Resolving Auto scans PATH, a few hundred ms a pass. Uncapped, nothing reads the guess:
+		// each live run reports the agent it started on (`runAgentTopic`).
+		const capped = Object.keys(perAgent).length > 0;
 		const fallback =
 			pinned ??
-			(await this.harnessService
-				.resolveSelection({})
-				.then((sel) => sel.harness ?? null)
-				.catch(() => null));
-		const threadAgent = pinned ? new Map() : await this.pendingThreadAgents();
+			(capped
+				? await this.harnessService
+						.resolveSelection({})
+						.then((sel) => sel.harness ?? null)
+						.catch(() => null)
+				: null);
+		const threadAgent =
+			pinned || !capped ? new Map() : await this.pendingThreadAgents();
 		return {
 			total,
 			perAgent,

@@ -153,6 +153,10 @@ export class GitCredentialService {
 		string,
 		{ at: number; value: Promise<GitCredentialDisplay> }
 	>();
+	private readonly urls = new Map<
+		string,
+		{ at: number; value: Promise<string> }
+	>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -181,6 +185,7 @@ export class GitCredentialService {
 	/** Drop cached previews, after a pick or a saved token changed. */
 	invalidate(): void {
 		this.cache.clear();
+		this.urls.clear();
 	}
 
 	/** For a git call. Writes Connection.lastUsedAt for a token; throws GitCredentialAmbiguousError or a GitFailure for an unusable pinned token. */
@@ -548,8 +553,13 @@ export class GitCredentialService {
 		return this.credentials.getVault().hmacHex(`${host}:${token}`).slice(0, 8);
 	}
 
+	/** Spawns git each time; a PR poll asks once per PR, mostly for the same repository. */
 	private effectiveUrl(url: string): Promise<string> {
-		return effectiveGitUrl(url);
+		const hit = this.urls.get(url);
+		if (hit && clock.now() - hit.at < PREVIEW_TTL_MS) return hit.value;
+		const value = effectiveGitUrl(url);
+		this.urls.set(url, { at: clock.now(), value });
+		return value;
 	}
 
 	/** The machine's own git (ADR 0007 §6): asks its helper, keeps the username, drops the rest. */
