@@ -1,12 +1,12 @@
 # Release pipeline
 
-The mechanics behind a release. What a release manager does is in [RELEASING.md](../../RELEASING.md).
+Release mechanics. The release manager's steps are in [RELEASING.md](../../RELEASING.md).
 
 ## What publishes
 
 Three packages publish to npm: `prismalens` (the CLI), `@prismalens/agent-adapters` and `@prismalens/agent-host`. The other first-party libraries are `private: true` and bundled into the CLI tarball (#193). The last two publish by hand.
 
-[release-please](https://github.com/googleapis/release-please) versions and publishes the CLI (`release-please-config.json`, `.github/workflows/release.yml`), driven by conventional-commit titles on `main`, with no changesets. The one prerelease is the nightly (RELEASING.md section 6).
+[release-please](https://github.com/googleapis/release-please) versions and publishes the CLI (`release-please-config.json`, `.github/workflows/release.yml`) from conventional-commit titles, with no changesets. The one prerelease is the nightly (RELEASING.md section 6).
 
 ## The flow
 
@@ -34,6 +34,8 @@ For a `v0.5.3` release whose previous version is `0.5.2`:
 | Any job from `Resolve the draft release` through `Publish the release` | draft, some or all assets | `0.5.2` | **Re-run failed jobs**; an upload to a draft replaces what is there |
 | `Publish to npm` | published, immutable | `0.5.2`, or `0.5.3` if the publish went through | **Re-run failed jobs**; npm is skipped when the version is already on it |
 | The tap and bucket update, or the installs from them | published, immutable | `0.5.3` | **Re-run failed jobs**, once the tap or bucket has the new version; the update reads the published `SHA256SUMS` |
+
+Budget failure: merge new budgets to `main`, then `gh workflow run release.yml --ref main -f tag=<tag>`.
 
 ## Versions and tags
 
@@ -67,14 +69,14 @@ The limit is 260 - 40 = **220** characters for a 20-character username, on every
 
 Both publish with npm provenance from a dispatch workflow: `publish-agent-adapters.yml` and `publish-agent-host.yml`. The adapters' pins move with the agent registry, not with a CLI release; the host publishes when a consumer needs a new version (#916).
 
-To inspect the adapters tarball locally, run `pnpm --filter @prismalens/agent-adapters pack:npm`; it writes the tarball under the package's gitignored `dist-pack` directory. The build bundles each pinned adapter into one ESM file and records what it inlined in `dist/adapters/bundled.json`. `@anthropic-ai/claude-agent-sdk` is not inlined, because its licence is not permissive: it ships as the one `bundleDependency`, so installing the package never downloads an agent binary.
+To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters pack:npm`; it lands in the package's gitignored `dist-pack`. The build bundles each pinned adapter into one ESM file and records what it inlined in `dist/adapters/bundled.json`. `@anthropic-ai/claude-agent-sdk` is not inlined, because its licence is not permissive: it ships as the one `bundleDependency`, so installing the package never downloads an agent binary.
 
 ## Gate side checks and the upgrade chain
 
 `pnpm gate:side-checks [--tarball <path>] [--only <checks>] [--no-skip]` scripts the walk's side checks against a tarball, or packs the built CLI when none is given: telemetry and its off switches, the update notice, the workspace lock, reset racing an investigation, the Host allowlist when pairing, and `pl upgrade` through a local registry; on Linux also the trial rollback under `pl service`.
 
 - Each check runs in its own throwaway HOME, workspace and port, with an agent-free PATH and the fake ACP agent; PostHog and GitHub requests go to a local stub.
-- A SKIP fails the run under `--no-skip`, which CI passes.
+- CI passes `--no-skip`, so a SKIP fails.
 - `rollback` is N/A off Linux, because the trial runs under systemd, and skipped on Linux without a systemd user manager or when a `prismalens.service` exists.
 - `Gate side checks` in `proofs.yml` runs on three OSes nightly and on a code push to `main`; a qualifying PR (release, packaging, `full-ci`) runs Linux only, since a third of PR macOS jobs got no runner (#1292).
 
@@ -91,4 +93,4 @@ Each agent's pin is its `pin.json` under `packages/@prismalens/providers/src/age
 3. Linux, macOS and Windows legs apply that patch, install from the lock into a path with a space and run the zero-token probe; Linux also runs the admission and the behaviour matrix.
 4. The publish gate opens or updates `pin-bump/<id>` only when every leg passed the same patch.
 
-A held bump opens no PR and leaves the pin where it was. Its comment on the `Agent pin bumps held` issue names the failing legs and the run. Read the leg's log, fix the launch path in the product (#1155), then dispatch `agent-release-watch.yml` with `agent=<id>`; `dry-run=true` reports the verdict without opening a PR.
+A held bump opens no PR and keeps the pin. Its comment on the `Agent pin bumps held` issue names the failing legs and the run. Read the leg's log, fix the launch path in the product (#1155), then dispatch `agent-release-watch.yml` with `agent=<id>`; `dry-run=true` reports the verdict without opening a PR.

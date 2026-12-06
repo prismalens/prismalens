@@ -87,6 +87,15 @@ jobs:
         with:
           ref: ${{ inputs.release-tag }}
 
+      # A tag build is judged by the dispatching commit's budgets, so a release can still be finished.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: scripts/artifact-budgets.json
+          sparse-checkout-cone-mode: false
+
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -118,7 +127,7 @@ jobs:
       # the size and file budgets are scripts/artifact-budgets.json's (#906).
       - name: Check the app's size, file count and path lengths
         run: |
-          read -r mb files base_mb base_files < <(node -p "const b = require('./scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files, b.baseline.mb, b.baseline.files].join(' ')")
+          read -r mb files base_mb base_files < <(node -p "const b = require('./.release-tools/scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files, b.baseline.mb, b.baseline.files].join(' ')")
           node packages/desktop/scripts/check-release-paths.mjs --max-mb "$mb" --max-files "$files" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
 
       - name: Launch it and assert the window rendered (xvfb on Linux)
