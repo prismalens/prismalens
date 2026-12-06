@@ -1,5 +1,12 @@
 # prismalens
 
+## [0.5.11](https://github.com/prismalens/prismalens/compare/v0.5.10...v0.5.11) (2026-12-06)
+
+
+### Bug Fixes
+
+* **threads:** honor standing approvals and restore sidebar actions ([#1361](https://github.com/prismalens/prismalens/issues/1361)) ([02592f2](https://github.com/prismalens/prismalens/commit/02592f26913af5d11f83fe4a9c4b3d4f66e5aa56))
+
 ## [0.5.10](https://github.com/prismalens/prismalens/compare/v0.5.9...v0.5.10) (2026-12-05)
 
 
