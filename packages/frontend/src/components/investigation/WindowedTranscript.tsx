@@ -397,7 +397,7 @@ export function WindowedTranscript({
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={scroller}
-				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
+				className="peer min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
 				data-testid="transcript-scroller"
 				role="log"
 				aria-label="Transcript"
@@ -488,6 +488,14 @@ export function WindowedTranscript({
 						{fresh > 0 ? `${fresh} new` : "Scroll to end"}
 					</button>
 				</div>
+			)}
+			{!away && !win.hasAfter && (
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto hidden w-fit rounded-full bg-surface-1 px-3 py-1.5 text-meta text-text-1 shadow-md peer-focus-visible:block"
+				>
+					Transcript
+				</span>
 			)}
 		</div>
 	);
