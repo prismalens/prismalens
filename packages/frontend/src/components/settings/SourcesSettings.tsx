@@ -637,7 +637,7 @@ function ManySources({
 				</div>
 				{wide && current && (
 					<aside
-						className="raised sticky top-4 w-[336px] shrink-0 rounded-[14px] p-4"
+						className="raised sticky top-4 w-[336px] shrink-0 rounded-dialog p-4"
 						aria-label={current.name}
 						data-testid="sources-detail"
 					>
@@ -695,7 +695,7 @@ function SourceTable({
 	onSelect: (id: string) => void;
 }) {
 	return (
-		<div className="raised overflow-hidden rounded-[14px]">
+		<div className="raised overflow-hidden rounded-dialog">
 			<table
 				className="w-full text-left tabular-nums"
 				data-testid="sources-table"

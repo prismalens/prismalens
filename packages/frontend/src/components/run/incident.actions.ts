@@ -24,6 +24,8 @@ import { markLook } from "@/components/kit/marks";
 
 /** An incident or chat thread's page header, or its row in a list: everything but its status and primary action. */
 export interface IncidentCtx {
+	/** The incident's id: the target its writes are admitted on. */
+	id: string;
 	/** Opens the incident's page, from its row. */
 	open: () => void;
 	toggleDetails: () => void;
@@ -35,7 +37,8 @@ export interface IncidentCtx {
 	statusUpdate: () => void;
 	setSeverity: (s: Severity) => void;
 	severity: Severity;
-	investigateAgain: () => void;
+	/** Starts a new run; returns its request so a second press on this incident waits for it. */
+	investigateAgain: () => unknown;
 	merge: () => void;
 	exportReport: () => void;
 	openMerged: () => void;
@@ -152,6 +155,7 @@ export const incidentInvestigateAgain = defineAction({
 	label: "Investigate again",
 	icon: RotateCw,
 	when: (f) => !!f.is?.canInvestigateAgain,
+	target: (c) => c.id,
 	run: (c) => c.investigateAgain(),
 });
 

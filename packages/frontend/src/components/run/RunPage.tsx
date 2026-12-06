@@ -45,6 +45,8 @@ import { DockedFrame } from "@/components/investigation/DockedFrame";
 import { useRecheck } from "@/components/investigation/recheck";
 import { Transcript } from "@/components/investigation/Transcript";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
+import { useTargetPending } from "@/components/kit/ActionButton";
+import { runOnTarget } from "@/components/kit/registry";
 import { type StatusKind, statusWord } from "@/components/kit/Status";
 import { ChangesCard } from "@/components/overview/ChangesCard";
 import { ImpactCard } from "@/components/overview/ImpactCard";
@@ -750,26 +752,24 @@ export function RunPage() {
 	const invId = inv?.id;
 	const interrupted =
 		!live && run.state === "failed" && inv?.endReason === "interrupted";
-	const [retrying, setRetrying] = useState(false);
+	// Retry, the Next strip and the header's Investigate again start one run per incident at a time.
+	const retrying = useTargetPending("incident.investigateAgain", incident.id);
 	const retryable =
 		!live &&
 		!interrupted &&
 		!record.liveRun &&
 		inv?.kind !== "chat" &&
 		(run.state === "failed" || run.state === "stopped");
-	const retryNow = () => {
-		setRetrying(true);
-		record
-			.investigate()
-			.catch((error: unknown) =>
+	const retryNow = () =>
+		void runOnTarget("incident.investigateAgain", incident.id, () =>
+			record.investigate().catch((error: unknown) =>
 				toast({
 					title: "Run not started",
 					description: getErrorMessage(error),
 					variant: "destructive",
 				}),
-			)
-			.finally(() => setRetrying(false));
-	};
+			),
+		);
 	const resumeNow = useCallback(() => {
 		if (!invId) return;
 		resumeMutate({ id: invId }, { onError: resumeFailed(toast) });

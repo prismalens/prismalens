@@ -7,6 +7,7 @@ import {
 	lazy,
 	type ReactNode,
 	Suspense,
+	useRef,
 	useState,
 } from "react";
 import { Hint } from "@/components/shared/Hint";
@@ -50,6 +51,11 @@ export interface KitPopoverProps {
 	/** A tooltip on the trigger, for an icon-only trigger. */
 	hint?: string;
 	children: ReactNode;
+	/**
+	 * `tab-out`: Tab and Shift+Tab close it, pick nothing, and continue from the trigger to the
+	 * next or previous control (APG menu; the Picker's popup, #1284).
+	 */
+	dismiss?: "tab-out";
 	contentProps?: Omit<
 		ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>,
 		"side" | "align" | "className"
@@ -67,17 +73,22 @@ const PopoverPart = lazy(() =>
 export function KitPopover(props: KitPopoverProps) {
 	const ready = useAfterFirstContent();
 	const [pressed, setPressed] = useState(false);
+	const handoff = useRef(false);
 	// A held-open popover is its parent's: an early press asks the parent too.
 	const press = () => {
 		setPressed(true);
 		props.onOpenChange?.(true);
 	};
-	const t = <Pressed onPress={press}>{props.trigger}</Pressed>;
+	const t = (
+		<Pressed onPress={press} handoff={handoff}>
+			{props.trigger}
+		</Pressed>
+	);
 	const held = props.hint ? <Hint label={props.hint}>{t}</Hint> : t;
 	if (!ready && !pressed && !props.open) return held;
 	return (
 		<Suspense fallback={held}>
-			<PopoverPart {...props} defaultOpen={pressed} />
+			<PopoverPart {...props} defaultOpen={pressed} handoff={handoff} />
 		</Suspense>
 	);
 }

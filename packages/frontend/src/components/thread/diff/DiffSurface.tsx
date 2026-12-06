@@ -407,7 +407,7 @@ export function DiffSurface({
 					<button
 						type="button"
 						onClick={() => onSearch({ scope: "all" })}
-						className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 outline-none hover:text-text-1 focus-visible:ring-1 focus-visible:ring-accent"
+						className="h-7 shrink-0 rounded-control px-1.5 text-meta text-text-2 hover:text-text-1"
 						data-testid="diff-scope-clear"
 					>
 						Clear

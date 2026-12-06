@@ -71,6 +71,8 @@ function Button({
 
 	return (
 		<Comp
+			// A button submits only when asked to: a bare one in a form once started two runs (#799).
+			type={asChild ? props.type : (props.type ?? "button")}
 			data-slot="button"
 			data-variant={variant}
 			data-size={size}

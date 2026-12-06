@@ -115,7 +115,7 @@ export function HypothesesCard(props: HypothesesProps) {
 	};
 	return (
 		<li
-			className="flex flex-col gap-1.5 rounded-[10px] bg-surface-2 px-3 pt-2.5 pb-3"
+			className="flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3 pt-2.5 pb-3"
 			data-testid="hypotheses-card"
 		>
 			<div className="flex min-w-0 items-center gap-2">

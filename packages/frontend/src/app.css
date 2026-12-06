@@ -225,6 +225,12 @@ pre code {
   color: var(--text-2);
 }
 
+/* A ⋯ trigger shown only on hover or focus, at the instant its menu code swaps it in and
+   hands it focus (#1335); focus-within keeps it shown after. */
+.hidden:has([data-handoff]) {
+  display: flex;
+}
+
 /* Code and logs keep their own line length at the lane's width; Wrap folds them, a phone always (#1101). */
 [data-wrap="off"] pre {
   white-space: pre;

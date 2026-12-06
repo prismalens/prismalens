@@ -780,7 +780,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await expect(list(page)).toBeVisible();
 	});
 
-	test("reaches the rail's Add agent tile and a row's star with arrows alone, since Tab leaves the picker", async ({
+	test("reaches the rail's Add agent tile and the highlighted row's star toggle with arrows alone, since Tab leaves the picker", async ({
 		page,
 	}) => {
 		await serveHarnesses(page, RUNNABLE, {
@@ -861,9 +861,13 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			'[data-testid="model-option"][data-selected="true"]',
 		);
 		await expect(first).toHaveCount(1);
+		// The one toggle outside the options is named for the highlighted row and follows its star.
+		const toggle = page.getByTestId("picker-row-control");
 		await page.keyboard.press("ArrowRight");
-		await expect(first.getByTestId("model-star")).toBeFocused();
-		// Down from the star returns to the search with the next row highlighted.
+		await expect(toggle).toBeFocused();
+		await expect(toggle).toHaveAccessibleName("Unstar Fixture Current");
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
+		// Down from the toggle returns to the search with the next row highlighted.
 		const firstValue = await first.getAttribute("data-value");
 		await page.keyboard.press("ArrowDown");
 		await expect(search).toBeFocused();
@@ -871,23 +875,28 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await page.keyboard.press("ArrowUp");
 		await expect(first).toHaveAttribute("data-value", firstValue ?? "");
 		await page.keyboard.press("ArrowRight");
-		await expect(first.getByTestId("model-star")).toBeFocused();
+		await expect(toggle).toBeFocused();
 		await page.keyboard.press("ArrowLeft");
 		await expect(search).toBeFocused();
 		await page.keyboard.press("ArrowDown");
-		await page.keyboard.press("ArrowRight");
-		const old = list(page).locator(
-			'[data-testid="model-option"][data-value$="opencode::vendor/fixture-old"]',
+		await expect(first).toHaveAttribute(
+			"data-value",
+			/opencode::vendor\/fixture-old$/,
 		);
-		await expect(old.getByTestId("model-star")).toBeFocused();
-		// Enter on the star stars that model, picks nothing, and the list stays open.
+		await page.keyboard.press("ArrowRight");
+		await expect(toggle).toBeFocused();
+		await expect(toggle).toHaveAccessibleName("Star Fixture Old");
+		await expect(toggle).toHaveAttribute("aria-pressed", "false");
+		// Enter on the toggle stars that model, picks nothing, and the list stays open.
 		await page.keyboard.press("Enter");
 		await expect
 			.poll(() => patches)
 			.toEqual([{ models: { opencode: "vendor/fixture-old" } }]);
+		await expect(toggle).toHaveAccessibleName("Unstar Fixture Old");
+		await expect(toggle).toHaveAttribute("aria-pressed", "true");
 		await expect(list(page)).toBeVisible();
 
-		// Shift+Tab from the star closes the picker onto the control before the chip,
+		// Shift+Tab from the toggle closes the picker onto the control before the chip,
 		// picking nothing: Tab from there lands back on the chip.
 		await page.keyboard.press("Shift+Tab");
 		await expect(list(page)).toHaveCount(0);

@@ -487,6 +487,8 @@ function ServicesPage() {
 															setCreated((c) => ({ ...c, [item.key]: made }))
 														}
 														onMade={() => {
+															// Linked: the kept service is spent, so a later form never reuses it.
+															setCreated(({ [item.key]: _, ...rest }) => rest);
 															setMaking((m) => (m === item.key ? null : m));
 															void Promise.all([
 																refetchRepos(),

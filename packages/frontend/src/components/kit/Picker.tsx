@@ -2,13 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronDown, Lock, type LucideIcon } from "lucide-react";
-import {
-	type KeyboardEvent,
-	type ReactNode,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Hint } from "@/components/shared/Hint";
 import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
@@ -59,10 +53,7 @@ export interface PickerRail {
 /** The list and its search load when a picker first opens (#1101 category 12). */
 export const pickerList = lazyModule(() => import("./PickerList"));
 
-/** A key an input method is composing with is its own; 229 is where `isComposing` is missing. */
-export function composing(e: KeyboardEvent) {
-	return e.nativeEvent.isComposing || e.keyCode === 229;
-}
+export { composing } from "./edges";
 
 /**
  * A composer picker (model, effort, permission): a quiet trigger and a
@@ -129,7 +120,6 @@ export function Picker({
 }) {
 	const [own, setOwn] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
-	const tabOutRef = useRef(false);
 	// A click on a locked picker shows its reason, where a hover never comes (a tap, a key).
 	const [told, setTold] = useState(false);
 	useEffect(() => {
@@ -162,7 +152,7 @@ export function Picker({
 			onClick={locked ? () => setTold(true) : undefined}
 			onBlur={locked ? () => setTold(false) : undefined}
 			className={cn(
-				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
+				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
 				locked || disabled
 					? "cursor-default"
 					: "hover:bg-surface-3 hover:text-text-1",
@@ -184,12 +174,15 @@ export function Picker({
 				</span>
 			)}
 			{locked ? (
-				<Lock aria-hidden className="size-3 shrink-0 text-text-3" />
+				<Lock
+					aria-hidden
+					className="size-3.5 shrink-0 stroke-[1.75] text-text-3"
+				/>
 			) : (
 				<ChevronDown
 					aria-hidden
 					className={cn(
-						"size-3 shrink-0 text-text-3",
+						"size-3.5 shrink-0 stroke-[1.75] text-text-3",
 						compact && "max-sm:hidden",
 					)}
 				/>
@@ -229,23 +222,10 @@ export function Picker({
 			hint={hint ? `${label}: ${shown?.name ?? "none"} · ${hint}` : undefined}
 			open={isOpen}
 			onOpenChange={setOpen}
+			dismiss="tab-out"
 			contentProps={{
 				// PickerList owns opening focus (search or list); Radix would pull it to Content or Rail.
 				onOpenAutoFocus: (e) => e.preventDefault(),
-				onCloseAutoFocus: (e) => {
-					if (tabOutRef.current) {
-						tabOutRef.current = false;
-						e.preventDefault();
-					}
-				},
-				onKeyDown: (e) => {
-					if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
-					if (composing(e)) return;
-					tabOutRef.current = true;
-					// Move focus to the trigger without preventDefault so the browser tabs natively from there.
-					triggerRef.current?.focus({ preventScroll: true });
-					setOpen(false);
-				},
 			}}
 		>
 			{List && (

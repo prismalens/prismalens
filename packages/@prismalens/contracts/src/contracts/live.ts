@@ -24,6 +24,8 @@ export const LIVE_TOPICS = [
 	"attention",
 	/** A thread was opened: only the feed's unseen marks moved (#1181). */
 	"visits",
+	/** A project or service changed, from any page, the CLI or another browser. */
+	"projects",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

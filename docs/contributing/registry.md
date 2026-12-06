@@ -4,18 +4,18 @@ Anything a user can see, run, set or bind is declared once, as an entry of a **k
 
 ## Hosts
 
-A host is a package with a `registry.config.json`. Its kinds live in its `kinds` folder and its entries in files with each kind's suffix. `registry.workspace.json` at the root lists every host. A host config that sets `workspace` makes the CLI read and check them all.
+A host is a package with a `registry.config.json`. Its kinds live in its `kinds` folder, its entries in files with each kind's suffix. `registry.workspace.json` at the root lists every host. A host config that sets `workspace` makes the CLI read and check them all.
 
 | Host | `collect` | Kinds | Read by |
 |---|---|---|---|
-| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, block, condition, lens, setting, surface | the app, vitest |
+| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, behaviour, block, condition, lens, setting, surface | the app, vitest |
 | `packages/@prismalens/providers` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint | the API, the engine, scripts, the UI |
 
 Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
 
 ## The guard
 
-`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets allow PRs 5% over, releases none.
+`guard` in `registry.workspace.json` covers every pnpm workspace package, skipping files a host's ratchet counts. `pnpm registry ratchet` counts lint, suppressions, casts in `registry.ratchet.tsv`, minus test files' T rules, suppressions and casts. Counts never rise. Size budgets: ceilings block, baselines warn.
 
 ## Add an entry
 

@@ -4,6 +4,7 @@
 import type { Define } from "@prismalens/registry";
 import { defineAction, defineSurface } from "@/components/kit/actions";
 import {
+	defineBehaviour,
 	defineBlock,
 	defineCondition,
 	defineLens,
@@ -19,6 +20,7 @@ import type { kinds } from "./kinds";
  */
 export const define: Define<typeof kinds> = {
 	action: defineAction,
+	behaviour: defineBehaviour,
 	block: defineBlock,
 	condition: defineCondition,
 	lens: defineLens,

@@ -18,10 +18,10 @@ import {
 import { fact } from "@/components/kit/fact";
 import { middleCut } from "@/components/kit/MarkBadges";
 import { markLook } from "@/components/kit/marks";
+import { DistinctName } from "@/components/shared/DistinctName";
+import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-
-const ICON = "size-3 shrink-0";
 
 /**
  * The badge's code loads after first content; its stand-in is the xs mark's own box,
@@ -110,8 +110,10 @@ export function RowPlace({
 		>
 			<RowProjectMark t={t} named />
 			{/* The badge already says project; a service keeps its own icon after it. */}
-			{kind === "service" && <look.icon aria-hidden className={ICON} />}
-			<span className="truncate">{name}</span>
+			{kind === "service" && (
+				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
+			)}
+			<DistinctName name={name ?? ""} />
 		</span>
 	);
 }
@@ -131,7 +133,9 @@ export function RowBranch({ t }: { t: Pick<ThreadRow, "branch" | "git"> }) {
 			data-testid="row-branch"
 			{...fact("branch")}
 		>
-			<look.icon aria-hidden className={cn(ICON, look.className)} />
+			<span className={GLYPH_COL}>
+				<look.icon aria-hidden className={cn(GLYPH, look.className)} />
+			</span>
 			<span className="truncate font-mono">{middleCut(t.branch, 20)}</span>
 		</span>
 	);

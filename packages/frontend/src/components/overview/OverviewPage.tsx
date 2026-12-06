@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { unreadyReason } from "@/components/agent/AgentPicker";
+import { runOnTarget } from "@/components/kit/registry";
 import { IncidentHeader } from "@/components/run/IncidentHeader";
 import { useToast } from "@/hooks/use-toast";
 import { useResumeInvestigation } from "@/lib/api/hooks";
@@ -65,13 +66,16 @@ export function OverviewPage() {
 		).length,
 	});
 	const resume = useResumeInvestigation();
+	// The Next strip shares the incident's one run admission with the header and the run page.
 	const start = () =>
-		void o.record.investigate({ ...box.sent }).catch((error: unknown) =>
-			toast({
-				title: "The run did not start",
-				description: getErrorMessage(error),
-				variant: "destructive",
-			}),
+		void runOnTarget("incident.investigateAgain", incident.id, () =>
+			o.record.investigate({ ...box.sent }).catch((error: unknown) =>
+				toast({
+					title: "The run did not start",
+					description: getErrorMessage(error),
+					variant: "destructive",
+				}),
+			),
 		);
 
 	const onNext = nextHandler(o, {

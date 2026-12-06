@@ -48,6 +48,7 @@ export function Tabs({
 		// A tab row scrolls sideways on purpose when its words outgrow a phone.
 		<TabsList
 			aria-label={label}
+			data-behaviour="tabs"
 			className="max-w-full overflow-x-auto px-1"
 			data-scroll-x
 		>

@@ -504,7 +504,7 @@ export function readForbidden(
 	return Array.from(counts, ([rule, count]) => ({ rule, count }));
 }
 
-/** Gallery ids a design file draws: `<Stage id>`, `data-kit-state` and `{ id, title }` sections. */
+/** Gallery ids a design file draws: `<Stage id>` and `<…Stage id>`, `data-kit-state` and `{ id, title }` sections. */
 export function readGallery(file: string, text: string): string[] {
 	const sf = parse(file, text);
 	const out: string[] = [];
@@ -512,7 +512,8 @@ export function readGallery(file: string, text: string): string[] {
 		if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
 			const state = attr(n, "data-kit-state");
 			if (state) out.push(state);
-			if (n.tagName.getText() === "Stage") {
+			// `<Stage id>` or a wrapper named for it (`<PickerStage id>`) that passes the id on.
+			if (/^(?:[A-Z]\w*)?Stage$/.test(n.tagName.getText())) {
 				const id = attr(n, "id");
 				if (id) out.push(id);
 			}
@@ -690,6 +691,46 @@ export function readCaseTags(text: string): {
 		walks: [...tags.walks].sort(),
 		surfaces: [...tags.surfaces].sort(),
 	};
+}
+
+const TEST_CALLS = new Set(["test", "it"]);
+// A skipped or fixme test declares nothing that runs, so its tag never counts.
+const TEST_MODIFIERS = new Set(["only", "slow"]);
+const BEHAVIOUR_TAG = /@behaviour:([a-z0-9][a-z0-9-]*)#([a-z0-9][a-z0-9-]*)/g;
+
+/** `test(`, `it(` or `.only` / `.slow` on them: a call that declares one test that runs. */
+function declaresTest(callee: ts.Expression): boolean {
+	if (ts.isIdentifier(callee)) return TEST_CALLS.has(callee.text);
+	return (
+		ts.isPropertyAccessExpression(callee) &&
+		ts.isIdentifier(callee.expression) &&
+		TEST_CALLS.has(callee.expression.text) &&
+		TEST_MODIFIERS.has(callee.name.text)
+	);
+}
+
+/**
+ * `@behaviour:<id>#<row>` tags, read only from the literal title of a test declaration,
+ * so a tag in a comment, a describe title or any other string never counts as a case.
+ */
+export function readBehaviourTags(file: string, text: string): string[] {
+	if (!text.includes("@behaviour:")) return [];
+	const sf = parse(file, text);
+	const tags = new Set<string>();
+	const visit = (n: ts.Node) => {
+		if (ts.isCallExpression(n) && declaresTest(n.expression)) {
+			const title = n.arguments[0];
+			if (
+				title &&
+				(ts.isStringLiteral(title) || ts.isNoSubstitutionTemplateLiteral(title))
+			)
+				for (const m of title.text.matchAll(BEHAVIOUR_TAG))
+					tags.add(`${m[1]}#${m[2]}`);
+		}
+		ts.forEachChild(n, visit);
+	};
+	visit(sf);
+	return [...tags].sort();
 }
 
 /** `export const threadObject = defineObject<ThreadCtx, ThreadState>("thread")`: one object kind's context and states. */

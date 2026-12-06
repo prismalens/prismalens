@@ -5,7 +5,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setActiveSurface } from "@/components/kit/registry";
+import { resetAdmission } from "@/components/kit/admission";
+import { runAction, setActiveSurface } from "@/components/kit/registry";
+import type { IncidentCtx } from "../run/incident.actions";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
@@ -532,5 +534,53 @@ describe("the palette's Projects and Triggers go to Settings pages", () => {
 		await open();
 		await type("triggers");
 		expect(places()).toEqual(["Go to Triggers"]);
+	});
+});
+
+describe("an open palette's action rows follow admission (#1335)", () => {
+	beforeEach(() => {
+		resetAdmission();
+	});
+
+	it("enables a row disabled while its run is pending once the run settles, with no input or parent re-render", async () => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const target: IncidentCtx = {
+			id: "inc-1",
+			open: () => undefined,
+			toggleDetails: () => undefined,
+			detailsLabel: "Run details",
+			allRuns: () => undefined,
+			newConversation: () => undefined,
+			resolve: () => undefined,
+			note: () => undefined,
+			statusUpdate: () => undefined,
+			setSeverity: () => undefined,
+			severity: "high",
+			investigateAgain: () => held,
+			merge: () => undefined,
+			exportReport: () => undefined,
+			openMerged: () => undefined,
+			editCause: () => undefined,
+			facts: { is: { canInvestigateAgain: true } },
+		};
+		runAction("incident.investigateAgain", target);
+		setActiveSurface({ id: "incident.header", ctx: () => target });
+		const { Palette } = await import("./Palette");
+		await act(async () => root.render(<Palette onDone={() => {}} />));
+		const row = () =>
+			document.querySelector(
+				'[data-testid="palette-surface-action-investigateAgain"]',
+			);
+		expect(row()?.getAttribute("data-disabled")).toBe("true");
+
+		await act(async () => {
+			release();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+
+		expect(row()?.getAttribute("data-disabled")).toBe("false");
 	});
 });

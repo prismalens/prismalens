@@ -353,14 +353,11 @@ jobs:
 
       # Path limit under the npm, installer and Scoop prefixes, size budget and licence texts
       # (#906); a second pack must give the same bytes; publint reads the packed manifests.
-      # A PR may run 5% over a budget with a warning; main and the release PR are held exactly.
       - name: Gate the packed tarballs
-        env:
-          PR_BUDGET: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '--pr' || '' }}
         run: |
           node packages/@prismalens/agent-adapters/scripts/pack.mjs
           node scripts/pack-launcher.mjs --out /tmp/launcher
-          node scripts/check-artifact.mjs $PR_BUDGET /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/@prismalens/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
+          node scripts/check-artifact.mjs /tmp/tarballs/prismalens-*.tgz /tmp/launcher/prismalens-*.tgz packages/@prismalens/agent-adapters/dist-pack/prismalens-agent-adapters-*.tgz
           node scripts/pack-cli.mjs --skip-build --out /tmp/tarballs-2
           cmp /tmp/tarballs/prismalens-*.tgz /tmp/tarballs-2/prismalens-*.tgz
           pnpm publint:packed

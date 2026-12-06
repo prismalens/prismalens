@@ -320,7 +320,7 @@ export function AskDock({
 							id="reach"
 							state={reach.state}
 							word={reach.word}
-							className="mt-1.5 [&_svg]:size-3.5"
+							className="mt-1.5 h-4 items-center"
 							testId="ask-dock-reach"
 						/>
 					)}
@@ -646,7 +646,7 @@ function Questions({
 								}
 								aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
 								className={cn(
-									"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 focus-visible:ring-1 focus-visible:ring-accent",
+									"flex min-h-7 items-center gap-2 rounded-control px-1.5 py-0.5 text-left text-body text-text-1 hover:bg-surface-4 active:bg-surface-4",
 									on && "bg-surface-4",
 								)}
 								data-testid="ask-dock-option"

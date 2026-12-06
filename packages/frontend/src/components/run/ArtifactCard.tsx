@@ -79,7 +79,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 	const ok = drawable(artifact.html) !== null;
 	return (
 		<li
-			className="rounded-[10px] bg-surface-2 px-3 pt-2.5 pb-3"
+			className="rounded-pool bg-surface-2 px-3 pt-2.5 pb-3"
 			data-testid="artifact-card"
 		>
 			<Block

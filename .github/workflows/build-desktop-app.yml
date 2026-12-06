@@ -116,13 +116,10 @@ jobs:
 
       # Extract All must survive it: a file budget everywhere, MAX_PATH under a 100-char folder on Windows (#673 w53);
       # the size and file budgets are scripts/artifact-budgets.json's (#906).
-      # A PR may run 5% over a budget with a warning; release.yml and the release PR are held exactly.
       - name: Check the app's size, file count and path lengths
-        env:
-          PR_BUDGET: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') && '--pr' || '' }}
         run: |
-          read -r mb files < <(node -p "const b = require('./scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; b.mb + ' ' + b.files")
-          node packages/desktop/scripts/check-release-paths.mjs --max-mb "$mb" --max-files "$files" $PR_BUDGET ${{ runner.os == 'Windows' && '--paths' || '' }}
+          read -r mb files base_mb base_files < <(node -p "const b = require('./scripts/artifact-budgets.json')['desktop-' + process.env.RUNNER_OS]; [b.mb, b.files, b.baseline.mb, b.baseline.files].join(' ')")
+          node packages/desktop/scripts/check-release-paths.mjs --max-mb "$mb" --max-files "$files" --base-mb "$base_mb" --base-files "$base_files" ${{ runner.os == 'Windows' && '--paths' || '' }}
 
       - name: Launch it and assert the window rendered (xvfb on Linux)
         run: |

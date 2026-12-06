@@ -1,0 +1,68 @@
+// L10: a list, tabs, toolbar or menu comes from the kit (pnpm registry ls behaviour), whose owners
+// carry the keyboard and focus contract (#1335). Syntactic only: it sees cmdk and Radix composite
+// imports, a composite role literal, aria-activedescendant and a roving tabIndex ternary; a role
+// built at runtime, a shadow-DOM tree and a role set through spread props are outside it.
+// Grit regexes take no groups, so each import form is its own pattern.
+language js
+
+or {
+	JsImport() as $i where {
+		not $i <: r"^import type[\s\S]*",
+		or {
+			$i <: r"[\s\S]*from\s+\x22cmdk\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@/components/ui/command\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-tabs\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-toolbar\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-toggle-group\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-radio-group\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-dropdown-menu\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-context-menu\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-menu\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-roving-focus\x22;?",
+			$i <: r"[\s\S]*from\s+\x22@radix-ui/react-navigation-menu\x22;?",
+			$i <: r"[\s\S]*\bTabs\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bToolbar\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bToggleGroup\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bRadioGroup\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bDropdownMenu\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bContextMenu\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bMenu\b[\s\S]*from\s+\x22radix-ui\x22;?",
+			$i <: r"[\s\S]*\bNavigationMenu\b[\s\S]*from\s+\x22radix-ui\x22;?"
+		},
+		register_diagnostic(span=$i, message="[L10] A composite built by hand. Fix: pnpm registry ls behaviour, then use the kit's; a new pattern is a new behaviour entry.", severity="error")
+	},
+	JsxAttribute(name=$n, initializer=$v) as $a where {
+		$n <: `role`,
+		$a <: or {
+			r"role=\x22listbox\x22",
+			r"role=\x22option\x22",
+			r"role=\x22combobox\x22",
+			r"role=\x22menu\x22",
+			r"role=\x22menuitem\x22",
+			r"role=\x22menuitemcheckbox\x22",
+			r"role=\x22menuitemradio\x22",
+			r"role=\x22menubar\x22",
+			r"role=\x22tablist\x22",
+			r"role=\x22tab\x22",
+			r"role=\x22tree\x22",
+			r"role=\x22treeitem\x22",
+			r"role=\x22toolbar\x22",
+			r"role=\x22grid\x22",
+			r"role=\x22gridcell\x22",
+			r"role=\x22radiogroup\x22"
+		},
+		register_diagnostic(span=$a, message="[L10] A composite role written by hand. Fix: pnpm registry ls behaviour, then use the kit's; a new pattern is a new behaviour entry.", severity="error")
+	},
+	JsxAttribute(name=$n) as $a where {
+		$n <: `aria-activedescendant`,
+		register_diagnostic(span=$a, message="[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.", severity="error")
+	},
+	`"aria-activedescendant": $_` as $p where {
+		register_diagnostic(span=$p, message="[L10] aria-activedescendant written by hand. Fix: the kit Listbox owns virtual focus; pnpm registry brief picker.", severity="error")
+	},
+	JsxAttribute(name=$n, initializer=$v) as $a where {
+		$n <: `tabIndex`,
+		$v <: contains `$_ ? 0 : -1`,
+		register_diagnostic(span=$a, message="[L10] A roving tabIndex by hand. Fix: pnpm registry ls behaviour, then use the kit's tabs, rail or menu.", severity="error")
+	}
+}

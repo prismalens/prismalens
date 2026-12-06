@@ -129,7 +129,7 @@ function RunbookCard({ r, path }: { r: Runbook; path: string }) {
 			<div className="flex items-start gap-2.5">
 				<span
 					aria-hidden
-					className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-well-in-pool text-text-2"
+					className="grid size-8 shrink-0 place-items-center rounded-pool bg-well-in-pool text-text-2"
 				>
 					<BookOpen className="size-4" />
 				</span>

@@ -54,41 +54,41 @@ describe("LiveChanges (walk f27)", () => {
 		expect(change?.topics).toEqual(["threads"]);
 	});
 
-	it("writes to Service, ServiceDependency, ServiceRepository, ServiceIntegration and Repository each send an unscoped threads topic", async () => {
-		// Service topology writes wake the threads list without thread scope.
+	it("writes to Service, ServiceDependency, ServiceRepository, ServiceIntegration and Repository each send an unscoped projects topic", async () => {
+		// Project and service writes belong to no thread, so the hint carries no scope.
 		const liveService = new LiveChanges(5, 5);
 		const changeService = await firstChange(liveService, () => {
 			liveService.noteWrite("Service", "update");
 		});
-		expect(changeService?.topics).toEqual(["threads"]);
+		expect(changeService?.topics).toEqual(["projects"]);
 		expect(changeService?.scope).toBeUndefined();
 
 		const liveDep = new LiveChanges(5, 5);
 		const changeDep = await firstChange(liveDep, () => {
 			liveDep.noteWrite("ServiceDependency", "create");
 		});
-		expect(changeDep?.topics).toEqual(["threads"]);
+		expect(changeDep?.topics).toEqual(["projects"]);
 		expect(changeDep?.scope).toBeUndefined();
 
 		const liveRepo = new LiveChanges(5, 5);
 		const changeRepo = await firstChange(liveRepo, () => {
 			liveRepo.noteWrite("ServiceRepository", "delete");
 		});
-		expect(changeRepo?.topics).toEqual(["threads"]);
+		expect(changeRepo?.topics).toEqual(["projects"]);
 		expect(changeRepo?.scope).toBeUndefined();
 
 		const liveInteg = new LiveChanges(5, 5);
 		const changeInteg = await firstChange(liveInteg, () => {
 			liveInteg.noteWrite("ServiceIntegration", "update");
 		});
-		expect(changeInteg?.topics).toEqual(["threads"]);
+		expect(changeInteg?.topics).toEqual(["projects"]);
 		expect(changeInteg?.scope).toBeUndefined();
 
 		const liveStandaloneRepo = new LiveChanges(5, 5);
 		const changeStandaloneRepo = await firstChange(liveStandaloneRepo, () => {
 			liveStandaloneRepo.noteWrite("Repository", "create");
 		});
-		expect(changeStandaloneRepo?.topics).toEqual(["threads"]);
+		expect(changeStandaloneRepo?.topics).toEqual(["projects"]);
 		expect(changeStandaloneRepo?.scope).toBeUndefined();
 	});
 

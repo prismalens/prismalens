@@ -10,9 +10,8 @@ import type { PointerEvent, ReactNode } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { fact } from "@/components/kit/fact";
 import { markLook } from "@/components/kit/marks";
+import { GLYPH } from "@/components/shared/glyph";
 import { cn } from "@/lib/utils";
-
-const ICON = "size-3 shrink-0";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
@@ -79,7 +78,7 @@ export function RowBadges({
 					onPointerEnter={(e) => onPrEnter?.(e.currentTarget)}
 					onPointerLeave={onPrLeave}
 				>
-					<look.icon aria-hidden className={cn(ICON, look.className)} />
+					<look.icon aria-hidden className={cn(GLYPH, look.className)} />
 					<span>#{pr.number}</span>
 					{more > 0 && <span>+{more}</span>}
 				</Badge>
@@ -110,10 +109,10 @@ export function RowBadges({
 
 function CommitsIcon() {
 	const look = markLook("commits", "any");
-	return <look.icon aria-hidden className={ICON} />;
+	return <look.icon aria-hidden className={GLYPH} />;
 }
 
 function AlertsIcon() {
 	const look = markLook("alerts", "any");
-	return <look.icon aria-hidden className={ICON} />;
+	return <look.icon aria-hidden className={GLYPH} />;
 }

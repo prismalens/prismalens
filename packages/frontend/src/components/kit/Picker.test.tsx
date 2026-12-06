@@ -779,3 +779,94 @@ describe("Picker", () => {
 		);
 	});
 });
+
+describe("a row's trailing control, activated through the lifted keyboard copy", () => {
+	let container: HTMLDivElement;
+	let root: Root;
+
+	beforeEach(() => {
+		container = document.createElement("div");
+		document.body.appendChild(container);
+		root = createRoot(container);
+	});
+
+	afterEach(async () => {
+		await act(async () => root.unmount());
+		container.remove();
+		document.body.innerHTML = "";
+	});
+
+	const openWith = async (trailing: ReactNode, onChange: () => void) => {
+		await act(async () =>
+			root.render(
+				<Picker
+					label="Model"
+					options={[
+						{ id: "m1", name: "Model one", trailing },
+						{ id: "m2", name: "Model two" },
+					]}
+					value="m2"
+					onChange={onChange}
+					testId="lifted-trigger"
+				/>,
+			),
+		);
+		await act(async () => {
+			document
+				.querySelector<HTMLElement>('[data-testid="lifted-trigger"]')
+				?.click();
+		});
+		const lifted = document.querySelector<HTMLButtonElement>(
+			'[data-testid="picker-row-control"]',
+		);
+		if (!lifted) throw new Error("not rendered: picker-row-control");
+		return lifted;
+	};
+
+	it("stays disabled when the trailing button is disabled, and runs neither of its handlers", async () => {
+		const onClick = vi.fn();
+		const onKeyDown = vi.fn();
+		const lifted = await openWith(
+			<button
+				type="button"
+				aria-label="Star Model one"
+				disabled
+				onClick={onClick}
+				onKeyDown={onKeyDown}
+			>
+				Star
+			</button>,
+			vi.fn(),
+		);
+		expect(lifted.disabled).toBe(true);
+
+		await act(async () => lifted.click());
+
+		expect(onClick.mock.calls).toEqual([]);
+		expect(onKeyDown.mock.calls).toEqual([]);
+	});
+
+	it("runs a trailing button's onClick when it has no onKeyDown, and does not pick the row", async () => {
+		const onClick = vi.fn();
+		const onChange = vi.fn();
+		const lifted = await openWith(
+			<button
+				type="button"
+				aria-label="Star Model one"
+				onClick={(e) => {
+					e.stopPropagation();
+					onClick();
+				}}
+			>
+				Star
+			</button>,
+			onChange,
+		);
+
+		await act(async () => lifted.click());
+
+		expect(onClick.mock.calls).toEqual([[]]);
+		expect(onChange.mock.calls).toEqual([]);
+		expect(document.querySelector("[cmdk-list]")).not.toBeNull();
+	});
+});

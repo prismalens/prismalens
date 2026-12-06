@@ -22,12 +22,12 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	Investigation: "investigations",
 	InvestigationEvent: "threads",
 	PullRequest: "threads",
-	// A thread's panel reads its service and repositories (threads.context).
-	Service: "threads",
-	ServiceDependency: "threads",
-	ServiceRepository: "threads",
-	ServiceIntegration: "threads",
-	Repository: "threads",
+	// The project and service lists, and a thread's panel (threads.context).
+	Service: "projects",
+	ServiceDependency: "projects",
+	ServiceRepository: "projects",
+	ServiceIntegration: "projects",
+	Repository: "projects",
 	Schedule: "schedules",
 	ScheduleTick: "schedules",
 	// A ticked Do now step is shared across browsers (study-v3 §3.2).
