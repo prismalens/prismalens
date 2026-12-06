@@ -403,14 +403,14 @@ for (const agentId of HARNESS_IDS) {
 						await expect(card).toBeVisible();
 						await expect(subject).toHaveText(COMMAND);
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
-						await page.keyboard.press("Escape");
+						await row.press("Escape");
 						await expect(card).toHaveCount(0);
 
 						await row.press("Space");
 						await expect(card).toBeVisible();
 						await expect(subject).toHaveText(COMMAND);
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
-						await page.keyboard.press("Escape");
+						await row.press("Escape");
 						await expect(card).toHaveCount(0);
 
 						await row.click();
