@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Prints, one per line and oldest first, the stable releases from 0.5.0 on that npm lists below
-// <candidate>: the builds the installer smoke upgrades from (#920). Never a list kept in a workflow.
+// Prints, one per line and oldest first, the releases npm lists below <candidate> that the installer
+// smoke upgrades from (`upgradeSources`, #920). Never a list kept in a workflow.
 import { spawnSync as crossSpawnSync } from "cross-spawn";
 import semver from "semver";
-import { releasesFrom } from "../lib/upgrade-chain.mjs";
+import { upgradeSources } from "../lib/upgrade-chain.mjs";
 
 const candidate = process.argv[2];
 if (!semver.valid(candidate)) {
@@ -20,9 +20,7 @@ if (r.status !== 0) {
 	console.error(r.stderr);
 	process.exit(1);
 }
-const below = releasesFrom(JSON.parse(r.stdout)).filter((v) =>
-	semver.lt(v, candidate),
-);
+const below = upgradeSources(JSON.parse(r.stdout), candidate);
 if (below.length === 0) {
 	console.error(`npm lists no release from 0.5.0 below ${candidate}`);
 	process.exit(1);

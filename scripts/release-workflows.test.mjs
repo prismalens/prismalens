@@ -2725,10 +2725,32 @@ const TAG_THEN_TOOLS_CHECKOUT = [
 	},
 ];
 
-test("the standalone build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate", () => {
-	assert.deepEqual(
-		budgetCheckouts("build-standalone-cli.yml"),
-		TAG_THEN_TOOLS_CHECKOUT,
+test("the standalone build checks out the dispatching commit's budgets and upgrade selector under .release-tools, unconditionally, after the tag and before the gate", () => {
+	const [tag, tools] = TAG_THEN_TOOLS_CHECKOUT;
+	assert.deepEqual(budgetCheckouts("build-standalone-cli.yml"), [
+		tag,
+		{
+			...tools,
+			with: {
+				...tools?.with,
+				"sparse-checkout": [
+					"scripts/artifact-budgets.json",
+					"scripts/install/previous-releases.mjs",
+					"scripts/lib/upgrade-chain.mjs",
+				],
+			},
+		},
+	]);
+});
+
+test("the standalone build picks the releases it upgrades from with the dispatching commit's selector, not the tag's", () => {
+	const step = workflow("build-standalone-cli.yml").jobs.build.steps.find(
+		(s) =>
+			s.name === "Build the releases the upgrade tests start from, as archives",
+	);
+	assert.match(
+		String(step?.run),
+		/olds=\$\(node \.release-tools\/scripts\/install\/previous-releases\.mjs "\$version"\)/,
 	);
 });
 
