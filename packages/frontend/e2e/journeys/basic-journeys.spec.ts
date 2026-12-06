@@ -199,7 +199,7 @@ async function followUpReply(page: Page, id: string, testInfo: TestInfo) {
 async function answer(
 	page: Page,
 	id: string,
-	action: "allow" | "deny",
+	action: "allow" | "always" | "deny",
 	option: string,
 	testInfo: TestInfo,
 ) {
@@ -216,41 +216,25 @@ async function answer(
 	);
 	await button.click();
 	const res = await response;
+	expect(res.request().postDataJSON()).toMatchObject({
+		answer:
+			action === "deny"
+				? { kind: "permission", decision: "deny" }
+				: {
+						kind: "permission",
+						decision: "approve",
+						scope: action === "allow" ? "once" : "always",
+					},
+	});
 	expect(res.status(), await res.text()).toBe(200);
 	expect(await res.json()).toEqual({
-		outcome: action === "allow" ? "approved" : "denied",
+		outcome: action === "deny" ? "denied" : "approved",
 	});
 	await expect
 		.poll(() => storedReplyCount(page, id, message))
 		.toBe(previous + 1);
 	await expect(dock).toHaveCount(0);
 	await finished(page, id);
-}
-
-async function assertAlwaysBlocked(
-	page: Page,
-	id: string,
-	option: string,
-	testInfo: TestInfo,
-) {
-	const dock = await permissionDock(page, id, testInfo);
-	const response = page.waitForResponse(
-		(res) =>
-			res.request().method() === "POST" &&
-			new URL(res.url()).pathname.startsWith(`/api/investigations/${id}/asks/`),
-	);
-	await dock.getByTestId("ask-dock-always").click();
-	const res = await response;
-	expect(res.request().postDataJSON()).toMatchObject({
-		answer: { kind: "permission", decision: "approve", scope: "always" },
-	});
-	expect(res.status(), await res.text()).toBe(400);
-	expect(await res.json()).toMatchObject({
-		code: "BAD_REQUEST",
-		message: "Always allow is for a schedule's runs.",
-	});
-	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
-	await expect(reply(page, BASIC_JOURNEY.reply(option))).toHaveCount(0);
 }
 
 async function openAndAssertPr(
@@ -406,21 +390,38 @@ for (const agentId of HARNESS_IDS) {
 				await test.step("Allow once, then reject the same tool on its next request", async () => {
 					await send(page, BASIC_JOURNEY.prompts.once);
 					await permissionDock(page, id, testInfo);
-					await test.step("Known failure: clicking a thread waiting for approval opens its ask instead of chat", async () => {
+					await test.step("Open the same ask from the sidebar with Answer or Space and from the row in chat", async () => {
 						await page.getByTestId("nav-new").click();
 						await expect(page).toHaveURL(/\/new(?:\?|$)/);
 						const row = rowOf(page, id);
+						const wrap = rowWrap(page, id);
+						const card = page.getByTestId("row-ask-card");
+						const subject = card.getByTestId("row-ask-subject");
 						await expect(row).toHaveAttribute("data-state", "approval");
-						await expect(
-							rowWrap(page, id).getByTestId("row-answer"),
-						).toBeAttached();
+						await wrap.hover();
+						await wrap.getByTestId("row-answer").click();
+						await expect(card).toBeVisible();
+						await expect(subject).toHaveText(COMMAND);
+						await expect(page).toHaveURL(/\/new(?:\?|$)/);
+						await row.press("Escape");
+						await expect(card).toHaveCount(0);
+
+						await row.press("Space");
+						await expect(card).toBeVisible();
+						await expect(subject).toHaveText(COMMAND);
+						await expect(page).toHaveURL(/\/new(?:\?|$)/);
+						await row.press("Escape");
+						await expect(card).toHaveCount(0);
+
 						await row.click();
-						await expect(page.getByTestId("row-ask-subject")).toHaveText(
+						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
+						const dock = page.getByTestId("ask-dock");
+						await expect(dock).toBeVisible();
+						await expect(dock.getByTestId("ask-dock-title")).toHaveText(
 							COMMAND,
 						);
-						await expect(page).toHaveURL(/\/new(?:\?|$)/);
+						await expect(card).toHaveCount(0);
 					});
-					await page.goto(`/threads/${id}`);
 					await answer(page, id, "allow", agent.once, testInfo);
 					await expect(
 						reply(page, BASIC_JOURNEY.reply(agent.once)),
@@ -434,9 +435,34 @@ for (const agentId of HARNESS_IDS) {
 
 				const always = agent.always;
 				if (always) {
-					await test.step("Known failure: Always allow in an interactive thread is rejected as schedule-only", async () => {
+					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
-						await assertAlwaysBlocked(page, id, always, testInfo);
+						await answer(page, id, "always", always, testInfo);
+						await page.reload();
+						await expect(reply(page, BASIC_JOURNEY.reply(always))).toHaveCount(
+							1,
+						);
+					});
+				}
+
+				await test.step("Settings still shows the agent's Ask always default", async () => {
+					await page.goto("/settings?tab=permissions");
+					const setting = page.getByTestId(
+						`permissions-agent-${agentId}-select`,
+					);
+					await expect(setting).toHaveText("Ask always");
+					await expect(
+						page
+							.getByTestId("permissions-settings")
+							.getByText(COMMAND, { exact: true }),
+					).toHaveCount(0);
+					await rowOf(page, id).click();
+					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
+					await expect(page.getByTestId("thread-page")).toBeVisible();
+				});
+				if (always) {
+					await test.step("A fresh request from the agent can still be denied", async () => {
+						await send(page, BASIC_JOURNEY.prompts.again);
 						await answer(page, id, "deny", agent.reject, testInfo);
 					});
 				}
@@ -465,40 +491,17 @@ for (const agentId of HARNESS_IDS) {
 					});
 				}
 
-				await test.step(
-					always
-						? "Known failure: Settings still shows Ask always after the Always allow attempt"
-						: "Settings shows the agent’s Ask always default",
-					async () => {
-						await page.goto("/settings?tab=permissions");
-						const setting = page.getByTestId(
-							`permissions-agent-${agentId}-select`,
-						);
-						await expect(setting).toHaveText("Ask always");
-						await expect(
-							page
-								.getByTestId("permissions-settings")
-								.getByText(COMMAND, { exact: true }),
-						).toHaveCount(0);
-						await rowOf(page, id).click();
-						await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
-						await expect(page.getByTestId("thread-page")).toBeVisible();
-					},
-				);
-				if (always) {
-					await test.step("Known failure: the same tool asks again after the Always allow attempt", async () => {
-						await send(page, BASIC_JOURNEY.prompts.again);
-						await answer(page, id, "deny", agent.reject, testInfo);
-					});
-				}
-
-				await test.step("Known failure: opening the right panel hides the local folder action", async () => {
+				await test.step("The open right panel shows the local folder action in Workspace", async () => {
 					await page.getByTestId("panel-toggle").click();
 					const panel = page.getByTestId("thread-panel");
 					await expect(
 						panel.getByTestId("panel-section-machine"),
 					).toBeVisible();
-					await expect(panel.getByTestId("details-open-with")).toHaveCount(0);
+					await expect(
+						panel
+							.getByTestId("panel-section-workspace")
+							.getByTestId("details-open-with"),
+					).toBeVisible();
 					await panel
 						.getByRole("button", { name: "Close the panel", exact: true })
 						.click();
