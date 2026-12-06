@@ -102,6 +102,29 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 		expect(snapshotsDirFor("valid-run_123")).toContain("valid-run_123");
 	});
 
+	it("an interrupted turn's Git index lock cannot block the next worktree snapshot", async () => {
+		const store = await openStore(runId, 0, repo, [loc]);
+		const cancel = new AbortController();
+		const git = store.git;
+		store.git = async (args, options) => {
+			if (args[0] === "write-tree" && options?.signal === cancel.signal) {
+				writeFileSync(`${options.index ?? join(store.gitDir, "index")}.lock`, "");
+				cancel.abort();
+				cancel.signal.throwIfAborted();
+			}
+			return git(args, options);
+		};
+		await expect(
+			takeSnapshot(store, { ref: "refs/pl/turn/1/start", signal: cancel.signal }),
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(await turnSnapshots(store)).toEqual([]);
+
+		writeFileSync(join(root, "new.txt"), "after the interrupted capture\n");
+		const { commit } = await nowSnapshot(store);
+		expect(await store.git(["cat-file", "blob", `${commit}:file.txt`])).toBe("hello world\n");
+		expect(await store.git(["cat-file", "blob", `${commit}:new.txt`])).toBe("after the interrupted capture\n");
+	});
+
 	it("openStore rejects non-existent repo directory with removed", async () => {
 		const nonExistentRepo = {
 			...repo,

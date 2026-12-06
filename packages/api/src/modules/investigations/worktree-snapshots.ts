@@ -283,32 +283,48 @@ export async function takeSnapshot(
 	store: SnapshotStore,
 	o: { ref?: string; signal?: AbortSignal } = {},
 ): Promise<Snapshot> {
+	if (!o.signal) return captureSnapshot(store, o);
+	o.signal.throwIfAborted();
+	// A killed Git process can leave its index lock behind (#1370).
+	const index = await scratchIndex();
+	try {
+		return await captureSnapshot(store, o, index.path);
+	} finally {
+		await index.done();
+	}
+}
+
+async function captureSnapshot(
+	store: SnapshotStore,
+	o: { ref?: string; signal?: AbortSignal },
+	index?: string,
+): Promise<Snapshot> {
 	const signal = o.signal;
+	const work = {
+		work: true,
+		...(signal ? { signal } : {}),
+		...(index ? { index } : {}),
+	};
 	const head = await worktreeHead(store);
 	// Ours from HEAD's tree, never a copy of the worktree's index; read again when HEAD moves,
 	// or a file the agent committed would count as untracked (and a large one be skipped).
 	const baseFile = join(store.gitDir, "pl-index-base");
-	const base = await readFile(baseFile, "utf8").catch(() => "");
+	const base = index ? "" : await readFile(baseFile, "utf8").catch(() => "");
 	if (base.trim() !== head || !(await exists(join(store.gitDir, "index")))) {
-		await store.git(["read-tree", head], { work: true, signal });
-		await writeFile(
-			baseFile,
-			`${head}
+		await store.git(["read-tree", head], work);
+		if (!index)
+			await writeFile(
+				baseFile,
+				`${head}
 `,
-		);
+			);
 	}
 	const [changed, others, extras] = await Promise.all([
 		store
-			.git(["diff-files", "--name-only", "-z", "--ignore-submodules=all"], {
-				work: true,
-				signal,
-			})
+			.git(["diff-files", "--name-only", "-z", "--ignore-submodules=all"], work)
 			.then(zsplit),
 		store
-			.git(["ls-files", "-z", "--others", "--exclude-standard"], {
-				work: true,
-				signal,
-			})
+			.git(["ls-files", "-z", "--others", "--exclude-standard"], work)
 			.then(zsplit),
 		// Entries a past snapshot added that HEAD does not track.
 		store
@@ -321,10 +337,7 @@ export async function takeSnapshot(
 					"-z",
 					head,
 				],
-				{
-					work: true,
-					signal,
-				},
+				work,
 			)
 			.then(zsplit),
 	]);
@@ -336,10 +349,9 @@ export async function takeSnapshot(
 				await store
 					// check-ignore refuses literal pathspecs: with them on it failed, and nothing was dropped.
 					.git(["check-ignore", "-z", "--stdin", "--no-index"], {
-						work: true,
+						...work,
 						input: `${extras.join("\0")}\0`,
 						magic: true,
-						signal,
 					})
 					.catch(() => ""),
 			)
@@ -399,16 +411,16 @@ export async function takeSnapshot(
 				"--pathspec-from-file=-",
 				"--pathspec-file-nul",
 			],
-			{ work: true, input: `${[...drop].join("\0")}\0`, signal },
+			{ ...work, input: `${[...drop].join("\0")}\0` },
 		);
 	// Checked again right before git reads content, as worktree-changes.ts does (#1020).
 	await sameRoot(store);
 	if (take.length)
 		await store.git(
 			["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"],
-			{ work: true, input: `${take.join("\0")}\0`, signal },
+			{ ...work, input: `${take.join("\0")}\0` },
 		);
-	const tree = (await store.git(["write-tree"], { work: true, signal })).trim();
+	const tree = (await store.git(["write-tree"], work)).trim();
 	const commit = (
 		await store.git(["commit-tree", tree, "-p", head, "-F", "-"], {
 			input: `${NOTE}\n\n${JSON.stringify({ skipped })}\n`,
@@ -580,7 +592,7 @@ export async function scratchIndex(): Promise<{
 	const dir = await mkdtemp(join(tmpdir(), "pl-revert-"));
 	return {
 		path: join(dir, "index"),
-		done: () => rm(dir, { recursive: true, force: true }),
+		done: () => rm(dir, { recursive: true, force: true, maxRetries: 3 }),
 	};
 }
 
