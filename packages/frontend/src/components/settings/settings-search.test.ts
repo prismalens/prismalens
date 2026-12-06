@@ -21,6 +21,15 @@ describe("settings search, read from the registry", () => {
 		expect(searchSettings("   ")).toEqual([]);
 	});
 
+	it("says Always allow can cover requests in later sessions", () => {
+		const row = searchSettings("always allow").find(
+			(r) => r.anchor === "permissions-agents",
+		);
+		expect(row?.sentence).toBe(
+			"New threads start at this level. Change a thread’s level in its message box. Always allow lets the agent decide which future requests your approval covers. The approval can also cover requests in later sessions.",
+		);
+	});
+
 	it("lists every registered setting, the moved sub-agent rows included, and the keys", () => {
 		const anchors = settingRows().map((r) => r.anchor);
 		expect(anchors).toContain("harness-subagents-stop-row");

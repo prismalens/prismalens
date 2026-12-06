@@ -116,7 +116,7 @@ describe("ask-lines (#1101 category 8)", () => {
 			},
 		});
 		expect(alwaysLine(offeredAsk)).toBe(
-			"Always stops the agent asking for this in this thread.",
+			"Always allow lets the agent decide which future requests your approval covers in this session.",
 		);
 
 		const tool = { kind: "tool" as const, tool: "pl_cron_create", requestId: "r1" };

@@ -8,7 +8,7 @@ import {
 	isWorkflowLive,
 	type ThreadUnit,
 } from "@prismalens/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutationState, useQuery } from "@tanstack/react-query";
 import {
 	Link,
 	useLocation,
@@ -342,6 +342,23 @@ export function useThreadListModel(
 export function ThreadList() {
 	const { model, units, feed, isLoading } = useThreadListModel();
 	const asks = useAsksByThread();
+	const stopRequests = useMutationState({
+		filters: {
+			mutationKey: orpc.investigations.cancel.mutationKey(),
+			predicate: (m) => m.state.status !== "error",
+		},
+		select: (m) => ({
+			id: (m.state.variables as { id?: string } | undefined)?.id,
+			at: m.state.submittedAt,
+		}),
+	});
+	const stops = useMemo(
+		() =>
+			new Map(
+				stopRequests.flatMap(({ id, at }) => (id ? [[id, at] as const] : [])),
+			),
+		[stopRequests],
+	);
 	const now = useNow(30_000) ?? 0;
 	// The tab title reads the list's own count as soon as the list has it, not after the deferred attention code (#1101 bar 4.3).
 	const listed = !!feed.data;
@@ -528,6 +545,7 @@ export function ThreadList() {
 							</>
 						}
 						asks={asks}
+						stops={stops}
 						now={now}
 						currentId={currentId}
 						onSettle={onSettle}

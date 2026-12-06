@@ -604,16 +604,21 @@ export class InvestigationsController {
 					// An ask names its own refusal; never a schedule's words (#1101 cat 5).
 					if (run && startedByPrismaLens(run))
 						requireOwner(request, ASK_REFUSAL.startedByPrismaLens);
-					const always =
-						answer.kind === "permission" && answer.scope === "always";
+					const rememberForSchedule = !input.answer && input.always === true;
 					if (
-						always &&
-						(answer.kind !== "permission" ||
-							answer.decision !== "approve" ||
-							!run?.scheduleId)
+						rememberForSchedule &&
+						(input.decision !== "approve" || !run?.scheduleId)
 					)
 						throw new ORPCError("BAD_REQUEST", {
 							message: "Always allow is for a schedule's runs.",
+						});
+					if (
+						answer.kind === "permission" &&
+						answer.scope === "always" &&
+						answer.decision !== "approve"
+					)
+						throw new ORPCError("BAD_REQUEST", {
+							message: "Always allow requires approval.",
 						});
 					const host = isOwner(request);
 					const closed = await this.asks
@@ -631,7 +636,7 @@ export class InvestigationsController {
 							throw e;
 						});
 					const outcome = closed.outcome as AnswerAskResult["outcome"];
-					if (always && outcome === "approved")
+					if (rememberForSchedule && outcome === "approved")
 						await this.investigationsService.rememberAsk(input.id, input.askId);
 					return { outcome };
 				},

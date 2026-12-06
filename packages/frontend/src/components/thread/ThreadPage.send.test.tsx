@@ -7,6 +7,7 @@ import type {
 	ComposerScope,
 	Quote,
 	ReferenceRef,
+	ThreadContext,
 } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -117,6 +118,7 @@ const navigate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 /** The URL's search, the side panel's tab actions, and the layout updates the page made. */
 const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
+	context: undefined as ThreadContext | undefined,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	tabs: [] as Array<{ id: string; label: string }>,
 	tab: null as string | null,
@@ -261,9 +263,10 @@ vi.mock("./aside", () => ({
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({ data: undefined }),
 	useLinksFollowSubagents: () => undefined,
+	useRevokeTreeAllowance: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
-	useThreadContext: () => ({ data: null, isLoading: false }),
+	useThreadContext: () => ({ data: panelState.context, isLoading: false }),
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
@@ -321,6 +324,7 @@ vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
 		tabs?: Array<{ id: string; label: string }>;
 		tab?: string | null;
+		content?: ReactNode;
 		split?: { label: string };
 		paneCtx?: (p: string) => { closeTab: () => void };
 	}) => {
@@ -328,7 +332,11 @@ vi.mock("./panel/ThreadSidePanel", () => ({
 		panelState.tab = props.tab ?? null;
 		panelState.split = props.split;
 		panelState.paneCtx = props.paneCtx ?? null;
-		return <div data-testid="thread-panel" />;
+		return (
+			<div data-testid="thread-panel">
+				{props.tab === "thread" && props.content}
+			</div>
+		);
 	},
 	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
@@ -357,10 +365,6 @@ vi.mock("./panel/KindTab", () => ({
 	KindTab: () => null,
 }));
 
-vi.mock("./panel/ThreadTab", () => ({
-	ThreadTab: () => null,
-	prAnswersOf: () => null,
-}));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,
 }));
@@ -399,6 +403,7 @@ beforeEach(() => {
 	forkThread.mockClear();
 	navigate.mockClear();
 	panelState.search = {};
+	panelState.context = undefined;
 	panelState.paneCtx = null;
 	panelState.tabs = [];
 	panelState.tab = null;
@@ -412,6 +417,39 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+});
+
+it("shows the workspace name in Details for a non-host viewer without a folder opener", async () => {
+	panelState.search = { panel: "thread" };
+	panelState.context = {
+		kind: "none",
+		threadId: "inv-1",
+		title: "Thread Investigation",
+		helperPlace: null,
+		machine: { hostName: "workstation", os: "linux", isHost: false },
+		agent: { harness: null, model: null, effort: null },
+		workspace: {
+			layout: "folder",
+			cwd: "/home/user/release-notes",
+			repos: [],
+			kept: [],
+		},
+		lineage: [],
+		plan: null,
+		pullRequests: [],
+	};
+	await act(async () => root.render(<ThreadPage id="inv-1" />));
+	const workspace = () =>
+		container.querySelector(
+			'[data-testid="thread-panel"] [data-testid="panel-section-workspace"]',
+		);
+	await vi.waitFor(() =>
+		expect(
+			workspace()?.querySelector('[data-testid="details-place-name"]')
+				?.textContent,
+		).toBe("release-notes"),
+	);
+	expect(workspace()?.querySelectorAll("button")).toHaveLength(0);
 });
 
 describe("ThreadPage send handling (#1024)", () => {
