@@ -661,6 +661,20 @@ test("a draft that changes a @reset-data spec runs the reset projects with one w
 	]);
 });
 
+test("draft E2E runs changed basic journeys separately in built mode", () => {
+	const step = ciStep("e2e-changed", "Run the changed basic journeys");
+	assert.ok(step, "e2e-changed has no basic journeys step");
+	assert.equal(step.if, "steps.specs.outputs.count != '0'");
+	assert.deepEqual(step.env, {
+		PRISMALENS_E2E_BUILT: "1",
+		PRISMALENS_SIM_PREBUILT: "1",
+		PRISMALENS_E2E_BASIC_ONLY: "1",
+	});
+	assert.deepEqual(runWithPnpm(step, step.env).calls, [
+		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests",
+	]);
+});
+
 test("the registry guard skips its steps only on a release PR of release metadata", () => {
 	const { guard } = workflow("registry-guard.yml").jobs;
 	assert.equal(guard.if, undefined);

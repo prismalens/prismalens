@@ -677,7 +677,7 @@ jobs:
     if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     cache-mode: read
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -719,6 +719,14 @@ jobs:
           pnpm --filter @prismalens/frontend exec playwright install chromium
           pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests
           pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests
+
+      - name: Run the changed basic journeys
+        if: steps.specs.outputs.count != '0'
+        env:
+          PRISMALENS_E2E_BUILT: "1"
+          PRISMALENS_SIM_PREBUILT: "1"
+          PRISMALENS_E2E_BASIC_ONLY: "1"
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { guard, stringsIn } from "@prismalens/registry";
 import { z } from "zod";
 import {
@@ -14,6 +17,197 @@ const MEMBER = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 const providers = (live: ReadonlyMap<string, unknown>) =>
 	Array.from(live.values()) as ProviderDef[];
+
+const JOURNEYS = "scripts/fakes/basic-journeys.json";
+/** The code-host fixture for a project with no host; never a registry member. */
+const NO_HOST = "none";
+const KIND = z.enum([
+	"allow_once",
+	"allow_always",
+	"reject_once",
+	"reject_always",
+]);
+const MODE = z
+	.object({ id: z.string().min(1), name: z.string().min(1) })
+	.strict();
+const VERSION = z
+	.string()
+	.regex(/^\d+\.\d+\.\d+/)
+	.nullable();
+const PROFILE = z
+	.object({
+		version: z
+			.object({
+				binary: VERSION,
+				companion: VERSION,
+				source: z.string().min(1),
+			})
+			.strict(),
+		loadSession: z.boolean(),
+		loadSessionSource: z.string().min(1),
+		modeVia: z.enum(["modes", "config", "none"]),
+		modes: z.array(MODE),
+		currentMode: z.string().nullable(),
+		supervisedMode: z.string().nullable(),
+		modesSource: z.string().min(1),
+		permission: z
+			.object({
+				dialect: z.string().min(1),
+				verified: z.enum(["source", "synthetic"]),
+				source: z.string().url().nullable(),
+				note: z.string().optional(),
+				options: z.array(
+					z
+						.object({
+							optionId: z.string().min(1),
+							name: z.string().min(1),
+							kind: KIND,
+						})
+						.strict(),
+				),
+				once: z.string(),
+				always: z.string().nullable(),
+				reject: z.string(),
+			})
+			.strict(),
+	})
+	.strict();
+const JOURNEY_FILE = z
+	.object({
+		about: z.string(),
+		agents: z.record(z.string(), PROFILE),
+		codeHosts: z.record(
+			z.string(),
+			z.object({ prPath: z.string().min(1).nullable() }).strict(),
+		),
+	})
+	.strict();
+
+/** What is wrong inside one agent profile: each answer an offered option of the right kind, modes that agree. */
+function profileProblems(id: string, p: z.infer<typeof PROFILE>): string[] {
+	const out: string[] = [];
+	const offered = (
+		optionId: string | null,
+		kinds: readonly string[],
+		what: string,
+	) => {
+		const o = p.permission.options.find((x) => x.optionId === optionId);
+		if (optionId !== null && !kinds.includes(o?.kind ?? ""))
+			out.push(
+				`agent.${id} answers ${what} with "${optionId}", which is not an offered ${kinds.join(" or ")} option`,
+			);
+	};
+	offered(p.permission.once, ["allow_once"], "once");
+	offered(p.permission.always, ["allow_always"], "always");
+	offered(p.permission.reject, ["reject_once", "reject_always"], "reject");
+	if (
+		p.permission.always === null &&
+		p.permission.options.some((option) => option.kind === "allow_always")
+	)
+		out.push(`agent.${id} offers allow_always but has no always answer`);
+	if ((p.permission.verified === "source") !== (p.permission.source !== null))
+		out.push(
+			`agent.${id} permission is "${p.permission.verified}" but its source is ${p.permission.source ?? "null"}`,
+		);
+	const ids = p.modes.map((m) => m.id);
+	if ((p.modeVia === "none") !== (ids.length === 0))
+		out.push(`agent.${id} modes are "${p.modeVia}" with ${ids.length} modes`);
+	for (const [field, mode] of [
+		["currentMode", p.currentMode],
+		["supervisedMode", p.supervisedMode],
+	] as const)
+		if (mode !== null && !ids.includes(mode))
+			out.push(`agent.${id} ${field} "${mode}" is not one of its modes`);
+	if ((p.currentMode === null) !== (ids.length === 0))
+		out.push(
+			`agent.${id} currentMode is ${p.currentMode ?? "null"} with ${ids.length} modes`,
+		);
+	return out;
+}
+
+/**
+ * The workspace root, when this kind is the workspace's provider host and `entries` are its own
+ * files. Kind tests run these guards over hand-made or copied hosts, which hold no fixtures.
+ */
+function journeyRoot(entries: readonly { file: string }[]): string | null {
+	const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+	for (let dir = pkg; dir !== dirname(dir); dir = dirname(dir)) {
+		const ws = join(dir, "registry.workspace.json");
+		if (!existsSync(ws)) continue;
+		const host = (
+			JSON.parse(readFileSync(ws, "utf8")) as { ids?: { host?: string } }
+		).ids?.host;
+		const own = host !== undefined && resolve(dir, dirname(host)) === pkg;
+		return own &&
+			entries.length > 0 &&
+			entries.every((e) => existsSync(join(pkg, e.file)))
+			? dir
+			: null;
+	}
+	return null;
+}
+
+/** Every agent and code host has exactly one basic-journey fixture, and code hosts also the no-host one. */
+export const journeyFixtures = guard(
+	"basic-journey-fixtures",
+	`Give each agent and code-host member one entry in ${JOURNEYS}, keep "${NO_HOST}" under codeHosts, and drop entries for removed members.`,
+	(c) => {
+		const root = journeyRoot(c.entries);
+		if (!root) return [];
+		const path = join(root, JOURNEYS);
+		if (!existsSync(path)) return [`${JOURNEYS} is missing`];
+		const parsed = JOURNEY_FILE.safeParse(
+			JSON.parse(readFileSync(path, "utf8")),
+		);
+		if (!parsed.success)
+			return parsed.error.issues.map(
+				(i) => `${JOURNEYS} ${i.path.join(".") || "(root)"}: ${i.message}`,
+			);
+		const members = (family: string) =>
+			providers(c.live("provider"))
+				.filter((p) => p.family === family)
+				.map((p) => p.id.slice(family.length + 1));
+		const sets = [
+			{
+				family: "agent",
+				members: members("agent"),
+				fixtures: Object.keys(parsed.data.agents),
+			},
+			{
+				family: "code-host",
+				members: [...members("code-host"), NO_HOST],
+				fixtures: Object.keys(parsed.data.codeHosts),
+			},
+		];
+		return [
+			...(members("code-host").includes(NO_HOST)
+				? [
+						`code-host.${NO_HOST} is a member, so it cannot be the no-host fixture`,
+					]
+				: []),
+			...(parsed.data.codeHosts[NO_HOST]?.prPath
+				? [`codeHosts.${NO_HOST} must have prPath null`]
+				: []),
+			...Object.entries(parsed.data.codeHosts)
+				.filter(([id, h]) => id !== NO_HOST && h.prPath === null)
+				.map(([id]) => `codeHosts.${id} has no prPath`),
+			...sets.flatMap(({ family, members, fixtures }) => [
+				...members
+					.filter((id) => !fixtures.includes(id))
+					.map((id) => `${family}.${id} has no basic journey fixture`),
+				...fixtures
+					.filter((id) => !members.includes(id))
+					.map(
+						(id) =>
+							`${family}.${id} has a basic journey fixture but no registry entry`,
+					),
+			]),
+			...Object.entries(parsed.data.agents).flatMap(([id, p]) =>
+				profileProblems(id, p),
+			),
+		];
+	},
+);
 
 /** `<family>.<member>`: the family is a known one and matches the entry's `family`. */
 export const idInFamily = guard(
