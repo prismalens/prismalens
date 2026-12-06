@@ -28,8 +28,9 @@ import {
 import { startedCount } from "./thread-details";
 
 /**
- * The Details tab (#1024): pull requests, what the thread started, the plan, steps and
- * its session, each absent when empty. `section` scrolls one into view.
+ * The Details tab (#1024): the folder row with its opener, pull requests, what the thread
+ * started, the plan, steps and its session, each absent when empty. `section` scrolls
+ * one into view.
  */
 export function ThreadTab({
 	threadId,
@@ -44,6 +45,7 @@ export function ThreadTab({
 	focusPr,
 	onOpenPr,
 	onOpenSubagent,
+	place,
 }: {
 	threadId: string;
 	context: ThreadContext | undefined;
@@ -62,6 +64,8 @@ export function ThreadTab({
 	onOpenPr: (prId: string) => void;
 	/** Opens one sub-agent's pane from its stored summary (#1176 D16). */
 	onOpenSubagent?: (sessionId: string) => void;
+	/** The box's folder row and opener, which the docked box hides while this pane is open. */
+	place?: ReactNode;
 }) {
 	const links = useThreadLinks(threadId, live);
 	const navigate = useNavigate();
@@ -100,6 +104,7 @@ export function ThreadTab({
 		} as never);
 	return (
 		<PanelStack>
+			{place}
 			{prs.length > 0 && (
 				<PanelSection id="pull-requests" title="Pull requests">
 					<PullRequestList prs={prs} focusId={focusPr} onOpen={onOpenPr} />

@@ -300,7 +300,7 @@ export default defineChecks([
 				timeout: 10_000,
 			});
 
-			// A click on the row opens the ask, not only the thread.
+			// A click on the row opens its thread; its Answer button opens the ask.
 			await cancelThreads(page, [qId2]);
 			const clickId = await askingThread(page, "elicit", "test-8-2c", made);
 			await open("/new");
@@ -309,18 +309,21 @@ export default defineChecks([
 				timeout: 30_000,
 			});
 			await clickWrap.getByTestId("thread-row").click();
-			const clickOpened = await expect(page.getByTestId("row-ask-card"))
-				.toBeVisible({ timeout: 5000 })
+			const clickNavigated = await expect(page)
+				.toHaveURL(new RegExp(`/threads/${clickId}$`), { timeout: 5000 })
 				.then(() => true)
 				.catch(() => false);
-			if (!clickOpened)
+			if (!clickNavigated)
 				fails.push(
-					`a click on the needs-you row opened no ask card (the page went to ${new URL(page.url()).pathname})`,
+					`a click on the needs-you row stayed on ${new URL(page.url()).pathname} instead of opening /threads/${clickId}`,
 				);
+			if (await page.getByTestId("row-ask-card").isVisible())
+				fails.push("a click on the needs-you row opened its ask card");
+			await openAskCard(page, clickWrap);
 
 			return verdict(
 				fails,
-				`hover and focus reveal "${revealed.join(" | ")}" in the row, moving no other row, closed by Escape; Space and click open the ask, whose card shows the command "${subject}" with Approve, Decline, Always and Deny with a reason; a question answered by a click, and another opened by Space on its focused row and answered by key 1`,
+				`hover and focus reveal "${revealed.join(" | ")}" in the row, moving no other row, closed by Escape; Space and the Answer button open the ask while a click on the row opens its thread; the ask's card shows the command "${subject}" with Approve, Decline, Always and Deny with a reason; a question answered by a click, and another opened by Space on its focused row and answered by key 1`,
 			);
 		}),
 	},

@@ -5,7 +5,8 @@
 
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ORPCError } from "@orpc/nest";
-import { ASK_REFUSAL } from "@prismalens/contracts";
+import { ASK_REFUSAL, type AskAnswer } from "@prismalens/contracts";
+import { createAskChannel } from "@prismalens/engine";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
@@ -128,6 +129,33 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 			expect(mockInvestigationsService.rememberAsk).not.toHaveBeenCalled();
 			await expect(call({ ...ask, always: true }, true)).resolves.toEqual({ outcome: "approved" });
 			expect(mockInvestigationsService.rememberAsk).toHaveBeenCalledWith("inv-1", "ask-1");
+		});
+
+		it("a typed Always allow on a thread's own run approves with the agent's allow_always option and remembers nothing for a schedule", async () => {
+			const channel = createAskChannel({ timeoutMs: 5000 });
+			mockDispatchService.answerAsk.mockImplementation(
+				(_id: string, askId: string, answer: AskAnswer) => channel.answer(askId, answer),
+			);
+			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "manual" });
+			const decided = channel.policy(
+				{
+					options: [
+						{ optionId: "opt-once", kind: "allow_once" },
+						{ optionId: "opt-always", kind: "allow_always" },
+						{ optionId: "opt-reject", kind: "reject_once" },
+					],
+				},
+				{ askId: "ask-1", signal: new AbortController().signal },
+			);
+			const typed = {
+				id: "inv-1",
+				askId: "ask-1",
+				answer: { kind: "permission", decision: "approve", scope: "always" },
+			} as unknown as Input;
+
+			await expect(call(typed, true)).resolves.toEqual({ outcome: "approved" });
+			await expect(decided).resolves.toEqual({ allow: true, optionId: "opt-always", outcome: "approved" });
+			expect(mockInvestigationsService.rememberAsk).not.toHaveBeenCalled();
 		});
 	});
 

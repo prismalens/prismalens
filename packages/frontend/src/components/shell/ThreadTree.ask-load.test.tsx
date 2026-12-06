@@ -105,7 +105,7 @@ describe("an ask card whose code fails to load (#1020)", () => {
 		await act(async () => {
 			(
 				container.querySelector(
-					'[data-testid="thread-row"][data-id="a"]',
+					'[data-testid="row-answer"]',
 				) as HTMLElement | null
 			)?.click();
 		});
@@ -144,5 +144,38 @@ describe("an ask card whose code fails to load (#1020)", () => {
 		expect(
 			[...(card()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
 		).toEqual(["Approve", "Decline", "Deny with reason"]);
+	});
+});
+
+describe("a click on an asking thread's row", () => {
+	it("follows the row's link to the thread and opens no ask card", async () => {
+		await act(async () =>
+			root.render(
+				createElement(ThreadTreeView, {
+					model: threadList(units),
+					asks: new Map([["a", [{ ask, ended: false, accessLevel: null }]]]),
+					now: NOW,
+					currentId: null,
+				}),
+			),
+		);
+		const link = container.querySelector(
+			'[data-testid="thread-row"][data-id="a"]',
+		) as HTMLElement;
+		let followed = false;
+		await act(async () => {
+			followed = link.dispatchEvent(
+				new MouseEvent("click", { bubbles: true, cancelable: true }),
+			);
+		});
+		expect(followed).toBe(true);
+		expect(
+			document.body.querySelector('[data-testid="row-ask-card"]'),
+		).toBeNull();
+		expect(
+			container
+				.querySelector('[data-testid="row-answer"]')
+				?.getAttribute("aria-expanded"),
+		).toBe("false");
 	});
 });

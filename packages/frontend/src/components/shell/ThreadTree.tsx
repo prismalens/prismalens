@@ -688,7 +688,6 @@ function ListRowView({
 			e.preventDefault();
 		}
 	};
-	// An ask row opens its ask card even before the ask itself has loaded on a slow link.
 	const asking =
 		!!entry || (inNeeds && (mark === "approval" || mark === "question"));
 	const fixId = inNeeds ? rowFixId(node) : null;
@@ -853,15 +852,6 @@ function ListRowView({
 							if (by && el.closest?.("[data-starter]")) {
 								e.preventDefault();
 								void navigate({ to: "/threads/$id", params: { id: by.id } });
-								return;
-							}
-							// A click or tap on an ask row opens its ask; a modified click still opens the thread (#1101 cat 8.2).
-							if (
-								asking &&
-								!(e.metaKey || e.ctrlKey || e.shiftKey || e.button)
-							) {
-								e.preventDefault();
-								toggleAsk();
 							}
 						}}
 						aria-current={on ? "page" : undefined}
