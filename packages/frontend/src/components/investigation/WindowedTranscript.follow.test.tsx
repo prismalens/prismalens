@@ -12,6 +12,7 @@ import {
 
 const virtualizer = vi.hoisted(() => ({
 	onScroll: (_offset: number) => {},
+	jump: () => {},
 }));
 
 vi.mock("virtua", () => ({
@@ -20,7 +21,9 @@ vi.mock("virtua", () => ({
 		ref,
 	) {
 		virtualizer.onScroll = onScroll;
-		useImperativeHandle(ref, () => ({}));
+		useImperativeHandle(ref, () => ({
+			scrollToIndex: () => virtualizer.jump(),
+		}));
 		return null;
 	}),
 }));
@@ -81,6 +84,14 @@ it.each([
 		nativeFirst: true,
 		transition: "page-return",
 	},
+	{
+		viewport: 400,
+		distance: 200,
+		follows: false,
+		badge: "1 new",
+		nativeFirst: true,
+		transition: "message-jump",
+	},
 ])(
 	"a $viewport px viewport at $distance px from the end shows $badge after $transition with native scroll first=$nativeFirst",
 	async ({ viewport, distance, follows, badge, nativeFirst, transition }) => {
@@ -108,16 +119,20 @@ it.each([
 			unsaved: 0,
 			lost: 0,
 		};
-		const render = (messages: number, hasAfter = false) =>
+		const render = (
+			messages: number,
+			hasAfter = false,
+			target: TranscriptWindow["target"] = null,
+		) =>
 			act(() =>
 				root.render(
 					<WindowedTranscript
 						rows={["Prompt", "Reply"].slice(0, messages).map((text) => ({
 							key: text,
-							at: null,
+							at: text === "Prompt" ? "run:1" : "run:2",
 							node: <p>{text}</p>,
 						}))}
-						win={{ ...win, messages, hasAfter }}
+						win={{ ...win, messages, hasAfter, target }}
 						live
 					/>,
 				),
@@ -176,6 +191,14 @@ it.each([
 					);
 				});
 				scrollHeight += 100;
+			} else if (transition === "message-jump") {
+				readerTop = scrollHeight - viewport - 80;
+				virtualizer.jump = () => {
+					scroller.scrollTop = readerTop;
+					scroller.dispatchEvent(new Event("scroll"));
+				};
+				render(1, false, { key: "run:1", nonce: 1, hold: true });
+				scrollHeight += 100;
 			} else {
 				scrollHeight += 100;
 			}
@@ -211,6 +234,7 @@ it.each([
 			expect(onToTail).toHaveBeenCalledTimes(follows ? 0 : 1);
 			expect(document.activeElement).toBe(follows ? document.body : scroller);
 		} finally {
+			virtualizer.jump = () => {};
 			act(() => root.unmount());
 			host.remove();
 		}

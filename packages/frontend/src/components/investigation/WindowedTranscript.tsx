@@ -52,7 +52,7 @@ export interface TranscriptWindow {
 	folded: ReadonlyMap<string, FoldedTurn>;
 	onUnfold: (turnKey: string) => Promise<void>;
 	/** Scroll here once its row renders; a new nonce repeats the jump. */
-	target: { key: string; nonce: number } | null;
+	target: { key: string; nonce: number; hold?: boolean } | null;
 	/** The first and last event keys on screen, for the rail. */
 	onRange?: (first: string | null, last: string | null) => void;
 	/** Index entries before the loaded window, for the phone's "N earlier". */
@@ -171,6 +171,7 @@ export function WindowedTranscript({
 	const asked = useRef(false);
 	const [seenMessages, setSeenMessages] = useState(win.messages);
 	const followAfterPage = useRef(false);
+	const jumpingToItem = useRef(false);
 	const followState = useRef({
 		onFollow: win.onFollow,
 		messages: win.messages,
@@ -260,6 +261,10 @@ export function WindowedTranscript({
 		};
 		onRange(keyAt(first, 1), keyAt(last, -1));
 	}, []);
+	const onScrollEnd = useCallback(() => {
+		jumpingToItem.current = false;
+		reportRange();
+	}, [reportRange]);
 
 	const onScroll = useCallback(
 		(offset: number) => {
@@ -316,6 +321,7 @@ export function WindowedTranscript({
 		const el = scroller.current;
 		if (!el) return;
 		const mark = () => {
+			jumpingToItem.current = false;
 			readerAt.current = Date.now();
 		};
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -334,14 +340,19 @@ export function WindowedTranscript({
 	}, [pin]);
 
 	// A jump lands its row; instant, since smooth scrollToIndex is unreliable in virtua.
-	const target = win.target;
+	const targetKey = win.target?.key;
+	const targetNonce = win.target?.nonce;
+	const holdTarget = win.target?.hold;
 	useLayoutEffect(() => {
-		if (!target) return;
-		const i = rowIndexOf(all, target.key);
+		if (!targetKey || targetNonce === undefined) return;
+		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
-		atBottom.current = false;
+		jumpingToItem.current = holdTarget === true;
+		followAfterPage.current = false;
+		if (holdTarget) setFollowing(false);
+		else atBottom.current = false;
 		v.current?.scrollToIndex(i, { align: "center" });
-	}, [target?.nonce, target?.key]);
+	}, [targetKey, targetNonce, holdTarget, setFollowing]);
 
 	// The rows on screen change with the row set; scrolling reports through onScrollEnd.
 	useEffect(() => {
@@ -356,7 +367,8 @@ export function WindowedTranscript({
 		if (!el) return;
 		const onNative = () => {
 			const near = nearTail(el);
-			const towardTail = el.scrollTop > lastTop.current;
+			const towardTail =
+				!jumpingToItem.current && el.scrollTop > lastTop.current;
 			const left = leftTail(el);
 			if (hasAfter) {
 				if (towardTail || left) followAfterPage.current = towardTail && near;
@@ -389,7 +401,7 @@ export function WindowedTranscript({
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={scroller}
-				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
 				data-testid="transcript-scroller"
 				role="log"
 				aria-label="Transcript"
@@ -413,7 +425,7 @@ export function WindowedTranscript({
 						keepMounted={keepMounted}
 						shift={shift}
 						onScroll={onScroll}
-						onScrollEnd={reportRange}
+						onScrollEnd={onScrollEnd}
 					>
 						{all.map((r, i) => (
 							<ul
@@ -465,6 +477,7 @@ export function WindowedTranscript({
 						onClick={(event) => {
 							if (event.detail === 0)
 								scroller.current?.focus({ preventScroll: true });
+							jumpingToItem.current = false;
 							followAfterPage.current = false;
 							asked.current = false;
 							setFollowing(true);
