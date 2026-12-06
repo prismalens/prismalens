@@ -525,25 +525,42 @@ describe("runInvestigation over a fake ACP harness", () => {
 	it("delivers the prompt after a two-second start snapshot deadline and aborts stalled snapshots", async () => {
 		vi.useFakeTimers();
 		try {
+			const start = Promise.withResolvers<void>();
+			const end = Promise.withResolvers<void>();
 			const aborts: { phase: string; turnId: number; elapsed: number }[] = [];
 			const deliveries: number[] = [];
 			const started = Date.now();
-			const { events, runDir } = await collect("ok", {
+			const options = opts("ok", {
 				brief: "Use the snapshot deadline.",
 				onTurn: (phase, turnId, signal) => {
 					const began = Date.now();
 					signal.addEventListener("abort", () => {
 						aborts.push({ phase, turnId, elapsed: Date.now() - began });
 					}, { once: true });
-					if (phase === "start") vi.advanceTimersByTime(2_000);
-					if (!signal.aborted) vi.advanceTimersByTime(15_000 - (Date.now() - began));
+					(phase === "start" ? start : end).resolve();
 					return new Promise<void>(() => {});
 				},
 				onDelivered: async () => { deliveries.push(Date.now() - started); },
 			});
+			const events: CanonicalEvent[] = [];
+			const run = (async () => {
+				for await (const event of runInvestigation(options)) events.push(event);
+			})();
+			await start.promise;
+			await vi.advanceTimersByTimeAsync(1_999);
+			const beforeDeadline = promptsSent(options.runDir);
+			await vi.advanceTimersByTimeAsync(1);
+			const atDeadline = promptsSent(options.runDir);
+			// Drain the run even if a regression restores the old deadline.
+			if (!atDeadline.length) await vi.advanceTimersByTimeAsync(13_000);
+			await end.promise;
+			await vi.advanceTimersByTimeAsync(15_000);
+			await run;
+
+			expect(beforeDeadline).toHaveLength(0);
 			expect(deliveries).toEqual([2_000]);
 			expect(events.at(-1)?.kind).toBe("report");
-			expect(promptsSent(runDir)).toEqual([[expect.objectContaining({
+			expect(atDeadline).toEqual([[expect.objectContaining({
 				type: "text",
 				text: expect.stringContaining("Use the snapshot deadline."),
 			})]]);

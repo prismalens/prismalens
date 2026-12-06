@@ -1510,12 +1510,14 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const repo = ws.repos[0];
 		if (!repo) throw new Error("missing repository fixture");
 		const store = await openStore(runId, 0, repo, ctx.roots);
-		for (const text of ["step one\n", "step one\nstep two\n"]) {
-			writeFileSync(join(root, "seq.txt"), text);
-			forgetNow(store);
-			await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
-		}
+		const cacheFile = join(store.gitDir, "pl-between.json");
+		const seqFile = join(root, "seq.txt");
+		writeFileSync(seqFile, "step one\n");
+		await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
+		const oldest = JSON.parse(readFileSync(cacheFile, "utf8")) as { key: string };
 
+		writeFileSync(seqFile, "step one\nstep two\n");
+		forgetNow(store);
 		const finalRes = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
 		const finalRepo = finalRes.repos[0];
 		expect(finalRepo?.state).toBe("ok");
@@ -1523,7 +1525,6 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		expect(finalRepo.omitted).toBe("per-file");
 		expect(finalRepo.files).toEqual([{ path: "seq.txt", status: "added", additions: 2, deletions: 0 }]);
 
-		const cacheFile = join(baseDir, "data", "snapshots", runId, "0.git", "pl-between.json");
 		expect(existsSync(cacheFile)).toBe(true);
 
 		const resReload = await readScopedChanges(ws2, "all", undefined, ctx2, { patch: "none" });
@@ -1531,5 +1532,11 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		expect(reloadRepo?.state).toBe("ok");
 		if (reloadRepo?.state !== "ok") throw new Error("not ok");
 		expect(reloadRepo.files).toEqual(diskFiles);
+
+		writeFileSync(cacheFile, JSON.stringify({ key: oldest.key, files: diskFiles }));
+		writeFileSync(seqFile, "step one\n");
+		forgetNow(store);
+		const evicted = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
+		expect(evicted.repos[0]).toMatchObject({ state: "ok", files: diskFiles });
 	}, 60_000);
 });
