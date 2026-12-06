@@ -3,7 +3,10 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { itemEventKey } from "@/components/investigation/WindowedTranscript";
+import {
+	itemEventKey,
+	type TranscriptWindow,
+} from "@/components/investigation/WindowedTranscript";
 import type { RunStep } from "@/components/run/run-steps";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
@@ -25,10 +28,9 @@ export function useTranscriptJumps(
 	steps: readonly RunStep[],
 	hashAt: string | undefined,
 	setOpenSteps: (f: (o: ReadonlySet<number>) => ReadonlySet<number>) => void,
+	holdLanding: boolean,
 ) {
-	const [target, setTarget] = useState<{ key: string; nonce: number } | null>(
-		null,
-	);
+	const [target, setTarget] = useState<TranscriptWindow["target"]>(null);
 	const [range, setRangeState] = useState<{
 		first: string | null;
 		last: string | null;
@@ -51,7 +53,7 @@ export function useTranscriptJumps(
 		if (!w) return;
 		await w.jumpTo(key);
 		nonce.current++;
-		setTarget({ key, nonce: nonce.current });
+		setTarget({ key, nonce: nonce.current, hold: true });
 	}, []);
 
 	// A hit inside a tool step opens the step, so its output is on screen.
@@ -76,8 +78,8 @@ export function useTranscriptJumps(
 			: hashAt;
 		if (!key) return;
 		nonce.current++;
-		setTarget({ key, nonce: nonce.current });
-	}, [hashAt, source, items]);
+		setTarget({ key, nonce: nonce.current, hold: holdLanding });
+	}, [hashAt, source, items, holdLanding]);
 
 	// Events a page cut, by item: a tool group's calls, or a message's own key.
 	const fullFor = useMemo(() => {

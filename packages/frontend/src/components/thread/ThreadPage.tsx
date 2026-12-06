@@ -657,6 +657,7 @@ export function ThreadPage({ id }: { id: string }) {
 		run.steps,
 		landing.at ?? win?.landing ?? undefined,
 		setOpenSteps,
+		!!landing.at,
 	);
 	const { goTo } = jumps;
 	useEffect(() => {
