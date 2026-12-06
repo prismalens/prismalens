@@ -435,9 +435,10 @@ for (const agentId of HARNESS_IDS) {
 
 				const always = agent.always;
 				if (always) {
-					await test.step("Always allow sends the agent's standing approval option", async () => {
+					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
+						await page.reload();
 						await expect(reply(page, BASIC_JOURNEY.reply(always))).toHaveCount(
 							1,
 						);
