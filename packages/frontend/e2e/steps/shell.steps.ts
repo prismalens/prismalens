@@ -567,7 +567,9 @@ Then("the incident opens on its Overview", async ({ page }) => {
 	await expect(
 		here(page)
 			.getByTestId("incident-overview")
-			.or(here(page).getByTestId("situation")),
+			.or(here(page).getByTestId("situation"))
+			// The Overview holds the situation card, so both can be on screen.
+			.first(),
 	).toBeVisible();
 });
 

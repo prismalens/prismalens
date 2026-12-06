@@ -41,6 +41,8 @@ test("text typed while the draft load is delayed is kept after the load and sent
 		},
 	);
 
+	// Other specs on this stack save a Home draft; this one starts from none.
+	await page.request.delete("/api/drafts/new%3Ahome");
 	await page.goto("/new?none=true");
 	const box = page.getByTestId("composer-input");
 	await expect(box).toBeVisible();
