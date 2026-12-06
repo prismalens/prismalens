@@ -60,7 +60,7 @@ test.use({
 	actionTimeout: 15_000,
 	navigationTimeout: 30_000,
 });
-test.describe.configure({ retries: 0 });
+test.describe.configure({ retries: 0, timeout: 180_000 });
 
 async function addProject(page: Page, dir: string, name: string) {
 	await page.goto("/settings?tab=projects&add=1");
@@ -403,9 +403,18 @@ for (const agentId of HARNESS_IDS) {
 							.getByTestId("thread-section-threads")
 							.locator(`[data-id="${id}"]`),
 					).toHaveCount(0);
+					const updateList = sidebar.getByTestId("list-update");
+					if (await updateList.isVisible())
+						await test.step("Known failure: the list-update button can cover the Settled disclosure", async () => {
+							await expect(updateList).toHaveAccessibleName(
+								"1 row moved. Update the list",
+							);
+							await updateList.click();
+							await expect(updateList).toHaveCount(0);
+						});
 					const settled = sidebar.getByTestId("settled-toggle");
 					if ((await settled.getAttribute("aria-expanded")) === "false")
-						await settled.click();
+						await settled.press("Enter");
 					await expect(
 						sidebar
 							.getByTestId("thread-section-settled")

@@ -106,6 +106,18 @@ function expectProfileMatchesRow(agentId: HarnessId, p: Profile): void {
 		expect(p.loadSession, `${agentId} loadSession`).toBe(fact);
 }
 
+/** The check names the companion's version only when the row hands a PATH adapter that CLI; a PATH codex-acp keeps its own (#818). */
+function pathAdapterReadsCompanion(agentId: HarnessId): boolean {
+	const companionPath = "companion-on-path";
+	const env = HARNESS_REGISTRY[agentId].acpEnv({
+		configDir: "",
+		dataDir: "",
+		cwd: "",
+		companionPath,
+	});
+	return Object.values(env).includes(companionPath);
+}
+
 function sessionFor(agentId: HarnessId, p: Profile): FakeSession {
 	const ask = (match: string) => ({
 		match,
@@ -287,7 +299,9 @@ export async function prepareBasicAgent(
 		).toEqual({
 			outcome: "answers-acp",
 			version: profile.version.binary,
-			companionVersion: profile.version.companion,
+			companionVersion: pathAdapterReadsCompanion(agentId)
+				? profile.version.companion
+				: null,
 			modes: profile.modes.map((m) => m.id).sort(),
 		});
 
