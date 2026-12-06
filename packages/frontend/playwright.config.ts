@@ -340,7 +340,8 @@ export default defineConfig({
 					dependencies: ["pair"],
 					use: {
 						...devices["Desktop Chrome"],
-						trace: "retain-on-failure",
+						// Keep DOM and network evidence without encoding a continuous filmstrip.
+						trace: { mode: "retain-on-failure", screenshots: false },
 						viewport: { width: 1440, height: 900 },
 						storageState: PAIRED_STATE,
 					},
