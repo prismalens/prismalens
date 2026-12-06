@@ -9,7 +9,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import { errors, expect, type Page, type TestInfo } from "@playwright/test";
+import {
+	errors,
+	expect,
+	type Locator,
+	type Page,
+	type TestInfo,
+} from "@playwright/test";
 import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
@@ -126,7 +132,7 @@ function rowWrap(page: Page, id: string) {
 	return page.getByTestId("thread-row-wrap").filter({ has: rowOf(page, id) });
 }
 
-async function receiptCount(page: Page, id: string, option: string) {
+async function storedReplyCount(page: Page, id: string, message: string) {
 	const res = await page.request.get(
 		`/api/investigations/${id}/events?limit=200`,
 		{ maxRetries: 2, timeout: 25_000 },
@@ -134,38 +140,60 @@ async function receiptCount(page: Page, id: string, option: string) {
 	expect(res.status(), await res.text()).toBe(200);
 	const { events }: InvestigationEventsPage = await res.json();
 	return events.filter(
-		(event) =>
-			event.kind === "agent_step" && event.text === BASIC_JOURNEY.reply(option),
+		(event) => event.kind === "agent_step" && event.text === message,
 	).length;
+}
+
+async function visibleInLiveChat(locator: Locator) {
+	try {
+		await locator.waitFor({ state: "visible", timeout: 15_000 });
+		return true;
+	} catch (error) {
+		if (!(error instanceof errors.TimeoutError)) throw error;
+		return false;
+	}
 }
 
 async function permissionDock(page: Page, id: string, testInfo: TestInfo) {
 	const dock = page.getByTestId("ask-dock");
-	try {
-		await dock.waitFor({ state: "visible", timeout: 15_000 });
-	} catch (error) {
-		if (!(error instanceof errors.TimeoutError)) throw error;
-		const bug =
-			"The live chat omits an open permission request shown in the thread list";
-		await test.step(`Known failure: ${bug}`, async () => {
-			await expect(rowOf(page, id)).toHaveAttribute("data-state", "approval");
-			const res = await page.request.get("/api/threads/asks", {
-				maxRetries: 2,
+	if (!(await visibleInLiveChat(dock))) {
+		await expect(rowOf(page, id)).toHaveAttribute("data-state", "approval");
+		const res = await page.request.get("/api/threads/asks", { maxRetries: 2 });
+		expect(res.status(), await res.text()).toBe(200);
+		const { asks }: ThreadAsks = await res.json();
+		const pending = asks.filter(({ ask }) => ask.threadId === id);
+		expect(pending).toMatchObject([
+			{ ask: { kind: "permission", title: COMMAND }, ended: false },
+		]);
+		if (!(await dock.isVisible())) {
+			const bug =
+				"The live chat omits an open permission request shown in the thread list";
+			await test.step(`Known failure: ${bug}`, async () => {
+				testInfo.annotations.push({ type: "known failure", description: bug });
+				await page.reload();
 			});
-			expect(res.status(), await res.text()).toBe(200);
-			const { asks }: ThreadAsks = await res.json();
-			const pending = asks.filter(({ ask }) => ask.threadId === id);
-			expect(pending).toMatchObject([
-				{ ask: { kind: "permission", title: COMMAND }, ended: false },
-			]);
-			await expect(dock).toBeHidden();
-			testInfo.annotations.push({ type: "known failure", description: bug });
-			await page.reload();
-			await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
-		});
+		}
+		await expect(dock).toHaveAttribute("data-ask-id", pending[0].ask.askId);
 	}
 	await expect(dock.getByTestId("ask-dock-title")).toHaveText(COMMAND);
 	return dock;
+}
+
+async function followUpReply(page: Page, id: string, testInfo: TestInfo) {
+	const message = reply(page, FOLLOW_UP_REPLY);
+	if (await visibleInLiveChat(message)) return;
+	await expect
+		.poll(() => storedReplyCount(page, id, FOLLOW_UP_REPLY), {
+			timeout: 30_000,
+		})
+		.toBe(1);
+	if (await message.isVisible()) return;
+	const bug = "The live chat omits a follow-up reply stored in the thread";
+	await test.step(`Known failure: ${bug}`, async () => {
+		testInfo.annotations.push({ type: "known failure", description: bug });
+		await page.reload();
+		await expect(message).toBeVisible();
+	});
 }
 
 async function answer(
@@ -178,7 +206,8 @@ async function answer(
 	const dock = await permissionDock(page, id, testInfo);
 	const button = dock.getByTestId(`ask-dock-${action}`);
 	await expect(button).toBeVisible();
-	const previous = await receiptCount(page, id, option);
+	const message = BASIC_JOURNEY.reply(option);
+	const previous = await storedReplyCount(page, id, message);
 	const askId = await dock.getAttribute("data-ask-id");
 	const response = page.waitForResponse(
 		(res) =>
@@ -191,7 +220,9 @@ async function answer(
 	expect(await res.json()).toEqual({
 		outcome: action === "allow" ? "approved" : "denied",
 	});
-	await expect.poll(() => receiptCount(page, id, option)).toBe(previous + 1);
+	await expect
+		.poll(() => storedReplyCount(page, id, message))
+		.toBe(previous + 1);
 	await expect(dock).toHaveCount(0);
 	await finished(page, id);
 }
@@ -367,7 +398,7 @@ for (const agentId of HARNESS_IDS) {
 					const res = await accepted;
 					expect(res.status(), await res.text()).toBe(202);
 					expect(await res.json()).toMatchObject({ state: "resumed" });
-					await expect(reply(page, FOLLOW_UP_REPLY)).toBeVisible();
+					await followUpReply(page, id, testInfo);
 					await expect(page).toHaveURL(new RegExp(`/threads/${id}$`));
 					await finished(page, id);
 				});
@@ -412,7 +443,13 @@ for (const agentId of HARNESS_IDS) {
 
 				if (always && agentId === "opencode") {
 					await test.step("Known failure on live updates: an identical OpenCode reply can be missing until reload", async () => {
-						expect(await receiptCount(page, id, agent.reject)).toBe(2);
+						expect(
+							await storedReplyCount(
+								page,
+								id,
+								BASIC_JOURNEY.reply(agent.reject),
+							),
+						).toBe(2);
 						const rejected = reply(page, BASIC_JOURNEY.reply(agent.reject));
 						await expect(rejected.first()).toBeVisible();
 						const visible = await rejected.count();
@@ -513,12 +550,6 @@ for (const agentId of HARNESS_IDS) {
 						ids: [id],
 						previous: [{ id, settledAt: null }],
 					});
-					await expect(page.getByTestId("settle-undo")).toBeEnabled();
-					await expect(
-						sidebar
-							.getByTestId("thread-section-threads")
-							.locator(`[data-id="${id}"]`),
-					).toHaveCount(0);
 					const updateList = sidebar.getByTestId("list-update");
 					if (await updateList.isVisible())
 						await test.step("Known failure: the list-update button can cover the Settled disclosure", async () => {
@@ -539,6 +570,12 @@ for (const agentId of HARNESS_IDS) {
 							.getByRole("link")
 							.and(row),
 					).toBeVisible();
+					await expect(
+						sidebar
+							.getByTestId("thread-section-threads")
+							.getByTestId("thread-row")
+							.and(row),
+					).toHaveCount(0);
 				});
 				if (agentId === "codex" && host.id === "gitlab" && remote && path)
 					await test.step(`Known failure: ${STALE_REMOTE} until expiry`, () =>

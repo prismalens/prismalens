@@ -239,6 +239,7 @@ export async function prepareBasicAgent(
 			if (bytes) writeFileSync(f, bytes);
 			else rmSync(f, { force: true });
 		const res = await page.request.patch("/api/settings/harness", {
+			maxRetries: 2,
 			data: {
 				harness: prior.harness,
 				accessLevels: { [agentId]: prior.accessLevels?.[agentId] ?? null },
