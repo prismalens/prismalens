@@ -44,7 +44,7 @@ const workflow = (name) =>
 	);
 
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
-function runStep(step, env, stubs = {}) {
+function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));
 	const bin = join(dir, "bin");
 	mkdirSync(bin);
@@ -55,6 +55,7 @@ function runStep(step, env, stubs = {}) {
 	const output = join(dir, "output");
 	writeFileSync(output, "");
 	const r = spawnSync("bash", ["-e", "-c", step.run], {
+		cwd,
 		encoding: "utf8",
 		env: {
 			...process.env,
@@ -434,7 +435,10 @@ test("a draft run skips the tarball, the clock-ahead tests and the proofs, and n
 		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
-	assert.equal(jobs.lint.if, "needs.changes.outputs.skip != 'true'");
+	assert.equal(
+		jobs.lint.if,
+		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
+	);
 	for (const id of ["test", "build", "lint"])
 		assert.doesNotMatch(String(jobs[id].if), /draft/, id);
 });
@@ -539,6 +543,134 @@ test("CI gate accepts a skipped installer test only when the plan says `installe
 	const failed = runGate({ ...results, installer: "failure" }, plan);
 	assert.equal(failed.status, 1, failed.out);
 	assert.match(failed.out, /did not succeed: installer=failure\n/);
+});
+
+test("CI gate accepts a reused release PR's skips of unit tests and lint only when the plan says reused", () => {
+	const results = {
+		changes: "success",
+		build: "success",
+		test: "skipped",
+		"test-coverage": "skipped",
+		"test-later": "skipped",
+		pack: "success",
+		"packed-smoke": "success",
+		"packed-intake": "success",
+		"packed-upgrade-smoke": "success",
+		installer: "success",
+		lint: "skipped",
+		e2e: "skipped",
+		proofs: "success",
+	};
+	const outputs = {
+		skip: "false",
+		code: "true",
+		e2e: "false",
+		intake: "true",
+		full: "true",
+		agents: "true",
+		scan: "true",
+		installer: "true",
+		draft: "false",
+	};
+	const reused = runGate(results, { ...outputs, reused: "true" });
+	assert.equal(reused.status, 0, reused.out);
+	for (const value of ["false", "", undefined]) {
+		const r = runGate(results, { ...outputs, reused: value });
+		assert.equal(r.status, 1, r.out);
+		assert.match(
+			r.out,
+			/did not succeed: test=skipped, test-coverage=skipped, test-later=skipped, lint=skipped\n/,
+		);
+	}
+	const packed = runGate(
+		{ ...results, pack: "skipped" },
+		{ ...outputs, reused: "true" },
+	);
+	assert.equal(packed.status, 1, packed.out);
+	assert.match(packed.out, /did not succeed: pack=skipped\n/);
+});
+
+const ciStep = (job, name) =>
+	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
+
+/** Runs a ci.yml step in `cwd` with `pnpm` stubbed; returns each pnpm call's arguments and stdout. */
+function runWithPnpm(step, env, cwd, stub = "") {
+	const log = join(mkdtempSync(join(tmpdir(), "pl-pnpm-")), "calls");
+	writeFileSync(log, "");
+	const { stdout } = runStep(
+		step,
+		{ ...env, PNPM_LOG: log },
+		{ pnpm: `echo "$*" >> "$PNPM_LOG"\n${stub}` },
+		cwd,
+	);
+	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
+}
+
+test("a draft whose affected-package lookup fails still runs the api's shard", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
+	mkdirSync(join(dir, "packages", "api"), { recursive: true });
+	const { calls, stdout } = runWithPnpm(
+		ciStep("test", "Test the api's shard"),
+		{ DRAFT: "true", PART: "api-1" },
+		dir,
+		'if [ "$2" = "ls" ]; then exit 1; fi',
+	);
+	assert.deepEqual(calls, [
+		"turbo ls --affected --output=json",
+		"turbo run build --filter=@prismalens/api...",
+		"exec vitest run --coverage --shard=1/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+	]);
+	assert.equal(stdout, "");
+});
+
+test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {
+	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
+	const git = (...args) => {
+		const r = spawnSync(
+			"git",
+			["-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ cwd: repo, encoding: "utf8" },
+		);
+		assert.equal(r.status, 0, r.stderr);
+	};
+	const journeys = join(repo, "packages", "frontend", "e2e", "journeys");
+	const spec = join(journeys, "wipe.spec.ts");
+	mkdirSync(journeys, { recursive: true });
+	git("init", "-q");
+	writeFileSync(spec, 'test("wipes @reset-data", () => {});\n');
+	git("add", ".");
+	git("commit", "-qm", "base");
+	writeFileSync(spec, 'test("wipes twice @reset-data", () => {});\n');
+	git("commit", "-qam", "change the reset spec");
+
+	const specs = runStep(
+		ciStep("e2e-changed", "Specs this PR changes"),
+		{},
+		{},
+		repo,
+	);
+	assert.equal(specs.out, "count=1\n");
+	const run = ciStep("e2e-changed", "Run the changed specs");
+	assert.equal(run.if, "steps.specs.outputs.count != '0'");
+	assert.deepEqual(runWithPnpm(run, {}, repo).calls, [
+		"build",
+		"--filter @prismalens/frontend exec playwright install chromium",
+		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests",
+		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests",
+	]);
+});
+
+test("the registry guard skips its steps only on a release PR of release metadata", () => {
+	const { guard } = workflow("registry-guard.yml").jobs;
+	assert.equal(guard.if, undefined);
+	const [checkout, release, ...rest] = guard.steps;
+	assert.equal(checkout.with["fetch-depth"], 2);
+	assert.equal(release.if, "startsWith(github.head_ref, 'release-please--')");
+	assert.equal(release.run, "node scripts/ci-plan.mjs release-only");
+	assert.deepEqual(
+		rest.map((s) => s.if),
+		rest.map(() => "steps.release.outputs.metadata != 'true'"),
+	);
 });
 
 // The release workflow's Windows draft-install gate, dry run and release notes (#1238).
