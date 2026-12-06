@@ -170,6 +170,22 @@ export function WindowedTranscript({
 	// The reader asked for earlier messages: the live tail holds until they come back (#1181).
 	const asked = useRef(false);
 	const [seenMessages, setSeenMessages] = useState(win.messages);
+	const followAfterPage = useRef(false);
+	const followState = useRef({
+		onFollow: win.onFollow,
+		messages: win.messages,
+	});
+	followState.current = { onFollow: win.onFollow, messages: win.messages };
+	const setFollowing = useCallback((following: boolean) => {
+		atBottom.current = following;
+		const nextAway = !following;
+		if (nextAway === wasAway.current) return;
+		wasAway.current = nextAway;
+		if (following) asked.current = false;
+		followState.current.onFollow?.(following);
+		setSeenMessages(followState.current.messages);
+		setAway(nextAway);
+	}, []);
 	const shift = win.change === "prepend";
 
 	const all: TranscriptRowNode[] = [
@@ -281,8 +297,13 @@ export function WindowedTranscript({
 	const content = useRef<HTMLDivElement>(null);
 	const pin = useCallback(() => {
 		const el = scroller.current;
-		if (el && atBottom.current && !win.hasAfter) el.scrollTop = el.scrollHeight;
-	}, [win.hasAfter]);
+		if (!el || win.hasAfter) return;
+		if (followAfterPage.current) {
+			followAfterPage.current = false;
+			if (nearTail(el)) setFollowing(true);
+		}
+		if (atBottom.current) el.scrollTop = el.scrollHeight;
+	}, [win.hasAfter, setFollowing]);
 	const lastKey = all[all.length - 1]?.key;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new last row or count is what moves the tail.
 	useLayoutEffect(() => {
@@ -329,26 +350,23 @@ export function WindowedTranscript({
 
 	// Keep the follow ref and badge state in the native handler. Virtua can report
 	// the same scroll before this listener, including when it is the last scroll.
-	const { hasAfter, messages, onFollow } = win;
+	const { hasAfter } = win;
 	useEffect(() => {
 		const el = scroller.current;
 		if (!el) return;
 		const onNative = () => {
 			const near = nearTail(el);
-			// Only the reader, or a move up, leaves the tail (leftTail).
+			const towardTail = el.scrollTop > lastTop.current;
 			const left = leftTail(el);
-			if (near || hasAfter || left) atBottom.current = near && !hasAfter;
-			const nextAway = !atBottom.current;
-			if (nextAway === wasAway.current) return;
-			wasAway.current = nextAway;
-			if (!nextAway) asked.current = false;
-			onFollow?.(!nextAway);
-			setSeenMessages(messages);
-			setAway(nextAway);
+			if (hasAfter) {
+				if (towardTail || left) followAfterPage.current = towardTail && near;
+				setFollowing(false);
+			} else if (near && towardTail) setFollowing(true);
+			else if (!near && left) setFollowing(false);
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
-	}, [hasAfter, leftTail, messages, onFollow]);
+	}, [hasAfter, leftTail, setFollowing]);
 
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;
@@ -371,9 +389,10 @@ export function WindowedTranscript({
 		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={scroller}
-				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+				className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
 				data-testid="transcript-scroller"
 				role="log"
+				aria-label="Transcript"
 				tabIndex={-1}
 				aria-busy={
 					win.edges.before === "loading" || win.edges.after === "loading"
@@ -443,12 +462,12 @@ export function WindowedTranscript({
 				<div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-linear-to-t from-canvas from-45% to-transparent pb-2">
 					<button
 						type="button"
-						onClick={() => {
-							atBottom.current = true;
-							wasAway.current = false;
+						onClick={(event) => {
+							if (event.detail === 0)
+								scroller.current?.focus({ preventScroll: true });
+							followAfterPage.current = false;
 							asked.current = false;
-							win.onFollow?.(true);
-							setAway(false);
+							setFollowing(true);
 							setSeenMessages(win.messages);
 							win.onToTail();
 							pin();

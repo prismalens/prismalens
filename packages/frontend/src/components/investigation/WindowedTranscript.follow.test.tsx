@@ -65,9 +65,25 @@ it.each([
 		badge: "1 new",
 		nativeFirst: false,
 	},
+	{
+		viewport: 250,
+		distance: 90,
+		follows: false,
+		badge: "1 new",
+		nativeFirst: true,
+		transition: "dock-close",
+	},
+	{
+		viewport: 400,
+		distance: 200,
+		follows: true,
+		badge: null,
+		nativeFirst: true,
+		transition: "page-return",
+	},
 ])(
-	"a $viewport px viewport at $distance px from the end shows $badge on the new message render with native scroll first=$nativeFirst",
-	async ({ viewport, distance, follows, badge, nativeFirst }) => {
+	"a $viewport px viewport at $distance px from the end shows $badge after $transition with native scroll first=$nativeFirst",
+	async ({ viewport, distance, follows, badge, nativeFirst, transition }) => {
 		const host = document.createElement("div");
 		document.body.append(host);
 		const root = createRoot(host);
@@ -92,7 +108,7 @@ it.each([
 			unsaved: 0,
 			lost: 0,
 		};
-		const render = (messages: number) =>
+		const render = (messages: number, hasAfter = false) =>
 			act(() =>
 				root.render(
 					<WindowedTranscript
@@ -101,7 +117,7 @@ it.each([
 							at: null,
 							node: <p>{text}</p>,
 						}))}
-						win={{ ...win, messages }}
+						win={{ ...win, messages, hasAfter }}
 						live
 					/>,
 				),
@@ -114,19 +130,23 @@ it.each([
 			);
 			if (!scroller) throw new Error("Transcript scroller did not render");
 			let scrollHeight = 1800;
+			let viewportHeight = viewport;
 			let scrollTop = 0;
 			Object.defineProperties(scroller, {
-				clientHeight: { value: viewport },
+				clientHeight: { get: () => viewportHeight },
 				scrollHeight: { get: () => scrollHeight },
 				scrollTop: {
 					get: () => scrollTop,
 					set: (top: number) => {
-						scrollTop = Math.max(0, Math.min(top, scrollHeight - viewport));
+						scrollTop = Math.max(
+							0,
+							Math.min(top, scrollHeight - viewportHeight),
+						);
 					},
 				},
 			});
 
-			const readerTop = scrollHeight - viewport - distance;
+			let readerTop = scrollHeight - viewport - distance;
 			act(() => {
 				scroller.scrollTop = scrollHeight;
 				scroller.dispatchEvent(new Event("scroll"));
@@ -136,13 +156,41 @@ it.each([
 				if (nativeFirst) virtualizer.onScroll(readerTop);
 			});
 
-			scrollHeight += 100;
+			if (transition === "dock-close") {
+				viewportHeight = 400;
+				scroller.scrollTop = readerTop;
+				readerTop = scroller.scrollTop;
+				scrollHeight += 70;
+				act(() => scroller.dispatchEvent(new Event("scroll")));
+			} else if (transition === "page-return") {
+				render(1, true);
+				act(() => {
+					scroller.scrollTop = scrollHeight - viewport - 80;
+					scroller.dispatchEvent(new Event("scroll"));
+				});
+				scrollHeight -= 36;
+				render(1);
+				await act(async () => {
+					await new Promise<void>((resolve) =>
+						requestAnimationFrame(() => resolve()),
+					);
+				});
+				scrollHeight += 100;
+			} else {
+				scrollHeight += 100;
+			}
 			render(2);
 			const newest = host.querySelector<HTMLButtonElement>(
 				'[data-testid="transcript-new"]',
 			);
 			expect(newest?.textContent ?? null).toBe(badge);
-			expect(onFollow.mock.calls).toEqual(follows ? [] : [[false]]);
+			expect(onFollow.mock.calls).toEqual(
+				transition === "page-return"
+					? [[false], [true]]
+					: follows
+						? []
+						: [[false]],
+			);
 			expect(
 				host.querySelector('[data-testid="transcript-to-end"]'),
 			).toBeNull();
@@ -153,11 +201,15 @@ it.each([
 				);
 			});
 			expect(scroller.scrollTop).toBe(
-				follows ? scrollHeight - viewport : readerTop,
+				follows ? scrollHeight - viewportHeight : readerTop,
 			);
 
-			act(() => newest?.click());
+			act(() => {
+				newest?.focus();
+				newest?.click();
+			});
 			expect(onToTail).toHaveBeenCalledTimes(follows ? 0 : 1);
+			expect(document.activeElement).toBe(follows ? document.body : scroller);
 		} finally {
 			act(() => root.unmount());
 			host.remove();
