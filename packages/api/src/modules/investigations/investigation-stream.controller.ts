@@ -13,9 +13,9 @@ import {
 	Res,
 	UseGuards,
 } from "@nestjs/common";
-import { ThrottlerGuard } from "@nestjs/throttler";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { parseCursor, STREAM_BEAT_MS } from "@prismalens/contracts";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import * as clock from "../../core/clock.js";
 import { InvestigationsService } from "./investigations.service.js";
 import { BoundedSseWriter } from "./sse-writer.js";
@@ -54,6 +54,14 @@ export class InvestigationStreamController {
 	) {}
 
 	@Get(":id/stream")
+	@Throttle({
+		medium: {
+			generateKey: (context, tracker, name) => {
+				const id = context.switchToHttp().getRequest<Request>().params.id;
+				return `investigation-stream:${name}:${tracker}:${id}`;
+			},
+		},
+	})
 	stream(
 		@Param("id", ParseUUIDPipe) id: string,
 		@Res() res: Response,

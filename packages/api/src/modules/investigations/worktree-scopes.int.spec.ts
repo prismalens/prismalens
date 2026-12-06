@@ -33,6 +33,11 @@ import {
 	snapshotTurn,
 } from "./worktree-scopes.js";
 
+vi.mock(import("./worktree-summary-cache.js"), async (importOriginal) => {
+	const cache = await importOriginal();
+	return { createWorktreeSummaryCache: () => cache.createWorktreeSummaryCache(2) };
+});
+
 vi.setConfig({ testTimeout: 69_000 }); // slowest test 22982 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const canSymlink = (() => {
@@ -1492,29 +1497,46 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const ctx2 = { runId: runId2, running: false, canWrite: true, roots: [loc] };
 
 		const resInit = await readScopedChanges(ws2, "all", undefined, ctx2, { patch: "none" });
+		const initRepo = resInit.repos[0];
+		if (initRepo?.state !== "ok") throw new Error("not ok");
+		expect(initRepo.files).toEqual([]);
+		const diskFile = join(baseDir, "data", "snapshots", runId2, "0.git", "pl-between.json");
+		const summary = JSON.parse(readFileSync(diskFile, "utf8")) as { key: string };
+		const diskFiles = [{ path: "cached.txt", status: "added", additions: 1, deletions: 0 }];
+		writeFileSync(diskFile, JSON.stringify({ key: summary.key, files: diskFiles }));
+		const warm = await readScopedChanges(ws2, "all", undefined, ctx2, { patch: "none" });
+		expect(warm.repos[0]).toMatchObject({ state: "ok", files: initRepo.files });
 
-		for (let i = 0; i < 33; i++) {
-			writeFileSync(join(root, "seq.txt"), `step-${i}\n`);
-			git(["add", "seq.txt"]);
-			git(["commit", "-q", "-m", `step ${i}`]);
-			await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
-		}
+		const repo = ws.repos[0];
+		if (!repo) throw new Error("missing repository fixture");
+		const store = await openStore(runId, 0, repo, ctx.roots);
+		const cacheFile = join(store.gitDir, "pl-between.json");
+		const seqFile = join(root, "seq.txt");
+		writeFileSync(seqFile, "step one\n");
+		await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
+		const oldest = JSON.parse(readFileSync(cacheFile, "utf8")) as { key: string };
 
+		writeFileSync(seqFile, "step one\nstep two\n");
+		forgetNow(store);
 		const finalRes = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
 		const finalRepo = finalRes.repos[0];
 		expect(finalRepo?.state).toBe("ok");
 		if (finalRepo?.state !== "ok") throw new Error("not ok");
 		expect(finalRepo.omitted).toBe("per-file");
+		expect(finalRepo.files).toEqual([{ path: "seq.txt", status: "added", additions: 2, deletions: 0 }]);
 
-		const cacheFile = join(baseDir, "data", "snapshots", runId, "0.git", "pl-between.json");
 		expect(existsSync(cacheFile)).toBe(true);
 
 		const resReload = await readScopedChanges(ws2, "all", undefined, ctx2, { patch: "none" });
 		const reloadRepo = resReload.repos[0];
 		expect(reloadRepo?.state).toBe("ok");
 		if (reloadRepo?.state !== "ok") throw new Error("not ok");
-		const initRepo = resInit.repos[0];
-		if (initRepo?.state !== "ok") throw new Error("not ok");
-		expect(reloadRepo.files).toEqual(initRepo.files);
+		expect(reloadRepo.files).toEqual(diskFiles);
+
+		writeFileSync(cacheFile, JSON.stringify({ key: oldest.key, files: diskFiles }));
+		writeFileSync(seqFile, "step one\n");
+		forgetNow(store);
+		const evicted = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
+		expect(evicted.repos[0]).toMatchObject({ state: "ok", files: diskFiles });
 	}, 60_000);
 });
