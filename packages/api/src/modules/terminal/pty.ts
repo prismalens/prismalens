@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import { PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 
 /** The slice of node-pty the terminal uses, so tests can pass a fake. */
@@ -83,7 +84,11 @@ export function defaultShell(
 	const cwd = homedir();
 	if (platform === "win32") {
 		const pwsh = findOnPath("pwsh.exe", env);
-		return { file: pwsh ?? "powershell.exe", args: ["-NoLogo"], cwd };
+		return {
+			file: pwsh ?? resolveWindowsPowerShell(env),
+			args: ["-NoLogo"],
+			cwd,
+		};
 	}
 	const shell = env.SHELL && existsSync(env.SHELL) ? env.SHELL : "/bin/sh";
 	return { file: shell, args: ["-l"], cwd };

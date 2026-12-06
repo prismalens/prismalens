@@ -5,6 +5,7 @@
  * The project-import scan (#1239 (a) 10, (b), (d) 1) over an in-memory disk. Every module that can
  * open a socket or spawn a child is wrapped, so a call the scan makes is recorded, never hidden.
  */
+import { win32 } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 23_000 }); // slowest test 7518 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -310,8 +311,12 @@ describe("nothing spawned, nothing on the network (#1239 (b) 6, (d) 1)", () => {
 			const out = await listVolumes();
 			expect(out).toBe(F.VOLUMES_C_FIXED);
 			const kids = children();
+			const root = process.env.SystemRoot;
+			const powershell = root && process.platform === "win32"
+				? win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+				: "powershell.exe";
 			expect(kids.map((k) => [k.args[0], k.args[1]])).toEqual([
-				["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", VOLUME_COMMAND]],
+				[powershell, ["-NoProfile", "-NonInteractive", "-Command", VOLUME_COMMAND]],
 			]);
 		} finally {
 			spy.mockRestore();

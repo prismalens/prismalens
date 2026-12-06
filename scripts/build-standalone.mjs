@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // Build standalone CLI archive with bundled Node runtime (#717).
 // Native addons require building on the target platform; no new dependencies.
 
@@ -19,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
 import { installApp } from "./lib/app-lock.mjs";
 import {
 	addLicences,
@@ -242,7 +244,7 @@ function extractNodeArchive(archivePath, destDir) {
 			}
 			if (!extracted) {
 				execFileSync(
-					"powershell",
+					resolveWindowsPowerShell(),
 					[
 						"-NoProfile",
 						"-Command",
@@ -353,7 +355,7 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 		}
 		if (!zipped) {
 			execFileSync(
-				"powershell",
+				resolveWindowsPowerShell(),
 				[
 					"-NoProfile",
 					"-Command",

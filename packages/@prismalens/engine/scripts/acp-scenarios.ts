@@ -6,6 +6,7 @@
  * engine against the real agent, whose model is the scripted aimock. A row passes on what
  * the engine observed (events, the files and processes the run left), never on model text.
  */
+
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
@@ -18,6 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
@@ -101,7 +103,7 @@ function processes(): { pid: number; args: string }[] {
 	const out =
 		process.platform === "win32"
 			? execFileSync(
-					"powershell",
+					resolveWindowsPowerShell(),
 					[
 						"-NoProfile",
 						"-Command",

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
@@ -105,6 +106,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
 // The Part A assertion sequence, shared with scripts/packed-smoke.sh (#551).
 // Relative to this module's own URL, so it resolves whatever the cwd is — and
 // it is why this job's sparse-checkout list carries a second entry.
@@ -366,7 +368,7 @@ async function processTable() {
 			// famously unreliable. `-join ' '` needs only single quotes, which pass
 			// through untouched.
 			({ stdout: out } = await execFileAsync(
-				"powershell.exe",
+				resolveWindowsPowerShell(),
 				[
 					"-NoProfile",
 					"-NonInteractive",

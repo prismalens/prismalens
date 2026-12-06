@@ -1,12 +1,15 @@
 #!/usr/bin/env node
+
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
 // The release journey on Windows: `irm | iex`, the Start menu shortcut, `-Uninstall`.
 // The steps are journey.mjs; how to run it: docs/contributing/release-journey.md.
+
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveWindowsPowerShell } from "../../packages/@prismalens/config/src/utils/windows-powershell.ts";
 import {
 	APP_PORT,
 	DEBUG_PORT,
@@ -31,7 +34,7 @@ const at = (ctx) => {
 
 const ps = (ctx, script, opts) =>
 	ctx.run(
-		"powershell.exe",
+		resolveWindowsPowerShell(),
 		["-NoProfile", "-NonInteractive", "-Command", script],
 		opts,
 	);
@@ -125,7 +128,7 @@ await runJourney({
 		// The listener lookup and the first pass must work before it says it is watching.
 		const script = windowsSamplerScript(APP_PORT);
 		return sampleSockets(ctx, {
-			file: "powershell.exe",
+			file: resolveWindowsPowerShell(),
 			args: ["-NoProfile", "-NonInteractive", "-Command", script],
 			observes:
 				"the backend's TCP connections, sampled with Get-NetTCPConnection (UDP is not observed, nor a connection shorter than the gap between samples)",

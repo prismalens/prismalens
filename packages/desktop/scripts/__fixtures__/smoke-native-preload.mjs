@@ -53,7 +53,7 @@ const missingUninstallKey = (script) => {
 
 childProcess.execFileSync = (cmd, args) => {
 	note("execFileSync", cmd, args);
-	if (cmd === "powershell") {
+	if (/(^|[\\/])powershell\.exe$/i.test(cmd)) {
 		const script = args.at(-1);
 		if (!script.includes("CurrentVersion\\Uninstall")) return "0|0|0";
 		return process.env.FAKE_NO_UNINSTALL_KEY
