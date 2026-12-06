@@ -75,3 +75,26 @@ export function hops(releases, candidate) {
 			]
 		: steps;
 }
+
+/**
+ * The releases the installer smoke upgrades from: the oldest supported, the last patch of each
+ * earlier minor and the two newest, so the set grows per minor rather than per release.
+ * Every step between releases stays proven by `hops` in the upgrade chain.
+ * @param {string[]} published
+ * @param {string} candidate
+ */
+export function upgradeSources(published, candidate) {
+	const below = releasesFrom(published).filter((v) => semver.lt(v, candidate));
+	const own = `${semver.major(candidate)}.${semver.minor(candidate)}`;
+	/** @type {Map<string, string>} */
+	const lastOfMinor = new Map();
+	for (const v of below)
+		lastOfMinor.set(`${semver.major(v)}.${semver.minor(v)}`, v);
+	lastOfMinor.delete(own);
+	const picked = new Set([
+		...below.slice(0, 1),
+		...lastOfMinor.values(),
+		...below.slice(-2),
+	]);
+	return [...picked].sort(semver.compare);
+}
