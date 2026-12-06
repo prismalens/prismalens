@@ -13,6 +13,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
@@ -2743,14 +2744,38 @@ test("the standalone build checks out the dispatching commit's budgets and upgra
 	]);
 });
 
-test("the standalone build picks the releases it upgrades from with the dispatching commit's selector, not the tag's", () => {
+test("the standalone build prepares archives for the releases the dispatching commit's selector picks, not the tag's", () => {
 	const step = workflow("build-standalone-cli.yml").jobs.build.steps.find(
 		(s) =>
 			s.name === "Build the releases the upgrade tests start from, as archives",
 	);
-	assert.match(
-		String(step?.run),
-		/olds=\$\(node \.release-tools\/scripts\/install\/previous-releases\.mjs "\$version"\)/,
+	const ws = mkdtempSync(join(tmpdir(), "pl-olds-"));
+	const mark = 'mkdir -p "$1" && echo "$2" > "$1/how"';
+	runStep(
+		step,
+		{ ...step.env, GITHUB_WORKSPACE: ws, RUNNER_TEMP: ws },
+		{
+			node: `mark() { ${mark}; }
+case "$*" in
+  -p*) echo 0.5.10 ;;
+  *.release-tools/scripts/install/previous-releases.mjs*) printf '0.5.0\n0.5.9\n' ;;
+  *scripts/install/previous-releases.mjs*) printf '0.5.1\n' ;;
+  *scripts/build-standalone.mjs*) mark "\${@: -2:1}" built ;;
+esac`,
+			npm: '[ "$1 $2" = "view prismalens@0.5.9" ] && echo v0.5.9; exit 0',
+			gh: `mark() { ${mark}; }; mark "\${@: -1}" downloaded`,
+		},
+		ws,
+	);
+	const old = join(ws, "dist", "old");
+	assert.deepEqual(
+		readdirSync(old)
+			.sort()
+			.map((v) => [v, readFileSync(join(old, v, "how"), "utf8").trim()]),
+		[
+			["0.5.0", "built"],
+			["0.5.9", "downloaded"],
+		],
 	);
 });
 
