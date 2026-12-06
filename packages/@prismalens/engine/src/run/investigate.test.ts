@@ -522,21 +522,52 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(errCalls).toEqual([{ phase: "start", turnId: 1 }]);
 	});
 
-	it("a hook that never resolves lets the turn go on after TURN_HOOK_MS, and its signal is aborted", async () => {
+	it("delivers the prompt after a two-second start snapshot deadline and aborts stalled snapshots", async () => {
 		vi.useFakeTimers();
 		try {
-			const signals: AbortSignal[] = [];
-			const { events, runDir } = await collect("ok", {
-				onTurn: (_phase, _turnId, signal) => {
-					signals.push(signal);
-					vi.advanceTimersByTime(15_000);
+			const start = Promise.withResolvers<void>();
+			const end = Promise.withResolvers<void>();
+			const aborts: { phase: string; turnId: number; elapsed: number }[] = [];
+			const deliveries: number[] = [];
+			const started = Date.now();
+			const options = opts("ok", {
+				brief: "Use the snapshot deadline.",
+				onTurn: (phase, turnId, signal) => {
+					const began = Date.now();
+					signal.addEventListener("abort", () => {
+						aborts.push({ phase, turnId, elapsed: Date.now() - began });
+					}, { once: true });
+					(phase === "start" ? start : end).resolve();
 					return new Promise<void>(() => {});
 				},
+				onDelivered: async () => { deliveries.push(Date.now() - started); },
 			});
+			const events: CanonicalEvent[] = [];
+			const run = (async () => {
+				for await (const event of runInvestigation(options)) events.push(event);
+			})();
+			await start.promise;
+			await vi.advanceTimersByTimeAsync(1_999);
+			const beforeDeadline = promptsSent(options.runDir);
+			await vi.advanceTimersByTimeAsync(1);
+			const atDeadline = promptsSent(options.runDir);
+			// Drain the run even if a regression restores the old deadline.
+			if (!atDeadline.length) await vi.advanceTimersByTimeAsync(13_000);
+			await end.promise;
+			await vi.advanceTimersByTimeAsync(15_000);
+			await run;
+
+			expect(beforeDeadline).toHaveLength(0);
+			expect(deliveries).toEqual([2_000]);
 			expect(events.at(-1)?.kind).toBe("report");
-			expect(promptsSent(runDir).length).toBeGreaterThan(0);
-			expect(signals.length).toBeGreaterThan(0);
-			expect(signals.every((s) => s.aborted)).toBe(true);
+			expect(atDeadline).toEqual([[expect.objectContaining({
+				type: "text",
+				text: expect.stringContaining("Use the snapshot deadline."),
+			})]]);
+			expect(aborts).toEqual([
+				{ phase: "start", turnId: 2, elapsed: 2_000 },
+				{ phase: "end", turnId: 2, elapsed: 15_000 },
+			]);
 		} finally {
 			vi.useRealTimers();
 		}

@@ -275,7 +275,7 @@ export interface RunInvestigationOptions {
 	/**
 	 * Called right before each prompt goes out and after it completes normally, with one id
 	 * for both: the seq the turn's first event takes. The host snapshots the worktree (#1101
-	 * category 16); the start waits at most TURN_HOOK_MS, then `signal` aborts it.
+	 * category 16); each phase has a deadline, then `signal` aborts it.
 	 */
 	onTurn?: (
 		phase: "start" | "end",
@@ -862,8 +862,9 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 
 /** A return waits this long for work the reopened agent starts on its own, before it sends anything. */
 const RETURN_SETTLE_MS = 1_000;
-/** A turn's worktree snapshot waits at most this long before the prompt goes out anyway. */
-const TURN_HOOK_MS = 15_000;
+/** A start snapshot must capture the worktree before the agent can edit it (#1101). */
+const TURN_START_SNAPSHOT_MS = 2_000;
+const TURN_END_SNAPSHOT_MS = 15_000;
 /** A prompt's body is stored within this, or it goes out unrecorded: a hung store never holds the run or its Stop (#1166). */
 const TURN_INPUT_MS = 5_000;
 /** A `message_received` names only uuid message ids, as its schema holds. */
@@ -1955,7 +1956,10 @@ async function* sessionRun(
 			const hook = opts.onTurn;
 			if (!hook) return;
 			const stop = new AbortController();
-			const timer = setTimeout(() => stop.abort(), TURN_HOOK_MS);
+			const timer = setTimeout(
+				() => stop.abort(),
+				phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
+			);
 			try {
 				await Promise.race([
 					Promise.resolve()
