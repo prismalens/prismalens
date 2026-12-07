@@ -129,11 +129,17 @@ describe("resolveAppOwner (#1239)", () => {
 		).toBe("portable");
 	});
 
-	it("is unknown for an unstamped bundle, whatever records sit beside it", () => {
-		const records = { installedByScript: () => true, caskRecord: cask };
-		expect(resolveAppOwner(evidence({ stamp: null, ...records }))).toBe(
-			"unknown",
-		);
+	it("identifies a legacy Windows bundle by its matching installer receipt", () => {
+		expect(resolveAppOwner(evidence({
+			platform: "win32",
+			execPath: "C:/Users/ada/prismalens/desktop/0.5.6/PrismaLens.exe",
+			stamp: null,
+			installedByScript: () => true,
+		}))).toBe("installer");
+	});
+
+	it("keeps a legacy bundle unknown without an installer receipt", () => {
+		const records = { installedByScript: () => false, caskRecord: cask };
 		expect(
 			resolveAppOwner(
 				evidence({

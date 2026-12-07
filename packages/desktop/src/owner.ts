@@ -2,9 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Who upgrades this copy of the app (#1239): the build stamp first, then for a `zip` build the
- * evidence its installer left. A native stamp wins over any receipt. A ZIP without
- * an installer receipt or package manager evidence is portable.
+ * A native stamp wins over any receipt (#1239). A matching script receipt also
+ * identifies a legacy app. A ZIP without installer evidence is portable.
  */
 
 import { posix } from "node:path";
@@ -27,8 +26,8 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 	if (e.development) return "dev";
 	if (e.stamp && e.stamp !== "zip")
 		return stampedAppOwner(e.stamp) ?? "unknown";
-	if (e.stamp !== "zip") return "unknown";
 	if (e.installedByScript()) return "installer";
+	if (e.stamp !== "zip") return "unknown";
 	// Scoop runs an app from <root>\apps\prismalens-app\current\, or its version folder under no_junction.
 	if (
 		e.platform === "win32" &&

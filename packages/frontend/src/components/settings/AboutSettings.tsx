@@ -118,16 +118,27 @@ const HELP_LINKS = (notes: string | null) => [
 ];
 
 /** A command to run, in mono, with the one Copy button (look ruling §2). */
-function updateCheckFailed(update: About["update"]): boolean {
-	return update.check === "failed" || (!update.check && !update.latest);
+function updateCheckOff(about: About): boolean {
+	return (
+		!!about.update.disabledBy ||
+		about.update.check === "disabled" ||
+		about.checkForUpdates === false
+	);
+}
+
+function updateCheckFailed(about: About): boolean {
+	const { update } = about;
+	return (
+		!updateCheckOff(about) &&
+		(update.check === "failed" || (!update.check && !update.latest))
+	);
 }
 
 function updateLabel(about: About): string {
 	const { update } = about;
 	if (about.updateAction?.kind === "source") return "Development checkout";
-	if (update.disabledBy || update.check === "disabled")
-		return "The update check is off";
-	if (updateCheckFailed(update)) return "Update check failed";
+	if (updateCheckOff(about)) return "The update check is off";
+	if (updateCheckFailed(about)) return "Update check failed";
 	if (update.check === "pending") return "Waiting for release downloads";
 	if (update.available && update.latest)
 		return `PrismaLens ${update.latest} is available`;
@@ -271,7 +282,7 @@ export function AboutSettings() {
 								</>
 							) : about.updateAction?.kind === "source" ? (
 								about.updateAction.label
-							) : update.check === "disabled" ? (
+							) : updateCheckOff(about) ? (
 								"Turn on update checks to hear about new releases."
 							) : update.available ? (
 								about.channel === "electron" ? (
@@ -286,7 +297,7 @@ export function AboutSettings() {
 							)
 						}
 						below={
-							updateCheckFailed(update) ? (
+							updateCheckFailed(about) ? (
 								<p className="text-meta text-text-2">
 									Check your connection and try again.
 								</p>
@@ -332,9 +343,7 @@ export function AboutSettings() {
 					<UpdatesRow about={about} />
 					<ReleaseChannelRow about={about} />
 				</Pool>
-				{!update.available &&
-					!update.disabledBy &&
-					update.check !== "disabled" && <CheckNowButton />}
+				{!update.available && !updateCheckOff(about) && <CheckNowButton />}
 			</SettingGroup>
 			<SettingGroup title="Help" testId="about-help">
 				<Pool>

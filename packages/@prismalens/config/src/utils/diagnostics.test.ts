@@ -47,7 +47,7 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 		expect(c.node).toMatchObject({ status: "ok", required: true, detail: "24.22.1 (patched)" });
 		expect(c.workspace).toMatchObject({ status: "ok", detail: workspace, required: true });
 		expect(c.path.detail).toBe("4 entries, starting /usr/bin, /bin, /a, …");
-		expect(c.installs).toMatchObject({ label: "PrismaLens 0.6.0 (installer)", detail: "this one (0.6.0) is not on PATH" });
+		expect(c.installs).toMatchObject({ label: "PrismaLens 0.6.0 (the install script)", detail: "this one (0.6.0) is not on PATH. This copy follows stable." });
 		expect(c.git).toMatchObject({ status: "ok", required: true, detail: "git 2.47.0 (for this shell); no credential helper" });
 		expect(c["git-service"]).toBeUndefined();
 		expect(c["webhook-token"]).toMatchObject({ status: "warn", required: false });
@@ -89,7 +89,7 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 			exists: (p) => p === "/a/pl" || p === "/b/pl",
 		});
 		expect(c.installs.status).toBe("warn");
-		expect(c.installs.detail).toContain("2 on PATH");
+		expect(c.installs.detail).toBe("pl on PATH: /a/pl (npm, 0.6.0). Other copies: /b/pl (npm, 0.6.0). Older copies may stop after a workspace migration. This copy follows stable.");
 		expect(c["webhook-token"].status).toBe("ok");
 	});
 });

@@ -5,7 +5,8 @@ import { collect, formatProblems, type Manifest, runGuards } from "@prismalens/r
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineEntryPoint, defineProvider, type ProviderDef, secret, secretFields } from "./descriptor.ts";
-import { kinds } from "./kinds/index.ts";
+import { entryPoint } from "./kinds/entry-point.ts";
+import { provider } from "./kinds/provider.ts";
 import { ProviderRegistry } from "./registry.ts";
 
 const host = (id: `code-host.${string}`, order: number, extra: Partial<ProviderDef<"code-host">> = {}) =>
@@ -65,6 +66,7 @@ describe("ProviderRegistry", () => {
 
 /** Runs the provider host's guards over live entries, the way `registry gen` does. */
 function guardsOver(modules: Record<string, Record<string, unknown>>): string[] {
+	const kinds = [entryPoint, provider] as const;
 	const live = collect(kinds, modules);
 	const entries = (k: string) =>
 		Array.from(live.of(k).values()).map((e) => ({ id: e.id, file: live.fileOf(k, e.id) ?? "", export: e.id, fields: {} }));

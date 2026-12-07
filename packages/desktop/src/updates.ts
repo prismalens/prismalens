@@ -53,11 +53,6 @@ export function releaseUrl(version: string): string {
 	return `${RELEASES}/tag/v${version}`;
 }
 
-/** The newest release page, when no specific version is known. */
-export function latestReleaseUrl(): string {
-	return `${RELEASES}/latest`;
-}
-
 /** What to offer: the version, the channel it was found on, and the page or file to open. */
 export type Update = { version: string; channel: UpdateChannel; url: string };
 
