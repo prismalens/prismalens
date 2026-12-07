@@ -353,17 +353,6 @@ jobs:
           path: upload/*
           retention-days: 7
 
-      - name: Prove an interrupted turn resumes on the installed backend
-        if: inputs.release-tag == '' && runner.os == 'Linux'
-        env:
-          PACKED_INTAKE_AGENT: fake
-          PACKED_INTAKE_JOURNEYS: restart-resumes
-          PACKED_INTAKE_REPO: fixture
-          PRISMALENS_HARNESS: opencode
-        run: |
-          node scripts/pack-cli.mjs --skip-build --out "$RUNNER_TEMP/recovery-tarballs"
-          node scripts/packed-intake.mjs "$RUNNER_TEMP/recovery-tarballs"
-
       - name: Prove signed native updates in both channel directions
         if: inputs.release-tag == '' && runner.os != 'macOS'
         run: |

@@ -14,6 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import path, { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
@@ -1037,9 +1038,12 @@ async function confirmUpdateRestart(): Promise<void> {
 }
 
 async function smokeNativeUpdate(control: string): Promise<void> {
-	const { log, expected } = JSON.parse(readFileSync(control, "utf8")) as {
+	const { log, expected, journey } = JSON.parse(
+		readFileSync(control, "utf8"),
+	) as {
 		log: string;
 		expected: string;
+		journey?: { ready: string; restart: string; finish: string };
 	};
 	process.env.PRISMALENS_WORKSPACE_DIR = path.dirname(control);
 	delete process.env.PRISMALENS_UPDATE_CHANNEL;
@@ -1050,7 +1054,34 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 	};
 	const version = app.getVersion();
 	report(`running ${version} (${appOwner()})`);
+	const waitForMarker = async (file: string) => {
+		const deadline = Date.now() + 180_000;
+		while (!existsSync(file)) {
+			if (Date.now() >= deadline) throw new Error(`Missing ${file}`);
+			await delay(100);
+		}
+	};
+	if (journey) {
+		try {
+			await boot();
+			if (!owned || child?.pid === undefined)
+				throw new Error("The smoke app did not start its own backend");
+			writeFileSync(
+				journey.ready,
+				JSON.stringify({
+					version,
+					baseUrl,
+					token: deviceToken,
+					pid: child.pid,
+				}),
+				{ mode: 0o600 },
+			);
+		} catch (error) {
+			return fail(String(error));
+		}
+	}
 	if (version === expected) {
+		if (journey) await waitForMarker(journey.finish);
 		app.once("quit", () => report(`installed ${version}`));
 		app.quit();
 		return;
@@ -1067,6 +1098,7 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 	const download = await result.update.download;
 	if (!download) return fail("The native update download failed");
 	report(`downloaded ${result.update.version}`);
+	if (journey) await waitForMarker(journey.restart);
 	download.restart();
 }
 

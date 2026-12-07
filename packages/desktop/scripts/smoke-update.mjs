@@ -20,9 +20,11 @@ import {
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
+import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const packageFile = join(desktop, "package.json");
@@ -98,7 +100,15 @@ async function update(executable, directory, channel, from, to) {
 	for (const name of readdirSync(directory))
 		published.set(name, join(directory, name));
 	const log = join(temporary, `${channel}.log`);
-	writeFileSync(control, JSON.stringify({ log, expected: to }));
+	const journey =
+		!windows && channel === "nightly"
+			? {
+					ready: join(temporary, "backend.json"),
+					restart: join(temporary, "restart"),
+					finish: join(temporary, "finish"),
+				}
+			: undefined;
+	writeFileSync(control, JSON.stringify({ log, expected: to, journey }));
 	writeFileSync(
 		join(workspace, "update-channel.json"),
 		JSON.stringify({ channel }),
@@ -107,6 +117,19 @@ async function update(executable, directory, channel, from, to) {
 		...process.env,
 		APPIMAGE_EXTRACT_AND_RUN: "1",
 	};
+	if (journey) {
+		const agentBin = join(temporary, "agent-bin");
+		mkdirSync(agentBin);
+		installFakeAgent(agentBin, {
+			session: "intake",
+			binaries: ["opencode"],
+			stateDir: join(temporary, "agent-state"),
+		});
+		env.PATH = `${agentBin}${delimiter}${env.PATH ?? ""}`;
+		// Use the assembled PATH when the CI runner's login shell resets it.
+		env.SHELL = "/bin/false";
+		env.PRISMALENS_HARNESS = "opencode";
+	}
 	const app = spawn(executable, [], { env, stdio: "inherit" });
 	const logText = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
 	const reached = (entry) => {
@@ -118,6 +141,67 @@ async function update(executable, directory, channel, from, to) {
 		await waitFor(`the ${channel} offer`, () =>
 			reached(`offered ${to} on ${channel}`),
 		);
+		if (journey) {
+			await waitFor(`the ${from} download`, () => reached(`downloaded ${to}`));
+			const backend = () => JSON.parse(readFileSync(journey.ready, "utf8"));
+			let running = backend();
+			assert.equal(running.version, from);
+			const raw = (path, init) =>
+				fetch(running.baseUrl + path, {
+					signal: AbortSignal.timeout(10_000),
+					...init,
+					headers: {
+						"content-type": "application/json",
+						origin: running.baseUrl,
+						...init.headers,
+					},
+				});
+			await restartResumes.run(
+				{
+					agent: "scripted",
+					workDir: temporary,
+					runTimeoutMs: 120_000,
+					async api(path, init = {}) {
+						const res = await raw(`/api${path}`, {
+							method: init.method,
+							headers: { authorization: `Bearer ${running.token}` },
+							body:
+								init.body === undefined ? undefined : JSON.stringify(init.body),
+						});
+						assert.ok(
+							res.ok,
+							`${path}: ${res.status} ${await res.clone().text()}`,
+						);
+						return res.json();
+					},
+					sendAlert: (body) =>
+						raw("/api/webhooks/prometheus", {
+							method: "POST",
+							headers: {
+								authorization: `Bearer ${readFileSync(join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"), "utf8").trim()}`,
+							},
+							body: JSON.stringify(body),
+						}),
+					async restart() {
+						rmSync(journey.ready);
+						writeFileSync(journey.restart, "");
+						await waitFor(`${to} to boot its backend`, () => {
+							reached(`running ${to}`);
+							return existsSync(journey.ready);
+						});
+						const next = backend();
+						assert.equal(next.version, to);
+						assert.notEqual(next.pid, running.pid);
+						console.log(
+							`Updater relaunched ${to} with a new backend (PID ${running.pid} → ${next.pid})`,
+						);
+						running = next;
+					},
+				},
+				{ investigations: [], log: console.log },
+			);
+			writeFileSync(journey.finish, "");
+		}
 		await waitFor(`the updated app to start at ${to}`, () =>
 			reached(`installed ${to}`),
 		);
