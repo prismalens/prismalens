@@ -38,6 +38,9 @@ const RELEASE = {
 	"nsis-win-x64": "PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 	"dmg-mac-arm64": "PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 	"deb-linux-amd64": "prismalens-app_0.5.8_amd64-unsigned.deb",
+	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
+	"update-win32-release": "latest.yml",
+	"update-linux-release": "latest-linux.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: "prismalens-0.5.8.cdx.json",
@@ -55,6 +58,9 @@ const NIGHTLY = {
 	"nsis-win-x64": `PrismaLens-Setup-${NV}-win-x64-unsigned.exe`,
 	"dmg-mac-arm64": `PrismaLens-${NV}-mac-arm64-unsigned.dmg`,
 	"deb-linux-amd64": `prismalens-app_${NV}_amd64-unsigned.deb`,
+	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
+	"update-win32-nightly": "nightly.yml",
+	"update-linux-nightly": "nightly-linux.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: `prismalens-${NV}.cdx.json`,
@@ -118,10 +124,10 @@ test("--full passes on the exact release set and on the exact nightly set, and s
 			[a.status, a.stdout, a.errors, b.status, b.stdout, b.errors],
 			[
 				0,
-				`${rel}: the release set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${rel}: the release set of 18 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 				0,
-				`${nig}: the nightly set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${nig}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);
@@ -265,22 +271,33 @@ test("the other channel's native installer fails --full as an extra attachment i
 	}
 });
 
-test("--channel overrides the default nightly channel even though both inventories carry the portable ZIPs", () => {
+test("--channel overrides the default nightly channel and requires the stable updater manifests", () => {
 	const dir = folder(Object.values(NIGHTLY));
+	const stableDir = folder(
+		Object.values(RELEASE).map((name) => name.replace(V, NV)),
+	);
 	try {
 		const asNightly = cli("--full", "--dir", dir, NV);
-		const asRelease = cli("--full", "--dir", dir, NV, "--channel", "release");
+		const asRelease = cli(
+			"--full",
+			"--dir",
+			stableDir,
+			NV,
+			"--channel",
+			"release",
+		);
 		assert.deepEqual(
 			[asNightly.status, asNightly.stdout, asRelease.status, asRelease.stdout],
 			[
 				0,
-				`${dir}: the nightly set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${dir}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
 				0,
-				`${dir}: the release set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${stableDir}: the release set of 18 files and SHA256SUMS, exactly, each matching it\n`,
 			],
 		);
 	} finally {
 		cleanup(dir);
+		cleanup(stableDir);
 	}
 });
 
@@ -330,6 +347,9 @@ test("--cli passes on a folder holding only prismalens-* archives and SHA256SUMS
 				"nsis-win-x64",
 				"dmg-mac-arm64",
 				"deb-linux-amd64",
+				"appimage-linux-x64",
+				"update-win32-release",
+				"update-linux-release",
 				"install-sh",
 				"install-ps1",
 				"sbom",
@@ -487,7 +507,7 @@ test("a nightly's --full --public takes its channel from the version and passes 
 			[r.status, r.stdout, r.errors],
 			[
 				0,
-				`${tag}: the nightly set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${tag}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);
