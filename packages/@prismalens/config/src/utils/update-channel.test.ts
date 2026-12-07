@@ -158,17 +158,13 @@ describe("writeUpdateChannel", () => {
 	});
 });
 
-// Every owner a copy can have (#1239 (a)). The script app is blocked until the scripts read nightly.
+// Every owner a copy can have (#1239 (a)).
 const OWNERS = [
 	["npm", null, null],
 	["native-nsis", null, null],
 	["native-dmg", null, null],
 	["native-deb", null, null],
-	[
-		"installer",
-		"no_nightly_package",
-		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
-	],
+	["installer", null, null],
 	["homebrew", null, null, "nightly"],
 	["scoop", null, null, "nightly"],
 	[

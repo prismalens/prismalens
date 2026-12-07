@@ -3,10 +3,16 @@
 
 import { defineInstallOwner } from "./install-owner.ts";
 
-const installScript = (platform: NodeJS.Platform, version?: string) =>
-	platform === "win32"
-		? `& ([scriptblock]::Create((irm https://prismalens.io/install.ps1)))${version ? ` -Version ${version}` : ""}`
-		: `curl -fsSL https://prismalens.io/install.sh | sh${version ? ` -s -- --version ${version}` : ""}`;
+const installScript = (
+	platform: NodeJS.Platform,
+	version?: string,
+	channel?: "stable" | "nightly",
+) =>
+	channel === "nightly" && !version
+		? "pl upgrade --channel nightly"
+		: platform === "win32"
+			? `& ([scriptblock]::Create((irm https://prismalens.io/install.ps1)))${version ? ` -Version ${version}` : ""}`
+			: `curl -fsSL https://prismalens.io/install.sh | sh${version ? ` -s -- --version ${version}` : ""}`;
 
 export const npm = defineInstallOwner({
 	kind: "installOwner",
@@ -24,8 +30,6 @@ export const installer = defineInstallOwner({
 	label: "the install script",
 	cli: installScript,
 	desktop: installScript,
-	nightly:
-		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 });
 
 const brewPackages = {

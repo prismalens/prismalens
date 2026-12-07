@@ -121,7 +121,7 @@ export {
 	type AppOwner,
 	appOwnerOf,
 	effectiveUpdateChannel,
-	installedManagerChannel,
+	installedUpdateChannel,
 	isAppOwner,
 	isNightlyBuild,
 	isUpdateChannel,

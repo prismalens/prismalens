@@ -248,14 +248,15 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("requested nightly on installer returns the installer's error and writes no file", () => {
+	it("requested nightly on the installer saves the preference", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "nightly", {});
 			expect(res).toEqual({
-				error: "The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+				channel: "nightly",
+				note: "Release channel set to nightly.",
 			});
-			expect(readUpdateChannel(workspace, {})).toBe("stable");
+			expect(readUpdateChannel(workspace, {})).toBe("nightly");
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}
@@ -288,14 +289,14 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("requested stable with env PRISMALENS_UPDATE_CHANNEL=nightly on the installer still follows stable, with both notes", () => {
+	it("requested stable with env PRISMALENS_UPDATE_CHANNEL=nightly on the installer follows nightly and reports the override", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			const env = { PRISMALENS_UPDATE_CHANNEL: "nightly" };
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "stable", env);
 			expect(res).toEqual({
-				channel: "stable",
-				note: `Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set. The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.`,
+				channel: "nightly",
+				note: "Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set.",
 			});
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });

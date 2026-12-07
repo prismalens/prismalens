@@ -297,6 +297,21 @@ describe("AboutSettings names the channel and the build", () => {
 		...over,
 	});
 
+	it("shows the owner and current channel directly on their rows", async () => {
+		about.current = {
+			...baseAbout,
+			ownerLabel: "portable ZIP",
+			updateChannel: channel({}),
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector("#setting-installed-with")?.textContent,
+		).toBe("Installed withportable ZIP");
+		expect(
+			container.querySelector('[data-testid="about-channel"]')?.textContent,
+		).toBe("ChannelStable");
+	});
+
 	it("says to retry when the check fails and shows no up-to-date status", async () => {
 		about.current = {
 			...baseAbout,

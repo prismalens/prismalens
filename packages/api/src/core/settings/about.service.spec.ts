@@ -105,9 +105,8 @@ describe("AboutService", () => {
 		expect(a.updateChannel).toEqual({
 			current: "stable",
 			fromEnv: false,
-			nightlyBlockedBy: "no_nightly_package",
-			nightlyBlockedText:
-				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+			nightlyBlockedBy: null,
+			nightlyBlockedText: null,
 			leavingNightly: null,
 			nightlyBuild: false,
 		});

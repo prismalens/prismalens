@@ -277,6 +277,47 @@ async function storeShim() {
 		: join((await run(brew, ["--prefix"])).trim(), "bin", shim);
 }
 
+async function installScript(dir, childEnv, build) {
+	const owner = "installer";
+	mkdirSync(dir, { recursive: true });
+	const bin = join(dir, "bin");
+	const installerEnv = {
+		...childEnv,
+		PRISMALENS_HOME: join(dir, "data"),
+		PRISMALENS_INSTALL_BIN_DIR: bin,
+		PRISMALENS_NO_MODIFY_PATH: "1",
+		PRISMALENS_RELEASE_BASE_URL: mirror,
+	};
+	if (win)
+		await powershell(
+			resolve("scripts/install/install.ps1"),
+			["-Version", build, "-NoDesktop"],
+			installerEnv,
+		);
+	else
+		await run(
+			"sh",
+			[
+				resolve("scripts/install/install.sh"),
+				"--version",
+				build,
+				"--no-desktop",
+			],
+			installerEnv,
+		);
+	const receipt = readFileSync(join(dir, "data", "receipt"), "utf8");
+	assert.ok(
+		receipt.split(/\r?\n/).includes(`version=${build}`),
+		"installer receipt names the built version",
+	);
+	return {
+		owner,
+		pl: join(bin, shim),
+		version: build,
+		extraEnv: { PRISMALENS_HOME: join(dir, "data") },
+	};
+}
+
 async function install(kind, dir, childEnv) {
 	const owner = kind === "store-nightly" ? storeOwner : kind;
 	mkdirSync(dir, { recursive: true });
@@ -309,44 +350,8 @@ async function install(kind, dir, childEnv) {
 				extraEnv: npmEnv,
 			};
 		}
-		case "installer": {
-			const bin = join(dir, "bin");
-			const installerEnv = {
-				...childEnv,
-				PRISMALENS_HOME: join(dir, "data"),
-				PRISMALENS_INSTALL_BIN_DIR: bin,
-				PRISMALENS_NO_MODIFY_PATH: "1",
-				PRISMALENS_RELEASE_BASE_URL: mirror,
-			};
-			if (win)
-				await powershell(
-					resolve("scripts/install/install.ps1"),
-					["-Version", version, "-NoDesktop"],
-					installerEnv,
-				);
-			else
-				await run(
-					"sh",
-					[
-						resolve("scripts/install/install.sh"),
-						"--version",
-						version,
-						"--no-desktop",
-					],
-					installerEnv,
-				);
-			const receipt = readFileSync(join(dir, "data", "receipt"), "utf8");
-			assert.ok(
-				receipt.split(/\r?\n/).includes(`version=${version}`),
-				"installer receipt names the built version",
-			);
-			return {
-				owner,
-				pl: join(bin, shim),
-				version,
-				extraEnv: { PRISMALENS_HOME: join(dir, "data") },
-			};
-		}
+		case "installer":
+			return installScript(dir, childEnv, version);
 		case "homebrew":
 		case "scoop": {
 			const build = kind === "store-nightly" ? nightlyVersion : version;
@@ -584,6 +589,27 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 	}
 }
 
+async function verifyScriptSwitch() {
+	const dir = join(scratch, "installer-switch");
+	const workspace = await workspaceAt(join(dir, "ws"));
+	const childEnv = { ...env, PRISMALENS_WORKSPACE_DIR: workspace };
+	for (const build of [version, nightlyVersion, version]) {
+		const copy = await installScript(dir, childEnv, build);
+		const runEnv = {
+			...childEnv,
+			...copy.extraEnv,
+			PATH: [dirname(copy.pl), env.PATH ?? env.Path].join(delimiter),
+		};
+		assert.equal((await run(copy.pl, ["--version"], runEnv)).trim(), build);
+		const channel = build === nightlyVersion ? "nightly" : "stable";
+		const doctor = await run(copy.pl, ["doctor"], runEnv);
+		assert.ok(doctor.includes(`This copy follows ${channel}.`), doctor);
+		console.log(
+			`REAL install script activated ${build} through the same pl shim`,
+		);
+	}
+}
+
 async function verifyStoreSwitch() {
 	await installStore(version);
 	let hasNightly = false;
@@ -703,6 +729,7 @@ try {
 	}
 	assert.equal(pairs, 18);
 	await verifyStoreSwitch();
+	await verifyScriptSwitch();
 	if (win || mac) {
 		await verifyStoreApp(version);
 		await verifyStoreApp(nightlyVersion);

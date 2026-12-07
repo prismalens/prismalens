@@ -214,14 +214,20 @@ export function AboutSettings() {
 						<SettingRow
 							label="Channel"
 							description={
-								about.updateChannel.current === "nightly" ? "Nightly" : "Stable"
+								<span>
+									{about.updateChannel.current === "nightly"
+										? "Nightly"
+										: "Stable"}
+								</span>
 							}
 							testId="about-channel"
 						/>
 					)}
 					<SettingRow
 						label="Installed with"
-						description={about.ownerLabel ?? CHANNEL_LABEL[about.channel]}
+						description={
+							<span>{about.ownerLabel ?? CHANNEL_LABEL[about.channel]}</span>
+						}
 					/>
 					<SettingRow
 						label="Workspace"

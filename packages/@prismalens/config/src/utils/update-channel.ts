@@ -135,12 +135,12 @@ export function effectiveUpdateChannel(
 	const saved = readUpdateChannel(
 		workspaceDir,
 		env,
-		installedManagerChannel(owner, version),
+		installedUpdateChannel(owner, version),
 	);
 	return saved === "nightly" && nightlyBlockedBy(owner) ? "stable" : saved;
 }
 
-export function installedManagerChannel(
+export function installedUpdateChannel(
 	owner: UpdateOwner,
 	version?: string,
 ): UpdateChannel {

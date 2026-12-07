@@ -450,7 +450,7 @@ export default defineCommand({
 		channel: {
 			type: "string",
 			description:
-				"Follow stable or nightly. Homebrew and Scoop use separate packages for each channel. The install script follows stable",
+				"Follow stable or nightly. Homebrew and Scoop use separate packages for each channel",
 		},
 		check: {
 			type: "boolean",
@@ -476,7 +476,7 @@ export default defineCommand({
 		const workspace = service?.workspace ?? config.getAppDataDir();
 
 		const owner = config.updateOwner();
-		const installedChannel = config.installedManagerChannel(owner, current);
+		const installedChannel = config.installedUpdateChannel(owner, current);
 		const chosen = resolveUpdateChannel(
 			config,
 			workspace,

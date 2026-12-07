@@ -281,6 +281,17 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 
 
 describe("doctor with competing installs", () => {
+ const managerCommands = {
+  homebrew: {
+   stable: "brew upgrade --cask prismalens-app",
+   nightly: "brew install --cask prismalens/tap/prismalens-app@nightly",
+  },
+  scoop: {
+   stable: "scoop update prismalens-app",
+   nightly: "scoop install prismalens/prismalens-app-nightly",
+  },
+ } as const;
+
 	it.each(([
 		["npm", "native-nsis", "npm", "Windows desktop installer"],
 		["native-nsis", "npm", "Windows desktop installer", "npm"],
@@ -317,7 +328,8 @@ describe("doctor with competing installs", () => {
 				env: { ...env, PATH: npmDir, PRISMALENS_UPDATE_CHANNEL: releaseChannel },
 			}).find((row) => row.id === "installs");
 			expect(result?.label).toBe(`PrismaLens 1.0.0 (${current})`);
-			expect(result?.detail).toBe(`pl on PATH: ${pl} (npm, 1.0.0). Workspace running from ${active}. This copy follows ${second === "installer" || second === "homebrew" || second === "scoop" ? "stable" : releaseChannel}.`);
+			const command = second === "homebrew" || second === "scoop" ? managerCommands[second][releaseChannel] : undefined;
+   expect(result?.detail).toBe(`pl on PATH: ${pl} (npm, 1.0.0). Workspace running from ${active}. This copy follows ${releaseChannel}.${command ? ` Update with ${command}.` : ""}`);
 		} finally {
 			release();
 			rmSync(workspaceDir, { recursive: true, force: true });

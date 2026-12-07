@@ -290,15 +290,18 @@ describe("About with the update controls", () => {
 		expect(s.getStatus().upgradeCommand).toBe("pl upgrade --channel nightly");
 	});
 
-	it("refuses channel nightly on installer install with BAD_REQUEST and its text and writes no file", async () => {
-		const { s } = service({});
-		await expect(s.setPrefs({ channel: "nightly" }, true)).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message:
-				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
-		});
-		expect(() => readFileSync(join(workspace, "update-channel.json"), "utf8")).toThrow();
-	});
+ it("saves nightly for the installer and uses the nightly archive from its update check", async () => {
+  const { s } = service({});
+  writeFileSync(join(workspace, "update-check.json"), JSON.stringify({
+   checkedAt: Date.now(), latest: "99.0.0-nightly.20261207.1", channel: "nightly",
+  }));
+  const about = await s.setPrefs({ channel: "nightly" }, true);
+  expect(JSON.parse(readFileSync(join(workspace, "update-channel.json"), "utf8"))).toEqual({ channel: "nightly" });
+  expect(about.updateChannel?.current).toBe("nightly");
+  expect(about.update.latest).toBe("99.0.0-nightly.20261207.1");
+  expect(about.update.available).toBe(true);
+  expect(s.getStatus().upgradeCommand).toBe("pl upgrade --channel nightly");
+ });
 
 	it("refuses setPrefs with FORBIDDEN when host is false", async () => {
 		const { s } = service({});
