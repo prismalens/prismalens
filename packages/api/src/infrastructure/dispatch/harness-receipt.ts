@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
 
@@ -549,11 +550,15 @@ export function coalescedList(
 const listWindowsProcessesAsync = coalescedList(listOnce);
 
 async function listOnce(): Promise<OsProcess[]> {
-	const { stdout } = await promisify(execFile)("powershell.exe", LIST_ARGS, {
-		encoding: "utf8",
-		windowsHide: true,
-		timeout: 20_000,
-		maxBuffer: 8 * 1024 * 1024,
-	});
+	const { stdout } = await promisify(execFile)(
+		resolveWindowsPowerShell(),
+		LIST_ARGS,
+		{
+			encoding: "utf8",
+			windowsHide: true,
+			timeout: 20_000,
+			maxBuffer: 8 * 1024 * 1024,
+		},
+	);
 	return parseList(stdout);
 }

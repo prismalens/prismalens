@@ -45,6 +45,7 @@ on:
       - "scripts/cross-os-smoke.sh"
       - "scripts/cross-os-app-boot.mjs"
       - "scripts/lib/app-boot-retry.mjs"
+      - "packages/@prismalens/config/src/utils/windows-powershell.ts"
       - ".release-please-manifest.json"
   schedule:
     - cron: "11 4 * * *"
@@ -345,6 +346,7 @@ jobs:
             scripts/cross-os-app-boot.mjs
             scripts/lib/app-boot-retry.mjs
             scripts/lib/npm-install-retry.mjs
+            packages/@prismalens/config/src/utils/windows-powershell.ts
             packages/@prismalens/engine/scripts/refusal-gate-check.mjs
             .nvmrc
           sparse-checkout-cone-mode: false

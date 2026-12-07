@@ -4,6 +4,7 @@
 import { execFile } from "node:child_process";
 import { access, constants } from "node:fs/promises";
 import { delimiter, join } from "node:path";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import type { PickFolderResult } from "@prismalens/contracts";
 
 /** What the dialog's process did: `code` is null when it could not start or was killed. */
@@ -156,7 +157,7 @@ export async function folderDialogTool(
 ): Promise<DialogTool | null> {
 	if (deps.platform === "win32") {
 		return {
-			command: "powershell.exe",
+			command: resolveWindowsPowerShell(deps.env),
 			args: [
 				"-NoProfile",
 				"-NonInteractive",

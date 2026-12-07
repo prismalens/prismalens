@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import {
 	authenticateMethod,
 	HARNESS_IDS,
@@ -365,7 +366,7 @@ const r11Pids = (): number[] => {
 	const out =
 		process.platform === "win32"
 			? execFileSync(
-					"powershell",
+					resolveWindowsPowerShell(),
 					[
 						"-NoProfile",
 						"-Command",

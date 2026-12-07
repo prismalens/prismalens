@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
@@ -30,6 +31,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 
 const [zipArg, outArg] = process.argv.slice(2);
 if (!zipArg || !outArg)
@@ -142,7 +144,7 @@ const env = (v) => ({
 // The installers print to stderr; capture it with the exit status.
 const runInstaller = (args, v = version) => {
 	const child = spawn(
-		win ? "powershell" : "sh",
+		win ? resolveWindowsPowerShell() : "sh",
 		win
 			? [
 					"-NoProfile",
@@ -165,10 +167,14 @@ const runInstaller = (args, v = version) => {
 	return new Promise((r) => child.on("exit", (code) => r({ code, text })));
 };
 const powershell = (command) =>
-	execFileSync("powershell", ["-NoProfile", "-Command", command], {
-		encoding: "utf8",
-		windowsHide: true,
-	}).trim();
+	execFileSync(
+		resolveWindowsPowerShell(),
+		["-NoProfile", "-Command", command],
+		{
+			encoding: "utf8",
+			windowsHide: true,
+		},
+	).trim();
 
 const launcher = win
 	? join(

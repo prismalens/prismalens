@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -57,7 +57,15 @@ const smokeOverAnInstall = (platform, installerName) =>
 
 const powershellCall = (command) => [
 	"execFileSync",
-	"powershell",
+	process.platform === "win32" && process.env.SystemRoot
+		? win32.join(
+				process.env.SystemRoot,
+				"System32",
+				"WindowsPowerShell",
+				"v1.0",
+				"powershell.exe",
+			)
+		: "powershell.exe",
 	["-NoProfile", "-NonInteractive", "-Command", command],
 ];
 const appsAndFeaturesProbe = powershellCall(

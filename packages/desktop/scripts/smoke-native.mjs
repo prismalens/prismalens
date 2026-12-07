@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
@@ -24,6 +25,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 
 const [installerArg, outArg] = process.argv.slice(2);
 if (!installerArg || !outArg)
@@ -47,7 +49,12 @@ const check = (ok, what) => {
 const run = (cmd, args, opts = {}) =>
 	(execFileSync(cmd, args, { encoding: "utf8", ...opts }) ?? "").trim();
 const powershell = (script) =>
-	run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script]);
+	run(resolveWindowsPowerShell(), [
+		"-NoProfile",
+		"-NonInteractive",
+		"-Command",
+		script,
+	]);
 // PrismaLens's Apps & features entries, one `expr` line each; a fresh account has no Uninstall key.
 const uninstallEntries = (expr) =>
 	powershell(

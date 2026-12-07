@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import {
 	isOnPath,
 	resolveOnPath,
+	resolveWindowsPowerShell,
 	WINDOWS_START_AT_LOGIN,
 	windowsInstallOnPath,
 } from "@prismalens/config";
@@ -296,7 +297,10 @@ export function browserCommand(
 		const literal = `'${url.replaceAll("'", "''")}'`;
 		const which = opts.which ?? whichAnywhere;
 		return {
-			file: which("powershell.exe", env) ?? WSL_POWERSHELL,
+			file: resolveWindowsPowerShell(
+				env,
+				(file) => which(file, env) ?? WSL_POWERSHELL,
+			),
 			args: [
 				"-NoProfile",
 				"-NonInteractive",

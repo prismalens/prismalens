@@ -16,6 +16,7 @@ import {
 	isNightlyVersion,
 	isOlder,
 	parseVersion,
+	resolveWindowsPowerShell,
 	type UpdateChannel,
 	type UpdateOwner,
 } from "@prismalens/config";
@@ -366,7 +367,7 @@ export function upgradeArgv(
 		case "installer":
 			return platform === "win32"
 				? [
-						"powershell",
+						resolveWindowsPowerShell(),
 						"-NoProfile",
 						"-ExecutionPolicy",
 						"Bypass",

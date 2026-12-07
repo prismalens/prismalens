@@ -17,6 +17,7 @@ import type {
 	HistoryRow,
 } from "@prismalens/agent-host/registry";
 import { historyRows } from "@prismalens/agent-host/registry";
+import { resolveWindowsPowerShell } from "@prismalens/config";
 import type {
 	ImportAgentLine,
 	ImportCandidate,
@@ -502,7 +503,7 @@ function workerExecArgv(): { execArgv?: string[] } {
 export function listVolumes(): Promise<string | null> {
 	return new Promise((resolve) => {
 		execFile(
-			"powershell.exe",
+			resolveWindowsPowerShell(),
 			["-NoProfile", "-NonInteractive", "-Command", VOLUME_COMMAND],
 			{ timeout: VOLUME_TIMEOUT_MS, windowsHide: true },
 			(err, stdout) => resolve(err ? null : String(stdout)),

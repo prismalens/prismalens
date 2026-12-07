@@ -167,6 +167,7 @@ export {
 	isReleaseVersion,
 	parseVersion,
 } from "./utils/version-order.js";
+export { resolveWindowsPowerShell } from "./utils/windows-powershell.js";
 export {
 	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,

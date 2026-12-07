@@ -10,6 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InstallChannel } from "./install-channel.js";
+import { resolveWindowsPowerShell } from "./windows-powershell.js";
 
 const RELEASES_API = "https://api.github.com/repos/prismalens/prismalens";
 const NOTES_FILE = "release-notes.json";
@@ -182,7 +183,7 @@ export function installerArgv(
 	if (script)
 		return platform === "win32"
 			? [
-					"powershell",
+					resolveWindowsPowerShell(),
 					"-NoProfile",
 					"-ExecutionPolicy",
 					"Bypass",
@@ -194,7 +195,7 @@ export function installerArgv(
 			: ["sh", script, "--version", version];
 	return platform === "win32"
 		? [
-				"powershell",
+				resolveWindowsPowerShell(),
 				"-NoProfile",
 				"-ExecutionPolicy",
 				"Bypass",
