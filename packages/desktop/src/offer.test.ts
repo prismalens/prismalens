@@ -3,7 +3,7 @@
 
 import type { UpdateChannel } from "@prismalens/config";
 import { describe, expect, it } from "vitest";
-import { offerToOpen } from "./offer.js";
+import { finishDownload, offerToOpen, openUpdateOffer } from "./offer.js";
 import type { Update, UpdateCheck } from "./updates.js";
 
 const offer = (version: string, channel: UpdateChannel): Update => ({
@@ -121,4 +121,31 @@ describe("offerToOpen", () => {
 			["showNoUpdate", { kind: "failed" }],
 		]);
 	});
+});
+
+it("opens the current native release before quitting on newer-workspace recovery", async () => {
+	const native = { ...STABLE, download: new Promise<never>(() => {}) };
+	const { io, log } = fakeIo("stable", [{ result: found(native) }]);
+	await openUpdateOffer(native, false, {
+		...io,
+		action: () => ({ kind: "download", label: "Download", url: "https://github.com/prismalens/prismalens/releases" }),
+		showSource: async (label) => { log.push(["source", label]); },
+		showCommand: async (command) => { log.push(["command", command]); },
+		openExternal: async (url) => { log.push(["open", url]); },
+	}, () => { log.push(["quit"]); });
+	expect(log).toEqual([["check"], ["publish", native], ["open", STABLE.url], ["quit"]]);
+});
+
+it("retains the downloaded offer's release link and explains how to retry a failed manual download", async () => {
+	const log: unknown[][] = [];
+	await finishDownload({ ...N10, download: Promise.resolve(null) }, {
+		isCurrent: () => true,
+		publish: (offer) => { log.push(["publish", offer]); },
+		stage: () => { log.push(["stage"]); },
+		showFailure: (message, detail) => { log.push(["failure", message, detail]); },
+	});
+	expect(log).toEqual([
+		["publish", N10],
+		["failure", "Couldn't download PrismaLens 0.9.1-nightly.20990101.10", "Try Check for Updates again or open the release from the tray."],
+	]);
 });

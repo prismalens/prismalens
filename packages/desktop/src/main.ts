@@ -95,7 +95,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
-import { type OfferIo, offerToOpen } from "./offer.js";
+import { finishDownload, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import {
 	PICK_FOLDER_CHANNEL,
@@ -272,45 +272,31 @@ function updateChannel(): UpdateChannel {
 	);
 }
 
-const offerIo: OfferIo = {
-	check: () => checkRelease(),
+const offerIo: Parameters<typeof openUpdateOffer>[2] = {
+	check: () => checkRelease(false),
 	channel: () => updateChannel(),
 	publish: (found) => {
 		update = found;
 		refreshTray();
 	},
 	showNoUpdate: (result) => showNoUpdate(result),
-};
-
-/**
- * Opens what upgrades this copy to `found`: its installer's download for a native copy, the
- * command for a copy the install script or a package manager owns. An offer not checked just
- * now is looked up again first: the channel may have changed or the nightly been pruned (#1239).
- */
-async function openUpdate(
-	found: Update | null,
-	checked = false,
-): Promise<void> {
-	const fresh = await offerToOpen(found, checked, offerIo);
-	if (fresh === undefined) return;
-	const action = updateActionFor(
-		"electron",
-		appOwner(),
-		process.platform,
-		fresh?.version,
-		fresh?.channel ?? updateChannel(),
-		app.getVersion(),
-	);
-	if (action.kind === "source") {
-		await dialog.showMessageBox({ title: TITLE, message: action.label });
-		return;
-	}
-	if (action.kind === "command") {
-		const { command } = action;
+	action: (offer) =>
+		updateActionFor(
+			"electron",
+			appOwner(),
+			process.platform,
+			offer?.version,
+			offer?.channel ?? updateChannel(),
+			app.getVersion(),
+		),
+	showSource: async (message) => {
+		await dialog.showMessageBox({ title: TITLE, message });
+	},
+	showCommand: async (command, offer) => {
 		const { response } = await dialog.showMessageBox({
 			title: TITLE,
-			message: fresh
-				? `PrismaLens ${fresh.version} is out`
+			message: offer
+				? `PrismaLens ${offer.version} is out`
 				: "Upgrade PrismaLens",
 			detail: `Quit PrismaLens, run ${command} in a terminal, then open the app again.`,
 			buttons: [`Copy ${command}`, "Close"],
@@ -318,15 +304,12 @@ async function openUpdate(
 			cancelId: 1,
 		});
 		if (response === 0) clipboard.writeText(command);
-		return;
-	}
-	// The channel can change while a dialog is open: never open another channel's file.
-	if (fresh && fresh.channel !== updateChannel()) {
-		await openUpdate(fresh);
-		return;
-	}
-	await shell.openExternal(fresh?.url ?? action.url);
-}
+	},
+	openExternal: (url) => shell.openExternal(url),
+};
+
+const openUpdate = (found: Update | null, checked = false) =>
+	openUpdateOffer(found, checked, offerIo);
 
 /**
  * Electron moves into /Applications only, asks for an administrator over a folder the user
@@ -958,8 +941,7 @@ async function showStop(input: {
 	}
 	if (d.kind === "newer-database") {
 		const found = update ?? (await newerRelease());
-		await openUpdate(found);
-		app.quit();
+		await openUpdateOffer(found, false, offerIo, () => app.quit());
 		return;
 	}
 	try {
@@ -998,10 +980,10 @@ async function showStop(input: {
 }
 
 /** A check on the channel saved now; one whose channel changed while it ran is run again. */
-async function checkRelease(): Promise<UpdateCheck> {
+async function checkRelease(download = true): Promise<UpdateCheck> {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const channel = updateChannel();
-		const result = await checkUpdate(appOwner(), channel, true);
+		const result = await checkUpdate(appOwner(), channel, download);
 		if (updateChannel() === channel) return result;
 	}
 	return { kind: "failed" };
@@ -1015,31 +997,22 @@ function prepareRestart(found: Update, interactive = false): void {
 		downloadedUpdate = null;
 		refreshTray();
 	}
-	void found.download?.then((download) => {
-		if (quitting || updateChannel() !== found.channel) return;
-		if (!download) {
-			update = {
-				version: found.version,
+	void finishDownload(found, {
+		isCurrent: () => !quitting && updateChannel() === found.channel,
+		publish: offerIo.publish,
+		stage: (download) => {
+			download.setInstallOnQuit(true);
+			downloadedUpdate = {
+				...download,
 				channel: found.channel,
-				url: found.url,
+				version: found.version,
 			};
 			refreshTray();
-			if (interactive)
-				void dialog.showMessageBox({
-					title: TITLE,
-					message: `Couldn't download PrismaLens ${found.version}`,
-					detail:
-						"Try Check for Updates again or open the release from the tray.",
-				});
-			return;
-		}
-		download.setInstallOnQuit(true);
-		downloadedUpdate = {
-			...download,
-			channel: found.channel,
-			version: found.version,
-		};
-		refreshTray();
+		},
+		showFailure: interactive
+			? (message, detail) =>
+					void dialog.showMessageBox({ title: TITLE, message, detail })
+			: undefined,
 	});
 }
 
@@ -1136,7 +1109,7 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 }
 
 async function newerRelease(): Promise<Update | null> {
-	const result = await checkRelease();
+	const result = await checkRelease(false);
 	return result.kind === "found" ? result.update : null;
 }
 
