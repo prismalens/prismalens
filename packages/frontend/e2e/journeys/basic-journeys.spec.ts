@@ -448,9 +448,13 @@ for (const agentId of HARNESS_IDS) {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
 						await page.reload();
-						await expect(reply(page, BASIC_JOURNEY.reply(always))).toHaveCount(
-							1,
-						);
+						const receipt = reply(page, BASIC_JOURNEY.reply(always));
+						const end = page
+							.getByTestId("transcript-to-end")
+							.or(page.getByTestId("transcript-new"));
+						await expect(receipt.or(end).first()).toBeVisible();
+						if (await end.isVisible()) await end.click();
+						await expect(receipt).toHaveCount(1);
 					});
 				}
 

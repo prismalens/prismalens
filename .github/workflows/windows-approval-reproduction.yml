@@ -8,6 +8,7 @@ on:
       - .github/diagnostics/approval-stalls.mjs
       - packages/@prismalens/database/client.ts
       - packages/@prismalens/database/src/sqlite-worker.ts
+      - packages/frontend/e2e/journeys/basic-journeys.spec.ts
   workflow_dispatch:
 
 permissions:
