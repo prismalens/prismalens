@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { osHost } from "./harness-receipt.js";
@@ -38,13 +39,29 @@ listProcesses(
 );
 
 listProcesses(
-	`lists the same live process when the wall clock predates its creation (${platformReason})`,
+	`lists a live child with a readable creation time later than the rolled-back clock (${platformReason})`,
 	async () => {
-		const own = async () => (await osHost().list()).find(({ pid }) => pid === process.pid);
-		const before = await own();
-		if (!before) throw new Error("Windows must include the running test process");
-		expect(before.created).toBeGreaterThan(0);
-		using clock = vi.spyOn(Date, "now").mockReturnValue(before.created - 1);
-		expect(await own()).toEqual(before);
+		const cutoff = Date.now() - 60_000;
+		const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], {
+			stdio: ["pipe", "ignore", "ignore"],
+			windowsHide: true,
+		});
+		const closed = new Promise<void>((resolve) => {
+			child.once("close", () => resolve());
+		});
+		try {
+			await once(child, "spawn");
+			const pid = child.pid;
+			if (pid === undefined) throw new Error("The child must have a PID");
+			const readChild = async () => (await osHost().list()).find((row) => row.pid === pid);
+			const before = await readChild();
+			expect(before?.parent).toBe(process.pid);
+			expect(before?.created).toBeGreaterThan(cutoff);
+			using clock = vi.spyOn(Date, "now").mockReturnValue(cutoff);
+			expect(await readChild()).toEqual(before);
+		} finally {
+			child.kill();
+			await closed;
+		}
 	},
 );
