@@ -398,20 +398,30 @@ function launch(copy, childEnv, smoke = "") {
 	});
 	let log = "";
 	let exit;
+	let finished;
 	for (const stream of [child.stdout, child.stderr])
 		stream.on("data", (d) => {
 			log = (log + d).slice(-8_000);
 		});
-	const done = new Promise((ok) => {
-		child.once("error", (err) => {
-			log += err.message;
-		});
-		child.once("close", (code, signal) => {
+	const exited = new Promise((ok) => {
+		child.once("exit", (code, signal) => {
 			exit = { code, signal };
 			ok(exit);
 		});
 	});
-	return { child, done, exit: () => exit, log: () => log };
+	child.once("error", (err) => {
+		log += err.message;
+	});
+	child.once("close", (code, signal) => {
+		finished = { code, signal };
+	});
+	return {
+		child,
+		exited,
+		exit: () => finished,
+		processExit: () => exit,
+		log: () => log,
+	};
 }
 
 async function observe(process, description, check) {
@@ -425,16 +435,19 @@ async function observe(process, description, check) {
 	throw new Error(`${description} did not become ready: ${process.log()}`);
 }
 
-async function stop({ child, done, exit }) {
-	if (exit() || !child.pid) return;
-	if (win)
-		await run("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"]).catch(
-			(err) => {
-				if (!exit()) throw err;
-			},
-		);
-	else process.kill(-child.pid, "SIGTERM");
-	await done;
+async function stop({ child, exited, processExit }) {
+	if (!processExit() && child.pid) {
+		if (win)
+			await run("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"]).catch(
+				(err) => {
+					if (!processExit()) throw err;
+				},
+			);
+		else process.kill(-child.pid, "SIGKILL");
+		await exited;
+	}
+	child.stdout.destroy();
+	child.stderr.destroy();
 }
 
 function shellResolve(path, childEnv) {
@@ -643,6 +656,7 @@ try {
 					[owner, firstOwner].includes("store-nightly")
 				),
 		)) {
+			console.log(`Installing ${firstOwner} then ${secondOwner}`);
 			const dir = join(scratch, `${firstOwner}-${secondOwner}`);
 			const workspace = await workspaceAt(join(dir, "ws"));
 			const profile = join(dir, "profile");
