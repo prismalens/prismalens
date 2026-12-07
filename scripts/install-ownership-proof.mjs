@@ -18,7 +18,14 @@ import {
 import { createServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import {
+	basename,
+	delimiter,
+	dirname,
+	extname,
+	join,
+	resolve,
+} from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -475,9 +482,17 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 		PATH: [...clis.map((copy) => dirname(copy.pl)), path].join(delimiter),
 	};
 	const winner = clis[0].pl;
-	const [resolved] = (await shellResolve(winner, shellEnv))
+	const executableExtensions = (childEnv.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+		.toUpperCase()
+		.split(";");
+	const resolved = (await shellResolve(winner, shellEnv))
 		.trim()
-		.split(/\r?\n/);
+		.split(/\r?\n/)
+		.find(
+			(candidate) =>
+				!win || executableExtensions.includes(extname(candidate).toUpperCase()),
+		);
+	assert.ok(resolved, "the shell found an executable pl shim");
 	assert.equal(
 		realpathSync(resolved),
 		realpathSync(winner),
