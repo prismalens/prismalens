@@ -8,6 +8,22 @@ import ts from "typescript";
 const root = new URL("../", import.meta.url);
 const resolver = "packages/@prismalens/config/src/utils/windows-powershell.ts";
 
+// A command string counts only as the first argument of a shell-launching call.
+const SHELL_LAUNCHERS =
+	/^(?:exec|execSync|spawn|spawnSync|execa|execaCommand|execaCommandSync)$/;
+function isShellLaunch(node) {
+	const call = node.parent;
+	if (!ts.isCallExpression(call) || call.arguments[0] !== node) return false;
+	const callee = ts.isPropertyAccessExpression(call.expression)
+		? call.expression.name
+		: call.expression;
+	return (
+		ts.isIdentifier(callee) &&
+		SHELL_LAUNCHERS.test(callee.text) &&
+		/^powershell(?:\.exe)?\s/i.test(node.text)
+	);
+}
+
 export function findBarePowerShell(file, source) {
 	if (file === resolver) return [];
 	const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
@@ -15,7 +31,7 @@ export function findBarePowerShell(file, source) {
 	const visit = (node) => {
 		if (
 			ts.isStringLiteralLike(node) &&
-			/^powershell(?:\.exe(?:\s|$)|\s+-|$)/i.test(node.text)
+			(/^powershell(?:\.exe)?$/i.test(node.text) || isShellLaunch(node))
 		) {
 			const declaration = node.parent.parent?.parent;
 			// The shell-language set holds Markdown labels for syntax highlighting.
