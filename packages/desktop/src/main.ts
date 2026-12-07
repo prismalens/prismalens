@@ -249,8 +249,8 @@ function appOwner(): AppOwner {
 		stamp: app.isPackaged ? readAppStamp(process.resourcesPath) : null,
 		development: !app.isPackaged,
 		installedByScript,
-		caskRecord: (version) =>
-			CASKROOMS.some((root) => existsSync(join(root, version))),
+		caskRecord: (version, cask) =>
+			CASKROOMS.some((root) => existsSync(join(root, cask, version))),
 		version: app.getVersion(),
 	});
 	return ownerCache;

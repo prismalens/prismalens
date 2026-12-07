@@ -53,6 +53,28 @@ describe("resolveAppOwner (#1239)", () => {
 		expect(resolveAppOwner(evidence({ caskRecord: cask }))).toBe("homebrew");
 	});
 
+ it("requires the matching cask bundle name even when a receipt records this version", () => {
+  expect(resolveAppOwner(evidence({
+   execPath: "/Applications/PrismaLens Copy.app/Contents/MacOS/PrismaLens",
+   caskRecord: cask,
+  }))).toBe("portable");
+ });
+
+ it("looks up only the nightly cask for the nightly bundle", () => {
+  const version = "0.9.0-nightly.20261207.1";
+  const seen: unknown[][] = [];
+  const caskRecord = (...args: unknown[]) => {
+   seen.push(args);
+   return true;
+  };
+  expect(resolveAppOwner(evidence({
+   execPath: "/Applications/PrismaLens Nightly.app/Contents/MacOS/PrismaLens",
+   version,
+   caskRecord,
+  }))).toBe("homebrew");
+  expect(seen).toEqual([[version, "prismalens-app@nightly"]]);
+ });
+
 	it("is portable when the Caskroom record names another version", () => {
 		expect(
 			resolveAppOwner(evidence({ caskRecord: cask, version: "0.9.1" })),

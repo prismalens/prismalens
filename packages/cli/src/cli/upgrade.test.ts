@@ -153,6 +153,16 @@ describe("upgradeArgv", () => {
 			"prismalens-app",
 		]);
 	});
+ it("upgrades the nightly CLI and nightly desktop package through their manager", () => {
+  const version = "0.5.11-nightly.20261207.1";
+  expect(upgradeArgv("homebrew", version, "darwin", true)).toEqual([
+   "brew", "upgrade", "prismalens-nightly", "prismalens-app@nightly",
+  ]);
+  expect(upgradeArgv("scoop", version, "win32", true)).toEqual([
+   "cmd", "/c", "scoop", "update", "prismalens-nightly", "prismalens-app-nightly",
+  ]);
+ });
+
 });
 
 describe("appPackageInstalled", () => {

@@ -7,7 +7,12 @@
  */
 
 import { posix } from "node:path";
-import { type AppOwner, stampedAppOwner } from "@prismalens/config";
+import {
+	type AppOwner,
+	isNightlyVersion,
+	managerPackage,
+	stampedAppOwner,
+} from "@prismalens/config";
 import type { AppStamp } from "./launcher.js";
 
 export type OwnerEvidence = {
@@ -17,8 +22,8 @@ export type OwnerEvidence = {
 	development?: boolean;
 	/** The install script's receipt names this bundle and its install-id matches (installedByInstaller). */
 	installedByScript: () => boolean;
-	/** Whether a Caskroom `prismalens-app` record names `version`. */
-	caskRecord: (version: string) => boolean;
+	/** Whether the given cask has an installed record for this version. */
+	caskRecord: (version: string, cask: string) => boolean;
 	version: string | null;
 };
 
@@ -37,20 +42,20 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 	)
 		return "scoop";
 	if (e.platform === "darwin" && e.version) {
-		// .../PrismaLens.app/Contents/MacOS/PrismaLens
-		const bundleParent = posix.dirname(
-			posix.dirname(posix.dirname(posix.dirname(e.execPath))),
-		);
-		if (bundleParent === "/Applications" && e.caskRecord(e.version))
+		const channel = isNightlyVersion(e.version) ? "nightly" : "stable";
+		const cask = managerPackage("homebrew", channel, "desktop");
+		const bundle =
+			channel === "nightly" ? "PrismaLens Nightly.app" : "PrismaLens.app";
+		const bundleDir = posix.dirname(posix.dirname(posix.dirname(e.execPath)));
+		if (
+			bundleDir === posix.join("/Applications", bundle) &&
+			cask &&
+			e.caskRecord(e.version, cask)
+		)
 			return "homebrew";
 	}
 	return "portable";
 }
 
 /** Where Homebrew keeps a cask's installed versions, on Apple silicon and on Intel. */
-export const CASKROOMS = [
-	"/opt/homebrew/Caskroom/prismalens-app",
-	"/usr/local/Caskroom/prismalens-app",
-	"/opt/homebrew/Caskroom/prismalens-app@nightly",
-	"/usr/local/Caskroom/prismalens-app@nightly",
-];
+export const CASKROOMS = ["/opt/homebrew/Caskroom", "/usr/local/Caskroom"];
