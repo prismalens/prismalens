@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
+import { getConfig, resetConfig } from "@prismalens/config";
+import Database from "better-sqlite3";
+import { expect, it, vi } from "vitest";
+import { PrismaClient } from "./prisma/generated/client.js";
+import { SqliteWorkerAdapter } from "./src/sqlite-worker-adapter.js";
+
+it("commits a runtime write while another connection holds a read snapshot", async () => {
+	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-read-snapshot-"));
+	const file = join(workspace, "prismalens.db");
+	const prisma = new PrismaClient({
+		adapter: new SqliteWorkerAdapter({
+			url: `file:${file}`,
+			readonly: false,
+			fileMustExist: false,
+			timeout: 100,
+		}),
+	});
+	let reader: Database.Database | undefined;
+	try {
+		await prisma.$executeRaw`CREATE TABLE writes (id INTEGER PRIMARY KEY)`;
+		reader = new Database(file, { readonly: true });
+		reader.exec("BEGIN");
+		const read = reader.prepare("SELECT id FROM writes ORDER BY id");
+		expect(read.all()).toEqual([]);
+		await expect(prisma.$executeRaw`INSERT INTO writes VALUES (1)`).resolves.toBe(1);
+		expect(read.all()).toEqual([]);
+		reader.exec("COMMIT");
+		expect(read.all()).toEqual([{ id: 1 }]);
+		expect(reader.pragma("journal_mode", { simple: true })).toBe("wal");
+	} finally {
+		reader?.close();
+		await prisma.$disconnect();
+		rmSync(workspace, { recursive: true, force: true });
+	}
+});
+
+it("releases a competing SQLite lock while a Prisma write waits and isolates unrelated writes from rollback", async () => {
+	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-event-loop-"));
+	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "500");
+	resetConfig();
+	const { prisma } = await import("./client.js");
+	const lock = new Database(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""));
+	try {
+		await prisma.$executeRaw`CREATE TABLE writes (id INTEGER PRIMARY KEY)`;
+		lock.exec("BEGIN IMMEDIATE");
+		const write = prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`.then();
+		const release = setImmediate().then(() => lock.exec("COMMIT"));
+		const [result] = await Promise.allSettled([write, release]);
+		expect(result).toEqual({ status: "fulfilled", value: 1 });
+		expect(await prisma.$queryRaw`SELECT id FROM writes`).toEqual([{ id: 1 }]);
+		let outsideWrite: Promise<number> | undefined;
+		await expect(
+			prisma.$transaction(async (tx) => {
+				await tx.$executeRaw`INSERT INTO writes (id) VALUES (2)`;
+				outsideWrite = prisma.$executeRaw`INSERT INTO writes (id) VALUES (3)`.then();
+				await setImmediate();
+				throw new Error("rollback only the transaction");
+			}),
+		).rejects.toThrow("rollback only the transaction");
+		await expect(outsideWrite).resolves.toBe(1);
+		expect(await prisma.$queryRaw`SELECT id FROM writes ORDER BY id`).toEqual([
+			{ id: 1 },
+			{ id: 3 },
+		]);
+		await expect(
+			prisma.$transaction(async (tx) => {
+				await tx.$executeRaw`INSERT INTO writes (id) VALUES (2)`;
+				await tx.$executeRaw`INSERT INTO writes (id) VALUES (1)`;
+			}),
+		).rejects.toMatchObject({
+			code: "P2010",
+			meta: {
+				driverAdapterError: {
+					cause: {
+						kind: "UniqueConstraintViolation",
+						originalCode: "SQLITE_CONSTRAINT_PRIMARYKEY",
+					},
+				},
+			},
+		});
+		expect(await prisma.$queryRaw`SELECT id FROM writes ORDER BY id`).toEqual([
+			{ id: 1 },
+			{ id: 3 },
+		]);
+	} finally {
+		lock.close();
+		await prisma.$disconnect();
+		vi.unstubAllEnvs();
+		resetConfig();
+		rmSync(workspace, { recursive: true, force: true });
+	}
+});

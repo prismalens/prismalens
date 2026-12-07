@@ -41,7 +41,7 @@ export interface AsksPort {
 		askId: string,
 		answer: AskAnswer,
 		by: AskAnswerer,
-	): Promise<ClosedAsk>;
+	): Promise<Pick<ClosedAsk, "outcome">>;
 	pending(threadId: string): Promise<PendingAsk[]>;
 	get(
 		askId: string,

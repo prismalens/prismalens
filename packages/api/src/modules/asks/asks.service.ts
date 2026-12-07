@@ -111,7 +111,7 @@ export class AsksService implements AsksPort {
 		askId: string,
 		answer: AskAnswer,
 		by: AskAnswerer,
-	): Promise<ClosedAsk> {
+	): Promise<Pick<ClosedAsk, "outcome">> {
 		const row = await this.prisma.toolAsk.findUnique({ where: { askId } });
 		if (row && row.threadId === threadId)
 			return this.answerTool(row, answer, by);
@@ -125,6 +125,7 @@ export class AsksService implements AsksPort {
 		if (result === "invalid")
 			throw new AskInvalid("That answer does not fit the ask; it still waits.");
 		if (!result) throw new AskConflict("This ask is no longer waiting.");
+		if (!this.handlers.has(askId)) return { outcome: result.outcome };
 		const ask =
 			(await this.pending(threadId).catch((): PendingAsk[] => [])).find(
 				(a) => a.askId === askId,
