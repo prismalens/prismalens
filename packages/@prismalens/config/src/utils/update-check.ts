@@ -33,6 +33,8 @@ const TIMEOUT_MS = 3_000;
 const CACHE_FILE = "update-check.json";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+export const DESKTOP_UPDATE_CHECK = "prismalens:desktop-update-check";
+
 /** `{checkedAt, latest, channel}` — the whole of what is kept on disk. */
 export interface UpdateCheckCache {
 	/** Epoch millis of the last completed check, successful or not. */
@@ -43,7 +45,7 @@ export interface UpdateCheckCache {
 	recheckAt?: number;
 	/** The channel `latest` was read for; a cache written before channels is stable. */
 	channel?: UpdateChannel;
-	check?: "failed" | "pending";
+	check?: "checked" | "failed" | "pending";
 }
 
 export { isNewer } from "./version-order.js";
@@ -101,7 +103,8 @@ export function readCache(
 		if ((fields.channel ?? "stable") !== channel) return null;
 		const cache: UpdateCheckCache = { checkedAt, latest };
 		if (fields.channel !== undefined) cache.channel = channel;
-		if (check === "failed" || check === "pending") cache.check = check;
+		if (check === "checked" || check === "failed" || check === "pending")
+			cache.check = check;
 		if (typeof recheckAt === "number" && Number.isFinite(recheckAt)) {
 			cache.recheckAt = recheckAt;
 		}

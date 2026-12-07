@@ -221,13 +221,15 @@ function native(channel, out, appImage = false) {
 	const installers = () =>
 		readdirSync(release).filter((f) => f.endsWith(spec.ext));
 	for (const f of installers()) rmSync(join(release, f));
+	const key =
+		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY ||
+		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE;
 	const updateTarget =
-		(spec.kind === "nsis" || spec.kind === "appimage") &&
-		(process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY ||
-			process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE);
+		spec.kind === "dmg" ||
+		((spec.kind === "nsis" || spec.kind === "appimage") && key);
 	const feed = process.env.PRISMALENS_DESKTOP_BUILD_UPDATE_FEED;
 	const channelName = channel === "nightly" ? "nightly" : "latest";
-	const metadata = `${channelName}${appImage ? "-linux" : ""}.yml`;
+	const metadata = `${channelName}${appImage ? "-linux" : spec.kind === "dmg" ? "-mac" : ""}.yml`;
 	if (updateTarget) {
 		args.push(
 			"-c.generateUpdatesFilesForAllChannels=false",
@@ -243,6 +245,7 @@ function native(channel, out, appImage = false) {
 			);
 		if (spec.kind === "nsis")
 			args.push("-c.win.verifyUpdateCodeSignature=false");
+		if (!key) args.push("-c.updateManifest=false");
 		rmSync(join(release, metadata), { force: true });
 	}
 	electronBuilder(args);

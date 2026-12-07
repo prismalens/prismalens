@@ -41,6 +41,7 @@ const RELEASE = {
 	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
 	"update-win32-release": "latest.yml",
 	"update-linux-release": "latest-linux.yml",
+	"update-darwin-release": "latest-mac.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: "prismalens-0.5.8.cdx.json",
@@ -61,6 +62,7 @@ const NIGHTLY = {
 	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
 	"update-win32-nightly": "nightly.yml",
 	"update-linux-nightly": "nightly-linux.yml",
+	"update-darwin-nightly": "nightly-mac.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: `prismalens-${NV}.cdx.json`,
@@ -124,10 +126,10 @@ test("--full passes on the exact release set and on the exact nightly set, and s
 			[a.status, a.stdout, a.errors, b.status, b.stdout, b.errors],
 			[
 				0,
-				`${rel}: the release set of 18 files and SHA256SUMS, exactly, each matching it\n`,
+				`${rel}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 				0,
-				`${nig}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
+				`${nig}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);
@@ -290,9 +292,9 @@ test("--channel overrides the default nightly channel and requires the stable up
 			[asNightly.status, asNightly.stdout, asRelease.status, asRelease.stdout],
 			[
 				0,
-				`${dir}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
+				`${dir}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				0,
-				`${stableDir}: the release set of 18 files and SHA256SUMS, exactly, each matching it\n`,
+				`${stableDir}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 			],
 		);
 	} finally {
@@ -350,6 +352,7 @@ test("--cli passes on a folder holding only prismalens-* archives and SHA256SUMS
 				"appimage-linux-x64",
 				"update-win32-release",
 				"update-linux-release",
+				"update-darwin-release",
 				"install-sh",
 				"install-ps1",
 				"sbom",
@@ -507,7 +510,7 @@ test("a nightly's --full --public takes its channel from the version and passes 
 			[r.status, r.stdout, r.errors],
 			[
 				0,
-				`${tag}: the nightly set of 18 files and SHA256SUMS, exactly, each matching it\n`,
+				`${tag}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);

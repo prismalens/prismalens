@@ -35,7 +35,8 @@ const extension = windows ? ".exe" : ".AppImage";
 const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0"];
 const published = new Map();
 const server = createServer((request, response) => {
-	const name = basename(decodeURIComponent(request.url ?? "/"));
+	const { pathname } = new URL(request.url ?? "/", "http://localhost");
+	const name = basename(decodeURIComponent(pathname));
 	const file = published.get(name);
 	console.log(`feed ${request.method} ${name}: ${file ? 200 : 404}`);
 	if (!file) {
@@ -58,7 +59,6 @@ function build(version, env) {
 	);
 	const out = join(temporary, version);
 	const script = join(desktop, "scripts", "build-app.mjs");
-	if (windows) node([script, "dir"], process.env);
 	node(
 		[
 			script,
@@ -110,9 +110,14 @@ async function update(executable, directory, channel, from, to) {
 	const launch = () => spawn(executable, [], { env, stdio: "inherit" });
 	const app = launch();
 	const logText = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+	const reached = (entry) => {
+		const log = logText();
+		if (log.includes("Error:")) throw new Error(log.trim());
+		return log.includes(entry);
+	};
 	try {
 		await waitFor(`the ${channel} offer`, () =>
-			logText().includes(`offered ${to} on ${channel}`),
+			reached(`offered ${to} on ${channel}`),
 		);
 		if (windows) {
 			const archive = join(dirname(executable), "resources", "app.asar");
@@ -129,7 +134,7 @@ async function update(executable, directory, channel, from, to) {
 			if (!logText().includes(`installed ${to}`)) launch();
 		}
 		await waitFor(`the updated app to start at ${to}`, () =>
-			logText().includes(`installed ${to}`),
+			reached(`installed ${to}`),
 		);
 		assert.match(
 			logText(),

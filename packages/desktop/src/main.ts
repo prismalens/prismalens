@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
 	type AppOwner,
+	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	ensureInstanceFile,
 	installedService,
@@ -28,6 +29,7 @@ import {
 	serviceOwnsWorkspace,
 	type UpdateChannel,
 	updateActionFor,
+	updateCheckDisabledBy,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
 import {
@@ -79,7 +81,6 @@ import {
 } from "./launcher.js";
 import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
-import { nativeUpdateChecker } from "./native-updates.js";
 import {
 	askNotificationText,
 	askSnapshot,
@@ -127,13 +128,7 @@ import {
 	type Target,
 } from "./supervisor.js";
 import { trayStatus } from "./tray.js";
-import {
-	backendVersion,
-	checkUpdate,
-	type Update,
-	type UpdateCheck,
-	updateCheckEnabled,
-} from "./updates.js";
+import { checkUpdate, type Update, type UpdateCheck } from "./updates.js";
 import {
 	missingPlChoice,
 	type NothingRunningChoice,
@@ -571,7 +566,11 @@ async function spawnOwned(target: Target): Promise<void> {
 				backendMain: backendMainPath,
 				port: target.port,
 				workspaceDir: workspaceDir(),
-				env: { ...process.env, PRISMALENS_APP_OWNER: appOwner() },
+				env: {
+					...process.env,
+					PRISMALENS_APP_OWNER: appOwner(),
+					PRISMALENS_DESKTOP_UPDATE_IPC: "1",
+				},
 				loginShellPath,
 				loginShellEnv,
 			}),
@@ -597,6 +596,30 @@ function adopt(backend: ChildProcess): void {
 	child = backend;
 	owned = true;
 	exited = new Promise((resolve) => backend.once("exit", () => resolve()));
+	backend.on("message", (message) => {
+		if (
+			!message ||
+			typeof message !== "object" ||
+			!("kind" in message) ||
+			message.kind !== DESKTOP_UPDATE_CHECK ||
+			!("id" in message) ||
+			typeof message.id !== "string" ||
+			!("channel" in message) ||
+			(message.channel !== "stable" && message.channel !== "nightly")
+		)
+			return;
+		const { id } = message;
+		void checkUpdate(appOwner(), message.channel).then((result) => {
+			if (!backend.connected) return;
+			const latest =
+				result.kind === "found"
+					? result.update.version
+					: result.kind === "none"
+						? null
+						: undefined;
+			backend.send({ kind: DESKTOP_UPDATE_CHECK, id, latest }, () => {});
+		});
+	});
 	backend.stderr?.on("data", (chunk: Buffer) => {
 		process.stderr.write(chunk);
 		stderrTail = appendTail(stderrTail, chunk.toString("utf8"));
@@ -985,18 +1008,9 @@ async function showStop(input: {
 
 /** A check on the channel saved now; one whose channel changed while it ran is run again. */
 async function checkRelease(): Promise<UpdateCheck> {
-	const current = backendVersion(backendMainPath);
-	const native = nativeUpdateChecker(appOwner(), process.resourcesPath);
-	if (!native && !current) return { kind: "failed" };
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const channel = updateChannel();
-		const result = native
-			? await native(channel)
-			: await checkUpdate({
-					current: current ?? "",
-					channel,
-					owner: appOwner(),
-				});
+		const result = await checkUpdate(appOwner(), channel);
 		if (updateChannel() === channel) return result;
 	}
 	return { kind: "failed" };
@@ -1507,16 +1521,14 @@ async function checkForUpdatesNow(): Promise<void> {
 
 /** Why there is nothing to download: the lookup failed, a nightly waits for stable, or it's current. */
 async function showNoUpdate(result: UpdateCheck): Promise<void> {
-	const current = backendVersion(backendMainPath);
+	const current = app.getVersion();
 	// On stable while running a nightly, nothing newer means waiting, never "up to date" (#1239).
-	const waiting =
-		current && isNightlyVersion(current) && updateChannel() === "stable";
-	const [message, detail] = !current
-		? ["Could not read this build's version", undefined]
-		: result.kind === "failed"
+	const waiting = isNightlyVersion(current) && updateChannel() === "stable";
+	const [message, detail] =
+		result.kind === "failed"
 			? [
 					"Couldn't check for updates",
-					"GitHub didn't answer, or the release channel changed during the check. Choose Check for Updates… to try again.",
+					"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
 				]
 			: waiting
 				? [
@@ -1529,9 +1541,8 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 
 /** Daily: a notification once per new version, and a tray item to download it. */
 function startUpdateChecks(): void {
-	if (DEV_URL) return;
-	const current = backendVersion(backendMainPath);
-	if (!current || !updateCheckEnabled(process.env)) return;
+	if (!app.isPackaged || updateCheckDisabledBy(process.env)) return;
+	const current = app.getVersion();
 	const check = async () => {
 		const result = await checkRelease();
 		// A failed lookup keeps the last offer; only an answer replaces it.

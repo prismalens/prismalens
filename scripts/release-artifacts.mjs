@@ -39,7 +39,7 @@ const updateMetadata = (os, channel, name) => ({
 	id: `update-${os}-${channel}`,
 	kind: "update-metadata",
 	os,
-	arch: "x64",
+	arch: os === "darwin" ? "arm64" : "x64",
 	name,
 	channels: [channel],
 	emit: true,
@@ -152,6 +152,8 @@ export const ROWS = [
 	updateMetadata("win32", "nightly", () => "nightly.yml"),
 	updateMetadata("linux", "release", () => "latest-linux.yml"),
 	updateMetadata("linux", "nightly", () => "nightly-linux.yml"),
+	updateMetadata("darwin", "release", () => "latest-mac.yml"),
+	updateMetadata("darwin", "nightly", () => "nightly-mac.yml"),
 	{
 		id: "install-sh",
 		kind: "script",

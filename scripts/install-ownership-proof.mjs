@@ -36,7 +36,6 @@ import {
 	resolveWindowsPowerShell,
 } from "../packages/@prismalens/config/dist/index.js";
 import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
-import { checkUpdate } from "../packages/desktop/dist/updates.js";
 import {
 	appCask,
 	archiveName,
@@ -47,7 +46,6 @@ import {
 	scoopManifest,
 	WINDOWS_APP_ZIP,
 } from "./install/package-manifests.mjs";
-import { installProofFetch } from "./lib/install-proof-github.mjs";
 
 const win = process.platform === "win32";
 const mac = process.platform === "darwin";
@@ -547,25 +545,7 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 				channel === "nightly" && installOwnerEntry(copy.owner).nightly
 					? "stable"
 					: channel;
-			if (copy.app) {
-				const result = await checkUpdate(
-					{
-						current: version,
-						channel: effective,
-						owner: copy.owner,
-					},
-					installProofFetch,
-				);
-				assert.notEqual(
-					result.kind,
-					"failed",
-					`portable ${effective} could not query GitHub`,
-				);
-				if (result.kind === "found")
-					assert.equal(result.update.channel, effective);
-				checks.push(`${copy.owner} ${effective} ${result.kind}`);
-				continue;
-			}
+			if (copy.app) continue;
 			const checkEnv = {
 				...shellEnv,
 				...copy.extraEnv,

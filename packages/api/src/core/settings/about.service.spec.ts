@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DESKTOP_UPDATE_CHECK } from "@prismalens/config";
 import { AboutSchema } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AboutService, latestBackup } from "./about.service.js";
@@ -45,6 +46,41 @@ function about(
 }
 
 describe("AboutService", () => {
+	it("uses the desktop parent's nightly result without probing GitHub from the backend", async () => {
+		const originalSend = process.send;
+		const requests: unknown[] = [];
+		process.send = ((message: { id: string; kind: string; channel: string }) => {
+			requests.push({ kind: message.kind, channel: message.channel });
+			queueMicrotask(() => {
+				process.emit("message", {
+					kind: DESKTOP_UPDATE_CHECK,
+					id: message.id,
+					latest: "99.0.0-nightly.20261207.1",
+				}, undefined);
+			});
+			return true;
+		}) as typeof process.send;
+		try {
+			const result = await about(
+				{
+					PRISMALENS_RUN_MODE: "electron",
+					PRISMALENS_APP_OWNER: "native-appimage",
+					PRISMALENS_DESKTOP_UPDATE_IPC: "1",
+					PRISMALENS_UPDATE_CHANNEL: "nightly",
+				},
+				async () => { throw new Error("desktop checks belong to Electron"); },
+			);
+			expect(requests).toEqual([{ kind: DESKTOP_UPDATE_CHECK, channel: "nightly" }]);
+			expect(result.update).toMatchObject({
+				check: "checked",
+				latest: "99.0.0-nightly.20261207.1",
+				available: true,
+			});
+		} finally {
+			process.send = originalSend;
+		}
+	});
+
 	it("checks GitHub itself and reports a newer release with its notes", async () => {
 		const a = await about({}, github(true));
 		expect(a.update).toMatchObject({

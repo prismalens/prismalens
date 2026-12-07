@@ -56,6 +56,7 @@ const RELEASE = [
 	"PrismaLens-Linux-x64.AppImage",
 	"latest.yml",
 	"latest-linux.yml",
+	"latest-mac.yml",
 	"install.sh",
 	"install.ps1",
 	"prismalens-0.5.8.cdx.json",
@@ -76,13 +77,14 @@ const NIGHTLY = [
 	"PrismaLens-Linux-x64.AppImage",
 	"nightly.yml",
 	"nightly-linux.yml",
+	"nightly-mac.yml",
 	"install.sh",
 	"install.ps1",
 	"prismalens-0.5.8-nightly.20261202.cdx.json",
 	"release-artifacts.json",
 ];
 
-test("stable and nightly publish 18 assets each, with SHA256SUMS attached last", () => {
+test("stable and nightly publish 19 assets each, with SHA256SUMS attached last", () => {
 	assert.deepEqual(
 		[
 			payloadNames(V, "release"),
@@ -92,7 +94,7 @@ test("stable and nightly publish 18 assets each, with SHA256SUMS attached last",
 		],
 		[RELEASE, NIGHTLY, [...RELEASE, "SHA256SUMS"], [...NIGHTLY, "SHA256SUMS"]],
 	);
-	assert.deepEqual([RELEASE.length, NIGHTLY.length], [18, 18]);
+	assert.deepEqual([RELEASE.length, NIGHTLY.length], [19, 19]);
 });
 
 test("payload pairs each name with its row, and refuses a channel that is neither release nor nightly", () => {
@@ -113,9 +115,10 @@ test("payload pairs each name with its row, and refuses a channel that is neithe
 			["appimage-linux-x64", RELEASE[11]],
 			["update-win32-release", RELEASE[12]],
 			["update-linux-release", RELEASE[13]],
+			["update-darwin-release", RELEASE[14]],
 			["install-sh", "install.sh"],
 			["install-ps1", "install.ps1"],
-			["sbom", RELEASE[16]],
+			["sbom", RELEASE[17]],
 			["manifest", "release-artifacts.json"],
 		],
 	);
@@ -349,6 +352,28 @@ test("the matrix carries id, kind, os, arch, name, channels, emit, mirror, signe
 				"function",
 			],
 			[
+				"update-darwin-release",
+				"update-metadata",
+				"darwin",
+				"arm64",
+				["release"],
+				true,
+				false,
+				true,
+				"function",
+			],
+			[
+				"update-darwin-nightly",
+				"update-metadata",
+				"darwin",
+				"arm64",
+				["nightly"],
+				true,
+				false,
+				true,
+				"function",
+			],
+			[
 				"install-sh",
 				"script",
 				null,
@@ -421,6 +446,7 @@ test("each OS publishes its desktop archives, installers and updater manifests f
 			[
 				"PrismaLens-macOS-ARM64-unsigned.zip",
 				"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
+				"latest-mac.yml",
 			],
 			[
 				"PrismaLens-Linux-X64-unsigned.zip",
@@ -436,6 +462,7 @@ test("each OS publishes its desktop archives, installers and updater manifests f
 			[
 				"PrismaLens-macOS-ARM64-unsigned.zip",
 				"PrismaLens-0.5.8-nightly.20261202-mac-arm64-unsigned.dmg",
+				"nightly-mac.yml",
 			],
 			[
 				"PrismaLens-Linux-X64-unsigned.zip",
@@ -501,7 +528,7 @@ test("a retired row stays in the matrix so old tags classify: flipping a zip to 
 				),
 				classify("PrismaLens-Windows-X64-unsigned.zip")?.row.id,
 			],
-			[18, 17, false, "zip-win32-x64"],
+			[19, 18, false, "zip-win32-x64"],
 		);
 	} finally {
 		zip.emit = true;
@@ -521,11 +548,11 @@ test("the three app zips keep their historical names as literals, whatever the m
 
 const sizeOf = (name) => name.length;
 
-test("a release's manifest lists the 17 payload files beside itself and includes installer metadata", () => {
+test("a release's manifest lists the 18 payload files beside itself and includes installer metadata", () => {
 	const m = buildManifest(V, "release", sizeOf);
 	assert.deepEqual(
 		[m.schema, m.version, m.channel, m.installCommands, m.artifacts.length],
-		[1, V, "release", INSTALL_COMMANDS, 17],
+		[1, V, "release", INSTALL_COMMANDS, 18],
 	);
 	const byName = Object.fromEntries(m.artifacts.map((a) => [a.name, a]));
 	assert.deepEqual(byName["PrismaLens-Setup-0.5.8-win-x64-unsigned.exe"], {
@@ -582,7 +609,7 @@ test("a release's manifest lists the 17 payload files beside itself and includes
 	assert.equal("release-artifacts.json" in byName, false);
 });
 
-test("a nightly's manifest lists 17 files, none primary, with the installers' notes kept", () => {
+test("a nightly's manifest lists 18 files, none primary, with the installers' notes kept", () => {
 	const m = buildManifest(NV, "nightly", sizeOf);
 	assert.deepEqual(
 		[
@@ -594,7 +621,7 @@ test("a nightly's manifest lists 17 files, none primary, with the installers' no
 		],
 		[
 			"nightly",
-			17,
+			18,
 			[],
 			[
 				"PrismaLens-Windows-X64-unsigned.zip",
@@ -714,7 +741,7 @@ test("the CLI's names, attached and desktop commands print one name per line", (
 });
 
 test("the CLI's classify prints each name's row id and mirror rule, and exits 1 with an ::error:: naming the name that is no row", () => {
-	const ok = cli("classify", RELEASE[8], "install.sh", RELEASE[16]);
+	const ok = cli("classify", RELEASE[8], "install.sh", RELEASE[17]);
 	const bad = cli("classify", "install.sh", "stray.bin");
 	assert.deepEqual(
 		[ok.status, ok.stdout, bad.status, bad.stdout, bad.stderr],
@@ -744,10 +771,10 @@ test("the CLI's manifest command writes the manifest into the folder, or to --ou
 				JSON.parse(readFileSync(out, "utf8")).artifacts.length,
 			],
 			[
-				[0, "release-artifacts.json: 17 artifacts\n"],
-				[0, "release-artifacts.json: 17 artifacts\n"],
+				[0, "release-artifacts.json: 18 artifacts\n"],
+				[0, "release-artifacts.json: 18 artifacts\n"],
 				NV,
-				17,
+				18,
 			],
 		);
 	} finally {

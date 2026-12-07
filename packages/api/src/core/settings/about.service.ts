@@ -7,6 +7,8 @@
  * release; `pl up`'s terminal notice only reaches an interactive terminal.
  */
 
+import { randomUUID } from "node:crypto";
+import { on } from "node:events";
 import { readdirSync } from "node:fs";
 import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
@@ -14,6 +16,7 @@ import { Injectable } from "@nestjs/common";
 import {
 	appOwnerOf,
 	appUpgradeCommand,
+	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	getAppDataDir,
 	installChannel,
@@ -66,6 +69,29 @@ export function latestBackup(workspaceDir: string): string | null {
 	}
 }
 
+async function checkWithDesktop(
+	channel: UpdateChannel,
+): Promise<string | null | undefined> {
+	const id = randomUUID();
+	const messages = on(process, "message", {
+		signal: AbortSignal.timeout(15_000),
+	});
+	try {
+		process.send?.({ kind: DESKTOP_UPDATE_CHECK, id, channel }, () => {});
+		for await (const [reply] of messages) {
+			if (reply?.kind === DESKTOP_UPDATE_CHECK && reply.id === id)
+				return typeof reply.latest === "string" || reply.latest === null
+					? reply.latest
+					: undefined;
+		}
+	} catch {
+		return undefined;
+	} finally {
+		await messages.return?.();
+	}
+	return undefined;
+}
+
 @Injectable()
 export class AboutService {
 	private readonly version = resolveServiceVersion();
@@ -77,6 +103,7 @@ export class AboutService {
 		nightlyOnly: boolean;
 		done: Promise<UpdateCheckCache>;
 	} | null = null;
+	private readonly desktopCache = new Map<UpdateChannel, UpdateCheckCache>();
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
 	env: NodeJS.ProcessEnv = process.env;
@@ -88,6 +115,7 @@ export class AboutService {
 		workspaceDir: string,
 		channel: UpdateChannel,
 		nightlyOnly: boolean,
+		desktop: boolean,
 	): Promise<UpdateCheckCache> {
 		while (
 			this.refreshing &&
@@ -96,13 +124,25 @@ export class AboutService {
 		)
 			await this.refreshing.done;
 		if (!this.refreshing) {
-			const done = refreshUpdateCache(
-				workspaceDir,
-				this.fetchImpl,
-				this.now(),
-				channel,
-				nightlyOnly,
-			).finally(() => {
+			const refresh = desktop
+				? checkWithDesktop(channel).then((latest) => {
+						const cache: UpdateCheckCache = {
+							checkedAt: this.now(),
+							channel,
+							latest: latest ?? null,
+							check: latest === undefined ? "failed" : "checked",
+						};
+						this.desktopCache.set(channel, cache);
+						return cache;
+					})
+				: refreshUpdateCache(
+						workspaceDir,
+						this.fetchImpl,
+						this.now(),
+						channel,
+						nightlyOnly,
+					);
+			const done = refresh.finally(() => {
 				if (this.refreshing?.done === done) this.refreshing = null;
 			});
 			this.refreshing = { channel, nightlyOnly, done };
@@ -119,6 +159,8 @@ export class AboutService {
 	): Promise<About> {
 		const workspaceDir = getAppDataDir();
 		const channel = installChannel(this.env);
+		const desktop =
+			channel === "electron" && this.env.PRISMALENS_DESKTOP_UPDATE_IPC === "1";
 		const owner = updateOwner(this.env);
 		const disabledBy = updateCheckDisabledBy(this.env);
 		const checking =
@@ -133,10 +175,17 @@ export class AboutService {
 			updateChannel === "nightly" && !!managerPackage(owner, "nightly");
 
 		let cache = checking
-			? readCache(workspaceDir, updateChannel, nightlyOnly)
+			? desktop
+				? (this.desktopCache.get(updateChannel) ?? null)
+				: readCache(workspaceDir, updateChannel, nightlyOnly)
 			: null;
 		if (checking && (opts.force || isStale(cache, this.now()))) {
-			cache = await this.refresh(workspaceDir, updateChannel, nightlyOnly);
+			cache = await this.refresh(
+				workspaceDir,
+				updateChannel,
+				nightlyOnly,
+				desktop,
+			);
 		}
 		const check = !checking
 			? "disabled"

@@ -139,6 +139,7 @@ export {
 } from "./utils/update-channel.js";
 export {
 	type AgentReleaseCache,
+	DESKTOP_UPDATE_CHECK,
 	doNotTrack,
 	fetchLatestVersion,
 	fetchNpmLatest,
