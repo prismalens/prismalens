@@ -9,7 +9,7 @@ import { getConfig, resetConfig } from "@prismalens/config";
 import Database from "better-sqlite3";
 import { expect, it, vi } from "vitest";
 
-it("releases a competing SQLite write lock while a Prisma write waits and preserves transaction rollback", async () => {
+it("releases a competing SQLite lock while a Prisma write waits and isolates unrelated writes from rollback", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-event-loop-"));
 	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "500");
@@ -24,6 +24,20 @@ it("releases a competing SQLite write lock while a Prisma write waits and preser
 		const [result] = await Promise.allSettled([write, release]);
 		expect(result).toEqual({ status: "fulfilled", value: 1 });
 		expect(await prisma.$queryRaw`SELECT id FROM writes`).toEqual([{ id: 1 }]);
+		let outsideWrite: Promise<number> | undefined;
+		await expect(
+			prisma.$transaction(async (tx) => {
+				await tx.$executeRaw`INSERT INTO writes (id) VALUES (2)`;
+				outsideWrite = prisma.$executeRaw`INSERT INTO writes (id) VALUES (3)`.then();
+				await setImmediate();
+				throw new Error("rollback only the transaction");
+			}),
+		).rejects.toThrow("rollback only the transaction");
+		await expect(outsideWrite).resolves.toBe(1);
+		expect(await prisma.$queryRaw`SELECT id FROM writes ORDER BY id`).toEqual([
+			{ id: 1 },
+			{ id: 3 },
+		]);
 		await expect(
 			prisma.$transaction(async (tx) => {
 				await tx.$executeRaw`INSERT INTO writes (id) VALUES (2)`;
@@ -40,7 +54,10 @@ it("releases a competing SQLite write lock while a Prisma write waits and preser
 				},
 			},
 		});
-		expect(await prisma.$queryRaw`SELECT id FROM writes`).toEqual([{ id: 1 }]);
+		expect(await prisma.$queryRaw`SELECT id FROM writes ORDER BY id`).toEqual([
+			{ id: 1 },
+			{ id: 3 },
+		]);
 	} finally {
 		lock.close();
 		await prisma.$disconnect();

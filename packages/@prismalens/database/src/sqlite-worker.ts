@@ -8,6 +8,7 @@ import {
 	type SqlDriverAdapter,
 	type Transaction,
 } from "@prisma/driver-adapter-utils";
+import { Mutex } from "async-mutex";
 import type {
 	Command,
 	Reply,
@@ -20,12 +21,17 @@ if (!port) throw new Error("SQLite worker requires a parent port");
 
 let adapter: SqlDriverAdapter;
 let nextTransaction = 0;
-const transactions = new Map<number, Transaction>();
+// A transaction owns the SQLite connection until its commit or rollback has finished.
+const access = new Mutex();
+const transactions = new Map<
+	number,
+	{ item: Transaction; release: () => void }
+>();
 
-function transaction(id: number): Transaction {
-	const item = transactions.get(id);
-	if (!item) throw new Error("SQLite transaction has already ended");
-	return item;
+function transaction(id: number) {
+	const entry = transactions.get(id);
+	if (!entry) throw new Error("SQLite transaction has already ended");
+	return entry;
 }
 
 async function execute(command: Command): Promise<unknown> {
@@ -36,36 +42,46 @@ async function execute(command: Command): Promise<unknown> {
 			).connect();
 			return adapter.getConnectionInfo?.();
 		case "dispose":
-			return adapter.dispose();
+			return access.runExclusive(() => adapter.dispose());
 		case "executeScript":
-			return adapter.executeScript(command.script);
+			return access.runExclusive(() => adapter.executeScript(command.script));
 		case "queryRaw":
 		case "executeRaw": {
-			const target =
-				command.transaction === undefined
-					? adapter
-					: transaction(command.transaction);
-			return target[command.kind](command.query);
+			const method = command.kind;
+			if (command.transaction === undefined)
+				return access.runExclusive<unknown>(() =>
+					adapter[method](command.query),
+				);
+			return transaction(command.transaction).item[method](command.query);
 		}
 		case "startTransaction": {
-			const item = await adapter.startTransaction(command.isolationLevel);
-			const id = ++nextTransaction;
-			transactions.set(id, item);
-			return { id, options: item.options };
+			const release = await access.acquire();
+			try {
+				const item = await adapter.startTransaction(command.isolationLevel);
+				const id = ++nextTransaction;
+				transactions.set(id, { item, release });
+				return { id, options: item.options };
+			} catch (error) {
+				release();
+				throw error;
+			}
 		}
 		case "commit":
 		case "rollback": {
-			const item = transaction(command.transaction);
+			const { item, release } = transaction(command.transaction);
 			try {
 				return await item[command.kind]();
 			} finally {
 				transactions.delete(command.transaction);
+				release();
 			}
 		}
 		case "createSavepoint":
 		case "rollbackToSavepoint":
 		case "releaseSavepoint":
-			return transaction(command.transaction)[command.kind]?.(command.name);
+			return transaction(command.transaction).item[command.kind]?.(
+				command.name,
+			);
 	}
 }
 

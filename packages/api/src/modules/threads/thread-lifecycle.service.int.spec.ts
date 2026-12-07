@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPairingLink, READ_SCOPE, prismaPairingStore } from "@prismalens/auth";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { TreeIo } from "../thread-tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
@@ -453,15 +453,18 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 				nextAt: now,
 			},
 		});
-		// Restart and invoke tick
+		// Restart and observe the scheduled boot pass.
 		await pl.stop();
 		await pl.boot();
-		const bootLifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
-		await bootLifecycle.tick(new Date(now.getTime() + 2000));
 
 		const freshPrisma = await pl.prisma();
-		const t3Crons = await freshPrisma.cronJob.findMany({ where: { investigationId: t3 } });
-		expect(t3Crons.length).toBe(0);
+		const t3Crons = await eventually(
+			() => freshPrisma.cronJob.findMany({ where: { investigationId: t3 } }),
+			(rows) => rows.length === 0,
+			"the boot pass to remove the settled thread's cron job",
+			10_000,
+		);
+		expect(t3Crons).toEqual([]);
 	}, 60_000);
 
 	it("autoSettle() ends a quiet thread whose only cron row is retired and has nothing outstanding, even while a thread it started runs, writing a jobs_ended event (2cc93e1ad)", async () => {
