@@ -245,7 +245,31 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
 		timeout: 30_000,
 	});
-	await page.getByTestId("transcript-new").click();
+	const tailRequested = Promise.withResolvers<void>();
+	const releaseTail = Promise.withResolvers<void>();
+	await page.route(
+		(url) => url.pathname === `/api/investigations/${id}/window`,
+		async (route) => {
+			tailRequested.resolve();
+			await releaseTail.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	try {
+		await page.getByTestId("transcript-new").click();
+		await tailRequested.promise;
+		// A layout adjustment in the old window can deliver a scroll before the new page.
+		await page.getByTestId("transcript-scroller").evaluate(
+			(scroller) =>
+				new Promise<void>((done) => {
+					scroller.addEventListener("scroll", () => done(), { once: true });
+					scroller.scrollTop += 100;
+				}),
+		);
+	} finally {
+		releaseTail.resolve();
+	}
 	await expect(
 		page.getByText("A new answer arrived while you read."),
 	).toBeInViewport({ timeout: 30_000 });
