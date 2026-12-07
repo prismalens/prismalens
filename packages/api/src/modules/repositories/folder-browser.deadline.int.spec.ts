@@ -164,13 +164,15 @@ describe("the folder listing's deadline (#1020)", () => {
 	});
 
 	it("a listing that closes within budget releases its slot before answering", async () => {
-		const entered = Promise.withResolvers<void>();
-		const closed = Promise.withResolvers<void>();
+		let enterClose = () => {};
+		let endClose = () => {};
+		const entered = new Promise<void>((resolve) => (enterClose = resolve));
+		const closed = new Promise<void>((resolve) => (endClose = resolve));
 		fsMock.opendir.mockResolvedValueOnce({
 			read: async () => null,
 			close: () => {
-				entered.resolve();
-				return closed.promise;
+				enterClose();
+				return closed;
 			},
 		});
 		let slotsAtAnswer: number | undefined;
@@ -179,10 +181,10 @@ describe("the folder listing's deadline (#1020)", () => {
 			return result;
 		});
 		try {
-			await entered.promise;
+			await entered;
 			expect(slotsAtAnswer).toBe(undefined);
 		} finally {
-			closed.resolve();
+			endClose();
 		}
 		expect(await first).toMatchObject({ ok: true, path: root, entries: [] });
 		expect(slotsAtAnswer).toBe(0);
