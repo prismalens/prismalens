@@ -5,7 +5,7 @@ import type { OsProcess } from "./harness-receipt.js";
 
 const SYSTEM_PROCESS_INFORMATION = 5;
 const STATUS_INFO_LENGTH_MISMATCH = 0xc0000004;
-const FILETIME_UNIX_EPOCH = 116_444_736_000_000_000n;
+const FILETIME_UNIX_EPOCH_MS = 11_644_473_600_000n;
 
 // The Win64 SYSTEM_PROCESS_INFORMATION prefix supplies all three fields in one
 // kernel record, before any PID can be reopened as a different process (#1374).
@@ -43,15 +43,15 @@ function readTable(table: Buffer): OsProcess[] {
 		const next = table.readUInt32LE(offset);
 		const pid = Number(table.readBigUInt64LE(offset + PROCESS_ID));
 		const parent = Number(table.readBigUInt64LE(offset + PARENT_ID));
-		const birth = table.readBigUInt64LE(offset + CREATION_TIME);
+		const birth = table.readBigInt64LE(offset + CREATION_TIME);
 		if (pid !== 0) {
-			if (birth < FILETIME_UNIX_EPOCH) {
+			if (birth <= 0n) {
 				throw new Error(`Windows process ${pid} has no readable creation time`);
 			}
 			processes.push({
 				pid,
 				parent,
-				created: Number((birth - FILETIME_UNIX_EPOCH) / 10_000n),
+				created: Number(birth / 10_000n - FILETIME_UNIX_EPOCH_MS),
 			});
 		}
 		if (next === 0) {
