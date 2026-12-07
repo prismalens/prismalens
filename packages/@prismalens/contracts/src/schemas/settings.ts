@@ -416,6 +416,23 @@ export const RefreshMinutesSchema = z.union([
 	z.literal(60),
 ]);
 
+/** Runs at once when nothing is set (#1334 L10); `PRISMALENS_DISPATCH_CONCURRENCY` wins over the setting. */
+export const DISPATCH_CONCURRENCY_DEFAULT = 5;
+export const DISPATCH_CONCURRENCY_RANGE = { min: 1, max: 100 } as const;
+const RunsAtOnceSchema = z
+	.number()
+	.int()
+	.min(DISPATCH_CONCURRENCY_RANGE.min)
+	.max(DISPATCH_CONCURRENCY_RANGE.max);
+/** Settings → Agents → Runs at once: a total, and a lower cap per agent where set. */
+export const DispatchConcurrencySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		total: RunsAtOnceSchema.optional(),
+		perAgent: z.partialRecord(z.enum(HARNESS_IDS), RunsAtOnceSchema).optional(),
+	}),
+);
+export type DispatchConcurrency = z.infer<typeof DispatchConcurrencySchema>;
+
 export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harness: HarnessSettingSchema,
@@ -480,6 +497,8 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		subagentConcurrency: SubagentLimitSchema.optional(),
 		/** When the user stops a turn: its running sub-agents stop too, or finish; absent is stop. */
 		subagentsOnStop: SubagentsOnStopSchema.optional(),
+		/** Runs at once, in total and per agent (#1334 L10); absent total is `DISPATCH_CONCURRENCY_DEFAULT`. */
+		concurrency: DispatchConcurrencySchema.optional(),
 		/** When the user edits a sent message: keep the agent's session up to it, or replay; absent is fork (#1193). */
 		rewindSession: z.enum(["fork", "replay"]).optional(),
 		/** Per-use defaults; an absent use follows a new thread (alert) or the parent thread (delegate). */
@@ -568,6 +587,15 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			subagentConcurrency: SubagentLimitSchema.nullable().optional(),
 			/** Host only. */
 			subagentsOnStop: SubagentsOnStopSchema.optional(),
+			/** `total: null` goes back to the default; `perAgent` merges per agent, `null` removes that cap. Host only. */
+			concurrency: z
+				.object({
+					total: RunsAtOnceSchema.nullable().optional(),
+					perAgent: z
+						.partialRecord(z.enum(HARNESS_IDS), RunsAtOnceSchema.nullable())
+						.optional(),
+				})
+				.optional(),
 			rewindSession: z.enum(["fork", "replay"]).optional(),
 			/** Merges per use; `null` goes back to the use's fallback. Host only. */
 			useDefaults: z

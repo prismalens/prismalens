@@ -92,6 +92,9 @@ export class ScenarioApp {
 		app.setGlobalPrefix(API_GLOBAL_PREFIX, {
 			exclude: API_GLOBAL_PREFIX_EXCLUDE,
 		});
+		// Client and server share this event loop: after a block, an idle socket the server timed out
+		// is still pooled and the next request on it gets ECONNRESET. So the server never times it out.
+		app.getHttpServer().keepAliveTimeout = 600_000;
 		await app.listen(0, "127.0.0.1");
 		const { port } = app.getHttpServer().address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;
@@ -466,9 +469,10 @@ export async function eventually<T>(
 	what: string,
 	timeoutMs = 15_000,
 ): Promise<T> {
-	const deadline = Date.now() + timeoutMs;
+	// performance.now(): a replay fakes Date, which would never reach a Date.now() deadline.
+	const deadline = performance.now() + timeoutMs;
 	let last: T | undefined;
-	while (Date.now() < deadline) {
+	while (performance.now() < deadline) {
 		last = await read();
 		if (ok(last)) return last;
 		// One oRPC handler serves a whole contract, so polls share its 10/s throttle

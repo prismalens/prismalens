@@ -965,15 +965,14 @@ export class InvestigationsService {
 	}
 
 	/**
-	 * A person's message through the composer: it releases parked PR deliveries and the
-	 * ceiling pause. Only the send handler calls it; tree and ask messages never do (OBJ-028, OBJ-030).
+	 * A person's message through the composer: it releases parked PR deliveries and stamps
+	 * the 7-silent-days clock. Only the send handler calls it; tree and ask messages never do (OBJ-028).
 	 */
 	async personSpoke(id: string): Promise<void> {
 		await this.releaseParkedPrDeliveries(id);
-		// One write: the pause ends and the day's admitted units stop counting (OBJ-043).
 		await this.prisma.investigation.updateMany({
-			where: { id, autoPause: { contains: '"reason":"ceiling"' } },
-			data: { autoPause: null, unitsReleasedAt: clock.date() },
+			where: { id },
+			data: { lastPersonMessageAt: clock.date() },
 		});
 	}
 

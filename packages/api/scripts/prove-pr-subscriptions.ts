@@ -511,7 +511,7 @@ async function prWakes(threadId: string) {
 		p: JSON.parse(w.payload ?? "{}") as Record<string, unknown>,
 	}));
 }
-/** Units the ceiling counted for this thread's PR wakes (wakes.service `autonomousUnits`). */
+/** Units this thread's PR wakes were admitted with. */
 async function units(threadId: string): Promise<number> {
 	return (await prWakes(threadId))
 		.filter((w) => typeof w.p.admittedAt === "string" || w.state === "done")

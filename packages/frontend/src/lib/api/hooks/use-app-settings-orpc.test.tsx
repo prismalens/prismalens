@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { THREAD_TREE_DEFAULTS } from "@prismalens/contracts";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";
@@ -103,11 +104,9 @@ describe("use-app-settings-orpc", () => {
 		});
 		expect(updateTreeSettingsSpy).toHaveBeenCalledTimes(2);
 		expect(updateTreeSettingsSpy).toHaveBeenLastCalledWith({
+			...THREAD_TREE_DEFAULTS,
 			agentsStartThreads: "allow",
 			children: 3,
-			perTree: 10,
-			turnsPerDay: 200,
-			pairPerDay: 20,
 		});
 		await hook.unmount();
 		await second.unmount();
@@ -120,11 +119,8 @@ describe("use-app-settings-orpc", () => {
 			hook.result.current.mutate({ children: 3 });
 		});
 		expect(updateTreeSettingsSpy).toHaveBeenCalledWith({
-			agentsStartThreads: "ask",
+			...THREAD_TREE_DEFAULTS,
 			children: 3,
-			perTree: 10,
-			turnsPerDay: 200,
-			pairPerDay: 20,
 		});
 		await hook.unmount();
 	});

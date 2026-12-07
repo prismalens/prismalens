@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import { watchTools } from "../gateway/tools/watches.js";
 import {
 	ThreadWatchesService,
-	WAKES_PER_DAY,
 	watchMet,
 } from "./thread-watches.service.js";
 
@@ -35,12 +34,31 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 	const events: Record<string, unknown>[] = [];
 	const wakes: { kind: string; at: Date; reason: string; state: string; payload?: Record<string, unknown> }[] = [];
 	const prs = opts.prs ?? [pr()];
+	const spoke = {
+		createdAt: new Date("2026-11-01T00:00:00.000Z"),
+		at: new Date("2026-11-24T12:00:00.000Z") as Date | null,
+		events: [] as { event: string }[],
+	};
 	const prisma = {
-		investigation: { findUnique: vi.fn(async () => ({ id: THREAD })) },
+		investigation: {
+			findUnique: vi.fn(async () => ({
+				id: THREAD,
+				createdAt: spoke.createdAt,
+				lastPersonMessageAt: spoke.at,
+			})),
+			updateMany: vi.fn(async ({ data }: { data: { lastPersonMessageAt?: Date } }) => {
+				if (data.lastPersonMessageAt) spoke.at = data.lastPersonMessageAt;
+				return { count: 1 };
+			}),
+		},
+		investigationEvent: {
+			findMany: vi.fn(async () => spoke.events),
+		},
 		threadWake: {
 			count: vi.fn(async ({ where }: { where: { kind: { in: string[] } } }) =>
 				wakes.filter((w) => where.kind.in.includes(w.kind)).length,
 			),
+			findMany: vi.fn(async () => wakes.map((_, i) => ({ id: `wake-id-${i}` }))),
 		},
 		$transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
 			const beforeWakes = structuredClone(wakes);
@@ -91,7 +109,7 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 		subs as never,
 		bus as never,
 	);
-	return { svc, events, wakes, prs, prSvc, wakeSvc, subs, bus, prisma };
+	return { svc, events, wakes, prs, prSvc, wakeSvc, subs, bus, prisma, spoke };
 }
 
 describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)", () => {
@@ -139,19 +157,60 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		expect(wakeup?.input.safeParse({ delaySeconds: 86_401, reason: "x" }).success).toBe(false);
 	});
 
-	it("Given an agent that keeps waking its thread, Then past the day's budget the wake is refused as limit_reached", async () => {
+	it("accepts 13 wakes in a day, and each later one replaces the pending wake", async () => {
 		const h = harness();
-		for (let i = 0; i < WAKES_PER_DAY; i++) expect(await h.svc.wakeup(THREAD, 60, `again ${i}`)).not.toHaveProperty("error");
-		expect(await h.svc.wakeup(THREAD, 60, "once more")).toMatchObject({ limit: true });
-		const [tool] = watchTools(h.svc);
-		expect(await tool?.run({ delaySeconds: 60, reason: "x" }, { runId: THREAD, signal: new AbortController().signal })).toMatchObject({ failure: { error: "limit_reached" } });
-		expect(tool?.serves.attended).toBe(true);
+		const results: Awaited<ReturnType<typeof h.svc.wakeup>>[] = [];
+		for (let i = 0; i < 13; i++) results.push(await h.svc.wakeup(THREAD, 60, `again ${i}`));
+		expect(results.map((r) => ("replaced" in r ? r.replaced : r.error))).toEqual([
+			false,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+			true,
+		]);
+		expect(h.wakes.filter((w) => w.state === "pending")).toEqual([
+			expect.objectContaining({
+				kind: "agent",
+				reason: "The wake you scheduled (pl_wakeup_schedule) is due: again 12",
+			}),
+		]);
+		expect(watchTools(h.svc)[0]?.serves.attended).toBe(true);
 	});
 
-	it("Given a day of PR-watch wakes, Then they count in the budget: no more wakes", async () => {
-		const h = harness();
-		for (let i = 0; i < WAKES_PER_DAY; i++) h.wakes.push({ kind: "pr_watch", at: new Date(), reason: `r${i}`, state: "done", payload: {} });
-		expect(await h.svc.wakeup(THREAD, 60, "again")).toMatchObject({ limit: true });
+	it("refuses a wake 8 days after the person last wrote, and accepts one at exactly 7 days", async () => {
+		const late = harness();
+		late.spoke.at = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+		expect(await late.svc.wakeup(THREAD, 60, "late")).toEqual({
+			error: "The user has not written in this thread for 7 days.",
+			silent: true,
+		});
+		const [tool] = watchTools(late.svc);
+		expect(
+			await tool?.run(
+				{ delaySeconds: 60, reason: "late" },
+				{ runId: THREAD, signal: new AbortController().signal },
+			),
+		).toMatchObject({
+			failure: {
+				error: "disabled",
+				message: "The user has not written in this thread for 7 days.",
+				next: "Ask the user to keep this running.",
+			},
+		});
+
+		const edge = harness();
+		edge.spoke.at = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+		const accepted = await edge.svc.wakeup(THREAD, 120, "on the day");
+		expect(accepted).toMatchObject({ replaced: false });
+		expect(accepted).not.toHaveProperty("error");
 	});
 
 	it("delegates subscribe, unsubscribe and subscriptions to PrSubscriptionsService", async () => {
