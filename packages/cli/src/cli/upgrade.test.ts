@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import {
@@ -133,9 +133,8 @@ describe("upgradeArgv", () => {
 			"curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.1",
 		]);
 		const root = process.env.SystemRoot;
-		const powershell = root && process.platform === "win32"
-			? win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-			: "powershell.exe";
+		const installed = root && win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+		const powershell = installed && process.platform === "win32" && existsSync(installed) ? installed : "powershell.exe";
 		expect(upgradeArgv("installer", "0.5.1", "win32")?.[0]).toBe(powershell);
 		expect(upgradeArgv("homebrew", "0.5.1", "darwin")).toEqual(["brew", "upgrade", "prismalens"]);
 		expect(upgradeArgv("scoop", "0.5.1", "win32")).toEqual(["cmd", "/c", "scoop", "update", "prismalens"]);

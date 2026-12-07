@@ -13,6 +13,8 @@ test("flags bare PowerShell names in spawn calls, argv and command descriptors",
 		"const tool = { command: `PowerShell` }",
 		'spawn("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe", args)',
 		"spawn(resolveWindowsPowerShell(), args)",
+		'execSync("powershell.exe -NoProfile -Command Get-Process")',
+		'const note = "Windows PowerShell is missing"',
 	].join("\n");
-	assert.deepEqual(findBarePowerShell("commands.ts", source), [2, 3, 4]);
+	assert.deepEqual(findBarePowerShell("commands.ts", source), [2, 3, 4, 7]);
 });

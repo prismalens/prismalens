@@ -15,7 +15,7 @@ export function findBarePowerShell(file, source) {
 	const visit = (node) => {
 		if (
 			ts.isStringLiteralLike(node) &&
-			/^powershell(?:\.exe)?$/i.test(node.text)
+			/^powershell(?:\.exe)?(?:\s|$)/i.test(node.text)
 		) {
 			const declaration = node.parent.parent?.parent;
 			// The shell-language set holds Markdown labels for syntax highlighting.
