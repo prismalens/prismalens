@@ -5,6 +5,7 @@ import { ORPCError } from "@orpc/nest";
 import type { HarnessSelection } from "@prismalens/config/harness-selection";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../../core/harness/harness.service.js";
+import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { DraftsService } from "../composer/drafts.service.js";
 import type { IntegrationsService } from "../integrations/integrations.service.js";
@@ -729,6 +730,16 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
 				expect.objectContaining({ harness: "opencode" }),
 			);
+		});
+
+		it.each(["investigate", "chat"] as const)("returns a conflict and queues no job when reset wins: %s", async (action) => {
+			const t = make({ ready: true });
+			const reset = new ResetInProgressError();
+			t.investigationsService.startOrGet.mockRejectedValueOnce(reset);
+			await expect(t.handlers[action]({
+				input: { id: mockIncident.id, text: "start" },
+			})).rejects.toMatchObject({ code: "CONFLICT", message: reset.message });
+			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 		});
 
 		it("carries the request's choice on the job, investigate and chat alike", async () => {
