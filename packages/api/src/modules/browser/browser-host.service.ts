@@ -1152,11 +1152,14 @@ export class BrowserHostService implements OnModuleDestroy {
 			void cdp
 				.send("Page.screencastFrameAck", { sessionId: f.sessionId })
 				.catch(() => {});
+			const { deviceWidth: width, deviceHeight: height } = f.metadata;
+			const viewport = tab.page.viewportSize() ?? VIEWPORT;
+			if (width !== viewport.width || height !== viewport.height) return;
 			this.emit(tab, {
 				kind: "frame",
 				data: f.data,
-				width: f.metadata.deviceWidth,
-				height: f.metadata.deviceHeight,
+				width,
+				height,
 			});
 		});
 		await this.screencast(cdp, tab.page.viewportSize() ?? VIEWPORT);

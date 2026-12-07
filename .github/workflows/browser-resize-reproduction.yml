@@ -3,7 +3,9 @@ name: Browser resize reproduction
 on:
   push:
     branches: [fix/mainred3]
-    paths: [.github/workflows/browser-resize-reproduction.yml]
+    paths:
+      - .github/workflows/browser-resize-reproduction.yml
+      - packages/api/src/modules/browser/browser-host.service.ts
 
 permissions:
   contents: read

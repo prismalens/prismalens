@@ -68,7 +68,7 @@ afterAll(async () => {
 }, 30_000);
 
 describe("BrowserHostService.resize", () => {
-	it("publishes the initial and resized viewport without CDP frames, restarts the cast, and remembers the size for later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
+	it("publishes initial and resized frames without relying on CDP, preserves the resize frame when an old CDP frame arrives, and remembers the size for later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
 			ctx.skip(skipReason);
 			return;
@@ -121,6 +121,22 @@ describe("BrowserHostService.resize", () => {
 				maxHeight: 360,
 				everyNthFrame: 1,
 			});
+			const cast = casts[0];
+			if (!cast) throw new Error("browser did not open a CDP session");
+			const onFrame = vi.mocked(cast.on).mock.calls.find(
+				([event]) => String(event) === "Page.screencastFrame",
+			)?.[1];
+			if (!onFrame) throw new Error("browser did not subscribe to CDP frames");
+			const stale = {
+				method: "Page.screencastFrame",
+				data: "old-frame",
+				sessionId: 0,
+				metadata: { deviceWidth: 640, deviceHeight: 480 },
+			};
+			onFrame(stale);
+			expect(cast.send).toHaveBeenLastCalledWith("Page.screencastFrameAck", {
+				sessionId: 0,
+			});
 			phase = "read the post-resize frame at 500 × 360";
 			const resizedFrame = await Promise.race([
 				nextEvent(stream1, (e) => e.kind === "frame"),
@@ -128,6 +144,22 @@ describe("BrowserHostService.resize", () => {
 			]);
 			expect(resizedFrame).toMatchObject({
 				kind: "frame",
+				width: 500,
+				height: 360,
+			});
+			const live = {
+				...stale,
+				data: "live-frame",
+				sessionId: 1,
+				metadata: { deviceWidth: 500, deviceHeight: 360 },
+			};
+			onFrame(live);
+			expect(cast.send).toHaveBeenLastCalledWith("Page.screencastFrameAck", {
+				sessionId: 1,
+			});
+			expect(await nextEvent(stream1, (e) => e.kind === "frame")).toEqual({
+				kind: "frame",
+				data: "live-frame",
 				width: 500,
 				height: 360,
 			});
