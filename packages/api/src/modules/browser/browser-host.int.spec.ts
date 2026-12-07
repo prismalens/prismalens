@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -147,6 +148,21 @@ describe("BrowserHostService.resize", () => {
 				width: 500,
 				height: 360,
 			});
+			assert(typeof resizedFrame === "object" && resizedFrame.kind === "frame");
+			expect(
+				Buffer.from(resizedFrame.data, "base64").subarray(0, 3).toString("hex"),
+			).toBe("ffd8ff");
+			const dimensions = await cast.send("Runtime.evaluate", {
+				expression: `(async () => {
+					const image = new Image();
+					image.src = ${JSON.stringify(`data:image/jpeg;base64,${resizedFrame.data}`)};
+					await image.decode();
+					return [image.naturalWidth, image.naturalHeight];
+				})()`,
+				awaitPromise: true,
+				returnByValue: true,
+			});
+			expect(dimensions.result.value).toEqual([500, 360]);
 			const live = {
 				...stale,
 				data: "live-frame",
