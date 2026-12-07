@@ -3,54 +3,48 @@
 
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { resolveWindowsPowerShell } from "@prismalens/config";
 import { expect, it, vi } from "vitest";
-import { containPrevious, osHost } from "./harness-receipt.js";
-import { WINDOWS_PROCESS_SNAPSHOT } from "./windows-process-snapshot.js";
+import { osHost } from "./harness-receipt.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+	const childProcess = await importOriginal<typeof import("node:child_process")>();
+	return { ...childProcess, execFile: vi.fn(childProcess.execFile) };
+});
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const platformReason = "Windows PowerShell process listing requires Windows";
+const platformReason = "Win32 process snapshot requires Windows";
 const listProcesses = process.platform === "win32" ? it : it.skip;
 
 listProcesses(
-	`lists the current process with only System32 on PATH (${platformReason})`,
+	`lists the current process with only System32 on PATH and no subprocess (${platformReason})`,
 	async () => {
 		const systemRoot = process.env.SystemRoot;
 		if (!systemRoot) throw new Error("SystemRoot is required on this Windows runner");
 		vi.stubEnv("PATH", join(systemRoot, "System32"));
+		const subprocess = vi.mocked(execFile).mockImplementation(() => {
+			throw new Error("A process listing cannot launch a subprocess");
+		});
 		try {
 			const processes = await osHost().list();
 			expect(processes.find(({ pid }) => pid === process.pid)?.parent).toBe(
 				process.ppid,
 			);
 		} finally {
+			subprocess.mockReset();
 			vi.unstubAllEnvs();
 		}
 	},
 );
 
 listProcesses(
-	`refuses containment when a live process postdates the snapshot boundary (${platformReason})`,
+	`lists the same live process when the wall clock predates its creation (${platformReason})`,
 	async () => {
-		const script = WINDOWS_PROCESS_SNAPSHOT.replace(
-			"GetSystemTimePreciseAsFileTime(out boundary);",
-			"boundary = 1;",
-		);
-		const probe = promisify(execFile)(
-			resolveWindowsPowerShell(),
-			[
-				"-NoProfile",
-				"-NonInteractive",
-				"-EncodedCommand",
-				Buffer.from(script, "utf16le").toString("base64"),
-			],
-			{ windowsHide: true },
-		).then(() => []);
-		await expect(probe).rejects.toThrow("Process creation time postdates the snapshot boundary");
-		const host = { ...osHost(), list: () => probe, sleep: async () => {}, kill: vi.fn() };
-		await expect(containPrevious({ pid: process.pid, startedAt: Date.now() }, host)).resolves.toBe(false);
-		expect(host.kill).not.toHaveBeenCalled();
+		const own = async () => (await osHost().list()).find(({ pid }) => pid === process.pid);
+		const before = await own();
+		if (!before) throw new Error("Windows must include the running test process");
+		expect(before.created).toBeGreaterThan(0);
+		using clock = vi.spyOn(Date, "now").mockReturnValue(before.created - 1);
+		expect(await own()).toEqual(before);
 	},
 );

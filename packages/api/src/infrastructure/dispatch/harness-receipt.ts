@@ -6,10 +6,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { resolveWindowsPowerShell } from "@prismalens/config";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
-import { WINDOWS_PROCESS_SNAPSHOT } from "./windows-process-snapshot.js";
+import { listWindowsProcesses } from "./windows-process-snapshot.js";
 
 /**
  * A run's harness pid on disk, so the next boot can prove the agent from before
@@ -500,25 +499,6 @@ function bootId(): string | null {
 	}
 }
 
-const LIST_ARGS = [
-	"-NoProfile",
-	"-NonInteractive",
-	"-EncodedCommand",
-	Buffer.from(WINDOWS_PROCESS_SNAPSHOT, "utf16le").toString("base64"),
-];
-
-function parseList(stdout: string): OsProcess[] {
-	return stdout
-		.split(/\r?\n/)
-		.map((line) => line.trim().split(/\s+/).map(Number))
-		.filter((n) => n.length === 3 && n.every(Number.isFinite))
-		.map(([pid, parent, created]) => ({
-			pid: pid as number,
-			parent: parent as number,
-			created: created as number,
-		}));
-}
-
 /**
  * `list`, shared: concurrent callers share one call, and one that asks while a call runs
  * shares the next, so it never sees processes from before it asked.
@@ -548,18 +528,4 @@ export function coalescedList(
 }
 
 /** One Windows process snapshot at a time for every caller in this process. */
-const listWindowsProcessesAsync = coalescedList(listOnce);
-
-async function listOnce(): Promise<OsProcess[]> {
-	const { stdout } = await promisify(execFile)(
-		resolveWindowsPowerShell(),
-		LIST_ARGS,
-		{
-			encoding: "utf8",
-			windowsHide: true,
-			timeout: 20_000,
-			maxBuffer: 8 * 1024 * 1024,
-		},
-	);
-	return parseList(stdout);
-}
+const listWindowsProcessesAsync = coalescedList(listWindowsProcesses);

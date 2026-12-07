@@ -1,73 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Tool Help supplies parent IDs without WMI. A creation time newer than the snapshot
-// boundary cannot identify the PID that supplied the parent ID.
-export const WINDOWS_PROCESS_SNAPSHOT = `
-$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
+import type { OsProcess } from "./harness-receipt.js";
 
-public static class ProcessSnapshot {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ProcessEntry {
-        public uint Size, Usage, Pid;
-        public UIntPtr DefaultHeapId;
-        public uint ModuleId, Threads, ParentPid;
-        public int BasePriority;
-        public uint Flags;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string ExeFile;
-    }
+const SYSTEM_PROCESS_INFORMATION = 5;
+const STATUS_INFO_LENGTH_MISMATCH = 0xc0000004;
+const FILETIME_UNIX_EPOCH = 116_444_736_000_000_000n;
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint pid);
+// The Win64 SYSTEM_PROCESS_INFORMATION prefix supplies all three fields in one
+// kernel record, before any PID can be reopened as a different process (#1374).
+const CREATION_TIME = 0x20;
+const PROCESS_ID = 0x50;
+const PARENT_ID = 0x58;
+const HEADER_BYTES = 0x60;
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool Process32First(SafeFileHandle snapshot, ref ProcessEntry entry);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool Process32Next(SafeFileHandle snapshot, ref ProcessEntry entry);
-
-    [DllImport("kernel32.dll")]
-    private static extern void GetSystemTimePreciseAsFileTime(out long time);
-
-    [DllImport("kernel32.dll")]
-    private static extern SafeFileHandle OpenProcess(uint access, bool inherit, uint pid);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool GetProcessTimes(SafeFileHandle process, out long created,
-        out long exited, out long kernel, out long user);
-
-    public static void Write() {
-        const uint SnapshotProcess = 0x00000002;
-        const uint QueryLimitedInformation = 0x1000;
-        const int NoMoreFiles = 18;
-        long boundary;
-        GetSystemTimePreciseAsFileTime(out boundary);
-        using (var snapshot = CreateToolhelp32Snapshot(SnapshotProcess, 0)) {
-            if (snapshot.IsInvalid) throw new Win32Exception();
-            var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf(typeof(ProcessEntry)) };
-            if (!Process32First(snapshot, ref entry)) throw new Win32Exception();
-            do {
-                using (var process = OpenProcess(QueryLimitedInformation, false, entry.Pid)) {
-                    long created, exited, kernel, user;
-                    if (process.IsInvalid || !GetProcessTimes(process, out created, out exited, out kernel, out user))
-                        continue;
-                    if (created > boundary)
-                        throw new InvalidOperationException("Process creation time postdates the snapshot boundary");
-                    long millis = DateTimeOffset.FromFileTime(created).ToUnixTimeMilliseconds();
-                    Console.WriteLine("{0} {1} {2}", entry.Pid, entry.ParentPid, millis);
-                }
-            } while (Process32Next(snapshot, ref entry));
-            int error = Marshal.GetLastWin32Error();
-            if (error != NoMoreFiles) throw new Win32Exception(error);
-        }
-    }
+async function bindQuery() {
+	if (process.arch !== "x64" && process.arch !== "arm64") {
+		throw new Error(
+			`Unsupported Windows process snapshot architecture: ${process.arch}`,
+		);
+	}
+	const { DataType, define, open } = await import("ffi-rs");
+	const { I32, U32, U8Array } = DataType;
+	const library = "ntdll.dll";
+	open({ library, path: library });
+	return define({
+		NtQuerySystemInformation: {
+			library,
+			retType: I32,
+			paramsType: [I32, U8Array, U32, U8Array],
+		},
+	}).NtQuerySystemInformation;
 }
-'@
-[ProcessSnapshot]::Write()
-`;
+
+let query: ReturnType<typeof bindQuery> | undefined;
+
+function readTable(table: Buffer): OsProcess[] {
+	const processes: OsProcess[] = [];
+	for (let offset = 0; ; ) {
+		if (offset + HEADER_BYTES > table.length)
+			throw new Error("Truncated Windows process record");
+		const next = table.readUInt32LE(offset);
+		const pid = Number(table.readBigUInt64LE(offset + PROCESS_ID));
+		const parent = Number(table.readBigUInt64LE(offset + PARENT_ID));
+		const birth = table.readBigUInt64LE(offset + CREATION_TIME);
+		if (pid !== 0 && birth >= FILETIME_UNIX_EPOCH) {
+			processes.push({
+				pid,
+				parent,
+				created: Number((birth - FILETIME_UNIX_EPOCH) / 10_000n),
+			});
+		}
+		if (next === 0) {
+			if (!processes.some(({ pid }) => pid === process.pid)) {
+				throw new Error("Windows process table omitted the current process");
+			}
+			return processes;
+		}
+		if (next < HEADER_BYTES)
+			throw new Error("Invalid Windows process record offset");
+		offset += next;
+	}
+}
+
+export async function listWindowsProcesses(): Promise<OsProcess[]> {
+	query ??= bindQuery();
+	const read = await query;
+	const length = Buffer.alloc(4);
+	let table = Buffer.alloc(256 * 1024);
+	for (;;) {
+		const status =
+			read([SYSTEM_PROCESS_INFORMATION, table, table.length, length]) >>> 0;
+		const bytes = length.readUInt32LE();
+		if (status === 0 && bytes <= table.length)
+			return readTable(table.subarray(0, bytes));
+		if (status !== STATUS_INFO_LENGTH_MISMATCH || bytes <= table.length) {
+			throw new Error(
+				`Windows process query failed (NTSTATUS 0x${status.toString(16)})`,
+			);
+		}
+		table = Buffer.alloc(bytes);
+	}
+}
