@@ -2649,7 +2649,7 @@ test("the attach step uploads only the matrix's desktop names for a release, lea
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf("v0.5.8", names)]);
-	assert.equal(names.length, 6);
+	assert.equal(names.length, 9);
 });
 
 test("the attach step uploads a nightly's installers and portable zips under the nightly's tag", () => {
@@ -2662,7 +2662,7 @@ test("the attach step uploads a nightly's installers and portable zips under the
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf(`v${v}`, names)]);
-	assert.equal(names.length, 6);
+	assert.equal(names.length, 9);
 });
 
 test("the attach step fails naming the file the build did not make, and uploads nothing", () => {
@@ -2682,7 +2682,7 @@ test("the attach step fails naming the file the build did not make, and uploads 
 	assert.deepEqual(r.calls, []);
 });
 
-test("the inventory compares the draft with the payload plus SHA256SUMS by name: these 16 on a release, and as many with one renamed fail", () => {
+test("the inventory requires all 19 release assets by name, including SHA256SUMS", () => {
 	assert.deepEqual(attachedNames("0.5.8", "release"), [
 		"prismalens-0.5.8-darwin-arm64.tar.gz",
 		"prismalens-0.5.8-darwin-x64.tar.gz",
@@ -2695,6 +2695,9 @@ test("the inventory compares the draft with the payload plus SHA256SUMS by name:
 		"PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 		"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 		"prismalens-app_0.5.8_amd64-unsigned.deb",
+		"PrismaLens-Linux-x64.AppImage",
+		"latest.yml",
+		"latest-linux.yml",
 		"install.sh",
 		"install.ps1",
 		"prismalens-0.5.8.cdx.json",

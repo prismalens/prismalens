@@ -4,6 +4,7 @@
 import { type ChildProcess, execFile, spawnSync } from "node:child_process";
 import {
 	accessSync,
+	appendFileSync,
 	existsSync,
 	constants as fsConstants,
 	lstatSync,
@@ -78,6 +79,7 @@ import {
 } from "./launcher.js";
 import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
+import { nativeUpdateChecker } from "./native-updates.js";
 import {
 	askNotificationText,
 	askSnapshot,
@@ -287,6 +289,28 @@ async function openUpdate(
 ): Promise<void> {
 	const fresh = await offerToOpen(found, checked, offerIo);
 	if (fresh === undefined) return;
+	if (fresh?.downloadAndInstall) {
+		const { response } = await dialog.showMessageBox({
+			title: TITLE,
+			message: `PrismaLens ${fresh.version} is available`,
+			buttons: ["Download and restart", "Cancel"],
+			defaultId: 0,
+			cancelId: 1,
+		});
+		if (response === 0) {
+			try {
+				await installNativeUpdate(fresh);
+			} catch (error) {
+				console.warn("Native update download failed", error);
+				await dialog.showMessageBox({
+					title: TITLE,
+					message: "Couldn't download the update",
+					detail: "Choose Check for Updates… to try again.",
+				});
+			}
+		}
+		return;
+	}
 	const action = updateActionFor(
 		"electron",
 		appOwner(),
@@ -962,13 +986,54 @@ async function showStop(input: {
 /** A check on the channel saved now; one whose channel changed while it ran is run again. */
 async function checkRelease(): Promise<UpdateCheck> {
 	const current = backendVersion(backendMainPath);
-	if (!current) return { kind: "failed" };
+	const native = nativeUpdateChecker(appOwner(), process.resourcesPath);
+	if (!native && !current) return { kind: "failed" };
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const channel = updateChannel();
-		const result = await checkUpdate({ current, channel, owner: appOwner() });
+		const result = native
+			? await native(channel)
+			: await checkUpdate({
+					current: current ?? "",
+					channel,
+					owner: appOwner(),
+				});
 		if (updateChannel() === channel) return result;
 	}
 	return { kind: "failed" };
+}
+
+let installingUpdate = false;
+async function installNativeUpdate(found: Update): Promise<void> {
+	const stillSelected = () => !quitting && updateChannel() === found.channel;
+	if (installingUpdate || !stillSelected()) return;
+	installingUpdate = true;
+	try {
+		await found.downloadAndInstall?.(stillSelected);
+	} finally {
+		installingUpdate = false;
+	}
+}
+
+async function smokeNativeUpdate(log: string): Promise<void> {
+	const report = (entry: string) => appendFileSync(log, `${entry}\n`);
+	const version = app.getVersion();
+	report(`running ${version} (${appOwner()})`);
+	if (version === process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION) {
+		report(`installed ${version}`);
+		app.quit();
+		return;
+	}
+	const result = await checkRelease();
+	if (
+		result.kind !== "found" ||
+		result.update.version !==
+			process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION ||
+		!result.update.downloadAndInstall
+	) {
+		throw new Error(`Native updater returned ${JSON.stringify(result)}`);
+	}
+	report(`offered ${result.update.version} on ${result.update.channel}`);
+	await installNativeUpdate(result.update);
 }
 
 async function newerRelease(): Promise<Update | null> {
@@ -1564,6 +1629,16 @@ if (!app.requestSingleInstanceLock()) {
 	app
 		.whenReady()
 		.then(async () => {
+			const smoke = process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE;
+			if (smoke) {
+				try {
+					await smokeNativeUpdate(smoke);
+				} catch (error) {
+					appendFileSync(smoke, `${String(error)}\n`);
+					app.exit(1);
+				}
+				return;
+			}
 			// Taskbar grouping and notifications key on this; it matches the build's appId.
 			if (process.platform === "win32")
 				app.setAppUserModelId(APP_USER_MODEL_ID);

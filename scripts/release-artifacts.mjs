@@ -35,6 +35,19 @@ export const INSTALL_COMMANDS = {
 };
 
 const BOTH = ["release", "nightly"];
+const updateMetadata = (os, channel, name) => ({
+	id: `update-${os}-${channel}`,
+	kind: "update-metadata",
+	os,
+	arch: "x64",
+	name,
+	channels: [channel],
+	emit: true,
+	mirror: false,
+	signed: false,
+	primary: false,
+	consumers: ["desktop updater"],
+});
 const cli = (target, os, arch) => ({
 	id: `cli-${target}`,
 	kind: "cli-archive",
@@ -121,6 +134,24 @@ export const ROWS = [
 		primary: true,
 		consumers: ["site", "release notes"],
 	},
+	{
+		id: "appimage-linux-x64",
+		kind: "installer",
+		format: "AppImage",
+		os: "linux",
+		arch: "x64",
+		name: () => "PrismaLens-Linux-x64.AppImage",
+		channels: BOTH,
+		emit: true,
+		mirror: "newest",
+		signed: false,
+		primary: false,
+		consumers: ["desktop updater"],
+	},
+	updateMetadata("win32", "release", () => "latest.yml"),
+	updateMetadata("win32", "nightly", () => "nightly.yml"),
+	updateMetadata("linux", "release", () => "latest-linux.yml"),
+	updateMetadata("linux", "nightly", () => "nightly-linux.yml"),
 	{
 		id: "install-sh",
 		kind: "script",
@@ -211,7 +242,9 @@ export const desktopNames = (version, channel, os) =>
 		.filter(
 			(p) =>
 				p.row.os === os &&
-				(p.row.kind === "app-zip" || p.row.kind === "installer"),
+				(p.row.kind === "app-zip" ||
+					p.row.kind === "installer" ||
+					p.row.kind === "update-metadata"),
 		)
 		.map((p) => p.name);
 

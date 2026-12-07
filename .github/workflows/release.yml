@@ -125,6 +125,8 @@ jobs:
     needs: draft
     if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-desktop-app.yml
+    secrets:
+      ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
     permissions:

@@ -17,8 +17,8 @@ export const DESKTOP_ENTRY_MARKER = "X-PrismaLens-Installer=true";
 export type Shortcut = { target: string; appUserModelId?: string };
 
 /** Which artifact packed this copy: build-app.mjs writes resources/app-owner.json per artifact (#1239). */
-export type AppStamp = "zip" | "nsis" | "dmg" | "deb";
-const STAMPS: readonly AppStamp[] = ["zip", "nsis", "dmg", "deb"];
+export type AppStamp = "zip" | "nsis" | "dmg" | "deb" | "appimage";
+const STAMPS: readonly AppStamp[] = ["zip", "nsis", "dmg", "deb", "appimage"];
 
 /** The stamp's kind, or null when the file is missing or isn't exactly {"kind":"<one of them>"}. */
 export function readAppStamp(
@@ -163,7 +163,7 @@ export function planLauncher(
 	readShortcut: (path: string) => Shortcut | null,
 ): LauncherPlan {
 	// A native package wrote this copy's launcher and removes it on uninstall; another would outlive it.
-	if (env.stamp === "nsis" || env.stamp === "deb")
+	if (env.stamp === "nsis" || env.stamp === "deb" || env.stamp === "appimage")
 		return {
 			kind: "none",
 			reason: `the ${env.stamp} package owns this copy's launcher`,

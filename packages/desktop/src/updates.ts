@@ -5,7 +5,7 @@
  * The desktop app's "a newer PrismaLens is out" check (#717, #1239). It reads GitHub's public
  * releases list, with no id, on the channel saved in the workspace the app serves. A native
  * install is offered only a release that carries this OS's installer, linked directly.
- * Auto-update waits for signed builds (#697); until then this links the download.
+ * Download-only installs and older native builds without updater metadata use this lookup.
  */
 
 import { createHash } from "node:crypto";
@@ -55,7 +55,12 @@ export function releaseUrl(version: string): string {
 }
 
 /** What to offer: the version, the channel it was found on, and the page or file to open. */
-export type Update = { version: string; channel: UpdateChannel; url: string };
+export type Update = {
+	version: string;
+	channel: UpdateChannel;
+	url: string;
+	downloadAndInstall?: (stillSelected: () => boolean) => Promise<void>;
+};
 
 type Release = { tag_name?: unknown; draft?: unknown; assets?: unknown };
 type Manifest = {

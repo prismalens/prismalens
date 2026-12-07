@@ -73,6 +73,7 @@ export const nsis = defineInstallOwner({
 	desktop: "Download the desktop installer",
 	stamp: "nsis",
 	format: "exe",
+	selfUpdate: "nsis",
 });
 
 export const dmg = defineInstallOwner({
@@ -91,6 +92,16 @@ export const deb = defineInstallOwner({
 	desktop: "Download the desktop installer",
 	stamp: "deb",
 	format: "deb",
+});
+
+export const appImage = defineInstallOwner({
+	kind: "installOwner",
+	id: "native-appimage",
+	label: "Linux AppImage",
+	desktop: "Download the AppImage",
+	stamp: "appimage",
+	format: "AppImage",
+	selfUpdate: "appimage",
 });
 
 export const portable = defineInstallOwner({

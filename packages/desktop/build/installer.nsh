@@ -21,7 +21,7 @@
   ${EndIf}
 !macroend
 
-; The copy of this installer electron-builder caches for its updater, which PrismaLens doesn't use.
+; Keep the updater's cached installer during an in-place upgrade.
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
@@ -33,5 +33,6 @@
 ; Only the files this build shipped, so a file the user put in the folder survives (build-app.mjs writes the list).
 !macro customRemoveFiles
   SetOutPath $TEMP
+  Delete "$INSTDIR\resources\app-update.yml"
   !include "${BUILD_RESOURCES_DIR}\installed-files.nsh"
 !macroend

@@ -172,6 +172,8 @@ jobs:
     needs: nightly-draft
     if: needs.nightly-draft.outputs.build == 'true'
     uses: ./.github/workflows/build-desktop-app.yml
+    secrets:
+      ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
     with:
       release-tag: v${{ needs.nightly-draft.outputs.version }}
       version: ${{ needs.nightly-draft.outputs.version }}

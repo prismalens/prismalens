@@ -16,6 +16,7 @@ export interface InstallOwnerSpec {
 	nightly?: string;
 	stamp?: string;
 	format?: string;
+	selfUpdate?: "nsis" | "appimage";
 	packages?: {
 		stable: { cli: string; desktop: string };
 		nightly: { cli: string; desktop: string };

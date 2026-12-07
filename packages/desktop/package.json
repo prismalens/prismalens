@@ -27,6 +27,7 @@
 		"@prismalens/auth": "workspace:*",
 		"@prismalens/config": "workspace:*",
 		"electron-context-menu": "5.1.0",
+		"electron-updater": "7.0.0-alpha.16",
 		"electron-window-state": "5.0.3"
 	},
 	"devDependencies": {
@@ -34,7 +35,7 @@
 		"@types/node": "catalog:",
 		"concurrently": "^10.0.7",
 		"electron": "45.5.0",
-		"electron-builder": "^26.18.0",
+		"electron-builder": "27.0.0-alpha.17",
 		"electronmon": "^2.0.4",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
@@ -45,52 +46,38 @@
 		"directories": {
 			"output": "release"
 		},
-		"files": [
-			"dist/**",
-			"assets/**",
-			"package.json"
-		],
-		"extraResources": [
-			{
-				"from": "resources/prismalens.asar",
-				"to": "prismalens.asar"
-			},
-			{
-				"from": "resources/prismalens.asar.unpacked",
-				"to": "prismalens.asar.unpacked"
-			},
-			{
-				"from": "build/app-owner.json",
-				"to": "app-owner.json"
-			}
-		],
-		"asar": true,
 		"mac": {
 			"target": "dir",
-			"extraResources": [
-				{
-					"from": "node_modules/electron/dist/LICENSE",
-					"to": "LICENSE.electron.txt"
-				},
-				{
-					"from": "node_modules/electron/dist/LICENSES.chromium.html",
-					"to": "LICENSES.chromium.html"
-				}
-			],
-			"identity": "-",
-			"hardenedRuntime": false
+			"sign": {
+				"identity": "-",
+				"hardenedRuntime": false
+			},
+			"fileOptions": {
+				"extraResources": [
+					{
+						"from": "node_modules/electron/dist/LICENSE",
+						"to": "LICENSE.electron.txt"
+					},
+					{
+						"from": "node_modules/electron/dist/LICENSES.chromium.html",
+						"to": "LICENSES.chromium.html"
+					}
+				]
+			}
 		},
 		"linux": {
 			"target": "dir",
 			"executableName": "prismalens",
-			"extraResources": [
-				{
-					"from": "build/icon.png",
-					"to": "icon.png"
-				}
-			],
 			"vendor": "PrismaLens",
-			"category": "Development"
+			"category": "Development",
+			"fileOptions": {
+				"extraResources": [
+					{
+						"from": "build/icon.png",
+						"to": "icon.png"
+					}
+				]
+			}
 		},
 		"win": {
 			"target": "dir",
@@ -114,6 +101,27 @@
 			"createDesktopShortcut": false,
 			"deleteAppDataOnUninstall": false,
 			"include": "build/installer.nsh"
+		},
+		"fileOptions": {
+			"files": [
+				"dist/**",
+				"assets/**",
+				"package.json"
+			],
+			"extraResources": [
+				{
+					"from": "resources/prismalens.asar",
+					"to": "prismalens.asar"
+				},
+				{
+					"from": "resources/prismalens.asar.unpacked",
+					"to": "prismalens.asar.unpacked"
+				},
+				{
+					"from": "build/app-owner.json",
+					"to": "app-owner.json"
+				}
+			]
 		}
 	}
 }

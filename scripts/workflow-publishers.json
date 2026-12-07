@@ -513,7 +513,9 @@
 			"with": {
 				"release-tag": "${{ needs.draft.outputs.tag }}"
 			},
-			"secrets": null,
+			"secrets": {
+				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
+			},
 			"permissions": {
 				"contents": "write"
 			}
@@ -1145,7 +1147,9 @@
 				"version": "${{ needs.nightly-draft.outputs.version }}",
 				"channel": "nightly"
 			},
-			"secrets": null,
+			"secrets": {
+				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
+			},
 			"permissions": {
 				"contents": "write"
 			}
