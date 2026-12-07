@@ -8,7 +8,7 @@
  */
 import { statSync } from "node:fs";
 import {
-	copyFile,
+	cp,
 	lstat,
 	mkdir,
 	mkdtemp,
@@ -314,7 +314,8 @@ async function captureSnapshot(
 	const baseFile = join(store.gitDir, "pl-index-base");
 	const base = (await readFile(baseFile, "utf8").catch(() => "")).trim();
 	if (base === head && (await exists(savedIndex))) {
-		if (index) await copyFile(savedIndex, index);
+		// Git compares entry mtimes with the index mtime to detect racily clean files.
+		if (index) await cp(savedIndex, index, { preserveTimestamps: true });
 	} else {
 		await store.git(["read-tree", head], work);
 		if (!index) await writeFile(baseFile, `${head}\n`);

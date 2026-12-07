@@ -11,6 +11,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -123,6 +124,27 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 		const { commit } = await nowSnapshot(store);
 		expect(await store.git(["cat-file", "blob", `${commit}:file.txt`])).toBe("hello world\n");
 		expect(await store.git(["cat-file", "blob", `${commit}:new.txt`])).toBe("after the interrupted capture\n");
+	});
+
+	it("captures a same-size edit when Git's cached file stat still matches", async () => {
+		const store = await openStore(runId, 0, repo, [loc]);
+		const git = store.git;
+		store.git = (args, options) =>
+			git(["-c", "core.checkStat=minimal", "-c", "core.trustctime=false", ...args], options);
+		const signal = new AbortController().signal;
+		const file = join(root, "file.txt");
+		const stamp = new Date("2000-01-01T00:00:00Z");
+
+		writeFileSync(file, "first edit!\n");
+		utimesSync(file, stamp, stamp);
+		const before = await takeSnapshot(store, { signal });
+		expect(await git(["cat-file", "blob", `${before.commit}:file.txt`])).toBe("first edit!\n");
+
+		utimesSync(join(store.gitDir, "index"), stamp, stamp);
+		writeFileSync(file, "other edit!\n");
+		utimesSync(file, stamp, stamp);
+		const after = await takeSnapshot(store, { signal });
+		expect(await git(["cat-file", "blob", `${after.commit}:file.txt`])).toBe("other edit!\n");
 	});
 
 	it("openStore rejects non-existent repo directory with removed", async () => {
