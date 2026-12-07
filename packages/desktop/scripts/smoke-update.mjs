@@ -23,12 +23,14 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { extractFile } from "@electron/asar";
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const packageFile = join(desktop, "package.json");
 const original = readFileSync(packageFile, "utf8");
 const temporary = mkdtempSync(join(tmpdir(), "prismalens-update-"));
+const workspace = join(temporary, "workspace");
+const control = join(workspace, "update-smoke.json");
+const pointer = join(temporary, "update-smoke-control.txt");
 const windows = process.platform === "win32";
 const target = windows ? "native" : "appimage";
 const extension = windows ? ".exe" : ".AppImage";
@@ -53,10 +55,13 @@ function node(args, env = process.env) {
 }
 
 function build(version, env) {
-	writeFileSync(
-		packageFile,
-		JSON.stringify({ ...JSON.parse(original), version }, null, "\t"),
-	);
+	const pkg = JSON.parse(original);
+	pkg.version = version;
+	pkg.build.fileOptions.extraResources.push({
+		from: pointer,
+		to: "update-smoke-control.txt",
+	});
+	writeFileSync(packageFile, JSON.stringify(pkg, null, "\t"));
 	const out = join(temporary, version);
 	const script = join(desktop, "scripts", "build-app.mjs");
 	node(
@@ -93,8 +98,7 @@ async function update(executable, directory, channel, from, to) {
 	for (const name of readdirSync(directory))
 		published.set(name, join(directory, name));
 	const log = join(temporary, `${channel}.log`);
-	const workspace = join(temporary, "workspace");
-	mkdirSync(workspace, { recursive: true });
+	writeFileSync(control, JSON.stringify({ log, expected: to }));
 	writeFileSync(
 		join(workspace, "update-channel.json"),
 		JSON.stringify({ channel }),
@@ -102,13 +106,8 @@ async function update(executable, directory, channel, from, to) {
 	const env = {
 		...process.env,
 		APPIMAGE_EXTRACT_AND_RUN: "1",
-		PRISMALENS_WORKSPACE_DIR: workspace,
-		PRISMALENS_DESKTOP_UPDATE_SMOKE: log,
-		PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION: to,
 	};
-	delete env.PRISMALENS_UPDATE_CHANNEL;
-	const launch = () => spawn(executable, [], { env, stdio: "inherit" });
-	const app = launch();
+	const app = spawn(executable, [], { env, stdio: "inherit" });
 	const logText = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
 	const reached = (entry) => {
 		const log = logText();
@@ -119,20 +118,6 @@ async function update(executable, directory, channel, from, to) {
 		await waitFor(`the ${channel} offer`, () =>
 			reached(`offered ${to} on ${channel}`),
 		);
-		if (windows) {
-			const archive = join(dirname(executable), "resources", "app.asar");
-			await waitFor(`the installed archive to contain ${to}`, () => {
-				try {
-					return (
-						JSON.parse(extractFile(archive, "package.json").toString())
-							.version === to
-					);
-				} catch {
-					return false;
-				}
-			});
-			if (!logText().includes(`installed ${to}`)) launch();
-		}
 		await waitFor(`the updated app to start at ${to}`, () =>
 			reached(`installed ${to}`),
 		);
@@ -160,6 +145,8 @@ try {
 		server.listen(0, "127.0.0.1", resolve);
 	});
 	const key = join(temporary, "update-private-key.pem");
+	mkdirSync(workspace);
+	writeFileSync(pointer, control);
 	const entry = createRequire(packageFile).resolve("electron-builder");
 	node([
 		resolve(dirname(entry), "../cli.js"),
@@ -173,9 +160,13 @@ try {
 		PRISMALENS_DESKTOP_BUILD_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
 	};
 	delete env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
-	const [stable, nightly, nextStable] = versions.map((version) =>
-		build(version, env),
-	);
+	const [stable, nightly, nextStable] = (() => {
+		try {
+			return versions.map((version) => build(version, env));
+		} finally {
+			rmSync(key, { force: true });
+		}
+	})();
 	const filename = readdirSync(stable).find((name) => name.endsWith(extension));
 	assert.ok(filename, `expected a ${extension} installer`);
 	let executable;
@@ -195,5 +186,9 @@ try {
 } finally {
 	server.close();
 	writeFileSync(packageFile, original);
-	rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+	try {
+		rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+	} catch (error) {
+		console.warn(`Runner will clean up ${temporary}: ${error.message}`);
+	}
 }

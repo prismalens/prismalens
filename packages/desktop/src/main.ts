@@ -1036,27 +1036,36 @@ async function confirmUpdateRestart(): Promise<void> {
 	}
 }
 
-async function smokeNativeUpdate(log: string): Promise<void> {
+async function smokeNativeUpdate(control: string): Promise<void> {
+	const { log, expected } = JSON.parse(readFileSync(control, "utf8")) as {
+		log: string;
+		expected: string;
+	};
+	process.env.PRISMALENS_WORKSPACE_DIR = path.dirname(control);
+	delete process.env.PRISMALENS_UPDATE_CHANNEL;
 	const report = (entry: string) => appendFileSync(log, `${entry}\n`);
+	const fail = (message: string) => {
+		report(`Error: ${message}`);
+		app.exit(1);
+	};
 	const version = app.getVersion();
 	report(`running ${version} (${appOwner()})`);
-	if (version === process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION) {
-		report(`installed ${version}`);
+	if (version === expected) {
+		app.once("quit", () => report(`installed ${version}`));
 		app.quit();
 		return;
 	}
 	const result = await checkRelease();
 	if (
 		result.kind !== "found" ||
-		result.update.version !==
-			process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION ||
+		result.update.version !== expected ||
 		!result.update.download
 	) {
-		throw new Error(`Native updater returned ${JSON.stringify(result)}`);
+		return fail(`Native updater returned ${JSON.stringify(result)}`);
 	}
 	report(`offered ${result.update.version} on ${result.update.channel}`);
 	const download = await result.update.download;
-	if (!download) throw new Error("The native update download failed");
+	if (!download) return fail("The native update download failed");
 	report(`downloaded ${result.update.version}`);
 	download.restart();
 }
@@ -1663,14 +1672,9 @@ if (!app.requestSingleInstanceLock()) {
 	app
 		.whenReady()
 		.then(async () => {
-			const smoke = process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE;
-			if (smoke) {
-				try {
-					await smokeNativeUpdate(smoke);
-				} catch (error) {
-					appendFileSync(smoke, `${String(error)}\n`);
-					app.exit(1);
-				}
+			const smoke = join(process.resourcesPath, "update-smoke-control.txt");
+			if (existsSync(smoke)) {
+				await smokeNativeUpdate(readFileSync(smoke, "utf8"));
 				return;
 			}
 			// Taskbar grouping and notifications key on this; it matches the build's appId.
