@@ -28,12 +28,12 @@ import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
-import { useThreadAsks } from "@/lib/api/hooks/use-threads-orpc";
+import { useThreadAskState } from "@/lib/api/hooks/use-threads-orpc";
 import { eventWords, threadName } from "@/lib/attention/notify-rules";
 import { useAwayView, useMarkEventsRead } from "@/lib/attention/use-attention";
 import { formatDayClock } from "@/lib/format-time";
 import { severityWord, threadLink } from "@/lib/thread-rows";
-import { ageWord } from "@/lib/thread-status";
+import { ageWord, statusWithAsks } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 /** The mark an event draws: the status it moved the thread to. */
@@ -66,7 +66,7 @@ export function AwayView({
 	skip?: ReadonlySet<string>;
 } = {}) {
 	const away = useAwayView();
-	const asks = useThreadAsks(!!away.data?.long);
+	const { asks } = useThreadAskState(!!away.data?.groups.length);
 	const markRead = useMarkEventsRead();
 	const [open, setOpen] = useState(false);
 	const latest = away.data ? onePerIncident(away.data) : undefined;
@@ -91,7 +91,7 @@ export function AwayView({
 	return (
 		<AwayList
 			data={data}
-			asks={asks.data?.asks ?? []}
+			asks={Array.from(asks.values()).flat()}
 			now={Date.now()}
 			onMarkAll={() => markRead.mutate({})}
 			marking={markRead.isPending}
@@ -348,11 +348,8 @@ export function AwayList({
 							key={thread.id}
 							thread={thread}
 							events={events}
-							ask={
-								data.long
-									? asks.filter((a) => a.ask.threadId === thread.id)
-									: []
-							}
+							ask={asks.filter((a) => a.ask.threadId === thread.id)}
+							showActions={data.long}
 							now={now}
 							testId={data.long ? "away-card" : "away-line"}
 						/>
@@ -398,23 +395,30 @@ export function AwayCard({
 	thread,
 	events,
 	ask,
+	showActions = true,
 	now,
 	testId = "away-card",
 }: {
 	thread: AttentionThread;
 	events: AttentionEvent[];
 	ask: RowAskEntry[];
+	showActions?: boolean;
 	now: number;
 	testId?: string;
 }) {
 	const navigate = useNavigate();
-	const entry = ask[0];
+	const pending = ask.find((entry) => !entry.ended);
+	const entry = showActions ? (pending ?? ask[0]) : undefined;
 	const state = useRowAsk(entry);
-	const lead = currentEvent(events, thread.status);
+	const current = statusWithAsks(
+		thread.id,
+		{ status: thread.status ?? "done" },
+		[],
+		pending ? [pending.ask] : [],
+	).status;
+	const lead = currentEvent(events, current);
 	const words = lead ? eventWords(lead) : null;
-	const status = lead
-		? kindStatus(lead.kind, thread.status)
-		: (thread.status ?? "done");
+	const status = pending || !lead ? current : kindStatus(lead.kind, current);
 	const handover = thread.incident && (thread.cause || thread.nextCommand);
 	const open = () =>
 		void navigate({ to: "/threads/$id", params: { id: thread.id } });
@@ -422,7 +426,7 @@ export function AwayCard({
 		<ListCard
 			title={threadName(thread)}
 			status={status}
-			statusWord={words?.word}
+			statusWord={pending ? undefined : words?.word}
 			meta={
 				thread.incident ? (
 					<span className="inline-flex items-center gap-1.5">
@@ -436,7 +440,15 @@ export function AwayCard({
 					</span>
 				) : undefined
 			}
-			detail={handover ? (thread.cause ?? words?.detail) : words?.detail}
+			detail={
+				pending
+					? showActions
+						? thread.cause
+						: pending.ask.title
+					: handover
+						? (thread.cause ?? words?.detail)
+						: words?.detail
+			}
 			footer={
 				(thread.nextCommand && handover) || entry ? (
 					<div className="flex flex-col gap-1.5">

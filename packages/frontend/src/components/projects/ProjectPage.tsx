@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Investigation, projectKindOf } from "@prismalens/contracts";
+import {
+	type Investigation,
+	projectKindOf,
+	type ThreadStatus,
+} from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, GitBranchPlus, MessageSquare } from "lucide-react";
+import { Status } from "@/components/kit/Status";
 import { TickDot } from "@/components/schedules/TickDot";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
@@ -20,9 +25,13 @@ import {
 	useRepository,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
-import { useThreads } from "@/lib/api/hooks/use-threads-orpc";
+import {
+	useThreadAskState,
+	useThreads,
+} from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { KindMark } from "./ProjectList";
 
 const TONE = {
@@ -40,6 +49,7 @@ const TONE = {
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
 	const threads = useThreads({ repositoryId: id });
+	const { statusFor } = useThreadAskState();
 	const runBase = useRunBase(id);
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
@@ -141,7 +151,11 @@ export function ProjectPage({ id }: { id: string }) {
 						) : (
 							<ul className="grid gap-1">
 								{rows.map((t) => (
-									<ThreadRow key={t.id} thread={t} />
+									<ThreadRow
+										key={t.id}
+										thread={t}
+										status={statusFor(t.id, runStatusInfo(t.status)).status}
+									/>
 								))}
 							</ul>
 						)}
@@ -194,7 +208,13 @@ function StartGit({ id }: { id: string }) {
 	);
 }
 
-function ThreadRow({ thread }: { thread: Investigation }) {
+function ThreadRow({
+	thread,
+	status,
+}: {
+	thread: Investigation;
+	status: ThreadStatus;
+}) {
 	return (
 		<li>
 			<Link
@@ -207,7 +227,11 @@ function ThreadRow({ thread }: { thread: Investigation }) {
 				<span className="min-w-0 flex-1 truncate">
 					{thread.title ?? "Thread"}
 				</span>
-				<TickDot tone={TONE[thread.status]} />
+				{isAskStatus(status) ? (
+					<Status kind={status} />
+				) : (
+					<TickDot tone={TONE[thread.status]} />
+				)}
 			</Link>
 		</li>
 	);

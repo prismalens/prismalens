@@ -249,6 +249,7 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useVisitThread: vi.fn(),
 	useFeedRow: () => undefined,
+	useThreadAskState: () => ({ asks: new Map() }),
 	useThreadStatuses: () => ({ data: undefined }),
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),

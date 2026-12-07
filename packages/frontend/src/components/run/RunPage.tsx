@@ -10,7 +10,6 @@ import {
 	isRunStateLive,
 	type LinkTarget,
 	modelSubstituted,
-	pendingAsks,
 	type RunState,
 	recordedFindings,
 } from "@prismalens/contracts";
@@ -75,6 +74,7 @@ import { useNow } from "@/hooks/use-now";
 import { useToast } from "@/hooks/use-toast";
 import { levelSandbox, sandboxLine } from "@/lib/access-levels";
 import { useResumeInvestigation } from "@/lib/api/hooks";
+import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
@@ -116,6 +116,7 @@ import { runLinks } from "@/lib/run-links";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
 import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
+import { isAskStatus, statusWithAsks } from "@/lib/thread-status";
 import { isPlainChat } from "@/lib/trigger";
 import {
 	type CiteTarget,
@@ -248,9 +249,11 @@ export function RunPage() {
 		],
 	);
 	const items = useMemo(() => shareItems(shared.current, derived), [derived]);
-	const openAsks = useMemo(
-		() => (inv ? pendingAsks(inv.id, run.events) : []),
-		[inv, run.events],
+	const { openAsks, answeredHere } = useOpenThreadAsks(
+		inv?.id ?? null,
+		run.events,
+		run.openAsks,
+		run.window?.delta,
 	);
 	const slots = usePageSlots({
 		page: "run",
@@ -935,6 +938,12 @@ export function RunPage() {
 		streamLost: run.streamFailed,
 	});
 	const ask = run.asks.find((a) => a.state === "waiting");
+	const pendingStatus = inv
+		? statusWithAsks(inv.id, { status: "working" }, answeredHere, openAsks)
+				.status
+		: "working";
+	const pending = isAskStatus(pendingStatus);
+	const waiting = pending || !!run.awaiting;
 	const stateWord = stripWords(
 		inv,
 		run.state,
@@ -942,9 +951,11 @@ export function RunPage() {
 		name,
 		now,
 		who.agent,
-		run.awaiting
-			? `${ask ? askWho(ask, who.agent) : who.agent} asks to run ${ask ? askTitle(ask) : "a tool"}`
-			: null,
+		pendingStatus === "question"
+			? (openAsks[0]?.title ?? null)
+			: waiting
+				? `${ask ? askWho(ask, who.agent) : who.agent} asks to run ${ask ? askTitle(ask) : (openAsks[0]?.title ?? "a tool")}`
+				: null,
 		live ? latestRestart(run.events) : null,
 		run.events,
 		harness?.loginHint,
@@ -956,8 +967,8 @@ export function RunPage() {
 	const header = headerWith(
 		<RunStrip
 			state={run.state}
-			kind={stripKind(inv, run.state, !!run.awaiting)}
-			waiting={run.awaiting}
+			kind={pending ? pendingStatus : stripKind(inv, run.state, waiting)}
+			waiting={waiting}
 			label={stateWord.label}
 			detail={stateWord.detail}
 			reason={interrupted && inv ? endReasonStatus(inv, who.agent)?.sub : null}

@@ -5,7 +5,11 @@
  * The phone's Home (#1101 category 5 item 2): the threads that need you first,
  * each opening at its ask, then the rest by status. Agent text stays plain strings.
  */
-import type { ThreadStatus, ThreadUnit } from "@prismalens/contracts";
+import type {
+	ThreadStatus,
+	ThreadStatusInfo,
+	ThreadUnit,
+} from "@prismalens/contracts";
 import { statusWord } from "@/components/kit/Status";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { type ThreadLink, threadLink } from "@/lib/thread-rows";
@@ -58,14 +62,18 @@ export function homeItems(
 	units: readonly ThreadUnit[],
 	asks: ReadonlyMap<string, RowAskEntry[]>,
 	now: number,
+	statusFor: (id: string, info: ThreadStatusInfo) => ThreadStatusInfo = (
+		_id,
+		info,
+	) => info,
 ): { needs: HomeItem[]; rest: HomeItem[]; more: number } {
 	const all: HomeItem[] = [];
 	for (const u of units)
 		for (const t of u.threads) {
-			const info = statusOf(t);
+			const info = statusFor(t.id, statusOf(t));
 			const needs = needsYouNow(t, info);
 			if (!needs && u.section === "settled") continue;
-			const ask = asks.get(t.id)?.[0]?.ask ?? null;
+			const ask = asks.get(t.id)?.find((entry) => !entry.ended)?.ask ?? null;
 			all.push({
 				id: t.id,
 				title:

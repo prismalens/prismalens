@@ -35,8 +35,7 @@ vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 }));
 let listed: ThreadListModel;
 vi.mock("@/components/shell/ThreadList", () => ({
-	useThreadListModel: () => ({ model: listed }),
-	useAsksByThread: () => new Map(),
+	useThreadListModel: () => ({ model: listed, asks: new Map() }),
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),

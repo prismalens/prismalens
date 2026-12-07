@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type {
+	CanonicalEvent,
+	ThreadAsks,
+	ThreadStatusInfo,
+} from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -32,6 +36,8 @@ const h = vi.hoisted(() => ({
 	realTranscript: false,
 	toast: vi.fn(),
 	accessLevels: {} as Record<string, string>,
+	asks: new Map<string, ThreadAsks["asks"]>(),
+	status: undefined as ThreadStatusInfo | undefined,
 }));
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
@@ -233,7 +239,10 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useVisitThread: vi.fn(),
 	useFeedRow: () => undefined,
-	useThreadStatuses: () => ({ data: undefined }),
+	useThreadAskState: () => ({ asks: h.asks }),
+	useThreadStatuses: () => ({
+		data: h.status ? { statuses: { "inv-1": h.status } } : undefined,
+	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
 }));
@@ -406,6 +415,8 @@ beforeEach(() => {
 	h.realTranscript = false;
 	h.toast.mockClear();
 	h.accessLevels = {};
+	h.asks = new Map();
+	h.status = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -442,6 +453,44 @@ function finished(over: Record<string, unknown> = {}) {
 		...over,
 	} as unknown as typeof base;
 }
+
+it("shows a listed permission before its transcript event and drops it on a transcript close", async () => {
+	h.status = { status: "working" };
+	await render();
+	const status = () =>
+		q("thread-state")
+			?.querySelector("[data-status]")
+			?.getAttribute("data-status");
+	expect(status()).toBe("working");
+
+	const ask = {
+		askId: "00000000-0000-4000-8000-000000000001",
+		threadId: "inv-1",
+		kind: "permission",
+		title: "Run the migration",
+		openedAt: "2026-10-11T16:01:00.000Z",
+		requiresHost: false,
+		source: { kind: "agent" },
+	} as const;
+	h.asks = new Map([["inv-1", [{ ask, ended: false, accessLevel: null }]]]);
+	await render();
+	expect(status()).toBe("approval");
+
+	invState.events = [
+		{
+			kind: "ask_closed",
+			askId: ask.askId,
+			outcome: "answered",
+			runId: "inv-1",
+			branchId: "run",
+			path: [],
+			seq: 1,
+			ts: "2026-10-11T16:02:00.000Z",
+		},
+	];
+	await render();
+	expect(status()).toBe("working");
+});
 
 describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	it("on a finished thread is unlocked, and a Full access pick goes with the next send as accessLevel full-access", async () => {

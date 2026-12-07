@@ -82,6 +82,9 @@ vi.mock("@/lib/api/hooks", () => ({
 	useServices: () => ({ data: { data: [] } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadAskState: () => ({
+		statusFor: (_id: string, info: unknown) => info,
+	}),
 	useThreadFeed: () => ({
 		data: {
 			pages: [
