@@ -92,17 +92,12 @@ describe("BrowserHostService.resize", () => {
 			return engine;
 		});
 		ctx.onTestFinished(() => { launchSpy.mockRestore(); });
-
-		let phase = "open the first tab";
-		ctx.onTestFailed(() => console.error(`Browser resize stopped at: ${phase}`));
 		const tab1 = await service.openByUser("th-resize", base);
-		phase = "resize before watching";
 		await service.resize("th-resize", tab1.id, { width: 640, height: 480 });
 
 		const ac1 = new AbortController();
 		const stream1 = service.watch("th-resize", tab1.id, ac1.signal);
 		try {
-			phase = "read the first frame at 640 × 480";
 			const firstFrame = await nextEvent(
 				stream1,
 				(e) => e.kind === "frame",
@@ -112,8 +107,6 @@ describe("BrowserHostService.resize", () => {
 				width: 640,
 				height: 480,
 			});
-
-			phase = "resize while watching";
 			await service.resize("th-resize", tab1.id, { width: 500, height: 360 });
 			expect(casts[0]?.send).toHaveBeenLastCalledWith("Page.startScreencast", {
 				format: "jpeg",
@@ -138,7 +131,6 @@ describe("BrowserHostService.resize", () => {
 			expect(cast.send).toHaveBeenLastCalledWith("Page.screencastFrameAck", {
 				sessionId: 0,
 			});
-			phase = "read the post-resize frame at 500 × 360";
 			const resizedFrame = await Promise.race([
 				nextEvent(stream1, (e) => e.kind === "frame"),
 				setImmediate("resize completed without publishing a frame"),
@@ -181,17 +173,14 @@ describe("BrowserHostService.resize", () => {
 			});
 		} finally {
 			ac1.abort();
-			phase = "close the first stream";
 			await stream1.return?.(undefined);
 		}
 
 		// A later tab in the same thread starts at the remembered size.
-		phase = "open a later tab";
 		const tab2 = await service.openByUser("th-resize", base);
 		const ac2 = new AbortController();
 		const stream2 = service.watch("th-resize", tab2.id, ac2.signal);
 		try {
-			phase = "read the later tab's first frame";
 			const tab2Frame = await nextEvent(stream2, (e) => e.kind === "frame");
 			expect(tab2Frame).toMatchObject({
 				kind: "frame",
@@ -200,7 +189,6 @@ describe("BrowserHostService.resize", () => {
 			});
 		} finally {
 			ac2.abort();
-			phase = "close the later stream";
 			await stream2.return?.(undefined);
 		}
 	});

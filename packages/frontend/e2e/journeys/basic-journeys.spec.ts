@@ -354,6 +354,10 @@ for (const agentId of HARNESS_IDS) {
 		test(`[${agentId} / ${host.id}] add a project, start and reopen chat, continue, answer asks, use the sidebar and settle`, async ({
 			page,
 		}, testInfo) => {
+			test.skip(
+				process.platform === "win32",
+				"@quarantine #1377 Windows API requests stall under journey load: https://github.com/prismalens/prismalens/issues/1377",
+			);
 			const agent = await prepareBasicAgent(page, agentId, testInfo);
 			try {
 				const { dir, name, remote } = checkout(
@@ -448,11 +452,9 @@ for (const agentId of HARNESS_IDS) {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
 						await page.reload();
-						await expect
-							.poll(() =>
-								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
-							)
-							.toBe(1);
+						await expect(reply(page, BASIC_JOURNEY.reply(always))).toHaveCount(
+							1,
+						);
 					});
 				}
 

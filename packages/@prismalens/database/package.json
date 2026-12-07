@@ -36,9 +36,7 @@
 	"dependencies": {
 		"@prisma/adapter-better-sqlite3": "^7.10.1",
 		"@prisma/client": "^7.10.1",
-		"@prisma/driver-adapter-utils": "7.10.1",
 		"@prismalens/config": "workspace:*",
-		"async-mutex": "0.5.0",
 		"better-sqlite3": "^13.2.0",
 		"dotenv": "catalog:"
 	},

@@ -121,15 +121,9 @@ async function boot(
 		code = c;
 		done = true;
 	});
-	let startupRecords: LogRecord[] | undefined;
 	while (!done && Date.now() < deadline) {
-		if (!opts.expectExit) {
-			const records = readRecords(logDir).slice(earlier);
-			if (records.some((r) => READY.test(r.msg))) {
-				startupRecords = records;
-				break;
-			}
-		}
+		if (!opts.expectExit && readRecords(logDir).slice(earlier).some((r) => READY.test(r.msg)))
+			break;
 		await new Promise((r) => setTimeout(r, 100));
 	}
 	if (!done) {
@@ -137,7 +131,7 @@ async function boot(
 		code = await exited;
 	}
 	// A child killed on Windows cannot flush; the ready line was already on disk.
-	return { code, stdout, stderr, records: startupRecords ?? readRecords(logDir).slice(earlier), workspace, logDir, port };
+	return { code, stdout, stderr, records: readRecords(logDir).slice(earlier), workspace, logDir, port };
 }
 
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);

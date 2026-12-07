@@ -267,15 +267,9 @@ importers:
       '@prisma/client':
         specifier: ^7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@26.6.11)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(better-sqlite3@13.2.0)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3)
-      '@prisma/driver-adapter-utils':
-        specifier: 7.10.1
-        version: 7.10.1
       '@prismalens/config':
         specifier: workspace:*
         version: link:../config
-      async-mutex:
-        specifier: 0.5.0
-        version: 0.5.0
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -4960,9 +4954,6 @@ packages:
 
   async@3.2.6:
     resolution: {integrity: sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==}
-
-  async-mutex@0.5.0:
-    resolution: {integrity: sha512-1A94B18jkJ3DYq284ohPxoXbfTA5HsQ7/Mf4DEhcyLx3Bz27Rh59iScbB6EPiP+B+joue6YCxcMXSbFC1tZKwA==}
 
   asynckit@0.4.0:
     resolution: {integrity: sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==}
@@ -13207,10 +13198,6 @@ snapshots:
   async-exit-hook@2.0.1: {}
 
   async@3.2.6: {}
-
-  async-mutex@0.5.0:
-    dependencies:
-      tslib: 2.9.1
 
   asynckit@0.4.0: {}
 
