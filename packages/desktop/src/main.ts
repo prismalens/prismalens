@@ -128,7 +128,12 @@ import {
 	type Target,
 } from "./supervisor.js";
 import { trayStatus } from "./tray.js";
-import { checkUpdate, type Update, type UpdateCheck } from "./updates.js";
+import {
+	checkUpdate,
+	type DownloadedUpdate,
+	type Update,
+	type UpdateCheck,
+} from "./updates.js";
 import {
 	missingPlChoice,
 	type NothingRunningChoice,
@@ -184,6 +189,9 @@ let stopShown = false;
 let running = 0;
 /** A newer release this copy's owner can install, once the check has found one. */
 let update: Update | null = null;
+let downloadedUpdate:
+	| (DownloadedUpdate & { channel: UpdateChannel; version: string })
+	| null = null;
 /** The app's theme, read from its cookie at boot and pushed by the page after. */
 let theme: Theme = "dark";
 /** Rebuilds the tray menu; set once the tray exists. */
@@ -284,28 +292,7 @@ async function openUpdate(
 ): Promise<void> {
 	const fresh = await offerToOpen(found, checked, offerIo);
 	if (fresh === undefined) return;
-	if (fresh?.downloadAndInstall) {
-		const { response } = await dialog.showMessageBox({
-			title: TITLE,
-			message: `PrismaLens ${fresh.version} is available`,
-			buttons: ["Download and restart", "Cancel"],
-			defaultId: 0,
-			cancelId: 1,
-		});
-		if (response === 0) {
-			try {
-				await installNativeUpdate(fresh);
-			} catch (error) {
-				console.warn("Native update download failed", error);
-				await dialog.showMessageBox({
-					title: TITLE,
-					message: "Couldn't download the update",
-					detail: "Choose Check for Updates… to try again.",
-				});
-			}
-		}
-		return;
-	}
+	if (fresh?.download) return;
 	const action = updateActionFor(
 		"electron",
 		appOwner(),
@@ -1010,21 +997,42 @@ async function showStop(input: {
 async function checkRelease(): Promise<UpdateCheck> {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const channel = updateChannel();
-		const result = await checkUpdate(appOwner(), channel);
+		const result = await checkUpdate(appOwner(), channel, true);
 		if (updateChannel() === channel) return result;
 	}
 	return { kind: "failed" };
 }
 
-let installingUpdate = false;
-async function installNativeUpdate(found: Update): Promise<void> {
-	const stillSelected = () => !quitting && updateChannel() === found.channel;
-	if (installingUpdate || !stillSelected()) return;
-	installingUpdate = true;
-	try {
-		await found.downloadAndInstall?.(stillSelected);
-	} finally {
-		installingUpdate = false;
+function prepareRestart(found: Update): void {
+	void found.download?.then((download) => {
+		if (!download || quitting || updateChannel() !== found.channel) return;
+		download.setInstallOnQuit(true);
+		downloadedUpdate = {
+			...download,
+			channel: found.channel,
+			version: found.version,
+		};
+		refreshTray();
+	});
+}
+
+async function confirmUpdateRestart(): Promise<void> {
+	const prepared = downloadedUpdate;
+	if (!prepared || prepared.channel !== updateChannel()) return;
+	const { response } = await dialog.showMessageBox({
+		title: TITLE,
+		message: `Install update ${prepared.version} and restart PrismaLens?`,
+		detail: "Running threads will be interrupted and resume after the restart.",
+		buttons: ["Cancel", "Restart"],
+		defaultId: 1,
+		cancelId: 0,
+	});
+	if (
+		response === 1 &&
+		prepared === downloadedUpdate &&
+		prepared.channel === updateChannel()
+	) {
+		prepared.restart();
 	}
 }
 
@@ -1042,12 +1050,15 @@ async function smokeNativeUpdate(log: string): Promise<void> {
 		result.kind !== "found" ||
 		result.update.version !==
 			process.env.PRISMALENS_DESKTOP_UPDATE_SMOKE_VERSION ||
-		!result.update.downloadAndInstall
+		!result.update.download
 	) {
 		throw new Error(`Native updater returned ${JSON.stringify(result)}`);
 	}
 	report(`offered ${result.update.version} on ${result.update.channel}`);
-	await installNativeUpdate(result.update);
+	const download = await result.update.download;
+	if (!download) throw new Error("The native update download failed");
+	report(`downloaded ${result.update.version}`);
+	download.restart();
 }
 
 async function newerRelease(): Promise<Update | null> {
@@ -1401,14 +1412,21 @@ function buildTray(): void {
 		tray?.setContextMenu(
 			Menu.buildFromTemplate([
 				...status.lines.map((line) => ({ label: line, enabled: false })),
-				...(update
+				...(downloadedUpdate?.channel === updateChannel()
 					? [
 							{
-								label: `Download PrismaLens ${update.version}…`,
-								click: () => void openUpdate(update),
+								label: "Restart to update",
+								click: () => void confirmUpdateRestart(),
 							},
 						]
-					: []),
+					: update && !update.download
+						? [
+								{
+									label: `Download PrismaLens ${update.version}…`,
+									click: () => void openUpdate(update),
+								},
+							]
+						: []),
 				// Windows and Linux have no app menu, so the tray is where a check is asked for.
 				{ label: "Check for Updates…", click: () => void checkForUpdatesNow() },
 				{ type: "separator" },
@@ -1513,7 +1531,8 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await checkRelease();
 	if (result.kind === "found") {
-		void openUpdate(result.update, true);
+		if (result.update.download) prepareRestart(result.update);
+		else void openUpdate(result.update, true);
 		return;
 	}
 	await showNoUpdate(result);
@@ -1552,6 +1571,10 @@ function startUpdateChecks(): void {
 		// Replaced whole, so a channel switched since the last check drops that channel's offer.
 		update = found;
 		refreshTray();
+		if (found?.download) {
+			prepareRestart(found);
+			return;
+		}
 		if (!found || found.version === known?.version) return;
 		if (Notification.isSupported()) {
 			const n = new Notification({
@@ -1693,6 +1716,9 @@ if (!app.requestSingleInstanceLock()) {
 	app.on("activate", () => openWindow());
 	app.on("before-quit", (event) => {
 		quitting = true;
+		downloadedUpdate?.setInstallOnQuit(
+			downloadedUpdate.channel === updateChannel(),
+		);
 		const running = child;
 		if (!running || running.exitCode !== null || running.signalCode !== null) {
 			return;
