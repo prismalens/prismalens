@@ -96,3 +96,34 @@ asks = replace(
 	'this.notify(closed);\n\t\tmark("notify");\n\t\treturn closed;\n\t}\n\n\tasync close(',
 );
 writeFileSync(asksPath, asks);
+
+const workerPath = "packages/@prismalens/database/src/sqlite-worker.ts";
+let worker = readFileSync(workerPath, "utf8").replaceAll("\r\n", "\n");
+worker = replace(
+	worker,
+	'import { parentPort, workerData } from "node:worker_threads";',
+	`import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { parentPort, threadId, workerData } from "node:worker_threads";
+
+const diagnostics = join(process.env.RUNNER_TEMP ?? process.cwd(), "approval-diagnostics");
+mkdirSync(diagnostics, { recursive: true });
+const trace = join(diagnostics, \`sqlite-\${process.pid}-\${threadId}.jsonl\`);`,
+);
+worker = replace(
+	worker,
+	'port.on("message", async (request: Request) => {',
+	'port.on("message", async (request: Request) => {\n\tconst began = Date.now();',
+);
+worker = replace(
+	worker,
+	"\tport.postMessage(reply);",
+	`	port.postMessage(reply);
+	const at = Date.now();
+	const ms = at - began;
+	if (ms >= 200 || "error" in reply) {
+		const statement = "query" in request ? request.query.sql.trimStart().split(/\\s+/, 1)[0] : undefined;
+		appendFileSync(trace, JSON.stringify({ at, ms, kind: request.kind, statement, error: "error" in reply ? reply.error.driver?.kind ?? reply.error.message : undefined }) + "\\n");
+	}`,
+);
+writeFileSync(workerPath, worker);
