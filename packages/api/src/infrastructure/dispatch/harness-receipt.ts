@@ -6,9 +6,9 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { resolveWindowsPowerShell } from "@prismalens/config";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
+import { listWindowsProcesses } from "./windows-process-snapshot.js";
 
 /**
  * A run's harness pid on disk, so the next boot can prove the agent from before
@@ -39,7 +39,7 @@ export interface OsProcess {
 
 export interface ProcessHost {
 	platform: NodeJS.Platform;
-	/** Every process on the machine; Windows only. */
+	/** Windows processes with readable start times. */
 	list(): OsProcess[] | Promise<OsProcess[]>;
 	/** POSIX: is any process in group `pgid` alive. */
 	groupAlive(pgid: number): boolean;
@@ -54,9 +54,9 @@ export interface ProcessHost {
 const FILE = "harness.pid";
 /** How far before the receipt a dead root's children may have been born. */
 const SAME_PROCESS_MS = 10_000;
-/** CIM creation times and Date.now() disagree by clock rounding only. */
+/** Process creation times and Date.now() disagree by clock rounding only. */
 const ROUNDING_MS = 1_000;
-/** A recorded member's creation time read twice through CIM differs by rounding only. */
+/** A recorded member's creation time read twice differs by rounding only. */
 const SAME_MEMBER_MS = 2_000;
 export const SNAPSHOT_MS = 30_000;
 
@@ -499,25 +499,6 @@ function bootId(): string | null {
 	}
 }
 
-const LIST_ARGS = [
-	"-NoProfile",
-	"-NonInteractive",
-	"-Command",
-	"Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }",
-];
-
-function parseList(stdout: string): OsProcess[] {
-	return stdout
-		.split(/\r?\n/)
-		.map((line) => line.trim().split(/\s+/).map(Number))
-		.filter((n) => n.length === 3 && n.every(Number.isFinite))
-		.map(([pid, parent, created]) => ({
-			pid: pid as number,
-			parent: parent as number,
-			created: created as number,
-		}));
-}
-
 /**
  * `list`, shared: concurrent callers share one call, and one that asks while a call runs
  * shares the next, so it never sees processes from before it asked.
@@ -546,19 +527,5 @@ export function coalescedList(
 	};
 }
 
-/** Every process on this Windows machine, one PowerShell at a time for every caller in this process. */
-const listWindowsProcessesAsync = coalescedList(listOnce);
-
-async function listOnce(): Promise<OsProcess[]> {
-	const { stdout } = await promisify(execFile)(
-		resolveWindowsPowerShell(),
-		LIST_ARGS,
-		{
-			encoding: "utf8",
-			windowsHide: true,
-			timeout: 20_000,
-			maxBuffer: 8 * 1024 * 1024,
-		},
-	);
-	return parseList(stdout);
-}
+/** One Windows process snapshot at a time for every caller in this process. */
+const listWindowsProcessesAsync = coalescedList(listWindowsProcesses);

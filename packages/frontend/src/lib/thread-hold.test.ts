@@ -46,7 +46,7 @@ const before = threadList([
 ]);
 
 describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => {
-	it("keeps a row that moved to Needs you in Threads, marked moving there, with Needs you's live count", () => {
+	it("shows a new approval in place while holding the row's position and keeping the live count", () => {
 		const live = threadList(
 			[
 				row("ask", "question", "2026-11-12T09:00:00.000Z"),
@@ -58,7 +58,7 @@ describe("heldModel keeps every row where the reader saw it (#1247 D25)", () => 
 		const held = heldModel(live, layoutOf(before));
 		expect(ids(held.model)).toEqual({ needs: ["ask"], active: ["a", "b"] });
 		expect([...held.moving]).toEqual([["a", "needs"]]);
-		expect(held.model.active[0]?.info.status).toBe("working");
+		expect(held.model.active[0]?.info.status).toBe("approval");
 		expect(held.model.needsCount).toBe(7);
 		expect(held.pending).toBe(1);
 	});

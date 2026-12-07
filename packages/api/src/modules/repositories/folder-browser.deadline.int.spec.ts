@@ -163,6 +163,39 @@ describe("the folder listing's deadline (#1020)", () => {
 		await vi.waitFor(() => expect(outstandingReads()).toBe(0));
 	});
 
+	it("a listing that closes within budget releases its slot before answering", async () => {
+		let enterClose = () => {};
+		let endClose = () => {};
+		const entered = new Promise<void>((resolve) => (enterClose = resolve));
+		const closed = new Promise<void>((resolve) => (endClose = resolve));
+		fsMock.opendir.mockResolvedValueOnce({
+			read: async () => null,
+			close: () => {
+				enterClose();
+				return closed;
+			},
+		});
+		let slotsAtAnswer: number | undefined;
+		const first = browseFolders(root, { maxReads: 1 }).then((result) => {
+			slotsAtAnswer = outstandingReads();
+			return result;
+		});
+		try {
+			await entered;
+			expect(slotsAtAnswer).toBe(undefined);
+		} finally {
+			endClose();
+		}
+		expect(await first).toMatchObject({ ok: true, path: root, entries: [] });
+		expect(slotsAtAnswer).toBe(0);
+		const missing = join(root, "missing");
+		expect(await browseFolders(missing, { maxReads: 1 })).toEqual({
+			ok: false,
+			path: missing,
+			error: "missing",
+		});
+	});
+
 	it("two listings whose closes stall never put more than the cap in flight (CP3 r3 OBJ-008)", async () => {
 		const ends: Array<() => void> = [];
 		let peak = 0;

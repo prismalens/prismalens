@@ -9,6 +9,7 @@ import {
 	isNeedsYou,
 	isWorkflowLive,
 	limitedResumesItself,
+	type PendingAsk,
 	type ThreadRow,
 	type ThreadStatus,
 	type ThreadStatusInfo,
@@ -200,22 +201,30 @@ export function rowReason(
 	}
 }
 
+export function isAskStatus(status: ThreadStatus): boolean {
+	return status === "approval" || status === "question";
+}
+
 /**
- * A status still reading an ask this device answered reads Working until the server
- * re-reads it, unless another ask of the thread still waits (#1101 categories 2, 8).
+ * Open asks and this device's answers can arrive ahead of the feed or status
+ * query (#1101 categories 2, 8).
  */
-export function afterAnswers(
+export function statusWithAsks(
 	threadId: string,
 	info: ThreadStatusInfo,
 	answered: readonly { threadId: string; askId: string }[],
-	openAskIds: readonly string[] = [],
+	openAsks: readonly Pick<PendingAsk, "askId" | "kind">[],
 ): ThreadStatusInfo {
-	if (info.status !== "approval" && info.status !== "question") return info;
+	const asking = isAskStatus(info.status);
+	if (!asking && info.status !== "working" && info.status !== "waiting")
+		return info;
 	const mine = new Set(
 		answered.filter((a) => a.threadId === threadId).map((a) => a.askId),
 	);
-	if (!mine.size || openAskIds.some((id) => !mine.has(id))) return info;
-	return { status: "working" };
+	const ask = openAsks.find((a) => !mine.has(a.askId));
+	if (ask)
+		return { status: ask.kind === "permission" ? "approval" : "question" };
+	return mine.size && asking ? { status: "working" } : info;
 }
 
 /** A thread that needs you now: asks, stops, and a failure not yet seen. */

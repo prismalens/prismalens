@@ -9,10 +9,11 @@ import { statusTint } from "@/components/kit/Status";
 import { Blank, Loading } from "@/components/shared/State";
 import { PageHeader } from "@/components/shell/PageHeader";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
-import { useAsksByThread, useThreadRows } from "@/components/shell/ThreadList";
+import { useThreadRows } from "@/components/shell/ThreadList";
 import { StatusMark } from "@/components/shell/ThreadTree";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { useThreadAskState } from "@/lib/api/hooks/use-threads-orpc";
 import { type HomeItem, homeItems } from "@/lib/phone-home";
 import { ageWord } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
@@ -27,12 +28,20 @@ import {
 export function PhoneHome() {
 	usePageTitle("Home");
 	const { units, isLoading } = useThreadRows();
-	const asks = useAsksByThread();
+	const { asks, statusFor } = useThreadAskState();
 	const now = useNow(30_000);
 	const answers = useCardAnswers();
+	const answerFeedback = answers.byThread;
 	const list = useMemo(
-		() => homeItems(units, asks, now ?? 0),
-		[units, asks, now],
+		() =>
+			homeItems(
+				units,
+				asks,
+				now ?? 0,
+				statusFor,
+				new Set(Object.keys(answerFeedback)),
+			),
+		[units, asks, now, statusFor, answerFeedback],
 	);
 	return (
 		<PhoneHomeView

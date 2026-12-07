@@ -13,7 +13,7 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { statusUrgency } from "@/components/kit/Status";
-import { needsYouNow, statusOf } from "@/lib/thread-status";
+import { isAskStatus, needsYouNow, statusOf } from "@/lib/thread-status";
 
 export interface ListNode {
 	id: string;
@@ -105,30 +105,36 @@ export function threadList(
 	adjust?: StatusAdjust,
 ): ThreadListModel {
 	const needs: ListNode[] = [];
-	// Rows this device moved out of Needs you leave the server's count too.
-	let left = 0;
+	let needsDelta = 0;
+	let settledMoves = 0;
 	const pinned: ListNode[] = [];
 	const active: ListNode[] = [];
 	const settled: ListNode[] = [];
-	for (const unit of units)
-		for (const n of nodesOf(unit, adjust)) {
-			if (adjust && needsYouNow(n.thread) && !needsYouNow(n.thread, n.info))
-				left++;
-			if (unit.section === "settled") settled.push(n);
-			else if (needsYouNow(n.thread, n.info)) needs.push(n);
+	for (const unit of units) {
+		const nodes = nodesOf(unit, adjust);
+		const wasSettled = unit.section === "settled";
+		if (wasSettled && nodes.every((n) => isAskStatus(n.info.status)))
+			settledMoves++;
+		for (const n of nodes) {
+			const needsNow = needsYouNow(n.thread, n.info);
+			if (adjust)
+				needsDelta += Number(needsNow) - Number(needsYouNow(n.thread));
+			if (wasSettled && !isAskStatus(n.info.status)) settled.push(n);
+			else if (needsNow) needs.push(n);
 			else if (n.thread.pinnedAt) pinned.push(n);
 			else active.push(n);
 		}
+	}
 	needs.sort(byUrgency);
 	pinned.sort((a, b) => b.at - a.at);
 	active.sort(byRecency);
 	settled.sort((a, b) => b.at - a.at);
 	return {
 		needs,
-		needsCount: Math.max((needsCount ?? 0) - left, needs.length),
+		needsCount: Math.max((needsCount ?? 0) + needsDelta, needs.length),
 		pinned,
 		active,
 		settled,
-		settledCount: Math.max(settledCount ?? 0, settled.length),
+		settledCount: Math.max((settledCount ?? 0) - settledMoves, settled.length),
 	};
 }

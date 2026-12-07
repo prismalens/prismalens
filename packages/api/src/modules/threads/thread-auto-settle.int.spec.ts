@@ -60,6 +60,9 @@ const GITHUB: Record<string, unknown> = {
 };
 
 beforeAll(async () => {
+	// These scenarios drive the passes that can consume their retired cron rows (#1334).
+	using cron = vi.spyOn(CronService.prototype, "onModuleInit").mockImplementation(() => {});
+	using settle = vi.spyOn(ThreadLifecycleService.prototype, "onModuleInit").mockImplementation(() => {});
 	vi.stubGlobal("fetch", (async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(input instanceof Request ? input.url : String(input));
 		if (url.host !== "api.github.com") return realFetch(input, init);

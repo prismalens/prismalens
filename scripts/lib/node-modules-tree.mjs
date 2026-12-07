@@ -71,6 +71,22 @@ export function addLicences(
 		if (hasLicence(target)) continue;
 		copyFileSync(join(licencesDir, name, "LICENSE"), join(target, "LICENSE"));
 	}
+	// ffi-rs publishes the MIT text in its loader, but omits it from its N-API builds (#1374).
+	const ffi = join(nodeModules, "ffi-rs");
+	const licence = join(ffi, "LICENSE");
+	if (!existsSync(licence)) return;
+	const manifest = JSON.parse(readFileSync(join(ffi, "package.json"), "utf8"));
+	for (const [name, version] of Object.entries(manifest.optionalDependencies)) {
+		if (!name.startsWith("@yuuang/ffi-rs-") || version !== manifest.version)
+			continue;
+		const target = join(nodeModules, name);
+		const path = join(target, "package.json");
+		if (!existsSync(path) || hasLicence(target)) continue;
+		const native = JSON.parse(readFileSync(path, "utf8"));
+		if (native.version === version && native.license === manifest.license) {
+			copyFileSync(licence, join(target, "LICENSE"));
+		}
+	}
 }
 
 /** Fails the build when the prune removed a licence text the tree must carry. */

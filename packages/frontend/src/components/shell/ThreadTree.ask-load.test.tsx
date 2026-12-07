@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PendingAsk, ThreadRow, ThreadUnit } from "@prismalens/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
 	createRootRoute,
@@ -13,7 +14,9 @@ import {
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { orpc } from "@/lib/api/orpc-client";
 import { threadList } from "@/lib/thread-list";
+import { useThreadListModel } from "./ThreadList";
 import { ThreadTreeView } from "./ThreadTree";
 
 (
@@ -40,6 +43,9 @@ vi.mock("./RowAskCard", async (importOriginal) => {
 });
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
+}));
+vi.mock("@/components/inbox/use-inbox-data", () => ({
+	useActiveIncidents: () => ({ incidents: [] }),
 }));
 
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
@@ -91,16 +97,9 @@ afterEach(async () => {
 	container.remove();
 });
 
-async function render() {
+async function render(component = AskTree, client = new QueryClient()) {
 	const route = createRootRoute({
-		component: () => (
-			<ThreadTreeView
-				model={threadList(units)}
-				asks={new Map([["a", [{ ask, ended: false, accessLevel: null }]]])}
-				now={NOW}
-				currentId={null}
-			/>
-		),
+		component,
 	});
 	const threadRoute = createRoute({
 		getParentRoute: () => route,
@@ -112,9 +111,82 @@ async function render() {
 		history: createMemoryHistory({ initialEntries: ["/"] }),
 	});
 	await router.load();
-	await act(async () => root.render(createElement(RouterProvider, { router })));
+	await act(async () =>
+		root.render(
+			<QueryClientProvider client={client}>
+				{createElement(RouterProvider, { router })}
+			</QueryClientProvider>,
+		),
+	);
 	return router;
 }
+
+function AskTree() {
+	return (
+		<ThreadTreeView
+			model={threadList(units)}
+			asks={new Map([["a", [{ ask, ended: false, accessLevel: null }]]])}
+			now={NOW}
+			currentId={null}
+		/>
+	);
+}
+
+function LiveAskTree() {
+	const { model, asks } = useThreadListModel();
+	return (
+		<ThreadTreeView model={model} asks={asks} now={NOW} currentId={null} />
+	);
+}
+
+it("puts a pending permission in Needs you before the feed refresh arrives", async () => {
+	const client = new QueryClient({
+		defaultOptions: { queries: { staleTime: Infinity } },
+	});
+	const feedKey = orpc.threads.feed.infiniteOptions({
+		input: (cursor: number) => ({ cursor }),
+		initialPageParam: 0,
+		getNextPageParam: (page) => page.nextCursor ?? undefined,
+	}).queryKey;
+	const asksKey = orpc.threads.asks.queryKey({ input: {} });
+	client.setQueryData(feedKey, {
+		pages: [
+			{
+				nextCursor: null,
+				counts: { needs: 0, active: 1, settled: 0, needsThreads: 0 },
+				units: [
+					{ ...units[0], threads: [{ ...row, state: { status: "working" } }] },
+				],
+			},
+		],
+		pageParams: [0],
+	});
+	client.setQueryData(asksKey, { asks: [] });
+	await render(LiveAskTree, client);
+	const state = () =>
+		container
+			.querySelector('[data-testid="thread-row"][data-id="a"]')
+			?.getAttribute("data-state");
+	expect(state()).toBe("working");
+	await act(async () => {
+		client.setQueryData(asksKey, {
+			asks: [{ ask, ended: false, accessLevel: null }],
+		});
+	});
+	await vi.waitFor(() => expect(state()).toBe("approval"));
+	expect(
+		container
+			.querySelector('[data-testid="thread-section-needs"] [data-id="a"]')
+			?.getAttribute("data-state"),
+	).toBe("approval");
+	expect(container.querySelector('[data-testid="row-answer"]')).not.toBeNull();
+	await act(async () => {
+		client.setQueryData(asksKey, {
+			asks: [{ ask, ended: true, accessLevel: null }],
+		});
+	});
+	await vi.waitFor(() => expect(state()).toBe("working"));
+});
 
 describe("an ask card whose code fails to load (#1020)", () => {
 	it("says so and offers Retry and Open to answer, so the ask stays answerable", async () => {

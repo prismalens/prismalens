@@ -6,7 +6,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
-import { compareKeys, pendingAsks } from "@prismalens/contracts";
+import { compareKeys } from "@prismalens/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -85,10 +85,10 @@ import { knownAccessLevel } from "@/lib/access-levels";
 import { useIncident } from "@/lib/api/hooks/use-incidents-orpc";
 import {
 	useAnswerAsk,
-	useAnsweredHere,
 	useHandoffPreview,
 	useResumeInvestigation,
 } from "@/lib/api/hooks/use-investigations-orpc";
+import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
 import { useService } from "@/lib/api/hooks/use-services-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
@@ -131,7 +131,7 @@ import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
 import { onPullThread } from "@/lib/thread-pull";
 import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
-import { afterAnswers, runStatusInfo, statusOf } from "@/lib/thread-status";
+import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { readableTitle } from "@/lib/title";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
@@ -629,13 +629,12 @@ export function ThreadPage({ id }: { id: string }) {
 			sendMessage(text, "queue", { kind: "chat", to: fields }),
 		[sendMessage],
 	);
-	const answeredHere = useAnsweredHere();
-	// An ask this device answered leaves the dock at once, as it leaves the row and count (#1101 cat 8 item 3).
-	const openAsks = useMemo(() => {
-		const all = run.openAsks ?? pendingAsks(id, run.events);
-		const mine = new Set(answeredHere.map((a) => a.askId));
-		return mine.size ? all.filter((a) => !mine.has(a.askId)) : all;
-	}, [id, run.openAsks, run.events, answeredHere]);
+	const { openAsks, answeredHere } = useOpenThreadAsks(
+		id,
+		run.events,
+		run.openAsks,
+		run.window?.delta,
+	);
 	const feedRow = useFeedRow(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
 	// By the route's id: on a slow link the run may load after the person has left.
@@ -1356,16 +1355,8 @@ export function ThreadPage({ id }: { id: string }) {
 			...(repo && line ? { line } : {}),
 		});
 	};
-	// Only the server's status shows, its status call's or the list row's: a run's record
-	// alone reads a waiting ask as Done (#1101 cat 2 item 1).
-	const askInfo = openAsks[0]
-		? ({
-				status: openAsks[0].kind === "permission" ? "approval" : "question",
-			} as const)
-		: null;
 	const serverInfo = inv
-		? (statuses.data?.statuses[inv.id] ??
-			(feedRow ? statusOf(feedRow) : askInfo))
+		? (statuses.data?.statuses[inv.id] ?? (feedRow ? statusOf(feedRow) : null))
 		: null;
 	// The run's own status stands in once a short wait is up: on a slow link the list's
 	// statuses can queue behind a big thread's loads for many seconds (#1101 cat 2).
@@ -1378,15 +1369,16 @@ export function ThreadPage({ id }: { id: string }) {
 	const statusUnknown =
 		!!inv &&
 		!serverInfo &&
+		!openAsks.length &&
 		!statusWaitOver &&
 		(statuses.isPending || statuses.isPlaceholderData);
 	const statusInfo =
 		inv && !statusUnknown
-			? afterAnswers(
+			? statusWithAsks(
 					inv.id,
 					serverInfo ?? runStatusInfo(inv.status, inv.endReason),
 					answeredHere,
-					openAsks.map((a) => a.askId),
+					openAsks,
 				)
 			: null;
 	// The server's settled test first: the feed may not hold a settled row after a reload.

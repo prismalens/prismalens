@@ -5,9 +5,11 @@
  * Project, service and no-subject threads (#1020).
  */
 import type {
+	ThreadAsks,
 	ThreadFeed,
 	ThreadFeedQuery,
 	ThreadRow,
+	ThreadStatusInfo,
 } from "@prismalens/contracts";
 import {
 	MutationObserver,
@@ -18,10 +20,12 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useReducer } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 import { useTabVisible } from "@/lib/attention/use-attention";
+import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
+import { useAnsweredHere } from "./use-investigations-orpc";
 
 export type ThreadFeedInput = Partial<ThreadFeedQuery>;
 
@@ -131,6 +135,32 @@ export function useThreadAsks(enabled = true) {
 		enabled,
 		refetchInterval: useLiveRefreshInterval(),
 	});
+}
+
+/** Join independently cached thread status and asks at render time. */
+export function useThreadAskState(enabled = true) {
+	const { data } = useThreadAsks(enabled);
+	const answered = useAnsweredHere();
+	return useMemo(() => {
+		const asks = new Map<string, ThreadAsks["asks"]>();
+		const answeredIds = new Set(answered.map((a) => a.askId));
+		for (const entry of data?.asks ?? []) {
+			if (answeredIds.has(entry.ask.askId)) continue;
+			const list = asks.get(entry.ask.threadId) ?? [];
+			list.push(entry);
+			asks.set(entry.ask.threadId, list);
+		}
+		const statusFor = (id: string, info: ThreadStatusInfo) =>
+			statusWithAsks(
+				id,
+				info,
+				answered,
+				(asks.get(id) ?? []).flatMap((entry) =>
+					entry.ended ? [] : [entry.ask],
+				),
+			);
+		return { asks, statusFor };
+	}, [data, answered]);
 }
 
 const refreshThreads = (queryClient: ReturnType<typeof useQueryClient>) =>

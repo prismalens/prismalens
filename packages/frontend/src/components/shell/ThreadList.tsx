@@ -52,12 +52,11 @@ import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
-import { useAnsweredHere } from "@/lib/api/hooks/use-investigations-orpc";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
 	useSettleThread,
-	useThreadAsks,
+	useThreadAskState,
 	useThreadFeed,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
@@ -78,7 +77,6 @@ import {
 	type ThreadLink,
 	threadLink,
 } from "@/lib/thread-rows";
-import { afterAnswers } from "@/lib/thread-status";
 import { readableTitle } from "@/lib/title";
 import {
 	isPlainChat,
@@ -296,20 +294,6 @@ export function useWaitingCount(enabled = true): number {
 	return useThreadListModel({}, enabled).model.needsCount;
 }
 
-/** Open asks by thread, oldest first: the rows answer them in place (#1101 category 8). */
-export function useAsksByThread(enabled = true): Map<string, RowAskEntry[]> {
-	const { data } = useThreadAsks(enabled);
-	return useMemo(() => {
-		const map = new Map<string, RowAskEntry[]>();
-		for (const a of data?.asks ?? []) {
-			const list = map.get(a.ask.threadId) ?? [];
-			list.push(a);
-			map.set(a.ask.threadId, list);
-		}
-		return map;
-	}, [data]);
-}
-
 /** The list's model from the feed: what the sidebar and the Threads page draw. */
 export function useThreadListModel(
 	input: ThreadFeedInput = {},
@@ -317,21 +301,15 @@ export function useThreadListModel(
 ) {
 	const { units, feed, isLoading } = useThreadRows(input, enabled);
 	const counts = feed.data?.pages[0]?.counts;
-	const answered = useAnsweredHere();
-	const asks = useAsksByThread(enabled);
+	const { asks, statusFor } = useThreadAskState(enabled);
 	const model = useMemo(
 		() =>
 			threadList(units, counts?.needsThreads, counts?.settled, (t, info) =>
-				afterAnswers(
-					t.id,
-					info,
-					answered,
-					(asks.get(t.id) ?? []).map((e) => e.ask.askId),
-				),
+				statusFor(t.id, info),
 			),
-		[units, counts?.needsThreads, counts?.settled, answered, asks],
+		[units, counts?.needsThreads, counts?.settled, statusFor],
 	);
-	return { model, units, feed, isLoading };
+	return { model, units, feed, isLoading, asks };
 }
 
 /**
@@ -340,8 +318,7 @@ export function useThreadListModel(
  * threads one thread started.
  */
 export function ThreadList() {
-	const { model, units, feed, isLoading } = useThreadListModel();
-	const asks = useAsksByThread();
+	const { model, units, feed, isLoading, asks } = useThreadListModel();
 	const stopRequests = useMutationState({
 		filters: {
 			mutationKey: orpc.investigations.cancel.mutationKey(),

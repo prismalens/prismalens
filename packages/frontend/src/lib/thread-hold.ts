@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ListNode, ThreadListModel } from "@/lib/thread-list";
+import { isAskStatus } from "@/lib/thread-status";
 
 /** The sections a row can sit in, in list order. */
 export type HoldSection = "needs" | "pinned" | "active" | "settled";
@@ -41,8 +42,7 @@ export function layoutOf(m: ThreadListModel): HeldLayout {
 
 /**
  * The live list drawn in the held layout (#1247 D25): every row keeps its section and place.
- * A row still in its section takes its live content; one the live list moved or dropped keeps
- * what it showed, marked moving; a row that arrived waits. Counts stay live.
+ * Counts and approval changes stay live. Other moving rows keep their content until release.
  */
 export function heldModel(
 	live: ThreadListModel,
@@ -64,9 +64,16 @@ export function heldModel(
 		const ids = held.order[s];
 		out[s] = ids.map((id) => {
 			const now = where.get(id);
-			if (now === s) return liveNode.get(id) as ListNode;
+			const current = liveNode.get(id);
+			const previous = held.nodes.get(id) as ListNode;
+			if (now === s && current) return current;
 			moving.set(id, now ?? "gone");
-			return held.nodes.get(id) as ListNode;
+			if (
+				current &&
+				(isAskStatus(current.info.status) || isAskStatus(previous.info.status))
+			)
+				return current;
+			return previous;
 		});
 		const liveIds = live[s].map((n) => n.id);
 		if (tail) {

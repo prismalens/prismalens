@@ -5,11 +5,20 @@
  * The phone's Home (#1101 category 5 item 2): the threads that need you first,
  * each opening at its ask, then the rest by status. Agent text stays plain strings.
  */
-import type { ThreadStatus, ThreadUnit } from "@prismalens/contracts";
+import type {
+	ThreadStatus,
+	ThreadStatusInfo,
+	ThreadUnit,
+} from "@prismalens/contracts";
 import { statusWord } from "@/components/kit/Status";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { type ThreadLink, threadLink } from "@/lib/thread-rows";
-import { needsYouNow, statusOf, statusReason } from "@/lib/thread-status";
+import {
+	isAskStatus,
+	needsYouNow,
+	statusOf,
+	statusReason,
+} from "@/lib/thread-status";
 
 /** Needs-you statuses first, in the order a phone reader acts on them. */
 export const HOME_ORDER: readonly ThreadStatus[] = [
@@ -58,14 +67,22 @@ export function homeItems(
 	units: readonly ThreadUnit[],
 	asks: ReadonlyMap<string, RowAskEntry[]>,
 	now: number,
+	statusFor: (id: string, info: ThreadStatusInfo) => ThreadStatusInfo = (
+		_id,
+		info,
+	) => info,
+	answerFeedback?: ReadonlySet<string>,
 ): { needs: HomeItem[]; rest: HomeItem[]; more: number } {
 	const all: HomeItem[] = [];
 	for (const u of units)
 		for (const t of u.threads) {
-			const info = statusOf(t);
+			const info = statusFor(t.id, statusOf(t));
 			const needs = needsYouNow(t, info);
-			if (!needs && u.section === "settled") continue;
-			const ask = asks.get(t.id)?.[0]?.ask ?? null;
+			if (!needs && u.section === "settled" && !answerFeedback?.has(t.id))
+				continue;
+			const ask = isAskStatus(info.status)
+				? (asks.get(t.id)?.find((entry) => !entry.ended)?.ask ?? null)
+				: null;
 			all.push({
 				id: t.id,
 				title:
@@ -84,9 +101,12 @@ export function homeItems(
 	const rank = (s: ThreadStatus) => HOME_ORDER.indexOf(s);
 	all.sort((a, b) => rank(a.status) - rank(b.status) || b.at - a.at);
 	const rest = all.filter((i) => !i.needs);
+	const visibleRest = rest.filter(
+		(item, index) => index < HOME_REST || answerFeedback?.has(item.id),
+	);
 	return {
 		needs: all.filter((i) => i.needs),
-		rest: rest.slice(0, HOME_REST),
-		more: Math.max(0, rest.length - HOME_REST),
+		rest: visibleRest,
+		more: rest.length - visibleRest.length,
 	};
 }

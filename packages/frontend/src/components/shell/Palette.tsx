@@ -62,6 +62,7 @@ import { alertSearchLine } from "@/lib/alert-groups";
 import { useRepositories, useServices } from "@/lib/api/hooks";
 import {
 	useSettleThread,
+	useThreadAskState,
 	useThreadFeed,
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
@@ -148,6 +149,11 @@ export function Palette({
 	const q = query.trim().toLowerCase();
 	const typed = useDeferredValue(query.trim());
 	const on = (t: Exclude<PaletteTab, "all">) => tab === "all" || tab === t;
+	const { statusFor } = useThreadAskState(on("threads") || on("prs"));
+	const withStatus = (t: ThreadRow): ThreadRow => ({
+		...t,
+		state: statusFor(t.id, statusOf(t)),
+	});
 	const feed = useThreadFeed(
 		{ ...(typed ? { search: typed } : {}), limit: 30 },
 		on("threads") || on("prs"),
@@ -214,6 +220,7 @@ export function Palette({
 	const threads = units
 		.flatMap((u) => u.threads)
 		.filter((t) => !t.archivedAt && (!staleFeed || named(threadLabel(t))))
+		.map(withStatus)
 		.sort(
 			(a, b) =>
 				Number(needsYouNow(b)) - Number(needsYouNow(a)) ||
@@ -238,6 +245,7 @@ export function Palette({
 			.flatMap((u) => u.threads)
 			.filter((t) => t.pr && !t.archivedAt && (q || tab === "prs"))
 			.slice(0, 8)
+			.map(withStatus)
 			.map((t): Item => {
 				const pr = t.pr as NonNullable<ThreadRow["pr"]>;
 				const look = markLook("changeRequest", pr.tone);

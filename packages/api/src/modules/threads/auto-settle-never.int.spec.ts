@@ -3,9 +3,10 @@
 
 /** "Auto-settle: never", and a quiet thread that still owes work stays out of Settled (#1334 L2). */
 import { randomUUID } from "node:crypto";
-import type { ThreadFeed } from "@prismalens/contracts";
+import type { SettleResponse, ThreadFeed } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { CronService } from "../cron/cron.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)
@@ -14,6 +15,9 @@ const pl = new ScenarioApp();
 const DAY = 24 * 60 * 60_000;
 
 beforeAll(async () => {
+	// These scenarios drive the passes that can consume their retired cron rows (#1334).
+	using cron = vi.spyOn(CronService.prototype, "onModuleInit").mockImplementation(() => {});
+	using settle = vi.spyOn(ThreadLifecycleService.prototype, "onModuleInit").mockImplementation(() => {});
 	await pl.boot();
 }, 60_000);
 
@@ -176,19 +180,29 @@ describe("the feed's section for a quiet thread with no incident (#1334 L2)", ()
 	it("an explicit Settle still puts a never thread in settled and ends its jobs once Undo's window closes", async () => {
 		const id = await thread("never, settled by hand", 1);
 		await setMode(id, "never");
-		await retiredCron(id);
-		const wake = await (await pl.prisma()).threadWake.create({
-			data: { investigationId: id, kind: "agent", at: new Date(Date.now() + DAY), reason: "later", payload: "{}" },
+		const prisma = await pl.prisma();
+		const later = new Date(Date.now() + DAY);
+		await prisma.cronJob.create({
+			data: { investigationId: id, name: "scheduled", schedule: "0 * * * *", prompt: "run later", recurring: false, nextAt: later },
+		});
+		const wake = await prisma.threadWake.create({
+			data: { investigationId: id, kind: "agent", at: later, reason: "later", payload: "{}" },
 		});
 
-		await pl.api(`/threads/${id}/settle`, { method: "POST", body: { settled: true } });
+		const { undoUntil } = await pl.api<SettleResponse>(`/threads/${id}/settle`, { method: "POST", body: { settled: true } });
+		if (!undoUntil) throw new Error("Settle must return an Undo deadline");
+		const deadline = new Date(undoUntil);
+		const duringUndo = new Date(deadline.getTime() - 1);
+		await pl.resolve<CronService>(CronService)!.tick(duringUndo);
+		await lifecycle().teardownDue(duringUndo);
 		expect(await sections()).toEqual({ "never, settled by hand": "settled" });
-		expect(await cronNames(id)).toEqual(["spent"]);
+		expect(await cronNames(id)).toEqual(["scheduled"]);
+		expect((await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state).toBe("pending");
 
-		await lifecycle().teardownDue(new Date(Date.now() + 60 * 60_000));
+		await lifecycle().teardownDue(deadline);
 
 		expect(await cronNames(id)).toEqual([]);
-		expect((await (await pl.prisma()).threadWake.findUnique({ where: { id: wake.id } }))?.state).toBe("cancelled");
+		expect((await prisma.threadWake.findUniqueOrThrow({ where: { id: wake.id } })).state).toBe("cancelled");
 	});
 });
 

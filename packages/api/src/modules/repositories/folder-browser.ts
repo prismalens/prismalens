@@ -33,12 +33,7 @@ interface Budget {
 	inflight?: Promise<unknown>;
 }
 
-/** Starts `make` only inside the deadline, then races it against the deadline. */
-function timed<T>(make: () => Promise<T>, b: Budget): Promise<T> {
-	const left = b.deadline - clock.now();
-	if (left <= 0) return Promise.reject(new ReadTimeout());
-	const op = make();
-	b.inflight = op;
+function beforeDeadline<T>(op: Promise<T>, left: number): Promise<T> {
 	let timer: NodeJS.Timeout | undefined;
 	return Promise.race([
 		op,
@@ -46,6 +41,16 @@ function timed<T>(make: () => Promise<T>, b: Budget): Promise<T> {
 			timer = clock.setTimeout(() => reject(new ReadTimeout()), left);
 		}),
 	]).finally(() => clearTimeout(timer));
+}
+
+function timed<T>(make: () => Promise<T>, b: Budget): Promise<T> {
+	const left = b.deadline - clock.now();
+	if (left <= 0) return Promise.reject(new ReadTimeout());
+	const op = make().finally(() => {
+		b.inflight = undefined;
+	});
+	b.inflight = op;
+	return beforeDeadline(op, left);
 }
 
 async function hasGit(dir: string, b: Budget): Promise<boolean> {
@@ -127,7 +132,6 @@ export async function browseFolders(
 	let truncated = false;
 	let git = false;
 	let dir: Dir | undefined;
-	let opening: Promise<Dir> | undefined;
 	try {
 		const st = await timed(() => lstat(path), b);
 		if (st.isSymbolicLink() || !st.isDirectory())
@@ -135,11 +139,11 @@ export async function browseFolders(
 		// A linked parent would list somewhere else under this name (#1020).
 		const real = await timed(() => realpath(path), b);
 		if (!sameAsDisk(path, real)) return { ok: false, path, error: "link" };
-		opening = opendir(path);
-		const started = opening;
-		dir = await timed(() => started, b);
+		const open = await timed(async () => {
+			dir = await opendir(path);
+			return dir;
+		}, b);
 		for (;;) {
-			const open = dir;
 			const d = await timed(() => open.read(), b);
 			if (!d) break;
 			// A Dirent is not followed: a link or junction is never a directory here.
@@ -166,18 +170,22 @@ export async function browseFolders(
 		if (!short || entries.length === 0) return failed(path, e);
 		truncated = true;
 	} finally {
-		// The slot is freed only once the last operation and the close have settled.
-		const last = b.inflight ?? Promise.resolve();
-		const handle = dir ? Promise.resolve(dir) : opening;
-		void last
-			.catch(() => {})
-			.then(async () => {
-				const late = await handle?.catch(() => undefined);
-				if (late) await late.close().catch(() => {});
-			})
-			.finally(() => {
-				outstanding--;
-			});
+		if (!b.inflight && !dir) {
+			outstanding--;
+		} else {
+			const cleanup = (async () => {
+				try {
+					await b.inflight?.catch(() => {});
+					await dir?.close().catch(() => {});
+				} finally {
+					outstanding--;
+				}
+			})();
+			// Answer by the same deadline, but keep the slot until cleanup settles (#1020).
+			const left = b.deadline - clock.now();
+			if (left > 0) await beforeDeadline(cleanup, left).catch(() => {});
+			else void cleanup.catch(() => {});
+		}
 	}
 	entries.sort((a, b) => a.name.localeCompare(b.name));
 	const parent = dirname(path);

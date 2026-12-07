@@ -103,8 +103,8 @@ vi.mock("@/components/shell/ThreadList", () => ({
 	useUnmappedAlerts: () => unmapped.n,
 	useThreadListModel: () => ({
 		model: { needs: needs.list, needsCount: needs.list.length },
+		asks: new Map(),
 	}),
-	useAsksByThread: () => new Map(),
 }));
 
 vi.mock("@/components/shell/SearchHost", () => ({

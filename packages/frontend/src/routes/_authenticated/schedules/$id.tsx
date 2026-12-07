@@ -46,11 +46,14 @@ import {
 	useSchedule,
 	useSetScheduleEnabled,
 } from "@/lib/api/hooks/use-schedules-orpc";
-import { useThreadStatuses } from "@/lib/api/hooks/use-threads-orpc";
+import {
+	useThreadAskState,
+	useThreadStatuses,
+} from "@/lib/api/hooks/use-threads-orpc";
 import { scheduleWhen } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { stopRowWords } from "@/lib/provider-stop";
-import { infoReason } from "@/lib/thread-status";
+import { infoReason, isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/schedules/$id")({
@@ -83,6 +86,7 @@ function ScheduleHistoryPage() {
 			t.run ? [t.run.id] : [],
 		),
 	);
+	const { statusFor } = useThreadAskState();
 	if (isLoading) return <Loading />;
 	if (error && !data) {
 		const missing = (error as { code?: string }).code === "NOT_FOUND";
@@ -218,7 +222,13 @@ function ScheduleHistoryPage() {
 										key={t.id}
 										tick={t}
 										info={
-											t.run ? runStatuses.data?.statuses[t.run.id] : undefined
+											t.run
+												? statusFor(
+														t.run.id,
+														runStatuses.data?.statuses[t.run.id] ??
+															runStatusInfo(t.run.status),
+													)
+												: undefined
 										}
 									/>
 								))}
@@ -403,13 +413,14 @@ function TickRow({
 			: stop
 				? infoReason(info, Date.now())
 				: null;
-	const line = stop
-		? {
-				...base,
-				status: info.status,
-				text: [statusWord(info.status), why].filter(Boolean).join(": "),
-			}
-		: base;
+	const line =
+		info && (stop || isAskStatus(info.status))
+			? {
+					...base,
+					status: info.status,
+					text: [statusWord(info.status), why].filter(Boolean).join(": "),
+				}
+			: base;
 	const unseen = tick.run?.unseen === true;
 	return (
 		<div
