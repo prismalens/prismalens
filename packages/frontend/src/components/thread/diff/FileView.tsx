@@ -16,7 +16,7 @@ import {
 	Link2,
 	Paperclip,
 } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Block } from "@/components/kit/Block";
 import { CODE_STYLE, POOL } from "@/components/run/EvidenceFileView";
 import { Hint } from "@/components/shared/Hint";
@@ -68,7 +68,24 @@ export function FileView({
 	const { theme } = useTheme();
 	const { toast } = useToast();
 	const now = useScopedChanges(runId, "uncommitted", undefined, live);
-	const r = now.data?.repos.find((x) => x.repo === repo);
+	const latest = now.data?.repos.find((x) => x.repo === repo);
+	const [readable, setReadable] = useState<{
+		runId: string;
+		snapshot: Extract<NonNullable<typeof latest>, { state: "ok" }>;
+	} | null>(null);
+	if (
+		latest?.state === "ok" &&
+		(readable?.runId !== runId || readable.snapshot !== latest)
+	)
+		setReadable({ runId, snapshot: latest });
+	// A failed refresh cannot invalidate a commit already handed to the file query.
+	const r =
+		latest?.state === "unavailable" &&
+		latest.reason === "commit-gone" &&
+		readable?.runId === runId &&
+		readable.snapshot.repo === repo
+			? readable.snapshot
+			: latest;
 	const commit = r?.state === "ok" ? r.scoped?.to : undefined;
 	const changed = r?.state === "ok" && r.files.some((f) => f.path === path);
 	const file = useQuery({

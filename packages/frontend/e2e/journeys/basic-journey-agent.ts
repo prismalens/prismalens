@@ -10,7 +10,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { errors, expect, type Page, type TestInfo } from "@playwright/test";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type {
 	FakeSession,
@@ -238,16 +238,31 @@ export async function prepareBasicAgent(
 		for (const [f, bytes] of files)
 			if (bytes) writeFileSync(f, bytes);
 			else rmSync(f, { force: true });
-		const res = await page.request.patch("/api/settings/harness", {
-			maxRetries: 2,
-			data: {
-				harness: prior.harness,
-				accessLevels: { [agentId]: prior.accessLevels?.[agentId] ?? null },
-				off: { [agentId]: prior.off?.includes(agentId) ?? false },
-				...(installs.length ? {} : { localAgent: prior.localAgent ?? null }),
-			},
+		const restore = () =>
+			page.request.patch("/api/settings/harness", {
+				maxRetries: 2,
+				data: {
+					harness: prior.harness,
+					accessLevels: { [agentId]: prior.accessLevels?.[agentId] ?? null },
+					off: { [agentId]: prior.off?.includes(agentId) ?? false },
+					...(installs.length ? {} : { localAgent: prior.localAgent ?? null }),
+				},
+			});
+		const res = await restore().catch(async (error) => {
+			if (!(error instanceof errors.TimeoutError)) throw error;
+			// The first PATCH may have committed before its response timed out.
+			return restore();
 		});
-		expect(res.ok(), await res.text()).toBe(true);
+		const body = await res.text();
+		expect(res.status(), body).toBe(200);
+		const restored = JSON.parse(body) as typeof prior;
+		expect(restored.harness).toBe(prior.harness);
+		expect(restored.accessLevels?.[agentId] ?? null).toBe(
+			prior.accessLevels?.[agentId] ?? null,
+		);
+		expect(restored.off?.includes(agentId) ?? false).toBe(
+			prior.off?.includes(agentId) ?? false,
+		);
 		rmSync(stateDir, { recursive: true, force: true, maxRetries: 5 });
 	};
 
