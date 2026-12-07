@@ -44,7 +44,10 @@ function readTable(table: Buffer): OsProcess[] {
 		const pid = Number(table.readBigUInt64LE(offset + PROCESS_ID));
 		const parent = Number(table.readBigUInt64LE(offset + PARENT_ID));
 		const birth = table.readBigUInt64LE(offset + CREATION_TIME);
-		if (pid !== 0 && birth >= FILETIME_UNIX_EPOCH) {
+		if (pid !== 0) {
+			if (birth < FILETIME_UNIX_EPOCH) {
+				throw new Error(`Windows process ${pid} has no readable creation time`);
+			}
 			processes.push({
 				pid,
 				parent,
