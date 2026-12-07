@@ -1,0 +1,65 @@
+name: Browser resize reproduction
+
+on:
+  push:
+    branches: [fix/mainred3]
+    paths: [.github/workflows/browser-resize-reproduction.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  loaded-repeats:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run 32 independent resize fixtures within the full unit suite
+        run: |
+          browser=packages/api/src/modules/browser
+          for attempt in $(seq 1 31); do
+            cp "$browser/browser-host.int.spec.ts" "$browser/browser-host.repeat-$attempt.int.spec.ts"
+          done
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const config = "packages/api/vitest.config.ts";
+          const source = readFileSync(config, "utf8");
+          if (!source.includes("globals: true,")) throw new Error("API Vitest config changed");
+          writeFileSync(config, source.replace("globals: true,", [
+            "globals: true,",
+            'sequence: { shuffle: { files: true }, seed: 1344 },',
+            'reporters: ["default", "json"],',
+            'outputFile: { json: "browser-resize-results.json" },',
+          ].join("\n")));
+          JS
+          pnpm turbo run test --concurrency=2 --continue --force
+
+      - name: Report completed resize attempts
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const report = JSON.parse(readFileSync("packages/api/browser-resize-results.json", "utf8"));
+          const results = report.testResults
+            .filter(({ name }) => /\/browser-host(?:\.repeat-\d+)?\.int\.spec\.ts$/.test(name))
+            .flatMap(({ name, assertionResults }) => assertionResults.map(({ status, failureMessages }) => ({
+              file: name.split("/").at(-1), status, failureMessages,
+            })));
+          const counts = Object.groupBy(results, ({ status }) => status);
+          const summary = `Resize fixtures: ${results.length}; passed: ${counts.passed?.length ?? 0}; failed: ${counts.failed?.length ?? 0}.`;
+          console.log(summary, JSON.stringify(results, null, 2));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+          if (results.length !== 32 || counts.passed?.length !== 32) process.exitCode = 1;
+          JS
