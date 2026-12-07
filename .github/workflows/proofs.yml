@@ -168,6 +168,10 @@ jobs:
       - name: Build the CLI and portable app
         run: pnpm build
 
+      - name: Check the Scoop switch command in Windows PowerShell
+        if: runner.os == 'Windows'
+        run: pnpm --filter @prismalens/config exec vitest run src/utils/install-channel.test.ts
+
       - name: Prepare the package artifacts
         shell: bash
         run: |

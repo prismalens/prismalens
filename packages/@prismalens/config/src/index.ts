@@ -91,6 +91,7 @@ export {
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
+	installedManagerPackage,
 	installerDataDir,
 	installOwnerEntry,
 	managerPackage,

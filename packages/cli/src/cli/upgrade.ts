@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	type InstallChannel,
+	installedManagerPackage,
 	isNightlyVersion,
 	isOlder,
 	managerPackage,
@@ -346,20 +347,13 @@ export function appPackageInstalled(
 	const manager =
 		channel === "homebrew" || channel === "scoop" ? channel : null;
 	if (!manager) return false;
-	const location =
-		manager === "homebrew"
-			? /^(.*)\/Cellar\/(prismalens(?:-nightly)?)\//.exec(execPath)
-			: /^(.*[\\/]apps)[\\/](prismalens(?:-nightly)?)[\\/]/i.exec(execPath);
+	const location = installedManagerPackage(manager, execPath);
 	if (!location) return false;
-	const release =
-		location[2].toLowerCase() === managerPackage(manager, "nightly")
-			? "nightly"
-			: "stable";
-	const app = managerPackage(manager, release, "desktop");
+	const app = managerPackage(manager, location.channel, "desktop");
 	if (!app) return false;
 	return manager === "homebrew"
-		? exists(`${location[1]}/Caskroom/${app}`)
-		: exists(join(location[1], app));
+		? exists(`${location.root}/Caskroom/${app}`)
+		: exists(join(location.root, app));
 }
 
 /** argv to run for `channel`, or null when the user has to act (desktop); `withApp` upgrades the app's package too. */

@@ -27,7 +27,7 @@ describe("installChannel", () => {
 		expect(
 			installChannel(
 				{ PRISMALENS_INSTALL: "standalone" },
-				"C:\\Users\\me\\scoop\\apps\\prismalens\\0.5.1\\node\\node.exe",
+				"D:\\Tools\\Packages\\apps\\PrismaLens-Nightly\\current\\node\\node.exe",
 			),
 		).toBe("scoop");
 		expect(installChannel({}, "/opt/homebrew/Cellar/node/24.1.0/bin/node")).toBe("npm");

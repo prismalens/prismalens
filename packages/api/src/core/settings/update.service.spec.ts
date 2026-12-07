@@ -141,9 +141,10 @@ function pauseDiscovery(about: AboutService) {
 	const paused = new Promise<void>((resolve) => { resume = resolve; });
 	const get = about.get.bind(about);
 	vi.spyOn(about, "get").mockImplementationOnce(async (options) => {
+		const result = await get(options);
 		signalChecking();
 		await paused;
-		return get(options);
+		return result;
 	});
 	return { checking, resume: () => resume() };
 }
@@ -179,6 +180,20 @@ describe("UpdateService.install refusals", () => {
 		await expect(attempt).rejects.toMatchObject({
 			code: "CONFLICT",
 			message: "A run is live or an install is under way; try again once it ends.",
+		});
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("refuses an offer from the channel the operator switched away from during discovery", async () => {
+		const { s, about, installer } = service({});
+		const discovery = pauseDiscovery(about);
+		const attempt = s.install(NEXT, true);
+		await discovery.checking;
+		writeFileSync(join(workspace, "update-channel.json"), '{"channel":"nightly"}\n');
+		discovery.resume();
+		await expect(attempt).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "The update channel changed during the check. Check again before installing.",
 		});
 		expect(installer).not.toHaveBeenCalled();
 	});

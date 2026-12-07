@@ -9,6 +9,7 @@
 import { posix } from "node:path";
 import {
 	type AppOwner,
+	installedManagerPackage,
 	isNightlyVersion,
 	managerPackage,
 	stampedAppOwner,
@@ -36,9 +37,7 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 	// Scoop runs an app from <root>\apps\prismalens-app\current\, or its version folder under no_junction.
 	if (
 		e.platform === "win32" &&
-		/[\\/]apps[\\/]prismalens-app(?:-nightly)?[\\/](?:current|\d+\.\d+\.\d+[^\\/]*)[\\/]/i.test(
-			e.execPath,
-		)
+		installedManagerPackage("scoop", e.execPath, "desktop")
 	)
 		return "scoop";
 	if (e.platform === "darwin" && e.version) {

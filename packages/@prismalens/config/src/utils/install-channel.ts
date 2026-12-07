@@ -51,9 +51,8 @@ export function installChannel(
 ): InstallChannel {
 	if (env.PRISMALENS_RUN_MODE === "electron") return "electron";
 	if (env.PRISMALENS_INSTALL === "npm" || env.PRISMALENS_LAUNCHER) return "npm";
-	if (/\/Cellar\/prismalens(?:-nightly)?\//.test(execPath)) return "homebrew";
-	if (/[\\/]scoop[\\/]apps[\\/]prismalens(?:-nightly)?[\\/]/i.test(execPath))
-		return "scoop";
+	if (installedManagerPackage("homebrew", execPath)) return "homebrew";
+	if (installedManagerPackage("scoop", execPath)) return "scoop";
 	if (env.PRISMALENS_INSTALL === "standalone") return "installer";
 	return "npm";
 }
@@ -71,6 +70,26 @@ export function managerPackage(
 	surface: "cli" | "desktop" = "cli",
 ): string | undefined {
 	return installOwnerEntry(owner).packages?.[channel][surface];
+}
+
+/** Identifies the installed package independently of the selected update channel. */
+export function installedManagerPackage(
+	manager: "homebrew" | "scoop",
+	execPath: string,
+	surface: "cli" | "desktop" = "cli",
+): { root: string; channel: UpdateChannel } | undefined {
+	const location =
+		manager === "homebrew"
+			? /^(.*)\/Cellar\/([^/]+)\//.exec(execPath)
+			: /^(.*[\\/]apps)[\\/]([^\\/]+)[\\/](?:current|\d+\.\d+\.\d+[^\\/]*)[\\/]/i.exec(
+					execPath,
+				);
+	if (!location) return undefined;
+	const packageName =
+		manager === "scoop" ? location[2].toLowerCase() : location[2];
+	for (const channel of ["stable", "nightly"] as const)
+		if (packageName === managerPackage(manager, channel, surface))
+			return { root: location[1], channel };
 }
 
 export function managerSwitchCommand(
@@ -191,9 +210,9 @@ export function uninstallCommand(
 				? "& ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Uninstall"
 				: "curl -fsSL https://prismalens.io/install.sh | sh -s -- --uninstall";
 		case "homebrew":
-			return `brew uninstall ${managerPackage(channel, /\/Cellar\/prismalens-nightly\//.test(execPath) ? "nightly" : "stable")}`;
+			return `brew uninstall ${managerPackage(channel, installedManagerPackage(channel, execPath)?.channel ?? "stable")}`;
 		case "scoop":
-			return `scoop uninstall ${managerPackage(channel, /[\\/]apps[\\/]prismalens-nightly[\\/]/i.test(execPath) ? "nightly" : "stable")}`;
+			return `scoop uninstall ${managerPackage(channel, installedManagerPackage(channel, execPath)?.channel ?? "stable")}`;
 		case "electron":
 			return "quit PrismaLens and delete the app";
 		default:

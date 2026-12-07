@@ -45,6 +45,31 @@ const workflow = (name) =>
 		),
 	);
 
+test("scheduled and manual publishing nightlies share a queued workflow group", () => {
+	assert.deepEqual(workflow("nightly.yml").concurrency, {
+		group:
+			"${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('nightly-{0}', inputs.ref || github.ref) || 'nightly' }}",
+		"cancel-in-progress": false,
+		queue: "max",
+	});
+});
+
+test("stable and nightly package publishers share a queue that keeps pending jobs", () => {
+	const queue = {
+		group: "package-managers",
+		"cancel-in-progress": false,
+		queue: "max",
+	};
+	assert.deepEqual(
+		workflow("release.yml").jobs["package-managers"].concurrency,
+		queue,
+	);
+	assert.deepEqual(
+		workflow("nightly.yml").jobs["nightly-package-managers"].concurrency,
+		queue,
+	);
+});
+
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
 function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));

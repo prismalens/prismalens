@@ -9,6 +9,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, win32 } from "node:path";
+import { installedManagerPackage } from "@prismalens/config";
 
 export const APP_USER_MODEL_ID = "io.prismalens.desktop";
 /** The installers' marker too: an entry carrying it is ours to rewrite or remove. */
@@ -171,7 +172,7 @@ export function planLauncher(
 	if (env.platform === "win32") {
 		const path = shortcutPath(env.appData);
 		// Scoop keeps an app in <root>\apps\<name>\, and its root can be any folder.
-		if (/[\\/]apps[\\/]prismalens-app(?:-nightly)?[\\/]/i.test(env.execPath))
+		if (installedManagerPackage("scoop", env.execPath, "desktop"))
 			return { kind: "none", reason: "Scoop's shortcut opens this copy" };
 		const options = {
 			target: env.execPath,

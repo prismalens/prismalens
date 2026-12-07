@@ -263,12 +263,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				channel,
 				this.platform,
 				undefined,
-				effectiveUpdateChannel(
-					getAppDataDir(),
-					updateOwner(this.env),
-					this.env,
-					this.version,
-				),
+				this.selectedChannel(),
 			),
 		};
 		if (this.status.phase !== "idle") return base;
@@ -282,6 +277,15 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				error: result.reason,
 			};
 		return base;
+	}
+
+	private selectedChannel() {
+		return effectiveUpdateChannel(
+			getAppDataDir(),
+			updateOwner(this.env),
+			this.env,
+			this.version,
+		);
 	}
 
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
@@ -303,7 +307,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			);
 		};
 		await assertAvailable(prefs);
-		const { update } = await this.about.get({
+		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});
 		if (
@@ -316,6 +320,11 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				`${version} isn't the newer release this copy last saw.`,
 			);
 		await assertAvailable(await this.prefs());
+		if (updateChannel?.current !== this.selectedChannel())
+			throw new UpdateRefused(
+				"CONFLICT",
+				"The update channel changed during the check. Check again before installing.",
+			);
 		const ahead = this.receiptAhead();
 		if (ahead)
 			throw new UpdateRefused(
@@ -561,7 +570,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				now,
 			});
 		if (blocked(prefs) !== null || this.receiptAhead()) return false;
-		const { update } = await this.about.get({
+		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});
 		if (update.check !== "checked" || !update.available || !update.latest)
@@ -572,6 +581,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return false;
 		}
 		if (
+			updateChannel?.current !== this.selectedChannel() ||
 			blocked(latestPrefs) !== null ||
 			this.receiptAhead() ||
 			!this.start(update.latest)
