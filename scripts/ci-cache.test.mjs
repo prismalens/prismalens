@@ -354,7 +354,7 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	const ciProofs = ci().jobs.proofs;
 	assert.equal(
 		ciProofs.if,
-		"needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.scan == 'true')",
+		"needs.changes.outputs.code == 'true' || (needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.scan == 'true'))",
 	);
 	assert.equal(
 		ciProofs.with.scan,

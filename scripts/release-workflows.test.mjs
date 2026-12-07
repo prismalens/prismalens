@@ -429,13 +429,23 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 	});
 });
 
-// A draft PR runs lint, build and the ubuntu unit tests; ci-plan.mjs `draft` switches the rest off.
-test("a draft run skips the tarball, the clock-ahead tests and the proofs, and no other job", () => {
+test("draft code changes run install ownership on three OSes and skip packing and clock-ahead tests", () => {
 	const { jobs } = workflow("ci.yml");
-	const skipped = ["pack", "test-later", "proofs"];
+	const skipped = ["pack", "test-later"];
 	for (const id of skipped)
 		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
+	const proofs = workflow("proofs.yml").jobs;
+	assert.equal(
+		proofs.pack.if,
+		"(inputs.full || inputs.code) && !github.event.pull_request.draft",
+	);
+	assert.equal(proofs["update-ownership"].if, "inputs.code");
+	assert.deepEqual(proofs["update-ownership"].strategy.matrix.os, [
+		"ubuntu-latest",
+		"macos-latest",
+		"windows-latest",
+	]);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
 	assert.equal(
 		jobs.lint.if,
@@ -483,7 +493,7 @@ const DRAFT_RESULTS = {
 	lint: "success",
 	e2e: "skipped",
 	installer: "skipped",
-	proofs: "skipped",
+	proofs: "success",
 };
 const DRAFT_PLAN = {
 	skip: "false",
@@ -508,13 +518,13 @@ test("CI gate accepts the draft tier's skips only when the plan says draft", () 
 		assert.equal(ready.status, 1, ready.out);
 		assert.match(
 			ready.out,
-			/did not succeed: test-later=skipped, pack=skipped, packed-smoke=skipped, proofs=skipped\n/,
+			/did not succeed: test-later=skipped, pack=skipped, packed-smoke=skipped\n/,
 		);
 	}
 });
 
-test("CI gate stays red for a draft whose lint, build or unit tests did not run", () => {
-	for (const job of ["lint", "build", "test"]) {
+test("CI gate stays red for a code draft whose lint, build, unit tests or ownership proofs did not run", () => {
+	for (const job of ["lint", "build", "test", "proofs"]) {
 		const r = runGate({ ...DRAFT_RESULTS, [job]: "skipped" }, DRAFT_PLAN);
 		assert.equal(r.status, 1, job);
 		assert.match(r.out, new RegExp(`did not succeed: ${job}=skipped\n`), job);
