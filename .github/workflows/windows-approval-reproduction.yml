@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/windows-approval-reproduction.yml
       - .github/diagnostics/approval-stalls.mjs
+      - packages/@prismalens/database/client.ts
   workflow_dispatch:
 
 permissions:
