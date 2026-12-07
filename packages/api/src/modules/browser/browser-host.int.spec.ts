@@ -6,10 +6,12 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
+import type { CDPSession } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { type LaunchFailure, launchEngine } from "./browser-engine.js";
+import * as browserEngine from "./browser-engine.js";
 import { BrowserHostService } from "./browser-host.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -33,8 +35,8 @@ async function nextEvent(
 
 beforeAll(async () => {
 	const probeDir = mkdtempSync(join(tmpdir(), "pl-browser-probe-"));
-	const failures: LaunchFailure[] = [];
-	const probe = await launchEngine(probeDir, failures, 45_000);
+	const failures: browserEngine.LaunchFailure[] = [];
+	const probe = await browserEngine.launchEngine(probeDir, failures, 45_000);
 	await probe?.context.close();
 	rmSync(probeDir, { recursive: true, force: true, maxRetries: 5 });
 	if (!probe) {
@@ -66,11 +68,29 @@ afterAll(async () => {
 }, 30_000);
 
 describe("BrowserHostService.resize", () => {
-	it("resizes the page viewport, reports it on watch's first frame, restarts active screencast, and applies remembered size to later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
+	it("publishes the initial and resized viewport without CDP frames, restarts the cast, and remembers the size for later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
 			ctx.skip(skipReason);
 			return;
 		}
+
+		const casts: CDPSession[] = [];
+		const launch = browserEngine.launchEngine;
+		const launchSpy = vi.spyOn(browserEngine, "launchEngine").mockImplementation(async (...args) => {
+			const engine = await launch(...args);
+			if (engine) {
+				const newSession = engine.context.newCDPSession.bind(engine.context);
+				vi.spyOn(engine.context, "newCDPSession").mockImplementation(async (target) => {
+					const session = await newSession(target);
+					vi.spyOn(session, "on").mockReturnValue(session);
+					vi.spyOn(session, "send");
+					casts.push(session);
+					return session;
+				});
+			}
+			return engine;
+		});
+		ctx.onTestFinished(() => { launchSpy.mockRestore(); });
 
 		let phase = "open the first tab";
 		ctx.onTestFailed(() => console.error(`Browser resize stopped at: ${phase}`));
@@ -92,16 +112,20 @@ describe("BrowserHostService.resize", () => {
 				height: 480,
 			});
 
-			// Resizing while casting restarts the screencast at the new size.
 			phase = "resize while watching";
 			await service.resize("th-resize", tab1.id, { width: 500, height: 360 });
-			phase = "reload after resize";
-			await service.navigateByUser("th-resize", tab1.id, "reload");
+			expect(casts[0]?.send).toHaveBeenLastCalledWith("Page.startScreencast", {
+				format: "jpeg",
+				quality: 60,
+				maxWidth: 500,
+				maxHeight: 360,
+				everyNthFrame: 1,
+			});
 			phase = "read the post-resize frame at 500 × 360";
-			const resizedFrame = await nextEvent(
-				stream1,
-				(e) => e.kind === "frame" && e.width === 500 && e.height === 360,
-			);
+			const resizedFrame = await Promise.race([
+				nextEvent(stream1, (e) => e.kind === "frame"),
+				setImmediate("resize completed without publishing a frame"),
+			]);
 			expect(resizedFrame).toMatchObject({
 				kind: "frame",
 				width: 500,

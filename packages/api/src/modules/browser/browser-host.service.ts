@@ -1061,6 +1061,10 @@ export class BrowserHostService implements OnModuleDestroy {
 		if (now?.width === size.width && now.height === size.height) return;
 		await tab.page.setViewportSize(size);
 		if (tab.cast) await this.screencast(tab.cast, size);
+		if (tab.listeners.size) {
+			const frame = await this.captureFrame(tab.page);
+			if (frame) this.emit(tab, frame);
+		}
 	}
 
 	control(threadId: string, id: string, to: BrowserOwner): BrowserTab {
@@ -1104,15 +1108,8 @@ export class BrowserHostService implements OnModuleDestroy {
 		try {
 			await this.cast(tab).catch(() => {});
 			yield { kind: "tab", tab: this.view(tab) };
-			const first = await tab.page
-				.screenshot({ type: "jpeg", quality: 60, timeout: 5_000 })
-				.catch(() => null);
-			if (first)
-				yield {
-					kind: "frame",
-					data: first.toString("base64"),
-					...(tab.page.viewportSize() ?? VIEWPORT),
-				};
+			const first = await this.captureFrame(tab.page);
+			if (first) yield first;
 			while (!signal?.aborted && this.tabs.has(tab.id)) {
 				if (!queue.length && !frame)
 					await new Promise<void>((r) => {
@@ -1134,6 +1131,17 @@ export class BrowserHostService implements OnModuleDestroy {
 			tab.listeners.delete(listener);
 			if (!tab.listeners.size) await this.uncast(tab);
 		}
+	}
+
+	private async captureFrame(page: Page): Promise<BrowserStreamEvent | null> {
+		const { width, height } = page.viewportSize() ?? VIEWPORT;
+		const jpeg = await page
+			.screenshot({ type: "jpeg", quality: 60, scale: "css", timeout: 5_000 })
+			.catch(() => null);
+		const current = page.viewportSize() ?? VIEWPORT;
+		if (!jpeg || current.width !== width || current.height !== height)
+			return null;
+		return { kind: "frame", data: jpeg.toString("base64"), width, height };
 	}
 
 	private async cast(tab: Tab): Promise<void> {

@@ -29,8 +29,10 @@ jobs:
       - name: Run 32 independent resize fixtures within the full unit suite
         run: |
           browser=packages/api/src/modules/browser
+          git fetch --depth=1 origin e64bdabfe1a38c9307012e3b7160f75885bacf3d
+          git show "FETCH_HEAD:$browser/browser-host.int.spec.ts" > "$RUNNER_TEMP/browser-host.baseline.ts"
           for attempt in $(seq 1 31); do
-            cp "$browser/browser-host.int.spec.ts" "$browser/browser-host.repeat-$attempt.int.spec.ts"
+            cp "$RUNNER_TEMP/browser-host.baseline.ts" "$browser/browser-host.repeat-$attempt.int.spec.ts"
           done
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from "node:fs";
