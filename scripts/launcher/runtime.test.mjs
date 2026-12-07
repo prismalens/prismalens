@@ -79,7 +79,7 @@ test("first run downloads, verifies and runs; the next run needs no network", as
 	const seen = lastJson(first.stdout);
 	assert.deepEqual(seen.argv, ["hello", "--exit", "7"]);
 	assert.equal(seen.version, "0.5.6");
-	assert.equal(seen.install, null);
+	assert.equal(seen.install, "npm");
 	assert.equal(seen.channel, "stable");
 	const offline = await launch(bin, ["--exit", "0"], {
 		...env,

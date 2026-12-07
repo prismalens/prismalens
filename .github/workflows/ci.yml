@@ -745,6 +745,20 @@ jobs:
       scan: ${{ needs.changes.outputs.scan == 'true' }}
       pull_request: ${{ github.event_name == 'pull_request' }}
 
+  update-ownership:
+    name: Install ownership proofs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/proofs.yml
+    with:
+      full: false
+      agents: false
+      code: false
+      scan: false
+      ownership: true
+
   # The single aggregating required status check. The branch ruleset requires
   # THIS context instead of enumerating every job above, so adding, renaming, or
   # re-sharding a job (or a matrix leg) never rots the ruleset again.
@@ -776,6 +790,7 @@ jobs:
       - e2e
       - e2e-changed
       - proofs
+      - update-ownership
     if: always()
     permissions:
       contents: read
@@ -809,7 +824,7 @@ jobs:
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
             | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
-                elif . == "build" or . == "test" then $p.code
+                elif . == "build" or . == "test" or . == "update-ownership" then $p.code
                 elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
                 elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
                 elif . == "packed-intake" or . == "packed-upgrade-smoke" then $p.intake

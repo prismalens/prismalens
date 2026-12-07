@@ -118,6 +118,25 @@ const HELP_LINKS = (notes: string | null) => [
 ];
 
 /** A command to run, in mono, with the one Copy button (look ruling §2). */
+function updateCheckFailed(update: About["update"]): boolean {
+	return update.check === "failed" || (!update.check && !update.latest);
+}
+
+function updateLabel(about: About): string {
+	const { update } = about;
+	if (about.updateAction?.kind === "source") return "Development checkout";
+	if (update.disabledBy || update.check === "disabled")
+		return "The update check is off";
+	if (updateCheckFailed(update)) return "Update check failed";
+	if (update.check === "pending") return "Waiting for release downloads";
+	if (update.available && update.latest)
+		return `PrismaLens ${update.latest} is available`;
+	if (about.updateChannel?.leavingNightly) return "Waiting for the next stable";
+	return about.updateChannel
+		? `Up to date on ${about.updateChannel.current}`
+		: "You're on the newest release";
+}
+
 export function CommandLine({ command }: { command: string }) {
 	return (
 		<div className="flex min-w-0 items-center gap-2">
@@ -191,7 +210,7 @@ export function AboutSettings() {
 					)}
 					<SettingRow
 						label="Installed with"
-						description={CHANNEL_LABEL[about.channel]}
+						description={about.ownerLabel ?? CHANNEL_LABEL[about.channel]}
 					/>
 					<SettingRow
 						label="Workspace"
@@ -243,33 +262,17 @@ export function AboutSettings() {
 			>
 				<Pool>
 					<SettingRow
-						label={
-							update.disabledBy || update.check === "disabled"
-								? "The update check is off"
-								: update.check === "failed"
-									? "Update check failed"
-									: update.check === "pending"
-										? "Waiting for release downloads"
-										: update.available && update.latest
-											? `PrismaLens ${update.latest} is available`
-											: about.updateChannel?.leavingNightly
-												? "Waiting for the next stable"
-												: about.updateChannel
-													? `Up to date on ${about.updateChannel.current}`
-													: "You're on the newest release"
-						}
+						label={updateLabel(about)}
 						description={
 							update.disabledBy ? (
 								<>
 									<Mono>{update.disabledBy}</Mono> is set; unset it to hear
 									about new releases
 								</>
+							) : about.updateAction?.kind === "source" ? (
+								about.updateAction.label
 							) : update.check === "disabled" ? (
 								"Turn on update checks to hear about new releases."
-							) : update.check === "failed" ? (
-								"Check your connection and try again."
-							) : update.check === "pending" ? (
-								"Check again when the downloads are ready."
 							) : update.available ? (
 								about.channel === "electron" ? (
 									`You have ${about.version}. ${about.updateInstruction ?? "Open the release notes for update options."}`
@@ -283,8 +286,24 @@ export function AboutSettings() {
 							)
 						}
 						below={
-							update.available &&
-							about.channel !== "electron" && <UpdateAvailable about={about} />
+							updateCheckFailed(update) ? (
+								<p className="text-meta text-text-2">
+									Check your connection and try again.
+								</p>
+							) : update.check === "pending" ? (
+								<p className="text-meta text-text-2">
+									Check again when the downloads are ready.
+								</p>
+							) : update.available &&
+								about.channel === "electron" &&
+								about.updateAction?.kind === "command" ? (
+								<CommandLine command={about.updateAction.command} />
+							) : (
+								update.available &&
+								about.channel !== "electron" && (
+									<UpdateAvailable about={about} />
+								)
+							)
 						}
 					>
 						{update.available && about.updateAction?.kind === "download" && (
@@ -294,7 +313,7 @@ export function AboutSettings() {
 								target="_blank"
 								rel="noreferrer"
 							>
-								Download update <ExternalLink className="size-3" />
+								Open download page <ExternalLink className="size-3" />
 							</a>
 						)}
 						{update.available &&
@@ -313,7 +332,9 @@ export function AboutSettings() {
 					<UpdatesRow about={about} />
 					<ReleaseChannelRow about={about} />
 				</Pool>
-				{!update.available && !update.disabledBy && <CheckNowButton />}
+				{!update.available &&
+					!update.disabledBy &&
+					update.check !== "disabled" && <CheckNowButton />}
 			</SettingGroup>
 			<SettingGroup title="Help" testId="about-help">
 				<Pool>

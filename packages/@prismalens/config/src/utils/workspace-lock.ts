@@ -75,6 +75,11 @@ import {
 	writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+	installOwnerEntry,
+	isUpdateOwner,
+	type UpdateOwner,
+} from "./install-channel.js";
 
 export const WORKSPACE_LOCK_FILE = "prismalens.lock";
 /**
@@ -98,6 +103,7 @@ export interface WorkspaceLockOwner {
 	/** The bind address; absent in a lock written by 0.5.0. */
 	host?: string;
 	startedAt: string;
+	installOwner?: UpdateOwner;
 }
 
 /** What the lock file says right now. */
@@ -147,9 +153,15 @@ export class WorkspaceLockedError extends Error {
 }
 
 function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
+	const label = isUpdateOwner(owner.installOwner)
+		? installOwnerEntry(owner.installOwner).label
+		: null;
+	const processName = label
+		? `Another PrismaLens process from ${label}`
+		: "Another PrismaLens process";
 	return new WorkspaceLockedError(
 		lockPath,
-		`Another PrismaLens process (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --workspace for a separate one. Lock: ${lockPath}`,
+		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --workspace for a separate one. Lock: ${lockPath}`,
 	);
 }
 
@@ -368,7 +380,7 @@ function reclaim(
  */
 export function acquireWorkspaceLock(
 	workspaceDir: string,
-	options: { port: number; host?: string },
+	options: { port: number; host?: string; installOwner?: UpdateOwner },
 ): () => void {
 	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
 	const owner: WorkspaceLockOwner = {
@@ -378,6 +390,7 @@ export function acquireWorkspaceLock(
 		// exits and the lock goes with it.
 		port: options.port,
 		...(options.host ? { host: options.host } : {}),
+		...(options.installOwner ? { installOwner: options.installOwner } : {}),
 		startedAt: new Date().toISOString(),
 	};
 	// Records the lock as ours and keeps the `exit` listener as the fallback for
@@ -455,6 +468,7 @@ export function releaseWorkspaceLock(): boolean {
 	// Cleared first, so a second call is a no-op even if the unlink below throws.
 	heldLockPath = null;
 	if (!lockPath) return false;
+	process.off("exit", releaseWorkspaceLock);
 	try {
 		const held = JSON.parse(
 			readFileSync(lockPath, "utf8"),

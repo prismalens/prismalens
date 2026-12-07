@@ -113,7 +113,8 @@ export class AboutService {
 		const channel = installChannel(this.env);
 		const owner = updateOwner(this.env);
 		const disabledBy = updateCheckDisabledBy(this.env);
-		const checking = !disabledBy && opts.checkEnabled !== false;
+		const checking =
+			owner !== "dev" && !disabledBy && opts.checkEnabled !== false;
 		const updateChannel = effectiveUpdateChannel(workspaceDir, owner, this.env);
 
 		let cache = checking ? readCache(workspaceDir, updateChannel) : null;
@@ -127,29 +128,20 @@ export class AboutService {
 		const latest = cache?.latest ?? null;
 		const available =
 			latest !== null && this.build !== null && isNewer(latest, this.version);
+		const updateAction = updateActionFor(
+			channel,
+			owner,
+			process.platform,
+			channel === "electron" && available ? (latest ?? undefined) : undefined,
+			updateChannel,
+		);
 		const envChannel = this.env.PRISMALENS_UPDATE_CHANNEL?.trim().toLowerCase();
 		return {
 			version: this.version,
 			channel,
 			ownerLabel: installOwnerEntry(owner).label,
-			updateAction: updateActionFor(
-				channel,
-				owner,
-				process.platform,
-				channel === "electron" && available ? (latest ?? undefined) : undefined,
-				updateChannel,
-			),
-			updateInstruction: updateActionText(
-				updateActionFor(
-					channel,
-					owner,
-					process.platform,
-					channel === "electron" && available
-						? (latest ?? undefined)
-						: undefined,
-					updateChannel,
-				),
-			),
+			updateAction,
+			updateInstruction: updateActionText(updateAction),
 			build: this.build,
 			workspaceDir,
 			latestBackup: latestBackup(workspaceDir),

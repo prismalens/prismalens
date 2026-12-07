@@ -89,7 +89,11 @@ export function readCache(
 		if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt)) {
 			return null;
 		}
-		if (latest !== null && typeof latest !== "string") return null;
+		if (
+			latest !== null &&
+			(typeof latest !== "string" || !isReleaseVersion(latest))
+		)
+			return null;
 		if ((fields.channel ?? "stable") !== channel) return null;
 		const cache: UpdateCheckCache = { checkedAt, latest };
 		if (fields.channel !== undefined) cache.channel = channel;
@@ -229,11 +233,10 @@ async function releaseReadiness(
 
 /** How soon to ask again when the newest release's downloads aren't attached yet. */
 const NOT_READY_RETRY_MS = 60 * 60 * 1000;
-const FAILED_RETRY_MS = 5 * 60 * 1000;
 
 /**
  * Refresh the day-long cache. A stable release whose `SHA256SUMS` isn't attached
- * yet is pending; a failed request retries sooner. Nightly checks attachment in the release list.
+ * yet is pending. Nightly checks attachment in the release list.
  */
 export async function refreshUpdateCache(
 	workspaceDir: string,
@@ -251,8 +254,9 @@ export async function refreshUpdateCache(
 					checkedAt: now,
 					latest: null,
 					check,
-					recheckAt:
-						now + (check === "failed" ? FAILED_RETRY_MS : NOT_READY_RETRY_MS),
+					...(check === "pending"
+						? { recheckAt: now + NOT_READY_RETRY_MS }
+						: {}),
 					channel,
 				}
 			: { checkedAt: now, latest, channel };

@@ -12,18 +12,24 @@ import { join } from "node:path";
 import { type InstallOwnerSpec, installOwners } from "@prismalens/providers";
 import type { AppOwner, UpdateChannel } from "./update-channel.js";
 
-type OwnerEntry = (typeof installOwners)[keyof typeof installOwners];
+type OwnerEntry = (typeof installOwners)[number];
 export type UpdateOwner = OwnerEntry["id"];
-const owners = Object.values(installOwners);
-export const APP_OWNERS = owners.flatMap((entry) =>
+
+export const APP_OWNERS = installOwners.flatMap((entry) =>
 	"desktop" in entry ? [entry.id] : [],
 );
+export function isUpdateOwner(value: unknown): value is UpdateOwner {
+	return installOwners.some((entry) => entry.id === value);
+}
+
 export function installOwnerEntry(owner: UpdateOwner): InstallOwnerSpec {
-	return owners.find((entry) => entry.id === owner) ?? installOwners.unknown;
+	const entry = installOwners.find((entry) => entry.id === owner);
+	if (!entry) throw new Error(`Install owner "${owner}" is not registered`);
+	return entry;
 }
 
 export function stampedAppOwner(stamp: string): AppOwner | undefined {
-	const entry = owners.find(
+	const entry = installOwners.find(
 		(entry) => "stamp" in entry && entry.stamp === stamp,
 	);
 	return entry && "desktop" in entry ? entry.id : undefined;

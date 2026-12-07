@@ -123,7 +123,7 @@ function service(opts: {
 		file === process.execPath
 			? (handoff as (...a: unknown[]) => unknown)(file, ...rest)
 			: (installer as (...a: unknown[]) => unknown)(file, ...rest)) as never;
-	return { s, admission, drain, handoff, installer, settings, prefsReads };
+	return { s, about, admission, drain, handoff, installer, settings, prefsReads };
 }
 
 // The install waits only on the fake installer's setImmediate, so one fake tick ends it.
@@ -370,6 +370,30 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 });
 
 describe("autoInstallTick", () => {
+	it("checks for and installs an idle update without a browser or a cached release", async () => {
+		const { s, about, installer, settings } = service({});
+		settings.set("update.prefs", JSON.stringify({ autoInstall: "idle", checkForUpdates: true }));
+		writeFileSync(join(workspace, "update-check.json"), "{}");
+		const fetchVersions = vi.fn<typeof fetch>(async (url) =>
+			String(url).endsWith("/SHA256SUMS")
+				? new Response(null, { status: 302 })
+				: new Response(null, {
+					status: 302,
+					headers: { location: `https://github.com/prismalens/prismalens/releases/tag/v${NEXT}` },
+				}),
+		);
+		about.fetchImpl = fetchVersions;
+		s.now = () => Date.now() + 16 * 60_000;
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(fetchVersions.mock.calls.map(([url]) => String(url))).toEqual([
+			"https://github.com/prismalens/prismalens/releases/latest",
+			`https://github.com/prismalens/prismalens/releases/download/v${NEXT}/SHA256SUMS`,
+		]);
+		expect(installer).toHaveBeenCalledOnce();
+		await settled(s);
+		expect(s.getStatus().version).toBe(NEXT);
+	});
+
 	it("installs only with Install when idle on, and after 15 quiet minutes", async () => {
 		const { s, installer } = service({});
 		let now = Date.now();

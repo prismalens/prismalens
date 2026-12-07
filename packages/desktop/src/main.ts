@@ -129,7 +129,6 @@ import { trayStatus } from "./tray.js";
 import {
 	backendVersion,
 	checkUpdate,
-	latestReleaseUrl,
 	type Update,
 	type UpdateCheck,
 	updateCheckEnabled,

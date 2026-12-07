@@ -34,6 +34,11 @@ on:
         required: false
         type: boolean
         default: true
+      ownership:
+        description: Run the install and update ownership matrix
+        required: false
+        type: boolean
+        default: false
       pull_request:
         description: A pull request run, which leaves the macOS and Windows unit tests and the macOS and Windows side checks to main and the nightly
         required: false
@@ -141,6 +146,33 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --continue --log-order=stream --concurrency=2
+
+  update-ownership:
+    name: Install ownership (${{ matrix.os }})
+    if: inputs.ownership
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@prismalens/config
+      - run: pnpm --dir packages/cli exec vitest run src/cli/doctor.test.ts -t "doctor with competing installs"
+      - run: pnpm --dir packages/desktop exec vitest run src/owner.test.ts src/updates.test.ts
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with

@@ -191,12 +191,14 @@ const APP = OWNERS.slice(1).map(([owner]) => owner);
 
 describe("the owner table (#1239)", () => {
 	it("names the app owners", () => {
-		expect(APP_OWNERS).toEqual([
-			"native-nsis",
-			"native-dmg",
-			"native-deb",
-			"installer",
+		expect([...APP_OWNERS].sort()).toEqual([
+			"dev",
 			"homebrew",
+			"installer",
+			"native-deb",
+			"native-dmg",
+			"native-nsis",
+			"portable",
 			"scoop",
 			"unknown",
 		]);

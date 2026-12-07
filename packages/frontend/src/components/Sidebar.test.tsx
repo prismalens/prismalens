@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, createElement, Fragment } from "react";
+import {
+	act,
+	cloneElement,
+	createElement,
+	Fragment,
+	isValidElement,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppKeys } from "@/hooks/app-keys";
@@ -88,7 +94,9 @@ vi.mock("@/components/ThemeToggle", () => ({
 
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children, label }: { children?: React.ReactNode; label: string }) =>
-		createElement("span", { "data-hint": label }, children),
+		isValidElement<{ "data-hint"?: string }>(children)
+			? cloneElement(children, { "data-hint": label })
+			: children,
 }));
 
 const unmapped = { n: 0 };

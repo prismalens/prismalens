@@ -22,6 +22,7 @@ import {
 	requestStop,
 	resolvePort,
 	serviceOwnsWorkspace,
+	updateOwner,
 	WorkspaceLockedError,
 } from "@prismalens/config";
 import { LIVE_CURSOR_HEADER } from "@prismalens/contracts";
@@ -110,7 +111,11 @@ async function bootstrap() {
 	const port = resolvePort(process.env, ensureAppDataDir());
 	const host = getConfig().PRISMALENS_HOST;
 	try {
-		acquireWorkspaceLock(ensureAppDataDir(), { port, host });
+		acquireWorkspaceLock(ensureAppDataDir(), {
+			port,
+			host,
+			installOwner: updateOwner(),
+		});
 	} catch (error) {
 		if (!(error instanceof WorkspaceLockedError)) throw error;
 		await exitWithError(

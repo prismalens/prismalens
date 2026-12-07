@@ -122,9 +122,11 @@ export function updateNotice(options: {
 		fetchImpl,
 		Date.now(),
 		channel,
-	).catch(() => {
-		// Already fail-silent one level down; this keeps the promise safe to
-		// leave unawaited whatever a future fetch implementation does.
-	});
+	)
+		.then(() => undefined)
+		.catch(() => {
+			// Already fail-silent one level down; this keeps the promise safe to
+			// leave unawaited whatever a future fetch implementation does.
+		});
 	return { line, refresh };
 }

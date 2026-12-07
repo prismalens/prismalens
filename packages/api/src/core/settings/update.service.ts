@@ -31,7 +31,6 @@ import {
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	RESTART_EXIT_CODE,
-	readCache,
 	releaseNotesFor,
 	resolvePort,
 	underServiceManager,
@@ -286,7 +285,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
 	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
-		const verdict = await this.availability(host, await this.prefs());
+		const prefs = await this.prefs();
+		const verdict = await this.availability(host, prefs);
 		if (!verdict.available) {
 			const message = {
 				not_installer:
@@ -300,8 +300,14 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				message,
 			);
 		}
-		const latest = readCache(getAppDataDir())?.latest ?? null;
-		if (latest !== version || !isNewer(version, this.version))
+		const { update } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
+		});
+		if (
+			update.check !== "checked" ||
+			!update.available ||
+			update.latest !== version
+		)
 			throw new UpdateRefused(
 				"BAD_REQUEST",
 				`${version} isn't the newer release this copy last saw.`,
@@ -539,26 +545,30 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return false;
 		}
 		const prefs = await this.prefs();
-		const cache = readCache(getAppDataDir());
-		const latest = cache?.latest ?? null;
 		const blocked = autoInstallBlockedBy({
 			preference: prefs.autoInstall,
 			channel: installChannel(this.env),
-			available:
-				latest !== null &&
-				this.about.build !== null &&
-				isNewer(latest, this.version),
+			available: this.about.build !== null,
 			checkDisabled: !checksOnFor(prefs, this.env),
 			live: false,
 			quietSince: this.quietSince,
 			installing: this.inProgress() || this.status.phase === "failed",
 			now,
 		});
-		if (blocked !== null || latest === null) return false;
+		if (blocked !== null || this.receiptAhead()) return false;
+		const { update } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
+		});
+		if (update.check !== "checked" || !update.available || !update.latest)
+			return false;
+		if (await this.live().catch(() => true)) {
+			this.quietSince = this.now();
+			return false;
+		}
+		if (!this.start(update.latest)) return false;
 		this.logger.log(
-			`Installing ${latest} automatically; nothing has run for 15 minutes`,
+			`Installing ${update.latest} automatically; nothing has run for 15 minutes`,
 		);
-		if (this.receiptAhead()) return false;
-		return this.start(latest);
+		return true;
 	}
 }

@@ -88,7 +88,15 @@ export function updateOwner(
 	execPath: string = process.execPath,
 ): UpdateOwner {
 	const channel = installChannel(env, execPath);
-	return channel === "electron" ? appOwnerOf(env) : channel;
+	if (channel === "electron") return appOwnerOf(env);
+	if (
+		channel === "npm" &&
+		!env.PRISMALENS_LAUNCHER &&
+		env.PRISMALENS_INSTALL !== "npm" &&
+		env.NODE_ENV === "development"
+	)
+		return "dev";
+	return channel;
 }
 
 export function nightlyBlockedBy(owner: UpdateOwner): NightlyBlock | null {
