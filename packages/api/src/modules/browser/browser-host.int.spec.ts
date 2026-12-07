@@ -72,12 +72,16 @@ describe("BrowserHostService.resize", () => {
 			return;
 		}
 
+		let phase = "open the first tab";
+		ctx.onTestFailed(() => console.error(`Browser resize stopped at: ${phase}`));
 		const tab1 = await service.openByUser("th-resize", base);
+		phase = "resize before watching";
 		await service.resize("th-resize", tab1.id, { width: 640, height: 480 });
 
 		const ac1 = new AbortController();
 		const stream1 = service.watch("th-resize", tab1.id, ac1.signal);
 		try {
+			phase = "read the first frame at 640 × 480";
 			const firstFrame = await nextEvent(
 				stream1,
 				(e) => e.kind === "frame",
@@ -89,8 +93,11 @@ describe("BrowserHostService.resize", () => {
 			});
 
 			// Resizing while casting restarts the screencast at the new size.
+			phase = "resize while watching";
 			await service.resize("th-resize", tab1.id, { width: 500, height: 360 });
+			phase = "reload after resize";
 			await service.navigateByUser("th-resize", tab1.id, "reload");
+			phase = "read the post-resize frame at 500 × 360";
 			const resizedFrame = await nextEvent(
 				stream1,
 				(e) => e.kind === "frame" && e.width === 500 && e.height === 360,
@@ -102,14 +109,17 @@ describe("BrowserHostService.resize", () => {
 			});
 		} finally {
 			ac1.abort();
+			phase = "close the first stream";
 			await stream1.return?.(undefined);
 		}
 
 		// A later tab in the same thread starts at the remembered size.
+		phase = "open a later tab";
 		const tab2 = await service.openByUser("th-resize", base);
 		const ac2 = new AbortController();
 		const stream2 = service.watch("th-resize", tab2.id, ac2.signal);
 		try {
+			phase = "read the later tab's first frame";
 			const tab2Frame = await nextEvent(stream2, (e) => e.kind === "frame");
 			expect(tab2Frame).toMatchObject({
 				kind: "frame",
@@ -118,6 +128,7 @@ describe("BrowserHostService.resize", () => {
 			});
 		} finally {
 			ac2.abort();
+			phase = "close the later stream";
 			await stream2.return?.(undefined);
 		}
 	});

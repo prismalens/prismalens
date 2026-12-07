@@ -608,8 +608,9 @@ jobs:
         shell: powershell
         run: |
           "PowerShell $($PSVersionTable.PSVersion)"
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -SkipPublisherCheck
-          Import-Module Pester -RequiredVersion 5.7.1
+          # Use the hosted image's Pester 5 instead of resolving it from PSGallery.
+          Import-Module -FullyQualifiedName @{ ModuleName = 'Pester'; ModuleVersion = '5.7.1'; MaximumVersion = '5.999' } -ErrorAction Stop
+          "Pester $((Get-Module Pester).Version)"
           Invoke-Pester scripts/install -Output Detailed -CI
 
   lint:
