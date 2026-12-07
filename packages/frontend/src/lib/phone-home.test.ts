@@ -1,12 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadUnit } from "@prismalens/contracts";
+import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { HOME_ORDER, HOME_REST, homeItems } from "./phone-home";
+import { statusWithAsks } from "./thread-status";
 
 describe("phone-home", () => {
+	it("keeps an answered row after 15 newer working threads until its answer feedback clears", () => {
+		const now = Date.parse("2026-11-12T12:00:00.000Z");
+		const row = (id: string, at: number, status: "working" | "approval") =>
+			({
+				id,
+				title: id,
+				kind: "chat",
+				section: "active",
+				status: "running",
+				state: { status },
+				lastActivityAt: new Date(at).toISOString(),
+			}) as ThreadRow;
+		const newer = Array.from({ length: 15 }, (_, i) => row(`newer-${i}`, now - i, "working"));
+		const units: ThreadUnit[] = [{
+			section: "active",
+			incident: null,
+			threads: [...newer, row("answered", now - 100, "approval"), row("older", now - 200, "working")],
+		}];
+		const activeFeedback = new Set(["answered"]);
+		const statusFor = (id: string, info: NonNullable<ThreadRow["state"]>) =>
+			statusWithAsks(id, info, [{ threadId: "answered", askId: "ask" }], []);
+		const withFeedback = homeItems(units, new Map(), now, statusFor, activeFeedback);
+		expect(withFeedback.needs).toEqual([]);
+		expect(withFeedback.rest.map(({ id, status }) => [id, status])).toEqual(
+			[...newer.map(({ id }) => id), "answered"].map((id) => [id, "working"]),
+		);
+		expect(withFeedback.more).toBe(1);
+
+		const cleared = homeItems(units, new Map(), now, statusFor, new Set());
+		expect(cleared.rest.map(({ id }) => id)).toEqual(newer.map(({ id }) => id));
+		expect(cleared.more).toBe(2);
+	});
+
 	it("exports HOME_ORDER with expected order and HOME_REST as 15", () => {
 		expect(HOME_ORDER).toEqual([
 			"approval",

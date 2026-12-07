@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadRow, WaitingOn } from "@prismalens/contracts";
+import type { ThreadRow, ThreadStatusInfo, WaitingOn } from "@prismalens/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadCronWords, statusReason, waitingLine } from "./thread-status.js";
+import { loadCronWords, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
 
 // Cron words load on first use, off the first paint (#1101 category 12).
 beforeAll(() => loadCronWords());
 
 const fixedClock = (iso: string) => `fixed(${iso})`;
+
+it.each<ThreadStatusInfo>([
+	{ status: "done" },
+	{ status: "done", stopped: true },
+	{ status: "failed", checks: { number: 1374 } },
+	{ status: "interrupted" },
+	{ status: "blocked", host: "disk_full" },
+	{ status: "limited", mode: "usage_limit" },
+])("keeps $status when a leftover permission or question arrives", (info) => {
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "permission" }])).toEqual(info);
+	expect(statusWithAsks("run", info, [], [{ askId: "ask", kind: "question" }])).toEqual(info);
+});
 
 describe("waitingLine (#1101 category 2)", () => {
 	it("pr kind", () => {

@@ -31,9 +31,17 @@ export function PhoneHome() {
 	const { asks, statusFor } = useThreadAskState();
 	const now = useNow(30_000);
 	const answers = useCardAnswers();
+	const answerFeedback = answers.byThread;
 	const list = useMemo(
-		() => homeItems(units, asks, now ?? 0, statusFor),
-		[units, asks, now, statusFor],
+		() =>
+			homeItems(
+				units,
+				asks,
+				now ?? 0,
+				statusFor,
+				new Set(Object.keys(answerFeedback)),
+			),
+		[units, asks, now, statusFor, answerFeedback],
 	);
 	return (
 		<PhoneHomeView

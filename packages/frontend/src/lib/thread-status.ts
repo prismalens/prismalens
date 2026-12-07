@@ -215,13 +215,16 @@ export function statusWithAsks(
 	answered: readonly { threadId: string; askId: string }[],
 	openAsks: readonly Pick<PendingAsk, "askId" | "kind">[],
 ): ThreadStatusInfo {
+	const asking = isAskStatus(info.status);
+	if (!asking && info.status !== "working" && info.status !== "waiting")
+		return info;
 	const mine = new Set(
 		answered.filter((a) => a.threadId === threadId).map((a) => a.askId),
 	);
 	const ask = openAsks.find((a) => !mine.has(a.askId));
 	if (ask)
 		return { status: ask.kind === "permission" ? "approval" : "question" };
-	return mine.size && isAskStatus(info.status) ? { status: "working" } : info;
+	return mine.size && asking ? { status: "working" } : info;
 }
 
 /** A thread that needs you now: asks, stops, and a failure not yet seen. */

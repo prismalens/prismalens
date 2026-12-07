@@ -12,6 +12,7 @@ import {
 	modelSubstituted,
 	type RunState,
 	recordedFindings,
+	type ThreadStatus,
 } from "@prismalens/contracts";
 import {
 	useLocation,
@@ -46,7 +47,7 @@ import { Transcript } from "@/components/investigation/Transcript";
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { useTargetPending } from "@/components/kit/ActionButton";
 import { runOnTarget } from "@/components/kit/registry";
-import { type StatusKind, statusWord } from "@/components/kit/Status";
+import { statusWord } from "@/components/kit/Status";
 import { ChangesCard } from "@/components/overview/ChangesCard";
 import { ImpactCard } from "@/components/overview/ImpactCard";
 import { nextHandler } from "@/components/overview/next-action";
@@ -938,12 +939,13 @@ export function RunPage() {
 		streamLost: run.streamFailed,
 	});
 	const ask = run.asks.find((a) => a.state === "waiting");
-	const pendingStatus = inv
-		? statusWithAsks(inv.id, { status: "working" }, answeredHere, openAsks)
-				.status
-		: "working";
-	const pending = isAskStatus(pendingStatus);
-	const waiting = pending || !!run.awaiting;
+	const baseStatus = stripKind(inv, run.state, !!run.awaiting);
+	const status =
+		inv && baseStatus
+			? statusWithAsks(inv.id, { status: baseStatus }, answeredHere, openAsks)
+					.status
+			: baseStatus;
+	const waiting = status !== null && isAskStatus(status);
 	const stateWord = stripWords(
 		inv,
 		run.state,
@@ -951,7 +953,7 @@ export function RunPage() {
 		name,
 		now,
 		who.agent,
-		pendingStatus === "question"
+		status === "question"
 			? (openAsks[0]?.title ?? null)
 			: waiting
 				? `${ask ? askWho(ask, who.agent) : who.agent} asks to run ${ask ? askTitle(ask) : (openAsks[0]?.title ?? "a tool")}`
@@ -967,7 +969,7 @@ export function RunPage() {
 	const header = headerWith(
 		<RunStrip
 			state={run.state}
-			kind={pending ? pendingStatus : stripKind(inv, run.state, waiting)}
+			kind={status}
 			waiting={waiting}
 			label={stateWord.label}
 			detail={stateWord.detail}
@@ -1194,7 +1196,7 @@ export function stripKind(
 	inv: InvestigationWithRelations | null,
 	state: RunState | null,
 	waiting: boolean,
-): StatusKind | null {
+): ThreadStatus | null {
 	if (!inv || !state) return null;
 	if (waiting && isRunStateLive(state)) return "approval";
 	if (state === "failed") {
