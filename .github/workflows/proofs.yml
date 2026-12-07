@@ -150,7 +150,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -165,9 +165,40 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter=@prismalens/config
-      - run: pnpm --dir packages/cli exec vitest run src/cli/doctor.test.ts -t "doctor with competing installs"
-      - run: pnpm --dir packages/desktop exec vitest run src/owner.test.ts src/updates.test.ts
+      - name: Build the CLI and portable app
+        run: pnpm build
+
+      - name: Prepare the package artifacts
+        shell: bash
+        run: |
+          set -eu
+          version=$(node -p "require('./packages/cli/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$version.tgz" --out "$root/release/v$version"
+          node scripts/pack-launcher.mjs --out "$root/launcher"
+          pnpm --filter @prismalens/desktop dist
+          node packages/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
+
+      - name: Install Scoop on the Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile $installer
+          & $installer -RunAsAdmin
+
+      - name: Install and check every ordered pair
+        shell: bash
+        run: |
+          set -eu
+          version=$(node -p "require('./packages/cli/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip"
+          else
+            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip"
+          fi
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with
