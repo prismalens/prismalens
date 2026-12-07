@@ -31,6 +31,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
 	installOwnerEntry,
+	isOlder,
 	readWorkspaceLock,
 	resolveWindowsPowerShell,
 } from "../packages/@prismalens/config/dist/index.js";
@@ -63,10 +64,11 @@ assert.ok(
 	"Use the workflow's read-only token for live GitHub release discovery",
 );
 const preload = new URL("./lib/install-proof-github.mjs", import.meta.url).href;
-const [releaseArg, launcherArg, zipArg, nightlyVersion] = process.argv.slice(2);
+const [releaseArg, launcherArg, zipArg, nightlyVersion, priorVersion] =
+	process.argv.slice(2);
 assert.ok(
-	releaseArg && launcherArg && zipArg && nightlyVersion,
-	"Pass the release directory, npm launcher tarball, portable ZIP and nightly version",
+	releaseArg && launcherArg && zipArg && nightlyVersion && priorVersion,
+	"Pass the release directory, npm launcher tarball, portable ZIP, nightly version and prior stable version",
 );
 const release = resolve(releaseArg);
 const launcher = resolve(launcherArg);
@@ -84,11 +86,11 @@ const hash = async (path) => {
 };
 const sources = new Map();
 const sumsByVersion = new Map();
-for (const build of [version, nightlyVersion]) {
+for (const build of [version, nightlyVersion, priorVersion]) {
 	const archive = archiveName(build, target);
 	const archivePath = join(release, `v${build}`, archive);
 	let sums = `${await hash(archivePath)}  ${archive}\n`;
-	if (win || mac) {
+	if ((win || mac) && build !== priorVersion) {
 		const appZip =
 			build === version ? zip : join(dirname(zip), "nightly-portable.zip");
 		const name = win ? WINDOWS_APP_ZIP : MAC_APP_ZIP;
@@ -622,10 +624,14 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 }
 
 async function verifyScriptSwitch() {
+	assert.ok(
+		isOlder(priorVersion, nightlyVersion) && isOlder(nightlyVersion, version),
+		"installer switches must advance in release order",
+	);
 	const dir = join(scratch, "installer-switch");
 	const workspace = await workspaceAt(join(dir, "ws"));
 	const childEnv = { ...env, PRISMALENS_WORKSPACE_DIR: workspace };
-	for (const build of [version, nightlyVersion, version]) {
+	for (const build of [priorVersion, nightlyVersion, version]) {
 		const copy = await installScript(dir, childEnv, build);
 		const runEnv = {
 			...childEnv,

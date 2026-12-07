@@ -198,11 +198,18 @@ checksum() {
 	fi
 }
 
-# 0 when $1 is an older x.y.z than $2.
+# Match the release order used by pl upgrade (#1239).
 older() {
-	[ "$1" = "$2" ] && return 1
-	lower=$(printf '%s\n%s\n' "$1" "$2" | awk -F. '{ printf "%09d%09d%09d %s\n", $1, $2, $3, $0 }' | sort | head -n 1 | cut -d' ' -f2)
-	[ "$lower" = "$1" ]
+	awk -v target="$1" -v installed="$2" 'BEGIN {
+		n = split(target, a, /[.-]/)
+		m = split(installed, b, /[.-]/)
+		for (i = 1; i <= 3; i++)
+			if (a[i]+0 != b[i]+0) exit !(a[i]+0 < b[i]+0)
+		if ((n == 3) != (m == 3)) exit !(m == 3)
+		for (i = 5; i <= 6; i++)
+			if (a[i]+0 != b[i]+0) exit !(a[i]+0 < b[i]+0)
+		exit 1
+	}'
 }
 
 size_mb() { awk -v b="$(wc -c <"$1")" 'BEGIN { printf "%.1f MB", b / 1048576 }'; }

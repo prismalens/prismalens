@@ -115,6 +115,23 @@ $curl = Join-Path $env:SystemRoot "System32\curl.exe"
 if (-not (Test-Path -LiteralPath $curl)) { $curl = $null }
 
 # -Stall: seconds without a byte before curl gives up, so a silent mirror can't hold the install.
+# Match the release order used by pl upgrade (#1239).
+function Test-OlderRelease([string]$Target, [string]$Installed) {
+	$a = $Target -split '-nightly\.', 2
+	$b = $Installed -split '-nightly\.', 2
+	$core = ([version]$a[0]).CompareTo([version]$b[0])
+	if ($core -ne 0) { return $core -lt 0 }
+	if ($a.Length -ne $b.Length) { return $a.Length -gt $b.Length }
+	if ($a.Length -eq 1) { return $false }
+
+	$aNightly = $a[1] -split '\.', 2
+	$bNightly = $b[1] -split '\.', 2
+	$aDate = [decimal]$aNightly[0]
+	$bDate = [decimal]$bNightly[0]
+	if ($aDate -ne $bDate) { return $aDate -lt $bDate }
+	return [decimal]$aNightly[1] -lt [decimal]$bNightly[1]
+}
+
 function Fetch([string]$Url, [string]$OutFile, [switch]$Progress, [int]$Stall = 0) {
 	if ($Url.StartsWith("file://")) {
 		$p = $Url.Substring(7)
@@ -538,8 +555,7 @@ try {
 	# One ID for every copy this install unpacks, so older versions' folders are its own to prune.
 	$ownId = if ($rec["desktop_app_id"]) { $rec["desktop_app_id"] } else { [guid]::NewGuid().ToString("N") }
 	$installed = $rec["version"]
-	# x.y.z only, as install.sh compares: [version] throws on a nightly's suffix.
-	if ($installed -and ([version]($Version -replace '-.*$') -lt [version]($installed -replace '-.*$'))) {
+	if ($installed -and (Test-OlderRelease $Version $installed)) {
 		Warn "$Version is older than the $installed installed."
 		Warn "A workspace $installed has migrated won't open in ${Version}: pl up stops with"
 		Warn "`"migrations this build does not ship`". To go back, restore the prismalens.db.bak-*"

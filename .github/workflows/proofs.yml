@@ -180,17 +180,25 @@ jobs:
           pnpm --filter @prismalens/desktop dist
           node packages/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
           nightly="$version-nightly.20260101.1"
+          prior=0.0.1
           echo "$nightly" > "$root/nightly-version"
+          echo "$prior" > "$root/prior-version"
           manifest=packages/cli/package.json
           cp "$manifest" "$root/cli-manifest.json"
           desktop=packages/desktop/package.json
           cp "$desktop" "$root/desktop-manifest.json"
           trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
-          node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$manifest" "$nightly"
+          stamp_version() {
+            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$1" "$2"
+          }
+          stamp_version "$manifest" "$prior"
+          node scripts/pack-cli.mjs --skip-build --out "$root/prior-cli"
+          node scripts/build-standalone.mjs --tarball "$root/prior-cli/prismalens-$prior.tgz" --out "$root/release/v$prior"
+          stamp_version "$manifest" "$nightly"
           node scripts/pack-cli.mjs --skip-build --out "$root/cli"
           node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$nightly.tgz" --out "$root/release/v$nightly"
           if [ "$RUNNER_OS" != Linux ]; then
-            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$desktop" "$nightly"
+            stamp_version "$desktop" "$nightly"
             pnpm --filter @prismalens/desktop dist
             node packages/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
           fi
@@ -212,10 +220,11 @@ jobs:
           version=$(node -p "require('./packages/cli/package.json').version")
           root="$RUNNER_TEMP/ownership-assets"
           nightly=$(cat "$root/nightly-version")
+          prior=$(cat "$root/prior-version")
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly"
+            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
           else
-            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly"
+            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
           fi
 
   packed-service:
