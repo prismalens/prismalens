@@ -196,13 +196,20 @@ async function windows() {
 		`the app added no ${scriptLnk}`,
 	);
 
-	// electron-builder's updater cache, named from the install folder; uninstall removes it.
+	// Electron-builder v27 only caches installers that ship updater configuration.
+	const updateConfig = join(reg, "resources", "app-update.yml");
+	const hasUpdater = existsSync(updateConfig);
 	const cache = join(
 		process.env.LOCALAPPDATA,
 		`${basename(reg).toLowerCase()}-updater`,
 		"installer.exe",
 	);
-	check(existsSync(cache), `the installer cached itself at ${cache}`);
+	check(
+		existsSync(cache) === hasUpdater,
+		hasUpdater
+			? `the installer cached itself at ${cache}`
+			: "the download-only installer skipped the updater cache",
+	);
 	const appData = join(process.env.APPDATA, "PrismaLens");
 	const sentinel = join(appData, "smoke-sentinel");
 	const madeAppData = !existsSync(appData);
@@ -223,6 +230,7 @@ async function windows() {
 	);
 	check(!existsSync(ownLnk), "and its shortcut");
 	check(!existsSync(cache), "and the cached installer");
+	check(!existsSync(updateConfig), "and the updater configuration");
 	check(existsSync(sentinel), `and kept the app's data in ${appData}`);
 	rmSync(madeAppData ? appData : sentinel, { recursive: true, force: true });
 	rmSync(reg, { recursive: true, force: true });
