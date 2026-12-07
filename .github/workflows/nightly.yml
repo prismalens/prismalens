@@ -33,8 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && format('nightly-{0}', inputs.ref || github.ref) || 'nightly' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('nightly-{0}', inputs.ref || github.ref) || 'nightly' }}
   cancel-in-progress: false
+  queue: max
 
 env:
   # The live jobs' model: OpenCode's own free one. Their agent versions are the pins in
@@ -296,6 +297,7 @@ jobs:
     concurrency:
       group: package-managers
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

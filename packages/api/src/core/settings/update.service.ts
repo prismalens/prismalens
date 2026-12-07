@@ -287,8 +287,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
 	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
 		const prefs = await this.prefs();
-		const verdict = await this.availability(host, prefs);
-		if (!verdict.available) {
+		const assertAvailable = async (settings: StoredPrefs) => {
+			const verdict = await this.availability(host, settings);
+			if (verdict.available) return;
 			const message = {
 				not_installer:
 					"Only an installer copy installs from here; run the upgrade command instead.",
@@ -300,7 +301,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				verdict.blockedBy === "not_host" ? "FORBIDDEN" : "CONFLICT",
 				message,
 			);
-		}
+		};
+		await assertAvailable(prefs);
 		const { update } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});
@@ -313,6 +315,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				"BAD_REQUEST",
 				`${version} isn't the newer release this copy last saw.`,
 			);
+		await assertAvailable(await this.prefs());
 		const ahead = this.receiptAhead();
 		if (ahead)
 			throw new UpdateRefused(
@@ -546,27 +549,34 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return false;
 		}
 		const prefs = await this.prefs();
-		const blocked = autoInstallBlockedBy({
-			preference: prefs.autoInstall,
-			channel: installChannel(this.env),
-			available: this.about.build !== null,
-			checkDisabled: !checksOnFor(prefs, this.env),
-			live: false,
-			quietSince: this.quietSince,
-			installing: this.inProgress() || this.status.phase === "failed",
-			now,
-		});
-		if (blocked !== null || this.receiptAhead()) return false;
+		const blocked = (settings: StoredPrefs) =>
+			autoInstallBlockedBy({
+				preference: settings.autoInstall,
+				channel: installChannel(this.env),
+				available: this.about.build !== null,
+				checkDisabled: !checksOnFor(settings, this.env),
+				live: false,
+				quietSince: this.quietSince,
+				installing: this.inProgress() || this.status.phase === "failed",
+				now,
+			});
+		if (blocked(prefs) !== null || this.receiptAhead()) return false;
 		const { update } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});
 		if (update.check !== "checked" || !update.available || !update.latest)
 			return false;
+		const latestPrefs = await this.prefs();
 		if (await this.live().catch(() => true)) {
 			this.quietSince = this.now();
 			return false;
 		}
-		if (!this.start(update.latest)) return false;
+		if (
+			blocked(latestPrefs) !== null ||
+			this.receiptAhead() ||
+			!this.start(update.latest)
+		)
+			return false;
 		this.logger.log(
 			`Installing ${update.latest} automatically; nothing has run for 15 minutes`,
 		);

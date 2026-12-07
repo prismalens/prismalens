@@ -48,7 +48,7 @@ const scoopPath = (version) =>
 const win = (entry) => entry.split("/").join("\\");
 
 /** Where each Windows install channel puts the artifact's entries, as [model, prefix, entry]. */
-export function pathModels({ kind, name, version, top }, entries) {
+export function pathModels({ kind, key, name, version, top }, entries) {
 	const models = [];
 	for (const entry of entries) {
 		if (kind === "npm") {
@@ -78,7 +78,8 @@ export function pathModels({ kind, name, version, top }, entries) {
 				`${HOME}\\AppData\\Local\\prismalens\\runtime\\${version}\\`,
 				entry.slice(top.length + 1),
 			]);
-			models.push(["scoop", scoopPath(version), entry]);
+			if (key?.startsWith("win32-"))
+				models.push(["scoop", scoopPath(version), entry]);
 		}
 	}
 	const deepest = new Map();

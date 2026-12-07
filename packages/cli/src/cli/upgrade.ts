@@ -352,7 +352,9 @@ export function appPackageInstalled(
 			: /^(.*[\\/]apps)[\\/](prismalens(?:-nightly)?)[\\/]/i.exec(execPath);
 	if (!location) return false;
 	const release =
-		location[2] === managerPackage(manager, "nightly") ? "nightly" : "stable";
+		location[2].toLowerCase() === managerPackage(manager, "nightly")
+			? "nightly"
+			: "stable";
 	const app = managerPackage(manager, release, "desktop");
 	if (!app) return false;
 	return manager === "homebrew"

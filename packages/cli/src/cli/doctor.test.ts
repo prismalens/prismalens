@@ -288,7 +288,7 @@ describe("doctor with competing installs", () => {
   },
   scoop: {
    stable: "scoop update prismalens-app",
-   nightly: "scoop install prismalens/prismalens-app-nightly",
+   nightly: "if ((scoop list '^prismalens-app-nightly$').Name -contains 'prismalens-app-nightly') { scoop update prismalens-app-nightly } else { scoop install prismalens/prismalens-app-nightly }",
   },
  } as const;
 

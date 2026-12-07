@@ -87,8 +87,10 @@ export function managerSwitchCommand(
 		return surface === "desktop"
 			? `brew install --cask prismalens/tap/${to}`
 			: `brew install --skip-link prismalens/tap/${to} && brew unlink ${from} && brew link ${to}`;
-	if (surface === "desktop") return `scoop install prismalens/${to}`;
-	return `scoop install prismalens/${to}; scoop reset ${to}`;
+	const prepare = `if ((scoop list '^${to}$').Name -contains '${to}') { scoop update ${to} } else { scoop install prismalens/${to} }`;
+	return surface === "desktop"
+		? prepare
+		: `${prepare}; if ($LASTEXITCODE -eq 0) { scoop reset ${to} }`;
 }
 
 /** The action for the install itself, independent of which CLI is on PATH. */
@@ -181,6 +183,7 @@ export function appUpgradeCommand(
 export function uninstallCommand(
 	channel: InstallChannel,
 	platform: NodeJS.Platform = process.platform,
+	execPath: string = process.execPath,
 ): string {
 	switch (channel) {
 		case "installer":
@@ -188,9 +191,9 @@ export function uninstallCommand(
 				? "& ([scriptblock]::Create((irm https://prismalens.io/install.ps1))) -Uninstall"
 				: "curl -fsSL https://prismalens.io/install.sh | sh -s -- --uninstall";
 		case "homebrew":
-			return "brew uninstall prismalens";
+			return `brew uninstall ${managerPackage(channel, /\/Cellar\/prismalens-nightly\//.test(execPath) ? "nightly" : "stable")}`;
 		case "scoop":
-			return "scoop uninstall prismalens";
+			return `scoop uninstall ${managerPackage(channel, /[\\/]apps[\\/]prismalens-nightly[\\/]/i.test(execPath) ? "nightly" : "stable")}`;
 		case "electron":
 			return "quit PrismaLens and delete the app";
 		default:

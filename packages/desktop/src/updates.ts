@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
 	type AppOwner,
 	installOwnerEntry,
+	isNewer,
 	type UpdateChannel,
 } from "@prismalens/config";
 import {
@@ -39,14 +40,23 @@ export type UpdateCheck =
 	| { kind: "failed" };
 
 let checkTail: Promise<unknown> = Promise.resolve();
+let installTail: Promise<unknown> = Promise.resolve();
 let nativeUpdater: NsisUpdater | AppImageUpdater | undefined;
+let downloadGeneration = 0;
 export function checkUpdate(
 	owner: AppOwner,
 	channel: UpdateChannel,
 	download = false,
 ): Promise<UpdateCheck> {
-	const pending = checkTail.then(() => check(owner, channel, download));
-	checkTail = pending.catch(() => undefined);
+	const pending = (download ? installTail : checkTail).then(() =>
+		check(owner, channel, download),
+	);
+	const settled = pending.then(
+		(result) => (result.kind === "found" ? result.update.download : undefined),
+		() => undefined,
+	);
+	if (download) installTail = settled;
+	else checkTail = settled;
 	return pending;
 }
 
@@ -63,48 +73,69 @@ async function check(
 			(target === "appimage" &&
 				process.platform === "linux" &&
 				!!process.env.APPIMAGE));
-	if (canInstall)
+	if (canInstall && download)
 		nativeUpdater ??=
 			process.platform === "linux" ? new AppImageUpdater() : new NsisUpdater();
 	const updater =
-		(canInstall && nativeUpdater) ||
-		(process.platform === "linux"
-			? new DebUpdater()
-			: process.platform === "darwin"
-				? autoUpdater
-				: new NsisUpdater());
+		(canInstall && download && nativeUpdater) ||
+		(canInstall && process.platform === "linux"
+			? new AppImageUpdater()
+			: process.platform === "linux"
+				? new DebUpdater()
+				: process.platform === "darwin"
+					? autoUpdater
+					: new NsisUpdater());
 	if (!configured) updater.setFeedURL(github);
-	updater.autoDownload = canInstall && download;
+	updater.autoDownload = false;
 	updater.autoRunAppAfterInstall = false;
-	if (updater.channel !== (channel === "nightly" ? "nightly" : "latest"))
-		updater.autoInstallEvent = "manual";
 	updater.crossOriginHeaders = () => [];
 	updater.disableDifferentialDownload = updater instanceof NsisUpdater;
-	updater.allowPrerelease = channel === "nightly";
-	updater.channel = channel === "nightly" ? "nightly" : "latest";
-	// Workspaces may have migrated beyond the older stable build.
-	updater.allowDowngrade = false;
+	const discover = (selected: UpdateChannel) => {
+		updater.allowPrerelease = selected === "nightly";
+		updater.channel = selected === "nightly" ? "nightly" : "latest";
+		// Workspaces may have migrated beyond the older stable build.
+		updater.allowDowngrade = false;
+		return updater.checkForUpdates();
+	};
 	try {
-		const result = await updater.checkForUpdates();
+		const stable =
+			channel === "nightly" ? await discover("stable").catch(() => null) : null;
+		let result = await discover(channel).catch((error: unknown) => {
+			if (stable?.isUpdateAvailable) return null;
+			throw error;
+		});
+		if (
+			stable?.isUpdateAvailable &&
+			(!result?.isUpdateAvailable ||
+				isNewer(stable.updateInfo.version, result.updateInfo.version))
+		) {
+			result = canInstall && download ? await discover("stable") : stable;
+		}
 		if (!result) return { kind: "failed" };
 		const { version } = result.updateInfo;
 		if (!result.isUpdateAvailable) return { kind: "none" };
+		const generation = canInstall && download ? ++downloadGeneration : null;
+		if (generation !== null) updater.autoInstallEvent = "manual";
 		return {
 			kind: "found",
 			update: {
 				version,
 				channel,
 				url: `https://github.com/${github.owner}/${github.repo}/releases/tag/v${version}`,
-				...(result.downloadPromise && {
-					download: result.downloadPromise
+				...(generation !== null && {
+					download: updater
+						.downloadUpdate()
 						.then(() => ({
-							restart: () =>
+							restart: () => {
+								if (generation !== downloadGeneration) return;
 								updater.quitAndInstall({
 									isSilent: true,
 									isForceRunAfter: true,
-								}),
+								});
+							},
 							setInstallOnQuit: (enabled: boolean) => {
-								updater.autoInstallEvent = enabled ? "onQuit" : "manual";
+								if (generation === downloadGeneration)
+									updater.autoInstallEvent = enabled ? "onQuit" : "manual";
 							},
 						}))
 						.catch(() => null),

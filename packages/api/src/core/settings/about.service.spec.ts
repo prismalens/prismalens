@@ -60,6 +60,9 @@ describe("AboutService", () => {
 			});
 			return true;
 		}) as typeof process.send;
+		const fetchRelease = vi.fn<typeof fetch>(async () => {
+			throw new Error("desktop checks belong to Electron");
+		});
 		try {
 			const result = await about(
 				{
@@ -68,8 +71,9 @@ describe("AboutService", () => {
 					PRISMALENS_DESKTOP_UPDATE_IPC: "1",
 					PRISMALENS_UPDATE_CHANNEL: "nightly",
 				},
-				async () => { throw new Error("desktop checks belong to Electron"); },
+				fetchRelease,
 			);
+			expect(fetchRelease).not.toHaveBeenCalled();
 			expect(requests).toEqual([{ kind: DESKTOP_UPDATE_CHECK, channel: "nightly" }]);
 			expect(result.update).toMatchObject({
 				check: "checked",

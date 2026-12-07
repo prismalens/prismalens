@@ -66,7 +66,7 @@ function fakePrisma(running: () => number) {
 }
 
 /** An installer child that prints the real script's steps, then exits with `code`. */
-function fakeInstaller(code: number, onRun?: () => void) {
+function fakeInstaller(code: number, onRun?: () => void, version = NEXT) {
 	return vi.fn(() => {
 		const child = new EventEmitter() as EventEmitter & {
 			stdout: PassThrough;
@@ -82,7 +82,7 @@ function fakeInstaller(code: number, onRun?: () => void) {
 			child.stderr.write("› Verifying 40 MB against SHA256SUMS\n");
 			child.stderr.write(`› Installing to ${dataDir}/runtime/${NEXT}\n`);
 			if (code === 0) {
-				const bin = join(dataDir, "runtime", NEXT, "bin");
+				const bin = join(dataDir, "runtime", version, "bin");
 				mkdirSync(bin, { recursive: true });
 				for (const name of ["pl", "pl.cmd"]) writeFileSync(join(bin, name), "");
 			} else child.stderr.write("✗ Checksum mismatch; nothing was installed\n");
@@ -134,6 +134,20 @@ async function settled(s: UpdateService) {
 	return s.getStatus();
 }
 
+function pauseDiscovery(about: AboutService) {
+	let signalChecking = () => {};
+	let resume = () => {};
+	const checking = new Promise<void>((resolve) => { signalChecking = resolve; });
+	const paused = new Promise<void>((resolve) => { resume = resolve; });
+	const get = about.get.bind(about);
+	vi.spyOn(about, "get").mockImplementationOnce(async (options) => {
+		signalChecking();
+		await paused;
+		return get(options);
+	});
+	return { checking, resume: () => resume() };
+}
+
 describe("UpdateService.install refusals", () => {
 	it("refuses a paired device with FORBIDDEN", async () => {
 		const { s } = service({});
@@ -151,6 +165,21 @@ describe("UpdateService.install refusals", () => {
 		const { s, installer } = service({ running: () => 1 });
 		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "busy" });
 		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("refuses installation when a run starts during update discovery", async () => {
+		let running = 0;
+		const { s, about, installer } = service({ running: () => running });
+		const discovery = pauseDiscovery(about);
+		const attempt = s.install(NEXT, true);
+		await discovery.checking;
+		running = 1;
+		discovery.resume();
+		await expect(attempt).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "A run is live or an install is under way; try again once it ends.",
+		});
 		expect(installer).not.toHaveBeenCalled();
 	});
 
@@ -291,7 +320,8 @@ describe("About with the update controls", () => {
 	});
 
  it("saves nightly for the installer and uses the nightly archive from its update check", async () => {
-  const { s } = service({});
+  const nightly = "99.0.0-nightly.20261207.1";
+  const { s, installer } = service({ spawn: fakeInstaller(0, undefined, nightly) });
   writeFileSync(join(workspace, "update-check.json"), JSON.stringify({
    checkedAt: Date.now(), latest: "99.0.0-nightly.20261207.1", channel: "nightly",
   }));
@@ -301,6 +331,14 @@ describe("About with the update controls", () => {
   expect(about.update.latest).toBe("99.0.0-nightly.20261207.1");
   expect(about.update.available).toBe(true);
   expect(s.getStatus().upgradeCommand).toBe("pl upgrade --channel nightly");
+  await s.install(nightly, true);
+  await settled(s);
+  expect(installer).toHaveBeenCalledExactlyOnceWith(
+   expect.any(String),
+   expect.arrayContaining([expect.stringContaining(nightly)]),
+   expect.objectContaining({ env: expect.objectContaining({ PRISMALENS_VERSION: nightly }) }),
+  );
+  expect(s.getStatus()).toMatchObject({ phase: "restarting", version: nightly });
  });
 
 	it("refuses setPrefs with FORBIDDEN when host is false", async () => {
@@ -373,6 +411,18 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 });
 
 describe("autoInstallTick", () => {
+	it("honors Notify only when it is saved during update discovery", async () => {
+		const { s, about, installer } = service({});
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		s.now = () => Date.now() + 16 * 60_000;
+		const discovery = pauseDiscovery(about);
+		const attempt = s.autoInstallTick();
+		await discovery.checking;
+		await s.setPrefs({ autoInstall: "notify" }, true);
+		discovery.resume();
+		expect(await attempt).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+	});
 	it("checks for and installs an idle update without a browser or a cached release", async () => {
 		const { s, about, installer, settings } = service({});
 		settings.set("update.prefs", JSON.stringify({ autoInstall: "idle", checkForUpdates: true }));
@@ -394,7 +444,7 @@ describe("autoInstallTick", () => {
 		]);
 		expect(installer).toHaveBeenCalledOnce();
 		await settled(s);
-		expect(s.getStatus().version).toBe(NEXT);
+		expect(s.getStatus()).toMatchObject({ phase: "restarting", version: NEXT });
 	});
 
 	it("installs only with Install when idle on, and after 15 quiet minutes", async () => {
@@ -455,12 +505,11 @@ describe("one prefs snapshot per decision", () => {
 		expect(installer).not.toHaveBeenCalled();
 	});
 
-	it("autoInstallTick returns true and starts one installer when the prefs it first reads allow it, though a save lands mid-tick", async () => {
+	it("autoInstallTick starts no installer when a save disables checks mid-tick", async () => {
 		const { s, installer, prefsReads } = quietInstallerCopy();
 		prefsReads.push(idleChecksOn, notifyChecksOff);
-		expect(await s.autoInstallTick()).toBe(true);
-		expect(installer).toHaveBeenCalledOnce();
-		await settled(s);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
 	});
 
 	it.each([

@@ -95,10 +95,11 @@ async function waitFor(what, read) {
 	throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function update(executable, directory, channel, from, to) {
+async function update(executable, directory, channel, from, to, previous) {
 	published.clear();
-	for (const name of readdirSync(directory))
-		published.set(name, join(directory, name));
+	for (const release of previous ? [previous, directory] : [directory])
+		for (const name of readdirSync(release))
+			published.set(name, join(release, name));
 	const log = join(temporary, `${channel}.log`);
 	const journey =
 		!windows && channel === "nightly"
@@ -108,7 +109,15 @@ async function update(executable, directory, channel, from, to) {
 					finish: join(temporary, "finish"),
 				}
 			: undefined;
-	writeFileSync(control, JSON.stringify({ log, expected: to, journey }));
+	writeFileSync(
+		control,
+		JSON.stringify({
+			log,
+			expected: to,
+			journey,
+			checkNightlyPromotion: !!previous,
+		}),
+	);
 	writeFileSync(
 		join(workspace, "update-channel.json"),
 		JSON.stringify({ channel }),
@@ -266,7 +275,14 @@ try {
 		chmodSync(executable, 0o755);
 	}
 	await update(executable, nightly, "nightly", versions[0], versions[1]);
-	await update(executable, nextStable, "stable", versions[1], versions[2]);
+	await update(
+		executable,
+		nextStable,
+		"stable",
+		versions[1],
+		versions[2],
+		nightly,
+	);
 } finally {
 	server.close();
 	writeFileSync(packageFile, original);

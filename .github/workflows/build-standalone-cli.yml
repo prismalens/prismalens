@@ -189,7 +189,11 @@ jobs:
           $archive = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\dist\standalone\*.zip" | Select-Object -First 1
           $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pl-smoke-" + [System.Guid]::NewGuid().ToString("N"))
           Expand-Archive -Path $archive.FullName -DestinationPath $smokeDir -Force
-          $pkgDir = Get-ChildItem -Path "$smokeDir\prismalens-*" -Directory | Select-Object -First 1
+          $roots = @(Get-ChildItem -LiteralPath $smokeDir -Directory | Where-Object {
+            ($_.Name -eq 'pl' -or $_.Name -like 'prismalens-*') -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin/pl.cmd'))
+          })
+          if ($roots.Count -ne 1) { throw "Expected one standalone archive root, found $($roots.Count)" }
+          $pkgDir = $roots[0].FullName
 
           $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\packages\cli\dist-pack\*.tgz" | Select-Object -First 1
           $pkgJson = tar -xzOf $tgz.FullName package/package.json | ConvertFrom-Json

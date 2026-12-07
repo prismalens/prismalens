@@ -29,7 +29,7 @@ vi.mock("@/lib/api/orpc-client", () => ({
 				queryOptions: ({ input }: { input: { commit: string } }) => ({
 					queryKey: ["file", input.commit],
 					queryFn: ({ signal }: { signal: AbortSignal }) =>
-						fixture.read(signal),
+						fixture.read(signal, input.commit),
 				}),
 			},
 		},
@@ -45,7 +45,11 @@ vi.mock("@pierre/diffs/react", () => ({
 
 it("finishes reading the selected commit when the snapshot refresh reports commit-gone", async () => {
 	const reading = Promise.withResolvers<{ state: "ok"; contents: string }>();
-	fixture.read.mockReturnValue(reading.promise);
+	fixture.read.mockImplementation((_signal: AbortSignal, commit: string) =>
+		commit === "b".repeat(40)
+			? reading.promise
+			: Promise.resolve({ state: "ok", contents: "The base commit." }),
+	);
 	fixture.changes = {
 		repos: [
 			{

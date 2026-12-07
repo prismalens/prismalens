@@ -183,6 +183,13 @@ describe("appPackageInstalled", () => {
 		expect(seen.map((p) => p.replaceAll("\\", "/"))).toEqual(["C:/Users/ada/scoop/apps/prismalens-app"]);
 		expect(appPackageInstalled("installer", "/home/ada/.local/share/prismalens/runtime/0.5.1/node/bin/node", () => true)).toBe(false);
 	});
+
+	it("finds the nightly Scoop app from a mixed-case installed CLI path", () => {
+		const seen: string[] = [];
+		const nightly = scoopNode.replace("prismalens", "PrismaLens-Nightly");
+		expect(appPackageInstalled("scoop", nightly, (p) => (seen.push(p), true))).toBe(true);
+		expect(seen.map((p) => p.replaceAll("\\", "/"))).toEqual(["C:/Users/ada/scoop/apps/prismalens-app-nightly"]);
+	});
 });
 
 describe("upgradeEnv (#965)", () => {

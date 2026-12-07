@@ -2,13 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	act,
-	cloneElement,
-	createElement,
-	Fragment,
-	isValidElement,
-} from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppKeys } from "@/hooks/app-keys";
@@ -90,13 +84,6 @@ vi.mock("@/hooks/use-layout-prefs", () => ({
 
 vi.mock("@/components/ThemeToggle", () => ({
 	ThemeToggle: () => null,
-}));
-
-vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children, label }: { children?: React.ReactNode; label: string }) =>
-		isValidElement<{ "data-hint"?: string }>(children)
-			? cloneElement(children, { "data-hint": label })
-			: children,
 }));
 
 const unmapped = { n: 0 };
@@ -436,12 +423,17 @@ it("offers a desktop download without wrapping it in a terminal instruction", as
 		updateInstruction: "Download the desktop installer.",
 	};
 	await act(async () => root.render(createElement(Sidebar)));
-	expect(
-		container
-			.querySelector('[data-testid="sidebar-update-ready"]')
-			?.closest("[data-hint]")
-			?.getAttribute("data-hint"),
-	).toBe("PrismaLens 99.0.0 is ready. Download the desktop installer.");
+	const trigger = container.querySelector(
+		'[data-testid="sidebar-update-ready"]',
+	);
+	await act(async () => {
+		trigger?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+	});
+	await vi.waitFor(() => {
+		expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+			"PrismaLens 99.0.0 is ready. Download the desktop installer.",
+		);
+	});
 });
 
 describe("Sidebar on a nightly build", () => {

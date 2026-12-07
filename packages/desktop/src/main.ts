@@ -293,7 +293,6 @@ async function openUpdate(
 ): Promise<void> {
 	const fresh = await offerToOpen(found, checked, offerIo);
 	if (fresh === undefined) return;
-	if (fresh?.download) return;
 	const action = updateActionFor(
 		"electron",
 		appOwner(),
@@ -352,15 +351,19 @@ async function registerLauncher(): Promise<void> {
 			process.env.PRISMALENS_DESKTOP_SMOKE_LAUNCHER !== "1")
 	)
 		return;
+	const stamp = readAppStamp(process.resourcesPath);
+	const executable =
+		stamp === "appimage" ? process.env.APPIMAGE : process.execPath;
+	if (!executable || !path.isAbsolute(executable)) return;
 	const plan = planLauncher(
 		{
 			platform: process.platform,
-			execPath: process.execPath,
+			execPath: executable,
 			resourcesPath: process.resourcesPath,
 			home: app.getPath("home"),
 			appData: app.getPath("appData"),
 			xdgDataHome: process.env.XDG_DATA_HOME,
-			stamp: readAppStamp(process.resourcesPath),
+			stamp,
 			exists: existsSync,
 			readText,
 			isLink: (p) => {
@@ -1004,9 +1007,32 @@ async function checkRelease(): Promise<UpdateCheck> {
 	return { kind: "failed" };
 }
 
-function prepareRestart(found: Update): void {
+function prepareRestart(found: Update, interactive = false): void {
+	if (
+		downloadedUpdate?.version !== found.version ||
+		downloadedUpdate.channel !== found.channel
+	) {
+		downloadedUpdate = null;
+		refreshTray();
+	}
 	void found.download?.then((download) => {
-		if (!download || quitting || updateChannel() !== found.channel) return;
+		if (quitting || updateChannel() !== found.channel) return;
+		if (!download) {
+			update = {
+				version: found.version,
+				channel: found.channel,
+				url: found.url,
+			};
+			refreshTray();
+			if (interactive)
+				void dialog.showMessageBox({
+					title: TITLE,
+					message: `Couldn't download PrismaLens ${found.version}`,
+					detail:
+						"Try Check for Updates again or open the release from the tray.",
+				});
+			return;
+		}
 		download.setInstallOnQuit(true);
 		downloadedUpdate = {
 			...download,
@@ -1038,12 +1064,13 @@ async function confirmUpdateRestart(): Promise<void> {
 }
 
 async function smokeNativeUpdate(control: string): Promise<void> {
-	const { log, expected, journey } = JSON.parse(
+	const { log, expected, journey, checkNightlyPromotion } = JSON.parse(
 		readFileSync(control, "utf8"),
 	) as {
 		log: string;
 		expected: string;
 		journey?: { ready: string; restart: string; finish: string };
+		checkNightlyPromotion?: boolean;
 	};
 	process.env.PRISMALENS_WORKSPACE_DIR = path.dirname(control);
 	delete process.env.PRISMALENS_UPDATE_CHANNEL;
@@ -1085,6 +1112,12 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 		app.once("quit", () => report(`installed ${version}`));
 		app.quit();
 		return;
+	}
+	if (checkNightlyPromotion) {
+		const promotion = await checkUpdate(appOwner(), "nightly");
+		if (promotion.kind !== "found" || promotion.update.version !== expected)
+			return fail(`Nightly promotion returned ${JSON.stringify(promotion)}`);
+		report(`nightly check offered promoted stable ${expected}`);
 	}
 	const result = await checkRelease();
 	if (
@@ -1572,7 +1605,7 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await checkRelease();
 	if (result.kind === "found") {
-		if (result.update.download) prepareRestart(result.update);
+		if (result.update.download) prepareRestart(result.update, true);
 		else void openUpdate(result.update, true);
 		return;
 	}

@@ -163,7 +163,7 @@ export function planLauncher(
 	readShortcut: (path: string) => Shortcut | null,
 ): LauncherPlan {
 	// A native package wrote this copy's launcher and removes it on uninstall; another would outlive it.
-	if (env.stamp === "nsis" || env.stamp === "deb" || env.stamp === "appimage")
+	if (env.stamp === "nsis" || env.stamp === "deb")
 		return {
 			kind: "none",
 			reason: `the ${env.stamp} package owns this copy's launcher`,
@@ -171,7 +171,7 @@ export function planLauncher(
 	if (env.platform === "win32") {
 		const path = shortcutPath(env.appData);
 		// Scoop keeps an app in <root>\apps\<name>\, and its root can be any folder.
-		if (/[\\/]apps[\\/]prismalens-app[\\/]/i.test(env.execPath))
+		if (/[\\/]apps[\\/]prismalens-app(?:-nightly)?[\\/]/i.test(env.execPath))
 			return { kind: "none", reason: "Scoop's shortcut opens this copy" };
 		const options = {
 			target: env.execPath,
@@ -207,7 +207,10 @@ export function planLauncher(
 				};
 		}
 		const icon = posix.join(env.resourcesPath, "icon.png");
-		const contents = desktopEntry(env.execPath, env.exists(icon) ? icon : null);
+		const contents = desktopEntry(
+			env.execPath,
+			env.stamp !== "appimage" && env.exists(icon) ? icon : null,
+		);
 		if (env.isLink(path)) return { kind: "none", reason: `${path} isn't ours` };
 		if (!env.exists(path)) return { kind: "desktop-entry", path, contents };
 		const text = env.readText(path);
