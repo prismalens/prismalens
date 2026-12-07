@@ -51,26 +51,23 @@ test("the Scoop model of the standalone archive puts the deepest migration 212 o
 	);
 });
 
-test("a nightly archive is not measured under Scoop, which no nightly reaches, but still under the installer", () => {
+test("the compact nightly archive root fits the Windows path budget for Scoop", () => {
 	const version = "0.5.6-nightly.20261121.27";
-	const top = `prismalens-${version}-linux-x64`;
-	const deepest =
-		"app/node_modules/@prismalens/database/dist/prisma/sqlite/schema/20261102044114_investigation_service_set_null/migration.sql";
+	const top = "pl";
 	const models = pathModels({ kind: "standalone", version, top }, [
-		`${top}/${deepest}`,
+		`${top}/app/${MIGRATION}`,
 	]);
 	assert.deepEqual(
-		models.map((m) => m.model),
-		["installer"],
+		models.map(({ model, length }) => [model, length]),
+		[
+			["installer", 211],
+			["scoop", 216],
+		],
 	);
-	assert.ok(models[0].length <= LIMIT, `installer ${models[0].length}`);
-	// The same entry under Scoop with this version is what failed the 2026-11-21 nightly (253 > 220).
-	const stable = pathModels(
-		{ kind: "standalone", version: "0.5.6", top: "prismalens-0.5.6-linux-x64" },
-		[`prismalens-0.5.6-linux-x64/${deepest}`],
+	assert.equal(
+		models[1].prefix,
+		"C:\\Users\\uuuuuuuuuuuuuuuuuuuu\\scoop\\apps\\prismalens-nightly\\0.5.6-nightly.20261121.27\\_tmp\\",
 	);
-	assert.deepEqual(stable.map((m) => m.model).sort(), ["installer", "scoop"]);
-	assert.ok(stable.find((m) => m.model === "scoop").length <= LIMIT);
 });
 
 test("a nightly archive's installer path over the limit still fails the gate", () => {

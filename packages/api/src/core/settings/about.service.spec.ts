@@ -162,12 +162,7 @@ describe("AboutService nightly by owner, and the channel it then follows (#1239)
 		["native-nsis", null, null, "nightly"],
 		["native-dmg", null, null, "nightly"],
 		["native-deb", null, null, "nightly"],
-		[
-			"scoop",
-			"no_nightly_package",
-			"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
-			"stable",
-		],
+		["scoop", null, null, "nightly"],
 		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
 		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
 		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],

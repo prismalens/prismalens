@@ -179,6 +179,21 @@ jobs:
           node scripts/pack-launcher.mjs --out "$root/launcher"
           pnpm --filter @prismalens/desktop dist
           node packages/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
+          nightly="$version-nightly.20260101.1"
+          echo "$nightly" > "$root/nightly-version"
+          manifest=packages/cli/package.json
+          cp "$manifest" "$root/cli-manifest.json"
+          desktop=packages/desktop/package.json
+          cp "$desktop" "$root/desktop-manifest.json"
+          trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
+          node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$manifest" "$nightly"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$nightly.tgz" --out "$root/release/v$nightly"
+          if [ "$RUNNER_OS" != Linux ]; then
+            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$desktop" "$nightly"
+            pnpm --filter @prismalens/desktop dist
+            node packages/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
+          fi
 
       - name: Install Scoop on the Windows runner
         if: runner.os == 'Windows'
@@ -194,10 +209,11 @@ jobs:
           set -eu
           version=$(node -p "require('./packages/cli/package.json').version")
           root="$RUNNER_TEMP/ownership-assets"
+          nightly=$(cat "$root/nightly-version")
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip"
+            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly"
           else
-            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip"
+            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly"
           fi
 
   packed-service:

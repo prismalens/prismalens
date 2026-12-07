@@ -21,6 +21,12 @@ export const installOwner = defineKind({
 		nightly: text.optional(),
 		stamp: text.optional(),
 		format: text.optional(),
+		packages: z
+			.object({
+				stable: z.object({ cli: text, desktop: text }),
+				nightly: z.object({ cli: text, desktop: text }),
+			})
+			.optional(),
 	}),
 	refs: {},
 	define: defineInstallOwner,

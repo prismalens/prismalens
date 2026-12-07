@@ -169,16 +169,8 @@ const OWNERS = [
 		"no_nightly_package",
 		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 	],
-	[
-		"homebrew",
-		"no_nightly_package",
-		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
-	],
-	[
-		"scoop",
-		"no_nightly_package",
-		"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
-	],
+	["homebrew", null, null, "nightly"],
+	["scoop", null, null, "nightly"],
 	[
 		"unknown",
 		"unknown_owner",

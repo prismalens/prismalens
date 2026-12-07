@@ -1098,7 +1098,7 @@
 				"run": "for stage in $STAGES; do\n  case \"$stage\" in failure | cancelled) PUBLISH=$stage; break ;; esac\ndone\necho \"result=$PUBLISH\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
-					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }}",
+					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }} ${{ needs.nightly-package-managers.result }}",
 					"PUBLISH": "${{ needs.publish.result }}"
 				}
 			},

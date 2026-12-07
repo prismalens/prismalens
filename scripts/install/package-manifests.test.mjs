@@ -133,3 +133,63 @@ test("the app's Scoop manifest extracts win-unpacked and adds a Start menu short
 		/PrismaLens-Windows-X64-unsigned\.zip is not in SHA256SUMS/,
 	);
 });
+
+test("nightly packages use independent names, pinned assets and a prerelease-only Scoop feed", () => {
+	const version = "1.2.3-nightly.20261207.1";
+	const baseUrl = `https://example.test/v${version}`;
+	const sums = parseSums(
+		[
+			`bb  prismalens-${version}-linux-x64.tar.gz`,
+			`ee  prismalens-${version}-win32-x64.zip`,
+			"f7  PrismaLens-macOS-ARM64-unsigned.zip",
+			"af  PrismaLens-Windows-X64-unsigned.zip",
+		].join("\n"),
+	);
+	const input = { version, baseUrl, sums, allowMissing: true };
+	const brew = formula(input);
+	const cask = appCask(input);
+	const cli = JSON.parse(scoopManifest(input));
+	const app = JSON.parse(scoopAppManifest(input));
+	assert.match(brew, /^class PrismalensNightly < Formula/);
+	assert.ok(
+		brew.includes(
+			`url "${baseUrl}/prismalens-${version}-linux-x64.tar.gz"\n      sha256 "bb"`,
+		),
+		brew,
+	);
+	assert.ok(cask.startsWith('cask "prismalens-app@nightly" do\n'), cask);
+	assert.ok(cask.includes('sha256 "f7"'), cask);
+	assert.ok(
+		cask.includes(
+			'app "mac-arm64/PrismaLens.app", target: "PrismaLens Nightly.app"',
+		),
+		cask,
+	);
+	assert.deepEqual(cli.architecture["64bit"], {
+		url: `${baseUrl}/prismalens-${version}-win32-x64.zip`,
+		hash: "ee",
+		extract_dir: "pl",
+	});
+	assert.deepEqual(app.architecture["64bit"], {
+		url: `${baseUrl}/PrismaLens-Windows-X64-unsigned.zip`,
+		hash: "af",
+		extract_dir: "win-unpacked",
+	});
+	assert.deepEqual(app.shortcuts, [["PrismaLens.exe", "PrismaLens Nightly"]]);
+	assert.deepEqual([cli.checkver, app.checkver], [cli.checkver, cli.checkver]);
+	assert.equal(
+		cli.checkver.jsonpath,
+		"$[?(@.prerelease==true && @.draft==false)].tag_name",
+	);
+	const regex = new RegExp(cli.checkver.regex);
+	assert.equal(regex.exec(`v${version}`)?.[1], version);
+	assert.equal(regex.exec("v1.2.3"), null);
+	assert.deepEqual(
+		[cli.autoupdate.hash.url, app.autoupdate.hash.url],
+		[
+			"https://github.com/prismalens/prismalens/releases/download/v$version/SHA256SUMS",
+			"https://github.com/prismalens/prismalens/releases/download/v$version/SHA256SUMS",
+		],
+	);
+	assert.equal(cli.autoupdate.architecture["64bit"].extract_dir, "pl");
+});

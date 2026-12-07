@@ -26,7 +26,9 @@ import {
 	installChannel,
 	installOwnerEntry,
 	isUpdateOwner,
+	managerPackage,
 	type UpdateOwner,
+	updateActionFor,
 } from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
 import { secretFileName } from "./secrets.js";
@@ -149,7 +151,10 @@ export function channelOfPath(
 	path: string,
 	contents = "",
 ): Exclude<InstallChannel, "electron"> {
-	if (path.includes("/Cellar/prismalens/") || path.includes("/homebrew/bin/"))
+	if (
+		/\/Cellar\/prismalens(?:-nightly)?\//.test(path) ||
+		path.includes("/homebrew/bin/")
+	)
 		return "homebrew";
 	if (/[\\/]scoop[\\/]/i.test(path)) return "scoop";
 	if (contents.includes(INSTALLER_MARKER)) return "installer";
@@ -218,14 +223,29 @@ export function installsCheck(input: {
 	const running = workspace
 		? readWorkspaceLock(workspace)?.installOwner
 		: undefined;
+	const channel = workspace
+		? effectiveUpdateChannel(workspace, owner, input.env, input.version)
+		: undefined;
+	const managerAction =
+		channel && managerPackage(owner, channel)
+			? updateActionFor(
+					input.channel,
+					owner,
+					platform,
+					undefined,
+					channel,
+					input.version,
+				)
+			: null;
+	const managerCommand =
+		channel && managerAction?.kind === "command" ? managerAction.command : null;
 	const detail = [
 		baseDetail.replace(/\.?$/, "."),
 		isUpdateOwner(running)
 			? `Workspace running from ${installOwnerEntry(running).label}.`
 			: "",
-		workspace
-			? `This copy follows ${effectiveUpdateChannel(workspace, owner, input.env)}.`
-			: "",
+		channel ? `This copy follows ${channel}.` : "",
+		managerCommand ? `Update with ${managerCommand}.` : "",
 		...wslHints,
 	]
 		.filter(Boolean)

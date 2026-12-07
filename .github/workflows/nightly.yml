@@ -284,11 +284,62 @@ jobs:
       - name: Keep the newest 10 nightly prereleases
         run: node scripts/prune-nightlies.mjs --keep 10
 
+  nightly-package-managers:
+    name: Update the nightly Homebrew and Scoop packages
+    needs: [nightly-draft, nightly-sums, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: package-managers
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Publish nightly manifests from the verified release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PM_TOKEN: ${{ secrets.PACKAGE_MANAGERS_TOKEN }}
+          VERSION: ${{ needs.nightly-draft.outputs.version }}
+          SUMS_SHA256: ${{ needs.nightly-sums.outputs.sums-sha256 }}
+        run: |
+          set -eu
+          [ -n "$PM_TOKEN" ] || { echo "::error::PACKAGE_MANAGERS_TOKEN is not set"; exit 1; }
+          gh release download "v$VERSION" --pattern SHA256SUMS --dir "$RUNNER_TEMP/package-managers" --repo "$GITHUB_REPOSITORY"
+          sums="$RUNNER_TEMP/package-managers/SHA256SUMS"
+          actual=$(sha256sum "$sums" | cut -d' ' -f1)
+          [ "$actual" = "$SUMS_SHA256" ] || { echo "::error::the published SHA256SUMS differs from the verified index"; exit 1; }
+          manifests="$RUNNER_TEMP/package-managers/manifests"
+          node scripts/install/package-manifests.mjs --version "$VERSION" --sums "$sums" --out "$manifests"
+          authenticated_git() {
+            git -c credential.helper= -c 'credential.helper=!f() { printf "username=x-access-token\npassword=%s\n" "$PM_TOKEN"; }; f' "$@"
+          }
+          sync_repo() {
+            repo="$1" dir="$RUNNER_TEMP/package-managers/$1"
+            shift
+            authenticated_git clone --depth 1 "https://github.com/prismalens/$repo.git" "$dir"
+            for file in "$@"; do
+              mkdir -p "$dir/$(dirname "$file")"
+              cp "$manifests/$file" "$dir/$file"
+              git -C "$dir" add -- "$file"
+            done
+            if git -C "$dir" diff --cached --quiet; then return 0; fi
+            git -C "$dir" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "prismalens $VERSION"
+            authenticated_git -C "$dir" push origin HEAD:main
+          }
+          sync_repo homebrew-tap Formula/prismalens-nightly.rb Casks/prismalens-app@nightly.rb
+          sync_repo scoop-bucket bucket/prismalens-nightly.json bucket/prismalens-app-nightly.json
+
   # One issue holds every red night: found by its exact title, open or closed, so a recurrence reopens it
   # and a green night closes it. A cancelled or skipped `proofs`, or a failed `publish`, counts as red.
   report:
     name: Nightly tracking issue
-    needs: [proofs, nightly-draft, nightly-standalone, nightly-desktop, nightly-sums, publish, live-pack, packed-intake-live, harness-admission-live]
+    needs: [proofs, nightly-draft, nightly-standalone, nightly-desktop, nightly-sums, publish, nightly-package-managers, live-pack, packed-intake-live, harness-admission-live]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -311,7 +362,7 @@ jobs:
       - name: Publication result
         id: publication
         env:
-          STAGES: ${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }}
+          STAGES: ${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }} ${{ needs.nightly-package-managers.result }}
           PUBLISH: ${{ needs.publish.result }}
         run: |
           for stage in $STAGES; do

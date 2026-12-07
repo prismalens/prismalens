@@ -56,7 +56,7 @@ const zip = (os, arch, name) => ({
 	os,
 	arch,
 	name: () => name,
-	channels: ["release"],
+	channels: BOTH,
 	emit: true,
 	mirror: "all",
 	signed: false,

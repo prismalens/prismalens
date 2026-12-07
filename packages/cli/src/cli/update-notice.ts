@@ -28,6 +28,7 @@ import {
 	effectiveUpdateChannel,
 	isNewer,
 	isStale,
+	managerPackage,
 	readCache,
 	refreshUpdateCache,
 	updateCheckDisabledBy,
@@ -112,8 +113,11 @@ export function updateNotice(options: {
 	}
 
 	// A cache for the other channel reads as null, so switching never shows the old channel's offer.
-	const channel = effectiveUpdateChannel(workspaceDir, updateOwner(env), env);
-	const cache = readCache(workspaceDir, channel);
+	const owner = updateOwner(env);
+	const channel = effectiveUpdateChannel(workspaceDir, owner, env, current);
+	const nightlyOnly =
+		channel === "nightly" && Boolean(managerPackage(owner, "nightly"));
+	const cache = readCache(workspaceDir, channel, nightlyOnly);
 	const line = noticeFor(cache?.latest ?? null, current);
 	if (!isStale(cache, now)) return { line, refresh: Promise.resolve() };
 
@@ -122,6 +126,7 @@ export function updateNotice(options: {
 		fetchImpl,
 		Date.now(),
 		channel,
+		nightlyOnly,
 	)
 		.then(() => undefined)
 		.catch(() => {

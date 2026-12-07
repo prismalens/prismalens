@@ -28,25 +28,38 @@ export const installer = defineInstallOwner({
 		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
 });
 
+const brewPackages = {
+	stable: { cli: "prismalens", desktop: "prismalens-app" },
+	nightly: { cli: "prismalens-nightly", desktop: "prismalens-app@nightly" },
+};
+
 export const homebrew = defineInstallOwner({
 	kind: "installOwner",
 	id: "homebrew",
 	label: "Homebrew",
-	cli: () => "brew upgrade prismalens",
-	desktop: () => "brew upgrade --cask prismalens-app",
-	nightly:
-		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
+	packages: brewPackages,
+	cli: (_platform, _version, channel = "stable") =>
+		`brew upgrade ${brewPackages[channel].cli}`,
+	desktop: (_platform, _version, channel = "stable") =>
+		`brew upgrade --cask ${brewPackages[channel].desktop}`,
 });
+
+const scoopPackages = {
+	stable: { cli: "prismalens", desktop: "prismalens-app" },
+	nightly: { cli: "prismalens-nightly", desktop: "prismalens-app-nightly" },
+};
 
 export const scoop = defineInstallOwner({
 	kind: "installOwner",
 	id: "scoop",
 	label: "Scoop",
-	cli: (_platform, version) =>
-		version ? `scoop install prismalens@${version}` : "scoop update prismalens",
-	desktop: () => "scoop update prismalens-app",
-	nightly:
-		"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
+	packages: scoopPackages,
+	cli: (_platform, version, channel = "stable") =>
+		version
+			? `scoop install ${scoopPackages[channel].cli}@${version}`
+			: `scoop update ${scoopPackages[channel].cli}`,
+	desktop: (_platform, _version, channel = "stable") =>
+		`scoop update ${scoopPackages[channel].desktop}`,
 });
 
 export const nsis = defineInstallOwner({

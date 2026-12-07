@@ -267,6 +267,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 					getAppDataDir(),
 					updateOwner(this.env),
 					this.env,
+					this.version,
 				),
 			),
 		};

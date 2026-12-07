@@ -16,6 +16,10 @@ export interface InstallOwnerSpec {
 	nightly?: string;
 	stamp?: string;
 	format?: string;
+	packages?: {
+		stable: { cli: string; desktop: string };
+		nightly: { cli: string; desktop: string };
+	};
 }
 
 export function defineInstallOwner<const Spec extends InstallOwnerSpec>(

@@ -24,6 +24,7 @@ import {
 	isStale,
 	isUpdateChannel,
 	leavingNightlyNote,
+	managerPackage,
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	RELEASES_URL,
@@ -73,6 +74,7 @@ export class AboutService {
 	/** One refresh at a time, for one channel: the cache file holds one channel's answer. */
 	private refreshing: {
 		channel: UpdateChannel;
+		nightlyOnly: boolean;
 		done: Promise<UpdateCheckCache>;
 	} | null = null;
 
@@ -85,8 +87,13 @@ export class AboutService {
 	private async refresh(
 		workspaceDir: string,
 		channel: UpdateChannel,
+		nightlyOnly: boolean,
 	): Promise<UpdateCheckCache> {
-		while (this.refreshing && this.refreshing.channel !== channel)
+		while (
+			this.refreshing &&
+			(this.refreshing.channel !== channel ||
+				this.refreshing.nightlyOnly !== nightlyOnly)
+		)
 			await this.refreshing.done;
 		if (!this.refreshing) {
 			const done = refreshUpdateCache(
@@ -94,10 +101,11 @@ export class AboutService {
 				this.fetchImpl,
 				this.now(),
 				channel,
+				nightlyOnly,
 			).finally(() => {
 				if (this.refreshing?.done === done) this.refreshing = null;
 			});
-			this.refreshing = { channel, done };
+			this.refreshing = { channel, nightlyOnly, done };
 		}
 		return this.refreshing.done;
 	}
@@ -115,11 +123,20 @@ export class AboutService {
 		const disabledBy = updateCheckDisabledBy(this.env);
 		const checking =
 			owner !== "dev" && !disabledBy && opts.checkEnabled !== false;
-		const updateChannel = effectiveUpdateChannel(workspaceDir, owner, this.env);
+		const updateChannel = effectiveUpdateChannel(
+			workspaceDir,
+			owner,
+			this.env,
+			this.version,
+		);
+		const nightlyOnly =
+			updateChannel === "nightly" && !!managerPackage(owner, "nightly");
 
-		let cache = checking ? readCache(workspaceDir, updateChannel) : null;
+		let cache = checking
+			? readCache(workspaceDir, updateChannel, nightlyOnly)
+			: null;
 		if (checking && (opts.force || isStale(cache, this.now()))) {
-			cache = await this.refresh(workspaceDir, updateChannel);
+			cache = await this.refresh(workspaceDir, updateChannel, nightlyOnly);
 		}
 		const check = !checking
 			? "disabled"
@@ -134,6 +151,7 @@ export class AboutService {
 			process.platform,
 			channel === "electron" && available ? (latest ?? undefined) : undefined,
 			updateChannel,
+			this.version,
 		);
 		const envChannel = this.env.PRISMALENS_UPDATE_CHANNEL?.trim().toLowerCase();
 		return {
@@ -159,6 +177,8 @@ export class AboutService {
 							appOwnerOf(this.env),
 							process.platform,
 							available ? (latest ?? undefined) : undefined,
+							updateChannel,
+							this.version,
 						)
 					: upgradeCommand(channel, process.platform, undefined, updateChannel),
 			uninstallCommand: installedService()

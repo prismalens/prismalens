@@ -292,15 +292,12 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("no request, saved nightly, install homebrew falls back to stable with note", () => {
+	it("Homebrew follows a saved nightly preference", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			writeUpdateChannel(workspace, "nightly");
 			const res = resolveUpdateChannel(realConfig, workspace, "homebrew", undefined, {});
-			expect(res).toEqual({
-				channel: "stable",
-				note: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
-			});
+			expect(res).toEqual({ channel: "nightly" });
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}

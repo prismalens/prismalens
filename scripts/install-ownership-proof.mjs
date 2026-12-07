@@ -30,10 +30,14 @@ import {
 import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
 import { checkUpdate } from "../packages/desktop/dist/updates.js";
 import {
+	appCask,
 	archiveName,
 	formula,
+	MAC_APP_ZIP,
 	parseSums,
+	scoopAppManifest,
 	scoopManifest,
+	WINDOWS_APP_ZIP,
 } from "./install/package-manifests.mjs";
 
 const win = process.platform === "win32";
@@ -45,9 +49,9 @@ assert.equal(
 	"true",
 	"This proof installs and removes packages on a disposable GitHub runner",
 );
-const [releaseArg, launcherArg, zipArg] = process.argv.slice(2);
+const [releaseArg, launcherArg, zipArg, nightlyVersion] = process.argv.slice(2);
 assert.ok(
-	releaseArg && launcherArg && zipArg,
+	releaseArg && launcherArg && zipArg && nightlyVersion,
 	"Pass the release directory, npm launcher tarball and portable ZIP",
 );
 const release = resolve(releaseArg);
@@ -56,25 +60,33 @@ const zip = resolve(zipArg);
 const { version } = JSON.parse(
 	readFileSync("packages/cli/package.json", "utf8"),
 );
-const tag = `v${version}`;
 const scratch = mkdtempSync(
 	join(process.env.RUNNER_TEMP ?? tmpdir(), "pl-owners-"),
 );
-const archive = archiveName(version, target);
 const hash = async (path) => {
 	const digest = createHash("sha256");
 	for await (const chunk of createReadStream(path)) digest.update(chunk);
 	return digest.digest("hex");
 };
-const archivePath = join(release, tag, archive);
-const sumsText = `${await hash(archivePath)}  ${archive}\n`;
-const sumsPath = join(release, tag, "SHA256SUMS");
-writeFileSync(sumsPath, sumsText);
-const sums = parseSums(sumsText);
-const sources = new Map([
-	[`/${tag}/${archive}`, archivePath],
-	[`/${tag}/SHA256SUMS`, sumsPath],
-]);
+const sources = new Map();
+const sumsByVersion = new Map();
+for (const build of [version, nightlyVersion]) {
+	const archive = archiveName(build, target);
+	const archivePath = join(release, `v${build}`, archive);
+	let sums = `${await hash(archivePath)}  ${archive}\n`;
+	if (win || mac) {
+		const appZip =
+			build === version ? zip : join(dirname(zip), "nightly-portable.zip");
+		const name = win ? WINDOWS_APP_ZIP : MAC_APP_ZIP;
+		sums += `${await hash(appZip)}  ${name}\n`;
+		sources.set(`/v${build}/${name}`, appZip);
+	}
+	const sumsPath = join(release, `v${build}`, "SHA256SUMS");
+	writeFileSync(sumsPath, sums);
+	sumsByVersion.set(build, parseSums(sums));
+	sources.set(`/v${build}/${archive}`, archivePath);
+	sources.set(`/v${build}/SHA256SUMS`, sumsPath);
+}
 const server = createServer((req, res) => {
 	const path = sources.get(req.url);
 	if (!path) return res.writeHead(404).end();
@@ -92,7 +104,8 @@ const env = {
 		Object.entries(process.env).filter(
 			([key]) =>
 				!key.startsWith("PRISMALENS_") &&
-				!["DO_NOT_TRACK", "NODE_ENV", "ELECTRON_RUN_AS_NODE"].includes(key),
+				!["DO_NOT_TRACK", "NODE_ENV", "ELECTRON_RUN_AS_NODE"].includes(key) &&
+				key.toLowerCase() !== "psmodulepath",
 		),
 	),
 	NO_COLOR: "1",
@@ -113,11 +126,18 @@ const tap = "local/prismalens-ownership";
 const scoopRoot = env.SCOOP ?? join(env.USERPROFILE ?? "", "scoop");
 const scoopShim = join(scoopRoot, "shims", "scoop.ps1");
 const storeOwner = win ? "scoop" : "homebrew";
-const managerRows = {
-	version,
-	sums,
-	baseUrl: `${mirror}/${tag}`,
-	allowMissing: true,
+const bucket = "pl-ownership";
+const packageName = (build) =>
+	build === nightlyVersion ? "prismalens-nightly" : "prismalens";
+const appPackage = (build) =>
+	build === version
+		? "prismalens-app"
+		: win
+			? "prismalens-app-nightly"
+			: "prismalens-app@nightly";
+const npmEnv = {
+	PRISMALENS_LAUNCHER_DIR: join(scratch, "npm-runtime"),
+	PRISMALENS_RELEASE_BASE_URL: pathToFileURL(release).href,
 };
 
 async function workspaceAt(dir) {
@@ -163,30 +183,101 @@ const powershell = (file, args = [], childEnv = env) =>
 		childEnv,
 	);
 
-let formulaName;
 async function prepareStore() {
+	const tapDir = win
+		? join(scratch, "bucket")
+		: await (async () => {
+				await run(brew, ["tap-new", "--no-git", tap]);
+				return (await run(brew, ["--repository", tap])).trim();
+			})();
+	const entries = join(tapDir, win ? "bucket" : "Formula");
+	mkdirSync(entries, { recursive: true });
+	for (const build of [version, nightlyVersion]) {
+		const input = {
+			version: build,
+			sums: sumsByVersion.get(build),
+			baseUrl: `${mirror}/v${build}`,
+			allowMissing: true,
+		};
+		writeFileSync(
+			join(entries, `${packageName(build)}.${win ? "json" : "rb"}`),
+			win ? scoopManifest(input) : formula(input),
+		);
+		if (win)
+			writeFileSync(
+				join(entries, `${appPackage(build)}.json`),
+				scoopAppManifest(input),
+			);
+		if (mac) {
+			const casks = join(tapDir, "Casks");
+			mkdirSync(casks, { recursive: true });
+			writeFileSync(join(casks, `${appPackage(build)}.rb`), appCask(input));
+		}
+	}
 	if (win) {
 		assert.ok(
 			existsSync(scoopShim),
 			"Install Scoop before starting the Windows matrix",
 		);
-		const manifest = join(scratch, "prismalens.json");
-		writeFileSync(manifest, scoopManifest(managerRows));
-		return manifest;
+		await run("git", ["-C", tapDir, "init", "-b", "main"]);
+		await run("git", ["-C", tapDir, "add", "bucket"]);
+		await run("git", [
+			"-C",
+			tapDir,
+			"-c",
+			"user.name=Install Proof",
+			"-c",
+			"user.email=proof@example.invalid",
+			"commit",
+			"-m",
+			"Add generated manifests",
+		]);
+		await powershell(scoopShim, [
+			"bucket",
+			"add",
+			bucket,
+			pathToFileURL(tapDir).href,
+		]);
 	}
-	await run(brew, ["tap-new", "--no-git", tap]);
-	const tapDir = (await run(brew, ["--repository", tap])).trim();
-	const formulaDir = join(tapDir, "Formula");
-	mkdirSync(formulaDir, { recursive: true });
-	writeFileSync(join(formulaDir, "prismalens.rb"), formula(managerRows));
-	return `${tap}/prismalens`;
 }
 
-async function install(owner, dir, childEnv) {
+const installStore = (build, skipLink = false) =>
+	win
+		? powershell(scoopShim, ["install", `${bucket}/${packageName(build)}`])
+		: run(brew, [
+				"install",
+				...(skipLink ? ["--skip-link"] : []),
+				`${tap}/${packageName(build)}`,
+			]);
+
+const uninstallStore = (build) =>
+	win
+		? powershell(scoopShim, ["uninstall", packageName(build)])
+		: run(brew, ["uninstall", `${tap}/${packageName(build)}`]);
+
+async function storeShim() {
+	return win
+		? join(scoopRoot, "shims", shim)
+		: join((await run(brew, ["--prefix"])).trim(), "bin", shim);
+}
+
+async function install(kind, dir, childEnv) {
+	const owner = kind === "store-nightly" ? storeOwner : kind;
 	mkdirSync(dir, { recursive: true });
 	switch (owner) {
 		case "npm": {
-			await run(win ? "npm.cmd" : "npm", [
+			await run(win ? process.execPath : "npm", [
+				...(win
+					? [
+							join(
+								dirname(process.execPath),
+								"node_modules",
+								"npm",
+								"bin",
+								"npm-cli.js",
+							),
+						]
+					: []),
 				"install",
 				"--global",
 				"--prefix",
@@ -198,10 +289,8 @@ async function install(owner, dir, childEnv) {
 			return {
 				owner,
 				pl: win ? join(dir, shim) : join(dir, "bin", shim),
-				extraEnv: {
-					PRISMALENS_LAUNCHER_DIR: join(scratch, "npm-runtime"),
-					PRISMALENS_RELEASE_BASE_URL: pathToFileURL(release).href,
-				},
+				version,
+				extraEnv: npmEnv,
 			};
 		}
 		case "installer": {
@@ -238,19 +327,19 @@ async function install(owner, dir, childEnv) {
 			return {
 				owner,
 				pl: join(bin, shim),
+				version,
 				extraEnv: { PRISMALENS_HOME: join(dir, "data") },
 			};
 		}
-		case "homebrew": {
-			await run(brew, ["install", formulaName]);
-			const prefix = (await run(brew, ["--prefix"])).trim();
-			return { owner, pl: join(prefix, "bin", shim), extraEnv: {} };
+		case "homebrew":
+		case "scoop": {
+			const build = kind === "store-nightly" ? nightlyVersion : version;
+			await installStore(build);
+			return { owner, version: build, pl: await storeShim(), extraEnv: {} };
 		}
-		case "scoop":
-			await powershell(scoopShim, ["install", formulaName]);
-			return { owner, pl: join(scoopRoot, "shims", "pl.exe"), extraEnv: {} };
 		case "portable": {
-			await run(tar, ["-xf", zip, "-C", dir]);
+			if (win) await run(tar, ["-xf", zip, "-C", dir]);
+			else await run("unzip", ["-q", zip, "-d", dir]);
 			const app = win
 				? join(dir, "win-unpacked", "PrismaLens.exe")
 				: mac
@@ -264,7 +353,7 @@ async function install(owner, dir, childEnv) {
 						)
 					: join(dir, "linux-unpacked", "prismalens");
 			assert.ok(existsSync(app), `portable executable missing: ${app}`);
-			return { owner, app, extraEnv: {} };
+			return { owner, version, app, extraEnv: {} };
 		}
 		default:
 			throw new Error(`No installer for ${owner}`);
@@ -347,6 +436,7 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 	const clis = [first, second].filter((copy) => copy.pl);
 	const path = childEnv.PATH ?? childEnv.Path;
 	const shellEnv = {
+		...npmEnv,
 		...childEnv,
 		PATH: [...clis.map((copy) => dirname(copy.pl)), path].join(delimiter),
 	};
@@ -420,7 +510,7 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 			const doctor = await run(copy.pl, ["doctor"], checkEnv);
 			assert.ok(
 				doctor.includes(
-					`PrismaLens ${version} (${installOwnerEntry(copy.owner).label})`,
+					`PrismaLens ${copy.version} (${installOwnerEntry(copy.owner).label})`,
 				),
 				doctor,
 			);
@@ -432,7 +522,7 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 			);
 			assert.ok(
 				doctor.includes(
-					`pl on PATH: ${winner} (${installOwnerEntry(clis[0].owner).label}, ${version})`,
+					`pl on PATH: ${winner} (${installOwnerEntry(clis[0].owner).label}, ${clis[0].version})`,
 				),
 				doctor,
 			);
@@ -440,7 +530,7 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 			if (clis[1])
 				assert.ok(
 					doctor.includes(
-						`Other copies: ${clis[1].pl} (${installOwnerEntry(clis[1].owner).label}, ${version})`,
+						`Other copies: ${clis[1].pl} (${installOwnerEntry(clis[1].owner).label}, ${clis[1].version})`,
 					),
 					doctor,
 				);
@@ -450,24 +540,87 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 			assert.match(
 				update,
 				new RegExp(
-					`newest ${effective} release|available on the ${effective} channel`,
+					`newest ${effective} release|available on the ${effective} channel|stable .* is older`,
 				),
 			);
 			checks.push(`${copy.owner} ${effective} checked`);
 		}
 		console.log(
-			`REAL ${first.owner} -> ${second.owner} / ${channel}: workspace=${active.installOwner} pl=${clis[0].owner}; ${checks.join(", ")}`,
+			`REAL ${first.owner} ${first.version} -> ${second.owner} ${second.version} / ${channel}: workspace=${active.installOwner} pl=${clis[0].owner}; ${checks.join(", ")}`,
 		);
+	}
+}
+
+async function verifyStoreSwitch() {
+	await installStore(version);
+	let hasNightly = false;
+	try {
+		const pl = await storeShim();
+		assert.equal((await run(pl, ["--version"])).trim(), version);
+		await installStore(nightlyVersion, !win);
+		hasNightly = true;
+		for (const [from, to] of [
+			[version, nightlyVersion],
+			[nightlyVersion, version],
+		]) {
+			if (win) await powershell(scoopShim, ["reset", packageName(to)]);
+			else {
+				await run(brew, ["unlink", packageName(from)]);
+				await run(brew, ["link", packageName(to)]);
+			}
+			assert.equal((await run(pl, ["--version"])).trim(), to);
+			console.log(
+				`REAL ${storeOwner} switched the active pl from ${from} to ${to}`,
+			);
+		}
+	} finally {
+		if (hasNightly) await uninstallStore(nightlyVersion);
+		await uninstallStore(version);
+	}
+}
+
+async function verifyStoreApp(build) {
+	const name = appPackage(build);
+	const install = win
+		? () => powershell(scoopShim, ["install", `${bucket}/${name}`])
+		: () => run(brew, ["install", "--cask", `${tap}/${name}`]);
+	const uninstall = win
+		? () => powershell(scoopShim, ["uninstall", name])
+		: () => run(brew, ["uninstall", "--cask", `${tap}/${name}`]);
+	await install();
+	try {
+		const app = win
+			? join(scoopRoot, "apps", name, "current", "PrismaLens.exe")
+			: join(
+					"/Applications",
+					build === version ? "PrismaLens.app" : "PrismaLens Nightly.app",
+					"Contents",
+					"MacOS",
+					"PrismaLens",
+				);
+		assert.ok(existsSync(app), `${name} installed its executable at ${app}`);
+		console.log(
+			`REAL ${storeOwner} installed the desktop package ${name} for ${build}`,
+		);
+	} finally {
+		await uninstall();
 	}
 }
 
 const start = performance.now();
 let pairs = 0;
 try {
-	formulaName = await prepareStore();
-	const owners = ["npm", "installer", "portable", storeOwner];
+	await prepareStore();
+	const owners = ["npm", "installer", "portable", storeOwner, "store-nightly"];
 	for (const firstOwner of owners) {
-		for (const secondOwner of owners.filter((owner) => owner !== firstOwner)) {
+		for (const secondOwner of owners.filter(
+			(owner) =>
+				owner !== firstOwner &&
+				!(
+					[owner, firstOwner].includes(storeOwner) &&
+					[owner, firstOwner].includes("store-nightly")
+				),
+		)) {
 			const dir = join(scratch, `${firstOwner}-${secondOwner}`);
 			const workspace = await workspaceAt(join(dir, "ws"));
 			const profile = join(dir, "profile");
@@ -482,7 +635,7 @@ try {
 			};
 			const first = await install(firstOwner, join(dir, "first"), childEnv);
 			const running = launch(first, childEnv);
-			let managerInstalled = firstOwner === storeOwner;
+			let managerInstalled = first.owner === storeOwner ? first.version : null;
 			try {
 				const active = await observe(
 					running,
@@ -496,35 +649,38 @@ try {
 						return ready?.ok ? lock : null;
 					},
 				);
-				assert.equal(active.installOwner, firstOwner);
+				assert.equal(active.installOwner, first.owner);
 				const second = await install(
 					secondOwner,
 					join(dir, "second"),
 					childEnv,
 				);
-				managerInstalled ||= secondOwner === storeOwner;
+				if (second.owner === storeOwner) managerInstalled = second.version;
 				await verifyPair(first, second, childEnv, workspace, active);
 				pairs++;
 			} finally {
 				await stop(running);
-				if (managerInstalled) {
-					if (win) await powershell(scoopShim, ["uninstall", "prismalens"]);
-					else await run(brew, ["uninstall", formulaName]);
-				}
+				if (managerInstalled) await uninstallStore(managerInstalled);
 				rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 			}
 		}
 	}
-	assert.equal(pairs, 12);
+	assert.equal(pairs, 18);
+	await verifyStoreSwitch();
+	if (win || mac) {
+		await verifyStoreApp(version);
+		await verifyStoreApp(nightlyVersion);
+	}
 } finally {
 	const seconds = Math.ceil((performance.now() - start) / 1000);
-	const result = `Install ownership (${target}): ${pairs}/12 ordered pairs in ${seconds}s`;
+	const result = `Install ownership (${target}): ${pairs}/18 ordered pairs in ${seconds}s`;
 	console.log(result);
 	if (process.env.GITHUB_STEP_SUMMARY)
 		writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${result}\n`, {
 			flag: "a",
 		});
-	if (!win && formulaName) await run(brew, ["untap", tap]);
+	if (win) await powershell(scoopShim, ["bucket", "rm", bucket]);
+	else await run(brew, ["untap", tap]);
 	await new Promise((ok) => server.close(ok));
 	rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
 }

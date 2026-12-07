@@ -2429,7 +2429,7 @@ test("sums downloads each payload name the matrix lists, by name and not by patt
 	);
 });
 
-test("nightly-sums downloads each nightly payload name by name, without the zips, and never the manifest", () => {
+test("nightly-sums downloads each nightly payload name by name, including the zips, and never the manifest", () => {
 	const calls = downloadPayload(
 		stepOf("nightly.yml", "nightly-sums", "Download the payload"),
 		{
@@ -2446,9 +2446,13 @@ test("nightly-sums downloads each nightly payload name by name, without the zips
 					`release download v0.5.8-nightly.20261202 -p ${n} -D assets -R prismalens/prismalens`,
 			),
 	);
-	assert.equal(
-		calls.some((c) => c.includes("Windows-X64-unsigned.zip")),
-		false,
+	assert.deepEqual(
+		calls.filter((c) => c.includes("unsigned.zip")).map((c) => c.split(" ")[4]),
+		[
+			"PrismaLens-Windows-X64-unsigned.zip",
+			"PrismaLens-macOS-ARM64-unsigned.zip",
+			"PrismaLens-Linux-X64-unsigned.zip",
+		],
 	);
 });
 
@@ -2648,17 +2652,17 @@ test("the attach step uploads only the matrix's desktop names for a release, lea
 	assert.equal(names.length, 6);
 });
 
-test("the attach step uploads a nightly's three installers under the nightly's own version and no zips", () => {
+test("the attach step uploads a nightly's installers and portable zips under the nightly's tag", () => {
 	const v = "0.5.8-nightly.20261202";
 	const names = desktopOf(v, "nightly");
-	const r = attach([...names, "PrismaLens-Windows-X64-unsigned.zip"], {
+	const r = attach(names, {
 		TAG: `v${v}`,
 		CHANNEL: "nightly",
 		VERSION: v,
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf(`v${v}`, names)]);
-	assert.equal(names.length, 3);
+	assert.equal(names.length, 6);
 });
 
 test("the attach step fails naming the file the build did not make, and uploads nothing", () => {

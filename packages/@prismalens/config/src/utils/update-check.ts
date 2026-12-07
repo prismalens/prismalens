@@ -67,8 +67,11 @@ export function updateCheckDisabledBy(
 	return null;
 }
 
-function cachePath(workspaceDir: string): string {
-	return join(workspaceDir, CACHE_FILE);
+function cachePath(workspaceDir: string, nightlyOnly: boolean): string {
+	return join(
+		workspaceDir,
+		nightlyOnly ? "update-check-nightly-package.json" : CACHE_FILE,
+	);
 }
 
 /**
@@ -78,10 +81,11 @@ function cachePath(workspaceDir: string): string {
 export function readCache(
 	workspaceDir: string,
 	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
 ): UpdateCheckCache | null {
 	try {
 		const raw: unknown = JSON.parse(
-			readFileSync(cachePath(workspaceDir), "utf8"),
+			readFileSync(cachePath(workspaceDir, nightlyOnly), "utf8"),
 		);
 		if (typeof raw !== "object" || raw === null) return null;
 		const fields = raw as Record<string, unknown>;
@@ -111,11 +115,16 @@ export function readCache(
 export function writeCache(
 	workspaceDir: string,
 	cache: UpdateCheckCache,
+	nightlyOnly = false,
 ): void {
 	try {
-		writeFileSync(cachePath(workspaceDir), `${JSON.stringify(cache)}\n`, {
-			mode: 0o600,
-		});
+		writeFileSync(
+			cachePath(workspaceDir, nightlyOnly),
+			`${JSON.stringify(cache)}\n`,
+			{
+				mode: 0o600,
+			},
+		);
 	} catch {
 		// Nothing to do and nothing worth saying: the next run checks again.
 	}
@@ -135,8 +144,9 @@ export function isStale(cache: UpdateCheckCache | null, now: number): boolean {
 export async function fetchLatestVersion(
 	fetchImpl: typeof fetch = fetch,
 	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
 ): Promise<string | null> {
-	if (channel === "nightly") return fetchNightlyVersion(fetchImpl);
+	if (channel === "nightly") return fetchNightlyVersion(fetchImpl, nightlyOnly);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
 			method: "HEAD",
@@ -161,6 +171,7 @@ export async function fetchLatestVersion(
  */
 async function fetchNightlyVersion(
 	fetchImpl: typeof fetch,
+	nightlyOnly: boolean,
 ): Promise<string | null> {
 	try {
 		const res = await fetchImpl(RELEASES_API_URL, {
@@ -179,7 +190,9 @@ async function fetchNightlyVersion(
 					r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
 			)
 			.map((r) => parseVersion(String(r.tag_name)))
-			.filter((v): v is string => v !== null);
+			.filter(
+				(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
+			);
 		return candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0] ?? null;
 	} catch {
 		return null;
@@ -243,8 +256,9 @@ export async function refreshUpdateCache(
 	fetchImpl: typeof fetch = fetch,
 	now: number = Date.now(),
 	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
 ): Promise<UpdateCheckCache> {
-	const latest = await fetchLatestVersion(fetchImpl, channel);
+	const latest = await fetchLatestVersion(fetchImpl, channel, nightlyOnly);
 	const check = latest
 		? channel === "stable" && (await releaseReadiness(latest, fetchImpl))
 		: "failed";
@@ -260,7 +274,7 @@ export async function refreshUpdateCache(
 					channel,
 				}
 			: { checkedAt: now, latest, channel };
-	writeCache(workspaceDir, cache);
+	writeCache(workspaceDir, cache, nightlyOnly);
 	return cache;
 }
 

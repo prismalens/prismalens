@@ -13,6 +13,7 @@ import {
 	APP_OWNERS,
 	installChannel,
 	installOwnerEntry,
+	managerPackage,
 	type UpdateOwner,
 } from "./install-channel.js";
 
@@ -33,6 +34,7 @@ export function isUpdateChannel(value: unknown): value is UpdateChannel {
 export function readUpdateChannel(
 	workspaceDir: string,
 	env: NodeJS.ProcessEnv = process.env,
+	fallback: UpdateChannel = "stable",
 ): UpdateChannel {
 	const fromEnv = env.PRISMALENS_UPDATE_CHANNEL?.trim().toLowerCase();
 	if (isUpdateChannel(fromEnv)) return fromEnv;
@@ -40,9 +42,9 @@ export function readUpdateChannel(
 		const raw = JSON.parse(
 			readFileSync(join(workspaceDir, CHANNEL_FILE), "utf8"),
 		) as { channel?: unknown };
-		return isUpdateChannel(raw?.channel) ? raw.channel : "stable";
+		return isUpdateChannel(raw?.channel) ? raw.channel : fallback;
 	} catch {
-		return "stable";
+		return fallback;
 	}
 }
 
@@ -128,9 +130,25 @@ export function effectiveUpdateChannel(
 	workspaceDir: string,
 	owner: UpdateOwner,
 	env: NodeJS.ProcessEnv = process.env,
+	version?: string,
 ): UpdateChannel {
-	const saved = readUpdateChannel(workspaceDir, env);
+	const saved = readUpdateChannel(
+		workspaceDir,
+		env,
+		installedManagerChannel(owner, version),
+	);
 	return saved === "nightly" && nightlyBlockedBy(owner) ? "stable" : saved;
+}
+
+export function installedManagerChannel(
+	owner: UpdateOwner,
+	version?: string,
+): UpdateChannel {
+	return version &&
+		managerPackage(owner, "nightly") &&
+		isNightlyVersion(version)
+		? "nightly"
+		: "stable";
 }
 
 /** True when `version` is a nightly build (`0.5.6-nightly.20261111.1`), whatever channel is saved. */

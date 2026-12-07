@@ -17,12 +17,11 @@ import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
 	type AppOwner,
+	effectiveUpdateChannel,
 	ensureInstanceFile,
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
-	nightlyBlockedBy,
-	readUpdateChannel,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
@@ -259,8 +258,12 @@ function appOwner(): AppOwner {
 
 /** The channel the shell's checks follow: the served workspace's choice, stable where the owner has no nightly. */
 function updateChannel(): UpdateChannel {
-	const saved = readUpdateChannel(workspaceDir());
-	return saved === "nightly" && nightlyBlockedBy(appOwner()) ? "stable" : saved;
+	return effectiveUpdateChannel(
+		workspaceDir(),
+		appOwner(),
+		process.env,
+		app.getVersion(),
+	);
 }
 
 const offerIo: OfferIo = {
@@ -289,7 +292,8 @@ async function openUpdate(
 		appOwner(),
 		process.platform,
 		fresh?.version,
-		fresh?.channel,
+		fresh?.channel ?? updateChannel(),
+		app.getVersion(),
 	);
 	if (action.kind === "source") {
 		await dialog.showMessageBox({ title: TITLE, message: action.label });

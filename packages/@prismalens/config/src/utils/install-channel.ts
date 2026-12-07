@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { type InstallOwnerSpec, installOwners } from "@prismalens/providers";
 import type { AppOwner, UpdateChannel } from "./update-channel.js";
+import { isNightlyVersion } from "./version-order.js";
 
 type OwnerEntry = (typeof installOwners)[number];
 export type UpdateOwner = OwnerEntry["id"];
@@ -50,8 +51,9 @@ export function installChannel(
 ): InstallChannel {
 	if (env.PRISMALENS_RUN_MODE === "electron") return "electron";
 	if (env.PRISMALENS_INSTALL === "npm" || env.PRISMALENS_LAUNCHER) return "npm";
-	if (execPath.includes("/Cellar/prismalens/")) return "homebrew";
-	if (/[\\/]scoop[\\/]apps[\\/]prismalens[\\/]/i.test(execPath)) return "scoop";
+	if (/\/Cellar\/prismalens(?:-nightly)?\//.test(execPath)) return "homebrew";
+	if (/[\\/]scoop[\\/]apps[\\/]prismalens(?:-nightly)?[\\/]/i.test(execPath))
+		return "scoop";
 	if (env.PRISMALENS_INSTALL === "standalone") return "installer";
 	return "npm";
 }
@@ -63,6 +65,32 @@ export type UpdateAction =
 	| { kind: "download"; label: string; url: string }
 	| { kind: "source"; label: string };
 
+export function managerPackage(
+	owner: UpdateOwner,
+	channel: UpdateChannel,
+	surface: "cli" | "desktop" = "cli",
+): string | undefined {
+	return installOwnerEntry(owner).packages?.[channel][surface];
+}
+
+export function managerSwitchCommand(
+	owner: UpdateOwner,
+	current: UpdateChannel,
+	target: UpdateChannel,
+	surface: "cli" | "desktop" = "cli",
+): string | undefined {
+	if (current === target) return undefined;
+	const from = managerPackage(owner, current, surface);
+	const to = managerPackage(owner, target, surface);
+	if (!from || !to) return undefined;
+	if (owner === "homebrew")
+		return surface === "desktop"
+			? `brew install --cask prismalens/tap/${to}`
+			: `brew install --skip-link prismalens/tap/${to} && brew unlink ${from} && brew link ${to}`;
+	if (surface === "desktop") return `scoop install prismalens/${to}`;
+	return `scoop install prismalens/${to}; scoop reset ${to}`;
+}
+
 /** The action for the install itself, independent of which CLI is on PATH. */
 export function updateActionFor(
 	channel: InstallChannel,
@@ -70,8 +98,19 @@ export function updateActionFor(
 	platform: NodeJS.Platform = process.platform,
 	version?: string,
 	updateChannel: UpdateChannel = "stable",
+	installedVersion?: string,
 ): UpdateAction {
 	const entry = installOwnerEntry(owner);
+	if (installedVersion) {
+		const installed = isNightlyVersion(installedVersion) ? "nightly" : "stable";
+		const command = managerSwitchCommand(
+			owner,
+			installed,
+			updateChannel,
+			channel === "electron" ? "desktop" : "cli",
+		);
+		if (command) return { kind: "command", command };
+	}
 	const action = channel === "electron" ? entry.desktop : entry.cli;
 	if (typeof action === "function")
 		return {
@@ -124,8 +163,17 @@ export function appUpgradeCommand(
 	owner: AppOwner,
 	platform: NodeJS.Platform = process.platform,
 	version?: string,
+	updateChannel: UpdateChannel = "stable",
+	installedVersion?: string,
 ): string {
-	const action = updateActionFor("electron", owner, platform, version);
+	const action = updateActionFor(
+		"electron",
+		owner,
+		platform,
+		version,
+		updateChannel,
+		installedVersion,
+	);
 	return action.kind === "command" ? action.command : legacyActionText(action);
 }
 

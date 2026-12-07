@@ -17,6 +17,7 @@ import {
 	installOwnerEntry,
 	isNewer,
 	isNightlyVersion,
+	managerPackage,
 	parseVersion,
 	type UpdateChannel,
 	updateCheckDisabledBy,
@@ -159,7 +160,10 @@ export async function checkUpdate(
 		if (!res.ok) return { kind: "failed" };
 		const releases: unknown = await res.json();
 		if (!Array.isArray(releases)) return { kind: "failed" };
+		const nightlyOnly =
+			input.channel === "nightly" && !!managerPackage(input.owner, "nightly");
 		for (const version of candidates(releases, input.current, input.channel)) {
+			if (nightlyOnly && !isNightlyVersion(version)) continue;
 			const download = `${RELEASES}/download/v${version}`;
 			const sumsRes = await request(`${download}/SHA256SUMS`);
 			if (!sumsRes.ok) {

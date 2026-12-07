@@ -31,7 +31,7 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 	// Scoop runs an app from <root>\apps\prismalens-app\current\, or its version folder under no_junction.
 	if (
 		e.platform === "win32" &&
-		/[\\/]apps[\\/]prismalens-app[\\/](?:current|\d+\.\d+\.\d+[^\\/]*)[\\/]/i.test(
+		/[\\/]apps[\\/]prismalens-app(?:-nightly)?[\\/](?:current|\d+\.\d+\.\d+[^\\/]*)[\\/]/i.test(
 			e.execPath,
 		)
 	)
@@ -51,4 +51,6 @@ export function resolveAppOwner(e: OwnerEvidence): AppOwner {
 export const CASKROOMS = [
 	"/opt/homebrew/Caskroom/prismalens-app",
 	"/usr/local/Caskroom/prismalens-app",
+	"/opt/homebrew/Caskroom/prismalens-app@nightly",
+	"/usr/local/Caskroom/prismalens-app@nightly",
 ];

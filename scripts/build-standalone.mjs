@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../packages/@prismalens/config/src/utils/windows-powershell.ts";
+import { archiveRoot } from "./install/package-manifests.mjs";
 import { installApp } from "./lib/app-lock.mjs";
 import {
 	addLicences,
@@ -322,7 +323,7 @@ if exist "%SCRIPT_DIR%..\\node\\node.exe" (
 	}
 }
 
-function packageArchive(stageDir, bundleName, outDir, isWindows) {
+function packageArchive(stageDir, bundleName, rootName, outDir, isWindows) {
 	mkdirSync(outDir, { recursive: true });
 	const archiveName = isWindows ? `${bundleName}.zip` : `${bundleName}.tar.gz`;
 	const archivePath = join(outDir, archiveName);
@@ -334,7 +335,7 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 	if (isWindows) {
 		let zipped = false;
 		try {
-			execFileSync("7z", ["a", "-tzip", archivePath, bundleName], {
+			execFileSync("7z", ["a", "-tzip", archivePath, rootName], {
 				cwd: stageDir,
 				stdio: "pipe",
 			});
@@ -344,7 +345,7 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 		}
 		if (!zipped) {
 			try {
-				execFileSync("tar", ["-a", "-cf", archivePath, bundleName], {
+				execFileSync("tar", ["-a", "-cf", archivePath, rootName], {
 					cwd: stageDir,
 					stdio: "pipe",
 				});
@@ -359,13 +360,13 @@ function packageArchive(stageDir, bundleName, outDir, isWindows) {
 				[
 					"-NoProfile",
 					"-Command",
-					`Compress-Archive -Path '${join(stageDir, bundleName)}' -DestinationPath '${archivePath}' -Force`,
+					`Compress-Archive -Path '${join(stageDir, rootName)}' -DestinationPath '${archivePath}' -Force`,
 				],
 				{ stdio: "inherit" },
 			);
 		}
 	} else {
-		execFileSync("tar", ["-czf", archivePath, "-C", stageDir, bundleName], {
+		execFileSync("tar", ["-czf", archivePath, "-C", stageDir, rootName], {
 			stdio: "inherit",
 		});
 	}
@@ -410,7 +411,8 @@ async function main() {
 	const stage = mkdtempSync(join(tmpdir(), "pl-standalone-stage-"));
 	try {
 		const bundleName = `prismalens-${version}-${target}`;
-		const bundleDir = join(stage, bundleName);
+		const rootName = archiveRoot(version, target);
+		const bundleDir = join(stage, rootName);
 		mkdirSync(bundleDir, { recursive: true });
 
 		// 1. Extract Node into <stage>/node/
@@ -523,7 +525,7 @@ async function main() {
 
 		// 4. Package as prismalens-<version>-<target>.tar.gz or .zip
 		console.log(`==> Packaging standalone archive in ${outDir}`);
-		packageArchive(stage, bundleName, outDir, isWindows);
+		packageArchive(stage, bundleName, rootName, outDir, isWindows);
 	} finally {
 		rmSync(stage, { recursive: true, force: true });
 	}
