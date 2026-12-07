@@ -57,10 +57,10 @@ public static class ProcessSnapshot {
                     long created, exited, kernel, user;
                     if (process.IsInvalid || !GetProcessTimes(process, out created, out exited, out kernel, out user))
                         continue;
-                    if (created <= boundary) {
-                        long millis = DateTimeOffset.FromFileTime(created).ToUnixTimeMilliseconds();
-                        Console.WriteLine("{0} {1} {2}", entry.Pid, entry.ParentPid, millis);
-                    }
+                    if (created > boundary)
+                        throw new InvalidOperationException("Process creation time postdates the snapshot boundary");
+                    long millis = DateTimeOffset.FromFileTime(created).ToUnixTimeMilliseconds();
+                    Console.WriteLine("{0} {1} {2}", entry.Pid, entry.ParentPid, millis);
                 }
             } while (Process32Next(snapshot, ref entry));
             int error = Marshal.GetLastWin32Error();

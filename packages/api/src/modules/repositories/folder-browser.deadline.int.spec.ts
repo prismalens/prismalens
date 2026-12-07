@@ -164,22 +164,28 @@ describe("the folder listing's deadline (#1020)", () => {
 	});
 
 	it("a listing that closes within budget releases its slot before answering", async () => {
-		let endClose = () => {};
-		const close = vi.fn(() => new Promise<void>((resolve) => (endClose = resolve)));
-		fsMock.opendir.mockResolvedValueOnce({ read: async () => null, close });
-		let answered = false;
+		const entered = Promise.withResolvers<void>();
+		const closed = Promise.withResolvers<void>();
+		fsMock.opendir.mockResolvedValueOnce({
+			read: async () => null,
+			close: () => {
+				entered.resolve();
+				return closed.promise;
+			},
+		});
+		let slotsAtAnswer: number | undefined;
 		const first = browseFolders(root, { maxReads: 1 }).then((result) => {
-			answered = true;
+			slotsAtAnswer = outstandingReads();
 			return result;
 		});
 		try {
-			await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-			expect(answered).toBe(false);
+			await entered.promise;
+			expect(slotsAtAnswer).toBe(undefined);
 		} finally {
-			endClose();
+			closed.resolve();
 		}
 		expect(await first).toMatchObject({ ok: true, path: root, entries: [] });
-		expect(outstandingReads()).toBe(0);
+		expect(slotsAtAnswer).toBe(0);
 		const missing = join(root, "missing");
 		expect(await browseFolders(missing, { maxReads: 1 })).toEqual({
 			ok: false,
