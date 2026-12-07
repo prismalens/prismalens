@@ -34,11 +34,6 @@ on:
         required: false
         type: boolean
         default: true
-      ownership:
-        description: Run the install and update ownership matrix
-        required: false
-        type: boolean
-        default: false
       pull_request:
         description: A pull request run, which leaves the macOS and Windows unit tests and the macOS and Windows side checks to main and the nightly
         required: false
@@ -54,7 +49,7 @@ env:
 jobs:
   pack:
     name: Pack the tarball for the proofs
-    if: inputs.full || inputs.code
+    if: (inputs.full || inputs.code) && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -149,7 +144,7 @@ jobs:
 
   update-ownership:
     name: Install ownership (${{ matrix.os }})
-    if: inputs.ownership
+    if: inputs.code
     strategy:
       fail-fast: false
       matrix:
