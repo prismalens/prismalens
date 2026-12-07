@@ -3,7 +3,7 @@
 
 import { defineKind, guard } from "@prismalens/registry";
 import { z } from "zod";
-import type { InstallOwnerSpec } from "../install-owner.ts";
+import { defineInstallOwner } from "../install-owner.ts";
 
 const text = z.string().min(1);
 
@@ -23,12 +23,12 @@ export const installOwner = defineKind({
 		format: text.optional(),
 	}),
 	refs: {},
-	define: <const Spec extends InstallOwnerSpec>(spec: Spec) => spec,
+	define: defineInstallOwner,
 	scaffold: {
 		dir: "src",
-		imports: [],
+		imports: ['import { defineInstallOwner } from "./install-owner.ts";'],
 		entry:
-			'export const {{name}} = { kind: "installOwner", id: "{{id}}", label: "{{label}}", desktop: null } as const;',
+			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", desktop: null });',
 		test: false,
 	},
 	guards: [

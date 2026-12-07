@@ -17,3 +17,9 @@ export interface InstallOwnerSpec {
 	stamp?: string;
 	format?: string;
 }
+
+export function defineInstallOwner<const Spec extends InstallOwnerSpec>(
+	spec: Spec,
+): Spec {
+	return spec;
+}
