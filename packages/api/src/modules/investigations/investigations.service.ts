@@ -97,7 +97,7 @@ export function preRunDetailOf(
  * Prisma P2003: a write referenced a row that does not exist. On this path it
  * only ever means the incident was deleted underneath the create.
  */
-function isForeignKeyViolation(error: unknown): boolean {
+export function isForeignKeyViolation(error: unknown): boolean {
 	return (
 		typeof error === "object" &&
 		error !== null &&

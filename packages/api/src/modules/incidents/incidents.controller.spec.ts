@@ -655,6 +655,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 	describe("a run's own agent, model and effort (#673 w52)", () => {
 		const make = (ready: { ready: boolean; reason?: string }) => {
 			const consume = vi.fn(async () => "sent");
+			const incidentsService = { findById: vi.fn().mockResolvedValue(mockIncident) };
 			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-4") };
 			const investigationsService = {
 				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-4" }, created: true }),
@@ -668,7 +669,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				ensureReady: vi.fn().mockResolvedValue(ready),
 			};
 			const controller = new IncidentsController(
-				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
+				incidentsService as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
@@ -681,7 +682,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				"investigate" | "chat",
 				(a: { input: Record<string, unknown> }) => Promise<unknown>
 			>;
-			return { dispatchService, investigationsService, harnessService, handlers, consume };
+			return { dispatchService, incidentsService, investigationsService, harnessService, handlers, consume };
 		};
 
 		it("tombstones the chat's draft only once its job is stored (#1024)", async () => {
@@ -739,6 +740,18 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			await expect(t.handlers[action]({
 				input: { id: mockIncident.id, text: "start" },
 			})).rejects.toMatchObject({ code: "CONFLICT", message: reset.message });
+			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		});
+
+		it.each(["investigate", "chat"] as const)("reports a removed incident after a stale admission read: %s", async (action) => {
+			const t = make({ ready: true });
+			const foreignKey = Object.assign(new Error("foreign key violation"), { code: "P2003" });
+			t.incidentsService.findById.mockResolvedValueOnce(mockIncident).mockResolvedValueOnce(null);
+			t.investigationsService.startOrGet.mockRejectedValueOnce(foreignKey);
+			await expect(t.handlers[action]({
+				input: { id: mockIncident.id, text: "start" },
+			})).rejects.toMatchObject({ code: "NOT_FOUND", message: `Incident ${mockIncident.id} not found` });
+			expect(t.incidentsService.findById).toHaveBeenLastCalledWith(mockIncident.id);
 			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 		});
 
