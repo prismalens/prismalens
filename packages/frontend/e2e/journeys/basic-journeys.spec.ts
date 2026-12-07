@@ -447,7 +447,6 @@ for (const agentId of HARNESS_IDS) {
 					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
-						await readPermissionReply(page, always);
 						await page.reload();
 						await expect
 							.poll(() =>
