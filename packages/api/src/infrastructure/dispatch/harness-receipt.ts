@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { resolveWindowsPowerShell } from "@prismalens/config";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
+import { WINDOWS_PROCESS_SNAPSHOT } from "./windows-process-snapshot.js";
 
 /**
  * A run's harness pid on disk, so the next boot can prove the agent from before
@@ -39,7 +40,7 @@ export interface OsProcess {
 
 export interface ProcessHost {
 	platform: NodeJS.Platform;
-	/** Every process on the machine; Windows only. */
+	/** Windows processes with readable start times. */
 	list(): OsProcess[] | Promise<OsProcess[]>;
 	/** POSIX: is any process in group `pgid` alive. */
 	groupAlive(pgid: number): boolean;
@@ -54,9 +55,9 @@ export interface ProcessHost {
 const FILE = "harness.pid";
 /** How far before the receipt a dead root's children may have been born. */
 const SAME_PROCESS_MS = 10_000;
-/** CIM creation times and Date.now() disagree by clock rounding only. */
+/** Process creation times and Date.now() disagree by clock rounding only. */
 const ROUNDING_MS = 1_000;
-/** A recorded member's creation time read twice through CIM differs by rounding only. */
+/** A recorded member's creation time read twice differs by rounding only. */
 const SAME_MEMBER_MS = 2_000;
 export const SNAPSHOT_MS = 30_000;
 
@@ -502,8 +503,8 @@ function bootId(): string | null {
 const LIST_ARGS = [
 	"-NoProfile",
 	"-NonInteractive",
-	"-Command",
-	"Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }",
+	"-EncodedCommand",
+	Buffer.from(WINDOWS_PROCESS_SNAPSHOT, "utf16le").toString("base64"),
 ];
 
 function parseList(stdout: string): OsProcess[] {
@@ -546,7 +547,7 @@ export function coalescedList(
 	};
 }
 
-/** Every process on this Windows machine, one PowerShell at a time for every caller in this process. */
+/** One Windows process snapshot at a time for every caller in this process. */
 const listWindowsProcessesAsync = coalescedList(listOnce);
 
 async function listOnce(): Promise<OsProcess[]> {
