@@ -39,7 +39,7 @@ jobs:
       - run: pnpm build
       - name: Install Playwright Chromium
         run: pnpm --filter @prismalens/frontend exec playwright install chromium
-      - name: Run the full first shard four times with two workers
+      - name: Run the full fourth shard four times with two workers
         env:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
@@ -49,7 +49,7 @@ jobs:
           for attempt in 1 2 3 4; do
             export PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/approval-journeys-$attempt.json"
             echo "::group::Full Windows shard attempt $attempt"
-            pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --shard=1/4 --output="test-results/approval-$attempt" || result=1
+            pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --shard=4/4 --output="test-results/approval-$attempt" || result=1
             echo "::endgroup::"
           done
           exit "$result"
