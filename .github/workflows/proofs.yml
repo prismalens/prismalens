@@ -205,6 +205,8 @@ jobs:
 
       - name: Install and check every ordered pair
         shell: bash
+        env:
+          PRISMALENS_PROOF_GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -eu
           version=$(node -p "require('./packages/cli/package.json').version")

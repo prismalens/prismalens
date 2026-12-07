@@ -192,6 +192,18 @@ describe("the owner table (#1239)", () => {
 		]);
 	});
 
+ it("defaults a freshly installed nightly script runtime to nightly and honors a saved stable preference", () => {
+  const dir = makeTmpDir();
+  try {
+   const version = "0.5.10-nightly.20260101.1";
+   expect(effectiveUpdateChannel(dir, "installer", {}, version)).toBe("nightly");
+   writeUpdateChannel(dir, "stable");
+   expect(effectiveUpdateChannel(dir, "installer", {}, version)).toBe("stable");
+  } finally {
+   rmSync(dir, { recursive: true, force: true });
+  }
+ });
+
 	it.each(OWNERS)(
 		"%s: blocked by %s, saying so, and a saved nightly reads accordingly",
 		(owner, block, text) => {

@@ -46,6 +46,7 @@ import {
 	scoopManifest,
 	WINDOWS_APP_ZIP,
 } from "./install/package-manifests.mjs";
+import { installProofFetch } from "./lib/install-proof-github.mjs";
 
 const win = process.platform === "win32";
 const mac = process.platform === "darwin";
@@ -56,6 +57,12 @@ assert.equal(
 	"true",
 	"This proof installs and removes packages on a disposable GitHub runner",
 );
+const proofToken = process.env.PRISMALENS_PROOF_GITHUB_TOKEN;
+assert.ok(
+	proofToken,
+	"Use the workflow's read-only token for live GitHub release discovery",
+);
+const preload = new URL("./lib/install-proof-github.mjs", import.meta.url).href;
 const [releaseArg, launcherArg, zipArg, nightlyVersion] = process.argv.slice(2);
 assert.ok(
 	releaseArg && launcherArg && zipArg && nightlyVersion,
@@ -539,11 +546,14 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 					? "stable"
 					: channel;
 			if (copy.app) {
-				const result = await checkUpdate({
-					current: version,
-					channel: effective,
-					owner: copy.owner,
-				});
+				const result = await checkUpdate(
+					{
+						current: version,
+						channel: effective,
+						owner: copy.owner,
+					},
+					installProofFetch,
+				);
 				assert.notEqual(
 					result.kind,
 					"failed",
@@ -587,7 +597,14 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 					),
 					doctor,
 				);
-			const updateEnv = { ...checkEnv };
+			const updateEnv = {
+				...checkEnv,
+				NODE_OPTIONS: [checkEnv.NODE_OPTIONS, `--import=${preload}`]
+					.filter(Boolean)
+					.join(" "),
+				PRISMALENS_PROOF_GITHUB_TOKEN: proofToken,
+				PRISMALENS_PROOF_GITHUB_PRELOAD: "1",
+			};
 			delete updateEnv.PRISMALENS_RELEASE_BASE_URL;
 			const update = await run(copy.pl, ["upgrade", "--check"], updateEnv);
 			assert.match(

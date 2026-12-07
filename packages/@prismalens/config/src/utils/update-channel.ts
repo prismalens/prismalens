@@ -145,7 +145,7 @@ export function installedUpdateChannel(
 	version?: string,
 ): UpdateChannel {
 	return version &&
-		managerPackage(owner, "nightly") &&
+		(owner === "installer" || managerPackage(owner, "nightly")) &&
 		isNightlyVersion(version)
 		? "nightly"
 		: "stable";
