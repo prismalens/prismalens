@@ -52,7 +52,7 @@ assert.equal(
 const [releaseArg, launcherArg, zipArg, nightlyVersion] = process.argv.slice(2);
 assert.ok(
 	releaseArg && launcherArg && zipArg && nightlyVersion,
-	"Pass the release directory, npm launcher tarball and portable ZIP",
+	"Pass the release directory, npm launcher tarball, portable ZIP and nightly version",
 );
 const release = resolve(releaseArg);
 const launcher = resolve(launcherArg);
@@ -166,11 +166,13 @@ async function run(command, args, childEnv = env) {
 		timeout: 180_000,
 	};
 	try {
-		const { stdout, stderr } = await exec(plan.command, plan.args, opts);
+		const running = exec(plan.command, plan.args, opts);
+		running.child.stdin.end();
+		const { stdout, stderr } = await running;
 		return stdout + stderr;
 	} catch (err) {
 		throw new Error(
-			`${basename(command)} ${args[0] ?? ""} failed: ${err.stdout ?? ""}${err.stderr ?? err.message}`,
+			`${basename(command)} ${args.join(" ")} failed: ${err.stdout || ""}${err.stderr || ""}\n${err.message}`,
 			{ cause: err },
 		);
 	}
@@ -179,9 +181,28 @@ async function run(command, args, childEnv = env) {
 const powershell = (file, args = [], childEnv = env) =>
 	run(
 		ps,
-		["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args],
+		[
+			"-NoProfile",
+			"-NonInteractive",
+			"-ExecutionPolicy",
+			"Bypass",
+			"-File",
+			file,
+			...args,
+		],
 		childEnv,
 	);
+
+const scoop = (args) =>
+	run("pwsh.exe", [
+		"-NoProfile",
+		"-NonInteractive",
+		"-ExecutionPolicy",
+		"Bypass",
+		"-File",
+		scoopShim,
+		...args,
+	]);
 
 async function prepareStore() {
 	const tapDir = win
@@ -232,18 +253,13 @@ async function prepareStore() {
 			"-m",
 			"Add generated manifests",
 		]);
-		await powershell(scoopShim, [
-			"bucket",
-			"add",
-			bucket,
-			pathToFileURL(tapDir).href,
-		]);
+		await scoop(["bucket", "add", bucket, pathToFileURL(tapDir).href]);
 	}
 }
 
 const installStore = (build, skipLink = false) =>
 	win
-		? powershell(scoopShim, ["install", `${bucket}/${packageName(build)}`])
+		? scoop(["install", `${bucket}/${packageName(build)}`])
 		: run(brew, [
 				"install",
 				...(skipLink ? ["--skip-link"] : []),
@@ -252,7 +268,7 @@ const installStore = (build, skipLink = false) =>
 
 const uninstallStore = (build) =>
 	win
-		? powershell(scoopShim, ["uninstall", packageName(build)])
+		? scoop(["uninstall", packageName(build)])
 		: run(brew, ["uninstall", `${tap}/${packageName(build)}`]);
 
 async function storeShim() {
@@ -462,7 +478,11 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 				() => existsSync(join(workspace, "attached.png")),
 			);
 		} else {
-			const result = await challenger.done;
+			const result = await observe(
+				challenger,
+				"second CLI refusing the held workspace",
+				challenger.exit,
+			);
 			assert.notEqual(
 				result.code,
 				0,
@@ -563,7 +583,7 @@ async function verifyStoreSwitch() {
 			[version, nightlyVersion],
 			[nightlyVersion, version],
 		]) {
-			if (win) await powershell(scoopShim, ["reset", packageName(to)]);
+			if (win) await scoop(["reset", packageName(to)]);
 			else {
 				await run(brew, ["unlink", packageName(from)]);
 				await run(brew, ["link", packageName(to)]);
@@ -582,10 +602,10 @@ async function verifyStoreSwitch() {
 async function verifyStoreApp(build) {
 	const name = appPackage(build);
 	const install = win
-		? () => powershell(scoopShim, ["install", `${bucket}/${name}`])
+		? () => scoop(["install", `${bucket}/${name}`])
 		: () => run(brew, ["install", "--cask", `${tap}/${name}`]);
 	const uninstall = win
-		? () => powershell(scoopShim, ["uninstall", name])
+		? () => scoop(["uninstall", name])
 		: () => run(brew, ["uninstall", "--cask", `${tap}/${name}`]);
 	await install();
 	try {
@@ -609,8 +629,10 @@ async function verifyStoreApp(build) {
 
 const start = performance.now();
 let pairs = 0;
+let storeReady = false;
 try {
 	await prepareStore();
+	storeReady = true;
 	const owners = ["npm", "installer", "portable", storeOwner, "store-nightly"];
 	for (const firstOwner of owners) {
 		for (const secondOwner of owners.filter(
@@ -679,8 +701,13 @@ try {
 		writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${result}\n`, {
 			flag: "a",
 		});
-	if (win) await powershell(scoopShim, ["bucket", "rm", bucket]);
-	else await run(brew, ["untap", tap]);
-	await new Promise((ok) => server.close(ok));
-	rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+	try {
+		if (storeReady) {
+			if (win) await scoop(["bucket", "rm", bucket]);
+			else await run(brew, ["untap", tap]);
+		}
+	} finally {
+		await new Promise((ok) => server.close(ok));
+		rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+	}
 }
