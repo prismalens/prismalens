@@ -1,5 +1,22 @@
 # prismalens
 
+## [0.5.11](https://github.com/prismalens/prismalens/compare/v0.5.10...v0.5.11) (2026-12-07)
+
+
+### Features
+
+* **threads:** Auto-settle: never, and lifted thread limits (SESS AS + L10) ([#1354](https://github.com/prismalens/prismalens/issues/1354)) ([131da68](https://github.com/prismalens/prismalens/commit/131da686c844763fa0afae1d612e15be6be063d1))
+
+
+### Bug Fixes
+
+* preserve Git index timestamps during turn snapshots ([#1371](https://github.com/prismalens/prismalens/issues/1371)) ([c0eb196](https://github.com/prismalens/prismalens/commit/c0eb1961d4092dbdf87c6cdaa60ba98f5d484bd4))
+* stabilize Windows process and folder listings ([#1374](https://github.com/prismalens/prismalens/issues/1374)) ([044d33d](https://github.com/prismalens/prismalens/commit/044d33d350b1ea5f4755757f45844cb75c10b3c5))
+* **threads:** honor standing approvals and restore sidebar actions ([#1361](https://github.com/prismalens/prismalens/issues/1361)) ([02592f2](https://github.com/prismalens/prismalens/commit/02592f26913af5d11f83fe4a9c4b3d4f66e5aa56))
+* **transcript:** follow nearby replies and cover the waiting-row journey ([#1368](https://github.com/prismalens/prismalens/issues/1368)) ([85f4edc](https://github.com/prismalens/prismalens/commit/85f4edc3ffe1056189a9c2561ac5668281652813))
+* unblock prompt delivery from the turn-start snapshot and stabilise worktree-scopes on Windows ([#1370](https://github.com/prismalens/prismalens/issues/1370)) ([209ecb7](https://github.com/prismalens/prismalens/commit/209ecb7933d570f2b9f7933cf0ea1193ca6a8010))
+* **windows:** resolve PowerShell by absolute path ([#1369](https://github.com/prismalens/prismalens/issues/1369)) ([423076e](https://github.com/prismalens/prismalens/commit/423076ebd09a34f69d2b5a892072317c4f584cb8))
+
 ## [0.5.10](https://github.com/prismalens/prismalens/compare/v0.5.9...v0.5.10) (2026-12-05)
 
 
