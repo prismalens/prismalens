@@ -447,14 +447,13 @@ for (const agentId of HARNESS_IDS) {
 					await test.step("Always allow sends the agent's standing approval option and records its reply", async () => {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
+						await readPermissionReply(page, always);
 						await page.reload();
-						const receipt = reply(page, BASIC_JOURNEY.reply(always));
-						const end = page
-							.getByTestId("transcript-to-end")
-							.or(page.getByTestId("transcript-new"));
-						await expect(receipt.or(end).first()).toBeVisible();
-						if (await end.isVisible()) await end.click();
-						await expect(receipt).toHaveCount(1);
+						await expect
+							.poll(() =>
+								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+							)
+							.toBe(1);
 					});
 				}
 
