@@ -120,6 +120,37 @@ describe("AboutService", () => {
 	});
 });
 
+describe("AboutService update check results", () => {
+	it.each(["stable", "nightly"])("reports a GitHub 503 on %s as a failed check", async (channel) => {
+		const result = await about({ PRISMALENS_UPDATE_CHANNEL: channel }, async () => new Response(null, { status: 503 }));
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("reports a rejected GitHub request as a failed check", async () => {
+		const result = await about({}, async () => { throw new Error("offline"); });
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("reports downloads without checksums as pending", async () => {
+		const result = await about({}, github(false));
+		expect(result.update).toMatchObject({ check: "pending", available: false, latest: null });
+	});
+	it("reports an error fetching checksums as failed", async () => {
+		const result = await about({}, async (url) => String(url).endsWith("/SHA256SUMS")
+			? new Response(null, { status: 503 })
+			: new Response(null, { status: 302, headers: { location: TAG } }));
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("uses the result of a check when the workspace can't write the cache", async () => {
+		const { mkdirSync } = await import("node:fs");
+		mkdirSync(join(workspace, "update-check.json"));
+		const result = await about({}, github(true));
+		expect(result.update).toMatchObject({ check: "checked", available: true, latest: "99.0.0" });
+	});
+	it("gives a desktop download instruction without a terminal command", async () => {
+		const result = await about({ PRISMALENS_RUN_MODE: "electron", PRISMALENS_APP_OWNER: "native-nsis" }, github(true));
+		expect(result.updateAction).toEqual({ kind: "download", label: "Download the desktop installer", url: TAG });
+	});
+});
+
 describe("AboutService nightly by owner, and the channel it then follows (#1239)", () => {
 	const spawned = (owner: string | undefined): NodeJS.ProcessEnv => ({
 		PRISMALENS_RUN_MODE: "electron",

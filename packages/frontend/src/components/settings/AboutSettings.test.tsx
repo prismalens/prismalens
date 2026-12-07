@@ -297,6 +297,20 @@ describe("AboutSettings names the channel and the build", () => {
 		...over,
 	});
 
+	it("says to retry when the check fails and shows no up-to-date status", async () => {
+		about.current = {
+			...baseAbout,
+			update: { ...baseAbout.update, check: "failed" },
+			updateChannel: channel({}),
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(container.textContent).toContain("Update check failed");
+		expect(container.textContent).toContain(
+			"Check your connection and try again.",
+		);
+		expect(container.textContent).not.toContain("Up to date on stable");
+	});
+
 	it("says which channel is up to date and shows no Nightly badge on a stable build", async () => {
 		about.current = { ...baseAbout, updateChannel: channel({}) };
 		await act(async () => root.render(createElement(AboutSettings)));

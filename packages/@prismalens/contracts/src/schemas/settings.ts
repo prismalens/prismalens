@@ -893,11 +893,25 @@ export const AboutSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		version: z.string(),
 		channel: z.enum(["npm", "installer", "homebrew", "scoop", "electron"]),
+		ownerLabel: z.string().optional(),
+		updateInstruction: z.string().optional(),
+		updateAction: z
+			.discriminatedUnion("kind", [
+				z.object({ kind: z.literal("command"), command: z.string() }),
+				z.object({
+					kind: z.literal("download"),
+					label: z.string(),
+					url: z.string(),
+				}),
+				z.object({ kind: z.literal("source"), label: z.string() }),
+			])
+			.optional(),
 		build: z.string().nullable(),
 		workspaceDir: z.string(),
 		/** Newest `prismalens.db.bak-*` in the workspace, made before a migration. */
 		latestBackup: z.string().nullable(),
 		update: z.object({
+			check: z.enum(["disabled", "failed", "pending", "checked"]).optional(),
 			/** Newest release with its downloads attached, or null when unknown. */
 			latest: z.string().nullable(),
 			available: z.boolean(),

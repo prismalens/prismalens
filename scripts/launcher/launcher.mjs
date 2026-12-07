@@ -1514,7 +1514,7 @@ function run(rt, ctx, args) {
 		PRISMALENS_RUNTIME_CHANNEL: rt.current.channel,
 	};
 	// The archive's own bin scripts say "installer"; through npm the channel is npm.
-	delete env.PRISMALENS_INSTALL;
+	env.PRISMALENS_INSTALL = "npm";
 	const child = spawn(node, [app, ...args], {
 		stdio: ["inherit", "inherit", "inherit", "ipc"],
 		env,

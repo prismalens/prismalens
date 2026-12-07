@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import {
 	type AppOwner,
 	compareVersions,
+	installOwnerEntry,
 	isNewer,
 	isNightlyVersion,
 	parseVersion,
@@ -56,13 +57,6 @@ export function releaseUrl(version: string): string {
 export function latestReleaseUrl(): string {
 	return `${RELEASES}/latest`;
 }
-
-/** The installer format each native owner downloads, as release-artifacts.json names it. */
-const NATIVE_FORMAT: Partial<Record<AppOwner, string>> = {
-	"native-nsis": "exe",
-	"native-dmg": "dmg",
-	"native-deb": "deb",
-};
 
 /** What to offer: the version, the channel it was found on, and the page or file to open. */
 export type Update = { version: string; channel: UpdateChannel; url: string };
@@ -116,7 +110,7 @@ export function nativeAsset(
 	platform: NodeJS.Platform,
 	arch: string,
 ): string | null {
-	const format = NATIVE_FORMAT[owner];
+	const format = installOwnerEntry(owner).format;
 	const rows = (manifest as Manifest | null)?.artifacts;
 	if (!format || !Array.isArray(rows)) return null;
 	const row = rows.find(
@@ -168,7 +162,8 @@ export async function checkUpdate(
 			headers: { accept: "application/vnd.github+json" },
 		});
 		if (!res.ok) return { kind: "failed" };
-		const releases = await res.json();
+		const releases: unknown = await res.json();
+		if (!Array.isArray(releases)) return { kind: "failed" };
 		for (const version of candidates(releases, input.current, input.channel)) {
 			const download = `${RELEASES}/download/v${version}`;
 			const sumsRes = await request(`${download}/SHA256SUMS`);
@@ -181,7 +176,8 @@ export async function checkUpdate(
 				kind: "found",
 				update: { version, channel: input.channel, url },
 			});
-			if (!NATIVE_FORMAT[input.owner]) return found(releaseUrl(version));
+			if (!installOwnerEntry(input.owner).format)
+				return found(releaseUrl(version));
 			const manifestRes = await request(`${download}/release-artifacts.json`);
 			if (!manifestRes.ok) {
 				skip(manifestRes);

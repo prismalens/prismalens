@@ -9,7 +9,15 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type InstallChannel, installChannel } from "./install-channel.js";
+import {
+	APP_OWNERS,
+	installChannel,
+	installOwnerEntry,
+	type UpdateOwner,
+} from "./install-channel.js";
+
+export { APP_OWNERS, type UpdateOwner } from "./install-channel.js";
+
 import { isNewer, isNightlyVersion } from "./version-order.js";
 
 export const UPDATE_CHANNELS = ["stable", "nightly"] as const;
@@ -59,17 +67,7 @@ export function writeUpdateChannel(
  * desktop app spawns (`installChannel` electron) is owned by the app, whose shell resolves its owner
  * from the build stamp and passes it as `PRISMALENS_APP_OWNER`.
  */
-export const APP_OWNERS = [
-	"native-nsis",
-	"native-dmg",
-	"native-deb",
-	"installer",
-	"homebrew",
-	"scoop",
-	"unknown",
-] as const;
 export type AppOwner = (typeof APP_OWNERS)[number];
-export type UpdateOwner = Exclude<InstallChannel, "electron"> | AppOwner;
 
 export const NIGHTLY_BLOCKS = ["no_nightly_package", "unknown_owner"] as const;
 export type NightlyBlock = (typeof NIGHTLY_BLOCKS)[number];
@@ -93,42 +91,13 @@ export function updateOwner(
 	return channel === "electron" ? appOwnerOf(env) : channel;
 }
 
-// The install scripts and their app zips follow stable only until the scripts read the nightly channel (#1239 (b)).
-const NO_SCRIPT_NIGHTLY =
-	"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.";
-
-/** The one table of which owners can follow nightly, and what to say when one can't. */
-const NIGHTLY: Record<
-	UpdateOwner,
-	{ block: NightlyBlock; text: string } | null
-> = {
-	npm: null,
-	"native-nsis": null,
-	"native-dmg": null,
-	"native-deb": null,
-	installer: { block: "no_nightly_package", text: NO_SCRIPT_NIGHTLY },
-	homebrew: {
-		block: "no_nightly_package",
-		text: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
-	},
-	scoop: {
-		block: "no_nightly_package",
-		text: "Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
-	},
-	unknown: {
-		block: "unknown_owner",
-		text: "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
-	},
-};
-
-/** Why `owner` can't follow nightly, or null when it can. */
 export function nightlyBlockedBy(owner: UpdateOwner): NightlyBlock | null {
-	return NIGHTLY[owner]?.block ?? null;
+	if (owner === "unknown") return "unknown_owner";
+	return nightlyBlockedText(owner) ? "no_nightly_package" : null;
 }
 
-/** What to tell the user when `owner` can't follow nightly, or null when it can. */
 export function nightlyBlockedText(owner: UpdateOwner): string | null {
-	return NIGHTLY[owner]?.text ?? null;
+	return installOwnerEntry(owner).nightly ?? null;
 }
 
 /**

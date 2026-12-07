@@ -87,7 +87,8 @@ vi.mock("@/components/ThemeToggle", () => ({
 }));
 
 vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children?: React.ReactNode }) => children,
+	Hint: ({ children, label }: { children?: React.ReactNode; label: string }) =>
+		createElement("span", { "data-hint": label }, children),
 }));
 
 const unmapped = { n: 0 };
@@ -418,6 +419,21 @@ describe("Sidebar before hydration", () => {
 		);
 		expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
 	});
+});
+
+it("offers a desktop download without wrapping it in a terminal instruction", async () => {
+	about.data = {
+		update: { available: true, latest: "99.0.0" },
+		upgradeCommand: "download the desktop app from the release page",
+		updateInstruction: "Download the desktop installer.",
+	};
+	await act(async () => root.render(createElement(Sidebar)));
+	expect(
+		container
+			.querySelector('[data-testid="sidebar-update-ready"]')
+			?.closest("[data-hint]")
+			?.getAttribute("data-hint"),
+	).toBe("PrismaLens 99.0.0 is ready. Download the desktop installer.");
 });
 
 describe("Sidebar on a nightly build", () => {

@@ -43,6 +43,7 @@ export interface UpdateCheckCache {
 	recheckAt?: number;
 	/** The channel `latest` was read for; a cache written before channels is stable. */
 	channel?: UpdateChannel;
+	check?: "failed" | "pending";
 }
 
 export { isNewer } from "./version-order.js";
@@ -84,7 +85,7 @@ export function readCache(
 		);
 		if (typeof raw !== "object" || raw === null) return null;
 		const fields = raw as Record<string, unknown>;
-		const { checkedAt, latest, recheckAt } = fields;
+		const { checkedAt, latest, recheckAt, check } = fields;
 		if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt)) {
 			return null;
 		}
@@ -92,6 +93,7 @@ export function readCache(
 		if ((fields.channel ?? "stable") !== channel) return null;
 		const cache: UpdateCheckCache = { checkedAt, latest };
 		if (fields.channel !== undefined) cache.channel = channel;
+		if (check === "failed" || check === "pending") cache.check = check;
 		if (typeof recheckAt === "number" && Number.isFinite(recheckAt)) {
 			cache.recheckAt = recheckAt;
 		}
@@ -137,6 +139,7 @@ export async function fetchLatestVersion(
 			redirect: "manual",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
+		if (res.status < 300 || res.status >= 400) return null;
 		const location = res.headers.get("location");
 		if (!location) return null;
 		const tag = /\/releases\/tag\/(.+)$/.exec(location)?.[1];
@@ -189,6 +192,14 @@ export async function releaseReady(
 	fetchImpl: typeof fetch = fetch,
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
+	return (await releaseReadiness(version, fetchImpl, env)) === "ready";
+}
+
+async function releaseReadiness(
+	version: string,
+	fetchImpl: typeof fetch,
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<"ready" | "pending" | "failed"> {
 	try {
 		const base = new URL(
 			env.PRISMALENS_RELEASE_BASE_URL || RELEASES_DOWNLOAD_URL,
@@ -200,50 +211,53 @@ export async function releaseReady(
 			base.password = "";
 		}
 		const url = `${base.href.replace(/\/+$/, "")}/v${encodeURIComponent(version)}/SHA256SUMS`;
-		if (base.protocol === "file:") return existsSync(fileURLToPath(url));
-		if (base.protocol !== "https:") return false;
+		if (base.protocol === "file:")
+			return existsSync(fileURLToPath(url)) ? "ready" : "pending";
+		if (base.protocol !== "https:") return "failed";
 		const res = await fetchImpl(url, {
 			method: "HEAD",
 			redirect: "manual",
 			headers,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
-		return res.status >= 200 && res.status < 400;
+		if (res.status >= 200 && res.status < 400) return "ready";
+		return res.status === 404 ? "pending" : "failed";
 	} catch {
-		return false;
+		return "failed";
 	}
 }
 
 /** How soon to ask again when the newest release's downloads aren't attached yet. */
 const NOT_READY_RETRY_MS = 60 * 60 * 1000;
+const FAILED_RETRY_MS = 5 * 60 * 1000;
 
 /**
  * Refresh the day-long cache. A stable release whose `SHA256SUMS` isn't attached
- * yet is not learned; the previous answer is kept and the check comes back in an
- * hour, so a release whose archive build failed doesn't make every run ask again.
- * Nightly reads only releases whose SHA256SUMS is attached, so it needs no second check.
+ * yet is pending; a failed request retries sooner. Nightly checks attachment in the release list.
  */
 export async function refreshUpdateCache(
 	workspaceDir: string,
 	fetchImpl: typeof fetch = fetch,
 	now: number = Date.now(),
 	channel: UpdateChannel = "stable",
-): Promise<void> {
+): Promise<UpdateCheckCache> {
 	const latest = await fetchLatestVersion(fetchImpl, channel);
-	if (
-		channel === "stable" &&
-		latest &&
-		!(await releaseReady(latest, fetchImpl))
-	) {
-		writeCache(workspaceDir, {
-			checkedAt: now,
-			latest: readCache(workspaceDir, channel)?.latest ?? null,
-			recheckAt: now + NOT_READY_RETRY_MS,
-			channel,
-		});
-		return;
-	}
-	writeCache(workspaceDir, { checkedAt: now, latest, channel });
+	const check = latest
+		? channel === "stable" && (await releaseReadiness(latest, fetchImpl))
+		: "failed";
+	const cache: UpdateCheckCache =
+		check === "failed" || check === "pending"
+			? {
+					checkedAt: now,
+					latest: null,
+					check,
+					recheckAt:
+						now + (check === "failed" ? FAILED_RETRY_MS : NOT_READY_RETRY_MS),
+					channel,
+				}
+			: { checkedAt: now, latest, channel };
+	writeCache(workspaceDir, cache);
+	return cache;
 }
 
 /** True for a stable or nightly version of the one grammar, written without a `v` (`0.5.4-nightly.20261111.1`). */

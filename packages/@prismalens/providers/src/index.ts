@@ -47,6 +47,8 @@ import { builtIn } from "./registry.gen.ts";
 import { ProviderRegistry } from "./registry.ts";
 
 export { agents } from "./agents.ts";
+export type { InstallOwnerSpec } from "./install-owner.ts";
+export * as installOwners from "./install-owners.install-owner.ts";
 
 /** The built-in members; a module's members join through `contribute`. */
 export const providers = new ProviderRegistry(builtIn);

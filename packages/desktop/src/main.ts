@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
 	type AppOwner,
-	appUpgradeCommand,
 	ensureInstanceFile,
 	installedService,
 	installerDataDir,
@@ -28,6 +27,7 @@ import {
 	serviceManagerKind,
 	serviceOwnsWorkspace,
 	type UpdateChannel,
+	updateActionFor,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
 import {
@@ -243,12 +243,13 @@ function installedByScript(): boolean {
 }
 
 let ownerCache: AppOwner | null = null;
-/** Who upgrades this copy; see owner.ts. A dev run has no stamp, so it is `unknown`. */
+/** The owner is resolved once for this launched desktop copy. */
 function appOwner(): AppOwner {
 	ownerCache ??= resolveAppOwner({
 		platform: process.platform,
 		execPath: process.execPath,
 		stamp: app.isPackaged ? readAppStamp(process.resourcesPath) : null,
+		development: !app.isPackaged,
 		installedByScript,
 		caskRecord: (version) =>
 			CASKROOMS.some((root) => existsSync(join(root, version))),
@@ -284,19 +285,25 @@ async function openUpdate(
 ): Promise<void> {
 	const fresh = await offerToOpen(found, checked, offerIo);
 	if (fresh === undefined) return;
-	const owner = appOwner();
-	if (owner === "installer" || owner === "homebrew" || owner === "scoop") {
-		const command =
-			owner === "installer" ? "pl upgrade" : appUpgradeCommand(owner);
+	const action = updateActionFor(
+		"electron",
+		appOwner(),
+		process.platform,
+		fresh?.version,
+		fresh?.channel,
+	);
+	if (action.kind === "source") {
+		await dialog.showMessageBox({ title: TITLE, message: action.label });
+		return;
+	}
+	if (action.kind === "command") {
+		const { command } = action;
 		const { response } = await dialog.showMessageBox({
 			title: TITLE,
 			message: fresh
 				? `PrismaLens ${fresh.version} is out`
 				: "Upgrade PrismaLens",
-			detail:
-				owner === "installer"
-					? "Quit PrismaLens (tray icon, then Quit), run pl upgrade in a terminal, then open the app again. pl upgrade upgrades the app and the pl command together."
-					: `Quit PrismaLens (tray icon, then Quit), run ${command} in a terminal, then open the app again.`,
+			detail: `Quit PrismaLens, run ${command} in a terminal, then open the app again.`,
 			buttons: [`Copy ${command}`, "Close"],
 			defaultId: 0,
 			cancelId: 1,
@@ -309,7 +316,7 @@ async function openUpdate(
 		await openUpdate(fresh);
 		return;
 	}
-	await shell.openExternal(fresh?.url ?? latestReleaseUrl());
+	await shell.openExternal(fresh?.url ?? action.url);
 }
 
 /**

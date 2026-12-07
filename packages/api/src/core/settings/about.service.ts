@@ -18,6 +18,7 @@ import {
 	getAppDataDir,
 	installChannel,
 	installedService,
+	installOwnerEntry,
 	isNewer,
 	isNightlyBuild,
 	isStale,
@@ -29,7 +30,10 @@ import {
 	readCache,
 	refreshUpdateCache,
 	type UpdateChannel,
+	type UpdateCheckCache,
 	uninstallCommand,
+	updateActionFor,
+	updateActionText,
 	updateCheckDisabledBy,
 	updateOwner,
 	upgradeCommand,
@@ -67,8 +71,10 @@ export class AboutService {
 	/** Stamped at pack time; null when run from a source checkout, which no release replaces. */
 	build: string | null = resolveServiceBuild();
 	/** One refresh at a time, for one channel: the cache file holds one channel's answer. */
-	private refreshing: { channel: UpdateChannel; done: Promise<void> } | null =
-		null;
+	private refreshing: {
+		channel: UpdateChannel;
+		done: Promise<UpdateCheckCache>;
+	} | null = null;
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
 	env: NodeJS.ProcessEnv = process.env;
@@ -79,11 +85,11 @@ export class AboutService {
 	private async refresh(
 		workspaceDir: string,
 		channel: UpdateChannel,
-	): Promise<void> {
+	): Promise<UpdateCheckCache> {
 		while (this.refreshing && this.refreshing.channel !== channel)
 			await this.refreshing.done;
 		if (!this.refreshing) {
-			const done: Promise<void> = refreshUpdateCache(
+			const done = refreshUpdateCache(
 				workspaceDir,
 				this.fetchImpl,
 				this.now(),
@@ -93,7 +99,7 @@ export class AboutService {
 			});
 			this.refreshing = { channel, done };
 		}
-		await this.refreshing.done;
+		return this.refreshing.done;
 	}
 
 	/**
@@ -110,15 +116,14 @@ export class AboutService {
 		const checking = !disabledBy && opts.checkEnabled !== false;
 		const updateChannel = effectiveUpdateChannel(workspaceDir, owner, this.env);
 
-		if (
-			checking &&
-			(opts.force ||
-				isStale(readCache(workspaceDir, updateChannel), this.now()))
-		) {
-			await this.refresh(workspaceDir, updateChannel);
+		let cache = checking ? readCache(workspaceDir, updateChannel) : null;
+		if (checking && (opts.force || isStale(cache, this.now()))) {
+			cache = await this.refresh(workspaceDir, updateChannel);
 		}
-
-		const cache = checking ? readCache(workspaceDir, updateChannel) : null;
+		const check = !checking
+			? "disabled"
+			: (cache?.check ??
+				(cache?.recheckAt ? "pending" : cache?.latest ? "checked" : "failed"));
 		const latest = cache?.latest ?? null;
 		const available =
 			latest !== null && this.build !== null && isNewer(latest, this.version);
@@ -126,10 +131,30 @@ export class AboutService {
 		return {
 			version: this.version,
 			channel,
+			ownerLabel: installOwnerEntry(owner).label,
+			updateAction: updateActionFor(
+				channel,
+				owner,
+				process.platform,
+				channel === "electron" && available ? (latest ?? undefined) : undefined,
+				updateChannel,
+			),
+			updateInstruction: updateActionText(
+				updateActionFor(
+					channel,
+					owner,
+					process.platform,
+					channel === "electron" && available
+						? (latest ?? undefined)
+						: undefined,
+					updateChannel,
+				),
+			),
 			build: this.build,
 			workspaceDir,
 			latestBackup: latestBackup(workspaceDir),
 			update: {
+				check,
 				latest,
 				available,
 				checkedAt: cache ? new Date(cache.checkedAt).toISOString() : null,

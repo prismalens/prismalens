@@ -92,7 +92,11 @@ export {
 	type InstallChannel,
 	installChannel,
 	installerDataDir,
+	installOwnerEntry,
+	stampedAppOwner,
 	uninstallCommand,
+	updateActionFor,
+	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
 export {

@@ -4,7 +4,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { runDiagnostics, secretFileName } from "@prismalens/config";
+import { acquireWorkspaceLock, runDiagnostics, secretFileName, type UpdateOwner } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AGENTS_LINE,
