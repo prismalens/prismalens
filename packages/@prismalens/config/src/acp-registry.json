@@ -104,11 +104,11 @@
 		"name": "crow-cli",
 		"description": "Minimal ACP Native Coding Agent",
 		"install": [
-			"darwin-aarch64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.51/crow-cli-darwin-aarch64.tar.gz",
-			"darwin-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.51/crow-cli-darwin-x86_64.tar.gz",
-			"linux-aarch64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.51/crow-cli-linux-aarch64.tar.gz",
-			"linux-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.51/crow-cli-linux-x86_64.tar.gz",
-			"windows-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.51/crow-cli-windows-x86_64.zip"
+			"darwin-aarch64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.52/crow-cli-darwin-aarch64.tar.gz",
+			"darwin-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.52/crow-cli-darwin-x86_64.tar.gz",
+			"linux-aarch64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.52/crow-cli-linux-aarch64.tar.gz",
+			"linux-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.52/crow-cli-linux-x86_64.tar.gz",
+			"windows-x86_64: https://github.com/crow-cli/crow-cli/releases/download/v0.1.52/crow-cli-windows-x86_64.zip"
 		]
 	},
 	{
@@ -116,12 +116,12 @@
 		"name": "Cursor",
 		"description": "Cursor's coding agent",
 		"install": [
-			"darwin-aarch64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/darwin/arm64/agent-cli-package.tar.gz",
-			"darwin-x86_64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/darwin/x64/agent-cli-package.tar.gz",
-			"linux-aarch64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/linux/arm64/agent-cli-package.tar.gz",
-			"linux-x86_64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/linux/x64/agent-cli-package.tar.gz",
-			"windows-aarch64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/windows/arm64/agent-cli-package.zip",
-			"windows-x86_64: https://downloads.cursor.com/lab/2026.12.02-5c6ebdc/windows/x64/agent-cli-package.zip"
+			"darwin-aarch64: https://downloads.cursor.com/lab/2026.12.04-3564be9/darwin/arm64/agent-cli-package.tar.gz",
+			"darwin-x86_64: https://downloads.cursor.com/lab/2026.12.04-3564be9/darwin/x64/agent-cli-package.tar.gz",
+			"linux-aarch64: https://downloads.cursor.com/lab/2026.12.04-3564be9/linux/arm64/agent-cli-package.tar.gz",
+			"linux-x86_64: https://downloads.cursor.com/lab/2026.12.04-3564be9/linux/x64/agent-cli-package.tar.gz",
+			"windows-aarch64: https://downloads.cursor.com/lab/2026.12.04-3564be9/windows/arm64/agent-cli-package.zip",
+			"windows-x86_64: https://downloads.cursor.com/lab/2026.12.04-3564be9/windows/x64/agent-cli-package.zip"
 		]
 	},
 	{
@@ -147,7 +147,7 @@
 		"id": "dimcode",
 		"name": "DimCode",
 		"description": "A coding agent that puts leading models at your command.",
-		"install": ["npx -y dimcode@0.5.36 acp"]
+		"install": ["npx -y dimcode@0.5.38 acp"]
 	},
 	{
 		"id": "dirac",
@@ -216,7 +216,7 @@
 		"id": "grok-build",
 		"name": "Grok Build",
 		"description": "xAI's coding agent and CLI",
-		"install": ["npx -y @xai-official/grok@1.0.105 agent stdio"]
+		"install": ["npx -y @xai-official/grok@1.0.106 agent stdio"]
 	},
 	{
 		"id": "harn",
@@ -305,7 +305,7 @@
 		"id": "minimax-code",
 		"name": "MiniMax Code",
 		"description": "MiniMax Code is an AI coding agent with Agent Client Protocol support.",
-		"install": ["npx -y @minimax-ai/code-acp@0.8.3 acp"]
+		"install": ["npx -y @minimax-ai/code-acp@0.8.4 acp"]
 	},
 	{
 		"id": "minion-code",
@@ -391,7 +391,7 @@
 		"name": "Qwen Code",
 		"description": "Alibaba's Qwen coding assistant",
 		"install": [
-			"npx -y @qwen-code/qwen-code@0.29.4 --acp --experimental-skills"
+			"npx -y @qwen-code/qwen-code@0.29.5 --acp --experimental-skills"
 		]
 	},
 	{
