@@ -8,20 +8,14 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 	test("asserts total alert count and culprit / no-culprit investigation rendering", async ({
 		page,
 	}) => {
-		// 1. The header counts every alert, not one page (#309). Earlier tests on this stack
-		// fire alerts of their own, so the list's total, at least the seed's 60, is the expected value.
-		const { pagination } = (await (
-			await page.request.get("/api/alerts?limit=1")
-		).json()) as { pagination: { total: number } };
-		expect(pagination.total).toBeGreaterThanOrEqual(60);
+		// 1. Navigate to /alerts and assert total alerts count is 60 (#309 pagination assertion)
 		await page.goto("/alerts");
 		await expect(page.getByRole("heading", { name: "Alerts" })).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByTestId("alerts-total-count")).toHaveText(
-			String(pagination.total),
-			{ timeout: 15_000 },
-		);
+		await expect(page.getByTestId("alerts-total-count")).toHaveText("60", {
+			timeout: 15_000,
+		});
 
 		// 3. Open the culprit investigation's overview (b0111111) and verify the
 		//    culprit fields in situation-facts and overview.
@@ -77,9 +71,6 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 	test("tab=unmapped filters alerts to those with no incident", async ({
 		page,
 	}) => {
-		const { pagination } = (await (
-			await page.request.get("/api/alerts?limit=1")
-		).json()) as { pagination: { total: number } };
 		// 1. Direct link (as the dashboard sends it): the Unmapped tab is
 		//    pre-selected and the table only shows alerts with no incident.
 		await page.goto("/alerts?tab=unmapped");
@@ -94,7 +85,7 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 		await expect(rows.first()).toBeVisible({ timeout: 15_000 });
 		const rowCount = await rows.count();
 		expect(rowCount).toBeGreaterThan(0);
-		expect(rowCount).toBeLessThan(pagination.total);
+		expect(rowCount).toBeLessThan(60); // fewer than the full 60-alert seed
 		// An unmapped alert renders no "INC-" incident link.
 		await expect(
 			page.getByTestId("alert-list-pane").getByText(/^INC-/),
@@ -103,10 +94,9 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 		// 2. Switching tabs updates the URL and the result set.
 		await page.getByRole("tab", { name: "All Alerts" }).click();
 		await expect(page).not.toHaveURL(/tab=unmapped/);
-		await expect(page.getByTestId("alerts-total-count")).toHaveText(
-			String(pagination.total),
-			{ timeout: 15_000 },
-		);
+		await expect(page.getByTestId("alerts-total-count")).toHaveText("60", {
+			timeout: 15_000,
+		});
 
 		// 3. The real repro: navigating to the link's own URL lands with the
 		//    Unmapped tab selected.

@@ -103,7 +103,7 @@
 								"paths": {
 									"@playwright/test": {
 										"importNames": ["test"],
-										"message": "import test from ../steps/fixtures: its teardown removes the projects a test adds, which every later test on the stack would see."
+										"message": "import test from ../steps/fixtures: its teardown deletes the rows a test adds, which every later test on the stack would see."
 									}
 								}
 							}
