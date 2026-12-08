@@ -37,8 +37,13 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError:\\s*$",
-			"why": "a threadAttention upsert failed during a Windows basic journey (2/4); a likely race between scans, cause unconfirmed",
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid `prisma\\.threadAttention\\.upsert\\(\\)` invocation: Transaction API error: Unable to start a transaction in the given time\\.$",
+			"why": "SQLite write contention under a parallel run: an attention scan could not start its transaction (Windows basic journeys 2/4)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.composerDraft\\.create\\(\\)` invocation: Operation has timed out$",
+			"why": "SQLite write contention under a parallel run: a composer draft save timed out, and the user's request failed (composer-keys, shard 1/8)",
 			"ref": "#1392"
 		},
 		{

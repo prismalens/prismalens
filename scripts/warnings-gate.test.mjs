@@ -129,6 +129,22 @@ test("unexpected keeps only the warnings no entry's match names", () => {
 	);
 });
 
+test("a multi-line pino message is one line of text, so an entry names its whole text", () => {
+	const rec = JSON.stringify({
+		level: 50,
+		context: "ExceptionsHandler",
+		msg: "\nInvalid `prisma.composerDraft.create()` invocation:\n\n\nOperation has timed out",
+	});
+	assert.deepEqual(findWarnings(rec), [
+		{
+			kind: "pino",
+			message:
+				"[ExceptionsHandler] Invalid `prisma.composerDraft.create()` invocation: Operation has timed out",
+			line: 1,
+		},
+	]);
+});
+
 test("every message in a batched Vitest stderr block counts, not only the first", () => {
 	const block = [
 		"stderr | src/modules/integrations/git-credential.service.spec.ts > resolves",

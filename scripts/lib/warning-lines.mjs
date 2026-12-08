@@ -98,9 +98,13 @@ export function findWarnings(text) {
 		if (json) {
 			if (Number(json[1]) >= 40) {
 				const rec = parseJson(l);
+				// A Prisma error spans lines; as one line an entry can name the whole of it.
+				const msg = String(rec.msg ?? "")
+					.replace(/\s+/g, " ")
+					.trim();
 				found.push({
 					kind: "pino",
-					message: `${rec.context ? `[${rec.context}] ` : ""}${rec.msg ?? ""}`,
+					message: `${rec.context ? `[${rec.context}] ` : ""}${msg}`,
 					line: i + 1,
 				});
 			}
