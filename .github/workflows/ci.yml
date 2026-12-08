@@ -58,6 +58,12 @@ jobs:
       code: ${{ steps.plan.outputs.code }}
       e2e: ${{ steps.plan.outputs.e2e }}
       intake: ${{ steps.plan.outputs.intake }}
+      ship: ${{ steps.plan.outputs.ship }}
+      ownership: ${{ steps.plan.outputs.ownership }}
+      sim: ${{ steps.plan.outputs.sim }}
+      proofs: ${{ steps.plan.outputs.proofs }}
+      units: ${{ steps.plan.outputs.units }}
+      api: ${{ steps.plan.outputs.api }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
@@ -271,14 +277,14 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
-      # held on the merged shards. A draft runs only the packages its changes reach.
+      # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
       # A test over 40% of its timeout here times out on a slower runner (#1085).
       - name: Test with coverage thresholds
         if: matrix.part == 'packages'
         env:
           VITEST_TIMEOUT_BUDGET: "0.4"
           TURBO_SCM_BASE: HEAD^1
-          AFFECTED: ${{ needs.changes.outputs.draft == 'true' && '--affected' || '' }}
+          AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
         run: pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
 
       - name: Test the api's shard
@@ -287,13 +293,10 @@ jobs:
           VITEST_TIMEOUT_BUDGET: "0.4"
           VITEST_SHARDED: "1"
           PART: ${{ matrix.part }}
-          DRAFT: ${{ needs.changes.outputs.draft }}
-          TURBO_SCM_BASE: HEAD^1
+          API: ${{ needs.changes.outputs.api }}
         run: |
-          # A failed lookup falls through and runs the shard.
-          if [ "$DRAFT" = "true" ] && affected=$(pnpm turbo ls --affected --output=json) &&
-            ! grep -q '"@prismalens/api"' <<<"$affected"; then
-            echo "draft: the api is not affected"; exit 0
+          if [ "$API" = "false" ]; then
+            echo "the plan's units are the affected packages, and the api is not one"; exit 0
           fi
           pnpm turbo run build --filter=@prismalens/api...
           cd packages/api
@@ -316,7 +319,7 @@ jobs:
   test-coverage:
     name: Unit tests (api coverage floors)
     needs: [changes, test]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 10
@@ -365,7 +368,7 @@ jobs:
   test-later:
     name: Unit tests, clock 40 days ahead (api ${{ matrix.shard }}/2)
     needs: [changes, build]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'blacksmith-8vcpu-ubuntu-2404' }}
     cache-mode: read
     timeout-minutes: 20
@@ -422,7 +425,7 @@ jobs:
   pack:
     name: Pack npm tarball
     needs: [build, changes]
-    if: needs.changes.outputs.draft != 'true'
+    if: needs.changes.outputs.ship == 'true'
     runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 10
@@ -758,7 +761,8 @@ jobs:
   proofs:
     name: Proofs
     needs: changes
-    if: needs.changes.outputs.code == 'true' || (needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.scan == 'true'))
+    # Called only when one of its jobs will run: a called workflow whose jobs all skip is no proof.
+    if: needs.changes.outputs.proofs == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/proofs.yml
@@ -768,6 +772,8 @@ jobs:
       agents: ${{ needs.changes.outputs.agents == 'true' }}
       code: ${{ needs.changes.outputs.code == 'true' }}
       scan: ${{ needs.changes.outputs.scan == 'true' }}
+      ownership: ${{ needs.changes.outputs.ownership == 'true' }}
+      sim: ${{ needs.changes.outputs.sim == 'true' }}
       pull_request: ${{ github.event_name == 'pull_request' }}
 
   # The single aggregating required status check. The branch ruleset requires
@@ -830,7 +836,6 @@ jobs:
             exit 1
           fi
           # A job may be skipped only when `changes` says `false` for its tier (#1052, #1053); `lint` only on `skip`.
-          # Drafts skip CI packing and the clock-ahead run, but code changes still require ownership proofs.
           # An absent or other output allows no skip, and `changes` itself must succeed.
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
@@ -838,13 +843,13 @@ jobs:
                 elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
                 elif . == "build" or . == "test" then $p.code
                 elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
-                elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
+                elif . == "pack" or . == "packed-smoke" then $p.ship
                 elif . == "packed-intake" or . == "packed-upgrade-smoke" then $p.intake
                 elif . == "e2e" then $p.e2e
                 elif . == "installer" then $p.installer
                 elif . == "lint" then (if $p.skip == "true" then "false" else "true" end)
-                elif . == "proofs" then (if $p.draft == "true" then $p.code elif $p.full == "false" and $p.agents == "false" and $p.code == "false" and $p.scan == "false" then "false" else "true" end)
-                elif . == "test-later" or . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)
+                elif . == "proofs" then $p.proofs
+                elif . == "test-later" or . == "test-coverage" then (if $p.code == "false" or $p.draft == "true" or $p.api == "false" then "false" else "true" end)
                 else "true" end;
             to_entries
             | map(select(.value.result != "success"
