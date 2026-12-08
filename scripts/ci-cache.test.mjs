@@ -332,6 +332,8 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 		code: "${{ needs.changes.outputs.code == 'true' }}",
 		pull_request: "${{ github.event_name == 'pull_request' }}",
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
+		ownership: "${{ needs.changes.outputs.ownership == 'true' }}",
+		sim: "${{ needs.changes.outputs.sim == 'true' }}",
 	});
 
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
@@ -339,7 +341,7 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 	assert.equal(Object.hasOwn(nightlyProofs.with, "pull_request"), false);
 });
 
-test("proofs.yml runs import-scan-trace only when its scan input is true, defaulting to true for nightly, and ci.yml calls proofs when the plan says scan", () => {
+test("proofs.yml runs import-scan-trace only when its scan input is true, defaulting to true for nightly, and ci.yml calls proofs when the plan says a proof runs", () => {
 	const proofs = workflow("proofs.yml");
 	const scanInput = proofs.on.workflow_call.inputs.scan;
 	assert.equal(scanInput.type, "boolean");
@@ -352,10 +354,7 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	assert.deepEqual(nightlyProofs.with, { ref: "${{ inputs.ref }}" });
 
 	const ciProofs = ci().jobs.proofs;
-	assert.equal(
-		ciProofs.if,
-		"needs.changes.outputs.code == 'true' || (needs.changes.outputs.draft != 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.agents == 'true' || needs.changes.outputs.scan == 'true'))",
-	);
+	assert.equal(ciProofs.if, "needs.changes.outputs.proofs == 'true'");
 	assert.equal(
 		ciProofs.with.scan,
 		"${{ needs.changes.outputs.scan == 'true' }}",

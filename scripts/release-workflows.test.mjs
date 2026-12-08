@@ -456,16 +456,19 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 
 test("draft code changes run install ownership on three OSes and skip packing and clock-ahead tests", () => {
 	const { jobs } = workflow("ci.yml");
-	const skipped = ["pack", "test-later"];
-	for (const id of skipped)
-		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
+	// A draft plan turns `ship` off (ci-plan.test.mjs), which skips `pack`.
+	assert.equal(jobs.pack.if, "needs.changes.outputs.ship == 'true'");
+	assert.match(
+		jobs["test-later"].if,
+		/needs\.changes\.outputs\.draft != 'true'/,
+	);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.code) && !github.event.pull_request.draft",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft",
 	);
-	assert.equal(proofs["update-ownership"].if, "inputs.code");
+	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
 	assert.deepEqual(proofs["update-ownership"].strategy.matrix.os, [
 		"ubuntu-latest",
 		"macos-latest",
@@ -525,9 +528,14 @@ const DRAFT_PLAN = {
 	code: "true",
 	e2e: "false",
 	intake: "false",
+	ship: "false",
 	full: "false",
 	agents: "false",
 	installer: "false",
+	ownership: "true",
+	sim: "false",
+	proofs: "true",
+	api: "true",
 	defer: "false",
 	draft: "true",
 	reason: "draft: the fast tier only; marking it ready runs the full plan",
@@ -537,14 +545,11 @@ test("CI gate accepts the draft tier's skips only when the plan says draft", () 
 	const draft = runGate(DRAFT_RESULTS, DRAFT_PLAN);
 	assert.equal(draft.status, 0, draft.out);
 	assert.match(draft.out, /skipped by the plan: draft: the fast tier only/);
-	// The same results under a ready plan (code on, e2e off) are red, naming exactly the draft-only skips.
+	// The same results under a ready plan (code on, e2e and ship off) are red, naming exactly the draft-only skip.
 	for (const draftOutput of ["false", "", undefined]) {
 		const ready = runGate(DRAFT_RESULTS, { ...DRAFT_PLAN, draft: draftOutput });
 		assert.equal(ready.status, 1, ready.out);
-		assert.match(
-			ready.out,
-			/did not succeed: test-later=skipped, pack=skipped, packed-smoke=skipped\n/,
-		);
+		assert.match(ready.out, /did not succeed: test-later=skipped\n/);
 	}
 });
 
@@ -603,10 +608,15 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		code: "true",
 		e2e: "false",
 		intake: "true",
+		ship: "true",
 		full: "true",
 		agents: "true",
 		scan: "true",
 		installer: "true",
+		ownership: "true",
+		sim: "true",
+		proofs: "true",
+		api: "true",
 		draft: "false",
 	};
 	const reused = runGate(results, { ...outputs, reused: "true" });
@@ -627,6 +637,29 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 	assert.match(packed.out, /did not succeed: pack=skipped\n/);
 });
 
+test("CI gate accepts skipped api floors, clock-ahead run and proofs only when the plan says `api` and `proofs` are false", () => {
+	const results = {
+		...DRAFT_RESULTS,
+		"test-coverage": "skipped",
+		"test-later": "skipped",
+		proofs: "skipped",
+	};
+	const plan = { ...DRAFT_PLAN, draft: "false", api: "false", proofs: "false" };
+	const off = runGate(results, plan);
+	assert.equal(off.status, 0, off.out);
+	for (const value of ["true", "", undefined]) {
+		const api = runGate(results, { ...plan, api: value });
+		assert.equal(api.status, 1, api.out);
+		assert.match(
+			api.out,
+			/did not succeed: test-later=skipped, test-coverage=skipped\n/,
+		);
+		const proofs = runGate(results, { ...plan, proofs: value });
+		assert.equal(proofs.status, 1, proofs.out);
+		assert.match(proofs.out, /did not succeed: proofs=skipped\n/);
+	}
+});
+
 const ciStep = (job, name) =>
 	workflow("ci.yml").jobs[job].steps.find((s) => s.name === name);
 
@@ -643,21 +676,32 @@ function runWithPnpm(step, env, cwd, stub = "") {
 	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
 }
 
-test("a draft whose affected-package lookup fails still runs the api's shard", () => {
+test("the api's shard is skipped only when the plan's `api` is false; any other value runs it", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "packages", "api"), { recursive: true });
-	const { calls, stdout } = runWithPnpm(
-		ciStep("test", "Test the api's shard"),
-		{ DRAFT: "true", PART: "api-1" },
-		dir,
-		'if [ "$2" = "ls" ]; then exit 1; fi',
+	const step = ciStep("test", "Test the api's shard");
+	const off = runWithPnpm(step, { API: "false", PART: "api-1" }, dir);
+	assert.deepEqual(off.calls, [""]);
+	assert.equal(
+		off.stdout,
+		"the plan's units are the affected packages, and the api is not one\n",
 	);
-	assert.deepEqual(calls, [
-		"turbo ls --affected --output=json",
-		"turbo run build --filter=@prismalens/api...",
-		"exec vitest run --coverage --shard=1/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
-	]);
-	assert.equal(stdout, "");
+	for (const api of ["true", ""]) {
+		const { calls, stdout } = runWithPnpm(
+			step,
+			{ API: api, PART: "api-2" },
+			dir,
+		);
+		assert.deepEqual(
+			calls,
+			[
+				"turbo run build --filter=@prismalens/api...",
+				"exec vitest run --coverage --shard=2/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+			],
+			api,
+		);
+		assert.equal(stdout, "", api);
+	}
 });
 
 test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {

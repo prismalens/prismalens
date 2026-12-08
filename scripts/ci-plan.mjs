@@ -7,6 +7,12 @@
 //   code    "false": only CI-only paths changed, so build, unit tests, the tarball and its smoke are skipped.
 //   e2e     "false": neither the frontend nor the api, nor anything they depend on, changed.
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
+//   ship    "false": nothing `pack` and `packed-smoke` pack or boot changed.
+//   ownership "false": nothing the install-ownership proof installs changed: the desktop app's closure, the CLI, the installers.
+//   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
+//   proofs  "false": no `proofs.yml` job would run, so it is not called.
+//   units   "affected": every `code` reason is a package, so unit tests run for turbo's affected packages only;
+//           `api` "false" then skips the api's shards, its floors and its clock-ahead run.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
@@ -14,19 +20,34 @@
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
 //   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
 //   installer "true": `full` is on (any `scripts/install/` change turns it on), or a push or merge group; the Windows installer test runs.
-//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests); e2e, intake, full, agents, scan and installer are off.
+//   draft   "true": a draft PR runs the fast tier only (lint, build, ubuntu unit tests, ownership); every other tier is off.
 //           The `changes` job is then named `Plan (draft)`, and no later run accepts a draft run as proof (`countsAsProof`).
 // Package paths are decided by turbo's graph (`turbo ls --affected`: the changed packages and their dependents).
-// A path outside every package is looked up in OUTSIDE; one it does not name turns every tier on.
-// A renamed file counts under both its names. A push to main or a merge group runs the PR tiers; the proofs run on the PR and nightly (#1023).
+// A path outside every package is looked up in OUTSIDE; one it does not name turns every tier on. A workflow in
+// WORKFLOW_JOBS is diffed job by job: a changed job turns on its tier and its dependents' tiers.
+// A renamed file counts under both its names. A push to main or a merge group runs every PR tier but full, agents and scan,
+// which run on the PR and nightly (#1023).
 // ci.yml's `CI gate` allows a skip only where the plan says `false` in so many words.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** @typedef {"code" | "e2e" | "intake" | "full" | "agents" | "scan" | "installer"} Tier */
+/** @typedef {"code" | "e2e" | "intake" | "ship" | "full" | "agents" | "scan" | "installer" | "ownership" | "sim"} Tier */
 /** @type {Tier[]} */
-const ALL = ["code", "e2e", "intake", "full", "agents", "scan", "installer"];
+const ALL = [
+	"code",
+	"e2e",
+	"intake",
+	"ship",
+	"full",
+	"agents",
+	"scan",
+	"installer",
+	"ownership",
+	"sim",
+];
+/** @type {Tier[]} */
+const PROOF_TIERS = ["full", "agents", "scan", "ownership", "sim"];
 
 /** Root-level Markdown and issue templates: nothing a build, a test or the tarball reads. */
 const DOCS = [
@@ -38,11 +59,14 @@ const DOCS = [
 /**
  * The packages whose change (or whose dependency's change, for turbo lists dependents too) requires a tier.
  * `code` is any package; `full` is the CLI's own sources (`directlyChangesCli`).
- * @type {Record<"e2e" | "intake" | "agents", string[]>}
+ * @type {Record<"e2e" | "intake" | "ship" | "sim" | "ownership" | "agents", string[]>}
  */
 export const TIER_PACKAGES = {
 	e2e: ["@prismalens/frontend", "@prismalens/api"],
 	intake: ["prismalens"],
+	ship: ["prismalens", "@prismalens/frontend", "@prismalens/agent-adapters"],
+	sim: ["prismalens", "@prismalens/frontend"],
+	ownership: ["@prismalens/desktop"],
 	agents: [
 		"@prismalens/engine",
 		"@prismalens/agent-host",
@@ -81,6 +105,98 @@ export const SCAN_PATHS = [
 	/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/,
 ];
 
+/**
+ * The tier each job of a workflow runs under, for the workflows the plan diffs job by job (#1238).
+ * A change outside `jobs` turns on `top`; a job on no entry, or a file that cannot be read or parsed, every tier.
+ * @type {Record<string, { top: Tier[], jobs: Record<string, Tier[]> }>}
+ */
+export const WORKFLOW_JOBS = {
+	".github/workflows/ci.yml": {
+		top: ALL,
+		jobs: {
+			changes: ALL,
+			"base-run": [],
+			build: ["code"],
+			"prune-turbo-caches": [],
+			test: ["code"],
+			"test-coverage": ["code"],
+			"test-later": ["code"],
+			pack: ["ship"],
+			"packed-smoke": ["ship"],
+			"packed-intake": ["intake"],
+			"packed-upgrade-smoke": ["intake"],
+			installer: ["installer"],
+			lint: [],
+			e2e: ["e2e"],
+			"e2e-changed": ["code"],
+			proofs: PROOF_TIERS,
+			"ci-gate": [],
+		},
+	},
+	".github/workflows/proofs.yml": {
+		top: PROOF_TIERS,
+		jobs: {
+			pack: [],
+			// No PR runs these; main and the nightly do.
+			"macos-tests": [],
+			"windows-tests": [],
+			"update-ownership": ["ownership"],
+			"packed-service": ["full"],
+			"packed-service-launchd": ["full"],
+			"gate-side-checks": ["full"],
+			"agent-legs": ["agents"],
+			"harness-admission": ["agents"],
+			"upgrade-chain": ["full"],
+			"import-scan-trace": ["scan"],
+			"sim-specs": ["sim"],
+		},
+	},
+};
+
+/**
+ * The tiers a workflow change needs: its changed jobs' tiers and those of every job that needs them.
+ * `base` or `head` is null when the file is absent on that side; then every tier runs.
+ * @param {string} file
+ * @param {string | null} base
+ * @param {string | null} head
+ * @param {(text: string) => any} parse a YAML parser
+ * @returns {Tier[]}
+ */
+export function workflowNeeds(file, base, head, parse) {
+	const rules = WORKFLOW_JOBS[file];
+	if (!rules || base === null || head === null) return ALL;
+	let before;
+	let after;
+	try {
+		before = parse(base);
+		after = parse(head);
+	} catch {
+		return ALL;
+	}
+	const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) =>
+		JSON.stringify(a) === JSON.stringify(b);
+	/** @type {Set<Tier>} */
+	const need = new Set();
+	const { jobs: was = {}, ...wasTop } = before ?? {};
+	const { jobs: now = {}, ...nowTop } = after ?? {};
+	if (!same(wasTop, nowTop)) for (const t of rules.top) need.add(t);
+	const ids = new Set([...Object.keys(was), ...Object.keys(now)]);
+	const changed = [...ids].filter((id) => !same(was[id], now[id]));
+	const needsOf = (/** @type {string} */ id) =>
+		[now[id]?.needs ?? [], was[id]?.needs ?? []].flat();
+	const reached = new Set(changed);
+	for (let grew = true; grew; ) {
+		grew = false;
+		for (const id of ids)
+			if (!reached.has(id) && needsOf(id).some((n) => reached.has(n))) {
+				reached.add(id);
+				grew = true;
+			}
+	}
+	for (const id of reached) for (const t of rules.jobs[id] ?? ALL) need.add(t);
+	return [...need];
+}
+
 /** The package every release artifact is built from. */
 const CLI = { name: "prismalens", path: "packages/cli" };
 
@@ -89,27 +205,41 @@ const CLI = { name: "prismalens", path: "packages/cli" };
  * @type {[RegExp, Tier[]][]}
  */
 const OUTSIDE = [
-	// Repo metadata no job reads.
+	// Repo metadata and local tooling that no job reads, or only `lint` reads.
 	[/\.md$/, []],
 	[/^docs\//, []],
-	[/^\.github\/(ISSUE_TEMPLATE\/|assets\/|CODEOWNERS$|dependabot\.yml$)/, []],
 	[
-		/^(\.coderabbit\.yaml|\.worktreeinclude|biome\.json|\.editorconfig|\.gitignore|\.gitattributes|LICENSE)$/,
+		/^\.github\/(ISSUE_TEMPLATE\/|assets\/|release-checklists\/|CODEOWNERS$|dependabot\.yml$|claude-review\.yml$|positioning\.json$)/,
 		[],
 	],
-	// Workflows: the ones that run the checks change how they run; the rest are proven in `lint`.
+	[
+		/^(\.coderabbit\.yaml|\.worktreeinclude|biome\.json|\.editorconfig|\.gitignore|\.gitattributes|LICENSE|NOTICE|\.actrc|\.release-please-manifest\.json|release-please-config\.json)$/,
+		[],
+	],
+	[/^(\.githooks|\.claude|tools\/lint)\//, []],
+	// The registry's workspace config and ratchet: the registry's and the UI's unit tests read them.
+	[/^registry\.(lint\.json|ratchet\.tsv|workspace\.json)$/, ["code"]],
+	// ci.yml and proofs.yml are diffed job by job (WORKFLOW_JOBS); these two rules are the fallback.
 	[/^\.github\/workflows\/ci\.yml$/, ALL],
-	[/^\.github\/workflows\/e2e-browser\.yml$/, ["code", "e2e"]],
-	[/^\.github\/workflows\/(proofs|nightly)\.yml$/, ["full", "agents", "scan"]],
+	[/^\.github\/workflows\/proofs\.yml$/, PROOF_TIERS],
+	[/^\.github\/workflows\/e2e-browser\.yml$/, ["e2e"]],
+	[/^\.github\/actions\/report-failure\//, ["e2e"]],
 	[/^scripts\/(import-scan-gate|lib\/strace-verdict)(\.test)?\.mjs$/, ["scan"]],
+	// The other workflows are proven in `lint`; nightly.yml's own jobs run on no PR.
 	[/^\.github\/workflows\//, []],
-	// Scripts whose tests run in `lint` and whose behaviour only the nightly or release proofs exercise.
+	// Scripts whose tests run in `lint` and that only other workflows, the nightly or a person run.
 	[
-		/^scripts\/(ci-plan|ci-gate-report|nightly-version|workflow-pins)(\.test)?\.mjs$/,
+		/^scripts\/(ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|agent-terms|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-powershell|check-spawn-hidden|quarantine-check|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|replay-fixture|packed-telemetry-check)(\.test)?\.mjs$/,
 		[],
 	],
 	[
-		/^scripts\/(agent-probe|agent-locks|agent-pins|agent-bump|agent-adapter-sdk|admission-fake)(\.test)?\.mjs$/,
+		/^scripts\/((workflow-publishers|docs-budgets)\.json$|cross-os-smoke\.sh$|measure\/|release-journey\/|replay-fixtures\/)/,
+		[],
+	],
+	// The Windows installer job runs the release workflow tests.
+	[/^scripts\/release-workflows\.test\.mjs$/, ["installer"]],
+	[
+		/^scripts\/(agent-probe|agent-locks|agent-pins|agent-bump|agent-adapter-sdk|admission-fake)(\.test)?\.(mjs|d\.mts)$/,
 		["agents"],
 	],
 	[
@@ -121,10 +251,43 @@ const OUTSIDE = [
 		/^scripts\/(gate-side-checks|packed-upgrade-chain)(\.test)?\.mjs$/,
 		["full"],
 	],
+	[
+		/^scripts\/lib\/(service-proof|service-proof-launchd|service-stops|gate-portable|gate-service-sandbox|upgrade-chain)(\.test)?\.mjs$/,
+		["full"],
+	],
+	[
+		/^scripts\/(lib\/timeout-budget-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
+		["code"],
+	],
+	// What the packed tarball, its proofs and the installers are made from.
+	[
+		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
+		["ship"],
+	],
+	[/^scripts\/(packed-intake|packed-upgrade-smoke)\.mjs$/, ["intake"]],
+	[
+		/^scripts\/(install-ownership-proof|lib\/install-proof-github)\.mjs$/,
+		["ownership"],
+	],
+	[/^scripts\/build-standalone\.mjs$/, ["full", "ownership"]],
+	[
+		/^scripts\/lib\/node-modules-tree(\.test)?\.mjs$/,
+		["ship", "full", "ownership"],
+	],
+	[/^scripts\/pack-launcher\.mjs$/, ["ship", "full", "ownership"]],
+	[
+		/^scripts\/pack-cli(\.test)?\.mjs$/,
+		["ship", "intake", "full", "ownership", "sim"],
+	],
+	[/^scripts\/launcher\//, ["ship", "intake", "full", "ownership"]],
+	[/^scripts\/install\//, ["ship", "full", "installer", "ownership"]],
+	[/^scripts\/(e2e-selected(\.test)?\.mjs|playwright-summary\.sh)$/, ["e2e"]],
+	[/^scripts\/(sim\/|pl-up-e2e\.mjs$)/, ["e2e", "sim"]],
+	[/^scripts\/build-cache\.mjs$/, ["sim"]],
 	// What every package builds from.
 	[
 		/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.base\.json|patches\/.*)$/,
-		["code", "e2e", "intake", "agents"],
+		["code", "e2e", "intake", "ship", "agents", "ownership", "sim"],
 	],
 ];
 
@@ -160,8 +323,10 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
  *   metadataOnly?: boolean,
+ *   workflows?: Record<string, Tier[]>,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -204,26 +369,53 @@ const gitShow = (/** @type {string} */ rev, /** @type {string} */ file) =>
  * @returns {PlanResult}
  */
 export function plan(input) {
-	const result = planFull(input);
-	// A draft keeps `code` as computed and drops the tiers that cost a runner each; ready_for_review plans the rest.
-	if (input.draft && input.event === "pull_request" && !result.skip)
-		return {
+	let result = planFull(input);
+	const pr = input.event === "pull_request";
+	// A draft keeps `code` and `ownership` as computed and drops the tiers that cost a runner each; ready_for_review plans the rest.
+	if (input.draft && pr && !result.skip)
+		result = {
 			...result,
 			e2e: false,
 			intake: false,
+			ship: false,
 			full: false,
 			agents: false,
 			scan: false,
 			installer: false,
+			sim: false,
+			units: input.affected ? "affected" : result.units,
 			draft: true,
 			reason: DRAFT_REASON,
 		};
-	return result;
+	const labels = input.labels ?? [];
+	const headRef = input.headRef ?? "";
+	// Mirrors proofs.yml's `agent-legs` condition: an ordinary PR with code leaves them to main.
+	const agentLegs =
+		result.agents &&
+		(!result.code ||
+			headRef.startsWith("release-please--") ||
+			headRef.startsWith("pin-bump/") ||
+			labels.includes("full-ci") ||
+			labels.includes("tool-search"));
+	const affected = input.affected ?? [];
+	return {
+		...result,
+		proofs:
+			!result.skip &&
+			(!pr ||
+				result.ownership ||
+				result.sim ||
+				result.full ||
+				result.scan ||
+				agentLegs),
+		api: result.units === "all" || affected.includes("@prismalens/api"),
+	};
 }
 
 /**
+ * The plan's tiers before the draft cut and the derived `proofs` and `api`.
  * @param {PlanInput} input
- * @returns {PlanResult}
+ * @returns {Omit<PlanResult, "proofs" | "api">}
  */
 function planFull({
 	event,
@@ -236,37 +428,35 @@ function planFull({
 	draft = false,
 	readyOnPassedHead = false,
 	metadataOnly = false,
+	workflows = {},
 }) {
-	const none = {
-		skip: true,
-		code: false,
-		e2e: false,
-		intake: false,
-		full: false,
-		agents: false,
-		scan: false,
-		installer: false,
+	const on = (/** @type {Iterable<Tier>} */ tiers) => {
+		const set = new Set(tiers);
+		return {
+			code: set.has("code"),
+			e2e: set.has("e2e"),
+			intake: set.has("intake"),
+			ship: set.has("ship"),
+			full: set.has("full"),
+			agents: set.has("agents"),
+			scan: set.has("scan"),
+			installer: set.has("installer"),
+			ownership: set.has("ownership"),
+			sim: set.has("sim"),
+		};
 	};
+	const none = { skip: true, ...on([]), units: /** @type {const} */ ("all") };
 	const everything = {
 		skip: false,
-		code: true,
-		e2e: true,
-		intake: true,
-		full: true,
-		agents: true,
-		scan: true,
-		installer: true,
+		...on(ALL),
+		units: /** @type {const} */ ("all"),
 	};
 	if (event !== "pull_request")
 		return {
-			skip: false,
-			code: true,
-			e2e: true,
-			intake: true,
+			...everything,
 			full: false,
 			agents: false,
 			scan: false,
-			installer: true,
 			reason: `${event}: the PR checks run; the release proofs run nightly`,
 		};
 	// release-please rebuilds this PR on every push to main; CI waits until it is marked ready.
@@ -328,25 +518,29 @@ function planFull({
 			reason: `turbo did not list ${missed.name}, whose files changed: everything runs`,
 		};
 	/** @type {Set<Tier>} */
-	const need = new Set(outside.flatMap(outsideNeeds));
+	const fromOutside = new Set(
+		outside.flatMap((f) => workflows[f] ?? outsideNeeds(f)),
+	);
+	const need = new Set(fromOutside);
 	if (affected.length > 0) need.add("code");
-	for (const tier of /** @type {const} */ (["e2e", "intake", "agents"]))
-		if (TIER_PACKAGES[tier].some((p) => affected.includes(p))) need.add(tier);
-	if (directlyChangesCli(files)) need.add("full");
+	for (const [tier, names] of Object.entries(TIER_PACKAGES))
+		if (names.some((p) => affected.includes(p)))
+			need.add(/** @type {Tier} */ (tier));
+	if (directlyChangesCli(files)) {
+		need.add("full");
+		need.add("ownership");
+	}
 	if (files.some((f) => SCAN_PATHS.some((p) => p.test(f)))) need.add("scan");
 	if (need.has("full")) need.add("installer");
-	// The build is what e2e and the intake run on.
-	if (need.has("e2e") || need.has("intake")) need.add("code");
+	// The intake runs on what `pack` packs, and e2e and `pack` on the build.
+	if (need.has("intake")) need.add("ship");
+	if (need.has("e2e") || need.has("ship")) need.add("code");
 	const unknown = outside.find((f) => !OUTSIDE.some(([p]) => p.test(f)));
 	return {
 		skip: false,
-		code: need.has("code"),
-		e2e: need.has("e2e"),
-		intake: need.has("intake"),
-		full: need.has("full"),
-		agents: need.has("agents"),
-		scan: need.has("scan"),
-		installer: need.has("installer"),
+		...on(need),
+		// A path outside the packages that asks for `code` may reach any package's tests.
+		units: fromOutside.has("code") ? "all" : "affected",
 		reason: unknown
 			? `${unknown} is on no plan rule: everything runs`
 			: need.has("code")
@@ -495,7 +689,7 @@ function headAlreadyPassed(/** @type {NodeJS.ProcessEnv} */ env) {
 	return firstProof(ids, (id) => jobNames(env, id)) !== undefined;
 }
 
-function main(/** @type {NodeJS.ProcessEnv} */ env) {
+async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	const event = String(env.EVENT_NAME);
 	/** @type {string[]} */
 	let files = [];
@@ -556,7 +750,25 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			console.log(`base lookup failed, running everything: ${error}`);
 		}
 	}
+	/** @type {Record<string, Tier[]>} */
+	const workflows = {};
+	const diffed = files.filter((f) => f in WORKFLOW_JOBS);
+	if (diffed.length > 0) {
+		// Imported here: registry-guard.yml runs `release-only` before any install.
+		const { parse } = await import("yaml");
+		const at = (/** @type {string} */ rev, /** @type {string} */ f) => {
+			try {
+				return gitShow(rev, f);
+			} catch {
+				return null;
+			}
+		};
+		// HEAD is the merge commit; its first parent is the base the PR merges into.
+		for (const f of diffed)
+			workflows[f] = workflowNeeds(f, at("HEAD^1", f), at("HEAD", f), parse);
+	}
 	const result = plan({
+		workflows,
 		metadataOnly,
 		event,
 		files,
@@ -573,6 +785,12 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`code=${result.code}`,
 		`e2e=${result.e2e}`,
 		`intake=${result.intake}`,
+		`ship=${result.ship}`,
+		`ownership=${result.ownership}`,
+		`sim=${result.sim}`,
+		`proofs=${result.proofs}`,
+		`units=${result.units}`,
+		`api=${result.api}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
@@ -589,7 +807,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer})\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n`,
 		);
 }
 

@@ -21,12 +21,12 @@ It also sets `required_review_thread_resolution: true`: an unresolved review thr
 
 ## What a CI run runs
 
-The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`skip`, `code`, `e2e`, `intake`, `full`, `agents`, `installer`, `reused`, `defer`, `draft`) and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
+The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
 
-- Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. A renamed file counts under both its names.
+- Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. An edit to `ci.yml` or `proofs.yml` runs the edited jobs and their dependents (`WORKFLOW_JOBS`). PR unit tests cover affected packages unless an outside path needs `code`. A renamed file counts under both its names.
 - Ordinary PRs skip agent qualification and the upgrade chain; `reused` release PRs skip tests and lint; `Base run passed` waits for their base's push run. The `full-ci` label is read at the next push. To run proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
-- A draft PR plans `draft`. Code changes run `build`, affected unit tests, `e2e-changed` and the install ownership matrix. Lint runs on changed drafts. The full browser suite, tarball jobs, clock-ahead tests, installer tests and remaining proofs wait for the ready run. The plan job is named `Plan (draft)`, and `scripts/ci-plan.mjs` never counts it as a ready pass.
+- A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed` and, when planned, the ownership proof; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
 - One build per run (#885): `build` saves turbo's cache under `turbo-<os>-<sha>`; `test`, `pack` and `e2e` restore it. `test-coverage` holds the api shards' floors. `cli-smoke-cross-os.yml` waits for `Pack npm tarball` on the same commit and installs that artifact, packing itself only if the job is missing or red.
 - `ci-rerun-unstarted.yml` reruns a failed `CI`, `Standalone CLI build` or `Nightly` run once, when its only red jobs never got a runner or failed on a network fault their log names.

@@ -109,6 +109,8 @@
 				"agents": "${{ needs.changes.outputs.agents == 'true' }}",
 				"code": "${{ needs.changes.outputs.code == 'true' }}",
 				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
+				"ownership": "${{ needs.changes.outputs.ownership == 'true' }}",
+				"sim": "${{ needs.changes.outputs.sim == 'true' }}",
 				"pull_request": "${{ github.event_name == 'pull_request' }}"
 			},
 			"secrets": null,
