@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { resolveWindowsPowerShell } from "@prismalens/config";
 import { resolveOnPath } from "@prismalens/config/harness-selection";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 31_000 }); // a cold Windows PowerShell took 10.2 s on a hosted runner; 3x, rounded up (#1154)
 
 interface Tool {
 	platforms: string[];
@@ -39,8 +41,6 @@ describe(`every OS tool PrismaLens launches starts with only the system director
 		const run = tool.opensWindow && !process.env.CI ? it.skip : it;
 		run(
 			`${[name, ...(tool.args ?? [])].join(" ")} exits ${tool.status ?? 0}${tool.opensWindow ? " (opens a window, so CI only)" : ""}`,
-			// A cold Windows PowerShell took 10.2 s on a hosted runner; 3x that.
-			{ timeout: 31_000 },
 			() => {
 				const env = { ...process.env, PATH: minimalPath() };
 				// Windows reads `Path`; one key, or the child sees both.
