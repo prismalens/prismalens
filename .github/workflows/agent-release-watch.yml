@@ -129,7 +129,7 @@ jobs:
       - run: pnpm --filter "@prismalens/config..." build
       - run: node scripts/agent-facts.mjs check
 
-  # The harness registry's models, makers and ACP agents with their marks (#1101): one rolling PR when they change.
+  # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   models:
     name: Model catalogue
     if: >-
@@ -152,21 +152,23 @@ jobs:
       # The root's own dependencies: the snapshot writes its JSON through Biome.
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
       - run: node scripts/sync-models.mjs && node scripts/acp-registry-snapshot.mjs
+      # The ACP registry snapshot rides here, not in the release path, so an upstream entry can't block a release.
       - name: Open or update the catalogue PR
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
-        run: |
-          paths=(packages/@prismalens/config/src/providers/model-catalogue.json packages/@prismalens/config/src/providers/model-makers.json packages/@prismalens/config/src/acp-registry.json packages/@prismalens/config/src/acp-marks.json)
-          if git diff --quiet -- "${paths[@]}"; then echo "models.dev unchanged"; exit 0; fi
-          branch=chore/model-catalogue
-          git config user.name "github-actions[bot]"
-          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -m "chore(config): model catalogue from models.dev" -- "${paths[@]}"
-          git push --force origin "$branch"
-          gh pr view "$branch" --json number >/dev/null 2>&1 || gh pr create --head "$branch" \
-            --title "chore(config): model catalogue from models.dev" \
-            --body "The nightly scripts/sync-models.mjs run: each harness's models and makers from models.dev changed (#1101)."
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.RELEASE_PAT }}
+          branch: chore/model-catalogue
+          add-paths: |
+            packages/@prismalens/config/src/providers/model-catalogue.json
+            packages/@prismalens/config/src/providers/model-makers.json
+            packages/@prismalens/config/src/acp-registry.json
+            packages/@prismalens/config/src/acp-marks.json
+          commit-message: "chore(config): model catalogue and ACP registry"
+          committer: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
+          author: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
+          title: "chore(config): model catalogue and ACP registry"
+          body: "The nightly scripts/sync-models.mjs and scripts/acp-registry-snapshot.mjs run: models.dev or the public ACP registry changed (#1101, #848)."
+          delete-branch: true
 
   # Files the issues from the probe's results alone: it checks out and runs nothing it was given.
   report:

@@ -2,8 +2,9 @@
 #
 # Runs weekly (and on demand) rather than on every PR: newly-disclosed advisories
 # should surface as a visible signal, but must not spontaneously turn unrelated
-# PRs red. Fails only on high/critical so the alert means "act now". Dependabot
-# continues to open the actual fix PRs.
+# PRs or main red: a high/critical finding opens an issue, not a red run, and an
+# audit that could not run opens its own issue.
+# Dependabot continues to open the actual fix PRs.
 name: Dependency audit
 
 on:
@@ -19,6 +20,8 @@ jobs:
     name: pnpm audit (high+)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      result: ${{ steps.audit.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -34,14 +37,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Audit (fail on high or critical)
-        run: pnpm audit --audit-level=high
+      # An advisory published upstream is news, not a broken main: the report job files it.
+      - name: Audit (high or critical)
+        id: audit
+        run: |
+          pnpm audit --audit-level=high --json > audit.json || true
+          echo "result=$(node scripts/audit-verdict.mjs audit.json)" >> "$GITHUB_OUTPUT"
+          cat audit.json
 
   # A red audit opens one issue; the next green one closes it (#1154).
   report:
     name: Report the audit
     needs: audit
-    if: always() && needs.audit.result != 'cancelled' && github.repository == 'prismalens/prismalens'
+    if: always() && needs.audit.result == 'success' && github.repository == 'prismalens/prismalens'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -57,11 +65,22 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - uses: ./.github/actions/report-failure
+        if: contains(fromJSON('["clean", "advisories"]'), needs.audit.outputs.result)
         with:
           title: "Dependency audit failing"
           labels: dependencies
-          ok: ${{ needs.audit.result == 'success' }}
+          ok: ${{ needs.audit.outputs.result == 'clean' }}
           body: |
-            The weekly `pnpm audit --audit-level=high` ended `${{ needs.audit.result }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            The weekly `pnpm audit --audit-level=high` found high or critical advisories: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
             Dependabot opens the fix PRs. This issue closes itself on the next green audit.
+
+      - uses: ./.github/actions/report-failure
+        with:
+          title: "Dependency audit could not run"
+          labels: dependencies
+          ok: ${{ contains(fromJSON('["clean", "advisories"]'), needs.audit.outputs.result) }}
+          body: |
+            The weekly `pnpm audit --audit-level=high` returned no advisory report, so the audit result is unknown: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            The run log shows the error. This issue closes itself on the next audit that returns a report.
