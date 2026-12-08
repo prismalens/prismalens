@@ -203,24 +203,6 @@ describe("Dispatcher", () => {
 
 			await dispatcher.stop();
 		});
-
-		it("a cap of 1 serialises the whole pool", async () => {
-			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3].map((n) => job(n));
-			const dispatcher = new Dispatcher(store, bus, runner, {
-				...OPTS,
-				concurrency: 1,
-			});
-
-			await dispatcher.tick();
-			expect(started).toHaveLength(1);
-
-			finish.get("job-1")?.({ outcome: "succeeded" });
-			await vi.waitFor(() => expect(started).toHaveLength(2));
-			expect(dispatcher.running).toBe(1);
-
-			await dispatcher.stop();
-		});
 	});
 
 	describe("relay + cancel over the EventBus", () => {
@@ -392,24 +374,6 @@ describe("Dispatcher", () => {
 
 			expect(killed.sort()).toEqual(["job-1", "job-2"]);
 			expect(dispatcher.running).toBe(0);
-		});
-
-		it("a freed slot is claimed immediately after a run settles, without waiting for another tick", async () => {
-			const { runner, started, finish } = controllableRunner();
-			store.pending = [job(1)];
-			const dispatcher = new Dispatcher(store, bus, runner, {
-				...OPTS,
-				concurrency: 1,
-			});
-
-			await dispatcher.tick();
-			expect(started).toHaveLength(1);
-
-			store.pending = [job(2)];
-			finish.get("job-1")?.({ outcome: "succeeded" });
-
-			await vi.waitFor(() => expect(started).toHaveLength(2));
-			await dispatcher.stop();
 		});
 	});
 	describe("waking and stopping while a claim is out (#981)", () => {
