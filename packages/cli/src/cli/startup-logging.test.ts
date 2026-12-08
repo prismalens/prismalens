@@ -3,6 +3,7 @@
 
 import { spawn } from "node:child_process";
 import {
+	appendFileSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
@@ -84,7 +85,12 @@ const READY = /PrismaLens API running on /;
  */
 async function boot(
 	env: Record<string, string>,
-	opts: { expectExit?: boolean; workspace?: string; host?: string } = {},
+	opts: {
+		expectExit?: boolean;
+		workspace?: string;
+		host?: string;
+		onReady?: (logDir: string) => void;
+	} = {},
 ): Promise<Run> {
 	const workspace =
 		opts.workspace ?? mkdtempSync(join(tmpdir(), "pl-startup-log-"));
@@ -127,6 +133,7 @@ async function boot(
 			const records = readRecords(logDir).slice(earlier);
 			if (records.some((r) => READY.test(r.msg))) {
 				startupRecords = records;
+				opts.onReady?.(logDir);
 				break;
 			}
 		}
@@ -136,12 +143,27 @@ async function boot(
 		child.kill();
 		code = await exited;
 	}
-	// A child killed on Windows cannot flush; the ready line was already on disk.
-	return { code, stdout, stderr, records: startupRecords ?? readRecords(logDir).slice(earlier), workspace, logDir, port };
+	const finalRecords = readRecords(logDir).slice(earlier);
+	return {
+		code,
+		stdout,
+		stderr,
+		records: startupRecords && finalRecords.length < startupRecords.length
+			? startupRecords
+			: finalRecords,
+		workspace,
+		logDir,
+		port,
+	};
 }
 
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 const readyRecords = (run: Run) => run.records.filter((r) => READY.test(r.msg));
+const startupLog = (run: Run) => run.records.filter((r) => !(
+	r.level === INFO &&
+	r.context === "WorkspaceLockShutdownService" &&
+	r.msg === "Workspace lock released on SIGTERM"
+));
 
 describe("API startup on the real entrypoint, at the default level", { timeout: BOOT_MS * 2 + 30_000 }, () => {
 	let cold: Run;
@@ -162,9 +184,10 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 	});
 
 	it("writes at most a handful of records, and every info one is the ready line or a migration summary", () => {
-		const info = cold.records.filter((r) => r.level === INFO);
+		const records = startupLog(cold);
+		const info = records.filter((r) => r.level === INFO);
 
-		expect(cold.records.length).toBeLessThanOrEqual(6);
+		expect(records.length).toBeLessThanOrEqual(6);
 		expect(info.filter((r) => !READY.test(r.msg)).map((r) => r.msg)).toEqual([
 			expect.stringMatching(/^Database migrated: \d+_init, /),
 		]);
@@ -190,7 +213,7 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 	});
 
 	it("on a warm restart writes the ready line and no migration summary", () => {
-		const after = warm.records;
+		const after = startupLog(warm);
 
 		expect(after.filter((r) => r.level === INFO).map((r) => r.msg)).toEqual([
 			expect.stringMatching(READY),
@@ -200,8 +223,14 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 });
 
 describe("API startup with full detail requested", { timeout: BOOT_MS + 30_000 }, () => {
-	it("PRISMALENS_LOG_LEVEL=debug writes framework bootstrap records at debug to the file", async () => {
-		const run = await boot({ PRISMALENS_LOG_LEVEL: "debug" });
+	it("PRISMALENS_LOG_LEVEL=debug writes framework bootstrap records and captures records after readiness", async () => {
+		const late = { level: INFO, msg: "late fixture record" };
+		const run = await boot({ PRISMALENS_LOG_LEVEL: "debug" }, {
+			onReady(logDir) {
+				appendFileSync(join(logDir, "prismalens.1.log"), `${JSON.stringify(late)}\n`);
+			},
+		});
+		expect(run.records.filter((r) => r.msg === late.msg)).toEqual([late]);
 		const framework = run.records.filter((r) => FRAMEWORK.test(r.context ?? ""));
 
 		expect(framework.length).toBeGreaterThan(50);

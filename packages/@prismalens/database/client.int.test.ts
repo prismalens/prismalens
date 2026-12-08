@@ -41,7 +41,7 @@ it("commits a runtime write while another connection holds a read snapshot", asy
 	}
 });
 
-it("releases a competing SQLite lock while a Prisma write waits and isolates unrelated writes from rollback", async () => {
+it("keeps the caller responsive during a SQLite busy wait and isolates unrelated writes from rollback", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-event-loop-"));
 	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "500");
@@ -51,10 +51,20 @@ it("releases a competing SQLite lock while a Prisma write waits and isolates unr
 	try {
 		await prisma.$executeRaw`CREATE TABLE writes (id INTEGER PRIMARY KEY)`;
 		lock.exec("BEGIN IMMEDIATE");
-		const write = prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`.then();
-		const release = setImmediate().then(() => lock.exec("COMMIT"));
-		const [result] = await Promise.allSettled([write, release]);
-		expect(result).toEqual({ status: "fulfilled", value: 1 });
+		const progress: string[] = [];
+		const write = prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`
+			.then()
+			.finally(() => progress.push("write settled"));
+		const heartbeat = setImmediate().then(() => progress.push("heartbeat"));
+		// Keep the lock until SQLite reports contention, so a late write cannot bypass it.
+		await expect(write).rejects.toMatchObject({
+			code: "P2010",
+			meta: { driverAdapterError: { cause: { originalCode: "SQLITE_BUSY" } } },
+		});
+		await heartbeat;
+		expect(progress).toEqual(["heartbeat", "write settled"]);
+		lock.exec("COMMIT");
+		await expect(prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`).resolves.toBe(1);
 		expect(await prisma.$queryRaw`SELECT id FROM writes`).toEqual([{ id: 1 }]);
 		let outsideWrite: Promise<number> | undefined;
 		await expect(
