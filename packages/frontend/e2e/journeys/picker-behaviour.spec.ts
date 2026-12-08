@@ -5,7 +5,8 @@
  * The Picker's keyboard and focus contract on the design gallery (#1335, KIT1-2).
  * Titles carry `@behaviour:picker#<row>`. 1280×800 and 390×844 (touch) both run.
  */
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { openGallery } from "../steps/gallery";
 import { visit } from "../steps/product";
 

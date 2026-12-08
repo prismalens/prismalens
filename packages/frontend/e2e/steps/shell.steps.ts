@@ -487,13 +487,6 @@ Then(
 // --- Phone -------------------------------------------------------------------
 
 When("I open the app", async ({ page }) => {
-	// Home writes a sole project into the URL (#1216) and the stack keeps other specs'
-	// projects, so empty lists are served here instead of resetting shared data.
-	for (const url of ["**/api/repositories*", "**/api/services*"]) {
-		await page.route(url, (route) =>
-			route.fulfill({ json: { data: [], total: 0 } }),
-		);
-	}
 	await visit(page, "/");
 	await expect(page).toHaveURL(/\/new$/);
 });

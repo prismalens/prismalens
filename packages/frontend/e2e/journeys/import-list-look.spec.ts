@@ -6,7 +6,8 @@
  * note, and a checkbox that keeps its 16 px box on a phone while its tap area is 48 px. jsdom
  * draws neither pseudo-element, so these are read from computed style on the design gallery.
  */
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
 const list = (page: import("@playwright/test").Page) =>

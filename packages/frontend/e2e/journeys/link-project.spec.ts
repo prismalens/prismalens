@@ -9,7 +9,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { createIncidentByHand } from "./by-hand";
 
 /** A folder no other journey adds: a folder inside this checkout resolves to the same project. */

@@ -10,7 +10,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 /** Each journey adds its own folders: one inside the checkout is another journey's project. */
 function tree() {

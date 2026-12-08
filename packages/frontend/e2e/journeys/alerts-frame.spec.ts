@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 test.describe("#523 — the alerts frame", () => {
 	test("one alert list, on the page; the sidebar keeps the threads", async ({

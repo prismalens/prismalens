@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import {
 	createWatchBuilder,

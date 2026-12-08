@@ -82,6 +82,7 @@ Every worker owns an API, a Vite, and a workspace (its own SQLite database, pair
 - `PRISMALENS_E2E_BUILT=1` serves a production build from the API's own port instead of Vite.
 - The harness refuses a workspace inside `~/.prismalens`.
 - Each stack's database is migrated and seeded (`PRISMALENS_SEED_DEMO=1`) before the run, and the browser is paired by `pair.setup.ts` with `pl pair --operator`. The dev auto-pair is off.
+- After each test, `e2e/steps/stack-rows.ts` deletes the rows it added, except settings and pairing, so the next test on the stack starts from the same rows. Journey specs take `test` from `e2e/steps/fixtures.ts`; Biome rejects one from `@playwright/test`.
 
 ## Agents on PATH
 

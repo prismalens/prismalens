@@ -93,6 +93,26 @@
 			}
 		},
 		{
+			"includes": ["packages/frontend/e2e/journeys/**/*.spec.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"@playwright/test": {
+										"importNames": ["test", "*"],
+										"message": "import test from ../steps/fixtures: its teardown deletes the rows a test adds, which every later test on the stack would see."
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		{
 			"includes": [
 				"**/*.controller.ts",
 				"**/*.service.ts",

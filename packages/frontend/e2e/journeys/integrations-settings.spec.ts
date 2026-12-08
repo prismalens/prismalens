@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 test.describe("C2 — Integrations, connections & system settings journey", () => {
 	test("navigates settings tabs and integration configuration form", async ({
