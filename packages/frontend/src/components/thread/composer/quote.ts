@@ -41,22 +41,13 @@ export function onQuote(threadId: string, l: QuoteListener): () => void {
 	const set = listeners.get(threadId) ?? new Set();
 	set.add(l);
 	listeners.set(threadId, set);
-	console.log("[DEBUG-q7] on", performance.now() | 0, set.size);
 	return () => {
 		set.delete(l);
-		console.log("[DEBUG-q7] off", performance.now() | 0, set.size);
 	};
 }
 
 export function sendQuote(threadId: string, q: QuoteChip): boolean {
 	const set = listeners.get(threadId);
-	console.log(
-		"[DEBUG-q7] send",
-		performance.now() | 0,
-		set?.size,
-		[...listeners.keys()].join(","),
-		threadId,
-	);
 	if (!set?.size) return false;
 	set.forEach((l) => {
 		l(q);

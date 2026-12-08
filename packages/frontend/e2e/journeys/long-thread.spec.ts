@@ -225,13 +225,6 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	test.setTimeout(180_000);
 	const { id } = seedLongThread();
 	trackRequests(page);
-	page.on("console", (m) => {
-		if (m.text().includes("DEBUG-q7")) console.log(m.text());
-	});
-	const cdpq = await page.context().newCDPSession(page);
-	await cdpq.send("Emulation.setCPUThrottlingRate", {
-		rate: Number(process.env.Q7_CPU ?? 1),
-	});
 	// The seed's thread is finished; read it as live so the page holds a stream.
 	const live = await liveStreamOnce(
 		page,
@@ -294,21 +287,6 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 			quoteOf(row.textContent, { threadId, kind: "transcript" }),
 		);
 	}, id);
-	if (!added)
-		console.log(
-			"[DEBUG-q7] false",
-			await page.evaluate(() => ({
-				standIn: document.querySelectorAll("[data-testid=composer-stand-in]")
-					.length,
-				input: document.querySelectorAll("[data-testid=composer-input]").length,
-				pm: document.querySelectorAll(".ProseMirror").length,
-				url: location.href,
-				mods: performance
-					.getEntriesByType("resource")
-					.map((r) => r.name)
-					.filter((n) => n.includes("quote.ts")),
-			})),
-		);
 	expect(added).toBe(true);
 	await page
 		.getByTestId("composer-quote")
