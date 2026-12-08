@@ -104,7 +104,8 @@ function liveRepo(repo) {
 if (import.meta.main) {
 	const root = dirname(import.meta.dirname);
 	const [command, flag] = process.argv.slice(2);
-	const repo = process.env.REPO || "prismalens/prismalens";
+	const { env } = process;
+	const repo = env.REPO || "prismalens/prismalens";
 	if (command === "sync") {
 		syncKeywords(root);
 		if (flag === "--repo")
