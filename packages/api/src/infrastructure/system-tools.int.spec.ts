@@ -38,7 +38,9 @@ describe(`every OS tool PrismaLens launches starts with only the system director
 		// Explorer opens a window for any argument; a developer's desktop is spared it.
 		const run = tool.opensWindow && !process.env.CI ? it.skip : it;
 		run(
-			`${name} ${(tool.args ?? []).join(" ")} exits ${tool.status ?? 0}${tool.opensWindow ? " (opens a window, so CI only)" : ""}`,
+			`${[name, ...(tool.args ?? [])].join(" ")} exits ${tool.status ?? 0}${tool.opensWindow ? " (opens a window, so CI only)" : ""}`,
+			// A cold Windows PowerShell took 10.2 s on a hosted runner; 3x that.
+			{ timeout: 31_000 },
 			() => {
 				const env = { ...process.env, PATH: minimalPath() };
 				// Windows reads `Path`; one key, or the child sees both.
@@ -51,7 +53,7 @@ describe(`every OS tool PrismaLens launches starts with only the system director
 				const r = spawnSync(file, tool.args ?? [], {
 					env,
 					encoding: "utf8",
-					timeout: 15_000,
+					timeout: 30_000,
 					windowsHide: true,
 				});
 				expect(r.error?.message).toBeUndefined();
