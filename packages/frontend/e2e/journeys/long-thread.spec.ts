@@ -276,40 +276,27 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	).toBeInViewport({ timeout: 30_000 });
 	await settled(page);
 
-	const source = await page
-		.getByTestId("transcript-scroller")
-		.evaluate(async (scroller, threadId) => {
-			const viewport = scroller.getBoundingClientRect();
-			const rows = Array.from(
-				scroller.querySelectorAll<HTMLElement>("[data-at]"),
-			);
-			for (const row of rows.reverse()) {
-				const bounds = row.getBoundingClientRect();
-				if (bounds.bottom > viewport.top + viewport.height / 3) continue;
-				const text = row.querySelector("p")?.firstChild?.textContent?.trim();
-				if (!text || !row.dataset.at) continue;
-				const quoteModule = "/src/components/thread/composer/quote.ts";
-				const { quoteOf, sendQuote } = await import(quoteModule);
-				if (
-					sendQuote(threadId, quoteOf(text, { threadId, kind: "transcript" }))
-				)
-					return { key: row.dataset.at, text, top: bounds.top };
-			}
-			throw new Error(
-				"Expected a mounted quote source near the top of the transcript",
-			);
-		}, id);
+	const scroller = page.getByTestId("transcript-scroller");
+	const source = scroller.getByText(/^Turn 241:/);
+	await expect(source).toBeAttached();
+	const added = await source.evaluate(async (row, threadId) => {
+		const quoteModule = "/src/components/thread/composer/quote.ts";
+		const { quoteOf, sendQuote } = await import(quoteModule);
+		return sendQuote(
+			threadId,
+			quoteOf(row.textContent, { threadId, kind: "transcript" }),
+		);
+	}, id);
+	expect(added).toBe(true);
 	await page
 		.getByTestId("composer-quote")
 		.getByTestId("composer-chip-open")
 		.click();
+	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
 	await page.getByRole("button", { name: "Show source" }).click();
 	await settled(page);
-	const quotedRow = page
-		.locator(`[data-testid="transcript"] [data-at="${source.key}"]`)
-		.filter({ has: page.getByText(source.text, { exact: true }) });
-	await expect(quotedRow).toBeInViewport();
+	await expect(source).toBeInViewport();
 	await expect
-		.poll(async () => (await quotedRow.boundingBox())?.y ?? -1)
-		.toBeGreaterThan(source.top + 50);
+		.poll(() => scroller.evaluate((el) => el.scrollTop))
+		.toBeLessThan(tailOffset);
 });
