@@ -3,6 +3,7 @@
 
 import { readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { test as base, createBdd } from "playwright-bdd";
 import {
 	installFakeAgent,
@@ -40,9 +41,67 @@ const binDir = () => join(workspace(), "harness-bin");
 // This stack's fakes keep their state here, apart from other workers' (playwright.config.ts).
 const fakeAgentStateDir = () => join(workspace(), "fake-agent-state");
 
-export const test = base.extend<Fixtures>({
-	page: async ({ page }, use) => {
+interface Row {
+	id: string;
+	name?: string;
+	fullName?: string;
+	repositories?: { repositoryId: string }[];
+}
+
+async function rows(page: Page, path: string): Promise<Row[]> {
+	const res = await page.request.get(`${path}?limit=100`);
+	if (!res.ok()) throw new Error(`GET ${path} answered ${res.status()}`);
+	return ((await res.json()) as { data: Row[] }).data;
+}
+
+/**
+ * Deletes the projects a test added, and the services it added on them, so none reach the next
+ * test on this stack: Home and every project list read them (#1351). Fails naming what stays.
+ */
+async function removeAddedProjects(
+	page: Page,
+	before: { projects: Set<string>; services: Set<string> },
+	title: string,
+): Promise<void> {
+	const added = (await rows(page, "/api/repositories")).filter(
+		(p) => !before.projects.has(p.id),
+	);
+	if (added.length === 0) return;
+	const ids = new Set(added.map((p) => p.id));
+	for (const s of await rows(page, "/api/services"))
+		if (
+			!before.services.has(s.id) &&
+			s.repositories?.some((r) => ids.has(r.repositoryId))
+		)
+			await page.request.delete(`/api/services/${s.id}`);
+	const left: string[] = [];
+	for (const p of added) {
+		const res = await page.request.delete(`/api/repositories/${p.id}`);
+		if (!res.ok() && res.status() !== 404)
+			left.push(`${p.fullName ?? p.name ?? p.id} (${res.status()})`);
+	}
+	if (left.length > 0)
+		throw new Error(
+			`"${title}" left projects the next test would see: ${left.join(", ")}`,
+		);
+}
+
+export const test = base.extend<Fixtures & { isolated: undefined }>({
+	// Auto, so a test that never asks for `page` still gets its teardown.
+	isolated: [async ({ page: _ }, use) => use(undefined), { auto: true }],
+	page: async ({ page }, use, testInfo) => {
 		await hideQueryDevtools(page);
+		// Unpaired (pair.setup, a fresh context) it reads nothing and adds nothing to guard.
+		const before = await Promise.all([
+			rows(page, "/api/repositories"),
+			rows(page, "/api/services"),
+		]).then(
+			([p, s]) => ({
+				projects: new Set(p.map((r) => r.id)),
+				services: new Set(s.map((r) => r.id)),
+			}),
+			() => null,
+		);
 		await use(page);
 		// A route handler still fetching when the scenario ends would fail it outside any test.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -68,6 +127,8 @@ export const test = base.extend<Fixtures>({
 				},
 			})
 			.catch(() => null);
+		if (before)
+			await removeAddedProjects(page, before, testInfo.titlePath.join(" › "));
 	},
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 	alertmanager: async ({}, use) => {
