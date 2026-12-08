@@ -4,7 +4,7 @@
 /** `pnpm ci:local <job> [--shard N]`: one Linux CI job under act, with the defaults that made it match CI. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { actArgs, actVersionProblem, findJob } from "./ci-local.mjs";
+import { actArgs, actVersionProblem, findJob, forAct } from "./ci-local.mjs";
 
 const WORKFLOWS = {
 	"ci.yml": {
@@ -44,19 +44,21 @@ test("findJob takes file:job, and fails on an unknown or Windows job with its re
 	});
 });
 
-test("actArgs runs the job's workflow and event, picks a shard, keeps containers off the disk and caps Playwright at 2 workers", () => {
+test("actArgs runs the job's workflow and event, picks a shard, uses the host network, removes containers and caps Playwright at 2 workers", () => {
 	assert.deepEqual(
 		actArgs(
 			{ file: "e2e-browser.yml", job: "e2e", event: "workflow_dispatch" },
-			{ shard: "7" },
+			{ shard: "7", workflow: "/tmp/w/e2e-browser.yml" },
 		),
 		[
 			"workflow_dispatch",
 			"-W",
-			".github/workflows/e2e-browser.yml",
+			"/tmp/w/e2e-browser.yml",
 			"-j",
 			"e2e",
 			"--rm",
+			"--network",
+			"host",
 			"--env",
 			"PRISMALENS_E2E_WORKERS=2",
 			"--matrix",
@@ -67,7 +69,10 @@ test("actArgs runs the job's workflow and event, picks a shard, keeps containers
 
 test("actArgs passes the rest of the command line through to act and omits the matrix without a shard", () => {
 	assert.deepEqual(
-		actArgs({ file: "ci.yml", job: "lint", event: "push" }, { rest: ["-n"] }),
+		actArgs(
+			{ file: "ci.yml", job: "lint", event: "push" },
+			{ rest: ["-n"], workflow: "/tmp/w/ci.yml" },
+		),
 		[
 			"push",
 			"-W",
@@ -75,6 +80,8 @@ test("actArgs passes the rest of the command line through to act and omits the m
 			"-j",
 			"lint",
 			"--rm",
+			"--network",
+			"host",
 			"--env",
 			"PRISMALENS_E2E_WORKERS=2",
 			"-n",
@@ -87,5 +94,24 @@ test("actVersionProblem accepts only the pinned act", () => {
 	assert.equal(
 		actVersionProblem("act version 0.2.80\n"),
 		"act 0.2.80 found, 0.2.98 is pinned; install it (docs/contributing/testing.md, Linux CI jobs locally)",
+	);
+});
+
+test("forAct drops each job's cache-mode, which act rejects (nektos/act#6249), and keeps the rest", () => {
+	assert.deepEqual(
+		forAct({
+			on: { push: {} },
+			jobs: {
+				build: { "runs-on": "ubuntu-latest", steps: [] },
+				test: { "runs-on": "ubuntu-latest", "cache-mode": "read", steps: [] },
+			},
+		}),
+		{
+			on: { push: {} },
+			jobs: {
+				build: { "runs-on": "ubuntu-latest", steps: [] },
+				test: { "runs-on": "ubuntu-latest", steps: [] },
+			},
+		},
 	);
 });

@@ -3,8 +3,8 @@
 // Copyright 2026 Sumit Patel
 
 // `pnpm ci:local <job|file:job> [--shard N] [-- act args]`: runs one Linux CI job under act, in the image
-// .actrc pins. Defaults that made act match CI on #1377: host network (.actrc), Playwright at 2 workers
-// (act shows the host's CPU count) and a Docker credential config of its own. docs/contributing/testing.md.
+// .actrc pins. Defaults that made act match CI on #1377: host network, Playwright at 2 workers (act shows
+// the host's CPU count) and a Docker credential config of its own. docs/contributing/testing.md.
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
@@ -16,7 +16,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 export const ACT_VERSION = "0.2.98";
 
@@ -54,17 +54,30 @@ export function findJob(workflows, wanted) {
 	};
 }
 
+/** A workflow act can load: it rejects a job's `cache-mode` until nektos/act#6249. */
+export function forAct(/** @type {any} */ doc) {
+	const jobs = Object.fromEntries(
+		Object.entries(doc.jobs ?? {}).map(([id, job]) => {
+			const { "cache-mode": _, ...rest } = /** @type {any} */ (job);
+			return [id, rest];
+		}),
+	);
+	return { ...doc, jobs };
+}
+
 /**
  * @param {{ file: string, job: string, event: string }} target
- * @param {{ shard?: string, rest?: string[] }} opts
+ * @param {{ workflow: string, shard?: string, rest?: string[] }} opts `workflow` is the file act loads
  */
-export const actArgs = (target, { shard, rest = [] }) => [
+export const actArgs = (target, { workflow, shard, rest = [] }) => [
 	target.event,
 	"-W",
-	`.github/workflows/${target.file}`,
+	workflow,
 	"-j",
 	target.job,
 	"--rm",
+	"--network",
+	"host",
 	"--env",
 	"PRISMALENS_E2E_WORKERS=2",
 	...(shard ? ["--matrix", `shard:${shard}`] : []),
@@ -113,7 +126,9 @@ function main() {
 	// A config of its own: the host's credential helper (wincred, a desktop keychain) fails inside WSL.
 	const dockerConfig = mkdtempSync(join(tmpdir(), "ci-local-docker-"));
 	writeFileSync(join(dockerConfig, "config.json"), "{}\n");
-	const args = actArgs(target, { shard: values.shard, rest });
+	const workflow = join(dockerConfig, target.file);
+	writeFileSync(workflow, stringify(forAct(workflows[target.file])));
+	const args = actArgs(target, { workflow, shard: values.shard, rest });
 	console.log(`act ${args.join(" ")}`);
 	const run = spawnSync(act, args, {
 		cwd: root,
