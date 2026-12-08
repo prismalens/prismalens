@@ -109,6 +109,10 @@
 		"withheld": "Do not modify the permitted GitHub logos, including changing the color, dimensions",
 		"terms": "https://brand.github.com/foundations/logo"
 	},
+	"gitlab-duo": {
+		"letters": "GD",
+		"withheld": "Its owner's terms are not read yet."
+	},
 	"glm-acp-agent": {
 		"letters": "GL",
 		"withheld": "Its mark is the GLM model owner's, whose terms were not read; the wrapper's Apache-2.0 grants none.",

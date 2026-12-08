@@ -1,10 +1,14 @@
 {
-	"updatedAt": "2026-11-23T00:00:00Z",
+	"updatedAt": "2026-12-08T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"makers": {
 		"alibaba": {
 			"name": "Alibaba",
 			"letters": "AL"
+		},
+		"amazon": {
+			"name": "amazon",
+			"letters": "AM"
 		},
 		"anthropic": {
 			"name": "Anthropic",
@@ -78,6 +82,10 @@
 			"name": "StepFun (China)",
 			"letters": "SF"
 		},
+		"subquadratic": {
+			"name": "subquadratic",
+			"letters": "SU"
+		},
 		"tencent": {
 			"name": "tencent",
 			"letters": "TE"
@@ -129,9 +137,6 @@
 		},
 		"ai-router": {
 			"name": "AI-ROUTER"
-		},
-		"ai21": {
-			"name": "AI21 Labs"
 		},
 		"aiand": {
 			"name": "ai&"
@@ -185,7 +190,10 @@
 			"name": "Ambient"
 		},
 		"amd": {
-			"name": "AMD"
+			"name": "AMD Token Factory (China)"
+		},
+		"amd-tokenlab": {
+			"name": "AMD Token Lab (Global)"
 		},
 		"anonrouter": {
 			"name": "AnonRouter"
@@ -264,9 +272,6 @@
 		},
 		"chutes": {
 			"name": "Chutes"
-		},
-		"clarifai": {
-			"name": "Clarifai"
 		},
 		"claudinio": {
 			"name": "Claudinio"
@@ -397,6 +402,9 @@
 		"gmicloud": {
 			"name": "GMI Cloud"
 		},
+		"gnani": {
+			"name": "Gnani AI"
+		},
 		"google": {
 			"name": "Google"
 		},
@@ -493,9 +501,6 @@
 		"iteracompute": {
 			"name": "IteraCompute"
 		},
-		"jad-ai": {
-			"name": "Jad AI"
-		},
 		"jalapeno": {
 			"name": "Jalapeno Cloud"
 		},
@@ -516,6 +521,9 @@
 		},
 		"kilo": {
 			"name": "Kilo Gateway"
+		},
+		"kimchi": {
+			"name": "Kimchi Inference"
 		},
 		"kimi-code-plan-cn": {
 			"name": "Kimi For Coding (kimi.com)"
@@ -545,7 +553,7 @@
 			"name": "Kunavo"
 		},
 		"liquid": {
-			"name": "Liquid Inference"
+			"name": "Architect Inference"
 		},
 		"lithosai": {
 			"name": "LithosAI"
@@ -555,9 +563,6 @@
 		},
 		"llmgateway-providers": {
 			"name": "LLM Gateway"
-		},
-		"llmtech": {
-			"name": "LLM Tech"
 		},
 		"llmtr": {
 			"name": "LLMTR"
@@ -773,7 +778,7 @@
 			"name": "Prime Inference"
 		},
 		"privatemode-ai": {
-			"name": "Privatemode AI"
+			"name": "Privatemode"
 		},
 		"proxystacks": {
 			"name": "ProxyStacks Relay"
@@ -835,6 +840,9 @@
 		"sarvam": {
 			"name": "Sarvam AI"
 		},
+		"saygm": {
+			"name": "SayGM"
+		},
 		"scaleway": {
 			"name": "Scaleway"
 		},
@@ -892,6 +900,9 @@
 		"submodel": {
 			"name": "submodel"
 		},
+		"subq": {
+			"name": "SubQ"
+		},
 		"superbot-gg": {
 			"name": "superbot"
 		},
@@ -912,6 +923,9 @@
 		},
 		"tencent-token-plan": {
 			"name": "Tencent Token Plan"
+		},
+		"tencent-token-plan-intl": {
+			"name": "Tencent Token Plan (International)"
 		},
 		"tencent-tokenhub": {
 			"name": "Tencent TokenHub"
@@ -942,6 +956,9 @@
 		},
 		"tokengo": {
 			"name": "TokenGo"
+		},
+		"tokenharbor": {
+			"name": "Token Harbor"
 		},
 		"tokenify": {
 			"name": "Tokenify"
