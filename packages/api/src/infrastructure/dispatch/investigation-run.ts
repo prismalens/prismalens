@@ -640,6 +640,7 @@ async function runJobInternal(
 			? await ownTheEnd(data, ports, {
 					stop: () => persistCancelled(data, ports, kind),
 					reject: (why) => persistRejected(data, ports, kind, why),
+					own: outcome.error,
 				})
 			: null;
 		if (owned) return owned;
@@ -1704,6 +1705,7 @@ async function runFollowUp(
 					runEnds
 						? persistRejected(data, ports, kind, why, "error")
 						: settle("error", why),
+				own: end.outcome === "error" ? end.sentence : null,
 			})
 		: null;
 	if (owned) return owned;
@@ -1796,9 +1798,9 @@ export function followUpEnd(
 }
 
 /**
- * The run owns its row's end (#673 w59, OBJ-010). Once its terminal write is
- * done the run reads the row again; one still live had that write refused,
- * and is ended here: cancelled when Stop was asked for, else failed.
+ * The run owns its row's end (#673 w59, OBJ-010): a row still live after its terminal write ends
+ * cancelled when Stop was asked for, else failed for the run's `own` reason; no refusal leaves a
+ * row live without a Stop, so that write threw (a transaction that could not start in time).
  */
 async function ownTheEnd(
 	data: InvestigationJobData,
@@ -1806,6 +1808,7 @@ async function ownTheEnd(
 	end: {
 		stop: () => Promise<unknown>;
 		reject: (why: string) => Promise<unknown>;
+		own?: string | null;
 	},
 ): Promise<InvestigationResult | null> {
 	let row: Awaited<ReturnType<RunPorts["findInvestigation"]>>;
@@ -1823,7 +1826,8 @@ async function ownTheEnd(
 			.catch((e) => logger.error("Failed to end the run as stopped", e));
 		return cancelledResult(data);
 	}
-	const why = "terminal write rejected: the row did not take the run's end";
+	const why =
+		end.own ?? "terminal write rejected: the row did not take the run's end";
 	await end.reject(why).catch((e) => logger.error("Failed to end the run", e));
 	return failureResult(data, why);
 }

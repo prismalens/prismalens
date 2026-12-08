@@ -896,17 +896,18 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 		const total = env ?? set?.total ?? DISPATCH_CONCURRENCY_DEFAULT;
 		const perAgent = set?.perAgent ?? {};
 		const pinned = process.env.PRISMALENS_HARNESS?.trim() || null;
-		// Resolving Auto scans PATH, a few hundred ms a pass. Uncapped, nothing reads the guess:
-		// each live run reports the agent it started on (`runAgentTopic`).
+		// Resolving Auto scans PATH, about a second on Windows: only a capped pass meeting a job that
+		// names no agent pays it, once. Uncapped, each live run reports its agent (`runAgentTopic`).
 		const capped = Object.keys(perAgent).length > 0;
-		const fallback =
-			pinned ??
-			(capped
-				? await this.harnessService
-						.resolveSelection({})
-						.then((sel) => sel.harness ?? null)
-						.catch(() => null)
-				: null);
+		let auto: Promise<string | null> | undefined;
+		const fallback = (): Promise<string | null> | null => {
+			if (!capped) return null;
+			auto ??= this.harnessService
+				.resolveSelection({})
+				.then((sel) => sel.harness ?? null)
+				.catch(() => null);
+			return auto;
+		};
 		const threadAgent =
 			pinned || !capped ? new Map() : await this.pendingThreadAgents();
 		return {
@@ -922,9 +923,9 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 					return (
 						data.resume.to?.harness ??
 						threadAgent.get(job.investigationId) ??
-						fallback
+						fallback()
 					);
-				return data?.harness ?? fallback;
+				return data?.harness ?? fallback();
 			},
 			// Only under per-agent caps: a run that names no agent starts where it was counted.
 			...(Object.keys(perAgent).length && !pinned

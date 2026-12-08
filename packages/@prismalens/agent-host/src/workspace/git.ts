@@ -3,7 +3,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AgentHostError } from "../errors.js";
 import { killProcessTree } from "../process.js";
@@ -234,18 +234,28 @@ export function commonDirOf(admin: string): string | null {
 	}
 }
 
-/** The admin dir (`.git`) a repository folder, a linked worktree or a bare mirror shares. */
+/** The git dir of the repo holding `dir` (a bare one is its own), or null outside any. */
+function gitDirAbove(dir: string): string | null {
+	for (let at = dir; ; at = dirname(at)) {
+		const dotGit = join(at, ".git");
+		if (existsSync(dotGit)) {
+			if (lstatSync(dotGit).isDirectory()) return dotGit;
+			const admin = linkedGitDir(at);
+			return admin ? (commonDirOf(admin) ?? admin) : at;
+		}
+		if (existsSync(join(at, "HEAD")) && existsSync(join(at, "objects")))
+			return at;
+		if (dirname(at) === at) return null;
+	}
+}
+
+/**
+ * The admin dir (`.git`) a repository folder, a folder inside it, a linked worktree or a bare
+ * mirror shares: git run from a subfolder rewrites the same `.git/worktrees` as from the top.
+ */
 export function adminKey(path: string): string {
 	const p = resolve(path);
-	const dotGit = join(p, ".git");
-	let key = p;
-	if (existsSync(dotGit)) {
-		if (lstatSync(dotGit).isDirectory()) key = dotGit;
-		else {
-			const admin = linkedGitDir(p);
-			key = admin ? (commonDirOf(admin) ?? admin) : p;
-		}
-	}
+	const key = gitDirAbove(p) ?? p;
 	try {
 		// `.native` expands a Windows 8.3 name (RUNNER~1), so one repo has one key however its path is spelled.
 		return realpathSync.native(key);

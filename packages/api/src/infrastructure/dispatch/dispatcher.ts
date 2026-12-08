@@ -89,7 +89,7 @@ export interface DispatchLimits {
 	total: number;
 	perAgent: Partial<Record<string, number>>;
 	/** The agent a job would start on; null when it can't be told, which no per-agent cap holds. */
-	agentOf(job: ClaimedJob): string | null;
+	agentOf(job: ClaimedJob): string | null | Promise<string | null>;
 	/** The job as started on `agent`, so a default changed after the count can't move it. */
 	pin?(job: ClaimedJob, agent: string): ClaimedJob;
 }
@@ -224,8 +224,8 @@ export class Dispatcher {
 				for (const a of this.agents.values())
 					if (a) used.set(a, (used.get(a) ?? 0) + 1);
 				// Counted as each job is admitted, so one claim never takes more than an agent's room.
-				const admit = (job: ClaimedJob): boolean => {
-					const agent = limits.agentOf(job);
+				const admit = async (job: ClaimedJob): Promise<boolean> => {
+					const agent = await limits.agentOf(job);
 					const cap = agent ? limits.perAgent[agent] : undefined;
 					if (!agent || cap === undefined) return true;
 					const n = used.get(agent) ?? 0;
@@ -257,7 +257,7 @@ export class Dispatcher {
 						halted = true;
 						break;
 					}
-					const agent = limits.agentOf(job);
+					const agent = await limits.agentOf(job);
 					this.agents.set(job.id, agent);
 					this.startJob(agent && limits.pin ? limits.pin(job, agent) : job);
 					if (!this.inFlight.has(job.id)) this.agents.delete(job.id);

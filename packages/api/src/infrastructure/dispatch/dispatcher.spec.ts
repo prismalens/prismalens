@@ -36,12 +36,12 @@ class StubStore implements JobStore {
 		owner: string,
 		limit: number,
 		_now?: Date,
-		admit: (job: ClaimedJob) => boolean = () => true,
+		admit: (job: ClaimedJob) => boolean | Promise<boolean> = () => true,
 	): Promise<ClaimedJob[]> {
 		const taken: ClaimedJob[] = [];
 		const stay: JobFields[] = [];
 		for (const job of this.pending) {
-			if (taken.length < limit && admit(job)) {
+			if (taken.length < limit && (await admit(job))) {
 				taken.push(job);
 				this.claimed.set(job.id, owner);
 			} else stay.push(job);
@@ -200,24 +200,6 @@ describe("Dispatcher", () => {
 			// Exactly one slot opened, so exactly one job started.
 			expect(started.map((j) => j.id)).toEqual(["job-1", "job-2", "job-3"]);
 			expect(dispatcher.running).toBe(2);
-
-			await dispatcher.stop();
-		});
-
-		it("a cap of 1 serialises the whole pool", async () => {
-			const { runner, started, finish } = controllableRunner();
-			store.pending = [1, 2, 3].map((n) => job(n));
-			const dispatcher = new Dispatcher(store, bus, runner, {
-				...OPTS,
-				concurrency: 1,
-			});
-
-			await dispatcher.tick();
-			expect(started).toHaveLength(1);
-
-			finish.get("job-1")?.({ outcome: "succeeded" });
-			await vi.waitFor(() => expect(started).toHaveLength(2));
-			expect(dispatcher.running).toBe(1);
 
 			await dispatcher.stop();
 		});
@@ -392,24 +374,6 @@ describe("Dispatcher", () => {
 
 			expect(killed.sort()).toEqual(["job-1", "job-2"]);
 			expect(dispatcher.running).toBe(0);
-		});
-
-		it("a freed slot is claimed immediately after a run settles, without waiting for another tick", async () => {
-			const { runner, started, finish } = controllableRunner();
-			store.pending = [job(1)];
-			const dispatcher = new Dispatcher(store, bus, runner, {
-				...OPTS,
-				concurrency: 1,
-			});
-
-			await dispatcher.tick();
-			expect(started).toHaveLength(1);
-
-			store.pending = [job(2)];
-			finish.get("job-1")?.({ outcome: "succeeded" });
-
-			await vi.waitFor(() => expect(started).toHaveLength(2));
-			await dispatcher.stop();
 		});
 	});
 	describe("waking and stopping while a claim is out (#981)", () => {

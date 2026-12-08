@@ -85,6 +85,19 @@ describe("adminKey (#1157)", () => {
 		expect(adminKey(linked)).toBe(adminKey(repo));
 	});
 
+	it("keys a folder inside a repo, a repo's top and a bare repo inside it each on their own git dir", () => {
+		const repo = join(root, "mono");
+		const sub = join(repo, "services", "api");
+		mkdirSync(sub, { recursive: true });
+		execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+		const bare = join(repo, "services", "mirror.git");
+		execFileSync("git", ["init", "-q", "--bare", bare]);
+		expect(adminKey(repo)).toBe(realpathSync.native(join(repo, ".git")));
+		expect(adminKey(sub)).toBe(adminKey(repo));
+		expect(adminKey(join(repo, "services"))).toBe(adminKey(repo));
+		expect(adminKey(bare)).toBe(realpathSync.native(bare));
+	});
+
 	// #937: one key for the 8.3 and long spellings; skipped on a volume without 8.3 names.
 	it.skipIf(process.platform !== "win32" || !aliasExists)("keys a repo spelled through its 8.3 short alias like its long path", () => {
 		const longDir = join(root, "a-directory-with-a-long-name");

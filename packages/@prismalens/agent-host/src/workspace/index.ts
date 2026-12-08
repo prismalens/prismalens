@@ -1008,10 +1008,12 @@ export async function resumeWorkspace(
 	const common = admin ? commonDirOf(admin) : null;
 	if (admin && common) {
 		const env = gitEnv(input.env ?? process.env);
-		rmSync(join(admin, "locked"), { force: true });
-		await git(["worktree", "lock", "--reason", lock, dir], {
-			cwd: common,
-			env,
+		await oneAdminCallAtATime(common, async () => {
+			rmSync(join(admin, "locked"), { force: true });
+			await git(["worktree", "lock", "--reason", lock, dir], {
+				cwd: common,
+				env,
+			});
 		});
 		writeSidecar(dir, rest);
 	} else writeSidecar(dir, { ...rest, lock });
