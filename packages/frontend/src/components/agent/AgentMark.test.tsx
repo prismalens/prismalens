@@ -25,16 +25,6 @@ function drawn(node: React.ReactNode): HTMLElement | null {
 	return render(node).firstElementChild as HTMLElement | null;
 }
 
-const snapshot = JSON.parse(
-	readFileSync(
-		join(
-			process.cwd(),
-			"../@prismalens/config/src/providers/model-makers.json",
-		),
-		"utf8",
-	),
-) as { makers: Record<string, unknown> };
-
 const BRAND_DIR = join(process.cwd(), "src/assets/brands");
 const art = (file: string) =>
 	readFileSync(join(BRAND_DIR, `${file}.svg`), "utf8");
@@ -314,35 +304,26 @@ describe("AgentMark", () => {
 });
 
 describe("MakerMark", () => {
-	it("leaves letters only to the makers with no published logo", () => {
-		expect(
-			Object.keys(snapshot.makers)
-				.filter((id) => !brandOf(id))
-				.sort(),
-		).toEqual([
-			"inclusionai",
-			"meituan",
-			"recursive",
-			"reflection",
-			"thinkingmachines",
-			"xiaomi",
-		]);
-	});
+	// Fixture makers, not the models.dev snapshot: the nightly sync adds makers without logos.
+	const maker = (id: string, letters: string) => ({ id, name: id, letters });
 
-	it("tiles a maker with no logo by its snapshot letters", () => {
-		expect(
-			drawn(<MakerMark maker={modelMaker("xiaomi")} />)?.getAttribute(
-				"data-letters",
-			),
-		).toBe("XI");
-	});
+	it.each(BRANDS.map((b) => b.id))(
+		"draws %s's logo instead of its letters",
+		(id) => {
+			const el = drawn(<MakerMark maker={maker(id, "ZZ")} />);
+			expect([
+				el?.getAttribute("data-brand"),
+				el?.getAttribute("data-letters"),
+			]).toEqual([id, null]);
+		},
+	);
 
-	it("draws the logo of a maker that has one", () => {
-		expect(
-			drawn(<MakerMark maker={modelMaker("zhipuai")} />)?.getAttribute(
-				"data-brand",
-			),
-		).toBe("zhipuai");
+	it("tiles a maker outside the brand set by its letters", () => {
+		const el = drawn(<MakerMark maker={maker("no-logo-maker", "NL")} />);
+		expect([
+			el?.getAttribute("data-brand"),
+			el?.getAttribute("data-letters"),
+		]).toEqual([null, "NL"]);
 	});
 
 	it("tiles an unknown maker with a question mark", () => {
