@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,10 +49,34 @@ it("keeps the caller responsive during a SQLite busy wait and isolates unrelated
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "500");
 	resetConfig();
 	const { prisma } = await import("./client.js");
-	const lock = new Database(getConfig().PRISMALENS_DB_URL.replace(/^file:/, ""));
+	let holder: ChildProcess | undefined;
+	let holderClosed: Promise<unknown[]> | undefined;
 	try {
 		await prisma.$executeRaw`CREATE TABLE writes (id INTEGER PRIMARY KEY)`;
-		lock.exec("BEGIN IMMEDIATE");
+		// POSIX file locks are process-scoped. Use a separate process to contend with SQLite.
+		holder = spawn(process.execPath, ["-e", `
+			const Database = require("better-sqlite3");
+			const db = new Database(process.argv[1]);
+			db.exec("BEGIN IMMEDIATE");
+			process.once("message", () => {
+				db.exec("COMMIT");
+				db.close();
+				process.disconnect();
+			});
+			process.send("locked");
+		`, getConfig().PRISMALENS_DB_URL.replace(/^file:/, "")], {
+			stdio: ["ignore", "ignore", "inherit", "ipc"],
+			windowsHide: true,
+		});
+		holderClosed = once(holder, "close");
+		await expect(
+			Promise.race([
+				once(holder, "message").then(([message]) => message),
+				holderClosed.then(() => {
+					throw new Error("SQLite lock holder exited before acquiring the lock");
+				}),
+			]),
+		).resolves.toBe("locked");
 		const progress: string[] = [];
 		const write = prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`
 			.then()
@@ -63,7 +89,8 @@ it("keeps the caller responsive during a SQLite busy wait and isolates unrelated
 		});
 		await heartbeat;
 		expect(progress).toEqual(["heartbeat", "write settled"]);
-		lock.exec("COMMIT");
+		holder.send("release");
+		await expect(holderClosed).resolves.toEqual([0, null]);
 		await expect(prisma.$executeRaw`INSERT INTO writes (id) VALUES (1)`).resolves.toBe(1);
 		expect(await prisma.$queryRaw`SELECT id FROM writes`).toEqual([{ id: 1 }]);
 		let outsideWrite: Promise<number> | undefined;
@@ -101,7 +128,8 @@ it("keeps the caller responsive during a SQLite busy wait and isolates unrelated
 			{ id: 3 },
 		]);
 	} finally {
-		lock.close();
+		holder?.kill();
+		await holderClosed?.catch(() => {});
 		await prisma.$disconnect();
 		vi.unstubAllEnvs();
 		resetConfig();
