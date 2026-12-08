@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import {
+	appendFileSync,
+	closeSync,
+	existsSync,
+	openSync,
+	readdirSync,
+	readSync,
+	statSync,
+} from "node:fs";
+import { join } from "node:path";
+import type {
+	FullResult,
+	Reporter,
+	TestCase,
+	TestResult,
+} from "@playwright/test/reporter";
+import {
+	type AllowEntry,
+	findWarnings,
+	readAllowlist,
+	summarize,
+	unexpected,
+} from "../../../scripts/lib/warning-lines.mjs";
+import type { Stack } from "./stacks";
+
+const ALLOWLIST = join(
+	__dirname,
+	"..",
+	"..",
+	"..",
+	"scripts",
+	"warnings",
+	"e2e.json",
+);
+
+/**
+ * Fails the run when a stack's API logged a WARN or ERROR that scripts/warnings/e2e.json does not
+ * name, and names the test it logged during (#1372). The app's log is the stack's own pino file.
+ */
+export default class ServerWarningsReporter implements Reporter {
+	private readonly read = new Map<string, number>();
+	private readonly hits: { test: string; lines: string[] }[] = [];
+	private readonly allow: AllowEntry[];
+	private readonly stacks: Stack[];
+
+	constructor(opts: { allowlist?: string } = {}) {
+		this.allow = readAllowlist(opts.allowlist ?? ALLOWLIST);
+		this.stacks = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+	}
+
+	onTestEnd(test: TestCase, result: TestResult): void {
+		const stack = this.stacks[result.parallelIndex];
+		if (!stack) return;
+		const bad = unexpected(findWarnings(this.newLines(stack)), this.allow);
+		if (bad.length > 0)
+			this.hits.push({
+				test: `${test.location.file}:${test.location.line} ${test.titlePath().slice(1).join(" > ")}`,
+				lines: summarize(bad),
+			});
+	}
+
+	async onEnd(
+		result: FullResult,
+	): Promise<{ status: FullResult["status"] } | undefined> {
+		if (this.hits.length === 0) return;
+		const report = [
+			`The app logged ${this.hits.length} test(s)' worth of warnings no entry in scripts/warnings/e2e.json names. Fix the cause, or add an entry with its reason and issue:`,
+			...this.hits.flatMap((h) => [h.test, ...h.lines.map((l) => `  ${l}`)]),
+		];
+		console.error(`\n${report.join("\n")}`);
+		if (process.env.GITHUB_STEP_SUMMARY)
+			appendFileSync(
+				process.env.GITHUB_STEP_SUMMARY,
+				`### Unexpected app warnings\n\n\`\`\`\n${report.join("\n")}\n\`\`\`\n`,
+			);
+		return result.status === "passed" ? { status: "failed" } : undefined;
+	}
+
+	/** The whole lines each of the stack's log files gained since the last test that ran on it. */
+	private newLines(stack: Stack): string {
+		const dir = join(stack.workspaceDir, "logs");
+		if (!existsSync(dir)) return "";
+		let text = "";
+		for (const name of readdirSync(dir).filter((n) => n.endsWith(".log"))) {
+			const file = join(dir, name);
+			const from = this.read.get(file) ?? 0;
+			const size = statSync(file).size;
+			if (size <= from) continue;
+			const buf = Buffer.alloc(size - from);
+			const fd = openSync(file, "r");
+			try {
+				readSync(fd, buf, 0, buf.length, from);
+			} finally {
+				closeSync(fd);
+			}
+			const chunk = buf.toString("utf8");
+			const end = chunk.lastIndexOf("\n") + 1;
+			this.read.set(file, from + Buffer.byteLength(chunk.slice(0, end)));
+			text += chunk.slice(0, end);
+		}
+		return text;
+	}
+}

@@ -1,0 +1,51 @@
+{
+	"//": "The OS tools PrismaLens launches, and the minimal PATH it must find them on (#1372). packages/api/src/infrastructure/system-tools.int.spec.ts spawns each on that PATH; scripts/check-spawn-hidden.test.mjs holds every literal spawned command to an entry here. The E2E stacks use `path` too (packages/frontend/e2e/stacks.ts).",
+	"path": {
+		"linux": ["/usr/bin", "/bin"],
+		"darwin": ["/usr/bin", "/bin", "/usr/sbin", "/sbin"],
+		"win32": ["%SystemRoot%\\System32", "%SystemRoot%"]
+	},
+	"tools": {
+		"git": { "platforms": ["linux", "darwin", "win32"], "args": ["--version"] },
+		"ps": {
+			"platforms": ["linux", "darwin"],
+			"args": ["-o", "pid=", "-p", "1"]
+		},
+		"sh": { "platforms": ["linux", "darwin"], "args": ["-c", "exit 0"] },
+		"sysctl": { "platforms": ["darwin"], "args": ["-n", "kern.boottime"] },
+		"systemctl": { "platforms": ["linux"], "args": ["--version"] },
+		"xdg-open": { "platforms": ["linux"], "args": ["--version"] },
+		"launchctl": { "platforms": ["darwin"], "args": ["version"] },
+		"open": {
+			"platforms": ["darwin"],
+			"args": ["-R", "/nonexistent/prismalens-probe"],
+			"status": 1
+		},
+		"osascript": { "platforms": ["darwin"], "args": ["-e", "return 1"] },
+		"taskkill": { "platforms": ["win32"], "args": ["/?"] },
+		"cmd.exe": { "platforms": ["win32"], "args": ["/d", "/s", "/c", "exit 0"] },
+		"powershell.exe": {
+			"platforms": ["win32"],
+			"resolver": "resolveWindowsPowerShell",
+			"args": ["-NoProfile", "-NonInteractive", "-Command", "exit 0"]
+		},
+		"explorer.exe": {
+			"platforms": ["win32"],
+			"args": [],
+			"opensWindow": true,
+			"status": 1
+		},
+		"gh": {
+			"platforms": [],
+			"why": "`pnpm registry` quality runs, a contributor tool, not the product"
+		},
+		"pnpm --silent --filter prismalens dev pair --operator": {
+			"platforms": [],
+			"why": "the sim, a contributor tool"
+		},
+		"pnpm install --frozen-lockfile": {
+			"platforms": [],
+			"why": "the sim, a contributor tool"
+		}
+	}
+}

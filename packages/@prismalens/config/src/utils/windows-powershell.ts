@@ -10,7 +10,9 @@ export function resolveWindowsPowerShell(
 	env: NodeJS.ProcessEnv = process.env,
 	fallback?: (file: string) => string,
 ): string {
-	const root = env.SystemRoot;
+	// A copied environment loses Windows' case-blind lookup, and Git Bash exports SYSTEMROOT.
+	const key = Object.keys(env).find((k) => k.toUpperCase() === "SYSTEMROOT");
+	const root = key ? env[key] : undefined;
 	if (root && win32.isAbsolute(root) && win32.parse(root).root.length > 1) {
 		const exe = win32.join(
 			root,

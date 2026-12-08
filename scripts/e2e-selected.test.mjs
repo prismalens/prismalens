@@ -69,7 +69,7 @@ test("the check exits 1 when the legs' reports select no test, and 0 on a Window
 	]);
 });
 
-test("a focused dispatch runs the check after both OS jobs, on the reports each uploads", () => {
+test("a focused dispatch runs the check after the Linux, Windows and macOS jobs, on the reports each uploads", () => {
 	const { jobs } = parse(
 		readFileSync(
 			new URL("../.github/workflows/e2e-browser.yml", import.meta.url),
@@ -78,7 +78,7 @@ test("a focused dispatch runs the check after both OS jobs, on the reports each 
 	);
 	const focused = "inputs.specs != '' || inputs.grep != ''";
 	const when = `\${{ !cancelled() && (${focused}) }}`;
-	assert.deepEqual(jobs.focused.needs, ["e2e", "e2e-windows"]);
+	assert.deepEqual(jobs.focused.needs, ["e2e", "e2e-windows", "e2e-macos"]);
 	assert.equal(jobs.focused.if, when);
 	assert.equal(
 		jobs.focused.steps.at(-1).run,
@@ -86,7 +86,7 @@ test("a focused dispatch runs the check after both OS jobs, on the reports each 
 	);
 	const download = jobs.focused.steps.find((s) => s.with?.pattern);
 	assert.equal(download.with.pattern, "focused-*");
-	const uploads = ["e2e", "e2e-windows"].map((id) => {
+	const uploads = ["e2e", "e2e-windows", "e2e-macos"].map((id) => {
 		const step = jobs[id].steps.find((s) =>
 			s.with?.name?.startsWith("focused-"),
 		);
@@ -102,6 +102,11 @@ test("a focused dispatch runs the check after both OS jobs, on the reports each 
 			when,
 			"focused-windows-${{ matrix.shard }}",
 			"${{ runner.temp }}/playwright-windows.json",
+		],
+		[
+			when,
+			"focused-macos-${{ matrix.shard }}",
+			"${{ runner.temp }}/playwright-macos.json",
 		],
 	]);
 });

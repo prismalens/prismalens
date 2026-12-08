@@ -170,15 +170,49 @@ export function headline(
 	return `::error title=No runner, not a code failure::GitHub gave no runner to: ${names}. Nothing failed, and \`gh run rerun ${runId} --failed\` is safe.`;
 }
 
+/**
+ * The jobs that failed or timed out on an earlier attempt and pass now: green by rerun, not by a fix
+ * (#1372). A job that never started, or failed on a network fault (`network`), was the runner's fault.
+ * A quarantined test fails no job (docs/contributing/testing.md), so none is named here.
+ */
+export function rerunToGreen(
+	/** @type {Job[]} */ earlier,
+	/** @type {Job[]} */ now,
+	/** @type {Set<string>} */ network = new Set(),
+	gate = "CI gate",
+) {
+	const passed = new Set(
+		now.filter((j) => j.conclusion === "success").map((j) => j.name),
+	);
+	return [
+		...new Set(
+			classify(earlier)
+				.filter(
+					(r) =>
+						(r.kind === "failed" || r.kind === "timed out") &&
+						r.name !== gate &&
+						!network.has(r.name) &&
+						passed.has(r.name),
+				)
+				.map((r) => `${r.name} / ${r.step}`),
+		),
+	];
+}
+
 /** @param {string[]} args */
 const gh = (args) =>
 	execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-function listJobs(/** @type {NodeJS.ProcessEnv} */ env) {
+function listJobs(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {number | undefined} */ attempt = undefined,
+) {
 	const out = gh([
 		"api",
 		"--paginate",
-		`repos/${env.REPO}/actions/runs/${env.RUN_ID}/jobs?per_page=100`,
+		attempt
+			? `repos/${env.REPO}/actions/runs/${env.RUN_ID}/attempts/${attempt}/jobs?per_page=100`
+			: `repos/${env.REPO}/actions/runs/${env.RUN_ID}/jobs?per_page=100`,
 		"--jq",
 		"[.jobs[] | {id, name, conclusion, created_at, started_at, completed_at, html_url, steps: [.steps[]? | {name, conclusion}]}]",
 	]);
@@ -250,16 +284,8 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			`### CI gate\n\n\`\`\`\n${lines.join("\n")}\n\`\`\`\n`,
 		);
 	if (env.RERUN === "1") {
-		const network = networkFailedJobs(
-			jobs,
-			(id) =>
-				// Logs carry colour codes, which `gh api` refuses to print without this flag.
-				gh([
-					"api",
-					"--allow-escape-sequences",
-					`repos/${env.REPO}/actions/jobs/${id}/logs`,
-				]),
-			(message) => console.log(`::warning::${message}`),
+		const network = networkFailedJobs(jobs, readLog(env), (message) =>
+			console.log(`::warning::${message}`),
 		);
 		if (!rerunnable(reds, "CI gate", network))
 			return console.log(
@@ -281,5 +307,34 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	}
 }
 
+const readLog =
+	(/** @type {NodeJS.ProcessEnv} */ env) => (/** @type {number} */ id) =>
+		// Logs carry colour codes, which `gh api` refuses to print without this flag.
+		gh([
+			"api",
+			"--allow-escape-sequences",
+			`repos/${env.REPO}/actions/jobs/${id}/logs`,
+		]);
+
+/** `reruns`: fails the gate when a job passed only on a rerun of this run (RUN_ATTEMPT > 1). */
+function reruns(/** @type {NodeJS.ProcessEnv} */ env) {
+	const attempt = Number(env.RUN_ATTEMPT ?? 1);
+	if (!(attempt > 1))
+		return console.log("first attempt: no job passed on a rerun");
+	const earlier = Array.from({ length: attempt - 1 }, (_, i) =>
+		listJobs(env, i + 1),
+	).flat();
+	const network = networkFailedJobs(earlier, readLog(env), (m) =>
+		console.log(`::warning::${m}`),
+	);
+	const flipped = rerunToGreen(earlier, listJobs(env, attempt), network);
+	if (flipped.length === 0)
+		return console.log("no job that failed on an earlier attempt passes now");
+	console.log(
+		`::error title=Passed only on a rerun::${flipped.join("; ")} failed on an earlier attempt of this run and passes now. A rerun is not a pass: fix the cause and push (#1372).`,
+	);
+	process.exitCode = 1;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-	main(process.env);
+	(process.argv[2] === "reruns" ? reruns : main)(process.env);

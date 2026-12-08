@@ -1,6 +1,6 @@
 # Testing
 
-The rules every test is held to are in `AGENTS.md` → *Invariants*. This page is the how.
+The rules every test is held to are in `AGENTS.md` → *Invariants*; the checks on warnings, PATH, file times and reruns in [realism.md](realism.md). This page is the how.
 
 ## When to write which test
 
@@ -39,7 +39,7 @@ A test that passes only on a retry is quarantined, not retried. Tag it `@quarant
 
 It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. On the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.
 
-`pnpm quarantine:check` (`scripts/quarantine-check.mjs`) runs in `pnpm format-and-lint` and reads issue state through `gh`. It fails when a tag names no open issue on its own line, when more than 5 tags exist, or when a named issue is 14 or more days old. Past the limit, fix or delete a test.
+`pnpm quarantine:check` runs in `pnpm format-and-lint` and reads issue state through `gh`. It fails when a tag names no open issue on its own line, when more than 5 tags exist, or when a named issue is 14 or more days old. Past the limit, fix or delete a test.
 
 ## One CI job, alone
 
@@ -49,7 +49,7 @@ It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine`
 gh workflow run e2e-browser.yml --ref <branch> -f linux='[1]' -f windows='[]' -f specs=e2e/thread-list -f repeat_each=10
 ```
 
-`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. Its defaults (host network, 2 Playwright workers, empty Docker credentials) are explained in `scripts/ci-local.mjs`. act ignores `concurrency`, `timeout-minutes` and OIDC; hosted CI stays the proof.
+`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. `scripts/ci-local.mjs` explains its defaults. act ignores `concurrency`, `timeout-minutes` and OIDC; hosted CI stays the proof.
 
 ## The agent loop
 

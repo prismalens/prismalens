@@ -1,0 +1,4 @@
+{
+	"//": "WARN and ERROR records a stack's API may log during an E2E test (packages/frontend/e2e/server-warnings.ts, #1372).",
+	"allow": []
+}

@@ -12,6 +12,7 @@ import {
 	onlyCancelled,
 	queueWaits,
 	rerunnable,
+	rerunToGreen,
 	runnerNotAcquired,
 } from "./ci-gate-report.mjs";
 
@@ -363,4 +364,41 @@ test("queueWaits measures cancelled unstarted jobs to completed_at even when sta
 		[{ name: "proofs", minutes: 15 }],
 	);
 	assert.deepEqual(queueWaits([unstartedWithStartedAt], 16), []);
+});
+
+test("rerunToGreen names each job that failed or timed out on an earlier attempt and passes now, with its failed step", () => {
+	const earlier = [
+		job("E2E / Playwright (shard 3/8)", "failure", [
+			["Run Playwright", "failure"],
+		]),
+		job("Unit tests (api-1)", "timed_out", [
+			["Test the api's shard", "cancelled"],
+		]),
+		job("Lint (Biome)", "success", [["Biome", "success"]]),
+		job("CI gate", "failure", [["Assert", "failure"]]),
+	];
+	const now = [
+		job("E2E / Playwright (shard 3/8)", "success"),
+		job("Unit tests (api-1)", "success"),
+		job("Lint (Biome)", "success"),
+		job("CI gate", "success"),
+	];
+	assert.deepEqual(rerunToGreen(earlier, now), [
+		"E2E / Playwright (shard 3/8) / Run Playwright",
+		"Unit tests (api-1) / Test the api's shard",
+	]);
+});
+
+test("rerunToGreen spares a job that never started, failed on a network fault, or still fails", () => {
+	const earlier = [
+		job("Pack", "cancelled"),
+		job("Install", "failure", [["pnpm install", "failure"]]),
+		job("E2E", "failure", [["Run Playwright", "failure"]]),
+	];
+	const now = [
+		job("Pack", "success"),
+		job("Install", "success"),
+		job("E2E", "failure"),
+	];
+	assert.deepEqual(rerunToGreen(earlier, now, new Set(["Install"])), []);
 });

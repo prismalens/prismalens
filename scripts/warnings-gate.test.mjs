@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { findWarnings, unexpected } from "./lib/warning-lines.mjs";
+
+const GATE = join(dirname(fileURLToPath(import.meta.url)), "warnings-gate.mjs");
+
+/** Runs the gate for `check` over a node child that prints `lines` and exits `code`. */
+function gate(check, lines, code = 0) {
+	const script = `for (const l of ${JSON.stringify(lines)}) console.log(l); process.exit(${code});`;
+	return spawnSync(
+		process.execPath,
+		[GATE, check, "--", process.execPath, "-e", script],
+		{ encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } },
+	);
+}
+
+for (const [check, line, named] of [
+	[
+		"install",
+		" WARN  deprecated left-pad@1.3.0: use String.prototype.padStart",
+		"pnpm: deprecated left-pad@1.3.0",
+	],
+	[
+		"build",
+		"(!) A fixture's brand new bundler warning",
+		"vite: A fixture's brand new bundler warning",
+	],
+	[
+		"unit",
+		'WARN: a fixture logged a new warning {"context":"Fixture"}',
+		"pino: [Fixture] a fixture logged a new warning",
+	],
+])
+	test(`the ${check} check fails on a warning its allowlist does not name, and names it`, () => {
+		const r = gate(check, ["ok", line]);
+		assert.equal(r.status, 1);
+		assert.match(
+			r.stderr,
+			new RegExp(
+				`::error::warnings-gate ${check}: 1 warning line\\(s\\) no entry in scripts/warnings/${check}\\.json names`,
+			),
+		);
+		assert.ok(r.stderr.includes(`  ${named}`), r.stderr);
+		assert.ok(
+			r.stdout.includes(line),
+			"the command's own output passes through",
+		);
+	});
+
+test("the build check passes on a warning build.json names", () => {
+	const r = gate("build", [
+		"(!) Some chunks are larger than 500 kB after minification. Consider:",
+	]);
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stdout, /warnings-gate build: no unexpected warning/);
+});
+
+test("the command's own exit code wins over a clean report", () => {
+	assert.equal(gate("build", ["no warning"], 3).status, 3);
+});
+
+test("--log reads a saved CI log, timestamps and colour codes stripped", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-warnings-gate-"));
+	const log = join(dir, "job.log");
+	writeFileSync(
+		log,
+		"2026-12-08T16:53:36.1234567Z \x1b[33m WARN  deprecated a@1\x1b[39m\n",
+	);
+	const r = spawnSync(process.execPath, [GATE, "install", "--log", log], {
+		encoding: "utf8",
+		env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
+	});
+	assert.equal(r.status, 1);
+	assert.ok(r.stderr.includes("  pnpm: deprecated a@1"), r.stderr);
+});
+
+test("findWarnings reads each source's line, a Vitest console block and a boxed notice once each", () => {
+	const text = [
+		"[Nest] 5073  - 12/08/2026, 4:53:36 PM    WARN [PullRequestsService] Could not read x: 404",
+		"[Nest] 5073  - 12/08/2026, 4:53:36 PM     LOG [App] started",
+		'WARN: gateway: busy {"context":"Gateway"}',
+		'{"level":50,"time":1,"context":"Cron","msg":"A cron pass failed"}',
+		'{"level":30,"time":1,"context":"Cron","msg":"info only"}',
+		"(node:4176) [DEP0190] DeprecationWarning: Passing args",
+		" WARNING  no output files found for task a#test.",
+		"[INEFFECTIVE_DYNAMIC_IMPORT] src/a.ts is dynamically imported",
+		'Warning: Route file "a.test.ts" does not export a Route.',
+		"stderr | src/a.test.tsx > renders",
+		"An update to A inside a test was not wrapped in act(...).",
+		"more of the same block",
+		"╭ Warning ───╮",
+		"│            │",
+		"│   Ignored build scripts: x.   │",
+		"╰────────────╯",
+		"✓ returns an error when WARN is in a test name",
+	].join("\n");
+	assert.deepEqual(
+		findWarnings(text).map((w) => `${w.kind}: ${w.message}`),
+		[
+			"nest: [PullRequestsService] Could not read x: 404",
+			"pino: [Gateway] gateway: busy",
+			"pino: [Cron] A cron pass failed",
+			"node: [DEP0190] DeprecationWarning: Passing args",
+			"turbo: no output files found for task a#test.",
+			"vite: [INEFFECTIVE_DYNAMIC_IMPORT] src/a.ts is dynamically imported",
+			'warning: Route file "a.test.ts" does not export a Route.',
+			"console: src/a.test.tsx: An update to A inside a test was not wrapped in act(...).",
+			"box: Ignored build scripts: x.",
+		],
+	);
+});
+
+test("unexpected keeps only the warnings no entry's match names", () => {
+	const ws = [
+		{ kind: "pino", message: "[Known] expected", line: 1 },
+		{ kind: "pino", message: "[New] surprise", line: 2 },
+	];
+	assert.deepEqual(
+		unexpected(ws, [{ match: "^pino: \\[Known\\] ", why: "x", ref: "#1" }]),
+		[ws[1]],
+	);
+});

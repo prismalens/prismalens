@@ -231,9 +231,13 @@ export default defineConfig({
 	// The html report never opens itself: on a failure it served and waited, so a local
 	// run never exited. `pnpm exec playwright show-report` opens it. In CI each result also
 	// prints as it lands, so a job cancelled at its time limit still says what ran.
-	reporter: process.env.PLAYWRIGHT_JSON_OUTPUT_NAME
-		? [["list"], ["html", { open: "never" }], ["json"]]
-		: [["html", { open: "never" }]],
+	// A WARN or ERROR the app logs during a test fails the run unless scripts/warnings/e2e.json names it.
+	reporter: [
+		...(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME
+			? ([["list"], ["html", { open: "never" }], ["json"]] as const)
+			: ([["html", { open: "never" }]] as const)),
+		["./e2e/server-warnings.ts"],
+	],
 	use: { baseURL },
 	webServer: PL_UP
 		? [

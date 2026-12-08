@@ -172,8 +172,9 @@ jobs:
           key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: node-cache-${{ runner.os }}-x64-pnpm-
 
+      # Install and build fail on a warning scripts/warnings/{install,build}.json do not name (#1372).
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: node scripts/warnings-gate.mjs install -- pnpm install --frozen-lockfile
 
       - name: Turbo cache (saved for the jobs that need this one)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -183,7 +184,7 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       - name: Build
-        run: pnpm build
+        run: node scripts/warnings-gate.mjs build -- pnpm build
 
       - name: Typecheck
         run: pnpm typecheck
@@ -285,7 +286,8 @@ jobs:
           VITEST_TIMEOUT_BUDGET: "0.4"
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
-        run: pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
+        # A warning scripts/warnings/unit.json does not name fails the step (#1372).
+        run: node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
 
       - name: Test the api's shard
         if: matrix.part != 'packages'
@@ -300,7 +302,7 @@ jobs:
           fi
           pnpm turbo run build --filter=@prismalens/api...
           cd packages/api
-          pnpm exec vitest run --coverage --shard="${PART#api-}/2" \
+          node ../../scripts/warnings-gate.mjs unit -- pnpm exec vitest run --coverage --shard="${PART#api-}/2" \
             --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -698,6 +700,9 @@ jobs:
       issues: write
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
+    # macOS journeys on main only (#1372); a PR changing them dispatches e2e-browser.yml with `macos`.
+    with:
+      macos: ${{ github.event_name == 'push' && '[1, 2]' || '[]' }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   e2e-changed:
@@ -869,3 +874,12 @@ jobs:
           reason=$(echo "$NEEDS_JSON" | jq -r '.changes.outputs.reason // empty')
           echo "All required jobs succeeded or were skipped by the plan${reason:+: $reason}"
           node scripts/ci-gate-report.mjs || true
+
+      # A job that failed on an earlier attempt of this run and passes now is not a pass (#1372).
+      - name: No job passed only on a rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node scripts/ci-gate-report.mjs reruns

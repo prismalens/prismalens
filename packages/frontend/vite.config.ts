@@ -118,6 +118,8 @@ export default defineConfig({
 		// express.static serves for a directory request.
 		tanstackStart({
 			spa: { enabled: true, prerender: { outputPath: "/index.html" } },
+			// A test beside a route is not a route; the generator warns on each one (#1372).
+			router: { routeFileIgnorePattern: "\\.test\\.tsx?$" },
 		}),
 		viteReact(),
 		tailwindcss(),

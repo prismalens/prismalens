@@ -16,6 +16,7 @@ import {
 	rmSync,
 	statSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -207,7 +208,10 @@ describe("readWorktreeChanges (#1020)", () => {
 		git(["commit", "-q", "-m", "agent"], run);
 		const indexFile = git(["rev-parse", "--path-format=absolute", "--git-path", "index"], run);
 		const before = readFileSync(indexFile);
-		const mtime = statSync(indexFile).mtimeMs;
+		// Pinned ahead of every file (no racy-git refresh): a rewrite in one clock tick keeps a real mtime (#1371).
+		const pinned = new Date("2100-01-01T00:00:00Z");
+		utimesSync(indexFile, pinned, pinned);
+		const mtime = pinned.getTime();
 
 		const repo = await changes();
 
