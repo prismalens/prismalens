@@ -224,6 +224,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 }) => {
 	test.setTimeout(180_000);
 	const { id } = seedLongThread();
+	trackRequests(page);
 	// The seed's thread is finished; read it as live so the page holds a stream.
 	const live = await liveStreamOnce(
 		page,
@@ -273,4 +274,42 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	await expect(
 		page.getByText("A new answer arrived while you read."),
 	).toBeInViewport({ timeout: 30_000 });
+	await settled(page);
+
+	const source = await page
+		.getByTestId("transcript-scroller")
+		.evaluate(async (scroller, threadId) => {
+			const viewport = scroller.getBoundingClientRect();
+			const rows = Array.from(
+				scroller.querySelectorAll<HTMLElement>("[data-at]"),
+			);
+			for (const row of rows.reverse()) {
+				const bounds = row.getBoundingClientRect();
+				if (bounds.bottom > viewport.top + viewport.height / 3) continue;
+				const text = row.querySelector("p")?.firstChild?.textContent?.trim();
+				if (!text || !row.dataset.at) continue;
+				const quoteModule = "/src/components/thread/composer/quote.ts";
+				const { quoteOf, sendQuote } = await import(quoteModule);
+				if (
+					sendQuote(threadId, quoteOf(text, { threadId, kind: "transcript" }))
+				)
+					return { key: row.dataset.at, text, top: bounds.top };
+			}
+			throw new Error(
+				"Expected a mounted quote source near the top of the transcript",
+			);
+		}, id);
+	await page
+		.getByTestId("composer-quote")
+		.getByTestId("composer-chip-open")
+		.click();
+	await page.getByRole("button", { name: "Show source" }).click();
+	await settled(page);
+	const quotedRow = page
+		.locator(`[data-testid="transcript"] [data-at="${source.key}"]`)
+		.filter({ has: page.getByText(source.text, { exact: true }) });
+	await expect(quotedRow).toBeInViewport();
+	await expect
+		.poll(async () => (await quotedRow.boundingBox())?.y ?? -1)
+		.toBeGreaterThan(source.top + 50);
 });

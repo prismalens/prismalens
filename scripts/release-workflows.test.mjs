@@ -2640,7 +2640,7 @@ test("build-desktop-app takes a channel defaulting to release and a version defa
 });
 
 /** Runs the attach step over an `apps` folder of `files`, with a gh that logs what it uploads. */
-function attach(files, env) {
+function attach(files, env, legacy = false) {
 	const step = stepOf(
 		"build-desktop-app.yml",
 		"attach",
@@ -2650,6 +2650,16 @@ function attach(files, env) {
 	toolsInto(box);
 	mkdirSync(join(box.dir, "apps"));
 	for (const f of files) writeFileSync(join(box.dir, "apps", f), f);
+	for (const platform of ["win32", "darwin", "linux"]) {
+		const version = env.VERSION || env.TAG.slice(1);
+		const names = desktopNames(version, env.CHANNEL, platform);
+		writeFileSync(
+			join(box.dir, "apps", `desktop-${platform}.txt`),
+			names
+				.filter((name) => !legacy || !/\.(?:AppImage|yml)$/.test(name))
+				.join("\n") + "\n",
+		);
+	}
 	const r = box.run(step, env);
 	return {
 		status: r.status,
@@ -2664,6 +2674,63 @@ const uploadOf = (tag, names) =>
 		.sort()
 		.map((n) => `stage/${n}`)
 		.join(" ")} --repo prismalens/prismalens --clobber`;
+
+test("desktop draft attachment accepts the legacy artifact contract without updater files", () => {
+	const version = "0.5.11";
+	const names = desktopOf(version, "release").filter(
+		(name) => !/\.(?:AppImage|yml)$/.test(name),
+	);
+	const r = attach(
+		names,
+		{ TAG: `v${version}`, CHANNEL: "release", VERSION: "" },
+		true,
+	);
+	assert.equal(r.status, 0, r.out);
+	assert.deepEqual(r.calls, [uploadOf(`v${version}`, names)]);
+});
+
+test("the native build follows the tagged artifact list and requires signing for manifest builds", () => {
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"Build the native installer",
+	);
+	const run = (files, key) => {
+		const box = ghSandbox("exit 1");
+		mkdirSync(join(box.dir, "scripts"));
+		mkdirSync(join(box.dir, "packages", "desktop", "scripts"), {
+			recursive: true,
+		});
+		writeFileSync(
+			join(box.dir, "packages", "desktop", "package.json"),
+			'{"version":"0.5.11"}',
+		);
+		writeFileSync(
+			join(box.dir, "scripts", "release-artifacts.mjs"),
+			"console.log(process.env.TEST_DESKTOP_FILES);",
+		);
+		writeFileSync(
+			join(box.dir, "packages", "desktop", "scripts", "build-app.mjs"),
+			'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync("native", { recursive: true }); appendFileSync("builds", process.argv[2] + "\\n");',
+		);
+		const root = box.dir.replaceAll("\\", "/");
+		const result = box.run(step, {
+			GITHUB_WORKSPACE: root,
+			GITHUB_OUTPUT: `${root}/output`,
+			RUNNER_OS: "Linux",
+			RELEASE_TAG: "v0.5.11",
+			CHANNEL: "release",
+			ELECTRON_BUILDER_UPDATE_SIGN_KEY: key,
+			TEST_DESKTOP_FILES: files,
+		});
+		return [result.status, box.log("builds")];
+	};
+	const legacy = "prismalens-app_0.5.11_amd64-unsigned.deb";
+	const current = `${legacy}\nPrismaLens-Linux-x64.AppImage\nlatest-linux.yml`;
+	assert.deepEqual(run(legacy, ""), [0, ["native"]]);
+	assert.deepEqual(run(current, ""), [1, []]);
+	assert.deepEqual(run(current, "test-key"), [0, ["native", "appimage"]]);
+});
 
 test("the attach step uploads only the matrix's desktop names for a release, leaving screenshots and strays behind", () => {
 	const names = desktopOf("0.5.8", "release");

@@ -12,6 +12,11 @@ const release = vi.hoisted(() => ({
 	installed: [] as string[],
 	nightlyStarted: () => {},
 	finishNightly: Promise.resolve(),
+	checks: [] as string[],
+	stableFails: false,
+	available: true,
+	waitForCheck: Promise.resolve(),
+	installError: undefined as Error | undefined,
 }));
 
 vi.mock("node:fs", async (importOriginal) => ({
@@ -19,16 +24,22 @@ vi.mock("node:fs", async (importOriginal) => ({
 	existsSync: (file: string) => file.endsWith("app-update.yml"),
 }));
 
-vi.mock("electron-updater", () => {
-	class Updater {
+vi.mock("electron-updater", async () => {
+	const { EventEmitter } = await import("node:events");
+	class Updater extends EventEmitter {
 		channel = "latest";
 		version = "";
 		autoDownload = true;
 
 		async checkForUpdates() {
-			this.version = this.channel === "nightly" ? release.nightly : release.stable;
+			const channel = this.channel;
+			release.checks.push(channel);
+			await release.waitForCheck;
+			if (channel === "latest" && release.stableFails)
+				throw new Error("stable lookup unavailable");
+			this.version = channel === "nightly" ? release.nightly : release.stable;
 			return {
-				isUpdateAvailable: true,
+				isUpdateAvailable: release.available,
 				updateInfo: { version: this.version },
 				downloadPromise: this.autoDownload ? this.downloadUpdate() : null,
 			};
@@ -48,10 +59,91 @@ vi.mock("electron-updater", () => {
 		}
 
 		quitAndInstall() {
+			if (release.installError) {
+				this.emit("error", release.installError);
+				return;
+			}
 			release.installed.push(release.ready);
 		}
 	}
 	return { AppImageUpdater: Updater, NsisUpdater: Updater, DebUpdater: Updater, autoUpdater: new Updater() };
+});
+
+it.skipIf(process.platform === "darwin")("reports an install error after the user restarts a downloaded update", async () => {
+	const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+	vi.stubEnv("APPIMAGE", "/fixture/PrismaLens.AppImage");
+	const error = new Error("permission denied");
+	release.installError = error;
+	try {
+		const owner = process.platform === "win32" ? "native-nsis" : "native-appimage";
+		const offer = await checkUpdate(owner, "stable", true);
+		if (offer.kind !== "found") throw new Error("Expected update offer");
+		const download = await offer.update.download;
+		if (!download) throw new Error("Expected downloaded update");
+		const failed = vi.fn();
+		download.restart(failed);
+		expect(failed.mock.calls).toEqual([[error]]);
+	} finally {
+		release.installError = undefined;
+		vi.unstubAllEnvs();
+		if (resources) Object.defineProperty(process, "resourcesPath", resources);
+		else Reflect.deleteProperty(process, "resourcesPath");
+	}
+});
+
+it("looks up only the selected nightly feed for a Scoop desktop install", async () => {
+	release.checks = [];
+	const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+	try {
+		expect(await checkUpdate("scoop", "nightly")).toMatchObject({
+			kind: "found",
+			update: { version: release.nightly },
+		});
+		expect(release.checks).toEqual(["nightly"]);
+	} finally {
+		if (resources) Object.defineProperty(process, "resourcesPath", resources);
+		else Reflect.deleteProperty(process, "resourcesPath");
+	}
+});
+
+it("reports a failed stable lookup when nightly has no available update", async () => {
+	const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+	release.stableFails = true;
+	release.available = false;
+	try {
+		expect(await checkUpdate("native-dmg", "nightly")).toEqual({ kind: "failed" });
+	} finally {
+		release.stableFails = false;
+		release.available = true;
+		if (resources) Object.defineProperty(process, "resourcesPath", resources);
+		else Reflect.deleteProperty(process, "resourcesPath");
+	}
+});
+
+it("queues interactive and read-only macOS checks on the shared updater", async () => {
+	const platform = Object.getOwnPropertyDescriptor(process, "platform");
+	const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+	Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+	release.checks = [];
+	let finish = () => {};
+	release.waitForCheck = new Promise<void>((resolve) => { finish = resolve; });
+	const first = checkUpdate("native-dmg", "nightly", true);
+	const second = checkUpdate("native-dmg", "stable");
+	try {
+		await Promise.resolve();
+		expect(release.checks).toEqual(["latest"]);
+	} finally {
+		finish();
+		await Promise.all([first, second]);
+		release.waitForCheck = Promise.resolve();
+		if (platform) Object.defineProperty(process, "platform", platform);
+		if (resources) Object.defineProperty(process, "resourcesPath", resources);
+		else Reflect.deleteProperty(process, "resourcesPath");
+	}
 });
 
 it.skipIf(process.platform === "darwin")("installs the stable artifact when Stable is requested during a nightly download", async () => {

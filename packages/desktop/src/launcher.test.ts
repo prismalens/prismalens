@@ -295,7 +295,7 @@ describe("planLauncher beside a package manager or a launcher it can't read", ()
 
 	it("adds an entry that opens the persistent AppImage without a mounted icon", () => {
 		const executable = "/home/ada/Downloads/PrismaLens.AppImage";
-		expect(planLauncher(env("linux", {}, { execPath: executable, stamp: "appimage" }), noShortcut)).toEqual({
+		expect(planLauncher(env("linux", { [linuxIcon]: "" }, { execPath: executable, stamp: "appimage" }), noShortcut)).toEqual({
 			kind: "desktop-entry",
 			path: entryPath,
 			contents: desktopEntry(executable, null),

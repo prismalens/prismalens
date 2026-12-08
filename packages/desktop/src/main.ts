@@ -191,7 +191,7 @@ let running = 0;
 /** A newer release this copy's owner can install, once the check has found one. */
 let update: Update | null = null;
 let downloadedUpdate:
-	| (DownloadedUpdate & { channel: UpdateChannel; version: string })
+	| (DownloadedUpdate & Pick<Update, "channel" | "version" | "url">)
 	| null = null;
 /** The app's theme, read from its cookie at boot and pushed by the page after. */
 let theme: Theme = "dark";
@@ -303,8 +303,9 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 			defaultId: 0,
 			cancelId: 1,
 		});
-		if (response === 0) clipboard.writeText(command);
+		return response === 0;
 	},
+	copyCommand: (command) => clipboard.writeText(command),
 	openExternal: (url) => shell.openExternal(url),
 };
 
@@ -1006,6 +1007,7 @@ function prepareRestart(found: Update, interactive = false): void {
 				...download,
 				channel: found.channel,
 				version: found.version,
+				url: found.url,
 			};
 			refreshTray();
 		},
@@ -1032,7 +1034,23 @@ async function confirmUpdateRestart(): Promise<void> {
 		prepared === downloadedUpdate &&
 		prepared.channel === updateChannel()
 	) {
-		prepared.restart();
+		prepared.restart((error) => {
+			console.warn("Desktop update install failed", error);
+			void dialog
+				.showMessageBox({
+					title: TITLE,
+					message: `Couldn't install PrismaLens ${prepared.version}`,
+					detail: "You can retry from the tray or download the release.",
+					buttons: ["Close", "Open release"],
+					cancelId: 0,
+				})
+				.then(({ response }) => {
+					if (response === 1) return shell.openExternal(prepared.url);
+				})
+				.catch((error: unknown) =>
+					console.warn("Could not open update release", error),
+				);
+		});
 	}
 }
 
@@ -1073,6 +1091,7 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 					baseUrl,
 					token: deviceToken,
 					pid: child.pid,
+					appPid: process.pid,
 				}),
 				{ mode: 0o600 },
 			);

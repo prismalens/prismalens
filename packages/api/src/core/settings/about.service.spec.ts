@@ -46,6 +46,26 @@ function about(
 }
 
 describe("AboutService", () => {
+	it("gives a stable Homebrew CLI the command that installs and activates nightly", async () => {
+		const execPath = Object.getOwnPropertyDescriptor(process, "execPath");
+		Object.defineProperty(process, "execPath", {
+			...execPath,
+			value: "/opt/homebrew/Cellar/prismalens/0.6.0/libexec/bin/node",
+		});
+		try {
+			const result = await about(
+				{ PRISMALENS_UPDATE_CHANNEL: "nightly", PRISMALENS_UPDATE_CHECK: "off" },
+				github(false),
+			);
+			expect(result.channel).toBe("homebrew");
+			expect(result.upgradeCommand).toBe(
+				"brew install --skip-link prismalens/tap/prismalens-nightly && brew unlink prismalens && brew link prismalens-nightly",
+			);
+		} finally {
+			if (execPath) Object.defineProperty(process, "execPath", execPath);
+		}
+	});
+
 	it("uses the desktop parent's nightly result without probing GitHub from the backend", async () => {
 		const originalSend = process.send;
 		const requests: unknown[] = [];

@@ -41,6 +41,7 @@ const signingKey = process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 delete process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0"];
 const published = new Map();
+let safeToRemoveWorkspace = true;
 const server = createServer((request, response) => {
 	const { pathname } = new URL(request.url ?? "/", "http://localhost");
 	const name = basename(decodeURIComponent(pathname));
@@ -231,6 +232,25 @@ async function update(executable, directory, channel, from, to, previous) {
 	} finally {
 		console.log(logText());
 		app.kill();
+		if (journey && existsSync(journey.ready)) {
+			const running = JSON.parse(readFileSync(journey.ready, "utf8"));
+			if (running.version === to) {
+				safeToRemoveWorkspace = false;
+				writeFileSync(journey.finish, "");
+				await waitFor("the relaunched app and backend to stop", () =>
+					[running.appPid, running.pid].every((pid) => {
+						try {
+							process.kill(pid, 0);
+							return false;
+						} catch (error) {
+							if (error.code !== "ESRCH") throw error;
+							return true;
+						}
+					}),
+				);
+				safeToRemoveWorkspace = true;
+			}
+		}
 	}
 }
 
@@ -317,7 +337,8 @@ try {
 	server.close();
 	writeFileSync(packageFile, original);
 	try {
-		rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+		if (safeToRemoveWorkspace)
+			rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
 	} catch (error) {
 		console.warn(`Runner will clean up ${temporary}: ${error.message}`);
 	}

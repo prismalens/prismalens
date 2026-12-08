@@ -264,6 +264,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				this.platform,
 				undefined,
 				this.selectedChannel(),
+				this.version,
 			),
 		};
 		if (this.status.phase !== "idle") return base;

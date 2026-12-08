@@ -57,18 +57,23 @@ export async function openUpdateOffer(
 	io: OfferIo & {
 		action: (offer: Update | null) => ReturnType<typeof updateActionFor>;
 		showSource: (label: string) => Promise<void>;
-		showCommand: (command: string, offer: Update | null) => Promise<void>;
+		showCommand: (command: string, offer: Update | null) => Promise<boolean>;
+		copyCommand: (command: string) => void;
 		openExternal: (url: string) => Promise<void>;
 	},
 	after?: () => void,
 ): Promise<void> {
 	const fresh = await offerToOpen(found, checked, io);
 	if (fresh !== undefined) {
+		const channel = io.channel();
 		const action = io.action(fresh);
 		if (action.kind === "source") await io.showSource(action.label);
-		else if (action.kind === "command")
-			await io.showCommand(action.command, fresh);
-		else if (fresh && fresh.channel !== io.channel())
+		else if (action.kind === "command") {
+			if (await io.showCommand(action.command, fresh)) {
+				if (io.channel() === channel) io.copyCommand(action.command);
+				else await openUpdateOffer(fresh, false, io);
+			}
+		} else if (fresh && fresh.channel !== io.channel())
 			await openUpdateOffer(fresh, false, io);
 		else await io.openExternal(fresh?.url ?? action.url);
 	}

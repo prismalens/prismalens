@@ -522,7 +522,7 @@ describe("one prefs snapshot per decision", () => {
 
 	it("autoInstallTick starts no installer when a save disables checks mid-tick", async () => {
 		const { s, installer, prefsReads } = quietInstallerCopy();
-		prefsReads.push(idleChecksOn, notifyChecksOff);
+		prefsReads.push(idleChecksOn, idleChecksOff);
 		expect(await s.autoInstallTick()).toBe(false);
 		expect(installer).not.toHaveBeenCalled();
 	});

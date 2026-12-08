@@ -9,6 +9,7 @@ import {
 	installerDataDir,
 	managerSwitchCommand,
 	uninstallCommand,
+	updateActionFor,
 	upgradeCommand,
 } from "./install-channel.js";
 import { resolveWindowsPowerShell } from "./windows-powershell.js";
@@ -94,4 +95,11 @@ it.skipIf(process.platform !== "win32")("updates a retained Scoop target before 
 	], { encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/);
 	expect(run(0)).toEqual(["update prismalens", "reset prismalens"]);
 	expect(run(1)).toEqual(["update prismalens"]);
+});
+it.each([
+	["homebrew", "darwin", "brew install --cask prismalens/tap/prismalens-app"],
+	["scoop", "win32", "if ((scoop list '^prismalens-app$').Name -contains 'prismalens-app') { scoop update prismalens-app } else { scoop install prismalens/prismalens-app }"],
+] as const)("switches %s to the offered stable desktop package from a nightly", (owner, platform, command) => {
+	expect(updateActionFor("electron", owner, platform, "0.6.0", "nightly", "0.6.0-nightly.20261207.1"))
+		.toEqual({ kind: "command", command });
 });

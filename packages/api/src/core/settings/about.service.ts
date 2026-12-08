@@ -229,7 +229,13 @@ export class AboutService {
 							updateChannel,
 							this.version,
 						)
-					: upgradeCommand(channel, process.platform, undefined, updateChannel),
+					: upgradeCommand(
+							channel,
+							process.platform,
+							undefined,
+							updateChannel,
+							this.version,
+						),
 			uninstallCommand: installedService()
 				? `pl service uninstall && ${uninstallCommand(channel)}`
 				: uninstallCommand(channel),

@@ -23,7 +23,7 @@ const github = {
 } as const;
 
 export interface DownloadedUpdate {
-	restart: () => void;
+	restart: (onFailure?: (error: Error) => void) => void;
 	setInstallOnQuit: (enabled: boolean) => void;
 }
 
@@ -48,14 +48,15 @@ export function checkUpdate(
 	channel: UpdateChannel,
 	download = false,
 ): Promise<UpdateCheck> {
-	const pending = (download ? installTail : checkTail).then(() =>
+	const useInstallQueue = download && process.platform !== "darwin";
+	const pending = (useInstallQueue ? installTail : checkTail).then(() =>
 		check(owner, channel, download),
 	);
 	const settled = pending.then(
 		(result) => (result.kind === "found" ? result.update.download : undefined),
 		() => undefined,
 	);
-	if (download) installTail = settled;
+	if (useInstallQueue) installTail = settled;
 	else checkTail = settled;
 	return pending;
 }
@@ -65,7 +66,8 @@ async function check(
 	channel: UpdateChannel,
 	download: boolean,
 ): Promise<UpdateCheck> {
-	const target = installOwnerEntry(owner).selfUpdate;
+	const entry = installOwnerEntry(owner);
+	const target = entry.selfUpdate;
 	const configured = existsSync(join(process.resourcesPath, "app-update.yml"));
 	const canInstall =
 		configured &&
@@ -98,8 +100,15 @@ async function check(
 		return updater.checkForUpdates();
 	};
 	try {
+		let stableFailed = false;
 		const stable =
-			channel === "nightly" ? await discover("stable").catch(() => null) : null;
+			channel === "nightly" && !entry.packages?.nightly.desktop
+				? await discover("stable").catch((error: unknown) => {
+						stableFailed = true;
+						console.warn("Stable desktop update check failed", error);
+						return null;
+					})
+				: null;
 		let result = await discover(channel).catch((error: unknown) => {
 			if (stable?.isUpdateAvailable) return null;
 			throw error;
@@ -111,7 +120,8 @@ async function check(
 		) {
 			result = canInstall && download ? await discover("stable") : stable;
 		}
-		if (!result) return { kind: "failed" };
+		if (!result || (stableFailed && !result.isUpdateAvailable))
+			return { kind: "failed" };
 		const { version } = result.updateInfo;
 		if (!result.isUpdateAvailable) return { kind: "none" };
 		const generation = canInstall && download ? ++downloadGeneration : null;
@@ -125,19 +135,28 @@ async function check(
 				...(generation !== null && {
 					download: updater
 						.downloadUpdate()
-						.then(() => ({
-							restart: () => {
-								if (generation !== downloadGeneration) return;
-								updater.quitAndInstall({
-									isSilent: true,
-									isForceRunAfter: true,
-								});
-							},
-							setInstallOnQuit: (enabled: boolean) => {
-								if (generation === downloadGeneration)
-									updater.autoInstallEvent = enabled ? "onQuit" : "manual";
-							},
-						}))
+						.then(() => {
+							let restarting = false;
+							return {
+								restart: (onFailure?: (error: Error) => void) => {
+									if (generation !== downloadGeneration || restarting) return;
+									restarting = true;
+									const failed = (error: Error) => {
+										restarting = false;
+										if (generation === downloadGeneration) onFailure?.(error);
+									};
+									updater.once("error", failed);
+									updater.quitAndInstall({
+										isSilent: true,
+										isForceRunAfter: true,
+									});
+								},
+								setInstallOnQuit: (enabled: boolean) => {
+									if (generation === downloadGeneration)
+										updater.autoInstallEvent = enabled ? "onQuit" : "manual";
+								},
+							};
+						})
 						.catch(() => null),
 				}),
 			},

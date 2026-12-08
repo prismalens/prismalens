@@ -122,12 +122,18 @@ export function updateActionFor(
 	installedVersion?: string,
 ): UpdateAction {
 	const entry = installOwnerEntry(owner);
+	const targetChannel =
+		version && entry.packages
+			? isNightlyVersion(version)
+				? "nightly"
+				: "stable"
+			: updateChannel;
 	if (installedVersion) {
 		const installed = isNightlyVersion(installedVersion) ? "nightly" : "stable";
 		const command = managerSwitchCommand(
 			owner,
 			installed,
-			updateChannel,
+			targetChannel,
 			channel === "electron" ? "desktop" : "cli",
 		);
 		if (command) return { kind: "command", command };
@@ -136,7 +142,7 @@ export function updateActionFor(
 	if (typeof action === "function")
 		return {
 			kind: "command",
-			command: action(platform, version, updateChannel),
+			command: action(platform, version, targetChannel),
 		};
 	if (typeof action === "string")
 		return {
@@ -161,6 +167,7 @@ export function upgradeCommand(
 	platform: NodeJS.Platform = process.platform,
 	version?: string,
 	updateChannel: UpdateChannel = "stable",
+	installedVersion?: string,
 ): string {
 	const action = updateActionFor(
 		channel,
@@ -168,6 +175,7 @@ export function upgradeCommand(
 		platform,
 		version,
 		updateChannel,
+		installedVersion,
 	);
 	return action.kind === "command" ? action.command : legacyActionText(action);
 }

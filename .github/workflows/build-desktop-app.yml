@@ -293,16 +293,20 @@ jobs:
         id: native
         env:
           CHANNEL: ${{ inputs.channel || 'release' }}
-          REQUIRE_UPDATE_KEY: ${{ inputs.release-tag != '' && runner.os != 'macOS' }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
           ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ inputs.release-tag != '' && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}
         run: |
-          if [ "$REQUIRE_UPDATE_KEY" = true ] && [ -z "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then
+          version=$(node -p "require('./packages/desktop/package.json').version")
+          platform=$(node -p 'process.platform')
+          expected=$(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$platform")
+          printf '%s\n' "$expected" > "$RUNNER_TEMP/desktop-$platform.txt"
+          if [ -n "$RELEASE_TAG" ] && [ "$RUNNER_OS" != macOS ] && grep -q '\.yml$' <<< "$expected" && [ -z "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then
             echo "::error::Set the repository Actions secret ELECTRON_BUILDER_UPDATE_SIGN_KEY to the base64-encoded Ed25519 PKCS#8 private key."
             exit 1
           fi
           node packages/desktop/scripts/build-app.mjs native --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
           echo "file=$(find "$GITHUB_WORKSPACE/native" -type f ! -name '*.yml')" >> "$GITHUB_OUTPUT"
-          if [ "$RUNNER_OS" = Linux ]; then
+          if grep -q '\.AppImage$' <<< "$expected"; then
             node packages/desktop/scripts/build-app.mjs appimage --channel "$CHANNEL" --out "$GITHUB_WORKSPACE/native"
           fi
 
@@ -349,7 +353,7 @@ jobs:
       - name: Stage the zip and the native installer side by side
         env:
           ZIP: ${{ steps.zip.outputs.name }}
-        run: mkdir -p upload && cp "$ZIP" native/* upload/ && ls -l upload
+        run: mkdir -p upload && cp "$ZIP" native/* "$RUNNER_TEMP"/desktop-*.txt upload/ && ls -l upload
 
       # The zip always rides along (the AppArmor job installs it); attach uploads only the channel's names.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -434,7 +438,12 @@ jobs:
           version="${VERSION:-${TAG#v}}"
           mkdir stage
           for os in win32 darwin linux; do
+            contract="apps/desktop-$os.txt"
+            [ -f "$contract" ] || { echo "::error::the build made no $contract"; exit 1; }
             for name in $(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$os"); do
+              case "$name" in
+                *.AppImage|*.yml) grep -Fxq "$name" "$contract" || continue ;;
+              esac
               [ -f "apps/$name" ] || { echo "::error::the build made no $name"; exit 1; }
               cp "apps/$name" stage/
             done

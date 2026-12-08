@@ -204,7 +204,10 @@ export function scrollToQuote(q: Quote) {
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	for (let n = walker.nextNode(); n; n = walker.nextNode())
 		if (n.textContent?.includes(line)) {
-			n.parentElement?.scrollIntoView({ block: "center" });
+			const source = n.parentElement;
+			const key = source?.closest("[data-at]")?.getAttribute("data-at");
+			if (key && jumpToItem) void jumpToItem(key);
+			else source?.scrollIntoView({ block: "center" });
 			return;
 		}
 }
