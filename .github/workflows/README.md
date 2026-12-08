@@ -1,6 +1,6 @@
 # Workflows
 
-Each workflow file's header comment says what it is for and when it runs. This file adds what YAML cannot: what blocks a merge, what a contributor must keep true when editing a workflow, what a workflow needs from the repository settings, and how to run the things people run by hand.
+Each workflow file's header comment says what it is for and when it runs. This file adds what YAML cannot: what blocks a merge, what to keep true when editing a workflow, and what a workflow needs from the repository settings.
 
 ## The merge gate
 
@@ -11,20 +11,20 @@ Ruleset `18441175` on `main` is the authority. Edit it with `gh api repos/prisma
 | `CI gate` | `ci.yml`, job `ci-gate` |
 | `Validate PR title (conventional commits)` | `pr-title.yml`, job `validate` |
 
-It also sets `required_review_thread_resolution: true`: an unresolved review thread blocks the merge button with no workflow in the path. Nothing else blocks a merge, however red it looks.
+It also sets `required_review_thread_resolution: true`: an unresolved review thread blocks the merge button with no workflow in the path. Nothing else blocks a merge.
 
 - `CI gate` fails unless every job it `needs` succeeded, and accepts a skipped job only where `scripts/ci-plan.mjs` says `false` for that job's tier. When red, it labels each failed job `failed`, `timed out`, `never started` or `cancelled mid-run` (`scripts/ci-gate-report.mjs`), and says when `gh run rerun --failed` is enough.
 - A red gate means the code is wrong, never that a free model was slow or refused (#884): no job spends a model call (#914).
 - `strict_required_status_checks_policy` is `false`. With many PRs open, strict would make every merge invalidate the rest; the push run on `main` is the backstop for two green PRs that break `main` together.
 - There is no merge queue in the ruleset (#1023): a PR can merge without a run on top of current `main`. `ci.yml` and `pr-title.yml` also run on `merge_group`, so a queue can be switched on without a workflow edit. A merge group plans like a push to `main`. `pr-title.yml` passes there with its title step skipped.
-- A check that must block a merge joins `CI gate`'s `needs`. A separate workflow file is advisory, because the ruleset requires only the two contexts above. Prefer native GitHub rules to emulating workflows.
+- A check that must block a merge joins `CI gate`'s `needs`. A separate workflow file is advisory, because the ruleset requires only the two contexts above. Prefer native GitHub rules to emulating ones.
 
 ## What a CI run runs
 
 The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`skip`, `code`, `e2e`, `intake`, `full`, `agents`, `installer`, `reused`, `defer`, `draft`) and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
 
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. A renamed file counts under both its names.
-- Ordinary PRs skip agent qualification and the upgrade chain; `reused` release PRs also skip tests and lint. The `full-ci` label is read at the next push. To run proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
+- Ordinary PRs skip agent qualification and the upgrade chain; `reused` release PRs skip tests and lint; `Base run passed` waits for their base's push run. The `full-ci` label is read at the next push. To run proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`. Code changes run `build`, affected unit tests, `e2e-changed` and the install ownership matrix. Lint runs on changed drafts. The full browser suite, tarball jobs, clock-ahead tests, installer tests and remaining proofs wait for the ready run. The plan job is named `Plan (draft)`, and `scripts/ci-plan.mjs` never counts it as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
@@ -33,7 +33,7 @@ The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers (`ski
 
 ## `e2e-browser.yml`
 
-The suite runs as 8 shards plus two reset legs, each on its own runner with its own stacks, within a 15-minute limit. The reset legs split the `@reset-data` tests, and `reset-2` then runs those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `behaviour` reads the shards' reports for `@behaviour:` coverage. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR.
+The suite runs as 8 shards plus two reset legs, each on its own runner with its own stacks, within a 15-minute limit. The reset legs split the `@reset-data` tests, and `reset-2` then runs those tagged `@quarantine`, which leave the `chromium` and `journeys` projects and run under `continue-on-error`. `behaviour` reads the shards' reports for `@behaviour:` coverage. `e2e-browser-mobile.yml` runs the `@responsive` journeys nightly and by hand, never on a PR. Dispatch inputs pick legs, specs and repeats.
 
 ## `nightly.yml`
 
