@@ -1084,9 +1084,16 @@ export class ThreadTreeService
 	}
 
 	private async deliverEach(queued: ThreadMessageRow[]): Promise<void> {
+		// A receiver that refused a reopen refuses it for every message this pass, so it is asked once.
+		const refused = new Set<string>();
 		for (const m of queued) {
+			if (refused.has(m.toId)) {
+				this.putOff.defer(m.id);
+				this.refuse(m.id);
+				continue;
+			}
 			try {
-				await this.deliverMessage(m);
+				if ((await this.deliverMessage(m)) === "refused") refused.add(m.toId);
 			} catch (e) {
 				// One failing delivery is put off and logged; the rest of the pass goes on.
 				logger.warn(
@@ -1098,7 +1105,7 @@ export class ThreadTreeService
 		}
 	}
 
-	private async deliverMessage(m: ThreadMessageRow): Promise<void> {
+	private async deliverMessage(m: ThreadMessageRow): Promise<"refused" | void> {
 		const text = await treeMessageText(this.prisma, m);
 		// A limit's resume may have carried it since this pass read it.
 		const fresh = await this.prisma.threadMessage.findUnique({
@@ -1114,7 +1121,7 @@ export class ThreadTreeService
 		if (got.state !== "delivered") {
 			this.putOff.defer(m.id);
 			if (got.state === "later") this.refuse(m.id);
-			return;
+			return got.state === "later" && got.refused ? "refused" : undefined;
 		}
 		this.refused.delete(m.id);
 		await this.prisma.threadMessage.updateMany({

@@ -1166,12 +1166,16 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 		dispatch.resumeInvestigation.mockImplementation(async () => {
 			throw new FollowUpRefused("Pick an agent to continue in.");
 		});
+		let reopens = 0;
 		try {
 			value(await tree.send(root.id, { to: `/threads/${running}`, text: "fresh news", mode: "queue", requestId: "fresh" }));
 			await tree.drain();
+			reopens = dispatch.resumeInvestigation.mock.calls.filter(([id]) => id === ended).length;
 		} finally {
 			restoreResume();
 		}
+		// One refused reopen per pass for the thread, not one per message waiting for it.
+		expect(reopens).toBe(2);
 		expect(sent.some((m) => m.id === running && m.text.includes("fresh news"))).toBe(true);
 		expect(await prisma.threadMessage.count({ where: { toId: ended, state: "queued" } })).toBe(101);
 	});
