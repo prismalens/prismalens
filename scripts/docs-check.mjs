@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
+import { keywordDrift } from "./positioning.mjs";
 
 const PNPM_BUILTINS = new Set(
 	"add audit config create dlx exec install i import init licenses link list ls outdated pack prune publish rebuild remove rm root run setup store test unlink update up why approve-builds".split(
@@ -213,6 +214,7 @@ export function run(root) {
 		const text = readFileSync(join(root, f), "utf8");
 		problems.push(...privateNotes(f, text), ...retiredKb(f, text));
 	}
+	problems.push(...keywordDrift(root));
 	for (const f of Object.keys(budgets))
 		if (!docs.includes(f))
 			problems.push(`scripts/docs-budgets.json: ${f} has a budget but no file`);

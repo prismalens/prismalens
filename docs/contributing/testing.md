@@ -8,7 +8,8 @@ Test behaviour once its shape settles. The app changes weekly, so a test pins wh
 
 - A bug fix starts with a test that fails on the bug, at the highest seam that shows it (a journey, a route, a service's public method), then the fix.
 - A feature may start as a spike. Before its PR is ready it has tests at its public seam, or a journey, for the behaviour it ships. A test that breaks on a behaviour-preserving refactor tests the wrong thing: write none first for internals the next change will move.
-- Coverage shows a reviewer what is untested. Each package's floor in its `vitest.config.ts` is a ratchet: raise it, never lower it. A new module needs no per-file entry. On a PR, the *Unit tests* job lists the added lines no test runs, in its summary and as notices on the diff (`scripts/changed-line-coverage.mjs`); it never fails. CodeRabbit reviews tests against the test rules in `AGENTS.md`.
+- A change cleans up the test files it touches: cut tests of DOM, framework or language basics, type-checker guarantees, implementation details, or another test's claim at the same seam; move a slow or timer-based test that guards real behaviour to a fake clock or an event wait; keep real-time race guards, coverage floors and any test that alone kills a mutant; list each cut in the PR body.
+- Coverage shows a reviewer what is untested. Each package's floor in its `vitest.config.ts` is a ratchet: raise it, never lower it. On a PR, the *Unit tests* job lists the added lines no test runs, in its summary and as notices on the diff (`scripts/changed-line-coverage.mjs`); it never fails.
 
 A frontend unit test that reaches the API fails (`packages/frontend/src/test-setup.ts`): mock the hook or give the component the data it reads. Every PR touching `packages/frontend` ships or extends a spec covering its changed surface.
 
@@ -36,9 +37,19 @@ A test that passes only on a retry is quarantined, not retried. Tag it `@quarant
   Scenario: A new alert's row appears without a reload
 ```
 
-It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. Every run lists its flaky and failed tests in the job summary, and on the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.
+It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine` projects, and the issue closes only when the tag comes off. On the default branch a failing one opens or updates the `Quarantined e2e tests failing` issue.
 
 `pnpm quarantine:check` (`scripts/quarantine-check.mjs`) runs in `pnpm format-and-lint` and reads issue state through `gh`. It fails when a tag names no open issue on its own line, when more than 5 tags exist, or when a named issue is 14 or more days old. Past the limit, fix or delete a test.
+
+## One CI job, alone
+
+`e2e-browser.yml` takes dispatch inputs: legs, spec filters, a title regex and a repeat count. Each picked leg runs every filtered test:
+
+```bash
+gh workflow run e2e-browser.yml --ref <branch> -f linux='[1]' -f windows='[]' -f specs=e2e/thread-list -f repeat_each=10
+```
+
+`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job and its needs under act 0.2.98 in the image `.actrc` pins by digest. On Windows, run it from a clone inside a WSL distro with Docker. Its defaults (host network, 2 Playwright workers, empty Docker credentials) are explained in `scripts/ci-local.mjs`. act ignores `concurrency`, `timeout-minutes` and OIDC; hosted CI stays the proof.
 
 ## The agent loop
 
@@ -62,6 +73,4 @@ pnpm --filter "@prismalens/contracts..." build
 node scripts/admission-fake.mjs claude-code "$PWD" --repeat 3   # --only admission|matrix, --rows a,b, --journal
 ```
 
-Each matrix row is one file in `scripts/fakes/scenarios/rows/`: the fixtures that script the model, the outcome PrismaLens must reach (`report`, `fault`, `error`, `exited`, `cancelled`, `cancelled-orphaned`), and any agent that legitimately differs, with its reason. A row passes on what the engine observed (its events, the files and processes the run left), never on model text.
-
-To turn a user's failed run into a row, read its `transcript.jsonl` and write the model's steps (a tool call, a refusal, an HTTP status) as fixtures in your own words. `[row:<name>]` is the marker the matrix puts in the row's prompt; `$shell`, `$command`, `$incident_get` and `$report` stand for the agent's shell tool, its argument, the gateway tool and a valid report; every other key is aimock's. Then run it per agent with `--only matrix --rows <name> --journal`. Never commit an agent's request body (system prompt, tool descriptions): `scenario-fixtures.test.ts` fails on a request key or an overlong string.
+Each matrix row is one file in `scripts/fakes/scenarios/rows/`; its README says what a row holds and how to turn a user's failed run into one.

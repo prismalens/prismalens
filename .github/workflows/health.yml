@@ -1,0 +1,58 @@
+# The weekly health report (scripts/health-report.mjs): one comment on the open `Repo health` issue with
+# nightly failures by job, every budget's headroom, runs that passed only on a rerun, tests skipped by
+# name and positioning drift. Anything red, or under 1% headroom, is listed under "Needs action".
+name: Health
+
+on:
+  schedule:
+    # Mondays 06:37 UTC, after the weekly telemetry health run.
+    - cron: '37 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      post:
+        description: "Comment on the Repo health issue; off prints the report to the job log only"
+        type: boolean
+        default: true
+
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Weekly health report
+    if: github.repository == 'prismalens/prismalens'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # The skipped-test scan parses with TypeScript.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Post the report
+        # Named, so GitHub adds pipefail and a failed report stays red through tee.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.post && '--dry-run' || '' }}
+        run: node scripts/health-report.mjs $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"

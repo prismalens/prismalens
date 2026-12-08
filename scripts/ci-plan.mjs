@@ -9,8 +9,8 @@
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
-//   reused  "true": a release PR that changes only release metadata (manifests: their version), on a base commit whose push run passed;
-//           unit tests, the clock-ahead run, e2e and lint do not repeat, and the shipping proofs still run.
+//   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
+//           run, e2e and lint do not repeat, the shipping proofs still run, and `Base run passed` waits for the base's push run.
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
 //   scan    "true": the import scan or its history readers changed; `proofs.yml` runs its strace gate (#1239).
 //   installer "true": `full` is on (any `scripts/install/` change turns it on), or a push or merge group; the Windows installer test runs.
@@ -159,7 +159,6 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   sameTreeAs?: string | null,
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
- *   basePassed?: boolean,
  *   metadataOnly?: boolean,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
@@ -236,7 +235,6 @@ function planFull({
 	sameTreeAs = null,
 	draft = false,
 	readyOnPassedHead = false,
-	basePassed = false,
 	metadataOnly = false,
 }) {
 	const none = {
@@ -298,13 +296,13 @@ function planFull({
 		};
 	const release = headRef.startsWith("release-please--");
 	const forced = labels.includes("full-ci");
-	if (release && !forced && basePassed && metadataOnly)
+	if (release && !forced && metadataOnly)
 		return {
 			...everything,
 			e2e: false,
 			reused: true,
 			reason:
-				"release PR on a passed base: unit tests, e2e and lint are the base's; the shipping proofs run",
+				"release PR of release metadata: unit tests, e2e and lint are the base's push run, which `Base run passed` waits for; the shipping proofs run",
 		};
 	if (release || forced)
 		return {
@@ -358,19 +356,51 @@ function planFull({
 }
 
 /**
- * Whether `sha` has a successful push run of `CI`.
+ * Waits for `sha`'s push run of `CI` to finish; it passes when one run on it succeeded.
+ * A release PR is often marked ready while main's run on its base is still going (#1367).
  * @param {string | undefined} repo
  * @param {string} sha
- * @param {(args: string[]) => string} [run]
+ * @param {{ run?: (args: string[]) => string, sleep?: (ms: number) => Promise<void>, now?: () => number, deadline?: number, poll?: number }} [opts]
+ * @returns {Promise<{ passed: boolean, why: string }>}
  */
-export function pushRunPassed(repo, sha, run = gh) {
-	const count = run([
-		"api",
-		`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&status=success`,
-		"--jq",
-		".total_count",
-	]);
-	return Number(count) > 0;
+export async function awaitPushRun(
+	repo,
+	sha,
+	{
+		run = gh,
+		sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+		now = Date.now,
+		deadline = 60 * 60_000,
+		poll = 30_000,
+	} = {},
+) {
+	const start = now();
+	for (;;) {
+		/** @type {{ status: string, conclusion: string | null }[]} */
+		const runs = JSON.parse(
+			run([
+				"api",
+				`repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push`,
+				"--jq",
+				"[.workflow_runs[] | {status, conclusion}]",
+			]),
+		);
+		if (runs.some((r) => r.conclusion === "success"))
+			return { passed: true, why: `CI push run on ${sha} passed` };
+		if (runs.length === 0)
+			return { passed: false, why: `no CI push run on ${sha}` };
+		if (runs.every((r) => r.status === "completed"))
+			return {
+				passed: false,
+				why: `CI push run on ${sha} ended ${runs[0]?.conclusion}`,
+			};
+		if (now() - start >= deadline)
+			return {
+				passed: false,
+				why: `CI push run on ${sha} still running after ${(now() - start) / 60_000} min`,
+			};
+		await sleep(poll);
+	}
 }
 
 /** @param {string[]} args */
@@ -512,7 +542,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			console.log(`pass lookup failed, running everything: ${error}`);
 		}
 	}
-	let basePassed = false;
+	let base = "";
 	let metadataOnly = false;
 	if (
 		event === "pull_request" &&
@@ -520,15 +550,13 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	) {
 		try {
 			// HEAD is the merge commit, so its first parent is the base tip this PR is built on.
-			const base = git(["rev-parse", "HEAD^1"]).trim();
-			basePassed = pushRunPassed(env.REPO, base);
+			base = git(["rev-parse", "HEAD^1"]).trim();
 			metadataOnly = releaseMetadataOnly(files, gitShow);
 		} catch (error) {
 			console.log(`base lookup failed, running everything: ${error}`);
 		}
 	}
 	const result = plan({
-		basePassed,
 		metadataOnly,
 		event,
 		files,
@@ -552,6 +580,7 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
 		`reused=${Boolean(result.reused)}`,
+		`base=${result.reused ? base : ""}`,
 		`reason=${result.reason}`,
 	];
 	console.log(lines.join("\n"));
@@ -580,5 +609,20 @@ function releaseOnly(/** @type {NodeJS.ProcessEnv} */ env) {
 		appendFileSync(env.GITHUB_OUTPUT, `metadata=${metadata}\n`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-	(process.argv[2] === "release-only" ? releaseOnly : main)(process.env);
+/** `await-base <sha>`: the `Base run passed` job; exits 1 unless the base's push run passed. */
+async function awaitBase(/** @type {NodeJS.ProcessEnv} */ env) {
+	const { passed, why } = await awaitPushRun(env.REPO, String(process.argv[3]));
+	console.log(
+		passed ? why : `::error::${why}; rerun it, or label the PR full-ci`,
+	);
+	if (!passed) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	const command = process.argv[2];
+	await (command === "release-only"
+		? releaseOnly
+		: command === "await-base"
+			? awaitBase
+			: main)(process.env);
+}

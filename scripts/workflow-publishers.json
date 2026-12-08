@@ -967,11 +967,12 @@
 				}
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD --repeat-each=\"$E2E_REPEAT\" ${E2E_GREP:+\"--grep=$E2E_GREP\"} $E2E_FILTER",
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-main.json",
-					"PWTEST_SHARD_WEIGHTS": "84:59:44:36:55:86:52:51"
+					"PWTEST_SHARD_WEIGHTS": "84:59:44:36:55:86:52:51",
+					"SHARD": "${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}"
 				}
 			},
 			{
@@ -980,14 +981,15 @@
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=${{ matrix.shard }}/8",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic $SHARD --repeat-each=\"$E2E_REPEAT\" ${E2E_GREP:+\"--grep=$E2E_GREP\"} $E2E_FILTER",
 				"cwd": ".",
 				"env": {
 					"PRISMALENS_E2E_BUILT": "1",
 					"PRISMALENS_SIM_PREBUILT": "1",
 					"PRISMALENS_E2E_BASIC_ONLY": "1",
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-basic.json",
-					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/packages/frontend/playwright-report/basic"
+					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/packages/frontend/playwright-report/basic",
+					"SHARD": "${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}"
 				}
 			},
 			{
@@ -996,11 +998,12 @@
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --shard=${{ matrix.shard == 'reset-1' && '1' || '2' }}/2",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SHARD --repeat-each=\"$E2E_REPEAT\" ${E2E_GREP:+\"--grep=$E2E_GREP\"} $E2E_FILTER",
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-reset.json",
-					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/packages/frontend/playwright-report-reset"
+					"PLAYWRIGHT_HTML_OUTPUT_DIR": "${{ github.workspace }}/packages/frontend/playwright-report-reset",
+					"SHARD": "${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/2', matrix.shard == 'reset-1' && '1' || '2') }}"
 				}
 			},
 			{
@@ -1009,7 +1012,7 @@
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine",
+				"run": "pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine --pass-with-no-tests --repeat-each=\"$E2E_REPEAT\" ${E2E_GREP:+\"--grep=$E2E_GREP\"} $E2E_FILTER",
 				"cwd": ".",
 				"env": {
 					"PLAYWRIGHT_JSON_OUTPUT_NAME": "${{ runner.temp }}/playwright-quarantine.json",
@@ -1037,6 +1040,15 @@
 				"with": {
 					"name": "behaviour-e2e-${{ matrix.shard }}",
 					"path": "${{ runner.temp }}/playwright-main.json",
+					"retention-days": 1
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "focused-linux-${{ matrix.shard }}",
+					"path": "${{ runner.temp }}/playwright-*.json",
 					"retention-days": 1
 				},
 				"env": null
