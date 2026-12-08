@@ -110,7 +110,7 @@ function store(events: CanonicalEvent[] = []) {
 	const bus = { publish: vi.fn(() => 1) };
 	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })) };
 	const make = () => new AsksService(prisma as never, dispatch as never, investigations as never, bus as never);
-	return { make, rows, log, dispatch, bus, pushes, prisma };
+	return { make, rows, log, dispatch, bus, pushes, prisma, investigations };
 }
 
 const toolAsk = {
@@ -283,6 +283,19 @@ describe("AsksService (#1024)", () => {
 			svc.answer(THREAD, legacy, approve, { host: true, via: "run" }),
 		).rejects.toBeInstanceOf(AskForbidden);
 		expect(await svc.get("0b3c2f1e-1111-4222-8333-444455556666")).toBeNull();
+	});
+
+	it("acknowledges a live approval without rereading the event history", async () => {
+		const { make, dispatch, investigations } = store();
+		await expect(
+			make().answer(THREAD, "agent-ask", approve, DEVICE),
+		).resolves.toEqual({ outcome: "approved" });
+		expect(dispatch.answerAsk).toHaveBeenCalledExactlyOnceWith(
+			THREAD,
+			"agent-ask",
+			approve,
+		);
+		expect(investigations.allEvents).not.toHaveBeenCalled();
 	});
 
 	it("an answer the agent's form refuses is a 400 and the ask stays open, not a 409", async () => {

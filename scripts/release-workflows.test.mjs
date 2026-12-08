@@ -17,6 +17,7 @@ import {
 	readFileSync,
 	realpathSync,
 	renameSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -942,10 +943,27 @@ test("the workflow publisher allow-list matches, and the Windows gate is not a p
 	);
 });
 
+function spawnPowerShell(exe, args, env = {}) {
+	const cache = mkdtempSync(join(tmpdir(), "pl-pwsh-cache-"));
+	try {
+		// Concurrent pwsh starts can corrupt a shared startup profile (PowerShell/PowerShell#26528).
+		return spawnSync(exe, args, {
+			encoding: "utf8",
+			env: { ...process.env, ...env, XDG_CACHE_HOME: cache },
+		});
+	} finally {
+		rmSync(cache, { recursive: true, force: true });
+	}
+}
+
 const POWERSHELL = ["pwsh", "powershell"].find(
 	(exe) =>
-		spawnSync(exe, ["-NoProfile", "-NonInteractive", "-Command", "exit 0"])
-			.status === 0,
+		spawnPowerShell(exe, [
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			"exit 0",
+		]).status === 0,
 );
 const needsPowerShell = {
 	skip: POWERSHELL ? false : "no pwsh or powershell on PATH to run the step",
@@ -973,7 +991,7 @@ function runPwsh(step, env, stubs) {
 		main,
 		`\ufeff${stubs}\ntry { . '${body}' } catch { [Console]::Out.WriteLine("THREW: $($_.Exception.Message)"); exit 1 }\nexit 0\n`,
 	);
-	const r = spawnSync(
+	const r = spawnPowerShell(
 		POWERSHELL,
 		[
 			"-NoProfile",
@@ -983,7 +1001,7 @@ function runPwsh(step, env, stubs) {
 			"-File",
 			main,
 		],
-		{ encoding: "utf8", env: { ...process.env, ...env } },
+		env,
 	);
 	return {
 		status: r.status,

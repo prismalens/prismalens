@@ -448,9 +448,11 @@ for (const agentId of HARNESS_IDS) {
 						await send(page, BASIC_JOURNEY.prompts.always);
 						await answer(page, id, "always", always, testInfo);
 						await page.reload();
-						await expect(reply(page, BASIC_JOURNEY.reply(always))).toHaveCount(
-							1,
-						);
+						await expect
+							.poll(() =>
+								storedReplyCount(page, id, BASIC_JOURNEY.reply(always)),
+							)
+							.toBe(1);
 					});
 				}
 

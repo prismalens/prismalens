@@ -31,11 +31,15 @@ import type {
 import { requireOperate } from "../../core/auth/owner.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { requireReadyHarness } from "../../core/harness/ready-harness.js";
+import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import { IntegrationsService } from "../integrations/integrations.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import {
+	InvestigationsService,
+	isForeignKeyViolation,
+} from "../investigations/investigations.service.js";
 import { ReferencesService } from "../references/references.service.js";
 import type { CreateIncidentDto, UpdateIncidentDto } from "./dto/index.js";
 import { IncidentsService, type MergeRefusal } from "./incidents.service.js";
@@ -297,14 +301,17 @@ export class IncidentsController {
 					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).
-					const { investigation, created } =
-						await this.investigationsService.startOrGet({
+					const { investigation, created } = await this.investigationsService
+						.startOrGet({
 							incidentId: input.id,
 							afterResolve: isIncidentEnded(incident.status),
 							triggerType: "manual",
 							title: input.brief?.trim().split("\n")[0]?.slice(0, 120) || null,
 							accessLevel: input.accessLevel ?? null,
-						});
+						})
+						.catch((error: unknown) =>
+							this.rethrowRunStartError(error, input.id),
+						);
 					if (!created) {
 						return {
 							incidentId: input.id,
@@ -363,15 +370,18 @@ export class IncidentsController {
 						threadId: null,
 						scope: input.draftScope ?? `new:incident:${input.id}`,
 					});
-					const { investigation, created } =
-						await this.investigationsService.startOrGet({
+					const { investigation, created } = await this.investigationsService
+						.startOrGet({
 							incidentId: input.id,
 							afterResolve: isIncidentEnded(incident.status),
 							triggerType: "manual",
 							kind: "chat",
 							title: (input.text || attachments[0]?.name || "").slice(0, 120),
 							accessLevel: input.accessLevel ?? null,
-						});
+						})
+						.catch((error: unknown) =>
+							this.rethrowRunStartError(error, input.id),
+						);
 					// Never hand the message to the live run silently (#673 review M7).
 					if (!created) {
 						const runs = await this.investigationsService.findByIncidentId(
@@ -480,6 +490,24 @@ export class IncidentsController {
 	}
 
 	/** No run starts on an agent that is missing or not signed in (#520, #673 w9); the run's own agent when it names one (w52). */
+	private async rethrowRunStartError(
+		error: unknown,
+		incidentId: string,
+	): Promise<never> {
+		if (error instanceof ResetInProgressError) {
+			throw new ORPCError("CONFLICT", { message: error.message });
+		}
+		if (
+			isForeignKeyViolation(error) &&
+			!(await this.incidentsService.findById(incidentId))
+		) {
+			throw new ORPCError("NOT_FOUND", {
+				message: `Incident ${incidentId} not found`,
+			});
+		}
+		throw error;
+	}
+
 	private requireReadyHarness(requested: RunChoice = {}): Promise<RunChoice> {
 		return requireReadyHarness(this.harnessService, requested);
 	}

@@ -11,6 +11,7 @@ import net from "node:net";
 import { join } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import workerThreads from "node:worker_threads";
 import { beforeEach, vi } from "vitest";
 
 /** The date every small test starts on; the moved-clock CI leg proves no test reads another. */
@@ -46,6 +47,16 @@ block(net.Socket.prototype, ["connect"], "the network");
 block(net.Server.prototype, ["listen"], "the network");
 block(http.Agent.prototype, ["createConnection"], "the network");
 block(tls, ["connect"], "the network");
+const Worker = workerThreads.Worker;
+Object.assign(workerThreads, {
+	Worker: class extends Worker {
+		constructor(...args: ConstructorParameters<typeof Worker>) {
+			if (/\/sqlite-worker\.[jt]s$/.test(String(args[0])))
+				refuse("a SQLite database (Worker)")();
+			super(...args);
+		}
+	},
+});
 syncBuiltinESMExports();
 
 // The SQLite driver is a CommonJS dependency of the database package, so it is patched where that

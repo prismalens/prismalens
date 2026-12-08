@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { BrowserStreamEvent } from "@prismalens/contracts";
+import type { CDPSession } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import { type LaunchFailure, launchEngine } from "./browser-engine.js";
+import * as browserEngine from "./browser-engine.js";
 import { BrowserHostService } from "./browser-host.service.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -33,8 +36,8 @@ async function nextEvent(
 
 beforeAll(async () => {
 	const probeDir = mkdtempSync(join(tmpdir(), "pl-browser-probe-"));
-	const failures: LaunchFailure[] = [];
-	const probe = await launchEngine(probeDir, failures, 45_000);
+	const failures: browserEngine.LaunchFailure[] = [];
+	const probe = await browserEngine.launchEngine(probeDir, failures, 45_000);
 	await probe?.context.close();
 	rmSync(probeDir, { recursive: true, force: true, maxRetries: 5 });
 	if (!probe) {
@@ -66,12 +69,29 @@ afterAll(async () => {
 }, 30_000);
 
 describe("BrowserHostService.resize", () => {
-	it("resizes the page viewport, reports it on watch's first frame, restarts active screencast, and applies remembered size to later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
+	it("publishes initial and resized frames without relying on CDP, preserves the resize frame when an old CDP frame arrives, and remembers the size for later tabs (skipped when no Chromium engine is installed)", async (ctx) => {
 		if (skipReason) {
 			ctx.skip(skipReason);
 			return;
 		}
 
+		const casts: CDPSession[] = [];
+		const launch = browserEngine.launchEngine;
+		const launchSpy = vi.spyOn(browserEngine, "launchEngine").mockImplementation(async (...args) => {
+			const engine = await launch(...args);
+			if (engine) {
+				const newSession = engine.context.newCDPSession.bind(engine.context);
+				vi.spyOn(engine.context, "newCDPSession").mockImplementation(async (target) => {
+					const session = await newSession(target);
+					vi.spyOn(session, "on").mockReturnValue(session);
+					vi.spyOn(session, "send");
+					casts.push(session);
+					return session;
+				});
+			}
+			return engine;
+		});
+		ctx.onTestFinished(() => { launchSpy.mockRestore(); });
 		const tab1 = await service.openByUser("th-resize", base);
 		await service.resize("th-resize", tab1.id, { width: 640, height: 480 });
 
@@ -87,16 +107,67 @@ describe("BrowserHostService.resize", () => {
 				width: 640,
 				height: 480,
 			});
-
-			// Resizing while casting restarts the screencast at the new size.
 			await service.resize("th-resize", tab1.id, { width: 500, height: 360 });
-			await service.navigateByUser("th-resize", tab1.id, "reload");
-			const resizedFrame = await nextEvent(
-				stream1,
-				(e) => e.kind === "frame" && e.width === 500 && e.height === 360,
-			);
+			expect(casts[0]?.send).toHaveBeenLastCalledWith("Page.startScreencast", {
+				format: "jpeg",
+				quality: 60,
+				maxWidth: 500,
+				maxHeight: 360,
+				everyNthFrame: 1,
+			});
+			const cast = casts[0];
+			if (!cast) throw new Error("browser did not open a CDP session");
+			const onFrame = vi.mocked(cast.on).mock.calls.find(
+				([event]) => String(event) === "Page.screencastFrame",
+			)?.[1];
+			if (!onFrame) throw new Error("browser did not subscribe to CDP frames");
+			const stale = {
+				method: "Page.screencastFrame",
+				data: "old-frame",
+				sessionId: 0,
+				metadata: { deviceWidth: 640, deviceHeight: 480 },
+			};
+			onFrame(stale);
+			expect(cast.send).toHaveBeenLastCalledWith("Page.screencastFrameAck", {
+				sessionId: 0,
+			});
+			const resizedFrame = await Promise.race([
+				nextEvent(stream1, (e) => e.kind === "frame"),
+				setImmediate("resize completed without publishing a frame"),
+			]);
 			expect(resizedFrame).toMatchObject({
 				kind: "frame",
+				width: 500,
+				height: 360,
+			});
+			assert(typeof resizedFrame === "object" && resizedFrame.kind === "frame");
+			expect(
+				Buffer.from(resizedFrame.data, "base64").subarray(0, 3).toString("hex"),
+			).toBe("ffd8ff");
+			const dimensions = await cast.send("Runtime.evaluate", {
+				expression: `(async () => {
+					const image = new Image();
+					image.src = ${JSON.stringify(`data:image/jpeg;base64,${resizedFrame.data}`)};
+					await image.decode();
+					return [image.naturalWidth, image.naturalHeight];
+				})()`,
+				awaitPromise: true,
+				returnByValue: true,
+			});
+			expect(dimensions.result.value).toEqual([500, 360]);
+			const live = {
+				...stale,
+				data: "live-frame",
+				sessionId: 1,
+				metadata: { deviceWidth: 500, deviceHeight: 360 },
+			};
+			onFrame(live);
+			expect(cast.send).toHaveBeenLastCalledWith("Page.screencastFrameAck", {
+				sessionId: 1,
+			});
+			expect(await nextEvent(stream1, (e) => e.kind === "frame")).toEqual({
+				kind: "frame",
+				data: "live-frame",
 				width: 500,
 				height: 360,
 			});
