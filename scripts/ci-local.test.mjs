@@ -76,7 +76,7 @@ test("actArgs passes the rest of the command line through to act and omits the m
 		[
 			"push",
 			"-W",
-			".github/workflows/ci.yml",
+			"/tmp/w/ci.yml",
 			"-j",
 			"lint",
 			"--rm",

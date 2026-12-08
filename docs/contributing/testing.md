@@ -40,6 +40,16 @@ It then runs in the non-blocking `chromium-quarantine` and `journeys-quarantine`
 
 `pnpm quarantine:check` (`scripts/quarantine-check.mjs`) runs in `pnpm format-and-lint` and reads issue state through `gh`. It fails when a tag names no open issue on its own line, when more than 5 tags exist, or when a named issue is 14 or more days old. Past the limit, fix or delete a test.
 
+## One CI job, alone
+
+`e2e-browser.yml` takes dispatch inputs: Linux and Windows legs as JSON, spec filters, a title regex and a repeat count. Each picked leg runs every filtered test, so legs add parallel copies:
+
+```bash
+gh workflow run e2e-browser.yml --ref <branch> -f linux='[1]' -f windows='[]' -f specs=e2e/thread-list -f repeat_each=10
+```
+
+`pnpm ci:local <job|file:job> [--shard N] [-- act args]` runs a Linux job, and the jobs it needs, under act 0.2.98 in the image `.actrc` pins by digest. It needs Docker; on Windows run it from a clone on a WSL distro's own filesystem. It passes the host network, caps Playwright at 2 workers (act shows every host CPU) and gives Docker an empty credential config, so the host's helper is never called. act reproduces, it does not prove: it ignores `concurrency`, `timeout-minutes` and OIDC, so the hosted run stays the PR's proof.
+
 ## The agent loop
 
 A PR never waits on a live model, and nothing here spends money on one.
@@ -62,6 +72,4 @@ pnpm --filter "@prismalens/contracts..." build
 node scripts/admission-fake.mjs claude-code "$PWD" --repeat 3   # --only admission|matrix, --rows a,b, --journal
 ```
 
-Each matrix row is one file in `scripts/fakes/scenarios/rows/`: the fixtures that script the model, the outcome PrismaLens must reach (`report`, `fault`, `error`, `exited`, `cancelled`, `cancelled-orphaned`), and any agent that legitimately differs, with its reason. A row passes on what the engine observed (its events, the files and processes the run left), never on model text.
-
-To turn a user's failed run into a row, read its `transcript.jsonl` and write the model's steps (a tool call, a refusal, an HTTP status) as fixtures in your own words. `[row:<name>]` is the marker the matrix puts in the row's prompt; `$shell`, `$command`, `$incident_get` and `$report` stand for the agent's shell tool, its argument, the gateway tool and a valid report; every other key is aimock's. Then run it per agent with `--only matrix --rows <name> --journal`. Never commit an agent's request body (system prompt, tool descriptions): `scenario-fixtures.test.ts` fails on a request key or an overlong string.
+Each matrix row is one file in `scripts/fakes/scenarios/rows/`; its README says what a row holds and how to turn a user's failed run into one.
