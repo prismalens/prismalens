@@ -182,8 +182,8 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[Cron\\] (A cron pass failed: Error: Cannot open database because the directory does not exist)",
-			"why": "a pass still running when its spec removes the database folder; a teardown race",
+			"match": "^pino: \\[Cron\\] A cron pass failed: Error: (Cannot open database because the directory does not exist|SQLite worker exited \\(1\\))$",
+			"why": "a pass still running when its spec removes the database folder or stops its SQLite worker; a teardown race",
 			"ref": "#1392"
 		},
 		{
