@@ -82,6 +82,9 @@ it("uninstalls the installed nightly package even when an update channel was swi
 	);
 });
 
+// Each Windows PowerShell 5.1 start can take seconds on a cold hosted runner, so each run gets
+// its own 20s kill deadline and the test covers both runs; a hung shell still fails with ETIMEDOUT.
+const POWERSHELL_TIMEOUT_MS = 20_000;
 it.skipIf(process.platform !== "win32")("updates a retained Scoop target before reset, and never resets after a failed update", () => {
 	const command = managerSwitchCommand("scoop", "nightly", "stable");
 	const run = (exitCode: number) => execFileSync(resolveWindowsPowerShell(), [
@@ -92,10 +95,10 @@ it.skipIf(process.platform !== "win32")("updates a retained Scoop target before 
 			$global:LASTEXITCODE = ${exitCode}
 		}
 		${command}`,
-	], { encoding: "utf8", windowsHide: true }).trim().split(/\r?\n/);
+	], { encoding: "utf8", windowsHide: true, timeout: POWERSHELL_TIMEOUT_MS }).trim().split(/\r?\n/);
 	expect(run(0)).toEqual(["update prismalens", "reset prismalens"]);
 	expect(run(1)).toEqual(["update prismalens"]);
-});
+}, 2 * POWERSHELL_TIMEOUT_MS + 5_000);
 it.each([
 	["homebrew", "darwin", "brew install --cask prismalens/tap/prismalens-app"],
 	["scoop", "win32", "if ((scoop list '^prismalens-app$').Name -contains 'prismalens-app') { scoop update prismalens-app } else { scoop install prismalens/prismalens-app }"],
