@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { resetConfig } from "@prismalens/config";
 import { DISPATCH_CONCURRENCY_DEFAULT } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -451,12 +452,19 @@ describe("runs at once (#1334 L10)", () => {
 		const l = await loop(DISPATCH_CONCURRENCY_DEFAULT);
 		await l.queue(["codex-1", "codex-2"], "codex");
 		await l.queue(["claude-1", "claude-2"], "claude-code");
-		const read = vi
-			.spyOn((await pl.prisma()).investigation, "findMany")
-			.mockRejectedValueOnce(new Error("thread agents unreadable"));
+		const investigation = (await pl.prisma()).investigation;
+		const findMany = investigation.findMany.bind(investigation);
+		const failed: unknown[] = [];
+		// The app's background sweeps read investigations too, so only the thread-agent read fails.
+		const read = vi.spyOn(investigation, "findMany").mockImplementation(((args: { select?: object }) => {
+			if (failed.length || !isDeepStrictEqual(args?.select, { id: true, harness: true })) return findMany(args as never);
+			failed.push(args);
+			return Promise.reject(new Error("thread agents unreadable"));
+		}) as never);
 
 		try {
 			await l.dispatcher.tick();
+			expect(failed).toHaveLength(1);
 			expect(l.started).toEqual([]);
 			expect(await l.pending()).toBe(4);
 			await l.dispatcher.tick();
