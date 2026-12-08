@@ -224,9 +224,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The tag's list, as sums uses: an older draft holds only the files its own revision names.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
           sparse-checkout: |
             .nvmrc

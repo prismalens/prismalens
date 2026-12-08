@@ -2248,16 +2248,16 @@ const stepOf = (file, job, name) => {
 	return found;
 };
 const INVENTORY = "The draft's assets are exactly the attached set";
-const toolsInto = (box) => {
+const toolsInto = (
+	box,
+	from = fileURLToPath(new URL(".", import.meta.url)),
+) => {
 	mkdirSync(join(box.dir, "scripts"));
 	for (const file of ["release-artifacts.mjs", "release-complete.mjs"])
-		copyFileSync(
-			new URL(`./${file}`, import.meta.url),
-			join(box.dir, "scripts", file),
-		);
+		copyFileSync(join(from, file), join(box.dir, "scripts", file));
 };
 
-test("the inventory job runs after draft and sums on a real release only, reads the dispatching commit's tools, and changes nothing on the release", () => {
+test("the inventory job runs after draft and sums on a real release only, reads the tagged revision's tools, and changes nothing on the release", () => {
 	const { inventory } = workflow("release.yml").jobs;
 	assert.deepEqual(
 		[
@@ -2274,7 +2274,7 @@ test("the inventory job runs after draft and sums on a real release only, reads 
 			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
 			{ contents: "write" },
 			{
-				ref: "${{ github.sha }}",
+				ref: "${{ needs.draft.outputs.tag }}",
 				"persist-credentials": false,
 				"sparse-checkout":
 					".nvmrc\nscripts/release-artifacts.mjs\nscripts/release-complete.mjs\n",
@@ -2331,16 +2331,21 @@ test("publish-release still verifies the live SHA256SUMS digest against the sums
  * A draft of `version`'s `channel` payload (each file's content its name) plus SHA256SUMS in a
  * sandbox, and the inventory step run against it. `change` edits the folder after the attested digest.
  */
-function inventory(step, version, channel, change = () => {}) {
+function inventory(
+	step,
+	version,
+	channel,
+	change = () => {},
+	{ tools, names = payloadNames(version, channel) } = {},
+) {
 	const box = ghSandbox(`case "$1 $2" in
 "release view") ls "$DRAFT" ;;
 "release download") while [ $# -gt 0 ]; do [ "$1" != -D ] || to=$2; shift; done; cp "$DRAFT"/* "$to"/ ;;
 *) exit 1 ;;
 esac`);
-	toolsInto(box);
+	toolsInto(box, tools);
 	const draft = join(box.dir, "draft");
 	mkdirSync(draft);
-	const names = payloadNames(version, channel);
 	for (const name of names) writeFileSync(join(draft, name), name);
 	const sums = (list) =>
 		`${list.map((n) => `${sha256(readFileSync(join(draft, n)))}  ${n}`).join("\n")}\n`;
@@ -2816,6 +2821,71 @@ test("the inventory requires all 20 release assets by name, including SHA256SUMS
 		[true, true, true],
 		r.out,
 	);
+});
+
+/** A revision's scripts folder whose artifact list lacks the AppImage and the release update metadata. */
+function olderToolsDir() {
+	const here = fileURLToPath(new URL(".", import.meta.url));
+	const dir = mkdtempSync(join(tmpdir(), "pl-older-tools-"));
+	let list = readFileSync(join(here, "release-artifacts.mjs"), "utf8");
+	for (const cut of [
+		/\n\t\{\n\t\tid: "appimage-linux-x64",[\s\S]*?\n\t\},/,
+		/\n\tupdateMetadata\("win32", "release", \(\) => "latest\.yml"\),/,
+		/\n\tupdateMetadata\("linux", "release", \(\) => "latest-linux\.yml"\),/,
+		/\n\tupdateMetadata\("darwin", "release", \(\) => "latest-mac\.yml"\),/,
+	]) {
+		assert.match(list, cut, `release-artifacts.mjs no longer has ${cut}`);
+		list = list.replace(cut, "");
+	}
+	writeFileSync(join(dir, "release-artifacts.mjs"), list);
+	copyFileSync(
+		join(here, "release-complete.mjs"),
+		join(dir, "release-complete.mjs"),
+	);
+	return dir;
+}
+
+test("release.yml's inventory passes on a draft holding exactly the tagged revision's older release set, as its tools come from the tag", () => {
+	const older = olderToolsDir();
+	const revisions = {
+		"${{ needs.draft.outputs.tag }}": older,
+		"${{ github.sha }}": fileURLToPath(new URL(".", import.meta.url)),
+	};
+	const { ref } = workflow("release.yml").jobs.inventory.steps[0].with;
+	assert.ok(revisions[ref], `inventory checks out an unmodelled ref ${ref}`);
+	const names = [
+		"prismalens-0.5.11-darwin-arm64.tar.gz",
+		"prismalens-0.5.11-darwin-x64.tar.gz",
+		"prismalens-0.5.11-linux-arm64.tar.gz",
+		"prismalens-0.5.11-linux-x64.tar.gz",
+		"prismalens-0.5.11-win32-x64.zip",
+		"PrismaLens-Windows-X64-unsigned.zip",
+		"PrismaLens-macOS-ARM64-unsigned.zip",
+		"PrismaLens-Linux-X64-unsigned.zip",
+		"PrismaLens-Setup-0.5.11-win-x64-unsigned.exe",
+		"PrismaLens-0.5.11-mac-arm64-unsigned.dmg",
+		"prismalens-app_0.5.11_amd64-unsigned.deb",
+		"install.sh",
+		"install.ps1",
+		"prismalens-0.5.11.cdx.json",
+		"release-artifacts.json",
+	];
+	try {
+		const r = inventory(
+			stepOf("release.yml", "inventory", INVENTORY),
+			"0.5.11",
+			"release",
+			() => {},
+			{ tools: revisions[ref], names },
+		);
+		assert.deepEqual(
+			[r.status, r.out.includes("::error::")],
+			[0, false],
+			r.out,
+		);
+	} finally {
+		rmSync(older, { recursive: true, force: true });
+	}
 });
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the
