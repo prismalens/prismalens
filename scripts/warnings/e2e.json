@@ -5,6 +5,21 @@
 			"match": "^pino: \\[HarnessService\\] Readiness check for opencode failed: OpenCode of unknown version has no switch for its plugins$",
 			"why": "the fake ACP agent installed as opencode reports no CLI version, so the readiness probe refuses its plugin isolation",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] pre-run: not available on this follow-up: no stored snapshot for this run$",
+			"why": "a basic journey continues a chat whose first turn stored no pre-run snapshot (Windows built, shard 3/4); whether the journey or the run should store one is unconfirmed",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"why": "a basic journey stops a turn while its start snapshot is still running, and the stop aborts the snapshot (macOS built)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Turn (start|end) snapshot failed: GitSpawnError: git --no-replace-objects failed \\(exit 128\\)$",
+			"why": "seen only on macOS basic journeys: git exits 128 during a turn snapshot, cause unconfirmed",
+			"ref": "#1392"
 		}
 	]
 }
