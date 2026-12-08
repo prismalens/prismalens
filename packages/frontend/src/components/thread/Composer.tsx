@@ -1056,36 +1056,54 @@ export function Composer({
 			editor.off("focus", mark);
 		};
 	}, [editor]);
+	// Chips the page sends while the box is still the stand-in start the editor and land once it exists.
+	const early = useRef<((ed: Editor) => void)[]>([]);
+	const toEditor = useCallback(
+		(put: (ed: Editor) => void) => {
+			const ed = editorNow.current;
+			if (ed) return put(ed);
+			early.current.push(put);
+			engage();
+		},
+		[engage],
+	);
+	useEffect(() => {
+		if (editor) for (const put of early.current.splice(0)) put(editor);
+	}, [editor]);
 	// A quote from the selection popover or a block's Add to composer (#1101).
 	useEffect(() => {
-		if (!threadId || !editor) return;
-		return onQuote(threadId, (q) => {
-			editorKit().insertChips(
-				editor.view,
-				[{ chip: "quote", quote: q.quote, cut: q.cut }],
-				placed.current
-					? editor.state.selection.to
-					: editor.state.doc.content.size - 1,
-			);
-			editor.commands.focus();
-		});
-	}, [threadId, editor]);
+		if (!threadId) return;
+		return onQuote(threadId, (q) =>
+			toEditor((ed) => {
+				editorKit().insertChips(
+					ed.view,
+					[{ chip: "quote", quote: q.quote, cut: q.cut }],
+					placed.current
+						? ed.state.selection.to
+						: ed.state.doc.content.size - 1,
+				);
+				ed.commands.focus();
+			}),
+		);
+	}, [threadId, toEditor]);
 	// A pane's "Attach to message" lands here as a reference chip (#1101 category 16).
 	useEffect(() => {
-		if (!threadId || !editor) return;
-		return onReference(threadId, (r) => {
-			const have = docParts(readDoc(editor.state.doc)).references;
-			if (have.some((x) => x.kind === r.kind && x.id === r.id)) return;
-			editorKit().insertChips(
-				editor.view,
-				[{ chip: "ref", ref: r }],
-				placed.current
-					? editor.state.selection.to
-					: editor.state.doc.content.size - 1,
-			);
-			editor.commands.focus();
-		});
-	}, [threadId, editor]);
+		if (!threadId) return;
+		return onReference(threadId, (r) =>
+			toEditor((ed) => {
+				const have = docParts(readDoc(ed.state.doc)).references;
+				if (have.some((x) => x.kind === r.kind && x.id === r.id)) return;
+				editorKit().insertChips(
+					ed.view,
+					[{ chip: "ref", ref: r }],
+					placed.current
+						? ed.state.selection.to
+						: ed.state.doc.content.size - 1,
+				);
+				ed.commands.focus();
+			}),
+		);
+	}, [threadId, toEditor]);
 	// Files added before the editor existed: they become chips once it does.
 	const waiting = useRef<{ list: File[]; pastedText?: string }[]>([]);
 	// Initial files a page hands in (a prefilled handoff) become chips once.

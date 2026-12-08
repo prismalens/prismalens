@@ -3,6 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus } from "@prismalens/contracts";
+import type { Editor } from "@tiptap/react";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -247,4 +248,49 @@ it("a late editor does not take focus from a chip button inside the composer box
 	expect(document.querySelector('[data-float="pop"]')).not.toBeNull();
 
 	releaseList();
+});
+
+it("a quote sent while the box is still the stand-in starts the editor and lands in it as a chip", async () => {
+	vi.resetModules();
+	const { Composer } = await import("./Composer");
+	const { quoteOf, sendQuote } = await import("./composer/quote");
+	await act(async () =>
+		root.render(
+			<Composer
+				state="ready"
+				scope="thread:t1"
+				onSend={vi.fn()}
+				placeholder="Message the agent"
+				choice={{
+					harness: {
+						id: "claude-code",
+						label: "Claude Code",
+						checked: { outcome: "answers-acp", images: true, efforts: [] },
+					} as unknown as HarnessStatus,
+					model: "",
+					effort: null,
+					accessLevel: "supervised",
+				}}
+				onChoice={vi.fn()}
+			/>,
+		),
+	);
+	expect(q("composer-stand-in")).not.toBeNull();
+	const chip = quoteOf("Turn 241: the pool is full", {
+		threadId: "t1",
+		kind: "transcript",
+	});
+	let added = false;
+	await act(async () => {
+		added = !!chip && sendQuote("t1", chip);
+	});
+	expect(added).toBe(true);
+	await vi.waitFor(() => expect(q("composer-input")).not.toBeNull());
+	await frames();
+	const box = q("composer-input") as HTMLElement & { editor: Editor };
+	const quotes: unknown[] = [];
+	box.editor.state.doc.descendants((n) => {
+		if (n.type.name === "chip") quotes.push(n.attrs.quote);
+	});
+	expect(quotes).toEqual([chip?.quote]);
 });
