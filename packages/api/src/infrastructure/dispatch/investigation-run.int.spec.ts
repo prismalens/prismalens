@@ -3359,6 +3359,8 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 					expect(finished).toBe(true);
 					expect(git(["worktree", "list", "--porcelain"])).not.toContain("prismalens run inv-1");
 					expect(existsSync(join(tmpDir, "worktrees", "pl-inv-1"))).toBe(false);
+					// The sweep's marker goes last, after the prune that runs in `src`; Windows can't delete a live git's cwd.
+					expect(existsSync(join(tmpDir, "worktrees", "pl-inv-1.workspace.json"))).toBe(false);
 				},
 				{ timeout: 15_000, interval: 50 },
 			);
