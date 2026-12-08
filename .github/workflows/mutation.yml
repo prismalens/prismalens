@@ -7,7 +7,8 @@ name: Mutation testing
 
 on:
   schedule:
-    - cron: "0 3 * * 0" # Sundays 03:00 UTC
+    # Saturday is this repo's quietest CI day; off the hour, when GitHub delays scheduled runs.
+    - cron: "37 1 * * 6" # Saturdays 01:37 UTC
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,8 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
+      # Leaves runners for PRs even on a manual run (the free plan runs about 20 jobs at once).
+      max-parallel: 8
       # The api's ~6,900 mutants take ~34 h on one runner (#1154): each shard names a slice of the
       # config's `mutate`, sized to about 3 h; a file's last range is open-ended, so the slices cover it whole.
       # Stryker mutates a node only inside one range, so each cut sits between class members: a cut inside a
