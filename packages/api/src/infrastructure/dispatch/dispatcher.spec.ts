@@ -36,12 +36,12 @@ class StubStore implements JobStore {
 		owner: string,
 		limit: number,
 		_now?: Date,
-		admit: (job: ClaimedJob) => boolean = () => true,
+		admit: (job: ClaimedJob) => boolean | Promise<boolean> = () => true,
 	): Promise<ClaimedJob[]> {
 		const taken: ClaimedJob[] = [];
 		const stay: JobFields[] = [];
 		for (const job of this.pending) {
-			if (taken.length < limit && admit(job)) {
+			if (taken.length < limit && (await admit(job))) {
 				taken.push(job);
 				this.claimed.set(job.id, owner);
 			} else stay.push(job);

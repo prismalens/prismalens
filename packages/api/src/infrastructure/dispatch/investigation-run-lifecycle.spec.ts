@@ -553,6 +553,29 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: result.error }));
 	});
 
+	it("a failure write that did not land on a live row with no Stop is written again with the run's own reason, not a refusal's", async () => {
+		const why = "harness exceeded wall-clock limit (900000ms); killed";
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; fail(e: string): Promise<void> } }) => {
+			await run.store.create();
+			await run.store.fail(why);
+			return { runId: "inv-1", report: null, error: why, failureKind: "error" };
+		});
+		// The first failure write is not applied, as when its transaction could not start in time.
+		let failedWrites = 0;
+		const updateStatus = vi.fn(async (_id: string, dto: { status: string }) => dto.status !== "failed" || failedWrites++ > 0);
+		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
+		const ports = makePorts({ updateStatus, createTimelineEntry });
+
+		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
+
+		expect(result).toMatchObject({ success: false, error: why });
+		expect(updateStatus.mock.calls.filter(([, dto]) => dto.status === "failed")).toEqual([
+			["inv-1", expect.objectContaining({ status: "failed", error: why })],
+			["inv-1", { status: "failed", error: why }],
+		]);
+		expect(createTimelineEntry.mock.calls.map(([dto]) => [dto.title, dto.description])).toContainEqual(["Investigation failed", why]);
+	});
+
 	it("an applied end is never read back: a follow-up admitted after it is left alone", async () => {
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void>; finish(r: unknown): Promise<void> } }) => {
 			await run.store.create();
@@ -813,6 +836,21 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			"error",
 		]);
 		expect(vi.mocked(ports.findInvestigation)).toHaveBeenCalledTimes(2);
+	});
+
+	it("a follow-up error whose settlement throws twice is settled by the run with the agent's own sentence", async () => {
+		let calls = 0;
+		const settleFollowUp = vi.fn(async (_id: string, _end: { lastTurnOutcome: string }, _o: { stopped: boolean }): Promise<boolean> => {
+			if (calls++ < 2) throw new Error("Transaction API error: Unable to start a transaction in the given time.");
+			return true;
+		});
+		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
+		const { result } = await followUp("investigation", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
+
+		expect(result).toMatchObject({ success: false, error: "the agent crashed" });
+		expect(settleFollowUp).toHaveBeenCalledTimes(3);
+		const ends = createTimelineEntry.mock.calls.filter(([dto]) => dto.type === "investigation_completed");
+		expect(ends.map(([dto]) => [dto.title, dto.description])).toEqual([["Investigation error", "the agent crashed"]]);
 	});
 
 	it("a row that cannot be read back after a refused end is not success (#804 OBJ-024)", async () => {

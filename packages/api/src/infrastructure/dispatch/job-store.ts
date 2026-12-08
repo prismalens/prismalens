@@ -79,7 +79,7 @@ export interface JobStore {
 		limit: number,
 		now?: Date,
 		/** False skips a job (its agent is at its cap) and the claim looks further down the queue. */
-		admit?: (job: ClaimedJob) => boolean,
+		admit?: (job: ClaimedJob) => boolean | Promise<boolean>,
 	): Promise<ClaimedJob[]>;
 
 	/**
@@ -243,7 +243,7 @@ export class PrismaJobStore implements JobStore {
 		owner: string,
 		limit: number,
 		now: Date = clock.date(),
-		admit: (job: ClaimedJob) => boolean = () => true,
+		admit: (job: ClaimedJob) => boolean | Promise<boolean> = () => true,
 	): Promise<ClaimedJob[]> {
 		if (limit <= 0) return [];
 
@@ -272,7 +272,7 @@ export class PrismaJobStore implements JobStore {
 				if (startBy && startBy.getTime() < now.getTime()) continue;
 				const scheduled = row.kind === SCHEDULED_KIND;
 				if (scheduled && scheduledRoom <= 0) continue;
-				if (!admit(toJobFields(row))) continue;
+				if (!(await admit(toJobFields(row)))) continue;
 				if (scheduled) scheduledRoom--;
 				candidates.push(row);
 			}

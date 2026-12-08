@@ -247,6 +247,31 @@ describe("runs at once (#1334 L10)", () => {
 		await l.dispatcher.stop();
 	}, 15_000);
 
+	it("a capped pass whose jobs all name their agent never resolves the default agent, and one that names none resolves it once", async () => {
+		await store({ harness: "claude-code" });
+		await store({ concurrency: { perAgent: { "claude-code": 1 } } });
+		const resolve = vi.spyOn(pl.resolve<HarnessService>(HarnessService)!, "resolveSelection");
+		try {
+			const named = await loop();
+			await named.queue(names("claude", 2), "claude-code");
+			await named.queue(names("codex", 2), "codex");
+			await named.dispatcher.tick();
+			expect(named.started).toEqual(["claude-1", "codex-1", "codex-2"]);
+			expect(resolve).toHaveBeenCalledTimes(0);
+			await named.dispatcher.stop();
+
+			await (await pl.prisma()).job.deleteMany();
+			const unnamed = await loop();
+			await unnamed.queue(names("unnamed", 3));
+			await unnamed.dispatcher.tick();
+			expect(unnamed.started).toEqual(["unnamed-1"]);
+			expect(resolve).toHaveBeenCalledTimes(1);
+			await unnamed.dispatcher.stop();
+		} finally {
+			resolve.mockRestore();
+		}
+	});
+
 	it("a job that names no agent counts against the default agent's cap", async () => {
 		await store({ harness: "codex" });
 		await store({ concurrency: { perAgent: { codex: 1 } } });
