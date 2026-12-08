@@ -373,7 +373,7 @@ jobs:
       - run: pnpm turbo run build --filter=@prismalens/api...
 
       - name: Install libfaketime
-        run: sudo apt-get install -y --no-install-recommends faketime
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends faketime
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
