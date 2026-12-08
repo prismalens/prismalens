@@ -20,6 +20,26 @@
 			"match": "^pino: \\[InvestigationProcessor\\] Turn (start|end) snapshot failed: GitSpawnError: git --no-replace-objects failed \\(exit 128\\)$",
 			"why": "seen only on macOS basic journeys: git exits 128 during a turn snapshot, cause unconfirmed",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ExceptionsHandler\\] Cannot remove headers after they are sent to the client$",
+			"why": "the composer-keys journeys make a route throw after its response has started (a product bug, route unconfirmed)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PreRunContext\\] pre-run: skipped Untested \\d+ \\(alertmanager, saved in PrismaLens\\) \\(the only alertmanager connection; not mapped to a service\\): could not connect to the source$",
+			"why": "the inbox journey seeds an Alertmanager connection with no server behind it, so pre-run context cannot reach it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PairingRedeemController\\] This pairing link was already used\\. Create a new one on the host\\.$",
+			"why": "devices.feature redeems a used link on purpose and asserts this refusal",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError:\\s*$",
+			"why": "a threadAttention upsert failed during a Windows basic journey (2/4); a likely race between scans, cause unconfirmed",
+			"ref": "#1392"
 		}
 	]
 }

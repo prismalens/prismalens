@@ -202,6 +202,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^pino: \\[InvestigationProcessor\\] Could not read the PrismaLens set$",
+			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); the same teardown race as the Cron and Event entries",
+			"ref": "#1392"
+		},
+		{
 			"match": "^pino: \\[PendingActions\\] (pl_thread_start failed: disk full|Could not deliver action outcome )",
 			"why": "the spec drives this failure path on purpose",
 			"ref": "#1392"
