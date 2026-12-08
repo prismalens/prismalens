@@ -62,6 +62,11 @@ on:
         required: false
         default: ""
   workflow_dispatch:
+    inputs:
+      verify-release-signing:
+        description: Verify both Windows update channels with the repository signing key
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-2022"]' || '["ubuntu-latest","macos-latest","windows-2022"]') }}
+        os: ${{ fromJSON(inputs.verify-release-signing && '["windows-2022"]' || github.event_name == 'pull_request' && '["ubuntu-latest","windows-2022"]' || '["ubuntu-latest","macos-latest","windows-2022"]') }}
     defaults:
       run:
         shell: bash
@@ -355,6 +360,9 @@ jobs:
 
       - name: Prove signed native updates in both channel directions
         if: inputs.release-tag == '' && runner.os != 'macOS'
+        env:
+          VERIFY_RELEASE_SIGNING: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing }}
+          ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -367,6 +375,7 @@ jobs:
   # says why; its printed command loads one; a rerun installs the app, whose entry opens it sandboxed.
   apparmor:
     name: AppArmor userns restriction (ubuntu-24.04)
+    if: '!inputs.verify-release-signing'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15

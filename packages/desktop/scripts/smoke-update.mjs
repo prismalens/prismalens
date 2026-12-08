@@ -36,6 +36,9 @@ const pointer = join(temporary, "update-smoke-control.txt");
 const windows = process.platform === "win32";
 const target = windows ? "native" : "appimage";
 const extension = windows ? ".exe" : ".AppImage";
+const verifyReleaseSigning = process.env.VERIFY_RELEASE_SIGNING === "true";
+const signingKey = process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
+delete process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0"];
 const published = new Map();
 const server = createServer((request, response) => {
@@ -77,8 +80,7 @@ function build(version, env) {
 		],
 		env,
 	);
-	const manifest = readdirSync(out).find((name) => name.endsWith(".yml"));
-	assert.ok(manifest, `expected a manifest for ${version}`);
+	const manifest = `${version.includes("-nightly.") ? "nightly" : "latest"}${windows ? "" : "-linux"}.yml`;
 	assert.match(readFileSync(join(out, manifest), "utf8"), /^signature: \S+/m);
 	return out;
 }
@@ -233,56 +235,84 @@ async function update(executable, directory, channel, from, to, previous) {
 }
 
 try {
-	await new Promise((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", resolve);
-	});
+	if (!verifyReleaseSigning)
+		await new Promise((resolve, reject) => {
+			server.once("error", reject);
+			server.listen(0, "127.0.0.1", resolve);
+		});
 	const key = join(temporary, "update-private-key.pem");
 	mkdirSync(workspace);
 	writeFileSync(pointer, control);
-	const entry = createRequire(packageFile).resolve("electron-builder");
-	node([
-		resolve(dirname(entry), "../cli.js"),
-		"create-update-key",
-		"--out",
-		key,
-	]);
+	const cli = resolve(
+		dirname(createRequire(packageFile).resolve("electron-builder")),
+		"../cli.js",
+	);
+	if (verifyReleaseSigning) {
+		assert.ok(windows, "Release signing proof requires Windows");
+		assert.ok(signingKey, "Missing ELECTRON_BUILDER_UPDATE_SIGN_KEY");
+	} else {
+		node([cli, "create-update-key", "--out", key]);
+	}
 	const env = {
 		...process.env,
-		ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE: key,
-		PRISMALENS_DESKTOP_BUILD_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
+		...(verifyReleaseSigning
+			? { ELECTRON_BUILDER_UPDATE_SIGN_KEY: signingKey }
+			: {
+					ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE: key,
+					PRISMALENS_DESKTOP_BUILD_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
+				}),
 	};
-	delete env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 	const [stable, nightly, nextStable] = (() => {
 		try {
-			return versions.map((version) => build(version, env));
+			const builds = verifyReleaseSigning ? versions.slice(0, 2) : versions;
+			return builds.map((version) => {
+				if (verifyReleaseSigning) {
+					// The next build replaces the installer that the old manifest refers to.
+					for (const name of ["latest.yml", "nightly.yml"])
+						rmSync(join(desktop, "release", name), { force: true });
+				}
+				const out = build(version, env);
+				if (verifyReleaseSigning)
+					node([
+						cli,
+						"verify",
+						"release",
+						"-c.win.sign=false",
+						"-c.win.verifyUpdateCodeSignature=false",
+					]);
+				return out;
+			});
 		} finally {
 			rmSync(key, { force: true });
 		}
 	})();
-	const filename = readdirSync(stable).find((name) => name.endsWith(extension));
-	assert.ok(filename, `expected a ${extension} installer`);
-	let executable;
-	if (windows) {
-		const installed = join(temporary, "installed");
-		execFileSync(join(stable, filename), ["/S", `/D=${installed}`], {
-			stdio: "inherit",
-		});
-		executable = join(installed, "PrismaLens.exe");
-	} else {
-		executable = join(temporary, filename);
-		copyFileSync(join(stable, filename), executable);
-		chmodSync(executable, 0o755);
+	if (!verifyReleaseSigning) {
+		const filename = readdirSync(stable).find((name) =>
+			name.endsWith(extension),
+		);
+		assert.ok(filename, `expected a ${extension} installer`);
+		let executable;
+		if (windows) {
+			const installed = join(temporary, "installed");
+			execFileSync(join(stable, filename), ["/S", `/D=${installed}`], {
+				stdio: "inherit",
+			});
+			executable = join(installed, "PrismaLens.exe");
+		} else {
+			executable = join(temporary, filename);
+			copyFileSync(join(stable, filename), executable);
+			chmodSync(executable, 0o755);
+		}
+		await update(executable, nightly, "nightly", versions[0], versions[1]);
+		await update(
+			executable,
+			nextStable,
+			"stable",
+			versions[1],
+			versions[2],
+			nightly,
+		);
 	}
-	await update(executable, nightly, "nightly", versions[0], versions[1]);
-	await update(
-		executable,
-		nextStable,
-		"stable",
-		versions[1],
-		versions[2],
-		nightly,
-	);
 } finally {
 	server.close();
 	writeFileSync(packageFile, original);
