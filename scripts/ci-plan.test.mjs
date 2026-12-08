@@ -20,13 +20,13 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { parse } from "yaml";
 import {
+	awaitPushRun,
 	countsAsProof,
 	DRAFT_PLAN_JOB,
 	DRAFT_REASON,
 	firstProof,
 	PLAN_JOB,
 	plan,
-	pushRunPassed,
 	releaseMetadataOnly,
 	SCAN_PATHS,
 	TIER_PACKAGES,
@@ -732,12 +732,11 @@ const releasePlan = (over) =>
 		files: RELEASE_FILES,
 		packages: [],
 		affected: [],
-		basePassed: true,
 		metadataOnly: true,
 		...over,
 	});
 
-test("a release PR of release metadata on a passed base reuses it: e2e off, every proof tier on", () => {
+test("a release PR of release metadata reuses its base's push run: e2e off, every proof tier on", () => {
 	const { reason, ...tiers } = releasePlan({});
 	assert.deepEqual(tiers, {
 		skip: false,
@@ -752,16 +751,12 @@ test("a release PR of release metadata on a passed base reuses it: e2e off, ever
 	});
 	assert.equal(
 		reason,
-		"release PR on a passed base: unit tests, e2e and lint are the base's; the shipping proofs run",
+		"release PR of release metadata: unit tests, e2e and lint are the base's push run, which `Base run passed` waits for; the shipping proofs run",
 	);
 });
 
-test("a release PR reuses nothing without a passed base, with any other file, or under full-ci", () => {
-	for (const over of [
-		{ basePassed: false },
-		{ metadataOnly: false },
-		{ labels: ["full-ci"] },
-	]) {
+test("a release PR reuses nothing with any other file, or under full-ci", () => {
+	for (const over of [{ metadataOnly: false }, { labels: ["full-ci"] }]) {
 		const result = releasePlan(over);
 		assert.equal(result.e2e, true, JSON.stringify(over));
 		assert.equal(result.reused, undefined, JSON.stringify(over));
@@ -797,18 +792,83 @@ test("releaseMetadataOnly is false for a manifest change beyond version, any oth
 		);
 });
 
-test("pushRunPassed asks for the commit's successful push runs and needs at least one", () => {
+/** A fake `gh` that answers each poll with the next list of push runs, and a clock that sleeps. */
+function pushRuns(...answers) {
 	const calls = [];
-	const answer = (count) => (args) => {
-		calls.push(args);
-		return count;
+	let t = 0;
+	return {
+		calls,
+		run: (args) => {
+			calls.push(args);
+			return JSON.stringify(
+				answers[Math.min(calls.length - 1, answers.length - 1)],
+			);
+		},
+		sleep: async (ms) => {
+			t += ms;
+		},
+		now: () => t,
 	};
-	assert.equal(pushRunPassed("o/r", "abc123", answer("1\n")), true);
-	assert.equal(pushRunPassed("o/r", "abc123", answer("0\n")), false);
-	assert.deepEqual(calls[0], [
-		"api",
-		"repos/o/r/actions/workflows/ci.yml/runs?head_sha=abc123&event=push&status=success",
-		"--jq",
-		".total_count",
+}
+
+test("awaitPushRun asks for the commit's push runs and passes on a successful one", async () => {
+	const fake = pushRuns([{ status: "completed", conclusion: "success" }]);
+	assert.deepEqual(await awaitPushRun("o/r", "abc123", fake), {
+		passed: true,
+		why: "CI push run on abc123 passed",
+	});
+	assert.deepEqual(fake.calls, [
+		[
+			"api",
+			"repos/o/r/actions/workflows/ci.yml/runs?head_sha=abc123&event=push",
+			"--jq",
+			"[.workflow_runs[] | {status, conclusion}]",
+		],
 	]);
+});
+
+test("awaitPushRun waits while the base's push run is still running, then passes", async () => {
+	const fake = pushRuns(
+		[{ status: "queued", conclusion: null }],
+		[{ status: "in_progress", conclusion: null }],
+		[{ status: "completed", conclusion: "success" }],
+	);
+	assert.deepEqual(await awaitPushRun("o/r", "abc123", fake), {
+		passed: true,
+		why: "CI push run on abc123 passed",
+	});
+	assert.equal(fake.calls.length, 3);
+	assert.equal(fake.now(), 60_000);
+});
+
+test("awaitPushRun fails on a failed run, on no run, and on a run still going at the deadline", async () => {
+	assert.deepEqual(
+		await awaitPushRun(
+			"o/r",
+			"abc123",
+			pushRuns([{ status: "completed", conclusion: "failure" }]),
+		),
+		{ passed: false, why: "CI push run on abc123 ended failure" },
+	);
+	assert.deepEqual(await awaitPushRun("o/r", "abc123", pushRuns([])), {
+		passed: false,
+		why: "no CI push run on abc123",
+	});
+	const stuck = pushRuns([{ status: "in_progress", conclusion: null }]);
+	assert.deepEqual(
+		await awaitPushRun("o/r", "abc123", { ...stuck, deadline: 90_000 }),
+		{
+			passed: false,
+			why: "CI push run on abc123 still running after 1.5 min",
+		},
+	);
+	assert.equal(stuck.calls.length, 4);
+});
+
+test("awaitPushRun counts a rerun that passed over an earlier failed run of the same commit", async () => {
+	const fake = pushRuns([
+		{ status: "completed", conclusion: "failure" },
+		{ status: "completed", conclusion: "success" },
+	]);
+	assert.equal((await awaitPushRun("o/r", "abc123", fake)).passed, true);
 });

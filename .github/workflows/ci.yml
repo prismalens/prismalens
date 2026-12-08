@@ -65,6 +65,7 @@ jobs:
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
       reused: ${{ steps.plan.outputs.reused }}
+      base: ${{ steps.plan.outputs.base }}
       reason: ${{ steps.plan.outputs.reason }}
     steps:
       # Turbo reads the history to list the packages a PR changes; blobs come on demand.
@@ -105,6 +106,30 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           ACTION: ${{ github.event.action }}
         run: node scripts/ci-plan.mjs
+
+  # A `reused` release PR stands on its base's push run, which is often still going when the PR is marked ready.
+  base-run:
+    name: Base run passed
+    needs: changes
+    if: needs.changes.outputs.reused == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci-plan.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Wait for the base's push run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: node scripts/ci-plan.mjs await-base "$BASE"
 
   # The one job that writes caches; the others carry `cache-mode: read`, which takes no expression.
   build:
@@ -763,6 +788,7 @@ jobs:
     timeout-minutes: 5
     needs:
       - changes
+      - base-run
       - build
       - test
       - test-coverage
@@ -809,6 +835,7 @@ jobs:
           bad=$(echo "$NEEDS_JSON" | jq -r '
             .changes.outputs as $p
             | def tier: if $p.reused == "true" and (. == "test" or . == "test-later" or . == "test-coverage" or . == "lint") then "false"
+                elif . == "base-run" then (if $p.reused == "true" then "true" else "false" end)
                 elif . == "build" or . == "test" then $p.code
                 elif . == "e2e-changed" then (if $p.draft == "true" then $p.code else "false" end)
                 elif . == "pack" or . == "packed-smoke" then (if $p.code == "false" or $p.draft == "true" then "false" else "true" end)

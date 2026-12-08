@@ -1,16 +1,42 @@
 name: Playwright E2E
 
 # Called by ci.yml's `e2e` job, which `CI gate` waits on (#920) and which runs only when the plan
-# says the app or the UI changed (#1053). Dispatch is for running it alone on a branch.
+# says the app or the UI changed (#1053). Dispatch runs it alone on a branch; its inputs pick legs,
+# specs and repeats, so a fix loop does not pay for the whole matrix (docs/contributing/testing.md).
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      linux:
+        description: 'Linux legs as JSON, e.g. [3] or [1,"reset-2"]; [] runs none; empty runs all'
+        type: string
+        default: ""
+      windows:
+        description: "Windows basic-journey legs as JSON, e.g. [2]; [] runs none; empty runs all"
+        type: string
+        default: ""
+      specs:
+        description: "Playwright filters (spec paths under packages/frontend, or regexes), space-separated; each leg runs all of them"
+        type: string
+        default: ""
+      grep:
+        description: "Only tests whose title matches this regex; each leg runs all of them"
+        type: string
+        default: ""
+      repeat_each:
+        description: "Run each test this many times (--repeat-each)"
+        type: number
+        default: 1
 
 permissions:
   contents: read
 
 env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
+  # Dispatch inputs only; a call from ci.yml has none, so every leg runs its whole shard once.
+  E2E_FILTER: ${{ inputs.specs }}
+  E2E_GREP: ${{ inputs.grep }}
+  E2E_REPEAT: ${{ inputs.repeat_each || 1 }}
 
 # Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older run's shards.
 concurrency:
@@ -20,8 +46,9 @@ concurrency:
 jobs:
   e2e:
     name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2' || matrix.shard == 'reset-2' && 'reset 2/2 and quarantine' || format('shard {0}/8', matrix.shard) }})
+    if: inputs.linux != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ fromJSON(inputs.repeat_each || 1) > 1 && 60 || 15 }}
     # `issues: write` is for the quarantine report step; the workflow-level default is read-only.
     permissions:
       contents: read
@@ -30,7 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         # `reset-*` run the reset tests (and, on the second, the quarantined), so no main shard carries them.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, reset-1, reset-2]
+        shard: ${{ fromJSON(inputs.linux || '[1, 2, 3, 4, 5, 6, 7, 8, "reset-1", "reset-2"]') }}
     # No service containers: dispatch is in-process over a SQLite job table, so the
     # app boots with no broker.
     steps:
@@ -95,7 +122,8 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-main.json
           # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
           PWTEST_SHARD_WEIGHTS: "84:59:44:36:55:86:52:51"
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=${{ matrix.shard }}/8
+          SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
@@ -114,7 +142,8 @@ jobs:
           PRISMALENS_E2E_BASIC_ONLY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-basic.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report/basic
-        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=${{ matrix.shard }}/8
+          SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Basic journeys to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
@@ -130,7 +159,8 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-reset.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report-reset
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --shard=${{ matrix.shard == 'reset-1' && '1' || '2' }}/2
+          SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/2', matrix.shard == 'reset-1' && '1' || '2') }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Reset scenarios to the job summary
         if: ${{ !cancelled() && startsWith(matrix.shard, 'reset-') }}
@@ -149,7 +179,7 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-quarantine.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report-quarantine
         # Its own output directory: Playwright empties it at start, and the reset traces must survive.
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine
+        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium-quarantine --project=journeys-quarantine --output=test-results/quarantine --pass-with-no-tests --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Quarantined tests to the job summary
         if: ${{ !cancelled() && matrix.shard == 'reset-2' }}
@@ -161,7 +191,7 @@ jobs:
       # A failing quarantined test reaches its owner on the default branch, where the token may write issues;
       # pnpm quarantine:check holds the tag to an open issue (#1154). The calling job grants `issues: write`.
       - name: Report the quarantined tests
-        if: ${{ !cancelled() && matrix.shard == 'reset-2' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        if: ${{ !cancelled() && matrix.shard == 'reset-2' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !(inputs.specs != '' || inputs.grep != '') }}
         continue-on-error: true
         uses: ./.github/actions/report-failure
         with:
@@ -196,12 +226,13 @@ jobs:
   # Explorer as the folder opener and Windows paths. Linux runs the same project on the shards above.
   e2e-windows:
     name: Playwright (Chromium, Windows built, basic journeys ${{ matrix.shard }}/4)
+    if: inputs.windows != '[]'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ fromJSON(inputs.repeat_each || 1) > 1 && 90 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(inputs.windows || '[1, 2, 3, 4]') }}
     defaults:
       run:
         shell: bash
@@ -260,7 +291,8 @@ jobs:
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-windows.json
-        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --shard=${{ matrix.shard }}/4
+          SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/4', matrix.shard) }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() }}
@@ -284,6 +316,8 @@ jobs:
   behaviour:
     name: Behaviour coverage
     needs: e2e
+    # A focused dispatch runs a slice, so it proves no coverage.
+    if: inputs.linux == '' && inputs.specs == '' && inputs.grep == '' && fromJSON(inputs.repeat_each || 1) == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

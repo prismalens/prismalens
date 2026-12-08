@@ -1,0 +1,28 @@
+{
+	"$comment": "The positioning every channel repeats. Edit here, then run node scripts/positioning.mjs sync (--repo for the GitHub settings).",
+	"description": "An open-source app on your machine that runs the coding agents you already use in threads, each in its own git worktree, and follows their pull requests.",
+	"npmKeywords": [
+		"coding-agents",
+		"ai-agents",
+		"agent-client-protocol",
+		"claude-code",
+		"codex",
+		"git-worktree",
+		"pull-requests",
+		"local-first",
+		"incident-response",
+		"cli"
+	],
+	"topics": [
+		"agent-client-protocol",
+		"ai-agents",
+		"alertmanager",
+		"coding-agents",
+		"claude-code",
+		"codex",
+		"developer-tools",
+		"git-worktree",
+		"local-first",
+		"pull-requests"
+	]
+}
