@@ -11,6 +11,7 @@ import {
 	statSync,
 } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
 	FullResult,
 	Reporter,
@@ -26,14 +27,9 @@ import {
 } from "../../../scripts/lib/warning-lines.mjs";
 import type { Stack } from "./stacks";
 
-const ALLOWLIST = join(
-	__dirname,
-	"..",
-	"..",
-	"..",
-	"scripts",
-	"warnings",
-	"e2e.json",
+// Playwright loads a reporter as an ES module, where __dirname does not exist.
+const ALLOWLIST = fileURLToPath(
+	new URL("../../../scripts/warnings/e2e.json", import.meta.url),
 );
 
 /**
