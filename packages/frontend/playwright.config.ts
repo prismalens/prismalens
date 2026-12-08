@@ -238,6 +238,7 @@ export default defineConfig({
 			: ([["html", { open: "never" }]] as const)),
 		["./e2e/server-warnings.ts"],
 	],
+	globalTeardown: "./e2e/server-warnings.teardown.ts",
 	use: { baseURL },
 	webServer: PL_UP
 		? [

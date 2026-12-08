@@ -34,6 +34,36 @@ const ALLOWLIST = fileURLToPath(
 const QUIET_MS = 250;
 const SETTLE_MAX_MS = 5_000;
 
+/** The stacks whose API logs the run reads. */
+export function logStacks(): Stack[] {
+	// Against `pl up`, the installed app runs its workspace under the prefix (scripts/pl-up-e2e.mjs).
+	const prefix = process.env.PL_UP_PREFIX;
+	return process.env.PL_UP_E2E === "1" && prefix
+		? [{ index: 0, workspaceDir: join(prefix, "workspace") } as Stack]
+		: JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+}
+
+/** Resolves once no stack's log changed size for QUIET_MS, or after SETTLE_MAX_MS. */
+export async function logsSettled(stacks: Stack[]): Promise<void> {
+	const sizes = () =>
+		stacks
+			.flatMap((s) => {
+				const dir = join(s.workspaceDir, "logs");
+				return existsSync(dir)
+					? readdirSync(dir).map((n) => `${n}:${statSync(join(dir, n)).size}`)
+					: [];
+			})
+			.join();
+	const deadline = Date.now() + SETTLE_MAX_MS;
+	let last = sizes();
+	while (Date.now() < deadline) {
+		await new Promise((r) => setTimeout(r, QUIET_MS));
+		const now = sizes();
+		if (now === last) return;
+		last = now;
+	}
+}
+
 /**
  * Fails the run when a stack's API logged a WARN or ERROR that scripts/warnings/e2e.json does not
  * name, and names the test it logged during (#1372). The app's log is the stack's own pino file.
@@ -46,12 +76,7 @@ export default class ServerWarningsReporter implements Reporter {
 
 	constructor(opts: { allowlist?: string } = {}) {
 		this.allow = readAllowlist(opts.allowlist ?? ALLOWLIST);
-		// Against `pl up`, the installed app runs its workspace under the prefix (scripts/pl-up-e2e.mjs).
-		const prefix = process.env.PL_UP_PREFIX;
-		this.stacks =
-			process.env.PL_UP_E2E === "1" && prefix
-				? [{ index: 0, workspaceDir: join(prefix, "workspace") } as Stack]
-				: JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+		this.stacks = logStacks();
 	}
 
 	onTestEnd(test: TestCase, result: TestResult): void {
@@ -71,9 +96,7 @@ export default class ServerWarningsReporter implements Reporter {
 	async onEnd(
 		result: FullResult,
 	): Promise<{ status: FullResult["status"] } | undefined> {
-		// The log transport writes on its own thread, so a last test's warning can land after it ends:
-		// sweep once the logs stop growing.
-		await this.settled();
+		// The servers are gone by now; e2e/server-warnings.teardown.ts let their logs settle first.
 		for (const stack of this.stacks)
 			this.check(`after the last test on stack ${stack.index}`, stack);
 		if (this.hits.length === 0) return;
@@ -88,27 +111,6 @@ export default class ServerWarningsReporter implements Reporter {
 				`### Unexpected app warnings\n\n\`\`\`\n${report.join("\n")}\n\`\`\`\n`,
 			);
 		return result.status === "passed" ? { status: "failed" } : undefined;
-	}
-
-	/** Resolves once no stack's log changed size for QUIET_MS, or after SETTLE_MAX_MS. */
-	private async settled(): Promise<void> {
-		const sizes = () =>
-			this.stacks
-				.flatMap((s) => {
-					const dir = join(s.workspaceDir, "logs");
-					return existsSync(dir)
-						? readdirSync(dir).map((n) => `${n}:${statSync(join(dir, n)).size}`)
-						: [];
-				})
-				.join();
-		const deadline = Date.now() + SETTLE_MAX_MS;
-		let last = sizes();
-		while (Date.now() < deadline) {
-			await new Promise((r) => setTimeout(r, QUIET_MS));
-			const now = sizes();
-			if (now === last) return;
-			last = now;
-		}
 	}
 
 	private check(test: string, stack: Stack): void {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +13,7 @@ import type {
 } from "@playwright/test/reporter";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ServerWarningsReporter from "./server-warnings";
+import serverWarningsTeardown from "./server-warnings.teardown";
 
 let root: string;
 let logFile: string;
@@ -139,21 +142,27 @@ it("fails on a warning written after the last test ended, naming the stack", asy
 	);
 });
 
-it("waits for the log transport's pending write before the final sweep, and fails on it", async () => {
-	vi.useFakeTimers();
+it("keeps a warning the app was still writing when the run ended: the teardown waits for it before the servers are killed", async () => {
+	// The child stands in for the API: its log transport lands the record 100 ms after the last test.
+	const app = spawn(process.execPath, [
+		"-e",
+		`console.log("up");setTimeout(()=>require("node:fs").appendFileSync(process.argv[1],process.argv[2]),100);setInterval(()=>{},1e3)`,
+		logFile,
+		record(40, "Late", "written during shutdown"),
+	]);
 	try {
+		await once(app.stdout, "data");
 		const reporter = new ServerWarningsReporter({ allowlist });
 		reporter.onTestEnd(test("last"), on(0));
-		const ended = reporter.onEnd(passed);
-		appendFileSync(logFile, record(40, "Late", "flushed during onEnd"));
-		await vi.runAllTimersAsync();
+		await serverWarningsTeardown();
+		app.kill("SIGKILL");
 
-		expect(await ended).toEqual({ status: "failed" });
+		expect(await reporter.onEnd(passed)).toEqual({ status: "failed" });
 		expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
-			"after the last test on stack 0\n  pino: [Late] flushed during onEnd",
+			"after the last test on stack 0\n  pino: [Late] written during shutdown",
 		);
 	} finally {
-		vi.useRealTimers();
+		app.kill("SIGKILL");
 	}
 });
 
