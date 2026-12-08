@@ -859,8 +859,8 @@
 				"with": {
 					"title": "Dependency audit failing",
 					"labels": "dependencies",
-					"ok": "${{ needs.audit.result == 'success' }}",
-					"body": "The weekly `pnpm audit --audit-level=high` ended `${{ needs.audit.result }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\nDependabot opens the fix PRs. This issue closes itself on the next green audit.\n"
+					"ok": "${{ needs.audit.outputs.result == 'success' }}",
+					"body": "The weekly `pnpm audit --audit-level=high` found high or critical advisories: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\nDependabot opens the fix PRs. This issue closes itself on the next green audit.\n"
 				},
 				"env": null
 			}

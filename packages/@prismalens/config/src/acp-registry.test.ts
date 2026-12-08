@@ -12,7 +12,7 @@ import bundled from "./acp-registry.json" with { type: "json" };
 import { HARNESS_REGISTRY } from "./providers/harness.js";
 import { listHarnessStatus } from "./harness-selection.js";
 // @ts-expect-error script helper module
-import { installOf, snapshotOf } from "../../../../scripts/acp-registry-snapshot.mjs";
+import { installOf, marksOf, snapshotOf } from "../../../../scripts/acp-registry-snapshot.mjs";
 
 describe("ACP Registry and toolsHint (#848 C17)", () => {
 	it("ACP_REGISTRY parses against AcpRegistrySchema", () => {
@@ -189,5 +189,38 @@ describe("installLineFor (#1180)", () => {
 				"arm64",
 			),
 		).toEqual({ line: "npx -y @x/agent@1.0.0" });
+	});
+});
+
+describe("marksOf gives every agent a distinct tile (#1101)", () => {
+	const letters = (marks: Record<string, { letters: string }>) =>
+		Object.fromEntries(Object.entries(marks).map(([id, m]) => [id, m.letters]));
+
+	it("resolves the live glm-acp-agent / gitlab-duo GL collision without throwing", () => {
+		const agents = [
+			{ id: "gitlab-duo", name: "GitLab Duo" },
+			{ id: "glm-acp-agent", name: "GLM ACP Agent" },
+		];
+		const decisions = { "glm-acp-agent": { letters: "GL" } };
+		const marks = marksOf(agents, decisions);
+		expect(letters(marks)).toEqual({ "glm-acp-agent": "GL", "gitlab-duo": "GD" });
+	});
+
+	it("keeps the tile bundled for an id when a new entry sorting earlier derives the same letters", () => {
+		const agents = [
+			{ id: "a-new", name: "Agent One" },
+			{ id: "b-old", name: "Agent One" },
+		];
+		const marks = marksOf(agents, {}, { "b-old": { letters: "AO" } });
+		expect(letters(marks)).toEqual({ "b-old": "AO", "a-new": "AG" });
+	});
+
+	it("gives two undecided agents with the same derived letters distinct tiles", () => {
+		const agents = [
+			{ id: "agent-b", name: "Agent One" },
+			{ id: "agent-a", name: "Agent One" },
+		];
+		const marks = marksOf(agents, {});
+		expect(letters(marks)).toEqual({ "agent-a": "AO", "agent-b": "AG" });
 	});
 });

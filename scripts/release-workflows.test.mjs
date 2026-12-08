@@ -871,7 +871,6 @@ test("a failed Windows gate leaves publish-release, mirror, mirror-notes, npm, p
 			.filter((id) => results[id] === "skipped")
 			.sort(),
 		[
-			"acp-registry",
 			"mirror",
 			"mirror-notes",
 			"npm",

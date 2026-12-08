@@ -45,39 +45,6 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # The release PR carries this release's snapshot of the public ACP registry; the app
-  # never fetches it (#848). A failed fetch keeps the last bundled list.
-  acp-registry:
-    name: Refresh the bundled ACP registry list
-    needs: release-please
-    if: needs.release-please.outputs.pr != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
-          token: ${{ secrets.RELEASE_PAT || github.token }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      # The snapshot writes its JSON through the Biome this branch pins (another version rejects
-      # the repo's biome.json plugins, #1020), so the root's own dependencies must be installed.
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
-      - run: node scripts/acp-registry-snapshot.mjs
-      - name: Commit when it changed
-        run: |
-          paths=(packages/@prismalens/config/src/acp-registry.json packages/@prismalens/config/src/acp-marks.json)
-          git diff --quiet -- "${paths[@]}" && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(#848): refresh the bundled ACP registry list" -- "${paths[@]}"
-          git push
-
   # Merging the release PR makes a DRAFT release (`draft` + `force-tag-creation` in
   # release-please-config.json). Everything below fills it, then publishes it:
   # immutable releases refuse uploads once a release is published (#717).
