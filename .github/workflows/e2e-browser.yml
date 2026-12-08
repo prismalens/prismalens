@@ -210,6 +210,14 @@ jobs:
           path: ${{ runner.temp }}/playwright-main.json
           retention-days: 1
 
+      - name: Keep a focused run's reports
+        if: ${{ !cancelled() && (inputs.specs != '' || inputs.grep != '') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: focused-linux-${{ matrix.shard }}
+          path: ${{ runner.temp }}/playwright-*.json
+          retention-days: 1
+
       - name: Upload Playwright Report
         if: ${{ failure() || steps.quarantine.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -301,6 +309,14 @@ jobs:
             sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-windows.json" "Playwright E2E, Windows basic journeys ${{ matrix.shard }}/4" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Keep a focused run's reports
+        if: ${{ !cancelled() && (inputs.specs != '' || inputs.grep != '') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: focused-windows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/playwright-windows.json
+          retention-days: 1
+
       - name: Upload Playwright Report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -310,6 +326,29 @@ jobs:
             packages/frontend/playwright-report/
             packages/frontend/test-results/
           retention-days: 7
+
+  # A filtered leg passes with no test, so the run as a whole must have picked one.
+  focused:
+    name: Focused run selected tests
+    needs: [e2e, e2e-windows]
+    if: ${{ !cancelled() && (inputs.specs != '' || inputs.grep != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: focused-*
+          path: ${{ runner.temp }}/focused
+
+      - name: Check the filters picked a test
+        run: node scripts/e2e-selected.mjs "$RUNNER_TEMP/focused"
 
   # Coverage is executed, not collected (#1335): every registered behaviour row needs a test that ran
   # and passed first time in these reports; skipped, flaky or missing fails.

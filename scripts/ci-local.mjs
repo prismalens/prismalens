@@ -23,7 +23,7 @@ export const ACT_VERSION = "0.2.98";
 /**
  * @param {Record<string, any>} workflows parsed workflow files by name
  * @param {string} wanted a job id, or `file:job`
- * @returns {{ file: string, job: string, event: string }}
+ * @returns {{ file: string, job: string, event: string, matrix?: string[] }}
  */
 export function findJob(workflows, wanted) {
 	const [fileWanted, jobWanted] = wanted.includes(":")
@@ -46,12 +46,29 @@ export function findJob(workflows, wanted) {
 		throw new Error(
 			`${file}:${jobWanted} runs on ${runsOn}; act runs Linux jobs only`,
 		);
+	const matrix = linuxLeg(doc.jobs[jobWanted], runsOn);
+	if (matrix === null)
+		throw new Error(
+			`${file}:${jobWanted} has no ubuntu-latest leg in its matrix; act runs Linux jobs only`,
+		);
 	const on = doc.on ?? {};
 	return {
+		...(matrix && { matrix: [matrix] }),
 		file,
 		job: jobWanted,
 		event: "workflow_dispatch" in on ? "workflow_dispatch" : "push",
 	};
+}
+
+// act skips a leg it has no image for without failing, so a matrix runner is held to ubuntu-latest.
+function linuxLeg(/** @type {any} */ job, /** @type {string} */ runsOn) {
+	const key = runsOn.match(/matrix\.([\w-]+)/)?.[1];
+	if (!key) return undefined;
+	const { [key]: axis, include } = job.strategy?.matrix ?? {};
+	// A computed matrix is one expression: its text names the runners it can hold.
+	return JSON.stringify([axis, include]).includes("ubuntu-latest")
+		? `${key}:ubuntu-latest`
+		: null;
 }
 
 /** A workflow act can load: it rejects a job's `cache-mode` until nektos/act#6249. */
@@ -66,7 +83,7 @@ export function forAct(/** @type {any} */ doc) {
 }
 
 /**
- * @param {{ file: string, job: string, event: string }} target
+ * @param {{ file: string, job: string, event: string, matrix?: string[] }} target
  * @param {{ workflow: string, shard?: string, rest?: string[] }} opts `workflow` is the file act loads
  */
 export const actArgs = (target, { workflow, shard, rest = [] }) => [
@@ -80,7 +97,9 @@ export const actArgs = (target, { workflow, shard, rest = [] }) => [
 	"host",
 	"--env",
 	"PRISMALENS_E2E_WORKERS=2",
-	...(shard ? ["--matrix", `shard:${shard}`] : []),
+	...[...(target.matrix ?? []), ...(shard ? [`shard:${shard}`] : [])].flatMap(
+		(leg) => ["--matrix", leg],
+	),
 	...rest,
 ];
 

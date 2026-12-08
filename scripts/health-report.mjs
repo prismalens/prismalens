@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import ts from "typescript";
 import { countWords } from "./docs-check.mjs";
 import { keywordDrift, readSource, repoDrift } from "./positioning.mjs";
 
@@ -33,6 +34,29 @@ export function artifactRows(log) {
 				measured: Number(bytes),
 				ceiling: Number(maxBytes),
 			},
+			{
+				budget: `${key} files`,
+				measured: Number(files),
+				ceiling: Number(maxFiles),
+			},
+		];
+	});
+}
+
+/** check-release-paths.mjs prints `<unpacked dir>: <n> files (budget <n>), <n> MB (budget <n>)`. */
+const DESKTOP_LINE =
+	/\s(mac|win|linux)[\w-]*: (\d+) files \(budget (\d+)\), ([\d.]+) MB \(budget (\d+)\)/;
+const DESKTOP_OS = { mac: "macOS", win: "Windows", linux: "Linux" };
+
+/** @param {string} log @returns {BudgetRow[]} */
+export function desktopRows(log) {
+	return log.split("\n").flatMap((line) => {
+		const m = line.match(DESKTOP_LINE);
+		if (!m) return [];
+		const [, dir, files, maxFiles, mb, maxMb] = m;
+		const key = `desktop-${DESKTOP_OS[/** @type {"mac"} */ (dir)]}`;
+		return [
+			{ budget: `${key} MB`, measured: Number(mb), ceiling: Number(maxMb) },
 			{
 				budget: `${key} files`,
 				measured: Number(files),
@@ -67,17 +91,65 @@ export function nightlyRows(runs) {
 	};
 }
 
-const SKIPPED = /\b(?:test|it|describe)\.(?:skip|fixme)\(|@quarantine\b/;
+const TEST_NAMES = new Set(["test", "it", "describe"]);
+const QUARANTINE = /@quarantine\b/;
 
-/** @param {{ file: string, text: string }[]} files */
+/** The first name of `test.describe.each(rows)`-like callees. */
+const rootName = (/** @type {ts.Expression} */ e) => {
+	while (ts.isPropertyAccessExpression(e) || ts.isCallExpression(e))
+		e = e.expression;
+	return ts.isIdentifier(e) ? e.text : "";
+};
+
+/** The nodes of a test call that mark it skipped or quarantined. */
+function skipMarks(
+	/** @type {ts.CallExpression} */ call,
+	/** @type {ts.SourceFile} */ source,
+) {
+	const callee = call.expression;
+	if (!TEST_NAMES.has(rootName(callee))) return [];
+	const marks = [];
+	if (
+		ts.isPropertyAccessExpression(callee) &&
+		["skip", "fixme"].includes(callee.name.text)
+	)
+		marks.push(callee.name);
+	const [title, options] = call.arguments;
+	for (const arg of [title, options]) {
+		if (!arg || ts.isFunctionLike(arg)) continue;
+		if (QUARANTINE.test(arg.getText(source))) marks.push(arg);
+	}
+	return marks;
+}
+
+/**
+ * Parsed, not matched line by line, so a fixture string or a comment is never a skipped test.
+ * @param {{ file: string, text: string }[]} files
+ */
 export const skippedTests = (files) =>
-	files.flatMap(({ file, text }) =>
-		text
-			.split("\n")
-			.flatMap((line, i) =>
-				SKIPPED.test(line) ? [`${file}:${i + 1} ${line.trim()}`] : [],
-			),
-	);
+	files.flatMap(({ file, text }) => {
+		const source = ts.createSourceFile(
+			file,
+			text,
+			ts.ScriptTarget.Latest,
+			true,
+		);
+		/** @type {Set<number>} */
+		const found = new Set();
+		const visit = (/** @type {ts.Node} */ node) => {
+			if (ts.isCallExpression(node))
+				for (const mark of skipMarks(node, source))
+					found.add(
+						source.getLineAndCharacterOfPosition(mark.getStart(source)).line,
+					);
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		const lines = text.split("\n");
+		return [...found]
+			.sort((a, b) => a - b)
+			.map((i) => `${file}:${i + 1} ${lines[i].trim()}`);
+	});
 
 const headroom = (/** @type {BudgetRow} */ r) =>
 	((r.ceiling - r.measured) / r.ceiling) * 100;
@@ -156,6 +228,17 @@ export function render({ window, budgets, nightly, reruns, skipped, drift }) {
 	].join("\n");
 }
 
+/**
+ * The reruns whose first attempt went red: a green run can be rerun too.
+ * @template {{ id: number }} R
+ * @param {R[]} runs
+ * @param {(id: number) => string} firstConclusion
+ */
+export const failedFirst = (runs, firstConclusion) =>
+	runs.filter((r) =>
+		["failure", "timed_out", "startup_failure"].includes(firstConclusion(r.id)),
+	);
+
 const gh = (/** @type {string[]} */ args) =>
 	execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 const ghJson = (/** @type {string[]} */ args) => JSON.parse(gh(args));
@@ -183,11 +266,12 @@ function lastGreen(/** @type {string} */ repo, /** @type {string} */ workflow) {
 	return run?.id ?? null;
 }
 
-/** Every check-artifact line in a run's jobs whose name matches `jobName`. */
+/** Every budget line `parse` reads in the logs of a run's jobs whose name matches `jobName`. */
 function measuredIn(
 	/** @type {string} */ repo,
 	/** @type {number | null} */ id,
 	/** @type {RegExp} */ jobName,
+	parse = artifactRows,
 ) {
 	if (!id) return [];
 	const jobs = ghJson([
@@ -197,7 +281,7 @@ function measuredIn(
 	return jobs
 		.filter((/** @type {any} */ j) => jobName.test(j.name))
 		.flatMap((/** @type {any} */ j) =>
-			artifactRows(
+			parse(
 				gh([
 					"api",
 					"--allow-escape-sequences",
@@ -234,12 +318,18 @@ function main() {
 			lastGreen(repo, "build-standalone-cli.yml"),
 			/^Build & smoke/,
 		),
+		...measuredIn(
+			repo,
+			lastGreen(repo, "build-desktop-app.yml"),
+			/^Build and smoke/,
+			desktopRows,
+		),
 		...docRows(docBudgets, (f) =>
 			countWords(readFileSync(join(root, f), "utf8")),
 		),
 	];
 
-	const reruns = ghJson([
+	const rerun = ghJson([
 		"api",
 		"--paginate",
 		"--slurp",
@@ -249,12 +339,16 @@ function main() {
 		.filter(
 			(/** @type {any} */ r) =>
 				r.run_attempt > 1 && RERUN_WORKFLOWS.includes(r.name),
-		)
-		.map((/** @type {any} */ r) => ({
-			name: `${r.name} ${r.id}`,
-			url: r.html_url,
-			failed: failedJobs(repo, r.id, 1),
-		}));
+		);
+	const reruns = failedFirst(
+		rerun,
+		(id) =>
+			ghJson(["api", `repos/${repo}/actions/runs/${id}/attempts/1`]).conclusion,
+	).map((/** @type {any} */ r) => ({
+		name: `${r.name} ${r.id}`,
+		url: r.html_url,
+		failed: failedJobs(repo, r.id, 1),
+	}));
 
 	const files = execFileSync(
 		"git",

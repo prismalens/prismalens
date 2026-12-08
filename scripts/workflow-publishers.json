@@ -1047,6 +1047,15 @@
 			{
 				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
 				"with": {
+					"name": "focused-linux-${{ matrix.shard }}",
+					"path": "${{ runner.temp }}/playwright-*.json",
+					"retention-days": 1
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
 					"name": "playwright-report-${{ matrix.shard }}",
 					"path": "packages/frontend/playwright-report/\npackages/frontend/playwright-report-reset/\npackages/frontend/playwright-report-quarantine/\npackages/frontend/test-results/\n",
 					"retention-days": 7

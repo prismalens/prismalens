@@ -3,10 +3,14 @@
 
 /** The weekly health report health.yml posts on the Repo health issue. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parse } from "yaml";
 import {
 	artifactRows,
+	desktopRows,
 	docRows,
+	failedFirst,
 	nightlyRows,
 	render,
 	skippedTests,
@@ -25,6 +29,49 @@ test("artifactRows reads each measured artifact and its ceilings from a check-ar
 		{ budget: "prismalens-launcher bytes", measured: 27007, ceiling: 29695 },
 		{ budget: "prismalens-launcher files", measured: 7, ceiling: 7 },
 	]);
+});
+
+test("desktopRows reads each unpacked app's size and file count against its ceilings, keyed as artifact-budgets.json is", () => {
+	assert.deepEqual(
+		desktopRows(
+			[
+				"2026-12-08T07:34:25.3146200Z mac-arm64: 297 files (budget 301), 466.6 MB (budget 487); longest entry 158 chars: x",
+				"2026-12-08T07:36:01.7567996Z win-unpacked: 95 files (budget 102), 574.6 MB (budget 579); longest entry 143 chars: x",
+				"2026-12-08T07:32:03.7724581Z linux-unpacked: 87 files (budget 93), 487.4 MB (budget 488); longest entry 129 chars: x",
+				"2026-12-08T07:32:03.7724581Z 487.4 MB unpacked, ceiling 488 MB, baseline 484 MB",
+			].join("\n"),
+		),
+		[
+			{ budget: "desktop-macOS MB", measured: 466.6, ceiling: 487 },
+			{ budget: "desktop-macOS files", measured: 297, ceiling: 301 },
+			{ budget: "desktop-Windows MB", measured: 574.6, ceiling: 579 },
+			{ budget: "desktop-Windows files", measured: 95, ceiling: 102 },
+			{ budget: "desktop-Linux MB", measured: 487.4, ceiling: 488 },
+			{ budget: "desktop-Linux files", measured: 87, ceiling: 93 },
+		],
+	);
+});
+
+test("failedFirst keeps a rerun whose first attempt failed or timed out, and drops one whose first attempt passed or was cancelled", () => {
+	const first = { 1: "failure", 2: "success", 3: "timed_out", 4: "cancelled" };
+	assert.deepEqual(
+		failedFirst(
+			[{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
+			(id) => first[id],
+		),
+		[{ id: 1 }, { id: 3 }],
+	);
+});
+
+test("the health workflow's report step runs under bash, whose pipefail keeps a failed report red through tee", () => {
+	const doc = parse(
+		readFileSync(
+			new URL("../.github/workflows/health.yml", import.meta.url),
+			"utf8",
+		),
+	);
+	const step = doc.jobs.report.steps.find((s) => s.run?.includes("| tee"));
+	assert.equal(step.shell, "bash");
 });
 
 test("docRows measures every doc budget from the word counts", () => {
@@ -75,6 +122,23 @@ test("skippedTests finds skip, fixme and quarantine by file and line, and ignore
 			'b.test.ts:1 test("w @quarantine #12", () => {});',
 		],
 	);
+});
+
+test("skippedTests ignores skip and quarantine text inside strings and comments", () => {
+	const text = [
+		"const FIXTURE = `",
+		'	test.skip("quoted", () => {});',
+		'	test("quoted @quarantine #1", () => {});',
+		"`;",
+		"// test.fixme() in a comment",
+		'const line = "it.skip(1)";',
+		'test.describe.skip("real", () => {});',
+		'test("tagged", { tag: "@quarantine" }, () => {});',
+	].join("\n");
+	assert.deepEqual(skippedTests([{ file: "c.spec.ts", text }]), [
+		'c.spec.ts:7 test.describe.skip("real", () => {});',
+		'c.spec.ts:8 test("tagged", { tag: "@quarantine" }, () => {});',
+	]);
 });
 
 test("render puts every red budget, any under 1% headroom, red nights, reruns, skips and drift under Needs action", () => {

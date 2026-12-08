@@ -34,7 +34,12 @@ test("findJob picks the one workflow that runs a job itself, skipping a job that
 });
 
 test("findJob takes file:job, and fails on an unknown or Windows job with its reason", () => {
-	assert.deepEqual(findJob(WORKFLOWS, "ci.yml:lint").file, "ci.yml");
+	const twice = {
+		...WORKFLOWS,
+		"nightly.yml": { jobs: { lint: { "runs-on": "ubuntu-latest" } } },
+	};
+	assert.equal(findJob(twice, "ci.yml:lint").file, "ci.yml");
+	assert.equal(findJob(twice, "nightly.yml:lint").file, "nightly.yml");
 	assert.throws(() => findJob(WORKFLOWS, "nope"), {
 		message: 'no workflow has a job "nope" that runs steps',
 	});
@@ -42,6 +47,41 @@ test("findJob takes file:job, and fails on an unknown or Windows job with its re
 		message:
 			"e2e-browser.yml:e2e-windows runs on windows-latest; act runs Linux jobs only",
 	});
+});
+
+const onMatrix = (matrix) => ({
+	"p.yml": {
+		jobs: { own: { "runs-on": "${{ matrix.os }}", strategy: { matrix } } },
+	},
+});
+
+test("findJob holds a job on an OS matrix to its ubuntu-latest leg, listed, included or computed", () => {
+	for (const matrix of [
+		{ os: ["ubuntu-latest", "macos-latest", "windows-latest"] },
+		{ include: [{ os: "macos-latest" }, { os: "ubuntu-latest" }] },
+		{ os: "${{ fromJSON(inputs.pr && '[\"ubuntu-latest\"]') }}" },
+	])
+		assert.deepEqual(findJob(onMatrix(matrix), "own").matrix, [
+			"os:ubuntu-latest",
+		]);
+});
+
+test("findJob fails on an OS matrix with no ubuntu-latest leg", () => {
+	const matrix = {
+		include: [{ os: "macos-latest" }, { os: "windows-latest" }],
+	};
+	assert.throws(() => findJob(onMatrix(matrix), "own"), {
+		message:
+			"p.yml:own has no ubuntu-latest leg in its matrix; act runs Linux jobs only",
+	});
+});
+
+test("actArgs picks the job's matrix leg", () => {
+	const args = actArgs(
+		{ file: "p.yml", job: "own", event: "push", matrix: ["os:ubuntu-latest"] },
+		{ workflow: "/tmp/w/p.yml" },
+	);
+	assert.deepEqual(args.slice(-2), ["--matrix", "os:ubuntu-latest"]);
 });
 
 test("actArgs runs the job's workflow and event, picks a shard, uses the host network, removes containers and caps Playwright at 2 workers", () => {
