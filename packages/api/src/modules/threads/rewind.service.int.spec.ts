@@ -160,6 +160,26 @@ async function restart() {
 	await pl.boot();
 }
 
+/**
+ * Fails the next call of `target[method]` that RewindService itself makes. The scenario app's own
+ * background work shares the client, so a bare mockRejectedValueOnce could fail its call instead.
+ */
+function failNextFromRewind<T extends object, K extends keyof T>(target: T, method: K, error: Error) {
+	if (vi.isMockFunction(target[method])) target[method].mockRestore();
+	const original = (target[method] as (...a: unknown[]) => unknown).bind(target);
+	let armed = false;
+	vi.spyOn(target, method as never).mockImplementation(((...a: unknown[]) => {
+		if (armed && /rewind\.service\.ts/.test(new Error().stack ?? "")) {
+			armed = false;
+			return Promise.reject(error);
+		}
+		return original(...a);
+	}) as never);
+	return () => {
+		armed = true;
+	};
+}
+
 function doneOf<T extends { state: string }>(r: T): Extract<T, { state: "done" }> {
 	if (r.state !== "done") throw new Error(`expected done, got ${JSON.stringify(r)}`);
 	return r as Extract<T, { state: "done" }>;
@@ -548,10 +568,10 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const seq = await seqOf(id, MESSAGE_2);
 		const p = await rewinds().preview(id, seq, true);
-		const tx = vi.spyOn(await pl.prisma(), "$transaction");
+		const failTx = failNextFromRewind(await pl.prisma(), "$transaction", new Error("database is locked"));
 		vi.mocked(rewindFiles).mockImplementationOnce(async (...a) => {
 			const r = await actual.rewindFiles(...a);
-			tx.mockRejectedValueOnce(new Error("database is locked"));
+			failTx();
 			return r;
 		});
 		vi.mocked(undoRewindFiles).mockRejectedValueOnce(new Error("disk full"));
@@ -587,12 +607,12 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const r = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2)));
 		await idle(id, "the edited message's turn to end");
-		const tx = vi.spyOn(await pl.prisma(), "$transaction");
+		const failTx = failNextFromRewind(await pl.prisma(), "$transaction", new Error("database is locked"));
 		let undone = "";
 		vi.mocked(undoRewindFiles).mockImplementationOnce(async (...a) => {
 			const done = await actual.undoRewindFiles(...a);
 			undone = read(cwd, "src/app.txt");
-			tx.mockRejectedValueOnce(new Error("database is locked"));
+			failTx();
 			return done;
 		});
 
@@ -610,10 +630,10 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const r = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2)));
 		await idle(id, "the edited message's turn to end");
-		const find = vi.spyOn((await pl.prisma()).investigationEvent, "findFirst");
+		const failFind = failNextFromRewind((await pl.prisma()).investigationEvent, "findFirst", new Error("database is locked"));
 		vi.mocked(undoRewindFiles).mockImplementationOnce(async (...a) => {
 			const done = await actual.undoRewindFiles(...a);
-			find.mockRejectedValueOnce(new Error("database is locked"));
+			failFind();
 			return done;
 		});
 
@@ -627,10 +647,10 @@ describe("RewindService (#1193)", () => {
 		const { id, cwd } = await fixture();
 		const r = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2)));
 		await idle(id, "the edited message's turn to end");
-		const tx = vi.spyOn(await pl.prisma(), "$transaction");
+		const failTx = failNextFromRewind(await pl.prisma(), "$transaction", new Error("database is locked"));
 		vi.mocked(undoRewindFiles).mockImplementationOnce(async (...a) => {
 			const done = await actual.undoRewindFiles(...a);
-			tx.mockRejectedValueOnce(new Error("database is locked"));
+			failTx();
 			return done;
 		});
 		vi.mocked(restoreFiles).mockRejectedValueOnce(new Error("disk full"));
