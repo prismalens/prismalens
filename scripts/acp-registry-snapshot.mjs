@@ -78,6 +78,9 @@ export function markOf(id, name, decisions) {
 	};
 }
 
+const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const ANY_TILE = [...ALNUM].flatMap((a) => [...ALNUM].map((b) => a + b));
+
 /** Two-letter tiles for `name`, best first: its maker letters, other word pairs, then its own letters. */
 function tileCandidates(name) {
 	const words =
@@ -119,6 +122,8 @@ export function marksOf(agents, decisions, previous = {}) {
 	settle((a) => decisions[a.id]?.letters);
 	settle((a) => previous[a.id]?.letters);
 	settle((a) => tileCandidates(a.name).find((l) => !taken.has(l)));
+	// A name's own candidates can run out (ten "AA (n)" agents); any free pair keeps tiles unique.
+	settle(() => ANY_TILE.find((l) => !taken.has(l)));
 	for (const id of Object.keys(marks)) delete marks[id].settled;
 	return marks;
 }

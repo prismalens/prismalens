@@ -859,8 +859,18 @@
 				"with": {
 					"title": "Dependency audit failing",
 					"labels": "dependencies",
-					"ok": "${{ needs.audit.outputs.result == 'success' }}",
+					"ok": "${{ needs.audit.outputs.result == 'clean' }}",
 					"body": "The weekly `pnpm audit --audit-level=high` found high or critical advisories: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\nDependabot opens the fix PRs. This issue closes itself on the next green audit.\n"
+				},
+				"env": null
+			},
+			{
+				"uses": "./.github/actions/report-failure",
+				"with": {
+					"title": "Dependency audit could not run",
+					"labels": "dependencies",
+					"ok": "${{ contains(fromJSON('[\"clean\", \"advisories\"]'), needs.audit.outputs.result) }}",
+					"body": "The weekly `pnpm audit --audit-level=high` returned no advisory report, so the audit result is unknown: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\nThe run log shows the error. This issue closes itself on the next audit that returns a report.\n"
 				},
 				"env": null
 			}

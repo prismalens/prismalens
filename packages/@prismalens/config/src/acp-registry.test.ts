@@ -223,4 +223,16 @@ describe("marksOf gives every agent a distinct tile (#1101)", () => {
 		const marks = marksOf(agents, {});
 		expect(letters(marks)).toEqual({ "agent-a": "AO", "agent-b": "AG" });
 	});
+
+	it("gives ten agents whose own tile candidates run out ten distinct two-character tiles", () => {
+		const agents = Array.from({ length: 10 }, (_, i) => ({
+			id: `aa-${String(i + 1).padStart(2, "0")}`,
+			name: `AA (${i + 1})`,
+		}));
+		const values = Object.values(letters(marksOf(agents, {}, {})));
+		expect({
+			distinct: new Set(values).size,
+			malformed: values.filter((l) => !/^[A-Z0-9]{2}$/.test(l)),
+		}).toEqual({ distinct: 10, malformed: [] });
+	});
 });
