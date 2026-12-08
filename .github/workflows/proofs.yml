@@ -49,7 +49,7 @@ env:
 jobs:
   pack:
     name: Pack the tarball for the proofs
-    if: inputs.full || inputs.code
+    if: (inputs.full || inputs.code) && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -141,6 +141,95 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --continue --log-order=stream --concurrency=2
+
+  update-ownership:
+    name: Install ownership (${{ matrix.os }})
+    if: inputs.code
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - name: Build the CLI and portable app
+        run: pnpm build
+
+      - name: Check the Scoop switch command in Windows PowerShell
+        if: runner.os == 'Windows'
+        run: pnpm --filter @prismalens/config exec vitest run src/utils/install-channel.test.ts
+
+      - name: Prepare the package artifacts
+        shell: bash
+        run: |
+          set -eu
+          version=$(node -p "require('./packages/cli/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$version.tgz" --out "$root/release/v$version"
+          node scripts/pack-launcher.mjs --out "$root/launcher"
+          pnpm --filter @prismalens/desktop dist
+          node packages/desktop/scripts/build-app.mjs zip --out "$root/portable.zip"
+          nightly="$version-nightly.20260101.1"
+          prior=0.0.1
+          echo "$nightly" > "$root/nightly-version"
+          echo "$prior" > "$root/prior-version"
+          manifest=packages/cli/package.json
+          cp "$manifest" "$root/cli-manifest.json"
+          desktop=packages/desktop/package.json
+          cp "$desktop" "$root/desktop-manifest.json"
+          trap 'cp "$root/cli-manifest.json" "$manifest"; cp "$root/desktop-manifest.json" "$desktop"' EXIT
+          stamp_version() {
+            node -e 'const fs = require("node:fs"); const [file, version] = process.argv.slice(1); const pkg = JSON.parse(fs.readFileSync(file)); pkg.version = version; fs.writeFileSync(file, JSON.stringify(pkg))' "$1" "$2"
+          }
+          stamp_version "$manifest" "$prior"
+          node scripts/pack-cli.mjs --skip-build --out "$root/prior-cli"
+          node scripts/build-standalone.mjs --tarball "$root/prior-cli/prismalens-$prior.tgz" --out "$root/release/v$prior"
+          stamp_version "$manifest" "$nightly"
+          node scripts/pack-cli.mjs --skip-build --out "$root/cli"
+          node scripts/build-standalone.mjs --tarball "$root/cli/prismalens-$nightly.tgz" --out "$root/release/v$nightly"
+          if [ "$RUNNER_OS" != Linux ]; then
+            stamp_version "$desktop" "$nightly"
+            pnpm --filter @prismalens/desktop dist
+            node packages/desktop/scripts/build-app.mjs zip --out "$root/nightly-portable.zip"
+          fi
+
+      - name: Install Scoop on the Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-RestMethod https://raw.githubusercontent.com/ScoopInstaller/Install/1e2f334083d609986d8c8bc9e31ae8e87c39fab4/install.ps1 -OutFile $installer
+          & $installer -RunAsAdmin
+
+      - name: Install and check every ordered pair
+        shell: bash
+        env:
+          PRISMALENS_PROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(node -p "require('./packages/cli/package.json').version")
+          root="$RUNNER_TEMP/ownership-assets"
+          nightly=$(cat "$root/nightly-version")
+          prior=$(cat "$root/prior-version")
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
+          else
+            node scripts/install-ownership-proof.mjs "$root/release" "$root/launcher/prismalens-$version.tgz" "$root/portable.zip" "$nightly" "$prior"
+          fi
 
   packed-service:
     # `pl service` on a real systemd user manager (#732), installed through the npm launcher with

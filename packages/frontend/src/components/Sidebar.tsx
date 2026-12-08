@@ -433,7 +433,7 @@ function UpdateReady() {
 			label={
 				can
 					? `PrismaLens ${latest} is ready. Open About to read what changed and install it.`
-					: `PrismaLens ${latest} is ready. Run ${about.data.upgradeCommand} in a terminal, or open About for what changed.`
+					: `PrismaLens ${latest} is ready. ${about.data.updateInstruction ?? "Open About for update options."}`
 			}
 			side="right"
 		>

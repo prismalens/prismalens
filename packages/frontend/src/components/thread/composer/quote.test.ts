@@ -89,4 +89,15 @@ describe("a quote's source on its own thread's page (#1193)", () => {
 		expect(first).not.toHaveBeenCalled();
 		expect(second.mock.calls).toEqual([[{ block: "center" }]]);
 	});
+
+	it("uses transcript navigation for a mounted source of an older quote without a key", () => {
+		const source = document.getElementById("second") as HTMLElement;
+		source.dataset.at = "main:7";
+		source.scrollIntoView = vi.fn();
+		const jump = vi.fn();
+		setItemJumper(jump);
+		showQuoteSource(quote());
+		expect(jump.mock.calls).toEqual([["main:7"]]);
+		expect(source.scrollIntoView).not.toHaveBeenCalled();
+	});
 });

@@ -66,31 +66,25 @@ const UNAME = `#!/bin/sh
 case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo Linux ;; esac
 `;
 
-/** A release dir v0.5.6/ holding an archive whose pl prints `says`, and its SHA256SUMS. */
-function release(root, says, { sums = true } = {}) {
+/** A release archive whose pl prints `says`, alongside its SHA256SUMS. */
+function release(root, says, { sums = true, version = "0.5.6" } = {}) {
+	const bundle = `prismalens-${version}-${platform}-${arch}`;
+	const archive = `${bundle}.tar.gz`;
 	const stage = mkdtempSync(join(tmpdir(), "pl-stage-"));
-	const top = join(stage, `prismalens-0.5.6-${platform}-${arch}`, "bin");
+	const top = join(stage, bundle, "bin");
 	mkdirSync(top, { recursive: true });
 	for (const name of ["pl", "prismalens"]) {
 		writeFileSync(join(top, name), `#!/bin/sh\necho "${says}"\n`);
 		chmodSync(join(top, name), 0o755);
 	}
-	const dir = join(root, "v0.5.6");
+	const dir = join(root, `v${version}`);
 	mkdirSync(dir, { recursive: true });
-	execFileSync(
-		"tar",
-		[
-			"-czf",
-			ARCHIVE.replace(/^/, "../out-"),
-			`prismalens-0.5.6-${platform}-${arch}`,
-		],
-		{ cwd: stage },
-	);
-	copyFileSync(join(stage, "..", `out-${ARCHIVE}`), join(dir, ARCHIVE));
+	execFileSync("tar", ["-czf", archive, bundle], { cwd: stage });
+	copyFileSync(join(stage, archive), join(dir, archive));
 	const digest = createHash("sha256")
-		.update(readFileSync(join(dir, ARCHIVE)))
+		.update(readFileSync(join(dir, archive)))
 		.digest("hex");
-	if (sums) writeFileSync(join(dir, "SHA256SUMS"), `${digest}  ${ARCHIVE}\n`);
+	if (sums) writeFileSync(join(dir, "SHA256SUMS"), `${digest}  ${archive}\n`);
 	return digest;
 }
 
@@ -105,7 +99,7 @@ function run(extraEnv = {}) {
 	for (const name of ["curl", "uname"]) chmodSync(join(bin, name), 0o755);
 	const log = join(work, "requests.log");
 	writeFileSync(log, "");
-	const go = () =>
+	const go = (version = "0.5.6") =>
 		spawnSync("sh", [INSTALLER], {
 			encoding: "utf8",
 			// A request with no time limit would hang here, not fail.
@@ -115,7 +109,8 @@ function run(extraEnv = {}) {
 				HOME: join(work, "home"),
 				PRISMALENS_HOME: join(work, "data"),
 				PRISMALENS_INSTALL_BIN_DIR: join(work, "bin"),
-				PRISMALENS_VERSION: "0.5.6",
+				PRISMALENS_VERSION: version,
+				PRISMALENS_ALLOW_DOWNGRADE: "",
 				PRISMALENS_NO_MODIFY_PATH: "1",
 				CI: "1",
 				FAKE_LOG: log,
@@ -204,4 +199,41 @@ test("a mirror that never finishes the size request still serves the archive, la
 		`${GITHUB}/v0.5.6/SHA256SUMS plain`,
 		`${MIRROR}/v0.5.6/${ARCHIVE} stall`,
 	]);
+});
+
+test("the Unix installer accepts the stable successor and refuses numeric nightly and stable downgrades", {
+	skip,
+}, () => {
+	const t = run();
+	const nightly = "0.5.7-nightly.20261201.10";
+	const priorNightly = "0.5.7-nightly.20261201.9";
+	release(t.github, "stable predecessor");
+	release(t.github, "nightly", { version: nightly });
+	release(t.github, "older nightly", { version: priorNightly });
+	release(t.github, "stable successor", { version: "0.5.7" });
+	const first = t.go();
+	assert.equal(first.status, 0, first.stderr);
+	assert.equal(t.pl(), "stable predecessor");
+	const toNightly = t.go(nightly);
+	assert.equal(toNightly.status, 0, toNightly.stderr);
+	assert.equal(t.pl(), "nightly");
+	const olderNightly = t.go(priorNightly);
+	assert.equal(olderNightly.status, 1, olderNightly.stderr);
+	assert.ok(
+		olderNightly.stderr.includes(
+			`${priorNightly} is older than the ${nightly} installed.`,
+		),
+		olderNightly.stderr,
+	);
+	assert.equal(t.pl(), "nightly");
+	const toStable = t.go("0.5.7");
+	assert.equal(toStable.status, 0, toStable.stderr);
+	assert.equal(t.pl(), "stable successor");
+	const downgrade = t.go(nightly);
+	assert.equal(downgrade.status, 1, downgrade.stderr);
+	assert.ok(
+		downgrade.stderr.includes(`${nightly} is older than the 0.5.7 installed.`),
+		downgrade.stderr,
+	);
+	assert.equal(t.pl(), "stable successor");
 });

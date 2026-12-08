@@ -38,6 +38,10 @@ const RELEASE = {
 	"nsis-win-x64": "PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 	"dmg-mac-arm64": "PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 	"deb-linux-amd64": "prismalens-app_0.5.8_amd64-unsigned.deb",
+	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
+	"update-win32-release": "latest.yml",
+	"update-linux-release": "latest-linux.yml",
+	"update-darwin-release": "latest-mac.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: "prismalens-0.5.8.cdx.json",
@@ -49,9 +53,16 @@ const NIGHTLY = {
 	"cli-linux-arm64": `prismalens-${NV}-linux-arm64.tar.gz`,
 	"cli-linux-x64": `prismalens-${NV}-linux-x64.tar.gz`,
 	"cli-win32-x64": `prismalens-${NV}-win32-x64.zip`,
+	"zip-win32-x64": "PrismaLens-Windows-X64-unsigned.zip",
+	"zip-darwin-arm64": "PrismaLens-macOS-ARM64-unsigned.zip",
+	"zip-linux-x64": "PrismaLens-Linux-X64-unsigned.zip",
 	"nsis-win-x64": `PrismaLens-Setup-${NV}-win-x64-unsigned.exe`,
 	"dmg-mac-arm64": `PrismaLens-${NV}-mac-arm64-unsigned.dmg`,
 	"deb-linux-amd64": `prismalens-app_${NV}_amd64-unsigned.deb`,
+	"appimage-linux-x64": "PrismaLens-Linux-x64.AppImage",
+	"update-win32-nightly": "nightly.yml",
+	"update-linux-nightly": "nightly-linux.yml",
+	"update-darwin-nightly": "nightly-mac.yml",
 	"install-sh": "install.sh",
 	"install-ps1": "install.ps1",
 	sbom: `prismalens-${NV}.cdx.json`,
@@ -115,10 +126,10 @@ test("--full passes on the exact release set and on the exact nightly set, and s
 			[a.status, a.stdout, a.errors, b.status, b.stdout, b.errors],
 			[
 				0,
-				`${rel}: the release set of 15 files and SHA256SUMS, exactly, each matching it\n`,
+				`${rel}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 				0,
-				`${nig}: the nightly set of 12 files and SHA256SUMS, exactly, each matching it\n`,
+				`${nig}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);
@@ -237,11 +248,8 @@ test("a stray file in the folder fails --full, as does a SHA256SUMS line for a f
 	}
 });
 
-test("an app zip in a nightly's folder, and a nightly's installer in a release folder, fail --full as attached but not emitted for that channel", () => {
-	const nightly = folder([
-		...Object.values(NIGHTLY),
-		"PrismaLens-Windows-X64-unsigned.zip",
-	]);
+test("the other channel's native installer fails --full as an extra attachment in both directions", () => {
+	const nightly = folder([...Object.values(NIGHTLY), RELEASE["nsis-win-x64"]]);
 	const release = folder([...Object.values(RELEASE), NIGHTLY["nsis-win-x64"]]);
 	try {
 		assert.deepEqual(
@@ -251,8 +259,8 @@ test("an app zip in a nightly's folder, and a nightly's installer in a release f
 			],
 			[
 				[
-					"::error::SHA256SUMS lists PrismaLens-Windows-X64-unsigned.zip, which is no nightly payload file",
-					`::error::PrismaLens-Windows-X64-unsigned.zip is attached but not emitted for nightly ${NV}`,
+					`::error::SHA256SUMS lists ${RELEASE["nsis-win-x64"]}, which is no nightly payload file`,
+					`::error::${RELEASE["nsis-win-x64"]} is attached but not emitted for nightly ${NV}`,
 				],
 				[
 					`::error::SHA256SUMS lists ${NIGHTLY["nsis-win-x64"]}, which is no release payload file`,
@@ -265,25 +273,48 @@ test("an app zip in a nightly's folder, and a nightly's installer in a release f
 	}
 });
 
-test("--channel overrides the version's own channel: a stable version's folder without the zips passes as a nightly set and fails as a release", () => {
-	const dir = folder(
-		Object.entries(RELEASE)
-			.filter(([id]) => !id.startsWith("zip-"))
-			.map(([, n]) => n),
+test("--channel overrides the default nightly channel and requires the stable updater manifests", () => {
+	const dir = folder(Object.values(NIGHTLY));
+	const stableDir = folder(
+		Object.values(RELEASE).map((name) => name.replace(V, NV)),
 	);
 	try {
-		const asNightly = cli("--full", "--dir", dir, V, "--channel", "nightly");
-		const asRelease = cli("--full", "--dir", dir, V);
+		const asNightly = cli("--full", "--dir", dir, NV);
+		const asRelease = cli(
+			"--full",
+			"--dir",
+			stableDir,
+			NV,
+			"--channel",
+			"release",
+		);
 		assert.deepEqual(
-			[asNightly.status, asNightly.stdout, asRelease.status, asRelease.errors],
+			[asNightly.status, asNightly.stdout, asRelease.status, asRelease.stdout],
 			[
 				0,
-				`${dir}: the nightly set of 12 files and SHA256SUMS, exactly, each matching it\n`,
+				`${dir}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+				0,
+				`${stableDir}: the release set of 19 files and SHA256SUMS, exactly, each matching it\n`,
+			],
+		);
+	} finally {
+		cleanup(dir);
+		cleanup(stableDir);
+	}
+});
+
+test("--full refuses a nightly missing the Windows package's portable ZIP", () => {
+	const dir = folder(
+		Object.values(NIGHTLY).filter((name) => name !== NIGHTLY["zip-win32-x64"]),
+	);
+	try {
+		const result = cli("--full", "--dir", dir, NV);
+		assert.deepEqual(
+			[result.status, result.errors],
+			[
 				1,
 				[
-					`::error::zip-win32-x64: PrismaLens-Windows-X64-unsigned.zip is not attached`,
-					`::error::zip-darwin-arm64: PrismaLens-macOS-ARM64-unsigned.zip is not attached`,
-					`::error::zip-linux-x64: PrismaLens-Linux-X64-unsigned.zip is not attached`,
+					"::error::zip-win32-x64: PrismaLens-Windows-X64-unsigned.zip is not attached",
 				],
 			],
 		);
@@ -318,6 +349,10 @@ test("--cli passes on a folder holding only prismalens-* archives and SHA256SUMS
 				"nsis-win-x64",
 				"dmg-mac-arm64",
 				"deb-linux-amd64",
+				"appimage-linux-x64",
+				"update-win32-release",
+				"update-linux-release",
+				"update-darwin-release",
 				"install-sh",
 				"install-ps1",
 				"sbom",
@@ -475,7 +510,7 @@ test("a nightly's --full --public takes its channel from the version and passes 
 			[r.status, r.stdout, r.errors],
 			[
 				0,
-				`${tag}: the nightly set of 12 files and SHA256SUMS, exactly, each matching it\n`,
+				`${tag}: the nightly set of 19 files and SHA256SUMS, exactly, each matching it\n`,
 				[],
 			],
 		);

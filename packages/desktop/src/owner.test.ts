@@ -35,6 +35,14 @@ describe("resolveAppOwner (#1239)", () => {
 		},
 	);
 
+	it("identifies an unpacked Windows ZIP as portable", () => {
+		expect(resolveAppOwner(evidence({ platform: "win32", execPath: "C:/Downloads/PrismaLens.exe" }))).toBe("portable");
+	});
+
+	it("identifies an unpackaged development build", () => {
+		expect(resolveAppOwner(evidence({ stamp: null, development: true }))).toBe("dev");
+	});
+
 	it("is native-dmg for a cask later replaced by the dmg: the stamp wins over the record", () => {
 		expect(resolveAppOwner(evidence({ stamp: "dmg", caskRecord: cask }))).toBe(
 			"native-dmg",
@@ -45,13 +53,35 @@ describe("resolveAppOwner (#1239)", () => {
 		expect(resolveAppOwner(evidence({ caskRecord: cask }))).toBe("homebrew");
 	});
 
-	it("is unknown when the Caskroom record names another version", () => {
+ it("requires the matching cask bundle name even when a receipt records this version", () => {
+  expect(resolveAppOwner(evidence({
+   execPath: "/Applications/PrismaLens Copy.app/Contents/MacOS/PrismaLens",
+   caskRecord: cask,
+  }))).toBe("portable");
+ });
+
+ it("looks up only the nightly cask for the nightly bundle", () => {
+  const version = "0.9.0-nightly.20261207.1";
+  const seen: unknown[][] = [];
+  const caskRecord = (...args: unknown[]) => {
+   seen.push(args);
+   return true;
+  };
+  expect(resolveAppOwner(evidence({
+   execPath: "/Applications/PrismaLens Nightly.app/Contents/MacOS/PrismaLens",
+   version,
+   caskRecord,
+  }))).toBe("homebrew");
+  expect(seen).toEqual([[version, "prismalens-app@nightly"]]);
+ });
+
+	it("is portable when the Caskroom record names another version", () => {
 		expect(
 			resolveAppOwner(evidence({ caskRecord: cask, version: "0.9.1" })),
-		).toBe("unknown");
+		).toBe("portable");
 	});
 
-	it("is unknown for a zip bundle outside /Applications beside a Caskroom record", () => {
+	it("is portable for a zip bundle outside /Applications beside a Caskroom record", () => {
 		expect(
 			resolveAppOwner(
 				evidence({
@@ -59,7 +89,7 @@ describe("resolveAppOwner (#1239)", () => {
 					caskRecord: cask,
 				}),
 			),
-		).toBe("unknown");
+		).toBe("portable");
 	});
 
 	it("is installer when the script's receipt names this bundle", () => {
@@ -74,7 +104,7 @@ describe("resolveAppOwner (#1239)", () => {
 		).toBe("installer");
 	});
 
-	it("is unknown for a script bundle copied to another path", () => {
+	it("is portable for a script bundle copied to another path", () => {
 		expect(
 			resolveAppOwner(
 				evidence({
@@ -83,7 +113,7 @@ describe("resolveAppOwner (#1239)", () => {
 					installedByScript: () => false,
 				}),
 			),
-		).toBe("unknown");
+		).toBe("portable");
 	});
 
 	it("is scoop under apps\\prismalens-app\\current", () => {
@@ -101,31 +131,37 @@ describe("resolveAppOwner (#1239)", () => {
 		).toBe("scoop");
 	});
 
-	it("is unknown under prismalens-app\\<version> with no Scoop apps parent", () => {
+	it("is portable under prismalens-app\\<version> with no Scoop apps parent", () => {
 		expect(win32("D:\\tools\\prismalens-app\\0.9.0\\PrismaLens.exe")).toBe(
-			"unknown",
+			"portable",
 		);
 	});
 
-	it("is unknown under a Scoop folder that is neither current nor a version", () => {
+	it("is portable under a Scoop folder that is neither current nor a version", () => {
 		expect(
 			win32("C:\\Users\\ada\\scoop\\apps\\prismalens-app\\old\\PrismaLens.exe"),
-		).toBe("unknown");
+		).toBe("portable");
 	});
 
-	it("is unknown for a Scoop app moved out of that folder", () => {
+	it("is portable for a Scoop app moved out of that folder", () => {
 		expect(
 			resolveAppOwner(
 				evidence({ platform: "win32", execPath: "D:\\tools\\PrismaLens.exe" }),
 			),
-		).toBe("unknown");
+		).toBe("portable");
 	});
 
-	it("is unknown for an unstamped bundle, whatever records sit beside it", () => {
-		const records = { installedByScript: () => true, caskRecord: cask };
-		expect(resolveAppOwner(evidence({ stamp: null, ...records }))).toBe(
-			"unknown",
-		);
+	it("keeps an unstamped bundle unknown even with a matching receipt", () => {
+		expect(resolveAppOwner(evidence({
+			platform: "win32",
+			execPath: "C:/Users/ada/prismalens/desktop/0.5.6/PrismaLens.exe",
+			stamp: null,
+			installedByScript: () => true,
+		}))).toBe("unknown");
+	});
+
+	it("keeps a legacy bundle unknown without an installer receipt", () => {
+		const records = { installedByScript: () => false, caskRecord: cask };
 		expect(
 			resolveAppOwner(
 				evidence({

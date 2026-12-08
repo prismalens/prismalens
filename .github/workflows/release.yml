@@ -92,6 +92,8 @@ jobs:
     needs: draft
     if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
     uses: ./.github/workflows/build-desktop-app.yml
+    secrets:
+      ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
     permissions:
@@ -189,9 +191,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The tag's list, as sums uses: an older draft holds only the files its own revision names.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
           sparse-checkout: |
             .nvmrc
@@ -667,6 +670,10 @@ jobs:
 
   package-managers:
     name: Update the Homebrew tap and Scoop bucket
+    concurrency:
+      group: package-managers
+      cancel-in-progress: false
+      queue: max
     needs: [draft, publish-release]
     if: needs.publish-release.outputs.latest == 'true'
     runs-on: ubuntu-latest

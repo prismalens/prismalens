@@ -282,9 +282,23 @@ describe("planLauncher beside a package manager or a launcher it can't read", ()
 			kind: "none",
 			reason: "Scoop's shortcut opens this copy",
 		});
+		const nightly = String.raw`D:\Tools\Store\apps\prismalens-app-nightly\current\PrismaLens.exe`;
+		expect(planLauncher(env("win32", {}, { execPath: nightly }), noShortcut)).toEqual({
+			kind: "none",
+			reason: "Scoop's shortcut opens this copy",
+		});
 		expect(planLauncher(env("win32", { [lnk]: "" }), noShortcut)).toEqual({
 			kind: "none",
 			reason: `${lnk} can't be read`,
+		});
+	});
+
+	it("adds an entry that opens the persistent AppImage without a mounted icon", () => {
+		const executable = "/home/ada/Downloads/PrismaLens.AppImage";
+		expect(planLauncher(env("linux", { [linuxIcon]: "" }, { execPath: executable, stamp: "appimage" }), noShortcut)).toEqual({
+			kind: "desktop-entry",
+			path: entryPath,
+			contents: desktopEntry(executable, null),
 		});
 	});
 

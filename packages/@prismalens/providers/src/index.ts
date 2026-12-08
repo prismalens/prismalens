@@ -47,6 +47,24 @@ import { builtIn } from "./registry.gen.ts";
 import { ProviderRegistry } from "./registry.ts";
 
 export { agents } from "./agents.ts";
+export type { InstallOwnerSpec } from "./install-owner.ts";
+
+type EntryModules = typeof builtIn;
+type ModuleExports<T> = T extends object ? T[keyof T] : never;
+type InstallOwnerEntry = Extract<
+	ModuleExports<EntryModules[keyof EntryModules]>,
+	{ kind: "installOwner" }
+>;
+
+export const installOwners = Object.values(builtIn)
+	.flatMap((entries) => Object.values(entries))
+	.filter(
+		(entry): entry is InstallOwnerEntry =>
+			typeof entry === "object" &&
+			entry !== null &&
+			"kind" in entry &&
+			entry.kind === "installOwner",
+	);
 
 /** The built-in members; a module's members join through `contribute`. */
 export const providers = new ProviderRegistry(builtIn);

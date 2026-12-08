@@ -85,9 +85,10 @@ export function builderEnv(callerEnv = process.env) {
 }
 
 function electronBuilder(args) {
-	const cli = createRequire(join(root, "package.json")).resolve(
-		"electron-builder/cli.js",
+	const entry = createRequire(join(root, "package.json")).resolve(
+		"electron-builder",
 	);
+	const cli = resolve(dirname(entry), "../cli.js");
 	execFileSync(process.execPath, [cli, ...args, "--publish", "never"], {
 		cwd: root,
 		env: builderEnv(),
@@ -177,28 +178,42 @@ function zip(out) {
 export function nativeArgs(os, v, channel) {
 	const spec = NATIVE[os];
 	if (!spec) throw new Error(`no native installer on ${os}`);
+	return installerArgs(spec, os, v, channel);
+}
+
+function installerArgs(spec, os, v, channel) {
 	const row = payload(v, channel).find(
-		(p) => p.row.kind === "installer" && p.row.os === os,
+		(p) =>
+			p.row.kind === "installer" &&
+			p.row.os === os &&
+			`.${p.row.format}` === spec.ext,
 	);
 	if (!row) throw new Error(`no ${os} installer row for ${channel} ${v}`);
 	const args = [
 		...spec.target,
 		...versionArgs(v, os),
-		`-c.${spec.kind}.artifactName=${row.name}`,
+		`-c.${spec.kind === "appimage" ? "appImage" : spec.kind}.artifactName=${row.name}`,
 	];
-	if (os === "linux") args.push(`-c.linux.maintainer=${debMaintainer()}`);
+	if (spec.kind === "deb") args.push(`-c.linux.maintainer=${debMaintainer()}`);
 	return { spec, name: row.name, args };
 }
 
-function native(channel, out) {
+function native(channel, out, appImage = false) {
 	const os = process.platform;
-	const { spec, name, args } = nativeArgs(os, version(), channel);
-	if (os === "win32")
+	const { spec, name, args } = appImage
+		? installerArgs(
+				{ kind: "appimage", target: ["--linux", "AppImage"], ext: ".AppImage" },
+				os,
+				version(),
+				channel,
+			)
+		: nativeArgs(os, version(), channel);
+	if (spec.kind === "nsis")
 		writeFileSync(
 			join(build, "installed-files.nsh"),
 			installedFilesNsh(unpackedDir()),
 		);
-	if (os === "linux" && !DEB_MAINTAINER)
+	if (spec.kind === "deb" && !DEB_MAINTAINER)
 		console.warn(
 			`::warning::the .deb's Maintainer is the build fallback "${BUILD_FALLBACK_MAINTAINER}"; set DEB_MAINTAINER in packages/desktop/scripts/build-app.mjs`,
 		);
@@ -206,6 +221,33 @@ function native(channel, out) {
 	const installers = () =>
 		readdirSync(release).filter((f) => f.endsWith(spec.ext));
 	for (const f of installers()) rmSync(join(release, f));
+	const key =
+		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY ||
+		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE;
+	const updateTarget =
+		spec.kind === "dmg" ||
+		((spec.kind === "nsis" || spec.kind === "appimage") && key);
+	const feed = process.env.PRISMALENS_DESKTOP_BUILD_UPDATE_FEED;
+	const channelName = channel === "nightly" ? "nightly" : "latest";
+	const metadata = `${channelName}${appImage ? "-linux" : spec.kind === "dmg" ? "-mac" : ""}.yml`;
+	if (updateTarget) {
+		args.push(
+			"-c.generateUpdatesFilesForAllChannels=false",
+			`-c.publish.channel=${channelName}`,
+		);
+		if (feed)
+			args.push("-c.publish.provider=generic", `-c.publish.url=${feed}`);
+		else
+			args.push(
+				"-c.publish.provider=github",
+				"-c.publish.owner=prismalens",
+				"-c.publish.repo=prismalens",
+			);
+		if (spec.kind === "nsis")
+			args.push("-c.win.verifyUpdateCodeSignature=false");
+		if (!key) args.push("-c.updateManifest=false");
+		rmSync(join(release, metadata), { force: true });
+	}
 	electronBuilder(args);
 	const made = installers();
 	if (made.length !== 1 || made[0] !== name)
@@ -214,6 +256,7 @@ function native(channel, out) {
 		);
 	mkdirSync(out, { recursive: true });
 	copyFileSync(join(release, name), join(out, name));
+	if (updateTarget) copyFileSync(join(release, metadata), join(out, metadata));
 	console.log(`${name} (${statSync(join(out, name)).size} bytes)`);
 }
 
@@ -231,11 +274,15 @@ if (
 		rmSync(release, { recursive: true, force: true });
 		electronBuilder(["--dir", ...versionArgs(version(), process.platform)]);
 	} else if (cmd === "zip" && values.out) zip(resolve(values.out));
-	else if (cmd === "native" && values.out)
-		native(values.channel ?? "release", resolve(values.out));
+	else if ((cmd === "native" || cmd === "appimage") && values.out)
+		native(
+			values.channel ?? "release",
+			resolve(values.out),
+			cmd === "appimage",
+		);
 	else {
 		console.error(
-			"usage: build-app.mjs dir | zip --out <file> | native --channel <release|nightly> --out <dir>",
+			"usage: build-app.mjs dir | zip --out <file> | native|appimage --channel <release|nightly> --out <dir>",
 		);
 		process.exit(2);
 	}

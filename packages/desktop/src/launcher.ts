@@ -9,6 +9,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix, win32 } from "node:path";
+import { installedManagerPackage } from "@prismalens/config";
 
 export const APP_USER_MODEL_ID = "io.prismalens.desktop";
 /** The installers' marker too: an entry carrying it is ours to rewrite or remove. */
@@ -17,8 +18,8 @@ export const DESKTOP_ENTRY_MARKER = "X-PrismaLens-Installer=true";
 export type Shortcut = { target: string; appUserModelId?: string };
 
 /** Which artifact packed this copy: build-app.mjs writes resources/app-owner.json per artifact (#1239). */
-export type AppStamp = "zip" | "nsis" | "dmg" | "deb";
-const STAMPS: readonly AppStamp[] = ["zip", "nsis", "dmg", "deb"];
+export type AppStamp = "zip" | "nsis" | "dmg" | "deb" | "appimage";
+const STAMPS: readonly AppStamp[] = ["zip", "nsis", "dmg", "deb", "appimage"];
 
 /** The stamp's kind, or null when the file is missing or isn't exactly {"kind":"<one of them>"}. */
 export function readAppStamp(
@@ -171,7 +172,7 @@ export function planLauncher(
 	if (env.platform === "win32") {
 		const path = shortcutPath(env.appData);
 		// Scoop keeps an app in <root>\apps\<name>\, and its root can be any folder.
-		if (/[\\/]apps[\\/]prismalens-app[\\/]/i.test(env.execPath))
+		if (installedManagerPackage("scoop", env.execPath, "desktop"))
 			return { kind: "none", reason: "Scoop's shortcut opens this copy" };
 		const options = {
 			target: env.execPath,
@@ -207,7 +208,10 @@ export function planLauncher(
 				};
 		}
 		const icon = posix.join(env.resourcesPath, "icon.png");
-		const contents = desktopEntry(env.execPath, env.exists(icon) ? icon : null);
+		const contents = desktopEntry(
+			env.execPath,
+			env.stamp !== "appimage" && env.exists(icon) ? icon : null,
+		);
 		if (env.isLink(path)) return { kind: "none", reason: `${path} isn't ours` };
 		if (!env.exists(path)) return { kind: "desktop-entry", path, contents };
 		const text = env.readText(path);

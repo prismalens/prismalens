@@ -956,7 +956,7 @@ Describe "install.ps1 and a nightly's desktop app" {
 		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
 		$release = Join-Path $work "release"
 		$nightly = "0.5.7-nightly.20261111.7"
-		foreach ($v in $nightly, "0.5.6", "0.5.8") {
+		foreach ($v in $nightly, "0.5.6", "0.5.7", "0.5.8", "0.5.7-nightly.20261111.10") {
 			$version = $v
 			$archive = "prismalens-$v-win32-x64.zip"
 			New-Release $release "genuine $v" -App
@@ -1025,6 +1025,31 @@ Describe "install.ps1 and a nightly's desktop app" {
 		$run.Installed | Should -BeExactly "genuine 0.5.8"
 		Get-Folders | Should -BeExactly @("0.5.8")
 		Get-Target $lnk | Should -BeExactly (Join-Path $desktop "0.5.8\PrismaLens.exe")
+	}
+
+	It "returns to the matching stable and refuses switching back to its older nightly" {
+		$first = Invoke-Installer $work $base $want
+		$first.ExitCode | Should -Be 0 -Because $first.Stderr
+		$version = "0.5.7"
+		$stable = Invoke-Installer $work $base $want
+		$stable.ExitCode | Should -Be 0 -Because $stable.Stderr
+		$stable.Installed | Should -BeExactly "genuine 0.5.7"
+		$version = $nightly
+		$refused = Invoke-Installer $work $base $want
+		$refused.ExitCode | Should -Not -Be 0
+		$refused.Stderr | Should -Match ([regex]::Escape("$nightly is older than the 0.5.7 installed."))
+		$refused.Installed | Should -BeExactly "genuine 0.5.7"
+	}
+
+	It "orders nightly run numbers numerically and keeps the installed build on refusal" {
+		$version = "0.5.7-nightly.20261111.10"
+		$first = Invoke-Installer $work $base $want
+		$first.ExitCode | Should -Be 0 -Because $first.Stderr
+		$version = $nightly
+		$refused = Invoke-Installer $work $base $want
+		$refused.ExitCode | Should -Not -Be 0
+		$refused.Stderr | Should -Match ([regex]::Escape("$nightly is older than the 0.5.7-nightly.20261111.10 installed."))
+		$refused.Installed | Should -BeExactly "genuine 0.5.7-nightly.20261111.10"
 	}
 
 	It "a release with a lower x.y.z than the installed nightly is refused without PRISMALENS_ALLOW_DOWNGRADE=1" {

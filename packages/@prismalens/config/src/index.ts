@@ -91,8 +91,15 @@ export {
 	INSTALL_CHANNELS,
 	type InstallChannel,
 	installChannel,
+	installedManagerPackage,
 	installerDataDir,
+	installOwnerEntry,
+	managerPackage,
+	managerSwitchCommand,
+	stampedAppOwner,
 	uninstallCommand,
+	updateActionFor,
+	updateActionText,
 	upgradeCommand,
 } from "./utils/install-channel.js";
 export {
@@ -115,6 +122,7 @@ export {
 	type AppOwner,
 	appOwnerOf,
 	effectiveUpdateChannel,
+	installedUpdateChannel,
 	isAppOwner,
 	isNightlyBuild,
 	isUpdateChannel,
@@ -132,6 +140,7 @@ export {
 } from "./utils/update-channel.js";
 export {
 	type AgentReleaseCache,
+	DESKTOP_UPDATE_CHECK,
 	doNotTrack,
 	fetchLatestVersion,
 	fetchNpmLatest,

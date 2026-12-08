@@ -33,6 +33,8 @@ const TIMEOUT_MS = 3_000;
 const CACHE_FILE = "update-check.json";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+export const DESKTOP_UPDATE_CHECK = "prismalens:desktop-update-check";
+
 /** `{checkedAt, latest, channel}` — the whole of what is kept on disk. */
 export interface UpdateCheckCache {
 	/** Epoch millis of the last completed check, successful or not. */
@@ -43,6 +45,7 @@ export interface UpdateCheckCache {
 	recheckAt?: number;
 	/** The channel `latest` was read for; a cache written before channels is stable. */
 	channel?: UpdateChannel;
+	check?: "checked" | "failed" | "pending";
 }
 
 export { isNewer } from "./version-order.js";
@@ -66,8 +69,11 @@ export function updateCheckDisabledBy(
 	return null;
 }
 
-function cachePath(workspaceDir: string): string {
-	return join(workspaceDir, CACHE_FILE);
+function cachePath(workspaceDir: string, nightlyOnly: boolean): string {
+	return join(
+		workspaceDir,
+		nightlyOnly ? "update-check-nightly-package.json" : CACHE_FILE,
+	);
 }
 
 /**
@@ -77,21 +83,28 @@ function cachePath(workspaceDir: string): string {
 export function readCache(
 	workspaceDir: string,
 	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
 ): UpdateCheckCache | null {
 	try {
 		const raw: unknown = JSON.parse(
-			readFileSync(cachePath(workspaceDir), "utf8"),
+			readFileSync(cachePath(workspaceDir, nightlyOnly), "utf8"),
 		);
 		if (typeof raw !== "object" || raw === null) return null;
 		const fields = raw as Record<string, unknown>;
-		const { checkedAt, latest, recheckAt } = fields;
+		const { checkedAt, latest, recheckAt, check } = fields;
 		if (typeof checkedAt !== "number" || !Number.isFinite(checkedAt)) {
 			return null;
 		}
-		if (latest !== null && typeof latest !== "string") return null;
+		if (
+			latest !== null &&
+			(typeof latest !== "string" || !isReleaseVersion(latest))
+		)
+			return null;
 		if ((fields.channel ?? "stable") !== channel) return null;
 		const cache: UpdateCheckCache = { checkedAt, latest };
 		if (fields.channel !== undefined) cache.channel = channel;
+		if (check === "checked" || check === "failed" || check === "pending")
+			cache.check = check;
 		if (typeof recheckAt === "number" && Number.isFinite(recheckAt)) {
 			cache.recheckAt = recheckAt;
 		}
@@ -105,11 +118,16 @@ export function readCache(
 export function writeCache(
 	workspaceDir: string,
 	cache: UpdateCheckCache,
+	nightlyOnly = false,
 ): void {
 	try {
-		writeFileSync(cachePath(workspaceDir), `${JSON.stringify(cache)}\n`, {
-			mode: 0o600,
-		});
+		writeFileSync(
+			cachePath(workspaceDir, nightlyOnly),
+			`${JSON.stringify(cache)}\n`,
+			{
+				mode: 0o600,
+			},
+		);
 	} catch {
 		// Nothing to do and nothing worth saying: the next run checks again.
 	}
@@ -129,14 +147,16 @@ export function isStale(cache: UpdateCheckCache | null, now: number): boolean {
 export async function fetchLatestVersion(
 	fetchImpl: typeof fetch = fetch,
 	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
 ): Promise<string | null> {
-	if (channel === "nightly") return fetchNightlyVersion(fetchImpl);
+	if (channel === "nightly") return fetchNightlyVersion(fetchImpl, nightlyOnly);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
 			method: "HEAD",
 			redirect: "manual",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
+		if (res.status < 300 || res.status >= 400) return null;
 		const location = res.headers.get("location");
 		if (!location) return null;
 		const tag = /\/releases\/tag\/(.+)$/.exec(location)?.[1];
@@ -154,6 +174,7 @@ export async function fetchLatestVersion(
  */
 async function fetchNightlyVersion(
 	fetchImpl: typeof fetch,
+	nightlyOnly: boolean,
 ): Promise<string | null> {
 	try {
 		const res = await fetchImpl(RELEASES_API_URL, {
@@ -172,7 +193,9 @@ async function fetchNightlyVersion(
 					r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
 			)
 			.map((r) => parseVersion(String(r.tag_name)))
-			.filter((v): v is string => v !== null);
+			.filter(
+				(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
+			);
 		return candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0] ?? null;
 	} catch {
 		return null;
@@ -189,6 +212,14 @@ export async function releaseReady(
 	fetchImpl: typeof fetch = fetch,
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<boolean> {
+	return (await releaseReadiness(version, fetchImpl, env)) === "ready";
+}
+
+async function releaseReadiness(
+	version: string,
+	fetchImpl: typeof fetch,
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<"ready" | "pending" | "failed"> {
 	try {
 		const base = new URL(
 			env.PRISMALENS_RELEASE_BASE_URL || RELEASES_DOWNLOAD_URL,
@@ -200,17 +231,19 @@ export async function releaseReady(
 			base.password = "";
 		}
 		const url = `${base.href.replace(/\/+$/, "")}/v${encodeURIComponent(version)}/SHA256SUMS`;
-		if (base.protocol === "file:") return existsSync(fileURLToPath(url));
-		if (base.protocol !== "https:") return false;
+		if (base.protocol === "file:")
+			return existsSync(fileURLToPath(url)) ? "ready" : "pending";
+		if (base.protocol !== "https:") return "failed";
 		const res = await fetchImpl(url, {
 			method: "HEAD",
 			redirect: "manual",
 			headers,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
-		return res.status >= 200 && res.status < 400;
+		if (res.status >= 200 && res.status < 400) return "ready";
+		return res.status === 404 ? "pending" : "failed";
 	} catch {
-		return false;
+		return "failed";
 	}
 }
 
@@ -219,31 +252,33 @@ const NOT_READY_RETRY_MS = 60 * 60 * 1000;
 
 /**
  * Refresh the day-long cache. A stable release whose `SHA256SUMS` isn't attached
- * yet is not learned; the previous answer is kept and the check comes back in an
- * hour, so a release whose archive build failed doesn't make every run ask again.
- * Nightly reads only releases whose SHA256SUMS is attached, so it needs no second check.
+ * yet is pending. Nightly checks attachment in the release list.
  */
 export async function refreshUpdateCache(
 	workspaceDir: string,
 	fetchImpl: typeof fetch = fetch,
 	now: number = Date.now(),
 	channel: UpdateChannel = "stable",
-): Promise<void> {
-	const latest = await fetchLatestVersion(fetchImpl, channel);
-	if (
-		channel === "stable" &&
-		latest &&
-		!(await releaseReady(latest, fetchImpl))
-	) {
-		writeCache(workspaceDir, {
-			checkedAt: now,
-			latest: readCache(workspaceDir, channel)?.latest ?? null,
-			recheckAt: now + NOT_READY_RETRY_MS,
-			channel,
-		});
-		return;
-	}
-	writeCache(workspaceDir, { checkedAt: now, latest, channel });
+	nightlyOnly = false,
+): Promise<UpdateCheckCache> {
+	const latest = await fetchLatestVersion(fetchImpl, channel, nightlyOnly);
+	const check = latest
+		? channel === "stable" && (await releaseReadiness(latest, fetchImpl))
+		: "failed";
+	const cache: UpdateCheckCache =
+		check === "failed" || check === "pending"
+			? {
+					checkedAt: now,
+					latest: null,
+					check,
+					...(check === "pending"
+						? { recheckAt: now + NOT_READY_RETRY_MS }
+						: {}),
+					channel,
+				}
+			: { checkedAt: now, latest, channel };
+	writeCache(workspaceDir, cache, nightlyOnly);
+	return cache;
 }
 
 /** True for a stable or nightly version of the one grammar, written without a `v` (`0.5.4-nightly.20261111.1`). */

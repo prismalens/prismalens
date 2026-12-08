@@ -171,6 +171,7 @@ export function WindowedTranscript({
 	const asked = useRef(false);
 	const [seenMessages, setSeenMessages] = useState(win.messages);
 	const followAfterPage = useRef(false);
+	const tailRequested = useRef(false);
 	// Rows can still resize after an explicit item jump has stopped scrolling.
 	const holdingItem = useRef(false);
 	const followState = useRef({
@@ -318,6 +319,7 @@ export function WindowedTranscript({
 		const el = scroller.current;
 		if (!el) return;
 		const mark = () => {
+			tailRequested.current = false;
 			holdingItem.current = false;
 			readerAt.current = Date.now();
 		};
@@ -344,6 +346,7 @@ export function WindowedTranscript({
 		if (!targetKey || targetNonce === undefined) return;
 		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
+		tailRequested.current = false;
 		holdingItem.current = holdTarget === true;
 		followAfterPage.current = false;
 		if (holdTarget) setFollowing(false);
@@ -366,6 +369,12 @@ export function WindowedTranscript({
 			const near = nearTail(el);
 			const towardTail = !holdingItem.current && el.scrollTop > lastTop.current;
 			const left = leftTail(el);
+			// Layout can scroll during a tail jump and after its new rows start measuring.
+			if (tailRequested.current) {
+				if (!hasAfter && el.scrollHeight - el.scrollTop - el.clientHeight > 1)
+					pinSoon();
+				return;
+			}
 			if (hasAfter) {
 				if (towardTail || left) followAfterPage.current = towardTail && near;
 				setFollowing(false);
@@ -374,7 +383,7 @@ export function WindowedTranscript({
 		};
 		el.addEventListener("scroll", onNative, { passive: true });
 		return () => el.removeEventListener("scroll", onNative);
-	}, [hasAfter, leftTail, setFollowing]);
+	}, [hasAfter, leftTail, pinSoon, setFollowing]);
 
 	const fresh = Math.max(0, win.messages - seenMessages);
 	const dividerKey = win.divider?.key;
@@ -475,6 +484,8 @@ export function WindowedTranscript({
 								scroller.current?.focus({ preventScroll: true });
 							holdingItem.current = false;
 							followAfterPage.current = false;
+							tailRequested.current = true;
+							readerAt.current = 0;
 							asked.current = false;
 							setFollowing(true);
 							setSeenMessages(win.messages);

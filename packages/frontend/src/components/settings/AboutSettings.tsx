@@ -118,6 +118,36 @@ const HELP_LINKS = (notes: string | null) => [
 ];
 
 /** A command to run, in mono, with the one Copy button (look ruling §2). */
+function updateCheckOff(about: About): boolean {
+	return (
+		!!about.update.disabledBy ||
+		about.update.check === "disabled" ||
+		about.checkForUpdates === false
+	);
+}
+
+function updateCheckFailed(about: About): boolean {
+	const { update } = about;
+	return (
+		!updateCheckOff(about) &&
+		(update.check === "failed" || (!update.check && !update.latest))
+	);
+}
+
+function updateLabel(about: About): string {
+	const { update } = about;
+	if (about.updateAction?.kind === "source") return "Development checkout";
+	if (updateCheckOff(about)) return "The update check is off";
+	if (updateCheckFailed(about)) return "Update check failed";
+	if (update.check === "pending") return "Waiting for release downloads";
+	if (update.available && update.latest)
+		return `PrismaLens ${update.latest} is available`;
+	if (about.updateChannel?.leavingNightly) return "Waiting for the next stable";
+	return about.updateChannel
+		? `Up to date on ${about.updateChannel.current}`
+		: "You're on the newest release";
+}
+
 export function CommandLine({ command }: { command: string }) {
 	return (
 		<div className="flex min-w-0 items-center gap-2">
@@ -184,14 +214,20 @@ export function AboutSettings() {
 						<SettingRow
 							label="Channel"
 							description={
-								about.updateChannel.current === "nightly" ? "Nightly" : "Stable"
+								<span>
+									{about.updateChannel.current === "nightly"
+										? "Nightly"
+										: "Stable"}
+								</span>
 							}
 							testId="about-channel"
 						/>
 					)}
 					<SettingRow
 						label="Installed with"
-						description={CHANNEL_LABEL[about.channel]}
+						description={
+							<span>{about.ownerLabel ?? CHANNEL_LABEL[about.channel]}</span>
+						}
 					/>
 					<SettingRow
 						label="Workspace"
@@ -243,26 +279,20 @@ export function AboutSettings() {
 			>
 				<Pool>
 					<SettingRow
-						label={
-							update.disabledBy
-								? "The update check is off"
-								: update.available && update.latest
-									? `PrismaLens ${update.latest} is available`
-									: about.updateChannel?.leavingNightly
-										? "Waiting for the next stable"
-										: about.updateChannel
-											? `Up to date on ${about.updateChannel.current}`
-											: "You're on the newest release"
-						}
+						label={updateLabel(about)}
 						description={
 							update.disabledBy ? (
 								<>
 									<Mono>{update.disabledBy}</Mono> is set; unset it to hear
 									about new releases
 								</>
+							) : about.updateAction?.kind === "source" ? (
+								about.updateAction.label
+							) : updateCheckOff(about) ? (
+								"Turn on update checks to hear about new releases."
 							) : update.available ? (
 								about.channel === "electron" ? (
-									`You have ${about.version}. Download the new desktop app from the release notes`
+									`You have ${about.version}. ${about.updateInstruction ?? "Open the release notes for update options."}`
 								) : (
 									`You have ${about.version}`
 								)
@@ -273,25 +303,53 @@ export function AboutSettings() {
 							)
 						}
 						below={
-							update.available &&
-							about.channel !== "electron" && <UpdateAvailable about={about} />
+							updateCheckFailed(about) ? (
+								<p className="text-meta text-text-2">
+									Check your connection and try again.
+								</p>
+							) : update.check === "pending" ? (
+								<p className="text-meta text-text-2">
+									Check again when the downloads are ready.
+								</p>
+							) : update.available &&
+								about.channel === "electron" &&
+								about.updateAction?.kind === "command" ? (
+								<CommandLine command={about.updateAction.command} />
+							) : (
+								update.available &&
+								about.channel !== "electron" && (
+									<UpdateAvailable about={about} />
+								)
+							)
 						}
 					>
-						{update.available && update.releaseNotesUrl && (
+						{update.available && about.updateAction?.kind === "download" && (
 							<a
 								className="inline-flex items-center gap-1 text-body text-accent hover:underline"
-								href={update.releaseNotesUrl}
+								href={about.updateAction.url}
 								target="_blank"
 								rel="noreferrer"
 							>
-								Release notes <ExternalLink className="size-3" />
+								Open download page <ExternalLink className="size-3" />
 							</a>
 						)}
+						{update.available &&
+							update.releaseNotesUrl &&
+							about.updateAction?.kind !== "download" && (
+								<a
+									className="inline-flex items-center gap-1 text-body text-accent hover:underline"
+									href={update.releaseNotesUrl}
+									target="_blank"
+									rel="noreferrer"
+								>
+									Release notes <ExternalLink className="size-3" />
+								</a>
+							)}
 					</SettingRow>
 					<UpdatesRow about={about} />
 					<ReleaseChannelRow about={about} />
 				</Pool>
-				{!update.available && !update.disabledBy && <CheckNowButton />}
+				{!update.available && !updateCheckOff(about) && <CheckNowButton />}
 			</SettingGroup>
 			<SettingGroup title="Help" testId="about-help">
 				<Pool>

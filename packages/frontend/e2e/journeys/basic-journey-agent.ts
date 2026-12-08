@@ -247,7 +247,16 @@ export async function prepareBasicAgent(
 				...(installs.length ? {} : { localAgent: prior.localAgent ?? null }),
 			},
 		});
-		expect(res.ok(), await res.text()).toBe(true);
+		const body = await res.text();
+		expect(res.status(), body).toBe(200);
+		const restored = JSON.parse(body) as typeof prior;
+		expect(restored.harness).toBe(prior.harness);
+		expect(restored.accessLevels?.[agentId] ?? null).toBe(
+			prior.accessLevels?.[agentId] ?? null,
+		);
+		expect(restored.off?.includes(agentId) ?? false).toBe(
+			prior.off?.includes(agentId) ?? false,
+		);
 		rmSync(stateDir, { recursive: true, force: true, maxRetries: 5 });
 	};
 

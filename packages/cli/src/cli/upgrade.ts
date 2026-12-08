@@ -13,8 +13,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	type InstallChannel,
+	installedManagerPackage,
 	isNightlyVersion,
 	isOlder,
+	managerPackage,
+	managerSwitchCommand,
 	parseVersion,
 	resolveWindowsPowerShell,
 	type UpdateChannel,
@@ -260,6 +263,7 @@ export function resolveUpdateChannel(
 	owner: UpdateOwner,
 	requested: string | undefined,
 	env: NodeJS.ProcessEnv = process.env,
+	fallback: UpdateChannel = "stable",
 ): { channel: UpdateChannel; note?: string } | { error: string } {
 	let saveNote: string | undefined;
 	if (requested !== undefined) {
@@ -271,14 +275,14 @@ export function resolveUpdateChannel(
 		if (wanted === "nightly" && config.nightlyBlockedBy(owner))
 			return { error: config.nightlyBlockedText(owner) ?? "" };
 		config.writeUpdateChannel(workspace, wanted);
-		const read = config.readUpdateChannel(workspace, env);
+		const read = config.readUpdateChannel(workspace, env, fallback);
 		saveNote =
 			read === wanted
 				? `Release channel set to ${wanted}.`
 				: `Release channel saved as ${wanted}, but PRISMALENS_UPDATE_CHANNEL=${read} overrides it while it is set.`;
 	}
 	// One fallback for both paths: the env can still say nightly after --channel stable.
-	const saved = config.readUpdateChannel(workspace, env);
+	const saved = config.readUpdateChannel(workspace, env, fallback);
 	if (saved === "nightly" && config.nightlyBlockedBy(owner)) {
 		const fallback = config.nightlyBlockedText(owner) ?? "";
 		return {
@@ -340,15 +344,16 @@ export function appPackageInstalled(
 	execPath: string = process.execPath,
 	exists: (path: string) => boolean = existsSync,
 ): boolean {
-	if (channel === "homebrew") {
-		const prefix = /^(.*)\/Cellar\/prismalens\//.exec(execPath)?.[1];
-		return !!prefix && exists(`${prefix}/Caskroom/prismalens-app`);
-	}
-	if (channel === "scoop") {
-		const apps = /^(.*[\\/]apps)[\\/]prismalens[\\/]/i.exec(execPath)?.[1];
-		return !!apps && exists(join(apps, "prismalens-app"));
-	}
-	return false;
+	const manager =
+		channel === "homebrew" || channel === "scoop" ? channel : null;
+	if (!manager) return false;
+	const location = installedManagerPackage(manager, execPath);
+	if (!location) return false;
+	const app = managerPackage(manager, location.channel, "desktop");
+	if (!app) return false;
+	return manager === "homebrew"
+		? exists(`${location.root}/Caskroom/${app}`)
+		: exists(join(location.root, app));
 }
 
 /** argv to run for `channel`, or null when the user has to act (desktop); `withApp` upgrades the app's package too. */
@@ -358,7 +363,14 @@ export function upgradeArgv(
 	platform: NodeJS.Platform = process.platform,
 	withApp = false,
 ): string[] | null {
-	const app = withApp ? ["prismalens-app"] : [];
+	const owner = channel === "electron" ? "unknown" : channel;
+	const releaseChannel = isNightlyVersion(version) ? "nightly" : "stable";
+	const app = withApp
+		? managerPackage(owner, releaseChannel, "desktop")
+		: undefined;
+	const packages = [managerPackage(owner, releaseChannel), app].filter(
+		(name): name is string => name !== undefined,
+	);
 	switch (channel) {
 		case "npm":
 			return platform === "win32"
@@ -380,11 +392,11 @@ export function upgradeArgv(
 						`curl -fsSL https://prismalens.io/install.sh | sh -s -- --version ${version}`,
 					];
 		case "homebrew":
-			return ["brew", "upgrade", "prismalens", ...app];
+			return ["brew", "upgrade", ...packages];
 		case "scoop":
 			return platform === "win32"
-				? ["cmd", "/c", "scoop", "update", "prismalens", ...app]
-				: ["scoop", "update", "prismalens", ...app];
+				? ["cmd", "/c", "scoop", "update", ...packages]
+				: ["scoop", "update", ...packages];
 		default:
 			return null;
 	}
@@ -434,7 +446,7 @@ export default defineCommand({
 		channel: {
 			type: "string",
 			description:
-				"Follow this release channel from now on: stable (the default) or nightly. Homebrew, Scoop and the install script follow stable",
+				"Follow stable or nightly. Homebrew and Scoop use separate packages for each channel",
 		},
 		check: {
 			type: "boolean",
@@ -460,11 +472,14 @@ export default defineCommand({
 		const workspace = service?.workspace ?? config.getAppDataDir();
 
 		const owner = config.updateOwner();
+		const installedChannel = config.installedUpdateChannel(owner, current);
 		const chosen = resolveUpdateChannel(
 			config,
 			workspace,
 			owner,
 			args.channel === undefined ? undefined : String(args.channel),
+			process.env,
+			installedChannel,
 		);
 		if ("error" in chosen) {
 			consola.error(chosen.error);
@@ -517,7 +532,11 @@ export default defineCommand({
 			}
 			target = pinned;
 		} else {
-			const latest = await fetchLatestVersion(fetch, updateChannel);
+			const latest = await fetchLatestVersion(
+				fetch,
+				updateChannel,
+				Boolean(managerPackage(owner, "nightly")),
+			);
 			// Choosing stable on a nightly only records the channel; going back to a stable waits (#1239).
 			if (!latest && updateChannel === "stable" && isNightlyVersion(current)) {
 				consola.info(
@@ -569,9 +588,20 @@ export default defineCommand({
 			commandVersion(channel, pinned, target),
 			updateChannel,
 		);
+		const switchCommand = managerSwitchCommand(
+			owner,
+			installedChannel,
+			updateChannel,
+		);
 		if (args.check) {
 			consola.info(
-				`${target} is available on the ${updateChannel} channel (you have ${current}, installed with ${channel}). Upgrade with: pl upgrade${pinned ? ` --version ${pinned}` : ""}`,
+				`${target} is available on the ${updateChannel} channel (you have ${current}, installed with ${channel}). Upgrade with: ${switchCommand ?? (managerPackage(owner, updateChannel) ? command : `pl upgrade${pinned ? ` --version ${pinned}` : ""}`)}`,
+			);
+			return;
+		}
+		if (switchCommand) {
+			consola.info(
+				`Quit PrismaLens, then switch packages with: ${switchCommand}`,
 			);
 			return;
 		}

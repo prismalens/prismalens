@@ -43,7 +43,7 @@
 				"env": null
 			},
 			{
-				"run": "set -eu\nversion=\"${VERSION:-${TAG#v}}\"\nmkdir stage\nfor os in win32 darwin linux; do\n  for name in $(node scripts/release-artifacts.mjs desktop \"$version\" \"$CHANNEL\" \"$os\"); do\n    [ -f \"apps/$name\" ] || { echo \"::error::the build made no $name\"; exit 1; }\n    cp \"apps/$name\" stage/\n  done\ndone\nls -l stage\ngh release upload \"$TAG\" stage/* --repo \"$GITHUB_REPOSITORY\" --clobber",
+				"run": "set -eu\nversion=\"${VERSION:-${TAG#v}}\"\nmkdir stage\nfor os in win32 darwin linux; do\n  contract=\"apps/desktop-$os.txt\"\n  [ -f \"$contract\" ] || { echo \"::error::the build made no $contract\"; exit 1; }\n  for name in $(node scripts/release-artifacts.mjs desktop \"$version\" \"$CHANNEL\" \"$os\"); do\n    case \"$name\" in\n      *.AppImage|*.yml) grep -Fxq \"$name\" \"$contract\" || continue ;;\n    esac\n    [ -f \"apps/$name\" ] || { echo \"::error::the build made no $name\"; exit 1; }\n    cp \"apps/$name\" stage/\n  done\ndone\nls -l stage\ngh release upload \"$TAG\" stage/* --repo \"$GITHUB_REPOSITORY\" --clobber",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
@@ -513,7 +513,9 @@
 			"with": {
 				"release-tag": "${{ needs.draft.outputs.tag }}"
 			},
-			"secrets": null,
+			"secrets": {
+				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
+			},
 			"permissions": {
 				"contents": "write"
 			}
@@ -1108,7 +1110,7 @@
 				"run": "for stage in $STAGES; do\n  case \"$stage\" in failure | cancelled) PUBLISH=$stage; break ;; esac\ndone\necho \"result=$PUBLISH\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
-					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }}",
+					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }} ${{ needs.nightly-package-managers.result }}",
 					"PUBLISH": "${{ needs.publish.result }}"
 				}
 			},
@@ -1155,7 +1157,9 @@
 				"version": "${{ needs.nightly-draft.outputs.version }}",
 				"channel": "nightly"
 			},
-			"secrets": null,
+			"secrets": {
+				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
+			},
 			"permissions": {
 				"contents": "write"
 			}

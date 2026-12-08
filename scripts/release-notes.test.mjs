@@ -199,7 +199,7 @@ test("an installer attached for one OS leads that OS only, with its own notes, a
 	);
 });
 
-test("a nightly's table never leads with an installer: the command leads, the installer sits under Or on GitHub, and there are no zips", () => {
+test("a nightly's table never leads with an installer: the command leads, the installer sits under Or on GitHub, and portable ZIPs have their own column", () => {
 	const version = "0.5.8-nightly.20261202";
 	const base = `${GH_ROOT}/v${version}`;
 	const table = buildInstallTable({
@@ -214,9 +214,9 @@ test("a nightly's table never leads with an installer: the command leads, the in
 			"",
 			"| OS | Download | Or | CLI | App zip |",
 			"|---|---|---|---|---|",
-			`| Windows | ${PS} | [x64 installer](${base}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | [x64](${base}/prismalens-${version}-win32-x64.zip) | — |`,
-			`| macOS | ${SH} | [Apple silicon](${base}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | — |`,
-			`| Linux | ${SH} | [Debian/Ubuntu x64](${base}/prismalens-app_${version}_amd64-unsigned.deb) | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | — |`,
+			`| Windows | ${PS} | [x64 installer](${base}/PrismaLens-Setup-${version}-win-x64-unsigned.exe) | [x64](${base}/prismalens-${version}-win32-x64.zip) | [x64 zip](${base}/PrismaLens-Windows-X64-unsigned.zip) |`,
+			`| macOS | ${SH} | [Apple silicon](${base}/PrismaLens-${version}-mac-arm64-unsigned.dmg) | [arm64](${base}/prismalens-${version}-darwin-arm64.tar.gz) · [x64](${base}/prismalens-${version}-darwin-x64.tar.gz) | [arm64 zip](${base}/PrismaLens-macOS-ARM64-unsigned.zip) |`,
+			`| Linux | ${SH} | [Debian/Ubuntu x64](${base}/prismalens-app_${version}_amd64-unsigned.deb) | [arm64](${base}/prismalens-${version}-linux-arm64.tar.gz) · [x64](${base}/prismalens-${version}-linux-x64.tar.gz) | [x64 zip](${base}/PrismaLens-Linux-X64-unsigned.zip) |`,
 			"",
 			...NOTES,
 			"",

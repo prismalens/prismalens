@@ -297,8 +297,45 @@ describe("AboutSettings names the channel and the build", () => {
 		...over,
 	});
 
+	it("shows the owner and current channel directly on their rows", async () => {
+		about.current = {
+			...baseAbout,
+			ownerLabel: "portable ZIP",
+			updateChannel: channel({}),
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector("#setting-installed-with")?.textContent,
+		).toBe("Installed withportable ZIP");
+		expect(
+			container.querySelector('[data-testid="about-channel"]')?.textContent,
+		).toBe("ChannelStable");
+	});
+
+	it("says to retry when the check fails and shows no up-to-date status", async () => {
+		about.current = {
+			...baseAbout,
+			update: { ...baseAbout.update, check: "failed" },
+			updateChannel: channel({}),
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(container.textContent).toContain("Update check failed");
+		expect(container.textContent).toContain(
+			"Check your connection and try again.",
+		);
+		expect(container.textContent).not.toContain("Up to date on stable");
+	});
+
 	it("says which channel is up to date and shows no Nightly badge on a stable build", async () => {
-		about.current = { ...baseAbout, updateChannel: channel({}) };
+		about.current = {
+			...baseAbout,
+			update: {
+				...baseAbout.update,
+				check: "checked",
+				latest: baseAbout.version,
+			},
+			updateChannel: channel({}),
+		};
 		await act(async () => root.render(createElement(AboutSettings)));
 		expect(container.textContent).toContain("Up to date on stable");
 		expect(container.querySelector('[data-testid="about-nightly-build"]')).toBe(
@@ -309,6 +346,11 @@ describe("AboutSettings names the channel and the build", () => {
 	it("marks a nightly build beside its version and names the nightly channel", async () => {
 		about.current = {
 			...baseAbout,
+			update: {
+				...baseAbout.update,
+				check: "checked",
+				latest: baseAbout.version,
+			},
 			version: "0.5.6-nightly.20261111.1",
 			updateChannel: channel({ current: "nightly", nightlyBuild: true }),
 		};
@@ -323,6 +365,11 @@ describe("AboutSettings names the channel and the build", () => {
 	it("says it waits for the next stable when a nightly build is set back to stable", async () => {
 		about.current = {
 			...baseAbout,
+			update: {
+				...baseAbout.update,
+				check: "checked",
+				latest: baseAbout.version,
+			},
 			version: "0.5.6-nightly.20261111.1",
 			updateChannel: channel({
 				leavingNightly: "You're on nightly 0.5.6-nightly.20261111.1.",

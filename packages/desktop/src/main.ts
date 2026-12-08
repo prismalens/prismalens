@@ -4,6 +4,7 @@
 import { type ChildProcess, execFile, spawnSync } from "node:child_process";
 import {
 	accessSync,
+	appendFileSync,
 	existsSync,
 	constants as fsConstants,
 	lstatSync,
@@ -13,21 +14,23 @@ import {
 	writeFileSync,
 } from "node:fs";
 import path, { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
 	type AppOwner,
-	appUpgradeCommand,
+	DESKTOP_UPDATE_CHECK,
+	effectiveUpdateChannel,
 	ensureInstanceFile,
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
-	nightlyBlockedBy,
-	readUpdateChannel,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
 	type UpdateChannel,
+	updateActionFor,
+	updateCheckDisabledBy,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
 import {
@@ -92,7 +95,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
-import { type OfferIo, offerToOpen } from "./offer.js";
+import { finishDownload, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import {
 	PICK_FOLDER_CHANNEL,
@@ -127,12 +130,10 @@ import {
 } from "./supervisor.js";
 import { trayStatus } from "./tray.js";
 import {
-	backendVersion,
 	checkUpdate,
-	latestReleaseUrl,
+	type DownloadedUpdate,
 	type Update,
 	type UpdateCheck,
-	updateCheckEnabled,
 } from "./updates.js";
 import {
 	missingPlChoice,
@@ -189,6 +190,9 @@ let stopShown = false;
 let running = 0;
 /** A newer release this copy's owner can install, once the check has found one. */
 let update: Update | null = null;
+let downloadedUpdate:
+	| (DownloadedUpdate & Pick<Update, "channel" | "version" | "url">)
+	| null = null;
 /** The app's theme, read from its cookie at boot and pushed by the page after. */
 let theme: Theme = "dark";
 /** Rebuilds the tray menu; set once the tray exists. */
@@ -243,15 +247,16 @@ function installedByScript(): boolean {
 }
 
 let ownerCache: AppOwner | null = null;
-/** Who upgrades this copy; see owner.ts. A dev run has no stamp, so it is `unknown`. */
+/** The owner is resolved once for this launched desktop copy. */
 function appOwner(): AppOwner {
 	ownerCache ??= resolveAppOwner({
 		platform: process.platform,
 		execPath: process.execPath,
 		stamp: app.isPackaged ? readAppStamp(process.resourcesPath) : null,
+		development: !app.isPackaged,
 		installedByScript,
-		caskRecord: (version) =>
-			CASKROOMS.some((root) => existsSync(join(root, version))),
+		caskRecord: (version, cask) =>
+			CASKROOMS.some((root) => existsSync(join(root, cask, version))),
 		version: app.getVersion(),
 	});
 	return ownerCache;
@@ -259,58 +264,53 @@ function appOwner(): AppOwner {
 
 /** The channel the shell's checks follow: the served workspace's choice, stable where the owner has no nightly. */
 function updateChannel(): UpdateChannel {
-	const saved = readUpdateChannel(workspaceDir());
-	return saved === "nightly" && nightlyBlockedBy(appOwner()) ? "stable" : saved;
+	return effectiveUpdateChannel(
+		workspaceDir(),
+		appOwner(),
+		process.env,
+		app.getVersion(),
+	);
 }
 
-const offerIo: OfferIo = {
-	check: () => checkRelease(),
+const offerIo: Parameters<typeof openUpdateOffer>[2] = {
+	check: () => checkRelease(false),
 	channel: () => updateChannel(),
 	publish: (found) => {
 		update = found;
 		refreshTray();
 	},
 	showNoUpdate: (result) => showNoUpdate(result),
-};
-
-/**
- * Opens what upgrades this copy to `found`: its installer's download for a native copy, the
- * command for a copy the install script or a package manager owns. An offer not checked just
- * now is looked up again first: the channel may have changed or the nightly been pruned (#1239).
- */
-async function openUpdate(
-	found: Update | null,
-	checked = false,
-): Promise<void> {
-	const fresh = await offerToOpen(found, checked, offerIo);
-	if (fresh === undefined) return;
-	const owner = appOwner();
-	if (owner === "installer" || owner === "homebrew" || owner === "scoop") {
-		const command =
-			owner === "installer" ? "pl upgrade" : appUpgradeCommand(owner);
+	action: (offer) =>
+		updateActionFor(
+			"electron",
+			appOwner(),
+			process.platform,
+			offer?.version,
+			offer?.channel ?? updateChannel(),
+			app.getVersion(),
+		),
+	showSource: async (message) => {
+		await dialog.showMessageBox({ title: TITLE, message });
+	},
+	showCommand: async (command, offer) => {
 		const { response } = await dialog.showMessageBox({
 			title: TITLE,
-			message: fresh
-				? `PrismaLens ${fresh.version} is out`
+			message: offer
+				? `PrismaLens ${offer.version} is out`
 				: "Upgrade PrismaLens",
-			detail:
-				owner === "installer"
-					? "Quit PrismaLens (tray icon, then Quit), run pl upgrade in a terminal, then open the app again. pl upgrade upgrades the app and the pl command together."
-					: `Quit PrismaLens (tray icon, then Quit), run ${command} in a terminal, then open the app again.`,
+			detail: `Quit PrismaLens, run ${command} in a terminal, then open the app again.`,
 			buttons: [`Copy ${command}`, "Close"],
 			defaultId: 0,
 			cancelId: 1,
 		});
-		if (response === 0) clipboard.writeText(command);
-		return;
-	}
-	// The channel can change while a dialog is open: never open another channel's file.
-	if (fresh && fresh.channel !== updateChannel()) {
-		await openUpdate(fresh);
-		return;
-	}
-	await shell.openExternal(fresh?.url ?? latestReleaseUrl());
-}
+		return response === 0;
+	},
+	copyCommand: (command) => clipboard.writeText(command),
+	openExternal: (url) => shell.openExternal(url),
+};
+
+const openUpdate = (found: Update | null, checked = false) =>
+	openUpdateOffer(found, checked, offerIo);
 
 /**
  * Electron moves into /Applications only, asks for an administrator over a folder the user
@@ -335,15 +335,19 @@ async function registerLauncher(): Promise<void> {
 			process.env.PRISMALENS_DESKTOP_SMOKE_LAUNCHER !== "1")
 	)
 		return;
+	const stamp = readAppStamp(process.resourcesPath);
+	const executable =
+		stamp === "appimage" ? process.env.APPIMAGE : process.execPath;
+	if (!executable || !path.isAbsolute(executable)) return;
 	const plan = planLauncher(
 		{
 			platform: process.platform,
-			execPath: process.execPath,
+			execPath: executable,
 			resourcesPath: process.resourcesPath,
 			home: app.getPath("home"),
 			appData: app.getPath("appData"),
 			xdgDataHome: process.env.XDG_DATA_HOME,
-			stamp: readAppStamp(process.resourcesPath),
+			stamp,
 			exists: existsSync,
 			readText,
 			isLink: (p) => {
@@ -537,7 +541,11 @@ async function spawnOwned(target: Target): Promise<void> {
 				backendMain: backendMainPath,
 				port: target.port,
 				workspaceDir: workspaceDir(),
-				env: { ...process.env, PRISMALENS_APP_OWNER: appOwner() },
+				env: {
+					...process.env,
+					PRISMALENS_APP_OWNER: appOwner(),
+					PRISMALENS_DESKTOP_UPDATE_IPC: "1",
+				},
 				loginShellPath,
 				loginShellEnv,
 			}),
@@ -563,6 +571,30 @@ function adopt(backend: ChildProcess): void {
 	child = backend;
 	owned = true;
 	exited = new Promise((resolve) => backend.once("exit", () => resolve()));
+	backend.on("message", (message) => {
+		if (
+			!message ||
+			typeof message !== "object" ||
+			!("kind" in message) ||
+			message.kind !== DESKTOP_UPDATE_CHECK ||
+			!("id" in message) ||
+			typeof message.id !== "string" ||
+			!("channel" in message) ||
+			(message.channel !== "stable" && message.channel !== "nightly")
+		)
+			return;
+		const { id } = message;
+		void checkUpdate(appOwner(), message.channel).then((result) => {
+			if (!backend.connected) return;
+			const latest =
+				result.kind === "found"
+					? result.update.version
+					: result.kind === "none"
+						? null
+						: undefined;
+			backend.send({ kind: DESKTOP_UPDATE_CHECK, id, latest }, () => {});
+		});
+	});
 	backend.stderr?.on("data", (chunk: Buffer) => {
 		process.stderr.write(chunk);
 		stderrTail = appendTail(stderrTail, chunk.toString("utf8"));
@@ -910,8 +942,7 @@ async function showStop(input: {
 	}
 	if (d.kind === "newer-database") {
 		const found = update ?? (await newerRelease());
-		await openUpdate(found);
-		app.quit();
+		await openUpdateOffer(found, false, offerIo, () => app.quit());
 		return;
 	}
 	try {
@@ -950,19 +981,154 @@ async function showStop(input: {
 }
 
 /** A check on the channel saved now; one whose channel changed while it ran is run again. */
-async function checkRelease(): Promise<UpdateCheck> {
-	const current = backendVersion(backendMainPath);
-	if (!current) return { kind: "failed" };
+async function checkRelease(download = true): Promise<UpdateCheck> {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const channel = updateChannel();
-		const result = await checkUpdate({ current, channel, owner: appOwner() });
+		const result = await checkUpdate(appOwner(), channel, download);
 		if (updateChannel() === channel) return result;
 	}
 	return { kind: "failed" };
 }
 
-async function newerRelease(): Promise<Update | null> {
+function prepareRestart(found: Update, interactive = false): void {
+	if (
+		downloadedUpdate?.version !== found.version ||
+		downloadedUpdate.channel !== found.channel
+	) {
+		downloadedUpdate = null;
+		refreshTray();
+	}
+	void finishDownload(found, {
+		isCurrent: () => !quitting && updateChannel() === found.channel,
+		publish: offerIo.publish,
+		stage: (download) => {
+			download.setInstallOnQuit(true);
+			downloadedUpdate = {
+				...download,
+				channel: found.channel,
+				version: found.version,
+				url: found.url,
+			};
+			refreshTray();
+		},
+		showFailure: interactive
+			? (message, detail) =>
+					void dialog.showMessageBox({ title: TITLE, message, detail })
+			: undefined,
+	});
+}
+
+async function confirmUpdateRestart(): Promise<void> {
+	const prepared = downloadedUpdate;
+	if (!prepared || prepared.channel !== updateChannel()) return;
+	const { response } = await dialog.showMessageBox({
+		title: TITLE,
+		message: `Install update ${prepared.version} and restart PrismaLens?`,
+		detail: "Running threads will be interrupted and resume after the restart.",
+		buttons: ["Cancel", "Restart"],
+		defaultId: 1,
+		cancelId: 0,
+	});
+	if (
+		response === 1 &&
+		prepared === downloadedUpdate &&
+		prepared.channel === updateChannel()
+	) {
+		prepared.restart((error) => {
+			console.warn("Desktop update install failed", error);
+			void dialog
+				.showMessageBox({
+					title: TITLE,
+					message: `Couldn't install PrismaLens ${prepared.version}`,
+					detail: "You can retry from the tray or download the release.",
+					buttons: ["Close", "Open release"],
+					cancelId: 0,
+				})
+				.then(({ response }) => {
+					if (response === 1) return shell.openExternal(prepared.url);
+				})
+				.catch((error: unknown) =>
+					console.warn("Could not open update release", error),
+				);
+		});
+	}
+}
+
+async function smokeNativeUpdate(control: string): Promise<void> {
+	const { log, expected, journey, checkNightlyPromotion } = JSON.parse(
+		readFileSync(control, "utf8"),
+	) as {
+		log: string;
+		expected: string;
+		journey?: { ready: string; restart: string; finish: string };
+		checkNightlyPromotion?: boolean;
+	};
+	process.env.PRISMALENS_WORKSPACE_DIR = path.dirname(control);
+	delete process.env.PRISMALENS_UPDATE_CHANNEL;
+	const report = (entry: string) => appendFileSync(log, `${entry}\n`);
+	const fail = (message: string) => {
+		report(`Error: ${message}`);
+		app.exit(1);
+	};
+	const version = app.getVersion();
+	report(`running ${version} (${appOwner()})`);
+	const waitForMarker = async (file: string) => {
+		const deadline = Date.now() + 180_000;
+		while (!existsSync(file)) {
+			if (Date.now() >= deadline) throw new Error(`Missing ${file}`);
+			await delay(100);
+		}
+	};
+	if (journey) {
+		try {
+			await boot();
+			if (!owned || child?.pid === undefined)
+				throw new Error("The smoke app did not start its own backend");
+			writeFileSync(
+				journey.ready,
+				JSON.stringify({
+					version,
+					baseUrl,
+					token: deviceToken,
+					pid: child.pid,
+					appPid: process.pid,
+				}),
+				{ mode: 0o600 },
+			);
+		} catch (error) {
+			return fail(String(error));
+		}
+	}
+	if (version === expected) {
+		if (journey) await waitForMarker(journey.finish);
+		app.once("quit", () => report(`installed ${version}`));
+		app.quit();
+		return;
+	}
+	if (checkNightlyPromotion) {
+		const promotion = await checkUpdate(appOwner(), "nightly");
+		if (promotion.kind !== "found" || promotion.update.version !== expected)
+			return fail(`Nightly promotion returned ${JSON.stringify(promotion)}`);
+		report(`nightly check offered promoted stable ${expected}`);
+	}
 	const result = await checkRelease();
+	if (
+		result.kind !== "found" ||
+		result.update.version !== expected ||
+		!result.update.download
+	) {
+		return fail(`Native updater returned ${JSON.stringify(result)}`);
+	}
+	report(`offered ${result.update.version} on ${result.update.channel}`);
+	const download = await result.update.download;
+	if (!download) return fail("The native update download failed");
+	report(`downloaded ${result.update.version}`);
+	if (journey) await waitForMarker(journey.restart);
+	download.restart();
+}
+
+async function newerRelease(): Promise<Update | null> {
+	const result = await checkRelease(false);
 	return result.kind === "found" ? result.update : null;
 }
 
@@ -1312,14 +1478,21 @@ function buildTray(): void {
 		tray?.setContextMenu(
 			Menu.buildFromTemplate([
 				...status.lines.map((line) => ({ label: line, enabled: false })),
-				...(update
+				...(downloadedUpdate?.channel === updateChannel()
 					? [
 							{
-								label: `Download PrismaLens ${update.version}…`,
-								click: () => void openUpdate(update),
+								label: "Restart to update",
+								click: () => void confirmUpdateRestart(),
 							},
 						]
-					: []),
+					: update && !update.download
+						? [
+								{
+									label: `Download PrismaLens ${update.version}…`,
+									click: () => void openUpdate(update),
+								},
+							]
+						: []),
 				// Windows and Linux have no app menu, so the tray is where a check is asked for.
 				{ label: "Check for Updates…", click: () => void checkForUpdatesNow() },
 				{ type: "separator" },
@@ -1424,7 +1597,8 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await checkRelease();
 	if (result.kind === "found") {
-		void openUpdate(result.update, true);
+		if (result.update.download) prepareRestart(result.update, true);
+		else void openUpdate(result.update, true);
 		return;
 	}
 	await showNoUpdate(result);
@@ -1432,16 +1606,14 @@ async function checkForUpdatesNow(): Promise<void> {
 
 /** Why there is nothing to download: the lookup failed, a nightly waits for stable, or it's current. */
 async function showNoUpdate(result: UpdateCheck): Promise<void> {
-	const current = backendVersion(backendMainPath);
+	const current = app.getVersion();
 	// On stable while running a nightly, nothing newer means waiting, never "up to date" (#1239).
-	const waiting =
-		current && isNightlyVersion(current) && updateChannel() === "stable";
-	const [message, detail] = !current
-		? ["Could not read this build's version", undefined]
-		: result.kind === "failed"
+	const waiting = isNightlyVersion(current) && updateChannel() === "stable";
+	const [message, detail] =
+		result.kind === "failed"
 			? [
 					"Couldn't check for updates",
-					"GitHub didn't answer, or the release channel changed during the check. Choose Check for Updates… to try again.",
+					"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
 				]
 			: waiting
 				? [
@@ -1454,9 +1626,8 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 
 /** Daily: a notification once per new version, and a tray item to download it. */
 function startUpdateChecks(): void {
-	if (DEV_URL) return;
-	const current = backendVersion(backendMainPath);
-	if (!current || !updateCheckEnabled(process.env)) return;
+	if (!app.isPackaged || updateCheckDisabledBy(process.env)) return;
+	const current = app.getVersion();
 	const check = async () => {
 		const result = await checkRelease();
 		// A failed lookup keeps the last offer; only an answer replaces it.
@@ -1466,6 +1637,10 @@ function startUpdateChecks(): void {
 		// Replaced whole, so a channel switched since the last check drops that channel's offer.
 		update = found;
 		refreshTray();
+		if (found?.download) {
+			prepareRestart(found);
+			return;
+		}
 		if (!found || found.version === known?.version) return;
 		if (Notification.isSupported()) {
 			const n = new Notification({
@@ -1554,6 +1729,11 @@ if (!app.requestSingleInstanceLock()) {
 	app
 		.whenReady()
 		.then(async () => {
+			const smoke = join(process.resourcesPath, "update-smoke-control.txt");
+			if (existsSync(smoke)) {
+				await smokeNativeUpdate(readFileSync(smoke, "utf8"));
+				return;
+			}
 			// Taskbar grouping and notifications key on this; it matches the build's appId.
 			if (process.platform === "win32")
 				app.setAppUserModelId(APP_USER_MODEL_ID);
@@ -1597,6 +1777,9 @@ if (!app.requestSingleInstanceLock()) {
 	app.on("activate", () => openWindow());
 	app.on("before-quit", (event) => {
 		quitting = true;
+		downloadedUpdate?.setInstallOnQuit(
+			downloadedUpdate.channel === updateChannel(),
+		);
 		const running = child;
 		if (!running || running.exitCode !== null || running.signalCode !== null) {
 			return;

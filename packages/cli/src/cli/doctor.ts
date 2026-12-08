@@ -77,7 +77,7 @@ export function checkInstalls(
 	return toCheck(
 		installsCheck({
 			version: cliVersion(),
-			channel: installChannel(),
+			channel: installChannel(env),
 			path,
 			platform,
 			env,

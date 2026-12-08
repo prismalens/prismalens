@@ -7,8 +7,8 @@
  * Kept out of main.ts so it can be tested without Electron.
  */
 
-import type { UpdateChannel } from "@prismalens/config";
-import type { Update, UpdateCheck } from "./updates.js";
+import type { UpdateChannel, updateActionFor } from "@prismalens/config";
+import type { DownloadedUpdate, Update, UpdateCheck } from "./updates.js";
 
 export type OfferIo = {
 	/** A check on the channel saved now. */
@@ -49,4 +49,59 @@ export async function offerToOpen(
 	}
 	await io.showNoUpdate({ kind: "failed" });
 	return undefined;
+}
+
+export async function openUpdateOffer(
+	found: Update | null,
+	checked: boolean,
+	io: OfferIo & {
+		action: (offer: Update | null) => ReturnType<typeof updateActionFor>;
+		showSource: (label: string) => Promise<void>;
+		showCommand: (command: string, offer: Update | null) => Promise<boolean>;
+		copyCommand: (command: string) => void;
+		openExternal: (url: string) => Promise<void>;
+	},
+	after?: () => void,
+): Promise<void> {
+	const fresh = await offerToOpen(found, checked, io);
+	if (fresh !== undefined) {
+		const channel = io.channel();
+		const action = io.action(fresh);
+		if (action.kind === "source") await io.showSource(action.label);
+		else if (action.kind === "command") {
+			if (await io.showCommand(action.command, fresh)) {
+				if (io.channel() === channel) io.copyCommand(action.command);
+				else await openUpdateOffer(fresh, false, io);
+			}
+		} else if (fresh && fresh.channel !== io.channel())
+			await openUpdateOffer(fresh, false, io);
+		else await io.openExternal(fresh?.url ?? action.url);
+	}
+	after?.();
+}
+
+export async function finishDownload(
+	offer: Update,
+	io: {
+		isCurrent: () => boolean;
+		publish: (offer: Update) => void;
+		stage: (download: DownloadedUpdate) => void;
+		showFailure?: (message: string, detail: string) => void;
+	},
+): Promise<void> {
+	const download = await offer.download;
+	if (!io.isCurrent()) return;
+	if (download) {
+		io.stage(download);
+		return;
+	}
+	io.publish({
+		version: offer.version,
+		channel: offer.channel,
+		url: offer.url,
+	});
+	io.showFailure?.(
+		`Couldn't download PrismaLens ${offer.version}`,
+		"Try Check for Updates again or open the release from the tray.",
+	);
 }

@@ -158,27 +158,16 @@ describe("writeUpdateChannel", () => {
 	});
 });
 
-// Every owner a copy can have (#1239 (a)). The script app is blocked until the scripts read nightly.
+// Every owner a copy can have (#1239 (a)).
 const OWNERS = [
 	["npm", null, null],
 	["native-nsis", null, null],
 	["native-dmg", null, null],
 	["native-deb", null, null],
-	[
-		"installer",
-		"no_nightly_package",
-		"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
-	],
-	[
-		"homebrew",
-		"no_nightly_package",
-		"Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
-	],
-	[
-		"scoop",
-		"no_nightly_package",
-		"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
-	],
+	["native-appimage", null, null],
+	["installer", null, null],
+	["homebrew", null, null, "nightly"],
+	["scoop", null, null, "nightly"],
 	[
 		"unknown",
 		"unknown_owner",
@@ -191,16 +180,31 @@ const APP = OWNERS.slice(1).map(([owner]) => owner);
 
 describe("the owner table (#1239)", () => {
 	it("names the app owners", () => {
-		expect(APP_OWNERS).toEqual([
-			"native-nsis",
-			"native-dmg",
-			"native-deb",
-			"installer",
+		expect([...APP_OWNERS].sort()).toEqual([
+			"dev",
 			"homebrew",
+			"installer",
+			"native-appimage",
+			"native-deb",
+			"native-dmg",
+			"native-nsis",
+			"portable",
 			"scoop",
 			"unknown",
 		]);
 	});
+
+ it("defaults a freshly installed nightly script runtime to nightly and honors a saved stable preference", () => {
+  const dir = makeTmpDir();
+  try {
+   const version = "0.5.10-nightly.20260101.1";
+   expect(effectiveUpdateChannel(dir, "installer", {}, version)).toBe("nightly");
+   writeUpdateChannel(dir, "stable");
+   expect(effectiveUpdateChannel(dir, "installer", {}, version)).toBe("stable");
+  } finally {
+   rmSync(dir, { recursive: true, force: true });
+  }
+ });
 
 	it.each(OWNERS)(
 		"%s: blocked by %s, saying so, and a saved nightly reads accordingly",

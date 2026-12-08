@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DESKTOP_UPDATE_CHECK } from "@prismalens/config";
 import { AboutSchema } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AboutService, latestBackup } from "./about.service.js";
@@ -45,6 +46,65 @@ function about(
 }
 
 describe("AboutService", () => {
+	it("gives a stable Homebrew CLI the command that installs and activates nightly", async () => {
+		const execPath = Object.getOwnPropertyDescriptor(process, "execPath");
+		Object.defineProperty(process, "execPath", {
+			...execPath,
+			value: "/opt/homebrew/Cellar/prismalens/0.6.0/libexec/bin/node",
+		});
+		try {
+			const result = await about(
+				{ PRISMALENS_UPDATE_CHANNEL: "nightly", PRISMALENS_UPDATE_CHECK: "off" },
+				github(false),
+			);
+			expect(result.channel).toBe("homebrew");
+			expect(result.upgradeCommand).toBe(
+				"brew install --skip-link prismalens/tap/prismalens-nightly && brew unlink prismalens && brew link prismalens-nightly",
+			);
+		} finally {
+			if (execPath) Object.defineProperty(process, "execPath", execPath);
+		}
+	});
+
+	it("uses the desktop parent's nightly result without probing GitHub from the backend", async () => {
+		const originalSend = process.send;
+		const requests: unknown[] = [];
+		process.send = ((message: { id: string; kind: string; channel: string }) => {
+			requests.push({ kind: message.kind, channel: message.channel });
+			queueMicrotask(() => {
+				process.emit("message", {
+					kind: DESKTOP_UPDATE_CHECK,
+					id: message.id,
+					latest: "99.0.0-nightly.20261207.1",
+				}, undefined);
+			});
+			return true;
+		}) as typeof process.send;
+		const fetchRelease = vi.fn<typeof fetch>(async () => {
+			throw new Error("desktop checks belong to Electron");
+		});
+		try {
+			const result = await about(
+				{
+					PRISMALENS_RUN_MODE: "electron",
+					PRISMALENS_APP_OWNER: "native-appimage",
+					PRISMALENS_DESKTOP_UPDATE_IPC: "1",
+					PRISMALENS_UPDATE_CHANNEL: "nightly",
+				},
+				fetchRelease,
+			);
+			expect(fetchRelease).not.toHaveBeenCalled();
+			expect(requests).toEqual([{ kind: DESKTOP_UPDATE_CHECK, channel: "nightly" }]);
+			expect(result.update).toMatchObject({
+				check: "checked",
+				latest: "99.0.0-nightly.20261207.1",
+				available: true,
+			});
+		} finally {
+			process.send = originalSend;
+		}
+	});
+
 	it("checks GitHub itself and reports a newer release with its notes", async () => {
 		const a = await about({}, github(true));
 		expect(a.update).toMatchObject({
@@ -105,9 +165,8 @@ describe("AboutService", () => {
 		expect(a.updateChannel).toEqual({
 			current: "stable",
 			fromEnv: false,
-			nightlyBlockedBy: "no_nightly_package",
-			nightlyBlockedText:
-				"The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+			nightlyBlockedBy: null,
+			nightlyBlockedText: null,
 			leavingNightly: null,
 			nightlyBuild: false,
 		});
@@ -117,6 +176,37 @@ describe("AboutService", () => {
 		const a = await about({ PRISMALENS_UPDATE_CHANNEL: "nightly", PRISMALENS_UPDATE_CHECK: "off" }, github(false));
 		expect(a.updateChannel?.current).toBe("nightly");
 		expect(a.updateChannel?.fromEnv).toBe(true);
+	});
+});
+
+describe("AboutService update check results", () => {
+	it.each(["stable", "nightly"])("reports a GitHub 503 on %s as a failed check", async (channel) => {
+		const result = await about({ PRISMALENS_UPDATE_CHANNEL: channel }, async () => new Response(null, { status: 503 }));
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("reports a rejected GitHub request as a failed check", async () => {
+		const result = await about({}, async () => { throw new Error("offline"); });
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("reports downloads without checksums as pending", async () => {
+		const result = await about({}, github(false));
+		expect(result.update).toMatchObject({ check: "pending", available: false, latest: null });
+	});
+	it("reports an error fetching checksums as failed", async () => {
+		const result = await about({}, async (url) => String(url).endsWith("/SHA256SUMS")
+			? new Response(null, { status: 503 })
+			: new Response(null, { status: 302, headers: { location: TAG } }));
+		expect(result.update).toMatchObject({ check: "failed", available: false, latest: null });
+	});
+	it("uses the result of a check when the workspace can't write the cache", async () => {
+		const { mkdirSync } = await import("node:fs");
+		mkdirSync(join(workspace, "update-check.json"));
+		const result = await about({}, github(true));
+		expect(result.update).toMatchObject({ check: "checked", available: true, latest: "99.0.0" });
+	});
+	it("gives a desktop download instruction without a terminal command", async () => {
+		const result = await about({ PRISMALENS_RUN_MODE: "electron", PRISMALENS_APP_OWNER: "native-nsis" }, github(true));
+		expect(result.updateAction).toEqual({ kind: "download", label: "Download the desktop installer", url: TAG });
 	});
 });
 
@@ -131,12 +221,7 @@ describe("AboutService nightly by owner, and the channel it then follows (#1239)
 		["native-nsis", null, null, "nightly"],
 		["native-dmg", null, null, "nightly"],
 		["native-deb", null, null, "nightly"],
-		[
-			"scoop",
-			"no_nightly_package",
-			"Scoop carries stable releases only, so this copy follows stable. scoop update updates it.",
-			"stable",
-		],
+		["scoop", null, null, "nightly"],
 		["unknown", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
 		[undefined, "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],
 		["garbage", "unknown_owner", "PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.", "stable"],

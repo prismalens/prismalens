@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { runDiagnostics, secretFileName } from "@prismalens/config";
+import { acquireWorkspaceLock, runDiagnostics, secretFileName, type UpdateOwner } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AGENTS_LINE,
@@ -279,3 +279,60 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 	});
 });
 
+
+describe("doctor with competing installs", () => {
+ const managerCommands = {
+  homebrew: {
+   stable: "brew upgrade --cask prismalens-app",
+   nightly: "brew install --cask prismalens/tap/prismalens-app@nightly",
+  },
+  scoop: {
+   stable: "scoop update prismalens-app",
+   nightly: "if ((scoop list '^prismalens-app-nightly$').Name -contains 'prismalens-app-nightly') { scoop update prismalens-app-nightly } else { scoop install prismalens/prismalens-app-nightly }",
+  },
+ } as const;
+
+	it.each(([
+		["npm", "native-nsis", "npm", "Windows desktop installer"],
+		["native-nsis", "npm", "Windows desktop installer", "npm"],
+		["npm", "native-dmg", "npm", "macOS disk image"],
+		["native-dmg", "npm", "macOS disk image", "npm"],
+		["npm", "native-deb", "npm", "Linux Debian package"],
+		["native-deb", "npm", "Linux Debian package", "npm"],
+		["installer", "portable", "the install script", "portable ZIP"],
+		["portable", "installer", "portable ZIP", "the install script"],
+		["homebrew", "scoop", "Homebrew", "Scoop"],
+		["scoop", "homebrew", "Scoop", "Homebrew"],
+	] as const).flatMap(([first, second, active, current]) =>
+		(["stable", "nightly"] as const).map((channel) => [first, second, channel, active, current] as const),
+	))("names %s holding the workspace when run from %s on %s", (first, second, releaseChannel, active, current) => {
+		const workspaceDir = mkdtempSync(join(os.tmpdir(), "pl-doctor-mix-"));
+		const npmDir = join(workspaceDir, "npm");
+		mkdirSync(npmDir);
+		const pl = join(npmDir, process.platform === "win32" ? "pl.cmd" : "pl");
+		writeFileSync(pl, "npm shim");
+		const release = acquireWorkspaceLock(workspaceDir, { port: 6473, installOwner: first });
+		try {
+			const env = second === "npm"
+				? { PRISMALENS_INSTALL: "npm" }
+				: second === "installer"
+					? { PRISMALENS_INSTALL: "standalone" }
+					: { PRISMALENS_RUN_MODE: "electron", PRISMALENS_APP_OWNER: second };
+			const result = runDiagnostics({
+				version: "1.0.0",
+				workspaceDir,
+				gitScope: "this shell",
+				git: () => ({ status: 0, stdout: "/git" }),
+				runVersion: (path) => path === pl ? "1.0.0" : null,
+				service: null,
+				env: { ...env, PATH: npmDir, PRISMALENS_UPDATE_CHANNEL: releaseChannel },
+			}).find((row) => row.id === "installs");
+			expect(result?.label).toBe(`PrismaLens 1.0.0 (${current})`);
+			const command = second === "homebrew" || second === "scoop" ? managerCommands[second][releaseChannel] : undefined;
+   expect(result?.detail).toBe(`pl on PATH: ${pl} (npm, 1.0.0). Workspace running from ${active}. This copy follows ${releaseChannel}.${command ? ` Update with ${command}.` : ""}`);
+		} finally {
+			release();
+			rmSync(workspaceDir, { recursive: true, force: true });
+		}
+	});
+});

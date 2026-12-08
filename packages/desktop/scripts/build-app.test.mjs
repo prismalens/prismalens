@@ -59,7 +59,7 @@ describe("writeStamp", () => {
 	});
 
 	it("is packed through extraResources as resources/app-owner.json", () => {
-		expect(pkg.build.extraResources).toContainEqual({
+		expect(pkg.build.fileOptions.extraResources).toContainEqual({
 			from: "build/app-owner.json",
 			to: "app-owner.json",
 		});
@@ -81,7 +81,7 @@ describe("the native target of each OS", () => {
 			linux: ["deb", ".deb", ["--linux", "deb"]],
 		});
 		const rows = payload("0.5.8", "release").filter(
-			(p) => p.row.kind === "installer",
+			(p) => p.row.kind === "installer" && p.row.primary,
 		);
 		expect(
 			rows.map((p) => [p.row.os, p.name.endsWith(NATIVE[p.row.os].ext)]),
@@ -206,7 +206,10 @@ describe("nativeArgs", () => {
 		"writes the $os $channel installer under its matrix row's name, $name, with no / or @",
 		({ os, version, channel, name, args }) => {
 			const rows = payload(version, channel).filter(
-				(p) => p.row.os === os && p.row.kind === "installer",
+				(p) =>
+					p.row.os === os &&
+					p.row.kind === "installer" &&
+					`.${p.row.format}` === NATIVE[os].ext,
 			);
 			expect(rows.map((p) => p.name)).toEqual([name]);
 			expect(desktopNames(version, channel, os)).toContain(name);
@@ -362,8 +365,8 @@ describe("the electron-builder settings the spec pins", () => {
 
 	it("ad-hoc signs the macOS bundle without the hardened runtime and leaves the dmg image unsigned", () => {
 		expect([
-			pkg.build.mac.identity,
-			pkg.build.mac.hardenedRuntime,
+			pkg.build.mac.sign.identity,
+			pkg.build.mac.sign.hardenedRuntime,
 			pkg.build.dmg,
 		]).toEqual(["-", false, { sign: false }]);
 	});

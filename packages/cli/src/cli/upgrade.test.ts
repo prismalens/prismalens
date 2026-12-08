@@ -153,6 +153,16 @@ describe("upgradeArgv", () => {
 			"prismalens-app",
 		]);
 	});
+ it("upgrades the nightly CLI and nightly desktop package through their manager", () => {
+  const version = "0.5.11-nightly.20261207.1";
+  expect(upgradeArgv("homebrew", version, "darwin", true)).toEqual([
+   "brew", "upgrade", "prismalens-nightly", "prismalens-app@nightly",
+  ]);
+  expect(upgradeArgv("scoop", version, "win32", true)).toEqual([
+   "cmd", "/c", "scoop", "update", "prismalens-nightly", "prismalens-app-nightly",
+  ]);
+ });
+
 });
 
 describe("appPackageInstalled", () => {
@@ -172,6 +182,13 @@ describe("appPackageInstalled", () => {
 		expect(appPackageInstalled("scoop", scoopNode, (p) => (seen.push(p), true))).toBe(true);
 		expect(seen.map((p) => p.replaceAll("\\", "/"))).toEqual(["C:/Users/ada/scoop/apps/prismalens-app"]);
 		expect(appPackageInstalled("installer", "/home/ada/.local/share/prismalens/runtime/0.5.1/node/bin/node", () => true)).toBe(false);
+	});
+
+	it("finds the nightly Scoop app from a mixed-case installed CLI path", () => {
+		const seen: string[] = [];
+		const nightly = scoopNode.replace("prismalens", "PrismaLens-Nightly");
+		expect(appPackageInstalled("scoop", nightly, (p) => (seen.push(p), true))).toBe(true);
+		expect(seen.map((p) => p.replaceAll("\\", "/"))).toEqual(["C:/Users/ada/scoop/apps/prismalens-app-nightly"]);
 	});
 });
 
@@ -238,14 +255,15 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("requested nightly on installer returns the installer's error and writes no file", () => {
+	it("requested nightly on the installer saves the preference", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "nightly", {});
 			expect(res).toEqual({
-				error: "The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.",
+				channel: "nightly",
+				note: "Release channel set to nightly.",
 			});
-			expect(readUpdateChannel(workspace, {})).toBe("stable");
+			expect(readUpdateChannel(workspace, {})).toBe("nightly");
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}
@@ -278,29 +296,26 @@ describe("resolveUpdateChannel", () => {
 		}
 	});
 
-	it("requested stable with env PRISMALENS_UPDATE_CHANNEL=nightly on the installer still follows stable, with both notes", () => {
+	it("requested stable with env PRISMALENS_UPDATE_CHANNEL=nightly on the installer follows nightly and reports the override", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			const env = { PRISMALENS_UPDATE_CHANNEL: "nightly" };
 			const res = resolveUpdateChannel(realConfig, workspace, "installer", "stable", env);
 			expect(res).toEqual({
-				channel: "stable",
-				note: `Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set. The install script follows stable only for now. To follow nightly, install PrismaLens with npm (npm install -g prismalens) or the desktop app's installer.`,
+				channel: "nightly",
+				note: "Release channel saved as stable, but PRISMALENS_UPDATE_CHANNEL=nightly overrides it while it is set.",
 			});
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}
 	});
 
-	it("no request, saved nightly, install homebrew falls back to stable with note", () => {
+	it("Homebrew follows a saved nightly preference", () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-chan-"));
 		try {
 			writeUpdateChannel(workspace, "nightly");
 			const res = resolveUpdateChannel(realConfig, workspace, "homebrew", undefined, {});
-			expect(res).toEqual({
-				channel: "stable",
-				note: "Homebrew carries stable releases only, so this copy follows stable. brew upgrade updates it.",
-			});
+			expect(res).toEqual({ channel: "nightly" });
 		} finally {
 			rmSync(workspace, { recursive: true, force: true });
 		}

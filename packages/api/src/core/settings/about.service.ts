@@ -7,6 +7,8 @@
  * release; `pl up`'s terminal notice only reaches an interactive terminal.
  */
 
+import { randomUUID } from "node:crypto";
+import { on } from "node:events";
 import { readdirSync } from "node:fs";
 import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
@@ -14,22 +16,28 @@ import { Injectable } from "@nestjs/common";
 import {
 	appOwnerOf,
 	appUpgradeCommand,
+	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	getAppDataDir,
 	installChannel,
 	installedService,
+	installOwnerEntry,
 	isNewer,
 	isNightlyBuild,
 	isStale,
 	isUpdateChannel,
 	leavingNightlyNote,
+	managerPackage,
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	RELEASES_URL,
 	readCache,
 	refreshUpdateCache,
 	type UpdateChannel,
+	type UpdateCheckCache,
 	uninstallCommand,
+	updateActionFor,
+	updateActionText,
 	updateCheckDisabledBy,
 	updateOwner,
 	upgradeCommand,
@@ -61,14 +69,41 @@ export function latestBackup(workspaceDir: string): string | null {
 	}
 }
 
+async function checkWithDesktop(
+	channel: UpdateChannel,
+): Promise<string | null | undefined> {
+	const id = randomUUID();
+	const messages = on(process, "message", {
+		signal: AbortSignal.timeout(15_000),
+	});
+	try {
+		process.send?.({ kind: DESKTOP_UPDATE_CHECK, id, channel }, () => {});
+		for await (const [reply] of messages) {
+			if (reply?.kind === DESKTOP_UPDATE_CHECK && reply.id === id)
+				return typeof reply.latest === "string" || reply.latest === null
+					? reply.latest
+					: undefined;
+		}
+	} catch {
+		return undefined;
+	} finally {
+		await messages.return?.();
+	}
+	return undefined;
+}
+
 @Injectable()
 export class AboutService {
 	private readonly version = resolveServiceVersion();
 	/** Stamped at pack time; null when run from a source checkout, which no release replaces. */
 	build: string | null = resolveServiceBuild();
 	/** One refresh at a time, for one channel: the cache file holds one channel's answer. */
-	private refreshing: { channel: UpdateChannel; done: Promise<void> } | null =
-		null;
+	private refreshing: {
+		channel: UpdateChannel;
+		nightlyOnly: boolean;
+		done: Promise<UpdateCheckCache>;
+	} | null = null;
+	private readonly desktopCache = new Map<UpdateChannel, UpdateCheckCache>();
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
 	env: NodeJS.ProcessEnv = process.env;
@@ -79,21 +114,40 @@ export class AboutService {
 	private async refresh(
 		workspaceDir: string,
 		channel: UpdateChannel,
-	): Promise<void> {
-		while (this.refreshing && this.refreshing.channel !== channel)
+		nightlyOnly: boolean,
+		desktop: boolean,
+	): Promise<UpdateCheckCache> {
+		while (
+			this.refreshing &&
+			(this.refreshing.channel !== channel ||
+				this.refreshing.nightlyOnly !== nightlyOnly)
+		)
 			await this.refreshing.done;
 		if (!this.refreshing) {
-			const done: Promise<void> = refreshUpdateCache(
-				workspaceDir,
-				this.fetchImpl,
-				this.now(),
-				channel,
-			).finally(() => {
+			const refresh = desktop
+				? checkWithDesktop(channel).then((latest) => {
+						const cache: UpdateCheckCache = {
+							checkedAt: this.now(),
+							channel,
+							latest: latest ?? null,
+							check: latest === undefined ? "failed" : "checked",
+						};
+						this.desktopCache.set(channel, cache);
+						return cache;
+					})
+				: refreshUpdateCache(
+						workspaceDir,
+						this.fetchImpl,
+						this.now(),
+						channel,
+						nightlyOnly,
+					);
+			const done = refresh.finally(() => {
 				if (this.refreshing?.done === done) this.refreshing = null;
 			});
-			this.refreshing = { channel, done };
+			this.refreshing = { channel, nightlyOnly, done };
 		}
-		await this.refreshing.done;
+		return this.refreshing.done;
 	}
 
 	/**
@@ -105,31 +159,61 @@ export class AboutService {
 	): Promise<About> {
 		const workspaceDir = getAppDataDir();
 		const channel = installChannel(this.env);
+		const desktop =
+			channel === "electron" && this.env.PRISMALENS_DESKTOP_UPDATE_IPC === "1";
 		const owner = updateOwner(this.env);
 		const disabledBy = updateCheckDisabledBy(this.env);
-		const checking = !disabledBy && opts.checkEnabled !== false;
-		const updateChannel = effectiveUpdateChannel(workspaceDir, owner, this.env);
+		const checking =
+			owner !== "dev" && !disabledBy && opts.checkEnabled !== false;
+		const updateChannel = effectiveUpdateChannel(
+			workspaceDir,
+			owner,
+			this.env,
+			this.version,
+		);
+		const nightlyOnly =
+			updateChannel === "nightly" && !!managerPackage(owner, "nightly");
 
-		if (
-			checking &&
-			(opts.force ||
-				isStale(readCache(workspaceDir, updateChannel), this.now()))
-		) {
-			await this.refresh(workspaceDir, updateChannel);
+		let cache = checking
+			? desktop
+				? (this.desktopCache.get(updateChannel) ?? null)
+				: readCache(workspaceDir, updateChannel, nightlyOnly)
+			: null;
+		if (checking && (opts.force || isStale(cache, this.now()))) {
+			cache = await this.refresh(
+				workspaceDir,
+				updateChannel,
+				nightlyOnly,
+				desktop,
+			);
 		}
-
-		const cache = checking ? readCache(workspaceDir, updateChannel) : null;
+		const check = !checking
+			? "disabled"
+			: (cache?.check ??
+				(cache?.recheckAt ? "pending" : cache?.latest ? "checked" : "failed"));
 		const latest = cache?.latest ?? null;
 		const available =
 			latest !== null && this.build !== null && isNewer(latest, this.version);
+		const updateAction = updateActionFor(
+			channel,
+			owner,
+			process.platform,
+			channel === "electron" && available ? (latest ?? undefined) : undefined,
+			updateChannel,
+			this.version,
+		);
 		const envChannel = this.env.PRISMALENS_UPDATE_CHANNEL?.trim().toLowerCase();
 		return {
 			version: this.version,
 			channel,
+			ownerLabel: installOwnerEntry(owner).label,
+			updateAction,
+			updateInstruction: updateActionText(updateAction),
 			build: this.build,
 			workspaceDir,
 			latestBackup: latestBackup(workspaceDir),
 			update: {
+				check,
 				latest,
 				available,
 				checkedAt: cache ? new Date(cache.checkedAt).toISOString() : null,
@@ -142,8 +226,16 @@ export class AboutService {
 							appOwnerOf(this.env),
 							process.platform,
 							available ? (latest ?? undefined) : undefined,
+							updateChannel,
+							this.version,
 						)
-					: upgradeCommand(channel, process.platform, undefined, updateChannel),
+					: upgradeCommand(
+							channel,
+							process.platform,
+							undefined,
+							updateChannel,
+							this.version,
+						),
 			uninstallCommand: installedService()
 				? `pl service uninstall && ${uninstallCommand(channel)}`
 				: uninstallCommand(channel),

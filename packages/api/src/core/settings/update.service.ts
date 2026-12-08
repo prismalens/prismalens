@@ -31,7 +31,6 @@ import {
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	RESTART_EXIT_CODE,
-	readCache,
 	releaseNotesFor,
 	resolvePort,
 	underServiceManager,
@@ -264,11 +263,8 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				channel,
 				this.platform,
 				undefined,
-				effectiveUpdateChannel(
-					getAppDataDir(),
-					updateOwner(this.env),
-					this.env,
-				),
+				this.selectedChannel(),
+				this.version,
 			),
 		};
 		if (this.status.phase !== "idle") return base;
@@ -284,10 +280,21 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		return base;
 	}
 
+	private selectedChannel() {
+		return effectiveUpdateChannel(
+			getAppDataDir(),
+			updateOwner(this.env),
+			this.env,
+			this.version,
+		);
+	}
+
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
 	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
-		const verdict = await this.availability(host, await this.prefs());
-		if (!verdict.available) {
+		const prefs = await this.prefs();
+		const assertAvailable = async (settings: StoredPrefs) => {
+			const verdict = await this.availability(host, settings);
+			if (verdict.available) return;
 			const message = {
 				not_installer:
 					"Only an installer copy installs from here; run the upgrade command instead.",
@@ -299,12 +306,25 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				verdict.blockedBy === "not_host" ? "FORBIDDEN" : "CONFLICT",
 				message,
 			);
-		}
-		const latest = readCache(getAppDataDir())?.latest ?? null;
-		if (latest !== version || !isNewer(version, this.version))
+		};
+		await assertAvailable(prefs);
+		const { update, updateChannel } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
+		});
+		if (
+			update.check !== "checked" ||
+			!update.available ||
+			update.latest !== version
+		)
 			throw new UpdateRefused(
 				"BAD_REQUEST",
 				`${version} isn't the newer release this copy last saw.`,
+			);
+		await assertAvailable(await this.prefs());
+		if (updateChannel?.current !== this.selectedChannel())
+			throw new UpdateRefused(
+				"CONFLICT",
+				"The update channel changed during the check. Check again before installing.",
 			);
 		const ahead = this.receiptAhead();
 		if (ahead)
@@ -539,26 +559,38 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return false;
 		}
 		const prefs = await this.prefs();
-		const cache = readCache(getAppDataDir());
-		const latest = cache?.latest ?? null;
-		const blocked = autoInstallBlockedBy({
-			preference: prefs.autoInstall,
-			channel: installChannel(this.env),
-			available:
-				latest !== null &&
-				this.about.build !== null &&
-				isNewer(latest, this.version),
-			checkDisabled: !checksOnFor(prefs, this.env),
-			live: false,
-			quietSince: this.quietSince,
-			installing: this.inProgress() || this.status.phase === "failed",
-			now,
+		const blocked = (settings: StoredPrefs) =>
+			autoInstallBlockedBy({
+				preference: settings.autoInstall,
+				channel: installChannel(this.env),
+				available: this.about.build !== null,
+				checkDisabled: !checksOnFor(settings, this.env),
+				live: false,
+				quietSince: this.quietSince,
+				installing: this.inProgress() || this.status.phase === "failed",
+				now,
+			});
+		if (blocked(prefs) !== null || this.receiptAhead()) return false;
+		const { update, updateChannel } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
 		});
-		if (blocked !== null || latest === null) return false;
+		if (update.check !== "checked" || !update.available || !update.latest)
+			return false;
+		const latestPrefs = await this.prefs();
+		if (await this.live().catch(() => true)) {
+			this.quietSince = this.now();
+			return false;
+		}
+		if (
+			updateChannel?.current !== this.selectedChannel() ||
+			blocked(latestPrefs) !== null ||
+			this.receiptAhead() ||
+			!this.start(update.latest)
+		)
+			return false;
 		this.logger.log(
-			`Installing ${latest} automatically; nothing has run for 15 minutes`,
+			`Installing ${update.latest} automatically; nothing has run for 15 minutes`,
 		);
-		if (this.receiptAhead()) return false;
-		return this.start(latest);
+		return true;
 	}
 }

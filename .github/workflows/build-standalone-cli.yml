@@ -189,7 +189,11 @@ jobs:
           $archive = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\dist\standalone\*.zip" | Select-Object -First 1
           $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pl-smoke-" + [System.Guid]::NewGuid().ToString("N"))
           Expand-Archive -Path $archive.FullName -DestinationPath $smokeDir -Force
-          $pkgDir = Get-ChildItem -Path "$smokeDir\prismalens-*" -Directory | Select-Object -First 1
+          $roots = @(Get-ChildItem -LiteralPath $smokeDir -Directory | Where-Object {
+            ($_.Name -eq 'pl' -or $_.Name -like 'prismalens-*') -and (Test-Path -LiteralPath (Join-Path $_.FullName 'bin/pl.cmd'))
+          })
+          if ($roots.Count -ne 1) { throw "Expected one standalone archive root, found $($roots.Count)" }
+          $pkgDir = $roots[0].FullName
 
           $tgz = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\packages\cli\dist-pack\*.tgz" | Select-Object -First 1
           $pkgJson = tar -xzOf $tgz.FullName package/package.json | ConvertFrom-Json
@@ -239,7 +243,7 @@ jobs:
           Remove-Item -Path $smokeDir -Recurse -Force -ErrorAction SilentlyContinue
 
       # The releases `upgradeSources` picks below this build; never a version kept in this file (#920).
-      # The installer, Homebrew and Scoop follow stable only; a nightly skips their checks.
+      # These upgrade-chain fixtures start from public stable releases.
       # A release npm serves as the launcher has its archive on its GitHub release (#717).
       # Worst measured costs (release run 47625136118): a rebuild 240 s on win32-x64, an upgrade 140 s on darwin-arm64.
       - name: Build the releases the upgrade tests start from, as archives
@@ -347,7 +351,7 @@ jobs:
           exit $rc
 
       - name: Smoke the Homebrew formula (macOS)
-        if: runner.os == 'macOS' && !contains(inputs.version, '-')
+        if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -361,17 +365,19 @@ jobs:
           node scripts/install/package-manifests.mjs --version "$version" --sums "$dir/SHA256SUMS.brew" \
             --out "$RUNNER_TEMP/manifests" --base-url "http://127.0.0.1:8765" --allow-missing
           brew tap-new --no-git local/prismalens-test
-          cp "$RUNNER_TEMP/manifests/Formula/prismalens.rb" "$(brew --repository local/prismalens-test)/Formula/"
-          brew install local/prismalens-test/prismalens
+          cp "$RUNNER_TEMP/manifests/Formula/"*.rb "$(brew --repository local/prismalens-test)/Formula/"
+          package=prismalens
+          case "$version" in *-nightly.*) package=prismalens-nightly ;; esac
+          brew install "local/prismalens-test/$package"
           kill "$server"
           out=$("$(brew --prefix)/bin/pl" --version)
           [ "$out" = "$version" ] || { echo "Expected $version, got $out"; exit 1; }
-          brew test local/prismalens-test/prismalens
-          brew uninstall prismalens
+          brew test "local/prismalens-test/$package"
+          brew uninstall "$package"
           brew untap local/prismalens-test
 
       - name: Smoke the Scoop manifest (Windows)
-        if: runner.os == 'Windows' && !contains(inputs.version, '-')
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $dir = "$env:GITHUB_WORKSPACE\dist\standalone"
@@ -390,12 +396,13 @@ jobs:
           $was = (Get-ItemProperty $fs).LongPathsEnabled
           Set-ItemProperty $fs LongPathsEnabled 0
           try {
-            scoop install "$env:RUNNER_TEMP\manifests\bucket\prismalens.json"
+            $package = if ($version -like '*-nightly.*') { 'prismalens-nightly' } else { 'prismalens' }
+            scoop install "$env:RUNNER_TEMP\manifests\bucket\$package.json"
             if ($LASTEXITCODE -ne 0) { Write-Error "scoop install failed"; exit 1 }
             Stop-Process -Id $server.Id -Force
             $out = (pl --version).Trim()
             if ($out -ne $version) { Write-Error "Expected $version, got $out"; exit 1 }
-            scoop uninstall prismalens
+            scoop uninstall $package
           }
           finally { if ($null -ne $was) { Set-ItemProperty $fs LongPathsEnabled $was } }
 

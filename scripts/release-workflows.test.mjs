@@ -45,6 +45,31 @@ const workflow = (name) =>
 		),
 	);
 
+test("scheduled and manual publishing nightlies share a queued workflow group", () => {
+	assert.deepEqual(workflow("nightly.yml").concurrency, {
+		group:
+			"${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('nightly-{0}', inputs.ref || github.ref) || 'nightly' }}",
+		"cancel-in-progress": false,
+		queue: "max",
+	});
+});
+
+test("stable and nightly package publishers share a queue that keeps pending jobs", () => {
+	const queue = {
+		group: "package-managers",
+		"cancel-in-progress": false,
+		queue: "max",
+	};
+	assert.deepEqual(
+		workflow("release.yml").jobs["package-managers"].concurrency,
+		queue,
+	);
+	assert.deepEqual(
+		workflow("nightly.yml").jobs["nightly-package-managers"].concurrency,
+		queue,
+	);
+});
+
 /** Runs one step's script with `env` and stub commands; returns its GITHUB_OUTPUT and stdout. */
 function runStep(step, env, stubs = {}, cwd = undefined) {
 	const dir = mkdtempSync(join(tmpdir(), "pl-step-"));
@@ -429,13 +454,23 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 	});
 });
 
-// A draft PR runs lint, build and the ubuntu unit tests; ci-plan.mjs `draft` switches the rest off.
-test("a draft run skips the tarball, the clock-ahead tests and the proofs, and no other job", () => {
+test("draft code changes run install ownership on three OSes and skip packing and clock-ahead tests", () => {
 	const { jobs } = workflow("ci.yml");
-	const skipped = ["pack", "test-later", "proofs"];
+	const skipped = ["pack", "test-later"];
 	for (const id of skipped)
 		assert.match(jobs[id].if, /needs\.changes\.outputs\.draft != 'true'/, id);
 	assert.deepEqual(jobs.pack.needs, ["build", "changes"]);
+	const proofs = workflow("proofs.yml").jobs;
+	assert.equal(
+		proofs.pack.if,
+		"(inputs.full || inputs.code) && !github.event.pull_request.draft",
+	);
+	assert.equal(proofs["update-ownership"].if, "inputs.code");
+	assert.deepEqual(proofs["update-ownership"].strategy.matrix.os, [
+		"ubuntu-latest",
+		"macos-latest",
+		"windows-latest",
+	]);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
 	assert.equal(
 		jobs.lint.if,
@@ -483,7 +518,7 @@ const DRAFT_RESULTS = {
 	lint: "success",
 	e2e: "skipped",
 	installer: "skipped",
-	proofs: "skipped",
+	proofs: "success",
 };
 const DRAFT_PLAN = {
 	skip: "false",
@@ -508,13 +543,13 @@ test("CI gate accepts the draft tier's skips only when the plan says draft", () 
 		assert.equal(ready.status, 1, ready.out);
 		assert.match(
 			ready.out,
-			/did not succeed: test-later=skipped, pack=skipped, packed-smoke=skipped, proofs=skipped\n/,
+			/did not succeed: test-later=skipped, pack=skipped, packed-smoke=skipped\n/,
 		);
 	}
 });
 
-test("CI gate stays red for a draft whose lint, build or unit tests did not run", () => {
-	for (const job of ["lint", "build", "test"]) {
+test("CI gate stays red for a code draft whose lint, build, unit tests or ownership proofs did not run", () => {
+	for (const job of ["lint", "build", "test", "proofs"]) {
 		const r = runGate({ ...DRAFT_RESULTS, [job]: "skipped" }, DRAFT_PLAN);
 		assert.equal(r.status, 1, job);
 		assert.match(r.out, new RegExp(`did not succeed: ${job}=skipped\n`), job);
@@ -2212,16 +2247,16 @@ const stepOf = (file, job, name) => {
 	return found;
 };
 const INVENTORY = "The draft's assets are exactly the attached set";
-const toolsInto = (box) => {
+const toolsInto = (
+	box,
+	from = fileURLToPath(new URL(".", import.meta.url)),
+) => {
 	mkdirSync(join(box.dir, "scripts"));
 	for (const file of ["release-artifacts.mjs", "release-complete.mjs"])
-		copyFileSync(
-			new URL(`./${file}`, import.meta.url),
-			join(box.dir, "scripts", file),
-		);
+		copyFileSync(join(from, file), join(box.dir, "scripts", file));
 };
 
-test("the inventory job runs after draft and sums on a real release only, reads the dispatching commit's tools, and changes nothing on the release", () => {
+test("the inventory job runs after draft and sums on a real release only, reads the tagged revision's tools, and changes nothing on the release", () => {
 	const { inventory } = workflow("release.yml").jobs;
 	assert.deepEqual(
 		[
@@ -2238,7 +2273,7 @@ test("the inventory job runs after draft and sums on a real release only, reads 
 			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
 			{ contents: "write" },
 			{
-				ref: "${{ github.sha }}",
+				ref: "${{ needs.draft.outputs.tag }}",
 				"persist-credentials": false,
 				"sparse-checkout":
 					".nvmrc\nscripts/release-artifacts.mjs\nscripts/release-complete.mjs\n",
@@ -2295,16 +2330,21 @@ test("publish-release still verifies the live SHA256SUMS digest against the sums
  * A draft of `version`'s `channel` payload (each file's content its name) plus SHA256SUMS in a
  * sandbox, and the inventory step run against it. `change` edits the folder after the attested digest.
  */
-function inventory(step, version, channel, change = () => {}) {
+function inventory(
+	step,
+	version,
+	channel,
+	change = () => {},
+	{ tools, names = payloadNames(version, channel) } = {},
+) {
 	const box = ghSandbox(`case "$1 $2" in
 "release view") ls "$DRAFT" ;;
 "release download") while [ $# -gt 0 ]; do [ "$1" != -D ] || to=$2; shift; done; cp "$DRAFT"/* "$to"/ ;;
 *) exit 1 ;;
 esac`);
-	toolsInto(box);
+	toolsInto(box, tools);
 	const draft = join(box.dir, "draft");
 	mkdirSync(draft);
-	const names = payloadNames(version, channel);
 	for (const name of names) writeFileSync(join(draft, name), name);
 	const sums = (list) =>
 		`${list.map((n) => `${sha256(readFileSync(join(draft, n)))}  ${n}`).join("\n")}\n`;
@@ -2418,7 +2458,7 @@ test("sums downloads each payload name the matrix lists, by name and not by patt
 	);
 });
 
-test("nightly-sums downloads each nightly payload name by name, without the zips, and never the manifest", () => {
+test("nightly-sums downloads each nightly payload name by name, including the zips, and never the manifest", () => {
 	const calls = downloadPayload(
 		stepOf("nightly.yml", "nightly-sums", "Download the payload"),
 		{
@@ -2435,9 +2475,13 @@ test("nightly-sums downloads each nightly payload name by name, without the zips
 					`release download v0.5.8-nightly.20261202 -p ${n} -D assets -R prismalens/prismalens`,
 			),
 	);
-	assert.equal(
-		calls.some((c) => c.includes("Windows-X64-unsigned.zip")),
-		false,
+	assert.deepEqual(
+		calls.filter((c) => c.includes("unsigned.zip")).map((c) => c.split(" ")[4]),
+		[
+			"PrismaLens-Windows-X64-unsigned.zip",
+			"PrismaLens-macOS-ARM64-unsigned.zip",
+			"PrismaLens-Linux-X64-unsigned.zip",
+		],
 	);
 });
 
@@ -2600,7 +2644,7 @@ test("build-desktop-app takes a channel defaulting to release and a version defa
 });
 
 /** Runs the attach step over an `apps` folder of `files`, with a gh that logs what it uploads. */
-function attach(files, env) {
+function attach(files, env, legacy = false) {
 	const step = stepOf(
 		"build-desktop-app.yml",
 		"attach",
@@ -2610,6 +2654,16 @@ function attach(files, env) {
 	toolsInto(box);
 	mkdirSync(join(box.dir, "apps"));
 	for (const f of files) writeFileSync(join(box.dir, "apps", f), f);
+	for (const platform of ["win32", "darwin", "linux"]) {
+		const version = env.VERSION || env.TAG.slice(1);
+		const names = desktopNames(version, env.CHANNEL, platform);
+		writeFileSync(
+			join(box.dir, "apps", `desktop-${platform}.txt`),
+			names
+				.filter((name) => !legacy || !/\.(?:AppImage|yml)$/.test(name))
+				.join("\n") + "\n",
+		);
+	}
 	const r = box.run(step, env);
 	return {
 		status: r.status,
@@ -2625,6 +2679,63 @@ const uploadOf = (tag, names) =>
 		.map((n) => `stage/${n}`)
 		.join(" ")} --repo prismalens/prismalens --clobber`;
 
+test("desktop draft attachment accepts the legacy artifact contract without updater files", () => {
+	const version = "0.5.11";
+	const names = desktopOf(version, "release").filter(
+		(name) => !/\.(?:AppImage|yml)$/.test(name),
+	);
+	const r = attach(
+		names,
+		{ TAG: `v${version}`, CHANNEL: "release", VERSION: "" },
+		true,
+	);
+	assert.equal(r.status, 0, r.out);
+	assert.deepEqual(r.calls, [uploadOf(`v${version}`, names)]);
+});
+
+test("the native build follows the tagged artifact list and requires signing for manifest builds", () => {
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"Build the native installer",
+	);
+	const run = (files, key) => {
+		const box = ghSandbox("exit 1");
+		mkdirSync(join(box.dir, "scripts"));
+		mkdirSync(join(box.dir, "packages", "desktop", "scripts"), {
+			recursive: true,
+		});
+		writeFileSync(
+			join(box.dir, "packages", "desktop", "package.json"),
+			'{"version":"0.5.11"}',
+		);
+		writeFileSync(
+			join(box.dir, "scripts", "release-artifacts.mjs"),
+			"console.log(process.env.TEST_DESKTOP_FILES);",
+		);
+		writeFileSync(
+			join(box.dir, "packages", "desktop", "scripts", "build-app.mjs"),
+			'import { appendFileSync, mkdirSync } from "node:fs"; mkdirSync("native", { recursive: true }); appendFileSync("builds", process.argv[2] + "\\n");',
+		);
+		const root = box.dir.replaceAll("\\", "/");
+		const result = box.run(step, {
+			GITHUB_WORKSPACE: root,
+			GITHUB_OUTPUT: `${root}/output`,
+			RUNNER_OS: "Linux",
+			RELEASE_TAG: "v0.5.11",
+			CHANNEL: "release",
+			ELECTRON_BUILDER_UPDATE_SIGN_KEY: key,
+			TEST_DESKTOP_FILES: files,
+		});
+		return [result.status, box.log("builds")];
+	};
+	const legacy = "prismalens-app_0.5.11_amd64-unsigned.deb";
+	const current = `${legacy}\nPrismaLens-Linux-x64.AppImage\nlatest-linux.yml`;
+	assert.deepEqual(run(legacy, ""), [0, ["native"]]);
+	assert.deepEqual(run(current, ""), [1, []]);
+	assert.deepEqual(run(current, "test-key"), [0, ["native", "appimage"]]);
+});
+
 test("the attach step uploads only the matrix's desktop names for a release, leaving screenshots and strays behind", () => {
 	const names = desktopOf("0.5.8", "release");
 	const r = attach([...names, "desktop-smoke-Linux.png", "stray.bin"], {
@@ -2634,20 +2745,20 @@ test("the attach step uploads only the matrix's desktop names for a release, lea
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf("v0.5.8", names)]);
-	assert.equal(names.length, 6);
+	assert.equal(names.length, 10);
 });
 
-test("the attach step uploads a nightly's three installers under the nightly's own version and no zips", () => {
+test("the attach step uploads a nightly's installers and portable zips under the nightly's tag", () => {
 	const v = "0.5.8-nightly.20261202";
 	const names = desktopOf(v, "nightly");
-	const r = attach([...names, "PrismaLens-Windows-X64-unsigned.zip"], {
+	const r = attach(names, {
 		TAG: `v${v}`,
 		CHANNEL: "nightly",
 		VERSION: v,
 	});
 	assert.equal(r.status, 0, r.out);
 	assert.deepEqual(r.calls, [uploadOf(`v${v}`, names)]);
-	assert.equal(names.length, 3);
+	assert.equal(names.length, 10);
 });
 
 test("the attach step fails naming the file the build did not make, and uploads nothing", () => {
@@ -2667,7 +2778,7 @@ test("the attach step fails naming the file the build did not make, and uploads 
 	assert.deepEqual(r.calls, []);
 });
 
-test("the inventory compares the draft with the payload plus SHA256SUMS by name: these 16 on a release, and as many with one renamed fail", () => {
+test("the inventory requires all 20 release assets by name, including SHA256SUMS", () => {
 	assert.deepEqual(attachedNames("0.5.8", "release"), [
 		"prismalens-0.5.8-darwin-arm64.tar.gz",
 		"prismalens-0.5.8-darwin-x64.tar.gz",
@@ -2680,6 +2791,10 @@ test("the inventory compares the draft with the payload plus SHA256SUMS by name:
 		"PrismaLens-Setup-0.5.8-win-x64-unsigned.exe",
 		"PrismaLens-0.5.8-mac-arm64-unsigned.dmg",
 		"prismalens-app_0.5.8_amd64-unsigned.deb",
+		"PrismaLens-Linux-x64.AppImage",
+		"latest.yml",
+		"latest-linux.yml",
+		"latest-mac.yml",
 		"install.sh",
 		"install.ps1",
 		"prismalens-0.5.8.cdx.json",
@@ -2705,6 +2820,71 @@ test("the inventory compares the draft with the payload plus SHA256SUMS by name:
 		[true, true, true],
 		r.out,
 	);
+});
+
+/** A revision's scripts folder whose artifact list lacks the AppImage and the release update metadata. */
+function olderToolsDir() {
+	const here = fileURLToPath(new URL(".", import.meta.url));
+	const dir = mkdtempSync(join(tmpdir(), "pl-older-tools-"));
+	let list = readFileSync(join(here, "release-artifacts.mjs"), "utf8");
+	for (const cut of [
+		/\n\t\{\n\t\tid: "appimage-linux-x64",[\s\S]*?\n\t\},/,
+		/\n\tupdateMetadata\("win32", "release", \(\) => "latest\.yml"\),/,
+		/\n\tupdateMetadata\("linux", "release", \(\) => "latest-linux\.yml"\),/,
+		/\n\tupdateMetadata\("darwin", "release", \(\) => "latest-mac\.yml"\),/,
+	]) {
+		assert.match(list, cut, `release-artifacts.mjs no longer has ${cut}`);
+		list = list.replace(cut, "");
+	}
+	writeFileSync(join(dir, "release-artifacts.mjs"), list);
+	copyFileSync(
+		join(here, "release-complete.mjs"),
+		join(dir, "release-complete.mjs"),
+	);
+	return dir;
+}
+
+test("release.yml's inventory passes on a draft holding exactly the tagged revision's older release set, as its tools come from the tag", () => {
+	const older = olderToolsDir();
+	const revisions = {
+		"${{ needs.draft.outputs.tag }}": older,
+		"${{ github.sha }}": fileURLToPath(new URL(".", import.meta.url)),
+	};
+	const { ref } = workflow("release.yml").jobs.inventory.steps[0].with;
+	assert.ok(revisions[ref], `inventory checks out an unmodelled ref ${ref}`);
+	const names = [
+		"prismalens-0.5.11-darwin-arm64.tar.gz",
+		"prismalens-0.5.11-darwin-x64.tar.gz",
+		"prismalens-0.5.11-linux-arm64.tar.gz",
+		"prismalens-0.5.11-linux-x64.tar.gz",
+		"prismalens-0.5.11-win32-x64.zip",
+		"PrismaLens-Windows-X64-unsigned.zip",
+		"PrismaLens-macOS-ARM64-unsigned.zip",
+		"PrismaLens-Linux-X64-unsigned.zip",
+		"PrismaLens-Setup-0.5.11-win-x64-unsigned.exe",
+		"PrismaLens-0.5.11-mac-arm64-unsigned.dmg",
+		"prismalens-app_0.5.11_amd64-unsigned.deb",
+		"install.sh",
+		"install.ps1",
+		"prismalens-0.5.11.cdx.json",
+		"release-artifacts.json",
+	];
+	try {
+		const r = inventory(
+			stepOf("release.yml", "inventory", INVENTORY),
+			"0.5.11",
+			"release",
+			() => {},
+			{ tools: revisions[ref], names },
+		);
+		assert.deepEqual(
+			[r.status, r.out.includes("::error::")],
+			[0, false],
+			r.out,
+		);
+	} finally {
+		rmSync(older, { recursive: true, force: true });
+	}
 });
 
 // A tag's budgets can't be changed after it is cut, so a build from one is judged by the

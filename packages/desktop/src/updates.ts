@@ -1,221 +1,168 @@
-// SPDX-License-Identifier: Apache-2.0
+﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The desktop app's "a newer PrismaLens is out" check (#717, #1239). It reads GitHub's public
- * releases list, with no id, on the channel saved in the workspace the app serves. A native
- * install is offered only a release that carries this OS's installer, linked directly.
- * Auto-update waits for signed builds (#697); until then this links the download.
- */
-
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
 	type AppOwner,
-	compareVersions,
+	installOwnerEntry,
 	isNewer,
-	isNightlyVersion,
-	parseVersion,
 	type UpdateChannel,
-	updateCheckDisabledBy,
 } from "@prismalens/config";
+import {
+	AppImageUpdater,
+	autoUpdater,
+	DebUpdater,
+	NsisUpdater,
+} from "electron-updater";
 
-const RELEASES = "https://github.com/prismalens/prismalens/releases";
-const RELEASES_API =
-	"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30";
-const TIMEOUT_MS = 5_000;
+const github = {
+	provider: "github",
+	owner: "prismalens",
+	repo: "prismalens",
+} as const;
 
-export { isNewer };
-
-/** Off under `PRISMALENS_UPDATE_CHECK=off` or a truthy `DO_NOT_TRACK`, as in the CLI. */
-export function updateCheckEnabled(env: NodeJS.ProcessEnv): boolean {
-	return updateCheckDisabledBy(env) === null;
+export interface DownloadedUpdate {
+	restart: (onFailure?: (error: Error) => void) => void;
+	setInstallOnQuit: (enabled: boolean) => void;
 }
 
-/** The version of the packed backend the app runs, from its package.json. */
-export function backendVersion(backendMain: string): string | null {
-	try {
-		const pkg = JSON.parse(
-			readFileSync(
-				join(dirname(dirname(dirname(backendMain))), "package.json"),
-				"utf8",
-			),
-		) as { version?: string };
-		return pkg.version ?? null;
-	} catch {
-		return null;
-	}
-}
-
-export function releaseUrl(version: string): string {
-	return `${RELEASES}/tag/v${version}`;
-}
-
-/** The newest release page, when no specific version is known. */
-export function latestReleaseUrl(): string {
-	return `${RELEASES}/latest`;
-}
-
-/** The installer format each native owner downloads, as release-artifacts.json names it. */
-const NATIVE_FORMAT: Partial<Record<AppOwner, string>> = {
-	"native-nsis": "exe",
-	"native-dmg": "dmg",
-	"native-deb": "deb",
+export type Update = {
+	version: string;
+	channel: UpdateChannel;
+	url: string;
+	download?: Promise<DownloadedUpdate | null>;
 };
 
-/** What to offer: the version, the channel it was found on, and the page or file to open. */
-export type Update = { version: string; channel: UpdateChannel; url: string };
-
-type Release = { tag_name?: unknown; draft?: unknown; assets?: unknown };
-type Manifest = {
-	artifacts?: {
-		name?: unknown;
-		os?: unknown;
-		arch?: unknown;
-		kind?: unknown;
-		format?: unknown;
-	}[];
-};
-
-/**
- * The versions newer than `current` that `channel` may offer, newest first. Stable offers
- * stables only; nightly offers both, so a stable that overtakes the newest nightly wins.
- */
-export function candidates(
-	releases: unknown,
-	current: string,
-	channel: UpdateChannel,
-): string[] {
-	if (!Array.isArray(releases)) return [];
-	return (releases as Release[])
-		.filter((r) => r?.draft === false && typeof r.tag_name === "string")
-		.map((r) => parseVersion(r.tag_name as string))
-		.filter(
-			(v): v is string =>
-				v !== null &&
-				(channel === "nightly" || !isNightlyVersion(v)) &&
-				isNewer(v, current),
-		)
-		.sort((a, b) => compareVersions(b, a) ?? 0);
-}
-
-/** The `name` line of a SHA256SUMS file, or null. */
-export function sumFor(sums: string, name: string): string | null {
-	for (const line of sums.split(/\r?\n/)) {
-		const m = /^([0-9a-f]{64})\s+\*?(.+)$/i.exec(line.trim());
-		if (m && m[2] === name) return (m[1] ?? "").toLowerCase();
-	}
-	return null;
-}
-
-/** This OS's installer in a release's manifest for a native owner, or null when it has none. */
-export function nativeAsset(
-	manifest: unknown,
-	owner: AppOwner,
-	platform: NodeJS.Platform,
-	arch: string,
-): string | null {
-	const format = NATIVE_FORMAT[owner];
-	const rows = (manifest as Manifest | null)?.artifacts;
-	if (!format || !Array.isArray(rows)) return null;
-	const row = rows.find(
-		(r) =>
-			r?.kind === "installer" &&
-			r.format === format &&
-			r.os === platform &&
-			r.arch === arch &&
-			typeof r.name === "string",
-	);
-	return (row?.name as string | undefined) ?? null;
-}
-
-/** A check's answer: a release to offer, none eligible, or the lookup itself failed (#1239). */
 export type UpdateCheck =
 	| { kind: "found"; update: Update }
 	| { kind: "none" }
 	| { kind: "failed" };
 
-/**
- * The newest release this copy may move to on `channel`. Every candidate needs its
- * `SHA256SUMS`; a native owner's also needs a manifest whose digest SHA256SUMS lists, a row for
- * this OS's installer with a digest there too, and that file answering a HEAD. A list that can't
- * be read, or a candidate skipped only because a server erred (not a 404), is `failed`, never
- * `none`, so no caller says "up to date" when it couldn't tell.
- */
-export async function checkUpdate(
-	input: {
-		current: string;
-		channel: UpdateChannel;
-		owner: AppOwner;
-		platform?: NodeJS.Platform;
-		arch?: string;
-	},
-	fetchImpl: typeof fetch = fetch,
+let checkTail: Promise<unknown> = Promise.resolve();
+let installTail: Promise<unknown> = Promise.resolve();
+let nativeUpdater: NsisUpdater | AppImageUpdater | undefined;
+let downloadGeneration = 0;
+export function checkUpdate(
+	owner: AppOwner,
+	channel: UpdateChannel,
+	download = false,
 ): Promise<UpdateCheck> {
-	const platform = input.platform ?? process.platform;
-	const arch = input.arch ?? process.arch;
-	const request = (url: string, init: RequestInit = {}) =>
-		fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-	const ok = (res: Response) => res.status >= 200 && res.status < 400;
-	// A 404 is a missing file, so that release is skipped; any other error may hide a release.
-	let unsure = false;
-	const skip = (res: Response) => {
-		if (res.status !== 404) unsure = true;
-	};
-	try {
-		const res = await request(RELEASES_API, {
-			headers: { accept: "application/vnd.github+json" },
-		});
-		if (!res.ok) return { kind: "failed" };
-		const releases = await res.json();
-		for (const version of candidates(releases, input.current, input.channel)) {
-			const download = `${RELEASES}/download/v${version}`;
-			const sumsRes = await request(`${download}/SHA256SUMS`);
-			if (!sumsRes.ok) {
-				skip(sumsRes);
-				continue;
-			}
-			const sums = await sumsRes.text();
-			const found = (url: string): UpdateCheck => ({
-				kind: "found",
-				update: { version, channel: input.channel, url },
-			});
-			if (!NATIVE_FORMAT[input.owner]) return found(releaseUrl(version));
-			const manifestRes = await request(`${download}/release-artifacts.json`);
-			if (!manifestRes.ok) {
-				skip(manifestRes);
-				continue;
-			}
-			const bytes = Buffer.from(await manifestRes.arrayBuffer());
-			const digest = createHash("sha256").update(bytes).digest("hex");
-			if (sumFor(sums, "release-artifacts.json") !== digest) continue;
-			const name = nativeAsset(
-				JSON.parse(bytes.toString("utf8")),
-				input.owner,
-				platform,
-				arch,
-			);
-			if (!name || !sumFor(sums, name)) continue;
-			const url = `${download}/${encodeURIComponent(name)}`;
-			const head = await request(url, { method: "HEAD", redirect: "manual" });
-			if (!ok(head)) {
-				skip(head);
-				continue;
-			}
-			return found(url);
-		}
-		return unsure ? { kind: "failed" } : { kind: "none" };
-	} catch {
-		return { kind: "failed" };
-	}
+	const useInstallQueue = download && process.platform !== "darwin";
+	const pending = (useInstallQueue ? installTail : checkTail).then(() =>
+		check(owner, channel, download),
+	);
+	const settled = pending.then(
+		(result) => (result.kind === "found" ? result.update.download : undefined),
+		() => undefined,
+	);
+	if (useInstallQueue) installTail = settled;
+	else checkTail = settled;
+	return pending;
 }
 
-/** `checkUpdate`'s release, or null when there is none or the lookup failed. */
-export async function availableUpdate(
-	input: Parameters<typeof checkUpdate>[0],
-	fetchImpl: typeof fetch = fetch,
-): Promise<Update | null> {
-	const result = await checkUpdate(input, fetchImpl);
-	return result.kind === "found" ? result.update : null;
+async function check(
+	owner: AppOwner,
+	channel: UpdateChannel,
+	download: boolean,
+): Promise<UpdateCheck> {
+	const entry = installOwnerEntry(owner);
+	const target = entry.selfUpdate;
+	const configured = existsSync(join(process.resourcesPath, "app-update.yml"));
+	const canInstall =
+		configured &&
+		((target === "nsis" && process.platform === "win32") ||
+			(target === "appimage" &&
+				process.platform === "linux" &&
+				!!process.env.APPIMAGE));
+	if (canInstall && download)
+		nativeUpdater ??=
+			process.platform === "linux" ? new AppImageUpdater() : new NsisUpdater();
+	const updater =
+		(canInstall && download && nativeUpdater) ||
+		(canInstall && process.platform === "linux"
+			? new AppImageUpdater()
+			: process.platform === "linux"
+				? new DebUpdater()
+				: process.platform === "darwin"
+					? autoUpdater
+					: new NsisUpdater());
+	if (!configured) updater.setFeedURL(github);
+	updater.autoDownload = false;
+	updater.autoRunAppAfterInstall = false;
+	updater.crossOriginHeaders = () => [];
+	updater.disableDifferentialDownload = updater instanceof NsisUpdater;
+	const discover = (selected: UpdateChannel) => {
+		updater.allowPrerelease = selected === "nightly";
+		updater.channel = selected === "nightly" ? "nightly" : "latest";
+		// Workspaces may have migrated beyond the older stable build.
+		updater.allowDowngrade = false;
+		return updater.checkForUpdates();
+	};
+	try {
+		let stableFailed = false;
+		const stable =
+			channel === "nightly" && !entry.packages?.nightly.desktop
+				? await discover("stable").catch((error: unknown) => {
+						stableFailed = true;
+						console.warn("Stable desktop update check failed", error);
+						return null;
+					})
+				: null;
+		let result = await discover(channel).catch((error: unknown) => {
+			if (stable?.isUpdateAvailable) return null;
+			throw error;
+		});
+		if (
+			stable?.isUpdateAvailable &&
+			(!result?.isUpdateAvailable ||
+				isNewer(stable.updateInfo.version, result.updateInfo.version))
+		) {
+			result = canInstall && download ? await discover("stable") : stable;
+		}
+		if (!result || (stableFailed && !result.isUpdateAvailable))
+			return { kind: "failed" };
+		const { version } = result.updateInfo;
+		if (!result.isUpdateAvailable) return { kind: "none" };
+		const generation = canInstall && download ? ++downloadGeneration : null;
+		if (generation !== null) updater.autoInstallEvent = "manual";
+		return {
+			kind: "found",
+			update: {
+				version,
+				channel,
+				url: `https://github.com/${github.owner}/${github.repo}/releases/tag/v${version}`,
+				...(generation !== null && {
+					download: updater
+						.downloadUpdate()
+						.then(() => {
+							let restarting = false;
+							return {
+								restart: (onFailure?: (error: Error) => void) => {
+									if (generation !== downloadGeneration || restarting) return;
+									restarting = true;
+									const failed = (error: Error) => {
+										restarting = false;
+										if (generation === downloadGeneration) onFailure?.(error);
+									};
+									updater.once("error", failed);
+									updater.quitAndInstall({
+										isSilent: true,
+										isForceRunAfter: true,
+									});
+								},
+								setInstallOnQuit: (enabled: boolean) => {
+									if (generation === downloadGeneration)
+										updater.autoInstallEvent = enabled ? "onQuit" : "manual";
+								},
+							};
+						})
+						.catch(() => null),
+				}),
+			},
+		};
+	} catch (error) {
+		console.warn("Desktop update check failed", error);
+		return { kind: "failed" };
+	}
 }

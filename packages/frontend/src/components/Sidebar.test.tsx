@@ -86,10 +86,6 @@ vi.mock("@/components/ThemeToggle", () => ({
 	ThemeToggle: () => null,
 }));
 
-vi.mock("@/components/shared/Hint", () => ({
-	Hint: ({ children }: { children?: React.ReactNode }) => children,
-}));
-
 const unmapped = { n: 0 };
 const waiting = { n: 0 };
 const needs: { list: { id: string; info: { status: "approval" } }[] } = {
@@ -417,6 +413,26 @@ describe("Sidebar before hydration", () => {
 			root.render(createElement(Sidebar, { key: "after" })),
 		);
 		expect(container.querySelector('[data-testid="sidebar"]')).toBeNull();
+	});
+});
+
+it("offers a desktop download without wrapping it in a terminal instruction", async () => {
+	about.data = {
+		update: { available: true, latest: "99.0.0" },
+		upgradeCommand: "download the desktop app from the release page",
+		updateInstruction: "Download the desktop installer.",
+	};
+	await act(async () => root.render(createElement(Sidebar)));
+	const trigger = container.querySelector(
+		'[data-testid="sidebar-update-ready"]',
+	);
+	await act(async () => {
+		trigger?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+	});
+	await vi.waitFor(() => {
+		expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
+			"PrismaLens 99.0.0 is ready. Download the desktop installer.",
+		);
 	});
 });
 

@@ -10,6 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InstallChannel } from "./install-channel.js";
+import { isReleaseVersion } from "./version-order.js";
 import { resolveWindowsPowerShell } from "./windows-powershell.js";
 
 const RELEASES_API = "https://api.github.com/repos/prismalens/prismalens";
@@ -178,7 +179,7 @@ export function installerArgv(
 	platform: NodeJS.Platform = process.platform,
 	script?: string,
 ): string[] {
-	if (!/^\d+\.\d+\.\d+$/.test(version))
+	if (!isReleaseVersion(version))
 		throw new Error(`not a plain version: ${version}`);
 	if (script)
 		return platform === "win32"

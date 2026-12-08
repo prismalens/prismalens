@@ -21,9 +21,19 @@ import {
 	installedService,
 	serviceOwnsWorkspace,
 } from "./background-service.js";
-import { type InstallChannel, installChannel } from "./install-channel.js";
+import {
+	type InstallChannel,
+	installChannel,
+	installOwnerEntry,
+	isUpdateOwner,
+	managerPackage,
+	type UpdateOwner,
+	updateActionFor,
+} from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
 import { secretFileName } from "./secrets.js";
+import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
+import { readWorkspaceLock } from "./workspace-lock.js";
 import { isWindowsMountPath, isWsl } from "./wsl.js";
 
 export interface DiagnosticCheck {
@@ -137,8 +147,14 @@ export function pathCheck(
 const INSTALLER_MARKER = "Added by the PrismaLens installer";
 
 /** Which channel put this `pl` on PATH, from its path or the installer's marker. */
-export function channelOfPath(path: string, contents = ""): string {
-	if (path.includes("/Cellar/prismalens/") || path.includes("/homebrew/bin/"))
+export function channelOfPath(
+	path: string,
+	contents = "",
+): Exclude<InstallChannel, "electron"> {
+	if (
+		/\/Cellar\/prismalens(?:-nightly)?\//.test(path) ||
+		path.includes("/homebrew/bin/")
+	)
 		return "homebrew";
 	if (/[\\/]scoop[\\/]/i.test(path)) return "scoop";
 	if (contents.includes(INSTALLER_MARKER)) return "installer";
@@ -152,6 +168,8 @@ export function channelOfPath(path: string, contents = ""): string {
 export function installsCheck(input: {
 	version: string;
 	channel: InstallChannel;
+	owner?: UpdateOwner;
+	workspaceDir?: string;
 	path: string;
 	platform: NodeJS.Platform;
 	env: NodeJS.ProcessEnv;
@@ -181,7 +199,7 @@ export function installsCheck(input: {
 			contents = readFileSync(p, "utf8").slice(0, 400);
 		} catch {}
 		const version = input.runVersion(p, platform) ?? "version unknown";
-		return `${p} (${channelOfPath(seen.get(p) ?? p, contents)}, ${version})`;
+		return `${p} (${installOwnerEntry(channelOfPath(seen.get(p) ?? p, contents)).label}, ${version})`;
 	});
 	const wslHints: string[] = [];
 	if (isWsl(input.env)) {
@@ -196,15 +214,45 @@ export function installsCheck(input: {
 		rows.length === 0
 			? `this one (${input.version}) is not on PATH`
 			: rows.length === 1
-				? rows[0]
-				: `${rows.length} on PATH, sharing one workspace: ${rows.join("; ")}. An older one stops once a newer one has migrated the database; remove all but one.`;
-	const detail =
-		wslHints.length > 0
-			? `${baseDetail.replace(/\.?$/, ".")} ${wslHints.join(" ")}`
-			: baseDetail;
+				? `pl on PATH: ${rows[0]}`
+				: `pl on PATH: ${rows[0]}. Other copies: ${rows.slice(1).join("; ")}. Older copies may stop after a workspace migration.`;
+	const owner =
+		input.owner ??
+		(input.channel === "electron" ? updateOwner(input.env) : input.channel);
+	const workspace = input.workspaceDir;
+	const running = workspace
+		? readWorkspaceLock(workspace)?.installOwner
+		: undefined;
+	const channel = workspace
+		? effectiveUpdateChannel(workspace, owner, input.env, input.version)
+		: undefined;
+	const managerAction =
+		channel && managerPackage(owner, channel)
+			? updateActionFor(
+					input.channel,
+					owner,
+					platform,
+					undefined,
+					channel,
+					input.version,
+				)
+			: null;
+	const managerCommand =
+		channel && managerAction?.kind === "command" ? managerAction.command : null;
+	const detail = [
+		baseDetail.replace(/\.?$/, "."),
+		isUpdateOwner(running)
+			? `Workspace running from ${installOwnerEntry(running).label}.`
+			: "",
+		channel ? `This copy follows ${channel}.` : "",
+		managerCommand ? `Update with ${managerCommand}.` : "",
+		...wslHints,
+	]
+		.filter(Boolean)
+		.join(" ");
 	return {
 		id: "installs",
-		label: `PrismaLens ${input.version} (${input.channel})`,
+		label: `PrismaLens ${input.version} (${installOwnerEntry(owner).label})`,
 		status: rows.length <= 1 && wslHints.length === 0 ? "ok" : "warn",
 		detail,
 		required: false,
@@ -321,6 +369,11 @@ export function runDiagnostics(input: DiagnosticsInput): DiagnosticCheck[] {
 		installsCheck({
 			version: input.version,
 			channel: input.channel ?? installChannel(env),
+			owner:
+				input.channel && input.channel !== "electron"
+					? input.channel
+					: updateOwner(env),
+			workspaceDir: input.workspaceDir,
 			path,
 			platform,
 			env,

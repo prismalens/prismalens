@@ -224,6 +224,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 }) => {
 	test.setTimeout(180_000);
 	const { id } = seedLongThread();
+	trackRequests(page);
 	// The seed's thread is finished; read it as live so the page holds a stream.
 	const live = await liveStreamOnce(
 		page,
@@ -245,8 +246,57 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
 		timeout: 30_000,
 	});
-	await page.getByTestId("transcript-new").click();
+	const tailRequested = Promise.withResolvers<void>();
+	const releaseTail = Promise.withResolvers<void>();
+	await page.route(
+		(url) => url.pathname === `/api/investigations/${id}/window`,
+		async (route) => {
+			tailRequested.resolve();
+			await releaseTail.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	try {
+		await page.getByTestId("transcript-new").click();
+		await tailRequested.promise;
+		// A layout adjustment in the old window can deliver a scroll before the new page.
+		await page.getByTestId("transcript-scroller").evaluate(
+			(scroller) =>
+				new Promise<void>((done) => {
+					scroller.addEventListener("scroll", () => done(), { once: true });
+					scroller.scrollTop += 100;
+				}),
+		);
+	} finally {
+		releaseTail.resolve();
+	}
 	await expect(
 		page.getByText("A new answer arrived while you read."),
 	).toBeInViewport({ timeout: 30_000 });
+	await settled(page);
+
+	const scroller = page.getByTestId("transcript-scroller");
+	const source = scroller.getByText(/^Turn 241:/);
+	await expect(source).toBeAttached();
+	const added = await source.evaluate(async (row, threadId) => {
+		const quoteModule = "/src/components/thread/composer/quote.ts";
+		const { quoteOf, sendQuote } = await import(quoteModule);
+		return sendQuote(
+			threadId,
+			quoteOf(row.textContent, { threadId, kind: "transcript" }),
+		);
+	}, id);
+	expect(added).toBe(true);
+	await page
+		.getByTestId("composer-quote")
+		.getByTestId("composer-chip-open")
+		.click();
+	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
+	await page.getByRole("button", { name: "Show source" }).click();
+	await settled(page);
+	await expect(source).toBeInViewport();
+	await expect
+		.poll(() => scroller.evaluate((el) => el.scrollTop))
+		.toBeLessThan(tailOffset);
 });
