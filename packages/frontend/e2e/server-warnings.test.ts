@@ -139,6 +139,24 @@ it("fails on a warning written after the last test ended, naming the stack", asy
 	);
 });
 
+it("waits for the log transport's pending write before the final sweep, and fails on it", async () => {
+	vi.useFakeTimers();
+	try {
+		const reporter = new ServerWarningsReporter({ allowlist });
+		reporter.onTestEnd(test("last"), on(0));
+		const ended = reporter.onEnd(passed);
+		appendFileSync(logFile, record(40, "Late", "flushed during onEnd"));
+		await vi.runAllTimersAsync();
+
+		expect(await ended).toEqual({ status: "failed" });
+		expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
+			"after the last test on stack 0\n  pino: [Late] flushed during onEnd",
+		);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 it("reads the installed app's workspace when the suite runs against pl up", async () => {
 	const prefix = join(root, "pl-up");
 	mkdirSync(join(prefix, "workspace", "logs"), { recursive: true });

@@ -31,6 +31,8 @@ import type { Stack } from "./stacks";
 const ALLOWLIST = fileURLToPath(
 	new URL("../../../scripts/warnings/e2e.json", import.meta.url),
 );
+const QUIET_MS = 250;
+const SETTLE_MAX_MS = 5_000;
 
 /**
  * Fails the run when a stack's API logged a WARN or ERROR that scripts/warnings/e2e.json does not
@@ -69,7 +71,9 @@ export default class ServerWarningsReporter implements Reporter {
 	async onEnd(
 		result: FullResult,
 	): Promise<{ status: FullResult["status"] } | undefined> {
-		// The log transport writes on its own thread, so a last test's warning can land after it ends.
+		// The log transport writes on its own thread, so a last test's warning can land after it ends:
+		// sweep once the logs stop growing.
+		await this.settled();
 		for (const stack of this.stacks)
 			this.check(`after the last test on stack ${stack.index}`, stack);
 		if (this.hits.length === 0) return;
@@ -84,6 +88,27 @@ export default class ServerWarningsReporter implements Reporter {
 				`### Unexpected app warnings\n\n\`\`\`\n${report.join("\n")}\n\`\`\`\n`,
 			);
 		return result.status === "passed" ? { status: "failed" } : undefined;
+	}
+
+	/** Resolves once no stack's log changed size for QUIET_MS, or after SETTLE_MAX_MS. */
+	private async settled(): Promise<void> {
+		const sizes = () =>
+			this.stacks
+				.flatMap((s) => {
+					const dir = join(s.workspaceDir, "logs");
+					return existsSync(dir)
+						? readdirSync(dir).map((n) => `${n}:${statSync(join(dir, n)).size}`)
+						: [];
+				})
+				.join();
+		const deadline = Date.now() + SETTLE_MAX_MS;
+		let last = sizes();
+		while (Date.now() < deadline) {
+			await new Promise((r) => setTimeout(r, QUIET_MS));
+			const now = sizes();
+			if (now === last) return;
+			last = now;
+		}
 	}
 
 	private check(test: string, stack: Stack): void {
