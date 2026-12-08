@@ -44,23 +44,34 @@ export default class ServerWarningsReporter implements Reporter {
 
 	constructor(opts: { allowlist?: string } = {}) {
 		this.allow = readAllowlist(opts.allowlist ?? ALLOWLIST);
-		this.stacks = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+		// Against `pl up`, the installed app runs its workspace under the prefix (scripts/pl-up-e2e.mjs).
+		const prefix = process.env.PL_UP_PREFIX;
+		this.stacks =
+			process.env.PL_UP_E2E === "1" && prefix
+				? [{ index: 0, workspaceDir: join(prefix, "workspace") } as Stack]
+				: JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
 	}
 
 	onTestEnd(test: TestCase, result: TestResult): void {
-		const stack = this.stacks[result.parallelIndex];
-		if (!stack) return;
-		const bad = unexpected(findWarnings(this.newLines(stack)), this.allow);
-		if (bad.length > 0)
-			this.hits.push({
-				test: `${test.location.file}:${test.location.line} ${test.titlePath().slice(1).join(" > ")}`,
-				lines: summarize(bad),
-			});
+		// A pairing test names the stack it pairs (e2e/pair.setup.ts); any other runs on its worker's.
+		const named = test.annotations.find((a) => a.type === "stack")?.description;
+		const stack =
+			named === undefined
+				? this.stacks[result.parallelIndex]
+				: this.stacks.find((s) => String(s.index) === named);
+		if (stack)
+			this.check(
+				`${test.location.file}:${test.location.line} ${test.titlePath().slice(1).join(" > ")}`,
+				stack,
+			);
 	}
 
 	async onEnd(
 		result: FullResult,
 	): Promise<{ status: FullResult["status"] } | undefined> {
+		// The log transport writes on its own thread, so a last test's warning can land after it ends.
+		for (const stack of this.stacks)
+			this.check(`after the last test on stack ${stack.index}`, stack);
 		if (this.hits.length === 0) return;
 		const report = [
 			`The app logged ${this.hits.length} test(s)' worth of warnings no entry in scripts/warnings/e2e.json names. Fix the cause, or add an entry with its reason and issue:`,
@@ -73,6 +84,11 @@ export default class ServerWarningsReporter implements Reporter {
 				`### Unexpected app warnings\n\n\`\`\`\n${report.join("\n")}\n\`\`\`\n`,
 			);
 		return result.status === "passed" ? { status: "failed" } : undefined;
+	}
+
+	private check(test: string, stack: Stack): void {
+		const bad = unexpected(findWarnings(this.newLines(stack)), this.allow);
+		if (bad.length > 0) this.hits.push({ test, lines: summarize(bad) });
 	}
 
 	/** The whole lines each of the stack's log files gained since the last test that ran on it. */

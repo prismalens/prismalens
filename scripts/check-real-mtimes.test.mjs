@@ -8,21 +8,23 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { unpinnedReads } from "./check-real-mtimes.mjs";
 
+const src = (/** @type {string[]} */ lines) => lines.join("\n");
+
 test("flags each line that compares a real stat's mtime when the test pins none", () => {
-	const src = [
+	const text = src([
 		"const before = statSync(file).mtimeMs;",
 		"edit(file);",
 		"expect(statSync(file).mtimeMs).toBeGreaterThan(before);",
-	].join("\n");
-	assert.deepEqual(unpinnedReads(src), [1, 3]);
+	]);
+	assert.deepEqual(unpinnedReads(text), [1, 3]);
 });
 
 test("passes a test that pins the time with utimesSync before it reads it", () => {
-	const src = [
+	const text = src([
 		"utimesSync(file, t, t);",
 		"expect(statSync(file).mtimeMs).toBe(t.getTime());",
-	].join("\n");
-	assert.deepEqual(unpinnedReads(src), []);
+	]);
+	assert.deepEqual(unpinnedReads(text), []);
 });
 
 test("passes a fake file system's mtime, where no real stat is read", () => {
@@ -30,6 +32,41 @@ test("passes a fake file system's mtime, where no real stat is read", () => {
 		unpinnedReads("return { mtimeMs: f.mtimeMs, isFile: true };"),
 		[],
 	);
+});
+
+test("flags a destructured or bracketed read of a real stat's time", () => {
+	const text = src([
+		'it("a", () => {',
+		"  const { mtimeMs } = statSync(file);",
+		'  expect(statSync(file)["ctimeMs"]).toBe(1);',
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [2, 3]);
+});
+
+test("a pin in one test does not excuse an unpinned read in another", () => {
+	const text = src([
+		'it("pinned", () => {',
+		"  utimesSync(a, t, t);",
+		"  expect(statSync(a).mtimeMs).toBe(t.getTime());",
+		"});",
+		'it("not pinned", () => {',
+		"  expect(statSync(b).mtimeMs).toBeGreaterThan(0);",
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [6]);
+});
+
+test("a pin in a beforeEach or in a helper the test calls counts for that test", () => {
+	const hook = src([
+		"beforeEach(() => utimesSync(a, t, t));",
+		'it("a", () => expect(statSync(a).mtimeMs).toBe(1));',
+	]);
+	const helper = src([
+		"const pin = (f) => utimesSync(f, t, t);",
+		'it("a", () => { pin(a); expect(statSync(a).mtimeMs).toBe(1); });',
+	]);
+	assert.deepEqual([unpinnedReads(hook), unpinnedReads(helper)], [[], []]);
 });
 
 test("the repository's tests pin every real file time they read", () => {

@@ -392,7 +392,7 @@ test("rerunToGreen names each job that failed or timed out on an earlier attempt
 test("rerunToGreen spares a job that never started, failed on a network fault, or still fails", () => {
 	const earlier = [
 		job("Pack", "cancelled"),
-		job("Install", "failure", [["pnpm install", "failure"]]),
+		{ id: 11, ...job("Install", "failure", [["pnpm install", "failure"]]) },
 		job("E2E", "failure", [["Run Playwright", "failure"]]),
 	];
 	const now = [
@@ -400,5 +400,16 @@ test("rerunToGreen spares a job that never started, failed on a network fault, o
 		job("Install", "success"),
 		job("E2E", "failure"),
 	];
-	assert.deepEqual(rerunToGreen(earlier, now, new Set(["Install"])), []);
+	assert.deepEqual(rerunToGreen(earlier, now, new Set([11])), []);
+});
+
+test("rerunToGreen spares only the attempt that hit the network: an assertion failure on another attempt still counts", () => {
+	const earlier = [
+		{ id: 1, ...job("Unit tests", "failure", [["Test", "failure"]]) },
+		{ id: 2, ...job("Unit tests", "failure", [["Install", "failure"]]) },
+	];
+	assert.deepEqual(
+		rerunToGreen(earlier, [job("Unit tests", "success")], new Set([2])),
+		["Unit tests / Test"],
+	);
 });

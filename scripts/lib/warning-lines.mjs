@@ -37,9 +37,27 @@ const LINE_PATTERNS = [
 	["warning", /^Warning: (.*)$/],
 ];
 
+/** The explanation React prints under its act(...) warnings: part of that warning, not one of its own. */
+const CONTINUATION =
+	/^(When testing, code that (causes React state updates|resolves suspended data) should be wrapped into act|act\(\(\) => \{$|\}\);$|\/\* assert on the output \*\/$|This ensures that you're testing the behavior)/;
+
+/**
+ * Where a Vitest console block that starts at `from` ends. Vitest batches several console calls
+ * under one header and a message may hold blank lines, so it ends at the next header, or at a
+ * blank line followed by a line that starts with no letter (` ✓ file`, `>`, `=====`).
+ */
+function blockEnd(/** @type {string[]} */ lines, /** @type {number} */ from) {
+	for (let j = from; j < lines.length; j++) {
+		const l = lines[j] ?? "";
+		if (/^(stderr|stdout) \| /.test(l)) return j;
+		if (l.trim() === "" && !/^[A-Za-z]/.test(lines[j + 1] ?? "")) return j;
+	}
+	return lines.length;
+}
+
 /**
  * The warning lines of `text`, in order.
- * A Vitest console block (`stderr | file > test`) counts once, as its first line, under its file.
+ * Each message of a Vitest console block (`stderr | file > test`) counts, under its file.
  * A boxed notice (`╭ Warning ─…`) counts once, as its first line of text.
  * @param {string} text
  * @returns {Warning[]}
@@ -54,12 +72,17 @@ export function findWarnings(text) {
 		const l = lines[i] ?? "";
 		const block = l.match(/^stderr \| (\S+)(?: > .*)?$/);
 		if (block) {
-			const first = lines.slice(i + 1).find((x) => x.trim() !== "");
-			found.push({
-				kind: "console",
-				message: `${block[1]}: ${(first ?? "").trim()}`,
-				line: i + 1,
-			});
+			const end = blockEnd(lines, i + 1);
+			for (let j = i + 1; j < end; j++) {
+				const m = lines[j] ?? "";
+				if (m.trim() === "" || /^\s/.test(m) || CONTINUATION.test(m)) continue;
+				found.push({
+					kind: "console",
+					message: `${block[1]}: ${m.trim()}`,
+					line: j + 1,
+				});
+			}
+			i = end - 1;
 			continue;
 		}
 		if (/^╭ (Warning|WARN)\b/.test(l)) {

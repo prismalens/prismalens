@@ -1229,6 +1229,10 @@ test("CI gate fails a run whose job passed only on a rerun, after its every-job 
 	]);
 	const reruns = jobs["ci-gate"].steps.at(-1);
 	assert.equal(reruns.run, "node scripts/ci-gate-report.mjs reruns");
+	// A failure there must reach the gate's result: no step or job may swallow it.
+	assert.equal(reruns["continue-on-error"], undefined);
+	assert.equal(reruns.if, undefined);
+	assert.equal(jobs["ci-gate"]["continue-on-error"], undefined);
 	assert.equal(reruns.env.RUN_ATTEMPT, "${{ github.run_attempt }}");
 	assert.equal(jobs["ci-gate"].permissions.actions, "read");
 	assert.equal(

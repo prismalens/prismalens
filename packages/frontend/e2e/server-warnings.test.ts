@@ -16,10 +16,14 @@ let root: string;
 let logFile: string;
 let allowlist: string;
 
-const test = (title: string) =>
+const test = (title: string, stack?: number) =>
 	({
 		location: { file: "e2e/journeys/x.spec.ts", line: 7, column: 1 },
 		titlePath: () => ["", "chromium", title],
+		annotations:
+			stack === undefined
+				? []
+				: [{ type: "stack", description: String(stack) }],
 	}) as unknown as TestCase;
 const on = (parallelIndex: number) => ({ parallelIndex }) as TestResult;
 const passed = { status: "passed" } as FullResult;
@@ -97,4 +101,58 @@ it("leaves a failed run's status alone", async () => {
 	expect(
 		await reporter.onEnd({ status: "failed" } as FullResult),
 	).toBeUndefined();
+});
+
+it("reads a pairing test's warnings from the stack it pairs, not the worker's", async () => {
+	mkdirSync(join(root, "stack-1", "logs"), { recursive: true });
+	vi.stubEnv(
+		"PRISMALENS_E2E_STACKS",
+		JSON.stringify([
+			{ index: 0, workspaceDir: join(root, "stack-0") },
+			{ index: 1, workspaceDir: join(root, "stack-1") },
+		]),
+	);
+	const reporter = new ServerWarningsReporter({ allowlist });
+	appendFileSync(
+		join(root, "stack-1", "logs", "prismalens.1.log"),
+		record(40, "Pair", "pairing warned"),
+	);
+	reporter.onTestEnd(
+		test("pair this browser as the host of stack 1", 1),
+		on(0),
+	);
+
+	expect(await reporter.onEnd(passed)).toEqual({ status: "failed" });
+	expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
+		"chromium > pair this browser as the host of stack 1\n  pino: [Pair] pairing warned",
+	);
+});
+
+it("fails on a warning written after the last test ended, naming the stack", async () => {
+	const reporter = new ServerWarningsReporter({ allowlist });
+	reporter.onTestEnd(test("last"), on(0));
+	appendFileSync(logFile, record(40, "Late", "written after the test"));
+
+	expect(await reporter.onEnd(passed)).toEqual({ status: "failed" });
+	expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
+		"after the last test on stack 0\n  pino: [Late] written after the test",
+	);
+});
+
+it("reads the installed app's workspace when the suite runs against pl up", async () => {
+	const prefix = join(root, "pl-up");
+	mkdirSync(join(prefix, "workspace", "logs"), { recursive: true });
+	vi.stubEnv("PL_UP_E2E", "1");
+	vi.stubEnv("PL_UP_PREFIX", prefix);
+	const reporter = new ServerWarningsReporter({ allowlist });
+	appendFileSync(
+		join(prefix, "workspace", "logs", "prismalens.1.log"),
+		record(50, "Shipped", "the installed app erred"),
+	);
+	reporter.onTestEnd(test("first run"), on(0));
+
+	expect(await reporter.onEnd(passed)).toEqual({ status: "failed" });
+	expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
+		"chromium > first run\n  pino: [Shipped] the installed app erred",
+	);
 });

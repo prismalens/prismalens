@@ -1,4 +1,10 @@
 {
 	"//": "WARN and ERROR records a stack's API may log during an E2E test (packages/frontend/e2e/server-warnings.ts, #1372).",
-	"allow": []
+	"allow": [
+		{
+			"match": "^pino: \\[HarnessService\\] Readiness check for opencode failed: OpenCode of unknown version has no switch for its plugins$",
+			"why": "the fake ACP agent installed as opencode reports no CLI version, so the readiness probe refuses its plugin isolation",
+			"ref": "#1392"
+		}
+	]
 }

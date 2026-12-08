@@ -82,7 +82,7 @@ test("--log reads a saved CI log, timestamps and colour codes stripped", () => {
 	assert.ok(r.stderr.includes("  pnpm: deprecated a@1"), r.stderr);
 });
 
-test("findWarnings reads each source's line, a Vitest console block and a boxed notice once each", () => {
+test("findWarnings reads each source's line, a Vitest console message and a boxed notice once each", () => {
 	const text = [
 		"[Nest] 5073  - 12/08/2026, 4:53:36 PM    WARN [PullRequestsService] Could not read x: 404",
 		"[Nest] 5073  - 12/08/2026, 4:53:36 PM     LOG [App] started",
@@ -95,7 +95,7 @@ test("findWarnings reads each source's line, a Vitest console block and a boxed 
 		'Warning: Route file "a.test.ts" does not export a Route.',
 		"stderr | src/a.test.tsx > renders",
 		"An update to A inside a test was not wrapped in act(...).",
-		"more of the same block",
+		"",
 		"╭ Warning ───╮",
 		"│            │",
 		"│   Ignored build scripts: x.   │",
@@ -126,5 +126,55 @@ test("unexpected keeps only the warnings no entry's match names", () => {
 	assert.deepEqual(
 		unexpected(ws, [{ match: "^pino: \\[Known\\] ", why: "x", ref: "#1" }]),
 		[ws[1]],
+	);
+});
+
+test("every message in a batched Vitest stderr block counts, not only the first", () => {
+	const block = [
+		"stderr | src/modules/integrations/git-credential.service.spec.ts > resolves",
+		"Template 'unknown-template' not found — connection may reference a removed template",
+		"Unexpected network request to example.com",
+		"",
+		" ✓ src/modules/integrations/git-credential.service.spec.ts (3 tests) 12ms",
+	];
+	const r = gate("unit", block);
+	assert.equal(r.status, 1, r.stdout);
+	assert.ok(
+		r.stderr.includes(
+			"  console: src/modules/integrations/git-credential.service.spec.ts: Unexpected network request to example.com",
+		),
+		r.stderr,
+	);
+	assert.ok(!r.stderr.includes("Template 'unknown-template'"), r.stderr);
+	assert.equal(
+		gate("unit", [...block.slice(0, 2), ...block.slice(3)]).status,
+		0,
+	);
+});
+
+test("a React act warning's explanation paragraphs and indented stack lines are one message", () => {
+	const text = [
+		"stderr | src/components/Sidebar.test.tsx > offers a download",
+		"An update to Hint inside a test was not wrapped in act(...).",
+		"",
+		"When testing, code that causes React state updates should be wrapped into act(...):",
+		"",
+		"act(() => {",
+		"  /* fire events that update state */",
+		"});",
+		"/* assert on the output */",
+		"",
+		"This ensures that you're testing the behavior the user would see in the browser.",
+		"TypeError: x is not a function",
+		"    at render (src/a.tsx:1:1)",
+		"",
+		" ✓ src/components/Sidebar.test.tsx (2 tests) 9ms",
+	].join("\n");
+	assert.deepEqual(
+		findWarnings(text).map((w) => w.message),
+		[
+			"src/components/Sidebar.test.tsx: An update to Hint inside a test was not wrapped in act(...).",
+			"src/components/Sidebar.test.tsx: TypeError: x is not a function",
+		],
 	);
 });

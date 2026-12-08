@@ -172,31 +172,26 @@ export function headline(
 
 /**
  * The jobs that failed or timed out on an earlier attempt and pass now: green by rerun, not by a fix
- * (#1372). A job that never started, or failed on a network fault (`network`), was the runner's fault.
- * A quarantined test fails no job (docs/contributing/testing.md), so none is named here.
+ * (#1372). A job that never started, or an attempt that failed on a network fault (`network`, by job
+ * id), was the runner's fault. A quarantined test fails no job (docs/contributing/testing.md).
  */
 export function rerunToGreen(
 	/** @type {Job[]} */ earlier,
 	/** @type {Job[]} */ now,
-	/** @type {Set<string>} */ network = new Set(),
+	/** @type {Set<number>} */ network = new Set(),
 	gate = "CI gate",
 ) {
 	const passed = new Set(
 		now.filter((j) => j.conclusion === "success").map((j) => j.name),
 	);
-	return [
-		...new Set(
-			classify(earlier)
-				.filter(
-					(r) =>
-						(r.kind === "failed" || r.kind === "timed out") &&
-						r.name !== gate &&
-						!network.has(r.name) &&
-						passed.has(r.name),
-				)
-				.map((r) => `${r.name} / ${r.step}`),
-		),
-	];
+	const failed = earlier.filter(
+		(j) =>
+			(j.conclusion === "failure" || j.conclusion === "timed_out") &&
+			j.name !== gate &&
+			!(j.id !== undefined && network.has(j.id)) &&
+			passed.has(j.name),
+	);
+	return [...new Set(classify(failed).map((r) => `${r.name} / ${r.step}`))];
 }
 
 /** @param {string[]} args */
@@ -324,8 +319,16 @@ function reruns(/** @type {NodeJS.ProcessEnv} */ env) {
 	const earlier = Array.from({ length: attempt - 1 }, (_, i) =>
 		listJobs(env, i + 1),
 	).flat();
-	const network = networkFailedJobs(earlier, readLog(env), (m) =>
-		console.log(`::warning::${m}`),
+	// Judged per attempt: one attempt's network fault must not excuse another's failed assertion.
+	const network = new Set(
+		earlier.flatMap((j) =>
+			j.id !== undefined &&
+			networkFailedJobs([j], readLog(env), (m) =>
+				console.log(`::warning::${m}`),
+			).size > 0
+				? [j.id]
+				: [],
+		),
 	);
 	const flipped = rerunToGreen(earlier, listJobs(env, attempt), network);
 	if (flipped.length === 0)
