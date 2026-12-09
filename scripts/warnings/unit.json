@@ -187,6 +187,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\))$",
+			"why": "an attention scan still running when its spec closes the database (folder removed, connection closed or worker stopped); a teardown race",
+			"ref": "#1392"
+		},
+		{
 			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): (Error: Cannot open database because the directory does not exist|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
 			"why": "a pass still running when its spec removes the database folder (a teardown race), or a boot pass that met a busy database; the thread stays due and the next pass ends it",
 			"ref": "#1392"
