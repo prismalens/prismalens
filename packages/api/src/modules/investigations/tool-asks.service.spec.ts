@@ -121,12 +121,6 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		};
 		const tx = { secretRequested: { updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn(async () => ({})) } };
 		const prisma = {
-			toolAsk: {
-				findMany: vi.fn(async () => [
-					{ askId: "a-user", ask: JSON.stringify(question) },
-					{ askId: "a-other", ask: JSON.stringify({ ...question, source: { kind: "agent" } }) },
-				]),
-			},
 			setting: { findUnique: vi.fn(async () => null) },
 			secretRequested: {
 				create: vi.fn(async () => ({})),
@@ -171,12 +165,6 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		h.close((h.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "answered");
 		await settle();
 		expect(h.dispatch.resumeInvestigation).toHaveBeenCalled();
-	});
-
-	it("Given a restart, Then an pl_ask_user still open hears its answer again and other asks are left alone", async () => {
-		const h = wired("running");
-		await h.svc.onModuleInit();
-		expect(h.asks.onClosed.mock.calls.map((c) => c[0])).toEqual(["a-user"]);
 	});
 
 	it("Given a gone run, Then neither tool opens an ask", async () => {

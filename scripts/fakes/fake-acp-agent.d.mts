@@ -172,6 +172,11 @@ export function fakeForks(stateDir?: string): {
 	kept: number;
 	at: number;
 }[];
+export function fakeEffects(stateDir?: string): {
+	toolCallId: string;
+	sessionId: string;
+	at: number;
+}[];
 export function installFakeAgent(
 	binDir: string,
 	opts?: {

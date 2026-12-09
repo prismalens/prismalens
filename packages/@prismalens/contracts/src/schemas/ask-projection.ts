@@ -106,7 +106,7 @@ export function queuedLeftWaiting(events: readonly CanonicalEvent[]): Queued[] {
 
 /**
  * Engine asks the last process left waiting, which no run can answer now (#1024).
- * A PrismaLens tool's ask is held in `tool_asks`, outlives a restart, and is left alone.
+ * A PrismaLens tool's ask is held in `tool_asks`, which closes its own at boot (#1365).
  */
 export function asksLeftOpen(events: readonly CanonicalEvent[]): {
 	legacy: { askId: string; branchId: string }[];

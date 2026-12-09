@@ -1702,6 +1702,16 @@ export function deriveTranscript(
 					items.push({ kind: "line", key, text: "Superseded by an edit" });
 					break;
 				}
+				// A permission's step says how it ended; a question or secret has no step (#1365).
+				if (event.outcome === "restarted" && ask && ask.kind !== "permission") {
+					closeGroup();
+					items.push({
+						kind: "line",
+						key,
+						text: "Not answered: PrismaLens restarted",
+					});
+					break;
+				}
 				if (event.outcome !== "answered" || !choice) break;
 				closeGroup();
 				items.push({

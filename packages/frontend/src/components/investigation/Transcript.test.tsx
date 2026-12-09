@@ -952,13 +952,12 @@ describe("an ask a rewind superseded (#1193)", () => {
 		},
 		1,
 	);
-	const superseded = event(
-		{ kind: "ask_closed", askId: "ask-1", outcome: "superseded" },
-		2,
-	);
-
-	it("reads one line, Superseded by an edit", async () => {
-		const items = deriveTranscript([opened, superseded], {
+	it.each([
+		["superseded", "Superseded by an edit"],
+		["restarted", "Not answered: PrismaLens restarted"],
+	] as const)("closed %s, reads one line, %s", async (outcome, line) => {
+		const closed = event({ kind: "ask_closed", askId: "ask-1", outcome }, 2);
+		const items = deriveTranscript([opened, closed], {
 			run: { id: RUN, status: "completed", live: false },
 		});
 		await show(
@@ -980,7 +979,7 @@ describe("an ask a rewind superseded (#1193)", () => {
 			[...container.querySelectorAll('[data-testid="transcript-line"]')].map(
 				(l) => l.textContent,
 			),
-		).toEqual(["Superseded by an edit"]);
+		).toEqual([line]);
 	});
 });
 

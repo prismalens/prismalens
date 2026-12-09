@@ -190,6 +190,17 @@ export function fakeForks(stateDir = DEFAULT_STATE_DIR) {
 		: [];
 }
 
+/** The side effects `effect: true` steps the fakes installed with `stateDir` carried out, one per run step. */
+export function fakeEffects(stateDir = DEFAULT_STATE_DIR) {
+	const f = join(stateDir, "effects.jsonl");
+	return existsSync(f)
+		? readFileSync(f, "utf8")
+				.split(/\r?\n/)
+				.filter(Boolean)
+				.map((l) => JSON.parse(l))
+		: [];
+}
+
 /** The release directory of the fakes installed with `stateDir`. */
 export function releaseDir(stateDir = DEFAULT_STATE_DIR) {
 	return join(stateDir, "release");
@@ -767,6 +778,14 @@ function run() {
 								: `Permission reply: ${selected}.`,
 					),
 				});
+		}
+		// A counted effect only an allowed call carries out, so a proof can tell one approval from two (#1365).
+		if (allowed && t.effect === true) {
+			mkdirSync(PICKED_DIR, { recursive: true });
+			appendFileSync(
+				join(PICKED_DIR, "effects.jsonl"),
+				`${JSON.stringify({ toolCallId: t.id, sessionId, at: Date.now() })}\n`,
+			);
 		}
 		notify(sessionId, {
 			sessionUpdate: "tool_call_update",

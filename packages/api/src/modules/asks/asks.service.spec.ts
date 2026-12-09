@@ -108,7 +108,7 @@ function store(events: CanonicalEvent[] = []) {
 		}),
 	};
 	const bus = { publish: vi.fn(() => 1) };
-	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })) };
+	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })), onBoot: vi.fn() };
 	const make = () => new AsksService(prisma as never, dispatch as never, investigations as never, bus as never);
 	return { make, rows, log, dispatch, bus, pushes, prisma, investigations };
 }
@@ -150,15 +150,11 @@ describe("AsksService (#1024)", () => {
 		expect(pushes).toHaveLength(5);
 	});
 
-	it("outlives the run and a restart: a new instance lists it, and the host answers it with no run live", async () => {
+	it("outlives the run: the host answers it with no run live, once", async () => {
 		const { make, log, dispatch, prisma } = store();
-		const askId = await make().open(THREAD, toolAsk);
-		const afterRestart = make();
-		expect((await afterRestart.get(askId))?.closed).toBeNull();
-		expect((await afterRestart.pending(THREAD)).map((a) => a.askId)).toEqual([
-			askId,
-		]);
-		const closed = await afterRestart.answer(THREAD, askId, approve, HOST);
+		const svc = make();
+		const askId = await svc.open(THREAD, toolAsk);
+		const closed = await svc.answer(THREAD, askId, approve, HOST);
 		expect(closed).toMatchObject({ outcome: "approved", answer: approve });
 		expect(dispatch.answerAsk).not.toHaveBeenCalled();
 		expect(log.at(-1)).toMatchObject({
@@ -166,12 +162,10 @@ describe("AsksService (#1024)", () => {
 			askId,
 			outcome: "approved",
 		});
-		expect((await afterRestart.get(askId))?.closed?.outcome).toBe("approved");
+		expect((await svc.get(askId))?.closed?.outcome).toBe("approved");
 		expect(prisma.investigation.update.mock.calls).toEqual([]);
 		expect(prisma.investigation.updateMany.mock.calls).toEqual([]);
-		await expect(
-			afterRestart.answer(THREAD, askId, approve, HOST),
-		).rejects.toBeInstanceOf(AskConflict);
+		await expect(svc.answer(THREAD, askId, approve, HOST)).rejects.toBeInstanceOf(AskConflict);
 	});
 
 	it("refuses a paired device and a push link with the tool-ask sentence, and a run's bearer with the run sentence", async () => {

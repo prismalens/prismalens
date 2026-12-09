@@ -15,8 +15,8 @@ import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import {
 	CASES,
+	closesFor,
 	decisionsFor,
-	F_SKIP_CAUSE,
 	main,
 	parseRestart,
 	SLICE,
@@ -113,24 +113,9 @@ async function exitFor(t, results) {
 	);
 }
 
-function assertFailed(actual) {
-	assert.equal(actual.result, "fail");
-	assert.equal(typeof actual.cause, "string");
-	assert.notEqual(actual.cause, "");
-}
-
 const passInput = {
 	before: "approval",
-	after: "approval",
-	stillPending: true,
-	firstAnswer: "answered:approved",
-	secondAnswer: "refused:409",
-	decisions: 1,
-};
-
-const skipInput = {
-	before: "approval",
-	after: "interrupted",
+	closes: ["restarted"],
 	stillPending: false,
 	firstAnswer: "refused:409",
 	secondAnswer: "refused:409",
@@ -141,11 +126,6 @@ test("CASES is h then f, TARGET is 59 and SLICE is reconciliation-w05", () => {
 	assert.deepEqual(CASES, ["h", "f"]);
 	assert.equal(TARGET, 59);
 	assert.equal(SLICE, "reconciliation-w05");
-});
-
-test("F_SKIP_CAUSE starts with F1-F: and contains L3", () => {
-	assert.equal(F_SKIP_CAUSE.startsWith("F1-F:"), true);
-	assert.equal(F_SKIP_CAUSE.includes("L3"), true);
 });
 
 test("similarNames(100) returns 100 distinct names, exactly 10 with a Hebrew or Arabic character, RTL names at indexes 9 and 59 that begin with the same RTL word, exactly 10 containing SLICE including the target, and 90 LTR names sharing a 40-character prefix", () => {
@@ -191,6 +171,18 @@ test("decisionsFor counts approved and denied permission_answer events for the a
 	assert.equal(decisionsFor([], askId), 0);
 });
 
+test("closesFor lists how permission_answer events closed the ask, in order, and ignores other ask ids and kinds", () => {
+	const askId = "ask-7";
+	const events = [
+		{ kind: "permission_answer", askId, outcome: "restarted" },
+		{ kind: "ask_closed", askId, outcome: "restarted" },
+		{ kind: "permission_answer", askId: "ask-8", outcome: "stopped" },
+		{ kind: "permission_answer", askId, outcome: "approved" },
+	];
+	assert.deepEqual(closesFor(events, askId), ["restarted", "approved"]);
+	assert.deepEqual(closesFor([], askId), []);
+});
+
 test("parseRestart reads old pid 100, new pid 200 and 1234 ms from a restart line, including inside surrounding lines, and returns null when that line is absent", () => {
 	const line = "restarted app (pid 100 -> 200) in 1234 ms";
 	const parsed = { oldPid: 100, newPid: 200, ms: 1234 };
@@ -199,46 +191,38 @@ test("parseRestart reads old pid 100, new pid 200 and 1234 ms from a restart lin
 	assert.equal(parseRestart("boot ok\nstill healthy\n"), null);
 });
 
-test("verdictF fails when before is not approval and the cause names that before value, including when the rest would have been a skip", () => {
-	const queued = verdictF({ ...passInput, before: "queued" });
-	assert.equal(queued.result, "fail");
-	assert.equal(queued.cause.includes("queued"), true);
-	const interruptedFirst = verdictF({ ...skipInput, before: "interrupted" });
-	assert.equal(interruptedFirst.result, "fail");
-	assert.equal(interruptedFirst.cause.includes("interrupted"), true);
-});
-
-test("verdictF passes only for a still-pending approval, one answered:approved, a refused:409 and one decision, and fails when after, stillPending, the first answer or the decision count differs", () => {
+test("verdictF passes only an approval a crash closed once as restarted, gone from the open asks, refusing both replies with 409 and deciding nothing", () => {
 	assert.deepEqual(verdictF(passInput), { result: "pass" });
-	assertFailed(verdictF({ ...passInput, after: "running" }));
-	assertFailed(verdictF({ ...passInput, stillPending: false }));
-	assertFailed(verdictF({ ...passInput, firstAnswer: "refused:409" }));
-	assertFailed(verdictF({ ...passInput, decisions: 0 }));
-});
-
-test("verdictF skips with F_SKIP_CAUSE only for an interrupted thread with nothing pending, two refused:409 answers and zero decisions, and fails when the ask is still pending or the second answer was approved", () => {
-	assert.deepEqual(verdictF(skipInput), {
-		result: "skipped",
-		cause: F_SKIP_CAUSE,
-	});
-	assertFailed(verdictF({ ...skipInput, stillPending: true }));
-	assertFailed(verdictF({ ...skipInput, secondAnswer: "answered:approved" }));
-});
-
-test("verdictF fails an interrupted thread that recorded one decision", () => {
-	assertFailed(verdictF({ ...skipInput, decisions: 1 }));
-});
-
-test("verdictF fails an interrupted thread whose first answer is refused:500", () => {
-	assertFailed(verdictF({ ...skipInput, firstAnswer: "refused:500" }));
-});
-
-test("verdictF fails an approval that recorded two decisions", () => {
-	assertFailed(verdictF({ ...passInput, decisions: 2 }));
-});
-
-test("verdictF fails an approval whose second answer is answered:approved", () => {
-	assertFailed(verdictF({ ...passInput, secondAnswer: "answered:approved" }));
+	const rows = [
+		[{ before: "queued" }, "before the restart the thread read queued"],
+		[
+			{
+				closes: [],
+				stillPending: true,
+				firstAnswer: "answered:approved",
+				decisions: 1,
+			},
+			"the ask survived the restart",
+		],
+		[{ closes: ["stopped"] }, "closed as stopped"],
+		[{ closes: ["restarted", "restarted"] }, "closed as restarted, restarted"],
+		[{ stillPending: true }, "still listed as open"],
+		[
+			{ firstAnswer: "answered:approved", decisions: 1 },
+			"a stale reply was answered:approved",
+		],
+		[{ firstAnswer: "refused:500" }, "a stale reply was refused:500"],
+		[
+			{ secondAnswer: "answered:approved" },
+			"a stale reply was answered:approved",
+		],
+		[{ decisions: 1 }, "1 decision"],
+	];
+	for (const [change, cause] of rows) {
+		const v = verdictF({ ...passInput, ...change });
+		assert.equal(v.result, "fail", cause);
+		assert.equal(v.cause.includes(cause), true, `${v.cause} names ${cause}`);
+	}
 });
 
 test("main returns 2 and runs no case for an unknown --case, and writes no stamp", async (t) => {

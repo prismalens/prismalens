@@ -69,8 +69,8 @@ function closedOf(row: Row): ClosedAsk | null {
  * The one seat for every ask (#1024). An engine ask (permission, elicitation) lives
  * in its run, and the run answers it. A PrismaLens tool's ask (`source.kind = "tool"`)
  * is held here in `tool_asks`, not by a run: it outlives the turn that opened it and
- * a restart, and is answerable with no run live. Its events go to the thread's log on
- * TOOL_ASK_BRANCH. `onClosed` handlers are in-process; after a restart, re-read with `get`.
+ * is answerable with no run live, but a restart closes it (#1365). Its events go to the
+ * thread's log on TOOL_ASK_BRANCH. `onClosed` handlers are in-process.
  */
 @Injectable()
 export class AsksService implements AsksPort {
@@ -81,7 +81,17 @@ export class AsksService implements AsksPort {
 		private readonly dispatch: DispatchService,
 		private readonly investigations: InvestigationsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
-	) {}
+	) {
+		dispatch.onBoot(() => this.closeLeftByRestart());
+	}
+
+	/** A restart closes every tool ask still open, before any run or handler is back (#1365). */
+	private async closeLeftByRestart(): Promise<void> {
+		const rows = await this.prisma.toolAsk.findMany({
+			where: { status: "open" },
+		});
+		for (const row of rows) await this.settle(row, "restarted");
+	}
 
 	async open(threadId: string, input: OpenAsk): Promise<string> {
 		const askId = input.askId ?? randomUUID();

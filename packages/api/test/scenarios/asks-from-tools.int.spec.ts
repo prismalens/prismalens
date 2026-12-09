@@ -76,6 +76,14 @@ async function startRun(service: string, session: string): Promise<string> {
 	return run.id;
 }
 
+/** How the tool ask `askId` ended, one entry per `ask_closed`. */
+const closesOf = (all: CanonicalEvent[], askId: string | undefined) =>
+	all.flatMap((e) => (e.kind === "ask_closed" && e.askId === askId ? [e.outcome] : []));
+
+/** How many times the agent said back an answer it was handed. */
+const heardBy = async (runId: string) =>
+	(await events(runId)).filter((e) => e.kind === "agent_step" && e.text.includes("Heard:")).length;
+
 /** Every file under `dir` whose bytes hold `needle`: the database, its journal, transcripts and logs. */
 function filesHolding(dir: string, needle: string): string[] {
 	const found: string[] = [];
@@ -187,4 +195,49 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 			filesHolding(pl.workspace, "[redacted]").some((f) => f.endsWith("transcript.jsonl")),
 		).toBe(true);
 	}, 180_000);
+	it("Given a question and a secret still waiting and a question already answered, When PrismaLens restarts, Then each waiting ask closes once as restarted and refuses a late reply, and the answered one is not delivered again", async () => {
+		const asking = await startRun("orion", "ask-user");
+		const question = await openAsk(asking, "question");
+		const vaulted = await startRun("keys", "secret");
+		const secret = await openAsk(vaulted, "secret");
+		const answered = await startRun("delta", "ask-user");
+		const done = await openAsk(answered, "question");
+		for (const id of [asking, vaulted, answered])
+			await eventually(
+				async () => (await pl.investigation(id)).status,
+				(s) => s === "completed",
+				"the first turn ends",
+				60_000,
+			);
+		const reply = { answer: { kind: "question", answers: { q1: { options: ["o1"] } } } };
+		expect((await pl.fetchAs("POST", `/investigations/${answered}/asks/${done?.askId}`, reply)).status).toBe(200);
+		await eventually(() => heardBy(answered), (n) => n === 1, "the agent hears the answer", 60_000);
+		await eventually(
+			async () => (await pl.investigation(answered)).status,
+			(s) => s === "completed",
+			"the answered turn ends",
+			60_000,
+		);
+
+		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await pl.stop();
+		await pl.boot();
+		await pl.tick();
+
+		expect(closesOf(await events(asking), question?.askId)).toEqual(["restarted"]);
+		expect(closesOf(await events(vaulted), secret?.askId)).toEqual(["restarted"]);
+		expect(closesOf(await events(answered), done?.askId)).toEqual(["answered"]);
+		expect((await pl.fetchAs("POST", `/investigations/${asking}/asks/${question?.askId}`, reply)).status).toBe(409);
+		expect((await pl.fetchAs("POST", `/investigations/${vaulted}/secrets/${secret?.askId}`, { value: "tok-late" })).status).toBe(409);
+		// Listed as ended, so the thread's row can say PrismaLens restarted; never answerable.
+		const listed = (await pl.api<{ asks: { ask: { askId: string }; ended?: boolean }[] }>("/threads/asks")).asks
+			.filter((a) => [question?.askId, secret?.askId, done?.askId].includes(a.ask.askId))
+			.map((a) => [a.ask.askId, a.ended]);
+		expect(listed).toEqual([
+			[question?.askId, true],
+			[secret?.askId, true],
+		]);
+		expect((await pl.investigation(asking)).status).toBe("completed");
+		expect(await heardBy(answered)).toBe(1);
+	}, 240_000);
 });

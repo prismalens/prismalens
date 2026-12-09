@@ -2,13 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { SAFE_ENV_ALLOWLIST } from "@prismalens/agent-host";
 import {
 	ASK_REFUSAL,
 	type AskQuestion,
-	type PendingAsk,
-	plToolName,
 	QUESTION_ASK_TIMEOUT_MS,
 	questionTimeoutFrom,
 	SECRET_ENV_NAME,
@@ -80,7 +78,7 @@ export function answerText(closed: ClosedAsk): string {
  * secret's value only as an environment variable when the session next opens.
  */
 @Injectable()
-export class ToolAsksService implements OnModuleInit {
+export class ToolAsksService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly asks: AsksService,
@@ -88,24 +86,6 @@ export class ToolAsksService implements OnModuleInit {
 		private readonly investigations: InvestigationsService,
 		private readonly credentials: CredentialsService,
 	) {}
-
-	/** A restart dropped the in-process handlers: a `pl_ask_user` still open hears its answer again. */
-	async onModuleInit(): Promise<void> {
-		const open = await this.prisma.toolAsk
-			.findMany({
-				where: { status: "open" },
-				select: { askId: true, ask: true },
-			})
-			.catch(() => []);
-		for (const row of open) {
-			const ask = JSON.parse(row.ask) as PendingAsk;
-			if (
-				ask.source.kind === "tool" &&
-				plToolName(ask.source.tool) === ASK_USER
-			)
-				this.deliverOnClose(row.askId);
-		}
-	}
 
 	/** Opens a question ask; it returns at once and the answer comes as a message. */
 	async question(

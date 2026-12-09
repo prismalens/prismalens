@@ -4,7 +4,7 @@
 // `pnpm sim f1` (LOOK2 F1 first run): the two first-run journeys, each written as a stamp
 // naming the commit it ran on. Runs against the sim `pnpm sim up` brought up.
 //   F1-H: start a thread on the right repo among 100 near-identical and RTL names.
-//   F1-F: restart the host with an approval pending; it stays pending, one decision recorded.
+//   F1-F: crash the host with an approval pending; it closes once as restarted and refuses replies (#1365).
 //   pnpm sim f1 [--case h|f|all] [--out <dir>]
 import { execFileSync } from "node:child_process";
 import {
@@ -21,10 +21,6 @@ import { connect, events, sleep, waitFor } from "../fakes/conditions/lib.mjs";
 import { ROOT } from "./lib.mjs";
 
 export const CASES = /** @type {const} */ (["h", "f"]);
-
-/** What F1-F records when the restart ends the agent process (sequence §1; the fix is L3). */
-export const F_SKIP_CAUSE =
-	"F1-F: a host restart ends the agent process, so the pending approval does not survive it (L3)";
 
 /**
  * @typedef {{ result: "pass" | "fail" | "skipped", cause?: string, observed: Record<string, unknown>, evidence: string[] }} CaseResult
@@ -349,6 +345,16 @@ export function decisionsFor(
 	).length;
 }
 
+/** How each permission_answer closed `askId`, in order. */
+export function closesFor(
+	/** @type {any[]} */ evs,
+	/** @type {string} */ askId,
+) {
+	return evs
+		.filter((e) => e.kind === "permission_answer" && e.askId === askId)
+		.map((e) => e.outcome);
+}
+
 /** `sim restart`'s line: the old and new server pids and the downtime. */
 export function parseRestart(/** @type {string} */ text) {
 	const m = text.match(/\(pid (\d+) -> (\d+)\) in (\d+) ms/);
@@ -387,11 +393,12 @@ async function answerAsk(
 }
 
 /**
- * F1-F's verdict from what was observed. Pass: still pending after the restart, answered
- * once, the duplicate refused with 409, one decision. Skip by name (L3 not built): read
- * Interrupted, the ask gone from pending, the stale answer refused with 409, no decision.
- * @param {{ before: string | null, after: string | null, stillPending: boolean, firstAnswer: string, secondAnswer: string, decisions: number }} o
- * @returns {{ result: "pass" | "fail" | "skipped", cause?: string }}
+ * F1-F's verdict from what was observed (#1365). Pass: the crash closed the ask once as
+ * restarted, it is gone from the open asks, both replies were refused with 409 and nothing
+ * was decided. A re-ask after resume and its one effect are L3's row (#1334): F1-F runs
+ * with Resume after a restart off. Anything else fails, naming what was seen.
+ * @param {{ before: string | null, closes: string[], stillPending: boolean, firstAnswer: string, secondAnswer: string, decisions: number }} o
+ * @returns {{ result: "pass" | "fail", cause?: string }}
  */
 export function verdictF(o) {
 	if (o.before !== "approval")
@@ -399,29 +406,20 @@ export function verdictF(o) {
 			result: "fail",
 			cause: `before the restart the thread read ${o.before}, not approval`,
 		};
-	if (
-		o.after === "approval" &&
-		o.stillPending &&
-		o.firstAnswer === "answered:approved" &&
-		o.secondAnswer === "refused:409" &&
-		o.decisions === 1
-	)
-		return { result: "pass" };
-	if (
-		o.after === "interrupted" &&
-		!o.stillPending &&
-		o.firstAnswer === "refused:409" &&
-		o.secondAnswer === "refused:409" &&
-		o.decisions === 0
-	)
-		return { result: "skipped", cause: F_SKIP_CAUSE };
-	return {
-		result: "fail",
-		cause: `after the restart: status ${o.after}, pending ${o.stillPending}, answers ${o.firstAnswer} / ${o.secondAnswer}, decisions ${o.decisions}`,
-	};
+	const wrong = [];
+	if (o.closes.length === 0) wrong.push("the ask survived the restart");
+	else if (o.closes.join() !== "restarted")
+		wrong.push(`the ask closed as ${o.closes.join(", ")}`);
+	if (o.stillPending) wrong.push("the ask is still listed as open");
+	for (const a of [o.firstAnswer, o.secondAnswer])
+		if (a !== "refused:409") wrong.push(`a stale reply was ${a}`);
+	if (o.decisions !== 0) wrong.push(`${o.decisions} decision(s) recorded`);
+	return wrong.length
+		? { result: "fail", cause: wrong.join("; ") }
+		: { result: "pass" };
 }
 
-/** F1-F: an approval pending across a host restart, with Resume after a restart off. */
+/** F1-F: an approval pending across a host crash, with Resume after a restart off. */
 async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 	let { api: call } = await api(sim);
 	// Off, as host.restart sets it: the outcome doesn't depend on whoever ran the sim before.
@@ -484,14 +482,18 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		const firstAnswer = await answerAsk(call, id, ask.askId);
 		const secondAnswer = await answerAsk(call, id, ask.askId);
 		await sleep(1000);
-		const decisions = decisionsFor(await events(call, id), ask.askId);
+		const evs = await events(call, id);
+		const decisions = decisionsFor(evs, ask.askId);
+		const closes = closesFor(evs, ask.askId);
 		const observed = {
 			threadId: id,
 			askId: ask.askId,
 			resumeAfterRestart: false,
+			reask: "L3 (#1334): the re-ask and its one effect need a resumed session",
 			resumeAfterRestartWas: policyWas ?? null,
 			before,
 			after,
+			closes,
 			stillPending,
 			listedEnded: listed ? !!listed.ended : null,
 			firstAnswer,
