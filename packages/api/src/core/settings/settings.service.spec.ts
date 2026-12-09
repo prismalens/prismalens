@@ -112,6 +112,7 @@ describe("SettingsService (#1066)", () => {
 		expect(fakeTx.job.count).toHaveBeenCalledWith({
 			where: { status: { in: ["pending", "running"] } },
 		});
+		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
 		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
 	});
 
@@ -143,6 +144,7 @@ describe("SettingsService (#1066)", () => {
 		expect(moduleRef.get).toHaveBeenCalledWith(RUNS_IN_FLIGHT, {
 			strict: false,
 		});
+		expect(fakeTx.investigation.deleteMany).not.toHaveBeenCalled();
 		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
 	});
 });
