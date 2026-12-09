@@ -15,10 +15,7 @@ export class ActiveRunsError extends Error {
 	}
 }
 
-type LiveRunCounts = Record<
-	"investigation" | "job",
-	{ count: (args: unknown) => Promise<number> }
->;
+type LiveRunCounts = Pick<PrismaService, "investigation" | "job">;
 
 /** Runs still live: a cancelled run's job keeps writing until it unwinds, so it counts too (#1372). */
 async function liveRuns(db: LiveRunCounts): Promise<number> {
@@ -101,7 +98,7 @@ export class SettingsService {
 
 	/** Investigations queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
 	async activeRunCount(): Promise<number> {
-		return liveRuns(this.prisma as never);
+		return liveRuns(this.prisma);
 	}
 
 	/**
