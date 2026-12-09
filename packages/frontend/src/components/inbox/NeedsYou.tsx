@@ -421,7 +421,7 @@ function useRowActions(
 	const close = useMutation(orpc.incidents.close.mutationOptions());
 	const merge = useMutation(orpc.incidents.merge.mutationOptions());
 	const cancel = useMutation(orpc.investigations.cancel.mutationOptions());
-	const resume = useResumeInvestigation();
+	const resume = useResumeInvestigation("inline");
 	const done = (id: string) => async () => {
 		await queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 		await queryClient.invalidateQueries({ queryKey: investigationKeys.all() });

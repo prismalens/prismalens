@@ -27,6 +27,8 @@ export interface ChunkEnv {
 	build(): Promise<Build>;
 	reload(): void;
 	sleep(ms: number): Promise<void>;
+	/** Resolves once, `ms` from now: the deadline for an import that never settles. */
+	after(ms: number): Promise<void>;
 	now(): number;
 	storage: Pick<Storage, "getItem" | "setItem"> | null;
 }
@@ -49,12 +51,21 @@ export function chunkLoader(env: ChunkEnv) {
 		env.reload();
 		return true;
 	};
+	const unreachable = () =>
+		new ChunkUnavailable(
+			"PrismaLens could not be reached to load this part of the page.",
+		);
 	return async <T>(attempt: () => Promise<T>): Promise<T> => {
 		const start = env.now();
+		// A request the server never answers hangs the import; the deadline still ends it.
+		const deadline = env.after(CHUNK_DEADLINE_MS).then(() => {
+			throw unreachable();
+		});
 		for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
 			try {
-				return await attempt();
+				return await Promise.race([attempt(), deadline]);
 			} catch (error) {
+				if (isChunkUnavailable(error)) throw error;
 				if (!FETCH_FAILED.test(String((error as Error)?.message))) throw error;
 				if ((await env.build()) === "new") {
 					if (reloadOnce()) return new Promise<never>(() => {});
@@ -62,14 +73,23 @@ export function chunkLoader(env: ChunkEnv) {
 						"PrismaLens was updated and this part of the page could not load.",
 					);
 				}
-				if (env.now() - start >= CHUNK_DEADLINE_MS)
-					throw new ChunkUnavailable(
-						"PrismaLens could not be reached to load this part of the page.",
-					);
+				if (env.now() - start >= CHUNK_DEADLINE_MS) throw unreachable();
 				await env.sleep(wait);
 			}
 		}
 	};
+}
+
+const ENTRY = /\/assets\/index-[\w-]+\.js/;
+
+/**
+ * What `/` serves, against this page's entry chunk. Only a page with a PrismaLens entry is a
+ * build: a proxy's maintenance page answers 200 too, and reloading onto it loses the page.
+ */
+export function buildOf(html: string, entry: string | null): Build {
+	if (!entry) return "same";
+	if (html.includes(entry)) return "same";
+	return ENTRY.test(html) ? "new" : "unreachable";
 }
 
 /** The browser's loader; the build routes every dynamic import through it (vite.config.ts). */
@@ -88,11 +108,12 @@ export function installChunkLoader(): void {
 				// An error page is not a build: only the app's own index counts.
 				.then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
 				.then(
-					(html): Build => (!entry || html.includes(entry) ? "same" : "new"),
+					(html) => buildOf(html, entry ?? null),
 					(): Build => "unreachable",
 				),
 		reload: () => window.location.reload(),
 		sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+		after: (ms) => new Promise((r) => setTimeout(r, ms)),
 		now: () => Date.now(),
 		storage,
 	});

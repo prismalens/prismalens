@@ -20,6 +20,7 @@ export interface SummaryInput {
 		error?: string | null;
 		rootCause?: string | null;
 		endReason?: string | null;
+		cut?: { cause: string } | null;
 	}[];
 	/** The latest investigation ran with no repository. */
 	noRepo: boolean;
@@ -103,10 +104,14 @@ export function incidentSummary(i: SummaryInput): {
 		lines.push("The last investigation was stopped.");
 	else if (latest.endReason === "interrupted") {
 		const why = notResumedReason(latest.error);
+		const when =
+			latest.cut?.cause === "agent_exit"
+				? "its agent exited"
+				: "PrismaLens restarted";
 		lines.push(
 			why
-				? `The last investigation was interrupted when PrismaLens restarted, and not resumed: ${why}`
-				: "The last investigation was interrupted when PrismaLens restarted.",
+				? `The last investigation was interrupted when ${when}, and not resumed: ${why}`
+				: `The last investigation was interrupted when ${when}.`,
 		);
 	} else {
 		let streak = 0;

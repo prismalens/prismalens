@@ -359,6 +359,17 @@ export function recoveryPayload(
 				: {}),
 			...(prev?.rewind ? { rewind: prev.rewind } : {}),
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
+			// A first message has its attachments and context on `chat`, not `resume`.
+			...(turn === "answer" && !prev && original.chat
+				? {
+						...(original.chat.attachments?.length
+							? { attachments: original.chat.attachments }
+							: {}),
+						...(original.chat.context
+							? { context: original.chat.context }
+							: {}),
+					}
+				: {}),
 			...(turn === "answer" && prev
 				? {
 						// The message whole: a fresh session has only this payload to read it from.
@@ -2680,7 +2691,8 @@ export class DispatchService
 			now: boot.now,
 			// The activity carried from the boot that re-armed it; a refusal's own writes never refresh it.
 			lastActivityAt: new Date(restart.lastActivityAt),
-			attempt: restart.attempt,
+			// The cap stops automatic continuations; one the user clicked is theirs to start.
+			attempt: restart.by === "operator" ? 1 : restart.attempt,
 			bootLoop: boot.bootLoop,
 			contained: boot.contained.get(id) ?? true,
 			agent: agentLabel(plan?.harness ?? inv.harness),

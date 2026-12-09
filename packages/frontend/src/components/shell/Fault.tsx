@@ -6,7 +6,7 @@ import { AlertTriangle } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { isChunkUnavailable } from "@/lib/chunk-load";
-import { lazyPart } from "@/lib/lazy";
+import { ChunkFaults, lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import {
 	type FaultPlace,
@@ -169,7 +169,9 @@ export class FaultBoundary extends Component<
 				/>
 			);
 		return (
-			<Fragmented key={this.state.mount}>{this.props.children}</Fragmented>
+			<ChunkFaults>
+				<Fragmented key={this.state.mount}>{this.props.children}</Fragmented>
+			</ChunkFaults>
 		);
 	}
 }

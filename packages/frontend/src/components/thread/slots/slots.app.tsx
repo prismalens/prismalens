@@ -71,7 +71,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const navigate = useNavigate();
 	const autoResume = useSetAutoResume(threadId ?? "");
 	const retry = useRetryNow(threadId ?? "");
-	const resume = useResumeInvestigation();
+	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const limit = !live && threadId ? inv?.session?.limit : undefined;
 	const agent = harnesses.find((h) => h.id === inv?.harness);

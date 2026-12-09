@@ -58,6 +58,20 @@ describe("incidentSummary", () => {
 		);
 	});
 
+	it("names an agent exit, not a restart, when the cut says so (#1334 L3)", () => {
+		const s = incidentSummary({
+			now,
+			alerts: [alert("triggered")],
+			services: ["booklogr-api"],
+			runs: [{ status: "failed", endReason: "interrupted", error: "Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.", cut: { cause: "agent_exit" } }],
+			noRepo: false,
+			attention: "failed_run",
+		});
+		expect(s.lines[1]).toBe(
+			"The last investigation was interrupted when its agent exited, and not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		);
+	});
+
 	it("counts a correlated alert as firing, not quiet (walk f14)", () => {
 		const s = incidentSummary({
 			now,

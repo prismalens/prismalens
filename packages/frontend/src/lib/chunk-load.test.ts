@@ -7,6 +7,7 @@ import {
 	ChunkUnavailable,
 	type Build,
 	type ChunkEnv,
+	buildOf,
 	chunkLoader,
 	isChunkUnavailable,
 } from "./chunk-load";
@@ -18,6 +19,7 @@ const FETCH_FAILED = () =>
 
 /** A clock that moves only when the loader sleeps, and a session store kept in a map. */
 function env(builds: Build[]): ChunkEnv & {
+	deadline: Promise<void>;
 	reloads: number;
 	slept: number[];
 	stored: Map<string, string>;
@@ -39,6 +41,9 @@ function env(builds: Build[]): ChunkEnv & {
 			now += ms;
 		},
 		now: () => now,
+		// The deadline timer fires only when a test says so.
+		deadline: new Promise<void>(() => {}),
+		after: () => e.deadline,
 		storage: {
 			getItem: (k: string) => stored.get(k) ?? null,
 			setItem: (k: string, v: string) => void stored.set(k, v),
@@ -133,5 +138,39 @@ describe("chunkLoader (#1334 L3)", () => {
 		);
 
 		expect(isChunkUnavailable(err)).toBe(true);
+	});
+
+	it("gives up past the deadline while an import hangs, never a load that stays pending", async () => {
+		const e = env(["unreachable"]);
+		let fire = () => {};
+		e.deadline = new Promise<void>((r) => {
+			fire = r;
+		});
+		const hung = chunkLoader(e)(() => new Promise<string>(() => {})).catch(
+			(x: unknown) => x,
+		);
+		fire();
+
+		const err = await hung;
+		expect(isChunkUnavailable(err)).toBe(true);
+		expect((err as Error).message).toBe(
+			"PrismaLens could not be reached to load this part of the page.",
+		);
+		expect(e.reloads).toBe(0);
+	});
+});
+
+describe("buildOf (#1334 L3)", () => {
+	const ours = "/assets/index-BqX1.js";
+	const shell = (entry: string) =>
+		`<!doctype html><html><head><link rel="modulepreload" crossorigin href="${entry}"></head><body><div id="root"></div></body></html>`;
+
+	it("reads this build, a new build, or a page that is not PrismaLens at all", () => {
+		expect(buildOf(shell(ours), ours)).toBe("same");
+		expect(buildOf(shell("/assets/index-Zz9Q.js"), ours)).toBe("new");
+		expect(
+			buildOf("<html><body><h1>Down for maintenance</h1></body></html>", ours),
+		).toBe("unreachable");
+		expect(buildOf(shell("/assets/index-Zz9Q.js"), null)).toBe("same");
 	});
 });

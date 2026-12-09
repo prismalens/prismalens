@@ -299,6 +299,37 @@ describe("the strip's words after a restart (#981)", () => {
 		});
 	});
 
+	it("names an agent exit in the strip when the cut says so (#1334 L3)", () => {
+		const cut = { turnId: "t-1", cause: "agent_exit" };
+		const unresumed = inv({
+			status: "failed",
+			endReason: "interrupted",
+			error: NOT_RESUMED,
+			cut,
+		});
+		expect(words(unresumed, "failed", null).detail).toBe(
+			"Codex exited, not resumed",
+		);
+		const resumable = inv({
+			status: "failed",
+			endReason: "interrupted",
+			error: "boom",
+			cut,
+			completedAt: null,
+		});
+		expect(words(resumable, "failed", null).detail).toMatch(
+			/^Codex exited(, .+)?$/,
+		);
+		const base = {
+			stoppedAt: STOPPED,
+			resumedAt: RESUMED,
+			cause: "agent_exit" as const,
+		};
+		expect(words(inv(), "working", { ...base, by: "operator" }).detail).toBe(
+			"Resumed by you after its agent exited",
+		);
+	});
+
 	it("keeps today's text on an interrupted run without that prefix", () => {
 		const run = inv({
 			status: "failed",

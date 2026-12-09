@@ -200,6 +200,7 @@ function FailedRun({
 	);
 	const words = failureWords(error, harness?.label, harness?.loginHint);
 	const cut = (inv?.endReason ?? o.latest?.endReason) === "interrupted";
+	const exited = (inv?.cut ?? o.latest?.cut)?.cause === "agent_exit";
 	return (
 		<>
 			<div
@@ -209,7 +210,7 @@ function FailedRun({
 			>
 				<div className="font-semibold text-danger">
 					{cut
-						? `${name} was interrupted when PrismaLens restarted`
+						? `${name} was interrupted when ${exited ? "its agent exited" : "PrismaLens restarted"}`
 						: `${name} stopped before a finding`}
 					{standing ? "; the finding below stands" : ""}
 				</div>

@@ -110,7 +110,6 @@ import {
 	notResumedReason,
 	type RestartVia,
 	resumedDetail,
-	resumeFailed,
 } from "@/lib/restart";
 import { askTitle, askWho } from "@/lib/run-asks";
 import { runLinks } from "@/lib/run-links";
@@ -776,8 +775,8 @@ export function RunPage() {
 	const resumeNow = useCallback(() => {
 		const turnId = inv?.cut?.turnId;
 		if (!invId || !turnId) return;
-		resumeMutate({ id: invId, turnId }, { onError: resumeFailed(toast) });
-	}, [invId, inv?.cut?.turnId, resumeMutate, toast]);
+		resumeMutate({ id: invId, turnId });
+	}, [invId, inv?.cut?.turnId, resumeMutate]);
 	const fidelity =
 		report?.fidelity?.harness === who.id ? report.fidelity : undefined;
 	const substituted = !!fidelity && modelSubstituted(fidelity);
@@ -859,10 +858,7 @@ export function RunPage() {
 		// The strip speaks of the latest run, which may not be the one in view (#1010).
 		resume: () => {
 			if (o.latest?.cut)
-				resumeMutate(
-					{ id: o.latest.id, turnId: o.latest.cut.turnId },
-					{ onError: resumeFailed(toast) },
-				);
+				resumeMutate({ id: o.latest.id, turnId: o.latest.cut.turnId });
 		},
 		investigate: retryNow,
 		ask: () => compose(""),
@@ -1265,13 +1261,18 @@ export function stripWords(
 						.filter(Boolean)
 						.join(", "),
 				};
-			if (inv.endReason === "interrupted")
+			if (inv.endReason === "interrupted") {
+				const cut =
+					inv.cut?.cause === "agent_exit"
+						? `${agent} exited`
+						: "PrismaLens restarted";
 				return {
 					label: chat ? "Ask, interrupted" : `${who} interrupted`,
 					detail: notResumedReason(inv.error)
-						? "PrismaLens restarted, not resumed"
-						: ["PrismaLens restarted", ago].filter(Boolean).join(", "),
+						? `${cut}, not resumed`
+						: [cut, ago].filter(Boolean).join(", "),
 				};
+			}
 			// A provider or host stop reads Blocked, as the thread's row does.
 			const stop =
 				inv.endReason === "blocked" || inv.endReason === "disk_full"

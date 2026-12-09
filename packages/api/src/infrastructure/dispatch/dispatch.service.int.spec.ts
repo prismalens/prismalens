@@ -1765,6 +1765,20 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: again.id } })).runAt.getTime()).toBeGreaterThanOrEqual(before + 29_000);
 	});
 
+	it("a Resume the user clicked past the cap survives a restart before it starts (#1334 L3)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, inc.id, { resume: { ...recoveryOf(4), restart: { ...auto(4), by: "operator" as const, cause: "agent_exit" as const } } }, "pending");
+		const before = Date.now();
+
+		await boot();
+
+		expect(await read(row.id)).toMatchObject({ status: "pending", error: null });
+		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
+		expect(j.status).toBe("pending");
+		expect(j.runAt.getTime()).toBeGreaterThanOrEqual(before + 29_000);
+	});
+
 	it("a report turn that recorded branch_done before the stop is not run again (OBJ-004)", async () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report" });

@@ -11,7 +11,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useResumeInvestigation } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { resumeFailed } from "@/lib/restart";
 import { triggerOf } from "@/lib/trigger";
 import { isBlankIncident } from "./blank";
 import { ChangesCard } from "./ChangesCard";
@@ -78,10 +77,7 @@ export function OverviewPage() {
 		// The run a restart cut off, by its own id; Retry would start a new one (#1010).
 		resume: () => {
 			if (o.latest?.cut)
-				resume.mutate(
-					{ id: o.latest.id, turnId: o.latest.cut.turnId },
-					{ onError: resumeFailed(toast) },
-				);
+				resume.mutate({ id: o.latest.id, turnId: o.latest.cut.turnId });
 		},
 		investigate: () => {
 			// An agent the box can't run says why there instead of failing a start.

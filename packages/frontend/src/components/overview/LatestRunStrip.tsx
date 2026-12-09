@@ -61,7 +61,9 @@ export function LatestRunStrip({ o }: { o: Overview }) {
 					? unresumed
 						? `Interrupted, not resumed: ${unresumed}`
 						: cut
-							? "PrismaLens restarted"
+							? (inv?.cut ?? latest.cut)?.cause === "agent_exit"
+								? `${who.agent} exited`
+								: "PrismaLens restarted"
 							: failureWords(inv?.error ?? latest.error, who.agent).what
 					: latest.hasReport
 						? latest.rootCause

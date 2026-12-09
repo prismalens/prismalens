@@ -21,6 +21,10 @@ vi.mock("@/components/incidents/run-facts", async (importOriginal) => ({
 	runTimed: () => false,
 	useRunAgentModel: () => ({ agent: "Claude Code", model: "haiku" }),
 }));
+vi.mock("@/lib/api/hooks", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/api/hooks")>()),
+	useHarnesses: () => ({ data: undefined }),
+}));
 
 const latest = {
 	id: "run-2",
@@ -44,6 +48,40 @@ const overview = (latestText: string) =>
 			stop: () => undefined,
 		},
 	}) as unknown as Overview;
+
+describe("an agent exit on the overview (#1334 L3)", () => {
+	const failed = () => {
+		const o = overview("");
+		const run = {
+			...latest,
+			status: "failed",
+			endReason: "interrupted",
+			error: "boom",
+			cut: { turnId: "t-1", cause: "agent_exit" },
+		};
+		return {
+			...o,
+			report: null,
+			reported: null,
+			latest: run,
+			record: { incident: { id: "inc-4" }, runs: [run] },
+			latestRun: { ...o.latestRun, state: "failed", investigation: run },
+		} as unknown as Overview;
+	};
+
+	it("the strip and the Why card say its agent exited, not that PrismaLens restarted", () => {
+		const strip = renderToStaticMarkup(
+			createElement(LatestRunStrip, { o: failed() }),
+		);
+		expect(strip).toContain("Claude Code exited");
+		expect(strip).not.toContain("PrismaLens restarted");
+		const why = renderToStaticMarkup(
+			createElement(WhyCard, { o: failed(), onInvestigate: vi.fn() }),
+		);
+		expect(why).toContain("was interrupted when its agent exited");
+		expect(why).not.toContain("PrismaLens restarted");
+	});
+});
 
 describe("LatestRunStrip (#673 w9-2)", () => {
 	it("Given the agent's message has inline Markdown, Then the one-line preview reads plain", () => {

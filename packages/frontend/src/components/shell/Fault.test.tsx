@@ -5,7 +5,7 @@
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChunkUnavailable } from "@/lib/chunk-load";
-import { lazyPart } from "@/lib/lazy";
+import { ChunkFaults, lazyPart } from "@/lib/lazy";
 import { renderWithApp } from "@/test/render";
 import { FaultBoundary } from "./Fault";
 
@@ -93,4 +93,32 @@ it("a lazy pane whose chunk could not load reaches its boundary's Reload, never 
 		).toBe("restarted"),
 	);
 	expect(container.querySelector('[data-testid="placeholder"]')).toBeNull();
+});
+
+it("an optional shell part whose chunk could not load leaves the page working, never its boundary (#1334 L3)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const Shortcuts = lazyPart(
+		() =>
+			Promise.reject(
+				new ChunkUnavailable(
+					"PrismaLens could not be reached to load this part of the page.",
+				),
+			),
+		null,
+		{ now: true },
+	);
+	const { container } = await renderWithApp(
+		<>
+			<ChunkFaults>
+				<span data-testid="composer">Composer</span>
+			</ChunkFaults>
+			<Shortcuts />
+		</>,
+	);
+
+	await act(() => new Promise((r) => setTimeout(r, 20)));
+	expect(container.querySelector('[data-testid="fault"]')).toBeNull();
+	expect(container.querySelector('[data-testid="composer"]')?.textContent).toBe(
+		"Composer",
+	);
 });

@@ -367,7 +367,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
 	const { harnesses, effective, axes } = useAgentChoice();
-	const resume = useResumeInvestigation();
+	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
 	// This page's own settle or Undo, until the feed row says so too.
