@@ -82,9 +82,9 @@ describe("harness receipt (#981 OBJ-010)", () => {
 	});
 
 	it("no receipt, or nothing left of the tree, is contained", async () => {
-		expect(await containPrevious(null, winHost([]))).toBe(true);
+		expect(await containPrevious(null, winHost([]))).toEqual({ gone: true });
 		const host = winHost([{ pid: 99, parent: 1, created: T }]);
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 		expect(host.killed).toEqual([]);
 	});
 
@@ -93,13 +93,13 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			{ pid: 4120, parent: 1, created: T },
 			{ pid: 5000, parent: 4120, created: T + 10 },
 		]);
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 		expect(host.killed.sort()).toEqual([4120, 5000]);
 	});
 
 	it("a process that will not die is not contained, so the run is not resumed", async () => {
 		const host = winHost([{ pid: 4120, parent: 1, created: T }], new Set([4120]));
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(false);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: false, why: "survivors" });
 	});
 
 	it("kills nothing once its signal aborts, waiting on a slow process listing", async () => {
@@ -112,7 +112,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		};
 		expect(
 			await containPrevious({ pid: 4120, startedAt: T }, host, stop.signal),
-		).toBe(false);
+		).toEqual({ gone: false, why: "aborted" });
 		expect(host.killed).toEqual([]);
 	});
 
@@ -125,7 +125,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			if (calls === 1) throw new Error("listing timed out");
 			return [];
 		};
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 		expect(calls).toBe(2);
 		expect(host.killed).toEqual([]);
 	});
@@ -140,7 +140,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			if (calls === 1) throw new Error("listing timed out");
 			return list();
 		};
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 		expect(host.killed).toEqual([4120]);
 		expect(calls).toBe(3);
 	});
@@ -152,7 +152,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			calls++;
 			throw new Error("listing timed out");
 		};
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(false);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: false, why: "listing-failed" });
 		expect(calls).toBe(9);
 		expect(host.killed).toEqual([]);
 	});
@@ -165,7 +165,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			if (calls <= 7) throw new Error("listing timed out");
 			return [];
 		};
-		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 		expect(calls).toBe(8);
 		expect(host.killed).toEqual([]);
 	});
@@ -192,7 +192,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 
 		it("kills the whole group when host, boot and leader start all match", async () => {
 			const { host, kills } = posixHost();
-			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toBe(true);
+			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toEqual({ gone: true });
 			expect(kills).toEqual([[4120, true]]);
 		});
 
@@ -203,20 +203,20 @@ describe("harness receipt (#981 OBJ-010)", () => {
 				{ pid: 4120, startedAt: T, host: "box", boot: "boot-1" },
 			]) {
 				const { host, kills } = posixHost({ leader: null });
-				expect(await containPrevious(receipt, host)).toBe(false);
+				expect(await containPrevious(receipt, host)).toEqual({ gone: false, why: "unproven-owner" });
 				expect(kills).toEqual([]);
 			}
 		});
 
 		it("leaves a pid reused by another process alone, and is not contained", async () => {
 			const { host, kills } = posixHost({ leader: 99_000 });
-			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toBe(false);
+			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toEqual({ gone: false, why: "unproven-owner" });
 			expect(kills).toEqual([]);
 		});
 
 		it("a receipt from an earlier boot of this host is gone without a kill", async () => {
 			const { host, kills } = posixHost({ boot: "boot-2", leader: 12 });
-			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toBe(true);
+			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toEqual({ gone: true });
 			expect(kills).toEqual([]);
 		});
 
@@ -227,7 +227,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 				[{ pid: 4120, startedAt: T }, {}],
 			] as const) {
 				const { host, kills } = posixHost(now);
-				expect(await containPrevious(receipt, host)).toBe(false);
+				expect(await containPrevious(receipt, host)).toEqual({ gone: false, why: "unproven-owner" });
 				expect(kills).toEqual([]);
 			}
 		});
@@ -239,7 +239,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 			host.sleep = async () => {
 				sleeps++;
 			};
-			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toBe(false);
+			expect(await containPrevious({ pid: 4120, startedAt: T, ...STAMP }, host)).toEqual({ gone: false, why: "survivors" });
 			expect(kills).toEqual([[4120, true], [4120, true], [4120, true]]);
 			expect(sleeps).toBe(3);
 		});
@@ -247,7 +247,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		it("a dead group is contained whatever the receipt carries", async () => {
 			const { host, kills } = posixHost();
 			host.groupAlive = () => false;
-			expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toBe(true);
+			expect(await containPrevious({ pid: 4120, startedAt: T }, host)).toEqual({ gone: true });
 			expect(kills).toEqual([]);
 		});
 
@@ -297,7 +297,7 @@ describe("harness receipt (#981 OBJ-010)", () => {
 		// The agent was born at T; PrismaLens wrote the receipt 20 s later.
 		const table: OsProcess[] = [{ pid: 4120, parent: 1, created: T }];
 		const host = winHost(table);
-		expect(await containPrevious({ pid: 4120, startedAt: T + 20_000 }, host)).toBe(true);
+		expect(await containPrevious({ pid: 4120, startedAt: T + 20_000 }, host)).toEqual({ gone: true });
 		expect(host.killed).toEqual([4120]);
 	});
 

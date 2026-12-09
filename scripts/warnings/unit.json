@@ -82,6 +82,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^nest: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
+			"why": "the restart and recovery specs seed runs with a session and no pid receipt",
+			"ref": "#1334"
+		},
+		{
 			"match": "^nest: \\[DispatchService\\] (Could not read the runs a stop cut off: this\\.harnessService\\.resumeAfterRestart is not a function)",
 			"why": "a recovery spec's harness mock lacks resumeAfterRestart; fix the mock",
 			"ref": "#1392"

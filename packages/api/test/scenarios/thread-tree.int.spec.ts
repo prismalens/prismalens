@@ -187,8 +187,10 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		const [first] = held;
 		const notice = (id: string) =>
 			eventsOf(id).then((es) => es.filter((e) => e.kind === "thread_message" && e.held === true));
-		expect((await notice(first?.fromId as string)).map((e) => (e as { direction: string }).direction)).toContain("sent");
-		expect((await notice(first?.toId as string)).map((e) => (e as { direction: string }).direction)).toContain("received");
+		// The held row lands before either end's notice, so each is read once it is written.
+		const directions = (id: string) => notice(id).then((es) => es.map((e) => (e as { direction: string }).direction));
+		expect(await eventually(() => directions(first?.fromId as string), (d) => d.includes("sent"), "the sender's held notice", 10_000)).toContain("sent");
+		expect(await eventually(() => directions(first?.toId as string), (d) => d.includes("received"), "the receiver's held notice", 10_000)).toContain("received");
 		// Nothing more is delivered once both have gone quiet.
 		await eventually(
 			async () => [(await pl.investigation(looper)).status, (await pl.investigation(peer?.id as string)).status],

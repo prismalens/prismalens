@@ -42,7 +42,7 @@ it("an enumerated Windows root with unreadable creation time is neither containe
 		{ pid: rootPid, parent: process.pid, created: null },
 	];
 	const host = { ...osHost(), platform: "win32" as const, kill: vi.fn(), sleep: async () => {} };
-	expect(await containPrevious({ pid: rootPid, startedAt: 1 }, host)).toBe(false);
+	expect(await containPrevious({ pid: rootPid, startedAt: 1 }, host)).toEqual({ gone: false, why: "listing-failed" });
 	expect(host.kill).not.toHaveBeenCalled();
 	await expect(host.list()).rejects.toThrow(`Windows process ${rootPid} has no readable creation time`);
 });

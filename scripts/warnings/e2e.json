@@ -7,6 +7,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^pino: \\[DispatchService\\] Failed 1 investigation\\(s\\) left running by a previous process: [0-9a-f-]{36}$",
+			"why": "the restart-reopen journey kills its stack's API mid-turn on purpose, and boot ends the cut job before it resumes the run",
+			"ref": "#1334"
+		},
+		{
 			"match": "^pino: \\[InvestigationProcessor\\] pre-run: not available on this follow-up: no stored snapshot for this run$",
 			"why": "a basic journey continues a chat whose first turn stored no pre-run snapshot (Windows built, shard 3/4); whether the journey or the run should store one is unconfirmed",
 			"ref": "#1392"

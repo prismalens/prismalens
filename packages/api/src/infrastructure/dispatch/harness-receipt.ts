@@ -77,12 +77,18 @@ export function clearReceipt(runDir: string): void {
 }
 
 export function readReceipt(runDir: string): Receipt | null {
+	const r = receiptAt(runDir);
+	return typeof r === "string" ? null : r;
+}
+
+/** The run's receipt, or why there is none: a missing file and a corrupt one are logged apart (#1334 WINRR1). */
+export function receiptAt(runDir: string): Receipt | "missing" | "unreadable" {
 	const path = join(runDir, FILE);
-	if (!existsSync(path)) return null;
+	if (!existsSync(path)) return "missing";
 	try {
 		const r = JSON.parse(readFileSync(path, "utf8")) as Partial<Receipt>;
 		if (typeof r.pid !== "number" || typeof r.startedAt !== "number")
-			return null;
+			return "unreadable";
 		const tree = Array.isArray(r.tree)
 			? r.tree.filter(
 					(m) => typeof m?.pid === "number" && typeof m?.created === "number",
@@ -102,7 +108,7 @@ export function readReceipt(runDir: string): Receipt | null {
 				: {}),
 		};
 	} catch {
-		return null;
+		return "unreadable";
 	}
 }
 
@@ -317,19 +323,32 @@ export function treeOf(
 	return [...out.values()];
 }
 
+/** Why a previous agent is not proven gone; `previousGone` logs which (#1334 WINRR1). */
+export type NotGone =
+	| "no-receipt"
+	| "unreadable-receipt"
+	| "listing-failed"
+	| "aborted"
+	| "survivors"
+	| "unproven-owner";
+export type Containment = { gone: true } | { gone: false; why: NotGone };
+
+const GONE: Containment = { gone: true };
+
 /**
- * True when nothing of the receipt's tree is left running; kills what is, then checks
- * again. Once `signal` aborts it kills nothing more and answers false.
+ * Gone when nothing of the receipt's tree is left running; kills what is, then checks
+ * again. Once `signal` aborts it kills nothing more and answers `aborted`.
  */
 export async function containPrevious(
 	receipt: Receipt | null,
 	host: ProcessHost = osHost(),
 	signal?: AbortSignal,
-): Promise<boolean> {
-	if (!receipt) return true;
+): Promise<Containment> {
+	if (!receipt) return GONE;
 	if (host.platform !== "win32" && host.groupAlive(receipt.pid)) {
 		const owner = posixOwner(receipt, host);
-		if (owner !== "ours") return owner === "gone";
+		if (owner === "gone") return GONE;
+		if (owner === "unproven") return { gone: false, why: "unproven-owner" };
 	}
 	const alive = async () =>
 		host.platform === "win32"
@@ -339,18 +358,24 @@ export async function containPrevious(
 				: [];
 	// A listing that fails (Windows' times out on a loaded machine) proves nothing, so it is tried again (#937).
 	const look = () => alive().catch(() => null);
+	const verdict = (left: OsProcess[] | null): Containment =>
+		left === null
+			? { gone: false, why: "listing-failed" }
+			: left.length === 0
+				? GONE
+				: { gone: false, why: "survivors" };
 	// Windows' listing alone can take seconds on a loaded runner, so it gets more tries than a POSIX group check.
 	const attempts = host.platform === "win32" ? 8 : 3;
 	for (let attempt = 0; attempt < attempts; attempt++) {
 		const left = await look();
-		if (left?.length === 0) return true;
+		if (left?.length === 0) return GONE;
 		for (const p of left ?? []) {
-			if (signal?.aborted) return false;
+			if (signal?.aborted) return { gone: false, why: "aborted" };
 			await host.kill(p.pid, host.platform !== "win32");
 		}
 		await host.sleep(500);
 	}
-	return (await look())?.length === 0;
+	return verdict(await look());
 }
 
 /**
