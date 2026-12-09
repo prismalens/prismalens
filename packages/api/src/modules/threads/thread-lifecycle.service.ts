@@ -345,12 +345,17 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 					data: { teardownAt: null, updatedAt: row.updatedAt },
 				});
 				// Undo or new activity unsettled it: nothing ends.
-				return isSettled(row);
+				return isSettled(row) ? row : null;
 			});
 			if (still)
-				await this.endThread([id]).catch((e: unknown) =>
-					this.logger.warn(`Teardown of ${id} failed: ${String(e)}`),
-				);
+				await this.endThread([id]).catch(async (e: unknown) => {
+					this.logger.warn(`Teardown of ${id} failed: ${String(e)}`);
+					// Due again, so the next pass retries; unless Undo unsettled it meanwhile.
+					await this.prisma.investigation.updateMany({
+						where: { id, teardownAt: null, settledAt: { not: null } },
+						data: { teardownAt: still.teardownAt, updatedAt: still.updatedAt },
+					});
+				});
 		}
 	}
 

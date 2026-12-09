@@ -18,6 +18,7 @@ Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change
 3. Run `pnpm typecheck && pnpm test` and `pnpm format-and-lint`. CI runs them too, on Linux, plus the checks named in [.github/workflows/README.md](.github/workflows/README.md). A local failure that the base branch shows too is not yours: name it in the PR's proof and let CI rule.
 4. Title the PR as a [Conventional Commit](https://www.conventionalcommits.org/); a required check enforces it. A single PR squash-merges, so its title becomes the commit on `main`. The body follows `.github/PULL_REQUEST_TEMPLATE.md`, including with `gh pr create --body`.
 5. Never commit secrets or private content. Fixtures and log excerpts are synthetic.
+6. A fix that touches turn snapshots or turn start passes the api suite three runs in a row before merge (`pnpm --filter @prismalens/api test`), and its PR says so.
 
 A schema change is a new migration: [docs/contributing/migrations.md](docs/contributing/migrations.md).
 

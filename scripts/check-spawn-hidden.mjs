@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ts = createRequire(
@@ -71,6 +71,9 @@ function hides(node) {
 	);
 }
 
+/** Each command a spawn call names as a string literal, such as `spawnSync("ps", …)`. */
+const literals = new Set();
+
 function check(file) {
 	const text = readFileSync(join(ROOT, file), "utf8");
 	const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -111,6 +114,8 @@ function check(file) {
 					ts.isIdentifier(e.expression) &&
 					spaces.has(e.expression.text) &&
 					(CALLS.has(e.name.text) || e.name.text === "sync"));
+			const first = n.arguments[0];
+			if (hit && first && ts.isStringLiteral(first)) literals.add(first.text);
 			if (hit && !n.arguments.some(hides)) {
 				const { line } = src.getLineAndCharacterOfPosition(n.getStart());
 				bad.push(
@@ -124,11 +129,22 @@ function check(file) {
 	return bad;
 }
 
-const bad = DIRS.flatMap(files).flatMap(check);
-for (const b of bad) console.error(b);
-if (bad.length) {
-	console.error(
-		`\n${bad.length} child process call(s) without windowsHide: true in their options literal. Add it: on Windows each one opens a console window.`,
-	);
-	process.exitCode = 1;
-} else console.log("spawn-hidden: every child process call hides its window");
+/** The commands product code and the sim spawn by literal name; see scripts/system-tools.json. */
+export function spawnedCommands() {
+	literals.clear();
+	DIRS.flatMap(files).flatMap(check);
+	return [...literals].sort();
+}
+
+function main() {
+	const bad = DIRS.flatMap(files).flatMap(check);
+	for (const b of bad) console.error(b);
+	if (bad.length) {
+		console.error(
+			`\n${bad.length} child process call(s) without windowsHide: true in their options literal. Add it: on Windows each one opens a console window.`,
+		);
+		process.exitCode = 1;
+	} else console.log("spawn-hidden: every child process call hides its window");
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

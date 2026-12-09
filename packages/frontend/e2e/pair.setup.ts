@@ -20,6 +20,8 @@ const stacks = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]") as Stack[];
 for (const stack of stacks) {
 	setup(
 		`pair this browser as the host of stack ${stack.index}`,
+		// e2e/server-warnings.ts reads this stack's log for the test, not its worker's.
+		{ annotation: { type: "stack", description: String(stack.index) } },
 		async ({ browser }) => {
 			setup.setTimeout(120_000);
 			const context = await browser.newContext({ baseURL: stack.frontendURL });

@@ -28,3 +28,11 @@ it("passes the executable name to the WSL lookup when SystemRoot is unset", () =
 	expect(resolveWindowsPowerShell({}, lookup)).toBe(path);
 	expect(lookup).toHaveBeenCalledExactlyOnceWith("powershell.exe");
 });
+
+resolveOnWindows("finds SystemRoot under any spelling in a copied environment, as Git Bash exports SYSTEMROOT (requires Windows PowerShell)", () => {
+	const systemRoot = process.env.SystemRoot;
+	if (!systemRoot) throw new Error("SystemRoot is required on this Windows runner");
+	const exe = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+	expect(resolveWindowsPowerShell({ SYSTEMROOT: systemRoot, PATH: "" })).toBe(exe);
+	expect(resolveWindowsPowerShell({ systemroot: systemRoot, PATH: "" })).toBe(exe);
+});

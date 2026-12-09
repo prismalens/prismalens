@@ -1206,7 +1206,9 @@ test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's 
 			jobs[job].if.endsWith("&& needs.changes.outputs.api != 'false'"),
 			job,
 		);
-	const gate = jobs["ci-gate"].steps.at(-1).run;
+	const gate = jobs["ci-gate"].steps.find(
+		(s) => s.name === "Assert every required job succeeded",
+	).run;
 	assert.ok(
 		gate.includes('elif . == "pack" or . == "packed-smoke" then $p.ship'),
 	);
@@ -1216,4 +1218,25 @@ test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's 
 	assert.equal(proofs.jobs["sim-specs"].if, "inputs.sim");
 	for (const input of ["ownership", "sim"])
 		assert.equal(proofs.on.workflow_call.inputs[input].default, true, input);
+});
+
+test("CI gate fails a run whose job passed only on a rerun, after its every-job check", () => {
+	const { jobs } = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
+	const steps = jobs["ci-gate"].steps.map((s) => s.name);
+	assert.deepEqual(steps.slice(-2), [
+		"Assert every required job succeeded",
+		"No job passed only on a rerun",
+	]);
+	const reruns = jobs["ci-gate"].steps.at(-1);
+	assert.equal(reruns.run, "node scripts/ci-gate-report.mjs reruns");
+	// A failure there must reach the gate's result: no step or job may swallow it.
+	assert.equal(reruns["continue-on-error"], undefined);
+	assert.equal(reruns.if, undefined);
+	assert.equal(jobs["ci-gate"]["continue-on-error"], undefined);
+	assert.equal(reruns.env.RUN_ATTEMPT, "${{ github.run_attempt }}");
+	assert.equal(jobs["ci-gate"].permissions.actions, "read");
+	assert.equal(
+		jobs["ci-gate"].steps[0].with["sparse-checkout"],
+		"scripts/ci-gate-report.mjs",
+	);
 });

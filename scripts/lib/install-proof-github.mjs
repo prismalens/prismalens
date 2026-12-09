@@ -17,10 +17,19 @@ export async function installProofFetch(input, init) {
 		init?.headers ?? (input instanceof Request ? input.headers : undefined),
 	);
 	headers.set("authorization", `Bearer ${token}`);
+	// The CLI turns a thrown fetch or an aborted body read into "Couldn't reach GitHub"; say which (#1403).
+	init?.signal?.addEventListener("abort", () =>
+		console.error(`Live GitHub release list aborted: ${init.signal.reason}`),
+	);
 	const response = await fetchPublic(input, {
 		...init,
 		headers,
 		redirect: "error",
+	}).catch((error) => {
+		console.error(
+			`Live GitHub release list threw: ${error?.name}: ${error?.message}`,
+		);
+		throw error;
 	});
 	if (!response.ok)
 		console.error(

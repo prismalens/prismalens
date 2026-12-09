@@ -90,7 +90,9 @@
 		"job": "e2e",
 		"call": {
 			"uses": "./.github/workflows/e2e-browser.yml",
-			"with": null,
+			"with": {
+				"macos": "${{ github.event_name == 'push' && '[1, 2]' || '[]' }}"
+			},
 			"secrets": null,
 			"permissions": {
 				"contents": "read",

@@ -3,15 +3,19 @@
 
 /** What `CI gate` says about a red run (#1052). */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parse } from "yaml";
 import {
 	classify,
 	headline,
-	networkFailedJobs,
+	INFRA_STEP,
+	infraFaults,
 	networkFailure,
 	onlyCancelled,
 	queueWaits,
 	rerunnable,
+	rerunToGreen,
 	runnerNotAcquired,
 } from "./ci-gate-report.mjs";
 
@@ -62,25 +66,6 @@ test("only cancellations call for a plain rerun; one real failure does not", () 
 	assert.equal(onlyCancelled([]), false);
 });
 
-test("the automatic rerun fires only when every red job but the gate never started", () => {
-	const gate = job("CI gate", "failure", [["Assert", "failure"]]);
-	const never = job("macOS", "cancelled");
-	assert.equal(rerunnable(classify([never, gate])), true);
-	assert.equal(rerunnable(classify([gate])), false);
-	assert.equal(
-		rerunnable(
-			classify([never, gate, job("E2E", "failure", [["t", "failure"]])]),
-		),
-		false,
-	);
-	assert.equal(
-		rerunnable(
-			classify([never, gate, job("Pack", "cancelled", [["p", "cancelled"]])]),
-		),
-		false,
-	);
-});
-
 test("a long wait for a runner is reported, a short one is not", () => {
 	const at = (/** @type {string} */ t) => `2026-11-05T${t}Z`;
 	const waits = queueWaits([
@@ -110,7 +95,7 @@ test("a long wait for a runner is reported, a short one is not", () => {
 	]);
 });
 
-test("a failed job is retried only when its log ends on a network fault, not a failed check", () => {
+test("a log shows a network fault only when its last lines name one and no check failed", () => {
 	const download =
 		"==> Target: linux-x64\nERROR: fetch failed\n##[error]Process completed with exit code 1.";
 	const reset =
@@ -124,62 +109,6 @@ test("a failed job is retried only when its log ends on a network fault, not a f
 	assert.deepEqual(
 		[download, reset, assertion, smoke, plain].map(networkFailure),
 		[true, true, false, false, false],
-	);
-
-	const failed = job("Build & smoke (linux-x64)", "failure", [
-		["smoke", "failure"],
-	]);
-	const gate = job("CI gate", "failure", [["report", "failure"]]);
-	const reds = classify([failed, gate]);
-	assert.equal(rerunnable(reds), false);
-	assert.equal(
-		rerunnable(reds, "CI gate", new Set(["Build & smoke (linux-x64)"])),
-		true,
-	);
-	assert.equal(rerunnable(reds, "CI gate", new Set(["Some other job"])), false);
-});
-
-test("a failed job whose log cannot be read is unknown, never a network fault, and is not rerun", () => {
-	const netLog = [
-		"line",
-		"Error: fetch failed",
-		"##[error]Process completed with exit code 1.",
-	].join("\n");
-	/** @type {number[]} */
-	const read = [];
-	/** @type {string[]} */
-	const warned = [];
-	const jobs = [
-		{ id: 1, ...job("Pack", "failure") },
-		{ id: 2, ...job("Smoke", "failure") },
-		{ id: 3, ...job("Build", "success") },
-		job("No id", "failure"),
-	];
-	const names = networkFailedJobs(
-		jobs,
-		(id) => {
-			read.push(id);
-			if (id === 1) throw new Error("Not Found");
-			return netLog;
-		},
-		(message) => warned.push(message),
-	);
-	assert.deepEqual([...names], ["Smoke"]);
-	assert.deepEqual(read, [1, 2]);
-	assert.equal(warned.length, 1);
-	assert.match(
-		warned[0],
-		/"Pack" unavailable, so not rerunning it: Error: Not Found/,
-	);
-	const reds = classify(jobs);
-	assert.equal(rerunnable(reds, "CI gate", names), false);
-	assert.equal(
-		rerunnable(
-			classify([jobs[1]]),
-			"CI gate",
-			networkFailedJobs([jobs[1]], () => netLog),
-		),
-		true,
 	);
 });
 
@@ -363,4 +292,169 @@ test("queueWaits measures cancelled unstarted jobs to completed_at even when sta
 		[{ name: "proofs", minutes: 15 }],
 	);
 	assert.deepEqual(queueWaits([unstartedWithStartedAt], 16), []);
+});
+
+test("rerunToGreen names each job that failed or timed out on an earlier attempt and passes now, with its failed step", () => {
+	const earlier = [
+		job("E2E / Playwright (shard 3/8)", "failure", [
+			["Run Playwright", "failure"],
+		]),
+		job("Unit tests (api-1)", "timed_out", [
+			["Test the api's shard", "cancelled"],
+		]),
+		job("Lint (Biome)", "success", [["Biome", "success"]]),
+		job("CI gate", "failure", [["Assert", "failure"]]),
+	];
+	const now = [
+		job("E2E / Playwright (shard 3/8)", "success"),
+		job("Unit tests (api-1)", "success"),
+		job("Lint (Biome)", "success"),
+		job("CI gate", "success"),
+	];
+	assert.deepEqual(rerunToGreen(earlier, now), [
+		"E2E / Playwright (shard 3/8) / Run Playwright",
+		"Unit tests (api-1) / Test the api's shard",
+	]);
+});
+
+test("rerunToGreen spares a job with infrastructure evidence or one that still fails", () => {
+	const earlier = [
+		{ id: 10, ...job("Pack", "cancelled") },
+		{ id: 11, ...job("Install", "failure", [["pnpm install", "failure"]]) },
+		job("E2E", "failure", [["Run Playwright", "failure"]]),
+	];
+	const now = [
+		job("Pack", "success"),
+		job("Install", "success"),
+		job("E2E", "failure"),
+	];
+	assert.deepEqual(rerunToGreen(earlier, now, new Set([10, 11])), []);
+});
+
+test("rerunToGreen spares only the attempt with infrastructure evidence: an assertion failure on another attempt still counts", () => {
+	const earlier = [
+		{ id: 1, ...job("Unit tests", "failure", [["Test", "failure"]]) },
+		{ id: 2, ...job("Unit tests", "failure", [["Install", "failure"]]) },
+	];
+	assert.deepEqual(
+		rerunToGreen(earlier, [job("Unit tests", "success")], new Set([2])),
+		["Unit tests / Test"],
+	);
+});
+
+/** One red job per case, with the evidence GitHub would hand the classifier (#1372). */
+const NET_503 =
+	"Error: Request failed: 503 Service Unavailable\n##[error]Process completed with exit code 1.";
+const SHORTAGE =
+	"The job was not acquired by Runner of type hosted even after multiple attempts";
+const cases = {
+	product503: {
+		id: 21,
+		...job("Unit tests", "failure", [
+			["Setup Node", "success"],
+			["Test the api's shard", "failure"],
+		]),
+	},
+	download503: {
+		id: 22,
+		...job("E2E 1/8", "failure", [
+			["Restore the build from the build job", "failure"],
+		]),
+	},
+	shortage: { id: 23, ...job("macOS proof", "cancelled") },
+	userCancel: { id: 24, ...job("Windows proof", "cancelled") },
+	noEvidence: {
+		id: 25,
+		...job("Pack", "failure", [
+			["Run actions/download-artifact@v5", "failure"],
+		]),
+	},
+	noAnnotations: { id: 26, ...job("Linux proof", "cancelled") },
+};
+const evidence = {
+	readLog: (/** @type {number} */ id) => {
+		if (id === 25) throw new Error("log expired");
+		return NET_503;
+	},
+	annotations: (/** @type {number} */ id) => {
+		if (id === 26) throw new Error("annotations unavailable");
+		return id === 23 ? [SHORTAGE] : [];
+	},
+};
+
+test("only a runner GitHub never gave or a network fault in an infra-owned step is infrastructure: a product step's 503, a user's cancellation and missing evidence are not", () => {
+	/** @type {string[]} */
+	const warned = [];
+	const infra = infraFaults(Object.values(cases), evidence, (m) =>
+		warned.push(m),
+	);
+	assert.deepEqual([...infra].sort(), [22, 23]);
+	assert.deepEqual(warned, [
+		'log of "Pack" unavailable, so it counts as a failure: Error: log expired',
+		'annotations of "Linux proof" unavailable, so it counts as a failure: Error: annotations unavailable',
+	]);
+});
+
+test("the automatic rerun fires for a download-step 503 or a diagnosed runner shortage, never for a product 503, a user cancellation or missing evidence", () => {
+	const gate = job("CI gate", "failure", [["Assert", "failure"]]);
+	const rerun = (/** @type {object[]} */ red) =>
+		rerunnable([...red, gate], infraFaults(red, evidence));
+	assert.equal(rerun([cases.download503]), true);
+	assert.equal(rerun([cases.shortage]), true);
+	assert.equal(rerun([cases.download503, cases.shortage]), true);
+	assert.equal(rerun([cases.product503]), false);
+	assert.equal(rerun([cases.userCancel]), false);
+	assert.equal(rerun([cases.noEvidence]), false);
+	assert.equal(rerun([cases.noAnnotations]), false);
+	assert.equal(rerun([cases.shortage, cases.product503]), false);
+	assert.equal(rerunnable([gate], new Set()), false);
+});
+
+test("the gate counts a product 503, a user cancellation or missing evidence that passes on a rerun as rerun-to-green, and spares a download-step 503 or a diagnosed shortage", () => {
+	const earlier = Object.values(cases);
+	const now = earlier.map((j) => job(j.name, "success"));
+	assert.deepEqual(rerunToGreen(earlier, now, infraFaults(earlier, evidence)), [
+		"Unit tests / Test the api's shard",
+		"Windows proof / -",
+		"Pack / Run actions/download-artifact@v5",
+		"Linux proof / -",
+	]);
+});
+
+test("a network fault in a custom-named cache step, such as Restore Playwright's browsers, is infrastructure", () => {
+	const restore = {
+		id: 31,
+		...job("E2E 2/8", "failure", [
+			["Restore Playwright's browsers", "failure"],
+		]),
+	};
+	const log =
+		"Error: read ECONNRESET\n##[error]Process completed with exit code 1.";
+	assert.deepEqual(
+		[...infraFaults([restore], { readLog: () => log, annotations: () => [] })],
+		[31],
+	);
+});
+
+test("the infrastructure rule names exactly the workflow steps that run a checkout, setup, cache or artifact action", () => {
+	const INFRA_ACTION =
+		/^(actions\/(checkout|setup-\w+|cache(\/\w+)?|download-artifact|upload-artifact)|pnpm\/action-setup)@/;
+	const dir = new URL("../.github/workflows/", import.meta.url);
+	/** @type {string[]} */
+	const missed = [];
+	for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+		const wf = parse(readFileSync(new URL(file, dir), "utf8"));
+		for (const [id, j] of Object.entries(wf?.jobs ?? {}))
+			for (const step of /** @type {{ uses?: string, name?: string }[]} */ (
+				j.steps ?? []
+			)) {
+				const infra = !!step.uses && INFRA_ACTION.test(step.uses);
+				const shown = step.name ?? (step.uses ? `Run ${step.uses}` : "");
+				if (infra !== INFRA_STEP.test(shown))
+					missed.push(
+						`${file} ${id}: ${shown} (${infra ? "infra step not named" : "code step named infra"})`,
+					);
+			}
+	}
+	assert.deepEqual(missed, []);
 });

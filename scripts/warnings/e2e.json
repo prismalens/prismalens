@@ -1,0 +1,85 @@
+{
+	"//": "WARN and ERROR records a stack's API may log during an E2E test (packages/frontend/e2e/server-warnings.ts, #1372).",
+	"allow": [
+		{
+			"match": "^pino: \\[HarnessService\\] Readiness check for opencode failed: OpenCode of unknown version has no switch for its plugins$",
+			"why": "the fake ACP agent installed as opencode reports no CLI version, so the readiness probe refuses its plugin isolation",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] pre-run: not available on this follow-up: no stored snapshot for this run$",
+			"why": "a basic journey continues a chat whose first turn stored no pre-run snapshot (Windows built, shard 3/4); whether the journey or the run should store one is unconfirmed",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"why": "a basic journey stops a turn while its start snapshot is still running, and the stop aborts the snapshot (macOS built)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Turn (start|end) snapshot failed: GitSpawnError: git --no-replace-objects failed \\(exit 128\\)$",
+			"why": "seen only on macOS basic journeys: git exits 128 during a turn snapshot, cause unconfirmed",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ExceptionsHandler\\] Cannot remove headers after they are sent to the client$",
+			"why": "the composer-keys journeys make a route throw after its response has started (a product bug, route unconfirmed)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PreRunContext\\] pre-run: skipped Untested \\d+ \\(alertmanager, saved in PrismaLens\\) \\(the only alertmanager connection; not mapped to a service\\): could not connect to the source$",
+			"why": "the inbox journey seeds an Alertmanager connection with no server behind it, so pre-run context cannot reach it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PairingRedeemController\\] This pairing link was already used\\. Create a new one on the host\\.$",
+			"why": "devices.feature redeems a used link on purpose and asserts this refusal",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(AttentionService|InvestigationProcessor)\\] (Attention scan failed|Could not record what the agent saw): PrismaClientKnownRequestError: (Invalid `prisma\\.\\w+\\.\\w+\\(\\)` invocation: )?Transaction API error: Unable to start a transaction in the given time\\.$",
+			"why": "SQLite write contention under a parallel run: a background write could not start its transaction in time (Windows basic journeys: attention scan, the agent's seen-context record)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.composerDraft\\.create\\(\\)` invocation: Operation has timed out$",
+			"why": "SQLite write contention under a parallel run: a composer draft save timed out, and the user's request failed (composer-keys, shard 1/8)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(InvestigationProcessor\\] Could not read runbooks before the run \\(AbortError\\)|PreRunContext\\] pre-run: runbooks skipped: the runbook scan failed)$",
+			"why": "advanced-reach's test alert on a fresh workspace saw its runbook scan aborted by something other than the scan deadline (reset 1/2); the abort's source is unconfirmed",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(InvestigationProcessor\\] (No comparison recorded for repo: This operation was aborted|Failed to keep the harness session id)|InvestigationsService\\] Status write \"cancelled\" for investigation \\S+ skipped \\(missing, cancelled, or stop asked for\\))$",
+			"why": "the workspace reset cancels the investigation advanced-reach's test alert started, and the cancel cuts its comparison and session write short (reset 1/2)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.threadRead\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
+			"why": "a page still open across a workspace reset marks a removed thread read, and the request fails instead of being ignored (first-use, reset 1/2)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid `prisma\\.threadAttention\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
+			"why": "an attention scan upserts for a thread a test just deleted; the scan should skip a thread that is gone (thread-ask-standing, shard 6/8)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(PrismaInvestigationStore\\] Durable event flush failed for \\d+ event\\(s\\) of investigation \\S+, kept for the next flush: Invalid `prisma\\.investigationEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
+			"why": "a workspace reset deletes an investigation whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no investigation (reset 1/2)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationsService\\] Result write for investigation \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
+			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's investigation is cancelled while it writes its result, so the write is skipped (shard 3/8)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationStreamController\\] Resumable stream for (\\S+) failed: Thread \\1 not found$",
+			"why": "the E2E fixture removes a test's rows while its page is still open, and the page's live stream reconnects to a thread that is gone (run-base, shard 6/8)",
+			"ref": "#1392"
+		}
+	]
+}

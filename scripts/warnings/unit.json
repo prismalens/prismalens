@@ -1,0 +1,255 @@
+{
+	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
+	"allow": [
+		{
+			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/shell/ThreadTree\\.row-grid\\.test\\.tsx|components/shell/ThreadTree\\.rest\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/shell/ThreadTree\\.ask-load\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|components/shell/ThreadTree\\.needs\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/home/PhoneHome\\.test\\.tsx|components/shell/ThreadTree\\.settle\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/shell/RowLines(\\.lazy-mark)?\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/shell/ThreadList\\.filter-late\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/shell/ThreadList\\.filter\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
+			"why": "these frontend tests let a state update land after their last await",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/services/ServiceFormDialog\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
+			"why": "these frontend tests render without IS_REACT_ACT_ENVIRONMENT set",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/components/home/AwayView\\.test\\.tsx: TypeError: runBase\\.refetch is not a function",
+			"why": "the spec's query mock lacks refetch; fix the mock",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/components/usage/UsageReport\\.test\\.tsx: The width\\(-?\\d+\\) and height\\(-?\\d+\\) of chart should be greater than 0",
+			"why": "jsdom lays out no size, so the chart library warns",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/updates\\.test\\.ts: Stable desktop update check failed",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/launcher\\.test\\.ts: launcher: ",
+			"why": "the launcher spec checks what it prints to stderr",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/engine/provider-http-error\\.test\\.ts: \\[RenderAdapter\\] fetchProjectMap failed \\(non-blocking\\)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^console: src/modules/integrations/git-credential\\.service\\.spec\\.ts: Template 'unknown-template' not found",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^(turbo|console: \\S+): (WARNING  )?no output files found for task \\S+#test\\.",
+			"why": "`test` lists coverage/** as its outputs, and only cli, database and api write coverage",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: Job failed: \\[",
+			"why": "the job-runner spec fails a job with a validation error",
+			"ref": "#1392"
+		},
+		{
+			"match": "^node: \\[DEP0190\\] DeprecationWarning: Passing args to a child process with shell option true",
+			"why": "a spec spawns a .cmd with shell: true; move it to cross-spawn",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[AlertPullService\\] (Failed to process (pulled|catch-up) alert)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[ChangeEventsService\\] (What changed:|Deployments: )",
+			"why": "the change-events spec logs what it gathered at warn level",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[ConnectorResolverService\\] (Connection conn-\\S+ for template)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[DispatchService\\] (Could not record the ended follow-up in the conversation: SQLITE_BUSY|Failed \\d+ investigation\\(s\\) left running by a previous process|Denied the asks of \\d+ run\\(s\\) left waiting|\\S+ had \\d+ live runs; keeping the newest|Could not re-check recoveries left pending|Could not refuse recovery)",
+			"why": "the restart and recovery specs seed runs a previous process left behind",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[DispatchService\\] (Could not read the runs a stop cut off: this\\.harnessService\\.resumeAfterRestart is not a function)",
+			"why": "a recovery spec's harness mock lacks resumeAfterRestart; fix the mock",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[DraftsAfterSend\\] (Could not clear the sent draft \\S+: Error: db locked)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[Event\\] (Cannot open database because the directory does not exist)",
+			"why": "a pass still running when its spec removes the database folder; a teardown race",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[GitCredentialService\\] (The machine's git helper did not answer)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[HarnessModelsService\\] (\\S+: model catalogue ignored, kept the bundled one)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[HarnessService\\] (claude-code: ANTHROPIC_BASE_URL must be https|Agent variable \\S+ could not be decrypted|HARNESS_CHECKS unreadable, checks start empty|Starting anyway: OpenCode is not signed in)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[ImpactService\\] (Impact chart for \\S+: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[InvestigationsService\\] (Status write \"\\w+\" for investigation \\S+ skipped|Follow-up end \"\\w+\" for investigation \\S+ skipped|Result write for investigation \\S+ skipped|Failed to write result for investigation|PrismaClientKnownRequestError:)",
+			"why": "the stale-write specs write to rows that are gone or stopped",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not look up fix on github\\.com: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[RenderWebhookSignatureGuard\\] (Render webhook rejected: )",
+			"why": "the guard specs send unsigned and badly signed webhooks",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[RepoSourceService\\] (git \\S+: (no-credential|no-access|not-found|token-rejected|machine-rejected|other)|git a repository PrismaLens cannot show: other)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[RunWorkspacesService\\] (Could not start (xdg-open|open) for )",
+			"why": "the opener spec runs where no folder opener exists",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[RunWorktree\\] (Kept |Could not sweep the run folder |Error: EBUSY: resource busy or locked, rmdir)",
+			"why": "the cleanup specs leave changed, shared and foreign worktrees to be kept",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[RuntimeLifecycleService\\] (A restart handler failed: boom|Could not read the lifecycle record: SyntaxError)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[SchedulesService\\] (Schedule \\S+ was not evaluated|Error: killed)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[ServicesService\\] (Service \\S+ could not claim waiting incidents: Error: db locked)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[SessionLifecycleService\\] (Wake \\S+ \\(agent\\) did not fire: this\\.prisma\\.threadWake\\.findUnique is not a function)",
+			"why": "a wake spec's Prisma mock lacks threadWake.findUnique; fix the mock",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for investigation )",
+			"why": "the idle-relay spec waits past the relay's idle limit",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[UpdateService\\] (Update to \\S+ failed: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[WebhookSignatureGuard\\] (Webhook rejected: |The webhook secret file changed after this process started)",
+			"why": "the guard specs send unsigned webhooks and rotate the secret",
+			"ref": "#1392"
+		},
+		{
+			"match": "^nest: \\[WebhooksController\\] (Failed to process Prometheus alert: Error: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[Cron\\] (A cron pass failed|Cron for \\S+ waits): (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\)|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
+			"why": "a pass still running when its spec closes the database (folder removed, worker stopped, or the closing database refusing a new transaction); a teardown race",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\))$",
+			"why": "an attention scan still running when its spec closes the database (folder removed, connection closed or worker stopped); a teardown race",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): (Error: Cannot open database because the directory does not exist|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
+			"why": "a pass still running when its spec removes the database folder (a teardown race), or a boot pass that met a busy database; the thread stays due and the next pass ends it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[Gateway\\] (gateway: could not read the run's recorded findings)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] (pre-run: not available on this follow-up|Follow-up failed: |Skipped (folder|URL) \\S+: no snapshot in this test|Could not release the checkout lease of run|No handoff transcript in the folder: |No comparison recorded for \\S+: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationProcessor\\] Could not read the PrismaLens set$",
+			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); the same teardown race as the Cron and Event entries",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PendingActions\\] (pl_thread_start failed: disk full|Could not deliver action outcome )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PreRunContext\\] (pre-run: skipped |pre-run: no read copy in )",
+			"why": "the pre-run specs give sources that cannot be read and folders that cannot be copied",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[PrismaInvestigationStore\\] (Durable event flush failed for |Durable event record for investigation \\S+ dropped)",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[Rewind\\] ((Rewind|Undo) of \\S+ failed: disk full|Setting back \\S+ after a failed Undo failed: disk full|Sending the edit of \\S+ failed: )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[StartupLoggingSentinel\\] (startup complete)",
+			"why": "the logger's startup line is written at warn so a quiet console still shows it",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[ThreadTree\\] (Could not record a tree event on |Could not deliver message )",
+			"why": "the spec drives this failure path on purpose",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[oRPC\\] (oRPC Error: )",
+			"why": "the oRPC specs make handlers throw",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(InvestigationProcessor\\] Could not read runbooks before the run \\(Error\\)|PreRunContext\\] pre-run: runbooks skipped: the runbook scan failed)$",
+			"why": "an api scenario spec's runbook scan failed once with a plain Error (api-2); which spec and why is unconfirmed",
+			"ref": "#1392"
+		}
+	]
+}
