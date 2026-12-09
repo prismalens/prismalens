@@ -465,9 +465,11 @@ async function windowsProcesses() {
 	return JSON.parse(out.slice(out.indexOf("[")));
 }
 
-/** `pid` and every process below it. */
+/** `pid` and every process below it, including children it left behind when it exited. */
 function treeOf(all, pid) {
-	const tree = all.filter((p) => p.ProcessId === pid);
+	const tree = all.filter(
+		(p) => p.ProcessId === pid || p.ParentProcessId === pid,
+	);
 	for (let i = 0; i < tree.length; i++)
 		tree.push(...all.filter((p) => p.ParentProcessId === tree[i].ProcessId));
 	return tree;
@@ -484,22 +486,24 @@ async function stop({ child, exited, processExit }) {
 }
 
 /**
- * taskkill /T skips the parent when one child refuses, so a refused tree kill falls back to the
- * parent alone. Stopped means every process of the tree is gone, checked by pid and name.
+ * taskkill /T skips the parent when one child refuses, and finds nothing when the root already
+ * exited, so a failed tree kill ends each recorded process alone. Stopped means all are gone.
  */
 async function stopWindowsTree(pid) {
 	const tree = treeOf(await windowsProcesses(), pid);
 	const failures = [];
-	for (const args of [
-		["/PID", String(pid), "/T", "/F"],
-		["/PID", String(pid), "/F"],
-	]) {
-		const err = await run("taskkill.exe", args).then(
+	const kill = (args) =>
+		run("taskkill.exe", args).then(
 			() => null,
-			(e) => e,
+			(e) => e.message,
 		);
-		if (!err) break;
-		failures.push(err.message);
+	const treeKill = await kill(["/PID", String(pid), "/T", "/F"]);
+	if (treeKill) {
+		failures.push(treeKill);
+		for (const p of tree.toReversed()) {
+			const err = await kill(["/PID", String(p.ProcessId), "/F"]);
+			if (err) failures.push(err);
+		}
 	}
 	const deadline = Date.now() + 30_000;
 	let left = tree;
@@ -516,7 +520,7 @@ async function stopWindowsTree(pid) {
 		);
 	if (failures.length > 0)
 		console.log(
-			`taskkill refused part of ${pid}'s tree, which then exited: ${tree.map((p) => `${p.ProcessId} ${p.Name}`).join(", ")}\n${failures.join("\n")}`,
+			`taskkill /T could not end ${pid}'s tree, so each process was ended alone: ${tree.map((p) => `${p.ProcessId} ${p.Name}`).join(", ")}\n${failures.join("\n")}`,
 		);
 }
 
