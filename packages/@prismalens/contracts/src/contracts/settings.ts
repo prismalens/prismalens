@@ -70,6 +70,20 @@ export const settingsContract = {
 				tags: ["settings"],
 			})
 			.output(DiagnosticsSchema),
+		/**
+		 * Write `mark` to the log file and answer once the file holds it: whatever was
+		 * logged before is on disk then. Host only (#1372).
+		 * POST /settings/about/log-mark
+		 */
+		logMark: oc
+			.route({
+				method: "POST",
+				path: "/settings/about/log-mark",
+				summary: "Write a mark to the log and wait until it is on disk",
+				tags: ["settings"],
+			})
+			.input(z.object({ mark: z.string().regex(/^[\w-]{1,64}$/) }))
+			.output(z.object({ written: z.literal(true) })),
 	},
 
 	/** Check, install and the update preferences (#724, #1024 E). */

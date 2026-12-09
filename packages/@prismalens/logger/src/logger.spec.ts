@@ -70,6 +70,32 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		} catch {}
 	});
 
+	describe("Log marks (#1372)", () => {
+		it("writes a mark to the file at the warn level, in order, while an info record stays out", async () => {
+			process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+			delete process.env.PRISMALENS_LOG_FILE_LOCATION;
+			process.env.PRISMALENS_LOG_CONSOLE = "quiet";
+			process.env.PRISMALENS_LOG_LEVEL = "warn";
+			vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+			const logger = new Logger("MarkTest");
+			logger.info("hidden at warn");
+			Logger.mark("Log mark m-1");
+			logger.warn("after the mark");
+			await Logger.flush();
+
+			const logFile = join(testDir, "logs", "prismalens.1.log");
+			const lines = (await waitForFileContent(logFile, 2))
+				.trim()
+				.split("\n")
+				.map((l) => JSON.parse(l) as { level: number; msg: string });
+			expect(lines.map((l) => [l.level, l.msg])).toEqual([
+				[30, "Log mark m-1"],
+				[40, "after the mark"],
+			]);
+		});
+	});
+
 	describe("File rotation and console streaming modes", () => {
 		it("logs to file and quiet console mode outputs 0 lines to stdout", async () => {
 			process.env.PRISMALENS_WORKSPACE_DIR = testDir;

@@ -1,6 +1,6 @@
-# Reruns a `CI`, standalone build or Nightly run once when its only red jobs never got a runner (#1052) or
-# failed on a network fault: neither is a code failure, and the run's other jobs keep their results.
-# `scripts/ci-gate-report.mjs` decides, from each failed job's log.
+# Reruns a `CI`, standalone build or Nightly run once when every red job has infrastructure evidence (#1052, #1372):
+# GitHub's no-runner annotation, or a network fault in a checkout, setup, cache or artifact step. The rest keep their results.
+# `scripts/ci-gate-report.mjs` decides, from each red job's annotations and log.
 name: CI rerun for jobs that never started or hit the network
 
 on:

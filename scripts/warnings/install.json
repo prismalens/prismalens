@@ -1,0 +1,4 @@
+{
+	"//": "WARN lines `pnpm install --frozen-lockfile` may print in CI (scripts/warnings-gate.mjs, #1372). Prefer pnpm's own lists: ignoredBuiltDependencies, allowedDeprecatedVersions, peerDependencyRules.",
+	"allow": []
+}

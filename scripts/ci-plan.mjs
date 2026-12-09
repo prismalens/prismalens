@@ -259,6 +259,17 @@ const OUTSIDE = [
 		/^scripts\/(lib\/timeout-budget-reporter|lib\/budget-verdict|changed-line-coverage)(\.test)?\.mjs$/,
 		["code"],
 	],
+	// The warning gates (#1372): install, build and unit output in `build` and `test`, the app's log in e2e.
+	[
+		/^scripts\/(warnings-gate(\.test)?\.mjs|warnings\/(install|build|unit)\.json)$/,
+		["code"],
+	],
+	[/^scripts\/warnings\/e2e\.json$/, ["e2e"]],
+	[
+		/^scripts\/(lib\/warning-lines\.(mjs|d\.mts)|system-tools\.json)$/,
+		["code", "e2e"],
+	],
+	[/^scripts\/check-real-mtimes(\.test)?\.mjs$/, []],
 	// What the packed tarball, its proofs and the installers are made from.
 	[
 		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,

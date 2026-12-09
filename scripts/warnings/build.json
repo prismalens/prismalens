@@ -1,0 +1,20 @@
+{
+	"//": "WARN lines `pnpm build` may print in CI (scripts/warnings-gate.mjs, #1372).",
+	"allow": [
+		{
+			"match": "^vite: Some chunks are larger than 500 kB after minification",
+			"why": "the editor's language grammars and the terminal ship as large lazy chunks",
+			"ref": "#1392"
+		},
+		{
+			"match": "^vite: \\[INEFFECTIVE_DYNAMIC_IMPORT\\] src/(components/kit/registry|lib/shortcuts)\\.ts is dynamically imported",
+			"why": "two lazy imports of modules the shell also imports eagerly; the lazy split buys nothing yet",
+			"ref": "#1392"
+		},
+		{
+			"match": "^vite: \\[PLUGIN_TIMINGS\\] JavaScript callbacks ran for ",
+			"why": "Rolldown reports slow JS plugins (TanStack Start, React, Tailwind) when the runner is slow; a timing note, not a defect",
+			"ref": "#1392"
+		}
+	]
+}

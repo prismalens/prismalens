@@ -5,8 +5,17 @@ name: Playwright E2E
 # specs and repeats, so a fix loop does not pay for the whole matrix (docs/contributing/testing.md).
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: "macOS basic-journey legs as JSON; ci.yml passes them on a push to main only"
+        type: string
+        default: "[]"
   workflow_dispatch:
     inputs:
+      macos:
+        description: 'macOS basic-journey legs as JSON, e.g. [1,2]; empty or [] runs none'
+        type: string
+        default: ""
       linux:
         description: 'Linux legs as JSON, e.g. [3] or [1,"reset-2"]; [] runs none; empty runs all'
         type: string
@@ -281,9 +290,9 @@ jobs:
           path: ~\AppData\Local\ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      - name: Check receipt listing with a stripped PATH
+      - name: Check receipt listing and every OS tool with a stripped PATH
         if: matrix.shard == 1
-        run: pnpm --filter @prismalens/api exec vitest run src/infrastructure/dispatch/harness-receipt-windows.int.spec.ts
+        run: pnpm --filter @prismalens/api exec vitest run src/infrastructure/dispatch/harness-receipt-windows.int.spec.ts src/infrastructure/system-tools.int.spec.ts
 
       - name: Install Playwright Chromium Browser
         if: steps.browsers.outputs.cache-hit != 'true'
@@ -327,10 +336,88 @@ jobs:
             packages/frontend/test-results/
           retention-days: 7
 
+  # The basic journeys on macOS against the built app, on the OS's own PATH (/usr/bin, /bin, /usr/sbin,
+  # /sbin) with `open` and launchd. macOS minutes cost 10 Linux minutes, so only main pays them (#1372).
+  e2e-macos:
+    name: Playwright (Chromium, macOS built, basic journeys ${{ matrix.shard }}/2)
+    if: inputs.macos != '' && inputs.macos != '[]'
+    runs-on: macos-latest
+    timeout-minutes: ${{ fromJSON(inputs.repeat_each || 1) > 1 && 90 || 40 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.macos || '[]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo-cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Build monorepo packages
+        run: pnpm build
+
+      - name: Check every OS tool with only the system directories on PATH
+        if: matrix.shard == 1
+        run: pnpm --filter @prismalens/api exec vitest run src/infrastructure/system-tools.int.spec.ts
+
+      - name: Install Playwright Chromium Browser
+        working-directory: packages/frontend
+        run: pnpm exec playwright install chromium
+
+      - name: Run the basic journeys
+        env:
+          PRISMALENS_E2E_BUILT: "1"
+          PRISMALENS_SIM_PREBUILT: "1"
+          PRISMALENS_E2E_BASIC_ONLY: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-macos.json
+          SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/2', matrix.shard) }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
+
+      - name: Flaky and failed tests to the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/playwright-macos.json" ]; then
+            sh scripts/playwright-summary.sh "$RUNNER_TEMP/playwright-macos.json" "Playwright E2E, macOS basic journeys ${{ matrix.shard }}/2" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep a focused run's reports
+        if: ${{ !cancelled() && (inputs.specs != '' || inputs.grep != '') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: focused-macos-${{ matrix.shard }}
+          path: ${{ runner.temp }}/playwright-macos.json
+          retention-days: 1
+
+      - name: Upload Playwright Report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-macos-${{ matrix.shard }}
+          path: |
+            packages/frontend/playwright-report/
+            packages/frontend/test-results/
+          retention-days: 7
+
   # A filtered leg passes with no test, so the run as a whole must have picked one.
   focused:
     name: Focused run selected tests
-    needs: [e2e, e2e-windows]
+    needs: [e2e, e2e-windows, e2e-macos]
     if: ${{ !cancelled() && (inputs.specs != '' || inputs.grep != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

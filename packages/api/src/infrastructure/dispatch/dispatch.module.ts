@@ -4,6 +4,7 @@
 import { forwardRef, Global, Module } from "@nestjs/common";
 import { HarnessModule } from "../../core/harness/harness.module.js";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { RUNS_IN_FLIGHT } from "../../core/runs-in-flight.js";
 import { ReportDeliveryModule } from "../../modules/delivery/report-delivery.module.js";
 import { GatewayModule } from "../../modules/gateway/gateway.module.js";
 import { IncidentsModule } from "../../modules/incidents/incidents.module.js";
@@ -28,7 +29,10 @@ import { EventBusModule } from "./event-bus.module.js";
 		PrismaModule,
 		RunWorkspacesModule,
 	],
-	providers: [DispatchService],
-	exports: [DispatchService],
+	providers: [
+		DispatchService,
+		{ provide: RUNS_IN_FLIGHT, useExisting: DispatchService },
+	],
+	exports: [DispatchService, RUNS_IN_FLIGHT],
 })
 export class DispatchModule {}

@@ -2160,6 +2160,11 @@ export class DispatchService
 		return state;
 	}
 
+	/** Runs this process holds, until each one's terminal write is done: the job row can say cancelled sooner. */
+	runsInFlight(): number {
+		return this.dispatcher.running;
+	}
+
 	async requestCancel(investigationId: string): Promise<number> {
 		const receivers = this.bus.publish(runCancelTopic(investigationId), {
 			kind: "cancel",

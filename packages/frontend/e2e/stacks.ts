@@ -13,6 +13,9 @@ import {
 } from "node:path";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { resolveOnPath } from "@prismalens/config/harness-selection";
+import systemTools from "../../../scripts/system-tools.json" with {
+	type: "json",
+};
 
 /** One API + one Vite on their own ports and workspace, owned by one Playwright worker. */
 export interface Stack {
@@ -88,13 +91,15 @@ export function agentFreePath(toolsDir: string): string {
 	}
 	// Windows spawns without a shell, so the git.cmd shim is never found: git's own folder goes on PATH.
 	const git = resolveOnPath("git", inherited);
-	const system =
-		process.platform === "win32"
-			? [
-					join(process.env.SystemRoot ?? "C:\\Windows", "System32"),
-					...(git ? [dirname(git)] : []),
-				]
-			: ["/usr/bin", "/bin"];
+	// The OS's own directories, which the system-tools spec launches every tool from (#1372).
+	const dirs: string[] =
+		systemTools.path[process.platform as keyof typeof systemTools.path] ?? [];
+	const system = [
+		...dirs.map((d) =>
+			d.replace("%SystemRoot%", process.env.SystemRoot ?? "C:\\Windows"),
+		),
+		...(process.platform === "win32" && git ? [dirname(git)] : []),
+	];
 	const path = [toolsDir, ...direct, ...system].join(delimiter);
 	const leaked = Object.values(HARNESS_REGISTRY)
 		.flatMap((h) => [h.binary, h.companionBinary])

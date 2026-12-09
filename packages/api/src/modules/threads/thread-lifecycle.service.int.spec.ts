@@ -467,6 +467,37 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect(t3Crons).toEqual([]);
 	}, 60_000);
 
+	it("teardownDue() whose teardown fails keeps the thread due, and the next pass ends it (#1372)", async () => {
+		const prisma = await pl.prisma();
+		const now = new Date();
+		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
+		const teardownAt = new Date(now.getTime() - 1000);
+		const id = await createThread("teardown-fails-once", "completed", {
+			settledAt: new Date(now.getTime() - 60_000),
+			lastActivityAt: new Date(now.getTime() - 120_000),
+			teardownAt,
+		});
+		await prisma.cronJob.create({
+			data: { investigationId: id, name: "retry-job", schedule: "0 * * * *", prompt: "prompt", recurring: true, nextAt: now },
+		});
+		// The error a busy database gave in CI, so the logged warning reads as the real one.
+		const busyError = Object.assign(new Error("Transaction API error: Unable to start a transaction in the given time."), {
+			name: "PrismaClientKnownRequestError",
+		});
+		const busy = vi.spyOn(lifecycle, "endThread").mockRejectedValueOnce(busyError);
+		try {
+			await lifecycle.teardownDue(now);
+			const kept = await prisma.investigation.findUnique({ where: { id }, select: { teardownAt: true } });
+			expect([busy.mock.calls, kept?.teardownAt?.getTime()]).toEqual([[[[id]]], teardownAt.getTime()]);
+		} finally {
+			busy.mockRestore();
+		}
+		await lifecycle.teardownDue(now);
+		const after = await prisma.investigation.findUnique({ where: { id }, select: { teardownAt: true } });
+		const crons = await prisma.cronJob.findMany({ where: { investigationId: id } });
+		expect([after?.teardownAt, crons]).toEqual([null, []]);
+	});
+
 	it("autoSettle() ends a quiet thread whose only cron row is retired and has nothing outstanding, even while a thread it started runs, writing a jobs_ended event (2cc93e1ad)", async () => {
 		const prisma = await pl.prisma();
 		const now = new Date();

@@ -5,6 +5,7 @@ import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import type { HarnessId } from "@prismalens/config/harness";
 import { settingsContract } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import { requireHostOwner } from "../auth/host.js";
 import { isOwner, requireOwner } from "../auth/owner.js";
 import {
@@ -46,6 +47,14 @@ export class SettingsController {
 				async ({ context }) => {
 					requireOwner(context.request, "Only the owner can run diagnostics.");
 					return this.diagnosticsService.run();
+				},
+			),
+			logMark: implement(settingsContract.about.logMark).handler(
+				async ({ input, context }) => {
+					requireOwner(context.request, "Only the owner can mark the log.");
+					Logger.mark(`Log mark ${input.mark}`);
+					await Logger.flush();
+					return { written: true as const };
 				},
 			),
 		};

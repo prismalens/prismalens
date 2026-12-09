@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 
 /** Raised inside the reset transaction, so a run that starts mid-reset still stops it. */
 export class ActiveRunsError extends Error {
@@ -13,6 +15,18 @@ export class ActiveRunsError extends Error {
 		);
 		this.name = "ActiveRunsError";
 	}
+}
+
+type LiveRunCounts = Pick<PrismaService, "investigation" | "job">;
+
+/** Runs still live: a cancelled run's job keeps writing until it unwinds, so it counts too (#1372). */
+async function liveRuns(db: LiveRunCounts): Promise<number> {
+	const where = { status: { in: ["pending", "running"] } };
+	const [runs, jobs] = await Promise.all([
+		db.investigation.count({ where }),
+		db.job.count({ where }),
+	]);
+	return Math.max(runs, jobs);
 }
 
 /** Raised when something tries to create a run while a reset is in flight. */
@@ -27,7 +41,20 @@ export class ResetInProgressError extends Error {
 
 @Injectable()
 export class SettingsService {
-	constructor(private prisma: PrismaService) {}
+	constructor(
+		private prisma: PrismaService,
+		// Resolved per reset by token: dispatch reads the resetting flag, so importing it would loop.
+		@Optional() private readonly moduleRef?: ModuleRef,
+	) {}
+
+	/** Runs this process still holds; a test builds the service without a dispatcher. */
+	private runsInFlight(): number {
+		return (
+			this.moduleRef
+				?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false })
+				.runsInFlight() ?? 0
+		);
+	}
 
 	/**
 	 * True while a reset transaction is open (#662 review).
@@ -86,9 +113,7 @@ export class SettingsService {
 
 	/** Investigations queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
 	async activeRunCount(): Promise<number> {
-		return this.prisma.investigation.count({
-			where: { status: { in: ["pending", "running"] } },
-		});
+		return Math.max(await liveRuns(this.prisma), this.runsInFlight());
 	}
 
 	/**
@@ -97,12 +122,8 @@ export class SettingsService {
 	 * deletes would have its rows deleted underneath it (#662 review). SQLite is
 	 * serializable, so a count inside the transaction that deletes is decisive.
 	 */
-	private async refuseIfRunning(tx: {
-		investigation: { count: (args: unknown) => Promise<number> };
-	}): Promise<void> {
-		const active = await tx.investigation.count({
-			where: { status: { in: ["pending", "running"] } },
-		});
+	private async refuseIfRunning(tx: LiveRunCounts): Promise<void> {
+		const active = Math.max(await liveRuns(tx), this.runsInFlight());
 		if (active > 0) throw new ActiveRunsError(active);
 	}
 

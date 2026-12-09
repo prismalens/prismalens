@@ -132,14 +132,15 @@ export class PushService
 				else if (after.lastError) retry = true;
 			}
 			const settle = !retry || row.attempts + 1 >= RETRY_AFTER_MS.length;
-			if (settle) settled++;
-			await this.prisma.pushOutbox.update({
+			// A row deleted with its thread while it was sent has nothing left to record.
+			const { count } = await this.prisma.pushOutbox.updateMany({
 				where: { id: row.id },
 				data: {
 					attempts: { increment: 1 },
 					...(settle ? { deliveredAt: clock.date() } : {}),
 				},
 			});
+			if (settle && count > 0) settled++;
 		}
 		await this.prisma.pushOutbox.deleteMany({
 			where: { deliveredAt: { lt: new Date(clock.now() - KEEP_DELIVERED_MS) } },

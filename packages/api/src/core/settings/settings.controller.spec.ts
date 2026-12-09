@@ -3,6 +3,7 @@
 
 import { ORPCError } from "@orpc/nest";
 import { ACCESS_SCOPE } from "@prismalens/auth";
+import { Logger } from "@prismalens/logger";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../harness/harness.service.js";
 import { SettingsController } from "./settings.controller.js";
@@ -292,5 +293,69 @@ describe("SettingsController PrismaLens set routes (#1180 §3.3)", () => {
 			Promise.resolve().then(() => routes.approveSharedServer["~orpc"].handler({ input: {}, context: remoteOwner })),
 		).rejects.toMatchObject({ code: "FORBIDDEN", message: "This only works on the computer running PrismaLens." });
 		expect(approveSharedServer).not.toHaveBeenCalled();
+	});
+});
+
+describe("SettingsController log mark (#1372)", () => {
+	function logMark() {
+		const controller = new SettingsController(
+			{} as SettingsService,
+			{} as HarnessService,
+			telemetryStub(),
+			{} as UpdateService,
+			{} as DiagnosticsService,
+			{} as HarnessRefreshService,
+			{} as AgentSetupService,
+		);
+		const routes = controller.about() as unknown as Record<
+			string,
+			{ "~orpc": { handler: (args: { input: { mark: string }; context: unknown }) => Promise<unknown> } }
+		>;
+		return routes.logMark["~orpc"].handler;
+	}
+
+	it("writes the owner's mark at any log level, then answers only after the log transport flushed", async () => {
+		const order: string[] = [];
+		const mark = vi
+			.spyOn(Logger, "mark")
+			.mockImplementation((m: string) => void order.push(`mark ${m}`));
+		let flushed = () => {};
+		const flush = vi.spyOn(Logger, "flush").mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					order.push("flush");
+					flushed = resolve;
+				}),
+		);
+		try {
+			let answered = false;
+			const answer = logMark()({ input: { mark: "teardown-1" }, context: host }).then(
+				(r) => {
+					answered = true;
+					return r;
+				},
+			);
+			for (let i = 0; i < 10; i++) await Promise.resolve();
+			expect([answered, order]).toEqual([false, ["mark Log mark teardown-1", "flush"]]);
+			flushed();
+			await expect(answer).resolves.toEqual({ written: true });
+		} finally {
+			mark.mockRestore();
+			flush.mockRestore();
+		}
+	});
+
+	it("refuses a device that is not the owner and writes nothing", async () => {
+		const info = vi.spyOn(Logger, "mark");
+		try {
+			await expect(
+				Promise.resolve().then(() =>
+					logMark()({ input: { mark: "teardown-1" }, context: paired }),
+				),
+			).rejects.toMatchObject({ code: "FORBIDDEN", message: "Only the owner can mark the log." });
+			expect(info).not.toHaveBeenCalled();
+		} finally {
+			info.mockRestore();
+		}
 	});
 });

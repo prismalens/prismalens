@@ -19,6 +19,8 @@ import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mj
 const WORKSPACE = mkdtempSync(join(tmpdir(), "pl-scenario-"));
 const DATA_DIR = join(WORKSPACE, "data");
 process.env.PRISMALENS_WORKSPACE_DIR = DATA_DIR;
+const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
+const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
 export interface Incident {
 	id: string;
@@ -65,6 +67,10 @@ export class ScenarioApp {
 			PRISMALENS_TELEMETRY: "off",
 			PRISMALENS_LOG_CONSOLE: "quiet",
 		});
+		// Another test process sweeps the system temp folder by its own clock, which a faked Date disagrees with (#1372).
+		const tmp = join(this.workspace, "tmp");
+		mkdirSync(tmp);
+		for (const k of TMP_VARS) process.env[k] = tmp;
 		// Boot pull and the post-webhook listing are skipped under CI (#605); a scenario is a real box.
 		delete process.env.CI;
 		delete process.env.PRISMALENS_SEED_DEMO;
@@ -163,6 +169,11 @@ export class ScenarioApp {
 
 	async dispose(): Promise<void> {
 		await this.stop();
+		TMP_VARS.forEach((k, i) => {
+			const v = SYSTEM_TMP[i];
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
+		});
 		// Windows keeps a just-closed SQLite or log handle on the directory for a moment (EPERM/EBUSY).
 		rmSync(this.workspace, {
 			recursive: true,
