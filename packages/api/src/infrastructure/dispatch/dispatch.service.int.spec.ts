@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import type { InvestigationJobData } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
