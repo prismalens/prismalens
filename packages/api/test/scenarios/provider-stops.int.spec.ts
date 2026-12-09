@@ -129,7 +129,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
 		expect(promptsWith(marker)).toHaveLength(1);
 		expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
-	});
+	}, 31_000); // 10241 ms on ubuntu CI; 3x, rounded up to the second (#1154)
 
 	it("Given an agent that wrote a counted file and exited, When PrismaLens continues the turn once with the warning, Then the write happened once and the turn ends answered", async () => {
 		const id = await startThread("exit-after-effect", "Write the exit probe");
