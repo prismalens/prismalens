@@ -15,7 +15,7 @@ beforeEach(() => pl.boot(), 60_000);
 
 afterAll(() => pl.dispose());
 
-// A pass held past the stop proves the stop waits: the hold ends early only if the database starts closing.
+// A pass held past the stop, standing in for the real one, proves the stop waits: the hold ends early only if the database starts closing.
 // App code loads after boot sets the scenario workspace, so each loop imports its service late.
 const LOOPS = [
 	{
@@ -42,9 +42,23 @@ const LOOPS = [
 		step: "scanOnce",
 		start: "scan",
 	},
+	{
+		name: "an alert.correlated listener",
+		load: async () =>
+			(await import("../../src/modules/investigations/investigation-trigger.service.js")).InvestigationTriggerService,
+		step: "correlated",
+		start: "handleAlertCorrelated",
+	},
+	{
+		name: "an incident.alertAdded listener",
+		load: async () =>
+			(await import("../../src/modules/investigations/investigation-update.service.js")).InvestigationUpdateService,
+		step: "alertAdded",
+		start: "handleAlertAdded",
+	},
 ];
 
-describe("Stopping PrismaLens waits for its server loops", () => {
+describe("Stopping PrismaLens waits for its server loops and event listeners", () => {
 	it.each(LOOPS)(
 		"Given $name in flight, When PrismaLens stops, Then the pass ends before the database starts closing",
 		async ({ load, step, start }) => {
@@ -62,16 +76,14 @@ describe("Stopping PrismaLens waits for its server loops", () => {
 				closing();
 				return close();
 			});
-			const original = service![step]!.bind(service);
 			let entered!: () => void;
 			const inFlight = new Promise<void>((r) => {
 				entered = r;
 			});
-			vi.spyOn(service!, step).mockImplementationOnce(async (...args) => {
+			vi.spyOn(service!, step).mockImplementationOnce(async () => {
 				entered();
 				await Promise.race([closed, sleep(2_000)]);
 				order.push("pass ends");
-				return original(...args);
 			});
 
 			const pass = service![start]!();

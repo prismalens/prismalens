@@ -14,7 +14,13 @@
  * Based on BigPanda pattern: proactive investigation for critical incidents
  */
 
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import {
+	type BeforeApplicationShutdown,
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+} from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import {
 	DEFAULT_TRIGGER_POLICY,
@@ -31,6 +37,7 @@ import type {
 } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
+import { InFlight } from "../../core/lifecycle/in-flight.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -93,7 +100,9 @@ const SEVERITIES_FOR_POLICY: Record<
 };
 
 @Injectable()
-export class InvestigationTriggerService {
+export class InvestigationTriggerService implements BeforeApplicationShutdown {
+	private readonly listening = new InFlight();
+
 	private readonly logger = new Logger(InvestigationTriggerService.name);
 
 	constructor(
@@ -165,7 +174,15 @@ export class InvestigationTriggerService {
 	}
 
 	@OnEvent(ALERT_CORRELATED_EVENT)
-	async handleAlertCorrelated(event: AlertCorrelatedEvent): Promise<void> {
+	handleAlertCorrelated(event: AlertCorrelatedEvent): Promise<void> {
+		return this.listening.track(this.correlated(event));
+	}
+
+	beforeApplicationShutdown(): Promise<void> {
+		return this.listening.settled();
+	}
+
+	private async correlated(event: AlertCorrelatedEvent): Promise<void> {
 		const [alert, incident] = await Promise.all([
 			this.prisma.alert.findUnique({ where: { id: event.alertId } }),
 			this.prisma.incident.findUnique({
