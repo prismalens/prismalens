@@ -111,6 +111,26 @@ async function row(id: string) {
 }
 
 describe("An agent that exits mid-turn (#1334 L3-05)", () => {
+	it("Given an agent that exits after its provider rejected the key, Then the run fails on that cause and is not continued as an agent exit", async () => {
+		const marker = `Key rejected then exit ${Date.now()}`;
+		const id = await startThread("failure", marker);
+
+		const failed = await eventually(
+			() => row(id),
+			(r) => r.status === "failed" && r.liveTurn === null,
+			"the run to fail",
+			20_000,
+		);
+		// Give a wrongly started continuation the time it would take to open.
+		await new Promise((r) => setTimeout(r, 1_500));
+
+		expect(await row(id)).toMatchObject({ status: "failed", cutTurnId: null, cutCause: null });
+		expect(failed.error).toMatch(/^harness exited early \(code=1.*invalid x-api-key/);
+		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+		expect(promptsWith(marker)).toHaveLength(1);
+		expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
+	});
+
 	it("Given an agent that wrote a counted file and exited, When PrismaLens continues the turn once with the warning, Then the write happened once and the turn ends answered", async () => {
 		const id = await startThread("exit-after-effect", "Write the exit probe");
 

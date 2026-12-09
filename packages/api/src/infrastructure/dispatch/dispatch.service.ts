@@ -55,7 +55,11 @@ import {
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
 } from "@prismalens/contracts";
-import { type AskResult, reapLiveHarnesses } from "@prismalens/engine";
+import {
+	type AskResult,
+	classifyFailure,
+	reapLiveHarnesses,
+} from "@prismalens/engine";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { RepoSourceService } from "../../core/harness/repo-source.service.js";
@@ -2919,6 +2923,9 @@ export class DispatchService
 	private async afterAgentExit(id: string, outcome: RunOutcome): Promise<void> {
 		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
 			return;
+		// An agent that exits on its provider's refusal (a rejected key, a spent limit) failed on
+		// that cause: continuing it would only meet the refusal again.
+		if (classifyFailure(outcome.error)) return;
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: { status: true, stopRequestedAt: true },
