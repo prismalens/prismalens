@@ -2042,7 +2042,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await expect(service.resumeInterrupted(row.id, TURN)).rejects.toThrow(
 			new FollowUpRefused("This turn is already resuming."),
 		);
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 	});
 
 	it("a Resume the user clicked survives a restart with Resume after a restart off (#1334 L3-01)", async () => {
