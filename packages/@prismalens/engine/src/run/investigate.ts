@@ -1036,16 +1036,18 @@ async function* sessionRun(
 		branchId: "run",
 		...(opts.seqStart !== undefined ? { seqStart: opts.seqStart } : {}),
 	});
-	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
-	let keepMode =
-		!!opts.resume?.sessionId &&
-		!opts.accessLevel &&
-		!opts.agentMode &&
-		!opts.toolFree;
 	const level = opts.toolFree
 		? "supervised"
 		: (opts.accessLevel ?? DEFAULT_ACCESS_LEVEL);
 	const access = resolveAccess(opts.harness, level);
+	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
+	// OpenCode's rules live in its launch config, not the session: a launch without them asks nothing (#1334).
+	let keepMode =
+		!!opts.resume?.sessionId &&
+		!opts.accessLevel &&
+		!opts.agentMode &&
+		!opts.toolFree &&
+		access.mechanism !== "opencode-permission";
 	const askedMode = opts.agentMode ?? access.mode ?? null;
 	let fidelity = buildRunFidelity(
 		opts.harness,

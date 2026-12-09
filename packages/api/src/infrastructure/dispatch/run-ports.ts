@@ -93,6 +93,8 @@ export interface RunPorts {
 		usage?: string | null;
 		/** JSON: each agent's own session in the thread (#1168). */
 		agentSessions?: string | null;
+		/** The level the run was started at; a follow-up whose job names none keeps it (#1334). */
+		accessLevel?: string | null;
 	} | null>;
 	/** Every stored event of the run, in order; a handoff is built from them. */
 	events(id: string): Promise<CanonicalEvent[]>;

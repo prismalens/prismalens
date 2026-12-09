@@ -1568,6 +1568,28 @@ describe("the agent's own mode (#673 w21)", () => {
 			});
 	});
 
+	it("an OpenCode follow-up with no level still launches with Ask always: its rules live in the launch, not the session (#1334)", async () => {
+		const wrapper = join(tmp("opencode-follow-up"), "capture.mjs");
+		writeFileSync(
+			wrapper,
+			'import fs from "node:fs"; import { pathToFileURL } from "node:url"; fs.writeFileSync("opencode-config.json", process.env.OPENCODE_CONFIG_CONTENT ?? "{}"); await import(pathToFileURL(process.argv[2]).href);\n',
+		);
+		const { cwd } = await collect("resume", {
+			harness: "opencode",
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" },
+			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
+			permission: autoApprovePolicy,
+			descriptor: {
+				...HARNESS_REGISTRY.opencode,
+				binary: process.execPath,
+				acpArgs: () => [wrapper, FAKE],
+			},
+		});
+		const config = JSON.parse(readFileSync(join(cwd, "opencode-config.json"), "utf8"));
+		expect(config.agent?.build?.permission?.bash?.["*"]).toBe("ask");
+		expect(config.agent?.build?.permission?.edit?.["*"]).toBe("ask");
+	});
+
 	it("When setMode receives a JSON-RPC error, Then it returns false and the fallback runs (#673 w21)", async () => {
 		const { events, runDir } = await collect("ok", {
 			harness: "claude-code",

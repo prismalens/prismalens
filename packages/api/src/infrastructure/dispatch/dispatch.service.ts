@@ -481,6 +481,7 @@ export class DispatchService
 							report: investigation.report ?? null,
 							usage: investigation.usage ?? null,
 							agentSessions: investigation.agentSessions ?? null,
+							accessLevel: investigation.accessLevel ?? null,
 						}
 					: null;
 			},
