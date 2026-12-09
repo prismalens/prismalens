@@ -27,9 +27,12 @@ const RELEASES_LATEST_URL =
 const RELEASES_DOWNLOAD_URL =
 	"https://github.com/prismalens/prismalens/releases/download";
 export const RELEASES_URL = "https://github.com/prismalens/prismalens/releases";
-const RELEASES_API_URL =
-	"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30";
+// Each listed release carries its notes and assets (about 40 KB); ten cover more than a week of nightlies.
+const RELEASES_LIST_SIZE = 10;
+const RELEASES_API_URL = `https://api.github.com/repos/prismalens/prismalens/releases?per_page=${RELEASES_LIST_SIZE}`;
 const TIMEOUT_MS = 3_000;
+/** The release list is a body, not a HEAD: its budget covers reading it over a slow link. */
+const LIST_TIMEOUT_MS = 20_000;
 const CACHE_FILE = "update-check.json";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -139,67 +142,118 @@ export function isStale(cache: UpdateCheckCache | null, now: number): boolean {
 	return now - cache.checkedAt >= CACHE_TTL_MS;
 }
 
+/** The newest version on `channel`, or why it could not be found. */
+export type LatestLookup =
+	| { version: string; reason?: undefined }
+	| { version: null; reason: string };
+
 /**
  * The newest version on `channel`, or null on anything unexpected — the caller
- * treats that as "nothing to say". Stable HEADs the `releases/latest` redirect
- * and reads the tag out of `Location`: one request, no body, no rate limit.
+ * treats that as "nothing to say". `lookupLatestVersion` also says why.
  */
 export async function fetchLatestVersion(
 	fetchImpl: typeof fetch = fetch,
 	channel: UpdateChannel = "stable",
 	nightlyOnly = false,
 ): Promise<string | null> {
-	if (channel === "nightly") return fetchNightlyVersion(fetchImpl, nightlyOnly);
+	return (await lookupLatestVersion(fetchImpl, channel, nightlyOnly)).version;
+}
+
+/**
+ * Stable HEADs the `releases/latest` redirect and reads the tag out of `Location`:
+ * one request, no body, no rate limit. Nightly reads GitHub's release list.
+ */
+export async function lookupLatestVersion(
+	fetchImpl: typeof fetch = fetch,
+	channel: UpdateChannel = "stable",
+	nightlyOnly = false,
+): Promise<LatestLookup> {
+	if (channel === "nightly")
+		return lookupNightlyVersion(fetchImpl, nightlyOnly);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
 			method: "HEAD",
 			redirect: "manual",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
-		if (res.status < 300 || res.status >= 400) return null;
+		if (res.status < 300 || res.status >= 400)
+			return { version: null, reason: httpReason(res) };
 		const location = res.headers.get("location");
-		if (!location) return null;
-		const tag = /\/releases\/tag\/(.+)$/.exec(location)?.[1];
-		if (!tag) return null;
-		const version = parseVersion(decodeURIComponent(tag));
-		return version && !isNightlyVersion(version) ? version : null;
-	} catch {
-		return null;
+		const tag = location
+			? /\/releases\/tag\/(.+)$/.exec(location)?.[1]
+			: undefined;
+		const version = tag ? parseVersion(decodeURIComponent(tag)) : null;
+		return version && !isNightlyVersion(version)
+			? { version }
+			: {
+					version: null,
+					reason: `GitHub's latest release points at ${location ?? "nothing"}, not a stable version`,
+				};
+	} catch (error) {
+		return { version: null, reason: fetchFailure(error, TIMEOUT_MS) };
 	}
 }
 
 /**
- * The highest release with its `SHA256SUMS` attached among GitHub's newest 30, nightly or
+ * The highest release with its `SHA256SUMS` attached among GitHub's newest ten, nightly or
  * stable, so a nightly install moves to a stable release once one overtakes it. No token.
  */
-async function fetchNightlyVersion(
+async function lookupNightlyVersion(
 	fetchImpl: typeof fetch,
 	nightlyOnly: boolean,
-): Promise<string | null> {
+): Promise<LatestLookup> {
+	let releases: {
+		tag_name?: unknown;
+		draft?: unknown;
+		assets?: { name?: unknown }[];
+	}[];
 	try {
 		const res = await fetchImpl(RELEASES_API_URL, {
 			headers: { accept: "application/vnd.github+json" },
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
 		});
-		if (!res.ok) return null;
-		const releases = (await res.json()) as {
-			tag_name?: unknown;
-			draft?: unknown;
-			assets?: { name?: unknown }[];
-		}[];
-		const candidates = releases
-			.filter(
-				(r) =>
-					r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
-			)
-			.map((r) => parseVersion(String(r.tag_name)))
-			.filter(
-				(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
-			);
-		return candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0] ?? null;
-	} catch {
-		return null;
+		if (!res.ok) return { version: null, reason: httpReason(res) };
+		const body: unknown = await res.json();
+		if (!Array.isArray(body))
+			return { version: null, reason: "GitHub's release list was not a list" };
+		releases = body;
+	} catch (error) {
+		return { version: null, reason: fetchFailure(error, LIST_TIMEOUT_MS) };
 	}
+	const candidates = releases
+		.filter(
+			(r) =>
+				r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
+		)
+		.map((r) => parseVersion(String(r.tag_name)))
+		.filter(
+			(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
+		);
+	const version = candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0];
+	return version
+		? { version }
+		: {
+				version: null,
+				reason: `none of GitHub's newest ${RELEASES_LIST_SIZE} releases is a ${nightlyOnly ? "nightly " : ""}release with its downloads attached`,
+			};
+}
+
+/** An HTTP refusal in a person's words, with the rate limit's reset when that is the cause. */
+function httpReason(res: Response): string {
+	const reset = Number(res.headers.get("x-ratelimit-reset"));
+	const limited =
+		res.headers.get("x-ratelimit-remaining") === "0" && Number.isFinite(reset);
+	return `GitHub answered HTTP ${res.status}${limited ? `, rate limit used up until ${new Date(reset * 1000).toISOString()}` : ""}`;
+}
+
+/** A failed request or body read: a timeout, or the network error's own code and message. */
+function fetchFailure(error: unknown, timeoutMs: number): string {
+	const err = error as { name?: string; message?: string; cause?: unknown };
+	if (err?.name === "TimeoutError")
+		return `GitHub didn't answer within ${timeoutMs / 1000} s`;
+	const cause = err?.cause as { code?: string; message?: string } | undefined;
+	const detail = cause?.code ?? cause?.message ?? err?.message ?? String(error);
+	return `the request to GitHub failed (${detail})`;
 }
 
 /**

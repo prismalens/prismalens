@@ -38,7 +38,7 @@ describe("fetchLatestVersion", () => {
 			"nightly",
 		);
 		expect(version).toBe("0.5.6-nightly.20261117.12");
-		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=30");
+		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10");
 	});
 
 	it("picks a stable release once it overtakes the newest nightly", async () => {
@@ -153,7 +153,7 @@ describe("refreshUpdateCache", () => {
 			);
 
 			expect(requestedUrls).toEqual([
-				"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30",
+				"https://api.github.com/repos/prismalens/prismalens/releases?per_page=10",
 			]);
 			expect(requestedUrls.some((u) => u.includes("SHA256SUMS"))).toBe(false);
 		} finally {

@@ -147,6 +147,8 @@ export {
 	isExactVersion,
 	isNewer,
 	isStale,
+	type LatestLookup,
+	lookupLatestVersion,
 	RELEASES_URL,
 	readCache,
 	refreshAgentReleases,

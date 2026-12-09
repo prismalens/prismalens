@@ -39,6 +39,7 @@ export {
 	fetchLatestVersion,
 	isNewer,
 	isStale,
+	lookupLatestVersion,
 	readCache,
 	releaseReady,
 	type UpdateCheckCache,
