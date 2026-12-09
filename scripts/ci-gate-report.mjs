@@ -82,9 +82,37 @@ export function networkFailure(/** @type {string} */ log) {
 	);
 }
 
-/** A step GitHub or a setup action owns: checkout, toolchain setup, caches and artifacts, never the code's own. */
-const INFRA_STEP =
-	/^(Set up job|Run (actions\/(checkout|setup-\w+|cache(\/\w+)?|download-artifact|upload-artifact)|pnpm\/action-setup)@|Setup (Node|pnpm)$|Restore the (build|turbo cache)\b|Turbo cache\b)/;
+/**
+ * A step GitHub or a setup action owns: checkout, toolchain setup, caches and artifacts, never the
+ * code's own. A named one is listed; the ci-gate-report test keeps this list exact both ways.
+ */
+const INFRA_STEP_NAMES = new Set([
+	"Download standalone archives",
+	"Download tarballs",
+	"Keep a focused run's reports",
+	"Keep the failing rows for the report job",
+	"Keep the traces",
+	"Keep this shard's report for behaviour coverage",
+	"Playwright browsers (saved for the jobs that run them)",
+	"Restore Playwright's browsers",
+	"Restore main's pnpm store",
+	"Restore the build from the build job",
+	"Restore the turbo cache",
+	"Setup Node",
+	"Setup pnpm",
+	"Turbo cache (saved for the jobs that need this one)",
+	"Upload Playwright Report",
+	"Upload standalone archive artifact",
+	"Upload the report",
+	"Upload the specs' results and the sim's logs",
+]);
+export const INFRA_STEP = {
+	test: (/** @type {string} */ name) =>
+		INFRA_STEP_NAMES.has(name) ||
+		/^(Set up job|Run (actions\/(checkout|setup-\w+|cache(\/\w+)?|download-artifact|upload-artifact)|pnpm\/action-setup)@)/.test(
+			name,
+		),
+};
 
 /**
  * Ids of red jobs with positive evidence the infrastructure failed, not the code: a job no runner

@@ -3,10 +3,13 @@
 
 /** What `CI gate` says about a red run (#1052). */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parse } from "yaml";
 import {
 	classify,
 	headline,
+	INFRA_STEP,
 	infraFaults,
 	networkFailure,
 	onlyCancelled,
@@ -416,4 +419,42 @@ test("the gate counts a product 503, a user cancellation or missing evidence tha
 		"Pack / Run actions/download-artifact@v5",
 		"Linux proof / -",
 	]);
+});
+
+test("a network fault in a custom-named cache step, such as Restore Playwright's browsers, is infrastructure", () => {
+	const restore = {
+		id: 31,
+		...job("E2E 2/8", "failure", [
+			["Restore Playwright's browsers", "failure"],
+		]),
+	};
+	const log =
+		"Error: read ECONNRESET\n##[error]Process completed with exit code 1.";
+	assert.deepEqual(
+		[...infraFaults([restore], { readLog: () => log, annotations: () => [] })],
+		[31],
+	);
+});
+
+test("the infrastructure rule names exactly the workflow steps that run a checkout, setup, cache or artifact action", () => {
+	const INFRA_ACTION =
+		/^(actions\/(checkout|setup-\w+|cache(\/\w+)?|download-artifact|upload-artifact)|pnpm\/action-setup)@/;
+	const dir = new URL("../.github/workflows/", import.meta.url);
+	/** @type {string[]} */
+	const missed = [];
+	for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+		const wf = parse(readFileSync(new URL(file, dir), "utf8"));
+		for (const [id, j] of Object.entries(wf?.jobs ?? {}))
+			for (const step of /** @type {{ uses?: string, name?: string }[]} */ (
+				j.steps ?? []
+			)) {
+				const infra = !!step.uses && INFRA_ACTION.test(step.uses);
+				const shown = step.name ?? (step.uses ? `Run ${step.uses}` : "");
+				if (infra !== INFRA_STEP.test(shown))
+					missed.push(
+						`${file} ${id}: ${shown} (${infra ? "infra step not named" : "code step named infra"})`,
+					);
+			}
+	}
+	assert.deepEqual(missed, []);
 });
