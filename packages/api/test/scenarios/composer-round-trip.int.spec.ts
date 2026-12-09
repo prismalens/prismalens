@@ -323,7 +323,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 		60_000,
 	);
 
-	it("Given a tool's ask on a finished thread, When PrismaLens restarts, Then it still waits and the host answers it with no run live", async () => {
+	it("Given a tool's approval on a finished thread, When PrismaLens restarts, Then it closes once as restarted and the host's late approval is refused", async () => {
 		const { run } = await personRun("held", "success");
 		await eventually(
 			() => pl.investigation(run.id),
@@ -340,17 +340,15 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 		});
 		await pl.stop();
 		await pl.boot();
-		const after = await (await pl.asks()).get(askId);
-		expect(after?.closed).toBeNull();
-		const out = await pl.api<{ outcome: string }>(
-			`/investigations/${run.id}/asks/${askId}`,
-			{ method: "POST", body: { answer: { kind: "permission", decision: "approve" } } },
-		);
-		expect(out).toEqual({ outcome: "approved" });
-		const kinds = (await events(run.id))
+		expect((await (await pl.asks()).get(askId))?.closed?.outcome).toBe("restarted");
+		const late = await pl.fetchAs("POST", `/investigations/${run.id}/asks/${askId}`, {
+			answer: { kind: "permission", decision: "approve" },
+		});
+		expect(late.status).toBe(409);
+		const closes = (await events(run.id))
 			.filter((e) => (e.kind === "ask_opened" ? e.ask.askId : "askId" in e ? e.askId : null) === askId)
-			.map((e) => e.kind);
-		expect(kinds).toEqual(["ask_opened", "ask_closed"]);
+			.map((e) => (e.kind === "ask_closed" ? `${e.kind}:${e.outcome}` : e.kind));
+		expect(closes).toEqual(["ask_opened", "ask_closed:restarted"]);
 	}, 120_000);
 });
 
