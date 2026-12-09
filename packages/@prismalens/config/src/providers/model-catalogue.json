@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-08T00:00:00Z",
+	"updatedAt": "2026-12-09T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -732,6 +732,12 @@
 					"maker": "meta"
 				},
 				{
+					"id": "opencode/muse-ember-1.1-free",
+					"name": "Muse Ember 1.1 Free",
+					"status": "training",
+					"maker": "meta"
+				},
+				{
 					"id": "opencode/muse-spark-1.2",
 					"name": "Muse Spark 1.2",
 					"status": "current",
@@ -830,6 +836,12 @@
 				{
 					"id": "opencode/qwen3.8-max",
 					"name": "Qwen3.8 Max",
+					"status": "current",
+					"maker": "alibaba"
+				},
+				{
+					"id": "opencode/qwen3.8-omni-flash",
+					"name": "Qwen3.8 Omni Flash",
 					"status": "current",
 					"maker": "alibaba"
 				},
