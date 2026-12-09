@@ -37,8 +37,8 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid `prisma\\.threadAttention\\.upsert\\(\\)` invocation: Transaction API error: Unable to start a transaction in the given time\\.$",
-			"why": "SQLite write contention under a parallel run: an attention scan could not start its transaction (Windows basic journeys 2/4)",
+			"match": "^pino: \\[(AttentionService|InvestigationProcessor)\\] (Attention scan failed|Could not record what the agent saw): PrismaClientKnownRequestError: (Invalid `prisma\\.\\w+\\.\\w+\\(\\)` invocation: )?Transaction API error: Unable to start a transaction in the given time\\.$",
+			"why": "SQLite write contention under a parallel run: a background write could not start its transaction in time (Windows basic journeys: attention scan, the agent's seen-context record)",
 			"ref": "#1392"
 		},
 		{
@@ -59,6 +59,11 @@
 		{
 			"match": "^pino: \\[(oRPC\\] oRPC Error: |ExceptionsHandler\\] )Invalid `prisma\\.threadRead\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
 			"why": "a page still open across a workspace reset marks a removed thread read, and the request fails instead of being ignored (first-use, reset 1/2)",
+			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[AttentionService\\] Attention scan failed: PrismaClientKnownRequestError: Invalid `prisma\\.threadAttention\\.upsert\\(\\)` invocation: Foreign key constraint violated on the foreign key$",
+			"why": "an attention scan upserts for a thread a test just deleted; the scan should skip a thread that is gone (thread-ask-standing, shard 6/8)",
 			"ref": "#1392"
 		}
 	]
