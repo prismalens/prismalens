@@ -22,6 +22,7 @@ describe("SettingsService (#1066)", () => {
 
 	it("factoryReset runs against a transaction without session, account, verification or user", async () => {
 		const fakeTx = {
+			job: { count: vi.fn(async () => 0) },
 			investigation: {
 				count: vi.fn(async () => 0),
 				deleteMany: vi.fn(async () => ({ count: 0 })),
@@ -68,6 +69,7 @@ describe("SettingsService (#1066)", () => {
 		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
 		const fakeTx = {
 			investigation: { ...del(), count: vi.fn(async () => 0) },
+			job: { count: vi.fn(async () => 0) },
 			recommendation: del(),
 			prDelivery: del(),
 			prOwnWrite: del(),
@@ -84,5 +86,30 @@ describe("SettingsService (#1066)", () => {
 		} as unknown as PrismaService;
 		await new SettingsService(prisma).resetData();
 		expect(fakeTx.prOwnWrite.deleteMany).toHaveBeenCalledTimes(1);
+	});
+
+	it("resetData and factoryReset refuse while a cancelled run's job still runs, and delete nothing", async () => {
+		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
+		const fakeTx = {
+			// Cancel marks the run at once; its job unwinds after (#1372).
+			investigation: { ...del(), count: vi.fn(async () => 0) },
+			job: { count: vi.fn(async () => 1) },
+			recommendation: del(),
+		};
+		const prisma = {
+			$transaction: vi.fn(
+				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
+			),
+		} as unknown as PrismaService;
+		const service = new SettingsService(prisma);
+		const refusal =
+			"1 investigation(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
+
+		await expect(service.resetData()).rejects.toThrow(refusal);
+		await expect(service.factoryReset()).rejects.toThrow(refusal);
+		expect(fakeTx.job.count).toHaveBeenCalledWith({
+			where: { status: { in: ["pending", "running"] } },
+		});
+		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
 	});
 });

@@ -15,6 +15,21 @@ export class ActiveRunsError extends Error {
 	}
 }
 
+type LiveRunCounts = Record<
+	"investigation" | "job",
+	{ count: (args: unknown) => Promise<number> }
+>;
+
+/** Runs still live: a cancelled run's job keeps writing until it unwinds, so it counts too (#1372). */
+async function liveRuns(db: LiveRunCounts): Promise<number> {
+	const where = { status: { in: ["pending", "running"] } };
+	const [runs, jobs] = await Promise.all([
+		db.investigation.count({ where }),
+		db.job.count({ where }),
+	]);
+	return Math.max(runs, jobs);
+}
+
 /** Raised when something tries to create a run while a reset is in flight. */
 export class ResetInProgressError extends Error {
 	constructor() {
@@ -86,9 +101,7 @@ export class SettingsService {
 
 	/** Investigations queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
 	async activeRunCount(): Promise<number> {
-		return this.prisma.investigation.count({
-			where: { status: { in: ["pending", "running"] } },
-		});
+		return liveRuns(this.prisma as never);
 	}
 
 	/**
@@ -97,12 +110,8 @@ export class SettingsService {
 	 * deletes would have its rows deleted underneath it (#662 review). SQLite is
 	 * serializable, so a count inside the transaction that deletes is decisive.
 	 */
-	private async refuseIfRunning(tx: {
-		investigation: { count: (args: unknown) => Promise<number> };
-	}): Promise<void> {
-		const active = await tx.investigation.count({
-			where: { status: { in: ["pending", "running"] } },
-		});
+	private async refuseIfRunning(tx: LiveRunCounts): Promise<void> {
+		const active = await liveRuns(tx);
 		if (active > 0) throw new ActiveRunsError(active);
 	}
 
