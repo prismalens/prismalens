@@ -493,9 +493,11 @@ export class ThreadTreeService
 		this.timer.unref?.();
 	}
 
-	onModuleDestroy(): void {
+	/** The database closes after this, so a tick in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
 		clearInterval(this.timer);
 		this.actions.stop();
+		await this.ticking;
 	}
 
 	/** One pass: cancelled callers, every queued delivery, then approved actions. */

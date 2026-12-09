@@ -64,7 +64,8 @@ const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
 export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger({ context: "ThreadLifecycle" });
 	private timer: ReturnType<typeof setInterval> | undefined;
-	private ticking = false;
+	private boot: ReturnType<typeof setTimeout> | undefined;
+	private ticking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -79,24 +80,28 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			void this.tick().catch((e) =>
 				this.logger.warn(`A settle teardown pass failed: ${String(e)}`),
 			);
-		clock.setTimeout(run, 1_000).unref?.();
+		this.boot = clock.setTimeout(run, 1_000);
+		this.boot.unref?.();
 		this.timer = clock.setInterval(run, TEARDOWN_EVERY_MS);
 		this.timer.unref?.();
 	}
 
-	onModuleDestroy(): void {
-		if (this.timer) clearInterval(this.timer);
+	/** The database closes after this, so a pass in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
+		clearTimeout(this.boot);
+		clearInterval(this.timer);
+		await this.ticking?.catch(() => undefined);
 	}
 
 	async tick(now: Date = clock.date()): Promise<void> {
 		if (this.ticking) return;
-		this.ticking = true;
-		try {
+		this.ticking = (async () => {
 			await this.teardownDue(now);
 			await this.autoSettle(now);
-		} finally {
-			this.ticking = false;
-		}
+		})().finally(() => {
+			this.ticking = null;
+		});
+		await this.ticking;
 	}
 
 	/** The settle's block: the thread, or every thread of its incident. */

@@ -108,7 +108,8 @@ interface CronWakeJob {
 export class CronService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger({ context: "Cron" });
 	private timer: ReturnType<typeof setInterval> | undefined;
-	private ticking = false;
+	private boot: ReturnType<typeof setTimeout> | undefined;
+	private ticking: Promise<void> | null = null;
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -121,13 +122,17 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			void this.tick().catch((e) =>
 				this.logger.warn(`A cron pass failed: ${String(e)}`),
 			);
-		clock.setTimeout(run, 1_000).unref?.();
+		this.boot = clock.setTimeout(run, 1_000);
+		this.boot.unref?.();
 		this.timer = clock.setInterval(run, CRON_EVERY_MS);
 		this.timer.unref?.();
 	}
 
-	onModuleDestroy(): void {
-		if (this.timer) clearInterval(this.timer);
+	/** The database closes after this, so a pass in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
+		clearTimeout(this.boot);
+		clearInterval(this.timer);
+		await this.ticking?.catch(() => undefined);
 	}
 
 	async create(
@@ -207,40 +212,42 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 	/** One pass: due jobs fire, then each thread's cron wake is brought up to date. */
 	async tick(now: Date = clock.date()): Promise<void> {
 		if (this.ticking) return;
-		this.ticking = true;
-		try {
-			const due = await this.prisma.cronJob.findMany({
-				where: { nextAt: { lte: now } },
-				include: {
-					investigation: {
-						select: {
-							settledAt: true,
-							lastActivityAt: true,
-							updatedAt: true,
-						},
+		this.ticking = this.pass(now).finally(() => {
+			this.ticking = null;
+		});
+		await this.ticking;
+	}
+
+	private async pass(now: Date): Promise<void> {
+		const due = await this.prisma.cronJob.findMany({
+			where: { nextAt: { lte: now } },
+			include: {
+				investigation: {
+					select: {
+						settledAt: true,
+						lastActivityAt: true,
+						updatedAt: true,
 					},
 				},
-			});
-			const threads = new Set<string>();
-			for (const job of due) {
-				// A settled thread's jobs wait for its teardown, or for Undo.
-				if (isSettled(job.investigation)) continue;
-				await this.fire(job, now);
-				threads.add(job.investigationId);
-			}
-			const pending = await this.prisma.cronJob.findMany({
-				where: { OR: [{ pendingSince: { not: null } }, { nextAt: null }] },
-				select: { investigationId: true },
-				distinct: ["investigationId"],
-			});
-			for (const p of pending) threads.add(p.investigationId);
-			for (const id of threads)
-				await this.sync(id, now).catch((e: unknown) =>
-					this.logger.warn(`Cron for ${id} waits: ${String(e)}`),
-				);
-		} finally {
-			this.ticking = false;
+			},
+		});
+		const threads = new Set<string>();
+		for (const job of due) {
+			// A settled thread's jobs wait for its teardown, or for Undo.
+			if (isSettled(job.investigation)) continue;
+			await this.fire(job, now);
+			threads.add(job.investigationId);
 		}
+		const pending = await this.prisma.cronJob.findMany({
+			where: { OR: [{ pendingSince: { not: null } }, { nextAt: null }] },
+			select: { investigationId: true },
+			distinct: ["investigationId"],
+		});
+		for (const p of pending) threads.add(p.investigationId);
+		for (const id of threads)
+			await this.sync(id, now).catch((e: unknown) =>
+				this.logger.warn(`Cron for ${id} waits: ${String(e)}`),
+			);
 	}
 
 	/**
