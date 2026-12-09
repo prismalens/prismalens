@@ -81,3 +81,47 @@ test("the repository's tests pin every real file time they read", () => {
 		/real-mtimes: every test pins the file times it reads/,
 	);
 });
+
+test("flags a read that comes before the test's own pin", () => {
+	const text = src([
+		'it("reads", () => {',
+		"  const before = statSync(file).mtimeMs;",
+		"  utimesSync(file, t, t);",
+		"});",
+		'it("pins first", () => {',
+		"  utimesSync(file, t, t);",
+		"  expect(statSync(file).mtimeMs).toBe(t.getTime());",
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [2]);
+});
+
+test("flags a test that reads the time of a stat a file-local helper took", () => {
+	const text = src([
+		"function info() {",
+		"  return statSync(file);",
+		"}",
+		'it("reads", () => {',
+		"  expect(info().mtimeMs).toBeGreaterThan(0);",
+		"});",
+		'it("ignores", () => {',
+		"  expect(fake.mtimeMs).toBe(1);",
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [5]);
+});
+
+test("passes a test that reads a real time only to restore it with utimes", () => {
+	const text = src([
+		'it("restores", () => {',
+		"  const { mtime, atime } = statSync(file);",
+		'  writeFileSync(file, "x");',
+		"  utimesSync(file, atime, mtime);",
+		"});",
+		'it("keeps one", () => {',
+		"  const before = statSync(file).mtimeMs;",
+		"  utimesSync(file, t, t);",
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [7]);
+});

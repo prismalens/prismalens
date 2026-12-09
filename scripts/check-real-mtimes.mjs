@@ -49,9 +49,10 @@ function maskStrings(/** @type {string} */ text) {
 }
 
 /**
- * The lines of a test's source that read a time field of a real stat in a test that pins none.
- * A test is pinned by a utimes call in its body, in a beforeEach or beforeAll of the file, or in a
- * function of the file it calls. Code outside every test is held to the file as a whole.
+ * The lines of a test's source that read a time field of a real stat it has not pinned yet. A test
+ * reads a real stat when its body, or a function of the file it calls, takes one. It is pinned by a
+ * beforeEach or beforeAll of the file, or by a utimes call (or a call to a function of the file that
+ * makes one) before the read. Code outside every test is held to the file as a whole.
  * @param {string} text
  * @returns {number[]}
  */
@@ -61,10 +62,11 @@ export function unpinnedReads(source) {
 	const src = ts.createSourceFile("t.ts", text, ts.ScriptTarget.Latest, true);
 	const lineOf = (/** @type {number} */ pos) =>
 		src.getLineAndCharacterOfPosition(pos).line + 1;
-	/** Names of the file's functions whose body pins a time. */
+	/** Names of the file's functions whose body pins a time, and those whose body takes a stat. */
 	const pinners = new Set();
+	const statters = new Set();
 	let hooksPin = false;
-	/** @type {{ start: number, end: number, body: string }[]} */
+	/** @type {{ start: number, end: number, from: number, body: string }[]} */
 	const tests = [];
 	const visit = (/** @type {any} */ n) => {
 		if (
@@ -73,8 +75,10 @@ export function unpinnedReads(source) {
 				n.initializer &&
 				(ts.isArrowFunction(n.initializer) ||
 					ts.isFunctionExpression(n.initializer)))
-		)
+		) {
 			if (PINS.test(n.getText())) pinners.add(n.name.getText());
+			if (REAL_STAT.test(n.getText())) statters.add(n.name.getText());
+		}
 		if (ts.isCallExpression(n)) {
 			const callee = n.expression.getText().replace(/\(.*$/s, "");
 			const fn = n.arguments.find(
@@ -86,25 +90,55 @@ export function unpinnedReads(source) {
 				tests.push({
 					start: lineOf(fn.getStart()),
 					end: lineOf(fn.getEnd()),
+					from: fn.getStart(),
 					body: fn.getText(),
 				});
 		}
 		ts.forEachChild(n, visit);
 	};
 	visit(src);
-	const calls = (/** @type {string} */ body) =>
-		[...pinners].some((p) => new RegExp(`\\b${p}\\(`).test(body));
-	const pinned = (/** @type {string} */ body) =>
-		hooksPin || PINS.test(body) || calls(body);
+	const callOf = (/** @type {Set<string>} */ names) =>
+		new RegExp(`\\b(?:${[...names].join("|") || "(?!)"})\\(`);
+	/** Where in `body` its first pin is, or Infinity. */
+	const firstPin = (/** @type {string} */ body) => {
+		const at = [PINS, callOf(pinners)]
+			.map((re) => body.search(re))
+			.filter((i) => i >= 0);
+		return at.length ? Math.min(...at) : Number.POSITIVE_INFINITY;
+	};
 	const lines = text.split("\n");
+	/** @type {number[]} */
+	const lineStart = [0];
+	for (const l of lines) lineStart.push((lineStart.at(-1) ?? 0) + l.length + 1);
 	const inTest = (/** @type {number} */ l) =>
 		tests.filter((t) => t.start <= l && l <= t.end).at(-1);
 	return lines.flatMap((l, i) => {
 		if (!TIME_READ.test(l)) return [];
 		const t = inTest(i + 1);
-		const ok = t ? !REAL_STAT.test(t.body) || pinned(t.body) : PINS.test(text);
-		return ok ? [] : [i + 1];
+		if (!t) return PINS.test(text) ? [] : [i + 1];
+		const real = REAL_STAT.test(t.body) || callOf(statters).test(t.body);
+		const read = lineStart[i] + l.search(TIME_READ) - t.from;
+		return !real || hooksPin || firstPin(t.body) < read || restores(l, t.body)
+			? []
+			: [i + 1];
 	});
+}
+
+/** A read whose every bound name goes back into a utimes call of the test: a capture to restore, not a comparison. */
+function restores(/** @type {string} */ line, /** @type {string} */ body) {
+	const bound = line.match(/\b(?:const|let|var)\s+(?:\{([^}]*)\}|(\w+))\s*=/);
+	if (!bound) return false;
+	const names = (bound[1] ?? bound[2] ?? "")
+		.split(",")
+		.map((n) => n.split(":").at(-1)?.trim() ?? "")
+		.filter(Boolean);
+	const pins = [...body.matchAll(/\b(?:l|f)?utimes(?:Sync)?\(([^)]*)\)/g)].map(
+		(m) => m[1] ?? "",
+	);
+	return (
+		names.length > 0 &&
+		names.every((n) => pins.some((p) => new RegExp(`\\b${n}\\b`).test(p)))
+	);
 }
 
 function main() {
