@@ -2,6 +2,11 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
+			"match": "^pino: \\[InvestigationProcessor\\] Could not read runbooks before the run \\(not an Error\\)",
+			"why": "an api spec's run reads runbooks after its test tore the store down; seen once on main e43fb3b (job 148261033449)",
+			"ref": "#1392"
+		},
+		{
 			"match": "^console: src/(components/thread/ThreadPage\\.send\\.test\\.tsx|lib/thread-window/use-thread-window\\.test\\.tsx|components/shell/ThreadTree\\.row-grid\\.test\\.tsx|components/shell/ThreadTree\\.rest\\.test\\.tsx|components/thread/RewindDialog\\.test\\.tsx|components/shell/ThreadTree\\.ask-load\\.test\\.tsx|components/settings/HarnessSettings\\.turnLimit\\.test\\.tsx|components/shell/ThreadTree\\.needs\\.test\\.tsx|lib/api/hooks/use-investigation-events\\.window\\.test\\.tsx|components/investigation/transcript/nodes\\.rewind\\.test\\.tsx|components/home/PhoneHome\\.test\\.tsx|components/shell/ThreadTree\\.settle\\.test\\.tsx|components/settings/StagedCommand\\.test\\.tsx|components/shell/RowLines(\\.lazy-mark)?\\.test\\.tsx|components/thread/diff/TurnUndo\\.test\\.tsx|lib/api/hooks/use-settings-orpc\\.test\\.tsx|components/ui/toaster\\.test\\.tsx|lib/api/hooks/use-repositories-orpc\\.test\\.tsx|components/thread/diff/LazyTurnUndo\\.test\\.tsx|components/thread/use-rewind\\.test\\.tsx|lib/api/hooks/use-agent-setup-orpc\\.test\\.tsx|test/render\\.test\\.tsx|components/shell/ThreadList\\.filter-late\\.test\\.tsx|components/ui/toaster\\.retry\\.test\\.tsx|components/shell/ThreadList\\.filter\\.test\\.tsx|components/Sidebar\\.test\\.tsx|components/thread/diff/FileView\\.test\\.tsx|components/agent/AgentPicker\\.chip\\.test\\.tsx|components/thread/composer/use-composer-draft\\.save\\.test\\.tsx): (An update to .+ inside a test was not wrapped in act|A suspended resource finished loading inside a test|You called act\\(async)",
 			"why": "these frontend tests let a state update land after their last await",
 			"ref": "#1392"
