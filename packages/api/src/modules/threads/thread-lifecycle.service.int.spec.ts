@@ -480,9 +480,11 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		await prisma.cronJob.create({
 			data: { investigationId: id, name: "retry-job", schedule: "0 * * * *", prompt: "prompt", recurring: true, nextAt: now },
 		});
-		const busy = vi
-			.spyOn(lifecycle, "endThread")
-			.mockRejectedValueOnce(new Error("Transaction API error: Unable to start a transaction in the given time."));
+		// The error a busy database gave in CI, so the logged warning reads as the real one.
+		const busyError = Object.assign(new Error("Transaction API error: Unable to start a transaction in the given time."), {
+			name: "PrismaClientKnownRequestError",
+		});
+		const busy = vi.spyOn(lifecycle, "endThread").mockRejectedValueOnce(busyError);
 		try {
 			await lifecycle.teardownDue(now);
 			const kept = await prisma.investigation.findUnique({ where: { id }, select: { teardownAt: true } });

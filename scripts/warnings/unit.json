@@ -182,7 +182,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[Cron\\] (A cron pass failed|Cron for \\S+ waits): (Error: Cannot open database because the directory does not exist|Error: SQLite worker exited \\(1\\)|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
+			"match": "^pino: \\[Cron\\] (A cron pass failed|Cron for \\S+ waits): (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\)|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
 			"why": "a pass still running when its spec closes the database (folder removed, worker stopped, or the closing database refusing a new transaction); a teardown race",
 			"ref": "#1392"
 		},
