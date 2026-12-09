@@ -2329,3 +2329,26 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 		expect(entry?.effort).toBe("medium");
 	});
 });
+
+describe("a run's timeline line for an incident deleted under it", () => {
+	it("is dropped without an error, and nothing is written", async () => {
+		const { TimelineService } = await import("../../modules/timeline/timeline.service.js");
+		const real = new TimelineService(prisma);
+		timeline.create.mockImplementationOnce(
+			((dto: Parameters<typeof real.create>[0]) => real.create(dto)) as never,
+		);
+		const { ports } = realDispatch();
+
+		await expect(
+			ports.createTimelineEntry({
+				incidentId: "a-deleted-incident",
+				type: "investigation_completed",
+				title: "Investigation stopped",
+				description: "The investigation was cancelled before it completed.",
+				source: "ai_worker",
+				metadata: { investigationId: "a-run" },
+			}),
+		).resolves.toBeUndefined();
+		expect(await prisma.timelineEntry.count({ where: { incidentId: "a-deleted-incident" } })).toBe(0);
+	});
+});

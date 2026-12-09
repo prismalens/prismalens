@@ -83,7 +83,10 @@ import {
 	followUpRoute,
 	handoffPreflight,
 } from "../../modules/investigations/follow-up-route.js";
-import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
+import {
+	InvestigationsService,
+	isForeignKeyViolation,
+} from "../../modules/investigations/investigations.service.js";
 import {
 	runScope,
 	runScopeKey,
@@ -674,7 +677,10 @@ export class DispatchService
 				return true;
 			},
 			createTimelineEntry: async (dto: CreateTimelineEntryDto) => {
-				await this.timelineService.create(dto);
+				// An incident deleted under the run (P2003) has no timeline left to write to.
+				await this.timelineService.create(dto).catch((e: unknown) => {
+					if (!isForeignKeyViolation(e)) throw e;
+				});
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
