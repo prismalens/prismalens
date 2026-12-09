@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { resolveTheme } from "@pierre/diffs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { DIFF_THEMES } from "../../src/components/thread/diff/diff-themes";
+import { test } from "../steps/fixtures";
 import { sidewaysFaults } from "../steps/product";
 import {
 	hideQueryDevtools,

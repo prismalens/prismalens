@@ -5,7 +5,8 @@
  * The sidebar's thread list, Home and the Search palette (#1020): starting a
  * thread, settling, renaming and stopping from a row, and reaching places.
  */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const THREAD_ID = "f5555555-5555-4555-8555-555555555555";

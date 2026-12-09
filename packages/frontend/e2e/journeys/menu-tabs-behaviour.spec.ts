@@ -4,7 +4,8 @@
 /**
  * Menu and tabs rows on the design gallery (#1335). Both viewports run each row.
  */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { openGallery } from "../steps/gallery";
 import { visit } from "../steps/product";
 

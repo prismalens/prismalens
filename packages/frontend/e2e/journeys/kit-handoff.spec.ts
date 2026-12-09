@@ -6,7 +6,8 @@
  * when it does. A focused trigger keeps focus across that swap (#1335). Each
  * test holds the chunk, focuses the placeholder, then lets the chunk through.
  */
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { openGallery } from "../steps/gallery";
 import { visit } from "../steps/product";
 import { createIncidentByHand } from "./by-hand";

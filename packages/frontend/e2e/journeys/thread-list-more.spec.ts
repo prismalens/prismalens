@@ -6,7 +6,8 @@
  * Recents, its doors, an incident's threads as one row, and the Threads
  * page's filters.
  */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const RUN_ID = "f6666666-6666-4666-8666-666666666666";
