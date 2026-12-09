@@ -220,3 +220,10 @@ it("reads the installed app's workspace when the suite runs against pl up", asyn
 		"chromium > first run\n  pino: [Shipped] the installed app erred",
 	);
 });
+
+it("tears down a run that selected no tests: a stack nothing paired has no log to acknowledge", async () => {
+	await expect(serverWarningsTeardown()).resolves.toBeUndefined();
+	expect(await new ServerWarningsReporter({ allowlist }).onEnd(passed)).toBe(
+		undefined,
+	);
+});

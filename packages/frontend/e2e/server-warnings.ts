@@ -72,6 +72,8 @@ export async function logsAcknowledged(stacks: LogStack[]): Promise<void> {
 }
 
 async function acknowledged(stack: LogStack): Promise<void> {
+	// A run that selected no test on this stack never paired it, so nothing reached its API.
+	if (!existsSync(stack.pairedState)) return;
 	const { cookies } = JSON.parse(readFileSync(stack.pairedState, "utf8")) as {
 		cookies: { name: string; value: string }[];
 	};
