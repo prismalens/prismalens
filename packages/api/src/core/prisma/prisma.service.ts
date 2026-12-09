@@ -4,7 +4,7 @@
 import {
 	Injectable,
 	Logger,
-	OnModuleDestroy,
+	OnApplicationShutdown,
 	OnModuleInit,
 } from "@nestjs/common";
 import { prisma } from "@prismalens/database";
@@ -24,7 +24,7 @@ const db = prisma.$extends({
 });
 
 @Injectable()
-export class PrismaService implements OnModuleInit, OnModuleDestroy {
+export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 	private readonly logger = new Logger(PrismaService.name);
 
 	// Expose the prisma instance methods
@@ -282,7 +282,12 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 		}
 	}
 
-	async onModuleDestroy(): Promise<void> {
+	/**
+	 * The last shutdown phase, after every final write (those finish by
+	 * `beforeApplicationShutdown`) and after HTTP closes: a query after the
+	 * disconnect would silently reopen SQLite and hold its files open.
+	 */
+	async onApplicationShutdown(): Promise<void> {
 		await prisma.$disconnect();
 		this.logger.debug("Database connection closed");
 	}

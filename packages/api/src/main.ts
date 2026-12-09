@@ -426,4 +426,5 @@ async function bootstrap() {
 	}
 }
 
-bootstrap();
+/** Settles once the API listens; `pl up` waits on it before probing readiness. */
+export const startup = bootstrap();

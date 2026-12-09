@@ -876,27 +876,12 @@ describe("repo-source.service", () => {
 	// A .gitconfig value reads a backslash as an escape: Windows paths go in with forward slashes (#1154).
 	const gitPath = (p: string | undefined) => String(p).replaceAll("\\", "/");
 
-	describe("against Git HTTP server fixture", () => {
-		let server: GitHttpServer;
-		let tempHome: string;
-
-		beforeEach(async () => {
-			server = await startGitHttpServer({ tls: true });
-			tempHome = tmp("pl-home-");
+	it("T9: parent GIT_ASKPASS and SSH_ASKPASS point at scripts that touch a file; validate with source none against a 401 fails in < 5 s with no-credential, files untouched", async () => {
+		// Plain HTTP and no seeded repo: the server answers 401 by path, so setup runs no process.
+		const server = await startGitHttpServer({ tls: false });
+		try {
+			const tempHome = tmp("pl-home-");
 			vi.stubEnv("HOME", tempHome);
-			writeFileSync(
-				join(tempHome, ".gitconfig"),
-				`[http]\n\tsslCAInfo = ${gitPath(server.caFile)}
-	schannelUseSSLCAInfo = true
-	schannelCheckRevoke = false\n`,
-			);
-		});
-
-		afterEach(async () => {
-			await server.close();
-		});
-
-		it("T9: parent GIT_ASKPASS and SSH_ASKPASS point at scripts that touch a file; validate with source none fails in < 5 s with no-credential, files untouched", async () => {
 			const touchedAskpass = join(tempHome, "touched-git-askpass");
 			const touchedSshAskpass = join(tempHome, "touched-ssh-askpass");
 			const gitAskpassScript = join(tempHome, "git-askpass.sh");
@@ -916,7 +901,7 @@ describe("repo-source.service", () => {
 			vi.stubEnv("GIT_ASKPASS", gitAskpassScript);
 			vi.stubEnv("SSH_ASKPASS", sshAskpassScript);
 
-			const repoUrl = server.addRepo("reject-repo", { kind: "reject-401" });
+			server.setMode("reject-repo", { kind: "reject-401" });
 			const service = new RepoSourceService();
 
 			const start = Date.now();
@@ -924,7 +909,7 @@ describe("repo-source.service", () => {
 			try {
 				await service.validate({
 					kind: "url",
-					source: repoUrl,
+					source: `${server.url}/reject-repo.git`,
 					credential: new GitCredential({
 						source: "none",
 						label: "public",
@@ -939,8 +924,34 @@ describe("repo-source.service", () => {
 			expect(durationMs).toBeLessThan(5000);
 			expect(failure).toBeInstanceOf(GitFailure);
 			expect((failure as GitFailure).code).toBe("no-credential");
+			expect(server.requests.map((r) => `${r.method} ${r.path}`)).toContain(
+				"GET /reject-repo.git/info/refs",
+			);
 			expect(existsSync(touchedAskpass)).toBe(false);
 			expect(existsSync(touchedSshAskpass)).toBe(false);
+		} finally {
+			await server.close();
+		}
+	});
+
+	describe("against Git HTTP server fixture", () => {
+		let server: GitHttpServer;
+		let tempHome: string;
+
+		beforeEach(async () => {
+			server = await startGitHttpServer({ tls: true });
+			tempHome = tmp("pl-home-");
+			vi.stubEnv("HOME", tempHome);
+			writeFileSync(
+				join(tempHome, ".gitconfig"),
+				`[http]\n\tsslCAInfo = ${gitPath(server.caFile)}
+	schannelUseSSLCAInfo = true
+	schannelCheckRevoke = false\n`,
+			);
+		});
+
+		afterEach(async () => {
+			await server.close();
 		});
 
 		it("T9c: source connection, helper configured, reject-401 -> token-rejected, HELPER_LOG empty, server saw exactly one Authorization header", async () => {

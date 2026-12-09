@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { describe, expect, it } from "vitest";
 import {
 	ACCESS_LEVEL_LABEL,
@@ -125,9 +126,7 @@ describe("permission labels and word guard (#673 w21 ruling 2026-10-10)", () => 
 		expect(NO_SANDBOX).toBe("No sandbox on this machine.");
 	});
 
-	it("word guard over ACCESS_LEVEL_LINE, NO_SANDBOX, and every row line", async () => {
-		const { HARNESS_REGISTRY } = await import("@prismalens/config/harness");
-
+	it("word guard over ACCESS_LEVEL_LINE, NO_SANDBOX, and every row line", () => {
 		const forbidden = /\bnever\b|\bonly\b|without sending|PrismaLens refuses/i;
 
 		const lines: string[] = [

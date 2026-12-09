@@ -3,16 +3,11 @@
 
 /**
  * A local git server for tests (#673): `git http-backend` over bare repos, one mode per repo.
- * HTTPS uses a throwaway self-signed certificate from `openssl`; point git at `caFile` (`http.sslCAInfo`).
+ * HTTPS serves the run's one self-signed certificate (`vitest.medium.global-setup.ts`);
+ * point git at `caFile` (`http.sslCAInfo`).
  */
 import { execFileSync, spawn } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import {
 	createServer as createHttpServer,
 	type IncomingMessage,
@@ -22,6 +17,7 @@ import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inject } from "vitest";
 import { GIT_LOCAL_ENV_VARS } from "../git-env.js";
 
 export type RepoMode =
@@ -73,41 +69,6 @@ function git(args: string[], cwd: string): string {
 	return execFileSync("git", args, { cwd, env: FIXTURE_GIT_ENV })
 		.toString()
 		.trim();
-}
-
-function selfSignedCert(dir: string): {
-	key: string;
-	cert: string;
-	caFile: string;
-} {
-	const keyFile = join(dir, "key.pem");
-	const caFile = join(dir, "cert.pem");
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-nodes",
-			"-keyout",
-			keyFile,
-			"-out",
-			caFile,
-			"-days",
-			"1",
-			"-subj",
-			"/CN=127.0.0.1",
-			"-addext",
-			"subjectAltName=IP:127.0.0.1,DNS:localhost",
-		],
-		{ stdio: "ignore" },
-	);
-	return {
-		key: readFileSync(keyFile, "utf8"),
-		cert: readFileSync(caFile, "utf8"),
-		caFile,
-	};
 }
 
 /** Splits a CGI response into its header block and the start of its body. */
@@ -221,7 +182,7 @@ export async function startGitHttpServer(
 		});
 	};
 
-	const cert = tls ? selfSignedCert(base) : null;
+	const cert = tls ? inject("gitFixtureCert") : null;
 	const server = cert
 		? createHttpsServer({ key: cert.key, cert: cert.cert }, handler)
 		: createHttpServer(handler);

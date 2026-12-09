@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { rootOf, treeOf } from "./windows-process-tree.mjs";
+
+const spawnedAt = 1_000_000;
+const ids = (tree) => tree.map((p) => p.ProcessId).sort((a, b) => a - b);
+const tree = (all) => ids(treeOf(all, [rootOf(all, 10, spawnedAt)]));
+
+test("a process whose stale parent id names a reused pid is not in the tree", () => {
+	assert.deepEqual(
+		tree([
+			{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 5 },
+			{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+			{ ProcessId: 30, ParentProcessId: 20, Created: spawnedAt + 900 },
+			// 40 predates 30: its parent was an earlier process that held pid 30.
+			{ ProcessId: 40, ParentProcessId: 30, Created: spawnedAt - 5_000 },
+			// 50 predates the root: its parent was an earlier holder of pid 10.
+			{ ProcessId: 50, ParentProcessId: 10, Created: spawnedAt - 9_000 },
+		]),
+		[10, 20, 30],
+	);
+});
+
+test("an exited root still owns the orphans it left, and not a later holder of its pid or that holder's children", () => {
+	assert.deepEqual(
+		tree([
+			{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+			{ ProcessId: 21, ParentProcessId: 20, Created: spawnedAt + 60 },
+			{ ProcessId: 60, ParentProcessId: 10, Created: spawnedAt - 1 },
+		]),
+		[20, 21],
+	);
+	const root = { ProcessId: 10, Created: spawnedAt + 5 };
+	const later = [
+		{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 500 },
+		{ ProcessId: 11, ParentProcessId: 10, Created: spawnedAt + 600 },
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+	];
+	assert.deepEqual(ids(treeOf(later, [root])), [20]);
+});
+
+test("a child whose parent was ended after the last listing is still found through that parent", () => {
+	const parent = {
+		ProcessId: 20,
+		ParentProcessId: 10,
+		Created: spawnedAt + 50,
+	};
+	const root = { ProcessId: 10, Created: spawnedAt + 5 };
+	const now = [{ ProcessId: 25, ParentProcessId: 20, Created: spawnedAt + 70 }];
+	assert.deepEqual(ids(treeOf(now, [root, parent])), [25]);
+});
