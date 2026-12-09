@@ -23,6 +23,7 @@ import {
 	mkdirSync,
 	openSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -261,9 +262,14 @@ function watchRestartRequest(
 		busy = true;
 		rmSync(request, { force: true });
 		rmSync(done, { force: true });
+		// Written whole, then renamed: the test reads it as soon as it exists.
+		const answer = (/** @type {unknown} */ body) => {
+			writeFileSync(`${done}.tmp`, JSON.stringify(body));
+			renameSync(`${done}.tmp`, done);
+		};
 		restartApi()
-			.then((pids) => writeFileSync(done, JSON.stringify(pids)))
-			.catch((e) => writeFileSync(done, JSON.stringify({ error: String(e) })))
+			.then(answer)
+			.catch((e) => answer({ error: String(e) }))
 			.finally(() => {
 				busy = false;
 			});

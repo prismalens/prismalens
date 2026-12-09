@@ -181,6 +181,8 @@ test("nightly runs the Windows basic journeys and the crash-reopen journey at it
 		(s) => s.name === "Run the basic journeys",
 	);
 	assert.equal(journeys.env.ALSO, "${{ inputs.windows_specs }}");
+	// The basic journeys run on every leg; the chromium project excludes their spec.
+	assert.match(journeys.run, /test:e2e --project=basic-journeys \$\{ALSO:\+/);
 	assert.match(
 		journeys.run,
 		/\$\{ALSO:\+--project=chromium e2e\/journeys\/basic-journeys\.spec\.ts \$ALSO\}/,
