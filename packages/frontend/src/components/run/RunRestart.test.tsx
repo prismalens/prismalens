@@ -185,6 +185,24 @@ describe("an interrupted run's ended card (#981)", () => {
 		).toBeNull();
 	});
 
+	it("says the agent exited, not that PrismaLens stopped, when an agent exit cut the run (#1334 L3)", async () => {
+		const exit = {
+			kind: "run_interrupted",
+			runId: RUN_ID,
+			branchId: "run",
+			path: [],
+			seq: 1,
+			label: null,
+			ts: MONDAY,
+			reason: "agent_exit",
+		} as unknown as CanonicalEvent;
+		await renderTranscript([exit], {}, interrupted);
+		expect(container.querySelector('[role="separator"]')?.textContent).toBe(
+			`The agent exited at ${formatDayClock(MONDAY, NOW)}`,
+		);
+		expect(container.textContent).not.toContain("PrismaLens stopped");
+	});
+
 	it("an interrupted run's page has exactly one Resume (#1010)", async () => {
 		const items = deriveTranscript([], { run: interrupted });
 		await act(async () => {

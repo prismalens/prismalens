@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	BeforeApplicationShutdown,
 	Inject,
@@ -280,6 +281,18 @@ export function turnIdOf(payload: string, id: string): string {
 		// An unreadable payload is a legacy one.
 	}
 	return `legacy-${id}`;
+}
+
+/** The cut turn a continuation's job came from, else its own turn. */
+function fromTurnOf(payload: string): string | null {
+	try {
+		const turn = (
+			JSON.parse(payload) as { turn?: { id?: unknown; from?: unknown } }
+		).turn;
+		if (typeof turn?.from === "string") return turn.from;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {}
+	return null;
 }
 
 /** An unlinked check's frozen subject and brief from its stored snapshot, for its follow-up job (#979). */
@@ -1296,7 +1309,7 @@ export class DispatchService
 		for (const row of rows) {
 			const job = await this.prisma.job.findUnique({
 				where: { investigationId: row.id },
-				select: { status: true, payload: true },
+				select: { status: true, payload: true, claimedAt: true },
 			});
 			if (job?.status === "pending") {
 				waiting.push(row);
@@ -1352,7 +1365,7 @@ export class DispatchService
 				await this.cancelPendingJob(row.id);
 				const job = await this.prisma.job.findUnique({
 					where: { investigationId: row.id },
-					select: { status: true, payload: true },
+					select: { status: true, payload: true, claimedAt: true },
 				});
 				await this.endAtBoot(row, job, false, RESTART_REASON).catch((e) =>
 					this.logger.warn(
@@ -1549,7 +1562,7 @@ export class DispatchService
 
 	private async endAtBoot(
 		row: { id: string; kind: string },
-		job: { status: string; payload: string } | null,
+		job: { status: string; payload: string; claimedAt?: Date | null } | null,
 		stopped: boolean,
 		reason = job ? RESTART_REASON : UNQUEUED_REASON,
 		notResumed?: string,
@@ -1586,7 +1599,12 @@ export class DispatchService
 			);
 		}
 		// The cut turn is the one Resume continues; a follow-up put back keeps its standing (#1334 L3).
-		if (!stopped && job)
+		// A turn that recorded its end is not cut: Resume would run it again.
+		if (
+			!stopped &&
+			job &&
+			!(await this.finishedTurn(row.id, job.claimedAt ?? null))
+		)
 			await this.prisma.investigation.updateMany({
 				where: { id: row.id, status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
 				data: { cutTurnId: turnIdOf(job.payload, row.id), cutCause: "restart" },
@@ -2630,7 +2648,12 @@ export class DispatchService
 				continue;
 			}
 			boot.keep.add(id);
-			const landed = await this.refuseRecovery(id, resume, reason).then(
+			const landed = await this.refuseRecovery(
+				id,
+				resume,
+				reason,
+				job.payload,
+			).then(
 				() => true,
 				(e: Error) => {
 					this.logger.warn(
@@ -2688,11 +2711,11 @@ export class DispatchService
 		// An interrupted switch still goes to the agent its job chose (#1168).
 		const plan = await this.planFollowUp(inv, to);
 		return notResumedReason({
-			enabled: boot.enabled,
 			now: boot.now,
 			// The activity carried from the boot that re-armed it; a refusal's own writes never refresh it.
 			lastActivityAt: new Date(restart.lastActivityAt),
-			// The cap stops automatic continuations; one the user clicked is theirs to start.
+			// The setting and the cap stop automatic continuations; one the user clicked is theirs to start.
+			enabled: boot.enabled || restart.by === "operator",
 			attempt: restart.by === "operator" ? 1 : restart.attempt,
 			bootLoop: boot.bootLoop,
 			contained: boot.contained.get(id) ?? true,
@@ -2710,6 +2733,7 @@ export class DispatchService
 		id: string,
 		resume: NonNullable<InvestigationJobData["resume"]>,
 		reason: string,
+		payload: string,
 	): Promise<void> {
 		const failed = resume.restore.status === "failed";
 		await this.prisma.$transaction(async (tx) => {
@@ -2725,6 +2749,9 @@ export class DispatchService
 					liveTurn: null,
 					stopRequestedAt: null,
 					...(failed ? { endReason: "interrupted" } : {}),
+					// The turn stays cut, so Resume is still offered for it (#1334 L3-01).
+					cutTurnId: turnIdOf(payload, id),
+					cutCause: resume.restart?.cause ?? "restart",
 				},
 			});
 			await new PrismaJobStore(
@@ -2935,8 +2962,8 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 		);
-		// The continuation is the cut turn itself, so a duplicate click can tell it apart.
-		data.turn = { id: turnId, retries: original.turn?.retries ?? 0 };
+		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
+		data.turn = { id: randomUUID(), retries: 0, from: turnId };
 		if (
 			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
 		)
@@ -3051,7 +3078,7 @@ export class DispatchService
 				where: { investigationId: id },
 				select: { payload: true },
 			});
-			return job && turnIdOf(job.payload, id) === turnId
+			return job && fromTurnOf(job.payload) === turnId
 				? RESUMING_CUT
 				: STALE_CUT;
 		}

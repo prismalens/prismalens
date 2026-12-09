@@ -2020,6 +2020,9 @@ export function deriveTranscript(
 	const standing = standingAt >= 0 ? items[standingAt] : undefined;
 	if (run?.endReason === "interrupted" && standing?.kind === "end") {
 		const stoppedAt = standing.at ?? run.completedAt ?? lastTs;
+		const cut = events.findLast((e) => e.kind === "run_interrupted");
+		const exited =
+			cut?.kind === "run_interrupted" && cut.reason === "agent_exit";
 		// The dock says it once, with Resume; the transcript keeps only when (#1101 cat 23).
 		items.splice(
 			standingAt,
@@ -2029,7 +2032,7 @@ export function deriveTranscript(
 						{
 							kind: "divider" as const,
 							key: "interrupted-at",
-							text: `PrismaLens stopped at ${formatDayClock(stoppedAt, Date.now())}`,
+							text: `${exited ? "The agent exited" : "PrismaLens stopped"} at ${formatDayClock(stoppedAt, Date.now())}`,
 							separator: true,
 						},
 					]

@@ -160,16 +160,38 @@ describe("chunkLoader (#1334 L3)", () => {
 	});
 });
 
+it("the deadline also ends a wait on a build probe that hangs (#1334 L3)", async () => {
+	const e = env(["unreachable"]);
+	let fire = () => {};
+	e.deadline = new Promise<void>((r) => {
+		fire = r;
+	});
+	e.build = () => new Promise<Build>(() => {});
+	const hung = chunkLoader(e)(() => Promise.reject(FETCH_FAILED())).catch(
+		(x: unknown) => x,
+	);
+	fire();
+
+	expect(isChunkUnavailable(await hung)).toBe(true);
+});
+
 describe("buildOf (#1334 L3)", () => {
 	const ours = "/assets/index-BqX1.js";
 	const shell = (entry: string) =>
-		`<!doctype html><html><head><link rel="modulepreload" crossorigin href="${entry}"></head><body><div id="root"></div></body></html>`;
+		`<!doctype html><html><head><script>window.__plEarly={at:1,res:{}};</script><link rel="modulepreload" crossorigin href="${entry}"></head><body><div id="root"></div></body></html>`;
 
 	it("reads this build, a new build, or a page that is not PrismaLens at all", () => {
 		expect(buildOf(shell(ours), ours)).toBe("same");
 		expect(buildOf(shell("/assets/index-Zz9Q.js"), ours)).toBe("new");
 		expect(
 			buildOf("<html><body><h1>Down for maintenance</h1></body></html>", ours),
+		).toBe("unreachable");
+		// A maintenance page built with Vite has an index entry of its own, but not PrismaLens's shell.
+		expect(
+			buildOf(
+				'<html><head><script type="module" src="/assets/index-maintenance123.js"></script></head></html>',
+				ours,
+			),
 		).toBe("unreachable");
 		expect(buildOf(shell("/assets/index-Zz9Q.js"), null)).toBe("same");
 	});

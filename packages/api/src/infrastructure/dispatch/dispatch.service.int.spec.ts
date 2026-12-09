@@ -1743,7 +1743,11 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 		await boot();
 
-		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted" });
+		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted", cutTurnId: null });
+		// No cut, so Resume cannot run the finished turn again (#1334 L3-01).
+		await expect(recovering().service.resumeInterrupted(row.id, row.id)).rejects.toThrow(
+			new FollowUpRefused("Only an interrupted turn can be resumed."),
+		);
 	});
 
 	it("a recovery an earlier boot re-armed but never started is checked again (OBJ-013)", async () => {
@@ -2032,13 +2036,52 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await service.resumeInterrupted(row.id, TURN);
 		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null, cutCause: null });
 		const data = await payloadOf(row.id);
-		expect(data.turn).toEqual({ id: TURN, retries: 0 });
+		expect(data.turn).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), retries: 0, from: TURN });
 		expect(data.resume).toMatchObject({ restore: ask.restore, restart: { attempt: 1, by: "operator" } });
 
 		await expect(service.resumeInterrupted(row.id, TURN)).rejects.toThrow(
 			new FollowUpRefused("This turn is already resuming."),
 		);
 		await service.onApplicationShutdown();
+	});
+
+	it("a Resume the user clicked survives a restart with Resume after a restart off (#1334 L3-01)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, inc.id, { turn: { id: "turn-1", retries: 0 } }, "failed");
+		await recovering().service.resumeInterrupted(row.id, "turn-1");
+
+		await boot({ enabled: false });
+
+		expect(await read(row.id)).toMatchObject({ status: "pending", error: null });
+	});
+
+	it("a continuation a later start refuses leaves its turn cut, so Resume is still offered (#1334 L3-01)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
+		await job(row.id, inc.id, { resume: recoveryOf(1), turn: { id: "turn-7", retries: 0 } }, "pending");
+
+		await boot({ enabled: false });
+
+		expect(await read(row.id)).toMatchObject({ status: "failed", endReason: "interrupted", cutTurnId: "turn-7", cutCause: "restart" });
+	});
+
+	it("a stale Resume never continues a later cut of the same turn (#1334 L3-01)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-5", cutCause: "agent_exit", error: "x" });
+		await job(row.id, inc.id, { turn: { id: "turn-5", retries: 0 } }, "failed");
+		const { service } = recovering();
+		await service.resumeInterrupted(row.id, "turn-5");
+		await expect(service.resumeInterrupted(row.id, "turn-5")).rejects.toThrow(new FollowUpRefused("This turn is already resuming."));
+		// The continuation's agent exits again: its turn is cut under the id its job carries.
+		const continued = (await payloadOf(row.id)).turn?.id ?? "";
+		await prisma.investigation.update({ where: { id: row.id }, data: { status: "failed", cutTurnId: continued, cutCause: "agent_exit" } });
+		await prisma.job.updateMany({ where: { investigationId: row.id }, data: { status: "failed" } });
+
+		await expect(service.resumeInterrupted(row.id, "turn-5")).rejects.toThrow(
+			new FollowUpRefused("That turn is no longer the one to resume. Reload the thread."),
+		);
+		expect(await read(row.id)).toMatchObject({ status: "failed", cutTurnId: continued });
 	});
 
 	it("two Resume clicks on one cut turn at once admit one; the other is refused (#1334 L3-01)", async () => {

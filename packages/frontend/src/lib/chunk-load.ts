@@ -61,33 +61,37 @@ export function chunkLoader(env: ChunkEnv) {
 		const deadline = env.after(CHUNK_DEADLINE_MS).then(() => {
 			throw unreachable();
 		});
+		const bounded = <V>(p: Promise<V>) => Promise.race([p, deadline]);
 		for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
 			try {
-				return await Promise.race([attempt(), deadline]);
+				return await bounded(attempt());
 			} catch (error) {
 				if (isChunkUnavailable(error)) throw error;
 				if (!FETCH_FAILED.test(String((error as Error)?.message))) throw error;
-				if ((await env.build()) === "new") {
+				if ((await bounded(env.build())) === "new") {
 					if (reloadOnce()) return new Promise<never>(() => {});
 					throw new ChunkUnavailable(
 						"PrismaLens was updated and this part of the page could not load.",
 					);
 				}
 				if (env.now() - start >= CHUNK_DEADLINE_MS) throw unreachable();
-				await env.sleep(wait);
+				await bounded(env.sleep(wait));
 			}
 		}
 	};
 }
 
 const ENTRY = /\/assets\/index-[\w-]+\.js/;
+/** PrismaLens's own inline shell script (lib/first-paint.ts); a maintenance page has none. */
+const SHELL = "window.__plEarly";
 
 /**
- * What `/` serves, against this page's entry chunk. Only a page with a PrismaLens entry is a
- * build: a proxy's maintenance page answers 200 too, and reloading onto it loses the page.
+ * What `/` serves, against this page's entry chunk. Only PrismaLens's own shell is a build:
+ * a proxy's maintenance page answers 200 too, and reloading onto it loses the page.
  */
 export function buildOf(html: string, entry: string | null): Build {
 	if (!entry) return "same";
+	if (!html.includes(SHELL)) return "unreachable";
 	if (html.includes(entry)) return "same";
 	return ENTRY.test(html) ? "new" : "unreachable";
 }

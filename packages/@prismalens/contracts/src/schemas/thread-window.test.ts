@@ -366,6 +366,18 @@ describe("indexEntryOf for provider stops (#1101 categories 14 and 17)", () => {
 		expect(mark(blocked("spend_cap"))).toEqual(["blocked", "spend_cap"]);
 	});
 
+	it("names what interrupted a run in its rail entry (#1334 L3)", () => {
+		const exit = { kind: "run_interrupted", ...base, reason: "agent_exit" } as CanonicalEvent;
+		expect(indexEntryOf(exit)?.[3]).toBe("Interrupted by agent exit");
+		const continued = {
+			kind: "operator_message",
+			...base,
+			text: "continue",
+			via: { restart: { stoppedAt: "2026-07-04T23:59:00Z", resumedAt: "2026-07-05T00:00:00Z", by: "auto", cause: "agent_exit" } },
+		} as CanonicalEvent;
+		expect(indexEntryOf(continued)?.[3]).toBe("Interrupted by agent exit");
+	});
+
 	it("marks an interrupted run as a restart, and a classified error by its stop", () => {
 		expect(
 			mark({ kind: "run_interrupted", ...base, reason: "restart" } as CanonicalEvent),

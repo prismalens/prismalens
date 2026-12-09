@@ -2450,11 +2450,12 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Set on a project, service or no-subject thread (#1020). */
 		thread: ThreadRunSchema.optional(),
 		investigationId: z.string(),
-		/** This turn's id, kept by every continuation of it; `retries` counts in-place retries before its prompt (#1334 L3). */
+		/** This turn's id; `retries` counts in-place retries before its prompt; `from` names the cut turn a Resume continues (#1334 L3). */
 		turn: z
 			.object({
 				id: z.string().min(1).max(80),
 				retries: z.number().int().min(0),
+				from: z.string().min(1).max(80).optional(),
 			})
 			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),

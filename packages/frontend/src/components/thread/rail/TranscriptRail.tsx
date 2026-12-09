@@ -144,7 +144,11 @@ export function railItems(
 				else breaks.set(turn, [at]);
 			}
 			if (items[items.length - 1]?.kind === brk) continue;
-			const name = markLabel(mark, detail);
+			// An interruption's entry names its cause; the mark alone says only "restart".
+			const name =
+				mark === "restart" && text.startsWith("Interrupted")
+					? text
+					: markLabel(mark, detail);
 			const why = text.trim();
 			items.push({
 				id: key,

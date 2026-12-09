@@ -6,6 +6,7 @@ import {
 	agentName,
 	type CanonicalEvent,
 	type FailureMode,
+	interruptedLabel,
 	type LimitWindow,
 	type ThreadSession,
 } from "@prismalens/contracts";
@@ -235,7 +236,7 @@ export function stopMarkName(
 		case "resumed":
 			return e.reason === "limit_reset" ? "Resumed after the stop" : null;
 		case "run_interrupted":
-			return "Interrupted by restart";
+			return interruptedLabel(e.reason);
 		default:
 			return null;
 	}
@@ -300,7 +301,7 @@ export function stopNodeLine(
 					? "Compacted while idle"
 					: "Woke up";
 		case "run_interrupted":
-			return "Interrupted by restart";
+			return interruptedLabel(e.reason);
 		default:
 			return null;
 	}
