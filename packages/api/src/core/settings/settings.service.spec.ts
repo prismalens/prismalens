@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
+import type { ModuleRef } from "@nestjs/core";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { SettingsService } from "./settings.service.js";
 
 describe("SettingsService (#1066)", () => {
@@ -109,6 +111,37 @@ describe("SettingsService (#1066)", () => {
 		await expect(service.factoryReset()).rejects.toThrow(refusal);
 		expect(fakeTx.job.count).toHaveBeenCalledWith({
 			where: { status: { in: ["pending", "running"] } },
+		});
+		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
+	});
+
+	it("resetData and factoryReset refuse while this process still runs a job the database already shows cancelled, and delete nothing", async () => {
+		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
+		const fakeTx = {
+			// A cancel with no receiver marks the job cancelled while its run still unwinds (#1372).
+			investigation: { ...del(), count: vi.fn(async () => 0) },
+			job: { count: vi.fn(async () => 0) },
+			recommendation: del(),
+		};
+		const prisma = {
+			investigation: fakeTx.investigation,
+			job: fakeTx.job,
+			$transaction: vi.fn(
+				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
+			),
+		} as unknown as PrismaService;
+		const moduleRef = {
+			get: vi.fn(() => ({ runsInFlight: () => 2 })),
+		} as unknown as ModuleRef;
+		const service = new SettingsService(prisma, moduleRef);
+		const refusal =
+			"2 investigation(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
+
+		await expect(service.resetData()).rejects.toThrow(refusal);
+		await expect(service.factoryReset()).rejects.toThrow(refusal);
+		await expect(service.activeRunCount()).resolves.toBe(2);
+		expect(moduleRef.get).toHaveBeenCalledWith(DispatchService, {
+			strict: false,
 		});
 		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
 	});

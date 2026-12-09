@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 
@@ -39,7 +41,19 @@ export class ResetInProgressError extends Error {
 
 @Injectable()
 export class SettingsService {
-	constructor(private prisma: PrismaService) {}
+	constructor(
+		private prisma: PrismaService,
+		// Resolved per reset: dispatch reads the resetting flag, so a constructor import would loop.
+		@Optional() private readonly moduleRef?: ModuleRef,
+	) {}
+
+	/** Runs this process still holds; a test builds the service without a dispatcher. */
+	private runsInFlight(): number {
+		return (
+			this.moduleRef?.get(DispatchService, { strict: false }).runsInFlight() ??
+			0
+		);
+	}
 
 	/**
 	 * True while a reset transaction is open (#662 review).
@@ -98,7 +112,7 @@ export class SettingsService {
 
 	/** Investigations queued or running; a reset under them deletes rows a run is still writing (#605 edge 28). */
 	async activeRunCount(): Promise<number> {
-		return liveRuns(this.prisma);
+		return Math.max(await liveRuns(this.prisma), this.runsInFlight());
 	}
 
 	/**
@@ -108,7 +122,7 @@ export class SettingsService {
 	 * serializable, so a count inside the transaction that deletes is decisive.
 	 */
 	private async refuseIfRunning(tx: LiveRunCounts): Promise<void> {
-		const active = await liveRuns(tx);
+		const active = Math.max(await liveRuns(tx), this.runsInFlight());
 		if (active > 0) throw new ActiveRunsError(active);
 	}
 
