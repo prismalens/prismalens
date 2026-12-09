@@ -314,12 +314,11 @@ describe("SettingsController log mark (#1372)", () => {
 		return routes.logMark["~orpc"].handler;
 	}
 
-	it("logs the owner's mark, then answers only after the log transport flushed", async () => {
+	it("writes the owner's mark at any log level, then answers only after the log transport flushed", async () => {
 		const order: string[] = [];
-		const writes = vi.spyOn(Logger, "writes").mockReturnValue(true);
-		const info = vi
-			.spyOn(Logger.prototype, "info")
-			.mockImplementation((m: string) => void order.push(`info ${m}`));
+		const mark = vi
+			.spyOn(Logger, "mark")
+			.mockImplementation((m: string) => void order.push(`mark ${m}`));
 		let flushed = () => {};
 		const flush = vi.spyOn(Logger, "flush").mockImplementation(
 			() =>
@@ -337,38 +336,17 @@ describe("SettingsController log mark (#1372)", () => {
 				},
 			);
 			for (let i = 0; i < 10; i++) await Promise.resolve();
-			expect([answered, order]).toEqual([false, ["info Log mark teardown-1", "flush"]]);
+			expect([answered, order]).toEqual([false, ["mark Log mark teardown-1", "flush"]]);
 			flushed();
 			await expect(answer).resolves.toEqual({ written: true });
-			expect(writes).toHaveBeenCalledWith("info");
 		} finally {
-			writes.mockRestore();
-			info.mockRestore();
+			mark.mockRestore();
 			flush.mockRestore();
 		}
 	});
 
-	it("refuses a mark the log level would not write, and writes nothing", async () => {
-		const writes = vi.spyOn(Logger, "writes").mockReturnValue(false);
-		const info = vi.spyOn(Logger.prototype, "info");
-		try {
-			await expect(
-				Promise.resolve().then(() =>
-					logMark()({ input: { mark: "teardown-1" }, context: host }),
-				),
-			).rejects.toMatchObject({
-				code: "PRECONDITION_FAILED",
-				message: "The log level writes no info record, so the mark would not reach the log.",
-			});
-			expect(info).not.toHaveBeenCalled();
-		} finally {
-			writes.mockRestore();
-			info.mockRestore();
-		}
-	});
-
 	it("refuses a device that is not the owner and writes nothing", async () => {
-		const info = vi.spyOn(Logger.prototype, "info");
+		const info = vi.spyOn(Logger, "mark");
 		try {
 			await expect(
 				Promise.resolve().then(() =>

@@ -31,6 +31,7 @@ export const REDACT_PATHS = [
 interface FlushableStream {
 	flush?: (cb?: (err?: Error) => void) => void;
 	flushSync?: () => void;
+	write?: (chunk: string) => void;
 }
 
 let rootPino: PinoLogger | null = null;
@@ -119,9 +120,15 @@ export class Logger {
 		currentServiceInfo = null;
 	}
 
-	/** Whether a record at `level` reaches the log at all under the configured level. */
-	static writes(level: "debug" | "info" | "warn" | "error"): boolean {
-		return getRootPino().isLevelEnabled(level);
+	/**
+	 * Writes `msg` to the log file as an info record at any configured level, in order with every
+	 * record before it: a sync point a reader can wait for, not a message (#1372).
+	 */
+	static mark(msg: string): void {
+		getRootPino();
+		fileTransportStream?.write?.(
+			`${JSON.stringify({ level: 30, time: Date.now(), msg })}\n`,
+		);
 	}
 
 	/** Wait for the file transport worker to finish writing buffered records before exiting. */

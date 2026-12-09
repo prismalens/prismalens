@@ -23,8 +23,6 @@ import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
 
-const markLog = new Logger("LogMark");
-
 @UseGuards(MutationThrottleGuard)
 @Controller()
 export class SettingsController {
@@ -54,12 +52,7 @@ export class SettingsController {
 			logMark: implement(settingsContract.about.logMark).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request, "Only the owner can mark the log.");
-					if (!Logger.writes("info"))
-						throw new ORPCError("PRECONDITION_FAILED", {
-							message:
-								"The log level writes no info record, so the mark would not reach the log.",
-						});
-					markLog.info(`Log mark ${input.mark}`);
+					Logger.mark(`Log mark ${input.mark}`);
 					await Logger.flush();
 					return { written: true as const };
 				},
