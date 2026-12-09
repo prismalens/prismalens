@@ -839,7 +839,8 @@ test("the limits replay runs in its own leg in both clock modes, and the api's o
 	assert.match(later.run, /vitest run \$SELECT --exclude /);
 });
 
-test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {
+/** A git repo with a frontend e2e tree, committed as `base`, and a helper to commit a change on top. */
+function draftRepo() {
 	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
 	const git = (...args) => {
 		const r = spawnSync(
@@ -849,31 +850,69 @@ test("a draft that changes a @reset-data spec runs the reset projects with one w
 		);
 		assert.equal(r.status, 0, r.stderr);
 	};
-	const journeys = join(repo, "packages", "frontend", "e2e", "journeys");
-	const spec = join(journeys, "wipe.spec.ts");
-	mkdirSync(journeys, { recursive: true });
+	const e2e = join(repo, "packages", "frontend", "e2e");
+	mkdirSync(join(e2e, "journeys"), { recursive: true });
 	git("init", "-q");
-	writeFileSync(spec, 'test("wipes @reset-data", () => {});\n');
+	for (const f of [
+		"journeys/wipe.spec.ts",
+		"journeys/other.spec.ts",
+		"steps.ts",
+	])
+		writeFileSync(join(e2e, f), "// base\n");
 	git("add", ".");
 	git("commit", "-qm", "base");
-	writeFileSync(spec, 'test("wipes twice @reset-data", () => {});\n');
-	git("commit", "-qam", "change the reset spec");
+	const change = (/** @type {Record<string, string | null>} */ files) => {
+		for (const [f, text] of Object.entries(files))
+			if (text === null) git("rm", "-q", join(e2e, f));
+			else writeFileSync(join(e2e, f), text);
+		git("add", "-A");
+		git("commit", "-qm", "change");
+		return runStep(ciStep("e2e-changed", "Specs this PR changes"), {}, {}, repo)
+			.out;
+	};
+	return { repo, change };
+}
 
-	const specs = runStep(
-		ciStep("e2e-changed", "Specs this PR changes"),
-		{},
-		{},
-		repo,
+test("a draft runs the spec files it changes by name, not every spec that imports a changed module", () => {
+	const { repo, change } = draftRepo();
+	assert.equal(
+		change({
+			"journeys/wipe.spec.ts": 'test("wipes @reset-data", () => {});\n',
+		}),
+		"count=1\nselect=e2e/journeys/wipe.spec.ts\n",
 	);
-	assert.equal(specs.out, "count=1\n");
 	const run = ciStep("e2e-changed", "Run the changed specs");
 	assert.equal(run.if, "steps.specs.outputs.count != '0'");
-	assert.deepEqual(runWithPnpm(run, {}, repo).calls, [
-		"build",
-		"--filter @prismalens/frontend exec playwright install chromium",
-		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests",
-		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests",
-	]);
+	assert.equal(run.env.SELECT, "${{ steps.specs.outputs.select }}");
+	assert.deepEqual(
+		runWithPnpm(run, { SELECT: "e2e/journeys/wipe.spec.ts" }, repo).calls,
+		[
+			"build",
+			"--filter @prismalens/frontend exec playwright install chromium",
+			"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+			"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+		],
+	);
+	const basic = ciStep("e2e-changed", "Run the changed basic journeys");
+	assert.equal(basic.env.SELECT, "${{ steps.specs.outputs.select }}");
+	assert.deepEqual(
+		runWithPnpm(basic, { ...basic.env, SELECT: "e2e/a.spec.ts" }).calls,
+		[
+			"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/a.spec.ts --pass-with-no-tests",
+		],
+	);
+});
+
+test("a draft that changes an e2e helper or fixture runs the specs that import it; one that only deletes a spec runs none", () => {
+	const { change } = draftRepo();
+	assert.equal(
+		change({ "steps.ts": "// helper\n", "journeys/wipe.spec.ts": "// b\n" }),
+		"count=2\nselect=--only-changed=HEAD^1\n",
+	);
+	assert.equal(
+		change({ "journeys/other.spec.ts": null }),
+		"count=0\nselect=\n",
+	);
 });
 
 test("draft E2E runs changed basic journeys separately in built mode", () => {
@@ -884,10 +923,8 @@ test("draft E2E runs changed basic journeys separately in built mode", () => {
 		PRISMALENS_E2E_BUILT: "1",
 		PRISMALENS_SIM_PREBUILT: "1",
 		PRISMALENS_E2E_BASIC_ONLY: "1",
+		SELECT: "${{ steps.specs.outputs.select }}",
 	});
-	assert.deepEqual(runWithPnpm(step, step.env).calls, [
-		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests",
-	]);
 });
 
 test("the registry guard skips its steps only on a release PR of release metadata", () => {

@@ -697,11 +697,19 @@ jobs:
         with:
           fetch-depth: 2
 
+      # The spec files by name: `--only-changed` also takes every spec importing a changed module, which
+      # for a shared UI module is most of the suite (#1410). A changed helper or fixture still needs it.
       - name: Specs this PR changes
         id: specs
         run: |
-          count=$(git diff --name-only HEAD^1 -- packages/frontend/e2e | wc -l)
-          echo "count=$count" >> "$GITHUB_OUTPUT"
+          changed=$(git diff --name-only --diff-filter=d HEAD^1 -- packages/frontend/e2e)
+          if printf '%s\n' "$changed" | grep -v '\.spec\.ts$' | grep -q .; then
+            select="--only-changed=HEAD^1"
+          else
+            select=$(printf '%s\n' "$changed" | sed -n 's#^packages/frontend/##p' | tr '\n' ' ' | sed 's/ $//')
+          fi
+          echo "count=$(printf '%s' "$changed" | grep -c . || true)" >> "$GITHUB_OUTPUT"
+          echo "select=$select" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         if: steps.specs.outputs.count != '0'
@@ -728,11 +736,13 @@ jobs:
 
       - name: Run the changed specs
         if: steps.specs.outputs.count != '0'
+        env:
+          SELECT: ${{ steps.specs.outputs.select }}
         run: |
           pnpm build
           pnpm --filter @prismalens/frontend exec playwright install chromium
-          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests
-          pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SELECT --pass-with-no-tests
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 $SELECT --pass-with-no-tests
 
       - name: Run the changed basic journeys
         if: steps.specs.outputs.count != '0'
@@ -740,7 +750,8 @@ jobs:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
-        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests
+          SELECT: ${{ steps.specs.outputs.select }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SELECT --pass-with-no-tests
 
   # The proofs a release PR, or a change to what they read, needs on its own commit (proofs.yml, #1052).
   proofs:
