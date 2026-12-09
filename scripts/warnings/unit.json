@@ -187,8 +187,8 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): Error: Cannot open database because the directory does not exist$",
-			"why": "a pass still running when its spec removes the database folder; a teardown race",
+			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): (Error: Cannot open database because the directory does not exist|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
+			"why": "a pass still running when its spec removes the database folder (a teardown race), or a boot pass that met a busy database; the thread stays due and the next pass ends it",
 			"ref": "#1392"
 		},
 		{
