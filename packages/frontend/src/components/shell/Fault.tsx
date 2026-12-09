@@ -45,7 +45,7 @@ export function FaultNotice({
 	className?: string;
 }) {
 	// A part that could not load across a restart says so, in its place's size, and reloads the page.
-	const restarted = isChunkUnavailable(error);
+	const restarted = place === "restarted" || isChunkUnavailable(error);
 	const at = faultPlaces.get(place);
 	const view = restarted
 		? { ...faultPlaces.get("restarted"), size: at.size }
@@ -75,7 +75,12 @@ export function FaultNotice({
 				)}
 			>
 				<AlertTriangle
-					className={cn("shrink-0 text-danger", pane ? "size-4" : "size-6")}
+					className={cn(
+						"shrink-0",
+						// A restart broke nothing: warn, as Interrupted does.
+						restarted ? "text-warn" : "text-danger",
+						pane ? "size-4" : "size-6",
+					)}
 					aria-hidden
 				/>
 				<h2 className={pane ? "text-body font-medium" : "text-title"}>

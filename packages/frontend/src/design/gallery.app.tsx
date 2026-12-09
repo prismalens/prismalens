@@ -503,6 +503,16 @@ export const appGallery: GallerySection[] = [
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">
+						Interrupted by its agent's exit, not resumed
+					</span>
+					<InterruptedDock
+						cause="agent_exit"
+						onResume={noop}
+						notResumed="Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying."
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
 						Interrupted by restart, not resumed
 					</span>
 					<InterruptedDock
