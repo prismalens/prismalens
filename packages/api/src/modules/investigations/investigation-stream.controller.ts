@@ -161,6 +161,7 @@ export class InvestigationStreamController {
 				head: (t) => window.head(t),
 				rows: (t, a, b) => window.rows(t, a, b),
 				parseRow: (t, raw) => window.parseRow(t, raw),
+				committed: (t, keys) => window.committed(t, keys),
 				subscribe: (t, onEvent, onDone, onUnknown) =>
 					relay.subscribe(t, onEvent, onDone, onUnknown),
 				onCommit: (t, fn) => investigations.onCommit(t, fn),

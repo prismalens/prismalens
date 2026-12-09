@@ -5,6 +5,7 @@ import {
 	type CanonicalEvent,
 	type CommitFrame,
 	eventKey,
+	INVESTIGATION_REPORT_BRANCH,
 	isWorkflowTerminal,
 	rowKey,
 } from "@prismalens/contracts";
@@ -30,6 +31,11 @@ export interface StreamSource {
 		{ seq: number; branchId: string; ordinal: number; event: string }[]
 	>;
 	parseRow(threadId: string, raw: string): CanonicalEvent | null;
+	/** The committed rows of these events, at any ordinal. */
+	committed(
+		threadId: string,
+		keys: { branchId: string; seq: number }[],
+	): Promise<{ seq: number; branchId: string; ordinal: number }[]>;
 	/** Live events and the relay's terminal outcome; the same contract as StreamRelayService.subscribe. */
 	subscribe(
 		threadId: string,
@@ -81,6 +87,11 @@ export class ResumableStream {
 	private bufferedBytes = 0;
 	private terminal: "done" | "unknown" | null = null;
 	private readonly liveSent = new BoundedKeys();
+	/** Sent live and not yet acked: the relay can replay events committed at or below the cursor. */
+	private readonly unacked = new Map<
+		string,
+		{ branchId: string; seq: number }
+	>();
 	private readonly committedSent = new BoundedKeys();
 	private chain: Promise<void> = Promise.resolve();
 	private tick: ReturnType<typeof setInterval> | null = null;
@@ -166,6 +177,13 @@ export class ResumableStream {
 		const key = eventKey(event);
 		if (this.committedSent.has(key) || this.liveSent.has(key)) return;
 		this.liveSent.add(key);
+		this.unacked.set(key, {
+			branchId:
+				"branchId" in event ? event.branchId : INVESTIGATION_REPORT_BRANCH,
+			seq: event.seq,
+		});
+		if (this.unacked.size > SENT_KEYS)
+			this.unacked.delete(this.unacked.keys().next().value as string);
 		this.sink.send("live", { gen: this.gen, event });
 	}
 
@@ -199,6 +217,7 @@ export class ResumableStream {
 				frame.acks.push([key, row.ordinal]);
 				frame.through = row.ordinal;
 				this.committedSent.add(key);
+				this.unacked.delete(key);
 				if (this.liveSent.delete(key)) continue;
 				const event = this.source.parseRow(this.threadId, row.event);
 				if (event) frame.events.push({ ordinal: row.ordinal, event });
@@ -218,9 +237,29 @@ export class ResumableStream {
 		void this.finish(kind);
 	}
 
+	/** Acks live events whose rows sit at or below the cursor, which no pull reads (#1409). */
+	private async ackReplayed(): Promise<void> {
+		if (this.closed || this.unacked.size === 0) return;
+		const rows = await this.source
+			.committed(this.threadId, [...this.unacked.values()])
+			.catch((): { seq: number; branchId: string; ordinal: number }[] => []);
+		if (this.closed || rows.length === 0) return;
+		const frame: CommitFrame = {
+			gen: this.gen,
+			through: this.through,
+			events: [],
+			acks: rows
+				.toSorted((a, b) => a.ordinal - b.ordinal)
+				.map((r) => [rowKey(r.branchId, r.seq), r.ordinal]),
+		};
+		for (const [key] of frame.acks) this.unacked.delete(key);
+		this.sink.send("commit", frame, `${this.gen}.${this.through}`);
+	}
+
 	/** End after a final pull, so `through` covers every committed event (#1101 cat 12). */
 	private async finish(kind: "done" | "unknown"): Promise<void> {
 		await this.pull();
+		await this.ackReplayed();
 		if (this.closed) return;
 		if (kind === "unknown") {
 			// No relay buffer: a finished-and-swept run and one mid-restart look alike here; the row decides.

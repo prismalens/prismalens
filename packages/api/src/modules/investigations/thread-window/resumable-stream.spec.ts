@@ -98,6 +98,15 @@ class FakeStreamSource implements StreamSource {
 		};
 	}
 
+	async committed(
+		_threadId: string,
+		keys: { branchId: string; seq: number }[],
+	): Promise<StoredRow[]> {
+		return this.rowList.filter((r) =>
+			keys.some((k) => k.branchId === r.branchId && k.seq === r.seq),
+		);
+	}
+
 	onCommit(
 		_threadId: string,
 		fn: (what: "commit" | "reset") => void,
@@ -623,5 +632,48 @@ describe("ResumableStream", () => {
 		await vi.advanceTimersByTimeAsync(10);
 
 		expect(sink.closed).toBeNull();
+	});
+
+	it("A finished run's relay replays committed events to a subscriber with no cursor; each is acked by its ordinal before done", async () => {
+		const source = new FakeStreamSource();
+		source.revision = 3;
+		source.status = "completed";
+		const events = [1, 2, 3].map((seq) => makeEvent(seq, "main", `step ${seq}`));
+		source.rowList = events.map((e, i) => ({
+			seq: e.seq,
+			branchId: "main",
+			ordinal: i + 1,
+			event: JSON.stringify(e),
+		}));
+		const subscribe = source.subscribe.bind(source);
+		source.subscribe = (threadId, onEvent, onDone, onUnknown) => {
+			const relay = subscribe(threadId, onEvent, onDone, onUnknown);
+			for (const e of events) onEvent(e);
+			onDone();
+			return relay;
+		};
+
+		const sink = new RecordingStreamSink();
+		const stream = new ResumableStream(source, "thread-1", null, sink);
+		await stream.start();
+		await vi.waitFor(() => expect(sink.closed).toBe(true));
+
+		const live = sink.frames
+			.filter((f) => f.name === "live")
+			.map((f) => (f.data as LiveFrame).event.seq);
+		const acks = sink.frames
+			.filter((f) => f.name === "commit")
+			.flatMap((f) => (f.data as CommitFrame).acks);
+		expect(live).toEqual([1, 2, 3]);
+		expect(acks).toEqual([
+			["main:1", 1],
+			["main:2", 2],
+			["main:3", 3],
+		]);
+		expect(sink.frames.at(-1)).toEqual({
+			name: "done",
+			data: { gen: 0, through: 3, lost: 0 },
+			id: undefined,
+		});
 	});
 });

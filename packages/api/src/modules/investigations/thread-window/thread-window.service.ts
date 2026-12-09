@@ -167,6 +167,18 @@ export class ThreadWindowService {
 		}
 	}
 
+	/** The committed rows of these events, at any ordinal; folded rows included, as acks only. */
+	async committed(
+		threadId: string,
+		keys: { branchId: string; seq: number }[],
+	): Promise<{ seq: number; branchId: string; ordinal: number }[]> {
+		if (keys.length === 0) return [];
+		return this.prisma.investigationEvent.findMany({
+			where: { investigationId: threadId, OR: keys },
+			select: { seq: true, branchId: true, ordinal: true },
+		});
+	}
+
 	/** The thread's projection at its current revision, extending a cached one when it can. */
 	async projection(
 		threadId: string,
