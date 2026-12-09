@@ -124,7 +124,7 @@ export function unpinnedReads(source) {
 	});
 }
 
-/** A read whose every bound name goes back into a utimes call of the test: a capture to restore, not a comparison. */
+/** A read whose bound names are used only in utimes calls of the test: a capture to restore, not a comparison. */
 function restores(/** @type {string} */ line, /** @type {string} */ body) {
 	const bound = line.match(/\b(?:const|let|var)\s+(?:\{([^}]*)\}|(\w+))\s*=/);
 	if (!bound) return false;
@@ -135,9 +135,14 @@ function restores(/** @type {string} */ line, /** @type {string} */ body) {
 	const pins = [...body.matchAll(/\b(?:l|f)?utimes(?:Sync)?\(([^)]*)\)/g)].map(
 		(m) => m[1] ?? "",
 	);
+	const uses = (/** @type {string} */ n, /** @type {string} */ t) =>
+		t.match(new RegExp(`\\b${n}\\b`, "g"))?.length ?? 0;
 	return (
 		names.length > 0 &&
-		names.every((n) => pins.some((p) => new RegExp(`\\b${n}\\b`).test(p)))
+		names.every((n) => {
+			const inPins = pins.reduce((k, p) => k + uses(n, p), 0);
+			return inPins > 0 && uses(n, body) - uses(n, line) === inPins;
+		})
 	);
 }
 

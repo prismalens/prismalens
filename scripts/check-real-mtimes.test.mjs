@@ -125,3 +125,14 @@ test("passes a test that reads a real time only to restore it with utimes", () =
 	]);
 	assert.deepEqual(unpinnedReads(text), [7]);
 });
+
+test("flags a captured time that a test also compares before it restores it", () => {
+	const text = src([
+		'it("compares", () => {',
+		"  const before = statSync(file).mtime;",
+		"  expect(before.getTime()).toBe(123);",
+		"  utimesSync(file, before, before);",
+		"});",
+	]);
+	assert.deepEqual(unpinnedReads(text), [2]);
+});
