@@ -219,6 +219,12 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 			60_000,
 		);
 
+		// A second delivery would continue the thread through its job: the row is the durable seam.
+		const jobOf = async () => {
+			const job = await (await pl.prisma()).job.findUnique({ where: { investigationId: answered } });
+			return job && { status: job.status, payload: job.payload, runAt: job.runAt.toISOString() };
+		};
+		const jobBefore = await jobOf();
 		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
 		await pl.stop();
 		await pl.boot();
@@ -238,6 +244,8 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 			[secret?.askId, true],
 		]);
 		expect((await pl.investigation(asking)).status).toBe("completed");
+		expect(await jobOf()).toEqual(jobBefore);
+		expect((await pl.investigation(answered)).status).toBe("completed");
 		expect(await heardBy(answered)).toBe(1);
 	}, 240_000);
 });

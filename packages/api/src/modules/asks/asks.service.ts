@@ -15,6 +15,7 @@ import {
 	projectAsks,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
+import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -34,6 +35,8 @@ import {
 	type ClosedAsk,
 	type OpenAsk,
 } from "./asks.contract.js";
+
+const logger = new Logger({ context: "Asks" });
 
 /** A `tree` answer only exists for a PrismaLens tool's ask (surface F). */
 export class AskInvalid extends Error {}
@@ -85,12 +88,39 @@ export class AsksService implements AsksPort {
 		dispatch.onBoot(() => this.closeLeftByRestart());
 	}
 
-	/** A restart closes every tool ask still open, before any run or handler is back (#1365). */
+	/**
+	 * A restart closes every tool ask still open, before any run or handler is back (#1365).
+	 * A reset can leave a row whose thread is gone: it closes with no event to log.
+	 */
 	private async closeLeftByRestart(): Promise<void> {
 		const rows = await this.prisma.toolAsk.findMany({
 			where: { status: "open" },
 		});
-		for (const row of rows) await this.settle(row, "restarted");
+		const threads = new Set(
+			(
+				await this.prisma.investigation.findMany({
+					where: { id: { in: [...new Set(rows.map((r) => r.threadId))] } },
+					select: { id: true },
+				})
+			).map((t) => t.id),
+		);
+		for (const row of rows) {
+			const close = threads.has(row.threadId)
+				? this.settle(row, "restarted")
+				: this.prisma.toolAsk.updateMany({
+						where: { askId: row.askId, status: "open" },
+						data: {
+							status: "closed",
+							outcome: "restarted",
+							closedAt: clock.date(),
+						},
+					});
+			await Promise.resolve(close).catch((e) =>
+				logger.warn(
+					`Could not close ask ${row.askId} at boot: ${(e as Error).message}`,
+				),
+			);
+		}
 	}
 
 	async open(threadId: string, input: OpenAsk): Promise<string> {

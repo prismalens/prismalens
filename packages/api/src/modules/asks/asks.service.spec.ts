@@ -29,6 +29,10 @@ type Row = {
  */
 function store(events: CanonicalEvent[] = []) {
 	const rows = new Map<string, Row>();
+	/** Threads that exist: an event for any other fails its foreign key, as SQLite's does. */
+	const threads = new Set([THREAD]);
+	/** Asks whose event insert fails for another reason. */
+	const failing = new Set<string>();
 	const log: CanonicalEvent[] = [...events];
 	const pushes: unknown[] = [];
 	const tick = () => vi.advanceTimersByTimeAsync(0);
@@ -48,8 +52,10 @@ function store(events: CanonicalEvent[] = []) {
 			const r = rows.get(where.askId);
 			return r ? { ...r } : null;
 		}),
-		findMany: vi.fn(async ({ where }: { where: { threadId: string; status: string } }) =>
-			[...rows.values()].filter((r) => r.threadId === where.threadId && r.status === where.status),
+		findMany: vi.fn(async ({ where }: { where: { threadId?: string; status: string } }) =>
+			[...rows.values()].filter(
+				(r) => (where.threadId === undefined || r.threadId === where.threadId) && r.status === where.status,
+			),
 		),
 		updateMany: vi.fn(
 			async ({ where, data }: { where: { askId: string; status: string }; data: Partial<Row> }) => {
@@ -62,6 +68,12 @@ function store(events: CanonicalEvent[] = []) {
 	});
 	const direct = toolAsk([]);
 	// Outside a transaction a write lands at once.
+	direct.updateMany = vi.fn(async ({ where, data }) => {
+		const r = rows.get(where.askId);
+		if (!r || r.status !== where.status) return { count: 0 };
+		Object.assign(r, data);
+		return { count: 1 };
+	});
 	direct.create = vi.fn(async ({ data }) => {
 		const row = { ...data, outcome: null, answer: null, openedAt: new Date(), closedAt: null };
 		rows.set(data.askId, row);
@@ -70,6 +82,9 @@ function store(events: CanonicalEvent[] = []) {
 	const prisma = {
 		investigation: {
 			findUnique: vi.fn(async () => ({ id: THREAD, lastPersonMessageAt: null })),
+			findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+				where.id.in.filter((id) => threads.has(id)).map((id) => ({ id })),
+			),
 			update: vi.fn(async () => ({})),
 			updateMany: vi.fn(async () => ({ count: 0 })),
 		},
@@ -86,8 +101,11 @@ function store(events: CanonicalEvent[] = []) {
 				toolAsk: { ...toolAsk(staged), findUnique: direct.findUnique },
 				investigationEvent: {
 					aggregate: vi.fn(async () => ({ _max: { seq: (await maxSeq()) < 0 ? null : await maxSeq() } })),
-					create: vi.fn(async ({ data }: { data: { event: string } }) => {
-						events.push(JSON.parse(data.event));
+					create: vi.fn(async ({ data }: { data: { investigationId: string; event: string } }) => {
+						const event = JSON.parse(data.event);
+						if (!threads.has(data.investigationId)) throw new Error("Foreign key constraint violated");
+						if (failing.has(event.askId)) throw new Error("disk I/O error");
+						events.push(event);
 					}),
 				},
 				pushOutbox: { create: vi.fn(async (a: unknown) => staged.push(() => pushes.push(a))) },
@@ -110,7 +128,11 @@ function store(events: CanonicalEvent[] = []) {
 	const bus = { publish: vi.fn(() => 1) };
 	const dispatch = { answerAsk: vi.fn(() => ({ outcome: "approved" as const })), onBoot: vi.fn() };
 	const make = () => new AsksService(prisma as never, dispatch as never, investigations as never, bus as never);
-	return { make, rows, log, dispatch, bus, pushes, prisma, investigations };
+	/** The hooks the service registered to run at boot. */
+	const boot = async () => {
+		for (const [hook] of dispatch.onBoot.mock.calls as unknown as [() => Promise<void>][]) await hook();
+	};
+	return { make, rows, log, dispatch, bus, pushes, prisma, investigations, threads, failing, boot };
 }
 
 const toolAsk = {
@@ -166,6 +188,33 @@ describe("AsksService (#1024)", () => {
 		expect(prisma.investigation.update.mock.calls).toEqual([]);
 		expect(prisma.investigation.updateMany.mock.calls).toEqual([]);
 		await expect(svc.answer(THREAD, askId, approve, HOST)).rejects.toBeInstanceOf(AskConflict);
+	});
+
+	it("at boot closes each open ask as restarted on its own: one whose thread is gone closes with no event, and one that fails to close leaves the rest closed", async () => {
+		const { make, rows, log, failing, boot } = store();
+		const svc = make();
+		const failed = await svc.open(THREAD, toolAsk);
+		rows.set("orphan", {
+			askId: "orphan",
+			threadId: "gone",
+			ask: JSON.stringify({ ...toolAsk, askId: "orphan", threadId: "gone", requiresHost: true, openedAt: new Date().toISOString() }),
+			status: "open",
+			outcome: null,
+			answer: null,
+			openedAt: new Date(),
+			closedAt: null,
+		});
+		const closes = await svc.open(THREAD, toolAsk);
+		failing.add(failed);
+
+		await boot();
+
+		expect([failed, "orphan", closes].map((id) => [rows.get(id)?.status, rows.get(id)?.outcome])).toEqual([
+			["open", null],
+			["closed", "restarted"],
+			["closed", "restarted"],
+		]);
+		expect(log.flatMap((e) => (e.kind === "ask_closed" ? [[e.askId, e.outcome]] : []))).toEqual([[closes, "restarted"]]);
 	});
 
 	it("refuses a paired device and a push link with the tool-ask sentence, and a run's bearer with the run sentence", async () => {
