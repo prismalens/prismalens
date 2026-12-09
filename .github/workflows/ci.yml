@@ -239,7 +239,7 @@ jobs:
     name: Unit tests (ubuntu-latest, ${{ matrix.part }})
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reused != 'true'
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
     # The api's suite is the long one, so it runs as two shards; `test-coverage` holds its floors.
@@ -369,7 +369,7 @@ jobs:
     name: Unit tests, clock 40 days ahead (api ${{ matrix.shard }}/2)
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.reused != 'true' && needs.changes.outputs.api != 'false'
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: ubuntu-latest
     cache-mode: read
     timeout-minutes: 20
     strategy:
