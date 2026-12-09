@@ -145,13 +145,15 @@ jobs:
 
       # The run panel's browser shares nothing with the app (#973): cookie, Node, bridge, file: and the window's origin.
       # --no-sandbox as in the smoke: the runner's chrome-sandbox is not setuid; the isolation under test is the view's own preferences.
+      # electron's cli.js runs directly: on Windows the `electron` bin shim can resolve itself
+      # (%~dp0) to the working folder and look for packages/electron/cli.js.
       - name: The panel's browser is isolated from the app (xvfb on Linux)
         run: |
           cd packages/desktop
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum npx electron --no-sandbox scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
+            xvfb-run --auto-servernum node node_modules/electron/cli.js --no-sandbox scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
           else
-            npx electron scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
+            node node_modules/electron/cli.js scripts/browser-isolation.mjs || { cat dist/browser-isolation.txt; exit 1; }
           fi
           cat dist/browser-isolation.txt
 
