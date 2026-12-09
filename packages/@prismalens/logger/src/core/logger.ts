@@ -119,6 +119,11 @@ export class Logger {
 		currentServiceInfo = null;
 	}
 
+	/** Whether a record at `level` reaches the log at all under the configured level. */
+	static writes(level: "debug" | "info" | "warn" | "error"): boolean {
+		return getRootPino().isLevelEnabled(level);
+	}
+
 	/** Wait for the file transport worker to finish writing buffered records before exiting. */
 	static flush(): Promise<void> {
 		const stream = fileTransportStream;

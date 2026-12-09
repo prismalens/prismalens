@@ -316,20 +316,54 @@ describe("SettingsController log mark (#1372)", () => {
 
 	it("logs the owner's mark, then answers only after the log transport flushed", async () => {
 		const order: string[] = [];
+		const writes = vi.spyOn(Logger, "writes").mockReturnValue(true);
 		const info = vi
 			.spyOn(Logger.prototype, "info")
 			.mockImplementation((m: string) => void order.push(`info ${m}`));
-		const flush = vi.spyOn(Logger, "flush").mockImplementation(async () => {
-			order.push("flush");
-		});
+		let flushed = () => {};
+		const flush = vi.spyOn(Logger, "flush").mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					order.push("flush");
+					flushed = resolve;
+				}),
+		);
 		try {
-			await expect(
-				logMark()({ input: { mark: "teardown-1" }, context: host }),
-			).resolves.toEqual({ written: true });
-			expect(order).toEqual(["info Log mark teardown-1", "flush"]);
+			let answered = false;
+			const answer = logMark()({ input: { mark: "teardown-1" }, context: host }).then(
+				(r) => {
+					answered = true;
+					return r;
+				},
+			);
+			for (let i = 0; i < 10; i++) await Promise.resolve();
+			expect([answered, order]).toEqual([false, ["info Log mark teardown-1", "flush"]]);
+			flushed();
+			await expect(answer).resolves.toEqual({ written: true });
+			expect(writes).toHaveBeenCalledWith("info");
 		} finally {
+			writes.mockRestore();
 			info.mockRestore();
 			flush.mockRestore();
+		}
+	});
+
+	it("refuses a mark the log level would not write, and writes nothing", async () => {
+		const writes = vi.spyOn(Logger, "writes").mockReturnValue(false);
+		const info = vi.spyOn(Logger.prototype, "info");
+		try {
+			await expect(
+				Promise.resolve().then(() =>
+					logMark()({ input: { mark: "teardown-1" }, context: host }),
+				),
+			).rejects.toMatchObject({
+				code: "PRECONDITION_FAILED",
+				message: "The log level writes no info record, so the mark would not reach the log.",
+			});
+			expect(info).not.toHaveBeenCalled();
+		} finally {
+			writes.mockRestore();
+			info.mockRestore();
 		}
 	});
 
