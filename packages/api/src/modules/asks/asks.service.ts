@@ -15,6 +15,7 @@ import {
 	projectAsks,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
+import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -34,6 +35,8 @@ import {
 	type ClosedAsk,
 	type OpenAsk,
 } from "./asks.contract.js";
+
+const logger = new Logger({ context: "Asks" });
 
 /** A `tree` answer only exists for a PrismaLens tool's ask (surface F). */
 export class AskInvalid extends Error {}
@@ -69,8 +72,8 @@ function closedOf(row: Row): ClosedAsk | null {
  * The one seat for every ask (#1024). An engine ask (permission, elicitation) lives
  * in its run, and the run answers it. A PrismaLens tool's ask (`source.kind = "tool"`)
  * is held here in `tool_asks`, not by a run: it outlives the turn that opened it and
- * a restart, and is answerable with no run live. Its events go to the thread's log on
- * TOOL_ASK_BRANCH. `onClosed` handlers are in-process; after a restart, re-read with `get`.
+ * is answerable with no run live, but a restart closes it (#1365). Its events go to the
+ * thread's log on TOOL_ASK_BRANCH. `onClosed` handlers are in-process.
  */
 @Injectable()
 export class AsksService implements AsksPort {
@@ -81,7 +84,44 @@ export class AsksService implements AsksPort {
 		private readonly dispatch: DispatchService,
 		private readonly investigations: InvestigationsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
-	) {}
+	) {
+		dispatch.onBoot(() => this.closeLeftByRestart());
+	}
+
+	/**
+	 * A restart closes every tool ask still open, before any run or handler is back (#1365).
+	 * A reset can leave a row whose thread is gone: it closes with no event to log.
+	 */
+	private async closeLeftByRestart(): Promise<void> {
+		const rows = await this.prisma.toolAsk.findMany({
+			where: { status: "open" },
+		});
+		const threads = new Set(
+			(
+				await this.prisma.investigation.findMany({
+					where: { id: { in: [...new Set(rows.map((r) => r.threadId))] } },
+					select: { id: true },
+				})
+			).map((t) => t.id),
+		);
+		for (const row of rows) {
+			const close = threads.has(row.threadId)
+				? this.settle(row, "restarted")
+				: this.prisma.toolAsk.updateMany({
+						where: { askId: row.askId, status: "open" },
+						data: {
+							status: "closed",
+							outcome: "restarted",
+							closedAt: clock.date(),
+						},
+					});
+			await Promise.resolve(close).catch((e) =>
+				logger.warn(
+					`Could not close ask ${row.askId} at boot: ${(e as Error).message}`,
+				),
+			);
+		}
+	}
 
 	async open(threadId: string, input: OpenAsk): Promise<string> {
 		const askId = input.askId ?? randomUUID();

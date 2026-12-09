@@ -1,0 +1,84 @@
+{
+	"description": "Asks to write a file, and asks again with the same call when PrismaLens resumes it after a restart; each allowed write is counted, so a proof sees exactly one (#1365).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Writing the probe file.\n\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_write",
+					"title": "Write /tmp/pl-restart-probe.txt",
+					"kind": "edit",
+					"rawInput": {
+						"file_path": "/tmp/pl-restart-probe.txt",
+						"content": "probe"
+					},
+					"ask": true,
+					"effect": true,
+					"output": "Wrote /tmp/pl-restart-probe.txt"
+				}
+			},
+			{
+				"say": "Wrote the probe file."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"tool": {
+				"id": "toolu_write",
+				"title": "Write /tmp/pl-restart-probe.txt",
+				"kind": "edit",
+				"rawInput": {
+					"file_path": "/tmp/pl-restart-probe.txt",
+					"content": "probe"
+				},
+				"ask": true,
+				"effect": true,
+				"output": "Wrote /tmp/pl-restart-probe.txt"
+			}
+		},
+		{
+			"say": "Wrote the probe file after the restart."
+		},
+		{
+			"report": {
+				"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+				"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+				"rootCauseCategory": "code",
+				"hypotheses": [
+					{
+						"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+						"status": "supported",
+						"evidence": [
+							{
+								"observation": "d37d888 'Schema cleanup: drop unused books title index' is the newest commit",
+								"source": "git log --oneline -5",
+								"direction": "supports",
+								"status": "verified",
+								"toolCallId": "toolu_01"
+							}
+						]
+					}
+				],
+				"ruledOut": [],
+				"coverage": {
+					"queried": ["git log"],
+					"notQueried": ["prometheus"]
+				},
+				"nextSteps": [
+					{
+						"title": "Restore the index",
+						"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+						"priority": "high"
+					}
+				]
+			}
+		}
+	]
+}

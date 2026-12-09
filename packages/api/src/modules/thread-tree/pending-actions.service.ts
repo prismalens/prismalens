@@ -71,7 +71,8 @@ const logger = new Logger({ context: "PendingActions" });
 
 /**
  * PrismaLens's own approval for `act` tools (#1024 spec F, decision 1). The call returns at
- * once; the row is durable, so approval, execution and delivery each survive a restart.
+ * once; the row is durable, so execution and delivery survive a restart. An approval
+ * still waiting closes on restart and the row expires (#1365).
  */
 @Injectable()
 export class PendingActionsService {

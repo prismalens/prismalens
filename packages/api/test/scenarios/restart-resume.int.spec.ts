@@ -4,6 +4,7 @@
 import { existsSync, rmSync } from "node:fs";
 import type { CanonicalEvent, RestartSummary } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	type FakeAlertmanager,
 	startFakeAlertmanager,
@@ -123,7 +124,109 @@ async function pullIn(id: string): Promise<void> {
 	await pl.tick();
 }
 
+type PermissionAsk = Extract<CanonicalEvent, { kind: "permission_ask" }>;
+const asksOf = (events: CanonicalEvent[]): PermissionAsk[] =>
+	events.filter((e): e is PermissionAsk => e.kind === "permission_ask");
+/** How each ask with `askId` ended, in order: one entry per terminal event. */
+const closesOf = (events: CanonicalEvent[], askId: string): string[] =>
+	events.flatMap((e) =>
+		e.kind === "permission_answer" && e.askId === askId ? [e.outcome] : [],
+	);
+const approve = (id: string, askId: string) =>
+	pl.fetchAs("POST", `/investigations/${id}/asks/${askId}`, {
+		decision: "approve",
+	});
+const openAsks = async (id: string): Promise<string[]> =>
+	(
+		await pl.api<{ asks: { ask: { threadId: string; askId: string }; ended?: boolean }[] }>(
+			"/threads/asks",
+		)
+	).asks
+		.filter((a) => a.ask.threadId === id && !a.ended)
+		.map((a) => a.ask.askId);
+/** The writes the fake agent carried out for `ask-restart`, one per allowed call. */
+const effects = () =>
+	fakeEffects(pl.fakeState)
+		.filter((e) => e.toolCallId === "toolu_write")
+		.map((e) => e.toolCallId);
+
 const summary = () => pl.api<NonNullable<RestartSummary>>("/restart");
+
+// #1365: a restart closes every pending ask; Windows resumes this one, so the row runs there too.
+describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one authorizes", () => {
+	it("Given a pending approval, When PrismaLens restarts in order, Then the old ask closes once as restarted and refuses replies, and only the fresh ask authorizes one effect", async () => {
+		await pl.serviceWithRepo("asking");
+		const alert = am.fire({
+			labels: {
+				alertname: "asking fake-session:ask-restart",
+				service: "asking",
+				severity: "medium",
+			},
+		});
+		await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] });
+		const [incident] = await eventually(
+			() => pl.incidentFor(alert.fingerprint),
+			(found) => found.length === 1,
+			"the asking incident",
+			STEP_MS,
+		);
+		await pl.api(`/incidents/${incident.id}/investigate`, {
+			method: "POST",
+			body: { accessLevel: "supervised" },
+		});
+		const [started] = await eventually(
+			() => pl.investigations(incident.id),
+			(runs) => runs.length === 1,
+			"the asking run",
+			STEP_MS,
+		);
+		const id = started.id;
+		const [old] = asksOf(
+			await eventually(
+				() => eventsOf(id),
+				(events) => asksOf(events).length === 1,
+				"the ask to be raised",
+				STEP_MS,
+			),
+		);
+
+		await restart();
+		await pullIn(id);
+
+		const raised = await eventually(
+			() => eventsOf(id),
+			(all) => asksOf(all).length === 2,
+			"the resumed agent to ask again",
+			STEP_MS,
+		);
+		const [, fresh] = asksOf(raised);
+		expect(fresh.askId).not.toBe(old.askId);
+		expect(fresh.toolCallId).toBe(old.toolCallId);
+		expect(closesOf(raised, old.askId)).toEqual(["restarted"]);
+		expect(restartMessages(raised).map((m) => m.text)).toEqual([
+			expect.stringContaining(
+				"Your request to write /tmp/pl-restart-probe.txt was closed unanswered because PrismaLens stopped",
+			),
+		]);
+		expect((await approve(id, old.askId)).status).toBe(409);
+		expect(await openAsks(id)).toEqual([fresh.askId]);
+		expect(effects()).toEqual([]);
+
+		expect((await approve(id, fresh.askId)).status).toBe(200);
+		expect((await approve(id, fresh.askId)).status).toBe(409);
+		const done = await eventually(
+			() => run(id),
+			ended,
+			"the run to end",
+			STEP_MS,
+		);
+		expect(done.status).toBe("completed");
+		const all = await eventsOf(id);
+		expect(closesOf(all, old.askId)).toEqual(["restarted"]);
+		expect(closesOf(all, fresh.askId)).toEqual(["approved"]);
+		expect(effects()).toEqual(["toolu_write"]);
+	}, WALK_TEST_MS);
+});
 
 // #937: a restart cut off on the Windows runner leaves no harness receipt, so the run is failed, not resumed;
 // cause not yet found, so the Windows leg does not cover restart-resume.
@@ -167,64 +270,6 @@ describe.skipIf(process.platform === "win32")("Walk #981: runs a restart cut off
 		expect(job?.status).toBe("cancelled");
 		expect(restartMessages(await eventsOf(id))).toEqual([]);
 		expect((await summary()).resumed.map((r) => r.investigationId)).not.toContain(id);
-	}, WALK_TEST_MS);
-
-	it("Given a run waiting for an answer, When PrismaLens restarts, Then the ask is closed as restarted and the run resumes", async () => {
-		await pl.serviceWithRepo("asking");
-		const alert = am.fire({
-			labels: {
-				alertname: "asking fake-session:ask",
-				service: "asking",
-				severity: "medium",
-			},
-		});
-		await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] });
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"the asking incident",
-			STEP_MS,
-		);
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [started] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the asking run",
-			STEP_MS,
-		);
-		const id = started.id;
-		await eventually(
-			() => eventsOf(id),
-			(events) => events.some((e) => e.kind === "permission_ask"),
-			"the ask to be raised",
-			STEP_MS,
-		);
-
-		await restart();
-
-		const events = await eventually(
-			() => eventsOf(id),
-			(all) => all.some((e) => e.kind === "permission_answer"),
-			"the ask to be answered",
-			STEP_MS,
-		);
-		const answer = events.find((e) => e.kind === "permission_answer");
-		expect(answer?.kind === "permission_answer" && answer.outcome).toBe(
-			"restarted",
-		);
-
-		await pullIn(id);
-		const [message] = await eventually(
-			async () => restartMessages(await eventsOf(id)),
-			(found) => found.length === 1,
-			"the restart message",
-			STEP_MS,
-		);
-		expect(message.text).toContain("was closed unanswered");
-		await eventually(() => run(id), ended, "the run to end", STEP_MS);
 	}, WALK_TEST_MS);
 
 	it("Given a run whose workspace was deleted, When PrismaLens restarts, Then the run resumes in a rebuilt one", async () => {

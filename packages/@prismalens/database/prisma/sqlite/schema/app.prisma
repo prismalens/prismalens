@@ -680,7 +680,7 @@ model ComposerDraft {
 }
 
 /// A PrismaLens tool's ask (#1024): held here, not by a run, so it outlives the turn
-/// that opened it and a restart. `status` open|closed; closing is a compare-and-set on it.
+/// that opened it; a restart closes it (#1365). `status` open|closed; closing is a compare-and-set on it.
 model ToolAsk {
   askId    String    @id
   threadId String
