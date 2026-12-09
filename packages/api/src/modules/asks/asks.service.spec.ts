@@ -3,6 +3,7 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { ASK_REFUSAL } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import { AskConflict, AskForbidden } from "./asks.contract.js";
 import { AskInvalid, AsksService, TOOL_ASK_BRANCH } from "./asks.service.js";
 
@@ -190,7 +191,7 @@ describe("AsksService (#1024)", () => {
 		await expect(svc.answer(THREAD, askId, approve, HOST)).rejects.toBeInstanceOf(AskConflict);
 	});
 
-	it("at boot closes each open ask as restarted on its own: one whose thread is gone closes with no event, and one that fails to close leaves the rest closed", async () => {
+	it("at boot closes each open ask as restarted on its own: one whose thread is gone closes with no event, and one that fails to close is logged and leaves the rest closed", async () => {
 		const { make, rows, log, failing, boot } = store();
 		const svc = make();
 		const failed = await svc.open(THREAD, toolAsk);
@@ -206,8 +207,11 @@ describe("AsksService (#1024)", () => {
 		});
 		const closes = await svc.open(THREAD, toolAsk);
 		failing.add(failed);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 
 		await boot();
+		expect(warn.mock.calls).toEqual([[`Could not close ask ${failed} at boot: disk I/O error`]]);
+		warn.mockRestore();
 
 		expect([failed, "orphan", closes].map((id) => [rows.get(id)?.status, rows.get(id)?.outcome])).toEqual([
 			["open", null],
