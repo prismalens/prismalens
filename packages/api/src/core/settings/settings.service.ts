@@ -3,9 +3,9 @@
 
 import { Injectable, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 
 /** Raised inside the reset transaction, so a run that starts mid-reset still stops it. */
 export class ActiveRunsError extends Error {
@@ -43,15 +43,16 @@ export class ResetInProgressError extends Error {
 export class SettingsService {
 	constructor(
 		private prisma: PrismaService,
-		// Resolved per reset: dispatch reads the resetting flag, so a constructor import would loop.
+		// Resolved per reset by token: dispatch reads the resetting flag, so importing it would loop.
 		@Optional() private readonly moduleRef?: ModuleRef,
 	) {}
 
 	/** Runs this process still holds; a test builds the service without a dispatcher. */
 	private runsInFlight(): number {
 		return (
-			this.moduleRef?.get(DispatchService, { strict: false }).runsInFlight() ??
-			0
+			this.moduleRef
+				?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false })
+				.runsInFlight() ?? 0
 		);
 	}
 

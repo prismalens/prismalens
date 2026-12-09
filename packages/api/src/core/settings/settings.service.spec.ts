@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import type { ModuleRef } from "@nestjs/core";
-import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { RUNS_IN_FLIGHT } from "../runs-in-flight.js";
 import { SettingsService } from "./settings.service.js";
 
 describe("SettingsService (#1066)", () => {
@@ -140,7 +140,7 @@ describe("SettingsService (#1066)", () => {
 		await expect(service.resetData()).rejects.toThrow(refusal);
 		await expect(service.factoryReset()).rejects.toThrow(refusal);
 		await expect(service.activeRunCount()).resolves.toBe(2);
-		expect(moduleRef.get).toHaveBeenCalledWith(DispatchService, {
+		expect(moduleRef.get).toHaveBeenCalledWith(RUNS_IN_FLIGHT, {
 			strict: false,
 		});
 		expect(fakeTx.recommendation.deleteMany).not.toHaveBeenCalled();
