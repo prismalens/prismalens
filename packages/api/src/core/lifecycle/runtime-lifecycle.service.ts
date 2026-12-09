@@ -3,10 +3,10 @@
 
 import { performance } from "node:perf_hooks";
 import {
+	type BeforeApplicationShutdown,
 	Injectable,
 	Logger,
 	type OnApplicationBootstrap,
-	type OnApplicationShutdown,
 	type OnModuleInit,
 } from "@nestjs/common";
 import * as clock from "../clock.js";
@@ -56,7 +56,7 @@ export interface Woke {
  */
 @Injectable()
 export class RuntimeLifecycleService
-	implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
+	implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
 {
 	private readonly logger = new Logger(RuntimeLifecycleService.name);
 	private readonly restartHandlers: ((r: Restarted) => unknown)[] = [];
@@ -130,15 +130,13 @@ export class RuntimeLifecycleService
 		await this.publish(this.restartHandlers, this.restarted, "restart");
 	}
 
-	async onApplicationShutdown(): Promise<void> {
+	/** The clean-stop stamp: before the database closes in the last shutdown phase. */
+	async beforeApplicationShutdown(): Promise<void> {
 		if (this.timer) clearInterval(this.timer);
 		this.timer = null;
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };
 		await this.write(at);
-		// Prisma's own destroy hook has already disconnected; this write reconnected,
-		// and an open SQLite handle blocks deleting the data dir on Windows.
-		await this.prisma.$disconnect?.().catch(() => undefined);
 	}
 
 	/** One heartbeat; public so tests drive it without timers. */

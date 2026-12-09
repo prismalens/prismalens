@@ -84,6 +84,7 @@ export default defineConfig({
 				test: {
 					name: "medium",
 					include: ["src/**/*.int.spec.ts", "test/**/*.int.spec.ts"],
+					globalSetup: ["./vitest.medium.global-setup.ts"],
 				},
 			},
 		],

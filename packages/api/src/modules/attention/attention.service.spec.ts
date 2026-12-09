@@ -480,7 +480,7 @@ describe("AttentionService.onApplicationBootstrap", () => {
 				data: { readAt: now },
 			});
 		} finally {
-			service.onApplicationShutdown();
+			await service.beforeApplicationShutdown();
 			vi.useRealTimers();
 			vi.restoreAllMocks();
 		}

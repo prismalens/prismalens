@@ -1070,7 +1070,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 	async function boot() {
 		const { service } = realDispatch();
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 	}
 
 	it("a pending follow-up whose job was cancelled is restored as stopped", async () => {
@@ -1289,7 +1289,7 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 		});
 
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 
 		expect(callOrder).toEqual(["denyAsksLeftWaiting", "failRunning"]);
 		expect(awaitingApprovalAtWhenFailRunningCalled).toBeNull();
@@ -1329,7 +1329,7 @@ describe("upgrade from a database before investigation_turns (T14, OBJ-021)", ()
 	it("one pending job of each form boots, claims, shows the right liveTurn, and refuses a mismatched explicit kind", async () => {
 		const { service, ports } = realDispatch();
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 
 		// Booted: every legacy row still waits for its claim, intent unknown.
 		for (const id of Object.values(legacy)) expect(await read(id)).toMatchObject({ status: "pending", liveTurn: null });
@@ -1488,7 +1488,7 @@ describe("service checks with no incident never see each other (#979)", () => {
 			await prisma.job.create({ data: { investigationId: r.id, incidentId: null, payload: "{}", status: "pending" } });
 
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 
 		expect((await read(aNew.id)).status).toBe("pending");
 		expect((await read(b.id)).status).toBe("pending");
@@ -1544,7 +1544,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	async function boot(opts?: Parameters<typeof recovering>[0]) {
 		const { service } = recovering(opts);
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 		return service;
 	}
 
@@ -1622,7 +1622,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await service.onModuleInit();
 		const wake = timers.mock.calls.find(([, ms]) => (ms ?? 0) > 30_000 && (ms ?? 0) <= 35_000);
 		timers.mockRestore();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 
 		expect(wake).toBeDefined();
 		const tick = vi.mocked(service["dispatcher"].tick);
@@ -1835,7 +1835,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		vi.spyOn(service as never as { planFollowUp: () => Promise<never> }, "planFollowUp").mockRejectedValue(new Error("db busy"));
 
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: "Not resumed: the check before resuming could not run: db busy" });
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).status).toBe("cancelled");
@@ -1891,7 +1891,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			args?.select?.payload ? Promise.reject(new Error("database is locked")) : findMany(args as never)) as never);
 
 		await service.onModuleInit();
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 		spy.mockRestore();
 
 		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
@@ -1921,7 +1921,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		timers.mockRestore();
 		retry();
 		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 	});
 
 	it("a refusal that could be neither written nor parked is tried again before dispatch is let go (OBJ-013)", async () => {
@@ -1946,7 +1946,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await vi.waitFor(() => expect(service["dispatcher"]["held"]).toBe(false));
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).status).toBe("cancelled");
 		expect((await read(row.id)).error).toBe("Not resumed: Resume after a restart is off in Settings.");
-		await service.onApplicationShutdown();
+		await service.beforeApplicationShutdown();
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
@@ -2344,5 +2344,28 @@ describe("DispatchService agent sessions recordSeen and recordAccepted (#1168)",
 		expect(entry?.checkpoint).toBe("chk-15");
 		expect(entry?.model).toBe("concurrent-model");
 		expect(entry?.effort).toBe("medium");
+	});
+});
+
+describe("a run's timeline line for an incident deleted under it", () => {
+	it("is dropped without an error, and nothing is written", async () => {
+		const { TimelineService } = await import("../../modules/timeline/timeline.service.js");
+		const real = new TimelineService(prisma);
+		timeline.create.mockImplementationOnce(
+			((dto: Parameters<typeof real.create>[0]) => real.create(dto)) as never,
+		);
+		const { ports } = realDispatch();
+
+		await expect(
+			ports.createTimelineEntry({
+				incidentId: "a-deleted-incident",
+				type: "investigation_completed",
+				title: "Investigation stopped",
+				description: "The investigation was cancelled before it completed.",
+				source: "ai_worker",
+				metadata: { investigationId: "a-run" },
+			}),
+		).resolves.toBeUndefined();
+		expect(await prisma.timelineEntry.count({ where: { incidentId: "a-deleted-incident" } })).toBe(0);
 	});
 });

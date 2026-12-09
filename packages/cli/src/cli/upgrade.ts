@@ -34,7 +34,7 @@ import {
 	runAction,
 	serviceFailed,
 } from "./service.js";
-import { fetchLatestVersion, isNewer, releaseReady } from "./update-notice.js";
+import { isNewer, lookupLatestVersion, releaseReady } from "./update-notice.js";
 import {
 	awaitTrial,
 	completePendingRestore,
@@ -532,11 +532,12 @@ export default defineCommand({
 			}
 			target = pinned;
 		} else {
-			const latest = await fetchLatestVersion(
+			const lookup = await lookupLatestVersion(
 				fetch,
 				updateChannel,
 				Boolean(managerPackage(owner, "nightly")),
 			);
+			const latest = lookup.version;
 			// Choosing stable on a nightly only records the channel; going back to a stable waits (#1239).
 			if (!latest && updateChannel === "stable" && isNightlyVersion(current)) {
 				consola.info(
@@ -546,7 +547,7 @@ export default defineCommand({
 			}
 			if (!latest) {
 				consola.error(
-					"Couldn't reach GitHub to find the newest release. Pass --version to pick one.",
+					`Couldn't find the newest ${updateChannel} release: ${lookup.reason}. Pass --version to pick one.`,
 				);
 				process.exit(1);
 			}

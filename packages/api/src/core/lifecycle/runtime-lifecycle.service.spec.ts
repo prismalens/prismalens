@@ -114,7 +114,7 @@ describe("RuntimeLifecycleService", () => {
 		const first = boot(prisma, c);
 		await first.onModuleInit();
 		c.run(30 * min);
-		await first.onApplicationShutdown();
+		await first.beforeApplicationShutdown();
 		c.run(5 * min);
 		const second = boot(prisma, c);
 		await second.onModuleInit();
@@ -270,6 +270,6 @@ describe("RuntimeLifecycleService", () => {
 		await svc.onModuleInit();
 		const { timer } = svc as unknown as { timer: NodeJS.Timeout };
 		expect(timer.hasRef()).toBe(false);
-		await svc.onApplicationShutdown();
+		await svc.beforeApplicationShutdown();
 	});
 });

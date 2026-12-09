@@ -8,11 +8,16 @@
  * Strategies for updating investigations based on new context.
  */
 
-import { Injectable, Logger } from "@nestjs/common";
+import {
+	type BeforeApplicationShutdown,
+	Injectable,
+	Logger,
+} from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { LIVE_WORKFLOW_STATUSES } from "@prismalens/contracts";
 import type { Alert, Incident, Investigation } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { InFlight } from "../../core/lifecycle/in-flight.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TimelineEntryType, TimelineSource } from "../../shared/enums/index.js";
 import { TimelineService } from "../timeline/timeline.service.js";
@@ -44,7 +49,9 @@ export interface AlertAddedEvent {
 }
 
 @Injectable()
-export class InvestigationUpdateService {
+export class InvestigationUpdateService implements BeforeApplicationShutdown {
+	private readonly listening = new InFlight();
+
 	private readonly logger = new Logger(InvestigationUpdateService.name);
 
 	constructor(
@@ -121,7 +128,15 @@ export class InvestigationUpdateService {
 	 * Handle alert added to incident event
 	 */
 	@OnEvent("incident.alertAdded")
-	async handleAlertAdded(event: AlertAddedEvent): Promise<void> {
+	handleAlertAdded(event: AlertAddedEvent): Promise<void> {
+		return this.listening.track(this.alertAdded(event));
+	}
+
+	beforeApplicationShutdown(): Promise<void> {
+		return this.listening.settled();
+	}
+
+	private async alertAdded(event: AlertAddedEvent): Promise<void> {
 		this.logger.debug(
 			`Alert ${event.alertId} added to incident ${event.incidentId}`,
 		);

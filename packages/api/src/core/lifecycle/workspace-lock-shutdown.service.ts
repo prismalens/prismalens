@@ -3,6 +3,7 @@
 
 import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
 import { disarmForcedExit, releaseWorkspaceLock } from "@prismalens/config";
+import { PrismaService } from "../prisma/prisma.service.js";
 import { restartExitCode } from "./restart-exit.js";
 
 /**
@@ -15,7 +16,8 @@ import { restartExitCode } from "./restart-exit.js";
  * the application has finished closing — releasing it from a parallel handler
  * would open the workspace while this process was still writing to it.
  * `onApplicationShutdown` is the last hook Nest runs, immediately before it
- * re-raises the signal, which is exactly the moment we want.
+ * re-raises the signal, which is exactly the moment we want; the database is
+ * closed first, since this module's hook runs before the global Prisma one.
  *
  * `releaseWorkspaceLock` is idempotent and re-checks the recorded pid, so this
  * is safe when the lock was never taken, was already released, or has since
@@ -25,7 +27,10 @@ import { restartExitCode } from "./restart-exit.js";
 export class WorkspaceLockShutdownService implements OnApplicationShutdown {
 	private readonly logger = new Logger(WorkspaceLockShutdownService.name);
 
-	onApplicationShutdown(signal?: string): void {
+	constructor(private readonly prisma: PrismaService) {}
+
+	async onApplicationShutdown(signal?: string): Promise<void> {
+		await this.prisma.onApplicationShutdown();
 		// Before Nest re-raises: otherwise the re-raised signal looks like a
 		// second stop request and the forced-exit path would pre-empt the
 		// conventional exit code.

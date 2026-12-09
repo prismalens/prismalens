@@ -14,7 +14,8 @@ import { ScenarioApp } from "./support/scenario-app.js";
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6666 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const MINUTE = 60_000;
-const END_MS = 45_000;
+/** Each wait stays under the 20 s test timeout, so a hang names its step. */
+const END_MS = 15_000;
 
 const pl = new ScenarioApp();
 let am: FakeAlertmanager;
@@ -24,7 +25,7 @@ beforeAll(async () => {
 	await pl.boot();
 	// One finished thread first, so the first test does not pay for the agent's and the app's cold start.
 	const warm = await personThread("Warm up");
-	await until(() => status(warm), (st) => !live(st), "the warm-up thread to end");
+	await until(() => status(warm), (st) => !live(st), "the warm-up thread to end", 50_000);
 	// The services an alert's runs belong to, made before the clock is faked.
 	await pl.serviceWithRepo("ledger");
 	await pl.serviceWithRepo("inventory");
@@ -50,13 +51,16 @@ async function until<T>(
 	ok: (value: T) => boolean,
 	what: string,
 	timeoutMs = END_MS,
+	advanceMs = 0,
 ): Promise<T> {
 	const end = performance.now() + timeoutMs;
 	for (;;) {
 		const value = await read();
 		if (ok(value)) return value;
-		if (performance.now() > end) throw new Error(`timed out waiting for ${what}`);
-		await new Promise<void>((r) => setTimeout(r, POLL_MS));
+		if (performance.now() > end)
+			throw new Error(`timed out waiting for ${what} (${vi.getTimerCount()} fake timers pending)`);
+		if (advanceMs > 0) await vi.advanceTimersByTimeAsync(advanceMs);
+		else await new Promise<void>((r) => setTimeout(r, POLL_MS));
 	}
 }
 
@@ -237,6 +241,23 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 		return run.id;
 	}
 
+	/** The stop the turn limit wrote, naming the limit that fired; written as the limit fires. */
+	function limitStop(minutes: number) {
+		const ms = minutes * MINUTE;
+		return new RegExp(
+			`^(ACP session/prompt timed out after ${ms}ms|harness exceeded its wall-clock limit \\(${ms}ms\\) and was killed.*)$`,
+		);
+	}
+	const stoppedBy = (id: string, minutes: number) =>
+		until(
+			async () => kinds(await eventsOf(id), "error").map((e) => (e as { message: string }).message),
+			(messages) => messages.some((m) => limitStop(minutes).test(m)),
+			`the ${minutes}-minute limit's stop on the record`,
+		);
+	// The stop is proved above; the agent's shutdown tail waits on the fake clock, so it is run through.
+	const ended = (id: string) =>
+		until(() => pl.investigation(id), (i) => !live(i.status), "the stopped run to end", END_MS, 1_000);
+
 	it("Given an alert's run past the default 15 minutes, When the limit passes, Then it ends failed as it does today", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
 		const id = await alertRun("ledger", hold);
@@ -244,13 +265,10 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 		expect(await status(id)).toBe("running");
 
 		await pass(2);
-		const ended = await until(
-			() => pl.investigation(id),
-			(i) => !live(i.status),
-			"the alert's run to be ended at its limit",
-		);
-		expect(ended.status).toBe("failed");
-		expect(ended.error).toMatch(/time|limit|kill|exit|signal/i);
+		await stoppedBy(id, 15);
+		const done = await ended(id);
+		expect(done.status).toBe("failed");
+		expect(done.error).toMatch(limitStop(15));
 		releaseRun(hold, pl.fakeState);
 	});
 
@@ -263,15 +281,13 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 			const hold = `hold-${randomUUID().slice(0, 8)}`;
 			const id = await alertRun("inventory", hold);
 			await pass(4);
-				expect(await status(id)).toBe("running");
+			expect(await status(id)).toBe("running");
 
 			await pass(2);
-			const ended = await until(
-				() => pl.investigation(id),
-				(i) => !live(i.status),
-				"the alert's run to be ended at the 5-minute limit",
-			);
-			expect(ended.status).toBe("failed");
+			await stoppedBy(id, 5);
+			const done = await ended(id);
+			expect(done.status).toBe("failed");
+			expect(done.error).toMatch(limitStop(5));
 			releaseRun(hold, pl.fakeState);
 		} finally {
 			await setLimit(null);

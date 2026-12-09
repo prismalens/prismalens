@@ -65,6 +65,18 @@ export function readyLine(version: string, url: string): string {
 }
 const READY_TIMEOUT_MS = 60_000;
 
+/**
+ * Boots the API in this process and settles with its `startup`. A refused boot exits the
+ * process while it flushes its logs, so nothing after this may run before it settles: the
+ * health probe would otherwise find another copy already holding the workspace.
+ */
+export async function bootPackagedApi(main: string): Promise<void> {
+	const api = (await import(pathToFileURL(main).href)) as {
+		startup: Promise<void>;
+	};
+	await api.startup;
+}
+
 interface PackagedApi {
 	/** Directory of the installed `@prismalens/api`. */
 	dir: string;
@@ -289,12 +301,10 @@ export default defineCommand({
 		};
 
 		// One process: the API runs each investigation in-process.
-		// Bootstrap exits the process itself on a fatal error, so the poll below
-		// only ever ends in "ready" or "still starting".
 		// The notice is printed only after the readiness probe below, so https never shows it.
 		if (process.stdout.isTTY && bind.protocol !== "https")
 			process.env.PRISMALENS_NOTICE_TTY = "1";
-		await import(pathToFileURL(app.main).href);
+		await bootPackagedApi(app.main);
 
 		// A self-signed cert would fail the probe's TLS check, so https is ready
 		// once its port accepts a connection.

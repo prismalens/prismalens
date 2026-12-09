@@ -469,7 +469,8 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 
 	it("teardownDue() whose teardown fails keeps the thread due, and the next pass ends it (#1372)", async () => {
 		const prisma = await pl.prisma();
-		const now = new Date();
+		// Due only at this later `now`, which the app's own real-clock pass never reaches.
+		const now = new Date(Date.now() + 60 * 60_000);
 		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
 		const teardownAt = new Date(now.getTime() - 1000);
 		const id = await createThread("teardown-fails-once", "completed", {
@@ -484,6 +485,8 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		const busyError = Object.assign(new Error("Transaction API error: Unable to start a transaction in the given time."), {
 			name: "PrismaClientKnownRequestError",
 		});
+		// The app's own pass runs on the real clock, any time during the test.
+		await lifecycle.tick();
 		const busy = vi.spyOn(lifecycle, "endThread").mockRejectedValueOnce(busyError);
 		try {
 			await lifecycle.teardownDue(now);

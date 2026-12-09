@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	BeforeApplicationShutdown,
 	Inject,
 	Injectable,
 	Logger,
-	OnApplicationShutdown,
 	OnModuleInit,
 	Optional,
 } from "@nestjs/common";
@@ -83,7 +83,10 @@ import {
 	followUpRoute,
 	handoffPreflight,
 } from "../../modules/investigations/follow-up-route.js";
-import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
+import {
+	InvestigationsService,
+	isForeignKeyViolation,
+} from "../../modules/investigations/investigations.service.js";
 import {
 	runScope,
 	runScopeKey,
@@ -369,7 +372,9 @@ export function isCustomModel(
 
 const LEASE_RETRY_MS = 60_000;
 @Injectable()
-export class DispatchService implements OnModuleInit, OnApplicationShutdown {
+export class DispatchService
+	implements OnModuleInit, BeforeApplicationShutdown
+{
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: JobStore;
 	private readonly dispatcher: Dispatcher;
@@ -676,7 +681,10 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 				return true;
 			},
 			createTimelineEntry: async (dto: CreateTimelineEntryDto) => {
-				await this.timelineService.create(dto);
+				// An incident deleted under the run (P2003) has no timeline left to write to.
+				await this.timelineService.create(dto).catch((e: unknown) => {
+					if (!isForeignKeyViolation(e)) throw e;
+				});
 			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
@@ -860,14 +868,17 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 					this.withAdmission(job.investigationId, async () => {}),
 				onSettled: (job, outcome) => {
 					this.logger.log(`Job ${job.id} settled (${job.investigationId})`);
-					for (const listener of this.settledListeners)
-						void Promise.resolve()
+					for (const listener of this.settledListeners) {
+						const settling = Promise.resolve()
 							.then(() => listener(job.investigationId, outcome))
 							.catch((e) =>
 								this.logger.warn(
 									`A run-settled listener failed: ${(e as Error).message}`,
 								),
-							);
+							)
+							.finally(() => this.settling.delete(settling));
+						this.settling.add(settling);
+					}
 				},
 				log: {
 					info: (m) => this.logger.log(m),
@@ -1031,6 +1042,8 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	private readonly settledListeners: RunSettledListener[] = [];
+	/** Listeners still writing a run's end; shutdown waits for them before the database closes. */
+	private readonly settling = new Set<Promise<void>>();
 
 	/** Session lifecycle reads each run's end here, so a usage limit becomes a resume (#1024). */
 	onRunSettled(listener: RunSettledListener): void {
@@ -1155,7 +1168,8 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 		);
 	}
 
-	async onApplicationShutdown(): Promise<void> {
+	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
+	async beforeApplicationShutdown(): Promise<void> {
 		clearTimeout(this.recoveryWake);
 		clearInterval(this.recheckTimer);
 		clearTimeout(this.leaseRetry);
@@ -1163,6 +1177,7 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
 		reapLiveHarnesses();
+		while (this.settling.size > 0) await Promise.all(this.settling);
 	}
 
 	/**

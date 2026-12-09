@@ -7,10 +7,10 @@
  * thread to and the per-device presence leases that silence a watched thread.
  */
 import {
+	type BeforeApplicationShutdown,
 	Injectable,
 	Logger,
 	type OnApplicationBootstrap,
-	type OnApplicationShutdown,
 } from "@nestjs/common";
 import {
 	type AttentionEvent,
@@ -137,7 +137,7 @@ function reportSummary(text: string | null): string | null {
 
 @Injectable()
 export class AttentionService
-	implements OnApplicationBootstrap, OnApplicationShutdown
+	implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
 	private readonly logger = new Logger(AttentionService.name);
 	readonly presence = new PresenceLeases();
@@ -167,10 +167,12 @@ export class AttentionService
 		this.soon();
 	}
 
-	onApplicationShutdown(): void {
+	/** The database closes after this, so a scan in flight ends first. */
+	async beforeApplicationShutdown(): Promise<void> {
 		this.stop.abort();
 		clearInterval(this.timer);
 		clearTimeout(this.debounce);
+		await this.scanning?.catch(() => undefined);
 	}
 
 	/** Re-scan on each change hint for runs and their events. */
@@ -190,6 +192,7 @@ export class AttentionService
 	}
 
 	private soon(): void {
+		if (this.stop.signal.aborted) return;
 		clearTimeout(this.debounce);
 		this.debounce = clock.setTimeout(() => {
 			void this.scan().catch((error: unknown) =>

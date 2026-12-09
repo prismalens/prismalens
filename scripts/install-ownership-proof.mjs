@@ -46,6 +46,7 @@ import {
 	scoopManifest,
 	WINDOWS_APP_ZIP,
 } from "./install/package-manifests.mjs";
+import { rootOf, treeOf } from "./lib/windows-process-tree.mjs";
 
 const win = process.platform === "win32";
 const mac = process.platform === "darwin";
@@ -403,6 +404,7 @@ function launch(copy, childEnv, smoke = "") {
 			]
 		: ["up", "--no-open"];
 	const plan = windowsSpawnPlan(copy.app ?? copy.pl, args);
+	const from = Date.now();
 	const child = spawn(plan.command, plan.args, {
 		...plan.options,
 		env: {
@@ -436,6 +438,7 @@ function launch(copy, childEnv, smoke = "") {
 	});
 	return {
 		child,
+		from,
 		exited,
 		exit: () => finished,
 		processExit: () => exit,
@@ -460,24 +463,15 @@ async function windowsProcesses() {
 		"-NoProfile",
 		"-NonInteractive",
 		"-Command",
-		"Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress",
+		"Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,@{n='Created';e={if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }}} | ConvertTo-Json -Compress",
 	]);
 	return JSON.parse(out.slice(out.indexOf("[")));
 }
 
-/** `pid` and every process below it, including children it left behind when it exited. */
-function treeOf(all, pid) {
-	const tree = all.filter(
-		(p) => p.ProcessId === pid || p.ParentProcessId === pid,
-	);
-	for (let i = 0; i < tree.length; i++)
-		tree.push(...all.filter((p) => p.ParentProcessId === tree[i].ProcessId));
-	return tree;
-}
-
-async function stop({ child, exited, processExit }) {
+async function stop({ child, from, exited, processExit }) {
 	if (!processExit() && child.pid) {
-		if (win) await stopWindowsTree(child.pid);
+		if (win)
+			await stopWindowsTree(child.pid, { from, running: () => !processExit() });
 		else process.kill(-child.pid, "SIGKILL");
 		await exited;
 	}
@@ -486,41 +480,47 @@ async function stop({ child, exited, processExit }) {
 }
 
 /**
- * taskkill /T skips the parent when one child refuses, and finds nothing when the root already
- * exited, so a failed tree kill ends each recorded process alone. Stopped means all are gone.
+ * Ends `pid`'s tree as the proof launched it, children left behind included, and nothing
+ * that only reuses one of its pids (#1401). Stopped means none of them is left.
  */
-async function stopWindowsTree(pid) {
-	const tree = treeOf(await windowsProcesses(), pid);
-	const failures = [];
-	const kill = (args) =>
-		run("taskkill.exe", args).then(
-			() => null,
-			(e) => e.message,
-		);
-	const treeKill = await kill(["/PID", String(pid), "/T", "/F"]);
-	if (treeKill) {
-		failures.push(treeKill);
-		for (const p of tree.toReversed()) {
-			const err = await kill(["/PID", String(p.ProcessId), "/F"]);
-			if (err) failures.push(err);
-		}
-	}
+async function stopWindowsTree(pid, launched) {
+	const first = await windowsProcesses();
+	const root = rootOf(first, pid, {
+		from: launched.from,
+		running: launched.running(),
+	});
+	const known = [root];
+	const holders = new Map();
+	let left = treeOf(first, known, holders);
 	const deadline = Date.now() + 30_000;
-	let left = tree;
+	let refusals = "";
 	while (left.length > 0 && Date.now() < deadline) {
-		await delay(500);
-		const now = await windowsProcesses();
-		left = tree.filter((p) =>
-			now.some((q) => q.ProcessId === p.ProcessId && q.Name === p.Name),
+		// Each process is checked again by pid and creation time just before it is ended.
+		const targets = left
+			.toReversed()
+			.map((p) => `${p.ProcessId}:${p.Created}`)
+			.join(",");
+		// A refused or already-gone process is not a failure here; the listing after decides.
+		refusals = await run(ps, [
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			`foreach ($t in '${targets}'.Split(',')) { $id, $created = $t.Split(':'); $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"; if ($p -and ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() -eq [long]$created) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue -ErrorVariable +refused } }; $refused | ForEach-Object { $_.Exception.Message }; exit 0`,
+		]);
+		known.push(
+			...left.filter(
+				(p) =>
+					!known.some(
+						(q) => q.ProcessId === p.ProcessId && q.Created === p.Created,
+					),
+			),
 		);
+		await delay(500);
+		left = treeOf(await windowsProcesses(), known, holders);
 	}
 	if (left.length > 0)
 		throw new Error(
-			`processes outlived taskkill: ${left.map((p) => `${p.ProcessId} ${p.Name} ${p.CommandLine ?? ""}`).join("; ")}\n${failures.join("\n")}`,
-		);
-	if (failures.length > 0)
-		console.log(
-			`taskkill /T could not end ${pid}'s tree, so each process was ended alone: ${tree.map((p) => `${p.ProcessId} ${p.Name}`).join(", ")}\n${failures.join("\n")}`,
+			`processes outlived Stop-Process: ${left.map((p) => `${p.ProcessId} ${p.Name} ${p.CommandLine ?? ""}`).join("; ")}\n${refusals}`,
 		);
 }
 
@@ -578,12 +578,13 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 				"second CLI refusing the held workspace",
 				challenger.exit,
 			);
-			assert.notEqual(
-				result.code,
-				0,
-				"a second CLI cannot start in the held workspace",
+			assert.deepEqual(
+				result,
+				{ code: 1, signal: null },
+				"a second CLI exits 1 in the held workspace, not by a signal",
 			);
 			assert.match(challenger.log(), /using this workspace/i);
+			assert.doesNotMatch(challenger.log(), /is ready at/);
 		}
 		assert.deepEqual(
 			readWorkspaceLock(workspace),

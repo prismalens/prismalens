@@ -12,10 +12,11 @@ export function useFixPreview(
 	items: FixItem[],
 	enabled = true,
 ) {
+	const input = { id: threadId ?? "", prId: prId ?? "", items };
 	return useQuery({
-		...orpc.threads.fixPreview.queryOptions({
-			input: { id: threadId ?? "", prId: prId ?? "", items },
-		}),
+		...orpc.threads.fixPreview.queryOptions({ input }),
+		// Outside the threads key, so a live hint never swaps what Start sends; a conflict refetches (#1176 D7).
+		queryKey: ["fix-preview", input],
 		enabled: enabled && !!threadId && !!prId && items.length > 0,
 		staleTime: 0,
 		retry: false,

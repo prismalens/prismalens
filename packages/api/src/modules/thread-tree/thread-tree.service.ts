@@ -43,7 +43,10 @@ import * as clock from "../../core/clock.js";
 import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
+import {
+	InvestigationsService,
+	isForeignKeyViolation,
+} from "../investigations/investigations.service.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
@@ -490,9 +493,11 @@ export class ThreadTreeService
 		this.timer.unref?.();
 	}
 
-	onModuleDestroy(): void {
+	/** The database closes after this, so a tick in flight ends first. */
+	async onModuleDestroy(): Promise<void> {
 		clearInterval(this.timer);
 		this.actions.stop();
+		await this.ticking;
 	}
 
 	/** One pass: cancelled callers, every queued delivery, then approved actions. */
@@ -1174,7 +1179,8 @@ export class ThreadTreeService
 					},
 				})
 				.catch((e) => {
-					if (!isDuplicate(e)) throw e;
+					// A starter deleted since the read above has no one to tell (P2003).
+					if (!isDuplicate(e) && !isForeignKeyViolation(e)) throw e;
 				});
 		}
 		this.stoppedTo = now;

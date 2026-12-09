@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { pathToFileURL } from "node:url";
 import {
 	fetchLatestVersion,
+	lookupLatestVersion,
 	refreshAgentReleases,
 	isExactVersion,
 	readCache,
@@ -32,13 +33,24 @@ describe("fetchLatestVersion", () => {
 		}) as unknown as typeof fetch;
 	const requested: string[] = [];
 
+	it("skips a malformed release entry and says why when no entry is usable, instead of rejecting", async () => {
+		const valid = { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] };
+		expect(await lookupLatestVersion(releases([null, { tag_name: "v0.5.7", draft: false, assets: {} }, valid]), "nightly")).toEqual({
+			version: "0.5.6-nightly.20261117.12",
+		});
+		expect(await lookupLatestVersion(releases([null, 7, { tag_name: "v0.5.7", draft: false, assets: {} }]), "nightly")).toEqual({
+			version: null,
+			reason: "none of GitHub's newest 10 releases is a release with its downloads attached",
+		});
+	});
+
 	it("reads nightlies from GitHub's releases, not npm (#717)", async () => {
 		const version = await fetchLatestVersion(
 			releases([{ tag_name: "v0.5.5", draft: false, assets: [{ name: "SHA256SUMS" }] }, { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] }, { tag_name: "v0.5.6-nightly.20261118.13", draft: true, assets: [{ name: "SHA256SUMS" }] }, { tag_name: "v0.5.6-nightly.20261119.14", draft: false, assets: [] }, { tag_name: "v0.5.0-rc.3", draft: false, assets: [{ name: "SHA256SUMS" }] }]),
 			"nightly",
 		);
 		expect(version).toBe("0.5.6-nightly.20261117.12");
-		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=30");
+		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10");
 	});
 
 	it("picks a stable release once it overtakes the newest nightly", async () => {
@@ -153,7 +165,7 @@ describe("refreshUpdateCache", () => {
 			);
 
 			expect(requestedUrls).toEqual([
-				"https://api.github.com/repos/prismalens/prismalens/releases?per_page=30",
+				"https://api.github.com/repos/prismalens/prismalens/releases?per_page=10",
 			]);
 			expect(requestedUrls.some((u) => u.includes("SHA256SUMS"))).toBe(false);
 		} finally {
