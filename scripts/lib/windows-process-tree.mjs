@@ -8,19 +8,13 @@
  */
 
 /**
- * The process the proof launched. `launch.from` is read before `spawn`; `launch.to` while the
- * child was still known to run, so its pid had not been freed for reuse. A holder of the pid
- * created outside that window is another process; the root is then gone, `pid` as of `from`.
+ * The process the proof launched. `launch.running` is whether Node still saw it running once
+ * `all` was listed: Node frees the pid only as it records the exit, so the pid's holder is then
+ * the root. Otherwise the root is gone, `pid` as of `launch.from`, read before `spawn`.
  */
 export function rootOf(all, pid, launch) {
-	return (
-		all.find(
-			(p) =>
-				p.ProcessId === pid &&
-				p.Created >= launch.from &&
-				p.Created <= launch.to,
-		) ?? { ProcessId: pid, Created: launch.from }
-	);
+	const gone = { ProcessId: pid, Created: launch.from };
+	return launch.running ? (all.find((p) => p.ProcessId === pid) ?? gone) : gone;
 }
 
 /**

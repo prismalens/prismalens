@@ -470,9 +470,8 @@ async function windowsProcesses() {
 
 async function stop({ child, from, exited, processExit }) {
 	if (!processExit() && child.pid) {
-		// Still running now, so the pid is still the launched process's: Node closes the
-		// child's handle, which frees the pid for reuse, only as it records the exit.
-		if (win) await stopWindowsTree(child.pid, { from, to: Date.now() });
+		if (win)
+			await stopWindowsTree(child.pid, { from, running: () => !processExit() });
 		else process.kill(-child.pid, "SIGKILL");
 		await exited;
 	}
@@ -486,7 +485,10 @@ async function stop({ child, from, exited, processExit }) {
  */
 async function stopWindowsTree(pid, launched) {
 	const first = await windowsProcesses();
-	const root = rootOf(first, pid, launched);
+	const root = rootOf(first, pid, {
+		from: launched.from,
+		running: launched.running(),
+	});
 	const known = [root];
 	const holders = new Map();
 	let left = treeOf(first, known, holders);

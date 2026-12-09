@@ -6,22 +6,26 @@ import { test } from "node:test";
 import { rootOf, treeOf } from "./windows-process-tree.mjs";
 
 const spawnedAt = 1_000_000;
-/** Just before and just after `spawn` returned: the launched root was created in between. */
-const launch = { from: spawnedAt, to: spawnedAt + 5 };
+/** Read just before `spawn`; `running` is whether Node still saw the root running once the listing returned. */
+const launch = { from: spawnedAt, running: false };
 const ids = (tree) => tree.map((p) => p.ProcessId).sort((a, b) => a - b);
-const tree = (all) => ids(treeOf(all, [rootOf(all, 10, launch)]));
+const tree = (all, running = false) =>
+	ids(treeOf(all, [rootOf(all, 10, { ...launch, running })]));
 
 test("a process whose stale parent id names a reused pid is not in the tree", () => {
 	assert.deepEqual(
-		tree([
-			{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 5 },
-			{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
-			{ ProcessId: 30, ParentProcessId: 20, Created: spawnedAt + 900 },
-			// 40 predates 30: its parent was an earlier process that held pid 30.
-			{ ProcessId: 40, ParentProcessId: 30, Created: spawnedAt - 5_000 },
-			// 50 predates the root: its parent was an earlier holder of pid 10.
-			{ ProcessId: 50, ParentProcessId: 10, Created: spawnedAt - 9_000 },
-		]),
+		tree(
+			[
+				{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 5 },
+				{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+				{ ProcessId: 30, ParentProcessId: 20, Created: spawnedAt + 900 },
+				// 40 predates 30: its parent was an earlier process that held pid 30.
+				{ ProcessId: 40, ParentProcessId: 30, Created: spawnedAt - 5_000 },
+				// 50 predates the root: its parent was an earlier holder of pid 10.
+				{ ProcessId: 50, ParentProcessId: 10, Created: spawnedAt - 9_000 },
+			],
+			true,
+		),
 		[10, 20, 30],
 	);
 });
@@ -66,6 +70,20 @@ test("a process that took the root's pid after the root exited is not adopted as
 		Created: spawnedAt,
 	});
 	assert.deepEqual(tree(all), [20]);
+});
+
+test("a process that took the root's pid in the same millisecond the root was last seen running is not adopted as the root", () => {
+	const all = [{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 5 }];
+	assert.deepEqual(rootOf(all, 10, launch), {
+		ProcessId: 10,
+		Created: spawnedAt,
+	});
+	assert.deepEqual(tree(all), []);
+});
+
+test("the holder of the root's pid is the root while Node still sees the root running after the listing", () => {
+	const all = [{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 3 }];
+	assert.deepEqual(rootOf(all, 10, { ...launch, running: true }), all[0]);
 });
 
 test("a reuser's child stays out after the reuser exits, in a later listing", () => {
