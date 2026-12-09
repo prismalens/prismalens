@@ -65,6 +65,7 @@ jobs:
       proofs: ${{ steps.plan.outputs.proofs }}
       units: ${{ steps.plan.outputs.units }}
       api: ${{ steps.plan.outputs.api }}
+      packages: ${{ steps.plan.outputs.packages }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
@@ -292,8 +293,13 @@ jobs:
           VITEST_TIMEOUT_BUDGET: "0.4"
           TURBO_SCM_BASE: HEAD^1
           AFFECTED: ${{ needs.changes.outputs.units == 'affected' && '--affected' || '' }}
+          PACKAGES: ${{ needs.changes.outputs.packages }}
         # A warning scripts/warnings/unit.json does not name fails the step (#1372).
-        run: node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
+        run: |
+          if [ "$PACKAGES" = "false" ]; then
+            echo "the plan's units are the affected packages, and none but the api is one"; exit 0
+          fi
+          node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED
 
       - name: Test the api's shard
         if: matrix.part != 'packages'

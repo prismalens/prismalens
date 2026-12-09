@@ -790,6 +790,23 @@ function runWithPnpm(step, env, cwd, stub = "") {
 	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
 }
 
+test("the packages' unit tests are skipped only when the plan's `packages` is false, so turbo never runs an empty --affected", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.PACKAGES, "${{ needs.changes.outputs.packages }}");
+	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
+	assert.deepEqual(off.calls, [""]);
+	assert.equal(
+		off.stdout,
+		"the plan's units are the affected packages, and none but the api is one\n",
+	);
+	// Any other value reaches the gated turbo run, its last line.
+	assert.equal(
+		step.run.trim().split("\n").at(-1),
+		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED",
+	);
+	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
+});
+
 test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "packages", "api"), { recursive: true });

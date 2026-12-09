@@ -346,6 +346,7 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 		proofs: true,
 		units: "affected",
 		api: false,
+		packages: false,
 		reason: "affected packages and path rules",
 	});
 });
@@ -370,6 +371,7 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 			proofs: true,
 			units: "affected",
 			api: true,
+			packages: true,
 			reason: "affected packages and path rules",
 		},
 	);
@@ -397,6 +399,7 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		proofs: true,
 		units: "all",
 		api: true,
+		packages: true,
 		reason: "label full-ci: everything runs",
 	});
 	const cli = planFor(["packages/cli/src/cli/service.ts"]);
@@ -772,6 +775,7 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		proofs: true,
 		units: "all",
 		api: true,
+		packages: true,
 		reused: true,
 	});
 	assert.equal(
@@ -1143,6 +1147,19 @@ test("a package-only change unit tests the affected packages, and skips the api'
 	assert.deepEqual([api.units, api.api], ["affected", true]);
 });
 
+test("a change that builds but reaches no package, such as an installer script, runs no package's unit tests", () => {
+	const installer = outsidePlan(["scripts/install/install.sh"]);
+	assert.deepEqual(
+		[installer.code, installer.units, installer.packages, installer.api],
+		[true, "affected", false, false],
+	);
+	assert.equal(
+		planFor(["packages/frontend/src/routes/index.tsx"]).packages,
+		true,
+	);
+	assert.equal(planFor(["pnpm-lock.yaml"]).packages, true);
+});
+
 test("a path outside the packages that asks for unit tests runs every package's, with the api's", () => {
 	for (const file of ["pnpm-lock.yaml", "registry.ratchet.tsv", ".nvmrc"]) {
 		const p = planFor([file]);
@@ -1204,7 +1221,15 @@ test("a draft keeps the ownership proof and drops the tarball and the sim specs"
 
 test("ci.yml routes pack, the api's follow-up jobs and the proofs by the plan's outputs, and CI gate allows exactly those skips", () => {
 	const { jobs } = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
-	for (const out of ["ship", "ownership", "sim", "proofs", "units", "api"])
+	for (const out of [
+		"ship",
+		"ownership",
+		"sim",
+		"proofs",
+		"units",
+		"api",
+		"packages",
+	])
 		assert.equal(
 			jobs.changes.outputs[out],
 			`\${{ steps.plan.outputs.${out} }}`,

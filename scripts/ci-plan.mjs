@@ -13,7 +13,8 @@
 //   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
 //   proofs  "false": no `proofs.yml` job would run, so it is not called.
 //   units   "affected": every `code` reason is a package, so unit tests run for turbo's affected packages only;
-//           `api` "false" then skips the api's shards, its floors and its clock-ahead run.
+//           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
+//           other packages' unit tests.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
@@ -340,7 +341,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   workflows?: Record<string, Tier[]>,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -423,13 +424,15 @@ export function plan(input) {
 				result.scan ||
 				agentLegs),
 		api: result.units === "all" || affected.includes("@prismalens/api"),
+		packages:
+			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
 	};
 }
 
 /**
  * The plan's tiers before the draft cut and the derived `proofs` and `api`.
  * @param {PlanInput} input
- * @returns {Omit<PlanResult, "proofs" | "api">}
+ * @returns {Omit<PlanResult, "proofs" | "api" | "packages">}
  */
 function planFull({
 	event,
@@ -806,6 +809,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`proofs=${result.proofs}`,
 		`units=${result.units}`,
 		`api=${result.api}`,
+		`packages=${result.packages}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
