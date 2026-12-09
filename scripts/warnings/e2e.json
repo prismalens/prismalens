@@ -50,6 +50,11 @@
 			"match": "^pino: \\[(InvestigationProcessor\\] Could not read runbooks before the run \\(AbortError\\)|PreRunContext\\] pre-run: runbooks skipped: the runbook scan failed)$",
 			"why": "advanced-reach's test alert on a fresh workspace saw its runbook scan aborted by something other than the scan deadline (reset 1/2); the abort's source is unconfirmed",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[(InvestigationProcessor\\] (No comparison recorded for repo: This operation was aborted|Failed to keep the harness session id)|PrismaInvestigationStore\\] Durable event flush failed for \\d+ event\\(s\\) of investigation \\S+, kept for the next flush: Invalid `prisma\\.investigationEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|InvestigationsService\\] Status write \"cancelled\" for investigation \\S+ skipped \\(missing, cancelled, or stop asked for\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
+			"why": "the investigation advanced-reach's test alert starts is still running when the next test resets the workspace, so its writes land on removed rows (reset 1/2)",
+			"ref": "#1392"
 		}
 	]
 }
