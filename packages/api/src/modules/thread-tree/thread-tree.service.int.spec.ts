@@ -1700,6 +1700,30 @@ describe("stop notices and the live status line (#1101 cat 10, amendment 2026-11
 		expect(resumed).toHaveLength(1);
 	});
 
+	it("drops a stop notice whose starter was deleted after the sweep read it, and the same pass still runs", async () => {
+		await allow();
+		const root = await thread({ status: "completed" });
+		const db = value(await start(root.id)).id as string;
+		await stopIt(db, { status: "failed", error: "boom" });
+		const other = await thread({ status: "completed" });
+		const kid = value(await start(other.id)).id as string;
+		await stopIt(kid, { status: "failed", error: "boom" });
+		const messages = prisma.threadMessage;
+		const create = messages.create.bind(messages);
+		const spy = vi.spyOn(messages, "create").mockImplementationOnce((async (args: Parameters<typeof create>[0]) => {
+			// The starter goes between the sweep's read and its notice, as a delete from the UI would.
+			await prisma.investigation.delete({ where: { id: root.id } });
+			return create(args);
+		}) as unknown as typeof create);
+		try {
+			await tree.tick();
+		} finally {
+			spy.mockRestore();
+		}
+		expect(resumed.map((r) => r.id)).toEqual([other.id]);
+		expect(await prisma.threadMessage.count({ where: { toId: root.id } })).toBe(0);
+	});
+
 	it("never wakes an idle starter for a user stop or a usage limit; it reads them at its next pause", async () => {
 		await allow();
 		const root = await thread({ status: "completed" });
