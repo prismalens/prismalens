@@ -26,6 +26,7 @@ import {
 	AttachmentPlacesSchema,
 	AttachmentRefSchema,
 	RunChoiceSchema,
+	TurnCutSchema,
 } from "./investigation.js";
 import { MESSAGE_TEXT_MAX } from "./investigation-values.js";
 import { ServiceSchema } from "./service.js";
@@ -172,6 +173,8 @@ const InvestigationRefSchema = /* @__PURE__ */ lazySchema(() =>
 		liveTurn: z.enum(LIVE_TURNS).nullable().optional(),
 		/** `interrupted` on a live run: it is a run a restart cut off, taken up again (#981). */
 		endReason: z.string().nullable().optional(),
+		/** The turn an interruption cut, until Resume continues it (#1334 L3). */
+		cut: TurnCutSchema.nullable().optional(),
 		/** When a usage limit that stopped the run resets (#1101). */
 		limitResetsAt: DateStringSchema.nullable().optional(),
 		lastTurnOutcome: z.enum(TURN_OUTCOMES).nullable().optional(),

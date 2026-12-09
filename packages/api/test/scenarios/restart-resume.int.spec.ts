@@ -37,6 +37,7 @@ afterAll(async () => {
 interface Run extends Investigation {
 	endReason?: string | null;
 	acpSessionId?: string | null;
+	cut?: { turnId: string; cause: string } | null;
 	workspace?: { cwd: string; repos: Array<{ dir: string }> } | null;
 }
 type OperatorMessage = Extract<CanonicalEvent, { kind: "operator_message" }>;
@@ -381,8 +382,12 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.status).toBe("failed");
 		expect(left.endReason).toBe("interrupted");
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
+		expect(left.cut?.cause).toBe("restart");
 
-		await pl.api(`/investigations/${id}/resume`, { method: "POST" });
+		await pl.api(`/investigations/${id}/resume`, {
+			method: "POST",
+			body: { turnId: left.cut?.turnId },
+		});
 		const done = await eventually(() => run(id), (r) => r.status === "completed", "the resumed run to end", STEP_MS);
 		expect(done.status).toBe("completed");
 		const [message] = restartMessages(await eventsOf(id));

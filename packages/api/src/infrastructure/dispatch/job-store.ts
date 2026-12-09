@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import * as clock from "../../core/clock.js";
 
 /**
@@ -183,6 +184,7 @@ export class PrismaJobStore implements JobStore {
 	constructor(private readonly jobs: JobDelegate) {}
 
 	async enqueue(input: EnqueueJobInput): Promise<string> {
+		const payload = withTurn(input.payload);
 		// A finished run keeps its row and investigationId is unique, so a follow-up
 		// re-arms that row; a live row still makes the create below throw (walk f22).
 		// The run's row turns terminal a moment before its job does: a follow-up sent
@@ -203,7 +205,7 @@ export class PrismaJobStore implements JobStore {
 			data: {
 				kind: input.kind ?? "investigation",
 				incidentId: input.incidentId,
-				payload: input.payload,
+				payload,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
 				status: "pending",
@@ -228,7 +230,7 @@ export class PrismaJobStore implements JobStore {
 				kind: input.kind ?? "investigation",
 				investigationId: input.investigationId,
 				incidentId: input.incidentId,
-				payload: input.payload,
+				payload,
 				priority: input.priority,
 				startBy: input.startBy ?? null,
 				status: "pending",
@@ -416,4 +418,16 @@ export class PrismaJobStore implements JobStore {
 				expired.push(row.investigationId);
 		return expired;
 	}
+}
+
+/** A new turn gets its id here; a continuation's payload already carries its turn's (#1334 L3). */
+export function withTurn(payload: string): string {
+	let data: unknown;
+	try {
+		data = JSON.parse(payload);
+	} catch {
+		return payload;
+	}
+	if (!data || typeof data !== "object" || "turn" in data) return payload;
+	return JSON.stringify({ ...data, turn: { id: randomUUID(), retries: 0 } });
 }

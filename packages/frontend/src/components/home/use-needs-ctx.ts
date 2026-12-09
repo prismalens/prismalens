@@ -46,7 +46,10 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 		freeSpace: () =>
 			void navigate({ to: "/settings", search: { tab: "runs" } }),
 		retryNow: () => retry.mutate(),
-		resume: () => resume.mutate({ id: node.id }),
+		resume: () => {
+			const turnId = node.info.turnId;
+			if (turnId) resume.mutate({ id: node.id, turnId });
+		},
 		open: () => void navigate(threadLink(t)),
 		facts: {
 			is: {

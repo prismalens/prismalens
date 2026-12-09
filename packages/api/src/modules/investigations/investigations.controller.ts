@@ -36,6 +36,7 @@ import {
 	RunWorkspaceSchema,
 	SCHEDULE_HOST_ONLY,
 	toAskAnswer,
+	turnCutOf,
 } from "@prismalens/contracts";
 import type { Investigation, Recommendation } from "@prismalens/database";
 import { buildHandoff, RESTART_NOTE } from "@prismalens/engine";
@@ -337,7 +338,10 @@ export class InvestigationsController {
 				async ({ input, context }) => {
 					requireOperate(context.request);
 					try {
-						await this.dispatchService.resumeInterrupted(input.id);
+						await this.dispatchService.resumeInterrupted(
+							input.id,
+							input.turnId,
+						);
 					} catch (error) {
 						if (error instanceof FollowUpRefused)
 							throw new ORPCError("CONFLICT", { message: error.message });
@@ -1320,6 +1324,7 @@ export class InvestigationsController {
 				investigation.status === "failed"
 					? (RunEndReasonSchema.safeParse(investigation.endReason).data ?? null)
 					: null,
+			cut: turnCutOf(investigation),
 			acpSessionId: investigation.acpSessionId ?? null,
 			sessions: sessionsOf(investigation),
 			workspace: shownWorkspace(this.parseWorkspace(investigation.workspace)),

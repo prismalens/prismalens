@@ -82,6 +82,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^pino: \\[InvestigationProcessor\\] Turn start snapshot failed: AbortError: This operation was aborted$",
+			"why": "a spec stops a turn while its start snapshot runs and the stop aborts it; seen once in a parallel run of the dispatch and threads specs on Windows, not reproduced in four reruns",
+			"ref": "#1392"
+		},
+		{
 			"match": "^nest: \\[DispatchService\\] The agent of run \\S+ is not proven gone: (no-receipt|unreadable-receipt)$",
 			"why": "the restart and recovery specs seed runs with a session and no pid receipt",
 			"ref": "#1334"

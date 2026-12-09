@@ -314,6 +314,8 @@ model Investigation {
   liveTurn        String? // report | answer; null when nothing runs
   lastTurnOutcome String? // answered | stopped | error; null until a follow-up ends
   endReason       String? // interrupted | limited, on a failed run only; null otherwise
+  cutTurnId       String? // the turn an interruption cut, until Resume continues it (#1334 L3)
+  cutCause        String? // restart | agent_exit | sign_in | sleep
   preRun          String? // JSON PreRunSnapshot: what PrismaLens read before the run; its follow-ups read it again (#848)
   awaitingApprovalAt DateTime? // the agent waits on the operator's Approve or Deny (#673 w21)
   agentCommands   String? // JSON AgentCommand[]: the agent's last available_commands_update (#1024)

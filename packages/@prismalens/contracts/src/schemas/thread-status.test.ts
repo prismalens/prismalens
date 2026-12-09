@@ -81,6 +81,14 @@ describe("threadStatus (#1101 category 2)", () => {
 		expect(threadStatus(f, NOW)).toEqual({ status: "failed" });
 	});
 
+	it("a cut turn reads interrupted with its turn id and cause, whether the run failed or a follow-up was put back done (#1334 L3)", () => {
+		const at = { turnId: "turn-1", cause: "agent_exit" } as const;
+		const cut = { status: "interrupted", turnId: "turn-1", cause: "agent_exit" };
+		expect(threadStatus(facts({ failed: true, interrupted: at }), NOW)).toEqual(cut);
+		expect(threadStatus(facts({ failed: false, interrupted: at }), NOW)).toEqual(cut);
+		expect(threadStatus(facts({ failed: false, interrupted: at, stopped: true }), NOW)).toEqual(cut);
+	});
+
 	it("waitingOn -> waiting", () => {
 		const waitingOn = { kind: "wake" as const, at: "2026-11-12T12:00:00.000Z" };
 		const f = facts({ waitingOn });

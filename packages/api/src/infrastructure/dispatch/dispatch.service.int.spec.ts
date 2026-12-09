@@ -1979,19 +1979,87 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 	it("Resume on a run left interrupted re-arms it as the operator's, now; any other run is refused", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", error: "Not resumed: x" });
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
 		await job(row.id, inc.id, {}, "failed");
 		const { service } = recovering();
 
-		await service.resumeInterrupted(row.id);
+		await service.resumeInterrupted(row.id, "turn-1");
 
-		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted" });
+		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", cutTurnId: null, cutCause: null });
 		expect((await payloadOf(row.id)).resume).toMatchObject({ restart: { attempt: 1, by: "operator" } });
 
 		const inc2 = await incident();
 		const done = await thread(inc2.id, { status: "completed" });
 		await job(done.id, inc2.id, {}, "succeeded");
-		await expect(service.resumeInterrupted(done.id)).rejects.toBeInstanceOf(FollowUpRefused);
+		await expect(service.resumeInterrupted(done.id, "turn-1")).rejects.toThrow(
+			new FollowUpRefused("Only an interrupted turn can be resumed."),
+		);
+	});
+
+	it("a follow-up a restart cut keeps its standing and its cut turn, and Resume continues that turn once (#1334 L3-01)", async () => {
+		const TURN = "6f1c2f9e-3f0a-4a54-9a51-0c2b9a8f0e11";
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
+		await job(row.id, inc.id, { resume: ask, turn: { id: TURN, retries: 0 } }, "running");
+		const { service } = recovering({ enabled: false });
+		await service.onModuleInit();
+
+		expect(await read(row.id)).toMatchObject({ status: "completed", cutTurnId: TURN, cutCause: "restart" });
+		const marks = (await prisma.investigationEvent.findMany({ where: { investigationId: row.id } }))
+			.map((e) => JSON.parse(e.event))
+			.filter((e) => e.kind === "run_interrupted");
+		expect(marks.map((e) => [e.reason, e.turnId])).toEqual([["restart", TURN]]);
+
+		await expect(service.resumeInterrupted(row.id, "a-later-turn")).rejects.toThrow(
+			new FollowUpRefused("That turn is no longer the one to resume. Reload the thread."),
+		);
+		expect(await read(row.id)).toMatchObject({ status: "completed", cutTurnId: TURN });
+
+		await service.resumeInterrupted(row.id, TURN);
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null, cutCause: null });
+		const data = await payloadOf(row.id);
+		expect(data.turn).toEqual({ id: TURN, retries: 0 });
+		expect(data.resume).toMatchObject({ restore: ask.restore, restart: { attempt: 1, by: "operator" } });
+
+		await expect(service.resumeInterrupted(row.id, TURN)).rejects.toThrow(
+			new FollowUpRefused("This turn is already resuming."),
+		);
+		await service.onApplicationShutdown();
+	});
+
+	it("two Resume clicks on one cut turn at once admit one; the other is refused (#1334 L3-01)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-9", cutCause: "restart", error: "Not resumed: x" });
+		await job(row.id, inc.id, {}, "failed");
+		const { service } = recovering();
+
+		const results = await Promise.allSettled([
+			service.resumeInterrupted(row.id, "turn-9"),
+			service.resumeInterrupted(row.id, "turn-9"),
+		]);
+
+		expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+		expect(results.flatMap((r) => (r.status === "rejected" ? [(r.reason as Error).message] : []))).toEqual([
+			"This turn is already resuming.",
+		]);
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null });
+	});
+
+	it("a new message on a thread with a cut turn supersedes it: a Resume of that turn is refused (#1334 L3-01)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "completed", cutTurnId: "turn-3", cutCause: "restart" });
+		await job(row.id, inc.id, {}, "succeeded");
+		const { service } = recovering();
+
+		expect(await service.resumeInvestigation(row.id, "carry on", "queue")).toBe(true);
+
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null, cutCause: null });
+		const data = await payloadOf(row.id);
+		expect(data.turn?.id).toMatch(/^[0-9a-f-]{36}$/);
+		expect(data.turn?.id).not.toBe("turn-3");
+		await expect(service.resumeInterrupted(row.id, "turn-3")).rejects.toThrow(
+			new FollowUpRefused("This turn is already resuming."),
+		);
 	});
 
 	it("Resume on an interrupted run in a busy plain folder says so, and the run stays interrupted (#1020)", async () => {
@@ -2003,6 +2071,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const row = await thread(inc.id, {
 			status: "failed",
 			endReason: "interrupted",
+			cutTurnId: "turn-1",
+			cutCause: "restart",
 			error: "Not resumed: x",
 			repositoryId: repo.id,
 		});
@@ -2012,24 +2082,24 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 		const { service } = recovering();
 
-		await expect(service.resumeInterrupted(row.id)).rejects.toThrow("A thread is already working in this folder.");
+		await expect(service.resumeInterrupted(row.id, "turn-1")).rejects.toThrow("A thread is already working in this folder.");
 		expect(await read(row.id)).toMatchObject({ status: "failed", endReason: "interrupted" });
 	});
 
 	it("Resume on a run with a session but no pid receipt is refused, the same rule boot applies (OBJ-010)", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", error: "Not resumed: x" });
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
 		await job(row.id, inc.id, {}, "failed");
 		const { service } = recovering();
 		vi.mocked(service.previousGone).mockRestore();
 
-		await expect(service.resumeInterrupted(row.id)).rejects.toThrow(/may still be running/);
+		await expect(service.resumeInterrupted(row.id, "turn-1")).rejects.toThrow(/may still be running/);
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
 	});
 
 	it("an interrupted run with no incident (a scheduled check) re-arms with none, and its gap has no alert source to check", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", error: "Not resumed: x" });
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x" });
 		await job(row.id, inc.id, {}, "failed");
 		const { service } = recovering();
 		// This schema still requires an incident, so the row is read the way #984's reads it.
@@ -2040,7 +2110,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		}) as never);
 		const enqueue = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockResolvedValue("job-1");
 
-		await service.resumeInterrupted(row.id);
+		await service.resumeInterrupted(row.id, "turn-1");
 
 		expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ investigationId: row.id, incidentId: null }));
 		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted" });

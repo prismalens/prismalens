@@ -134,20 +134,18 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	);
 	// The incident run page has its own Interrupted line and Resume.
 	const interrupted =
-		ctx.page === "thread" &&
-		!live &&
-		!!threadId &&
-		inv?.status === "failed" &&
-		inv.endReason === "interrupted";
+		ctx.page === "thread" && !live && !!threadId && !!inv?.cut;
 	const interruptedDock = interrupted && inv && (
 		<InterruptedDock
+			cause={inv.cut?.cause}
 			notResumed={notResumedReason(inv.error)}
 			pending={resume.isPending}
 			error={resumeError}
 			onResume={() => {
 				setResumeError(null);
+				if (!inv.cut) return;
 				resume.mutate(
-					{ id: inv.id },
+					{ id: inv.id, turnId: inv.cut.turnId },
 					{ onError: (e) => setResumeError(getErrorMessage(e)) },
 				);
 			}}

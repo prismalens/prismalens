@@ -694,6 +694,22 @@ export const SESSION_OPENINGS = [
 	"fork",
 ] as const;
 export type SessionOpeningHow = (typeof SESSION_OPENINGS)[number];
+/** What cut a turn (#1334 L3): a restart, its agent's exit, a lapsed sign-in or sleep. */
+export const INTERRUPT_CAUSES = [
+	"restart",
+	"agent_exit",
+	"sign_in",
+	"sleep",
+] as const;
+export type InterruptCause = (typeof INTERRUPT_CAUSES)[number];
+/** The turn an interruption cut, until Resume continues it (#1334 L3). */
+export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		turnId: z.string().min(1).max(80),
+		cause: z.enum(INTERRUPT_CAUSES),
+	}),
+);
+export type TurnCut = z.infer<typeof TurnCutSchema>;
 /** Why a session opened (#1166). */
 export const SESSION_CAUSES = [
 	"first",
@@ -906,6 +922,8 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		lastTurnOutcome: z.enum(TURN_OUTCOMES).nullable().optional(),
 		/** A failed run a restart cut off, or one its agent's usage limit ended; null otherwise. */
 		endReason: RunEndReasonSchema.nullable().optional(),
+		/** The turn an interruption cut and why; Resume continues it once (#1334 L3). */
+		cut: TurnCutSchema.nullable().optional(),
 		/** Idle time, cache state and limit, for a resume (#1024). */
 		session: ThreadSessionSchema.optional(),
 		/** The harness's own session id, kept only when it can be loaded again (#747). */
@@ -1220,6 +1238,12 @@ export const CompactInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 export type CompactInvestigationInput = z.infer<
 	typeof CompactInvestigationSchema
 >;
+
+/** Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3). */
+export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ turnId: z.string().min(1).max(80) }),
+);
+export type ResumeCutInput = z.infer<typeof ResumeCutSchema>;
 
 /** Body of `PUT /investigations/{id}/auto-resume` (#1024): `message` only by the user's own action. */
 export const SetAutoResumeSchema = /* @__PURE__ */ lazySchema(() =>
@@ -1794,10 +1818,11 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			parked: z.number().int().min(0).optional(),
 		}),
 		z.object({
-			/** PrismaLens stopped while the run was in flight (#981, #1101). */
+			/** The run's turn was cut while in flight (#981, #1101); `turnId` is absent on older rows (#1334 L3). */
 			kind: z.literal("run_interrupted"),
 			...StreamBaseShape,
-			reason: z.enum(["restart"]),
+			reason: z.enum(INTERRUPT_CAUSES),
+			turnId: z.string().min(1).max(80).optional(),
 		}),
 		z.object({
 			/**
@@ -2384,6 +2409,8 @@ export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
 		lastActivityAt: z.string(),
 		/** `operator`: Resume was pressed on a run PrismaLens did not resume itself. */
 		by: z.enum(["auto", "operator"]),
+		/** What cut the turn; absent is a restart (#1334 L3). */
+		cause: z.enum(["restart", "agent_exit"]).optional(),
 	}),
 );
 export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;
@@ -2421,6 +2448,10 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Set on a project, service or no-subject thread (#1020). */
 		thread: ThreadRunSchema.optional(),
 		investigationId: z.string(),
+		/** This turn's id, kept by every continuation of it; `retries` counts in-place retries before its prompt (#1334 L3). */
+		turn: z
+			.object({ id: z.string().uuid(), retries: z.number().int().min(0) })
+			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),
 		connectionIds: z.array(z.string()).optional(),

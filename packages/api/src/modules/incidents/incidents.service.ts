@@ -71,6 +71,8 @@ export type IncidentWithRelations = Incident & {
 		awaitingApprovalAt?: Date | null;
 		liveTurn?: string | null;
 		endReason?: string | null;
+		cutTurnId?: string | null;
+		cutCause?: string | null;
 		limitResetsAt?: Date | null;
 		lastTurnOutcome?: string | null;
 		lastEventAt?: Date | null;
@@ -230,6 +232,8 @@ export class IncidentsService {
 						awaitingApprovalAt: true,
 						liveTurn: true,
 						endReason: true,
+						cutTurnId: true,
+						cutCause: true,
 						limitResetsAt: true,
 						lastTurnOutcome: true,
 						kind: true,
@@ -330,6 +334,8 @@ export class IncidentsService {
 							awaitingApprovalAt: true,
 							liveTurn: true,
 							endReason: true,
+							cutTurnId: true,
+							cutCause: true,
 							limitResetsAt: true,
 							lastTurnOutcome: true,
 							kind: true,

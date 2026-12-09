@@ -122,6 +122,7 @@ describe("needOf", () => {
 				run({
 					status: "failed",
 					endReason: "interrupted",
+					cut: { turnId: "turn-1", cause: "restart" },
 					error: "Not resumed: Codex isn't signed in on studio-mac. Sign in there, then resume.",
 				}),
 			],
@@ -135,7 +136,7 @@ describe("needOf", () => {
 
 	describe("one name and one action for an interrupted run (#1010)", () => {
 		it("an interrupted run reads interrupted and resumes that same run by its id", () => {
-			const cut = run({ status: "failed", endReason: "interrupted", error: "PrismaLens restarted" });
+			const cut = run({ status: "failed", endReason: "interrupted", cut: { turnId: "turn-1", cause: "restart" }, error: "PrismaLens restarted" });
 			const i = incident({ investigations: [cut] });
 			expect(needOf(i)).toBe("interrupted");
 			expect(groupNeeds([i])[0]?.key).toBe("interrupted");
@@ -165,6 +166,7 @@ describe("needOf", () => {
 			kind: "chat",
 			status: "failed",
 			endReason: "interrupted",
+					cut: { turnId: "turn-1", cause: "restart" },
 			error: "PrismaLens restarted",
 		});
 		const chat = incident({

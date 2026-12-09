@@ -5,6 +5,9 @@ import { eventually, type Investigation, ScenarioApp } from "./support/scenario-
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseReset } from "@prismalens/engine";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	LIMIT_RESET_NOTE,
 	PROVIDER_BACK_NOTE,
@@ -84,6 +87,101 @@ function assertPartialTranscript(evs: Event[], toolId: string): void {
 	expect(stepIdx).toBeLessThan(stopIdx);
 	expect(toolIdx).toBeLessThan(stopIdx);
 }
+
+const EXIT_WARNING =
+	"Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.";
+
+/** Every prompt the fake agents received whose text contains `marker`, in order. */
+function promptsWith(marker: string): string[] {
+	let raw = "";
+	try {
+		raw = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8");
+	} catch {
+		return [];
+	}
+	return raw
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => (JSON.parse(l) as { prompt: { text?: string }[] }).prompt.map((b) => b.text ?? "").join(""))
+		.filter((t) => t.includes(marker));
+}
+
+async function row(id: string) {
+	return (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id } });
+}
+
+describe("An agent that exits mid-turn (#1334 L3-05)", () => {
+	it("Given an agent that wrote a counted file and exited, When PrismaLens continues the turn once with the warning, Then the write happened once and the turn ends answered", async () => {
+		const id = await startThread("exit-after-effect", "Write the exit probe");
+
+		const done = await eventually(
+			() => row(id),
+			(r) => r.status === "completed" && r.liveTurn === null,
+			"the continued turn to end",
+			20_000,
+		);
+
+		expect(done).toMatchObject({ cutTurnId: null, cutCause: null });
+		expect(fakeEffects(pl.fakeState).filter((e) => e.toolCallId === "toolu_exit_write")).toHaveLength(1);
+		const marks = (await events(id)).filter((e) => e.kind === "run_interrupted");
+		expect(marks.map((e) => e.reason)).toEqual(["agent_exit"]);
+		const continued = promptsWith(EXIT_WARNING);
+		expect(continued).toHaveLength(1);
+		expect(continued[0]).toContain("Your agent process exited at ");
+		expect(
+			(await events(id)).some(
+				(e) => e.kind === "agent_step" && String(e.text).includes("The probe file is already written"),
+			),
+		).toBe(true);
+	});
+
+	it("Given an agent that exits while opening its session, before any prompt, When PrismaLens retries the turn in place, Then the prompt is sent once, with no warning", async () => {
+		setFakeCapability("exitOnOpen", true, pl.fakeState);
+		const marker = `Retry in place ${Date.now()}`;
+		const id = await startThread("success", marker);
+
+		const done = await eventually(
+			() => row(id),
+			(r) => r.status === "completed",
+			"the retried turn to end",
+			20_000,
+		);
+
+		expect(done).toMatchObject({ cutTurnId: null, cutCause: null });
+		expect(promptsWith(marker)).toHaveLength(1);
+		expect(promptsWith(marker)[0]).not.toContain(EXIT_WARNING);
+		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+	});
+
+	it("Given an agent that exits every time, When it has been continued 3 times, Then PrismaLens stops trying and leaves the turn cut, its thread Interrupted by the exit", async () => {
+		const id = await startThread("exit-always", "Keep starting");
+
+		const cut = await eventually(
+			() => row(id),
+			(r) => r.status !== "pending" && r.status !== "running" && !!r.error?.startsWith("Not resumed: "),
+			"the turn to be left cut",
+			30_000,
+		);
+
+		expect(cut).toMatchObject({
+			cutCause: "agent_exit",
+			error:
+				"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		});
+		expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
+		const { statuses } = await pl.api<{ statuses: Record<string, unknown> }>("/threads/statuses", {
+			method: "POST",
+			body: { ids: [id] },
+		});
+		expect(statuses[id]).toEqual({ status: "interrupted", turnId: cut.cutTurnId, cause: "agent_exit" });
+		expect((await events(id)).filter((e) => e.kind === "run_interrupted").map((e) => e.reason)).toEqual([
+			"agent_exit",
+			"agent_exit",
+			"agent_exit",
+		]);
+		expect(promptsWith("Keep starting").filter((t) => t.includes(EXIT_WARNING))).toHaveLength(3);
+	});
+});
 
 describe("Recorded-agent scenarios for provider stops and restart (#1101)", () => {
 	it.each([

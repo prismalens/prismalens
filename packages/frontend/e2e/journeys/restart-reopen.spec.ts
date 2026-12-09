@@ -4,6 +4,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { waitForAsk } from "../bar/checks/help-L4";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
@@ -126,4 +128,223 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 	).toEqual(["first:new", "restart:load"]);
 	await visit(page, `/threads/${id}`);
 	await expect(page.getByTestId("transcript-restart")).toHaveCount(1);
+});
+
+/** Resume after a restart off, so a cut turn waits for the person (Settings → Runs). */
+async function withResumeOff(page: Page, body: () => Promise<void>) {
+	await page.request.patch("/api/settings/harness", {
+		data: { resumeAfterRestart: false },
+	});
+	try {
+		await body();
+	} finally {
+		await page.request.patch("/api/settings/harness", {
+			data: { resumeAfterRestart: true },
+		});
+	}
+}
+
+async function statusOf(page: Page, id: string) {
+	const res = await page.request.post("/api/threads/statuses", {
+		data: { ids: [id] },
+	});
+	return (
+		(await res.json()) as {
+			statuses: Record<
+				string,
+				{ status: string; turnId?: string; cause?: string }
+			>;
+		}
+	).statuses[id];
+}
+
+interface Row {
+	seq: number;
+	kind: string;
+	askId?: string;
+	outcome?: string;
+	inputId?: string;
+}
+
+async function rowsOf(page: Page, id: string): Promise<Row[]> {
+	const res = await page.request.get(
+		`/api/investigations/${id}/events?limit=200`,
+	);
+	expect(res.status(), await res.text()).toBe(200);
+	return ((await res.json()) as { events: Row[] }).events;
+}
+
+async function threadAt(page: Page, text: string, access?: string) {
+	const started = await page.request.post("/api/threads", {
+		data: {
+			text,
+			subject: { kind: "none" },
+			...(access ? { accessLevel: access } : {}),
+		},
+	});
+	expect(started.status(), await started.text()).toBe(200);
+	return ((await started.json()) as { investigationId: string })
+		.investigationId;
+}
+
+test("a crash between output and commit leaves the committed prefix and Interrupted; Resume pressed twice continues the turn once", async ({
+	page,
+	unique,
+}) => {
+	test.setTimeout(240_000);
+	await withResumeOff(page, async () => {
+		const id = await threadAt(
+			page,
+			`${unique("Drain the stuck queue")} fake-session:live-resume`,
+		);
+		await expect
+			.poll(
+				async () =>
+					(await eventsOf(page, id)).some(
+						(e) =>
+							e.kind === "tool_result" && e.result?.toolCallId === "toolu_live",
+					),
+				{ timeout: 60_000 },
+			)
+			.toBe(true);
+		await visit(page, `/threads/${id}`);
+		const before = await rowsOf(page, id);
+
+		await crashApi(page);
+
+		await expect
+			.poll(async () => (await statusOf(page, id))?.status, { timeout: 60_000 })
+			.toBe("interrupted");
+		const after = await rowsOf(page, id);
+		// Everything committed before the crash is there once, in order; boot adds only its own lines.
+		expect(after.slice(0, before.length).map((e) => e.seq)).toEqual(
+			before.map((e) => e.seq),
+		);
+		expect(new Set(after.map((e) => e.seq)).size).toBe(after.length);
+		expect(after.slice(before.length).map((e) => e.kind)).toEqual([
+			"run_interrupted",
+		]);
+		const { turnId, cause } = (await statusOf(page, id)) ?? {};
+		expect(turnId).toMatch(/^[0-9a-f-]{36}$/);
+		expect(cause).toBe("restart");
+		await expect(
+			page.getByRole("link", { name: /PrismaLens restarted mid-run/ }).first(),
+		).toBeVisible();
+
+		const resume = page.getByTestId("interrupted-dock-resume");
+		await expect(resume).toBeVisible({ timeout: 30_000 });
+		const posts: number[] = [];
+		page.on("response", (r) => {
+			if (
+				r.request().method() === "POST" &&
+				r.url().endsWith(`/api/investigations/${id}/resume`)
+			)
+				posts.push(r.status());
+		});
+		await resume.dblclick();
+		await expect.poll(() => posts, { timeout: 15_000 }).toContain(200);
+		// A stale tab still holding the old turn id is refused as well.
+		const stale = await page.request.post(`/api/investigations/${id}/resume`, {
+			data: { turnId },
+		});
+		expect(stale.status()).toBe(409);
+
+		await expect
+			.poll(
+				async () =>
+					(await page.request.get(`/api/investigations/${id}`))
+						.json()
+						.then((r: { status: string }) => r.status),
+				{
+					timeout: 120_000,
+					intervals: [1_000],
+				},
+			)
+			.toBe("completed");
+		expect(posts.filter((s) => s === 200)).toEqual([200]);
+		const inputs = (await rowsOf(page, id)).filter(
+			(e) => e.kind === "turn_input",
+		);
+		expect(
+			inputs.length - before.filter((e) => e.kind === "turn_input").length,
+		).toBe(1);
+	});
+});
+
+test("an ask a crash cut is closed once as restarted; after Resume the agent asks again with a new id, and one approval makes one effect", async ({
+	page,
+	unique,
+}) => {
+	test.setTimeout(240_000);
+	await withResumeOff(page, async () => {
+		const id = await threadAt(
+			page,
+			`${unique("Write the probe")} fake-session:ask-restart`,
+			"supervised",
+		);
+		const first = await waitForAsk(page, id, 60_000);
+		expect(first).toBeTruthy();
+		const oldAsk = first?.ask.askId as string;
+
+		await crashApi(page);
+
+		await expect
+			.poll(async () => (await statusOf(page, id))?.status, { timeout: 60_000 })
+			.toBe("interrupted");
+		const closes = (await rowsOf(page, id)).filter(
+			(e) => e.kind === "permission_answer" && e.askId === oldAsk,
+		);
+		expect(closes.map((e) => e.outcome)).toEqual(["restarted"]);
+		const approve = (askId: string) =>
+			page.request.post(`/api/investigations/${id}/asks/${askId}`, {
+				data: {
+					answer: { kind: "permission", decision: "approve", scope: "once" },
+				},
+			});
+		expect((await approve(oldAsk)).status()).toBe(409);
+
+		const { turnId } = (await statusOf(page, id)) ?? {};
+		const resumed = await page.request.post(
+			`/api/investigations/${id}/resume`,
+			{ data: { turnId } },
+		);
+		expect(resumed.status(), await resumed.text()).toBe(200);
+
+		let fresh = "";
+		await expect
+			.poll(
+				async () => {
+					fresh =
+						(await waitForAsk(page, id, 1_000).catch(() => null))?.ask.askId ??
+						"";
+					return fresh;
+				},
+				{ timeout: 120_000 },
+			)
+			.not.toBe("");
+		expect(fresh).not.toBe(oldAsk);
+		expect((await approve(fresh)).status()).toBe(200);
+		expect((await approve(fresh)).status()).toBe(409);
+		await expect
+			.poll(
+				async () =>
+					(await page.request.get(`/api/investigations/${id}`))
+						.json()
+						.then((r: { status: string }) => r.status),
+				{
+					timeout: 120_000,
+					intervals: [1_000],
+				},
+			)
+			.toBe("completed");
+		const { acpSessionId } = (await (
+			await page.request.get(`/api/investigations/${id}`)
+		).json()) as { acpSessionId: string };
+		const effects = fakeEffects(
+			join(process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "", "fake-agent-state"),
+		).filter(
+			(e) => e.toolCallId === "toolu_write" && e.sessionId === acpSessionId,
+		);
+		expect(effects).toHaveLength(1);
+	});
 });

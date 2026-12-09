@@ -16,6 +16,11 @@ import {
  * the overview, never a new investigation (#1010 finding 6, adversary OBJ-005).
  */
 
+const CUT = {
+	turnId: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
+	cause: "restart",
+};
+
 /** This stack can't restart mid-test, so the failed run reads as one a restart left for you (the API scenarios make the real one, #981). */
 async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
@@ -29,6 +34,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 			if (body?.id === runId) {
 				body.endReason = "interrupted";
 				body.error = "Not resumed: Resume after a restart is off.";
+				body.cut = CUT;
 			}
 			const incidents = Array.isArray(body?.data) ? body.data : [body];
 			for (const i of incidents)
@@ -36,13 +42,14 @@ async function readAsInterrupted(page: Page, runId: string) {
 					if (r.id === runId) {
 						r.endReason = "interrupted";
 						r.error = "Not resumed: Resume after a restart is off.";
+						r.cut = CUT;
 					}
 			await route.fulfill({ response: res, json: body });
 		},
 	);
 }
 
-test("Resume on an interrupted run keeps its id, from the inbox and the overview", async ({
+test("Resume on an interrupted run keeps its id and names the turn it continues, from the inbox and the overview", async ({
 	page,
 	alertmanager,
 	deliverWebhook,
@@ -61,8 +68,10 @@ test("Resume on an interrupted run keeps its id, from the inbox and the overview
 	);
 	await readAsInterrupted(page, run.id);
 	const resumed: string[] = [];
+	const bodies: unknown[] = [];
 	await page.route("**/api/investigations/*/resume", async (route) => {
 		resumed.push(new URL(route.request().url()).pathname);
+		bodies.push(route.request().postDataJSON());
 		const own = await page.request.get(`/api/investigations/${run.id}`);
 		await route.fulfill({ status: 200, json: await own.json() });
 	});
@@ -105,5 +114,6 @@ test("Resume on an interrupted run keeps its id, from the inbox and the overview
 			`/api/investigations/${run.id}/resume`,
 			`/api/investigations/${run.id}/resume`,
 		]);
+	expect(bodies).toEqual([{ turnId: CUT.turnId }, { turnId: CUT.turnId }]);
 	expect(started).toEqual([]);
 });

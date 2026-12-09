@@ -3,7 +3,7 @@
 
 import type { ThreadRow, ThreadStatusInfo, WaitingOn } from "@prismalens/contracts";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadCronWords, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
+import { loadCronWords, rowReason, statusReason, statusWithAsks, waitingLine } from "./thread-status.js";
 
 // Cron words load on first use, off the first paint (#1101 category 12).
 beforeAll(() => loadCronWords());
@@ -122,3 +122,14 @@ describe("statusReason (#1101 category 2)", () => {
 	});
 });
 
+
+describe("an interrupted row names what cut its turn (#1334 L3)", () => {
+	it.each([
+		["restart", "restarted", "PrismaLens restarted mid-run"],
+		["agent_exit", "exited", "The agent exited mid-run"],
+	] as const)("%s draws the %s mark, its words the accessible name", (cause, mark, words) => {
+		const info: ThreadStatusInfo = { status: "interrupted", turnId: "turn-1", cause };
+		expect(statusReason({} as ThreadRow, info, 0, fixedClock)).toBe(words);
+		expect(rowReason({} as ThreadRow, info, 0, fixedClock)).toEqual({ mark, token: null, words });
+	});
+});

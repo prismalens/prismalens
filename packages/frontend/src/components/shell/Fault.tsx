@@ -5,6 +5,7 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { isChunkUnavailable } from "@/lib/chunk-load";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import {
@@ -43,7 +44,13 @@ export function FaultNotice({
 	onHome?: () => void;
 	className?: string;
 }) {
-	const view = faultPlaces.get(place);
+	// A part that could not load across a restart says so, in its place's size, and reloads the page.
+	const restarted = isChunkUnavailable(error);
+	const at = faultPlaces.get(place);
+	const view = restarted
+		? { ...faultPlaces.get("restarted"), size: at.size }
+		: at;
+	const retry = restarted ? () => window.location.reload() : onRetry;
 	const detail = faultDetail(
 		error,
 		typeof window === "undefined" ? undefined : window.location.pathname,
@@ -53,7 +60,7 @@ export function FaultNotice({
 		<div
 			role="alert"
 			data-testid="fault"
-			data-place={place}
+			data-place={restarted ? "restarted" : place}
 			className={cn(
 				pane
 					? "mx-auto flex w-full max-w-(--lane-w) flex-col gap-2 px-4 py-5"
@@ -82,7 +89,7 @@ export function FaultNotice({
 					pane ? "justify-start" : "justify-center",
 				)}
 			>
-				<Button variant="primary" onClick={onRetry} data-testid="fault-retry">
+				<Button variant="primary" onClick={retry} data-testid="fault-retry">
 					{view.retry}
 				</Button>
 				{view.home &&

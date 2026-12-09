@@ -370,6 +370,8 @@ export const MARKS = {
 			wake: AlarmClock,
 			quiet: Moon,
 			failing: CircleX,
+			restarted: RotateCcw,
+			exited: Unplug,
 		},
 		label: "Reason",
 		tones: {
@@ -381,6 +383,8 @@ export const MARKS = {
 			wake: "muted",
 			quiet: "muted",
 			failing: "danger",
+			restarted: "warn",
+			exited: "warn",
 		},
 	}),
 	/** Whether this browser may show notifications; the fix rides in the hint. */

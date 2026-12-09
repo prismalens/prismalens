@@ -1647,7 +1647,7 @@ export function ThreadPage({ id }: { id: string }) {
 
 	const state: ComposerState = run.isActive
 		? "live"
-		: inv.endReason === "interrupted"
+		: inv.cut
 			? "interrupted"
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
@@ -1967,8 +1967,9 @@ ${about}`
 						stopping={run.stopRequested}
 						onResume={() => {
 							setResumeError(null);
+							if (!inv.cut) return;
 							resume.mutate(
-								{ id: inv.id },
+								{ id: inv.id, turnId: inv.cut.turnId },
 								{ onError: (e) => setResumeError(getErrorMessage(e)) },
 							);
 						}}

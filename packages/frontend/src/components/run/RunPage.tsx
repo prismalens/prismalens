@@ -754,8 +754,7 @@ export function RunPage() {
 	);
 	const { mutate: resumeMutate, isPending: resuming } = resumeRun;
 	const invId = inv?.id;
-	const interrupted =
-		!live && run.state === "failed" && inv?.endReason === "interrupted";
+	const interrupted = !live && !!inv?.cut;
 	// Retry, the Next strip and the header's Investigate again start one run per incident at a time.
 	const retrying = useTargetPending("incident.investigateAgain", incident.id);
 	const retryable =
@@ -775,9 +774,10 @@ export function RunPage() {
 			),
 		);
 	const resumeNow = useCallback(() => {
-		if (!invId) return;
-		resumeMutate({ id: invId }, { onError: resumeFailed(toast) });
-	}, [invId, resumeMutate, toast]);
+		const turnId = inv?.cut?.turnId;
+		if (!invId || !turnId) return;
+		resumeMutate({ id: invId, turnId }, { onError: resumeFailed(toast) });
+	}, [invId, inv?.cut?.turnId, resumeMutate, toast]);
 	const fidelity =
 		report?.fidelity?.harness === who.id ? report.fidelity : undefined;
 	const substituted = !!fidelity && modelSubstituted(fidelity);
@@ -858,8 +858,11 @@ export function RunPage() {
 		commandRef,
 		// The strip speaks of the latest run, which may not be the one in view (#1010).
 		resume: () => {
-			if (o.latest)
-				resumeMutate({ id: o.latest.id }, { onError: resumeFailed(toast) });
+			if (o.latest?.cut)
+				resumeMutate(
+					{ id: o.latest.id, turnId: o.latest.cut.turnId },
+					{ onError: resumeFailed(toast) },
+				);
 		},
 		investigate: retryNow,
 		ask: () => compose(""),

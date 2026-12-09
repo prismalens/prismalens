@@ -23,7 +23,9 @@ import {
 	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
 	type ThreadStatusInfo,
+	type TurnCut,
 	threadStatus,
+	turnCutOf,
 	type WaitingOn,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
@@ -64,7 +66,7 @@ export class ThreadStatusService {
 		now = clock.date(),
 	): Promise<Map<string, ThreadStatusInfo>> {
 		const ids = rows.map((r) => r.id);
-		const [askKinds, stops, hosts, waiting, pickups, failing] =
+		const [askKinds, stops, hosts, waiting, pickups, failing, cut] =
 			await Promise.all([
 				this.askKinds(rows),
 				this.stops(ids),
@@ -72,6 +74,7 @@ export class ThreadStatusService {
 				this.waitingOn(ids, now),
 				this.pickups(rows, now),
 				this.failingChecks(ids),
+				this.cutTurns(rows),
 			]);
 		const out = new Map<string, ThreadStatusInfo>();
 		for (const r of rows)
@@ -85,7 +88,7 @@ export class ThreadStatusService {
 						stop: stops.get(r.id) ?? null,
 						paused: !!r.autoPause,
 						host: hosts.host.get(r.id) ?? null,
-						interrupted: hosts.interrupted.has(r.id),
+						interrupted: cut.get(r.id) ?? null,
 						lastEventAt: r.lastActivityAt,
 						waitingOn: waiting.get(r.id) ?? null,
 						stopped:
@@ -181,17 +184,14 @@ export class ThreadStatusService {
 		return byThread;
 	}
 
-	/** Failed threads the host stopped before their agent started, or a restart cut off (`endReason`, #1101). */
+	/** Failed threads the host stopped before their agent started (`endReason`, #1101). */
 	private async hostStops(
 		rows: StatusRow[],
-	): Promise<{ host: Map<string, HostStop>; interrupted: Set<string> }> {
+	): Promise<{ host: Map<string, HostStop> }> {
 		const failed = rows.filter((r) => r.status === "failed").map((r) => r.id);
-		if (!failed.length) return { host: new Map(), interrupted: new Set() };
+		if (!failed.length) return { host: new Map() };
 		const found = await this.prisma.investigation.findMany({
-			where: {
-				id: { in: failed },
-				endReason: { in: [...HOST_STOPS, "interrupted"] },
-			},
+			where: { id: { in: failed }, endReason: { in: [...HOST_STOPS] } },
 			select: { id: true, endReason: true },
 		});
 		return {
@@ -201,10 +201,25 @@ export class ThreadStatusService {
 					return host.success ? [[r.id, host.data] as const] : [];
 				}),
 			),
-			interrupted: new Set(
-				found.filter((r) => r.endReason === "interrupted").map((r) => r.id),
-			),
 		};
+	}
+
+	/** Threads whose turn an interruption cut, whatever standing they were put back to (#1334 L3). */
+	private async cutTurns(rows: StatusRow[]): Promise<Map<string, TurnCut>> {
+		const ended = rows
+			.filter((r) => !isWorkflowLive(r.status))
+			.map((r) => r.id);
+		if (!ended.length) return new Map();
+		const found = await this.prisma.investigation.findMany({
+			where: { id: { in: ended }, cutTurnId: { not: null } },
+			select: { id: true, status: true, cutTurnId: true, cutCause: true },
+		});
+		return new Map(
+			found.flatMap((r) => {
+				const cut = turnCutOf(r);
+				return cut ? [[r.id, cut] as const] : [];
+			}),
+		);
 	}
 
 	/** A finished thread's provider stop, from its newest `limit` wake (L4's record, #1101). */

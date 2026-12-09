@@ -317,6 +317,22 @@ export class ThreadWindowStore {
 		this.emit("append");
 	}
 
+	/**
+	 * Drops what the last stream sent live and never committed. A new stream replays the live
+	 * rows its process still holds; a crashed process held them only in memory (#1334 L3).
+	 */
+	dropLive(): void {
+		let dropped = false;
+		for (const [key, it] of this.items)
+			if (it.ordinal === null) {
+				this.items.delete(key);
+				dropped = true;
+			}
+		if (!dropped) return;
+		this.order = null;
+		this.emit("replace");
+	}
+
 	/** Committed events and acks: the only thing that moves the cursor. */
 	applyCommit(frame: CommitFrame): void {
 		if (frame.gen !== this.gen) return;

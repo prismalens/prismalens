@@ -13,7 +13,13 @@ import { THREAD_STATUSES } from "./thread-status-values.js";
 export { THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
+import {
+	INTERRUPT_CAUSES,
+	type InterruptCause,
+	type TurnCut,
+} from "./investigation.js";
 import { FailureModeSchema } from "./provider-failure.js";
+import { isWorkflowLive } from "./state-semantics.js";
 import { isNeedsYou } from "./thread-status-values.js";
 
 export const ThreadStatusSchema = /* @__PURE__ */ lazySchema(() =>
@@ -76,6 +82,10 @@ export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 		stopped: z.boolean().optional(),
 		/** Failed because its PR's checks fail: a PR thread never reads Done then (#1193). */
 		checks: z.object({ number: z.number().int().nullable() }).optional(),
+		/** Interrupted only: the cut turn Resume continues (#1334 L3). */
+		turnId: z.string().max(80).optional(),
+		/** Interrupted only: what cut it, a restart or its agent's exit. */
+		cause: z.enum(INTERRUPT_CAUSES).optional(),
 		/** Settled with nothing since: every surface reads Settled, not Done, after a reload (#1101 category 2). */
 		settledAt: DateStringSchema.optional(),
 	}),
@@ -84,6 +94,17 @@ export type ThreadStatusInfo = z.infer<typeof ThreadStatusInfoSchema>;
 
 /** A Working thread with no event for this long reads "Working, quiet for N min". */
 export const STALL_AFTER_MS = 5 * 60_000;
+
+/** The turn an interruption cut, while it waits for Resume; a stored cause it does not know reads as a restart (#1334 L3). */
+export function turnCutOf(row: {
+	status: string;
+	cutTurnId: string | null;
+	cutCause: string | null;
+}): TurnCut | null {
+	if (!row.cutTurnId || isWorkflowLive(row.status)) return null;
+	const cause = INTERRUPT_CAUSES.find((c) => c === row.cutCause) ?? "restart";
+	return { turnId: row.cutTurnId, cause };
+}
 
 export const STATUS_RANK: Record<ThreadStatus, number> = Object.fromEntries(
 	THREAD_STATUSES.map((s, i) => [s, i]),
@@ -101,8 +122,8 @@ export interface StatusFacts {
 	paused: boolean;
 	/** The run stopped on the host before its agent started. */
 	host?: HostStop | null;
-	/** A failed run PrismaLens's own restart cut off (`endReason`): Resume, not a fault. */
-	interrupted?: boolean;
+	/** An ended run with a cut turn (`cutTurnId`, #1334 L3): Resume, not a fault, whatever standing it was put back to. */
+	interrupted?: TurnCut | null;
 	lastEventAt: Date;
 	/** The last turn was stopped by the user, or the run was cancelled. */
 	stopped?: boolean;
@@ -134,7 +155,7 @@ export function threadStatus(f: StatusFacts, now: Date): ThreadStatusInfo {
 	}
 	if (f.stop)
 		return { status: "limited", ...(f.stop.mode ? { mode: f.stop.mode } : {}) };
-	if (f.failed && f.interrupted) return { status: "interrupted" };
+	if (f.interrupted) return { status: "interrupted", ...f.interrupted };
 	if (f.failed) return { status: "failed" };
 	if (f.checksFailing) return { status: "failed", checks: f.checksFailing };
 	// Stopping a turn is Done, never a status of its own (#1101 category 2).

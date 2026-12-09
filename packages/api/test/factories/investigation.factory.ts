@@ -81,6 +81,8 @@ export class InvestigationFactory {
 			liveTurn: null,
 			lastTurnOutcome: null,
 			endReason: null,
+			cutTurnId: null,
+			cutCause: null,
 			preRun: null,
 			origin: "local",
 			schemaVersion: 1,

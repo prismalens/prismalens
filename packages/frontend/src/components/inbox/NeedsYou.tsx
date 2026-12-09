@@ -457,9 +457,12 @@ function useRowActions(
 		},
 		/** Takes up the run a restart cut off, by its own id; never a new investigation (#1010). */
 		resume: (incident: IncidentWithRelations, runId: string) => {
+			const turnId = incident.investigations?.find((r) => r.id === runId)?.cut
+				?.turnId;
+			if (!turnId) return;
 			setBusy((b) => ({ ...b, [incident.id]: "Resuming" }));
 			resume.mutate(
-				{ id: runId },
+				{ id: runId, turnId },
 				{
 					onSuccess: done(incident.id),
 					onError: fail(incident.id, "Run not resumed"),

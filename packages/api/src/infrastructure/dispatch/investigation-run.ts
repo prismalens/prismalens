@@ -3518,6 +3518,7 @@ async function restartFacts(
 		resolved: [],
 	};
 	return {
+		...(restart.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
 		stoppedAt,
 		resumedAt,
 		turn: resume.kind === "continue" ? "report" : "answer",

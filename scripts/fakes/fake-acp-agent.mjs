@@ -140,7 +140,8 @@ const DEFAULT_MODES =
  * `loadFails` refuses a load, `autoTurn` starts a tool after a load, `refuseEffort` keeps the old
  * effort, `holdSetMode` answers `session/set_mode` after 30 s.
  * Rewind (#1193): `fork` offers `session/fork`; `ignoreForkPoint` forks the whole history.
- * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint"} name
+ * `exitOnOpen` exits once while opening a session, before any prompt (#1334 L3-05), then clears itself.
+ * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint" | "exitOnOpen"} name
  * @param {boolean} on
  */
 export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
@@ -980,6 +981,10 @@ function run() {
 					authMethods: [],
 				});
 			case "session/new":
+				if (cap("exitOnOpen")) {
+					rmSync(join(CAPS_DIR, "exitOnOpen"), { force: true });
+					process.exit(1);
+				}
 				sessionId = `fake-${Date.now().toString(36)}-${process.pid}`;
 				rootSessionId = sessionId;
 				// A fresh session after a broken load offers the model list, as a real one does (#1166).

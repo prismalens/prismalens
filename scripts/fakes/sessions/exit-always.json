@@ -1,0 +1,25 @@
+{
+	"description": "Its process exits mid-turn every time it is started, so continuations stop at the cap (#1334 L3-05).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.85.1-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Starting.\n\n"
+			},
+			{
+				"exit": 1
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Starting again.\n\n"
+		},
+		{
+			"exit": 1
+		}
+	]
+}

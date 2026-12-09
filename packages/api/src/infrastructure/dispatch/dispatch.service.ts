@@ -22,6 +22,7 @@ import type {
 	AskAnswer,
 	FollowUpKind,
 	FollowUpRoute,
+	InterruptCause,
 	InvestigationJobData,
 	JobAttachment,
 	JobMessageContext,
@@ -44,6 +45,7 @@ import {
 	effectiveAccess,
 	HelperPlaceSchema,
 	InvestigationJobDataSchema,
+	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	parseEventRows,
@@ -114,7 +116,11 @@ import {
 	sameCheckout,
 	takeLease,
 } from "./checkout-lease.js";
-import { Dispatcher, type DispatchLimits } from "./dispatcher.js";
+import {
+	Dispatcher,
+	type DispatchLimits,
+	type RunOutcome,
+} from "./dispatcher.js";
 import {
 	EVENT_BUS,
 	type EventBus,
@@ -159,6 +165,7 @@ import {
 	NOT_RESUMED,
 	notResumedReason,
 	RECOVERY_DELAY_MS,
+	RESTART_ATTEMPT_CAP,
 	type RestartFacts,
 } from "./restart-recovery.js";
 import type { RunPorts } from "./run-ports.js";
@@ -251,6 +258,24 @@ function jobResume(payload: string): InvestigationJobData["resume"] {
 	} catch {
 		return undefined;
 	}
+}
+
+/** The engine's words for an agent process that died (acp-client, `thread-stops-values.ts`). */
+const AGENT_EXIT = /^harness exited early/;
+const NO_CUT = "Only an interrupted turn can be resumed.";
+const STALE_CUT =
+	"That turn is no longer the one to resume. Reload the thread.";
+const RESUMING_CUT = "This turn is already resuming.";
+
+/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
+export function turnIdOf(payload: string, id: string): string {
+	try {
+		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {
+		// An unreadable payload is a legacy one.
+	}
+	return `legacy-${id}`;
 }
 
 /** An unlinked check's frozen subject and brief from its stored snapshot, for its follow-up job (#979). */
@@ -868,6 +893,11 @@ export class DispatchService
 					this.withAdmission(job.investigationId, async () => {}),
 				onSettled: (job, outcome) => {
 					this.logger.log(`Job ${job.id} settled (${job.investigationId})`);
+					void this.afterAgentExit(job.investigationId, outcome).catch((e) =>
+						this.logger.warn(
+							`Could not continue run ${job.investigationId} after its agent exited: ${(e as Error).message}`,
+						),
+					);
 					for (const listener of this.settledListeners) {
 						const settling = Promise.resolve()
 							.then(() => listener(job.investigationId, outcome))
@@ -1255,10 +1285,11 @@ export class DispatchService
 				!!row.stopRequestedAt ||
 				(!wasRunning.has(row.id) && job?.status === "cancelled");
 			if (!stopped && job)
-				await this.markInterrupted(row.id).catch((e) =>
-					this.logger.warn(
-						`Could not mark run ${row.id} interrupted: ${(e as Error).message}`,
-					),
+				await this.markInterrupted(row.id, turnIdOf(job.payload, row.id)).catch(
+					(e) =>
+						this.logger.warn(
+							`Could not mark run ${row.id} interrupted: ${(e as Error).message}`,
+						),
 				);
 			if (!stopped && job && boot) {
 				const verdict = await this.tryRecover(row.id, boot).catch(
@@ -1468,7 +1499,11 @@ export class DispatchService
 	}
 
 	/** The rail's "Interrupted by restart" mark (#1101): once, even when a boot is cut off and runs again. */
-	private async markInterrupted(id: string): Promise<void> {
+	private async markInterrupted(
+		id: string,
+		turnId: string,
+		reason: InterruptCause = "restart",
+	): Promise<void> {
 		const last = await this.prisma.investigationEvent.findFirst({
 			where: { investigationId: id, foldedBy: null },
 			orderBy: { seq: "desc" },
@@ -1485,7 +1520,8 @@ export class DispatchService
 				seq,
 				label: null,
 				ts: clock.date().toISOString(),
-				reason: "restart",
+				reason,
+				turnId,
 			},
 		]);
 	}
@@ -1528,6 +1564,12 @@ export class DispatchService
 				stopped || !job ? undefined : { endReason: "interrupted" },
 			);
 		}
+		// The cut turn is the one Resume continues; a follow-up put back keeps its standing (#1334 L3).
+		if (!stopped && job)
+			await this.prisma.investigation.updateMany({
+				where: { id: row.id, status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+				data: { cutTurnId: turnIdOf(job.payload, row.id), cutCause: "restart" },
+			});
 		// The job follows the row: a stop is a cancelled job, not the restart's failure (#804 OBJ-027).
 		if (stopped && job && job.status !== "cancelled")
 			await this.prisma.job.updateMany({
@@ -1719,6 +1761,9 @@ export class DispatchService
 						stopRequestedAt: null,
 						liveTurn: kind === "continue" ? "report" : "answer",
 						endedNote: null,
+						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
+						cutTurnId: null,
+						cutCause: null,
 						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
@@ -2406,6 +2451,7 @@ export class DispatchService
 				agentSessions: true,
 				status: true,
 				endReason: true,
+				cutTurnId: true,
 			},
 		});
 		const job = await this.prisma.job.findUnique({
@@ -2452,7 +2498,7 @@ export class DispatchService
 		turn: "report" | "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | "interrupted",
+		from: "live" | { cut: string },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
 			this.rearmHeld(id, incidentId, turn, data, runAt, from),
@@ -2465,7 +2511,7 @@ export class DispatchService
 		turn: "report" | "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | "interrupted",
+		from: "live" | { cut: string },
 	): Promise<boolean> {
 		const repositoryId =
 			(
@@ -2488,7 +2534,12 @@ export class DispatchService
 				where:
 					from === "live"
 						? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
-						: { id, status: "failed", endReason: "interrupted" },
+						: // The cut turn, once: a double click or a stale tab matches nothing (#1334 L3).
+							{
+								id,
+								cutTurnId: from.cut,
+								status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+							},
 				data: {
 					status: "pending",
 					completedAt: null,
@@ -2496,6 +2547,8 @@ export class DispatchService
 					stopRequestedAt: null,
 					endReason: "interrupted",
 					liveTurn: turn,
+					cutTurnId: null,
+					cutCause: null,
 				},
 			});
 			if (count === 0) return false;
@@ -2795,16 +2848,39 @@ export class DispatchService
 	}
 
 	/** Resume, pressed on a run a restart cut off that PrismaLens left for the operator (#981). */
-	async resumeInterrupted(id: string): Promise<void> {
+	/** Resume, pressed on a turn an interruption cut (#981, #1334 L3). */
+	async resumeInterrupted(id: string, turnId: string): Promise<void> {
+		const cause =
+			(
+				await this.prisma.investigation.findUnique({
+					where: { id },
+					select: { cutCause: true },
+				})
+			)?.cutCause === "agent_exit"
+				? "agent_exit"
+				: "restart";
+		await this.continueCut(id, turnId, { by: "operator", cause, attempt: 1 });
+	}
+
+	/** Continues the cut turn `turnId` once: the compare-and-set in `rearm` admits one caller. */
+	private async continueCut(
+		id: string,
+		turnId: string,
+		how: Pick<RestartRecovery, "by" | "attempt"> & {
+			cause: "restart" | "agent_exit";
+		},
+	): Promise<void> {
 		const found = await this.recoverable(id);
-		if (found?.inv.status !== "failed" || found.inv.endReason !== "interrupted")
-			throw new FollowUpRefused(
-				"Only a run a restart interrupted can be resumed this way.",
-			);
+		if (!found || found.inv.cutTurnId !== turnId)
+			throw new FollowUpRefused(await this.cutRefusal(id));
 		const { inv, original, turn } = found;
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
-		if (!(await this.previousGone(id, inv.acpSessionId)))
+		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
+		if (
+			how.cause === "restart" &&
+			!(await this.previousGone(id, inv.acpSessionId))
+		)
 			throw new FollowUpRefused(
 				`${agentLabel(plan.harness)} from before the restart may still be running. Resume once it has stopped.`,
 			);
@@ -2819,17 +2895,126 @@ export class DispatchService
 			plan,
 			turn,
 			{
-				attempt: 1,
-				stoppedAt: last.toISOString(),
+				attempt: how.attempt,
+				stoppedAt: (how.cause === "agent_exit" ? now : last).toISOString(),
 				lastActivityAt: last.toISOString(),
-				by: "operator",
+				by: how.by,
+				...(how.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
 			},
 			await this.hasToolResult(id),
 		);
-		if (!(await this.rearm(id, inv.incidentId, turn, data, now, "interrupted")))
-			throw new FollowUpRefused("The run changed; reload it.");
+		if (
+			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
+		)
+			throw new FollowUpRefused(await this.cutRefusal(id));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
+	}
+
+	/**
+	 * An agent that exited mid-turn (#1334 L3-05): a turn whose prompt was never sent is
+	 * retried in place; any other is cut and continued once more with the #1334 warning,
+	 * up to RESTART_ATTEMPT_CAP continuations of that turn.
+	 */
+	private async afterAgentExit(id: string, outcome: RunOutcome): Promise<void> {
+		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
+			return;
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { status: true, stopRequestedAt: true },
+		});
+		if (
+			!row ||
+			row.stopRequestedAt ||
+			isWorkflowLive(row.status as WorkflowStatus)
+		)
+			return;
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { payload: true, claimedAt: true },
+		});
+		if (!job) return;
+		const parsed = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
+		if (!parsed.success) return;
+		const original = parsed.data;
+		const turnId = turnIdOf(job.payload, id);
+		const prompted = job.claimedAt
+			? await this.prisma.investigationEvent.count({
+					where: {
+						investigationId: id,
+						createdAt: { gte: job.claimedAt },
+						event: { contains: '"kind":"turn_input"' },
+					},
+				})
+			: 1;
+		const retries = original.turn?.retries ?? 0;
+		await this.prisma.investigation.updateMany({
+			where: { id, status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+			data: { cutTurnId: turnId, cutCause: "agent_exit" },
+		});
+		// No prompt went out: nothing can have taken effect, so the same turn runs again as it was.
+		if (prompted === 0 && retries < RESTART_ATTEMPT_CAP) {
+			const found = await this.recoverable(id);
+			if (!found) return;
+			const data = { ...original, turn: { id: turnId, retries: retries + 1 } };
+			if (
+				await this.rearm(
+					id,
+					found.inv.incidentId,
+					found.turn,
+					data,
+					clock.date(),
+					{
+						cut: turnId,
+					},
+				)
+			) {
+				this.streamRelay.attach(id);
+				void this.dispatcher.tick();
+			}
+			return;
+		}
+		const attempt = (original.resume?.restart?.attempt ?? 0) + 1;
+		if (attempt > RESTART_ATTEMPT_CAP) {
+			const agent = agentLabel(
+				(original.resume?.to?.harness ??
+					original.harness ??
+					"opencode") as HarnessId,
+			);
+			await this.prisma.investigation.updateMany({
+				where: { id, cutTurnId: turnId },
+				data: {
+					error: `${NOT_RESUMED}${agent} exited during each of the last ${RESTART_ATTEMPT_CAP} continuations of this turn, so PrismaLens stopped trying.`,
+				},
+			});
+			return;
+		}
+		await this.markInterrupted(id, turnId, "agent_exit");
+		await this.continueCut(id, turnId, {
+			by: "auto",
+			cause: "agent_exit",
+			attempt,
+		}).catch((e: unknown) => {
+			if (!(e instanceof FollowUpRefused)) throw e;
+			this.logger.warn(
+				`Did not continue run ${id} after its agent exited: ${e.message}`,
+			);
+		});
+	}
+
+	/** Why a Resume of a cut turn found nothing to continue (#1334 L3). */
+	private async cutRefusal(id: string): Promise<string> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { status: true, cutTurnId: true },
+		});
+		if (
+			row &&
+			LIVE_WORKFLOW_STATUSES.includes(row.status as never) &&
+			!row.cutTurnId
+		)
+			return RESUMING_CUT;
+		return row?.cutTurnId ? STALE_CUT : NO_CUT;
 	}
 
 	async restoreFollowUp(

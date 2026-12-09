@@ -52,6 +52,20 @@ afterEach(async () => {
 });
 
 describe("InterruptedDock", () => {
+	it("names an agent exit as the cause, not a restart (#1334 L3)", async () => {
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<InterruptedDock cause="agent_exit" onResume={vi.fn()} />
+				</TooltipProvider>,
+			),
+		);
+
+		const dock = container.querySelector('[data-testid="interrupted-dock"]');
+		expect(dock?.textContent).toContain("Interrupted: the agent exited");
+		expect(dock?.textContent).not.toContain("restart");
+	});
+
 	// 14d81ef5f moves the reason into a hint, so the dock renders inside TooltipProvider.
 	// adab5e11c: the dock is the page's one restart notice, so it carries what may not have finished.
 	it("shows Interrupted by restart with what may not have finished, and Resume calls onResume", async () => {

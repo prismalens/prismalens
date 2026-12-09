@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { InterruptCause } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { actionById } from "@/components/kit/registry";
@@ -24,27 +25,34 @@ import { SignInButton } from "./SignInButton";
  * Interrupted, why it was not resumed when it was not, and Resume.
  */
 export function InterruptedDock({
+	cause = "restart",
 	notResumed,
 	onResume,
 	pending = false,
 	error,
 }: {
+	/** What cut the turn: PrismaLens's restart or its agent's exit (#1334 L3). */
+	cause?: InterruptCause;
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
 	pending?: boolean;
 	error?: string | null;
 }) {
+	const exited = cause === "agent_exit";
+	const head = exited
+		? "Interrupted: the agent exited"
+		: "Interrupted by restart";
 	return (
 		<div className="contents" data-testid="interrupted-dock">
 			<Strip
 				status="interrupted"
-				head="Interrupted by restart"
-				label="Interrupted by restart"
+				head={head}
+				label={head}
 				title={
 					notResumed
 						? `Not resumed: ${notResumed}`
-						: "PrismaLens stopped while this run worked. Resume picks up where it stopped."
+						: `${exited ? "The agent exited" : "PrismaLens stopped"} while this run worked. Resume picks up where it stopped.`
 				}
 				detail={
 					error ? (
