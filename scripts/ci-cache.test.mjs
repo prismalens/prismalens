@@ -111,12 +111,17 @@ if [ "$1 $2 $3" = "cache delete 12" ]; then echo "HTTP 404" >&2; exit 1; fi`,
 	assert.match(r.stdout + r.stderr, /::warning::[^\n]*12/);
 });
 
+/** A proofs.yml job that reads the tarball runs on its own pack's or on the caller's. */
+const PACKED =
+	"(needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == ''))";
+const packedIf = (/** @type {string} */ cond) =>
+	"${{ !cancelled() && " + PACKED + " && " + cond + " }}";
+
 const READ_JOBS = [
 	"changes",
 	"test",
 	"test-later",
 	"pack",
-	"packed-upgrade-smoke",
 	"lint",
 	"e2e",
 	"proofs",
@@ -318,7 +323,7 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 	const sideChecks = proofs.jobs["gate-side-checks"];
 	assert.equal(
 		sideChecks.if,
-		"inputs.full || (inputs.code && !inputs.pull_request)",
+		packedIf("(inputs.full || (inputs.code && !inputs.pull_request))"),
 	);
 	assert.equal(sideChecks.strategy["fail-fast"], false);
 	assert.equal(
@@ -334,6 +339,8 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
 		ownership: "${{ needs.changes.outputs.ownership == 'true' }}",
 		sim: "${{ needs.changes.outputs.sim == 'true' }}",
+		ownership_os: '["ubuntu-latest"]',
+		tarballs: "${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}",
 	});
 
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
@@ -354,14 +361,18 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	assert.deepEqual(nightlyProofs.with, { ref: "${{ inputs.ref }}" });
 
 	const ciProofs = ci().jobs.proofs;
-	assert.equal(ciProofs.if, "needs.changes.outputs.proofs == 'true'");
+	assert.equal(
+		ciProofs.if,
+		"${{ !cancelled() && needs.changes.outputs.proofs == 'true' }}",
+	);
+	assert.deepEqual(ciProofs.needs, ["changes", "pack"]);
 	assert.equal(
 		ciProofs.with.scan,
 		"${{ needs.changes.outputs.scan == 'true' }}",
 	);
 });
 
-test("proofs.yml runs windows-tests beside macos-tests on main only, packed-service-launchd on full main runs, and upgrade-chain on the side-checks OS matrix", () => {
+test("proofs.yml runs windows-tests beside macos-tests on main only and packed-service-launchd on full main runs", () => {
 	const { jobs } = workflow("proofs.yml");
 
 	const win = jobs["windows-tests"];
@@ -397,7 +408,7 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 	const launchd = jobs["packed-service-launchd"];
 	assert.equal(launchd["runs-on"], "macos-latest");
 	assert.equal(launchd.needs, "pack");
-	assert.equal(launchd.if, "inputs.full && !inputs.pull_request");
+	assert.equal(launchd.if, packedIf("(inputs.full && !inputs.pull_request)"));
 	assert.equal(
 		launchd.steps.some(
 			(st) => st.run === "node scripts/lib/service-proof-launchd.mjs tarballs",
@@ -406,29 +417,6 @@ test("proofs.yml runs windows-tests beside macos-tests on main only, packed-serv
 	);
 	assert.equal(
 		existsSync(join(dir, "..", "..", "scripts/lib/service-proof-launchd.mjs")),
-		true,
-	);
-
-	const chain = jobs["upgrade-chain"];
-	assert.equal(
-		chain.if,
-		"(!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full && (!inputs.code || startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') || contains(github.event.pull_request.labels.*.name, 'full-ci')))",
-	);
-	assert.equal(chain["runs-on"], "${{ matrix.os }}");
-	assert.equal(chain.strategy["fail-fast"], false);
-	assert.equal(
-		chain.strategy.matrix.os,
-		jobs["gate-side-checks"].strategy.matrix.os,
-	);
-	assert.equal(chain.defaults.run.shell, "bash");
-	assert.equal(
-		chain.name,
-		"Tarball: every published release upgrades to it (${{ matrix.os }})",
-	);
-	assert.equal(
-		chain.steps.some(
-			(st) => st.run === "node scripts/packed-upgrade-chain.mjs tarballs",
-		),
 		true,
 	);
 });

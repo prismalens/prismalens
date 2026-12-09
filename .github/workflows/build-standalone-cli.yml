@@ -25,9 +25,9 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/build-standalone-cli.yml"
   # release.yml calls this with the draft release's tag to attach the archives (#717).
-  # Nightly: the macOS, Windows and arm targets a PR no longer builds.
+  # Mondays and Thursdays: the macOS, Windows and arm targets a PR no longer builds; a release builds all five.
   schedule:
-    - cron: "31 4 * * *"
+    - cron: "31 4 * * 1,4"
   workflow_call:
     inputs:
       release-tag:

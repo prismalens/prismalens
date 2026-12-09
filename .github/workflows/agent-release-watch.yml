@@ -6,8 +6,12 @@
 name: Agent releases (probe and pin bumps)
 
 on:
-  schedule:
-    - cron: "23 3 * * *" # 03:23 UTC daily, on the default branch
+  # Daily, once the night's Nightly run ends: GitHub starts this repo's crons hours late and together, so the
+  # scheduled fanouts run one after another instead of all at once beside the day's PRs.
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       file-issues:
@@ -176,7 +180,7 @@ jobs:
     needs: probe
     if: >-
       always() && github.repository == 'prismalens/prismalens' &&
-      (github.event_name == 'schedule' || inputs.file-issues)
+      (github.event_name == 'workflow_run' || inputs.file-issues)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -221,7 +225,7 @@ jobs:
     name: Agents with a pin
     if: >-
       github.repository == 'prismalens/prismalens' && (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
+      (github.event_name == 'workflow_run' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

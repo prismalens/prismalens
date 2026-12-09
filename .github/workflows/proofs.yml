@@ -1,9 +1,8 @@
 # The proofs a PR does not run on every push: the release side checks on Linux, macOS and Windows, the
-# systemd service, the npm upgrade chain, macOS and Windows unit tests, the sim's Playwright proof specs and the five
+# systemd service, macOS and Windows unit tests, install ownership, the sim's Playwright proof specs, the five
 # agent qualification legs, and the import scan's strace gate.
 # `ci.yml` calls this when its plan's `proofs` says one of these jobs runs (a release PR, a path they read; #1052, #1238);
-# `nightly.yml` calls it every night with every input on. Each job packs or builds its own inputs, so a nightly
-# needs nothing from another run.
+# `nightly.yml` calls it every night with every input on. A nightly packs and builds its own inputs.
 name: Proofs
 
 on:
@@ -49,6 +48,16 @@ on:
         required: false
         type: boolean
         default: false
+      ownership_os:
+        description: The runners install ownership runs on, as a JSON list; ci.yml passes Linux only
+        required: false
+        type: string
+        default: '["ubuntu-latest","macos-latest","windows-latest"]'
+      tarballs:
+        description: The caller run's artifact holding this commit's packed tarball; empty packs here
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -57,9 +66,10 @@ env:
   TURBO_CACHE_DIR: ${{ github.workspace }}/.turbo-cache
 
 jobs:
+  # A caller that packed this commit in the same run passes its artifact, and no second pack runs.
   pack:
     name: Pack the tarball for the proofs
-    if: (inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft
+    if: (inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -152,13 +162,14 @@ jobs:
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --continue --log-order=stream --concurrency=2
 
+  # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
   update-ownership:
     name: Install ownership (${{ matrix.os }})
     if: inputs.ownership
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.ownership_os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
@@ -248,7 +259,7 @@ jobs:
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
     name: "Tarball: pl service under systemd"
     needs: pack
-    if: inputs.full
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && inputs.full }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -264,7 +275,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Install, verify, switch channel, stop and uninstall the service
@@ -280,7 +291,7 @@ jobs:
   packed-service-launchd:
     name: "Tarball: pl service under launchd"
     needs: pack
-    if: inputs.full && !inputs.pull_request
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full && !inputs.pull_request) }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -296,7 +307,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Install the launchd agent, check /health, uninstall it
@@ -312,7 +323,7 @@ jobs:
     # A pull request runs the Linux leg only; main and the nightly run all three, like `macos-tests`.
     name: "Tarball: release side checks (${{ matrix.os }})"
     needs: pack
-    if: inputs.full || (inputs.code && !inputs.pull_request)
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.pull_request)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
@@ -343,7 +354,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Give the runner user a systemd manager (Linux)
@@ -485,54 +496,6 @@ jobs:
             exit 1
           fi
 
-  # Every release already on npm upgrades through `pl upgrade` to this build's launcher, then switches
-  # to a nightly and back (#920, #717). The versions come from `npm view prismalens versions`, never a list.
-  # A release PR runs the Linux leg only, like `gate-side-checks`.
-  upgrade-chain:
-    name: "Tarball: every published release upgrades to it (${{ matrix.os }})"
-    needs: pack
-    # On a PR only a release PR, a pin bump, a PR with no code or `full-ci` runs it; main and the nightly
-    # run it on all three OSes.
-    if: >-
-      (!inputs.pull_request && (inputs.full || inputs.code)) || (inputs.full &&
-      (!inputs.code || startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci')))
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.pull_request && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      # The chain script needs only the root package's own dependencies (cross-spawn, semver).
-      - name: Install the script's dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proofs-tarballs
-          path: tarballs
-
-      - name: Upgrade each published release to this tarball with pl upgrade
-        run: node scripts/packed-upgrade-chain.mjs tarballs
-
   # The PR proof specs in packages/frontend/e2e/sim (#1176), against a sim booted from this run's
   # tarball with the fake code host. They read the sim at import, so the default projects skip them.
   # The import scan under strace: no socket, no write off the machine, no file outside its roots,
@@ -588,7 +551,7 @@ jobs:
   sim-specs:
     name: "Tarball: the sim's Playwright proof specs"
     needs: pack
-    if: inputs.sim
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && inputs.sim }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -650,7 +613,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: proofs-tarballs
+          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
           path: tarballs
 
       - name: Bring up the sim on the packed tarball

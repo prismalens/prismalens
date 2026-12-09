@@ -520,7 +520,7 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 	});
 });
 
-test("draft code changes run install ownership on three OSes and skip packing and clock-ahead tests", () => {
+test("draft code changes run install ownership on Linux, leave macOS and Windows to the nightly, and skip packing and clock-ahead tests", () => {
 	const { jobs } = workflow("ci.yml");
 	// A draft plan turns `ship` off (ci-plan.test.mjs), which skips `pack`.
 	assert.equal(jobs.pack.if, "needs.changes.outputs.ship == 'true'");
@@ -532,14 +532,24 @@ test("draft code changes run install ownership on three OSes and skip packing an
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
 	);
 	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
-	assert.deepEqual(proofs["update-ownership"].strategy.matrix.os, [
+	assert.equal(
+		proofs["update-ownership"].strategy.matrix.os,
+		"${{ fromJSON(inputs.ownership_os) }}",
+	);
+	const { inputs } = workflow("proofs.yml").on.workflow_call;
+	assert.deepEqual(JSON.parse(inputs.ownership_os.default), [
 		"ubuntu-latest",
 		"macos-latest",
 		"windows-latest",
 	]);
+	assert.equal(jobs.proofs.with.ownership_os, '["ubuntu-latest"]');
+	assert.equal(
+		Object.hasOwn(workflow("nightly.yml").jobs.proofs.with, "ownership_os"),
+		false,
+	);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
 	assert.equal(
 		jobs.lint.if,
@@ -583,7 +593,6 @@ const DRAFT_RESULTS = {
 	pack: "skipped",
 	"packed-smoke": "skipped",
 	"packed-intake": "skipped",
-	"packed-upgrade-smoke": "skipped",
 	lint: "success",
 	e2e: "skipped",
 	installer: "skipped",
@@ -663,7 +672,6 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		pack: "success",
 		"packed-smoke": "success",
 		"packed-intake": "success",
-		"packed-upgrade-smoke": "success",
 		installer: "success",
 		lint: "skipped",
 		e2e: "skipped",
@@ -742,11 +750,12 @@ function runWithPnpm(step, env, cwd, stub = "") {
 	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
 }
 
-test("the api's shard is skipped only when the plan's `api` is false; any other value runs it", () => {
+test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "packages", "api"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
-	const off = runWithPnpm(step, { API: "false", PART: "api-1" }, dir);
+	const replay = "test/scenarios/limits-replay.int.spec.ts";
+	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
 	assert.deepEqual(off.calls, [""]);
 	assert.equal(
 		off.stdout,
@@ -755,19 +764,39 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	for (const api of ["true", ""]) {
 		const { calls, stdout } = runWithPnpm(
 			step,
-			{ API: api, PART: "api-2" },
+			{ API: api, PART: "api-replay", SELECT: replay },
 			dir,
 		);
 		assert.deepEqual(
 			calls,
 			[
 				"turbo run build --filter=@prismalens/api...",
-				"exec vitest run --coverage --shard=2/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
 			],
 			api,
 		);
 		assert.equal(stdout, "", api);
 	}
+});
+
+test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+	const { jobs } = workflow("ci.yml");
+	const replay = "test/scenarios/limits-replay.int.spec.ts";
+	const legs = {
+		api: `--exclude ${replay}`,
+		"api-replay": replay,
+	};
+	assert.deepEqual(jobs.test.strategy.matrix.include, [
+		{ part: "packages" },
+		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+	]);
+	assert.deepEqual(
+		jobs["test-later"].strategy.matrix.include,
+		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+	);
+	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
+	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
+	assert.match(later.run, /vitest run \$SELECT --exclude /);
 });
 
 test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {

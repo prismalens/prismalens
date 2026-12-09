@@ -113,7 +113,9 @@
 				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
 				"ownership": "${{ needs.changes.outputs.ownership == 'true' }}",
 				"sim": "${{ needs.changes.outputs.sim == 'true' }}",
-				"pull_request": "${{ github.event_name == 'pull_request' }}"
+				"pull_request": "${{ github.event_name == 'pull_request' }}",
+				"ownership_os": "[\"ubuntu-latest\"]",
+				"tarballs": "${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}"
 			},
 			"secrets": null,
 			"permissions": {
