@@ -228,9 +228,7 @@ describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one a
 	}, WALK_TEST_MS);
 });
 
-// #937: a restart cut off on the Windows runner leaves no harness receipt, so the run is failed, not resumed;
-// cause not yet found, so the Windows leg does not cover restart-resume.
-describe.skipIf(process.platform === "win32")("Walk #981: runs a restart cut off are taken up again", () => {
+describe("Walk #981: runs a restart cut off are taken up again", () => {
 	it("Given a run working, When PrismaLens stops and starts, Then its row is held pending as interrupted until it resumes", async () => {
 		const id = await work("held", "live-resume");
 

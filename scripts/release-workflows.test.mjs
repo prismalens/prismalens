@@ -141,6 +141,7 @@ test("the tracking issue waits on every live job and stays open when one failed"
 			step,
 			{
 				PROOFS: "success",
+				WINDOWS: "success",
 				PUBLISH: "skipped",
 				LIVE: liveResults,
 				RUNNER_TEMP: dir,
@@ -152,6 +153,62 @@ test("the tracking issue waits on every live job and stays open when one failed"
 		).out;
 	assert.match(run("failure skipped success"), /^ok=false$/m);
 	assert.match(run("success success success"), /^ok=true$/m);
+});
+
+// #1334 L3-06: a night counts toward the 10 Windows nights only when its Windows journeys ran green.
+test("nightly runs the Windows basic journeys and the crash-reopen journey at its ref, and a red Windows leg keeps the issue open", () => {
+	const { jobs } = workflow("nightly.yml");
+	const win = jobs["windows-journeys"];
+	assert.equal(win.uses, "./.github/workflows/e2e-browser.yml");
+	assert.equal(win.if, jobs.proofs.if);
+	assert.deepEqual(win.with, {
+		ref: "${{ inputs.ref }}",
+		linux: "[]",
+		windows: "[1, 2, 3, 4]",
+		windows_specs: "e2e/journeys/restart-reopen.spec.ts",
+	});
+	const called = workflow("e2e-browser.yml");
+	for (const input of Object.keys(win.with))
+		assert.ok(
+			Object.hasOwn(called.on.workflow_call.inputs, input),
+			`e2e-browser.yml takes no ${input}`,
+		);
+	const checkout = called.jobs["e2e-windows"].steps.find((s) =>
+		String(s.uses).startsWith("actions/checkout@"),
+	);
+	assert.deepEqual(checkout.with, { ref: "${{ inputs.ref }}" });
+	const journeys = called.jobs["e2e-windows"].steps.find(
+		(s) => s.name === "Run the basic journeys",
+	);
+	assert.equal(journeys.env.ALSO, "${{ inputs.windows_specs }}");
+	assert.match(
+		journeys.run,
+		/\$\{ALSO:\+--project=chromium e2e\/journeys\/basic-journeys\.spec\.ts \$ALSO\}/,
+	);
+
+	assert.ok(jobs.report.needs.includes("windows-journeys"));
+	const step = jobs.report.steps.find((s) => s.id === "night");
+	assert.equal(step.env.WINDOWS, "${{ needs.windows-journeys.result }}");
+	const dir = mkdtempSync(join(tmpdir(), "pl-report-"));
+	const run = (windows) =>
+		runStep(
+			step,
+			{
+				PROOFS: "success",
+				WINDOWS: windows,
+				PUBLISH: "skipped",
+				LIVE: "success success success",
+				RUNNER_TEMP: dir,
+				REPO: "prismalens/prismalens",
+				RUN_URL: "u",
+				RUN_ID: "1",
+			},
+			{ gh: "true" },
+		).out;
+	assert.match(run("failure"), /^ok=false$/m);
+	assert.match(run("cancelled"), /^ok=false$/m);
+	assert.match(run("success"), /^ok=true$/m);
+	assert.match(run("success"), /the Windows journeys `success`/);
 });
 
 test("a night with NIGHTLY_ENABLED unset says it was skipped and touches no issue", () => {

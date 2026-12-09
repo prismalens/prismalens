@@ -1955,6 +1955,23 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await service.previousGone("no-receipt-run", null)).toBe(true);
 	});
 
+	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never, {} as never);
+		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
+		const { runDirFor } = await import("./investigation-run.js");
+		const { mkdirSync, writeFileSync } = await import("node:fs");
+		mkdirSync(runDirFor("garbled-receipt-run"), { recursive: true });
+		writeFileSync(join(runDirFor("garbled-receipt-run"), "harness.pid"), '{"pid":');
+
+		expect(await service.previousGone("missing-receipt-run", "ses_1")).toBe(false);
+		expect(await service.previousGone("garbled-receipt-run", "ses_1")).toBe(false);
+
+		expect(warn.mock.calls.map(([m]) => m)).toEqual([
+			"The agent of run missing-receipt-run is not proven gone: no-receipt",
+			"The agent of run garbled-receipt-run is not proven gone: unreadable-receipt",
+		]);
+	});
+
 	it("many runs at once are all re-armed; the dispatcher's cap paces them", async () => {
 		const ids: string[] = [];
 		for (let i = 0; i < 6; i++) {

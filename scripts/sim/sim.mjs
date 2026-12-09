@@ -213,6 +213,7 @@ function background(
  * Children the caller (Playwright) owns through this process: they end with it, also on a
  * force-kill, which on Windows runs no exit handler.
  */
+/** Ends `kids` with this process, however it ends; returns how to add a child started later. */
 function ownChildren(/** @type {number[]} */ kids) {
 	const stop = () => {
 		for (const pid of kids) killTree(pid);
@@ -220,21 +221,53 @@ function ownChildren(/** @type {number[]} */ kids) {
 	process.on("exit", stop);
 	// A force-kill (Windows) runs no exit handler, so a watchdog outlives this process
 	// and ends the servers once it is gone.
-	spawn(
-		process.execPath,
-		[
-			"-e",
-			`const [sim,...kids]=process.argv.slice(1).map(Number);const t=setInterval(()=>{try{process.kill(sim,0)}catch{clearInterval(t);for(const k of kids)try{require("node:child_process").execFileSync(process.platform==="win32"?"taskkill":"kill",process.platform==="win32"?["/PID",String(k),"/T","/F"]:["-9",String(-k)],{stdio:"ignore"})}catch{}}},1000)`,
-			String(process.pid),
-			...kids.map(String),
-		],
-		{ detached: true, stdio: "ignore", windowsHide: true },
-	).unref();
+	const watchdog = (/** @type {number[]} */ pids) =>
+		spawn(
+			process.execPath,
+			[
+				"-e",
+				`const [sim,...kids]=process.argv.slice(1).map(Number);const t=setInterval(()=>{try{process.kill(sim,0)}catch{clearInterval(t);for(const k of kids)try{require("node:child_process").execFileSync(process.platform==="win32"?"taskkill":"kill",process.platform==="win32"?["/PID",String(k),"/T","/F"]:["-9",String(-k)],{stdio:"ignore"})}catch{}}},1000)`,
+				String(process.pid),
+				...pids.map(String),
+			],
+			{ detached: true, stdio: "ignore", windowsHide: true },
+		).unref();
+	watchdog(kids);
 	for (const sig of ["SIGINT", "SIGTERM"])
 		process.on(sig, () => {
 			stop();
 			process.exit(143);
 		});
+	return (/** @type {number} */ pid) => {
+		kids.push(pid);
+		watchdog([pid]);
+	};
+}
+
+/**
+ * A foreground sim restarts its API when a test writes `<sim>/restart-request`, and answers
+ * in `<sim>/restart-done` with the old and new pids (`e2e/journeys/restart-reopen.spec.ts`).
+ */
+function watchRestartRequest(
+	/** @type {() => Promise<{ oldPid?: number; newPid?: number }>} */ restartApi,
+) {
+	const request = join(SIM, "restart-request");
+	const done = join(SIM, "restart-done");
+	mkdirSync(SIM, { recursive: true });
+	rmSync(request, { force: true });
+	let busy = false;
+	setInterval(() => {
+		if (busy || !existsSync(request)) return;
+		busy = true;
+		rmSync(request, { force: true });
+		rmSync(done, { force: true });
+		restartApi()
+			.then((pids) => writeFileSync(done, JSON.stringify(pids)))
+			.catch((e) => writeFileSync(done, JSON.stringify({ error: String(e) })))
+			.finally(() => {
+				busy = false;
+			});
+	}, 200).unref();
 }
 
 /**
@@ -351,7 +384,11 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 		const both = new Promise((r) => {
 			allSeen = () => r(undefined);
 		});
-		const children = lines.map(([name, cmd, args, cwd]) => {
+		/** @type {Set<import("node:child_process").ChildProcess>} */
+		const restarting = new Set();
+		const run = (/** @type {(typeof lines)[number]} */ line) => {
+			const [name, cmd, args, cwd] = line;
+			const key = /** @type {"api" | "ui"} */ (name);
 			const c = spawn(
 				/** @type {string} */ (cmd),
 				/** @type {string[]} */ (args),
@@ -362,23 +399,42 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 					stdio: ["ignore", "pipe", "pipe"],
 				},
 			);
-			c.stdout.on("data", (d) => {
+			tail[key] = "";
+			c.stdout?.on("data", (d) => {
 				process.stdout.write(d);
-				const key = /** @type {"api" | "ui"} */ (name);
 				// Colour codes split "Local:"; a ready line may also straddle two chunks.
 				const r = readyTail(tail[key], String(d), want[key]);
 				tail[key] = r.tail;
-				if (r.ready) seen.add(key);
+				if (r.ready) {
+					seen.add(key);
+					c.emit("ready");
+				}
 				if (seen.size === lines.length) allSeen();
 			});
-			c.stderr.on("data", (d) => process.stderr.write(d));
+			c.stderr?.on("data", (d) => process.stderr.write(d));
 			c.on("exit", (code) => {
+				if (restarting.delete(c)) return;
 				log(`${name} exited with ${code}`);
 				process.exit(code ?? 1);
 			});
 			return c;
+		};
+		const children = lines.map(run);
+		const own = ownChildren(children.flatMap((c) => (c.pid ? [c.pid] : [])));
+		const apiAt = lines.findIndex(([name]) => name === "api");
+		// A journey restarts the API as a crash does (#1334 L3-06): the agent tree it started is left behind.
+		watchRestartRequest(async () => {
+			const old = children[apiAt];
+			restarting.add(old);
+			const exited = new Promise((r) => old.once("exit", r));
+			old.kill("SIGKILL");
+			await exited;
+			const fresh = run(lines[apiAt]);
+			children[apiAt] = fresh;
+			if (fresh.pid) own(fresh.pid);
+			await new Promise((r) => fresh.once("ready", r));
+			return { oldPid: old.pid, newPid: fresh.pid };
 		});
-		ownChildren(children.flatMap((c) => (c.pid ? [c.pid] : [])));
 		await both;
 		return {
 			url,

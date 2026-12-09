@@ -133,7 +133,11 @@ import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
 
 import * as clock from "../../core/clock.js";
-import { containPrevious, readReceipt } from "./harness-receipt.js";
+import {
+	type Containment,
+	containPrevious,
+	receiptAt,
+} from "./harness-receipt.js";
 import { createInProcessRunner } from "./in-process-runner.js";
 import {
 	checkoutGoneReason,
@@ -2232,10 +2236,31 @@ export class DispatchService implements OnModuleInit, OnApplicationShutdown {
 		acpSessionId: string | null,
 		signal?: AbortSignal,
 	): Promise<boolean> {
-		const receipt = readReceipt(runDirFor(id));
+		const verdict = await this.containment(id, acpSessionId, signal);
+		if (!verdict.gone)
+			this.logger.warn(
+				`The agent of run ${id} is not proven gone: ${verdict.why}`,
+			);
+		return verdict.gone;
+	}
+
+	private async containment(
+		id: string,
+		acpSessionId: string | null,
+		signal?: AbortSignal,
+	): Promise<Containment> {
+		const receipt = receiptAt(runDirFor(id));
 		// A session means an agent was spawned; with no receipt for it nothing proves it gone (#981 OBJ-010).
-		if (!receipt) return !acpSessionId;
-		return containPrevious(receipt, undefined, signal).catch(() => false);
+		if (typeof receipt === "string")
+			return acpSessionId
+				? {
+						gone: false,
+						why: receipt === "missing" ? "no-receipt" : "unreadable-receipt",
+					}
+				: { gone: true };
+		return containPrevious(receipt, undefined, signal).catch(
+			(): Containment => ({ gone: false, why: "listing-failed" }),
+		);
 	}
 
 	private async hasToolResult(id: string): Promise<boolean> {

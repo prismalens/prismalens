@@ -10,6 +10,23 @@ on:
         description: "macOS basic-journey legs as JSON; ci.yml passes them on a push to main only"
         type: string
         default: "[]"
+      # Nightly's Windows reopen evidence (#1334 L3-06): Windows legs only, at the night's ref.
+      ref:
+        description: "Branch, tag or SHA the Windows legs check out; empty is the caller's own"
+        type: string
+        default: ""
+      linux:
+        description: "Linux legs as JSON; [] runs none; empty runs all"
+        type: string
+        default: ""
+      windows:
+        description: "Windows basic-journey legs as JSON; [] runs none; empty runs all"
+        type: string
+        default: ""
+      windows_specs:
+        description: "Specs of the chromium project the Windows legs run beside the basic journeys, sharded with them"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       macos:
@@ -255,6 +272,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -309,7 +328,8 @@ jobs:
           PRISMALENS_E2E_BASIC_ONLY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-windows.json
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/4', matrix.shard) }}
-        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
+          ALSO: ${{ inputs.windows_specs }}
+        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys ${ALSO:+--project=chromium e2e/journeys/basic-journeys.spec.ts $ALSO} --workers=2 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() }}
