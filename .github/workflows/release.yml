@@ -257,10 +257,10 @@ jobs:
           retention-days: 3
 
   # The release proofs run on the draft's own bytes, before anything is public: its launcher, pinned
-  # to its digests, fetching its own archive, upgraded to from every release on npm. A red proof
-  # leaves the release a draft, and neither `publish-release` nor `npm` runs (#1085, #1154).
+  # to its digests, fetching its own archive, upgraded to from every 0.6-lineage release on npm; 0.6.0,
+  # the first, cold-installs. A 0.5.x draft is refused. A red proof leaves the release a draft (#1085, #1154).
   upgrade-chain:
-    name: Every published release upgrades to this one
+    name: Published 0.6 releases upgrade to this one, or it cold-installs as the first
     needs: [draft, launcher]
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -6,14 +6,15 @@
  * Upgrade chain (#920): does every release already on npm upgrade, through its own
  * `pl upgrade`, to the build under test, with the workspace's data intact?
  *
- * The releases come from `npm view prismalens versions` (stable, 0.5.0 and later), never
+ * The releases come from `npm view prismalens versions` (stable, 0.6.0 and later), never
  * from a list in this repo. A local registry proxies npmjs and carries the candidate's npm
  * launcher; a local release mirror carries this runner's archives of the candidate and of a
  * nightly after it (#717), and each published launcher release's own archive, which its pinned
  * digest admits alone (#1154). The chain installs the oldest release, boots it and writes an
  * incident, upgrades release by release up to the candidate launcher, then switches it to the
  * nightly and back to stable, booting after each step to check the incident survived. A second
- * install of the oldest release upgrades straight to the candidate.
+ * install of the oldest release upgrades straight to the candidate. The first release, 0.6.0, has
+ * none: the chain cold-installs it into an empty prefix and workspace, then switches channels.
  *
  * Usage: packed-upgrade-chain.mjs <dir-with-tarball>
  *        packed-upgrade-chain.mjs --assets <dir> --launcher <pinned launcher.tgz>
@@ -48,12 +49,7 @@ import {
 	tarballVersion,
 } from "./lib/launcher-mirror.mjs";
 import { startLocalRegistry } from "./lib/local-registry.mjs";
-import {
-	candidateVersion,
-	draftPlan,
-	hops,
-	releasesFrom,
-} from "./lib/upgrade-chain.mjs";
+import { chainPlan, hops } from "./lib/upgrade-chain.mjs";
 
 const WIN = process.platform === "win32";
 const BASE_PORT = Number(process.env.PACKED_CHAIN_PORT ?? "3107");
@@ -400,17 +396,12 @@ async function main() {
 	const published = JSON.parse(
 		npm(["view", "prismalens", "versions", "--json"], { capture: true }),
 	);
-	const { candidate, releases } = draft
-		? draftPlan(own, published)
-		: {
-				candidate: candidateVersion(own, published),
-				releases: releasesFrom(published),
-			};
+	const { candidate, releases, first } = chainPlan(own, published, {
+		draft: Boolean(draft),
+	});
 	console.log(
-		`[upgrade-chain] tarball ${own}${candidate === own ? "" : `, published locally as ${candidate}`}; releases from npm: ${releases.join(", ") || "none"}`,
+		`[upgrade-chain] tarball ${own}${candidate === own ? "" : `, published locally as ${candidate}`}; releases from npm: ${first ? `none, ${candidate} is the first release` : releases.join(", ")}`,
 	);
-	if (releases.length === 0)
-		throw new Error("npm lists no release to upgrade from");
 	const plan = hops(releases, candidate);
 	const nightly = nightlyAfter(candidate);
 	const mirror = draft
@@ -455,7 +446,8 @@ async function main() {
 				NPM_CONFIG_REGISTRY: registry.registry,
 			},
 		});
-		const [oldest] = releases;
+		// The first release has no predecessor: the chain starts from a cold install of the candidate.
+		const oldest = first ? candidate : releases[0];
 
 		const chain = lineage("chain", registry, BASE_PORT, mirror);
 		npm(
@@ -471,7 +463,7 @@ async function main() {
 		);
 		await seed(chain, oldest);
 		ok(
-			`chain: ${oldest} installed from npm, booted and migrated, incident written`,
+			`chain: ${oldest} installed from ${first ? "the local registry into an empty prefix and workspace" : "npm"}, booted and migrated, incident written`,
 		);
 		const written = [oldest];
 		const steps = plan.filter((h) => h.kind === "step");

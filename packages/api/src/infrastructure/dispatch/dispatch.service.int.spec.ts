@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import type { InvestigationJobData } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
@@ -85,7 +84,7 @@ let prisma: InstanceType<typeof PrismaService>;
 let investigations: InstanceType<typeof InvestigationsService>;
 const timeline = { create: vi.fn(async () => ({})) };
 let incidentNo = 0;
-/** Legacy rows seeded before `investigation_turns` ran (T14), kept across tests. */
+/** One pending job of each payload form, never claimed, so no liveTurn yet (T14); kept across tests. */
 const legacy: Record<"initial" | "chat" | "ask" | "continue", string> = {
 	initial: "",
 	chat: "",
@@ -97,15 +96,8 @@ beforeAll(async () => {
 	const { getConfig } = await import("@prismalens/config");
 	if (!getConfig().PRISMALENS_DB_URL.includes(env.root))
 		throw new Error(`refusing to run: the config was read first (${getConfig().PRISMALENS_DB_URL})`);
-	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
-	// The database as 0.5.0 left it: every migration but investigation_turns.
-	const shipped = resolveMigrationsDir();
-	const before = mkdtempSync(join(env.root, "before-"));
-	for (const name of readdirSync(shipped)) {
-		if (name >= "20261008200000_investigation_turns" || !existsSync(join(shipped, name, "migration.sql"))) continue;
-		cpSync(join(shipped, name), join(before, name), { recursive: true });
-	}
-	await runMigrations({ migrationsDir: before, log: () => {} });
+	const { runMigrations } = await import("@prismalens/database/migrator");
+	await runMigrations({ log: () => {} });
 	const { prisma: raw } = await import("@prismalens/database");
 	const seed = async (form: keyof typeof legacy, kind: string, payload: (id: string) => Row) => {
 		incidentNo++;
@@ -147,8 +139,6 @@ beforeAll(async () => {
 	await seed("continue", "investigation", () => ({
 		resume: { ...ask, kind: "continue", restore: { status: "cancelled", completedAt: null, error: null } },
 	}));
-	// The upgrade itself.
-	await runMigrations({ log: () => {} });
 	prisma = new PrismaService();
 	investigations = new InvestigationsService(
 		prisma,
@@ -1325,7 +1315,7 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 	});
 });
 
-describe("upgrade from a database before investigation_turns (T14, OBJ-021)", () => {
+describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
 	it("one pending job of each form boots, claims, shows the right liveTurn, and refuses a mismatched explicit kind", async () => {
 		const { service, ports } = realDispatch();
 		await service.onModuleInit();

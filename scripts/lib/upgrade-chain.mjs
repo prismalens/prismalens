@@ -4,8 +4,8 @@
 // Which releases an upgrade chain walks, read from what npm lists rather than from a file (#920).
 import semver from "semver";
 
-/** The first release whose databases a later one can open (#335); earlier ones are refused by name. */
-export const CHAIN_FLOOR = "0.5.0";
+/** The first release of the lineage a later one upgrades from; 0.5.x is frozen and refused at boot. */
+export const CHAIN_FLOOR = "0.6.0";
 
 /**
  * The stable releases from the floor up, oldest first.
@@ -77,24 +77,36 @@ export function hops(releases, candidate) {
 }
 
 /**
- * The releases the installer smoke upgrades from: the oldest supported, the last patch of each
- * earlier minor and the two newest, so the set grows per minor rather than per release.
- * Every step between releases stays proven by `hops` in the upgrade chain.
- * @param {string[]} published
- * @param {string} candidate
+ * What the chain runs for a tarball of version `own`: its candidate, the releases it upgrades from,
+ * and whether it is the lineage's first release, which has none and is proven by a cold install.
+ * Any other candidate with no predecessor on npm is refused, so the proof is never vacuous.
+ * @param {string} own the tarball's package.json version
+ * @param {string[]} published every version `npm view prismalens versions` lists
+ * @param {{ draft?: boolean }} [opts] a draft keeps its own version (`draftPlan`)
+ * @returns {{ candidate: string, releases: string[], first: boolean }}
  */
-export function upgradeSources(published, candidate) {
-	const below = releasesFrom(published).filter((v) => semver.lt(v, candidate));
-	const own = `${semver.major(candidate)}.${semver.minor(candidate)}`;
-	/** @type {Map<string, string>} */
-	const lastOfMinor = new Map();
-	for (const v of below)
-		lastOfMinor.set(`${semver.major(v)}.${semver.minor(v)}`, v);
-	lastOfMinor.delete(own);
-	const picked = new Set([
-		...below.slice(0, 1),
-		...lastOfMinor.values(),
-		...below.slice(-2),
-	]);
-	return [...picked].sort(semver.compare);
+export function chainPlan(own, published, { draft = false } = {}) {
+	if (
+		!Array.isArray(published) ||
+		!published.every((v) => typeof v === "string")
+	)
+		throw new Error(
+			`npm view prismalens versions returned ${JSON.stringify(published)}, not a list of versions`,
+		);
+	const { candidate, releases } = draft
+		? draftPlan(own, published)
+		: {
+				candidate: candidateVersion(own, published),
+				releases: releasesFrom(published),
+			};
+	if (semver.lt(candidate, `${CHAIN_FLOOR}-0`))
+		throw new Error(
+			`${candidate} is below ${CHAIN_FLOOR}: the 0.5.x line is frozen and has no upgrade proof`,
+		);
+	if (releases.length > 0) return { candidate, releases, first: false };
+	if (semver.lte(candidate, CHAIN_FLOOR))
+		return { candidate, releases, first: true };
+	throw new Error(
+		`npm lists no release from ${CHAIN_FLOOR} below ${candidate}; only ${CHAIN_FLOOR} itself is a first release`,
+	);
 }
