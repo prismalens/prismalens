@@ -11,7 +11,7 @@ import {
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 14_000 }); // slowest test 4335 ms; 3x, rounded up to the second, at least 5 s (#1154)
+vi.setConfig({ testTimeout: 33_000 }); // slowest test 10684 ms on CI Linux; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
 let am: FakeAlertmanager;

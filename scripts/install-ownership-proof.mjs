@@ -488,17 +488,19 @@ async function stopWindowsTree(pid, spawnedAt) {
 	const known = [root];
 	let left = treeOf(first, known);
 	const deadline = Date.now() + 30_000;
+	let refusals = "";
 	while (left.length > 0 && Date.now() < deadline) {
 		// Each process is checked again by pid and creation time just before it is ended.
 		const targets = left
 			.toReversed()
 			.map((p) => `${p.ProcessId}:${p.Created}`)
 			.join(",");
-		await run(ps, [
+		// A refused or already-gone process is not a failure here; the listing after decides.
+		refusals = await run(ps, [
 			"-NoProfile",
 			"-NonInteractive",
 			"-Command",
-			`foreach ($t in '${targets}'.Split(',')) { $id, $created = $t.Split(':'); $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"; if ($p -and ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() -eq [long]$created) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } }`,
+			`foreach ($t in '${targets}'.Split(',')) { $id, $created = $t.Split(':'); $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id"; if ($p -and ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() -eq [long]$created) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue -ErrorVariable +refused } }; $refused | ForEach-Object { $_.Exception.Message }; exit 0`,
 		]);
 		known.push(
 			...left.filter(
@@ -513,7 +515,7 @@ async function stopWindowsTree(pid, spawnedAt) {
 	}
 	if (left.length > 0)
 		throw new Error(
-			`processes outlived Stop-Process: ${left.map((p) => `${p.ProcessId} ${p.Name} ${p.CommandLine ?? ""}`).join("; ")}`,
+			`processes outlived Stop-Process: ${left.map((p) => `${p.ProcessId} ${p.Name} ${p.CommandLine ?? ""}`).join("; ")}\n${refusals}`,
 		);
 }
 
