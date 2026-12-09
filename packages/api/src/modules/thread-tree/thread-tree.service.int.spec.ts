@@ -1188,13 +1188,17 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 			throw new FollowUpRefused("Pick an agent to continue in.");
 		});
 		let tries = 0;
+		let later = 0;
 		try {
-			for (let i = 0; i < 80; i++) await tree.drain();
+			for (let i = 0; i < 30; i++) await tree.drain();
 			tries = dispatch.resumeInvestigation.mock.calls.length;
+			for (let i = 0; i < 2; i++) await tree.drain();
+			later = dispatch.resumeInvestigation.mock.calls.length;
 		} finally {
 			restoreResume();
 		}
 		expect(tries).toBe(30);
+		expect(later).toBe(30);
 		// Once the receiver runs again, it takes the message at its next pause.
 		await prisma.investigation.update({ where: { id: root.id }, data: { status: "running" } });
 		live.add(root.id);
