@@ -1,6 +1,6 @@
 #!/bin/sh
 # PrismaLens installer for macOS and Linux (#717): a release archive with its own
-# Node, checked against SHA256SUMS. `sh install.sh --help` lists the options.
+# Node, checked against its SHA256SUMS. `sh install.sh --help` lists the options.
 set -eu
 
 repo="prismalens/prismalens"
