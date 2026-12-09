@@ -21,4 +21,4 @@ A test that reads a real file's mtime, ctime or atime pins it first with `utimes
 
 ## Reruns
 
-A job that failed on an earlier attempt of its run and passes now fails `CI gate` (`node scripts/ci-gate-report.mjs reruns`). A job that never got a runner, or failed on a network fault its log names, is spared. Fix the cause and push.
+A job that failed or was cancelled on an earlier attempt of its run and passes now fails `CI gate` (`node scripts/ci-gate-report.mjs reruns`). Only infrastructure evidence spares it: GitHub's annotation that no runner took the job, or a network fault in a checkout, setup, cache or artifact step. Fix the cause and push.

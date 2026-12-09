@@ -82,49 +82,78 @@ export function networkFailure(/** @type {string} */ log) {
 	);
 }
 
+/** A step GitHub or a setup action owns: checkout, toolchain setup, caches and artifacts, never the code's own. */
+const INFRA_STEP =
+	/^(Set up job|Run (actions\/(checkout|setup-\w+|cache(\/\w+)?|download-artifact|upload-artifact)|pnpm\/action-setup)@|Setup (Node|pnpm)$|Restore the (build|turbo cache)\b|Turbo cache\b)/;
+
 /**
- * Every red job except `CI gate` itself never started, or failed on a network fault: a runner
- * shortage or a broken download, not a code failure. `network` names the jobs whose log shows one.
+ * Ids of red jobs with positive evidence the infrastructure failed, not the code: a job no runner
+ * ever took, by GitHub's own annotation, or a network fault in a step the code does not own. A
+ * cancellation without that annotation, a 503 from the code's own step, or evidence that cannot be
+ * read counts as a failure (#1372).
  */
-export function rerunnable(
-	/** @type {Red[]} */ reds,
-	gate = "CI gate",
-	/** @type {Set<string>} */ network = new Set(),
+export function infraFaults(
+	/** @type {Job[]} */ jobs,
+	/** @type {{ readLog: (id: number) => string, annotations: (id: number) => string[] }} */ evidence,
+	/** @type {(message: string) => void} */ warn = () => {},
 ) {
-	const rest = reds.filter((r) => r.name !== gate);
-	return (
-		rest.length > 0 &&
-		rest.every(
-			(r) =>
-				r.kind === "never started" ||
-				(r.kind === "failed" && network.has(r.name)),
-		)
-	);
+	/** @type {Set<number>} */
+	const ids = new Set();
+	for (const job of jobs) {
+		if (job.id === undefined) continue;
+		const id = job.id;
+		const steps = job.steps ?? [];
+		if (job.conclusion === "cancelled" && steps.length === 0) {
+			const messages = attempt(
+				job,
+				"annotations",
+				() => evidence.annotations(id),
+				warn,
+			);
+			if (messages && runnerNotAcquired(messages)) ids.add(id);
+		} else if (job.conclusion === "failure") {
+			const step = steps.find((s) => s.conclusion === "failure")?.name ?? "";
+			if (!INFRA_STEP.test(step)) continue;
+			const log = attempt(job, "log", () => evidence.readLog(id), warn);
+			if (log !== undefined && networkFailure(log)) ids.add(id);
+		}
+	}
+	return ids;
 }
 
 /**
- * Names of the failed jobs whose log shows a network fault. A log that cannot be read (not ready,
- * expired, no permission) is unknown, never a network fault: that job is simply not listed.
+ * `read`'s answer, or undefined after a warning when it throws: evidence that cannot be read proves nothing.
+ * @template T
+ * @param {Job} job @param {string} what @param {() => T} read @param {(message: string) => void} warn
+ * @returns {T | undefined}
  */
-export function networkFailedJobs(
-	/** @type {Job[]} */ jobs,
-	/** @type {(id: number) => string} */ readLog,
-	/** @type {(message: string) => void} */ warn = () => {},
-) {
-	/** @type {Set<string>} */
-	const names = new Set();
-	for (const job of jobs) {
-		if (job.conclusion !== "failure" || job.id === undefined) continue;
-		let log;
-		try {
-			log = readLog(job.id);
-		} catch (error) {
-			warn(`log of "${job.name}" unavailable, so not rerunning it: ${error}`);
-			continue;
-		}
-		if (networkFailure(log)) names.add(job.name);
+function attempt(job, what, read, warn) {
+	try {
+		return read();
+	} catch (error) {
+		warn(
+			`${what} of "${job.name}" unavailable, so it counts as a failure: ${error}`,
+		);
+		return undefined;
 	}
-	return names;
+}
+
+/** A red job: one that failed, timed out or was cancelled. */
+const isRed = (/** @type {Job} */ j) =>
+	j.conclusion === "failure" ||
+	j.conclusion === "timed_out" ||
+	j.conclusion === "cancelled";
+
+/** Every red job but `CI gate` itself is an infrastructure fault (`infra`, by job id): a rerun proves nothing about the code. */
+export function rerunnable(
+	/** @type {Job[]} */ jobs,
+	/** @type {Set<number>} */ infra,
+	gate = "CI gate",
+) {
+	const rest = jobs.filter((j) => isRed(j) && j.name !== gate);
+	return (
+		rest.length > 0 && rest.every((j) => j.id !== undefined && infra.has(j.id))
+	);
 }
 
 /** Jobs that waited at least `minutes` between being queued and starting (or being cancelled). */
@@ -171,27 +200,27 @@ export function headline(
 }
 
 /**
- * The jobs that failed or timed out on an earlier attempt and pass now: green by rerun, not by a fix
- * (#1372). A job that never started, or an attempt that failed on a network fault (`network`, by job
- * id), was the runner's fault. A quarantined test fails no job (docs/contributing/testing.md).
+ * The jobs that were red on an earlier attempt, a cancellation included, and pass now: green by
+ * rerun, not by a fix (#1372). Only an attempt with infrastructure evidence (`infra`, by job id)
+ * is spared. A quarantined test fails no job (docs/contributing/testing.md).
  */
 export function rerunToGreen(
 	/** @type {Job[]} */ earlier,
 	/** @type {Job[]} */ now,
-	/** @type {Set<number>} */ network = new Set(),
+	/** @type {Set<number>} */ infra = new Set(),
 	gate = "CI gate",
 ) {
 	const passed = new Set(
 		now.filter((j) => j.conclusion === "success").map((j) => j.name),
 	);
-	const failed = earlier.filter(
+	const flipped = earlier.filter(
 		(j) =>
-			(j.conclusion === "failure" || j.conclusion === "timed_out") &&
+			isRed(j) &&
 			j.name !== gate &&
-			!(j.id !== undefined && network.has(j.id)) &&
+			!(j.id !== undefined && infra.has(j.id)) &&
 			passed.has(j.name),
 	);
-	return [...new Set(classify(failed).map((r) => `${r.name} / ${r.step}`))];
+	return [...new Set(classify(flipped).map((r) => `${r.name} / ${r.step}`))];
 }
 
 /** @param {string[]} args */
@@ -224,17 +253,25 @@ function annotations(
 	/** @type {number} */ id,
 ) {
 	try {
-		return gh([
-			"api",
-			`repos/${env.REPO}/check-runs/${id}/annotations`,
-			"--jq",
-			".[].message",
-		])
-			.split("\n")
-			.filter(Boolean);
+		return annotationsOf(env, id);
 	} catch {
 		return [];
 	}
+}
+
+/** GitHub's annotations on a job's check run; throws when they cannot be read. */
+function annotationsOf(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {number} */ id,
+) {
+	return gh([
+		"api",
+		`repos/${env.REPO}/check-runs/${id}/annotations`,
+		"--jq",
+		".[].message",
+	])
+		.split("\n")
+		.filter(Boolean);
 }
 
 function main(/** @type {NodeJS.ProcessEnv} */ env) {
@@ -279,12 +316,12 @@ function main(/** @type {NodeJS.ProcessEnv} */ env) {
 			`### CI gate\n\n\`\`\`\n${lines.join("\n")}\n\`\`\`\n`,
 		);
 	if (env.RERUN === "1") {
-		const network = networkFailedJobs(jobs, readLog(env), (message) =>
+		const infra = infraFaults(jobs, evidenceOf(env), (message) =>
 			console.log(`::warning::${message}`),
 		);
-		if (!rerunnable(reds, "CI gate", network))
+		if (!rerunnable(jobs, infra))
 			return console.log(
-				"not rerunning: a red job failed for a reason other than a network fault",
+				"not rerunning: a red job has no evidence of an infrastructure fault",
 			);
 		if (env.DRY_RUN === "1")
 			return console.log(
@@ -311,6 +348,11 @@ const readLog =
 			`repos/${env.REPO}/actions/jobs/${id}/logs`,
 		]);
 
+const evidenceOf = (/** @type {NodeJS.ProcessEnv} */ env) => ({
+	readLog: readLog(env),
+	annotations: (/** @type {number} */ id) => annotationsOf(env, id),
+});
+
 /** `reruns`: fails the gate when a job passed only on a rerun of this run (RUN_ATTEMPT > 1). */
 function reruns(/** @type {NodeJS.ProcessEnv} */ env) {
 	const attempt = Number(env.RUN_ATTEMPT ?? 1);
@@ -319,18 +361,11 @@ function reruns(/** @type {NodeJS.ProcessEnv} */ env) {
 	const earlier = Array.from({ length: attempt - 1 }, (_, i) =>
 		listJobs(env, i + 1),
 	).flat();
-	// Judged per attempt: one attempt's network fault must not excuse another's failed assertion.
-	const network = new Set(
-		earlier.flatMap((j) =>
-			j.id !== undefined &&
-			networkFailedJobs([j], readLog(env), (m) =>
-				console.log(`::warning::${m}`),
-			).size > 0
-				? [j.id]
-				: [],
-		),
+	// Judged per job id: one attempt's infrastructure fault never excuses another attempt's failure.
+	const infra = infraFaults(earlier, evidenceOf(env), (m) =>
+		console.log(`::warning::${m}`),
 	);
-	const flipped = rerunToGreen(earlier, listJobs(env, attempt), network);
+	const flipped = rerunToGreen(earlier, listJobs(env, attempt), infra);
 	if (flipped.length === 0)
 		return console.log("no job that failed on an earlier attempt passes now");
 	console.log(
