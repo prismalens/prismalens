@@ -26,7 +26,7 @@ Each 0.x release has one Phase gate issue. Its checklist is the gate: close it l
 Two checks are required on `main`: `CI gate` and `Validate PR title`. `CI gate` waits on the build, type-check, lint and test jobs, the packed-tarball jobs (smoke, intake, service, upgrade smoke), the side checks on Linux, macOS and Windows, the harness admission of each agent, and `E2E`; `ci.yml` lists them. A green gate on the base SHA means all of them passed there.
 
 Also on the base SHA, outside the gate:
-- [ ] `Standalone CLI` dispatched on the base branch (`gh workflow run build-standalone-cli.yml --ref main`; `--ref` takes a branch or tag, never a SHA), with the run's head SHA equal to the base SHA (`gh run list --workflow build-standalone-cli.yml --json headSha`). Its `smoke-installer` job installs each release npm lists from 0.5.0 on and upgrades it to the candidate with its data.
+- [ ] `Standalone CLI` dispatched on the base branch (`gh workflow run build-standalone-cli.yml --ref main`; `--ref` takes a branch or tag, never a SHA), with the run's head SHA equal to the base SHA (`gh run list --workflow build-standalone-cli.yml --json headSha`). Its installer steps run one fresh install of the candidate per target; 0.5.x is frozen, so no release upgrades from it.
 - [ ] `Desktop` run on the base. The desktop part of the walk uses its artifact.
 - [ ] Docs for this release's screens merged in `prismalens/prismalens.io`, describing every command, flag, env var and page the release changed, checked against the packed tarball. The site goes live after npm has the version.
 
