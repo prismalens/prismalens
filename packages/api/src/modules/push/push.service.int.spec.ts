@@ -24,6 +24,7 @@ const env = await vi.hoisted(async () => {
 const sent = vi.hoisted(() => ({
 	calls: [] as Array<{ endpoint: string; payload: string }>,
 	fail: null as null | { statusCode: number },
+	during: null as null | ((payload: string) => Promise<void>),
 }));
 
 vi.mock("web-push", () => {
@@ -41,6 +42,7 @@ vi.mock("web-push", () => {
 		generateVAPIDKeys: () => ({ publicKey: "pub-key", privateKey: "priv-key" }),
 		sendNotification: vi.fn(async (sub: { endpoint: string }, payload: string) => {
 			if (sent.fail) throw new WebPushError("gone", sent.fail.statusCode);
+			await sent.during?.(payload);
 			sent.calls.push({ endpoint: sub.endpoint, payload });
 			return { statusCode: 201 };
 		}),
@@ -118,6 +120,7 @@ describe("PushService", () => {
 	beforeEach(async () => {
 		sent.calls.length = 0;
 		sent.fail = null;
+		sent.during = null;
 		await prisma.pushOutbox.deleteMany({});
 		await prisma.pushSubscription.deleteMany({});
 	});
@@ -200,6 +203,23 @@ describe("PushService", () => {
 			["ask_waiting", askId],
 			["ask_refused", refused],
 		]);
+	});
+
+	it("a row deleted while its push is sent does not stop the pass: the next row is sent and settled in it (#1372)", async () => {
+		const push = new PushService(prisma);
+		await subscribe(push);
+		const first = await run();
+		await investigations.updateStatusInternal(first.id, "failed");
+		const second = await run();
+		await investigations.updateStatusInternal(second.id, "failed");
+		const gone = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: first.id } });
+		// The thread is deleted mid-send, and its outbox row goes with it.
+		sent.during = async (payload) => {
+			if (JSON.parse(payload).id === gone.id) await prisma.pushOutbox.delete({ where: { id: gone.id } });
+		};
+		await expect(push.flush()).resolves.toBe(1);
+		const kept = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: second.id } });
+		expect([sent.calls.length, kept.attempts, kept.deliveredAt === null]).toEqual([2, 1, false]);
 	});
 
 	it("after a restart, boot reconciliation sends what was not delivered, and only once", async () => {
