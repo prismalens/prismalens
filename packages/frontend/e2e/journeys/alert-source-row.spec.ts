@@ -3,7 +3,8 @@
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 /** An Alertmanager whose `/-/ready` answers whatever the test last set. */
 async function readyServer(): Promise<{

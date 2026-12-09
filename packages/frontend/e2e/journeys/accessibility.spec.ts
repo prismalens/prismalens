@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { hideQueryDevtools, setTheme } from "./live-stream-fixtures";
 
 /** The demo storm incident PRISMALENS_SEED_DEMO seeds on every stack. */

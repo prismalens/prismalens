@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 /** A workspace with no schedules of its own and no service, over the real API. */
 async function emptyWorkspace(page: Page) {

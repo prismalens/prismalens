@@ -14,6 +14,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { hideQueryDevtools } from "../journeys/live-stream-fixtures";
+import { markRows, removeRowsSince } from "./stack-rows";
 
 interface Fixtures {
 	alertmanager: FakeAlertmanager;
@@ -40,9 +41,12 @@ const binDir = () => join(workspace(), "harness-bin");
 // This stack's fakes keep their state here, apart from other workers' (playwright.config.ts).
 const fakeAgentStateDir = () => join(workspace(), "fake-agent-state");
 
-export const test = base.extend<Fixtures>({
-	page: async ({ page }, use) => {
+export const test = base.extend<Fixtures & { isolated: undefined }>({
+	// Auto, so a test that never asks for `page` still gets its teardown.
+	isolated: [async ({ page: _ }, use) => use(undefined), { auto: true }],
+	page: async ({ page }, use, testInfo) => {
 		await hideQueryDevtools(page);
+		const before = markRows();
 		await use(page);
 		// A route handler still fetching when the scenario ends would fail it outside any test.
 		await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -50,17 +54,25 @@ export const test = base.extend<Fixtures>({
 		rmSync(releaseDir(fakeAgentStateDir()), { recursive: true, force: true });
 		// A held run never ends on its own; left running it would take a slot of the
 		// dispatch cap from every scenario after this one.
-		for (const status of ["running", "pending"]) {
-			const res = await page.request
-				.get(`/api/investigations?status=${status}&limit=100`)
-				.catch(() => null);
-			if (!res?.ok()) continue;
-			const { data } = (await res.json()) as { data: { id: string }[] };
-			for (const run of data)
-				await page.request
-					.post(`/api/investigations/${run.id}/cancel`)
+		const live = async () => {
+			const ids: string[] = [];
+			for (const status of ["running", "pending"]) {
+				const res = await page.request
+					.get(`/api/investigations?status=${status}&limit=100`)
 					.catch(() => null);
-		}
+				if (!res?.ok()) continue;
+				const { data } = (await res.json()) as { data: { id: string }[] };
+				ids.push(...data.map((run) => run.id));
+			}
+			return ids;
+		};
+		for (const id of await live())
+			await page.request
+				.post(`/api/investigations/${id}/cancel`)
+				.catch(() => null);
+		// A cancelled run still writes as it stops; its rows go only once it has.
+		for (let i = 0; i < 30 && (await live()).length > 0; i++)
+			await page.waitForTimeout(500);
 		await page.request
 			.patch("/api/settings/harness", {
 				data: {
@@ -68,6 +80,7 @@ export const test = base.extend<Fixtures>({
 				},
 			})
 			.catch(() => null);
+		removeRowsSince(before, testInfo.titlePath.join(" › "));
 	},
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
 	alertmanager: async ({}, use) => {

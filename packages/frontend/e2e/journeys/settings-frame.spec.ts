@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 test.describe("#523 — the settings frame", () => {
 	// Agent default saves the rail's agent as the choice; later scenarios expect Auto.

@@ -6,7 +6,8 @@
  * on the one-time welcome screen; Skip lands on Home, and Home stays after a reload. The setting
  * is shared with every journey on the stack, so it is put back when done.
  */
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 import { apiOriginOf, asHostBrowser, setFirstRunDone } from "../steps/product";
 
 test.describe("#1239 (e) first run", () => {

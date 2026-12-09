@@ -3,8 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import { resolveTheme } from "@pierre/diffs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { DIFF_THEMES } from "../../src/components/thread/diff/diff-themes";
+import { test } from "../steps/fixtures";
 
 // Every syntax colour the diff themes can draw must read at AA (4.5:1) on each background a diff
 // line takes: the plain line, the context and gap rows, added and removed lines, and their word

@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "../steps/fixtures";
 
 /**
  * Add agent (#907): every supported agent with a neutral state word, a sign-in
