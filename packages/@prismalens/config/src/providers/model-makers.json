@@ -1,5 +1,5 @@
 {
-	"updatedAt": "2026-12-08T00:00:00Z",
+	"updatedAt": "2026-12-09T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"makers": {
 		"alibaba": {
@@ -95,8 +95,8 @@
 			"letters": "TM"
 		},
 		"xai": {
-			"name": "xAI",
-			"letters": "XA"
+			"name": "SpaceXSI",
+			"letters": "SX"
 		},
 		"xiaomi": {
 			"name": "Xiaomi",
@@ -1048,7 +1048,7 @@
 			"name": "Watt Cloud"
 		},
 		"xai": {
-			"name": "xAI"
+			"name": "SpaceXSI"
 		},
 		"xiaomi": {
 			"name": "Xiaomi"
