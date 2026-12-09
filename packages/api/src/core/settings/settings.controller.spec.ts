@@ -3,6 +3,7 @@
 
 import { ORPCError } from "@orpc/nest";
 import { ACCESS_SCOPE } from "@prismalens/auth";
+import { Logger } from "@prismalens/logger";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../harness/harness.service.js";
 import { SettingsController } from "./settings.controller.js";
@@ -292,5 +293,57 @@ describe("SettingsController PrismaLens set routes (#1180 §3.3)", () => {
 			Promise.resolve().then(() => routes.approveSharedServer["~orpc"].handler({ input: {}, context: remoteOwner })),
 		).rejects.toMatchObject({ code: "FORBIDDEN", message: "This only works on the computer running PrismaLens." });
 		expect(approveSharedServer).not.toHaveBeenCalled();
+	});
+});
+
+describe("SettingsController log mark (#1372)", () => {
+	function logMark() {
+		const controller = new SettingsController(
+			{} as SettingsService,
+			{} as HarnessService,
+			telemetryStub(),
+			{} as UpdateService,
+			{} as DiagnosticsService,
+			{} as HarnessRefreshService,
+			{} as AgentSetupService,
+		);
+		const routes = controller.about() as unknown as Record<
+			string,
+			{ "~orpc": { handler: (args: { input: { mark: string }; context: unknown }) => Promise<unknown> } }
+		>;
+		return routes.logMark["~orpc"].handler;
+	}
+
+	it("logs the owner's mark, then answers only after the log transport flushed", async () => {
+		const order: string[] = [];
+		const info = vi
+			.spyOn(Logger.prototype, "info")
+			.mockImplementation((m: string) => void order.push(`info ${m}`));
+		const flush = vi.spyOn(Logger, "flush").mockImplementation(async () => {
+			order.push("flush");
+		});
+		try {
+			await expect(
+				logMark()({ input: { mark: "teardown-1" }, context: host }),
+			).resolves.toEqual({ written: true });
+			expect(order).toEqual(["info Log mark teardown-1", "flush"]);
+		} finally {
+			info.mockRestore();
+			flush.mockRestore();
+		}
+	});
+
+	it("refuses a device that is not the owner and writes nothing", async () => {
+		const info = vi.spyOn(Logger.prototype, "info");
+		try {
+			await expect(
+				Promise.resolve().then(() =>
+					logMark()({ input: { mark: "teardown-1" }, context: paired }),
+				),
+			).rejects.toMatchObject({ code: "FORBIDDEN", message: "Only the owner can mark the log." });
+			expect(info).not.toHaveBeenCalled();
+		} finally {
+			info.mockRestore();
+		}
 	});
 });

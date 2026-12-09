@@ -33,6 +33,26 @@ const passed = { status: "passed" } as FullResult;
 const record = (level: number, context: string, msg: string) =>
 	`${JSON.stringify({ level, time: 1, context, msg })}\n`;
 
+/** A fake API that acknowledges a log mark at once and writes it, after a pending warning, later. */
+const APP = `
+const [log, warn] = process.argv.slice(1);
+const server = require("node:http").createServer((q, r) => {
+	let body = "";
+	q.on("data", (c) => (body += c));
+	q.on("end", () => {
+		if (q.url !== "/api/settings/about/log-mark" || q.headers.cookie !== "pl_device=owner") {
+			r.writeHead(403).end();
+			return;
+		}
+		r.writeHead(200, { "content-type": "application/json" }).end('{"written":true}');
+		const { mark } = JSON.parse(body);
+		const markRecord = JSON.stringify({ level: 30, time: 1, msg: "Log mark " + mark });
+		setTimeout(() => require("node:fs").appendFileSync(log, warn + markRecord + "\\n"), 600);
+	});
+});
+server.listen(0, () => console.log(server.address().port));
+`;
+
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "pl-server-warnings-"));
 	mkdirSync(join(root, "stack-0", "logs"), { recursive: true });
@@ -142,16 +162,33 @@ it("fails on a warning written after the last test ended, naming the stack", asy
 	);
 });
 
-it("keeps a warning the app was still writing when the run ended: the teardown waits for it before the servers are killed", async () => {
-	// The child stands in for the API: its log transport lands the record 100 ms after the last test.
+it("keeps a warning the app had not yet flushed when the run ended: the teardown waits for the app to acknowledge its log", async () => {
+	// The child stands in for the API: it answers the mark at once, but its transport lands
+	// the pending warning and the mark 600 ms later, past any quiet-window guess.
 	const app = spawn(process.execPath, [
 		"-e",
-		`console.log("up");setTimeout(()=>require("node:fs").appendFileSync(process.argv[1],process.argv[2]),100);setInterval(()=>{},1e3)`,
+		APP,
 		logFile,
-		record(40, "Late", "written during shutdown"),
+		record(40, "Late", "flushed after the mark was asked for"),
 	]);
 	try {
-		await once(app.stdout, "data");
+		const [port] = (await once(app.stdout, "data")) as [Buffer];
+		vi.stubEnv(
+			"PRISMALENS_E2E_STACKS",
+			JSON.stringify([
+				{
+					index: 0,
+					workspaceDir: join(root, "stack-0"),
+					apiPort: port.toString().trim(),
+				},
+			]),
+		);
+		writeFileSync(
+			join(root, "stack-0", "paired-state.json"),
+			JSON.stringify({
+				cookies: [{ name: "pl_device", value: "owner", domain: "localhost" }],
+			}),
+		);
 		const reporter = new ServerWarningsReporter({ allowlist });
 		reporter.onTestEnd(test("last"), on(0));
 		await serverWarningsTeardown();
@@ -159,7 +196,7 @@ it("keeps a warning the app was still writing when the run ended: the teardown w
 
 		expect(await reporter.onEnd(passed)).toEqual({ status: "failed" });
 		expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
-			"after the last test on stack 0\n  pino: [Late] written during shutdown",
+			"after the last test on stack 0\n  pino: [Late] flushed after the mark was asked for",
 		);
 	} finally {
 		app.kill("SIGKILL");

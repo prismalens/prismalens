@@ -5,6 +5,7 @@ import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import type { HarnessId } from "@prismalens/config/harness";
 import { settingsContract } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import { requireHostOwner } from "../auth/host.js";
 import { isOwner, requireOwner } from "../auth/owner.js";
 import {
@@ -21,6 +22,8 @@ import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { DiagnosticsService } from "./diagnostics.service.js";
 import { ActiveRunsError, SettingsService } from "./settings.service.js";
 import { UpdateRefused, UpdateService } from "./update.service.js";
+
+const markLog = new Logger("LogMark");
 
 @UseGuards(MutationThrottleGuard)
 @Controller()
@@ -46,6 +49,14 @@ export class SettingsController {
 				async ({ context }) => {
 					requireOwner(context.request, "Only the owner can run diagnostics.");
 					return this.diagnosticsService.run();
+				},
+			),
+			logMark: implement(settingsContract.about.logMark).handler(
+				async ({ input, context }) => {
+					requireOwner(context.request, "Only the owner can mark the log.");
+					markLog.info(`Log mark ${input.mark}`);
+					await Logger.flush();
+					return { written: true as const };
 				},
 			),
 		};

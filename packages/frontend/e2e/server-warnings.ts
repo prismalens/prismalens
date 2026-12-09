@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	appendFileSync,
 	closeSync,
 	existsSync,
 	openSync,
 	readdirSync,
+	readFileSync,
 	readSync,
 	statSync,
 } from "node:fs";
@@ -31,37 +33,75 @@ import type { Stack } from "./stacks";
 const ALLOWLIST = fileURLToPath(
 	new URL("../../../scripts/warnings/e2e.json", import.meta.url),
 );
-const QUIET_MS = 250;
-const SETTLE_MAX_MS = 5_000;
+const MARK_WAIT_MS = 30_000;
+
+/** A stack whose API log the run reads, the API's origin and the owner session that can reach it. */
+export type LogStack = Pick<Stack, "index" | "workspaceDir"> & {
+	apiOrigin: string;
+	pairedState: string;
+};
 
 /** The stacks whose API logs the run reads. */
-export function logStacks(): Stack[] {
+export function logStacks(): LogStack[] {
 	// Against `pl up`, the installed app runs its workspace under the prefix (scripts/pl-up-e2e.mjs).
 	const prefix = process.env.PL_UP_PREFIX;
-	return process.env.PL_UP_E2E === "1" && prefix
-		? [{ index: 0, workspaceDir: join(prefix, "workspace") } as Stack]
-		: JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+	if (process.env.PL_UP_E2E === "1" && prefix)
+		return [
+			{
+				index: 0,
+				workspaceDir: join(prefix, "workspace"),
+				apiOrigin: `http://localhost:${process.env.PL_UP_PORT ?? "3100"}`,
+				pairedState: join(prefix, "paired-state.json"),
+			},
+		];
+	const stacks: Stack[] = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]");
+	return stacks.map((s) => ({
+		index: s.index,
+		workspaceDir: s.workspaceDir,
+		apiOrigin: `http://localhost:${s.apiPort}`,
+		pairedState: join(s.workspaceDir, "paired-state.json"),
+	}));
 }
 
-/** Resolves once no stack's log changed size for QUIET_MS, or after SETTLE_MAX_MS. */
-export async function logsSettled(stacks: Stack[]): Promise<void> {
-	const sizes = () =>
-		stacks
-			.flatMap((s) => {
-				const dir = join(s.workspaceDir, "logs");
-				return existsSync(dir)
-					? readdirSync(dir).map((n) => `${n}:${statSync(join(dir, n)).size}`)
-					: [];
-			})
-			.join();
-	const deadline = Date.now() + SETTLE_MAX_MS;
-	let last = sizes();
+/**
+ * Asks each stack's API to log a fresh mark and waits until its log file holds it. The
+ * transport writes in order, so every record logged before the mark is on disk too.
+ */
+export async function logsAcknowledged(stacks: LogStack[]): Promise<void> {
+	await Promise.all(stacks.map(acknowledged));
+}
+
+async function acknowledged(stack: LogStack): Promise<void> {
+	const { cookies } = JSON.parse(readFileSync(stack.pairedState, "utf8")) as {
+		cookies: { name: string; value: string }[];
+	};
+	const mark = randomUUID();
+	const res = await fetch(`${stack.apiOrigin}/api/settings/about/log-mark`, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			origin: stack.apiOrigin,
+			cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; "),
+		},
+		body: JSON.stringify({ mark }),
+	});
+	if (!res.ok)
+		throw new Error(
+			`stack ${stack.index} refused the log mark (${res.status}): ${await res.text()}`,
+		);
+	const dir = join(stack.workspaceDir, "logs");
+	const deadline = Date.now() + MARK_WAIT_MS;
 	while (Date.now() < deadline) {
-		await new Promise((r) => setTimeout(r, QUIET_MS));
-		const now = sizes();
-		if (now === last) return;
-		last = now;
+		const logs = existsSync(dir)
+			? readdirSync(dir).filter((n) => n.endsWith(".log"))
+			: [];
+		if (logs.some((n) => readFileSync(join(dir, n), "utf8").includes(mark)))
+			return;
+		await new Promise((r) => setTimeout(r, 100));
 	}
+	throw new Error(
+		`stack ${stack.index}'s log did not show mark ${mark} within ${MARK_WAIT_MS / 1000} s`,
+	);
 }
 
 /**
@@ -72,7 +112,7 @@ export default class ServerWarningsReporter implements Reporter {
 	private readonly read = new Map<string, number>();
 	private readonly hits: { test: string; lines: string[] }[] = [];
 	private readonly allow: AllowEntry[];
-	private readonly stacks: Stack[];
+	private readonly stacks: LogStack[];
 
 	constructor(opts: { allowlist?: string } = {}) {
 		this.allow = readAllowlist(opts.allowlist ?? ALLOWLIST);
@@ -96,7 +136,7 @@ export default class ServerWarningsReporter implements Reporter {
 	async onEnd(
 		result: FullResult,
 	): Promise<{ status: FullResult["status"] } | undefined> {
-		// The servers are gone by now; e2e/server-warnings.teardown.ts let their logs settle first.
+		// The servers are gone by now; e2e/server-warnings.teardown.ts had each acknowledge its log first.
 		for (const stack of this.stacks)
 			this.check(`after the last test on stack ${stack.index}`, stack);
 		if (this.hits.length === 0) return;
@@ -113,13 +153,13 @@ export default class ServerWarningsReporter implements Reporter {
 		return result.status === "passed" ? { status: "failed" } : undefined;
 	}
 
-	private check(test: string, stack: Stack): void {
+	private check(test: string, stack: LogStack): void {
 		const bad = unexpected(findWarnings(this.newLines(stack)), this.allow);
 		if (bad.length > 0) this.hits.push({ test, lines: summarize(bad) });
 	}
 
 	/** The whole lines each of the stack's log files gained since the last test that ran on it. */
-	private newLines(stack: Stack): string {
+	private newLines(stack: LogStack): string {
 		const dir = join(stack.workspaceDir, "logs");
 		if (!existsSync(dir)) return "";
 		let text = "";
