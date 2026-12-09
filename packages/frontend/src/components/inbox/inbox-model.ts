@@ -315,9 +315,7 @@ export function reasonOf(
 				: {
 						tag: "Interrupted:",
 						tagTone: "warn",
-						text: ended?.completedAt
-							? `PrismaLens restarted at ${formatClock(ended.completedAt)}`
-							: "PrismaLens restarted",
+						text: `${ended?.cut?.cause === "agent_exit" ? "its agent exited" : "PrismaLens restarted"}${ended?.completedAt ? ` at ${formatClock(ended.completedAt)}` : ""}`,
 					};
 		}
 		case "uninvestigated":

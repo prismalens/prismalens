@@ -65,8 +65,8 @@ const FAULT_PLACES: Record<FaultPlace, FaultView> = {
 		size: "pane",
 	},
 	restarted: {
-		title: "PrismaLens restarted",
-		line: "Part of this page could not load in the meantime. Reload when PrismaLens is back; your threads and drafts are kept.",
+		title: "Part of this page could not load",
+		line: "PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.",
 		retry: "Reload",
 		home: false,
 		size: "pane",

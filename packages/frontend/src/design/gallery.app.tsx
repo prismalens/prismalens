@@ -24,6 +24,7 @@ import {
 	FailedDock,
 	InterruptedDock,
 } from "@/components/thread/session/StopDocks";
+import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import type { GallerySection } from "./gallery";
 
@@ -279,6 +280,19 @@ export const appGallery: GallerySection[] = [
 							/>
 						</div>
 					))}
+					{/* A route's chunk that could not load across a restart: page-sized, in its place. */}
+					<div className="rounded-surface bg-surface-1">
+						<FaultNotice
+							place="thread"
+							error={
+								new ChunkUnavailable(
+									"PrismaLens could not be reached to load this part of the page.",
+								)
+							}
+							onRetry={noop}
+							onHome={noop}
+						/>
+					</div>
 				</div>
 			</Stage>
 		),

@@ -196,12 +196,6 @@ export function rowReason(
 					words,
 				};
 			return t.error?.trim() ? { words } : null;
-		case "interrupted":
-			return {
-				mark: info.cause === "agent_exit" ? "exited" : "restarted",
-				token: null,
-				words,
-			};
 		case "done":
 			return null;
 		default:

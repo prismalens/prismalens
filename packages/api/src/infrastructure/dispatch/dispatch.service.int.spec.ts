@@ -2057,8 +2057,9 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const data = await payloadOf(row.id);
 		expect(data.turn?.id).toMatch(/^[0-9a-f-]{36}$/);
 		expect(data.turn?.id).not.toBe("turn-3");
+		// The live turn is the new message's, not the cut one: the click is stale, not a duplicate.
 		await expect(service.resumeInterrupted(row.id, "turn-3")).rejects.toThrow(
-			new FollowUpRefused("This turn is already resuming."),
+			new FollowUpRefused("That turn is no longer the one to resume. Reload the thread."),
 		);
 	});
 

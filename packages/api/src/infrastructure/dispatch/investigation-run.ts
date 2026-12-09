@@ -1528,6 +1528,9 @@ async function runFollowUp(
 										stoppedAt: resume.restart.stoppedAt,
 										resumedAt: restartAt.toISOString(),
 										by: resume.restart.by,
+										...(resume.restart.cause
+											? { cause: resume.restart.cause }
+											: {}),
 									},
 								}
 							: {}),

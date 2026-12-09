@@ -1489,6 +1489,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 							stoppedAt: z.string(),
 							resumedAt: z.string(),
 							by: z.enum(["auto", "operator"]),
+							/** What cut the turn: absent for a restart, from before #1334 L3. */
+							cause: z.enum(["restart", "agent_exit"]).optional(),
 						})
 						.optional(),
 				})
@@ -2450,7 +2452,10 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		investigationId: z.string(),
 		/** This turn's id, kept by every continuation of it; `retries` counts in-place retries before its prompt (#1334 L3). */
 		turn: z
-			.object({ id: z.string().uuid(), retries: z.number().int().min(0) })
+			.object({
+				id: z.string().min(1).max(80),
+				retries: z.number().int().min(0),
+			})
 			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),

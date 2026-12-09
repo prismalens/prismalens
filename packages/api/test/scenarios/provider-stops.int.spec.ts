@@ -184,6 +184,8 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		);
 
 		expect(cut).toMatchObject({
+			status: "failed",
+			endReason: "interrupted",
 			cutCause: "agent_exit",
 			error:
 				"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
@@ -200,6 +202,24 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 			"agent_exit",
 		]);
 		expect(promptsWith("Keep starting").filter((t) => t.includes(EXIT_WARNING))).toHaveLength(3);
+
+		// Resume after the cap authorizes one continuation: the next exit is not continued again.
+		await pl.api(`/investigations/${id}/resume`, { method: "POST", body: { turnId: cut.cutTurnId } });
+		const again = await eventually(
+			() => row(id),
+			(r) =>
+				r.status !== "pending" &&
+				r.status !== "running" &&
+				!!r.cutTurnId &&
+				!!r.error?.startsWith("Not resumed: "),
+			"the resumed turn to be left cut again",
+			30_000,
+		);
+		await new Promise((r) => setTimeout(r, 1_500));
+		expect(again.error).toBe(
+			"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		);
+		expect(promptsWith("Keep starting").filter((t) => t.includes(EXIT_WARNING))).toHaveLength(4);
 	});
 });
 

@@ -554,6 +554,21 @@ describe("the latest run's end on the Next strip (#1010)", () => {
 		expect(nextStrip({ ...none, ...unresumed }).text).toBe("Run 2 was interrupted when PrismaLens restarted and not resumed: Codex isn't signed in.");
 	});
 
+	it("a run its agent's exit cut names the exit, not a restart (#1334 L3)", () => {
+		const cut = { turnId: "turn-1", cause: "agent_exit" as const };
+		const ended = endedRun({ endReason: "interrupted", error: null, cut }, "failed", "Run 2", "Codex");
+		expect(nextStrip({ ...none, ...ended }).text).toBe("Run 2 was interrupted when its agent exited. Resume picks it up where it stopped.");
+		const capped = endedRun(
+			{ endReason: "interrupted", error: "Not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.", cut },
+			"failed",
+			"Run 2",
+			"Codex",
+		);
+		expect(nextStrip({ ...none, ...capped }).text).toBe(
+			"Run 2 was interrupted when its agent exited and not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		);
+	});
+
 	it("a failed run keeps Retry run", () => {
 		const ended = endedRun({ endReason: null, error: "Rate limited (429)" }, "failed", "Run 2", "Codex");
 		expect(ended.interrupted).toBeNull();

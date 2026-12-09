@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	CHUNK_DEADLINE_MS,
 	ChunkUnavailable,
+	type Build,
 	type ChunkEnv,
 	chunkLoader,
 	isChunkUnavailable,
@@ -16,7 +17,7 @@ const FETCH_FAILED = () =>
 	);
 
 /** A clock that moves only when the loader sleeps, and a session store kept in a map. */
-function env(reachable: boolean[]): ChunkEnv & {
+function env(builds: Build[]): ChunkEnv & {
 	reloads: number;
 	slept: number[];
 	stored: Map<string, string>;
@@ -28,8 +29,8 @@ function env(reachable: boolean[]): ChunkEnv & {
 		slept: [] as number[],
 		stored,
 		// Each probe takes the next answer; the last one holds from then on.
-		reachable: async () =>
-			(reachable.length > 1 ? reachable.shift() : reachable[0]) ?? true,
+		build: async () =>
+			(builds.length > 1 ? builds.shift() : builds[0]) ?? "same",
 		reload: () => {
 			e.reloads++;
 		},
@@ -48,7 +49,7 @@ function env(reachable: boolean[]): ChunkEnv & {
 
 describe("chunkLoader (#1334 L3)", () => {
 	it("keeps trying while the server is unreachable and loads the chunk once it answers, with no reload", async () => {
-		const e = env([false, false, true]);
+		const e = env(["unreachable", "unreachable"]);
 		const attempt = vi
 			.fn<() => Promise<string>>()
 			.mockRejectedValueOnce(FETCH_FAILED())
@@ -61,8 +62,8 @@ describe("chunkLoader (#1334 L3)", () => {
 		expect(e.reloads).toBe(0);
 	});
 
-	it("reloads exactly once when the server answers but the chunk is gone (a new build), and shows Reload after that", async () => {
-		const e = env([true]);
+	it("reloads exactly once when PrismaLens answers with a new build, and shows Reload after that", async () => {
+		const e = env(["new"]);
 		const gone = vi
 			.fn<() => Promise<string>>()
 			.mockRejectedValue(FETCH_FAILED());
@@ -73,20 +74,19 @@ describe("chunkLoader (#1334 L3)", () => {
 		expect(await Promise.race([first, Promise.resolve("pending")])).toBe(
 			"pending",
 		);
-		// The answer is retried once before it counts as a new build.
-		expect(gone).toHaveBeenCalledTimes(2);
+		expect(gone).toHaveBeenCalledTimes(1);
 
 		// After that reload, the same chunk still 404s: no second reload.
 		const again = await chunkLoader(e)(gone).catch((err: unknown) => err);
 		expect(e.reloads).toBe(1);
 		expect(isChunkUnavailable(again)).toBe(true);
 		expect((again as Error).message).toBe(
-			"PrismaLens restarted with a new version and this part could not load.",
+			"PrismaLens was updated and this part of the page could not load.",
 		);
 	});
 
 	it("gives up past the deadline while the server stays unreachable", async () => {
-		const e = env([false]);
+		const e = env(["unreachable"]);
 		const err = await chunkLoader(e)(() => Promise.reject(FETCH_FAILED())).catch(
 			(x: unknown) => x,
 		);
@@ -103,7 +103,7 @@ describe("chunkLoader (#1334 L3)", () => {
 	});
 
 	it("passes a module's own error straight through: only a failed fetch is a restart", async () => {
-		const e = env([true]);
+		const e = env(["new"]);
 		const bug = new ReferenceError("x is not defined");
 		const attempt = vi.fn<() => Promise<string>>().mockRejectedValue(bug);
 
@@ -112,8 +112,22 @@ describe("chunkLoader (#1334 L3)", () => {
 		expect(e.reloads).toBe(0);
 	});
 
+	it("never reloads on the same build: a chunk that failed while PrismaLens answers is tried again, then offered as Reload", async () => {
+		const e = env(["same"]);
+		const attempt = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(FETCH_FAILED())
+			.mockResolvedValueOnce("PopoverImpl");
+
+		await expect(chunkLoader(e)(attempt)).resolves.toBe("PopoverImpl");
+		expect(e.reloads).toBe(0);
+
+		const err = await chunkLoader(env(["same"]))(() => Promise.reject(FETCH_FAILED())).catch((x: unknown) => x);
+		expect(isChunkUnavailable(err)).toBe(true);
+	});
+
 	it("never reloads without somewhere to record it, so a reload cannot loop", async () => {
-		const e = { ...env([true]), storage: null };
+		const e = { ...env(["new"]), storage: null };
 		const err = await chunkLoader(e)(() => Promise.reject(FETCH_FAILED())).catch(
 			(x: unknown) => x,
 		);

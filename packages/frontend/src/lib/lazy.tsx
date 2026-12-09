@@ -10,6 +10,7 @@ import {
 	useEffect,
 	useState,
 } from "react";
+import { isChunkUnavailable } from "@/lib/chunk-load";
 import { firstContentPending, later, onFirstContent } from "@/lib/first-paint";
 
 /** Where focus sits, as child indexes from `<body>`, plus what the element was. */
@@ -110,7 +111,7 @@ export function lazyPart<P extends object>(
 	// large part never makes one long task after the first content (#1101 category 12).
 	function Lazy(props: P) {
 		const [Part, setPart] = useState<ComponentType<P> | null>(() => loaded);
-		const [broke, setBroke] = useState(false);
+		const [broke, setBroke] = useState<false | { error: unknown }>(false);
 		useEffect(() => {
 			// Retry clears `broke`, which runs this load again.
 			if (Part || broke) return;
@@ -121,8 +122,8 @@ export function lazyPart<P extends object>(
 					if (opts.now) setPart(() => c);
 					else startTransition(() => setPart(() => c));
 				},
-				() => {
-					if (live) setBroke(true);
+				(error: unknown) => {
+					if (live) setBroke({ error });
 				},
 			);
 			return () => {
@@ -136,6 +137,8 @@ export function lazyPart<P extends object>(
 				</KeepFocus>
 			);
 		if (broke && opts.failed) return opts.failed(() => setBroke(false), props);
+		// Code that could not load across a restart goes to the boundary's Reload (#1334 L3).
+		if (broke && isChunkUnavailable(broke.error)) throw broke.error;
 		return <KeepFocus part={null}>{held(props)}</KeepFocus>;
 	}
 	function AfterFirstContent(props: P) {

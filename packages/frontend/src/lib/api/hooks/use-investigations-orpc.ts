@@ -136,11 +136,12 @@ export function useResumeInvestigation() {
 	const queryClient = useQueryClient();
 	const m = useMutation({
 		...orpc.investigations.resume.mutationOptions(),
-		// Pending until the page has re-read the run, so Resume never reads idle while nothing changed yet.
-		onSuccess: (investigation) =>
+		// Pending until the page has re-read the run, so Resume never reads idle while nothing changed
+		// yet; a refusal re-reads it too, so a stale tab drops a Resume whose turn moved on (#1334 L3).
+		onSettled: (_data, _error, { id }) =>
 			Promise.all([
 				queryClient.invalidateQueries({
-					queryKey: investigationKeys.detail(investigation.id),
+					queryKey: investigationKeys.detail(id),
 				}),
 				queryClient.invalidateQueries({ queryKey: investigationKeys.lists() }),
 				queryClient.invalidateQueries({ queryKey: incidentKeys.all() }),

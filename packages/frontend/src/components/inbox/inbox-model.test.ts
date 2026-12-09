@@ -147,6 +147,12 @@ describe("needOf", () => {
 			});
 		});
 
+		it("an interrupted run its agent's exit cut names the exit (#1334 L3)", () => {
+			const cut = run({ status: "failed", endReason: "interrupted", cut: { turnId: "turn-1", cause: "agent_exit" }, error: null, completedAt: at(1) });
+			const reason = reasonOf(incident({ investigations: [cut] }), "interrupted", NOW);
+			expect(`${reason.tag} ${reason.text}`).toBe(`Interrupted: its agent exited at ${formatClock(at(1))}`);
+		});
+
 		it("a failed run keeps Retry run", () => {
 			const i = incident({ investigations: [run({ status: "failed", error: "boom" })] });
 			expect(needOf(i)).toBe("failed");

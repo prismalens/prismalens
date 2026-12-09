@@ -5,6 +5,7 @@
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ChunkUnavailable } from "@/lib/chunk-load";
+import { lazyPart } from "@/lib/lazy";
 import { renderWithApp } from "@/test/render";
 import { FaultBoundary } from "./Fault";
 
@@ -14,7 +15,7 @@ function Throws({ error }: { error: unknown }): never {
 
 afterEach(() => vi.restoreAllMocks());
 
-it("a part that could not load after a restart reads PrismaLens restarted with Reload, never its crash notice (#1334 L3)", async () => {
+it("a part that could not load after a restart says so with Reload, never its crash notice (#1334 L3)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const reload = vi.fn();
 	vi.stubGlobal("location", {
@@ -36,9 +37,11 @@ it("a part that could not load after a restart reads PrismaLens restarted with R
 
 	const notice = container.querySelector('[data-testid="fault"]');
 	expect(notice?.getAttribute("data-place")).toBe("restarted");
-	expect(notice?.querySelector("h2")?.textContent).toBe("PrismaLens restarted");
+	expect(notice?.querySelector("h2")?.textContent).toBe(
+		"Part of this page could not load",
+	);
 	expect(notice?.querySelector("p")?.textContent).toBe(
-		"Part of this page could not load in the meantime. Reload when PrismaLens is back; your threads and drafts are kept.",
+		"PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.",
 	);
 	const retry = container.querySelector<HTMLButtonElement>(
 		'[data-testid="fault-retry"]',
@@ -62,4 +65,32 @@ it("any other crash keeps its place's notice", async () => {
 	expect(notice?.querySelector("h2")?.textContent).toBe(
 		"This panel stopped showing",
 	);
+});
+
+it("a lazy pane whose chunk could not load reaches its boundary's Reload, never a placeholder that stays (#1334 L3)", async () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const Pane = lazyPart(
+		() =>
+			Promise.reject(
+				new ChunkUnavailable(
+					"PrismaLens could not be reached to load this part of the page.",
+				),
+			),
+		<span data-testid="placeholder">Loading</span>,
+		{ now: true },
+	);
+	const { container } = await renderWithApp(
+		<FaultBoundary place="panel">
+			<Pane />
+		</FaultBoundary>,
+	);
+
+	await vi.waitFor(() =>
+		expect(
+			container
+				.querySelector('[data-testid="fault"]')
+				?.getAttribute("data-place"),
+		).toBe("restarted"),
+	);
+	expect(container.querySelector('[data-testid="placeholder"]')).toBeNull();
 });

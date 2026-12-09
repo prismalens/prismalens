@@ -62,7 +62,7 @@ describe("InterruptedDock", () => {
 		);
 
 		const dock = container.querySelector('[data-testid="interrupted-dock"]');
-		expect(dock?.textContent).toContain("Interrupted: the agent exited");
+		expect(dock?.textContent).toContain("Interrupted by agent exit");
 		expect(dock?.textContent).not.toContain("restart");
 	});
 

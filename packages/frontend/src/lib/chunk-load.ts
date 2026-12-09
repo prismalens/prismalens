@@ -20,9 +20,11 @@ export function isChunkUnavailable(error: unknown): error is ChunkUnavailable {
 const FETCH_FAILED =
 	/dynamically imported module|Importing a module script failed|Unable to preload CSS/i;
 
+/** What PrismaLens serves now, against the build this page loaded. */
+export type Build = "unreachable" | "same" | "new";
+
 export interface ChunkEnv {
-	/** Whether PrismaLens answers at all, whatever the status. */
-	reachable(): Promise<boolean>;
+	build(): Promise<Build>;
 	reload(): void;
 	sleep(ms: number): Promise<void>;
 	now(): number;
@@ -30,9 +32,9 @@ export interface ChunkEnv {
 }
 
 /**
- * Loads a chunk across a restart (#1334 L3). While PrismaLens is unreachable it tries again,
- * 0.5 s doubling to 5 s apart. A server that answers while the chunk still fails runs a new
- * build, whose chunks have new names: the page reloads once.
+ * Loads a chunk across a restart (#1334 L3). It tries again, 0.5 s doubling to 5 s apart, while
+ * PrismaLens is unreachable or serves this same build. A new build renamed its chunks: the page
+ * reloads once.
  */
 export function chunkLoader(env: ChunkEnv) {
 	const reloadOnce = () => {
@@ -49,24 +51,17 @@ export function chunkLoader(env: ChunkEnv) {
 	};
 	return async <T>(attempt: () => Promise<T>): Promise<T> => {
 		const start = env.now();
-		let answered = false;
 		for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
 			try {
 				return await attempt();
 			} catch (error) {
 				if (!FETCH_FAILED.test(String((error as Error)?.message))) throw error;
-				if (await env.reachable()) {
-					// The server may have come back between the failure and the probe.
-					if (!answered) {
-						answered = true;
-						continue;
-					}
+				if ((await env.build()) === "new") {
 					if (reloadOnce()) return new Promise<never>(() => {});
 					throw new ChunkUnavailable(
-						"PrismaLens restarted with a new version and this part could not load.",
+						"PrismaLens was updated and this part of the page could not load.",
 					);
 				}
-				answered = false;
 				if (env.now() - start >= CHUNK_DEADLINE_MS)
 					throw new ChunkUnavailable(
 						"PrismaLens could not be reached to load this part of the page.",
@@ -83,16 +78,19 @@ export function installChunkLoader(): void {
 	try {
 		storage = window.sessionStorage;
 	} catch {}
+	// The entry chunk's hashed name marks the build; a page without one (dev) never reloads.
+	const entry = document
+		.querySelector('link[rel="modulepreload"][href*="/assets/index-"]')
+		?.getAttribute("href");
 	(globalThis as { __plChunkLoad?: unknown }).__plChunkLoad = chunkLoader({
-		reachable: () =>
-			fetch("/", {
-				method: "HEAD",
-				cache: "no-store",
-				signal: AbortSignal.timeout(3_000),
-			}).then(
-				() => true,
-				() => false,
-			),
+		build: () =>
+			fetch("/", { cache: "no-store", signal: AbortSignal.timeout(3_000) })
+				// An error page is not a build: only the app's own index counts.
+				.then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+				.then(
+					(html): Build => (!entry || html.includes(entry) ? "same" : "new"),
+					(): Build => "unreachable",
+				),
 		reload: () => window.location.reload(),
 		sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 		now: () => Date.now(),

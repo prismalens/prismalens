@@ -361,6 +361,11 @@ export function recoveryPayload(
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
 			...(turn === "answer" && prev
 				? {
+						// The message whole: a fresh session has only this payload to read it from.
+						...(prev.attachments?.length
+							? { attachments: prev.attachments }
+							: {}),
+						...(prev.context ? { context: prev.context } : {}),
 						...(prev.wakeId ? { wakeId: prev.wakeId } : {}),
 						...(prev.messageId ? { messageId: prev.messageId } : {}),
 						...(prev.delivers?.length ? { delivers: prev.delivers } : {}),
@@ -2863,20 +2868,27 @@ export class DispatchService
 			)?.cutCause === "agent_exit"
 				? "agent_exit"
 				: "restart";
-		await this.continueCut(id, turnId, { by: "operator", cause, attempt: 1 });
+		// A Resume of an agent exit authorizes one continuation: it counts on from the turn's
+		// last attempt, so a capped turn is not continued again on its own after that click.
+		await this.continueCut(id, turnId, {
+			by: "operator",
+			cause,
+			attempt: cause === "agent_exit" ? "next" : 1,
+		});
 	}
 
 	/** Continues the cut turn `turnId` once: the compare-and-set in `rearm` admits one caller. */
 	private async continueCut(
 		id: string,
 		turnId: string,
-		how: Pick<RestartRecovery, "by" | "attempt"> & {
+		how: Pick<RestartRecovery, "by"> & {
 			cause: "restart" | "agent_exit";
+			attempt: number | "next";
 		},
 	): Promise<void> {
 		const found = await this.recoverable(id);
 		if (!found || found.inv.cutTurnId !== turnId)
-			throw new FollowUpRefused(await this.cutRefusal(id));
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		const { inv, original, turn } = found;
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
@@ -2899,7 +2911,10 @@ export class DispatchService
 			plan,
 			turn,
 			{
-				attempt: how.attempt,
+				attempt:
+					how.attempt === "next"
+						? (original.resume?.restart?.attempt ?? 0) + 1
+						: how.attempt,
 				stoppedAt: (how.cause === "agent_exit" ? now : last).toISOString(),
 				lastActivityAt: last.toISOString(),
 				by: how.by,
@@ -2907,10 +2922,12 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 		);
+		// The continuation is the cut turn itself, so a duplicate click can tell it apart.
+		data.turn = { id: turnId, retries: original.turn?.retries ?? 0 };
 		if (
 			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
 		)
-			throw new FollowUpRefused(await this.cutRefusal(id));
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
 	}
@@ -3010,7 +3027,7 @@ export class DispatchService
 	}
 
 	/** Why a Resume of a cut turn found nothing to continue (#1334 L3). */
-	private async cutRefusal(id: string): Promise<string> {
+	private async cutRefusal(id: string, turnId: string): Promise<string> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: { status: true, cutTurnId: true },
@@ -3019,8 +3036,16 @@ export class DispatchService
 			row &&
 			LIVE_WORKFLOW_STATUSES.includes(row.status as never) &&
 			!row.cutTurnId
-		)
-			return RESUMING_CUT;
+		) {
+			// Live on this turn is a duplicate click; live on a newer one means this tab is stale.
+			const job = await this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { payload: true },
+			});
+			return job && turnIdOf(job.payload, id) === turnId
+				? RESUMING_CUT
+				: STALE_CUT;
+		}
 		return row?.cutTurnId ? STALE_CUT : NO_CUT;
 	}
 

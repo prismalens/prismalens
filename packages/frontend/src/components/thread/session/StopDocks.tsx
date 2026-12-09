@@ -40,9 +40,7 @@ export function InterruptedDock({
 	error?: string | null;
 }) {
 	const exited = cause === "agent_exit";
-	const head = exited
-		? "Interrupted: the agent exited"
-		: "Interrupted by restart";
+	const head = exited ? "Interrupted by agent exit" : "Interrupted by restart";
 	return (
 		<div className="contents" data-testid="interrupted-dock">
 			<Strip
@@ -62,7 +60,7 @@ export function InterruptedDock({
 					) : (
 						// The one restart notice on the page carries its why (#1101 cat 23).
 						<span
-							className="line-clamp-1 [overflow-wrap:anywhere]"
+							className="[overflow-wrap:anywhere]"
 							data-testid="interrupted-dock-next"
 						>
 							{notResumed

@@ -5,11 +5,13 @@ import type { HarnessId } from "@prismalens/config/harness";
 import { useNavigate } from "@tanstack/react-router";
 import type { NeedsCtx } from "@/components/home/needs.actions";
 import { causeOf, stopOf } from "@/components/home/needs-cause";
+import { useToast } from "@/hooks/use-toast";
 import { agentFacts } from "@/lib/agent-facts";
 import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
 import { signInCommand } from "@/lib/failure-words";
 import { accountLink } from "@/lib/provider-stop";
+import { resumeFailed } from "@/lib/restart";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
 import { threadLink } from "@/lib/thread-rows";
@@ -19,6 +21,7 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 	const navigate = useNavigate();
 	const retry = useRetryNow(node.id);
 	const resume = useResumeInvestigation();
+	const { toast } = useToast();
 	const t = node.thread;
 	const cause = causeOf(node);
 	const stop = stopOf(node);
@@ -48,7 +51,11 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 		retryNow: () => retry.mutate(),
 		resume: () => {
 			const turnId = node.info.turnId;
-			if (turnId) resume.mutate({ id: node.id, turnId });
+			if (turnId)
+				resume.mutate(
+					{ id: node.id, turnId },
+					{ onError: resumeFailed(toast) },
+				);
 		},
 		open: () => void navigate(threadLink(t)),
 		facts: {

@@ -217,6 +217,36 @@ describe("recoveryPayload (#1179 D6)", () => {
 		expect(recovered.resume?.delivers).toEqual(["del-789", "del-012"]);
 	});
 
+	it("asks an answer turn again with its attachments and context, so a fresh session gets the whole message (#1334 L3)", () => {
+		const attachment = {
+			id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566",
+			name: "worker.log",
+			mimeType: "text/plain",
+			size: 2048,
+			path: "/data/attachments/worker.log",
+		};
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		const original: InvestigationJobData = {
+			investigationId: "inv-1",
+			incidentId: "inc-1",
+			resume: {
+				text: "why does the worker crash?",
+				mode: "queue",
+				kind: "chat",
+				restore: { status: "completed", completedAt: null, error: null },
+				attachments: [attachment],
+				context,
+			},
+		};
+
+		const recovered = recoveryPayload(original, plan, "answer", restart);
+
+		expect(recovered.resume?.text).toBe("why does the worker crash?");
+		expect(recovered.resume?.attachments).toEqual([attachment]);
+		expect(recovered.resume?.context).toEqual(context);
+		expect(recoveryPayload(original, plan, "report", restart).resume?.attachments).toBeUndefined();
+	});
+
 	it("does not set wake fields on report turn or when absent in original", () => {
 		const original: InvestigationJobData = {
 			investigationId: "inv-1",

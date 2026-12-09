@@ -49,8 +49,9 @@ export function latestRestart(
 
 /** The strip's detail while a resumed run works. */
 export function resumedDetail(r: RestartVia): string {
-	return r.by === "operator"
-		? "Resumed by you"
+	if (r.by === "operator") return "Resumed by you";
+	return r.cause === "agent_exit"
+		? "Continued after its agent exited"
 		: "Resumed after PrismaLens restarted";
 }
 
