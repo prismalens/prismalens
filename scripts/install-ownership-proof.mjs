@@ -454,19 +454,70 @@ async function observe(process, description, check) {
 	throw new Error(`${description} did not become ready: ${process.log()}`);
 }
 
+/** Every live process, as Windows lists it. */
+async function windowsProcesses() {
+	const out = await run(ps, [
+		"-NoProfile",
+		"-NonInteractive",
+		"-Command",
+		"Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress",
+	]);
+	return JSON.parse(out.slice(out.indexOf("[")));
+}
+
+/** `pid` and every process below it. */
+function treeOf(all, pid) {
+	const tree = all.filter((p) => p.ProcessId === pid);
+	for (let i = 0; i < tree.length; i++)
+		tree.push(...all.filter((p) => p.ParentProcessId === tree[i].ProcessId));
+	return tree;
+}
+
 async function stop({ child, exited, processExit }) {
 	if (!processExit() && child.pid) {
-		if (win)
-			await run("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"]).catch(
-				(err) => {
-					if (!processExit()) throw err;
-				},
-			);
+		if (win) await stopWindowsTree(child.pid);
 		else process.kill(-child.pid, "SIGKILL");
 		await exited;
 	}
 	child.stdout.destroy();
 	child.stderr.destroy();
+}
+
+/**
+ * taskkill /T skips the parent when one child refuses, so a refused tree kill falls back to the
+ * parent alone. Stopped means every process of the tree is gone, checked by pid and name.
+ */
+async function stopWindowsTree(pid) {
+	const tree = treeOf(await windowsProcesses(), pid);
+	const failures = [];
+	for (const args of [
+		["/PID", String(pid), "/T", "/F"],
+		["/PID", String(pid), "/F"],
+	]) {
+		const err = await run("taskkill.exe", args).then(
+			() => null,
+			(e) => e,
+		);
+		if (!err) break;
+		failures.push(err.message);
+	}
+	const deadline = Date.now() + 30_000;
+	let left = tree;
+	while (left.length > 0 && Date.now() < deadline) {
+		await delay(500);
+		const now = await windowsProcesses();
+		left = tree.filter((p) =>
+			now.some((q) => q.ProcessId === p.ProcessId && q.Name === p.Name),
+		);
+	}
+	if (left.length > 0)
+		throw new Error(
+			`processes outlived taskkill: ${left.map((p) => `${p.ProcessId} ${p.Name} ${p.CommandLine ?? ""}`).join("; ")}\n${failures.join("\n")}`,
+		);
+	if (failures.length > 0)
+		console.log(
+			`taskkill refused part of ${pid}'s tree, which then exited: ${tree.map((p) => `${p.ProcessId} ${p.Name}`).join(", ")}\n${failures.join("\n")}`,
+		);
 }
 
 function shellResolve(path, childEnv) {
