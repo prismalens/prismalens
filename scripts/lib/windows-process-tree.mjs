@@ -10,10 +10,11 @@
 /**
  * The process the proof launched. `launch.running` is whether Node still saw it running once
  * `all` was listed: Node frees the pid only as it records the exit, so the pid's holder is then
- * the root. Otherwise the root is gone, `pid` as of `launch.from`, read before `spawn`.
+ * the root. Otherwise the root is gone, `pid` as of `launch.from`, read before `spawn`; being
+ * gone, it never matches a listed process, and any holder of its pid bounds its children.
  */
 export function rootOf(all, pid, launch) {
-	const gone = { ProcessId: pid, Created: launch.from };
+	const gone = { ProcessId: pid, Created: launch.from, gone: true };
 	return launch.running ? (all.find((p) => p.ProcessId === pid) ?? gone) : gone;
 }
 
@@ -26,17 +27,17 @@ export function rootOf(all, pid, launch) {
  */
 export function treeOf(all, known, holders = new Map()) {
 	const same = (p, q) => p.ProcessId === q.ProcessId && p.Created === q.Created;
-	for (const p of [...all, ...known]) {
+	for (const p of [...all, ...known.filter((q) => !q.gone)]) {
 		const seen = holders.get(p.ProcessId) ?? new Set();
 		holders.set(p.ProcessId, seen.add(p.Created));
 	}
-	const tree = all.filter((p) => known.some((q) => same(p, q)));
+	const tree = all.filter((p) => known.some((q) => !q.gone && same(p, q)));
 	const parents = [...known];
 	for (let i = 0; i < parents.length; i++) {
 		const parent = parents[i];
 		const bound = Math.min(
-			...[...(holders.get(parent.ProcessId) ?? [])].filter(
-				(created) => created > parent.Created,
+			...[...(holders.get(parent.ProcessId) ?? [])].filter((created) =>
+				parent.gone ? created >= parent.Created : created > parent.Created,
 			),
 		);
 		const children = all.filter(

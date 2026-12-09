@@ -68,6 +68,7 @@ test("a process that took the root's pid after the root exited is not adopted as
 	assert.deepEqual(rootOf(all, 10, launch), {
 		ProcessId: 10,
 		Created: spawnedAt,
+		gone: true,
 	});
 	assert.deepEqual(tree(all), [20]);
 });
@@ -77,7 +78,16 @@ test("a process that took the root's pid in the same millisecond the root was la
 	assert.deepEqual(rootOf(all, 10, launch), {
 		ProcessId: 10,
 		Created: spawnedAt,
+		gone: true,
 	});
+	assert.deepEqual(tree(all), []);
+});
+
+test("a process that took the exited root's pid in the millisecond the launch began is not ended, nor its children", () => {
+	const all = [
+		{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt },
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 1 },
+	];
 	assert.deepEqual(tree(all), []);
 });
 
