@@ -29,8 +29,9 @@ on:
 permissions:
   contents: read
 
+# A newer push to main cancels the run it supersedes, as a newer PR push does (#1412).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # One build per run (#885): `build` saves turbo's cache under this run's SHA, and the
@@ -681,9 +682,7 @@ jobs:
       issues: write
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
-    # macOS journeys on main only (#1372); a PR changing them dispatches e2e-browser.yml with `macos`.
-    with:
-      macos: ${{ github.event_name == 'push' && '[1, 2]' || '[]' }}
+    # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   e2e-changed:
@@ -761,7 +760,7 @@ jobs:
       scan: ${{ needs.changes.outputs.scan == 'true' }}
       ownership: ${{ needs.changes.outputs.ownership == 'true' }}
       sim: ${{ needs.changes.outputs.sim == 'true' }}
-      pull_request: ${{ github.event_name == 'pull_request' }}
+      ci: true
       ownership_os: '["ubuntu-latest"]'
       tarballs: ${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}
 

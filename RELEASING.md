@@ -23,7 +23,7 @@ Each 0.x release has one Phase gate issue. Its checklist is the gate: close it l
 - Paste the passing walk's transcript on the release PR. Recheck a failed step once its fix merges.
 
 ### Required checks
-Two checks are required on `main`: `CI gate` and `Validate PR title`. `CI gate` waits on the build, type-check, lint and test jobs, the packed-tarball jobs (smoke, intake, service, upgrade smoke), the side checks on Linux, macOS and Windows, the harness admission of each agent, and `E2E`; `ci.yml` lists them. A green gate on the base SHA means all of them passed there.
+Two checks are required on `main`: `CI gate` and `Validate PR title`. `CI gate` waits on the build, type-check, lint and test jobs, the packed-tarball jobs (smoke, intake, service), the Linux side checks, the harness admission of each agent, and `E2E`; `ci.yml` lists them. The macOS and Windows proofs run in the Nightly the release gate dispatches on the base SHA.
 
 Also on the base SHA, outside the gate:
 - [ ] `Standalone CLI` dispatched on the base branch (`gh workflow run build-standalone-cli.yml --ref main`; `--ref` takes a branch or tag, never a SHA), with the run's head SHA equal to the base SHA (`gh run list --workflow build-standalone-cli.yml --json headSha`). Its installer steps run one fresh install of the candidate per target; 0.5.x is frozen, so no release upgrades from it.

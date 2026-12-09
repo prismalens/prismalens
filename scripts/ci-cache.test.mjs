@@ -308,34 +308,34 @@ test("e2e-browser.yml keys concurrency on the SHA for pushes and the ref otherwi
 	);
 });
 
-test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proofs.yml while ci.yml passes pull_request and nightly.yml keeps the default false", () => {
+test("a ci.yml run, PR or main, leaves macos-tests and macOS/Windows gate-side-checks to the nightly: ci.yml passes ci and nightly.yml keeps the default false", () => {
 	const proofs = workflow("proofs.yml");
-	const prInput = proofs.on.workflow_call.inputs.pull_request;
+	const prInput = proofs.on.workflow_call.inputs.ci;
 	assert.equal(prInput.type, "boolean");
 	assert.equal(prInput.required, false);
 	assert.equal(prInput.default, false);
 
 	assert.equal(
 		proofs.jobs["macos-tests"].if,
-		"(inputs.full || inputs.code) && !inputs.pull_request",
+		"(inputs.full || inputs.code) && !inputs.ci",
 	);
 
 	const sideChecks = proofs.jobs["gate-side-checks"];
 	assert.equal(
 		sideChecks.if,
-		packedIf("(inputs.full || (inputs.code && !inputs.pull_request))"),
+		packedIf("(inputs.full || (inputs.code && !inputs.ci))"),
 	);
 	assert.equal(sideChecks.strategy["fail-fast"], false);
 	assert.equal(
 		sideChecks.strategy.matrix.os,
-		'${{ fromJSON(inputs.pull_request && \'["ubuntu-latest"]\' || \'["ubuntu-latest","macos-latest","windows-latest"]\') }}',
+		'${{ fromJSON(inputs.ci && \'["ubuntu-latest"]\' || \'["ubuntu-latest","macos-latest","windows-latest"]\') }}',
 	);
 
 	assert.deepEqual(ci().jobs.proofs.with, {
 		full: "${{ needs.changes.outputs.full == 'true' }}",
 		agents: "${{ needs.changes.outputs.agents == 'true' }}",
 		code: "${{ needs.changes.outputs.code == 'true' }}",
-		pull_request: "${{ github.event_name == 'pull_request' }}",
+		ci: true,
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
 		ownership: "${{ needs.changes.outputs.ownership == 'true' }}",
 		sim: "${{ needs.changes.outputs.sim == 'true' }}",
@@ -345,7 +345,7 @@ test("pull requests skip macos-tests and macOS/Windows gate-side-checks in proof
 
 	const nightlyProofs = workflow("nightly.yml").jobs.proofs;
 	assert.equal(nightlyProofs.uses, "./.github/workflows/proofs.yml");
-	assert.equal(Object.hasOwn(nightlyProofs.with, "pull_request"), false);
+	assert.equal(Object.hasOwn(nightlyProofs.with, "ci"), false);
 });
 
 test("proofs.yml runs import-scan-trace only when its scan input is true, defaulting to true for nightly, and ci.yml calls proofs when the plan says a proof runs", () => {
@@ -372,13 +372,13 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	);
 });
 
-test("proofs.yml runs windows-tests beside macos-tests on main only and packed-service-launchd on full main runs", () => {
+test("proofs.yml runs windows-tests beside macos-tests nightly with the api alone on the runner, and packed-service-launchd on full nightly runs", () => {
 	const { jobs } = workflow("proofs.yml");
 
 	const win = jobs["windows-tests"];
 	assert.equal(win["runs-on"], "windows-latest");
 	assert.equal(win.if, jobs["macos-tests"].if);
-	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.pull_request");
+	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.ci");
 	assert.equal(win["timeout-minutes"], 60);
 	assert.equal(jobs["macos-tests"]["timeout-minutes"], 30);
 	const install = win.steps.findIndex(
@@ -387,12 +387,17 @@ test("proofs.yml runs windows-tests beside macos-tests on main only and packed-s
 	const test = win.steps.findIndex(
 		(st) =>
 			st.run ===
-			"pnpm turbo run test --continue --log-order=stream --concurrency=2",
+			"pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!@prismalens/api",
 	);
 	assert.equal(install >= 0 && test > install, true);
-	assert.deepEqual(win.steps[test].env, {
-		TEMP: "${{ runner.temp }}",
-		TMP: "${{ runner.temp }}",
+	const temp = { TEMP: "${{ runner.temp }}", TMP: "${{ runner.temp }}" };
+	assert.deepEqual(win.steps[test].env, temp);
+	// The api's suite runs after the rest, alone, even when the rest failed.
+	assert.deepEqual(win.steps[test + 1], {
+		name: "Test the api, alone on the runner",
+		if: "${{ !cancelled() }}",
+		env: temp,
+		run: "pnpm turbo run test --log-order=stream --filter=@prismalens/api",
 	});
 	assert.equal(
 		jobs["macos-tests"].steps.find((st) => st.name === "Test").env,
@@ -400,15 +405,22 @@ test("proofs.yml runs windows-tests beside macos-tests on main only and packed-s
 	);
 	assert.equal(
 		jobs["macos-tests"].steps.some(
-			(st) => st.run === "pnpm turbo run test --concurrency=2",
+			(st) =>
+				st.run ===
+				"pnpm turbo run test --concurrency=2 --filter=!@prismalens/api",
 		),
 		true,
 	);
+	assert.deepEqual(jobs["macos-tests"].steps.at(-1), {
+		name: "Test the api, alone on the runner",
+		if: "${{ !cancelled() }}",
+		run: "pnpm turbo run test --filter=@prismalens/api",
+	});
 
 	const launchd = jobs["packed-service-launchd"];
 	assert.equal(launchd["runs-on"], "macos-latest");
 	assert.equal(launchd.needs, "pack");
-	assert.equal(launchd.if, packedIf("(inputs.full && !inputs.pull_request)"));
+	assert.equal(launchd.if, packedIf("(inputs.full && !inputs.ci)"));
 	assert.equal(
 		launchd.steps.some(
 			(st) => st.run === "node scripts/lib/service-proof-launchd.mjs tarballs",

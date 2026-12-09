@@ -137,7 +137,7 @@ export const WORKFLOW_JOBS = {
 		top: PROOF_TIERS,
 		jobs: {
 			pack: [],
-			// No PR runs these; main and the nightly do.
+			// No ci.yml run runs these; the nightly does.
 			"macos-tests": [],
 			"windows-tests": [],
 			"update-ownership": ["ownership"],

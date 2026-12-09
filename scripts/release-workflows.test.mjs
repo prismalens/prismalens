@@ -220,6 +220,46 @@ test("nightly runs the Windows basic journeys and the crash-reopen journey at it
 	assert.match(run("success"), /the Windows journeys `success`/);
 });
 
+test("nightly runs the macOS basic journeys that left the push to main at its ref, and a red macOS leg keeps the issue open", () => {
+	const { jobs } = workflow("nightly.yml");
+	assert.deepEqual(jobs["macos-journeys"].with, {
+		ref: "${{ inputs.ref }}",
+		linux: "[]",
+		windows: "[]",
+		macos: "[1, 2]",
+	});
+	assert.equal(jobs["macos-journeys"].if, jobs.proofs.if);
+	assert.equal(workflow("ci.yml").jobs.e2e.with, undefined);
+	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
+		(s) => String(s.uses).startsWith("actions/checkout@"),
+	);
+	assert.deepEqual(checkout.with, { ref: "${{ inputs.ref }}" });
+	assert.ok(jobs.report.needs.includes("macos-journeys"));
+	const step = jobs.report.steps.find((s) => s.id === "night");
+	assert.equal(step.env.MACOS, "${{ needs.macos-journeys.result }}");
+	const dir = mkdtempSync(join(tmpdir(), "pl-report-"));
+	const run = (macos) =>
+		runStep(
+			step,
+			{
+				PROOFS: "success",
+				WINDOWS: "success",
+				MACOS: macos,
+				PUBLISH: "skipped",
+				LIVE: "success success success",
+				RUNNER_TEMP: dir,
+				REPO: "prismalens/prismalens",
+				RUN_URL: "u",
+				RUN_ID: "1",
+			},
+			{ gh: "true" },
+		).out;
+	assert.match(run("failure"), /^ok=false$/m);
+	assert.match(run("cancelled"), /^ok=false$/m);
+	assert.match(run("success"), /^ok=true$/m);
+	assert.match(run("failure"), /the macOS journeys `failure`/);
+});
+
 test("a night with NIGHTLY_ENABLED unset says it was skipped and touches no issue", () => {
 	const { jobs } = workflow("nightly.yml");
 	const gate = jobs.report.steps.find((s) => s.id === "gate");
@@ -532,7 +572,7 @@ test("draft code changes run install ownership on Linux, leave macOS and Windows
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
 	);
 	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
 	assert.equal(

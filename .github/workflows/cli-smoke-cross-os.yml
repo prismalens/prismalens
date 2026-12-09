@@ -66,9 +66,9 @@ on:
 permissions:
   contents: read
 
-# Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older one's proof.
+# A newer push to main cancels the smoke it supersedes, as in ci.yml (#1412).
 concurrency:
-  group: cross-os-smoke-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: cross-os-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

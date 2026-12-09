@@ -43,8 +43,8 @@ on:
         required: false
         type: boolean
         default: true
-      pull_request:
-        description: A pull request run, which leaves the macOS and Windows unit tests and the macOS and Windows side checks to main and the nightly
+      ci:
+        description: A ci.yml run (a PR or a push to main), which leaves the macOS and Windows unit tests, the macOS and Windows side checks and the agent legs to the nightly
         required: false
         type: boolean
         default: false
@@ -69,7 +69,7 @@ jobs:
   # A caller that packed this commit in the same run passes its artifact, and no second pack runs.
   pack:
     name: Pack the tarball for the proofs
-    if: (inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
+    if: (inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -102,12 +102,12 @@ jobs:
           path: /tmp/tarballs/*.tgz
           retention-days: 3
 
-  # Not on a pull request: a third of PR macOS jobs got no runner since 11-01, so these run on push
-  # to main and nightly, and a failure there gets a fix-forward PR (#1292).
-  # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885).
+  # Nightly only: a third of PR macOS jobs got no runner since 11-01 (#1292), and on every push to main
+  # they held runners the day's PRs waited on (#1412). A red night opens the `Nightly CI failing` issue.
+  # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885); the api's suite runs alone.
   macos-tests:
     name: Unit tests (macos-latest)
-    if: (inputs.full || inputs.code) && !inputs.pull_request
+    if: (inputs.full || inputs.code) && !inputs.ci
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -129,12 +129,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm turbo run test --concurrency=2
+        run: pnpm turbo run test --concurrency=2 --filter=!@prismalens/api
 
-  # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303).
+      # Beside another package's test pool the api's SQLite specs ran 20-100x slower and timed out (#1412).
+      - name: Test the api, alone on the runner
+        if: ${{ !cancelled() }}
+        run: pnpm turbo run test --filter=@prismalens/api
+
+  # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303), and the api alone.
   windows-tests:
     name: Unit tests (windows-latest)
-    if: (inputs.full || inputs.code) && !inputs.pull_request
+    if: (inputs.full || inputs.code) && !inputs.ci
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -160,7 +165,14 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: pnpm turbo run test --continue --log-order=stream --concurrency=2
+        run: pnpm turbo run test --continue --log-order=stream --concurrency=2 --filter=!@prismalens/api
+
+      - name: Test the api, alone on the runner
+        if: ${{ !cancelled() }}
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: pnpm turbo run test --log-order=stream --filter=@prismalens/api
 
   # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
   update-ownership:
@@ -291,7 +303,7 @@ jobs:
   packed-service-launchd:
     name: "Tarball: pl service under launchd"
     needs: pack
-    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full && !inputs.pull_request) }}
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full && !inputs.ci) }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -323,13 +335,13 @@ jobs:
     # A pull request runs the Linux leg only; main and the nightly run all three, like `macos-tests`.
     name: "Tarball: release side checks (${{ matrix.os }})"
     needs: pack
-    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.pull_request)) }}
+    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.ci)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.pull_request && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ${{ fromJSON(inputs.ci && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     defaults:
       run:
         shell: bash
@@ -373,13 +385,13 @@ jobs:
 
   agent-legs:
     name: Agents with a pin
-    # Not on an ordinary PR: they run on push to main, nightly, a release PR, a pin bump and a PR labelled
+    # Not on an ordinary PR or a push to main: they run nightly, on a release PR, a pin bump and a PR labelled
     # `full-ci` or `tool-search`. A PR with no code runs them, so the called workflow is never all skipped.
     if: >-
-      (github.event_name == 'push' && inputs.code) || (inputs.agents && (!inputs.pull_request || !inputs.code ||
+      inputs.agents && (!inputs.ci || !inputs.code ||
       startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
       contains(github.event.pull_request.labels.*.name, 'full-ci') ||
-      contains(github.event.pull_request.labels.*.name, 'tool-search')))
+      contains(github.event.pull_request.labels.*.name, 'tool-search'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       macos:
-        description: "macOS basic-journey legs as JSON; ci.yml passes them on a push to main only"
+        description: "macOS basic-journey legs as JSON; nightly.yml passes them"
         type: string
         default: "[]"
       # Nightly's Windows reopen evidence (#1334 L3-06): Windows legs only, at the night's ref.
@@ -369,6 +369,8 @@ jobs:
         shard: ${{ fromJSON(inputs.macos || '[]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

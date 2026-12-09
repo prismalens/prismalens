@@ -90,9 +90,7 @@
 		"job": "e2e",
 		"call": {
 			"uses": "./.github/workflows/e2e-browser.yml",
-			"with": {
-				"macos": "${{ github.event_name == 'push' && '[1, 2]' || '[]' }}"
-			},
+			"with": null,
 			"secrets": null,
 			"permissions": {
 				"contents": "read",
@@ -113,7 +111,7 @@
 				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
 				"ownership": "${{ needs.changes.outputs.ownership == 'true' }}",
 				"sim": "${{ needs.changes.outputs.sim == 'true' }}",
-				"pull_request": "${{ github.event_name == 'pull_request' }}",
+				"ci": true,
 				"ownership_os": "[\"ubuntu-latest\"]",
 				"tarballs": "${{ needs.pack.result == 'success' && 'npm-tarballs' || '' }}"
 			},
@@ -191,6 +189,25 @@
 				"linux": "[]",
 				"windows": "[1, 2, 3, 4]",
 				"windows_specs": "e2e/journeys/restart-reopen.spec.ts"
+			},
+			"secrets": null,
+			"permissions": {
+				"contents": "read",
+				"issues": "write"
+			}
+		},
+		"steps": []
+	},
+	{
+		"file": "nightly.yml",
+		"job": "macos-journeys",
+		"call": {
+			"uses": "./.github/workflows/e2e-browser.yml",
+			"with": {
+				"ref": "${{ inputs.ref }}",
+				"linux": "[]",
+				"windows": "[]",
+				"macos": "[1, 2]"
 			},
 			"secrets": null,
 			"permissions": {
@@ -1160,7 +1177,7 @@
 				}
 			},
 			{
-				"run": "set -eu\nlive_red=false\nfor job in $LIVE; do case \"$job\" in failure | cancelled) live_red=true ;; esac; done\nok=false\nif [ \"$PROOFS\" = success ] && [ \"$WINDOWS\" = success ] && [ \"$PUBLISH\" != failure ] && [ \"$PUBLISH\" != cancelled ] && [ \"$live_red\" = false ]; then ok=true; fi\nfailed=$(gh api \"repos/$REPO/actions/runs/$RUN_ID/jobs\" --paginate --jq '.jobs[] | select(.conclusion != null and .conclusion != \"success\" and .conclusion != \"skipped\" and .name != \"Nightly tracking issue\") | \"- \\(.name): \\(.conclusion) \\(.html_url)\"')\nbt='`'\n{\n  echo \"ok=$ok\"\n  echo \"body<<NIGHTLY_BODY_EOF\"\n  echo \"The nightly proofs ended $bt$PROOFS$bt, the Windows journeys $bt$WINDOWS$bt, its publish $bt$PUBLISH$bt and the live checks $bt$LIVE$bt: $RUN_URL\"\n  echo\n  echo \"Red jobs:\"\n  echo \"${failed:-- none listed; the run was cancelled or a job never started}\"\n  echo\n  echo \"These run outside pull requests and never block one. This issue closes itself on the next green night.\"\n  echo \"NIGHTLY_BODY_EOF\"\n} >> \"$GITHUB_OUTPUT\"",
+				"run": "set -eu\nlive_red=false\nfor job in $LIVE; do case \"$job\" in failure | cancelled) live_red=true ;; esac; done\nok=false\nif [ \"$PROOFS\" = success ] && [ \"$WINDOWS\" = success ] && [ \"$PUBLISH\" != failure ] && [ \"$PUBLISH\" != cancelled ] && [ \"$live_red\" = false ]; then ok=true; fi\ncase \"${MACOS:-}\" in failure | cancelled) ok=false ;; esac\nfailed=$(gh api \"repos/$REPO/actions/runs/$RUN_ID/jobs\" --paginate --jq '.jobs[] | select(.conclusion != null and .conclusion != \"success\" and .conclusion != \"skipped\" and .name != \"Nightly tracking issue\") | \"- \\(.name): \\(.conclusion) \\(.html_url)\"')\nbt='`'\n{\n  echo \"ok=$ok\"\n  echo \"body<<NIGHTLY_BODY_EOF\"\n  echo \"The nightly proofs ended $bt$PROOFS$bt, the Windows journeys $bt$WINDOWS$bt, the macOS journeys $bt${MACOS:-}$bt, its publish $bt$PUBLISH$bt and the live checks $bt$LIVE$bt: $RUN_URL\"\n  echo\n  echo \"Red jobs:\"\n  echo \"${failed:-- none listed; the run was cancelled or a job never started}\"\n  echo\n  echo \"These run outside pull requests and never block one. This issue closes itself on the next green night.\"\n  echo \"NIGHTLY_BODY_EOF\"\n} >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
 					"GH_TOKEN": "${{ github.token }}",
@@ -1169,6 +1186,7 @@
 					"RUN_ID": "${{ github.run_id }}",
 					"PROOFS": "${{ needs.proofs.result }}",
 					"WINDOWS": "${{ needs.windows-journeys.result }}",
+					"MACOS": "${{ needs.macos-journeys.result }}",
 					"PUBLISH": "${{ steps.publication.outputs.result }}",
 					"LIVE": "${{ needs.live-pack.result }} ${{ needs.packed-intake-live.result }} ${{ needs.harness-admission-live.result }}"
 				}
