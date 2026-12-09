@@ -75,6 +75,11 @@
 			"match": "^pino: \\[InvestigationsService\\] Result write for investigation \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
 			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's investigation is cancelled while it writes its result, so the write is skipped (shard 3/8)",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationStreamController\\] Resumable stream for (\\S+) failed: Thread \\1 not found$",
+			"why": "the E2E fixture removes a test's rows while its page is still open, and the page's live stream reconnects to a thread that is gone (run-base, shard 6/8)",
+			"ref": "#1392"
 		}
 	]
 }
