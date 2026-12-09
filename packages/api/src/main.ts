@@ -52,7 +52,7 @@ import {
 import { isEaddrinuseError } from "./shared/utils/listen-error.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
 
-// Set service info for all loggers
+// Set the service info for every logger
 Logger.setServiceInfo({
 	name: "prismalens-api",
 	version: resolveServiceVersion(),
