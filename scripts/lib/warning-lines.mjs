@@ -33,6 +33,11 @@ const LINE_PATTERNS = [
 	// Vite's and Rolldown's: `(!) Some chunks are larger …`, `[INEFFECTIVE_DYNAMIC_IMPORT] …`.
 	["vite", /^\(!\) (.*)$/],
 	["vite", /^(\[[A-Z][A-Z_]+\] .*)$/],
+	// Vite's dev and SSR logger: `6:06:59 AM [vite] (ssr) warning: invalid import …`.
+	[
+		"vite",
+		/^\d{1,2}:\d{2}:\d{2}(?: [AP]M)? \[vite\] (?:\(\w+\) )?(?:warning|error): (.*)$/,
+	],
 	// Any tool's `Warning: …` line, such as TanStack Router's route generator.
 	["warning", /^Warning: (.*)$/],
 ];

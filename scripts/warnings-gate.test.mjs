@@ -38,6 +38,11 @@ for (const [check, line, named] of [
 		'WARN: a fixture logged a new warning {"context":"Fixture"}',
 		"pino: [Fixture] a fixture logged a new warning",
 	],
+	[
+		"unit",
+		'6:06:59 AM [vite] (ssr) warning: invalid import "./a-fixture.js". A fixture\'s variable import',
+		'vite: invalid import "./a-fixture.js". A fixture\'s variable import',
+	],
 ])
 	test(`the ${check} check fails on a warning its allowlist does not name, and names it`, () => {
 		const r = gate(check, ["ok", line]);

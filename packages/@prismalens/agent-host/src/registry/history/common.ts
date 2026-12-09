@@ -11,11 +11,15 @@ import type {
 
 /** The reader of an agent whose row has `history`: `history/<id>.ts`. */
 export const loadHistoryReader = (id: string): Promise<HistoryReader> =>
-	import(`./${id}.js`).then((m: { read: HistoryReader }) => m.read);
+	import(/* @vite-ignore */ `./${id}.js`).then(
+		(m: { read: HistoryReader }) => m.read,
+	);
 
 /** That agent's own data folders, from the same file, so its reader and its exclusions agree. */
 export const loadHistoryRoots = (id: string): Promise<HistoryRoots> =>
-	import(`./${id}.js`).then((m: { roots: HistoryRoots }) => m.roots);
+	import(/* @vite-ignore */ `./${id}.js`).then(
+		(m: { roots: HistoryRoots }) => m.roots,
+	);
 
 /** Thrown by `HistorySqlite.query` when the table or column it names is missing. */
 export class HistoryFormatError extends Error {}
