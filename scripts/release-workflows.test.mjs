@@ -81,17 +81,24 @@ function runStep(step, env, stubs = {}, cwd = undefined) {
 	}
 	const output = join(dir, "output");
 	writeFileSync(output, "");
-	const r = spawnSync("bash", ["-e", "-c", step.run], {
-		cwd,
-		encoding: "utf8",
-		env: {
-			...process.env,
-			...env,
-			GITHUB_OUTPUT: output,
-			GITHUB_REPOSITORY: "prismalens/prismalens",
-			PATH: `${bin}${delimiter}${process.env.PATH}`,
+	// Git for Windows' bin\bash.exe puts /usr/bin first, which would outrank a stub named
+	// like a tool there (sh, uname), so the stubs go first again inside bash.
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}`],
+		{
+			cwd,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				...env,
+				GITHUB_OUTPUT: output,
+				GITHUB_REPOSITORY: "prismalens/prismalens",
+				PATH: `${bin}${delimiter}${process.env.PATH}`,
+				STEP_STUBS: bin,
+			},
 		},
-	});
+	);
 	assert.equal(r.status, 0, r.stderr);
 	return { out: readFileSync(output, "utf8"), stdout: r.stdout };
 }

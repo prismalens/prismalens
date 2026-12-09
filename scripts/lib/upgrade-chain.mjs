@@ -21,7 +21,8 @@ export function releasesFrom(published, floor = CHAIN_FLOOR) {
 
 /**
  * The version the candidate tarball is published under in the local registry: its own when
- * npm does not have it yet and it is ahead of every release, else the next patch after the newest.
+ * npm does not have it yet and it is ahead of every release, else the next patch after the newest,
+ * and never below the floor: the release after the frozen 0.5.x line is 0.6.0 (`Release-As`).
  * @param {string} own the tarball's package.json version
  * @param {string[]} published
  */
@@ -31,9 +32,11 @@ export function candidateVersion(own, published) {
 	);
 	const newest = stable.sort(semver.rcompare)[0];
 	if (!newest) return own;
-	return !published.includes(own) && semver.gt(own, newest)
-		? own
-		: (semver.inc(newest, "patch") ?? own);
+	const next =
+		!published.includes(own) && semver.gt(own, newest)
+			? own
+			: (semver.inc(newest, "patch") ?? own);
+	return semver.lt(next, CHAIN_FLOOR) ? CHAIN_FLOOR : next;
 }
 
 /**

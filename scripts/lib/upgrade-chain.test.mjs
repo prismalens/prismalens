@@ -100,11 +100,16 @@ test("a later release that npm lists no predecessor for is refused, not proven a
 	});
 });
 
-test("a frozen 0.5.x candidate is refused by name", () => {
-	assert.throws(() => chainPlan("0.5.11", FROZEN), {
-		message:
-			"0.5.12 is below 0.6.0: the 0.5.x line is frozen and has no upgrade proof",
+test("main's tarball, still versioned 0.5.11, is proven as the 0.6.0 release it will ship as", () => {
+	assert.equal(candidateVersion("0.5.11", FROZEN), "0.6.0");
+	assert.deepEqual(chainPlan("0.5.11", FROZEN), {
+		candidate: "0.6.0",
+		releases: [],
+		first: true,
 	});
+});
+
+test("a frozen 0.5.x draft is refused by name", () => {
 	assert.throws(() => chainPlan("0.5.12", FROZEN, { draft: true }), {
 		message:
 			"0.5.12 is below 0.6.0: the 0.5.x line is frozen and has no upgrade proof",
