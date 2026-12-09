@@ -220,10 +220,15 @@ async function lookupNightlyVersion(
 	} catch (error) {
 		return { version: null, reason: fetchFailure(error, LIST_TIMEOUT_MS) };
 	}
+	// An entry that is not a release object with an asset list is skipped, never thrown on.
 	const candidates = releases
 		.filter(
 			(r) =>
-				r.draft === false && r.assets?.some((a) => a.name === "SHA256SUMS"),
+				typeof r === "object" &&
+				r !== null &&
+				r.draft === false &&
+				Array.isArray(r.assets) &&
+				r.assets.some((a) => a?.name === "SHA256SUMS"),
 		)
 		.map((r) => parseVersion(String(r.tag_name)))
 		.filter(

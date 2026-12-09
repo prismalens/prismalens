@@ -404,7 +404,7 @@ function launch(copy, childEnv, smoke = "") {
 			]
 		: ["up", "--no-open"];
 	const plan = windowsSpawnPlan(copy.app ?? copy.pl, args);
-	const spawnedAt = Date.now();
+	const from = Date.now();
 	const child = spawn(plan.command, plan.args, {
 		...plan.options,
 		env: {
@@ -438,7 +438,7 @@ function launch(copy, childEnv, smoke = "") {
 	});
 	return {
 		child,
-		spawnedAt,
+		from,
 		exited,
 		exit: () => finished,
 		processExit: () => exit,
@@ -468,9 +468,11 @@ async function windowsProcesses() {
 	return JSON.parse(out.slice(out.indexOf("[")));
 }
 
-async function stop({ child, spawnedAt, exited, processExit }) {
+async function stop({ child, from, exited, processExit }) {
 	if (!processExit() && child.pid) {
-		if (win) await stopWindowsTree(child.pid, spawnedAt);
+		// Still running now, so the pid is still the launched process's: Node closes the
+		// child's handle, which frees the pid for reuse, only as it records the exit.
+		if (win) await stopWindowsTree(child.pid, { from, to: Date.now() });
 		else process.kill(-child.pid, "SIGKILL");
 		await exited;
 	}
@@ -482,11 +484,12 @@ async function stop({ child, spawnedAt, exited, processExit }) {
  * Ends `pid`'s tree as the proof launched it, children left behind included, and nothing
  * that only reuses one of its pids (#1401). Stopped means none of them is left.
  */
-async function stopWindowsTree(pid, spawnedAt) {
+async function stopWindowsTree(pid, launched) {
 	const first = await windowsProcesses();
-	const root = rootOf(first, pid, spawnedAt);
+	const root = rootOf(first, pid, launched);
 	const known = [root];
-	let left = treeOf(first, known);
+	const holders = new Map();
+	let left = treeOf(first, known, holders);
 	const deadline = Date.now() + 30_000;
 	let refusals = "";
 	while (left.length > 0 && Date.now() < deadline) {
@@ -511,7 +514,7 @@ async function stopWindowsTree(pid, spawnedAt) {
 			),
 		);
 		await delay(500);
-		left = treeOf(await windowsProcesses(), known);
+		left = treeOf(await windowsProcesses(), known, holders);
 	}
 	if (left.length > 0)
 		throw new Error(

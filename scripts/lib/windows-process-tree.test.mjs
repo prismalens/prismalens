@@ -6,8 +6,10 @@ import { test } from "node:test";
 import { rootOf, treeOf } from "./windows-process-tree.mjs";
 
 const spawnedAt = 1_000_000;
+/** Just before and just after `spawn` returned: the launched root was created in between. */
+const launch = { from: spawnedAt, to: spawnedAt + 5 };
 const ids = (tree) => tree.map((p) => p.ProcessId).sort((a, b) => a - b);
-const tree = (all) => ids(treeOf(all, [rootOf(all, 10, spawnedAt)]));
+const tree = (all) => ids(treeOf(all, [rootOf(all, 10, launch)]));
 
 test("a process whose stale parent id names a reused pid is not in the tree", () => {
 	assert.deepEqual(
@@ -51,4 +53,44 @@ test("a child whose parent was ended after the last listing is still found throu
 	const root = { ProcessId: 10, Created: spawnedAt + 5 };
 	const now = [{ ProcessId: 25, ParentProcessId: 20, Created: spawnedAt + 70 }];
 	assert.deepEqual(ids(treeOf(now, [root, parent])), [25]);
+});
+
+test("a process that took the root's pid after the root exited is not adopted as the root", () => {
+	const all = [
+		{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 500 },
+		{ ProcessId: 11, ParentProcessId: 10, Created: spawnedAt + 600 },
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 3 },
+	];
+	assert.deepEqual(rootOf(all, 10, launch), {
+		ProcessId: 10,
+		Created: spawnedAt,
+	});
+	assert.deepEqual(tree(all), [20]);
+});
+
+test("a reuser's child stays out after the reuser exits, in a later listing", () => {
+	const root = { ProcessId: 10, Created: spawnedAt + 3 };
+	const holders = new Map();
+	const first = [
+		{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 500 },
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+	];
+	assert.deepEqual(ids(treeOf(first, [root], holders)), [20]);
+	const later = [
+		{ ProcessId: 11, ParentProcessId: 10, Created: spawnedAt + 600 },
+		{ ProcessId: 20, ParentProcessId: 10, Created: spawnedAt + 50 },
+	];
+	assert.deepEqual(ids(treeOf(later, [root], holders)), [20]);
+});
+
+test("a process of the tree that took an exited member's pid keeps its own children", () => {
+	const root = { ProcessId: 10, Created: spawnedAt + 3 };
+	const all = [
+		{ ProcessId: 10, ParentProcessId: 1, Created: spawnedAt + 3 },
+		// 30 was the root's first child and exited; the root's second child got its pid.
+		{ ProcessId: 30, ParentProcessId: 10, Created: spawnedAt + 900 },
+		{ ProcessId: 31, ParentProcessId: 30, Created: spawnedAt + 950 },
+	];
+	const gone = { ProcessId: 30, ParentProcessId: 10, Created: spawnedAt + 40 };
+	assert.deepEqual(ids(treeOf(all, [root, gone])), [10, 30, 31]);
 });

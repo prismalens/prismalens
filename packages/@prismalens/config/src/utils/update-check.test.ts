@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { pathToFileURL } from "node:url";
 import {
 	fetchLatestVersion,
+	lookupLatestVersion,
 	refreshAgentReleases,
 	isExactVersion,
 	readCache,
@@ -31,6 +32,17 @@ describe("fetchLatestVersion", () => {
 			return { ok: true, json: async () => list } as unknown as Response;
 		}) as unknown as typeof fetch;
 	const requested: string[] = [];
+
+	it("skips a malformed release entry and says why when no entry is usable, instead of rejecting", async () => {
+		const valid = { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] };
+		expect(await lookupLatestVersion(releases([null, { tag_name: "v0.5.7", draft: false, assets: {} }, valid]), "nightly")).toEqual({
+			version: "0.5.6-nightly.20261117.12",
+		});
+		expect(await lookupLatestVersion(releases([null, 7, { tag_name: "v0.5.7", draft: false, assets: {} }]), "nightly")).toEqual({
+			version: null,
+			reason: "none of GitHub's newest 10 releases is a release with its downloads attached",
+		});
+	});
 
 	it("reads nightlies from GitHub's releases, not npm (#717)", async () => {
 		const version = await fetchLatestVersion(

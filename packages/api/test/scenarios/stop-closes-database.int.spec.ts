@@ -3,6 +3,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -27,7 +28,7 @@ afterAll(async () => {
 });
 
 describe("Stopping PrismaLens closes its database last", () => {
-	it("Given a run held mid-turn, When PrismaLens stops, Then the run's end is written before the database closes and nothing opens it again", async () => {
+	it("Given a run held mid-turn, When PrismaLens stops, Then the run's cancellation event is written before the database closes and nothing opens it again", async () => {
 		await pl.serviceWithRepo("held");
 		const alert = am.fire({
 			labels: {
@@ -74,5 +75,23 @@ describe("Stopping PrismaLens closes its database last", () => {
 			await new Promise((r) => setTimeout(r, 100));
 		}
 		expect(seen).toEqual(Array(10).fill(false));
+
+		// Read from the file after the sampling, so this read cannot be what the sampling saw.
+		const file = new DatabaseSync(join(pl.workspace, "data", "prismalens.db"), {
+			readOnly: true,
+		});
+		try {
+			const last = file
+				.prepare(
+					"select event from investigation_events where investigationId = ? order by seq desc limit 1",
+				)
+				.get(run.id);
+			expect(JSON.parse(String(last?.event))).toMatchObject({
+				kind: "error",
+				message: "investigation cancelled",
+			});
+		} finally {
+			file.close();
+		}
 	});
 });
