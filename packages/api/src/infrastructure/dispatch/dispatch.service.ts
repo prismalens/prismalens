@@ -3032,11 +3032,7 @@ export class DispatchService
 			where: { id },
 			select: { status: true, cutTurnId: true },
 		});
-		if (
-			row &&
-			LIVE_WORKFLOW_STATUSES.includes(row.status as never) &&
-			!row.cutTurnId
-		) {
+		if (row && isWorkflowLive(row.status) && !row.cutTurnId) {
 			// Live on this turn is a duplicate click; live on a newer one means this tab is stale.
 			const job = await this.prisma.job.findUnique({
 				where: { investigationId: id },
