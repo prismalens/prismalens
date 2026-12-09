@@ -70,6 +70,11 @@
 			"match": "^pino: \\[(PrismaInvestigationStore\\] Durable event flush failed for \\d+ event\\(s\\) of investigation \\S+, kept for the next flush: Invalid `prisma\\.investigationEvent\\.create\\(\\)` invocation: Null constraint violation on the fields: \\(`ordinal`\\)|DispatchService\\] Job \\S+ finished but its claim was already gone; the terminal write was refused)$",
 			"why": "a workspace reset deletes an investigation whose buffered events have not flushed yet: the reset waits for live jobs and runs in flight, but not for the event store's buffer, so the late flush finds no investigation (reset 1/2)",
 			"ref": "#1392"
+		},
+		{
+			"match": "^pino: \\[InvestigationsService\\] Result write for investigation \\S+ skipped \\(row not live, stop asked for, or report already written\\)$",
+			"why": "the E2E fixture cancels every run a test leaves live (steps/fixtures.ts); C10's investigation is cancelled while it writes its result, so the write is skipped (shard 3/8)",
+			"ref": "#1392"
 		}
 	]
 }
