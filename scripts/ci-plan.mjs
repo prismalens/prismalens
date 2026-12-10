@@ -30,6 +30,8 @@
 // A renamed file counts under both its names. A push to main or a merge group runs every PR tier but full, agents and scan,
 // which run on the PR and nightly (#1023).
 // ci.yml's `CI gate` allows a skip only where the plan says `false` in so many words.
+// A ready PR's browser suite runs only the Linux runners its change reaches (`e2e_linux`, `e2e_bins`,
+// scripts/lib/e2e-areas.mjs); empty runs every spec on the numeric shards.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -292,6 +294,11 @@ const OUTSIDE = [
 	[/^scripts\/launcher\//, ["ship", "intake", "full", "ownership"]],
 	[/^scripts\/install\//, ["ship", "full", "installer", "ownership"]],
 	[/^scripts\/(e2e-selected(\.test)?\.mjs|playwright-summary\.sh)$/, ["e2e"]],
+	// The area planner and the section the fixture records: any change to them runs every spec.
+	[
+		/^scripts\/(e2e-areas|lib\/e2e-areas|lib\/url-section)(\.test)?\.(mjs|d\.mts)$/,
+		["e2e"],
+	],
 	[/^scripts\/(sim\/|pl-up-e2e\.mjs$)/, ["e2e", "sim"]],
 	[/^scripts\/build-cache\.mjs$/, ["sim"]],
 	// What every package builds from.
@@ -308,6 +315,16 @@ export const DATA = [
 
 /** @param {string} file @returns {Tier[]} */
 const outsideNeeds = (file) => OUTSIDE.find(([p]) => p.test(file))?.[1] ?? ALL;
+
+/**
+ * Whether a path outside the packages runs no browser job: its path rule, or its workflow's changed jobs, leave e2e off.
+ * @param {string} file
+ * @param {{ name: string, path: string }[]} packages
+ * @param {Record<string, Tier[]>} workflows
+ */
+export const e2eFree = (file, packages, workflows) =>
+	!owner(packages, file) &&
+	!(workflows[file] ?? outsideNeeds(file)).includes("e2e");
 
 /** The longest package path that holds the file, if any. */
 const owner = (
@@ -339,9 +356,11 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   readyOnPassedHead?: boolean,
  *   metadataOnly?: boolean,
  *   workflows?: Record<string, Tier[]>,
+ *   e2eRuns?: { all: string } | { areas: string[], specs: string[], linux: (number | string)[], bins: Record<string, unknown> } | null,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * `e2eRuns` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it was not computed.
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -415,6 +434,7 @@ export function plan(input) {
 	const affected = input.affected ?? [];
 	return {
 		...result,
+		...e2eRunners(input, result),
 		proofs:
 			!result.skip &&
 			(!pr ||
@@ -426,6 +446,36 @@ export function plan(input) {
 		api: result.units === "all" || affected.includes("@prismalens/api"),
 		packages:
 			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
+	};
+}
+
+/**
+ * The Linux runners the browser suite runs: a ready PR's selection, or empty for every spec on the numeric shards.
+ * @param {PlanInput} input
+ * @param {{ e2e: boolean, draft?: boolean }} result
+ */
+function e2eRunners(input, result) {
+	const every = (/** @type {string} */ why) => ({
+		e2eLinux: "",
+		e2eBins: "",
+		e2eAreas: why,
+	});
+	if (!result.e2e) return every(result.draft ? "none: draft" : "none");
+	if (input.event !== "pull_request")
+		return every(`every spec: ${input.event}`);
+	if ((input.labels ?? []).includes("full-ci"))
+		return every("every spec: label full-ci");
+	if ((input.headRef ?? "").startsWith("release-please--"))
+		return every("every spec: release PR");
+	const runs = input.e2eRuns;
+	if (!runs) return every("every spec: no area plan");
+	if ("all" in runs) return every(`every spec: ${runs.all}`);
+	const n = runs.specs.length;
+	const changed = n ? `, and ${n} changed spec${n === 1 ? "" : "s"}` : "";
+	return {
+		e2eLinux: JSON.stringify(runs.linux),
+		e2eBins: JSON.stringify(runs.bins),
+		e2eAreas: `${runs.areas.join(", ") || "core only"}${changed}, on ${Object.keys(runs.bins).length} runners`,
 	};
 }
 
@@ -785,7 +835,23 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		for (const f of diffed)
 			workflows[f] = workflowNeeds(f, at("HEAD^1", f), at("HEAD", f), parse);
 	}
+	/** @type {PlanInput["e2eRuns"]} */
+	let e2eRuns = null;
+	if (event === "pull_request" && env.DRAFT !== "true") {
+		try {
+			// Imported here: it loads TypeScript, which `release-only` (before any install) never needs.
+			const { planE2e } = await import("./lib/e2e-areas.mjs");
+			e2eRuns = planE2e({
+				root: process.cwd(),
+				files,
+				e2eFree: (f) => e2eFree(f, packages, workflows),
+			});
+		} catch (error) {
+			console.log(`area plan failed, running every spec: ${error}`);
+		}
+	}
 	const result = plan({
+		e2eRuns,
 		workflows,
 		metadataOnly,
 		event,
@@ -814,6 +880,9 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
 		`installer=${result.installer}`,
+		`e2e_linux=${result.e2eLinux}`,
+		`e2e_bins=${result.e2eBins}`,
+		`e2e_areas=${result.e2eAreas}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
 		`reused=${Boolean(result.reused)}`,
@@ -826,7 +895,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

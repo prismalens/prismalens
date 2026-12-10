@@ -27,6 +27,11 @@ on:
         description: "Specs of the chromium project the Windows legs run beside the basic journeys, sharded with them"
         type: string
         default: ""
+      # ci.yml's plan for a ready PR (scripts/lib/e2e-areas.mjs): `linux` then lists these runners and the reset legs.
+      area_bins:
+        description: 'Each numbered Linux leg''s specs and basic-journey share as JSON, {"1": {"name", "specs", "basic"}}; empty runs the numeric shards'
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       macos:
@@ -72,7 +77,7 @@ concurrency:
 
 jobs:
   e2e:
-    name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2' || matrix.shard == 'reset-2' && 'reset 2/2 and quarantine' || format('shard {0}/8', matrix.shard) }})
+    name: Playwright (Chromium, ${{ matrix.shard == 'reset-1' && 'reset 1/2' || matrix.shard == 'reset-2' && 'reset 2/2 and quarantine' || inputs.area_bins != '' && format('{0}, runner {1}', fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].name, matrix.shard) || format('shard {0}/8', matrix.shard) }})
     if: inputs.linux != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(inputs.repeat_each || 1) > 1 && 60 || 15 }}
@@ -150,7 +155,15 @@ jobs:
           # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
           PWTEST_SHARD_WEIGHTS: "84:59:44:36:55:86:52:51"
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
-        run: pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
+          # A planned runner names its specs instead of taking a numeric shard; one holding only basic journeys has none.
+          AREA: ${{ inputs.area_bins != '' }}
+          AREA_SPECS: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].specs || '' }}
+        run: |
+          if [ "$AREA" = "true" ]; then
+            if [ -z "$AREA_SPECS" ]; then echo "this runner holds only basic journeys"; exit 0; fi
+            SHARD="" PWTEST_SHARD_WEIGHTS=""
+          fi
+          pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD $AREA_SPECS --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
@@ -170,7 +183,10 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-basic.json
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/packages/frontend/playwright-report/basic
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
-        run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
+          AREA_BASIC: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].basic || '' }}
+        run: |
+          if [ -n "$AREA_BASIC" ]; then SHARD="--shard=$AREA_BASIC"; fi
+          pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
 
       - name: Basic journeys to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
@@ -229,12 +245,15 @@ jobs:
           body: "The quarantined e2e run ended ${{ steps.quarantine.outcome }} without a summary: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           body-file: ${{ runner.temp }}/quarantine-summary.md
 
+      # The basic journeys' report times them for the e2e area map (scripts/e2e-areas.mjs).
       - name: Keep this shard's report for behaviour coverage
         if: ${{ !startsWith(matrix.shard, 'reset-') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: behaviour-e2e-${{ matrix.shard }}
-          path: ${{ runner.temp }}/playwright-main.json
+          path: |
+            ${{ runner.temp }}/playwright-main.json
+            ${{ runner.temp }}/playwright-basic.json
           retention-days: 1
 
       - name: Keep a focused run's reports
@@ -506,4 +525,16 @@ jobs:
           reports=()
           for f in "$RUNNER_TEMP"/behaviour-e2e/*/playwright-main.json; do reports+=(--report "$f"); done
           pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json"
+
+      # The sections each spec visited and its time, for `node scripts/e2e-areas.mjs fetch` to commit.
+      - name: Record the e2e area map
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-areas.mjs record "$RUNNER_TEMP/behaviour-e2e"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-areas
+          path: packages/frontend/e2e/areas.json
+          retention-days: 30
 

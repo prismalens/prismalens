@@ -65,7 +65,7 @@ On Linux where Chromium will not start for missing system libraries and you have
 | `Pixel 7`, `iPad (gen 7)` | `@responsive` features, nightly |
 | `pl-up` | Only under `PL_UP_E2E=1` |
 
-CI runs `chromium` and `journeys` in four shards, and the reset and quarantine projects in a job of their own.
+CI runs `chromium` and `journeys` in eight shards; a ready PR, only the specs its change reaches (`scripts/e2e-areas.mjs`, #1419).
 
 ### One stack per worker
 

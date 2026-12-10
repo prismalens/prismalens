@@ -13,6 +13,7 @@ import {
 	type FakeAlertmanager,
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { urlSection } from "../../../../scripts/lib/url-section.mjs";
 import { hideQueryDevtools } from "../journeys/live-stream-fixtures";
 import { markRows, removeRowsSince } from "./stack-rows";
 
@@ -44,6 +45,20 @@ const fakeAgentStateDir = () => join(workspace(), "fake-agent-state");
 export const test = base.extend<Fixtures & { isolated: undefined }>({
 	// Auto, so a test that never asks for `page` still gets its teardown.
 	isolated: [async ({ page: _ }, use) => use(undefined), { auto: true }],
+	// The route sections the test visits, as `area` annotations: a PR runs the specs its change reaches (scripts/lib/e2e-areas.mjs).
+	context: async ({ context }, use, testInfo) => {
+		const sections = new Set<string>();
+		context.on("page", (page) =>
+			page.on("framenavigated", (frame) => {
+				const section =
+					frame === page.mainFrame() ? urlSection(frame.url()) : undefined;
+				if (section) sections.add(section);
+			}),
+		);
+		await use(context);
+		for (const description of sections)
+			testInfo.annotations.push({ type: "area", description });
+	},
 	page: async ({ page }, use, testInfo) => {
 		await hideQueryDevtools(page);
 		const before = markRows();

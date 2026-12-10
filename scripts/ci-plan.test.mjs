@@ -24,6 +24,7 @@ import {
 	countsAsProof,
 	DRAFT_PLAN_JOB,
 	DRAFT_REASON,
+	e2eFree,
 	firstProof,
 	PLAN_JOB,
 	plan,
@@ -347,6 +348,9 @@ test("a diff touching install.ps1 plans the Windows installer test, the release 
 		units: "affected",
 		api: false,
 		packages: false,
+		e2eLinux: "",
+		e2eBins: "",
+		e2eAreas: "none",
 		reason: "affected packages and path rules",
 	});
 });
@@ -372,6 +376,9 @@ test("a diff touching only packages/ leaves the installer test off", () => {
 			units: "affected",
 			api: true,
 			packages: true,
+			e2eLinux: "",
+			e2eBins: "",
+			e2eAreas: "every spec: no area plan",
 			reason: "affected packages and path rules",
 		},
 	);
@@ -400,6 +407,9 @@ test("the full tier runs the installer test: a full-ci label, a CLI source chang
 		units: "all",
 		api: true,
 		packages: true,
+		e2eLinux: "",
+		e2eBins: "",
+		e2eAreas: "every spec: label full-ci",
 		reason: "label full-ci: everything runs",
 	});
 	const cli = planFor(["packages/cli/src/cli/service.ts"]);
@@ -776,6 +786,9 @@ test("a release PR of release metadata reuses its base's push run: e2e off, ever
 		units: "all",
 		api: true,
 		packages: true,
+		e2eLinux: "",
+		e2eBins: "",
+		e2eAreas: "none",
 		reused: true,
 	});
 	assert.equal(
@@ -1286,4 +1299,157 @@ test("CI gate fails a run whose job passed only on a rerun, after its every-job 
 		jobs["ci-gate"].steps[0].with["sparse-checkout"],
 		"scripts/ci-gate-report.mjs",
 	);
+});
+
+/** What scripts/lib/e2e-areas.mjs answers for a change that reaches only the settings section. */
+const SETTINGS_ONLY = {
+	areas: ["settings"],
+	specs: ["e2e/journeys/settings-harness.spec.ts"],
+	linux: [1, 2, "reset-1", "reset-2"],
+	bins: {
+		1: {
+			name: "settings",
+			specs: "e2e/journeys/settings-harness.spec.ts",
+			basic: "1/2",
+		},
+		2: { name: "core", specs: "e2e/journeys/no-nav.spec.ts", basic: "2/2" },
+	},
+};
+
+test("a ready PR whose change reaches some areas runs only their runners, and the reason names the areas", () => {
+	const p = pr({
+		files: ["packages/frontend/src/components/settings/Form.tsx"],
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+		e2eRuns: SETTINGS_ONLY,
+	});
+	assert.deepEqual(
+		{ e2e: p.e2e, linux: p.e2eLinux, bins: p.e2eBins, areas: p.e2eAreas },
+		{
+			e2e: true,
+			linux: JSON.stringify(SETTINGS_ONLY.linux),
+			bins: JSON.stringify(SETTINGS_ONLY.bins),
+			areas: "settings, and 1 changed spec, on 2 runners",
+		},
+	);
+});
+
+test("a push, a merge group, full-ci, a release PR and a draft run every spec on the numeric shards", () => {
+	const files = ["packages/frontend/src/components/settings/Form.tsx"];
+	const over = {
+		files,
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+		e2eRuns: SETTINGS_ONLY,
+	};
+	const runs = {
+		push: plan({ ...over, event: "push" }),
+		merge: plan({ ...over, event: "merge_group" }),
+		label: pr({ ...over, labels: ["full-ci"] }),
+		release: pr({ ...over, headRef: "release-please--branches--main" }),
+		draft: pr({ ...over, draft: true }),
+	};
+	assert.deepEqual(
+		Object.fromEntries(
+			Object.entries(runs).map(([k, p]) => [
+				k,
+				[p.e2eLinux, p.e2eBins, p.e2eAreas],
+			]),
+		),
+		{
+			push: ["", "", "every spec: push"],
+			merge: ["", "", "every spec: merge_group"],
+			label: ["", "", "every spec: label full-ci"],
+			release: ["", "", "every spec: release PR"],
+			draft: ["", "", "none: draft"],
+		},
+	);
+});
+
+test("a change the area map cannot narrow runs every spec on the numeric shards and names the path", () => {
+	const p = pr({
+		files: ["packages/frontend/src/components/kit/Kit.tsx"],
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+		e2eRuns: {
+			all: "packages/frontend/src/components/kit/Kit.tsx reaches every route section",
+		},
+	});
+	assert.deepEqual(
+		[p.e2e, p.e2eLinux, p.e2eBins, p.e2eAreas],
+		[
+			true,
+			"",
+			"",
+			"every spec: packages/frontend/src/components/kit/Kit.tsx reaches every route section",
+		],
+	);
+	const unplanned = pr({
+		files: ["packages/frontend/src/a.ts"],
+		packages: PACKAGES,
+		affected: ["@prismalens/frontend"],
+	});
+	assert.equal(unplanned.e2eAreas, "every spec: no area plan");
+});
+
+test("a path is free of e2e only where its path rule or its workflow jobs run no browser job", () => {
+	const cases = {
+		"docs/ci.md": true,
+		"scripts/ci-plan.mjs": true,
+		".github/workflows/registry-guard.yml": true,
+		"scripts/warnings/e2e.json": false,
+		".github/workflows/e2e-browser.yml": false,
+		"pnpm-lock.yaml": false,
+		"some/new/path.ts": false,
+		"packages/frontend/src/a.ts": false,
+	};
+	assert.deepEqual(
+		Object.fromEntries(
+			Object.keys(cases).map((f) => [f, e2eFree(f, PACKAGES, {})]),
+		),
+		cases,
+	);
+	assert.equal(
+		e2eFree(".github/workflows/ci.yml", PACKAGES, {
+			".github/workflows/ci.yml": ["code"],
+		}),
+		true,
+	);
+	assert.equal(
+		e2eFree(".github/workflows/ci.yml", PACKAGES, {
+			".github/workflows/ci.yml": ["e2e"],
+		}),
+		false,
+	);
+});
+
+test("ci.yml hands the plan's runners to the browser workflow, which runs each runner's specs and its share of the basic journeys", () => {
+	const ci = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
+	for (const out of ["e2e_linux", "e2e_bins"])
+		assert.equal(
+			ci.jobs.changes.outputs[out],
+			`\${{ steps.plan.outputs.${out} }}`,
+			out,
+		);
+	assert.deepEqual(ci.jobs.e2e.with, {
+		linux: "${{ needs.changes.outputs.e2e_linux }}",
+		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
+	});
+	const browser = parse(
+		readFileSync(join(WORKFLOWS, "e2e-browser.yml"), "utf8"),
+	);
+	assert.equal(browser.on.workflow_call.inputs.area_bins.default, "");
+	const steps = browser.jobs.e2e.steps;
+	const env = (/** @type {string} */ name) =>
+		steps.find((s) => s.name === name).env;
+	assert.equal(
+		env("Run Playwright E2E Tests").AREA_SPECS,
+		"${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].specs || '' }}",
+	);
+	assert.equal(
+		env("Run the basic journeys").AREA_BASIC,
+		"${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].basic || '' }}",
+	);
+	// Behaviour coverage needs every spec's report, so it runs only when no runner list narrowed the run.
+	assert.match(browser.jobs.behaviour.if, /^inputs\.linux == '' && /);
 });

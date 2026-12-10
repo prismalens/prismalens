@@ -70,6 +70,8 @@ jobs:
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
+      e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
+      e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
       reused: ${{ steps.plan.outputs.reused }}
@@ -689,6 +691,10 @@ jobs:
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
     # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
+    # A ready PR runs only the Linux runners its change reaches (scripts/lib/e2e-areas.mjs); empty runs every spec.
+    with:
+      linux: ${{ needs.changes.outputs.e2e_linux }}
+      area_bins: ${{ needs.changes.outputs.e2e_bins }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   e2e-changed:
