@@ -191,8 +191,8 @@ export function readyTail(
 }
 
 /**
- * The env bootDev gives the API and Vite. The home is always `<sim>/workspace`: an exported
- * PRISMALENS_HOME is the operator's own, never the sim's.
+ * The env bootDev gives the API and Vite. The home is PRISMALENS_SIM_HOME (the e2e stacks' own
+ * folders), else `<sim>/workspace`; an exported PRISMALENS_HOME is the operator's, never the sim's.
  */
 export function simDevEnv(
 	/** @type {NodeJS.ProcessEnv} */ env,
@@ -205,6 +205,6 @@ export function simDevEnv(
 		PRISMALENS_FRONTEND_PORT: ui,
 		PRISMALENS_FRONTEND_URL: url,
 		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
-		PRISMALENS_HOME: join(sim, "workspace"),
+		PRISMALENS_HOME: env.PRISMALENS_SIM_HOME || join(sim, "workspace"),
 	};
 }

@@ -276,6 +276,7 @@ export default defineConfig({
 						PRISMALENS_E2E_OWNED_ROOTS: [e2eRoot, OUTPUT_DIR].join(delimiter),
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_SIM_DIR: join(stack.workspaceDir, "sim"),
+						PRISMALENS_SIM_HOME: stack.workspaceDir,
 						PRISMALENS_CONDITIONS: stackConditions,
 					},
 					reuseExistingServer: false,
