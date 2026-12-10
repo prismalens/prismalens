@@ -127,7 +127,7 @@ jobs:
             scripts/release-notes.mjs
             scripts/release-artifacts.mjs
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # Each payload name scripts/release-artifacts.mjs lists, by name: what the index hashes is that list.
@@ -201,7 +201,7 @@ jobs:
             scripts/release-artifacts.mjs
             scripts/release-complete.mjs
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: The draft's assets are exactly the attached set
@@ -239,7 +239,7 @@ jobs:
         with:
           ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Download the draft's archives and SHA256SUMS
@@ -272,7 +272,7 @@ jobs:
           ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -316,7 +316,7 @@ jobs:
           ref: ${{ needs.draft.outputs.tag }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -495,7 +495,7 @@ jobs:
             scripts/release-notes.mjs
             scripts/release-artifacts.mjs
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Update release notes to use mirrored URLs
@@ -646,7 +646,7 @@ jobs:
         with:
           ref: ${{ needs.draft.outputs.tag }}
       - if: steps.npm.outputs.published != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - if: steps.npm.outputs.published != 'true'
