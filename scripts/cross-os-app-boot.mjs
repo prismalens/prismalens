@@ -287,7 +287,7 @@ globalThis.fetch = async (url, init) => {
 // Strip every inherited PRISMALENS_* key before setting our own. The workspace
 // dir is the ONLY thing that keeps this run away from a developer's real
 // ~/.prismalens database, so an inherited PRISMALENS_DB_URL or a stray
-// PRISMALENS_WORKSPACE_DIR must not survive into the child.
+// PRISMALENS_HOME must not survive into the child.
 const env = Object.fromEntries(
 	Object.entries(process.env).filter(([k]) => !k.startsWith("PRISMALENS_")),
 );
@@ -295,7 +295,7 @@ Object.assign(env, {
 	CI: process.env.CI ?? "true",
 	// Keeps an exported `off`; otherwise a local run counts as internal (#1021).
 	PRISMALENS_TELEMETRY: process.env.PRISMALENS_TELEMETRY || "internal",
-	PRISMALENS_WORKSPACE_DIR: workspace,
+	PRISMALENS_HOME: workspace,
 	PRISMALENS_HOST: "127.0.0.1",
 	PRISMALENS_PORT: String(port),
 });
@@ -702,7 +702,7 @@ console.log("==> an authenticated /api call succeeds after pairing");
 const pairOut = await runShimAsync(shim, [
 	"pair",
 	"--start-runs",
-	"--workspace",
+	"--home",
 	workspace,
 ]);
 const pairToken = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";

@@ -8,14 +8,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ensureAppDataDir } from "./app-data.js";
 
 describe("ensureAppDataDir (#1066)", () => {
-	const prevWorkspaceDir = process.env.PRISMALENS_WORKSPACE_DIR;
+	const prevWorkspaceDir = process.env.PRISMALENS_HOME;
 	const createdDirs: string[] = [];
 
 	afterEach(() => {
 		if (prevWorkspaceDir === undefined) {
-			delete process.env.PRISMALENS_WORKSPACE_DIR;
+			delete process.env.PRISMALENS_HOME;
 		} else {
-			process.env.PRISMALENS_WORKSPACE_DIR = prevWorkspaceDir;
+			process.env.PRISMALENS_HOME = prevWorkspaceDir;
 		}
 		for (const dir of createdDirs) {
 			rmSync(dir, { recursive: true, force: true });
@@ -29,7 +29,7 @@ describe("ensureAppDataDir (#1066)", () => {
 			`pl-appdata-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 		);
 		createdDirs.push(targetDir);
-		process.env.PRISMALENS_WORKSPACE_DIR = targetDir;
+		process.env.PRISMALENS_HOME = targetDir;
 
 		expect(existsSync(targetDir)).toBe(false);
 		const created = ensureAppDataDir();
@@ -52,7 +52,7 @@ describe("ensureAppDataDir (#1066)", () => {
 			expect(statSync(targetDir).mode & 0o777).toBe(0o755);
 		}
 
-		process.env.PRISMALENS_WORKSPACE_DIR = targetDir;
+		process.env.PRISMALENS_HOME = targetDir;
 		const created = ensureAppDataDir();
 		expect(created).toBe(targetDir);
 		expect(existsSync(targetDir)).toBe(true);

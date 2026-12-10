@@ -375,7 +375,7 @@ function up(sb, { tty = false, env = {}, args = [], port = sb.port } = {}) {
 		"up",
 		"--port",
 		String(port),
-		"--workspace",
+		"--home",
 		sb.workspace,
 		"--no-open",
 		...args,
@@ -500,7 +500,7 @@ const NPM_INSTALL_MS = 600_000;
 
 /** `pl pair --operator`, then POST /api/pairing/redeem: the cookie a browser would get. */
 async function pairOperator(sb, base, address) {
-	const args = ["pair", "--operator", "--workspace", sb.workspace];
+	const args = ["pair", "--operator", "--home", sb.workspace];
 	if (address) args.push("--address", address);
 	const { code, out } = await runPl(args, sb.env);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
@@ -897,7 +897,7 @@ async function checkHosts() {
 			[
 				"pair",
 				"--operator",
-				"--workspace",
+				"--home",
 				sb.workspace,
 				"--address",
 				`http://${name}:${sb.port}`,
@@ -976,7 +976,7 @@ console.log("${next}");
 		});
 	const launcherEnv = {
 		PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-		PRISMALENS_LAUNCHER_DIR: join(sb.dir, "launcher-cache"),
+		PRISMALENS_INSTALL_DIR: join(sb.dir, "launcher-cache"),
 	};
 	Object.assign(npmEnv, launcherEnv);
 	return { current, next, token };
@@ -1116,14 +1116,7 @@ async function checkRollback() {
 	try {
 		const inst = await run(
 			pl,
-			[
-				"service",
-				"install",
-				"--workspace",
-				sb.workspace,
-				"--port",
-				String(port),
-			],
+			["service", "install", "--home", sb.workspace, "--port", String(port)],
 			npmEnv,
 		);
 		assert(inst.code === 0, `pl service install: ${inst.out.slice(-400)}`);
@@ -1209,14 +1202,7 @@ async function checkOptOut() {
 	};
 	const install = async (extra) => {
 		const r = await pl(
-			[
-				"service",
-				"install",
-				"--workspace",
-				sb.workspace,
-				"--port",
-				String(sb.port),
-			],
+			["service", "install", "--home", sb.workspace, "--port", String(sb.port)],
 			extra,
 		);
 		assert(r.code === 0, `pl service install: ${r.out.slice(-400)}`);
@@ -1409,7 +1395,7 @@ async function main() {
 		cli: cliOf(join(prefix, "node_modules", "prismalens")),
 		launcherEnv: {
 			PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-			PRISMALENS_LAUNCHER_DIR: join(root, "launcher-cache"),
+			PRISMALENS_INSTALL_DIR: join(root, "launcher-cache"),
 		},
 		ptySpawn: (pty.default ?? pty).spawn,
 		stub: await startStub(),

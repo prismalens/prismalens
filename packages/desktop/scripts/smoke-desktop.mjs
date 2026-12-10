@@ -59,7 +59,7 @@ const child = spawn(bin, args, {
 		...process.env,
 		// Keeps an exported `off`; otherwise a local run counts as internal (#1021).
 		PRISMALENS_TELEMETRY: process.env.PRISMALENS_TELEMETRY || "internal",
-		PRISMALENS_WORKSPACE_DIR: workspace,
+		PRISMALENS_HOME: workspace,
 		PRISMALENS_DESKTOP_SMOKE: out,
 	},
 	stdio: "inherit",

@@ -151,7 +151,7 @@ jobs:
 
           port=3941
           ws_dir=$(mktemp -d)
-          env -i HOME="$HOME" PATH="$CLEAN_PATH" CI=true "$pkg_dir/bin/pl" up --port "$port" --workspace "$ws_dir" &
+          env -i HOME="$HOME" PATH="$CLEAN_PATH" CI=true "$pkg_dir/bin/pl" up --port "$port" --home "$ws_dir" &
           up_pid=$!
 
           i=0
@@ -212,7 +212,7 @@ jobs:
           $port = 3941
           $wsDir = Join-Path ([System.IO.Path]::GetTempPath()) ("pl-ws-" + [System.Guid]::NewGuid().ToString("N"))
           $env:CI = "true"
-          $p = Start-Process -FilePath "$pkgDir\bin\pl.cmd" -ArgumentList "up", "--port", "$port", "--workspace", "$wsDir" -PassThru
+          $p = Start-Process -FilePath "$pkgDir\bin\pl.cmd" -ArgumentList "up", "--port", "$port", "--home", "$wsDir" -PassThru
 
           $healthy = $false
           $i = 0

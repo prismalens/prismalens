@@ -45,7 +45,7 @@ it("commits a runtime write while another connection holds a read snapshot", asy
 
 it("keeps the caller responsive during a SQLite busy wait and isolates unrelated writes from rollback", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-event-loop-"));
-	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+	vi.stubEnv("PRISMALENS_HOME", workspace);
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "500");
 	resetConfig();
 	const { prisma } = await import("./client.js");

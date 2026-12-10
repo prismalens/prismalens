@@ -90,7 +90,7 @@ describe("repo-source.service", () => {
 
 	beforeEach(() => {
 		workspace = tmp("pl-workspace-");
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+		vi.stubEnv("PRISMALENS_HOME", workspace);
 		// Remove unless changed, so a released or swept clean worktree goes (the default keeps it).
 		setRunWorkspaceSource({
 			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),

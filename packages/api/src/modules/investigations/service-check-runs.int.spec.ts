@@ -21,7 +21,7 @@ const env = await vi.hoisted(async () => {
 	const os = await import("node:os");
 	const path = await import("node:path");
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-check-runs-"));
-	process.env.PRISMALENS_WORKSPACE_DIR = path.join(root, "data");
+	process.env.PRISMALENS_HOME = path.join(root, "data");
 	return { root };
 });
 

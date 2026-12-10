@@ -5,7 +5,7 @@
 // Huge-output conditions (#1101): huge.log, huge.paste and huge.binary, one thread each,
 // shaped as the app stores them: tool output already cut to its 4,000-character preview,
 // so the size rides on an agent's reply, a folded paste and an attached file.
-//   PRISMALENS_WORKSPACE_DIR=<dir> pnpm --filter @prismalens/api seed:huge-output [log|paste|binary|all]
+//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:huge-output [log|paste|binary|all]
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -220,11 +220,9 @@ function build(kind: Kind, start: number): Built {
 }
 
 async function main(): Promise<void> {
-	const dir = process.env.PRISMALENS_WORKSPACE_DIR;
+	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
-		throw new Error(
-			"Set PRISMALENS_WORKSPACE_DIR to the dev workspace to seed.",
-		);
+		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	const pick = process.argv[2] ?? "all";
 	const kinds: Kind[] =
 		pick === "all" ? ["log", "paste", "binary"] : [pick as Kind];

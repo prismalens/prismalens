@@ -27,7 +27,7 @@ const env = await vi.hoisted(async () => {
 	const root = fs.realpathSync(
 		fs.mkdtempSync(path.join(os.tmpdir(), "pl-lease-")),
 	);
-	process.env.PRISMALENS_WORKSPACE_DIR = path.join(root, "data");
+	process.env.PRISMALENS_HOME = path.join(root, "data");
 	return { root };
 });
 

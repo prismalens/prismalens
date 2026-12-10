@@ -8,10 +8,10 @@
 
 import { execSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
+import { homePaths } from "@prismalens/config";
 import { MigrationError, runMigrations } from "../src/migrator/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -33,12 +33,8 @@ function migrationsExist(): boolean {
 }
 
 function sqliteDbPath(): string {
-	// Matches @prismalens/config's buildSqliteUrl()/getAppDataDir(): the db file
-	// lives in the app data dir (~/.prismalens by default, or
-	// PRISMALENS_WORKSPACE_DIR).
-	const appDataDir =
-		process.env.PRISMALENS_WORKSPACE_DIR || join(homedir(), ".prismalens");
-	return join(appDataDir, "prismalens.db");
+	// The same home `pl up` resolves: a source checkout's dev home unless PRISMALENS_HOME is set.
+	return join(homePaths().home, "prismalens.db");
 }
 
 function seed(): void {

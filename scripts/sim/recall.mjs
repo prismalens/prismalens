@@ -198,7 +198,7 @@ async function make(/** @type {string[]} */ argv) {
 			cwd: ROOT,
 			windowsHide: true,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+			env: { ...process.env, PRISMALENS_HOME: state.workspace },
 		},
 	).match(/\/pair#([^\s#]+)/)?.[1];
 	if (!token) throw new Error("the pair command printed no link");

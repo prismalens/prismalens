@@ -15,6 +15,19 @@ port=3942
 fail() { echo "SMOKE FAIL: $*" >&2; exit 1; }
 pass() { echo "ok - $*"; }
 
+# The cross-version path starts at 0.6.0: 0.5.x has no upgrade path. Only major.minor.patch
+# counts, so 0.6.0-nightly.X is at the floor and 0.5.7-nightly.Y is below it.
+if [ -n "$old_version" ]; then
+	v_core=${old_version%%[-+]*}
+	case "$v_core" in *[!0-9.]* | .* | *..* | *. | *.*.*.*) fail "the old version '$old_version' is not major.minor.patch" ;; esac
+	case "$v_core" in *.*.*) ;; *) fail "the old version '$old_version' is not major.minor.patch" ;; esac
+	v_major=${v_core%%.*} v_rest=${v_core#*.}
+	v_minor=${v_rest%%.*}
+	if [ "$v_major" -eq 0 ] && [ "$v_minor" -lt 6 ]; then
+		fail "cross-version smoke starts at 0.6.0; 0.5.x has no upgrade path"
+	fi
+fi
+
 # A release-shaped base URL, <base>/v<version>/{archive,SHA256SUMS}; old and new
 # can share a version number before the release bumps it, hence the label.
 stage() {
@@ -31,14 +44,14 @@ run_installer() {
 	r_base=$1
 	shift
 	env -i HOME="$work/home" PATH="${SHIM:+$SHIM:}$clean_path" SHELL=/bin/bash \
-		PRISMALENS_HOME="${PL_HOME:-$work/home/.local/share/prismalens}" PRISMALENS_WORKSPACE_DIR="${PL_WS:-}" \
+		PRISMALENS_INSTALL_DIR="${PL_HOME:-$work/home/.local/share/prismalens}" PRISMALENS_HOME="${PL_WS:-}" \
 		PRISMALENS_RELEASE_BASE_URL="$r_base" sh "$installer" "$@"
 }
 
 # POSIX sh has no `local`: the names are prefixed so they can't clobber callers'.
 health() {
 	h_ws=$1 h_pl=$2
-	env -i HOME="$work/home" PATH="$clean_path" CI=true "$h_pl" up --port "$port" --workspace "$h_ws" >"$work/up.log" 2>&1 &
+	env -i HOME="$work/home" PATH="$clean_path" CI=true "$h_pl" up --port "$port" --home "$h_ws" >"$work/up.log" 2>&1 &
 	pid=$!
 	i=0
 	while [ $i -lt 90 ]; do
@@ -239,7 +252,7 @@ printf '1\n' >"$work/userns-on"
 run_app_installer() {
 	env -i HOME="${APP_HOME:-$work/home}" PATH="${SHIM:+$SHIM:}$clean_path" SHELL=/bin/bash DISPLAY=:99 PRISMALENS_DESKTOP="${PRISMALENS_DESKTOP:-$want_app}" \
 		PRISMALENS_USERNS_SYSCTL="${USERNS:-$work/userns-off}" PRISMALENS_APPARMOR_PROFILE="$work/apparmor.d/prismalens" \
-		PRISMALENS_HOME="${PL_HOME:-${APP_HOME:-$work/home}/.local/share/prismalens}" \
+		PRISMALENS_INSTALL_DIR="${PL_HOME:-${APP_HOME:-$work/home}/.local/share/prismalens}" \
 		PRISMALENS_RELEASE_BASE_URL="${APP_BASE:-$app_base}" sh "$installer" --version "$new_version" --no-modify-path "$@"
 }
 # covering_profile <data root> <file>: the profile the printed command puts in place for that
@@ -305,12 +318,18 @@ printf 'users own' >"$work/home/stuff/notes"
 out=$(PL_HOME="$work/home/stuff" run_installer "$app_base" --uninstall 2>&1) || { echo "$out"; fail "uninstall of a folder with no receipt"; }
 [ "$(cat "$work/home/stuff/notes")" = "users own" ] || fail "uninstall deleted a folder the installer didn't make"
 case "$out" in *"holds no receipt from this installer, so it was left as it is"*) ;; *) echo "$out"; fail "uninstall didn't say why it left the folder" ;; esac
-(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" --version "$new_version" --no-modify-path --no-desktop) >/dev/null 2>&1 || fail "install with the data root as the workspace"
-printf 'db' >"$work/home/ws/prismalens.db"
-out=$(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" --uninstall 2>&1) || { echo "$out"; fail "uninstall with the data root as the workspace"; }
-[ "$(cat "$work/home/ws/prismalens.db")" = db ] || fail "uninstall deleted the workspace"
-case "$out" in *"Your workspace is inside $work/home/ws, so $work/home/ws was left as it is"*) ;; *) echo "$out"; fail "uninstall didn't say it kept the workspace" ;; esac
-pass "uninstall: a folder without its receipt, or holding the workspace, is left as it is"
+# A home equal to the install folder is refused before any lock or download, by install and uninstall.
+mkdir -p "$work/home/ws" && printf 'db' >"$work/home/ws/prismalens.db"
+eq_before=$(cd "$work/home/ws" && find . | LC_ALL=C sort && cksum prismalens.db)
+eq_msg="PRISMALENS_HOME ($work/home/ws) and the install folder ($work/home/ws) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+for eq_args in "--version $new_version --no-modify-path --no-desktop" "--uninstall"; do
+	# shellcheck disable=SC2086
+	if out=$(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" $eq_args 2>&1); then echo "$out"; fail "equal home and install folder: '$eq_args' was not refused"; fi
+	case "$out" in *"$eq_msg"*) ;; *) echo "$out"; fail "equal home and install folder: '$eq_args' didn't print the overlap refusal" ;; esac
+	eq_after=$(cd "$work/home/ws" && find . | LC_ALL=C sort && cksum prismalens.db)
+	[ "$eq_after" = "$eq_before" ] || fail "equal home and install folder: '$eq_args' changed the folder"
+done
+pass "uninstall: a folder without its receipt is left as it is; a home equal to the install folder is refused by install and uninstall with the overlap message, exit non-zero, folder and prismalens.db unchanged"
 
 # A link at the receipt's path: replaced by the receipt, the file it pointed to left as it was.
 rm -rf "$work/home" && mkdir -p "$work/home"

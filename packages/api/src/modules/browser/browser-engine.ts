@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import type { BrowserContext } from "playwright-core";
 
 /** A tab's CSS-pixel size until a pane reports its own; the page then takes the pane's size. */
@@ -66,6 +67,7 @@ export async function launchEngine(
 					"--disable-features=PasswordManagerOnboarding,AutofillServerCommunication",
 				],
 				timeout,
+				env: engineEnv(process.env, tmpdir(), process.platform),
 			});
 			return { context, name: t.name };
 		} catch (e) {
@@ -73,6 +75,22 @@ export async function launchEngine(
 		}
 	}
 	return null;
+}
+
+/**
+ * Chrome binds `<TMPDIR>/com.google.Chrome.XXXXXX/SingletonSocket` and aborts when that passes
+ * the Unix socket limit (104 bytes on macOS); a longer TMPDIR is swapped for /tmp.
+ */
+export const SOCKET_TMPDIR_MAX = 56;
+
+/** The environment the engine starts with: the server's own, with a TMPDIR short enough for Chrome's socket. */
+export function engineEnv(
+	env: NodeJS.ProcessEnv,
+	temp: string,
+	platform: NodeJS.Platform,
+): NodeJS.ProcessEnv {
+	if (platform === "win32" || temp.length <= SOCKET_TMPDIR_MAX) return env;
+	return { ...env, TMPDIR: "/tmp" };
 }
 
 /** One try's reason: its first error line, and whether Playwright's launch timeout hit. */

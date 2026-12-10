@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 5_000 }); // slowest test 4 ms; 3x, rounded up to th
 // migrated database and write to their own log directory.
 const WORKSPACE = mkdtempSync(join(tmpdir(), "pl-startup-logging-"));
 const originalEnv = { ...process.env };
-process.env.PRISMALENS_WORKSPACE_DIR = join(WORKSPACE, "data");
+process.env.PRISMALENS_HOME = join(WORKSPACE, "data");
 
 const DEBUG = 20;
 const INFO = 30;

@@ -35,12 +35,12 @@ test("on Windows the launcher path and each argument are quoted into one command
 	assert.deepEqual(
 		launcherCommand(
 			"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd",
-			["pair", "--workspace", "C:/Users/a b/workspace"],
+			["pair", "--home", "C:/Users/a b/workspace"],
 			true,
 		),
 		{
 			command:
-				'"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd" "pair" "--workspace" "C:/Users/a b/workspace"',
+				'"C:/Users/a b/pl-intake/node_modules/.bin/pl.cmd" "pair" "--home" "C:/Users/a b/workspace"',
 			args: [],
 			shell: true,
 		},

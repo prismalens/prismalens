@@ -24,7 +24,7 @@ beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-update-"));
 	dataDir = join(workspace, "prismalens");
 	saved = { ...process.env };
-	process.env.PRISMALENS_WORKSPACE_DIR = workspace;
+	process.env.PRISMALENS_HOME = workspace;
 	// A fresh cache that already knows NEXT, so nothing asks GitHub.
 	writeFileSync(
 		join(workspace, "update-check.json"),

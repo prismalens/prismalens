@@ -18,7 +18,7 @@ function arg(name) {
 
 async function main() {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	const token =
 		arg("--token") ??
 		(workspace
@@ -29,7 +29,7 @@ async function main() {
 			: undefined);
 	if (!token)
 		throw new Error(
-			"Pass --token, or set PRISMALENS_WORKSPACE_DIR to the server's workspace.",
+			"Pass --token, or set PRISMALENS_HOME to the server's workspace.",
 		);
 	const labels = {
 		alertname: `Checkout 502s child walk fake-session:child-walk`,

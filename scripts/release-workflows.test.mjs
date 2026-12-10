@@ -1794,14 +1794,14 @@ test(
 // the app does, then writes, lingers and exits as told, releasing the lock unless KEEP_LOCK.
 const FAKE_APP = [
 	"@echo off",
-	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_WORKSPACE_DIR% cwd=%CD%',
-	'mkdir "%PRISMALENS_WORKSPACE_DIR%" 2>nul',
-	'>"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
-	'if exist "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
+	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_HOME% cwd=%CD%',
+	'mkdir "%PRISMALENS_HOME%" 2>nul',
+	'>"%PRISMALENS_HOME%\\prismalens.lock" echo held',
+	'if exist "%PRISMALENS_HOME%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
 	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
 	'>"%APP_READY%" echo ready',
 	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
-	'if not defined KEEP_LOCK del "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock"',
+	'if not defined KEEP_LOCK del "%PRISMALENS_HOME%\\prismalens.lock"',
 	"exit %APP_EXIT%",
 	"",
 ].join("\r\n");
@@ -3430,4 +3430,59 @@ test("no step in either build workflow reads the tag checkout's artifact-budgets
 		),
 	);
 	assert.deepEqual(readers, []);
+});
+
+/** Runs the zip-stamp step on a zip holding `entries`, on a runner whose image has no `unzip`. */
+function zipStamp(entries) {
+	const dir = mkdtempSync(join(tmpdir(), "pl-zipstamp-"));
+	const zip = join(dir, "app.zip");
+	const made = spawnSync(
+		"python",
+		[
+			"-c",
+			"import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w')\nfor n,b in json.loads(sys.argv[2]).items(): z.writestr(n,b)\nz.close()",
+			zip,
+			JSON.stringify(entries),
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(made.status, 0, made.stderr);
+	const bin = join(dir, "bin");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "unzip"),
+		'#!/usr/bin/env bash\necho "unzip: command not found" >&2\nexit 127\n',
+	);
+	chmodSync(join(bin, "unzip"), 0o755);
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"The zip's app is stamped zip",
+	);
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}`],
+		{
+			cwd: dir,
+			encoding: "utf8",
+			env: { ...process.env, ZIP: "app.zip", STEP_STUBS: bin },
+		},
+	);
+	return { status: r.status, stdout: r.stdout.trim() };
+}
+
+test("the zip-stamp step reads resources/app-owner.json with no unzip on the runner: ok for zip, an error for another stamp or none", () => {
+	const top = "PrismaLens-win32-x64/resources";
+	assert.deepEqual(
+		[
+			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"zip"}' }),
+			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"nsis"}' }),
+			zipStamp({ [`${top}/app.asar`]: "x" }),
+		],
+		[
+			{ status: 0, stdout: 'ok: {"kind":"zip"}' },
+			{ status: 1, stdout: `::error::the zip's stamp is '{"kind":"nsis"}'` },
+			{ status: 1, stdout: "::error::no resources/app-owner.json in app.zip" },
+		],
+	);
 });

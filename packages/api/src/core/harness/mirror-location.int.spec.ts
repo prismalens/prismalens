@@ -55,8 +55,8 @@ const snap = (url: string, dest: string, run: string) =>
 
 beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "pl-copies-"));
-	saved = process.env.PRISMALENS_WORKSPACE_DIR;
-	process.env.PRISMALENS_WORKSPACE_DIR = join(tmp, "app");
+	saved = process.env.PRISMALENS_HOME;
+	process.env.PRISMALENS_HOME = join(tmp, "app");
 	setMirrorLocations(null);
 	// Remove unless changed, so a released worktree lets go of its copy (the default keeps it).
 	setRunWorkspaceSource({
@@ -71,8 +71,8 @@ beforeEach(() => {
 afterEach(() => {
 	setRunWorkspaceSource(null);
 	setMirrorLocations(null);
-	if (saved === undefined) delete process.env.PRISMALENS_WORKSPACE_DIR;
-	else process.env.PRISMALENS_WORKSPACE_DIR = saved;
+	if (saved === undefined) delete process.env.PRISMALENS_HOME;
+	else process.env.PRISMALENS_HOME = saved;
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 });
 

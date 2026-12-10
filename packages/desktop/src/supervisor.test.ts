@@ -212,7 +212,7 @@ describe("supervisor", () => {
 				"/path/to/prismalens.js",
 				"pair",
 				"--operator",
-				"--workspace",
+				"--home",
 				"/home/u/.prismalens",
 			]);
 			expect(plan.env.ELECTRON_RUN_AS_NODE).toBe("1");
@@ -239,7 +239,7 @@ describe("supervisor", () => {
 			]);
 		});
 
-		it("appends --workspace only when given", () => {
+		it("appends --home only when given", () => {
 			const withoutWs = backendSpawn({
 				execPath: "/path/to/electron",
 				backendMain: "/path/to/prismalens.js",
@@ -271,7 +271,7 @@ describe("supervisor", () => {
 				"--host",
 				"127.0.0.1",
 				"--no-open",
-				"--workspace",
+				"--home",
 				"/data/custom-workspace",
 			]);
 		});

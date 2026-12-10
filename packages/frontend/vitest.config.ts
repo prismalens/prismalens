@@ -17,7 +17,8 @@ export default defineConfig({
 				}
 			: {}),
 		// Unit tests render the registry and markdown in one pass (src/test-setup.ts).
-		setupFiles: ["./src/test-setup.ts"],
+		globalSetup: ["../../vitest.home.global.mts"],
+		setupFiles: ["../../vitest.home.setup.mts", "./src/test-setup.ts"],
 		include: [
 			"src/**/*.test.ts",
 			"src/**/*.test.tsx",

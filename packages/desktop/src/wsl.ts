@@ -10,7 +10,12 @@
  * Everything here is pure so it is testable off Windows.
  */
 
-import type { WorkspaceLockState } from "@prismalens/config";
+import {
+	overlapMessage,
+	relativeHomeMessage,
+	retiredWorkspaceMessage,
+	type WorkspaceLockState,
+} from "@prismalens/config";
 import type { BackendSpawn, Target } from "./supervisor.js";
 
 export interface WslSettings {
@@ -108,8 +113,19 @@ PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd: -)
 export PATH
 `;
 
-/** Reads the distro's default workspace: lock, owner liveness, port, `pl`, service unit. */
-export const PROBE_SCRIPT = `d="\${PRISMALENS_WORKSPACE_DIR:-$HOME/.prismalens}"
+/**
+ * Reads the distro's home as `homePaths()` resolves it (PRISMALENS_HOME, else ~/.prismalens):
+ * lock, owner liveness, port, `pl`, service unit. A retired variable or a home overlapping the
+ * install folder is reported instead, without reading further.
+ */
+export const PROBE_SCRIPT = `if [ -n "\${PRISMALENS_WORKSPACE_DIR:-}" ]; then echo "retired=$PRISMALENS_WORKSPACE_DIR"; exit 0; fi
+d="\${PRISMALENS_HOME:-$HOME/.prismalens}"
+case "$d" in /*) ;; *) echo "relative=$d"; exit 0 ;; esac
+i="\${PRISMALENS_INSTALL_DIR:-\${XDG_DATA_HOME:-$HOME/.local/share}/prismalens}"
+rd=$(realpath -m -- "$d" 2>/dev/null || printf %s "$d")
+ri=$(realpath -m -- "$i" 2>/dev/null || printf %s "$i")
+case "$rd/" in "$ri/"*) echo "overlap=$d|$i"; exit 0 ;; esac
+case "$ri/" in "$rd/"*) echo "overlap=$d|$i"; exit 0 ;; esac
 command -v pl >/dev/null 2>&1 && echo "pl=1"
 [ -f "$HOME/.config/systemd/user/prismalens.service" ] && echo "service=1"
 [ -f "$d/instance.json" ] && echo "instance=$(tr -d '\\n' < "$d/instance.json")"
@@ -129,6 +145,8 @@ export interface WslProbe {
 	port: number | null;
 	/** The workspace's instance id, from the same `instance.json`. */
 	instanceId: string | null;
+	/** Why the distro's roots are refused (retired variable, overlapping roots), or null. */
+	refused: string | null;
 }
 
 export function parseProbe(stdout: string): WslProbe {
@@ -164,7 +182,18 @@ export function parseProbe(stdout: string): WslProbe {
 					}
 				: { kind: "unreadable", ageMs: 0 };
 	}
+	const overlap = fields.get("overlap")?.split("|");
+	const retired = fields.get("retired");
+	const relative = fields.get("relative");
 	return {
+		refused:
+			retired !== undefined
+				? retiredWorkspaceMessage(retired)
+				: relative !== undefined
+					? relativeHomeMessage(relative)
+					: overlap
+						? overlapMessage(overlap[0] ?? "", overlap[1] ?? "")
+						: null,
 		hasPl: fields.get("pl") === "1",
 		hasService: fields.get("service") === "1",
 		lock,
@@ -178,13 +207,16 @@ export function parseProbe(stdout: string): WslProbe {
 
 export type WslPlan =
 	| { kind: "attach"; target: Target; pid: number }
-	| { kind: "none"; reason: "nothing-running" };
+	| { kind: "none"; reason: "nothing-running" }
+	| { kind: "none"; reason: "refused"; message: string };
 
 /**
  * Attach to the live owner, reached on localhost whatever the bind inside the
  * distro; anything else is nothing running, which is a dialog, never a spawn.
  */
 export function planWslLaunch(probe: WslProbe): WslPlan {
+	if (probe.refused)
+		return { kind: "none", reason: "refused", message: probe.refused };
 	if (probe.lock.kind === "held") {
 		return {
 			kind: "attach",

@@ -4,11 +4,12 @@
 // No launcher move goes to an older version, and its comparator is the app's (#1239).
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+// A namespace import: a missing export fails its own test, not the whole file.
 import {
 	HOST,
 	installLauncher,
@@ -17,7 +18,6 @@ import {
 	release,
 	workdir,
 } from "./fixtures.mjs";
-// A namespace import: a missing export fails its own test, not the whole file.
 import * as launcher from "./launcher.mjs";
 
 const VECTORS = JSON.parse(
@@ -86,17 +86,6 @@ test("downgradeRefusal refuses only an older version, without restore or PRISMAL
 	assert.equal(launcher.downgradeRefusal(want, undefined, { env: {} }), null);
 });
 
-test("defaultWorkspace is PRISMALENS_WORKSPACE_DIR, else ~/.prismalens, never PRISMALENS_HOME", () => {
-	assert.equal(
-		launcher.defaultWorkspace({ PRISMALENS_WORKSPACE_DIR: "/w" }),
-		"/w",
-	);
-	assert.equal(
-		launcher.defaultWorkspace({ PRISMALENS_HOME: "/runtime" }),
-		join(homedir(), ".prismalens"),
-	);
-});
-
 const nightlyRelease = (version, over = {}) => ({
 	tag_name: `v${version}`,
 	draft: false,
@@ -133,7 +122,7 @@ test("newestNightly never goes below its floor, and is null when nothing qualifi
 function setup(own, versions) {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
-	const cache = join(dir, "cache");
+	const cache = join(dir, "install", "npm");
 	const workspace = join(dir, "ws");
 	mkdirSync(workspace);
 	for (const v of versions) release(mirror, v);
@@ -144,9 +133,9 @@ function setup(own, versions) {
 		workspace,
 		bin: installLauncher(join(dir, "pkg"), own),
 		env: {
-			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_INSTALL_DIR: dirname(cache),
 			PRISMALENS_RELEASE_BASE_URL: pathToFileURL(mirror).href,
-			PRISMALENS_WORKSPACE_DIR: workspace,
+			PRISMALENS_HOME: workspace,
 			PRISMALENS_ALLOW_DOWNGRADE: "",
 		},
 	};
@@ -263,7 +252,7 @@ function migrated(workspace, names) {
 const SKEW = (version) =>
 	`records a migration PrismaLens ${version} does not ship (20261117000000_threads)`;
 
-test("a switch given no --workspace checks the default workspace's migrations", async () => {
+test("a switch given no --home checks the default workspace's migrations", async () => {
 	const { bin, mirror, cache, workspace, env } = setup("0.5.6", ["0.5.6"]);
 	release(mirror, N3);
 	await ok(bin, ["--exit", "0"], env);
@@ -324,7 +313,7 @@ test("a pruned, uncached nightly starts no runtime, exits non-zero and prints th
 	assert.equal(pointerText(s.cache), before);
 });
 
-test("the printed command, with no runtime and no --workspace, moves to the newest nightly", async () => {
+test("the printed command, with no runtime and no --home, moves to the newest nightly", async () => {
 	const s = await prunedNightly();
 	release(s.mirror, N10);
 	const env = withReleases(s, [N3, N10]);

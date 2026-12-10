@@ -8,7 +8,7 @@
 // Point --ui at a built UI (the API serving PRISMALENS_STATIC_DIR): a dev server's unbundled modules
 // cost a round trip each on this link. Wrap it in a hard timeout; it prints one JSON line per surface.
 // `--stamp` writes the huge.diff stamp (scripts/fakes/conditions/stamp.mjs) from the Changes pane.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/huge-diff-measure.mjs --ui http://127.0.0.1:3420 --thread <id> [--out <dir>] [--width 1440] [--fast] [--stamp]
+//   PRISMALENS_HOME=<ws> node scripts/fakes/huge-diff-measure.mjs --ui http://127.0.0.1:3420 --thread <id> [--out <dir>] [--width 1440] [--fast] [--stamp]
 import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";

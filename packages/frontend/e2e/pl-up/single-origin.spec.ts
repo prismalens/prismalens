@@ -90,7 +90,7 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 }) => {
 	const out = execFileSync(
 		join(prefix, "node_modules", ".bin", "pl"),
-		["pair", "--workspace", join(prefix, "workspace")],
+		["pair", "--home", join(prefix, "workspace")],
 		{ encoding: "utf8" },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];

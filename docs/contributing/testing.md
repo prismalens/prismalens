@@ -11,6 +11,8 @@ Test behaviour once its shape settles. The app changes weekly, so a test pins wh
 - A change cleans up the test files it touches: cut tests of DOM, framework or language basics, type-checker guarantees, implementation details, or another test's claim at the same seam; move a slow or timer-based test that guards real behaviour to a fake clock or an event wait; keep real-time race guards, coverage floors and any test that alone kills a mutant; list each cut in the PR body.
 - Coverage shows a reviewer what is untested. Each package's floor in its `vitest.config.ts` is a ratchet: raise it, never lower it. On a PR, the *Unit tests* job lists the added lines no test runs, in its summary and as notices on the diff (`scripts/changed-line-coverage.mjs`); it never fails.
 
+Each test file gets a home: `vitest.home.global.mts`.
+
 A frontend unit test that reaches the API fails (`packages/frontend/src/test-setup.ts`): mock the hook or give the component the data it reads. Every PR touching `packages/frontend` ships or extends a spec covering its changed surface.
 
 ## Time and timeouts

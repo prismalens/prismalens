@@ -23,7 +23,7 @@ setup("pair the bar checks' browser with the sim", async ({ browser }) => {
 		{
 			encoding: "utf8",
 			cwd: resolve(import.meta.dirname, "../../../.."),
-			env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+			env: { ...process.env, PRISMALENS_HOME: state.workspace },
 		},
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];

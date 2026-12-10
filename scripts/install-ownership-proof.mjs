@@ -151,7 +151,7 @@ const appPackage = (build) =>
 			? "prismalens-app-nightly"
 			: "prismalens-app@nightly";
 const npmEnv = {
-	PRISMALENS_LAUNCHER_DIR: join(scratch, "npm-runtime"),
+	PRISMALENS_INSTALL_DIR: join(scratch, "npm-runtime"),
 	PRISMALENS_RELEASE_BASE_URL: pathToFileURL(release).href,
 };
 
@@ -298,7 +298,7 @@ async function installScript(dir, childEnv, build) {
 	const bin = join(dir, "bin");
 	const installerEnv = {
 		...childEnv,
-		PRISMALENS_HOME: join(dir, "data"),
+		PRISMALENS_INSTALL_DIR: join(dir, "data"),
 		PRISMALENS_INSTALL_BIN_DIR: bin,
 		PRISMALENS_NO_MODIFY_PATH: "1",
 		PRISMALENS_RELEASE_BASE_URL: mirror,
@@ -329,7 +329,7 @@ async function installScript(dir, childEnv, build) {
 		owner,
 		pl: join(bin, shim),
 		version: build,
-		extraEnv: { PRISMALENS_HOME: join(dir, "data") },
+		extraEnv: { PRISMALENS_INSTALL_DIR: join(dir, "data") },
 	};
 }
 
@@ -666,7 +666,7 @@ async function verifyScriptSwitch() {
 	);
 	const dir = join(scratch, "installer-switch");
 	const workspace = await workspaceAt(join(dir, "ws"));
-	const childEnv = { ...env, PRISMALENS_WORKSPACE_DIR: workspace };
+	const childEnv = { ...env, PRISMALENS_HOME: workspace };
 	for (const build of [priorVersion, nightlyVersion, version]) {
 		const copy = await installScript(dir, childEnv, build);
 		const runEnv = {
@@ -764,7 +764,7 @@ try {
 			writeFileSync(join(profile, "move-to-applications-declined"), "");
 			const childEnv = {
 				...env,
-				PRISMALENS_WORKSPACE_DIR: workspace,
+				PRISMALENS_HOME: workspace,
 				PRISMALENS_HOST: "127.0.0.1",
 				XDG_DATA_HOME: join(dir, "xdg"),
 				PL_PROOF_PROFILE: profile,

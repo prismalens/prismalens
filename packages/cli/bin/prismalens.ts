@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { resolve } from "node:path";
 import { type CommandDef, defineCommand, runMain, showUsage } from "citty";
 import consola from "consola";
 import { cliVersion } from "../src/version.js";
@@ -39,6 +40,42 @@ process.emit = ((name: string, ...args: unknown[]) => {
 		typeof originalEmit
 	>);
 }) as typeof process.emit;
+
+// The home is settled before any command runs, so a refused one changes nothing (fslayout1 §2.1).
+const argv = process.argv.slice(2);
+const flag = (name: string) => {
+	const at = argv.findIndex((a) => a === name || a.startsWith(`${name}=`));
+	if (at === -1) return undefined;
+	const arg = argv[at] as string;
+	return arg.includes("=")
+		? arg.slice(arg.indexOf("=") + 1)
+		: (argv[at + 1] ?? "");
+};
+if (flag("--workspace") !== undefined) {
+	consola.error(
+		"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
+	);
+	process.exit(1);
+}
+const homeFlag = flag("--home");
+if (homeFlag === "") {
+	consola.error("--home needs a folder, got an empty value");
+	process.exit(1);
+}
+if (homeFlag) process.env.PRISMALENS_HOME = resolve(homeFlag);
+const asksHelp = ["--help", "-h", "--version", "-v"].some((a) =>
+	argv.includes(a),
+);
+if (argv.length > 0 && !asksHelp) {
+	const { homePaths, HomePathsError } = await import("@prismalens/config");
+	try {
+		homePaths();
+	} catch (error) {
+		if (!(error instanceof HomePathsError)) throw error;
+		consola.error(error.message);
+		process.exit(1);
+	}
+}
 
 /**
  * Lazily import a command body's default export from src/cli. The specifier is

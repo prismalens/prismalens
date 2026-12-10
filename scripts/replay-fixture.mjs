@@ -156,7 +156,7 @@ async function main() {
 	save(
 		"doctor.txt",
 		run(bin, ["doctor"], {
-			env: { ...process.env, PRISMALENS_WORKSPACE_DIR: workspace },
+			env: { ...process.env, PRISMALENS_HOME: workspace },
 		}),
 	);
 
@@ -170,7 +170,7 @@ async function main() {
 		stdio: ["ignore", "pipe", "pipe"],
 		env: {
 			...process.env,
-			PRISMALENS_WORKSPACE_DIR: workspace,
+			PRISMALENS_HOME: workspace,
 			PRISMALENS_LOG_CONSOLE: "verbose",
 			PRISMALENS_HOST: "127.0.0.1",
 			PRISMALENS_PORT: PORT,
@@ -194,7 +194,7 @@ async function main() {
 	if (!ready)
 		throw new Error(`pl up not ready in 120s:\n${bootLog.slice(-3000)}`);
 
-	const pairOut = run(bin, ["pair", "--start-runs", "--workspace", workspace]);
+	const pairOut = run(bin, ["pair", "--start-runs", "--home", workspace]);
 	const pairToken = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
 	let cookie = "";
 	const api = async (path, init = {}) => {

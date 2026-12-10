@@ -20,7 +20,7 @@ describe("device pairing on real migrated SQLite", () => {
 	let prisma: typeof import("@prismalens/database").prisma;
 
 	beforeAll(async () => {
-		process.env.PRISMALENS_WORKSPACE_DIR = dir;
+		process.env.PRISMALENS_HOME = dir;
 		execSync("pnpm exec prisma migrate deploy --config prisma.config.ts", {
 			cwd: resolve(
 				fileURLToPath(new URL(".", import.meta.url)),

@@ -26,7 +26,7 @@ describe("buildPlan", () => {
 		expect(plan.program).toEqual(["/home/u/.local/bin/pl", "up", "--no-open"]);
 		expect(plan.env).toEqual({
 			PATH: "/home/u/.local/bin:/usr/bin",
-			PRISMALENS_WORKSPACE_DIR: "/home/u/.prismalens",
+			PRISMALENS_HOME: "/home/u/.prismalens",
 			PRISMALENS_PORT: "3170",
 			PRISMALENS_SERVICE: "1",
 			PRISMALENS_ALLOWED_HOSTS: "box.tailnet",
@@ -66,7 +66,7 @@ describe("buildPlan", () => {
 				HTTPS_PROXY: "http://alice:pr0xy-S3CRET@proxy.corp:3128",
 				no_proxy: "localhost,.corp",
 				NODE_EXTRA_CA_CERTS: "certs/corp.pem",
-				PRISMALENS_LAUNCHER_DIR: "cache",
+				PRISMALENS_INSTALL_DIR: "cache",
 				PRISMALENS_RELEASE_BASE_URL: "https://bot:t0ken-S3CRET@artifactory.corp/artifactory/prismalens",
 			},
 		});
@@ -77,7 +77,7 @@ describe("buildPlan", () => {
 			'Environment="PRISMALENS_RELEASE_BASE_URL=https://artifactory.corp/artifactory/prismalens"',
 		);
 		expect(unit).toMatch(/Environment="NODE_EXTRA_CA_CERTS=(\/|[A-Z]:\\\\).*corp\.pem"/);
-		expect(unit).toMatch(/Environment="PRISMALENS_LAUNCHER_DIR=(\/|[A-Z]:\\\\).*cache"/);
+		expect(unit).toMatch(/Environment="PRISMALENS_INSTALL_DIR=(\/|[A-Z]:\\\\).*cache"/);
 		expect(unit).not.toContain("S3CRET");
 		expect(net.warnings).toHaveLength(2);
 		expect(net.warnings[0]).toMatch(/^PRISMALENS_RELEASE_BASE_URL holds a user and password; the service gets https:\/\/artifactory\.corp\/artifactory\/prismalens without them/);
@@ -180,7 +180,7 @@ describe("renderSystemdUnit", () => {
 	});
 	it("escapes systemd specifiers", () => {
 		const odd = renderSystemdUnit(buildPlan({ ...basics, workspace: "/w/100%" }));
-		expect(odd).toContain('Environment="PRISMALENS_WORKSPACE_DIR=/w/100%%"');
+		expect(odd).toContain('Environment="PRISMALENS_HOME=/w/100%%"');
 	});
 });
 
