@@ -234,13 +234,13 @@ type RedirectProc = Pick<NodeJS.Process, "env" | "platform" | "once">;
  */
 export function openTarget(
 	url: string,
-	workspaceDir: string,
+	runDir: string,
 	proc: RedirectProc = process,
 ): string | null {
 	if (proc.env.WSL_DISTRO_NAME || proc.env.WSL_INTEROP) return null;
 	let file: string;
 	try {
-		file = writeRedirectFile(url, join(workspaceDir, "run"));
+		file = writeRedirectFile(url, runDir);
 	} catch {
 		return null;
 	}
