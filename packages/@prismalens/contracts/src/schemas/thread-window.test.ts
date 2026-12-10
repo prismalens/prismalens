@@ -473,8 +473,15 @@ describe("indexEntryOf never shows a stop's stored text (#1101 category 23)", ()
 });
 
 describe("a cut turn's cause words (#1334 L3)", () => {
-	it("INTERRUPT_CAUSES lists all five PR3 causes in order", () => {
-		expect(INTERRUPT_CAUSES).toEqual(["restart", "agent_exit", "sign_in", "sleep", "reopen"]);
+	it("INTERRUPT_CAUSES lists all six causes in order, provider last", () => {
+		expect(INTERRUPT_CAUSES).toEqual([
+			"restart",
+			"agent_exit",
+			"sign_in",
+			"sleep",
+			"reopen",
+			"provider",
+		]);
 	});
 
 	it.each([
@@ -657,6 +664,18 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 });
 
 describe("L3-03 provider interrupt cause and ResumeCutSchema.skip (#1334)", () => {
+	it("interruptedLabel(provider) reads the exact label", () => {
+		expect(interruptedLabel("provider")).toBe("Interrupted: the provider refused the message");
+	});
+
+	it("interruptedWhen(provider, agent) names the agent's model provider", () => {
+		expect(interruptedWhen("provider", "Codex")).toBe("Codex's model provider refused the message");
+	});
+
+	it("interruptedStatus(provider) reads the exact status", () => {
+		expect(interruptedStatus("provider")).toBe("Provider refused the message");
+	});
+
 	it("INTERRUPT_CAUSES includes provider", () => {
 		expect(INTERRUPT_CAUSES).toContain("provider");
 	});

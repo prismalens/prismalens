@@ -352,7 +352,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		});
 		const cut = await eventually(
 			() => row(initial.id),
-			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
 			"provider-refused turn to settle",
 			20_000,
 		);
@@ -419,7 +419,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		});
 		const cut = await eventually(
 			() => row(initial.id),
-			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
 			"provider-refused turn to settle",
 			20_000,
 		);
@@ -469,6 +469,8 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	it("skip: true when fork is offered forks at last good message without PL-POISON", async () => {
 		setFakeCapability("fork", true, pl.fakeState);
+		// Only Claude has a verified fork-at-message fact; the default harness never forks.
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
 		setFakeAgentVersion("0.109.0", pl.fakeState);
 		try {
 			const mark = `PL-MARK-fork${Date.now()}`;
@@ -482,7 +484,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			});
 			const cut = await eventually(
 				() => row(initial.id),
-				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
 				"provider-refused turn to settle",
 				20_000,
 			);
@@ -512,6 +514,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			expect(promptsWith(poison)).toHaveLength(1);
 		} finally {
 			setFakeCapability("fork", false, pl.fakeState);
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
 			setFakeAgentVersion(null, pl.fakeState);
 		}
 	}, 35_000);
