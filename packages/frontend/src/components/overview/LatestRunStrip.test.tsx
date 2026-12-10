@@ -91,8 +91,8 @@ describe("an agent exit on the overview (#1334 L3)", () => {
 		["sleep", "The computer went to sleep", "the computer went to sleep"],
 		[
 			"reopen",
-			"Claude Code would not reopen its session",
-			"its agent would not reopen its session",
+			"Claude Code could not reopen the conversation",
+			"its agent could not reopen the conversation",
 		],
 	] as const)(
 		"the strip and the Why card name a %s cut (#1334 L3)",

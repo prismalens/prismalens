@@ -156,7 +156,7 @@ describe("needOf", () => {
 		it.each([
 			["sign_in", "its agent's sign-in expired"],
 			["sleep", "the computer went to sleep"],
-			["reopen", "its agent would not reopen its session"],
+			["reopen", "its agent could not reopen the conversation"],
 		] as const)("an interrupted run a %s cut names that cause (#1334 L3)", (cause, when) => {
 			const cut = run({
 				status: "failed",
@@ -196,6 +196,37 @@ describe("needOf", () => {
 			expect(needOf(i)).toBe("failed");
 			expect(reasonOf(i, "failed", NOW).tag).toBe("Stopped by you");
 			expect(actionsOf(i, "failed", "steady").primary).toEqual({ kind: "investigate", label: "Retry run" });
+		});
+
+		it("a sign_in cut opens the thread instead of a bare Resume, keeping Resolve when firing is clear", () => {
+			const cut = run({
+				status: "failed",
+				endReason: "interrupted",
+				cut: { turnId: "turn-1", cause: "sign_in" },
+				error:
+					"Not resumed: Codex needs you to sign in again before it can reopen this thread's conversation.",
+			});
+			const i = incident({
+				alerts: [alert({ status: "resolved", resolvedAt: at(1) })],
+				investigations: [cut],
+			});
+			expect(actionsOf(i, "interrupted", "clear")).toEqual({
+				primary: { kind: "open", label: "Open", runId: cut.id },
+				secondary: { kind: "resolve", label: "Resolve" },
+			});
+		});
+
+		it("an interrupted run cut by agent_exit keeps Resume as its primary action", () => {
+			const cut = run({
+				status: "failed",
+				endReason: "interrupted",
+				cut: { turnId: "turn-1", cause: "agent_exit" },
+				error: null,
+			});
+			const i = incident({ investigations: [cut] });
+			expect(actionsOf(i, "interrupted", "steady")).toEqual({
+				primary: { kind: "resume", label: "Resume", runId: cut.id },
+			});
 		});
 	});
 

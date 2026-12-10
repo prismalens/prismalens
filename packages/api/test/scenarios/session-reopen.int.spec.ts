@@ -77,13 +77,13 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			name: "auth (-32000)",
 			err: { code: -32000, message: "Authentication required" },
 			cause: "sign_in",
-			text: "OpenCode needs you to sign in again before it can reopen this thread's session.",
+			text: "OpenCode needs you to sign in again before it can reopen this thread's conversation.",
 		},
 		{
 			name: "unclassified (-32603 boom)",
 			err: { code: -32603, message: "boom" },
 			cause: "reopen",
-			text: `OpenCode could not reopen this thread's session ("boom"). Resume asks again.`,
+			text: `OpenCode could not reopen this thread's conversation ("boom"). Resume tries again.`,
 		},
 	])(
 		"$name cuts the refused follow-up, keeps completed status, and Resume recalls turn 1 once",
