@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import {
+	buildPlan,
+	carriedNetwork,
+	renderLaunchdPlist,
+	renderSystemdUnit,
+} from "./service-unit.js";
+
+const CLI_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const BIN_TS = join(CLI_DIR, "bin", "prismalens.ts");
+const TSX_IMPORT = pathToFileURL(
+	createRequire(import.meta.url).resolve("tsx"),
+).href;
+
+const scratch = mkdtempSync(join(tmpdir(), "pl-home0-cli-"));
+afterAll(() => {
+	rmSync(scratch, { recursive: true, force: true });
+});
+
+function runCli(
+	args: string[],
+	extraEnv: Record<string, string | undefined> = {},
+	cwd = scratch,
+) {
+	const userHome = join(scratch, "user");
+	const env: Record<string, string> = {};
+	for (const [k, v] of Object.entries(process.env)) {
+		if (v === undefined) continue;
+		if (
+			k === "VITEST" ||
+			k === "JEST_WORKER_ID" ||
+			k === "PRISMALENS_TEST_ROOT" ||
+			k === "PRISMALENS_WORKSPACE_DIR" ||
+			k === "PRISMALENS_HOME" ||
+			k === "PRISMALENS_INSTALL_DIR"
+		) {
+			continue;
+		}
+		env[k] = v;
+	}
+	env.HOME = userHome;
+	env.USERPROFILE = userHome;
+	env.XDG_DATA_HOME = join(scratch, "xdg-data");
+	env.LOCALAPPDATA = join(scratch, "localappdata");
+	for (const [k, v] of Object.entries(extraEnv)) {
+		if (v === undefined) delete env[k];
+		else env[k] = v;
+	}
+	return spawnSync(process.execPath, ["--import", TSX_IMPORT, BIN_TS, ...args], {
+		cwd,
+		env,
+		encoding: "utf8",
+		timeout: 15_000,
+		windowsHide: true,
+	});
+}
+
+const COMMANDS = [
+	["up"],
+	["doctor"],
+	["pair"],
+	["service", "status"],
+	["upgrade"],
+	["reset", "--yes"],
+] as const;
+
+describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
+	it.each(COMMANDS)(
+		"refuses --workspace <dir> (R4) on `%s` with exit 1",
+		(...cmd) => {
+			const ws = join(scratch, "ws-arg");
+			const r = runCli([...cmd, "--workspace", ws]);
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
+			);
+		},
+		15_000,
+	);
+
+	it.each(COMMANDS)(
+		"refuses --workspace=<dir> (R4) on `%s` with exit 1",
+		(...cmd) => {
+			const ws = join(scratch, "ws-eq");
+			const r = runCli([...cmd, `--workspace=${ws}`]);
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
+			);
+		},
+		15_000,
+	);
+
+	it.each(COMMANDS)(
+		"refuses PRISMALENS_WORKSPACE_DIR (R1) on `%s` with exit 1",
+		(...cmd) => {
+			const oldWs = join(scratch, "old-ws");
+			const r = runCli([...cmd], { PRISMALENS_WORKSPACE_DIR: oldWs });
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			);
+		},
+		15_000,
+	);
+
+	it(
+		"refuses relative PRISMALENS_HOME (R2) with exit 1",
+		() => {
+			const r = runCli(["doctor"], { PRISMALENS_HOME: "rel/home" });
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				'PRISMALENS_HOME must be an absolute path, got "rel/home"',
+			);
+		},
+		15_000,
+	);
+
+	it.each(COMMANDS)(
+		"refuses --home overlapping I (R3) on `%s` with exit 1",
+		(...cmd) => {
+			const install = join(scratch, "overlap-install");
+			const r = runCli([...cmd, "--home", install], {
+				PRISMALENS_INSTALL_DIR: install,
+			});
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				`PRISMALENS_HOME (${install}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			);
+		},
+		15_000,
+	);
+
+	it.each(["--home", "--home="] as const)(
+		"resolves relative %s from cwd and overrides PRISMALENS_HOME",
+		(flag) => {
+			const cwd = mkdtempSync(join(scratch, "cwd-"));
+			const rel = "sub-home";
+			const expectedAbs = resolve(cwd, rel);
+			const otherEnvHome = join(scratch, "ignored-env-home");
+			const arg = flag === "--home=" ? `--home=${rel}` : ["--home", rel];
+			const args = Array.isArray(arg)
+				? ["reset", "--yes", ...arg]
+				: ["reset", "--yes", arg];
+			const r = runCli(
+				args,
+				{
+					PRISMALENS_HOME: otherEnvHome,
+					PRISMALENS_INSTALL_DIR: expectedAbs,
+				},
+				cwd,
+			);
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				`PRISMALENS_HOME (${expectedAbs}) and the install folder (${expectedAbs}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			);
+		},
+		15_000,
+	);
+});
+
+describe("HOME0: pl service install unit carries PRISMALENS_HOME and PRISMALENS_INSTALL_DIR (§4, §9.5)", () => {
+	it("buildPlan writes absolute PRISMALENS_HOME and renders it in systemd and launchd units", () => {
+		const absHome = resolve(scratch, "svc-home");
+		const installDir = resolve(scratch, "svc-install");
+		const plan = buildPlan({
+			launcher: "/usr/local/bin/pl",
+			workspace: absHome,
+			home: absHome,
+			port: 3170,
+			path: "/usr/local/bin:/usr/bin",
+			env: { PRISMALENS_INSTALL_DIR: installDir },
+		} as Parameters<typeof buildPlan>[0]);
+
+		expect(plan.env.PRISMALENS_HOME).toBe(absHome);
+		expect(plan.env.PRISMALENS_WORKSPACE_DIR).toBeUndefined();
+		expect(plan.env.PRISMALENS_INSTALL_DIR).toBe(installDir);
+
+		const systemd = renderSystemdUnit(plan);
+		expect(systemd).toContain(
+			`Environment="PRISMALENS_HOME=${absHome.replaceAll("\\", "\\\\")}"`,
+		);
+		expect(systemd).toContain(
+			`Environment="PRISMALENS_INSTALL_DIR=${installDir.replaceAll("\\", "\\\\")}"`,
+		);
+
+		const launchd = renderLaunchdPlist(plan, "/Users/u");
+		expect(launchd).toContain(
+			`<key>PRISMALENS_HOME</key>\n    <string>${absHome}</string>`,
+		);
+		expect(launchd).toContain(
+			`<key>PRISMALENS_INSTALL_DIR</key>\n    <string>${installDir}</string>`,
+		);
+	});
+
+	it("carriedNetwork carries PRISMALENS_INSTALL_DIR instead of PRISMALENS_LAUNCHER_DIR", () => {
+		const res = carriedNetwork({
+			PRISMALENS_INSTALL_DIR: "rel-install",
+			PRISMALENS_LAUNCHER_DIR: "rel-old-launcher",
+		});
+		expect(res.env.PRISMALENS_INSTALL_DIR).toBe(resolve("rel-install"));
+		expect(res.env.PRISMALENS_LAUNCHER_DIR).toBeUndefined();
+	});
+});
