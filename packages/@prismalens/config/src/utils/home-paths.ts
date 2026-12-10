@@ -62,6 +62,8 @@ export interface HomePaths {
 	npmDir: string;
 	/** PRISMALENS_LOG_FILE_LOCATION, else H/logs. */
 	logs: string;
+	/** `H/run`: files that live only while a process runs, such as the opener's one-time redirect page. */
+	run: string;
 	/** Electron `userData` when it must not be the OS default (override set, or a source build); else null. */
 	desktopProfile: string | null;
 	/** One isolated agent instance's home. */
@@ -114,6 +116,7 @@ export function homePaths(
 		installDir,
 		npmDir: p.join(installDir, "npm"),
 		logs: env.PRISMALENS_LOG_FILE_LOCATION || p.join(home, "logs"),
+		run: p.join(home, "run"),
 		desktopProfile: set || !packed ? p.join(home, "desktop") : null,
 		agentInstance: (id) => p.join(home, "agents", "instances", id),
 	};

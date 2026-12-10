@@ -547,3 +547,50 @@ describe("HOME0: homePaths review fixes (PR #1422)", () => {
 		expect([swapped.home, swapped.installDir]).toEqual([b, a]);
 	});
 });
+
+describe("homePaths().run is <home>/run", () => {
+	it("follows PRISMALENS_HOME on posix", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "/data/pl-home",
+				PRISMALENS_INSTALL_DIR: "/data/pl-install",
+			},
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(res.run).toBe("/data/pl-home/run");
+	});
+
+	it("follows PRISMALENS_HOME on win32 with backslashes", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "Z:\\pl-home",
+				PRISMALENS_INSTALL_DIR: "Y:\\pl-install",
+			},
+			"win32",
+			{ packed: true, homedir: "Y:\\Users\\tester" },
+		);
+		expect(res.run).toBe("Z:\\pl-home\\run");
+	});
+
+	it("is under the packed default ~/.prismalens", () => {
+		const res = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(res.run).toBe("/home/tester/.prismalens/run");
+	});
+
+	it("is under the dev home of a source checkout", () => {
+		const res = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: false, checkout: "/src/repo-copy", homedir: "/home/tester" },
+		);
+		expect(res.home).toMatch(
+			/^\/home\/tester\/\.prismalens-dev\/repo-copy-[0-9a-f]+$/,
+		);
+		expect(res.run).toBe(`${res.home}/run`);
+	});
+});
