@@ -17,6 +17,7 @@ import {
 	interruptedAt,
 	interruptedLabel,
 	interruptedSentence,
+	interruptedStatus,
 	interruptedWhen,
 	parseEventKey,
 } from "./thread-window-values.js";
@@ -501,7 +502,7 @@ describe("a cut turn's cause words (#1334 L3)", () => {
 			whenDefault: "its agent's sign-in expired",
 			sentenceDefault: "The agent's sign-in expired",
 			sentenceCodex: "Codex's sign-in expired",
-			at: "The agent's sign-in expired",
+			at: "The agent asked for a new sign-in",
 		},
 		{
 			cause: "sleep" as const,
@@ -542,6 +543,24 @@ describe("a cut turn's cause words (#1334 L3)", () => {
 			expect(rail?.[3]).toBe(label);
 		},
 	);
+
+	it("sign_in names the agent's own request, not an expiry time, and keeps the agent's capital", () => {
+		expect(interruptedAt("sign_in")).toBe("The agent asked for a new sign-in");
+		expect(interruptedAt("sign_in", "Codex")).toBe("Codex asked for a new sign-in");
+		expect(interruptedAt("sign_in", "Claude Code")).toBe(
+			"Claude Code asked for a new sign-in",
+		);
+	});
+
+	it.each([
+		["restart", "PrismaLens restarted mid-run"],
+		["agent_exit", "The agent exited mid-run"],
+		["sleep", "The computer went to sleep mid-run"],
+		["sign_in", "Sign in again to resume"],
+		["reopen", "Its session didn't reopen"],
+	] as const)("interruptedStatus(%s) reads %j", (cause, words) => {
+		expect(interruptedStatus(cause)).toBe(words);
+	});
 
 	it("null and undefined causes read as restart", () => {
 		expect(interruptedLabel(null)).toBe("Interrupted by restart");

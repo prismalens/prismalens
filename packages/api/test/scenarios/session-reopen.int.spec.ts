@@ -83,7 +83,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			name: "unclassified (-32603 boom)",
 			err: { code: -32603, message: "boom" },
 			cause: "reopen",
-			text: "OpenCode refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own.",
+			text: `OpenCode could not reopen this thread's session ("boom"). Resume asks again.`,
 		},
 	])(
 		"$name cuts the refused follow-up, keeps completed status, and Resume recalls turn 1 once",
