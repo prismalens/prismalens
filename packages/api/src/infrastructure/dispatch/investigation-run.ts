@@ -157,6 +157,7 @@ import {
 } from "./pre-run-context.js";
 import { createPrismaInvestigationStore } from "./prisma-investigation-store.js";
 import {
+	CONTINUE_TEXT,
 	composeRestartMessage,
 	NOT_RESUMED,
 	type RestartFacts,
@@ -3530,7 +3531,11 @@ async function restartFacts(
 		stoppedAt,
 		resumedAt,
 		turn: resume.kind === "continue" ? "report" : "answer",
-		...(resume.kind !== "continue" ? { question: resume.text } : {}),
+		// A refused prompt PrismaLens wrote (a report repair) is sent again inside the note.
+		...(resume.kind !== "continue" ||
+		(restart.cause === "provider" && resume.text !== CONTINUE_TEXT)
+			? { question: resume.text }
+			: {}),
 		alerts,
 		deniedAsks: [...new Set(denied)],
 		workspace,

@@ -89,6 +89,9 @@ export interface RestartFacts {
 
 const LIST_MAX = 5;
 
+/** A report turn's recovery text, when it carries no message of its own. */
+export const CONTINUE_TEXT = "PrismaLens restarted.";
+
 /** The message PrismaLens sends the resumed session; recorded as PrismaLens's, not the operator's. */
 export function composeRestartMessage(f: RestartFacts): string {
 	const clock = (d: Date) => time(d, f.timeZone);
@@ -124,7 +127,9 @@ export function composeRestartMessage(f: RestartFacts): string {
 	parts.push(
 		f.turn === "answer" && f.question
 			? `You were answering: "${f.question}". Answer it.`
-			: "Continue the investigation from your last step.",
+			: f.question
+				? `The message it refused was: "${f.question}". Act on it.`
+				: "Continue the investigation from your last step.",
 	);
 	const text = parts.join(" ");
 	if (!happened.length) return text;

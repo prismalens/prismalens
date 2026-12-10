@@ -175,6 +175,7 @@ import {
 } from "./job-store.js";
 import {
 	BOOT_LOOP_MS,
+	CONTINUE_TEXT,
 	NOT_RESUMED,
 	notResumedReason,
 	RECOVERY_DELAY_MS,
@@ -400,7 +401,7 @@ export function recoveryPayload(
 	return {
 		...rest,
 		resume: {
-			text: question ?? "PrismaLens restarted.",
+			text: question ?? CONTINUE_TEXT,
 			mode: "queue",
 			kind: turn === "report" ? "continue" : "chat",
 			// Evidence from before the stop counts, or a report-only resume fails as "no tool ran" (#981).
@@ -3084,6 +3085,17 @@ export class DispatchService
 			// A later prompt of the job was refused: what goes again is what it carried, not the job's own line.
 			const refused = await this.refusedPrompt(id);
 			const said = refused?.carried.filter((m) => !systemWritten(m)) ?? [];
+			if (!said.length && refused?.later) {
+				// A prompt PrismaLens wrote (a report repair) goes again word for word.
+				const body = await this.investigationsService.turnInput(
+					id,
+					refused.input.inputId,
+				);
+				const text = body?.parts
+					.flatMap((p) => (p.type === "text" ? [p.text] : []))
+					.join("\n\n");
+				if (text) data.resume = { ...data.resume, text };
+			}
 			if (said.length && refused?.later) {
 				const {
 					messageId,
@@ -3273,6 +3285,7 @@ export class DispatchService
 					turnId,
 				},
 			]);
+			// The marker stands only with an admitted skip: a refusal or a throw takes it back.
 			const ok = await this.admitHeld(
 				id,
 				SKIP_NOTE,
@@ -3282,15 +3295,22 @@ export class DispatchService
 				{},
 				undefined,
 				{ setAside: { fromSeq, throughSeq: through.seq, fork: at.fork } },
-			);
-			if (ok) return;
-			await this.prisma.investigationEvent.deleteMany({
-				where: { investigationId: id, seq },
+			).catch(async (e: unknown) => {
+				await this.dropEvent(id, seq);
+				throw e;
 			});
+			if (ok) return;
+			await this.dropEvent(id, seq);
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		});
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
+	}
+
+	private async dropEvent(id: string, seq: number): Promise<void> {
+		await this.prisma.investigationEvent.deleteMany({
+			where: { investigationId: id, seq },
+		});
 	}
 
 	/**
