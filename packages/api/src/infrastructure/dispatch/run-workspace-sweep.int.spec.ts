@@ -35,14 +35,14 @@ vi.mock("node:fs", async (importOriginal) => {
 
 describe("sweepRunWorkspaces (#743)", () => {
 	let dir: string;
-	const saved = process.env.PRISMALENS_WORKSPACE_DIR;
+	const saved = process.env.PRISMALENS_HOME;
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-sweep-"));
-		process.env.PRISMALENS_WORKSPACE_DIR = dir;
+		process.env.PRISMALENS_HOME = dir;
 	});
 	afterEach(() => {
-		process.env.PRISMALENS_WORKSPACE_DIR = saved;
+		process.env.PRISMALENS_HOME = saved;
 		rmSync(dir, { recursive: true, force: true });
 	});
 

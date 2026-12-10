@@ -14,7 +14,7 @@ const env = await vi.hoisted(async () => {
 	const os = await import("node:os");
 	const path = await import("node:path");
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-agent-setup-"));
-	process.env.PRISMALENS_WORKSPACE_DIR = path.join(root, "data");
+	process.env.PRISMALENS_HOME = path.join(root, "data");
 	for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "XDG_CONFIG_HOME"])
 		delete process.env[k];
 	return { root };

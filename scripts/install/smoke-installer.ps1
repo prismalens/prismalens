@@ -18,6 +18,15 @@ $port = 3943
 function Fail([string]$m) { Write-Error "SMOKE FAIL: $m"; exit 1 }
 function Pass([string]$m) { Write-Host "ok - $m" }
 
+# The cross-version path starts at 0.6.0: 0.5.x has no upgrade path. Only major.minor.patch
+# counts, so 0.6.0-nightly.X is at the floor and 0.5.7-nightly.Y is below it.
+if ($OldVersion) {
+	if ($OldVersion -notmatch '^(\d+)\.(\d+)\.(\d+)([-+].*)?$') { Fail "the old version '$OldVersion' is not major.minor.patch" }
+	if (([int]$Matches[1] -eq 0) -and ([int]$Matches[2] -lt 6)) {
+		Fail "cross-version smoke starts at 0.6.0; 0.5.x has no upgrade path"
+	}
+}
+
 function Stage([string]$dir, [string]$v, [string]$label) {
 	$d = Join-Path $work "base-$label\v$v"
 	New-Item -ItemType Directory $d -Force | Out-Null
@@ -41,7 +50,7 @@ function Healthy([string]$ws) {
 	$script:port++
 	$out = Join-Path $work "up-$script:port.out"
 	$err = Join-Path $work "up-$script:port.err"
-	$p = Start-Process -FilePath (Join-Path $bin "pl.cmd") -ArgumentList "up", "--port", "$script:port", "--workspace", $ws `
+	$p = Start-Process -FilePath (Join-Path $bin "pl.cmd") -ArgumentList "up", "--port", "$script:port", "--home", $ws `
 		-PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
 	for ($i = 0; $i -lt 90; $i++) {
 		try {

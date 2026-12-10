@@ -18,7 +18,7 @@ import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mj
 // first would otherwise open ~/.prismalens. `boot()` refuses if that happened.
 const WORKSPACE = mkdtempSync(join(tmpdir(), "pl-scenario-"));
 const DATA_DIR = join(WORKSPACE, "data");
-process.env.PRISMALENS_WORKSPACE_DIR = DATA_DIR;
+process.env.PRISMALENS_HOME = DATA_DIR;
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 

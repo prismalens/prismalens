@@ -143,7 +143,7 @@ describe("DraftsService (#1024)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-drafts-service-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", dir);
+		vi.stubEnv("PRISMALENS_HOME", dir);
 		mkdirSync(join(dir, "attachments"), { recursive: true });
 	});
 

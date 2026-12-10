@@ -4,8 +4,8 @@
 
 // Dev fixture for #1101 categories 12-14: a 5,000-item thread with long tool outputs,
 // a compaction, a usage limit, an API-key failure and a restart, plus a starter with
-// 39 flat threads it started in mixed states, into the database under PRISMALENS_WORKSPACE_DIR.
-//   PRISMALENS_WORKSPACE_DIR=<dir> pnpm --filter @prismalens/api seed:long-thread
+// 39 flat threads it started in mixed states, into the database under PRISMALENS_HOME.
+//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:long-thread
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -197,11 +197,9 @@ export function longThreadEvents(
 }
 
 async function main(): Promise<void> {
-	const dir = process.env.PRISMALENS_WORKSPACE_DIR;
+	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
-		throw new Error(
-			"Set PRISMALENS_WORKSPACE_DIR to the dev workspace to seed.",
-		);
+		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();

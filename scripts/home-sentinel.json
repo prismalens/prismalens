@@ -1,0 +1,103 @@
+[
+	{
+		"path": "ambient/localappdata/vitest",
+		"owner": "Vitest: its API token, .vitest-secret-token"
+	},
+	{
+		"path": "ambient/appdata/Prisma",
+		"owner": "Prisma CLI, run by the database package's tests"
+	},
+	{
+		"path": "ambient/appdata/prisma-nodejs",
+		"owner": "Prisma CLI configuration"
+	},
+	{
+		"path": "ambient/localappdata/checkpoint-nodejs",
+		"owner": "Prisma's version check (checkpoint-client)"
+	},
+	{
+		"path": "ambient/xdg-cache/node",
+		"owner": "Node's corepack cache, when a test runs pnpm"
+	},
+	{
+		"path": "ambient/home/.npm",
+		"owner": "npm's cache on Unix, from the launcher tests' npm install"
+	},
+	{
+		"path": "ambient/localappdata/npm-cache",
+		"owner": "npm's cache"
+	},
+	{
+		"path": "temp/node-compile-cache",
+		"owner": "Node's module compile cache (npm enables it)"
+	},
+	{
+		"path": "ambient/home/AppData/Roaming",
+		"empty": true,
+		"owner": "Windows PowerShell 5.1 creates this empty folder under USERPROFILE"
+	},
+	{
+		"path": "ambient/xdg-cache/biome",
+		"owner": "Biome's cache, from tests that run Biome on a written file"
+	},
+	{
+		"path": "ambient/xdg-cache/powershell",
+		"owner": "PowerShell's module analysis cache on Linux, from tests that run pwsh"
+	},
+	{
+		"path": "ambient/xdg-cache/swc-native-1001",
+		"owner": "SWC's native plugin cache (uid 1001, the hosted runner's user)"
+	},
+	{
+		"path": "ambient/localappdata/Microsoft",
+		"owner": "Windows PowerShell's command analysis cache, under LOCALAPPDATA"
+	},
+	{
+		"path": "ambient/xdg-config/turborepo",
+		"owner": "Turborepo's telemetry settings"
+	},
+	{
+		"path": "ambient/xdg-data/vitest",
+		"owner": "Vitest: its API token, on Linux"
+	},
+	{
+		"path": "ambient/xdg-cache/prisma",
+		"owner": "Prisma's engines cache, from prisma generate"
+	},
+	{
+		"path": "ambient/xdg-config/prisma-nodejs",
+		"owner": "Prisma CLI configuration, on Linux"
+	},
+	{
+		"path": "ambient/xdg-cache/checkpoint-nodejs",
+		"owner": "Prisma's version check (checkpoint-client), on Linux"
+	},
+	{
+		"path": "ambient/localappdata/node",
+		"owner": "Corepack's cache when LOCALAPPDATA is set, as the sentinel sets it on Linux"
+	},
+	{
+		"path": "ambient/xdg-config/google-chrome",
+		"owner": "Google Chrome's per-user settings, from the browser engine tests"
+	},
+	{
+		"path": "ambient/xdg-cache/fontconfig",
+		"owner": "Fontconfig's font cache, built when the browser engine tests start Chrome on Linux"
+	},
+	{
+		"path": "ambient/xdg-data/pki",
+		"owner": "Chrome's NSS certificate database on Linux, from the browser engine tests"
+	},
+	{
+		"path": "ambient/xdg-config/microsoft-edge",
+		"owner": "Microsoft Edge's per-user settings, from the browser engine tests"
+	},
+	{
+		"path": "ambient/home/AppData/Local/Microsoft/Windows/PowerShell",
+		"owner": "Windows PowerShell 5.1's module analysis cache, for a child started without LOCALAPPDATA"
+	},
+	{
+		"path": "ambient/home/AppData/Local/Microsoft/PowerShell",
+		"owner": "PowerShell 7's module analysis and startup caches, for a child started without LOCALAPPDATA"
+	}
+]

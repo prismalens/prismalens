@@ -32,10 +32,10 @@ export default defineCommand({
 			"Print a one-time link that pairs another device with this instance",
 	},
 	args: {
-		workspace: {
+		home: {
 			type: "string",
 			description:
-				"Workspace holding the database (default ~/.prismalens, or PRISMALENS_WORKSPACE_DIR)",
+				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
 		},
 		address: {
 			type: "string",
@@ -64,9 +64,6 @@ export default defineCommand({
 		},
 	},
 	async run({ args }) {
-		if (args.workspace) {
-			process.env.PRISMALENS_WORKSPACE_DIR = String(args.workspace);
-		}
 		const { getAppDataDir, readInstanceFile, readWorkspaceLock } = await import(
 			"@prismalens/config"
 		);

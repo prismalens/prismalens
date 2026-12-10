@@ -145,7 +145,7 @@ function lineage(name, registry, port, mirror) {
 		PRISMALENS_UPDATE_CHECK: "off",
 		PRISMALENS_HOST: "127.0.0.1",
 		PRISMALENS_RELEASE_BASE_URL: mirror.baseUrl,
-		PRISMALENS_LAUNCHER_DIR: join(dir, "launcher-cache"),
+		PRISMALENS_INSTALL_DIR: join(dir, "launcher-cache"),
 		CI: "true",
 	};
 	for (const d of [...homeDirs(env), workspace])
@@ -171,7 +171,7 @@ async function bootAndStop(line) {
 			"up",
 			"--port",
 			String(line.port),
-			"--workspace",
+			"--home",
 			line.workspace,
 			"--no-open",
 		],

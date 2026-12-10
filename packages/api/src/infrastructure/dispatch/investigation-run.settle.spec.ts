@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pl-settle-")));
-process.env.PRISMALENS_WORKSPACE_DIR = join(root, "data");
+process.env.PRISMALENS_HOME = join(root, "data");
 
 vi.mock("./harness-receipt.js", async (orig) => ({
 	...(await orig<typeof import("./harness-receipt.js")>()),

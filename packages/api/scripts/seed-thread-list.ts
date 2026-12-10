@@ -5,7 +5,7 @@
 // Dev fixture for #1101 categories 1, 2, 8, 19 and 20: 40 flat threads, 12 of them started
 // by 3 starters, in every status (Approval needed, Question, Blocked, Failed, Limited,
 // Working, Waiting, Done), asks waiting in several threads, an incident, pinned and settled.
-//   PRISMALENS_WORKSPACE_DIR=<dir> pnpm --filter @prismalens/api seed:thread-list [--stamp]
+//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:thread-list [--stamp]
 // `--stamp` writes threads.many's stamp (`pnpm sim up` passes it).
 // Run it while the server is up: a boot treats a seeded running run as cut off by a restart.
 import { randomUUID } from "node:crypto";
@@ -507,11 +507,9 @@ function askOpened(ask: PendingAsk, seq: number, at: Date) {
 }
 
 async function main(): Promise<void> {
-	const dir = process.env.PRISMALENS_WORKSPACE_DIR;
+	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
-		throw new Error(
-			"Set PRISMALENS_WORKSPACE_DIR to the dev workspace to seed.",
-		);
+		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();

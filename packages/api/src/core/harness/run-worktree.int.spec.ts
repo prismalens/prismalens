@@ -83,8 +83,8 @@ function sidecar(dir: string): Record<string, string> {
 
 beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "pl-ws-"));
-	saved = process.env.PRISMALENS_WORKSPACE_DIR;
-	process.env.PRISMALENS_WORKSPACE_DIR = join(tmp, "app");
+	saved = process.env.PRISMALENS_HOME;
+	process.env.PRISMALENS_HOME = join(tmp, "app");
 	// Most cases read Remove unless changed; the default has its own case.
 	global = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } };
 	overrides = new Map();
@@ -101,7 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	setRunWorkspaceSource(null);
-	process.env.PRISMALENS_WORKSPACE_DIR = saved;
+	process.env.PRISMALENS_HOME = saved;
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 });
 

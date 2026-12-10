@@ -5,7 +5,7 @@
 // Plays one scripted-agent condition on a running PrismaLens and stamps what the thread
 // showed (#1101): agent.runaway, budget.cap, protocol.drift, usage.telemetry. The server
 // runs the fakes from `node scripts/fakes/failure-case.mjs --install <bin-dir>`.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/session-condition.mjs agent.runaway --url http://127.0.0.1:3410
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/session-condition.mjs agent.runaway --url http://127.0.0.1:3410
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";

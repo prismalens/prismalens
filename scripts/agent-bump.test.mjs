@@ -30,6 +30,7 @@ import {
 	pickVersion,
 	prBody,
 	probeArgs,
+	publishPr,
 	pypiTimes,
 	REQUIRED_LEGS,
 	readBump,
@@ -741,5 +742,91 @@ test("the Discovery reached a verdict step prints the error for AGENT and exits 
 	assert.equal(
 		r.stdout + r.stderr,
 		"::error::codex: the candidate job gave no pick result, so there is no verdict; see its log\n",
+	);
+});
+
+// A fake `gh` that answers `pr list --head <b> --state <s>` from the PRs it holds, as GitHub does.
+const prsApi = (prs) => {
+	const writes = [];
+	const api = (args) => {
+		if (args[0] === "pr" && args[1] === "list") {
+			const flag = (n) => args[args.indexOf(n) + 1];
+			const state = args.includes("--state") ? flag("--state") : "open";
+			return JSON.stringify(
+				prs
+					.filter((p) => p.head === flag("--head"))
+					.filter((p) => state === "all" || p.state === state.toUpperCase())
+					.map(({ number }) => ({ number })),
+			);
+		}
+		writes.push(args);
+		return "";
+	};
+	return { api, writes };
+};
+
+test("publishPr opens a new PR when the branch's only PR is merged, never editing the merged one", () => {
+	const { api, writes } = prsApi([
+		{ number: 1299, head: "pin-bump/gemini", state: "MERGED" },
+	]);
+	publishPr(
+		"pin-bump/gemini",
+		"chore(agents): gemini pin to 0.72.0",
+		"/b.md",
+		api,
+	);
+	assert.deepEqual(writes, [
+		[
+			"pr",
+			"create",
+			"--head",
+			"pin-bump/gemini",
+			"--title",
+			"chore(agents): gemini pin to 0.72.0",
+			"--body-file",
+			"/b.md",
+		],
+	]);
+});
+
+test("publishPr edits the branch's open PR by number in place of opening another", () => {
+	const { api, writes } = prsApi([
+		{ number: 1299, head: "pin-bump/gemini", state: "MERGED" },
+		{ number: 1430, head: "pin-bump/gemini", state: "OPEN" },
+	]);
+	publishPr(
+		"pin-bump/gemini",
+		"chore(agents): gemini pin to 0.72.0",
+		"/b.md",
+		api,
+	);
+	assert.deepEqual(writes, [
+		[
+			"pr",
+			"edit",
+			"1430",
+			"--title",
+			"chore(agents): gemini pin to 0.72.0",
+			"--body-file",
+			"/b.md",
+		],
+	]);
+});
+
+test("the publish step hands the PR to agent-bump.mjs pr, with no gh lookup of its own", () => {
+	const wf = parse(
+		readFileSync(join(ROOT, ".github/workflows/agent-bump.yml"), "utf8"),
+	);
+	const step = wf.jobs.publish.steps.find(
+		(st) => st.name === "Open or update the agent's pin-bump PR",
+	);
+	const lines = step.run.trim().split("\n");
+	assert.equal(
+		lines.at(-1),
+		'node scripts/agent-bump.mjs pr --branch "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"',
+	);
+	assert.deepEqual(
+		lines.filter((l) => /\bgh pr\b/.test(l)),
+		[],
 	);
 });

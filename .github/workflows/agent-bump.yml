@@ -249,9 +249,7 @@ jobs:
           git commit -qam "$title"
           git push --force origin "$branch"
           { node scripts/agent-bump.mjs body --agent "$AGENT"; cat "$RUNNER_TEMP/bump/facts.md"; } > "$RUNNER_TEMP/body.md"
-          gh pr view "$branch" --json number >/dev/null 2>&1 \
-            && gh pr edit "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md" \
-            || gh pr create --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          node scripts/agent-bump.mjs pr --branch "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
       - name: Report the held candidate on the pin-bump issue
         if: steps.gate.outputs.verdict == 'hold' && !inputs.dry-run
         env:

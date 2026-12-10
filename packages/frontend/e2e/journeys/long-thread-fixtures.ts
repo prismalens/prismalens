@@ -15,7 +15,7 @@ export function seedLongThread(items?: number): { id: string; root: string } {
 			encoding: "utf8",
 			env: {
 				...process.env,
-				PRISMALENS_WORKSPACE_DIR: process.env.PRISMALENS_E2E_WORKSPACE_DIR,
+				PRISMALENS_HOME: process.env.PRISMALENS_E2E_WORKSPACE_DIR,
 				...(items ? { SEED_ITEMS: String(items) } : {}),
 			},
 		},

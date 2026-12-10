@@ -9,7 +9,7 @@ import { expect, it, vi } from "vitest";
 
 it("a SQLite timeout of 0 still loads the client and runs a transaction", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-timeout-0-"));
-	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+	vi.stubEnv("PRISMALENS_HOME", workspace);
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "0");
 	resetConfig();
 	try {

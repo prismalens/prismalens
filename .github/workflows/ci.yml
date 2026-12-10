@@ -214,6 +214,19 @@ jobs:
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @prismalens/frontend exec playwright install chromium
 
+      # A home the published 0.5.11 release wrote itself, for the tests that must leave one untouched.
+      - name: 0.5.11 home fixture (saved for the jobs that read it)
+        id: legacy-home
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+          lookup-only: true
+
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
   # A run's turbo cache serves its own jobs and the next push's warm start, so older ones on the ref go.
   # No repository code runs under `actions: write`; a fork's read-only token only warns.
   prune-turbo-caches:
@@ -284,6 +297,11 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
+
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
       # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
       # A test over 40% of its timeout here times out on a slower runner (#1085).
@@ -333,6 +351,11 @@ jobs:
           path: packages/api/.vitest/blob/
           include-hidden-files: true
           retention-days: 1
+
+      # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
       # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
       - name: Changed-line coverage
@@ -427,8 +450,22 @@ jobs:
 
       - run: pnpm turbo run build --filter=@prismalens/api...
 
+      # One mirror of the image's failover list served an index without universe, so apt found no
+      # faketime (run 48558609378, attempt 1); then the canonical archive's universe is added.
       - name: Install libfaketime
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends faketime
+        run: |
+          has() { apt-cache policy faketime | grep -q 'Candidate: [0-9]'; }
+          sudo apt-get update -qq
+          if ! has; then
+            suite=$(lsb_release -cs)
+            echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
+            apt-cache policy
+            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" \
+              | sudo tee "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/pl-universe.list" >/dev/null
+            sudo apt-get update -qq
+            has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
+          fi
+          sudo apt-get install -y --no-install-recommends faketime
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
@@ -611,15 +648,18 @@ jobs:
       - name: Install the script tests' dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$env:RUNNER_TEMP\home-sentinel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
       - name: Release workflow tests on Windows
         if: matrix.part == 'scripts'
-        run: node --test --test-timeout=300000 scripts/release-workflows.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/release-workflows.test.mjs
 
       # cross-spawn 8 refuses a ^ or % in a path on Windows only (#1301); these guards need a real Windows run.
       - name: Gate runner path guards on Windows
         if: matrix.part == 'scripts'
-        run: node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
 
       - name: Pester
         if: matrix.part == 'pester'
@@ -629,7 +669,15 @@ jobs:
           # Use the hosted image's Pester 5 instead of resolving it from PSGallery.
           Import-Module -FullyQualifiedName @{ ModuleName = 'Pester'; ModuleVersion = '5.7.1'; MaximumVersion = '5.999' } -ErrorAction Stop
           "Pester $((Get-Module Pester).Version)"
-          Invoke-Pester scripts/install -Output Detailed -CI
+          # OS temp inside one run root, removed after, as scripts/run-root.mjs does for node --test.
+          $root = Join-Path $env:TEMP "prismalens-test-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path "$root\tmp" -Force | Out-Null
+          $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
+          try { Invoke-Pester scripts/install -Output Detailed -CI } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\home-sentinel"
 
   lint:
     name: Lint (Biome)
@@ -672,10 +720,40 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bash packages/frontend/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
 
+      - name: Restore the 0.5.11 home fixture
+        id: legacy-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+
+      # Build skips a docs- or CI-only change, so the fixture can be missing here; build it, unsaved.
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
+      - name: Point the tests at the fixture
+        run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
+
       # These read scripts and workflows only, so a CI-only change is proven here without a build.
       # Found by glob, so a new `*.test.mjs` runs without a line here.
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
+
       - name: Script tests
-        run: node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
+
+      # Every registry fact's `verifiedAt` against the pins, here so `CI gate` holds a pin bump whose
+      # source-read facts nobody re-read (#1101). The registry is read from the built config package.
+      - name: Agent facts name their pins
+        run: |
+          pnpm --filter "@prismalens/config..." build
+          node scripts/agent-facts.mjs check
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:

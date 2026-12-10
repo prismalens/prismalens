@@ -7,9 +7,8 @@
  * the bundled node lives; the launchers declare the rest.
  */
 
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { type InstallOwnerSpec, installOwners } from "@prismalens/providers";
+import { homePaths } from "./home-paths.js";
 import type { AppOwner, UpdateChannel } from "./update-channel.js";
 import { isNightlyVersion } from "./version-order.js";
 
@@ -228,20 +227,10 @@ export function uninstallCommand(
 	}
 }
 
-/** Where the installer keeps its runtimes and receipt; `PRISMALENS_HOME` moves it, as it moves the installer. */
+/** Where the installer keeps its runtimes and receipt: `I`, which PRISMALENS_INSTALL_DIR moves. */
 export function installerDataDir(
 	env: NodeJS.ProcessEnv = process.env,
 	platform: NodeJS.Platform = process.platform,
 ): string {
-	if (env.PRISMALENS_HOME) return env.PRISMALENS_HOME;
-	if (platform === "win32") {
-		return join(
-			env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
-			"prismalens",
-		);
-	}
-	return join(
-		env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
-		"prismalens",
-	);
+	return homePaths(env, platform).installDir;
 }

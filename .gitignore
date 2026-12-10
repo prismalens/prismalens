@@ -40,7 +40,6 @@ coverage/
 .coverage
 htmlcov/
 # scratch SQLite databases written by the migration-runner tests
-.tmp-migrator-tests/
 
 # Turbo
 .turbo/

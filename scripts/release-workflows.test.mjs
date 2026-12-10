@@ -1794,14 +1794,14 @@ test(
 // the app does, then writes, lingers and exits as told, releasing the lock unless KEEP_LOCK.
 const FAKE_APP = [
 	"@echo off",
-	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_WORKSPACE_DIR% cwd=%CD%',
-	'mkdir "%PRISMALENS_WORKSPACE_DIR%" 2>nul',
-	'>"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
-	'if exist "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
+	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_HOME% cwd=%CD%',
+	'mkdir "%PRISMALENS_HOME%" 2>nul',
+	'>"%PRISMALENS_HOME%\\prismalens.lock" echo held',
+	'if exist "%PRISMALENS_HOME%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
 	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
 	'>"%APP_READY%" echo ready',
 	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
-	'if not defined KEEP_LOCK del "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock"',
+	'if not defined KEEP_LOCK del "%PRISMALENS_HOME%\\prismalens.lock"',
 	"exit %APP_EXIT%",
 	"",
 ].join("\r\n");
@@ -3430,4 +3430,227 @@ test("no step in either build workflow reads the tag checkout's artifact-budgets
 		),
 	);
 	assert.deepEqual(readers, []);
+});
+
+/** Runs the zip-stamp step on a zip holding `entries`, on a runner whose image has no `unzip`. */
+function zipStamp(entries) {
+	const dir = mkdtempSync(join(tmpdir(), "pl-zipstamp-"));
+	const zip = join(dir, "app.zip");
+	const made = spawnSync(
+		"python",
+		[
+			"-c",
+			"import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w')\nfor n,b in json.loads(sys.argv[2]).items(): z.writestr(n,b)\nz.close()",
+			zip,
+			JSON.stringify(entries),
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(made.status, 0, made.stderr);
+	const bin = join(dir, "bin");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "unzip"),
+		'#!/usr/bin/env bash\necho "unzip: command not found" >&2\nexit 127\n',
+	);
+	chmodSync(join(bin, "unzip"), 0o755);
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"The zip's app is stamped zip",
+	);
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}`],
+		{
+			cwd: dir,
+			encoding: "utf8",
+			env: { ...process.env, ZIP: "app.zip", STEP_STUBS: bin },
+		},
+	);
+	return { status: r.status, stdout: r.stdout.trim() };
+}
+
+test("the zip-stamp step reads resources/app-owner.json with no unzip on the runner: ok for zip, an error for another stamp or none", () => {
+	const top = "PrismaLens-win32-x64/resources";
+	assert.deepEqual(
+		[
+			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"zip"}' }),
+			zipStamp({ [`${top}/app-owner.json`]: '{"kind":"nsis"}' }),
+			zipStamp({ [`${top}/app.asar`]: "x" }),
+		],
+		[
+			{ status: 0, stdout: 'ok: {"kind":"zip"}' },
+			{ status: 1, stdout: `::error::the zip's stamp is '{"kind":"nsis"}'` },
+			{ status: 1, stdout: "::error::no resources/app-owner.json in app.zip" },
+		],
+	);
+});
+
+/** The Lint job's facts step, run in a checkout holding one gemini pin and a fact verified on `verifiedAt`. */
+function factsStep(verifiedAt) {
+	const box = mkdtempSync(join(tmpdir(), "pl-facts-"));
+	const scripts = fileURLToPath(new URL(".", import.meta.url));
+	mkdirSync(join(box, "scripts"));
+	for (const f of ["agent-facts.mjs", "agent-pins.mjs"])
+		copyFileSync(join(scripts, f), join(box, "scripts", f));
+	const put = (path, text) => {
+		mkdirSync(dirname(join(box, path)), { recursive: true });
+		writeFileSync(join(box, path), text);
+	};
+	put(
+		"packages/@prismalens/providers/src/agent/gemini/pin.json",
+		JSON.stringify({
+			cli: { package: "@google/gemini-cli", version: "0.72.1", channel: "npm" },
+		}),
+	);
+	put(
+		"packages/@prismalens/agent-adapters/package.json",
+		JSON.stringify({ devDependencies: {} }),
+	);
+	// Only the stub `pnpm --filter "@prismalens/config..." build` puts the registry in dist.
+	put(
+		"fixture/harness.js",
+		`export const HARNESS_REGISTRY = { gemini: { id: "gemini", channel: { npm: "@google/gemini-cli" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
+export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);
+`,
+	);
+	const bin = join(box, "bin");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "pnpm"),
+		[
+			"#!/usr/bin/env bash",
+			'[ "$*" = "--filter @prismalens/config... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
+			"mkdir -p packages/@prismalens/config/dist/providers",
+			"cp fixture/harness.js packages/@prismalens/config/dist/providers/harness.js",
+			"",
+		].join("\n"),
+	);
+	chmodSync(join(bin, "pnpm"), 0o755);
+	const step = stepOf("ci.yml", "lint", "Agent facts name their pins");
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STUBS" && pwd):$PATH"\n${step.run}`],
+		{ cwd: box, encoding: "utf8", env: { ...process.env, STUBS: bin } },
+	);
+	rmSync(box, { recursive: true, force: true });
+	return { status: r.status, stdout: r.stdout.trim() };
+}
+
+test("CI gate waits on the always-run Lint job, whose facts step fails when a pin moved past a fact's verifiedAt and passes when the fact names the pin", () => {
+	const ci = workflow("ci.yml");
+	assert.equal(ci.jobs["ci-gate"].needs.includes("lint"), true);
+	assert.equal(
+		ci.jobs.lint.if,
+		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
+	);
+	assert.equal(
+		stepOf("ci.yml", "lint", "Agent facts name their pins").if,
+		undefined,
+	);
+	assert.deepEqual(
+		[factsStep("0.71.1"), factsStep("0.72.1")],
+		[
+			{
+				status: 1,
+				stdout: [
+					"Facts checked on other versions than the pins; re-read each and move its verifiedAt:",
+					"- gemini: rewindVia (source, checked on cli 0.71.1), read in `acpRpcDispatcher.ts initialize`",
+				].join("\n"),
+			},
+			{ status: 0, stdout: "every agent fact names its row's pins" },
+		],
+	);
+});
+
+/**
+ * The clock-40 job's faketime install, with apt stubbed: `archive` says whether the canonical
+ * archive's universe has faketime, `mirror` whether the image's own mirror index does.
+ */
+function faketimeStep({ mirror, archive }) {
+	const box = mkdtempSync(join(tmpdir(), "pl-faketime-"));
+	const bin = join(box, "bin");
+	const sources = join(box, "sources.list.d");
+	mkdirSync(bin);
+	mkdirSync(sources);
+	const stub = (name, body) => {
+		writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+		chmodSync(join(bin, name), 0o755);
+	};
+	stub("sudo", '"$@"');
+	stub("lsb_release", '[ "$1" = -cs ] && echo resolute');
+	stub("apt-get", 'echo "$*" >> "$BOX/apt-get.log"');
+	stub(
+		"apt-cache",
+		[
+			'[ "$1 $2" = "policy faketime" ] || { echo "policy listing"; exit 0; }',
+			`if ${mirror ? "true" : "false"} || { ${archive ? "true" : "false"} && grep -qs universe "$APT_SOURCES_DIR"/*.list; }; then`,
+			'  echo "  Candidate: 0.9.10+2024-06-05+gba9ed5b2-0.6build1"',
+			"else",
+			'  echo "  Candidate: (none)"',
+			"fi",
+		].join("\n"),
+	);
+	const step = stepOf("ci.yml", "test-later", "Install libfaketime");
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STUBS" && pwd):$PATH"\n${step.run}`],
+		{
+			cwd: box,
+			encoding: "utf8",
+			env: { ...process.env, STUBS: bin, BOX: box, APT_SOURCES_DIR: sources },
+		},
+	);
+	const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").trim() : null);
+	const out = {
+		status: r.status,
+		apt: read(join(box, "apt-get.log"))?.split("\n") ?? [],
+		added: read(join(sources, "pl-universe.list")),
+		notes: r.stdout
+			.split("\n")
+			.filter((l) => l.startsWith("::"))
+			.map((l) => l.trim()),
+	};
+	rmSync(box, { recursive: true, force: true });
+	return out;
+}
+
+test("the faketime install uses the image's index when it has faketime, adds the archive's universe when it does not, and fails by name when neither has it", () => {
+	assert.deepEqual(
+		[
+			faketimeStep({ mirror: true, archive: true }),
+			faketimeStep({ mirror: false, archive: true }),
+			faketimeStep({ mirror: false, archive: false }),
+		],
+		[
+			{
+				status: 0,
+				apt: ["update -qq", "install -y --no-install-recommends faketime"],
+				added: null,
+				notes: [],
+			},
+			{
+				status: 0,
+				apt: [
+					"update -qq",
+					"update -qq",
+					"install -y --no-install-recommends faketime",
+				],
+				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
+				notes: [
+					"::warning::apt has no faketime candidate after update; adding archive.ubuntu.com resolute universe",
+				],
+			},
+			{
+				status: 1,
+				apt: ["update -qq", "update -qq"],
+				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
+				notes: [
+					"::warning::apt has no faketime candidate after update; adding archive.ubuntu.com resolute universe",
+					"::error::faketime has no install candidate, even from archive.ubuntu.com resolute universe",
+				],
+			},
+		],
+	);
 });

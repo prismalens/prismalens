@@ -438,7 +438,7 @@ async function main(env) {
 		env: {
 			PATH: bin,
 			HOME: home,
-			PRISMALENS_WORKSPACE_DIR: workspace,
+			PRISMALENS_HOME: workspace,
 			PRISMALENS_HOST: "127.0.0.1",
 			PRISMALENS_PORT: String(port),
 			PRISMALENS_TELEMETRY: "off",
