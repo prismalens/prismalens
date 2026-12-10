@@ -305,12 +305,18 @@ printf 'users own' >"$work/home/stuff/notes"
 out=$(PL_HOME="$work/home/stuff" run_installer "$app_base" --uninstall 2>&1) || { echo "$out"; fail "uninstall of a folder with no receipt"; }
 [ "$(cat "$work/home/stuff/notes")" = "users own" ] || fail "uninstall deleted a folder the installer didn't make"
 case "$out" in *"holds no receipt from this installer, so it was left as it is"*) ;; *) echo "$out"; fail "uninstall didn't say why it left the folder" ;; esac
-(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" --version "$new_version" --no-modify-path --no-desktop) >/dev/null 2>&1 || fail "install with the data root as the workspace"
-printf 'db' >"$work/home/ws/prismalens.db"
-out=$(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" --uninstall 2>&1) || { echo "$out"; fail "uninstall with the data root as the workspace"; }
-[ "$(cat "$work/home/ws/prismalens.db")" = db ] || fail "uninstall deleted the workspace"
-case "$out" in *"Your workspace is inside $work/home/ws, so $work/home/ws was left as it is"*) ;; *) echo "$out"; fail "uninstall didn't say it kept the workspace" ;; esac
-pass "uninstall: a folder without its receipt, or holding the workspace, is left as it is"
+# A home equal to the install folder is refused before any lock or download, by install and uninstall.
+mkdir -p "$work/home/ws" && printf 'db' >"$work/home/ws/prismalens.db"
+eq_before=$(cd "$work/home/ws" && find . | LC_ALL=C sort && cksum prismalens.db)
+eq_msg="PRISMALENS_HOME ($work/home/ws) and the install folder ($work/home/ws) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+for eq_args in "--version $new_version --no-modify-path --no-desktop" "--uninstall"; do
+	# shellcheck disable=SC2086
+	if out=$(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" $eq_args 2>&1); then echo "$out"; fail "equal home and install folder: '$eq_args' was not refused"; fi
+	case "$out" in *"$eq_msg"*) ;; *) echo "$out"; fail "equal home and install folder: '$eq_args' didn't print the overlap refusal" ;; esac
+	eq_after=$(cd "$work/home/ws" && find . | LC_ALL=C sort && cksum prismalens.db)
+	[ "$eq_after" = "$eq_before" ] || fail "equal home and install folder: '$eq_args' changed the folder"
+done
+pass "uninstall: a folder without its receipt is left as it is; a home equal to the install folder is refused by install and uninstall with the overlap message, exit non-zero, folder and prismalens.db unchanged"
 
 # A link at the receipt's path: replaced by the receipt, the file it pointed to left as it was.
 rm -rf "$work/home" && mkdir -p "$work/home"
