@@ -87,5 +87,9 @@
 	{
 		"path": "ambient/home/AppData/Local/Microsoft/Windows/PowerShell",
 		"owner": "Windows PowerShell 5.1's module analysis cache, for a child started without LOCALAPPDATA"
+	},
+	{
+		"path": "ambient/home/AppData/Local/Microsoft/PowerShell",
+		"owner": "PowerShell 7's module analysis and startup caches, for a child started without LOCALAPPDATA"
 	}
 ]
