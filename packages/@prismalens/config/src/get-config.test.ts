@@ -21,6 +21,8 @@ vi.mock("node:fs", async (importOriginal) => {
 		...actual,
 		writeFileSync: ((path: string, ...rest: unknown[]) => {
 			if (fault.writeFails && String(path).endsWith(".tmp")) {
+				// A partial temp file is on disk when the write fails.
+				(actual.writeFileSync as (...a: unknown[]) => void)(path, "partial");
 				throw new Error("disk full");
 			}
 			return (actual.writeFileSync as (...a: unknown[]) => void)(path, ...rest);
