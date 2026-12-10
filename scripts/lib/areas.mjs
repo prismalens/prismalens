@@ -117,9 +117,59 @@ export function loadSpecs(root) {
 	);
 }
 
+/** The workspace packages with sources: `packages/@prismalens/<name>`. */
+const WORKSPACE = "packages/@prismalens";
+
 /**
- * Who imports each UI and API source file, by dependency-cruiser over each package's own tsconfig.
- * Workspace packages resolve to their builds and stay out of the graph: a change there reaches every area.
+ * Each workspace package's import specifiers, by its `exports`, mapped to the source file its build comes
+ * from (`./dist/x.js` to `src/x.ts`), so the graph runs through packages without a build. Exact matches only.
+ * @param {string} root
+ * @returns {{ alias: Record<string, string>, packages: string[] }}
+ */
+export function workspaceSources(root) {
+	/** @type {Record<string, string>} */
+	const alias = {};
+	const packages = readdirSync(join(root, WORKSPACE))
+		.map((d) => `${WORKSPACE}/${d}`)
+		.filter((d) => existsSync(join(root, d, "src")));
+	for (const dir of packages) {
+		const pkg = JSON.parse(
+			readFileSync(join(root, dir, "package.json"), "utf8"),
+		);
+		const exported =
+			typeof pkg.exports === "object" && pkg.exports
+				? pkg.exports
+				: { ".": pkg.exports ?? pkg.main };
+		/** @type {string[]} */
+		const generated = [];
+		for (const [key, value] of Object.entries(exported)) {
+			const target =
+				typeof value === "string"
+					? value
+					: (value?.import ?? value?.default ?? value?.require);
+			if (typeof target !== "string") continue;
+			const rest = target
+				.replace(/^\.\//, "")
+				.replace(/^dist\//, "")
+				.replace(/\.m?[jt]sx?$/, "");
+			const source = [rest, `src/${rest}`]
+				.flatMap((r) => [".ts", ".tsx", ".mts"].map((e) => `${dir}/${r}${e}`))
+				.find((f) => existsSync(join(root, f)));
+			const name = `${pkg.name}${key === "." ? "" : key.slice(1)}$`;
+			if (source) alias[name] = join(root, source);
+			else generated.push(name);
+		}
+		// A build output with no source of its own (contract.min.json) is made from the package's entry.
+		for (const name of generated)
+			if (alias[`${pkg.name}$`]) alias[name] = alias[`${pkg.name}$`];
+	}
+	return { alias, packages };
+}
+
+/**
+ * Who imports each source file of the UI, the API and the workspace packages, by dependency-cruiser over each
+ * package's own tsconfig. A workspace import resolves to its source (`workspaceSources`); one that does not
+ * resolve leaves the graph incomplete.
  * @param {string} root
  * @returns {Promise<Graph>}
  */
@@ -128,30 +178,33 @@ export async function dependencyGraph(root) {
 	const { default: extractTSConfig } = await import(
 		"dependency-cruiser/config-utl/extract-ts-config"
 	);
+	const { alias, packages } = workspaceSources(root);
 	/** @type {Map<string, Set<string>>} */
 	const importers = new Map();
 	/** @type {string[]} */
 	const unresolved = [];
-	for (const pkg of [FRONTEND, API]) {
+	for (const pkg of [FRONTEND, API, ...packages]) {
 		const tsconfig = join(root, pkg, "tsconfig.json");
 		const result = await cruise(
 			[`${pkg}/src`],
 			{
 				baseDir: root,
-				doNotFollow: { path: ["node_modules", "^packages/@prismalens/"] },
+				// Each package is read once, from its own run; an edge into another still records its target.
+				doNotFollow: { path: [`^(?!${pkg}/src/)`] },
 				exclude: { path: TEST.source },
 				tsPreCompilationDeps: true,
-				tsConfig: { fileName: tsconfig },
+				...(existsSync(tsconfig) ? { tsConfig: { fileName: tsconfig } } : {}),
 			},
-			{ extensions: [".ts", ".tsx", ".js", ".mjs", ".json", ".css"] },
-			{ tsConfig: extractTSConfig(tsconfig) },
+			{ extensions: [".ts", ".tsx", ".js", ".mjs", ".json", ".css"], alias },
+			existsSync(tsconfig) ? { tsConfig: extractTSConfig(tsconfig) } : {},
 		);
 		if (typeof result.output === "string")
 			throw new Error("dependency-cruiser returned text");
 		for (const m of result.output.modules) {
+			if (!m.source.startsWith(`${pkg}/src/`)) continue;
 			if (!importers.has(m.source)) importers.set(m.source, new Set());
 			for (const d of m.dependencies) {
-				if (d.couldNotResolve && /^(\.|@\/)/.test(d.module))
+				if (d.couldNotResolve && /^(\.|@\/|@prismalens\/)/.test(d.module))
 					unresolved.push(`${m.source} imports ${d.module}`);
 				if (!d.resolved.startsWith("packages/")) continue;
 				if (!importers.has(d.resolved)) importers.set(d.resolved, new Set());
@@ -230,7 +283,7 @@ export function areasForPaths(paths, { areas, graph }, ignore = () => false) {
 		}
 		if (TEST.test(p)) continue;
 		if (p.startsWith(`${FRONTEND}/e2e/`)) return all(`${p} is e2e support`);
-		if (!p.startsWith(`${FRONTEND}/src/`) && !p.startsWith(`${API}/src/`))
+		if (!/^packages\/(frontend|api|@prismalens\/[^/]+)\/src\//.test(p))
 			return all(`${p} is in no area's sources`);
 		const owners = new Set(
 			[...importersOf(p, graph)].flatMap((f) => ownersOf(f, areas)),

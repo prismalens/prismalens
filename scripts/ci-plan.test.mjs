@@ -1433,6 +1433,8 @@ test("a path is free of e2e only where its path rule or its workflow jobs run no
 		"docs/ci.md": true,
 		"scripts/ci-plan.mjs": true,
 		".github/workflows/registry-guard.yml": true,
+		".github/workflows/nightly.yml": true,
+		".github/workflows/release.yml": true,
 		"scripts/warnings/e2e.json": false,
 		".github/workflows/e2e-browser.yml": false,
 		"pnpm-lock.yaml": false,

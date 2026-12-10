@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { before, test } from "node:test";
-import { areaOf, areasForPaths, loadAll } from "./areas.mjs";
+import { areaOf, areasForPaths, loadAll, workspaceSources } from "./areas.mjs";
 
 const FE = "packages/frontend/src";
 const API = "packages/api/src";
@@ -36,21 +36,29 @@ const GRAPH = graphOf([
 	[`${FE}/routeTree.gen.ts`, `${FE}/lib/route-only.ts`],
 	[`${API}/modules/threads/threads.service.ts`, `${API}/lib/tree.ts`],
 	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
+	[
+		`${FE}/components/settings/Form.tsx`,
+		"packages/@prismalens/contracts/src/contracts/alerts.ts",
+	],
 ]);
 const reach = (/** @type {string[]} */ paths, graph = GRAPH) =>
 	areasForPaths(paths, { areas: AREAS, graph }, (p) => p.startsWith("docs/"));
 
-test("a changed file reaches the areas whose roots hold it or a file that imports it", () => {
+test("a changed file, in a workspace package too, reaches the areas whose roots hold it or a file that imports it", () => {
 	assert.deepEqual(
 		{
 			leaf: reach([`${FE}/components/thread/panel/Pane.tsx`]),
 			lib: reach([`${FE}/lib/pane-model.ts`]),
 			shared: reach([`${FE}/lib/shared.ts`]),
+			workspace: reach([
+				"packages/@prismalens/contracts/src/contracts/alerts.ts",
+			]),
 		},
 		{
 			leaf: { areas: ["thread", "thread/panel"], specs: [], all: null },
 			lib: { areas: ["thread", "thread/panel"], specs: [], all: null },
 			shared: { areas: ["settings", "thread"], specs: [], all: null },
+			workspace: { areas: ["settings"], specs: [], all: null },
 		},
 	);
 });
@@ -69,8 +77,8 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 			core: reach([`${FE}/lib/menu-keys.ts`]).all,
 			orphan: reach([`${FE}/lib/route-only.ts`]).all,
 			config: reach(["packages/frontend/vite.config.ts"]).all,
-			contracts: reach([
-				"packages/@prismalens/contracts/src/contracts/threads.ts",
+			build: reach([
+				"packages/@prismalens/contracts/scripts/minify-contract.mjs",
 			]).all,
 			support: reach(["packages/frontend/e2e/steps/fixtures.ts"]).all,
 			incomplete: reach(
@@ -82,8 +90,8 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 			core: `${FE}/lib/menu-keys.ts reaches core`,
 			orphan: `${FE}/lib/route-only.ts is in no area and no area imports it`,
 			config: "packages/frontend/vite.config.ts is in no area's sources",
-			contracts:
-				"packages/@prismalens/contracts/src/contracts/threads.ts is in no area's sources",
+			build:
+				"packages/@prismalens/contracts/scripts/minify-contract.mjs is in no area's sources",
 			support: "packages/frontend/e2e/steps/fixtures.ts is e2e support",
 			incomplete: `the import graph is incomplete: ${FE}/a.ts imports ./b does not resolve`,
 		},
@@ -184,5 +192,21 @@ test("the areas read from their sources are the ones the registry's manifest col
 			.sort((/** @type {any} */ a, /** @type {any} */ b) =>
 				a.id.localeCompare(b.id),
 			),
+	);
+});
+
+test("a workspace import resolves to the source its export is built from, and a generated export to the package entry", () => {
+	const { alias } = workspaceSources(join(import.meta.dirname, "..", ".."));
+	const at = (/** @type {string} */ name) =>
+		alias[name]?.replaceAll("\\", "/").replace(/^.*\/packages\//, "packages/");
+	assert.deepEqual(
+		{
+			entry: at("@prismalens/contracts$"),
+			generated: at("@prismalens/contracts/contract.min.json$"),
+		},
+		{
+			entry: "packages/@prismalens/contracts/src/index.ts",
+			generated: "packages/@prismalens/contracts/src/index.ts",
+		},
 	);
 });
