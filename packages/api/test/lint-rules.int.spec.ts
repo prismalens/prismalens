@@ -47,6 +47,17 @@ it("no-direct-clock flags each direct clock, timer and kill call, and nothing it
 	]);
 });
 
+it("no-direct-timers flags each direct set or clear of a timer, and none of clock's own (#1334)", () => {
+	expect(flagged().filter((f) => f.startsWith("direct-timers.ts"))).toEqual([
+		"direct-timers.ts:2",
+		"direct-timers.ts:3",
+		"direct-timers.ts:4",
+		"direct-timers.ts:5",
+		"direct-timers.ts:6",
+		"direct-timers.ts:7",
+	]);
+});
+
 it("small-spec-no-child-process flags a value import of child_process, not a type import (#1154)", () => {
 	expect(
 		flagged().filter((f) => f.startsWith("small-spec-child-process.ts")),
