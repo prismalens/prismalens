@@ -65,7 +65,7 @@ On Linux where Chromium will not start for missing system libraries and you have
 | `Pixel 7`, `iPad (gen 7)` | `@responsive` features, nightly |
 | `pl-up` | Only under `PL_UP_E2E=1` |
 
-CI runs `chromium` and `journeys` in eight shards; a ready PR, only the specs its change reaches (`scripts/e2e-areas.mjs`, #1419).
+CI runs `chromium` and `journeys` on eight runners grouped by area. Each spec names its areas with `@area:<id>` tags from the registry's `area` kind, and `pnpm areas` answers which areas a path reaches (#1419).
 
 ### One stack per worker
 

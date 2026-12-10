@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:design
 
 /**
  * Menu and tabs rows on the design gallery (#1335). Both viewports run each row.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:thread/composer
 
 /**
  * Text typed while Home's draft load is in flight survives the load and is what Send sends

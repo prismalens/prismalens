@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Analytics.
-@pr2
+@pr2 @area:incidents/analytics
 Feature: Analytics
 
   Scenario: The answer first

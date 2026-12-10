@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Shell and Back.
-@pr2
+@pr2 @area:core
 Feature: Shell and Back
   Four doors in the sidebar, always lit where you are; one way back from every
   leaf, and it goes to where you came from.

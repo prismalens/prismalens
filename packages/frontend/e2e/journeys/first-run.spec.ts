@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:onboarding
 
 /**
  * First run (#1239 (e)): the host's browser on a workspace that has not finished first run opens

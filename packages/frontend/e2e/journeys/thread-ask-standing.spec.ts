@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
 import { cancelThreads, waitForAsk } from "../bar/checks/help-L4";

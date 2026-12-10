@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:onboarding
 
 /**
  * First use (#1239 §1): open, Add project, Local folder, the chip reads "<Agent> ready" with no

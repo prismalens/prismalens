@@ -1,363 +1,259 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Which e2e specs a change reaches, by the app's route sections, and how they pack onto runners. */
+/** The Linux browser runners by area: which specs a change runs and how they pack onto runners. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { after, before, test } from "node:test";
+import { join } from "node:path";
+import { test } from "node:test";
 import {
-	areasOf,
 	bins,
-	classify,
-	frontendGraph,
-	recordMap,
-	routeSection,
+	failedSpecs,
+	planE2e,
+	recordDurations,
 	selectSpecs,
-	urlSection,
+	unplanned,
 } from "./e2e-areas.mjs";
 
-test("a route file's section is the first segment of the URL it serves", () => {
-	const cases = {
-		"_authenticated/settings/index.tsx": "settings",
-		"_authenticated/settings/route.tsx": "settings",
-		"_authenticated/index.tsx": "index",
-		"_authenticated/events.tsx": "events",
-		"_authenticated/threads/$id.tsx": "threads",
-		"_authenticated/schedules/$id_.runs.$runId.tsx": "schedules",
-		"[_]design.tsx": "_design",
-		"welcome.tsx": "welcome",
-		"pair.tsx": "pair",
-		"__root.tsx": null,
-		"_authenticated.tsx": null,
-	};
-	assert.deepEqual(
-		Object.fromEntries(Object.keys(cases).map((f) => [f, routeSection(f)])),
-		cases,
-	);
-});
-
-test("a visited URL's section is its first path segment, and / is index", () => {
-	assert.deepEqual(
-		[
-			"http://localhost:3000/",
-			"http://localhost:3000/settings?tab=models",
-			"http://localhost:3000/incidents/abc/conversation",
-			"http://localhost:3000/_design/picker",
-			"about:blank",
-			"chrome-error://chromewebdata/",
-		].map(urlSection),
-		["index", "settings", "incidents", "_design", undefined, undefined],
-	);
-});
-
-/** @type {string} */
-let root;
-/** @param {Record<string, string>} files */
-const tree = (files) => {
-	for (const [path, text] of Object.entries(files)) {
-		mkdirSync(dirname(join(root, path)), { recursive: true });
-		writeFileSync(join(root, path), text);
-	}
+const J = "packages/frontend/e2e/journeys";
+const TAGS = {
+	[`${J}/shell.spec.ts`]: ["core"],
+	[`${J}/thread-list.spec.ts`]: ["thread"],
+	[`${J}/composer-keys.spec.ts`]: ["thread/composer"],
+	[`${J}/pr-pane.spec.ts`]: ["thread/panel/pr"],
+	[`${J}/settings.spec.ts`]: ["settings"],
+	[`${J}/schedules.spec.ts`]: ["schedules"],
+	[`${J}/untagged.spec.ts`]: [],
 };
-const src = "packages/frontend/src";
 
-before(() => {
-	root = mkdtempSync(join(tmpdir(), "e2e-areas-"));
-	tree({
-		[`${src}/routes/__root.tsx`]: `import { Shell } from "@/components/shell/Shell";`,
-		[`${src}/routes/_authenticated.tsx`]: `import "../registry/registry.gen";`,
-		[`${src}/routes/_authenticated/settings/index.tsx`]: `import { Form } from "../../../components/settings/Form";\nimport { Both } from "@/components/both";`,
-		[`${src}/routes/_authenticated/threads/$id.tsx`]: `import { Both } from "@/components/both";\nconst Lazy = () => import("@/components/thread/Lazy");`,
-		[`${src}/routes/[_]design.tsx`]: `const pages = import.meta.glob("../design/*.gallery.tsx");`,
-		[`${src}/routeTree.gen.ts`]: `import "./routes/_authenticated/settings/index";\nimport "./routes/__root";`,
-		[`${src}/components/settings/Form.tsx`]: `import { Field } from "./Field";`,
-		[`${src}/components/settings/Field.tsx`]: "export const Field = 1;",
-		[`${src}/components/both.ts`]: "export const Both = 1;",
-		[`${src}/components/thread/Lazy.tsx`]: "export default 1;",
-		[`${src}/components/shell/Shell.tsx`]: `import { Kit } from "../kit/Kit";`,
-		[`${src}/components/kit/Kit.tsx`]: "export const Kit = 1;",
-		[`${src}/components/kit/Picker.tsx`]: "export const Picker = 1;",
-		[`${src}/design/picker.gallery.tsx`]: `import { Picker } from "@/components/kit/Picker";`,
-		[`${src}/registry/registry.gen.ts`]: `export const m = import.meta.glob(["../**/*.actions.ts", "!../**/skip.actions.ts"], { eager: true });`,
-		[`${src}/components/threads.actions.ts`]: "export default 1;",
-		[`${src}/components/orphan.ts`]: "export const orphan = 1;",
-	});
-});
-after(() => rmSync(root, { recursive: true, force: true }));
-
-test("a changed frontend file reaches the sections of the routes that import it", () => {
-	const graph = frontendGraph(root);
+test("a change runs core, untagged and changed specs, and those tagged with a reached area, its ancestor or its descendant", () => {
 	assert.deepEqual(
 		{
-			field: areasOf(`${src}/components/settings/Field.tsx`, graph),
-			both: areasOf(`${src}/components/both.ts`, graph),
-			lazy: areasOf(`${src}/components/thread/Lazy.tsx`, graph),
-			picker: areasOf(`${src}/components/kit/Picker.tsx`, graph),
-			route: areasOf(`${src}/routes/_authenticated/threads/$id.tsx`, graph),
-		},
-		{
-			field: ["settings"],
-			both: ["settings", "threads"],
-			lazy: ["threads"],
-			picker: ["_design"],
-			route: ["threads"],
-		},
-	);
-});
-
-test("a file the root layout reaches, by import or by glob, reaches every section", () => {
-	const graph = frontendGraph(root);
-	assert.deepEqual(
-		[
-			areasOf(`${src}/components/kit/Kit.tsx`, graph),
-			areasOf(`${src}/components/threads.actions.ts`, graph),
-			areasOf(`${src}/routes/__root.tsx`, graph),
-		],
-		["all", "all", "all"],
-	);
-});
-
-test("a file no route reaches, or one missing from the graph, reaches every section", () => {
-	const graph = frontendGraph(root);
-	assert.deepEqual(
-		[
-			areasOf(`${src}/components/orphan.ts`, graph),
-			areasOf(`${src}/components/new-file.tsx`, graph),
-		],
-		["all", "all"],
-	);
-});
-
-/** A classifier with a graph that answers by name, so these cases read as the rule. */
-const graphAnswers = {
-	[`${src}/components/settings/Form.tsx`]: ["settings"],
-	[`${src}/components/kit/Kit.tsx`]: "all",
-};
-const classifyAll = (/** @type {string[]} */ files) =>
-	classify(files, {
-		areasOf: (f) => graphAnswers[f] ?? "all",
-		e2eFree: (f) => /^docs\//.test(f) || f.endsWith(".md"),
-	});
-
-test("each path a change touches selects its sections, its own spec, nothing, or everything", () => {
-	assert.deepEqual(
-		{
-			settings: classifyAll([`${src}/components/settings/Form.tsx`]),
-			kit: classifyAll([`${src}/components/kit/Kit.tsx`]),
-			unitTests: classifyAll([
-				`${src}/components/settings/Form.test.tsx`,
-				`${src}/test/render.tsx`,
-				"packages/api/src/modules/schedules/schedules.service.spec.ts",
-				"packages/api/test/scenarios/limits-replay.int.spec.ts",
-				"docs/ci.md",
-			]),
-			spec: classifyAll([
-				"packages/frontend/e2e/journeys/schedules.spec.ts",
-				"packages/frontend/e2e/features/settings.feature",
-			]),
-		},
-		{
-			settings: {
+			composer: selectSpecs({
+				areas: ["thread/composer"],
+				specs: [],
+				tags: TAGS,
+			}),
+			thread: selectSpecs({ areas: ["thread"], specs: [], tags: TAGS }),
+			settings: selectSpecs({
 				areas: ["settings"],
-				specs: [],
-				all: null,
-			},
-			kit: {
-				areas: [],
-				specs: [],
-				all: `${src}/components/kit/Kit.tsx reaches every route section`,
-			},
-			unitTests: { areas: [], specs: [], all: null },
-			spec: {
-				areas: [],
-				specs: [
-					"e2e/journeys/schedules.spec.ts",
-					"e2e/features/settings.feature",
-				],
-				all: null,
-			},
+				specs: [`${J}/schedules.spec.ts`],
+				tags: TAGS,
+			}),
+		},
+		{
+			composer: [
+				`${J}/shell.spec.ts`,
+				`${J}/thread-list.spec.ts`,
+				`${J}/composer-keys.spec.ts`,
+				`${J}/untagged.spec.ts`,
+			],
+			thread: [
+				`${J}/shell.spec.ts`,
+				`${J}/thread-list.spec.ts`,
+				`${J}/composer-keys.spec.ts`,
+				`${J}/pr-pane.spec.ts`,
+				`${J}/untagged.spec.ts`,
+			],
+			settings: [
+				`${J}/shell.spec.ts`,
+				`${J}/settings.spec.ts`,
+				`${J}/schedules.spec.ts`,
+				`${J}/untagged.spec.ts`,
+			],
 		},
 	);
 });
 
-test("api source, e2e support files, frontend config and unknown paths select everything", () => {
-	const cases = {
-		"packages/api/src/modules/schedules/schedules.service.ts":
-			"packages/api/src/modules/schedules/schedules.service.ts is api source",
-		"packages/frontend/e2e/steps/fixtures.ts":
-			"packages/frontend/e2e/steps/fixtures.ts is e2e support",
-		"packages/frontend/e2e/areas.json":
-			"packages/frontend/e2e/areas.json is e2e support",
-		"packages/frontend/playwright.config.ts":
-			"packages/frontend/playwright.config.ts is on no area rule",
-		"packages/frontend/package.json":
-			"packages/frontend/package.json is on no area rule",
-		"packages/@prismalens/contracts/src/index.ts":
-			"packages/@prismalens/contracts/src/index.ts is on no area rule",
-		"pnpm-lock.yaml": "pnpm-lock.yaml is on no area rule",
-		".github/workflows/e2e-browser.yml":
-			".github/workflows/e2e-browser.yml is on no area rule",
-	};
-	assert.deepEqual(
-		Object.fromEntries(
-			Object.keys(cases).map((f) => [f, classifyAll([f]).all]),
-		),
-		cases,
-	);
-});
-
-const MAP = {
-	basicSeconds: 960,
+const DURATIONS = {
+	basicSeconds: 240,
 	specs: {
-		"e2e/journeys/settings-harness.spec.ts": {
-			areas: ["settings"],
-			seconds: 320,
-		},
-		"e2e/journeys/thread-list.spec.ts": {
-			areas: ["index", "threads"],
-			seconds: 160,
-		},
-		"e2e/journeys/schedules.spec.ts": {
-			areas: ["schedules", "settings"],
-			seconds: 40,
-		},
-		"e2e/journeys/no-nav.spec.ts": { areas: [], seconds: 20 },
-		"e2e/features/picker.feature": { areas: ["_design"], seconds: 1300 },
+		[`${J}/shell.spec.ts`]: 400,
+		[`${J}/thread-list.spec.ts`]: 800,
+		[`${J}/composer-keys.spec.ts`]: 400,
+		[`${J}/pr-pane.spec.ts`]: 400,
+		[`${J}/settings.spec.ts`]: 400,
+		[`${J}/schedules.spec.ts`]: 80,
 	},
 };
-const UNIVERSE = [
-	...Object.keys(MAP.specs),
-	"e2e/journeys/brand-new.spec.ts",
-].sort();
 
-test("the selected specs are those visiting a selected section, those that visit none or are unmapped, and the changed ones", () => {
-	assert.deepEqual(
-		selectSpecs({
-			areas: ["settings"],
-			specs: ["e2e/features/picker.feature"],
-			map: MAP,
-			universe: UNIVERSE,
-		}),
-		[
-			"e2e/features/picker.feature",
-			"e2e/journeys/brand-new.spec.ts",
-			"e2e/journeys/no-nav.spec.ts",
-			"e2e/journeys/schedules.spec.ts",
-			"e2e/journeys/settings-harness.spec.ts",
-		],
-	);
-});
-
-test("selected specs pack onto the fewest runners that keep each under the target, the basic journeys split across them", () => {
+test("a fixed runner count shards a spec bigger than a runner's share, splits a big area and runs every spec", () => {
+	// Walls at four workers: thread-list 200 s, composer 100, pr 100, core 200 (shell and the untagged spec at
+	// the median 400 s), settings 100, schedules 20. Four runners share 720 s: 180 s each, so thread-list takes
+	// two runners of its own, and the rest pack onto two, core split in two.
 	const plan = bins({
-		specs: [
-			"e2e/journeys/settings-harness.spec.ts",
-			"e2e/journeys/schedules.spec.ts",
-			"e2e/journeys/no-nav.spec.ts",
-			"e2e/journeys/brand-new.spec.ts",
-		],
-		map: MAP,
-		workers: 4,
-		target: 320,
+		specs: Object.keys(TAGS),
+		tags: TAGS,
+		durations: DURATIONS,
+		runners: 4,
 	});
-	// Tests: (320 + 40 + 20 + median 160) / 4 = 135 s, basic 960 s: 1095 s over 320 s is 4 runners.
 	assert.deepEqual(plan, {
 		linux: [1, 2, 3, 4, "reset-1", "reset-2"],
 		bins: {
 			1: {
-				name: "settings",
-				specs: "e2e/journeys/settings-harness.spec.ts",
+				name: "thread-list 1/2",
+				specs: "e2e/journeys/thread-list.spec.ts",
 				basic: "1/4",
+				shard: "1/2",
 			},
 			2: {
-				name: "core",
-				specs: "e2e/journeys/brand-new.spec.ts",
+				name: "thread-list 2/2",
+				specs: "e2e/journeys/thread-list.spec.ts",
 				basic: "2/4",
+				shard: "2/2",
 			},
 			3: {
-				name: "schedules, settings",
-				specs: "e2e/journeys/schedules.spec.ts",
+				name: "core 1/2, settings, thread 2/2",
+				specs:
+					"e2e/journeys/pr-pane.spec.ts e2e/journeys/settings.spec.ts e2e/journeys/shell.spec.ts",
 				basic: "3/4",
 			},
-			4: { name: "core", specs: "e2e/journeys/no-nav.spec.ts", basic: "4/4" },
+			4: {
+				name: "core 2/2, schedules, thread 1/2",
+				specs:
+					"e2e/journeys/composer-keys.spec.ts e2e/journeys/schedules.spec.ts e2e/journeys/untagged.spec.ts",
+				basic: "4/4",
+			},
 		},
+		// Four runners of 4 setup minutes, 240 s of basic journeys and 720 s of tests: 16 + 16 = 32.
+		minutes: 32,
 	});
 });
 
-test("a runner's name lists every area its specs visit, at most three", () => {
+test("without a count, a subset takes the fewest runners that keep each near 320 seconds", () => {
 	const plan = bins({
-		specs: Object.keys(MAP.specs),
-		map: { basicSeconds: 0, specs: MAP.specs },
-		workers: 1,
-		target: 100_000,
+		specs: [`${J}/settings.spec.ts`, `${J}/schedules.spec.ts`],
+		tags: TAGS,
+		durations: DURATIONS,
 	});
-	assert.deepEqual(plan.bins[1].name, "_design, index, schedules +2");
+	// 100 + 20 s of tests and 240 s of basic journeys: 360 s, two runners.
+	assert.deepEqual(plan.linux, [1, 2, "reset-1", "reset-2"]);
+	assert.deepEqual(
+		Object.values(plan.bins).map((b) => [b.name, b.specs, b.basic]),
+		[
+			["settings", "e2e/journeys/settings.spec.ts", "1/2"],
+			["schedules", "e2e/journeys/schedules.spec.ts", "2/2"],
+		],
+	);
+	assert.equal(plan.minutes, 14);
 });
 
-test("a map recorded from a run's reports keeps each spec's visited sections and its tests' seconds", () => {
-	const test_ = (/** @type {string[]} */ areas, /** @type {number} */ ms) => ({
-		annotations: areas.map((description) => ({ type: "area", description })),
-		results: [{ duration: ms, annotations: [] }],
-	});
-	const report = {
-		suites: [
-			{
-				file: "journeys/thread-list.spec.ts",
-				specs: [
-					{
-						file: "journeys/thread-list.spec.ts",
-						tests: [test_(["threads", "index"], 100_000)],
-					},
-					{
-						file: "journeys/thread-list.spec.ts",
-						tests: [test_(["threads"], 60_400)],
-					},
-				],
-				suites: [],
-			},
-			{
-				file: ".features-gen/e2e/features/picker.feature.spec.js",
-				specs: [],
-				suites: [
-					{
-						specs: [
-							{
-								file: ".features-gen/e2e/features/picker.feature.spec.js",
-								tests: [test_(["_design"], 2_000)],
-							},
-						],
-					},
-				],
-			},
-			{
-				file: "pair.setup.ts",
-				specs: [{ file: "pair.setup.ts", tests: [test_([], 9_000)] }],
-			},
-		],
-	};
-	const basic = {
-		suites: [
-			{
-				file: "journeys/basic-journeys.spec.ts",
-				specs: [
-					{
-						file: "journeys/basic-journeys.spec.ts",
-						tests: [test_(["settings"], 400_000)],
-					},
-				],
-			},
-		],
-	};
-	assert.deepEqual(recordMap([report], [basic]), {
-		basicSeconds: 200,
-		specs: {
-			"e2e/features/picker.feature": { areas: ["_design"], seconds: 2 },
-			"e2e/journeys/thread-list.spec.ts": {
-				areas: ["index", "threads"],
-				seconds: 160,
+const report = (/** @type {[string, string, number][]} */ rows) => ({
+	suites: rows.map(([file, status, duration]) => ({
+		file,
+		specs: [{ file, tests: [{ results: [{ status, duration }] }] }],
+	})),
+});
+
+test("durations sum each spec's first attempts, name features by their source, and halve the basic journeys' two workers", () => {
+	assert.deepEqual(
+		recordDurations(
+			[
+				report([
+					["journeys/thread-list.spec.ts", "passed", 100_000],
+					["journeys/thread-list.spec.ts", "failed", 60_400],
+					[
+						".features-gen/e2e/features/picker.feature.spec.js",
+						"passed",
+						2_000,
+					],
+					["pair.setup.ts", "passed", 9_000],
+				]),
+			],
+			[report([["journeys/basic-journeys.spec.ts", "passed", 400_000]])],
+		),
+		{
+			basicSeconds: 200,
+			specs: {
+				"packages/frontend/e2e/features/picker.feature": 2,
+				"packages/frontend/e2e/journeys/thread-list.spec.ts": 160,
 			},
 		},
+	);
+});
+
+test("the failed specs are those with a test whose first attempt did not pass, a flaky one included", () => {
+	assert.deepEqual(
+		failedSpecs([
+			report([
+				["journeys/a.spec.ts", "passed", 1],
+				["journeys/b.spec.ts", "failed", 1],
+				["journeys/c.spec.ts", "timedOut", 1],
+				["journeys/d.spec.ts", "skipped", 1],
+			]),
+		]),
+		[`${J}/b.spec.ts`, `${J}/c.spec.ts`],
+	);
+});
+
+test("on this repo, every spec runs exactly once across the eight full-run runners, and a push has no shadow subset", async () => {
+	const root = join(import.meta.dirname, "..", "..");
+	const plan = await planE2e({
+		root,
+		files: [],
+		event: "push",
+		ignore: () => false,
 	});
+	// A spec on more than one runner is one each runner takes a Playwright shard of.
+	const runs = Object.values(plan.full.bins).flatMap((b) =>
+		b.specs.split(" ").map((s) => `${s} ${b.shard ?? "whole"}`),
+	);
+	const { loadSpecs } = await import("./areas.mjs");
+	const every = Object.keys(loadSpecs(root)).map((s) =>
+		s.slice("packages/frontend/".length),
+	);
+	assert.deepEqual(
+		[
+			[...new Set(runs.map((r) => r.split(" ")[0]))].sort(),
+			runs.length === new Set(runs).size,
+			plan.full.linux.length,
+			plan.shadow,
+		],
+		[every.sort(), true, 10, { all: "push" }],
+	);
+});
+
+test("on this repo, a PR changing the About settings shadows the settings and core specs onto fewer runners", async () => {
+	const root = join(import.meta.dirname, "..", "..");
+	const plan = await planE2e({
+		root,
+		files: ["packages/frontend/src/components/settings/AboutSettings.tsx"],
+		event: "pull_request",
+		ignore: () => false,
+	});
+	assert.ok("areas" in plan.shadow, JSON.stringify(plan.shadow));
+	if (!("areas" in plan.shadow)) return;
+	assert.deepEqual(plan.shadow.areas, ["settings", "settings/about"]);
+	assert.ok(plan.shadow.specs.includes(`${J}/release-channel.spec.ts`));
+	assert.ok(!plan.shadow.specs.includes(`${J}/thread-list.spec.ts`));
+	assert.ok(plan.shadow.runners.minutes < plan.full.minutes);
+});
+
+test("a test file Playwright lists that no runner holds is unplanned; the pairing setup is not a test file", () => {
+	const listing = report([
+		["journeys/thread-list.spec.ts", "passed", 0],
+		[".features-gen/e2e/features/picker.feature.spec.js", "passed", 0],
+		["journeys/brand-new.spec.ts", "passed", 0],
+		["extra/stray.spec.ts", "passed", 0],
+	]);
+	listing.suites.push({
+		file: "pair.setup.ts",
+		specs: [
+			{ file: "pair.setup.ts", tests: [{ projectName: "pair", results: [] }] },
+		],
+	});
+	assert.deepEqual(
+		unplanned([listing], {
+			1: {
+				name: "thread",
+				specs: "e2e/journeys/thread-list.spec.ts",
+				basic: "1/2",
+			},
+			2: {
+				name: "thread/composer",
+				specs: "e2e/features/picker.feature",
+				basic: "2/2",
+			},
+		}),
+		["e2e/extra/stray.spec.ts", "e2e/journeys/brand-new.spec.ts"],
+	);
 });

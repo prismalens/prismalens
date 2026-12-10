@@ -2,14 +2,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The e2e area map (packages/frontend/e2e/areas.json), recorded from a full run of the Linux browser suite.
-//   record <dir>   writes it from the Playwright json reports under <dir> (e2e-browser.yml's `behaviour` job)
-//   fetch          writes the one main's latest full run recorded (its `e2e-areas` artifact), to commit
+// The Linux browser runners' measured durations and the shadow plan's recall (#1419).
+//   durations <dir>        writes packages/frontend/e2e/durations.json from the json reports under <dir>
+//   fetch                  writes the durations main's latest full run recorded (its `e2e-durations` artifact)
+//   recall <dir> <shadow>  the failed specs under <dir> the shadow plan (JSON) left out, to the job summary
+//   listed <file>          fails when Playwright's --list report holds a test file no area runner (AREA_BINS) runs
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAP_FILE, recordMap } from "./lib/e2e-areas.mjs";
+import {
+	DURATIONS_FILE,
+	failedSpecs,
+	recordDurations,
+	unplanned,
+} from "./lib/e2e-areas.mjs";
 import { writeJsonFormatted } from "./lib/write-json.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -20,14 +34,16 @@ const reports = (/** @type {string} */ dir, /** @type {string} */ name) =>
 		.filter((f) => f.endsWith(name))
 		.map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")));
 
-const [command, arg] = process.argv.slice(2);
-if (command === "record") {
-	const map = recordMap(
-		reports(String(arg), "playwright-main.json"),
-		reports(String(arg), "playwright-basic.json"),
+const [command, dir, shadowJson] = process.argv.slice(2);
+if (command === "durations") {
+	const durations = recordDurations(
+		reports(String(dir), "playwright-main.json"),
+		reports(String(dir), "playwright-basic.json"),
 	);
-	writeJsonFormatted([[join(ROOT, MAP_FILE), map]]);
-	console.log(`${Object.keys(map.specs).length} specs recorded in ${MAP_FILE}`);
+	writeJsonFormatted([[join(ROOT, DURATIONS_FILE), durations]]);
+	console.log(
+		`${Object.keys(durations.specs).length} specs timed in ${DURATIONS_FILE}`,
+	);
 } else if (command === "fetch") {
 	const run = execFileSync(
 		"gh",
@@ -51,24 +67,55 @@ if (command === "record") {
 		],
 		{ encoding: "utf8" },
 	).trim();
-	const dir = mkdtempSync(join(tmpdir(), "e2e-areas-"));
+	const tmp = mkdtempSync(join(tmpdir(), "e2e-durations-"));
 	try {
-		execFileSync("gh", ["run", "download", run, "-n", "e2e-areas", "-D", dir], {
-			stdio: "inherit",
-		});
+		execFileSync(
+			"gh",
+			["run", "download", run, "-n", "e2e-durations", "-D", tmp],
+			{ stdio: "inherit" },
+		);
 		writeJsonFormatted([
 			[
-				join(ROOT, MAP_FILE),
-				JSON.parse(readFileSync(join(dir, "areas.json"), "utf8")),
+				join(ROOT, DURATIONS_FILE),
+				JSON.parse(readFileSync(join(tmp, "durations.json"), "utf8")),
 			],
 		]);
-		console.log(`${MAP_FILE} from run ${run}`);
+		console.log(`${DURATIONS_FILE} from run ${run}`);
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(tmp, { recursive: true, force: true });
 	}
+} else if (command === "recall") {
+	/** @type {{ all?: string, specs?: string[] }} */
+	const shadow = JSON.parse(String(shadowJson));
+	const failed = failedSpecs(reports(String(dir), "playwright-main.json"));
+	const missed = shadow.specs
+		? failed.filter((f) => !shadow.specs?.includes(f))
+		: [];
+	const line = shadow.all
+		? `**Shadow plan:** every spec (${shadow.all}); ${failed.length} spec(s) failed a first attempt.`
+		: `**Shadow plan:** ${shadow.specs?.length} specs; ${failed.length} spec(s) failed a first attempt, ${missed.length} outside the shadow plan${missed.length ? `: ${missed.join(", ")}` : ""}.`;
+	console.log(line);
+	writeFileSync(
+		"shadow-recall.json",
+		JSON.stringify({ shadow, failed, missed }),
+	);
+	if (process.env.GITHUB_STEP_SUMMARY)
+		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+} else if (command === "listed") {
+	const missing = unplanned(
+		[JSON.parse(readFileSync(String(dir), "utf8"))],
+		JSON.parse(String(process.env.AREA_BINS)),
+	);
+	if (missing.length) {
+		console.error(
+			`::error::no area runner runs ${missing.join(", ")}: put the file under e2e/journeys or e2e/features`,
+		);
+		process.exit(1);
+	}
+	console.log("every listed test file is on an area runner");
 } else {
 	console.error(
-		"usage: node scripts/e2e-areas.mjs record <reports-dir> | fetch",
+		"usage: node scripts/e2e-areas.mjs durations <dir> | fetch | recall <dir> <shadow-json> | listed <file>",
 	);
 	process.exit(2);
 }

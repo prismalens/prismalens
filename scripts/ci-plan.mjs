@@ -30,8 +30,8 @@
 // A renamed file counts under both its names. A push to main or a merge group runs every PR tier but full, agents and scan,
 // which run on the PR and nightly (#1023).
 // ci.yml's `CI gate` allows a skip only where the plan says `false` in so many words.
-// A ready PR's browser suite runs only the Linux runners its change reaches (`e2e_linux`, `e2e_bins`,
-// scripts/lib/e2e-areas.mjs); empty runs every spec on the numeric shards.
+// The Linux browser suite runs on eight area runners (`e2e_linux`, `e2e_bins`, scripts/lib/e2e-areas.mjs);
+// `e2e_shadow` is what a ready PR's change alone would run, measured and never applied (#1419).
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -294,9 +294,9 @@ const OUTSIDE = [
 	[/^scripts\/launcher\//, ["ship", "intake", "full", "ownership"]],
 	[/^scripts\/install\//, ["ship", "full", "installer", "ownership"]],
 	[/^scripts\/(e2e-selected(\.test)?\.mjs|playwright-summary\.sh)$/, ["e2e"]],
-	// The area planner and the section the fixture records: any change to them runs every spec.
+	// The area planner and the areas queries: they shape the browser runners.
 	[
-		/^scripts\/(e2e-areas|lib\/e2e-areas|lib\/url-section)(\.test)?\.(mjs|d\.mts)$/,
+		/^scripts\/(areas|e2e-areas|lib\/areas|lib\/area-ids|lib\/e2e-areas)(\.test)?\.(mjs|d\.mts)$/,
 		["e2e"],
 	],
 	[/^scripts\/(sim\/|pl-up-e2e\.mjs$)/, ["e2e", "sim"]],
@@ -356,11 +356,11 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   readyOnPassedHead?: boolean,
  *   metadataOnly?: boolean,
  *   workflows?: Record<string, Tier[]>,
- *   e2eRuns?: { all: string } | { areas: string[], specs: string[], linux: (number | string)[], bins: Record<string, unknown> } | null,
+ *   e2ePlan?: import("./lib/e2e-areas.mjs").E2EPlan | null,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
- * `e2eRuns` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it was not computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -450,32 +450,54 @@ export function plan(input) {
 }
 
 /**
- * The Linux runners the browser suite runs: a ready PR's selection, or empty for every spec on the numeric shards.
+ * The Linux runners the browser suite runs, every spec on area runners, and the shadow plan: what the change
+ * alone would run. Empty runners run the numeric shards; the shadow is never applied (#1419).
  * @param {PlanInput} input
  * @param {{ e2e: boolean, draft?: boolean }} result
  */
 function e2eRunners(input, result) {
-	const every = (/** @type {string} */ why) => ({
-		e2eLinux: "",
-		e2eBins: "",
-		e2eAreas: why,
-	});
-	if (!result.e2e) return every(result.draft ? "none: draft" : "none");
-	if (input.event !== "pull_request")
-		return every(`every spec: ${input.event}`);
-	if ((input.labels ?? []).includes("full-ci"))
-		return every("every spec: label full-ci");
-	if ((input.headRef ?? "").startsWith("release-please--"))
-		return every("every spec: release PR");
-	const runs = input.e2eRuns;
-	if (!runs) return every("every spec: no area plan");
-	if ("all" in runs) return every(`every spec: ${runs.all}`);
-	const n = runs.specs.length;
-	const changed = n ? `, and ${n} changed spec${n === 1 ? "" : "s"}` : "";
+	const plan = input.e2ePlan;
+	if (!result.e2e)
+		return {
+			e2eLinux: "",
+			e2eBins: "",
+			e2eShadow: "",
+			e2eAreas: result.draft ? "none: draft" : "none",
+		};
+	if (!plan)
+		return {
+			e2eLinux: "",
+			e2eBins: "",
+			e2eShadow: "",
+			e2eAreas: "every spec on the numeric shards: no area plan",
+		};
+	const forced = (input.labels ?? []).includes("full-ci")
+		? "label full-ci"
+		: (input.headRef ?? "").startsWith("release-please--")
+			? "release PR"
+			: null;
+	const shadow = forced ? { all: forced } : plan.shadow;
+	const runners = {
+		e2eLinux: JSON.stringify(plan.full.linux),
+		e2eBins: JSON.stringify(plan.full.bins),
+	};
+	if ("all" in shadow)
+		return {
+			...runners,
+			e2eShadow: JSON.stringify({ all: shadow.all }),
+			e2eAreas: `every spec; shadow: every spec (${shadow.all})`,
+		};
+	const saved =
+		Math.round((plan.full.minutes - shadow.runners.minutes) * 10) / 10;
 	return {
-		e2eLinux: JSON.stringify(runs.linux),
-		e2eBins: JSON.stringify(runs.bins),
-		e2eAreas: `${runs.areas.join(", ") || "core only"}${changed}, on ${Object.keys(runs.bins).length} runners`,
+		...runners,
+		e2eShadow: JSON.stringify({
+			areas: shadow.areas,
+			specs: shadow.specs,
+			minutes: shadow.runners.minutes,
+			fullMinutes: plan.full.minutes,
+		}),
+		e2eAreas: `every spec; shadow: ${shadow.areas.join(", ") || "core only"}, ${shadow.specs.length} specs on ${shadow.runners.linux.length - 2} runners, ${shadow.runners.minutes} of ${plan.full.minutes} min (${saved} saved)`,
 	};
 }
 
@@ -835,23 +857,24 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		for (const f of diffed)
 			workflows[f] = workflowNeeds(f, at("HEAD^1", f), at("HEAD", f), parse);
 	}
-	/** @type {PlanInput["e2eRuns"]} */
-	let e2eRuns = null;
-	if (event === "pull_request" && env.DRAFT !== "true") {
+	/** @type {PlanInput["e2ePlan"]} */
+	let e2ePlan = null;
+	if (env.DRAFT !== "true") {
 		try {
-			// Imported here: it loads TypeScript, which `release-only` (before any install) never needs.
+			// Imported here: it loads dependency-cruiser, which `release-only` (before any install) never needs.
 			const { planE2e } = await import("./lib/e2e-areas.mjs");
-			e2eRuns = planE2e({
+			e2ePlan = await planE2e({
 				root: process.cwd(),
 				files,
-				e2eFree: (f) => e2eFree(f, packages, workflows),
+				event,
+				ignore: (f) => e2eFree(f, packages, workflows),
 			});
 		} catch (error) {
-			console.log(`area plan failed, running every spec: ${error}`);
+			console.log(`area plan failed, running the numeric shards: ${error}`);
 		}
 	}
 	const result = plan({
-		e2eRuns,
+		e2ePlan,
 		workflows,
 		metadataOnly,
 		event,
@@ -882,6 +905,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`installer=${result.installer}`,
 		`e2e_linux=${result.e2eLinux}`,
 		`e2e_bins=${result.e2eBins}`,
+		`e2e_shadow=${result.e2eShadow}`,
 		`e2e_areas=${result.e2eAreas}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,

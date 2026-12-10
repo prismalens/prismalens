@@ -27,9 +27,13 @@ on:
         description: "Specs of the chromium project the Windows legs run beside the basic journeys, sharded with them"
         type: string
         default: ""
-      # ci.yml's plan for a ready PR (scripts/lib/e2e-areas.mjs): `linux` then lists these runners and the reset legs.
+      # ci.yml's area runners (scripts/lib/e2e-areas.mjs): `linux` then lists them and the reset legs.
       area_bins:
-        description: 'Each numbered Linux leg''s specs and basic-journey share as JSON, {"1": {"name", "specs", "basic"}}; empty runs the numeric shards'
+        description: 'Each numbered Linux leg''s specs, Playwright shard and basic-journey share as JSON, {"1": {"name", "specs", "shard"?, "basic"}}; empty runs the numeric shards'
+        type: string
+        default: ""
+      shadow:
+        description: "What the PR's change alone would run, as JSON; `shadow-recall` checks the run's failures against it"
         type: string
         default: ""
   workflow_dispatch:
@@ -155,15 +159,27 @@ jobs:
           # Tests per shard in proportion, from measured durations: equal counts ran 3 to 11 minutes of tests.
           PWTEST_SHARD_WEIGHTS: "84:59:44:36:55:86:52:51"
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/8', matrix.shard) }}
-          # A planned runner names its specs instead of taking a numeric shard; one holding only basic journeys has none.
+          # An area runner names its specs, and a shard of them when one spec outgrows a runner.
           AREA: ${{ inputs.area_bins != '' }}
           AREA_SPECS: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].specs || '' }}
+          AREA_SHARD: ${{ inputs.area_bins != '' && fromJSON(inputs.area_bins)[format('{0}', matrix.shard)].shard || '' }}
         run: |
           if [ "$AREA" = "true" ]; then
             if [ -z "$AREA_SPECS" ]; then echo "this runner holds only basic journeys"; exit 0; fi
-            SHARD="" PWTEST_SHARD_WEIGHTS=""
+            SHARD="${AREA_SHARD:+--shard=$AREA_SHARD}" PWTEST_SHARD_WEIGHTS=""
           fi
           pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys $SHARD $AREA_SPECS --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER
+
+      # Playwright's own listing, against the area runners: a test file none runs fails here.
+      - name: Every listed test file is on an area runner
+        if: ${{ !cancelled() && inputs.area_bins != '' && matrix.shard == 1 }}
+        env:
+          AREA_BINS: ${{ inputs.area_bins }}
+          # The config's stack setup prints to stdout, so the listing goes to a file of its own.
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/listed.json
+        run: |
+          pnpm --filter @prismalens/frontend exec playwright test --list --reporter=json --project=chromium --project=journeys
+          node scripts/e2e-areas.mjs listed "$RUNNER_TEMP/listed.json"
 
       - name: Flaky and failed tests to the job summary
         if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
@@ -245,9 +261,10 @@ jobs:
           body: "The quarantined e2e run ended ${{ steps.quarantine.outcome }} without a summary: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           body-file: ${{ runner.temp }}/quarantine-summary.md
 
-      # The basic journeys' report times them for the e2e area map (scripts/e2e-areas.mjs).
+      # The basic journeys' report times them for the area runners (scripts/e2e-areas.mjs); a failed shard's
+      # report is kept too, for `shadow-recall`.
       - name: Keep this shard's report for behaviour coverage
-        if: ${{ !startsWith(matrix.shard, 'reset-') }}
+        if: ${{ !cancelled() && !startsWith(matrix.shard, 'reset-') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: behaviour-e2e-${{ matrix.shard }}
@@ -484,8 +501,8 @@ jobs:
   behaviour:
     name: Behaviour coverage
     needs: e2e
-    # A focused dispatch runs a slice, so it proves no coverage.
-    if: inputs.linux == '' && inputs.specs == '' && inputs.grep == '' && fromJSON(inputs.repeat_each || 1) == 1
+    # A focused dispatch runs a slice, so it proves no coverage; area runners run every spec.
+    if: (inputs.linux == '' || inputs.area_bins != '') && inputs.specs == '' && inputs.grep == '' && fromJSON(inputs.repeat_each || 1) == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -526,15 +543,47 @@ jobs:
           for f in "$RUNNER_TEMP"/behaviour-e2e/*/playwright-main.json; do reports+=(--report "$f"); done
           pnpm registry coverage "${reports[@]}" --report "$RUNNER_TEMP/behaviour-unit.json"
 
-      # The sections each spec visited and its time, for `node scripts/e2e-areas.mjs fetch` to commit.
-      - name: Record the e2e area map
+      # Each spec's time, for `node scripts/e2e-areas.mjs fetch` to commit when the runners drift apart.
+      - name: Record the specs' durations
         if: ${{ !cancelled() }}
-        run: node scripts/e2e-areas.mjs record "$RUNNER_TEMP/behaviour-e2e"
+        run: node scripts/e2e-areas.mjs durations "$RUNNER_TEMP/behaviour-e2e"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: e2e-areas
-          path: packages/frontend/e2e/areas.json
+          name: e2e-durations
+          path: packages/frontend/e2e/durations.json
           retention-days: 30
+
+  # Measures the shadow plan (#1419): a spec that failed here but sat outside what the PR's change alone would
+  # run is a miss. Reports, never fails; `e2e-shadow` keeps the numbers for the rollout's cohort.
+  shadow-recall:
+    name: Shadow plan recall
+    needs: e2e
+    if: ${{ !cancelled() && inputs.shadow != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: behaviour-e2e-*
+          path: ${{ runner.temp }}/behaviour-e2e
+
+      - name: Failed specs against the shadow plan
+        env:
+          SHADOW: ${{ inputs.shadow }}
+        run: node scripts/e2e-areas.mjs recall "$RUNNER_TEMP/behaviour-e2e" "$SHADOW"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-shadow
+          path: shadow-recall.json
+          retention-days: 90
 

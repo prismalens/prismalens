@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Resolve, reopen, refire.
-@pr2
+@pr2 @area:incidents
 Feature: Resolve, reopen, refire
 
   Scenario: Resolve is one step and warns about firing alerts

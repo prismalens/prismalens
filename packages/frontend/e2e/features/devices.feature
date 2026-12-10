@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr1: Pair a phone, and Settings, Devices.
-@pr1
+@pr1 @area:settings
 Feature: Pair a phone, and the devices that can reach this instance
 
   Scenario: A used link says so and says where to get one

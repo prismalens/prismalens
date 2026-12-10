@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { entry } from "@prismalens/registry";
+import type { AreaDef, AreaSpec } from "./kinds/area";
 import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";
 import type { ConditionDef, ConditionSpec } from "./kinds/condition";
@@ -35,4 +36,8 @@ export function defineLens(spec: LensSpec): LensDef {
 
 export function defineBehaviour(spec: BehaviourSpec): BehaviourDef {
 	return entry("behaviour", spec);
+}
+
+export function defineArea(spec: AreaSpec): AreaDef {
+	return entry("area", spec);
 }

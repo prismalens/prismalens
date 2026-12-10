@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:thread
 
 /**
  * The sidebar's thread list, Home and the Search palette (#1020): starting a
