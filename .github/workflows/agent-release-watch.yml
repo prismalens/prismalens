@@ -40,7 +40,6 @@ on:
       - "packages/@prismalens/agent-host/src/registry/agents/**"
       - "packages/@prismalens/agent-host/src/registry/row.ts"
       - "packages/@prismalens/agent-host/src/registry/facts.ts"
-      - "scripts/agent-facts.mjs"
       - "packages/@prismalens/agent-host/src/probe.ts"
       - "packages/@prismalens/agent-host/src/launch.ts"
       - "packages/@prismalens/agent-host/src/process.ts"
@@ -79,7 +78,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -87,7 +86,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The deepagents row installs with uv, which fetches the Python 3.14 it needs.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Build the registry, the agent host and the adapters PrismaLens ships
         run: pnpm --filter "@prismalens/config..." --filter @prismalens/agent-adapters build
@@ -111,28 +110,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Each registry fact's `verifiedAt` against the pins: red when a pin moved past a fact nobody
-  # re-read. The pin-bump PR moves probed facts itself; source-read ones need a person (#1101).
-  facts:
-    name: agent facts not re-verified
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter "@prismalens/config..." --filter "@prismalens/registry..."
-      - run: pnpm --filter "@prismalens/config..." build
-      - run: node scripts/agent-facts.mjs check
-
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   models:
     name: Model catalogue
@@ -149,7 +126,7 @@ jobs:
           # A PR pushed with GITHUB_TOKEN starts no checks, and this PR exists to run them.
           token: ${{ secrets.RELEASE_PAT }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm

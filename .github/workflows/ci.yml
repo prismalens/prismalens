@@ -90,7 +90,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -155,7 +155,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # Only main saves the pnpm store; this job may write caches, so elsewhere it restores by hand.
@@ -278,7 +278,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -378,7 +378,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -433,7 +433,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -450,8 +450,22 @@ jobs:
 
       - run: pnpm turbo run build --filter=@prismalens/api...
 
+      # One mirror of the image's failover list served an index without universe, so apt found no
+      # faketime (run 48558609378, attempt 1); then the canonical archive's universe is added.
       - name: Install libfaketime
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends faketime
+        run: |
+          has() { apt-cache policy faketime | grep -q 'Candidate: [0-9]'; }
+          sudo apt-get update -qq
+          if ! has; then
+            suite=$(lsb_release -cs)
+            echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
+            apt-cache policy
+            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" \
+              | sudo tee "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/pl-universe.list" >/dev/null
+            sudo apt-get update -qq
+            has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
+          fi
+          sudo apt-get install -y --no-install-recommends faketime
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
@@ -487,7 +501,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -587,7 +601,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -626,7 +640,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -685,7 +699,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -733,6 +747,13 @@ jobs:
       - name: Home sentinel
         if: ${{ !cancelled() }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
+
+      # Every registry fact's `verifiedAt` against the pins, here so `CI gate` holds a pin bump whose
+      # source-read facts nobody re-read (#1101). The registry is read from the built config package.
+      - name: Agent facts name their pins
+        run: |
+          pnpm --filter "@prismalens/config..." build
+          node scripts/agent-facts.mjs check
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:
@@ -785,7 +806,7 @@ jobs:
 
       - name: Setup Node
         if: steps.specs.outputs.count != '0'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm

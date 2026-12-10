@@ -207,17 +207,17 @@
 @layer base {
 	@media (pointer: coarse), (max-width: 767px) {
 		:where(
-				button:not([role="switch"], [class*="after:"]),
-				[data-slot="button"]:not([class*="after:"]),
-				[data-slot$="-trigger"]:not([class*="after:"])
-			) {
+			button:not([role="switch"], [class*="after:"]),
+			[data-slot="button"]:not([class*="after:"]),
+			[data-slot$="-trigger"]:not([class*="after:"])
+		) {
 			position: relative;
 		}
 		:where(
-				button:not([role="switch"], [class*="after:"]),
-				[data-slot="button"]:not([class*="after:"]),
-				[data-slot$="-trigger"]:not([class*="after:"])
-			)::after {
+			button:not([role="switch"], [class*="after:"]),
+			[data-slot="button"]:not([class*="after:"]),
+			[data-slot$="-trigger"]:not([class*="after:"])
+		)::after {
 			content: "";
 			position: absolute;
 			top: 50%;
