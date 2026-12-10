@@ -75,7 +75,7 @@ import {
 	isUpdateOwner,
 	type UpdateOwner,
 } from "./install-channel.js";
-import { processStart, sameProcess } from "./process-start.js";
+import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
 
 export const WORKSPACE_LOCK_FILE = "prismalens.lock";
 /**
@@ -167,14 +167,16 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 function ownerAlive(owner: { pid: number; processStart?: string }): boolean {
 	return (
 		isAlive(owner.pid) &&
-		sameProcess(owner.processStart, processStart(owner.pid))
+		// Reading another pid's start may spawn ps or PowerShell; skip it when there is nothing to compare.
+		(!owner.processStart ||
+			sameProcess(owner.processStart, processStart(owner.pid)))
 	);
 }
 
 /** This process's start token for its own records, cached: it never changes. */
 let ownStartToken: string | null | undefined;
 function ownStart(): { processStart?: string } {
-	if (ownStartToken === undefined) ownStartToken = processStart(process.pid);
+	if (ownStartToken === undefined) ownStartToken = ownProcessStart();
 	return ownStartToken ? { processStart: ownStartToken } : {};
 }
 

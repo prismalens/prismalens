@@ -83,6 +83,20 @@ export function processStart(
 }
 
 /**
+ * This process's own token, read without a child process so taking a lock stays
+ * fast: `performance.timeOrigin` is when Node started, within the 2 s tolerance of
+ * the creation time a reader gets from `ps` or `Get-Process`.
+ */
+export function ownProcessStart(
+	platform: NodeJS.Platform = process.platform,
+): ProcessStart | null {
+	if (platform === "linux") return processStart(process.pid, platform);
+	if (platform === "darwin" || platform === "win32")
+		return `ms:${Math.round(performance.timeOrigin)}`;
+	return null;
+}
+
+/**
  * False only on robust evidence that the process now at the pid is not the one
  * that recorded `recorded`: both tokens known, of one kind, and different.
  * Anything unknown keeps the pid-only answer, so a live owner is never reclaimed on a guess.

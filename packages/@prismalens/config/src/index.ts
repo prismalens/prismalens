@@ -131,6 +131,7 @@ export {
 } from "./utils/node-version.js";
 export {
 	linuxStartTicks,
+	ownProcessStart,
 	type ProcessStart,
 	processStart,
 	sameProcess,
