@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import {
 	BeforeApplicationShutdown,
 	Inject,
@@ -87,6 +88,7 @@ import {
 	pickOf,
 } from "../../modules/integrations/git-credential.service.js";
 import { TelemetrySnapshotService } from "../../modules/integrations/telemetry-snapshot.service.js";
+import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
 import { ContextPackService } from "../../modules/investigations/context-pack.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
 import {
@@ -492,6 +494,12 @@ export class DispatchService
 	private leaseRetry?: ReturnType<typeof setTimeout>;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
 	private readonly promptNotes: ((id: string) => Promise<string | null>)[] = [];
+
+	/** Recomposes a message's quote and reference text; set by the module that owns references. */
+	composeContext?: (
+		input: Pick<JobMessageContext, "quotes" | "references">,
+		threadId: string,
+	) => Promise<JobMessageContext | undefined>;
 
 	/** Adds a line source for every follow-up prompt; it answers null when it has nothing new. */
 	addPromptNote(note: (id: string) => Promise<string | null>): void {
@@ -3109,37 +3117,16 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 		);
+		// A job's own first message goes again as recoveryPayload built it; any other refused prompt is resent here.
 		if (how.cause === "provider" && data.resume) {
-			// A later prompt of the job was refused: what goes again is what it carried, not the job's own line.
 			const refused = await this.refusedPrompt(id);
-			const said = refused?.carried.filter((m) => !systemWritten(m)) ?? [];
-			if (!said.length && refused?.later) {
-				// A prompt PrismaLens wrote (a report repair) goes again word for word.
-				const body = await this.investigationsService.turnInput(
+			if (refused && (refused.later || turn === "report"))
+				data.resume = await this.resendRefused(
 					id,
-					refused.input.inputId,
+					data.resume,
+					refused,
+					original,
 				);
-				const text = body?.parts
-					.flatMap((p) => (p.type === "text" ? [p.text] : []))
-					.join("\n\n");
-				if (text) data.resume = { ...data.resume, text };
-			}
-			if (said.length && refused?.later) {
-				const {
-					messageId,
-					wakeId,
-					delivers,
-					attachments,
-					context,
-					sawEvidence,
-					...kept
-				} = data.resume;
-				data.resume = {
-					...kept,
-					kind: "chat",
-					text: said.map((m) => m.text).join("\n\n"),
-				};
-			}
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
@@ -3333,9 +3320,12 @@ export class DispatchService
 		});
 		const events = parseEventRows(rows);
 		const inputs = events.filter((e) => e.kind === "turn_input");
-		const input = inputs.at(-1);
+		// Each retry of one prompt (a short rate limit, then the refusal) records an input: it starts at attempt 1.
+		let at = inputs.length - 1;
+		while (at > 0 && (inputs[at]?.attempt ?? 1) > 1) at--;
+		const input = inputs[at];
 		if (!input) return null;
-		const after = inputs.at(-2)?.seq ?? -1;
+		const after = inputs[at - 1]?.seq ?? -1;
 		const carried = events.filter(
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 				e.kind === "operator_message" &&
@@ -3347,16 +3337,85 @@ export class DispatchService
 			where: { investigationId: id },
 			select: { claimedAt: true },
 		});
-		const sent = job?.claimedAt
-			? await this.prisma.investigationEvent.count({
-					where: {
-						investigationId: id,
-						createdAt: { gte: job.claimedAt },
-						event: { contains: '"kind":"turn_input"' },
-					},
+		const claimed = job?.claimedAt
+			? await this.prisma.investigationEvent.findFirst({
+					where: { investigationId: id, createdAt: { gte: job.claimedAt } },
+					orderBy: { seq: "asc" },
+					select: { seq: true },
 				})
-			: 0;
-		return { events, input, carried, later: sent > 1 };
+			: null;
+		const from = claimed?.seq ?? Number.POSITIVE_INFINITY;
+		// The job sent an earlier prompt of its own: this one is not the job's first message.
+		const later = inputs
+			.slice(0, at)
+			.some((e) => e.seq >= from && e.attempt === 1);
+		return { events, input, carried, later };
+	}
+
+	/**
+	 * A refused prompt as it goes again (#1334 L3-03): messages it carried with their own
+	 * files and quote text; else (an investigation's first prompt, a report repair) its body.
+	 */
+	private async resendRefused(
+		id: string,
+		resume: NonNullable<InvestigationJobData["resume"]>,
+		refused: NonNullable<Awaited<ReturnType<DispatchService["refusedPrompt"]>>>,
+		original: InvestigationJobData,
+	): Promise<NonNullable<InvestigationJobData["resume"]>> {
+		const said = refused.carried.filter((m) => !systemWritten(m));
+		if (refused.later && said.length) {
+			const {
+				messageId,
+				wakeId,
+				delivers,
+				attachments,
+				context,
+				sawEvidence,
+				...kept
+			} = resume;
+			const files: JobAttachment[] = [];
+			let text = "";
+			for (const m of said) {
+				if (text) text += "\n\n";
+				for (const a of m.attachments ?? [])
+					files.push({
+						...a,
+						path: join(attachmentsDir(), a.id),
+						...(a.at !== undefined ? { at: a.at + text.length } : {}),
+					});
+				text += m.text;
+			}
+			const quotes = said.flatMap((m) => m.quotes ?? []);
+			const references = said.flatMap((m) => m.references ?? []);
+			const composed =
+				quotes.length || references.length
+					? await this.composeContext?.({ quotes, references }, id)
+					: undefined;
+			return {
+				...kept,
+				kind: "chat",
+				text,
+				...(files.length ? { attachments: files } : {}),
+				...(composed ? { context: composed } : {}),
+			};
+		}
+		const body = await this.investigationsService.turnInput(
+			id,
+			refused.input.inputId,
+		);
+		const text = body?.parts
+			.flatMap((p) => (p.type === "text" ? [p.text] : []))
+			.join("\n\n");
+		if (!text) return resume;
+		// An investigation's first prompt took the job's files: they go again with it.
+		const files = refused.later ? [] : (original.attachments ?? []);
+		return {
+			...resume,
+			text,
+			...(files.length && !resume.attachments?.length
+				? { attachments: files }
+				: {}),
+		};
 	}
 
 	/** Runs a cut turn whose prompt never went out again as it was, under a new turn id. */

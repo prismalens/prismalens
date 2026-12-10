@@ -151,7 +151,11 @@ export class InvestigationsController {
 		@Optional() private readonly toolAsks?: ToolAsksService,
 		@Optional() private readonly window?: ThreadWindowService,
 		@Optional() private readonly finder?: ThreadSearchService,
-	) {}
+	) {
+		// A refused message sent again carries the text its quotes and references add (#1334 L3-03).
+		dispatchService.composeContext = (input, threadId) =>
+			references.compose(input, { threadId });
+	}
 
 	/** The windowed record's services; a test that builds this controller by hand may leave them out. */
 	private windowed(): {
