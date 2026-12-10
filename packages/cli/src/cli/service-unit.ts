@@ -46,7 +46,7 @@ const CARRIED_URLS = [
 
 /** Paths a service started from another directory must still find. */
 const CARRIED_PATHS = [
-	"PRISMALENS_LAUNCHER_DIR",
+	"PRISMALENS_INSTALL_DIR",
 	"NODE_EXTRA_CA_CERTS",
 ] as const;
 
@@ -107,7 +107,7 @@ export function buildPlan(input: {
 }): ServicePlan {
 	const env: Record<string, string> = {
 		PATH: input.path,
-		PRISMALENS_WORKSPACE_DIR: input.workspace,
+		PRISMALENS_HOME: input.workspace,
 		PRISMALENS_PORT: String(input.port),
 		// Tells `pl up` it is the service, so a refused manual run can say so.
 		PRISMALENS_SERVICE: "1",

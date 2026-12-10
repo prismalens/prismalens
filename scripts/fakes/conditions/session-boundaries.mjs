@@ -4,7 +4,7 @@
 
 // Session boundaries and turn inputs (#1166), and returns to an agent's own session (#1168),
 // asserted against a running sim; exits 1 on any failed assertion.
-//   W=<workspace> PRISMALENS_WORKSPACE_DIR=$W node scripts/fakes/conditions/session-boundaries.mjs \
+//   W=<workspace> PRISMALENS_HOME=$W node scripts/fakes/conditions/session-boundaries.mjs \
 //     --url <url> --state-dir .sim/fakes-state
 import { execFileSync } from "node:child_process";
 import {
@@ -32,7 +32,7 @@ const RETRY_NOTE =
 	"The model provider asked to wait; continue where you left off.";
 const url = (arg("--url") ?? "").replace(/\/$/, "");
 const fakes = resolve(arg("--state-dir") ?? ".sim/fakes-state");
-const workspace = process.env.PRISMALENS_WORKSPACE_DIR ?? "";
+const workspace = process.env.PRISMALENS_HOME ?? "";
 /** @type {(p: string, i?: any) => Promise<any>} */
 let api;
 /** Every thread the run made, for the body check at the end. */
@@ -1275,7 +1275,7 @@ function dbSize() {
 
 async function main() {
 	if (!url) throw new Error("Pass --url <the sim's app URL>.");
-	if (!workspace) throw new Error("Set PRISMALENS_WORKSPACE_DIR.");
+	if (!workspace) throw new Error("Set PRISMALENS_HOME.");
 	({ api } = await connect(url));
 	started = Date.now();
 	// Claude Code takes the brief as its system prompt, so the alert case can see a system part.

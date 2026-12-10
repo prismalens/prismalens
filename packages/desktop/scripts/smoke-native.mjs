@@ -75,7 +75,7 @@ async function rendered(open) {
 		...process.env,
 		PRISMALENS_DESKTOP_SMOKE: out,
 		PRISMALENS_DESKTOP_SMOKE_LAUNCHER: "1",
-		PRISMALENS_WORKSPACE_DIR: workspace,
+		PRISMALENS_HOME: workspace,
 		PRISMALENS_TELEMETRY: "off",
 	});
 	const deadline = Date.now() + 180_000;
@@ -287,7 +287,7 @@ async function mac() {
 			"--env",
 			`PRISMALENS_DESKTOP_SMOKE=${out}`,
 			"--env",
-			`PRISMALENS_WORKSPACE_DIR=${workspace}`,
+			`PRISMALENS_HOME=${workspace}`,
 			"--env",
 			"PRISMALENS_TELEMETRY=off",
 			app,

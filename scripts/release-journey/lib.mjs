@@ -262,6 +262,20 @@ export function desktopExec(entry) {
 	return [];
 }
 
+/**
+ * Why a pinned `--version` cannot start the journey, or null: 0.5.x has no upgrade path. Only
+ * major.minor.patch counts, so 0.6.0-nightly.4 is at the floor and 0.5.7-nightly.3 is below it.
+ */
+export function journeyFloorProblem(pin) {
+	if (!pin) return null;
+	const version = String(pin).replace(/^v/, "");
+	const m = version.match(/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
+	if (!m) return `the pinned version '${version}' is not major.minor.patch`;
+	return Number(m[1]) === 0 && Number(m[2]) < 6
+		? "release journey starts at 0.6.0; 0.5.x has no upgrade path"
+		: null;
+}
+
 /** The SHA-256 a `SHA256SUMS` file lists for exactly `name`, or "". */
 export function sumOf(sums, name) {
 	for (const line of sums.split(/\r?\n/)) {

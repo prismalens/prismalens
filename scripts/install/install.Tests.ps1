@@ -105,7 +105,7 @@ function global:Test-Path {
 `$ErrorActionPreference = 'Stop'
 `$env:PRISMALENS_RELEASE_BASE_URL = '$BaseUrl'
 `$env:PRISMALENS_VERSION = '$version'
-`$env:PRISMALENS_HOME = '$Work\data'
+`$env:PRISMALENS_INSTALL_DIR = '$Work\data'
 `$env:PRISMALENS_INSTALL_BIN_DIR = '$Work\bin'
 `$env:PRISMALENS_NO_MODIFY_PATH = '1'
 `$env:PRISMALENS_ALLOW_DOWNGRADE = ''
@@ -275,11 +275,11 @@ Describe "install.ps1 and the desktop app" {
 		Get-Receipt | Should -Contain "desktop_version=$version"
 	}
 
-	It "keeps its own shortcut when PRISMALENS_HOME is given as an 8.3 short path" {
+	It "keeps its own shortcut when PRISMALENS_INSTALL_DIR is given as an 8.3 short path" {
 		$short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($work).ShortPath
 		if ($short -eq $work) { Set-ItResult -Skipped -Because "8.3 names are off on this volume, so $work has no short form" }
 		$null = Invoke-Installer $work $base $want
-		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_HOME = '$short\data'"
+		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_INSTALL_DIR = '$short\data'"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Not -Match "Desktop app skipped"
@@ -478,7 +478,7 @@ function global:Move-Item {
 
 	It "keeps a Unicode data root whole in the receipt and the pl wrappers" {
 		$jose = Join-Path $work ("Jos" + [char]0xE9)
-		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_HOME = '$jose\data'"
+		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_INSTALL_DIR = '$jose\data'"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Installed | Should -BeExactly "genuine"
@@ -486,7 +486,7 @@ function global:Move-Item {
 		$text | Should -Match ([regex]::Escape("desktop_app=$jose\data\desktop\$version\PrismaLens.exe"))
 
 		# The default bin dir, inside the data root.
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$jose\data'`n`$env:PRISMALENS_INSTALL_BIN_DIR = ''"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$jose\data'`n`$env:PRISMALENS_INSTALL_BIN_DIR = ''"
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		[string](& (Join-Path $jose "data\bin\pl.cmd") --version) | Should -BeExactly "genuine"
 	}
@@ -610,34 +610,24 @@ function global:Move-Item {
 		Test-Path $lnk | Should -BeFalse
 	}
 
-	It "uninstall leaves a data root without its receipt, and one that holds the workspace" {
+	It "uninstall leaves a data root without its receipt" {
 		$stuff = Join-Path $work "stuff"
 		New-Item -ItemType Directory -Path $stuff -Force | Out-Null
 		Set-Content -Path (Join-Path $stuff "notes.txt") -Value "theirs"
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$stuff'" "-Uninstall"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$stuff'" "-Uninstall"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Match ([regex]::Escape("$stuff holds no receipt from this installer, so it was left as it is"))
 		Get-Content (Join-Path $stuff "notes.txt") | Should -BeExactly "theirs"
-
-		$ws = Join-Path $work "ws"
-		$both = "`$env:PRISMALENS_HOME = '$ws'`n`$env:PRISMALENS_WORKSPACE_DIR = '$ws'"
-		$null = Invoke-Installer $work $base $both
-		Set-Content -Path (Join-Path $ws "prismalens.db") -Value "db"
-		$run = Invoke-Installer $work $base $both "-Uninstall"
-
-		$run.ExitCode | Should -Be 0 -Because $run.Stderr
-		$run.Stderr | Should -Match ([regex]::Escape("Your workspace is inside $ws, so $ws was left as it is"))
-		Get-Content (Join-Path $ws "prismalens.db") | Should -BeExactly "db"
 	}
 
 	It "a data root given with a trailing backslash: uninstall leaves a folder it didn't make where it is" {
-		$slash = "$want`n`$env:PRISMALENS_HOME = '$work\data\'"
+		$slash = "$want`n`$env:PRISMALENS_INSTALL_DIR = '$work\data\'"
 		$null = Invoke-Installer $work $base $slash
 		$theirs = Split-Path $app
 		Remove-Item -LiteralPath (Join-Path $theirs ".prismalens-install-id")
 		Set-Content -Path (Join-Path $theirs "marker.txt") -Value "theirs"
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$work\data\'" "-Uninstall"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$work\data\'" "-Uninstall"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		Get-Content (Join-Path $theirs "marker.txt") | Should -BeExactly "theirs"

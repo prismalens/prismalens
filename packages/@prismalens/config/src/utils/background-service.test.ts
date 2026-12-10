@@ -46,7 +46,7 @@ describe("installedService", () => {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(
 			join(dir, "prismalens.service"),
-			'[Service]\nEnvironment="PRISMALENS_WORKSPACE_DIR=/w/ws"\nEnvironment="PRISMALENS_PORT=3170"\n',
+			'[Service]\nEnvironment="PRISMALENS_HOME=/w/ws"\nEnvironment="PRISMALENS_PORT=3170"\n',
 		);
 		const service = installedService("linux", {}, home);
 		expect(service).toMatchObject({ workspace: "/w/ws", port: 3170 });
@@ -56,9 +56,9 @@ describe("installedService", () => {
 	});
 
 	it("reads the bind host when the unit sets one", () => {
-		const unit = '[Service]\nEnvironment="PRISMALENS_WORKSPACE_DIR=/w"\nEnvironment="PRISMALENS_PORT=3170"\nEnvironment="PRISMALENS_HOST=192.168.1.10"\n';
+		const unit = '[Service]\nEnvironment="PRISMALENS_HOME=/w"\nEnvironment="PRISMALENS_PORT=3170"\nEnvironment="PRISMALENS_HOST=192.168.1.10"\n';
 		expect(parseServiceUnit(unit, "/u")).toMatchObject({ host: "192.168.1.10" });
-		const plist = "<key>PRISMALENS_WORKSPACE_DIR</key><string>/w</string><key>PRISMALENS_PORT</key><string>3170</string><key>PRISMALENS_HOST</key><string>::</string>";
+		const plist = "<key>PRISMALENS_HOME</key><string>/w</string><key>PRISMALENS_PORT</key><string>3170</string><key>PRISMALENS_HOST</key><string>::</string>";
 		expect(parseServiceUnit(plist, "/u")).toMatchObject({ host: "::" });
 		const zoned = unit.replace("192.168.1.10", "fe80::1%%en0");
 		expect(parseServiceUnit(zoned, "/u")).toMatchObject({ host: "fe80::1%en0" });

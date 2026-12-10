@@ -64,6 +64,7 @@ export default defineConfig({
 			: {}),
 		globals: true,
 		environment: "node",
+		globalSetup: ["../../vitest.home.global.mts"],
 		root: "./",
 		// Two sizes by file name (#1154): `*.spec.ts` is small, `*.int.spec.ts` medium.
 		projects: [
@@ -73,7 +74,10 @@ export default defineConfig({
 					name: "small",
 					include: ["src/**/*.spec.ts", "test/**/*.spec.ts"],
 					exclude: ["**/*.int.spec.ts", "**/node_modules/**"],
-					setupFiles: ["./vitest.small.setup.ts"],
+					setupFiles: [
+						"../../vitest.home.setup.mts",
+						"./vitest.small.setup.ts",
+					],
 					// Without this a node:timers or node:timers/promises sleep stays real.
 					fakeTimers: { fakeNodeBuiltins: true },
 					testTimeout: 1_000,
@@ -84,7 +88,11 @@ export default defineConfig({
 				test: {
 					name: "medium",
 					include: ["src/**/*.int.spec.ts", "test/**/*.int.spec.ts"],
-					globalSetup: ["./vitest.medium.global-setup.ts"],
+					globalSetup: [
+						"../../vitest.home.global.mts",
+						"./vitest.medium.global-setup.ts",
+					],
+					setupFiles: ["../../vitest.home.setup.mts"],
 				},
 			},
 		],

@@ -144,7 +144,7 @@ export async function main(argv) {
 	simCmd(["up", "--profile", "bare", "--mode", "built", "--real-agents"]);
 	const state = JSON.parse(readFileSync(join(sim, "state.json"), "utf8"));
 	try {
-		process.env.PRISMALENS_WORKSPACE_DIR = state.workspace;
+		process.env.PRISMALENS_HOME = state.workspace;
 		const { api } = await connect(state.url);
 		/** @type {Record<string, string>} */
 		const tried = {};
@@ -250,7 +250,7 @@ export async function main(argv) {
 				cwd: ROOT,
 				windowsHide: true,
 				encoding: "utf8",
-				env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+				env: { ...process.env, PRISMALENS_HOME: state.workspace },
 			},
 		).match(/\/pair#([^\s#]+)/)?.[1];
 		const { chromium } = createRequire(

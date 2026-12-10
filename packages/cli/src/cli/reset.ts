@@ -4,7 +4,7 @@
 /**
  * `pl reset` — delete the workspace (database, secrets, logs) after naming the
  * path and asking (#606). Refuses a directory that is not a PrismaLens
- * workspace, so a mistyped `--workspace` or `PRISMALENS_WORKSPACE_DIR=$HOME`
+ * workspace, so a mistyped `--home` or `PRISMALENS_HOME=$HOME`
  * never becomes `rm -rf $HOME`.
  */
 
@@ -36,10 +36,10 @@ export default defineCommand({
 			"Delete the workspace: database, secrets and logs. Stop `pl up` first.",
 	},
 	args: {
-		workspace: {
+		home: {
 			type: "string",
 			description:
-				"Workspace to delete (default ~/.prismalens, or PRISMALENS_WORKSPACE_DIR)",
+				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
 		},
 		yes: {
 			type: "boolean",
@@ -47,9 +47,6 @@ export default defineCommand({
 		},
 	},
 	async run({ args }) {
-		if (args.workspace) {
-			process.env.PRISMALENS_WORKSPACE_DIR = String(args.workspace);
-		}
 		const { getAppDataDir, acquireWorkspaceLock, readWorkspaceLockState } =
 			await import("@prismalens/config");
 		const dir = resolve(getAppDataDir());

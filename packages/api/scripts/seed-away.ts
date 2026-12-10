@@ -5,7 +5,7 @@
 // "Back after hours" for #1101 categories 3 and 4, on a fake clock: the operator read
 // each thread up to 21:00 and left; overnight threads finished, failed, hit a limit,
 // got blocked, asked and were started by a trigger. The next visible tab opens the away view.
-//   PRISMALENS_WORKSPACE_DIR=<dir> pnpm --filter @prismalens/api seed:away
+//   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:away
 // Set AWAY_HOURS to change the length of the night (default 9). `--stamp` writes away.hours's
 // stamp (`pnpm sim up` passes it).
 import { randomUUID } from "node:crypto";
@@ -217,11 +217,9 @@ const STATUS: Record<Outcome, string> = {
 };
 
 async function main(): Promise<void> {
-	const dir = process.env.PRISMALENS_WORKSPACE_DIR;
+	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
-		throw new Error(
-			"Set PRISMALENS_WORKSPACE_DIR to the dev workspace to seed.",
-		);
+		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
 	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();

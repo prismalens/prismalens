@@ -110,7 +110,7 @@ function stackEnv(stack: Stack): Record<string, string> {
 	return {
 		...Object.fromEntries(inherited),
 		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
-		PRISMALENS_WORKSPACE_DIR: stack.workspaceDir,
+		PRISMALENS_HOME: stack.workspaceDir,
 		PRISMALENS_SEED_DEMO: "1",
 		// Both servers read these: the API binds PRISMALENS_PORT, and Vite both
 		// binds PRISMALENS_FRONTEND_PORT and proxies /api to PRISMALENS_PORT.
@@ -276,6 +276,7 @@ export default defineConfig({
 						PRISMALENS_E2E_OWNED_ROOTS: [e2eRoot, OUTPUT_DIR].join(delimiter),
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_SIM_DIR: join(stack.workspaceDir, "sim"),
+						PRISMALENS_SIM_HOME: stack.workspaceDir,
 						PRISMALENS_CONDITIONS: stackConditions,
 					},
 					reuseExistingServer: false,

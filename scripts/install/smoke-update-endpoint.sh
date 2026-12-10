@@ -63,7 +63,7 @@ printf '{"checkedAt":%s000,"latest":"%s"}\n' "$(date +%s)" "$next" >"$ws/update-
 
 env -i HOME="$work/home" PATH="$clean_path" CI=true \
 	PRISMALENS_RELEASE_BASE_URL="file://$base" PRISMALENS_INSTALLER_SCRIPT="$installer" \
-	PRISMALENS_TELEMETRY=off "$bin/pl" up --port "$port" --workspace "$ws" --no-open >"$work/up.log" 2>&1 &
+	PRISMALENS_TELEMETRY=off "$bin/pl" up --port "$port" --home "$ws" --no-open >"$work/up.log" 2>&1 &
 old_pid=$!
 i=0
 until curl -sf "$url/health" >/dev/null 2>&1; do
@@ -73,7 +73,7 @@ until curl -sf "$url/health" >/dev/null 2>&1; do
 done
 
 # The host's own session: an operator link from pl pair, redeemed like a browser does.
-link=$(env -i HOME="$work/home" PATH="$clean_path" "$bin/pl" pair --operator --workspace "$ws" 2>&1 | grep -o 'https\?://[^ ]*' | head -n 1)
+link=$(env -i HOME="$work/home" PATH="$clean_path" "$bin/pl" pair --operator --home "$ws" 2>&1 | grep -o 'https\?://[^ ]*' | head -n 1)
 # The token is the link's whole fragment (buildPairingUrl).
 token=${link#*#}
 [ "$token" != "$link" ] || token=

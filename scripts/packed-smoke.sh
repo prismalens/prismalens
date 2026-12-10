@@ -64,8 +64,8 @@ node "$SCRIPT_DIR/lib/launcher-mirror.mjs" --tarball "$APP_TGZ" --out "$SCRATCH/
 RELEASE_JSON="$SCRATCH/release/mirror.json"
 CLI_TGZ=$(node -p "Object.values(require('$RELEASE_JSON').launchers)[0]")
 PRISMALENS_RELEASE_BASE_URL=$(node -p "require('$RELEASE_JSON').baseUrl")
-PRISMALENS_LAUNCHER_DIR="$SCRATCH/launcher-cache"
-export PRISMALENS_RELEASE_BASE_URL PRISMALENS_LAUNCHER_DIR
+PRISMALENS_INSTALL_DIR="$SCRATCH/launcher-cache"
+export PRISMALENS_RELEASE_BASE_URL PRISMALENS_INSTALL_DIR
 echo "    launcher $CLI_TGZ"
 echo "    mirror   $PRISMALENS_RELEASE_BASE_URL"
 
@@ -119,7 +119,7 @@ echo "    $GOT"
 echo "==> the copied first-party closure survived into the runtime"
 # `pl up` resolves @prismalens/api from the archive's app; if it lost the closure,
 # the launcher still runs and `pl up` fails at the first user's first command.
-PKG=$(node -e "import('$SCRIPT_DIR/lib/launcher-mirror.mjs').then((m) => console.log(m.runtimeAppDir(process.argv[1], process.argv[2])))" "$PRISMALENS_LAUNCHER_DIR" "$EXPECTED") || fail "no unpacked runtime of $EXPECTED"
+PKG=$(node -e "import('$SCRIPT_DIR/lib/launcher-mirror.mjs').then((m) => console.log(m.runtimeAppDir(process.argv[1], process.argv[2])))" "$PRISMALENS_INSTALL_DIR/npm" "$EXPECTED") || fail "no unpacked runtime of $EXPECTED"
 for p in api database engine config contracts logger auth integrations; do
 	[ -d "$PKG/node_modules/@prismalens/$p" ] || fail "@prismalens/$p is missing from the installed package"
 done
@@ -203,7 +203,7 @@ fi
 # from opening a browser on the startup link it prints.
 CI="${CI:-true}" \
 PRISMALENS_TELEMETRY="${PRISMALENS_TELEMETRY:-internal}" \
-PRISMALENS_WORKSPACE_DIR="$UP_DIR/workspace" \
+PRISMALENS_HOME="$UP_DIR/workspace" \
 PRISMALENS_LOG_CONSOLE=verbose \
 PRISMALENS_HOST=127.0.0.1 \
 PRISMALENS_PORT="$PORT" \
@@ -337,7 +337,7 @@ const json = (path, init) =>
 		: bad("/api/webhooks/generic", "the SPA fallback swallowed a webhook");
 
 	// --- pairing: pair a device instead of creating an owner ------------------
-	const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--workspace", workspaceDir], {
+	const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--home", workspaceDir], {
 		encoding: "utf8",
 	});
 	const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
@@ -487,7 +487,7 @@ rm -f "$HTTP_PROBE_MJS"
 
 echo "==> pl reset refuses while pl up runs on the workspace (walk f34)"
 set +e
-RESET_OUT=$("$BIN/pl" reset --yes --workspace "$UP_DIR/workspace" 2>&1)
+RESET_OUT=$("$BIN/pl" reset --yes --home "$UP_DIR/workspace" 2>&1)
 RESET_EXIT=$?
 set -e
 [ "$RESET_EXIT" -ne 0 ] || fail "pl reset --yes deleted a running workspace: $RESET_OUT"
@@ -505,7 +505,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const [base, plBin, workspace, openedFile] = process.argv.slice(2);
-const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--workspace", workspace], { encoding: "utf8" });
+const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--home", workspace], { encoding: "utf8" });
 const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";
 const redeem = await fetch(`${base}/api/pairing/redeem`, {
 	method: "POST",

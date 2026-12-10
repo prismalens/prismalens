@@ -132,7 +132,7 @@ const env = (v) => ({
 	NO_COLOR: "1",
 	...(win
 		? {
-				PRISMALENS_HOME: join(scratch, "data"),
+				PRISMALENS_INSTALL_DIR: join(scratch, "data"),
 				PRISMALENS_INSTALL_BIN_DIR: join(scratch, "bin"),
 			}
 		: {
@@ -210,7 +210,7 @@ const smokeEnv = {
 	...process.env,
 	PRISMALENS_DESKTOP_SMOKE: out,
 	PRISMALENS_DESKTOP_SMOKE_LAUNCHER: "1",
-	PRISMALENS_WORKSPACE_DIR: workspace,
+	PRISMALENS_HOME: workspace,
 	PRISMALENS_TELEMETRY: "off",
 	HOME: home,
 	...(win ? {} : { XDG_DATA_HOME: join(home, ".local", "share") }),
@@ -270,7 +270,7 @@ if (win) {
 			"--env",
 			`PRISMALENS_DESKTOP_SMOKE=${out}`,
 			"--env",
-			`PRISMALENS_WORKSPACE_DIR=${workspace}`,
+			`PRISMALENS_HOME=${workspace}`,
 			"--env",
 			"PRISMALENS_TELEMETRY=off",
 			launcher,

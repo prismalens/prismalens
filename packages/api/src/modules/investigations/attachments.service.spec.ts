@@ -44,7 +44,7 @@ describe("AttachmentsService (R4.3)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-attach-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", dir);
+		vi.stubEnv("PRISMALENS_HOME", dir);
 		rows = [];
 		timeline.create.mockClear();
 	});

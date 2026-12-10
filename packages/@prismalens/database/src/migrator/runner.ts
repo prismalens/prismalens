@@ -106,7 +106,7 @@ export class MigrationError extends Error {
 export interface RunMigrationsOptions {
 	/**
 	 * SQLite file to migrate. Defaults to `<app data dir>/prismalens.db`, which
-	 * honours `PRISMALENS_WORKSPACE_DIR`.
+	 * honours `PRISMALENS_HOME`.
 	 */
 	databaseFile?: string;
 	/** Directory holding the `<timestamp>_<name>/migration.sql` folders. */
@@ -199,7 +199,7 @@ function assertHistoryIsCompatible(
 			`The database at ${databaseFile} was created by a PrismaLens version before 0.5.0, whose ` +
 				`migration history was replaced at 0.5.0. Nothing was applied. Those pre-release versions are ` +
 				`deprecated and their databases do not upgrade: move the file aside, or point ` +
-				`PRISMALENS_WORKSPACE_DIR at a different directory to start fresh.`,
+				`PRISMALENS_HOME at a different directory to start fresh.`,
 		);
 	}
 
@@ -212,7 +212,7 @@ function assertHistoryIsCompatible(
 			"version-skew",
 			`The database at ${databaseFile} was written by a newer PrismaLens: it records ` +
 				`${unknown.length === 1 ? "a migration" : "migrations"} this build does not ship (${unknown.join(", ")}). ` +
-				`Nothing was applied. Upgrade this copy the way you installed it (\`pl upgrade\` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_WORKSPACE_DIR at a different directory to start fresh.`,
+				`Nothing was applied. Upgrade this copy the way you installed it (\`pl upgrade\` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_HOME at a different directory to start fresh.`,
 		);
 	}
 
@@ -244,7 +244,7 @@ function assertHistoryIsCompatible(
 				`To recover:\n` +
 				`  1. If you are a contributor who edited the migration, restore the original SQL — that is the fix.\n` +
 				`  2. Otherwise the edit shipped in a release. Your schema may be missing whatever the edit added, ` +
-				`so compare it against a fresh database (\`PRISMALENS_WORKSPACE_DIR=$(mktemp -d) pl up\`), apply the ` +
+				`so compare it against a fresh database (\`PRISMALENS_HOME=$(mktemp -d) pl up\`), apply the ` +
 				`missing DDL, and re-point the ledger — in ONE transaction:\n` +
 				drifted
 					.map(
@@ -254,7 +254,7 @@ function assertHistoryIsCompatible(
 					.join("\n") +
 				`\n     Re-pointing the ledger WITHOUT applying the missing DDL will silence this error and leave ` +
 				`the schema broken — the runner trusts the ledger.\n` +
-				`  3. If you would rather start clean, keep the old file and point PRISMALENS_WORKSPACE_DIR somewhere new.`,
+				`  3. If you would rather start clean, keep the old file and point PRISMALENS_HOME somewhere new.`,
 		);
 	}
 

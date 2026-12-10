@@ -11,7 +11,8 @@
 		"PL_UP_PORT",
 		"PL_UP_PREFIX",
 		"PRISMALENS_SMOKE_PORT",
-		"PRISMALENS_TARBALL"
+		"PRISMALENS_TARBALL",
+		"XDG_*"
 	],
 	"tasks": {
 		"clean": {
@@ -83,20 +84,40 @@
 		"db:migrate": {
 			"cache": false,
 			"persistent": true,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"db:init": {
 			"cache": false,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_SEED_DEMO"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_SEED_DEMO"
+			]
 		},
 		"db:studio": {
 			"cache": false,
 			"persistent": true,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"db:reset": {
 			"cache": false,
-			"passThroughEnv": ["PRISMALENS_WORKSPACE_DIR", "PRISMALENS_DB_URL"]
+			"passThroughEnv": [
+				"PRISMALENS_HOME",
+				"PRISMALENS_INSTALL_DIR",
+				"PRISMALENS_WORKSPACE_DIR",
+				"PRISMALENS_DB_URL"
+			]
 		},
 		"//#format-and-lint": {},
 		"//#format-and-lint:fix": {

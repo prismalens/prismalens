@@ -246,7 +246,7 @@ export function launch(bin, args, env, opts = {}) {
 			env: {
 				...process.env,
 				PRISMALENS_RELEASE_BASE_URL: "",
-				PRISMALENS_WORKSPACE_DIR: emptyWorkspace,
+				PRISMALENS_HOME: emptyWorkspace,
 				...env,
 			},
 			windowsHide: true,

@@ -11,8 +11,8 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
@@ -20,8 +20,7 @@ import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 } from "./runner.js";
 
-const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SCRATCH_ROOT = join(PACKAGE_DIR, ".tmp-migrator-tests");
+const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
 /**
  * The one migration this repo ships, and the checksum a real
@@ -349,7 +348,7 @@ describe("runMigrations — refuses incompatible histories", () => {
 		expect(error).toBeInstanceOf(MigrationError);
 		expect(error.message).toBe(
 			`The database at ${file} was written by a newer PrismaLens: it records a migration this build does not ship (${ADD_COLOUR}). ` +
-				"Nothing was applied. Upgrade this copy the way you installed it (`pl upgrade` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_WORKSPACE_DIR at a different directory to start fresh.",
+				"Nothing was applied. Upgrade this copy the way you installed it (`pl upgrade` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_HOME at a different directory to start fresh.",
 		);
 	});
 
@@ -549,9 +548,9 @@ describe("runMigrations — concurrency", () => {
 });
 
 describe("runMigrations — default database location", () => {
-	it("resolves the app-data file from PRISMALENS_WORKSPACE_DIR, never the home directory", async () => {
-		const previous = process.env.PRISMALENS_WORKSPACE_DIR;
-		process.env.PRISMALENS_WORKSPACE_DIR = join(scratch, "workspace");
+	it("resolves the app-data file from PRISMALENS_HOME, never the home directory", async () => {
+		const previous = process.env.PRISMALENS_HOME;
+		process.env.PRISMALENS_HOME = join(scratch, "workspace");
 		try {
 			expect(defaultDatabaseFile()).toBe(
 				join(scratch, "workspace", "prismalens.db"),
@@ -568,8 +567,8 @@ describe("runMigrations — default database location", () => {
 			);
 			expect(existsSync(result.databaseFile)).toBe(true);
 		} finally {
-			if (previous === undefined) delete process.env.PRISMALENS_WORKSPACE_DIR;
-			else process.env.PRISMALENS_WORKSPACE_DIR = previous;
+			if (previous === undefined) delete process.env.PRISMALENS_HOME;
+			else process.env.PRISMALENS_HOME = previous;
 		}
 	});
 });

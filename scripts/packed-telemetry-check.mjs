@@ -136,7 +136,7 @@ async function main() {
 	const logStream = createWriteStream(logPath);
 	let bootLog = "";
 	console.log(`[packed-telemetry] pl up on ${BASE} (workspace ${workspace})`);
-	child = spawn(bin, ["up", "--port", PORT, "--workspace", workspace], {
+	child = spawn(bin, ["up", "--port", PORT, "--home", workspace], {
 		stdio: ["ignore", "pipe", "pipe"],
 		env: {
 			...process.env,
@@ -187,7 +187,7 @@ async function main() {
 	// --- pairing: pair a device instead of creating an owner ---
 	const pairOut = execFileSync(
 		bin,
-		["pair", "--start-runs", "--workspace", workspace],
+		["pair", "--start-runs", "--home", workspace],
 		{
 			encoding: "utf8",
 		},

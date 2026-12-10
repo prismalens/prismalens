@@ -17,7 +17,7 @@ describe("setSecretNotice and getOrCreateWebhookSecret", () => {
 
 	beforeEach(() => {
 		tempDir = mkdtempSync(join(tmpdir(), "pl-enc-key-test-"));
-		process.env.PRISMALENS_WORKSPACE_DIR = tempDir;
+		process.env.PRISMALENS_HOME = tempDir;
 		delete process.env[SecretEnvVars.WEBHOOK_SECRET];
 		delete process.env[`${SecretEnvVars.WEBHOOK_SECRET}${FILE_SUFFIX}`];
 	});

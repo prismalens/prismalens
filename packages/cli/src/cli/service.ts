@@ -232,10 +232,10 @@ const install = defineCommand({
 			description:
 				"Publish the service on your tailnet over HTTPS with `tailscale serve`, on every start",
 		},
-		workspace: {
+		home: {
 			type: "string",
 			description:
-				"Workspace directory (default ~/.prismalens, or PRISMALENS_WORKSPACE_DIR)",
+				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
 		},
 	},
 	async run({ args, cmd }) {
@@ -251,8 +251,6 @@ const install = defineCommand({
 			);
 			process.exit(1);
 		}
-		if (args.workspace)
-			process.env.PRISMALENS_WORKSPACE_DIR = String(args.workspace);
 		const config = await loadConfig();
 		const { kind, unitPath, uid } = await manager(config);
 		const workspace = resolve(config.getAppDataDir());

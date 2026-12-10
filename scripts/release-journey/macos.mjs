@@ -33,7 +33,7 @@ const USER_APP = join(homedir(), "Applications", "PrismaLens.app");
 const appOf = (ctx) => (ctx.flags.install === "dmg" ? SYSTEM_APP : USER_APP);
 /** What `open` must be told: an app it launches does not inherit this shell's environment. */
 const PASSED = [
-	"PRISMALENS_WORKSPACE_DIR",
+	"PRISMALENS_HOME",
 	"PRISMALENS_TELEMETRY",
 	"PRISMALENS_UPDATE_CHECK",
 	"CODEX_HOME",

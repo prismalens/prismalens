@@ -76,10 +76,10 @@ export function parseServiceUnit(
 	unitPath: string,
 ): InstalledService | null {
 	const workspace =
-		/^Environment="?PRISMALENS_WORKSPACE_DIR=([^"\n]*)"?$/m
+		/^Environment="?PRISMALENS_HOME=([^"\n]*)"?$/m
 			.exec(contents)?.[1]
 			?.replaceAll("%%", "%") ??
-		/<key>PRISMALENS_WORKSPACE_DIR<\/key>\s*<string>([^<]*)<\/string>/.exec(
+		/<key>PRISMALENS_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(
 			contents,
 		)?.[1];
 	const port =

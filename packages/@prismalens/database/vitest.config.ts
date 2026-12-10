@@ -16,6 +16,9 @@ const NEW_CODE_THRESHOLD = {
 
 export default defineConfig({
 	test: {
+		// One run root, OS temp inside it, a fresh PRISMALENS_HOME per test file (fslayout1 §2.3).
+		globalSetup: ["../../../vitest.home.global.mts"],
+		setupFiles: ["../../../vitest.home.setup.mts"],
 		exclude: ["**/node_modules/**", "**/dist/**"],
 		// demo-data.test.ts's beforeAll shells out to a cold-start `prisma migrate
 		// deploy`; measured 28.7-33.5s under artificial 8x CPU oversubscription

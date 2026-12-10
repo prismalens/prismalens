@@ -21,10 +21,10 @@ describe("seedDemoData", () => {
 	let previousConsent: string | undefined;
 
 	beforeAll(() => {
-		previousWorkspaceDir = process.env.PRISMALENS_WORKSPACE_DIR;
+		previousWorkspaceDir = process.env.PRISMALENS_HOME;
 		previousConsent = process.env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION;
 		tempDir = mkdtempSync(join(tmpdir(), "prismalens-seed-test-"));
-		process.env.PRISMALENS_WORKSPACE_DIR = tempDir;
+		process.env.PRISMALENS_HOME = tempDir;
 		process.env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION = "yes";
 		resetConfig();
 
@@ -36,7 +36,7 @@ describe("seedDemoData", () => {
 			cwd: packageRoot,
 			env: {
 				...process.env,
-				PRISMALENS_WORKSPACE_DIR: tempDir,
+				PRISMALENS_HOME: tempDir,
 				PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes",
 			},
 			stdio: "pipe",
@@ -54,9 +54,9 @@ describe("seedDemoData", () => {
 			rmSync(tempDir, { recursive: true, force: true });
 		}
 		if (previousWorkspaceDir === undefined) {
-			delete process.env.PRISMALENS_WORKSPACE_DIR;
+			delete process.env.PRISMALENS_HOME;
 		} else {
-			process.env.PRISMALENS_WORKSPACE_DIR = previousWorkspaceDir;
+			process.env.PRISMALENS_HOME = previousWorkspaceDir;
 		}
 		if (previousConsent === undefined) {
 			delete process.env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION;

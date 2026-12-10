@@ -5,7 +5,7 @@
 // Seeds the diff fixture on a running PrismaLens (#1101 category 16): a project thread in its own
 // worktree, two agent turns (fake session diff-turns), a hand edit between them and an untracked file.
 // The server must run the fake agent first on its PATH (`node scripts/fakes/diff-turns.mjs --install <bin-dir>`).
-//   PRISMALENS_WORKSPACE_DIR=<server's workspace> node scripts/fakes/diff-turns.mjs --url http://127.0.0.1:3000
+//   PRISMALENS_HOME=<server's workspace> node scripts/fakes/diff-turns.mjs --url http://127.0.0.1:3000
 import { execFileSync, execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,9 +31,9 @@ async function main() {
 		return;
 	}
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 
 	// Pair as the host's own browser does: an operator link from `pl pair --operator`.
 	const out = execSync(

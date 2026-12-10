@@ -5,7 +5,7 @@
 // settle.cleanup (#1101): a project thread in its own worktree leaves a wake, a cron and a
 // running process (fake session settle-cleanup), then is settled. Once the undo window
 // passes, none may remain. Needs the fakes with the gateway (`failure-case.mjs --install`).
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/settle-cleanup.mjs --url http://127.0.0.1:3410 --state-dir <fakes' state dir>
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/settle-cleanup.mjs --url http://127.0.0.1:3410 --state-dir <fakes' state dir>
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -33,7 +33,7 @@ function alive(pid) {
 
 async function main() {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR ?? "";
+	const workspace = process.env.PRISMALENS_HOME ?? "";
 	const { api } = await connect(url);
 
 	const source = join(workspace, `settle-cleanup-${Date.now()}`);

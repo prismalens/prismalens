@@ -38,7 +38,7 @@ for (const stack of stacks) {
 				"pnpm --silent --filter prismalens dev pair --operator",
 				{
 					encoding: "utf8",
-					env: { ...process.env, PRISMALENS_WORKSPACE_DIR: stack.workspaceDir },
+					env: { ...process.env, PRISMALENS_HOME: stack.workspaceDir },
 				},
 			);
 			const token = out.match(/\/pair#([^\s#]+)/)?.[1];

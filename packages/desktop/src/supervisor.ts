@@ -249,7 +249,7 @@ export function backendSpawn(input: {
 		"127.0.0.1",
 		"--no-open",
 	];
-	if (input.workspaceDir) args.push("--workspace", input.workspaceDir);
+	if (input.workspaceDir) args.push("--home", input.workspaceDir);
 	const env: NodeJS.ProcessEnv = {
 		...input.env,
 		...input.loginShellEnv,
@@ -273,7 +273,7 @@ export function pairOperatorSpawn(input: {
 			input.backendMain,
 			"pair",
 			"--operator",
-			"--workspace",
+			"--home",
 			input.workspaceDir,
 		],
 		env: { ...input.env, ELECTRON_RUN_AS_NODE: "1" },

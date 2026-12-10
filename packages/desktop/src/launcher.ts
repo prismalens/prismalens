@@ -245,7 +245,7 @@ export function planLauncher(
 
 /**
  * Receipts that may name this copy: the one in `dataDir`, then the one in the data root the copy
- * sits in (<root>/desktop/app on Linux, <root>\desktop\<version> on Windows), which a PRISMALENS_HOME
+ * sits in (<root>/desktop/app on Linux, <root>\desktop\<version> on Windows), which a PRISMALENS_INSTALL_DIR
  * given only to the installer moves. A macOS app sits in ~/Applications, so it has only the first.
  */
 export function receiptPaths(

@@ -291,7 +291,7 @@ jobs:
           # Opened from Scoop's shortcut, the app renders and adds no launcher of its own beside Scoop's.
           $png = "$env:GITHUB_WORKSPACE\desktop-scoop.png"
           $env:PRISMALENS_DESKTOP_SMOKE = $png; $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
-          $env:PRISMALENS_WORKSPACE_DIR = "$env:RUNNER_TEMP\scoop-ws"; $env:PRISMALENS_TELEMETRY = "off"
+          $env:PRISMALENS_HOME = "$env:RUNNER_TEMP\scoop-ws"; $env:PRISMALENS_TELEMETRY = "off"
           Remove-Item $png -ErrorAction SilentlyContinue
           Start-Process $lnk
           for ($i = 0; $i -lt 180 -and -not ((Test-Path $png) -and (Get-Item $png).Length -gt 10000); $i++) { Start-Sleep 1 }

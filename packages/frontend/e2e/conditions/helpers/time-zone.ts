@@ -3,7 +3,7 @@
 
 // time.zone (#1101): a thread opened in Asia/Kolkata with the en-IN locale. Stamps the
 // times the page shows, what each says on hover, and a screenshot.
-//   PRISMALENS_WORKSPACE_DIR=<ws> pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/time-zone.ts --url http://127.0.0.1:3410
+//   PRISMALENS_HOME=<ws> pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/time-zone.ts --url http://127.0.0.1:3410
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";

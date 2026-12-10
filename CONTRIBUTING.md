@@ -9,6 +9,7 @@ Node 24 (`.nvmrc`) and pnpm through `corepack enable`. The commands every change
 - `pnpm setup:worktree` makes a fresh clone or worktree ready: install, Prisma client, registry, build. It is safe to rerun, and a worktree on the same commit restores the build from the shared turbo cache.
 - `pnpm db:init && pnpm dev` runs the API and UI locally. In dev the browser pairs itself on its first request (`PRISMALENS_DEV_PAIR=off` to pair by hand), and an empty database gets demo data (`PRISMALENS_SEED_DEMO=1` forces it outside development).
 - `pnpm dev:desktop` runs the Electron app against the dev server, with hot reload.
+- A source checkout uses its own dev home, `~/.prismalens-dev/<checkout>-<hash>`; `PRISMALENS_HOME` moves it.
 - Export `PRISMALENS_TELEMETRY=internal` in your shell profile, so your own testing is never counted as an install. `pnpm dev` and the test scripts that boot the app default to it.
 
 ## Making a change
