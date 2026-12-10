@@ -594,7 +594,15 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 		]);
 	});
 
-	it("SessionOpeningSchema accepts optional lost up to 200 chars and rejects 201 chars", () => {
+	it("accepts an opening without lost", () => {
+		expect(SessionOpeningSchema.safeParse({ how: "handoff", cause: "follow_up", harness: "opencode", model: null }).success).toBe(true);
+	});
+
+	it("accepts an ordinary error without reopen", () => {
+		expect(CanonicalEventSchema.safeParse({ kind: "error", ...base, message: "boom" }).success).toBe(true);
+	});
+
+	it("SessionOpeningSchema accepts optional lost including long text", () => {
 		const maxLost = "x".repeat(200);
 		const ok = SessionOpeningSchema.safeParse({
 			how: "handoff",
@@ -615,10 +623,10 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 			model: null,
 			lost: "x".repeat(201),
 		});
-		expect(tooLong.success).toBe(false);
+		expect(tooLong.success).toBe(true);
 	});
 
-	it("error event accepts optional reopen with kind in REOPEN_REFUSALS and said up to 200 chars", () => {
+	it("error event accepts optional reopen with kind in REOPEN_REFUSALS and long said", () => {
 		const maxSaid = "y".repeat(200);
 		const ok = CanonicalEventSchema.safeParse({
 			kind: "error",
@@ -635,7 +643,7 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 			message: "boom",
 			reopen: { kind: "unclassified", said: "y".repeat(201) },
 		});
-		expect(tooLong.success).toBe(false);
+		expect(tooLong.success).toBe(true);
 
 		const badKind = CanonicalEventSchema.safeParse({
 			kind: "error",

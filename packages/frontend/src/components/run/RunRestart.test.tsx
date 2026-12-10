@@ -253,6 +253,16 @@ describe("an interrupted run's ended card (#981)", () => {
 		);
 	});
 
+	it("uses the persisted sign-in cut when the interruption marker is missing", async () => {
+		await renderTranscript([], {}, {
+			...interrupted,
+			cut: { cause: "sign_in", turnId: "t-2" },
+		} as never);
+		expect(container.querySelector('[role="separator"]')?.textContent).toBe(
+			`The agent asked for a new sign-in at ${formatDayClock(interrupted.completedAt, NOW)}`,
+		);
+	});
+
 	it.each([
 		["sign_in", "The agent asked for a new sign-in"],
 		["sleep", "The computer went to sleep"],

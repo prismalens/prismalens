@@ -90,13 +90,13 @@ describe("classifyReopenFailure (#1334 L3-04)", () => {
 		expect(classifyReopenFailure(err)).toMatchObject(expected);
 	});
 
-	it("slices said to 200 characters and ReopenRefused carries refusal and message", () => {
-		const longMsg = "a".repeat(250);
+	it("preserves the full refusal in said and ReopenRefused message", () => {
+		const longMsg = "a".repeat(300);
 		const refusal = classifyReopenFailure(new AcpRpcError(longMsg, -32603));
-		expect(refusal).toEqual({ kind: "unclassified", said: "a".repeat(200) });
+		expect(refusal).toEqual({ kind: "unclassified", said: "a".repeat(300) });
 
 		const refused = new ReopenRefused(refusal);
-		expect(refused.message).toBe("a".repeat(200));
+		expect(refused.message).toBe("a".repeat(300));
 		expect(refused.refusal).toEqual(refusal);
 	});
 });

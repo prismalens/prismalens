@@ -55,6 +55,8 @@ it("no-direct-timers flags each direct set or clear of a timer, and none of cloc
 		"direct-timers.ts:5",
 		"direct-timers.ts:6",
 		"direct-timers.ts:7",
+		"direct-timers.ts:8",
+		"direct-timers.ts:9",
 	]);
 });
 

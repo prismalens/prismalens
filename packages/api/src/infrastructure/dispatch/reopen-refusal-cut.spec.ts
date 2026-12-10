@@ -48,6 +48,13 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 		});
 	});
 
+	it("limits unclassified refusal text to 200 characters", () => {
+		expect(reopenRefusalCut("unclassified", "X", "a".repeat(300))).toEqual({
+			cause: "reopen",
+			text: `X could not reopen this thread's conversation ("${"a".repeat(200)}"). Resume tries again.`,
+		});
+	});
+
 	it.each(["missing", "provider", "exit"] as const)(
 		"%s returns null",
 		(kind) => {
