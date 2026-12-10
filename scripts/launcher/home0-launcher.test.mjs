@@ -191,6 +191,36 @@ test("launcherRoots refuses R1, R5, R2, and R3 with exact messages", () => {
 	);
 });
 
+test("launcherRoots refuses a home named ..home inside the install folder with R3, and accepts siblings a and ..b", () => {
+	const dir = workdir();
+	const user = join(dir, "user");
+	const install = join(dir, "install");
+	const home = join(install, "..home");
+
+	assert.throws(
+		() =>
+			launcher.launcherRoots(
+				{ PRISMALENS_HOME: home, PRISMALENS_INSTALL_DIR: install },
+				process.platform,
+				{ homedir: user },
+			),
+		{
+			message: `PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+		},
+	);
+
+	const a = join(dir, "a");
+	const b = join(dir, "..b");
+	assert.deepEqual(
+		launcher.launcherRoots(
+			{ PRISMALENS_HOME: a, PRISMALENS_INSTALL_DIR: b },
+			process.platform,
+			{ homedir: user },
+		),
+		{ home: a, installDir: b, npmDir: join(b, "npm") },
+	);
+});
+
 test("main() refuses --workspace (R4) with exit 1 before creating cache or downloading", async () => {
 	const dir = workdir();
 	const bin = installLauncher(join(dir, "pkg"), "0.6.0");

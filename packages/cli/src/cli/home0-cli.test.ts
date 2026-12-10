@@ -3,8 +3,10 @@
 
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -208,7 +210,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			});
 			expect(r.status).toBe(1);
 			expect(r.stderr).toContain(
-				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config",
+				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.global.mts to globalSetup and vitest.home.setup.mts to setupFiles in this project's Vitest config",
 			);
 			expect(readFileSync(join(dotHome, "prismalens.db"))).toEqual(dbBytes);
 			expect(readFileSync(join(dotHome, "sentinel.txt"))).toEqual(
@@ -351,4 +353,63 @@ describe("HOME0: pl service install unit carries PRISMALENS_HOME and PRISMALENS_
 		expect(res.env.PRISMALENS_INSTALL_DIR).toBe(resolve("rel-install"));
 		expect(res.env.PRISMALENS_LAUNCHER_DIR).toBeUndefined();
 	});
+});
+
+function snapshot(dir: string, rel = ""): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+		const at = rel === "" ? entry.name : `${rel}/${entry.name}`;
+		if (entry.isDirectory()) Object.assign(out, snapshot(dir, at));
+		else out[at] = readFileSync(join(dir, at)).toString("base64");
+	}
+	return out;
+}
+
+describe("HOME0: CLI bin review fixes (PR #1422)", () => {
+	it.skipIf(process.platform === "win32")(
+		"pl reset --yes --home '<dir>/victim\\' keeps the sibling <dir>/victim and its prismalens.db on POSIX (the backslash is part of the name)",
+		() => {
+			const dir = mkdtempSync(join(scratch, "backslash-"));
+			const victim = join(dir, "victim");
+			mkdirSync(victim);
+			writeFileSync(join(victim, "prismalens.db"), "victim-db\n");
+			writeFileSync(join(victim, "keep.txt"), "victim-keep\n");
+			const before = snapshot(victim);
+
+			const r = runCli(["reset", "--yes", "--home", `${victim}\\`]);
+
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				`${victim}\\ does not exist; nothing to reset`,
+			);
+			expect(existsSync(join(victim, "prismalens.db"))).toBe(true);
+			expect(snapshot(victim)).toEqual(before);
+		},
+		15_000,
+	);
+
+	it.each([
+		["--home=", ["--home="]],
+		['--home ""', ["--home", ""]],
+	] as const)(
+		"pl reset --yes %s exits 1 with the empty-value message before any command runs and leaves the seeded PRISMALENS_HOME byte-identical",
+		(_name, homeArgs) => {
+			const seeded = mkdtempSync(join(scratch, "empty-home-"));
+			writeFileSync(join(seeded, "prismalens.db"), "seeded-db\n");
+			writeFileSync(join(seeded, "instance.json"), '{"port":6480}\n');
+			const before = snapshot(seeded);
+
+			const r = runCli(["reset", "--yes", ...homeArgs], {
+				PRISMALENS_HOME: seeded,
+			});
+
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(
+				"--home needs a folder, got an empty value",
+			);
+			expect(r.stdout).not.toContain("Deleted");
+			expect(snapshot(seeded)).toEqual(before);
+		},
+		15_000,
+	);
 });

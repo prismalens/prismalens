@@ -26,6 +26,7 @@ import {
 	checkoutProblem,
 	codexRollout,
 	finishedTurns,
+	journeyFloorProblem,
 	lastPassEnd,
 	lsofOffHost,
 	openedOffHost,
@@ -299,6 +300,11 @@ const OPTIONS = {
 /** Runs the whole journey on one platform object and exits non-zero at the first failed step. */
 export async function runJourney(platform) {
 	const { values: flags } = parseArgs({ options: OPTIONS });
+	const floor = journeyFloorProblem(flags.version);
+	if (floor) {
+		console.error(floor);
+		process.exit(1);
+	}
 	flags.install ??= platform.installs[0];
 	if (!platform.installs.includes(flags.install))
 		throw new Error(`--install takes ${platform.installs.join(" or ")}`);

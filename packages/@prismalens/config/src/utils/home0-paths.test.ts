@@ -392,7 +392,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 						process.platform,
 						{ packed: true, homedir: join(base, "user") },
 					),
-				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config",
+				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.global.mts to globalSetup and vitest.home.setup.mts to setupFiles in this project's Vitest config",
 			);
 
 			expectHomePathsError(
@@ -469,5 +469,81 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 		expect(process.env.TMPDIR).toBe(join(runRoot, "tmp"));
 		expect(process.env.TEMP).toBe(join(runRoot, "tmp"));
 		expect(process.env.TMP).toBe(join(runRoot, "tmp"));
+	});
+});
+
+describe("HOME0: homePaths review fixes (PR #1422)", () => {
+	it("on linux a PRISMALENS_HOME ending in a backslash keeps it, so /x/run/victim\\ is not /x/run/victim", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "/x/run/victim\\",
+				PRISMALENS_INSTALL_DIR: "/x/run/install",
+			},
+			"linux",
+			{ packed: true, homedir: "/x/user" },
+		);
+		expect(res.home).toBe("/x/run/victim\\");
+	});
+
+	it("on linux a PRISMALENS_HOME ending in a slash drops it", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "/x/run/victim/",
+				PRISMALENS_INSTALL_DIR: "/x/run/install",
+			},
+			"linux",
+			{ packed: true, homedir: "/x/user" },
+		);
+		expect(res.home).toBe("/x/run/victim");
+	});
+
+	it("on win32 a PRISMALENS_HOME ending in a backslash or a slash drops it", () => {
+		const env = { PRISMALENS_INSTALL_DIR: "Y:\\install" };
+		const opts = { packed: true, homedir: "Y:\\Users\\u" };
+		const back = config.homePaths(
+			{ ...env, PRISMALENS_HOME: "Z:\\run\\victim\\" },
+			"win32",
+			opts,
+		);
+		const fwd = config.homePaths(
+			{ ...env, PRISMALENS_HOME: "Z:\\run\\victim/" },
+			"win32",
+			opts,
+		);
+		expect(back.home).toBe("Z:\\run\\victim");
+		expect(fwd.home).toBe("Z:\\run\\victim");
+	});
+
+	it("refuses a home named ..home inside the install folder with R3, since a name starting with .. is not a parent", () => {
+		const r = mkdtempSync(join(scratch, "dotdot-in-"));
+		const install = join(r, "install");
+		const home = join(install, "..home");
+		expectHomePathsError(
+			() =>
+				config.homePaths(
+					{ PRISMALENS_INSTALL_DIR: install, PRISMALENS_HOME: home },
+					process.platform,
+					{ packed: true, homedir: join(r, "user") },
+				),
+			`PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+		);
+	});
+
+	it("accepts the sibling folders <r>/a and <r>/..b as home and install", () => {
+		const r = mkdtempSync(join(scratch, "dotdot-sib-"));
+		const a = join(r, "a");
+		const b = join(r, "..b");
+		const res = config.homePaths(
+			{ PRISMALENS_HOME: a, PRISMALENS_INSTALL_DIR: b },
+			process.platform,
+			{ packed: true, homedir: join(r, "user") },
+		);
+		const swapped = config.homePaths(
+			{ PRISMALENS_HOME: b, PRISMALENS_INSTALL_DIR: a },
+			process.platform,
+			{ packed: true, homedir: join(r, "user") },
+		);
+		expect([res.home, res.installDir]).toEqual([a, b]);
+		expect([swapped.home, swapped.installDir]).toEqual([b, a]);
 	});
 });

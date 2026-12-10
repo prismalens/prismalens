@@ -3,7 +3,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,9 @@ const REPO_ROOT = resolve(DB_PKG_DIR, "../../..");
 const DB_INIT = join(DB_PKG_DIR, "scripts", "db-init.ts");
 
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-dbinit-"));
+// db-init.ts imports dotenv/config with the package as cwd: point it at an empty file so a developer's .env cannot set a home.
+const EMPTY_ENV = join(scratch, "empty.env");
+writeFileSync(EMPTY_ENV, "");
 afterAll(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
@@ -41,6 +44,7 @@ function runDbInit(extraEnv: Record<string, string | undefined>) {
 	env.LOCALAPPDATA = join(scratch, "localappdata");
 	env.NODE_ENV = "production";
 	env.PRISMALENS_SEED_DEMO = "0";
+	env.DOTENV_CONFIG_PATH = EMPTY_ENV;
 	for (const [k, v] of Object.entries(extraEnv)) {
 		if (v === undefined) delete env[k];
 		else env[k] = v;
@@ -132,6 +136,24 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 			const r = runDbInit({ PRISMALENS_HOME: explicitHome });
 			expect(r.status).toBe(0);
 			expect(existsSync(join(explicitHome, "prismalens.db"))).toBe(true);
+		},
+		30_000,
+	);
+
+	it(
+		"reads PRISMALENS_HOME from the .env DOTENV_CONFIG_PATH names (the control: the empty-file default is what keeps a developer .env out)",
+		() => {
+			const outside = mkdtempSync(join(tmpdir(), "pl-home0-dbinit-outside-"));
+			const hostileHome = join(outside, "from-dotenv");
+			const hostileEnv = join(scratch, "hostile-pointed.env");
+			writeFileSync(hostileEnv, `PRISMALENS_HOME=${hostileHome}\n`);
+			try {
+				const r = runDbInit({ DOTENV_CONFIG_PATH: hostileEnv });
+				expect(r.status).toBe(0);
+				expect(existsSync(join(hostileHome, "prismalens.db"))).toBe(true);
+			} finally {
+				rmSync(outside, { recursive: true, force: true });
+			}
 		},
 		30_000,
 	);
