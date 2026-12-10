@@ -36,6 +36,8 @@ export interface Investigation {
 	incidentId: string | null;
 	status: string;
 	triggerType?: string | null;
+	/** The harness's own session id, kept only when it can be loaded again (#747). */
+	acpSessionId?: string | null;
 	report?: {
 		rootCause: string | null;
 		hypotheses?: Array<{

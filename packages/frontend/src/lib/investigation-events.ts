@@ -19,6 +19,8 @@ import {
 	ACCESS_LEVEL_LABEL,
 	deliveryEnvelope,
 	HARNESS_DATA_NOTE,
+	INTERRUPT_CAUSES,
+	interruptedAt,
 	isPlServerName,
 	MODEL_REPORT_KEYS,
 	plToolName,
@@ -2025,8 +2027,11 @@ export function deriveTranscript(
 		standing?.kind === "end"
 	) {
 		const cut = events.findLast((e) => e.kind === "run_interrupted");
-		const exited =
-			cut?.kind === "run_interrupted" && cut.reason === "agent_exit";
+		// The persisted cause stands in when the marker was never written (#1334).
+		const cause =
+			cut?.kind === "run_interrupted"
+				? cut.reason
+				: INTERRUPT_CAUSES.find((c) => c === run?.cut?.cause);
 		// A cut in a later turn than the standing end leaves that end as it was (#1334 L3).
 		const later =
 			!!cut &&
@@ -2049,7 +2054,7 @@ export function deriveTranscript(
 						{
 							kind: "divider" as const,
 							key: "interrupted-at",
-							text: `${exited ? "The agent exited" : "PrismaLens stopped"} at ${formatDayClock(stoppedAt, Date.now())}`,
+							text: `${interruptedAt(cause)} at ${formatDayClock(stoppedAt, Date.now())}`,
 							separator: true,
 						},
 					]

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { interruptedWhen } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Block } from "@/components/kit/Block";
@@ -200,7 +201,7 @@ function FailedRun({
 	);
 	const words = failureWords(error, harness?.label, harness?.loginHint);
 	const cut = (inv?.endReason ?? o.latest?.endReason) === "interrupted";
-	const exited = (inv?.cut ?? o.latest?.cut)?.cause === "agent_exit";
+	const cause = (inv?.cut ?? o.latest?.cut)?.cause;
 	return (
 		<>
 			<div
@@ -210,7 +211,7 @@ function FailedRun({
 			>
 				<div className="font-semibold text-danger">
 					{cut
-						? `${name} was interrupted when ${exited ? "its agent exited" : "PrismaLens restarted"}`
+						? `${name} was interrupted when ${interruptedWhen(cause)}`
 						: `${name} stopped before a finding`}
 					{standing ? "; the finding below stands" : ""}
 				</div>

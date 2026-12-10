@@ -9,6 +9,10 @@
 			"includes": ["**/fixtures/direct-clock.ts"]
 		},
 		{
+			"path": "./no-direct-timers.grit",
+			"includes": ["**/fixtures/direct-timers.ts"]
+		},
+		{
 			"path": "./small-spec-no-child-process.grit",
 			"includes": ["**/fixtures/small-spec-child-process.ts"]
 		}

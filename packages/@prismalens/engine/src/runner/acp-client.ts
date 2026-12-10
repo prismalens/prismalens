@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
- * investigation: `initialize` → `session/new` → one or more `session/prompt`
- * turns. Every `session/update` is yielded from the turn that caused it; every
- * `session/request_permission` is yielded as an ask, and answered by the injected
- * policy, which may wait on the operator (#673 w21). The child is
- * spawned as a child by the process launcher.
- */
 import { createInterface } from "node:readline";
 import type {
 	InitializeResponse,
@@ -30,6 +22,15 @@ import type {
 	TurnUsage,
 } from "@prismalens/contracts/schemas";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
+/**
+ * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
+ * investigation: `initialize` → `session/new` → one or more `session/prompt`
+ * turns. Every `session/update` is yielded from the turn that caused it; every
+ * `session/request_permission` is yielded as an ask, and answered by the injected
+ * policy, which may wait on the operator (#673 w21). The child is
+ * spawned as a child by the process launcher.
+ */
+import * as clock from "../clock.js";
 import { createProcessLauncher } from "../launch/process.js";
 import type {
 	HarnessChild,
@@ -55,6 +56,12 @@ import {
 import { classifyFailure, errorFacts } from "../run/provider-failure.js";
 import { turnUsageOf } from "../run/usage.js";
 import { usageLimitText } from "../run/usage-limit.js";
+import {
+	AcpTimeoutError,
+	classifyReopenFailure,
+	OpenStopped,
+	ReopenRefused,
+} from "./reopen-refusal.js";
 
 export type AcpStreamItem =
 	/**
@@ -247,8 +254,6 @@ export interface AcpSessionConfig {
 		fresh?: boolean;
 		/** The caller must see the replayed prompts (#1168): `session/resume`, which replays none, is skipped. */
 		needReplay?: boolean;
-		/** A return (#1168): a session that can't be reloaded, or a load the agent refuses, starts fresh instead. */
-		fallback?: boolean;
 		/**
 		 * A rewind (#1193): fork `from` at the agent message `messageId`, kept only on adapter
 		 * `adapter` and when the loaded fork's tail matches; anything else starts fresh.
@@ -309,7 +314,6 @@ export function reopenPath(
 	capabilities: InitializeResponse["agentCapabilities"] | undefined,
 	canStartFresh: boolean,
 	needReplay = false,
-	fallback = false,
 ): ReopenPath | null {
 	const session = capabilities?.sessionCapabilities as
 		| Record<string, unknown>
@@ -318,8 +322,8 @@ export function reopenPath(
 	if (session?.resume != null && !needReplay) return "resume";
 	if (agent.name && BROKEN_LOAD[agent.name])
 		return canStartFresh ? "fresh" : null;
-	if (capabilities?.loadSession !== true)
-		return canStartFresh && fallback ? "fresh" : null;
+	// No load at all: a caller that can seed one starts fresh (#1334 L3-04).
+	if (capabilities?.loadSession !== true) return canStartFresh ? "fresh" : null;
 	return session?.replayComplete != null ? "load-marker" : "load-dedupe";
 }
 
@@ -362,9 +366,9 @@ export const CANCEL_GRACE_MS = 10_000;
 /** True when `p` settles within `ms`; false once `ms` passes first. */
 function settlesWithin(p: Promise<void>, ms: number): Promise<boolean> {
 	return new Promise((done) => {
-		const timer = setTimeout(() => done(false), ms);
+		const timer = clock.setTimeout(() => done(false), ms);
 		void p.then(() => {
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 			done(true);
 		});
 	});
@@ -694,6 +698,8 @@ export class AcpSession {
 	replayed = 0;
 	/** How `open` reopened the stored session; null when it started a new one unasked. */
 	reopen: ReopenPath | null = null;
+	/** The agent no longer had the stored session, in its words, so a fresh one replaced it. */
+	lost: string | null = null;
 	/** Milliseconds the reopen request took, `initialize` excluded. */
 	reopenMs = 0;
 	/** `tool:` and `message:` ids of the history; a later update carrying one is replay too. */
@@ -779,7 +785,7 @@ export class AcpSession {
 				// died. Give `close` a moment to win with the exit code and stderr;
 				// if it never comes, this still reports.
 				if (name === "stdin" && PIPE_GONE.has(nodeErrorCode(err))) {
-					setTimeout(report, PIPE_DEATH_GRACE_MS).unref();
+					clock.setTimeout(report, PIPE_DEATH_GRACE_MS).unref();
 					return;
 				}
 				report();
@@ -879,7 +885,6 @@ export class AcpSession {
 				init?.agentCapabilities,
 				!!config.resume.fresh,
 				!!config.resume.needReplay,
-				!!config.resume.fallback,
 			);
 			const name = `${this.agent.name ?? config.command} ${this.agent.version ?? ""}`;
 			if (!path) {
@@ -891,7 +896,7 @@ export class AcpSession {
 				);
 			}
 			this.reopen = path;
-			if (path === "fresh" && config.resume.fallback)
+			if (path === "fresh")
 				this.reopenFailed =
 					this.agent.name && BROKEN_LOAD[this.agent.name]
 						? `${name.trim()} can't reload a session reliably`
@@ -909,11 +914,15 @@ export class AcpSession {
 				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 			)
 				.catch((e: unknown) => {
-					// Only the agent's own refusal falls back; a timeout still fails the run.
-					if (!(config.resume?.fallback && config.resume.fresh)) throw e;
-					if (!(e instanceof AcpRpcError)) throw e;
-					this.reopenFailed = e.message.slice(0, 200);
-					return FELL_BACK;
+					if (e instanceof OpenStopped) throw e;
+					// Only a session the agent no longer has is replaced; anything else fails with its reason.
+					const refusal = classifyReopenFailure(e);
+					this.reopenFailed = refusal.said;
+					if (refusal.kind === "missing" && config.resume?.fresh) {
+						this.lost = refusal.said;
+						return FELL_BACK;
+					}
+					throw new ReopenRefused(refusal);
 				})
 				.finally(() => {
 					this.loading = false;
@@ -957,7 +966,7 @@ export class AcpSession {
 		const started = Date.now();
 		const fail = (why: string) => {
 			this.reopen = "fresh";
-			this.reopenFailed = why.slice(0, 200);
+			this.reopenFailed = why;
 			this.loading = false;
 			this.replayed = 0;
 			this.history.clear();
@@ -1012,6 +1021,7 @@ export class AcpSession {
 				timeout,
 			)) as Partial<LoadSessionResponse> | null;
 		} catch (e) {
+			if (e instanceof OpenStopped) throw e;
 			return fail(
 				`the fork did not load: ${e instanceof Error ? e.message : String(e)}`,
 			);
@@ -1272,8 +1282,15 @@ export class AcpSession {
 	 */
 	stop(reason?: unknown): void {
 		this.cancel(reason);
+		// A reopen the agent never answers would otherwise hold Stop until the init timeout.
+		// Its pending entry, not the replay flag: a replay marker clears `loading` before the answer.
+		const opening = this.pending.get(this.loadRequestId);
+		if (opening) {
+			this.pending.delete(this.loadRequestId);
+			opening.reject(new OpenStopped("cancelled while the session reopened"));
+		}
 		if (!this.turnOpen || this.cancelTimer) return;
-		this.cancelTimer = setTimeout(() => {
+		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
@@ -1284,7 +1301,7 @@ export class AcpSession {
 	}
 
 	private clearCancelTimer(): void {
-		if (this.cancelTimer) clearTimeout(this.cancelTimer);
+		if (this.cancelTimer) clock.clearTimeout(this.cancelTimer);
 		this.cancelTimer = null;
 	}
 
@@ -1419,19 +1436,21 @@ export class AcpSession {
 			const timer =
 				timeoutMs === undefined
 					? undefined
-					: setTimeout(() => {
+					: clock.setTimeout(() => {
 							if (this.pending.delete(id))
 								reject(
-									new Error(`ACP ${method} timed out after ${timeoutMs}ms`),
+									new AcpTimeoutError(
+										`ACP ${method} timed out after ${timeoutMs}ms`,
+									),
 								);
 						}, timeoutMs);
 			this.pending.set(id, {
 				resolve: (r) => {
-					clearTimeout(timer);
+					clock.clearTimeout(timer);
 					resolve(r);
 				},
 				reject: (e) => {
-					clearTimeout(timer);
+					clock.clearTimeout(timer);
 					reject(e);
 				},
 			});
@@ -1557,11 +1576,11 @@ export class AcpSession {
 			return Promise.resolve(this.authStatusKind);
 		return new Promise((resolve) => {
 			const done = () => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				this.authStatusSeen = null;
 				resolve(this.authStatusKind);
 			};
-			const timer = setTimeout(done, ms);
+			const timer = clock.setTimeout(done, ms);
 			this.authStatusSeen = done;
 		});
 	}

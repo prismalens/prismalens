@@ -19,8 +19,10 @@ import {
 	type ModelSource,
 	resolveHarnessModel,
 } from "@prismalens/config/harness";
+import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import type {
 	AskAnswer,
+	CanonicalEvent,
 	FollowUpKind,
 	FollowUpRoute,
 	InterruptCause,
@@ -28,6 +30,7 @@ import type {
 	JobAttachment,
 	JobMessageContext,
 	OperatorMessageMode,
+	ReopenRefusalKind,
 	RestartRecovery,
 	RestartSummary,
 	ResumeCause,
@@ -270,6 +273,37 @@ function jobResume(payload: string): InvestigationJobData["resume"] {
 
 /** The engine's words for an agent process that died (acp-client, `thread-stops-values.ts`). */
 const AGENT_EXIT = /^harness exited early/;
+
+/**
+ * What the dock says of a turn whose agent would not reopen its stored session, and the
+ * cause the cut records; null for a refusal that leaves no cut (#1334 L3-04).
+ */
+export function reopenRefusalCut(
+	kind: ReopenRefusalKind,
+	agent: string,
+	said: string,
+): { cause: InterruptCause; text: string } | null {
+	switch (kind) {
+		case "auth":
+			return {
+				cause: "sign_in",
+				text: `${agent} needs you to sign in again before it can reopen this thread's conversation.`,
+			};
+		case "timeout":
+			return {
+				cause: "reopen",
+				text: `${agent} did not answer within ${Math.round(INVESTIGATION_DEFAULTS.harnessInitTimeoutMs / 1000)}s when asked to reopen this thread's conversation. Resume tries again.`,
+			};
+		case "unclassified":
+			return {
+				cause: "reopen",
+				text: `${agent} could not reopen this thread's conversation ("${said.slice(0, 200).replace(/[\s.!?]+$/, "")}"). Resume tries again.`,
+			};
+		default:
+			// A missing session already continued fresh; a provider stop and an exit have their own paths.
+			return null;
+	}
+}
 const NO_CUT = "Only an interrupted turn can be resumed.";
 const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
@@ -932,6 +966,7 @@ export class DispatchService
 					this.logger.log(`Job ${job.id} settled (${job.investigationId})`);
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
 					const exiting = this.afterAgentExit(job, outcome)
+						.then(() => this.afterReopenRefused(job, outcome))
 						.catch((e) =>
 							this.logger.warn(
 								`Could not continue run ${job.investigationId} after its agent exited: ${(e as Error).message}`,
@@ -939,8 +974,9 @@ export class DispatchService
 						)
 						.finally(() => this.settling.delete(exiting));
 					this.settling.add(exiting);
+					// After the cut step, so a listener's effect means the cut decision is final.
 					for (const listener of this.settledListeners) {
-						const settling = Promise.resolve()
+						const settling = exiting
 							.then(() => listener(job.investigationId, outcome))
 							.catch((e) =>
 								this.logger.warn(
@@ -1213,7 +1249,7 @@ export class DispatchService
 				.setInterval(() => {
 					void this.checkRecoveries(boot).then((ok) => {
 						if (!ok) return;
-						clearInterval(this.recheckTimer);
+						clock.clearInterval(this.recheckTimer);
 						this.dispatcher.unhold();
 						this.recoveryWake = clock
 							.setTimeout(
@@ -1241,9 +1277,9 @@ export class DispatchService
 
 	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
 	async beforeApplicationShutdown(): Promise<void> {
-		clearTimeout(this.recoveryWake);
-		clearInterval(this.recheckTimer);
-		clearTimeout(this.leaseRetry);
+		clock.clearTimeout(this.recoveryWake);
+		clock.clearInterval(this.recheckTimer);
+		clock.clearTimeout(this.leaseRetry);
 		await this.dispatcher.stop();
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
@@ -1967,7 +2003,7 @@ export class DispatchService
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clearTimeout(this.leaseRetry);
+			clock.clearTimeout(this.leaseRetry);
 			this.leaseRetry = clock.setTimeout(
 				() => void this.releaseEndedLeases(null),
 				LEASE_RETRY_MS,
@@ -2957,15 +2993,16 @@ export class DispatchService
 	/** Resume, pressed on a run a restart cut off that PrismaLens left for the operator (#981). */
 	/** Resume, pressed on a turn an interruption cut (#981, #1334 L3). */
 	async resumeInterrupted(id: string, turnId: string): Promise<void> {
-		const cause =
-			(
-				await this.prisma.investigation.findUnique({
-					where: { id },
-					select: { cutCause: true },
-				})
-			)?.cutCause === "agent_exit"
-				? "agent_exit"
-				: "restart";
+		const stored = (
+			await this.prisma.investigation.findUnique({
+				where: { id },
+				select: { cutCause: true },
+			})
+		)?.cutCause;
+		// Its session never reopened, so its prompt never went out: the turn runs again as it was.
+		if (stored === "reopen" || stored === "sign_in")
+			return this.rerunCut(id, turnId);
+		const cause = stored === "agent_exit" ? "agent_exit" : "restart";
 		// A Resume of an agent exit authorizes one continuation: it counts on from the turn's
 		// last attempt, so a capped turn is not continued again on its own after that click.
 		await this.continueCut(id, turnId, {
@@ -3146,6 +3183,95 @@ export class DispatchService
 			this.logger.warn(
 				`Did not continue run ${id} after its agent exited: ${e.message}`,
 			);
+		});
+	}
+
+	/** Runs a cut turn whose prompt never went out again as it was, under a new turn id. */
+	private async rerunCut(id: string, turnId: string): Promise<void> {
+		const found = await this.recoverable(id);
+		if (!found || found.inv.cutTurnId !== turnId)
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+		const data = {
+			...found.original,
+			turn: { id: randomUUID(), retries: 0, from: turnId },
+		};
+		if (
+			!(await this.rearm(
+				id,
+				found.inv.incidentId,
+				found.turn,
+				data,
+				clock.date(),
+				{ cut: turnId },
+			))
+		)
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+		this.streamRelay.attach(id);
+		void this.dispatcher.tick();
+	}
+
+	/**
+	 * A turn whose agent refused to reopen its stored session (#1334 L3-04): no prompt went
+	 * out, so the turn is cut with the refusal's exact reason and waits for Resume.
+	 */
+	private async afterReopenRefused(
+		claimed: ClaimedJob,
+		outcome: RunOutcome,
+	): Promise<void> {
+		if (outcome.outcome !== "failed") return;
+		const id = claimed.investigationId;
+		const turnId = turnIdOf(claimed.payload, id);
+		const parsed = InvestigationJobDataSchema.safeParse(
+			safeJson(claimed.payload),
+		);
+		if (!parsed.success) return;
+		const agent = agentLabel(
+			(parsed.data.resume?.to?.harness ??
+				parsed.data.harness ??
+				"opencode") as HarnessId,
+		);
+		await this.withAdmission(id, async () => {
+			const job = await this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { id: true, status: true, payload: true, claimedAt: true },
+			});
+			if (
+				!job?.claimedAt ||
+				job.id !== claimed.id ||
+				job.status === "pending" ||
+				job.status === "running" ||
+				turnIdOf(job.payload, id) !== turnId
+			)
+				return;
+			const since = await this.prisma.investigationEvent.findMany({
+				where: { investigationId: id, createdAt: { gte: job.claimedAt } },
+				select: { event: true },
+				orderBy: { seq: "asc" },
+			});
+			const events = since.map(
+				(e) => safeJson(e.event) as CanonicalEvent | null,
+			);
+			if (events.some((e) => e?.kind === "turn_input")) return;
+			const refused = events.findLast((e) => e?.kind === "error" && !!e.reopen);
+			if (refused?.kind !== "error" || !refused.reopen) return;
+			// A rejected key stays the Blocked stop with Update key, never a sign-in cut (login.expired).
+			if (refused.failure?.mode === "key_rejected") return;
+			const { reopen } = refused;
+			const cut = reopenRefusalCut(reopen.kind, agent, reopen.said);
+			if (!cut) return;
+			const { count } = await this.prisma.investigation.updateMany({
+				where: {
+					id,
+					stopRequestedAt: null,
+					status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+				},
+				data: {
+					cutTurnId: turnId,
+					cutCause: cut.cause,
+					error: `${NOT_RESUMED}${cut.text}`,
+				},
+			});
+			if (count > 0) await this.markInterrupted(id, turnId, cut.cause);
 		});
 	}
 

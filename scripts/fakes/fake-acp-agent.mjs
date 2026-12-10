@@ -181,6 +181,19 @@ export function setFakeAgentVersion(version, stateDir = DEFAULT_STATE_DIR) {
 	}
 }
 
+/**
+ * How the fakes installed with `stateDir` answer `session/load` and `session/resume`
+ * (#1334 L3-04): a JSON-RPC error `{code, message, data?}`, "hang" for no answer, or null as usual.
+ */
+export function setFakeOpenError(err, stateDir = DEFAULT_STATE_DIR) {
+	const caps = join(stateDir, "caps");
+	mkdirSync(caps, { recursive: true });
+	rmSync(join(caps, "openError"), { force: true });
+	rmSync(join(caps, "openHang"), { force: true });
+	if (err === "hang") writeFileSync(join(caps, "openHang"), "");
+	else if (err) writeFileSync(join(caps, "openError"), JSON.stringify(err));
+}
+
 /** The forks the fakes installed with `stateDir` made: from, to, the cut and whether it was ignored. */
 export function fakeForks(stateDir = DEFAULT_STATE_DIR) {
 	const f = join(stateDir, "forks.jsonl");
@@ -880,6 +893,21 @@ function run() {
 			.filter((h) => h.sessionId === id);
 	}
 
+	/** A load or resume `setFakeOpenError` refuses or leaves unanswered; true when it did. */
+	function refusedOpen(
+		/** @type {{ id?: unknown, method?: string, params?: { sessionId?: unknown } }} */ msg,
+	) {
+		if (!cap("openHang") && !cap("openError")) return false;
+		logOpen(String(msg.method), String(msg.params?.sessionId ?? ""));
+		if (cap("openHang")) return true;
+		send({
+			jsonrpc: "2.0",
+			id: msg.id,
+			error: JSON.parse(readFileSync(join(CAPS_DIR, "openError"), "utf8")),
+		});
+		return true;
+	}
+
 	/** Which way a stored session was reopened, for a proof to read (#1168). */
 	function logOpen(/** @type {string} */ method, /** @type {string} */ id) {
 		mkdirSync(PICKED_DIR, { recursive: true });
@@ -1031,6 +1059,7 @@ function run() {
 				}
 				sessionId = `fake-${Date.now().toString(36)}-${process.pid}`;
 				rootSessionId = sessionId;
+				logOpen("session/new", sessionId);
 				// A fresh session after a broken load offers the model list, as a real one does (#1166).
 				if (
 					(cap("brokenLoad") || cap("noLoad") || cap("loadFails")) &&
@@ -1086,6 +1115,7 @@ function run() {
 				return reply({ configOptions: script.configOptions ?? [] });
 			}
 			case "session/load": {
+				if (refusedOpen(msg)) return;
 				if (cap("loadFails")) {
 					send({
 						jsonrpc: "2.0",
@@ -1171,6 +1201,7 @@ function run() {
 			}
 			case "session/resume": {
 				// A resume streams no history (ACP session/resume).
+				if (refusedOpen(msg)) return;
 				sessionId = String(msg.params?.sessionId ?? "");
 				rootSessionId = sessionId;
 				logOpen(String(msg.method), sessionId);
@@ -1244,6 +1275,29 @@ function run() {
 					`${sessionId}-user-${Date.now().toString(36)}`,
 					prompt,
 				);
+				// PL-RECALL answers the first PL-MARK this session was ever sent, its seed included (#1334 L3-02).
+				if (prompt.includes("PL-RECALL")) {
+					const log = join(PICKED_DIR, "prompts.jsonl");
+					const said = existsSync(log)
+						? readFileSync(log, "utf8")
+								.split(/\r?\n/)
+								.filter(Boolean)
+								.map((l) => JSON.parse(l))
+								.filter((p) => p.sessionId === sessionId)
+								.flatMap((p) =>
+									p.prompt.map(
+										(/** @type {{ text?: string }} */ b) => b.text ?? "",
+									),
+								)
+								.join("\n")
+						: prompt;
+					const mark = /PL-MARK-\w+/.exec(said)?.[0] ?? "none";
+					notify(sessionId, {
+						sessionUpdate: "agent_message_chunk",
+						content: text(`recall:${mark}`),
+					});
+					return reply({ stopReason: "end_turn" });
+				}
 				const answer = await turn(sessionId, prompt);
 				if ("error" in answer && answer.error) {
 					send({ jsonrpc: "2.0", id: msg.id, error: answer.error });

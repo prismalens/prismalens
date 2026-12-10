@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * What Codex itself says it loads, for What loads (#1180 §3.1): `config/read` (the user and
- * project layers only, never the `sessionFlags` layer the overrides form), `skills/list`,
- * `hooks/list` and `plugin/installed`, on an app-server that starts no thread. Each found
- * MCP server is off by name; hooks and plugins stay on, since with them off Codex 0.171.0
- * lists none.
- */
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,6 +12,14 @@ import {
 } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { LoadedItem } from "@prismalens/contracts/schemas";
+/**
+ * What Codex itself says it loads, for What loads (#1180 §3.1): `config/read` (the user and
+ * project layers only, never the `sessionFlags` layer the overrides form), `skills/list`,
+ * `hooks/list` and `plugin/installed`, on an app-server that starts no thread. Each found
+ * MCP server is off by name; hooks and plugins stay on, since with them off Codex 0.171.0
+ * lists none.
+ */
+import * as clock from "../clock.js";
 import {
 	type CodexAppServerPlan,
 	withCodexAppServer,
@@ -60,10 +61,10 @@ export async function codexLoadedMcp(
 			child.once("close", (c) => r(c));
 		}),
 		new Promise<null>((r) => {
-			timer = setTimeout(() => r(null), budgetMs);
+			timer = clock.setTimeout(() => r(null), budgetMs);
 		}),
 	]);
-	clearTimeout(timer);
+	clock.clearTimeout(timer);
 	if (code !== 0) {
 		killProcessTree(child);
 		return null;

@@ -131,7 +131,7 @@ export function createPrismaInvestigationStore(
 
 	const clearFlushTimer = () => {
 		if (flushTimer) {
-			clearTimeout(flushTimer);
+			clock.clearTimeout(flushTimer);
 			flushTimer = null;
 		}
 	};

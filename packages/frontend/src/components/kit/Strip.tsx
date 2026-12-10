@@ -48,7 +48,7 @@ export function Strip({
 			data-testid={testId}
 			data-strip
 		>
-			<span className="flex grow items-baseline gap-1.5">
+			<span className="flex min-w-0 grow flex-wrap items-baseline gap-x-1.5">
 				{glyph}
 				<Hint label={title ?? head} when={!!title}>
 					<span

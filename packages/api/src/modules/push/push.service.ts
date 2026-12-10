@@ -88,7 +88,7 @@ export class PushService
 	}
 
 	onApplicationShutdown(): void {
-		clearInterval(this.timer);
+		clock.clearInterval(this.timer);
 	}
 
 	/** Send every undelivered row once to every live subscription; resolves to the rows settled. */

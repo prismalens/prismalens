@@ -529,3 +529,22 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		expect(ports.recordLostEvents).toHaveBeenCalledWith(INVESTIGATION_ID, 2);
 	});
 });
+
+describe("a thrown status write is not a refusal (#1334)", () => {
+	it("fail() rejects with the write's own error and refused() stays false", async () => {
+		const writeError = new Error("database is locked");
+		const updateStatus = vi.fn(async () => {
+			throw writeError;
+		});
+		const { store } = makeStore(vi.fn(async () => {}), { updateStatus });
+
+		const outcome = await store.fail("the run broke").then(
+			() => null,
+			(e: unknown) => e,
+		);
+
+		expect(outcome).toBe(writeError);
+		expect(updateStatus).toHaveBeenCalledTimes(1);
+		expect(store.refused()).toBe(false);
+	});
+});

@@ -116,8 +116,8 @@ export class TerminalSocketServer {
 		const end = () => {
 			if (ended) return;
 			ended = true;
-			clearTimeout(stall);
-			clearInterval(recheck);
+			clock.clearTimeout(stall);
+			clock.clearInterval(recheck);
 			this.live.delete(ws);
 			// node-pty keeps a ConPTY handle after the shell exits on Windows; kill releases it.
 			try {
@@ -178,7 +178,7 @@ export class TerminalSocketServer {
 				unacked = Math.max(0, unacked - f.n);
 				if (paused && unacked < low) {
 					paused = false;
-					clearTimeout(stall);
+					clock.clearTimeout(stall);
 					guarded(() => pty.resume());
 				}
 			}

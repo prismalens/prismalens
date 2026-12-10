@@ -348,7 +348,7 @@ export class LiveChanges {
 		edge.lastEdge = clock.now();
 		edge.dirty = false;
 		edge.usageDirty = false;
-		clearTimeout(edge.timer);
+		clock.clearTimeout(edge.timer);
 		edge.timer = clock.setTimeout(() => {
 			edge.timer = undefined;
 			if (edge.dirty) this.edge(id, edge);

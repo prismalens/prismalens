@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { InterruptCause } from "@prismalens/contracts";
+import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { actionById } from "@/components/kit/registry";
@@ -30,17 +31,19 @@ export function InterruptedDock({
 	onResume,
 	pending = false,
 	error,
+	signIn,
 }: {
-	/** What cut the turn: PrismaLens's restart or its agent's exit (#1334 L3). */
+	/** What cut the turn (#1334 L3). */
 	cause?: InterruptCause;
+	/** The agent's sign-in command; a sign-in cut offers it before Resume. */
+	signIn?: string | null;
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
 	pending?: boolean;
 	error?: string | null;
 }) {
-	const exited = cause === "agent_exit";
-	const head = exited ? "Interrupted by agent exit" : "Interrupted by restart";
+	const head = interruptedLabel(cause);
 	return (
 		<div className="contents" data-testid="interrupted-dock">
 			<Strip
@@ -50,7 +53,7 @@ export function InterruptedDock({
 				title={
 					notResumed
 						? `Not resumed: ${notResumed}`
-						: `${exited ? "The agent exited" : "PrismaLens stopped"} while this run worked. Resume picks up where it stopped.`
+						: `${interruptedAt(cause)} while this run worked. Resume picks up where it stopped.`
 				}
 				detail={
 					error ? (
@@ -70,13 +73,30 @@ export function InterruptedDock({
 					)
 				}
 				actions={
-					<StripAction
-						disabled={pending}
-						onClick={onResume}
-						testId="interrupted-dock-resume"
-					>
-						{pending ? "Resuming…" : "Resume"}
-					</StripAction>
+					<>
+						{cause === "sign_in" && signIn && (
+							<SignInButton
+								command={signIn}
+								then="Resume"
+								trigger={(onClick) => (
+									<StripAction
+										onClick={onClick}
+										title={`Run ${signIn}, then Resume`}
+										testId="interrupted-dock-sign-in"
+									>
+										Sign in
+									</StripAction>
+								)}
+							/>
+						)}
+						<StripAction
+							disabled={pending}
+							onClick={onResume}
+							testId="interrupted-dock-resume"
+						>
+							{pending ? "Resuming…" : "Resume"}
+						</StripAction>
+					</>
 				}
 			/>
 		</div>

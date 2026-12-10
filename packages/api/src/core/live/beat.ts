@@ -22,7 +22,7 @@ export async function* withBeat<T, B>(
 				timer = clock.setTimeout(() => r("beat"), ms);
 			});
 			const got = await Promise.race([next, quiet]);
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 			if (got === "beat") {
 				yield beat();
 				continue;
@@ -32,7 +32,7 @@ export async function* withBeat<T, B>(
 			next = source.next();
 		}
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		// The source ends on the same abort; awaiting it here could wait on its pending next().
 		void source.return(undefined);
 	}

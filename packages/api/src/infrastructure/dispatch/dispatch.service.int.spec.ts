@@ -2644,3 +2644,58 @@ describe("a run's timeline line for an incident deleted under it", () => {
 		expect(await prisma.timelineEntry.count({ where: { incidentId: "a-deleted-incident" } })).toBe(0);
 	});
 });
+
+describe("DispatchService run-settled listeners start after the exit and reopen-cut step (#1334 R4-7)", () => {
+	type Settled = (job: unknown, outcome: unknown) => void;
+	const job = { id: "job-1", investigationId: "inv-1" };
+	const outcome = { kind: "completed" };
+
+	function settle(step: "resolve" | "reject") {
+		const { service } = realDispatch();
+		const log: string[] = [];
+		let release!: () => void;
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		const internals = service as unknown as {
+			afterAgentExit: () => Promise<void>;
+			afterReopenRefused: () => Promise<void>;
+			settling: Set<Promise<void>>;
+		};
+		vi.spyOn(internals, "afterAgentExit").mockImplementation(async () => {
+			log.push("exit-start");
+			await gate;
+			log.push("exit-end");
+			if (step === "reject") throw new Error("exit step failed");
+		});
+		vi.spyOn(internals, "afterReopenRefused").mockImplementation(async () => {
+			log.push("cut");
+		});
+		vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
+		service.onRunSettled(async (id) => {
+			log.push(`listener:${id}`);
+		});
+		const onSettled = (service["dispatcher"] as unknown as { options: { onSettled: Settled } }).options
+			.onSettled;
+		onSettled(job, outcome);
+		return { log, release, drained: () => Promise.all([...internals.settling]) };
+	}
+
+	it("a listener does not run while the exit and cut step is pending, and runs once the step resolved and cut", async () => {
+		const { log, release, drained } = settle("resolve");
+		await new Promise((r) => setImmediate(r));
+		expect(log).toEqual(["exit-start"]);
+		release();
+		await drained();
+		expect(log).toEqual(["exit-start", "exit-end", "cut", "listener:inv-1"]);
+	});
+
+	it("a listener still runs, after the exit step finished, when that step rejected", async () => {
+		const { log, release, drained } = settle("reject");
+		await new Promise((r) => setImmediate(r));
+		expect(log).toEqual(["exit-start"]);
+		release();
+		await drained();
+		expect(log).toEqual(["exit-start", "exit-end", "listener:inv-1"]);
+	});
+});

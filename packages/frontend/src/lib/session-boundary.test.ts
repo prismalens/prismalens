@@ -43,6 +43,23 @@ describe("sessionLine (#1166)", () => {
 			"New session · Claude Code · Opus 5.5 · Claude Code can't reload a session reliably, so the conversation was carried over. It got 1 message. · to compact",
 		);
 	});
+
+	it("names a session its agent no longer had (#1334 L3-04)", () => {
+		expect(
+			sessionLine(
+				open({
+					how: "handoff",
+					cause: "follow_up",
+					from: "claude-code",
+					carried: "1 message",
+					lost: "Resource not found",
+				} as Partial<SessionOpening>),
+				names,
+			),
+		).toBe(
+			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so the conversation was carried over. It got 1 message.",
+		);
+	});
 });
 
 describe("session divider keys (#1166)", () => {

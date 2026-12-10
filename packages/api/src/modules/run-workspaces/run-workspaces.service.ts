@@ -115,7 +115,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async onModuleDestroy(): Promise<void> {
-		if (this.timer) clearInterval(this.timer);
+		if (this.timer) clock.clearInterval(this.timer);
 		await this.writing;
 	}
 

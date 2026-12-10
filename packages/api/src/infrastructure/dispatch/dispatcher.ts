@@ -198,7 +198,7 @@ export class Dispatcher {
 				timer = clock.setTimeout(r, settleMs);
 			}),
 		]);
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		// A terminal write already under way, and its onSettled, finish whatever the timeout: the
 		// job is terminal by then, and only that callback records the cut boot will not (#1334 L3).
 		await Promise.allSettled([...this.settles]);

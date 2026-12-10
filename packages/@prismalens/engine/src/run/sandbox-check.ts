@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Does this machine run the agent in its own OS sandbox, per mode (#673 w51)?
- * The agent's own mode decides what it asks and the run's level answers it
- * (#673 w21); only a sandbox the agent itself enforces holds without a person.
- * `enforced` comes from a local probe, never a mode name.
- */
 import { spawn } from "node:child_process";
 import {
 	existsSync,
@@ -27,6 +21,13 @@ import {
 	type SandboxCheck,
 } from "@prismalens/config/harness";
 import { resolveOnPath } from "@prismalens/config/harness-selection";
+/**
+ * Does this machine run the agent in its own OS sandbox, per mode (#673 w51)?
+ * The agent's own mode decides what it asks and the run's level answers it
+ * (#673 w21); only a sandbox the agent itself enforces holds without a person.
+ * `enforced` comes from a local probe, never a mode name.
+ */
+import * as clock from "../clock.js";
 
 export type SandboxChecks = Record<string, SandboxCheck>;
 
@@ -76,7 +77,7 @@ const runProbe: ProbeRunner = (command, args, { cwd, env, timeoutMs }) =>
 		const done = (error?: string): void => {
 			if (settled) return;
 			settled = true;
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 			resolve({ stdout, stderr, timedOut, ...(error ? { error } : {}) });
 		};
 		const child = spawn(command, args, {
@@ -86,7 +87,7 @@ const runProbe: ProbeRunner = (command, args, { cwd, env, timeoutMs }) =>
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: process.platform !== "win32",
 		});
-		const timer = setTimeout(() => {
+		const timer = clock.setTimeout(() => {
 			timedOut = true;
 			killProcessTree(child, "SIGKILL");
 		}, timeoutMs);
