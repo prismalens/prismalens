@@ -244,6 +244,8 @@ export interface FollowUpSession {
 	setAside?: NonNullable<
 		NonNullable<InvestigationJobData["resume"]>["setAside"]
 	>;
+	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
+	setAsideTurn?: string;
 }
 
 /** A wake's admission found it already consumed; its transaction rolls back. */
@@ -1910,6 +1912,32 @@ export class DispatchService
 						},
 					});
 				}
+				if (session.setAside && session.setAsideTurn) {
+					const last = await tx.investigationEvent.aggregate({
+						where: { investigationId: id },
+						_max: { seq: true },
+					});
+					const marker: CanonicalEvent = {
+						kind: "turn_set_aside",
+						runId: id,
+						branchId: "run",
+						path: [],
+						seq: (last._max.seq ?? 0) + 1,
+						label: null,
+						ts: clock.date().toISOString(),
+						fromSeq: session.setAside.fromSeq,
+						throughSeq: session.setAside.throughSeq,
+						turnId: session.setAsideTurn,
+					};
+					await tx.investigationEvent.create({
+						data: {
+							investigationId: id,
+							seq: marker.seq,
+							branchId: marker.branchId,
+							event: JSON.stringify(marker),
+						},
+					});
+				}
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
 					incidentId: row.incidentId,
@@ -3269,23 +3297,7 @@ export class DispatchService
 			const at = first
 				? forkSource(inv, refused.events, first.seq, first.branchId)
 				: { fork: null };
-			// Recorded on the thread, not the job: every later seed leaves the range out.
-			const seq = (await this.investigationsService.lastEventSeq(id)) + 1;
-			await this.investigationsService.appendEvents(id, [
-				{
-					kind: "turn_set_aside",
-					runId: id,
-					branchId: "run",
-					path: [],
-					seq,
-					label: null,
-					ts: clock.date().toISOString(),
-					fromSeq,
-					throughSeq: through.seq,
-					turnId,
-				},
-			]);
-			// The marker stands only with an admitted skip: a refusal or a throw takes it back.
+			// The marker commits with the admission (`setAsideTurn`): every later seed leaves the range out.
 			const ok = await this.admitHeld(
 				id,
 				SKIP_NOTE,
@@ -3294,23 +3306,19 @@ export class DispatchService
 				[],
 				{},
 				undefined,
-				{ setAside: { fromSeq, throughSeq: through.seq, fork: at.fork } },
-			).catch(async (e: unknown) => {
-				await this.dropEvent(id, seq);
-				throw e;
-			});
-			if (ok) return;
-			await this.dropEvent(id, seq);
+				{
+					setAside: { fromSeq, throughSeq: through.seq, fork: at.fork },
+					setAsideTurn: turnId,
+				},
+			);
+			if (ok) {
+				this.investigationsService.notifyCommit(id);
+				return;
+			}
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		});
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
-	}
-
-	private async dropEvent(id: string, seq: number): Promise<void> {
-		await this.prisma.investigationEvent.deleteMany({
-			where: { investigationId: id, seq },
-		});
 	}
 
 	/**
