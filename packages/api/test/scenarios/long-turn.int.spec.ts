@@ -9,6 +9,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6666 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -19,6 +20,7 @@ const END_MS = 15_000;
 
 const pl = new ScenarioApp();
 let am: FakeAlertmanager;
+let appClock: AppClock;
 
 beforeAll(async () => {
 	am = await startFakeAlertmanager();
@@ -29,16 +31,13 @@ beforeAll(async () => {
 	// The services an alert's runs belong to, made before the clock is faked.
 	await pl.serviceWithRepo("ledger");
 	await pl.serviceWithRepo("inventory");
-	// Timers move on demand and with real time, so the 15-minute kill and the ask windows arm
-	// under this clock; Date stays real, so no lease or row reads as a quarter hour old.
-	vi.useFakeTimers({
-		toFake: ["setTimeout", "clearTimeout"],
-		shouldAdvanceTime: true,
-	});
+	// The app's timers move on demand and with real time, so the 15-minute kill and the ask windows
+	// arm under this clock; Prisma, Node and Date stay real, so no write sees time jump under it.
+	appClock = installAppClock();
 }, 60_000);
 
 afterAll(async () => {
-	vi.useRealTimers();
+	appClock?.restore();
 	await am.close();
 	await pl.dispose();
 });
@@ -58,8 +57,8 @@ async function until<T>(
 		const value = await read();
 		if (ok(value)) return value;
 		if (performance.now() > end)
-			throw new Error(`timed out waiting for ${what} (${vi.getTimerCount()} fake timers pending)`);
-		if (advanceMs > 0) await vi.advanceTimersByTimeAsync(advanceMs);
+			throw new Error(`timed out waiting for ${what} (${appClock.pending()} app timers pending)`);
+		if (advanceMs > 0) await appClock.tick(advanceMs);
 		else await new Promise<void>((r) => setTimeout(r, POLL_MS));
 	}
 }
@@ -93,8 +92,7 @@ async function status(id: string): Promise<string> {
 }
 
 /** Past `minutes` of timers: what a launcher kill, a prompt timeout or an ask window would do. */
-const pass = (minutes: number) =>
-	vi.advanceTimersByTimeAsync(minutes * MINUTE);
+const pass = (minutes: number) => appClock.tick(minutes * MINUTE);
 
 /** The turn has spoken: its first tool call is on the record, so the agent holds in the turn. */
 function turnHeld(id: string, toolCallId: string) {
