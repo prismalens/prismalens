@@ -17,7 +17,7 @@ const FRONTEND = "packages/frontend";
 const API = "packages/api";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
-export const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
+const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
 /**
  * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and a Nest module
  * file imports the modules it injects from. Following either would make every file reach every area; a change to one reaches its own owners.

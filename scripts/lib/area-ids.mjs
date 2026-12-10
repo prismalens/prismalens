@@ -35,12 +35,11 @@ export const ownersOf = (path, areas) =>
 		)
 		.map((a) => a.id);
 
-/** The `@area:<id>` tags in a test file's text: a header comment in a spec, a tag line in a feature. */
+/**
+ * The `@area:<id>` tags in a test file's text: a header comment in a spec, a tag line in a feature.
+ * Each is read up to whitespace, so a malformed id is returned as written for the area guard to reject.
+ */
 export const areaTags = (/** @type {string} */ text) =>
 	[
-		...new Set(
-			[...text.matchAll(/@area:([a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*)/g)].map(
-				(m) => String(m[1]),
-			),
-		),
+		...new Set([...text.matchAll(/@area:(\S+)/g)].map((m) => String(m[1]))),
 	].sort();

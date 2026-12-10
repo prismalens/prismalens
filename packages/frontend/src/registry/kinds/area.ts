@@ -56,6 +56,9 @@ export const area = defineKind({
 	define: defineArea,
 	scaffold: {
 		dir: "src/registry/areas",
+		ids: "path",
+		// Data a guard covers (areaRoots, areaCases), not a unit test.
+		test: false,
 		imports: ['import { define } from "@/registry/define";'],
 		entry:
 			'export const {{name}} = define.area({\n\tid: "{{id}}",\n\tlabel: "{{label}}",\n\troots: [],\n});',

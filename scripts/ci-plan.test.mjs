@@ -1496,6 +1496,64 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 		],
 		[bin("specs"), bin("shard"), bin("basic")],
 	);
+	// The commands take those assignments: pnpm is stubbed to print what it would run.
+	const run = (
+		/** @type {string} */ name,
+		/** @type {Record<string, string>} */ vars,
+	) =>
+		execFileSync(
+			"bash",
+			[
+				"-e",
+				"-c",
+				`pnpm() { echo "pnpm $*"; }\n${browser.jobs.e2e.steps.find((/** @type {any} */ s) => s.name === name).run}`,
+			],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					E2E_REPEAT: "1",
+					E2E_GREP: "",
+					E2E_FILTER: "",
+					...vars,
+				},
+			},
+		).trim();
+	assert.deepEqual(
+		{
+			specs: run("Run Playwright E2E Tests", {
+				AREA: "true",
+				AREA_SPECS: "e2e/journeys/a.spec.ts e2e/features/b.feature",
+				AREA_SHARD: "",
+				SHARD: "--shard=3/8",
+			}),
+			heavy: run("Run Playwright E2E Tests", {
+				AREA: "true",
+				AREA_SPECS: "e2e/journeys/picker-behaviour.spec.ts",
+				AREA_SHARD: "2/2",
+				SHARD: "--shard=2/8",
+			}),
+			basicOnly: run("Run Playwright E2E Tests", {
+				AREA: "true",
+				AREA_SPECS: "",
+				AREA_SHARD: "",
+				SHARD: "--shard=4/8",
+			}),
+			basic: run("Run the basic journeys", {
+				AREA_BASIC: "5/8",
+				SHARD: "--shard=1/8",
+			}),
+		},
+		{
+			specs:
+				"pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/a.spec.ts e2e/features/b.feature --repeat-each=1",
+			heavy:
+				"pnpm --filter @prismalens/frontend test:e2e --project=chromium --project=journeys --shard=2/2 e2e/journeys/picker-behaviour.spec.ts --repeat-each=1",
+			basicOnly: "this runner holds only basic journeys",
+			basic:
+				"pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --output=test-results/basic --shard=5/8 --repeat-each=1",
+		},
+	);
 	// Area runners run every spec, so behaviour coverage still judges the whole suite on them.
 	assert.match(
 		browser.jobs.behaviour.if,

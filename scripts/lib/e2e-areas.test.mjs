@@ -185,7 +185,7 @@ test("the failed specs are those with a test whose first attempt did not pass, a
 	);
 });
 
-test("on this repo, every spec runs exactly once across the eight full-run runners, and a push has no shadow subset", async () => {
+test("on this repo, every spec and every basic-journey share runs exactly once across the eight full-run runners, and a push has no shadow subset", async () => {
 	const root = join(import.meta.dirname, "..", "..");
 	const plan = await planE2e({
 		root,
@@ -193,22 +193,40 @@ test("on this repo, every spec runs exactly once across the eight full-run runne
 		event: "push",
 		ignore: () => false,
 	});
-	// A spec on more than one runner is one each runner takes a Playwright shard of.
-	const runs = Object.values(plan.full.bins).flatMap((b) =>
-		b.specs.split(" ").map((s) => `${s} ${b.shard ?? "whole"}`),
-	);
+	// Each spec runs whole on one runner, or as Playwright shards 1/n..n/n on n runners: no gap, no overlap.
+	/** @type {Map<string, string[]>} */
+	const parts = new Map();
+	for (const b of Object.values(plan.full.bins))
+		for (const s of b.specs.split(" ").filter(Boolean))
+			parts.set(s, [...(parts.get(s) ?? []), b.shard ?? "whole"]);
+	const once = (/** @type {string[]} */ got) => {
+		const n = Number(got[0]?.split("/")[1]);
+		const want =
+			got[0] === "whole"
+				? ["whole"]
+				: Array.from({ length: n }, (_, i) => `${i + 1}/${n}`);
+		return JSON.stringify([...got].sort()) === JSON.stringify(want.sort());
+	};
+	const basic = Object.values(plan.full.bins).map((b) => b.basic);
 	const { loadSpecs } = await import("./areas.mjs");
 	const every = Object.keys(loadSpecs(root)).map((s) =>
 		s.slice("packages/frontend/".length),
 	);
 	assert.deepEqual(
 		[
-			[...new Set(runs.map((r) => r.split(" ")[0]))].sort(),
-			runs.length === new Set(runs).size,
+			[...parts.keys()].sort(),
+			[...parts].filter(([, got]) => !once(got)),
+			[...basic].sort(),
 			plan.full.linux.length,
 			plan.shadow,
 		],
-		[every.sort(), true, 10, { all: "push" }],
+		[
+			every.sort(),
+			[],
+			Array.from({ length: 8 }, (_, i) => `${i + 1}/8`).sort(),
+			10,
+			{ all: "push" },
+		],
 	);
 });
 

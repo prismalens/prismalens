@@ -3,12 +3,15 @@
 
 /** The areas a change reaches and the areas a path belongs to, over a graph and over this repo's own. */
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { before, test } from "node:test";
+import { areaTags } from "./area-ids.mjs";
 import {
 	areaOf,
 	areasForPaths,
-	generated,
+	dependencyGraph,
 	loadAll,
 	workspaceSources,
 } from "./areas.mjs";
@@ -221,15 +224,32 @@ test("a workspace import resolves to the source its export is built from, and a 
 	);
 });
 
-test("a generated module is known by its path and by its import specifier, and a source file is not", () => {
+test("the graph leaves out an unresolved import of a generated module, and keeps any other", async () => {
+	const root = mkdtempSync(join(tmpdir(), "pl-areas-"));
+	const write = (/** @type {string} */ f, /** @type {string} */ text) => {
+		mkdirSync(dirname(join(root, f)), { recursive: true });
+		writeFileSync(join(root, f), text);
+	};
+	write(
+		`${FE}/a.ts`,
+		'import "./registry.gen";\nimport "@/registry/registry.gen";\nimport "./gone";\n',
+	);
+	write(`${API}/b.ts`, "export {};\n");
+	mkdirSync(join(root, "packages/@prismalens"), { recursive: true });
+	try {
+		assert.deepEqual((await dependencyGraph(root)).unresolved, [
+			`${FE}/a.ts imports ./gone`,
+		]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("an area tag is read whole, so a malformed one stays malformed for the unknown-area guard", () => {
 	assert.deepEqual(
-		[
-			"packages/frontend/src/routeTree.gen.ts",
-			"./registry.agent.gen.ts",
-			"@/registry/registry.gen",
-			"packages/frontend/src/lib/general.ts",
-			"./generate",
-		].map(generated),
-		[true, true, true, false, false],
+		areaTags(
+			"// Areas (#1419): @area:thread/Unknown @area:thread_typo\n@pr2 @area:thread/panel/pr\nFeature: x",
+		),
+		["thread/Unknown", "thread/panel/pr", "thread_typo"],
 	);
 });
