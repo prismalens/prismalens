@@ -22,6 +22,10 @@
 			"owner": "Node's corepack cache, when a test runs pnpm"
 		},
 		{
+			"path": "ambient/home/.npm",
+			"owner": "npm's cache on Unix, from the launcher tests' npm install"
+		},
+		{
 			"path": "ambient/localappdata/npm-cache",
 			"owner": "npm's cache"
 		},
