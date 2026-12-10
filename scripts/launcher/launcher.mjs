@@ -138,7 +138,8 @@ function within(child, parent, platform) {
 	};
 	const fold = (s) => (platform === "win32" ? s.toLowerCase() : s);
 	const rel = p.relative(fold(real(parent)), fold(real(child)));
-	return rel === "" || (!rel.startsWith("..") && !p.isAbsolute(rel));
+	const up = rel === ".." || rel.startsWith(`..${p.sep}`);
+	return rel === "" || (!up && !p.isAbsolute(rel));
 }
 
 const RELEASES_API =

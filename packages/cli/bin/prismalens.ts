@@ -58,6 +58,10 @@ if (flag("--workspace") !== undefined) {
 	process.exit(1);
 }
 const homeFlag = flag("--home");
+if (homeFlag === "") {
+	consola.error("--home needs a folder, got an empty value");
+	process.exit(1);
+}
 if (homeFlag) process.env.PRISMALENS_HOME = resolve(homeFlag);
 const asksHelp = ["--help", "-h", "--version", "-v"].some((a) =>
 	argv.includes(a),

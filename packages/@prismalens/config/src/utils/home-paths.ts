@@ -121,7 +121,8 @@ export function homePaths(
 
 function trimmed(value: string, p: typeof path.posix): string {
 	const root = p.parse(value).root;
-	return value.length > root.length ? value.replace(/[\\/]+$/, "") : value;
+	const seps = p.sep === "\\" ? /[\\/]+$/ : /\/+$/;
+	return value.length > root.length ? value.replace(seps, "") : value;
 }
 
 /** `~/.prismalens-dev/<checkout name>-<sha8 of its path>`: one per worktree, never the installed app's. */
@@ -169,7 +170,8 @@ export function inside(
 	const b = canonical(parent, platform);
 	const fold = (s: string) => (platform === "win32" ? s.toLowerCase() : s);
 	const rel = p.relative(fold(b), fold(a));
-	return rel === "" || (!rel.startsWith("..") && !p.isAbsolute(rel));
+	const up = rel === ".." || rel.startsWith(`..${p.sep}`);
+	return rel === "" || (!up && !p.isAbsolute(rel));
 }
 
 /** The real path of the deepest existing ancestor, with the rest appended; normalized only off-platform. */

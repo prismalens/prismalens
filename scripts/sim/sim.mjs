@@ -358,7 +358,8 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 	const api = env.PRISMALENS_PORT ?? String(await freePort());
 	const ui = env.PRISMALENS_FRONTEND_PORT ?? String(await freePort());
 	const url = env.PRISMALENS_FRONTEND_URL ?? `http://localhost:${ui}`;
-	const workspace = env.PRISMALENS_HOME ?? join(SIM, "workspace");
+	// Its own home always: an exported PRISMALENS_HOME is the operator's, never the sim's.
+	const workspace = join(SIM, "workspace");
 	mkdirSync(workspace, { recursive: true });
 	const full = {
 		...env,

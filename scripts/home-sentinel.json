@@ -50,5 +50,37 @@
 	{
 		"path": "ambient/localappdata/Microsoft",
 		"owner": "Windows PowerShell's command analysis cache, under LOCALAPPDATA"
+	},
+	{
+		"path": "ambient/xdg-config/turborepo",
+		"owner": "Turborepo's telemetry settings"
+	},
+	{
+		"path": "ambient/xdg-data/vitest",
+		"owner": "Vitest: its API token, on Linux"
+	},
+	{
+		"path": "ambient/xdg-cache/prisma",
+		"owner": "Prisma's engines cache, from prisma generate"
+	},
+	{
+		"path": "ambient/xdg-config/prisma-nodejs",
+		"owner": "Prisma CLI configuration, on Linux"
+	},
+	{
+		"path": "ambient/xdg-cache/checkpoint-nodejs",
+		"owner": "Prisma's version check (checkpoint-client), on Linux"
+	},
+	{
+		"path": "ambient/localappdata/node",
+		"owner": "Corepack's cache when LOCALAPPDATA is set, as the sentinel sets it on Linux"
+	},
+	{
+		"path": "ambient/xdg-config/google-chrome",
+		"owner": "Google Chrome's per-user settings, from the browser engine tests"
+	},
+	{
+		"path": "ambient/xdg-config/microsoft-edge",
+		"owner": "Microsoft Edge's per-user settings, from the browser engine tests"
 	}
 ]
