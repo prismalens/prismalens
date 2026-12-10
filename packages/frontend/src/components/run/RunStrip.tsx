@@ -127,6 +127,25 @@ export function RunStrip({
 					</span>
 				</Hint>
 			)}
+			{signIn && (
+				<SignInButton
+					command={signIn}
+					then={onResume ? "Resume" : "Retry"}
+					trigger={(onClick) => (
+						<Button
+							variant="text"
+							size="sm"
+							className="shrink-0 max-md:hidden"
+							onClick={onClick}
+							title={`Run ${signIn}, then ${onResume ? "Resume" : "Retry"}`}
+							data-testid="run-strip-sign-in"
+						>
+							<LogIn aria-hidden />
+							Sign in
+						</Button>
+					)}
+				/>
+			)}
 			{onResume && (
 				<Button
 					variant="text"
@@ -138,23 +157,6 @@ export function RunStrip({
 				>
 					Resume
 				</Button>
-			)}
-			{signIn && (
-				<SignInButton
-					command={signIn}
-					trigger={(onClick) => (
-						<Button
-							variant="text"
-							size="sm"
-							className="shrink-0 max-md:hidden"
-							onClick={onClick}
-							data-testid="run-strip-sign-in"
-						>
-							<LogIn aria-hidden />
-							Sign in
-						</Button>
-					)}
-				/>
 			)}
 			{onRetry && (
 				<Button

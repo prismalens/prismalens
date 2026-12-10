@@ -409,9 +409,12 @@ export function actionsOf(
 		case "interrupted": {
 			const { ended } = concluded(incident);
 			return {
-				primary: ended
-					? { kind: "resume", label: "Resume", runId: ended.id }
-					: { kind: "investigate", label: "Retry run" },
+				// A sign-in cut resumes only once signed in; its own page holds Sign in, then Resume.
+				primary: !ended
+					? { kind: "investigate", label: "Retry run" }
+					: ended.cut?.cause === "sign_in"
+						? { kind: "open", label: "Open", runId: ended.id }
+						: { kind: "resume", label: "Resume", runId: ended.id },
 				secondary:
 					firing === "clear" || firing === "none"
 						? { kind: "resolve", label: "Resolve" }

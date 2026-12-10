@@ -78,11 +78,11 @@ export function interruptedLabel(
 		case "agent_exit":
 			return "Interrupted by agent exit";
 		case "sign_in":
-			return "Interrupted when its sign-in expired";
+			return "Interrupted: sign-in needed";
 		case "sleep":
 			return "Interrupted by sleep";
 		case "reopen":
-			return "Interrupted when its session would not reopen";
+			return "Interrupted: the conversation didn't reopen";
 		default:
 			return c satisfies never;
 	}
@@ -104,7 +104,7 @@ export function interruptedWhen(
 		case "sleep":
 			return "the computer went to sleep";
 		case "reopen":
-			return `${agent} would not reopen its session`;
+			return `${agent} could not reopen the conversation`;
 		default:
 			return c satisfies never;
 	}
@@ -141,7 +141,7 @@ export function interruptedStatus(
 		case "sign_in":
 			return "Sign in again to resume";
 		case "reopen":
-			return "Its session didn't reopen";
+			return "Conversation didn't reopen";
 		case "restart":
 		case "agent_exit":
 		case "sleep":

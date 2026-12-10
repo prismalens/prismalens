@@ -287,17 +287,17 @@ export function reopenRefusalCut(
 		case "auth":
 			return {
 				cause: "sign_in",
-				text: `${agent} needs you to sign in again before it can reopen this thread's session.`,
+				text: `${agent} needs you to sign in again before it can reopen this thread's conversation.`,
 			};
 		case "timeout":
 			return {
 				cause: "reopen",
-				text: `${agent} did not answer within ${Math.round(INVESTIGATION_DEFAULTS.harnessInitTimeoutMs / 1000)}s when asked to reopen this thread's session. Resume asks again.`,
+				text: `${agent} did not answer within ${Math.round(INVESTIGATION_DEFAULTS.harnessInitTimeoutMs / 1000)}s when asked to reopen this thread's conversation. Resume tries again.`,
 			};
 		case "unclassified":
 			return {
 				cause: "reopen",
-				text: `${agent} could not reopen this thread's session ("${said.replace(/[\s.!?]+$/, "")}"). Resume asks again.`,
+				text: `${agent} could not reopen this thread's conversation ("${said.replace(/[\s.!?]+$/, "")}"). Resume tries again.`,
 			};
 		default:
 			// A missing session already continued fresh; a provider stop and an exit have their own paths.

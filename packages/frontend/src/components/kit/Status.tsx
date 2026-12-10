@@ -109,7 +109,8 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		text: "text-text-1",
 		Icon: CirclePause,
 		urgency: 1,
-		fix: "needs.resume",
+		// A sign-in cut resumes only once signed in, so its fix is the sign-in first.
+		fix: { byCause: { sign_in: "needs.signIn" }, else: "needs.resume" },
 	},
 	working: {
 		word: "Working",

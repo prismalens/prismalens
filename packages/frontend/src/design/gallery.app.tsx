@@ -536,23 +536,23 @@ export const appGallery: GallerySection[] = [
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">
-						Interrupted when its sign-in expired
+						Interrupted: sign-in needed
 					</span>
 					<InterruptedDock
 						cause="sign_in"
 						onResume={noop}
-						notResumed="Claude Code needs you to sign in again before it can reopen this thread's session."
+						notResumed="Claude Code needs you to sign in again before it can reopen this thread's conversation."
 						signIn="claude /login"
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">
-						Interrupted when its session would not reopen
+						Interrupted: the conversation didn't reopen
 					</span>
 					<InterruptedDock
 						cause="reopen"
 						onResume={noop}
-						notResumed={`Claude Code could not reopen this thread's session ("Internal error"). Resume asks again.`}
+						notResumed={`Claude Code could not reopen this thread's conversation ("Internal error"). Resume tries again.`}
 					/>
 				</div>
 				<div

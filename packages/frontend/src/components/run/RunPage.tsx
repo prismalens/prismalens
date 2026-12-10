@@ -984,7 +984,8 @@ export function RunPage() {
 			}
 			retrying={retrying}
 			signIn={
-				run.state === "failed" && inv?.error && failureWords(inv.error).signIn
+				inv?.cut?.cause === "sign_in" ||
+				(run.state === "failed" && inv?.error && failureWords(inv.error).signIn)
 					? signInCommand(harness?.loginHint)
 					: null
 			}
