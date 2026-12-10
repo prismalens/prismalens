@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:settings/about
 
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";

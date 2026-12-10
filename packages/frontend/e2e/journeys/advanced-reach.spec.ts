@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:settings
 
 /**
  * Advanced surfaces on a fresh workspace (#1239 §2): none is a door or a word on the first-use

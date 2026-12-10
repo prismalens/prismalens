@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:thread
 
 /**
  * The box shows the base a run will copy (#1239 PR D): a folder on master reads "Run copy of

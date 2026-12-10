@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:core
 
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";

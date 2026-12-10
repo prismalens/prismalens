@@ -1,6 +1,6 @@
 # flows-v3.feature, @pr1: Phone. Each scenario sets a 390 px viewport itself,
 # so it holds on the desktop project too; the phone projects run it nightly.
-@pr1 @responsive
+@pr1 @responsive @area:core
 Feature: Phone
   The doors are a strip; the list is the page; deep links have a way back.
 

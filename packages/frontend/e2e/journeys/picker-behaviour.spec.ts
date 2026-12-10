@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:design
 
 /**
  * The Picker's keyboard and focus contract on the design gallery (#1335, KIT1-2).

@@ -1,3 +1,4 @@
+@area:core
 Feature: Live updates
   The board shows what happens while it is open; nobody reloads to find out.
 

@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Phone.
-@pr2 @responsive
+@pr2 @responsive @area:core
 Feature: Phone
   The doors are a strip; the list is the page; deep links have a way back.
 

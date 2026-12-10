@@ -8,7 +8,7 @@ A host is a package with a `registry.config.json`. Its kinds live in its `kinds`
 
 | Host | `collect` | Kinds | Read by |
 |---|---|---|---|
-| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, behaviour, block, condition, lens, setting, surface | the app, vitest |
+| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, lens, setting, surface | the app, vitest, CI |
 | `packages/@prismalens/providers` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint | the API, the engine, scripts, the UI |
 
 Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
