@@ -37,7 +37,7 @@ export function testRootMessage(
 ): string {
 	return root
 		? `tests must keep PRISMALENS_HOME inside the run root ${root}, got ${home}`
-		: `tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config`;
+		: `tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.global.mts to globalSetup and vitest.home.setup.mts to setupFiles in this project's Vitest config`;
 }
 
 /** A refusal of the chosen roots; nothing has been written when it is thrown. */
