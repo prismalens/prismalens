@@ -32,8 +32,8 @@
 		"owner": "Node's module compile cache (npm enables it)"
 	},
 	{
-		"path": "ambient/home/AppData",
-		"owner": "Windows PowerShell 5.1 profile folders, under USERPROFILE"
+		"path": "ambient/home/AppData/Roaming",
+		"owner": "Windows PowerShell 5.1 creates this empty folder under USERPROFILE"
 	},
 	{
 		"path": "ambient/xdg-cache/biome",
