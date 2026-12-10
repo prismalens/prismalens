@@ -3654,3 +3654,105 @@ test("the faketime install uses the image's index when it has faketime, adds the
 		],
 	);
 });
+
+/** The desktop build's Electron cache step, run on a lockfile holding `lock`, on a Linux X64 runner. */
+function electronCacheStep(lock) {
+	const box = mkdtempSync(join(tmpdir(), "pl-electron-cache-"));
+	writeFileSync(join(box, "pnpm-lock.yaml"), lock);
+	const env = join(box, "env");
+	const output = join(box, "output");
+	writeFileSync(env, "");
+	writeFileSync(output, "");
+	const step = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"Electron cache folders and key",
+	);
+	const r = spawnSync("bash", ["-e", "-c", step.run], {
+		cwd: box,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			RUNNER_TEMP: "/rt",
+			HOME: "/h",
+			XDG_CACHE_HOME: "",
+			RUNNER_OS: "Linux",
+			RUNNER_ARCH: "X64",
+			GITHUB_ENV: env,
+			GITHUB_OUTPUT: output,
+		},
+	});
+	const out = {
+		status: r.status,
+		env: readFileSync(env, "utf8").trim().split("\n").filter(Boolean),
+		output: readFileSync(output, "utf8").trim().split("\n").filter(Boolean),
+		error: r.stdout.trim(),
+	};
+	rmSync(box, { recursive: true, force: true });
+	return out;
+}
+
+test("the desktop build restores @electron/get's default cache, which electron-builder downloads the Electron zip into, and electron-builder's toolset cache before install, keyed on both versions from the lockfile, and fails by name without them", () => {
+	const steps = workflow("build-desktop-app.yml").jobs.build.steps;
+	const at = (name) => steps.findIndex((s) => s.name === name);
+	const cache = steps[at("Electron cache folders and key") + 1];
+	assert.deepEqual(
+		{
+			order: at("Electron cache folders and key") < at("Install dependencies"),
+			uses: cache.uses,
+			path: cache.with.path.trim().split("\n"),
+			key: cache.with.key,
+		},
+		{
+			order: true,
+			uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+			path: [
+				"${{ steps.electron-cache.outputs.electron }}",
+				"${{ runner.temp }}/electron-builder-cache",
+			],
+			key: "${{ steps.electron-cache.outputs.key }}",
+		},
+	);
+	const lock = [
+		"packages:",
+		"",
+		"  electron-builder@27.0.0-alpha.17:",
+		"    resolution: {integrity: sha512-x}",
+		"",
+		"  electron@45.6.1:",
+		"    resolution: {integrity: sha512-y}",
+		"",
+		"snapshots:",
+		"",
+		"  electron-builder@27.0.0-alpha.17(electron-builder-squirrel-windows@26.15.3):",
+		"  electron@45.6.1:",
+		"",
+	].join("\n");
+	assert.deepEqual(
+		[electronCacheStep(lock), electronCacheStep("packages:\n")],
+		[
+			{
+				status: 0,
+				env: [
+					"electron_config_cache=/h/.cache/electron",
+					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
+				],
+				output: [
+					"electron=/h/.cache/electron",
+					"key=electron-Linux-X64-45.6.1-builder-27.0.0-alpha.17",
+				],
+				error: "",
+			},
+			{
+				status: 1,
+				env: [
+					"electron_config_cache=/h/.cache/electron",
+					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
+				],
+				output: ["electron=/h/.cache/electron"],
+				error:
+					"::error::pnpm-lock.yaml names no electron or electron-builder version",
+			},
+		],
+	);
+});
