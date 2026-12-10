@@ -82,5 +82,9 @@
 	{
 		"path": "ambient/xdg-config/microsoft-edge",
 		"owner": "Microsoft Edge's per-user settings, from the browser engine tests"
+	},
+	{
+		"path": "ambient/home/AppData/Local/Microsoft/Windows/PowerShell",
+		"owner": "Windows PowerShell 5.1's module analysis cache, for a child started without LOCALAPPDATA"
 	}
 ]
