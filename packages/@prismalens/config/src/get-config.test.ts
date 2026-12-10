@@ -42,10 +42,23 @@ describe("getConfig secret resolution", () => {
 	});
 
 	it("with no env, getConfig generates the encryption key, auth secret and webhook secret into <home>/secrets/ with their file names", () => {
-		const config = getConfig();
-		const dir = join(process.env.PRISMALENS_HOME as string, "secrets");
-		expect(readFileSync(join(dir, "encryption.key"), "utf-8")).toBe(config.PRISMALENS_ENCRYPTION_KEY);
-		expect(readFileSync(join(dir, "auth.secret"), "utf-8")).toBe(config.PRISMALENS_AUTH_SECRET);
-		expect(readFileSync(join(dir, "webhook.secret"), "utf-8")).toBe(config.PRISMALENS_WEBHOOK_SECRET);
+		// The file's home is shared by every test in it; start from an empty one.
+		const root = process.env.PRISMALENS_TEST_ROOT as string;
+		const sharedHome = process.env.PRISMALENS_HOME;
+		const emptyHome = mkdtempSync(join(root, "pl-getconfig-home-"));
+		process.env.PRISMALENS_HOME = emptyHome;
+		try {
+			const dir = join(emptyHome, "secrets");
+			for (const name of ["encryption.key", "auth.secret", "webhook.secret"]) {
+				expect(existsSync(join(dir, name))).toBe(false);
+			}
+			const config = getConfig();
+			expect(readFileSync(join(dir, "encryption.key"), "utf-8")).toBe(config.PRISMALENS_ENCRYPTION_KEY);
+			expect(readFileSync(join(dir, "auth.secret"), "utf-8")).toBe(config.PRISMALENS_AUTH_SECRET);
+			expect(readFileSync(join(dir, "webhook.secret"), "utf-8")).toBe(config.PRISMALENS_WEBHOOK_SECRET);
+		} finally {
+			process.env.PRISMALENS_HOME = sharedHome;
+			rmSync(emptyHome, { recursive: true, force: true });
+		}
 	});
 });

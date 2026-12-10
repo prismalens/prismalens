@@ -13,7 +13,33 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// A failing-write switch for the secret writer: a write to a ".tmp" path (or any fd write) throws.
+const fault = vi.hoisted(() => ({ writeFails: false, hideExists: "" }));
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs")>();
+	return {
+		...actual,
+		writeFileSync: ((path: string, ...rest: unknown[]) => {
+			if (fault.writeFails && String(path).endsWith(".tmp")) {
+				throw new Error("disk full");
+			}
+			return (actual.writeFileSync as (...a: unknown[]) => void)(path, ...rest);
+		}) as typeof actual.writeFileSync,
+		writeSync: ((...args: unknown[]) => {
+			if (fault.writeFails) throw new Error("disk full");
+			return (actual.writeSync as (...a: unknown[]) => number)(...args);
+		}) as typeof actual.writeSync,
+		existsSync: ((path: string) => {
+			if (fault.hideExists && String(path) === fault.hideExists) {
+				fault.hideExists = "";
+				return false;
+			}
+			return actual.existsSync(path);
+		}) as typeof actual.existsSync,
+	};
+});
 import {
 	getOrCreateAuthSecret,
 	getOrCreateEncryptionKey,
@@ -47,6 +73,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	fault.writeFails = false;
+	fault.hideExists = "";
 	setSecretNotice(() => {});
 	process.env = { ...originalEnv };
 	rmSync(home, { recursive: true, force: true });
@@ -107,6 +135,29 @@ describe("getOrCreateSecret through the public getters", () => {
 			expect(statSync(secretPath(home, WEBHOOK)).mode & 0o777).toBe(0o600);
 		},
 	);
+
+	it("a failed write throws its error, leaves neither secrets/webhook.secret nor a .tmp, and the next call generates a non-empty secret", () => {
+		fault.writeFails = true;
+		expect(() => getOrCreateWebhookSecret()).toThrow("disk full");
+		expect(existsSync(secretPath(home, WEBHOOK))).toBe(false);
+		expect(readdirSync(join(home, "secrets"))).toEqual([]);
+
+		fault.writeFails = false;
+		const secret = getOrCreateWebhookSecret();
+		expect(secret).toMatch(/^[0-9a-f]{64}$/);
+		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe(secret);
+		expect(readdirSync(join(home, "secrets"))).toEqual(["webhook.secret"]);
+	});
+
+	it("when another process creates secrets/webhook.secret after the existence check, its value is returned, kept, and no .tmp is left", () => {
+		mkdirSync(join(home, "secrets"));
+		writeFileSync(secretPath(home, WEBHOOK), "winner\n");
+		fault.hideExists = secretPath(home, WEBHOOK);
+
+		expect(getOrCreateWebhookSecret()).toBe("winner");
+		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe("winner\n");
+		expect(readdirSync(join(home, "secrets"))).toEqual(["webhook.secret"]);
+	});
 
 	it("the env var wins over everything and writes no file", () => {
 		process.env[WEBHOOK] = "from-env";
@@ -201,6 +252,17 @@ describe("getOrCreateVapidKeys", () => {
 
 	it("rejects a vapid value that is neither JSON version 1 nor <pub>.<priv>, naming the variable", () => {
 		process.env[VAPID] = "no-dot-here";
+		expect(() => getOrCreateVapidKeys(() => PAIR)).toThrow(
+			`${VAPID} must read "<publicKey>.<privateKey>"`,
+		);
+	});
+
+	it("a secrets/vapid.json whose keys are not strings is rejected, naming the variable", () => {
+		mkdirSync(join(home, "secrets"));
+		writeFileSync(
+			secretPath(home, VAPID),
+			'{"version":1,"publicKey":123,"privateKey":true}',
+		);
 		expect(() => getOrCreateVapidKeys(() => PAIR)).toThrow(
 			`${VAPID} must read "<publicKey>.<privateKey>"`,
 		);
