@@ -7,6 +7,7 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	INTERRUPT_CAUSES,
+	ResumeCutSchema,
 	SessionOpeningSchema,
 } from "./investigation.js";
 import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
@@ -652,5 +653,22 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 			reopen: { kind: "unknown", said: "boom" },
 		});
 		expect(badKind.success).toBe(false);
+	});
+});
+
+describe("L3-03 provider interrupt cause and ResumeCutSchema.skip (#1334)", () => {
+	it("INTERRUPT_CAUSES includes provider", () => {
+		expect(INTERRUPT_CAUSES).toContain("provider");
+	});
+
+	it("ResumeCutSchema defaults skip to false and accepts skip: true", () => {
+		expect(ResumeCutSchema.parse({ turnId: "t-1" })).toEqual({
+			turnId: "t-1",
+			skip: false,
+		});
+		expect(ResumeCutSchema.parse({ turnId: "t-1", skip: true })).toEqual({
+			turnId: "t-1",
+			skip: true,
+		});
 	});
 });
