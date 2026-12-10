@@ -2,9 +2,24 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
+import { REOPEN_REFUSALS } from "./index.js";
+import {
+	type CanonicalEvent,
+	CanonicalEventSchema,
+	INTERRUPT_CAUSES,
+	SessionOpeningSchema,
+} from "./investigation.js";
 import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
-import { compareKeys, findOccurrences, indexEntryOf, parseEventKey } from "./thread-window-values.js";
-import type { CanonicalEvent } from "./investigation.js";
+import {
+	compareKeys,
+	findOccurrences,
+	indexEntryOf,
+	interruptedAt,
+	interruptedLabel,
+	interruptedSentence,
+	interruptedWhen,
+	parseEventKey,
+} from "./thread-window-values.js";
 
 describe("thread-window schemas and helpers", () => {
 	describe("findOccurrences", () => {
@@ -452,5 +467,163 @@ describe("indexEntryOf never shows a stop's stored text (#1101 category 23)", ()
 				window: "daily",
 			}),
 		).toEqual(["usage_limit", "Codex reached its daily limit"]);
+	});
+});
+
+describe("a cut turn's cause words (#1334 L3)", () => {
+	it("INTERRUPT_CAUSES lists all five PR3 causes in order", () => {
+		expect(INTERRUPT_CAUSES).toEqual(["restart", "agent_exit", "sign_in", "sleep", "reopen"]);
+	});
+
+	it.each([
+		{
+			cause: "restart" as const,
+			label: "Interrupted by restart",
+			whenCodex: "PrismaLens restarted",
+			whenDefault: "PrismaLens restarted",
+			sentenceDefault: "PrismaLens restarted",
+			sentenceCodex: "PrismaLens restarted",
+			at: "PrismaLens stopped",
+		},
+		{
+			cause: "agent_exit" as const,
+			label: "Interrupted by agent exit",
+			whenCodex: "Codex exited",
+			whenDefault: "its agent exited",
+			sentenceDefault: "The agent exited",
+			sentenceCodex: "Codex exited",
+			at: "The agent exited",
+		},
+		{
+			cause: "sign_in" as const,
+			label: "Interrupted when its sign-in expired",
+			whenCodex: "Codex's sign-in expired",
+			whenDefault: "its agent's sign-in expired",
+			sentenceDefault: "The agent's sign-in expired",
+			sentenceCodex: "Codex's sign-in expired",
+			at: "The agent's sign-in expired",
+		},
+		{
+			cause: "sleep" as const,
+			label: "Interrupted by sleep",
+			whenCodex: "the computer went to sleep",
+			whenDefault: "the computer went to sleep",
+			sentenceDefault: "The computer went to sleep",
+			sentenceCodex: "The computer went to sleep",
+			at: "The computer went to sleep",
+		},
+		{
+			cause: "reopen" as const,
+			label: "Interrupted when its session would not reopen",
+			whenCodex: "Codex would not reopen its session",
+			whenDefault: "its agent would not reopen its session",
+			sentenceDefault: "The agent would not reopen its session",
+			sentenceCodex: "Codex would not reopen its session",
+			at: "The agent would not reopen its session",
+		},
+	])(
+		"$cause formats label, when, sentence, at and rail entry",
+		({ cause, label, whenCodex, whenDefault, sentenceDefault, sentenceCodex, at: atText }) => {
+			expect(interruptedLabel(cause)).toBe(label);
+			expect(interruptedWhen(cause, "Codex")).toBe(whenCodex);
+			expect(interruptedWhen(cause)).toBe(whenDefault);
+			expect(interruptedSentence(cause)).toBe(sentenceDefault);
+			expect(interruptedSentence(cause, "Codex")).toBe(sentenceCodex);
+			expect(interruptedAt(cause)).toBe(atText);
+			const rail = indexEntryOf({
+				kind: "run_interrupted",
+				runId: "0b3c2f1e-1111-4222-8333-444444444444",
+				branchId: "run",
+				path: [],
+				seq: 1,
+				ts: "2026-11-12T08:00:00.000Z",
+				reason: cause as never,
+			});
+			expect(rail?.[3]).toBe(label);
+		},
+	);
+
+	it("null and undefined causes read as restart", () => {
+		expect(interruptedLabel(null)).toBe("Interrupted by restart");
+		expect(interruptedLabel(undefined)).toBe("Interrupted by restart");
+		expect(interruptedWhen(null, "Codex")).toBe("PrismaLens restarted");
+		expect(interruptedWhen(undefined)).toBe("PrismaLens restarted");
+		expect(interruptedSentence(null)).toBe("PrismaLens restarted");
+		expect(interruptedSentence(undefined, "Codex")).toBe("PrismaLens restarted");
+		expect(interruptedAt(null)).toBe("PrismaLens stopped");
+		expect(interruptedAt(undefined)).toBe("PrismaLens stopped");
+	});
+});
+
+describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
+	const base = {
+		runId: "0b3c2f1e-1111-4222-8333-444444444444",
+		branchId: "run",
+		path: [] as string[],
+		seq: 1,
+		ts: "2026-11-12T08:00:00.000Z",
+	};
+
+	it("REOPEN_REFUSALS lists the six refusal kinds in order", () => {
+		expect(REOPEN_REFUSALS).toEqual([
+			"missing",
+			"auth",
+			"timeout",
+			"provider",
+			"exit",
+			"unclassified",
+		]);
+	});
+
+	it("SessionOpeningSchema accepts optional lost up to 200 chars and rejects 201 chars", () => {
+		const maxLost = "x".repeat(200);
+		const ok = SessionOpeningSchema.safeParse({
+			how: "handoff",
+			cause: "follow_up",
+			harness: "opencode",
+			model: null,
+			from: "opencode",
+			carried: "1 message",
+			lost: maxLost,
+		});
+		expect(ok.success).toBe(true);
+		expect(ok.data).toMatchObject({ how: "handoff", lost: maxLost });
+
+		const tooLong = SessionOpeningSchema.safeParse({
+			how: "handoff",
+			cause: "follow_up",
+			harness: "opencode",
+			model: null,
+			lost: "x".repeat(201),
+		});
+		expect(tooLong.success).toBe(false);
+	});
+
+	it("error event accepts optional reopen with kind in REOPEN_REFUSALS and said up to 200 chars", () => {
+		const maxSaid = "y".repeat(200);
+		const ok = CanonicalEventSchema.safeParse({
+			kind: "error",
+			...base,
+			message: maxSaid,
+			reopen: { kind: "auth", said: maxSaid },
+		});
+		expect(ok.success).toBe(true);
+		expect(ok.data).toMatchObject({ kind: "error", reopen: { kind: "auth", said: maxSaid } });
+
+		const tooLong = CanonicalEventSchema.safeParse({
+			kind: "error",
+			...base,
+			message: "boom",
+			reopen: { kind: "unclassified", said: "y".repeat(201) },
+		});
+		expect(tooLong.success).toBe(false);
+
+		const badKind = CanonicalEventSchema.safeParse({
+			kind: "error",
+			...base,
+			message: "boom",
+			reopen: { kind: "unknown", said: "boom" },
+		});
+		expect(badKind.success).toBe(false);
 	});
 });

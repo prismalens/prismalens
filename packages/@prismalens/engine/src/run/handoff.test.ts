@@ -11,6 +11,7 @@ import {
 	checkpointOf,
 	replayHolds,
 	RESTART_NOTE,
+	sessionOpening,
 } from "./handoff.js";
 
 const base = (seq: number) => ({
@@ -427,5 +428,23 @@ describe("replayHolds (#1168)", () => {
 
 	it("is false when the count is short", () => {
 		expect(replayHolds(["message tail"], "message tail", 2)).toBe(false);
+	});
+});
+
+describe("sessionOpening (#1334 L3-04)", () => {
+	it("fresh with lost and no returnFailed emits handoff with lost", () => {
+		expect(
+			sessionOpening({
+				reopen: "fresh",
+				replayed: 0,
+				fresh: { from: "opencode", carried: "1 message" },
+				lost: "Resource not found",
+			} as never),
+		).toEqual({
+			how: "handoff",
+			from: "opencode",
+			carried: "1 message",
+			lost: "Resource not found",
+		});
 	});
 });

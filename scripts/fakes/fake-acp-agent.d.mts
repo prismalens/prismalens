@@ -145,6 +145,11 @@ export function setFakeProtocolVersion(
 	stateDir?: string,
 ): void;
 export function releaseRun(key: string, stateDir?: string): void;
+/** How the fakes answer `session/load` and `session/resume`: an error, no answer, or as usual (#1334 L3-04). */
+export function setFakeOpenError(
+	err: { code: number; message: string; data?: unknown } | "hang" | null,
+	stateDir?: string,
+): void;
 export function setFakeCapability(
 	name:
 		| "additionalDirectories"

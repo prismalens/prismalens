@@ -50,14 +50,14 @@ const overview = (latestText: string) =>
 	}) as unknown as Overview;
 
 describe("an agent exit on the overview (#1334 L3)", () => {
-	const failed = () => {
+	const failed = (cause = "agent_exit") => {
 		const o = overview("");
 		const run = {
 			...latest,
 			status: "failed",
 			endReason: "interrupted",
 			error: "boom",
-			cut: { turnId: "t-1", cause: "agent_exit" },
+			cut: { turnId: "t-1", cause },
 		};
 		return {
 			...o,
@@ -81,6 +81,46 @@ describe("an agent exit on the overview (#1334 L3)", () => {
 		expect(why).toContain("was interrupted when its agent exited");
 		expect(why).not.toContain("PrismaLens restarted");
 	});
+
+	it.each([
+		[
+			"sign_in",
+			"Claude Code&#x27;s sign-in expired",
+			"its agent&#x27;s sign-in expired",
+		],
+		["sleep", "The computer went to sleep", "the computer went to sleep"],
+		[
+			"reopen",
+			"Claude Code would not reopen its session",
+			"its agent would not reopen its session",
+		],
+	] as const)(
+		"the strip and the Why card name a %s cut (#1334 L3)",
+		(cause, sentence, when) => {
+			const strip = renderToStaticMarkup(
+				createElement(LatestRunStrip, { o: failed(cause) }),
+			);
+			expect(strip).toContain(sentence);
+			const why = renderToStaticMarkup(
+				createElement(WhyCard, { o: failed(cause), onInvestigate: vi.fn() }),
+			);
+			expect(why).toContain(`was interrupted when ${when}`);
+		},
+	);
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a %s cut never reads PrismaLens restarted on the strip or Why card (#1334 L3)",
+		(cause) => {
+			const strip = renderToStaticMarkup(
+				createElement(LatestRunStrip, { o: failed(cause) }),
+			);
+			expect(strip).not.toContain("PrismaLens restarted");
+			const why = renderToStaticMarkup(
+				createElement(WhyCard, { o: failed(cause), onInvestigate: vi.fn() }),
+			);
+			expect(why).not.toContain("PrismaLens restarted");
+		},
+	);
 });
 
 describe("LatestRunStrip (#673 w9-2)", () => {

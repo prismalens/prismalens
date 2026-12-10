@@ -86,6 +86,37 @@ describe("incidentSummary", () => {
 		);
 	});
 
+	it.each([
+		["sign_in", "its agent's sign-in expired"],
+		["sleep", "the computer went to sleep"],
+		["reopen", "its agent would not reopen its session"],
+	] as const)("names a %s cut (#1334 L3)", (cause, when) => {
+		const s = incidentSummary({
+			now,
+			alerts: [alert("triggered")],
+			services: ["booklogr-api"],
+			runs: [{ status: "failed", endReason: "interrupted", error: null, cut: { cause } }],
+			noRepo: false,
+			attention: "failed_run",
+		});
+		expect(s.lines[1]).toBe(`The last investigation was interrupted when ${when}.`);
+	});
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a %s cut never reads as a restart (#1334 L3)",
+		(cause) => {
+			const s = incidentSummary({
+				now,
+				alerts: [alert("triggered")],
+				services: ["booklogr-api"],
+				runs: [{ status: "failed", endReason: "interrupted", error: null, cut: { cause } }],
+				noRepo: false,
+				attention: "failed_run",
+			});
+			expect(s.lines[1]).not.toContain("PrismaLens restarted");
+		},
+	);
+
 	it("counts a correlated alert as firing, not quiet (walk f14)", () => {
 		const s = incidentSummary({
 			now,

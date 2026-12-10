@@ -3560,3 +3560,96 @@ describe("Stop always ends a turn (#1334)", () => {
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 	}, 15_000);
 });
+
+describe("runInvestigation follow-up reopen refusals (#1334 L3-04)", () => {
+	const outboundMethods = (runDir: string) =>
+		readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => ({ raw: e.m, msg: JSON.parse(e.m) as { method?: string } }));
+
+	it("missing (-32002) opens one fresh handoff with lost, sends seed text, and emits no error event", async () => {
+		const { events, runDir } = await collect("resume", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "resume",
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: "Resource not found" }),
+			},
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({
+					text: "STORED: turn 1 context",
+					from: "opencode",
+					carried: "1 message",
+					omitted: null,
+				}),
+				via: { harness: "opencode", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+
+		expect(events[0]).toMatchObject({
+			kind: "session_opened",
+			how: "handoff",
+			from: "opencode",
+			carried: "1 message",
+			lost: "Resource not found",
+		});
+		expect(events.some((e) => e.kind === "error")).toBe(false);
+
+		const out = outboundMethods(runDir);
+		expect(out.filter((e) => e.msg.method === "session/new")).toHaveLength(1);
+		const prompts = out.filter((e) => e.msg.method === "session/prompt");
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.raw).toContain("STORED: turn 1 context");
+	});
+
+	it.each([
+		{
+			name: "auth (-32000)",
+			err: { code: -32000, message: "Authentication required" },
+			kind: "auth",
+		},
+		{
+			name: "unclassified (-32603 boom)",
+			err: { code: -32603, message: "boom" },
+			kind: "unclassified",
+		},
+	])("$name emits error with reopen metadata and sends zero session/new or session/prompt", async ({ err, kind }) => {
+		const { events, runDir } = await collect("resume", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "resume",
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify(err),
+			},
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({
+					text: "STORED: turn 1 context",
+					from: "opencode",
+					carried: "1 message",
+					omitted: null,
+				}),
+				via: { harness: "opencode", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+
+		expect(events.at(-1)).toMatchObject({
+			kind: "error",
+			message: err.message,
+			reopen: { kind, said: err.message },
+		});
+		const out = outboundMethods(runDir);
+		expect(out.filter((e) => e.msg.method === "session/new")).toHaveLength(0);
+		expect(out.filter((e) => e.msg.method === "session/prompt")).toHaveLength(0);
+	});
+});

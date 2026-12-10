@@ -570,6 +570,27 @@ describe("the latest run's end on the Next strip (#1010)", () => {
 		);
 	});
 
+	it.each([
+		["sign_in", "its agent's sign-in expired"],
+		["sleep", "the computer went to sleep"],
+		["reopen", "its agent would not reopen its session"],
+	] as const)("a run a %s cut names that cause (#1334 L3)", (cause, when) => {
+		const cut = { turnId: "turn-1", cause };
+		const ended = endedRun({ endReason: "interrupted", error: null, cut }, "failed", "Run 2", "Codex");
+		expect(nextStrip({ ...none, ...ended }).text).toBe(
+			`Run 2 was interrupted when ${when}. Resume picks it up where it stopped.`,
+		);
+	});
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a run a %s cut never reads PrismaLens restarted (#1334 L3)",
+		(cause) => {
+			const cut = { turnId: "turn-1", cause };
+			const ended = endedRun({ endReason: "interrupted", error: null, cut }, "failed", "Run 2", "Codex");
+			expect(nextStrip({ ...none, ...ended }).text).not.toContain("PrismaLens restarted");
+		},
+	);
+
 	it("a run a restart ended with no cut turn offers no Resume, since it has nothing to continue (#1334 L3)", () => {
 		const ended = endedRun({ endReason: "interrupted", error: "API restarted while the run was in flight", cut: null }, "failed", "Run 2", "Codex");
 		expect(ended.interrupted).toBeNull();
