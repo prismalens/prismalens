@@ -128,8 +128,8 @@ test("an unreadable registry answer or a bad --keep stops the prune before any d
 	assert.equal(keepCount("0"), 0);
 });
 
-/** The four nightly manifests as package-manifests.mjs writes them: the CLI's at `cli`, the app's at `app`. */
-function frozenManifests(cli, app) {
+/** The four nightly manifests as package-manifests.mjs writes them, each downloading from its own tag. */
+function frozenManifests(tags) {
 	const input = (tag) => {
 		const version = tag.slice(1);
 		const names = [
@@ -153,84 +153,105 @@ function frozenManifests(cli, app) {
 		};
 	};
 	return {
-		"homebrew-tap/Formula/prismalens-nightly.rb": formula(input(cli)),
-		"scoop-bucket/bucket/prismalens-nightly.json": scoopManifest(input(cli)),
-		"homebrew-tap/Casks/prismalens-app@nightly.rb": appCask(input(app)),
+		"homebrew-tap/Formula/prismalens-nightly.rb": formula(input(tags.formula)),
+		"scoop-bucket/bucket/prismalens-nightly.json": scoopManifest(
+			input(tags.scoop),
+		),
+		"homebrew-tap/Casks/prismalens-app@nightly.rb": appCask(input(tags.cask)),
 		"scoop-bucket/bucket/prismalens-app-nightly.json": scoopAppManifest(
-			input(app),
+			input(tags.scoopApp),
 		),
 	};
 }
 
+// With --keep 8, nightlies 1-6 are past the newest eight; 2 is a launcher's, each manifest holds one of the rest but 6.
+const FROZEN = {
+	formula: nightly(1, 1),
+	scoop: nightly(3, 3),
+	cask: nightly(4, 4),
+	scoopApp: nightly(5, 5),
+};
+const FROZEN_BY_KEY = {
+	"homebrew-tap/Formula/prismalens-nightly.rb": FROZEN.formula,
+	"scoop-bucket/bucket/prismalens-nightly.json": FROZEN.scoop,
+	"homebrew-tap/Casks/prismalens-app@nightly.rb": FROZEN.cask,
+	"scoop-bucket/bucket/prismalens-app-nightly.json": FROZEN.scoopApp,
+};
+
 test("the nightly manifests the prune reads are the four package-manifests.mjs writes for a nightly", () => {
 	assert.deepEqual(
 		NIGHTLY_MANIFESTS.map(({ repo, path }) => `${repo}/${path}`).sort(),
-		Object.keys(frozenManifests(nightly(1, 1), nightly(1, 1))).sort(),
+		Object.keys(frozenManifests(FROZEN)).sort(),
 	);
 });
 
-test("with ten newer nightlies, the tags the frozen Homebrew and Scoop manifests download from survive the prune", () => {
-	const manifests = frozenManifests(nightly(1, 1), nightly(3, 3));
-	const fromManagers = manifestTags(Object.values(manifests));
-	assert.deepEqual([...fromManagers].sort(), [nightly(1, 1), nightly(3, 3)]);
-	const { remove } = plan(
-		releases,
-		new Set([...protectedTags(registry), ...fromManagers]),
-		10,
+test("each frozen Homebrew and Scoop manifest's tag survives a prune that would otherwise delete it", () => {
+	const fromManagers = manifestTags(Object.values(frozenManifests(FROZEN)));
+	assert.deepEqual(
+		[...fromManagers].sort(),
+		[FROZEN.formula, FROZEN.scoop, FROZEN.cask, FROZEN.scoopApp].sort(),
 	);
-	assert.deepEqual(remove, [nightly(4, 4)]);
+	const protect = protectedTags(registry);
+	assert.deepEqual(plan(releases, protect, 8).remove, [
+		nightly(6, 6),
+		nightly(5, 5),
+		nightly(4, 4),
+		nightly(3, 3),
+		nightly(1, 1),
+	]);
+	assert.deepEqual(
+		plan(releases, new Set([...protect, ...fromManagers]), 8).remove,
+		[nightly(6, 6)],
+	);
 });
 
-test("the dry run spares the manifests' tags, and a manifest it cannot read stops the prune before any deletion", () => {
+test("the dry run spares every manifest's own tag, and any manifest it cannot read stops the prune before any deletion", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-prune-"));
 	writeFileSync(join(dir, "releases.json"), JSON.stringify(releases));
 	writeFileSync(join(dir, "registry.json"), JSON.stringify(registry));
-	const manifests = frozenManifests(nightly(1, 1), nightly(3, 3));
-	writeFileSync(join(dir, "manifests.json"), JSON.stringify(manifests));
-	// A manifest not in its repository yet names no tag; one that could not be read stops the prune.
-	writeFileSync(
-		join(dir, "absent.json"),
-		JSON.stringify({
-			...manifests,
-			"homebrew-tap/Casks/prismalens-app@nightly.rb": null,
-			"scoop-bucket/bucket/prismalens-app-nightly.json": null,
-		}),
-	);
-	const { "homebrew-tap/Formula/prismalens-nightly.rb": _, ...unread } =
-		manifests;
-	writeFileSync(join(dir, "unread.json"), JSON.stringify(unread));
+	const manifests = frozenManifests(FROZEN);
 	const script = fileURLToPath(
 		new URL("./prune-nightlies.mjs", import.meta.url),
 	);
-	const run = (file) =>
-		spawnSync(
+	const run = (name, given) => {
+		writeFileSync(join(dir, name), JSON.stringify(given));
+		return spawnSync(
 			process.execPath,
 			[
 				script,
 				"--dry-run",
+				"--keep",
+				"8",
 				"--releases",
 				join(dir, "releases.json"),
 				"--registry",
 				join(dir, "registry.json"),
 				"--manifests",
-				join(dir, file),
+				join(dir, name),
 			],
 			{ encoding: "utf8" },
 		);
-	const spared = run("manifests.json");
+	};
+	const spared = run("all.json", manifests);
 	assert.equal(spared.status, 0, spared.stderr);
-	assert.equal(spared.stdout, `would delete ${nightly(4, 4)}\n`);
-	const absent = run("absent.json");
-	assert.equal(absent.status, 0, absent.stderr);
-	assert.equal(
-		absent.stdout,
-		`would delete ${nightly(4, 4)}\nwould delete ${nightly(3, 3)}\n`,
-	);
-	const failed = run("unread.json");
-	assert.equal(failed.status, 1, failed.stdout);
-	assert.equal(failed.stdout, "");
-	assert.equal(
-		failed.stderr.trim(),
-		"homebrew-tap/Formula/prismalens-nightly.rb could not be read; nothing is pruned without it",
-	);
+	assert.equal(spared.stdout, `would delete ${nightly(6, 6)}\n`);
+	for (const [key, tag] of Object.entries(FROZEN_BY_KEY)) {
+		// Not in its repository yet: it names no tag, so its tag goes with nightly 6.
+		const absent = run("absent.json", { ...manifests, [key]: null });
+		assert.equal(absent.status, 0, `${key}: ${absent.stderr}`);
+		const gone = [nightly(6, 6), tag].sort((a, b) => b.localeCompare(a));
+		assert.equal(
+			absent.stdout,
+			gone.map((t) => `would delete ${t}\n`).join(""),
+			key,
+		);
+		const { [key]: _, ...rest } = manifests;
+		const failed = run("unread.json", rest);
+		assert.equal(failed.status, 1, `${key}: ${failed.stdout}`);
+		assert.equal(failed.stdout, "", key);
+		assert.equal(
+			failed.stderr.trim(),
+			`${key} could not be read; nothing is pruned without it`,
+		);
+	}
 });
