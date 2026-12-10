@@ -2,11 +2,6 @@
 	"//": "WARN and ERROR records a stack's API may log during an E2E test (packages/frontend/e2e/server-warnings.ts, #1372).",
 	"allow": [
 		{
-			"match": "^pino: \\[HarnessService\\] Readiness check for opencode failed: OpenCode of unknown version has no switch for its plugins$",
-			"why": "the fake ACP agent installed as opencode reports no CLI version, so the readiness probe refuses its plugin isolation",
-			"ref": "#1392"
-		},
-		{
 			"match": "^pino: \\[DispatchService\\] Failed 1 investigation\\(s\\) left running by a previous process: [0-9a-f-]{36}$",
 			"why": "the restart-reopen journey kills its stack's API mid-turn on purpose, and boot ends the cut job before it resumes the run",
 			"ref": "#1334"

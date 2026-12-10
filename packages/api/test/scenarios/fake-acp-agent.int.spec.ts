@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,4 +101,21 @@ describe("the fake ACP agent through the real engine", () => {
 			expect(out.status).toBe(0);
 		},
 	);
+	it("Given the fake installed as opencode with no version, Then its version probe prints OpenCode's pinned CLI version, and an explicit version wins", () => {
+		const here = dirname(fileURLToPath(import.meta.url));
+		const pin = JSON.parse(
+			readFileSync(join(here, "../../../@prismalens/providers/src/agent/opencode/pin.json"), "utf8"),
+		) as { cli: { version: string } };
+		expect(pin.cli.version).toMatch(/^\d+\.\d+\.\d+$/);
+		const probe = (opts: { version?: string }) => {
+			const [bin] = installFakeAgent(mkdtempSync(join(root, "bin-")), { ...opts, binaries: ["opencode"] });
+			const out =
+				process.platform === "win32"
+					? spawnSync("cmd.exe", ["/d", "/c", `${bin}.cmd`, "--version"], { encoding: "utf8", timeout: 10_000 })
+					: spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 10_000 });
+			return out.stdout.trim();
+		};
+		expect(probe({})).toBe(pin.cli.version);
+		expect(probe({ version: "9.8.7" })).toBe("9.8.7");
+	});
 });
