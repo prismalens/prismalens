@@ -1,7 +1,7 @@
 {
 	"cli": {
 		"package": "deepagents-code",
-		"version": "0.2.17",
+		"version": "0.2.18",
 		"channel": "pypi",
 		"bin": "dcode"
 	},
