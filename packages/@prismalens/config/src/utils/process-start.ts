@@ -69,7 +69,8 @@ export function processStart(
 								"-NoProfile",
 								"-NonInteractive",
 								"-Command",
-								`(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`,
+								// .NET, not Get-Process: a cmdlet loads its module, which on a fresh profile rebuilds PowerShell's module cache first.
+								`[System.Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().ToString('o')`,
 							],
 							process.env,
 						)

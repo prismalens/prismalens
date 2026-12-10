@@ -169,7 +169,10 @@ function ownerAlive(owner: { pid: number; processStart?: string }): boolean {
 		isAlive(owner.pid) &&
 		// Reading another pid's start may spawn ps or PowerShell; skip it when there is nothing to compare.
 		(!owner.processStart ||
-			sameProcess(owner.processStart, processStart(owner.pid)))
+			sameProcess(
+				owner.processStart,
+				owner.pid === process.pid ? ownProcessStart() : processStart(owner.pid),
+			))
 	);
 }
 
