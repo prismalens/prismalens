@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { parse, resolve } from "node:path";
 import { defineCommand } from "citty";
 import consola from "consola";
+import { HOME_FLAG } from "./home-flag.js";
 
 const WORKSPACE_MARKER = "prismalens.db";
 
@@ -36,11 +37,7 @@ export default defineCommand({
 			"Delete the workspace: database, secrets and logs. Stop `pl up` first.",
 	},
 	args: {
-		home: {
-			type: "string",
-			description:
-				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
-		},
+		home: HOME_FLAG,
 		yes: {
 			type: "boolean",
 			description: "Skip the confirmation prompt",

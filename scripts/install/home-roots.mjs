@@ -10,7 +10,7 @@ const table = JSON.parse(
 	readFileSync(new URL("./home-roots.json", import.meta.url), "utf8"),
 );
 
-/** @returns {{ name: string, env: Record<string, string>, home?: string, install?: string, message?: string }[]} */
+/** @returns {{ name: string, env: Record<string, string>, home?: string, install?: string, message?: string, installerMessage?: string }[]} */
 export function homeRootCases(root, platform = process.platform) {
 	const p = platform === "win32" ? path.win32 : path.posix;
 	const os = platform === "win32" ? "win32" : "unix";
@@ -26,12 +26,25 @@ export function homeRootCases(root, platform = process.platform) {
 			for (const [k, v] of Object.entries(c.env)) env[k] = at(v);
 			const home = c.home && at(c.home);
 			const install = c.install && at(c.install[os]);
-			const message = c.refused
-				? table.messages[c.refused]
-						.replace("{home}", home ?? "")
-						.replace("{install}", install ?? "")
-						.replace("{value}", at(c.value) ?? "")
+			const fill = (text) =>
+				text
+					.replace("{home}", () => home ?? "")
+					.replace("{install}", () => install ?? "")
+					.replace("{value}", () => at(c.value) ?? "");
+			const message = c.refused ? fill(table.messages[c.refused]) : undefined;
+			const installerMessage = c.refused
+				? fill(
+						table.installerMessages?.[c.refused] ?? table.messages[c.refused],
+					)
 				: undefined;
-			return { name: c.name, env, user: at(["user"]), home, install, message };
+			return {
+				name: c.name,
+				env,
+				user: at(["user"]),
+				home,
+				install,
+				message,
+				installerMessage,
+			};
 		});
 }

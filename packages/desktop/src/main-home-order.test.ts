@@ -149,7 +149,7 @@ let saved: Record<string, string | undefined> = {};
 let savedResources: string | undefined;
 
 const retired = (value: string) =>
-	`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${value} (a 0.5.x workspace there is not opened by 0.6.0)`;
+	`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${value}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`;
 
 /** The home guard's test markers are dropped where a case needs PRISMALENS_HOME unset. */
 const unguarded = () => {

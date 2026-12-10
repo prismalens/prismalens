@@ -21,7 +21,11 @@ const pl = new ScenarioApp();
 
 beforeAll(async () => {
 	await pl.boot();
-	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
+	// Titles off: the thread namer opens its own session beside turn 1 in either order (#1435).
+	await pl.api("/settings/harness", {
+		method: "PATCH",
+		body: { harness: "claude-code", threadTitles: { enabled: false } },
+	});
 }, 60_000);
 afterEach(() => {
 	for (const cap of ["resume", "replayComplete", "brokenLoad", "noLoad"] as const)
@@ -71,9 +75,9 @@ const openings = (events: CanonicalEvent[]) =>
 	events.filter((e): e is Opened => e.kind === "session_opened");
 
 /**
- * Turn 1 plants the mark; returns the thread and the session turn 1 opened. The thread namer
- * opens a session of its own just before it (once per thread), so the baseline is every open
- * up to turn 1's own `session/new`, which must be the last.
+ * Turn 1 plants the mark; returns the thread and the session turn 1 opened. The readiness
+ * probe before a run opens a session of its own first, so turn 1's own `session/new` must be
+ * the last open.
  */
 async function turnOne(): Promise<{ id: string; original: string }> {
 	const started = await pl.api<{ investigationId: string }>("/threads", {

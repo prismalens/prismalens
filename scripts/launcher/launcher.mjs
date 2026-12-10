@@ -87,7 +87,7 @@ export function launcherRoots(
 	const p = platform === "win32" ? path.win32 : path.posix;
 	if (env.PRISMALENS_WORKSPACE_DIR)
 		throw new LauncherError(
-			`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${env.PRISMALENS_WORKSPACE_DIR} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${env.PRISMALENS_WORKSPACE_DIR}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 		);
 	if (env.PRISMALENS_LAUNCHER_DIR)
 		throw new LauncherError(
@@ -112,7 +112,7 @@ export function launcherRoots(
 				);
 	if (within(home, installDir, platform) || within(installDir, home, platform))
 		throw new LauncherError(
-			`PRISMALENS_HOME (${home}) and the install folder (${installDir}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`The home (${home}) and the install folder (${installDir}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 		);
 	return { home, installDir, npmDir: p.join(installDir, "npm") };
 }

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 export const RETIRED_WORKSPACE_VAR = "PRISMALENS_WORKSPACE_DIR";
 
 export function retiredWorkspaceMessage(value: string): string {
-	return `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${value} (a 0.5.x workspace there is not opened by 0.6.0)`;
+	return `PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${value}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`;
 }
 
 export function relativeHomeMessage(value: string): string {
@@ -25,7 +25,7 @@ export function relativeHomeMessage(value: string): string {
 }
 
 export function overlapMessage(home: string, installDir: string): string {
-	return `PRISMALENS_HOME (${home}) and the install folder (${installDir}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`;
+	return `The home (${home}) and the install folder (${installDir}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`;
 }
 
 export const TEST_HOME_MESSAGE =

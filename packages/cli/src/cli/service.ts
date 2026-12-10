@@ -21,6 +21,7 @@ import { WINDOWS_START_AT_LOGIN } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { assertKnownFlags } from "./flags.js";
+import { HOME_FLAG } from "./home-flag.js";
 import {
 	checkIdentity,
 	describeOutcome,
@@ -232,11 +233,7 @@ const install = defineCommand({
 			description:
 				"Publish the service on your tailnet over HTTPS with `tailscale serve`, on every start",
 		},
-		home: {
-			type: "string",
-			description:
-				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
-		},
+		home: HOME_FLAG,
 	},
 	async run({ args, cmd }) {
 		assertKnownFlags(args, cmd);
