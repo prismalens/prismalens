@@ -110,14 +110,20 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # Electron's postinstall reads electron_config_cache and electron-builder downloads into
-      # ELECTRON_BUILDER_CACHE (neither reads ELECTRON_CACHE): both fetch from GitHub releases otherwise.
+      # electron-builder 27 downloads the Electron zip into @electron/get's default cache and its toolsets into
+      # ELECTRON_BUILDER_CACHE; electron_config_cache points Electron's postinstall at that same default (#1434).
       - name: Electron cache folders and key
         id: electron-cache
         shell: bash
         run: |
-          echo "electron_config_cache=$RUNNER_TEMP/electron-cache" >> "$GITHUB_ENV"
+          case "$RUNNER_OS" in
+            Linux) electron="${XDG_CACHE_HOME:-$HOME/.cache}/electron" ;;
+            macOS) electron="$HOME/Library/Caches/electron" ;;
+            Windows) electron="$LOCALAPPDATA/electron/Cache" ;;
+          esac
+          echo "electron_config_cache=$electron" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/electron-builder-cache" >> "$GITHUB_ENV"
+          echo "electron=$electron" >> "$GITHUB_OUTPUT"
           e=$(sed -nE 's/^  electron@([0-9][^:(]*):$/\1/p' pnpm-lock.yaml | head -1)
           b=$(sed -nE 's/^  electron-builder@([0-9][^:(]*):$/\1/p' pnpm-lock.yaml | head -1)
           [ -n "$e" ] && [ -n "$b" ] || { echo "::error::pnpm-lock.yaml names no electron or electron-builder version"; exit 1; }
@@ -126,7 +132,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ runner.temp }}/electron-cache
+            ${{ steps.electron-cache.outputs.electron }}
             ${{ runner.temp }}/electron-builder-cache
           key: ${{ steps.electron-cache.outputs.key }}
 

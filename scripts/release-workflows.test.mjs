@@ -3674,6 +3674,8 @@ function electronCacheStep(lock) {
 		env: {
 			...process.env,
 			RUNNER_TEMP: "/rt",
+			HOME: "/h",
+			XDG_CACHE_HOME: "",
 			RUNNER_OS: "Linux",
 			RUNNER_ARCH: "X64",
 			GITHUB_ENV: env,
@@ -3683,14 +3685,14 @@ function electronCacheStep(lock) {
 	const out = {
 		status: r.status,
 		env: readFileSync(env, "utf8").trim().split("\n").filter(Boolean),
-		output: readFileSync(output, "utf8").trim(),
+		output: readFileSync(output, "utf8").trim().split("\n").filter(Boolean),
 		error: r.stdout.trim(),
 	};
 	rmSync(box, { recursive: true, force: true });
 	return out;
 }
 
-test("the desktop build restores Electron's and electron-builder's download caches before install, keyed on both versions from the lockfile, and fails by name without them", () => {
+test("the desktop build restores @electron/get's default cache, which electron-builder downloads the Electron zip into, and electron-builder's toolset cache before install, keyed on both versions from the lockfile, and fails by name without them", () => {
 	const steps = workflow("build-desktop-app.yml").jobs.build.steps;
 	const at = (name) => steps.findIndex((s) => s.name === name);
 	const cache = steps[at("Electron cache folders and key") + 1];
@@ -3705,7 +3707,7 @@ test("the desktop build restores Electron's and electron-builder's download cach
 			order: true,
 			uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 			path: [
-				"${{ runner.temp }}/electron-cache",
+				"${{ steps.electron-cache.outputs.electron }}",
 				"${{ runner.temp }}/electron-builder-cache",
 			],
 			key: "${{ steps.electron-cache.outputs.key }}",
@@ -3732,19 +3734,22 @@ test("the desktop build restores Electron's and electron-builder's download cach
 			{
 				status: 0,
 				env: [
-					"electron_config_cache=/rt/electron-cache",
+					"electron_config_cache=/h/.cache/electron",
 					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
 				],
-				output: "key=electron-Linux-X64-45.6.1-builder-27.0.0-alpha.17",
+				output: [
+					"electron=/h/.cache/electron",
+					"key=electron-Linux-X64-45.6.1-builder-27.0.0-alpha.17",
+				],
 				error: "",
 			},
 			{
 				status: 1,
 				env: [
-					"electron_config_cache=/rt/electron-cache",
+					"electron_config_cache=/h/.cache/electron",
 					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
 				],
-				output: "",
+				output: ["electron=/h/.cache/electron"],
 				error:
 					"::error::pnpm-lock.yaml names no electron or electron-builder version",
 			},
