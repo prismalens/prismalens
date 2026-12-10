@@ -34,5 +34,21 @@
 	{
 		"path": "ambient/home/AppData",
 		"owner": "Windows PowerShell 5.1 profile folders, under USERPROFILE"
+	},
+	{
+		"path": "ambient/xdg-cache/biome",
+		"owner": "Biome's cache, from tests that run Biome on a written file"
+	},
+	{
+		"path": "ambient/xdg-cache/powershell",
+		"owner": "PowerShell's module analysis cache on Linux, from tests that run pwsh"
+	},
+	{
+		"path": "ambient/xdg-cache/swc-native-1001",
+		"owner": "SWC's native plugin cache (uid 1001, the hosted runner's user)"
+	},
+	{
+		"path": "ambient/localappdata/Microsoft",
+		"owner": "Windows PowerShell's command analysis cache, under LOCALAPPDATA"
 	}
 ]
