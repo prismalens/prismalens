@@ -966,7 +966,7 @@ export class AcpSession {
 		const started = Date.now();
 		const fail = (why: string) => {
 			this.reopen = "fresh";
-			this.reopenFailed = why.slice(0, 200);
+			this.reopenFailed = why;
 			this.loading = false;
 			this.replayed = 0;
 			this.history.clear();

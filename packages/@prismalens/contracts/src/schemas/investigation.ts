@@ -748,11 +748,11 @@ export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 		/** `return`: it got a full handoff, as its session no longer held its last prompt, or never got its seed. */
 		full: z.enum(["stale", "unsent"]).optional(),
 		/** `handoff`: a return whose own session could not be reopened, and why. */
-		returnFailed: z.string().max(200).optional(),
+		returnFailed: z.string().optional(),
 		/** `handoff`: the agent no longer had the stored session, in its words (#1334 L3-04). */
 		lost: z.string().optional(),
 		/** `fresh` or `handoff` after a rewind: the agent's own fork was abandoned, and why (#1193). */
-		forkFailed: z.string().max(200).optional(),
+		forkFailed: z.string().optional(),
 		/** The PrismaLens set this session was given: its instructions revision and `pl-*` servers (#1180 §3.3). */
 		sharedSet: z
 			.object({ revision: z.string(), servers: z.array(z.string()) })

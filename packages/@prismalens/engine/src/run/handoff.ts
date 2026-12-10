@@ -468,9 +468,9 @@ export function sessionOpening(o: {
 			how: "handoff",
 			from: o.fresh?.from ?? null,
 			carried: o.fresh?.carried ?? "",
-			forkFailed: o.forkFailed.slice(0, 200),
+			forkFailed: o.forkFailed,
 		};
-	const lost = o.lost ? { lost: o.lost.slice(0, 200) } : {};
+	const lost = o.lost ? { lost: o.lost } : {};
 	if (o.reopen === "fresh" && o.lost && !o.back?.returnFailed)
 		return {
 			how: "handoff",
@@ -484,7 +484,7 @@ export function sessionOpening(o: {
 					how: "handoff",
 					from: o.fresh?.from ?? null,
 					carried: o.fresh?.carried ?? "",
-					returnFailed: o.back.returnFailed.slice(0, 200),
+					returnFailed: o.back.returnFailed,
 					...lost,
 				}
 			: {
@@ -518,7 +518,7 @@ export function sessionOpening(o: {
 			how: "handoff",
 			from: o.seed.from,
 			carried: o.seed.carried,
-			...(o.forkFailed ? { forkFailed: o.forkFailed.slice(0, 200) } : {}),
+			...(o.forkFailed ? { forkFailed: o.forkFailed } : {}),
 		};
 	return { how: "new" };
 }
