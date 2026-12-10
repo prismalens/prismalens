@@ -301,10 +301,22 @@ test("proofs.yml sim-specs still installs msedge when Edge fails to launch", () 
 	assert.equal(r.calls.includes("pnpm exec playwright install msedge"), true);
 });
 
-test("e2e-browser.yml keys concurrency on the SHA for pushes and the ref otherwise", () => {
+test("e2e-browser.yml keys concurrency on the SHA for pushes and the ref otherwise, with a -macos suffix for a call that names macOS legs", () => {
 	assert.equal(
 		workflow("e2e-browser.yml").concurrency.group,
-		"e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}",
+		"e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}${{ inputs.macos != '' && inputs.macos != '[]' && '-macos' || '' }}",
+	);
+	assert.equal(
+		workflow("e2e-browser.yml").concurrency["cancel-in-progress"],
+		true,
+	);
+	const nightly = workflow("nightly.yml").jobs;
+	assert.deepEqual(
+		[
+			nightly["windows-journeys"].with.macos,
+			nightly["macos-journeys"].with.macos,
+		],
+		[undefined, "[1, 2]"],
 	);
 });
 
