@@ -22,6 +22,9 @@ import { homeRootCases } from "./home-roots.mjs";
 import { inventory, makeLegacyHome } from "./legacy-home.mjs";
 
 const INSTALLER = fileURLToPath(new URL("./install.sh", import.meta.url));
+const HOME_ROOTS_JSON = fileURLToPath(
+	new URL("./home-roots.json", import.meta.url),
+);
 const WIN = process.platform === "win32";
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-sh-"));
 after(() => {
@@ -29,14 +32,35 @@ after(() => {
 });
 
 function findSh() {
-	const candidates = WIN
-		? ["sh", "C:\\Program Files\\Git\\bin\\sh.exe"]
-		: ["sh"];
+	let candidates = ["sh"];
+	if (WIN) {
+		const where = spawnSync("where.exe", ["sh"], {
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		const fromPath =
+			where.status === 0
+				? where.stdout
+						.trim()
+						.split(/\r?\n/)
+						.map((s) => s.trim())
+						.filter(Boolean)
+				: [];
+		candidates = [
+			...fromPath,
+			"C:\\Program Files\\Git\\bin\\sh.exe",
+			"C:\\Program Files\\Git\\usr\\bin\\sh.exe",
+		];
+	}
 	for (const sh of candidates) {
 		const r = spawnSync(
 			sh,
 			["-c", "command -v tar >/dev/null && command -v sha256sum >/dev/null"],
-			{ encoding: "utf8", windowsHide: true },
+			{
+				env: WIN ? { PATH: "/usr/bin:/bin" } : undefined,
+				encoding: "utf8",
+				windowsHide: true,
+			},
 		);
 		if (r.status === 0) return sh;
 	}
@@ -145,8 +169,27 @@ function runInstaller(args, extraEnv, toolsDir) {
 const rootForCases = toShPath(join(scratch, "matrix-cases"));
 const cases = homeRootCases(rootForCases, "linux");
 
-test("homeRootCases returns 9 cases matching home-roots.json", () => {
-	assert.equal(cases.length, 9);
+test("home-roots.json holds 9 cases and homeRootCases returns the 8 unix and 8 win32 cases", () => {
+	const rawJson = JSON.parse(readFileSync(HOME_ROOTS_JSON, "utf8"));
+	const jsonEntries = Array.isArray(rawJson) ? rawJson : rawJson.cases;
+	const idsFor = (os) =>
+		jsonEntries
+			.filter((e) => !e.platforms || e.platforms.includes(os))
+			.map((e) => e.id ?? e.name ?? "");
+	const expectedUnix = idsFor("unix");
+	const expectedWin32 = idsFor("win32");
+
+	assert.equal(jsonEntries.length, 9);
+	assert.equal(expectedUnix.length, 8);
+	assert.equal(expectedWin32.length, 8);
+	assert.deepEqual(
+		cases.map((c) => c.name),
+		expectedUnix,
+	);
+	assert.deepEqual(
+		homeRootCases(rootForCases, "win32").map((c) => c.name),
+		expectedWin32,
+	);
 });
 
 for (const c of cases) {

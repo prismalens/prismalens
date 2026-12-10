@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -49,8 +49,12 @@ function runCli(
 	}
 	env.HOME = userHome;
 	env.USERPROFILE = userHome;
-	env.XDG_DATA_HOME = join(scratch, "xdg-data");
+	env.APPDATA = join(scratch, "appdata");
 	env.LOCALAPPDATA = join(scratch, "localappdata");
+	env.XDG_CONFIG_HOME = join(scratch, "xdg-config");
+	env.XDG_DATA_HOME = join(scratch, "xdg-data");
+	env.XDG_STATE_HOME = join(scratch, "xdg-state");
+	env.XDG_CACHE_HOME = join(scratch, "xdg-cache");
 	for (const [k, v] of Object.entries(extraEnv)) {
 		if (v === undefined) delete env[k];
 		else env[k] = v;
@@ -163,6 +167,30 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			expect(`${r.stdout}${r.stderr}`).toContain(
 				`PRISMALENS_HOME (${expectedAbs}) and the install folder (${expectedAbs}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
 			);
+		},
+		15_000,
+	);
+
+	it(
+		"refuses pl reset --yes under Vitest with PRISMALENS_HOME set and PRISMALENS_TEST_ROOT unset (R8) with exit 1 and deletes nothing",
+		() => {
+			const guardHome = mkdtempSync(join(scratch, "reset-guard-home-"));
+			const dbPath = join(guardHome, "prismalens.db");
+			const sentinel = join(guardHome, "sentinel.txt");
+			writeFileSync(dbPath, "");
+			writeFileSync(sentinel, "keep-me\n");
+
+			const r = runCli(["reset", "--yes"], {
+				VITEST: "1",
+				PRISMALENS_HOME: guardHome,
+				PRISMALENS_TEST_ROOT: undefined,
+			});
+			expect(r.status).toBe(1);
+			expect(`${r.stdout}${r.stderr}`).toContain(
+				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config",
+			);
+			expect(existsSync(sentinel)).toBe(true);
+			expect(existsSync(dbPath)).toBe(true);
 		},
 		15_000,
 	);
