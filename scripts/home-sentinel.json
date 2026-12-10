@@ -33,6 +33,7 @@
 	},
 	{
 		"path": "ambient/home/AppData/Roaming",
+		"empty": true,
 		"owner": "Windows PowerShell 5.1 creates this empty folder under USERPROFILE"
 	},
 	{

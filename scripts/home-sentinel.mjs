@@ -57,7 +57,13 @@ export function prepare(dir) {
 
 /** Each path under the sentinel, relative and `/`-separated, that no exception covers. */
 export function strays(dir, exceptions = EXCEPTIONS) {
-	const allowed = new Set(exceptions.map((e) => e.path));
+	// An `empty` exception allows the folder itself; anything written in it is still a stray.
+	const emptyOnly = new Set(
+		exceptions.filter((e) => e.empty).map((e) => e.path),
+	);
+	const allowed = new Set(
+		exceptions.filter((e) => !e.empty).map((e) => e.path),
+	);
 	const roots = new Set(
 		Object.values(sentinelEnv(dir)).map((p) => rel(dir, p)),
 	);
@@ -67,6 +73,10 @@ export function strays(dir, exceptions = EXCEPTIONS) {
 			const child = path.join(abs, entry.name);
 			const name = rel(dir, child);
 			if (allowed.has(name)) continue;
+			if (entry.isDirectory() && emptyOnly.has(name)) {
+				walk(child);
+				continue;
+			}
 			if (entry.isDirectory() && (roots.has(name) || covers(allowed, name)))
 				walk(child);
 			else found.push(entry.isDirectory() ? `${name}/` : name);
