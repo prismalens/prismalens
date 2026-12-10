@@ -103,10 +103,11 @@ export function ownProcessStart(
  * Anything unknown keeps the pid-only answer, so a live owner is never reclaimed on a guess.
  */
 export function sameProcess(
-	recorded: string | undefined,
+	recorded: unknown,
 	now: ProcessStart | null,
 ): boolean {
-	if (!recorded || !now) return true;
+	// A malformed record (not a string) is unknown, never proof of reuse.
+	if (typeof recorded !== "string" || !recorded || !now) return true;
 	const [kind, value] = recorded.split(":");
 	const [nowKind, nowValue] = now.split(":");
 	if (kind !== nowKind || !value || !nowValue) return true;
