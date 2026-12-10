@@ -3508,15 +3508,25 @@ function factsStep(verifiedAt) {
 		"packages/@prismalens/agent-adapters/package.json",
 		JSON.stringify({ devDependencies: {} }),
 	);
+	// Only the stub `pnpm --filter "@prismalens/config..." build` puts the registry in dist.
 	put(
-		"packages/@prismalens/config/dist/providers/harness.js",
+		"fixture/harness.js",
 		`export const HARNESS_REGISTRY = { gemini: { id: "gemini", channel: { npm: "@google/gemini-cli" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
 export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);
 `,
 	);
 	const bin = join(box, "bin");
 	mkdirSync(bin);
-	writeFileSync(join(bin, "pnpm"), "#!/usr/bin/env bash\nexit 0\n");
+	writeFileSync(
+		join(bin, "pnpm"),
+		[
+			"#!/usr/bin/env bash",
+			'[ "$*" = "--filter @prismalens/config... build" ] || { echo "unexpected: pnpm $*" >&2; exit 2; }',
+			"mkdir -p packages/@prismalens/config/dist/providers",
+			"cp fixture/harness.js packages/@prismalens/config/dist/providers/harness.js",
+			"",
+		].join("\n"),
+	);
 	chmodSync(join(bin, "pnpm"), 0o755);
 	const step = stepOf("ci.yml", "lint", "Agent facts name their pins");
 	const r = spawnSync(
