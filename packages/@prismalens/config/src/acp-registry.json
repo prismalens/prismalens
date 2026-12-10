@@ -378,7 +378,7 @@
 		"id": "pi-acp",
 		"name": "pi ACP",
 		"description": "ACP adapter for pi coding agent",
-		"install": ["npx -y pi-acp@0.0.35"]
+		"install": ["npx -y pi-acp@0.0.36"]
 	},
 	{
 		"id": "poolside",
