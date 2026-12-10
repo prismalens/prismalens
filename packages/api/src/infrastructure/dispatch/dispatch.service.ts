@@ -94,6 +94,7 @@ import {
 	followUpRoute,
 	handoffPreflight,
 } from "../../modules/investigations/follow-up-route.js";
+import { forkSource } from "../../modules/investigations/fork-source.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -237,6 +238,10 @@ export interface FollowUpSession {
 	cause?: ResumeCause;
 	/** A rewind's edited message (#1193): never the saved session; a fork names its source. */
 	rewind?: NonNullable<NonNullable<InvestigationJobData["resume"]>["rewind"]>;
+	/** A provider-refused turn set aside (#1334 L3-03): as a rewind, without folding or files. */
+	setAside?: NonNullable<
+		NonNullable<InvestigationJobData["resume"]>["setAside"]
+	>;
 }
 
 /** A wake's admission found it already consumed; its transaction rolls back. */
@@ -305,6 +310,10 @@ export function reopenRefusalCut(
 	}
 }
 const NO_CUT = "Only an interrupted turn can be resumed.";
+const SKIP_NOTE =
+	"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
+const SKIP_NOT_PROVIDER =
+	"Only a turn the provider refused can be resumed without it.";
 const STALE_CUT =
 	"That turn is no longer the one to resume. Reload the thread.";
 const RESUMING_CUT = "This turn is already resuming.";
@@ -967,6 +976,7 @@ export class DispatchService
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
 					const exiting = this.afterAgentExit(job, outcome)
 						.then(() => this.afterReopenRefused(job, outcome))
+						.then(() => this.afterPromptRefused(job, outcome))
 						.catch((e) =>
 							this.logger.warn(
 								`Could not continue run ${job.investigationId} after its agent exited: ${(e as Error).message}`,
@@ -1803,10 +1813,12 @@ export class DispatchService
 				to: { ...to, harness: plan.harness },
 				...(plan.route === "handoff" ||
 				session.fresh ||
-				(session.rewind && !session.rewind.fork)
+				(session.rewind && !session.rewind.fork) ||
+				(session.setAside && !session.setAside.fork)
 					? { handoff: true }
 					: {}),
 				...(session.rewind ? { rewind: session.rewind } : {}),
+				...(session.setAside ? { setAside: session.setAside } : {}),
 				...(session.fresh ? { fresh: true } : {}),
 				...(session.compact && !session.fresh
 					? { compact: session.compact }
@@ -2992,13 +3004,22 @@ export class DispatchService
 
 	/** Resume, pressed on a run a restart cut off that PrismaLens left for the operator (#981). */
 	/** Resume, pressed on a turn an interruption cut (#981, #1334 L3). */
-	async resumeInterrupted(id: string, turnId: string): Promise<void> {
+	async resumeInterrupted(
+		id: string,
+		turnId: string,
+		skip = false,
+	): Promise<void> {
 		const stored = (
 			await this.prisma.investigation.findUnique({
 				where: { id },
 				select: { cutCause: true },
 			})
 		)?.cutCause;
+		if (skip && stored !== "provider")
+			throw new FollowUpRefused(SKIP_NOT_PROVIDER);
+		if (skip) return this.skipCut(id, turnId);
+		// The provider refused the message, so nothing of it took effect: it goes again as it was.
+		if (stored === "provider") return this.rerunCut(id, turnId);
 		// Its session never reopened, so its prompt never went out: the turn runs again as it was.
 		if (stored === "reopen" || stored === "sign_in")
 			return this.rerunCut(id, turnId);
@@ -3186,6 +3207,63 @@ export class DispatchService
 		});
 	}
 
+	/**
+	 * Sets a provider-refused turn aside (#1334 L3-03) and carries on without it: a fork just
+	 * before its message where the agent offers one, else a fresh handoff over what came
+	 * before it. Its rows stay in the transcript, and no file is reverted.
+	 */
+	private async skipCut(id: string, turnId: string): Promise<void> {
+		await this.withAdmission(id, async () => {
+			const inv = await this.prisma.investigation.findUnique({
+				where: { id },
+				select: {
+					cutTurnId: true,
+					harness: true,
+					acpSessionId: true,
+					agentSessions: true,
+				},
+			});
+			if (inv?.cutTurnId !== turnId)
+				throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+			const rows = await this.prisma.investigationEvent.findMany({
+				where: { investigationId: id, foldedBy: null },
+				select: { event: true },
+				orderBy: { seq: "asc" },
+			});
+			const events = parseEventRows(rows);
+			const refused = events.findLast(
+				(e) => e.kind === "operator_message" && e.delivered,
+			);
+			const through = events.at(-1);
+			if (
+				refused?.kind !== "operator_message" ||
+				!through ||
+				!("seq" in through)
+			)
+				throw new FollowUpRefused(NO_CUT);
+			const at = forkSource(inv, events, refused.seq, refused.branchId);
+			const ok = await this.admitHeld(
+				id,
+				SKIP_NOTE,
+				"queue",
+				"chat",
+				[],
+				{},
+				undefined,
+				{
+					setAside: {
+						fromSeq: refused.seq,
+						throughSeq: through.seq,
+						fork: at.fork,
+					},
+				},
+			);
+			if (!ok) throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+		});
+		this.streamRelay.attach(id);
+		void this.dispatcher.tick();
+	}
+
 	/** Runs a cut turn whose prompt never went out again as it was, under a new turn id. */
 	private async rerunCut(id: string, turnId: string): Promise<void> {
 		const found = await this.recoverable(id);
@@ -3272,6 +3350,67 @@ export class DispatchService
 				},
 			});
 			if (count > 0) await this.markInterrupted(id, turnId, cut.cause);
+		});
+	}
+
+	/**
+	 * A turn whose message the model provider refused (#1334 L3-03): the prompt went out and
+	 * came back as an error no provider rule names, so the turn is cut for Resume or a skip.
+	 */
+	private async afterPromptRefused(
+		claimed: ClaimedJob,
+		outcome: RunOutcome,
+	): Promise<void> {
+		if (outcome.outcome !== "failed") return;
+		const id = claimed.investigationId;
+		const turnId = turnIdOf(claimed.payload, id);
+		const parsed = InvestigationJobDataSchema.safeParse(
+			safeJson(claimed.payload),
+		);
+		if (!parsed.success) return;
+		const agent = agentLabel(
+			(parsed.data.resume?.to?.harness ??
+				parsed.data.harness ??
+				"opencode") as HarnessId,
+		);
+		await this.withAdmission(id, async () => {
+			const job = await this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { id: true, status: true, payload: true, claimedAt: true },
+			});
+			if (
+				!job?.claimedAt ||
+				job.id !== claimed.id ||
+				job.status === "pending" ||
+				job.status === "running" ||
+				turnIdOf(job.payload, id) !== turnId
+			)
+				return;
+			const since = await this.prisma.investigationEvent.findMany({
+				where: { investigationId: id, createdAt: { gte: job.claimedAt } },
+				select: { event: true },
+				orderBy: { seq: "asc" },
+			});
+			const events = since.map(
+				(e) => safeJson(e.event) as CanonicalEvent | null,
+			);
+			const last = events.findLast((e) => e?.kind === "error");
+			if (last?.kind !== "error" || !last.refused) return;
+			const said = last.message.slice(0, 200).replace(/[\s.!?]+$/, "");
+			const { count } = await this.prisma.investigation.updateMany({
+				where: {
+					id,
+					stopRequestedAt: null,
+					status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+				},
+				data: {
+					cutTurnId: turnId,
+					cutCause: "provider",
+					endReason: "interrupted",
+					error: `${NOT_RESUMED}${agent}'s model provider refused the message ("${said}"). Resume sends it again, or carry on without it.`,
+				},
+			});
+			if (count > 0) await this.markInterrupted(id, turnId, "provider");
 		});
 	}
 

@@ -1238,9 +1238,15 @@ export type CompactInvestigationInput = z.infer<
 	typeof CompactInvestigationSchema
 >;
 
-/** Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3). */
+/**
+ * Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3).
+ * `skip` sets a provider-refused turn aside and carries on without it (L3-03).
+ */
 export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ turnId: z.string().min(1).max(80) }),
+	z.object({
+		turnId: z.string().min(1).max(80),
+		skip: z.boolean().default(false),
+	}),
 );
 export type ResumeCutInput = z.infer<typeof ResumeCutSchema>;
 
@@ -1445,6 +1451,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 					said: z.string(),
 				})
 				.optional(),
+			/** The agent answered the prompt with an error no provider rule names (#1334 L3-03). */
+			refused: z.literal(true).optional(),
 		}),
 		z.object({
 			/**
@@ -2447,6 +2455,18 @@ export const RestartSummarySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RestartSummary = z.infer<typeof RestartSummarySchema>;
 
+/** Where a new session forks an agent's own: its source session, the message and adapter (#1193). */
+const ForkSourceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		from: z.string().min(1),
+		messageId: z.string().min(1).max(200),
+		adapter: z.string().min(1),
+		tail: z.object({
+			prompts: z.number().int().nonnegative(),
+			text: z.string(),
+		}),
+	}),
+);
 export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Null for a scheduled service check (#979). */
@@ -2531,19 +2551,20 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				rewind: z
 					.object({
 						rewindId: z.string().uuid(),
-						fork: z
-							.object({
-								from: z.string().min(1),
-								messageId: z.string().min(1).max(200),
-								adapter: z.string().min(1),
-								tail: z.object({
-									prompts: z.number().int().nonnegative(),
-									text: z.string(),
-								}),
-							})
-							.nullable(),
+						fork: ForkSourceSchema.nullable(),
 						/** Why the session replays, for the divider; null with a fork. */
 						why: z.string().max(200).nullable().optional(),
+					})
+					.optional(),
+				/**
+				 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+				 * stay out of any seed, and a fork names its source, as a rewind's does.
+				 */
+				setAside: z
+					.object({
+						fromSeq: z.number().int().nonnegative(),
+						throughSeq: z.number().int().nonnegative(),
+						fork: ForkSourceSchema.nullable(),
 					})
 					.optional(),
 				/** A restart cut the run off: the agent is told its last command may not have completed. */

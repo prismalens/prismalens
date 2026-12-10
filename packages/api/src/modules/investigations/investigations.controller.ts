@@ -345,6 +345,7 @@ export class InvestigationsController {
 						await this.dispatchService.resumeInterrupted(
 							input.id,
 							input.turnId,
+							input.skip,
 						);
 					} catch (error) {
 						if (error instanceof FollowUpRefused)

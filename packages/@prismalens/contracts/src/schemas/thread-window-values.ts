@@ -83,6 +83,8 @@ export function interruptedLabel(
 			return "Interrupted by sleep";
 		case "reopen":
 			return "Interrupted: the conversation didn't reopen";
+		case "provider":
+			return "Interrupted: the provider refused the message";
 		default:
 			return c satisfies never;
 	}
@@ -105,6 +107,8 @@ export function interruptedWhen(
 			return "the computer went to sleep";
 		case "reopen":
 			return `${agent} could not reopen the conversation`;
+		case "provider":
+			return `${agent}'s model provider refused the message`;
 		default:
 			return c satisfies never;
 	}
@@ -142,6 +146,8 @@ export function interruptedStatus(
 			return "Sign in again to resume";
 		case "reopen":
 			return "Conversation didn't reopen";
+		case "provider":
+			return "Provider refused the message";
 		case "restart":
 		case "agent_exit":
 		case "sleep":

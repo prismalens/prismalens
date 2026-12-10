@@ -1038,6 +1038,14 @@ async function* sessionRun(
 		branchId: "run",
 		...(opts.seqStart !== undefined ? { seqStart: opts.seqStart } : {}),
 	});
+	/** A turn's error as its event: the provider stop it was, or a refusal no rule names (#1334 L3-03). */
+	const stopError = (
+		end: Extract<TurnEnd, { error: string }>,
+		agent: string,
+	) => {
+		const [message, failure] = plainStop(end.error, end.failure, agent);
+		return adapter.error(message, failure, undefined, end.refused);
+	};
 	const level = opts.toolFree
 		? "supervised"
 		: (opts.accessLevel ?? DEFAULT_ACCESS_LEVEL);
@@ -1521,6 +1529,7 @@ async function* sessionRun(
 				return {
 					error: item.message,
 					...(item.failure ? { failure: item.failure } : {}),
+					...(item.refused ? { refused: true as const } : {}),
 				};
 			}
 		}
@@ -2434,7 +2443,7 @@ async function* sessionRun(
 			yield* toolsSummary();
 			yield opts.signal?.aborted
 				? adapter.error(CANCELLED_MESSAGE)
-				: adapter.error(...plainStop(outcome.error, outcome.failure, label));
+				: stopError(outcome, label);
 			return;
 		}
 		if (opts.signal?.aborted || outcome.stop === "cancelled") {
@@ -2475,7 +2484,7 @@ async function* sessionRun(
 			}
 			if ("error" in retry) {
 				yield* toolsSummary();
-				yield adapter.error(...plainStop(retry.error, retry.failure, label));
+				yield stopError(retry, label);
 				return;
 			}
 			parsed = parseReport(text);
@@ -2656,7 +2665,7 @@ function drain(steer: SteerPort | undefined): SteerLine[] {
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
 	| { stop: string; usage?: TurnUsage }
-	| { error: string; failure?: RunFailure };
+	| { error: string; failure?: RunFailure; refused?: true };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
 

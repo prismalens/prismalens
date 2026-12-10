@@ -96,7 +96,7 @@ export type AcpStreamItem =
 			sync?: boolean;
 	  }
 	| { kind: "done"; stopReason: string; usage?: TurnUsage }
-	| { kind: "error"; message: string; failure?: RunFailure }
+	| { kind: "error"; message: string; failure?: RunFailure; refused?: true }
 	/** Something outside the agent changed (a message was queued): the turn's reader looks (#820). */
 	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
@@ -1240,10 +1240,18 @@ export class AcpSession {
 								errorFacts(message, err.raw, err.code),
 							)
 						: null;
+				// An RPC error no provider rule names is the provider refusing this message (#1334 L3-03);
+				// auth_required and a cancelled request stay on their own routes.
+				const refused =
+					err instanceof AcpRpcError &&
+					!failure &&
+					err.code !== -32000 &&
+					err.code !== -32800;
 				this.push({
 					kind: "error",
 					message: said,
 					...(failure ? { failure } : {}),
+					...(refused ? { refused: true as const } : {}),
 				});
 			})
 			.finally(() => {
