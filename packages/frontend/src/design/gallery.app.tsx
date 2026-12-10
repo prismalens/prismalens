@@ -534,6 +534,26 @@ export const appGallery: GallerySection[] = [
 						notResumed="PrismaLens was off for 26 hours, and a run resumes on its own only within a day of stopping."
 					/>
 				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						Interrupted when its sign-in expired
+					</span>
+					<InterruptedDock
+						cause="sign_in"
+						onResume={noop}
+						notResumed="Claude Code needs you to sign in again before it can reopen this thread's session."
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						Interrupted when its session would not reopen
+					</span>
+					<InterruptedDock
+						cause="reopen"
+						onResume={noop}
+						notResumed="Claude Code refused to reopen this thread's session: Internal error. Resume asks again; PrismaLens never starts a new session on its own."
+					/>
+				</div>
 				<div
 					className="flex flex-col gap-1"
 					data-testid="gallery-limit-inbound"
