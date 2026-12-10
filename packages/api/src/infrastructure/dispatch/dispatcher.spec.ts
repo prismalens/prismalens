@@ -201,6 +201,48 @@ describe("Dispatcher", () => {
 		});
 	});
 
+	describe("stop during a terminal write", () => {
+		it("waits for the write already under way, and onSettled still runs before stop returns", async () => {
+			const { runner, finish } = controllableRunner();
+			store.pending = [job(1)];
+			let release!: () => void;
+			const gate = new Promise<void>((r) => {
+				release = r;
+			});
+			const complete = store.complete.bind(store);
+			store.complete = async (id, status, error) => {
+				await gate;
+				return complete(id, status, error);
+			};
+			const settledWith: string[] = [];
+			const dispatcher = new Dispatcher(store, bus, runner, {
+				...OPTS,
+				onSettled: (j) => {
+					settledWith.push(j.id);
+				},
+			});
+			await dispatcher.tick();
+			finish.get("job-1")?.({ outcome: "failed", error: "harness exited early (code=1 signal=null)" });
+			await vi.advanceTimersByTimeAsync(0);
+
+			let stopped = false;
+			const stopping = dispatcher.stop(60_000).then(() => {
+				stopped = true;
+			});
+			await vi.advanceTimersByTimeAsync(20);
+			expect(stopped).toBe(false);
+
+			release();
+			await vi.advanceTimersByTimeAsync(20);
+			await stopping;
+			expect(store.completed).toEqual([
+				{ id: "job-1", status: "failed", error: "harness exited early (code=1 signal=null)" },
+			]);
+			expect(settledWith).toEqual(["job-1"]);
+			expect(stopped).toBe(true);
+		});
+	});
+
 	describe("the global concurrency cap", () => {
 		it("never runs more than the cap, however many jobs are waiting", async () => {
 			const { runner, started, finish } = controllableRunner();

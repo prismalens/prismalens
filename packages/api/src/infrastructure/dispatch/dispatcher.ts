@@ -133,6 +133,8 @@ export class Dispatcher {
 	/** A tick asked for while one ran; it runs once that one ends, so no wake is lost (#981 OBJ-016). */
 	private again = false;
 	private stopped = false;
+	/** Each run's terminal write and its onSettled, until both are done. */
+	private readonly settles = new Set<Promise<void>>();
 	/** Held: nothing is claimed, though the loop keeps its runs (#981 OBJ-013). */
 	private held = false;
 	/** Draining for an update install (#724): queued work waits for the restart. */
@@ -191,7 +193,11 @@ export class Dispatcher {
 		// A killed run still writes its last events; exiting first leaves them for the next boot to trip on (#981).
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([
-			Promise.allSettled([...runs.map((r) => r.done), this.ticking]),
+			Promise.allSettled([
+				...runs.map((r) => r.done),
+				this.ticking,
+				...this.settles,
+			]),
 			new Promise((r) => {
 				timer = clock.setTimeout(r, settleMs);
 			}),
@@ -375,6 +381,15 @@ export class Dispatcher {
 			return outcome;
 		});
 
+		// Stop waits for a write already under way, and for onSettled after it (#1334 L3).
+		const settling = settled
+			.then((outcome) => this.options.onSettled?.(job, outcome))
+			.catch((error) =>
+				this.log.error(`onSettled for job ${job.id} failed`, error),
+			)
+			.finally(() => this.settles.delete(settling));
+		this.settles.add(settling);
+
 		void settled
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))
 			.finally(() => {
@@ -390,11 +405,5 @@ export class Dispatcher {
 				// the next enqueue — but not from inside this callback's stack.
 				setImmediate(() => void this.tick());
 			});
-
-		void settled
-			.then((outcome) => this.options.onSettled?.(job, outcome))
-			.catch((error) =>
-				this.log.error(`onSettled for job ${job.id} failed`, error),
-			);
 	}
 }

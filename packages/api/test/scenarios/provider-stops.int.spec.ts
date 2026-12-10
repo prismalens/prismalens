@@ -213,6 +213,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 			// Give a wrongly started continuation the time it would take to open.
 			await new Promise((r) => setTimeout(r, 1_500));
 
+			expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
 			expect(await row(id)).toMatchObject({
 				status: "failed",
 				cutCause: "agent_exit",

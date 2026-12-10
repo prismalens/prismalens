@@ -40,7 +40,7 @@ const {
 	isCustomModel,
 	resolveHarnessRunModel,
 } = await import("./dispatch.service.js");
-const { PrismaJobStore } = await import("./job-store.js");
+const { PrismaJobStore, SCHEDULED_KIND } = await import("./job-store.js");
 const { createPrismaInvestigationStore } = await import(
 	"./prisma-investigation-store.js"
 );
@@ -2126,6 +2126,30 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			new FollowUpRefused("That turn is no longer the one to resume. Reload the thread."),
 		);
 		expect(await prisma.checkoutLease.count({ where: { investigationId: row.id } })).toBe(0);
+	});
+
+	it("a cut scheduled job re-armed by Resume stays a scheduled job at its own priority, under the scheduled slot (#1334 L3)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-s", cutCause: "agent_exit", error: "x" });
+		await prisma.job.create({
+			data: {
+				investigationId: row.id,
+				incidentId: inc.id,
+				kind: SCHEDULED_KIND,
+				priority: 5,
+				payload: JSON.stringify({ incidentId: inc.id, investigationId: row.id, turn: { id: "turn-s", retries: 0 } }),
+				status: "failed",
+			},
+		});
+		const { service } = recovering();
+
+		await service.resumeInterrupted(row.id, "turn-s");
+
+		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).toMatchObject({
+			status: "pending",
+			kind: SCHEDULED_KIND,
+			priority: 5,
+		});
 	});
 
 	it("a continuation a later start refuses leaves its turn cut, so Resume is still offered (#1334 L3-01)", async () => {

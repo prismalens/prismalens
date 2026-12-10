@@ -3042,8 +3042,6 @@ export class DispatchService
 		const id = claimed.investigationId;
 		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
 			return;
-		// Closing: the job stays claimed, and boot recovers the turn (#981).
-		if (this.dispatcher.isStopped) return;
 		// An agent that exits on its provider's refusal (a rejected key, a spent limit) or on its
 		// own sign-in failed on that cause: continuing it would only meet the refusal again.
 		if (classifyFailure(outcome.error) || agentSignedOut(outcome.error)) return;
@@ -3114,7 +3112,8 @@ export class DispatchService
 				await this.markInterrupted(id, turnId, "agent_exit");
 			return { prompted, attempt, capped };
 		});
-		if (!cut || cut.capped) return;
+		// Closing: the cut stands for Resume, and no agent starts after dispatch stops.
+		if (!cut || cut.capped || this.dispatcher.isStopped) return;
 		// No prompt went out: nothing can have taken effect, so the same turn runs again as it was.
 		if (cut.prompted === 0) {
 			const found = await this.recoverable(id);

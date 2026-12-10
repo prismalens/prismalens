@@ -2,6 +2,11 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
+			"match": "^nest: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
+			"why": "dispatch.service.int.spec fails boot's cut write on purpose, to show the next boot ends the run with its cut",
+			"ref": "#1334"
+		},
+		{
 			"match": "^pino: \\[InvestigationProcessor\\] Could not read runbooks before the run \\(not an Error\\)",
 			"why": "an api spec's run reads runbooks after its test tore the store down; seen once on main e43fb3b (job 148261033449)",
 			"ref": "#1392"
