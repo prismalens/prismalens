@@ -68,7 +68,7 @@ export type WorkspaceState =
 
 export interface RestartFacts {
 	/** What cut the turn; absent is PrismaLens's own restart (#1334 L3). */
-	cause?: "restart" | "agent_exit";
+	cause?: "restart" | "agent_exit" | "provider";
 	stoppedAt: Date;
 	resumedAt: Date;
 	/** Renders times; the host's own clock, with its offset named once. */
@@ -93,9 +93,11 @@ const LIST_MAX = 5;
 export function composeRestartMessage(f: RestartFacts): string {
 	const clock = (d: Date) => time(d, f.timeZone);
 	const parts = [
-		f.cause === "agent_exit"
-			? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
-			: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
+		f.cause === "provider"
+			? `Your model provider refused the last message at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}), so it had no effect. PrismaLens is sending it again.`
+			: f.cause === "agent_exit"
+				? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
+				: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
 	];
 	const happened: string[] = [];
 	if (f.alerts.fired.length)
@@ -106,11 +108,11 @@ export function composeRestartMessage(f: RestartFacts): string {
 		happened.push(`${count(f.alerts.resolved.length, "alert")} resolved`);
 	if (happened.length)
 		parts.push(
-			`While PrismaLens was stopped, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
+			`While ${f.cause === "provider" ? "the turn waited" : "PrismaLens was stopped"}, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
 		);
 	if (f.alerts.catchUp === "unchecked")
 		parts.push(
-			"PrismaLens couldn't check its alert sources for the time it was stopped, so alerts that fired then may be missing here.",
+			`PrismaLens couldn't check its alert sources for the time ${f.cause === "provider" ? "the turn waited" : "it was stopped"}, so alerts that fired then may be missing here.`,
 		);
 	for (const ask of f.deniedAsks)
 		parts.push(

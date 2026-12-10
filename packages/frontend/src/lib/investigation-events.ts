@@ -445,6 +445,7 @@ export const EVENT_VIEWS = {
 	ask_opened: hidden,
 	ask_closed: hidden,
 	agent_quota: hidden,
+	turn_set_aside: hidden,
 	turn_usage: hidden,
 	wake_scheduled: hidden,
 	pr_watch: hidden,
@@ -572,6 +573,7 @@ const HIDDEN_EVENTS: ReadonlySet<string> = new Set([
 	"turn_usage",
 	"harness_tools",
 	"agent_quota",
+	"turn_set_aside",
 	"branch_done",
 	"message_received",
 ]);

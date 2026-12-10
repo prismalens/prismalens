@@ -1504,7 +1504,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 							resumedAt: z.string(),
 							by: z.enum(["auto", "operator"]),
 							/** What cut the turn: absent for a restart, from before #1334 L3. */
-							cause: z.enum(["restart", "agent_exit"]).optional(),
+							cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
 						})
 						.optional(),
 				})
@@ -1839,6 +1839,17 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			reason: z.enum(INTERRUPT_CAUSES),
 			turnId: z.string().min(1).max(80).optional(),
+		}),
+		z.object({
+			/**
+			 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+			 * stay in the transcript and out of every handoff and summary seed.
+			 */
+			kind: z.literal("turn_set_aside"),
+			...StreamBaseShape,
+			fromSeq: z.number().int().nonnegative(),
+			throughSeq: z.number().int().nonnegative(),
+			turnId: z.string().min(1).max(80),
 		}),
 		z.object({
 			/**
@@ -2426,7 +2437,7 @@ export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
 		/** `operator`: Resume was pressed on a run PrismaLens did not resume itself. */
 		by: z.enum(["auto", "operator"]),
 		/** What cut the turn; absent is a restart (#1334 L3). */
-		cause: z.enum(["restart", "agent_exit"]).optional(),
+		cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
 	}),
 );
 export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;

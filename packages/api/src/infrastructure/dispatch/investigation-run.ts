@@ -1309,12 +1309,12 @@ async function runFollowUp(
 			? null
 			: resume.fresh
 				? buildFreshSummary({
-						events: seedEvents(await ports.events(id), resume.setAside),
+						events: await ports.events(id),
 						report: storedReport(inv.report),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 					})
 				: buildHandoff({
-						events: seedEvents(await ports.events(id), resume.setAside),
+						events: await ports.events(id),
 						report: storedReport(inv.report),
 						accessLevel: inheritedLevel(runLevel),
 						from: own ? HARNESS_REGISTRY[own].label : null,
@@ -1433,7 +1433,7 @@ async function runFollowUp(
 								// The fork was refused or its tail did not match: a fresh session with the record (R1).
 								fresh: async () => {
 									const fresh = buildHandoff({
-										events: seedEvents(await ports.events(id), resume.setAside),
+										events: await ports.events(id),
 										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: row.label,
@@ -1463,7 +1463,7 @@ async function runFollowUp(
 								// The agent's load is known broken (#942): the stored conversation seeds a new session.
 								fresh: async () => {
 									const fresh = buildHandoff({
-										events: seedEvents(await ports.events(id), resume.setAside),
+										events: await ports.events(id),
 										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: returning ? (missed?.from ?? null) : row.label,
@@ -3524,7 +3524,9 @@ async function restartFacts(
 		resolved: [],
 	};
 	return {
-		...(restart.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
+		...(restart.cause && restart.cause !== "restart"
+			? { cause: restart.cause }
+			: {}),
 		stoppedAt,
 		resumedAt,
 		turn: resume.kind === "continue" ? "report" : "answer",
@@ -3561,15 +3563,4 @@ function cancelledResult(data: InvestigationJobData): InvestigationResult {
 		error: "Investigation cancelled",
 		errorType: "cancelled",
 	};
-}
-
-/** A seed's events: a turn set aside on a skip stays out of every seed (#1334 L3-03). */
-function seedEvents(
-	events: CanonicalEvent[],
-	aside: { fromSeq: number; throughSeq: number } | undefined,
-): CanonicalEvent[] {
-	if (!aside) return events;
-	return events.filter(
-		(e) => !("seq" in e) || e.seq < aside.fromSeq || e.seq > aside.throughSeq,
-	);
 }

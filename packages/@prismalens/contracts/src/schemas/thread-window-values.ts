@@ -283,6 +283,19 @@ export function systemWritten(
 	return !!e.via?.restart || SYSTEM_CAUSES.has(e.via?.cause ?? "");
 }
 
+/** The events a seed may carry: every range a `turn_set_aside` names stays out (#1334 L3-03). */
+export function withoutSetAside<E extends CanonicalEvent>(
+	events: readonly E[],
+): E[] {
+	const ranges = events.flatMap((e) =>
+		e.kind === "turn_set_aside" ? [[e.fromSeq, e.throughSeq] as const] : [],
+	);
+	if (!ranges.length) return [...events];
+	return events.filter(
+		(e) => !ranges.some(([from, through]) => e.seq >= from && e.seq <= through),
+	);
+}
+
 /** Who opens a turn, when the event does; null when it does not start one. */
 export function turnAuthorOf(e: CanonicalEvent): IndexAuthor | null {
 	if (e.kind === "operator_message") return systemWritten(e) ? "system" : "you";

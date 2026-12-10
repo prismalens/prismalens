@@ -59,6 +59,7 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
+	systemWritten,
 } from "@prismalens/contracts";
 import {
 	type AskResult,
@@ -417,6 +418,7 @@ export function recoveryPayload(
 				? { handoff: true }
 				: {}),
 			...(prev?.rewind ? { rewind: prev.rewind } : {}),
+			...(prev?.setAside ? { setAside: prev.setAside } : {}),
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
 			// A first message has its attachments and context on `chat`, not `resume`.
 			...(turn === "answer" && !prev && original.chat
@@ -3018,12 +3020,12 @@ export class DispatchService
 		if (skip && stored !== "provider")
 			throw new FollowUpRefused(SKIP_NOT_PROVIDER);
 		if (skip) return this.skipCut(id, turnId);
-		// The provider refused the message, so nothing of it took effect: it goes again as it was.
-		if (stored === "provider") return this.rerunCut(id, turnId);
 		// Its session never reopened, so its prompt never went out: the turn runs again as it was.
 		if (stored === "reopen" || stored === "sign_in")
 			return this.rerunCut(id, turnId);
-		const cause = stored === "agent_exit" ? "agent_exit" : "restart";
+		// The provider refused the message, so nothing of it took effect: it goes again, same session.
+		const cause =
+			stored === "agent_exit" || stored === "provider" ? stored : "restart";
 		// A Resume of an agent exit authorizes one continuation: it counts on from the turn's
 		// last attempt, so a capped turn is not continued again on its own after that click.
 		await this.continueCut(id, turnId, {
@@ -3038,7 +3040,7 @@ export class DispatchService
 		id: string,
 		turnId: string,
 		how: Pick<RestartRecovery, "by"> & {
-			cause: "restart" | "agent_exit";
+			cause: "restart" | "agent_exit" | "provider";
 			attempt: number | "next";
 		},
 	): Promise<void> {
@@ -3074,10 +3076,31 @@ export class DispatchService
 				stoppedAt: (how.cause === "agent_exit" ? now : last).toISOString(),
 				lastActivityAt: last.toISOString(),
 				by: how.by,
-				...(how.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
+				...(how.cause !== "restart" ? { cause: how.cause } : {}),
 			},
 			await this.hasToolResult(id),
 		);
+		if (how.cause === "provider" && data.resume) {
+			// A later prompt of the job was refused: what goes again is what it carried, not the job's own line.
+			const refused = await this.refusedPrompt(id);
+			const said = refused?.carried.filter((m) => !systemWritten(m)) ?? [];
+			if (said.length && refused?.later) {
+				const {
+					messageId,
+					wakeId,
+					delivers,
+					attachments,
+					context,
+					sawEvidence,
+					...kept
+				} = data.resume;
+				data.resume = {
+					...kept,
+					kind: "chat",
+					text: said.map((m) => m.text).join("\n\n"),
+				};
+			}
+		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
 		if (
@@ -3225,23 +3248,31 @@ export class DispatchService
 			});
 			if (inv?.cutTurnId !== turnId)
 				throw new FollowUpRefused(await this.cutRefusal(id, turnId));
-			const rows = await this.prisma.investigationEvent.findMany({
-				where: { investigationId: id, foldedBy: null },
-				select: { event: true },
-				orderBy: { seq: "asc" },
-			});
-			const events = parseEventRows(rows);
-			const refused = events.findLast(
-				(e) => e.kind === "operator_message" && e.delivered,
-			);
-			const through = events.at(-1);
-			if (
-				refused?.kind !== "operator_message" ||
-				!through ||
-				!("seq" in through)
-			)
-				throw new FollowUpRefused(NO_CUT);
-			const at = forkSource(inv, events, refused.seq, refused.branchId);
+			const refused = await this.refusedPrompt(id);
+			const through = refused?.events.at(-1);
+			if (!refused || !through) throw new FollowUpRefused(NO_CUT);
+			// Every message the refused prompt carried, else (an alert's bare brief) the prompt alone.
+			const first = refused.carried[0];
+			const fromSeq = first?.seq ?? refused.input.seq;
+			const at = first
+				? forkSource(inv, refused.events, first.seq, first.branchId)
+				: { fork: null };
+			// Recorded on the thread, not the job: every later seed leaves the range out.
+			const seq = (await this.investigationsService.lastEventSeq(id)) + 1;
+			await this.investigationsService.appendEvents(id, [
+				{
+					kind: "turn_set_aside",
+					runId: id,
+					branchId: "run",
+					path: [],
+					seq,
+					label: null,
+					ts: clock.date().toISOString(),
+					fromSeq,
+					throughSeq: through.seq,
+					turnId,
+				},
+			]);
 			const ok = await this.admitHeld(
 				id,
 				SKIP_NOTE,
@@ -3250,18 +3281,54 @@ export class DispatchService
 				[],
 				{},
 				undefined,
-				{
-					setAside: {
-						fromSeq: refused.seq,
-						throughSeq: through.seq,
-						fork: at.fork,
-					},
-				},
+				{ setAside: { fromSeq, throughSeq: through.seq, fork: at.fork } },
 			);
-			if (!ok) throw new FollowUpRefused(await this.cutRefusal(id, turnId));
+			if (ok) return;
+			await this.prisma.investigationEvent.deleteMany({
+				where: { investigationId: id, seq },
+			});
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		});
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
+	}
+
+	/**
+	 * The last prompt sent (#1334 L3-03): its input row, the delivered messages recorded
+	 * for it since the prompt before, and whether the job had sent an earlier prompt.
+	 */
+	private async refusedPrompt(id: string) {
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: { investigationId: id, foldedBy: null },
+			select: { event: true },
+			orderBy: { seq: "asc" },
+		});
+		const events = parseEventRows(rows);
+		const inputs = events.filter((e) => e.kind === "turn_input");
+		const input = inputs.at(-1);
+		if (!input) return null;
+		const after = inputs.at(-2)?.seq ?? -1;
+		const carried = events.filter(
+			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
+				e.kind === "operator_message" &&
+				e.delivered &&
+				e.seq > after &&
+				e.seq < input.seq,
+		);
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId: id },
+			select: { claimedAt: true },
+		});
+		const sent = job?.claimedAt
+			? await this.prisma.investigationEvent.count({
+					where: {
+						investigationId: id,
+						createdAt: { gte: job.claimedAt },
+						event: { contains: '"kind":"turn_input"' },
+					},
+				})
+			: 0;
+		return { events, input, carried, later: sent > 1 };
 	}
 
 	/** Runs a cut turn whose prompt never went out again as it was, under a new turn id. */

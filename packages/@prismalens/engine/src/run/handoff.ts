@@ -8,6 +8,7 @@ import {
 	recordedFindings,
 	type SessionOpening,
 	systemWritten,
+	withoutSetAside,
 } from "@prismalens/contracts/schemas";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";
@@ -126,7 +127,8 @@ function renderReport(r: InvestigationReport): string {
  * The request, every user message, the report with every hypothesis status and
  * the permission with its denials are never trimmed; tool calls fill a budget newest first.
  */
-export function buildHandoff(input: HandoffInput): Handoff {
+export function buildHandoff(handed: HandoffInput): Handoff {
+	const input = { ...handed, events: withoutSetAside(handed.events) };
 	const { report: stored, since } = input;
 	const events =
 		since === undefined
@@ -331,7 +333,8 @@ export function buildFreshSummary(input: {
 	/** What the summary left out, when it was not cut. */
 	omitted?: string;
 }): Handoff {
-	const { events, report } = input;
+	const { report } = input;
+	const events = withoutSetAside(input.events);
 	const answers = events.filter(
 		(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
 			e.kind === "agent_step" && e.text.trim().length > 0,
