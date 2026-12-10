@@ -21,6 +21,7 @@ import {
 	interruptedStatus,
 	interruptedWhen,
 	parseEventKey,
+	withoutSetAside,
 } from "./thread-window-values.js";
 
 describe("thread-window schemas and helpers", () => {
@@ -689,5 +690,60 @@ describe("L3-03 provider interrupt cause and ResumeCutSchema.skip (#1334)", () =
 			turnId: "t-1",
 			skip: true,
 		});
+	});
+});
+
+describe("withoutSetAside and the turn_set_aside event (#1334 L3-03)", () => {
+	const at = (seq: number) => ({
+		runId: "11111111-1111-4111-8111-111111111111",
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		ts: "2026-10-20T06:00:00.000Z",
+	});
+	const note = (seq: number, text: string): CanonicalEvent => ({
+		kind: "operator_message",
+		...at(seq),
+		text,
+		mode: "queue",
+		delivered: true,
+	});
+	const aside = (seq: number, fromSeq: number, throughSeq: number): CanonicalEvent => ({
+		kind: "turn_set_aside",
+		...at(seq),
+		fromSeq,
+		throughSeq,
+		turnId: "turn-9",
+	});
+
+	it("drops every event inside a range, both ends included, and keeps the marker and everything outside", () => {
+		const events = [note(1, "a"), note(2, "b"), note(3, "c"), note(4, "d"), aside(5, 2, 3), note(6, "e")];
+
+		expect(withoutSetAside(events).map((e) => e.seq)).toEqual([1, 4, 5, 6]);
+	});
+
+	it("drops the events of two ranges", () => {
+		const events = [note(1, "a"), note(2, "b"), aside(3, 2, 2), note(4, "c"), aside(5, 4, 4), note(6, "d")];
+
+		expect(withoutSetAside(events).map((e) => e.seq)).toEqual([1, 3, 5, 6]);
+	});
+
+	it("returns the events as they were when no range is set", () => {
+		const events = [note(1, "a"), note(2, "b")];
+
+		expect(withoutSetAside(events)).toEqual(events);
+	});
+
+	it("is exported from the contracts package root", async () => {
+		const root = await import("../index.js");
+
+		expect(root.withoutSetAside).toBe(withoutSetAside);
+	});
+
+	it("CanonicalEventSchema accepts { kind: turn_set_aside, fromSeq, throughSeq, turnId } and keeps all four", () => {
+		const parsed = CanonicalEventSchema.parse(aside(5, 2, 3));
+
+		expect(parsed).toMatchObject({ kind: "turn_set_aside", fromSeq: 2, throughSeq: 3, turnId: "turn-9" });
 	});
 });

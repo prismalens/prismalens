@@ -448,3 +448,67 @@ describe("sessionOpening (#1334 L3-04)", () => {
 		});
 	});
 });
+
+describe("a turn set aside stays out of every seed (#1334 L3-03)", () => {
+	const REFUSED = "PL-REFUSED-B what is in the poisoned table";
+	const KEPT = "PL-KEPT-A the first question";
+	const aside = (seq: number, fromSeq: number, throughSeq: number): CanonicalEvent => ({
+		kind: "turn_set_aside",
+		...base(seq),
+		fromSeq,
+		throughSeq,
+		turnId: "turn-9",
+	});
+	const thread: CanonicalEvent[] = [
+		said(1, KEPT),
+		{ kind: "agent_step", ...base(2), text: "answer to the first question", toolCalls: [] },
+		said(3, REFUSED),
+		{ kind: "agent_step", ...base(4), text: "partial words of the refused turn PL-PARTIAL", toolCalls: [] },
+		said(6, "PL-AFTER the next question"),
+	];
+	const setAside = [...thread, aside(5, 3, 4)];
+
+	it("buildHandoff leaves a set-aside range out of its text and its transcript file, and keeps the rest", () => {
+		const whole = buildHandoff({ events: thread, report, accessLevel: "supervised", from: "Claude Code" });
+		const h = buildHandoff({ events: setAside, report, accessLevel: "supervised", from: "Claude Code" });
+
+		expect(whole.text).toContain(REFUSED);
+		expect(whole.transcript).toContain(REFUSED);
+		expect(h.text).not.toContain(REFUSED);
+		expect(h.transcript).not.toContain(REFUSED);
+		expect(h.transcript).not.toContain("PL-PARTIAL");
+		expect(h.text).toContain("1. PL-KEPT-A the first question\n2. PL-AFTER the next question");
+		expect(h.transcript).toContain(KEPT);
+		expect(h.transcript).toContain("PL-AFTER the next question");
+	});
+
+	it("buildFreshSummary leaves a set-aside range out of its text and its transcript file, and keeps the rest", () => {
+		const whole = buildFreshSummary({ events: thread, report, from: "Claude" });
+		const s = buildFreshSummary({ events: setAside, report, from: "Claude" });
+
+		expect(whole.text + whole.transcript).toContain(REFUSED);
+		expect(s.text).not.toContain(REFUSED);
+		expect(s.transcript).not.toContain(REFUSED);
+		expect(s.text).not.toContain("PL-PARTIAL");
+		expect(s.transcript).not.toContain("PL-PARTIAL");
+		expect(s.transcript).toContain(KEPT);
+	});
+
+	it("every range counts: two set-aside turns are both left out of a handoff", () => {
+		const twice: CanonicalEvent[] = [
+			said(1, KEPT),
+			said(2, "PL-REFUSED-ONE"),
+			aside(3, 2, 2),
+			said(4, "PL-REFUSED-TWO"),
+			aside(5, 4, 4),
+			said(6, "PL-AFTER the next question"),
+		];
+		const h = buildHandoff({ events: twice, report, accessLevel: "supervised", from: "Claude Code" });
+
+		expect(h.text).not.toContain("PL-REFUSED-ONE");
+		expect(h.text).not.toContain("PL-REFUSED-TWO");
+		expect(h.transcript).not.toContain("PL-REFUSED-ONE");
+		expect(h.transcript).not.toContain("PL-REFUSED-TWO");
+		expect(h.text).toContain("1. PL-KEPT-A the first question\n2. PL-AFTER the next question");
+	});
+});

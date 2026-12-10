@@ -365,4 +365,18 @@ describe("recoveryPayload (#1179 D6)", () => {
 		);
 		expect(recovered.resume?.handoff).toBe(true);
 	});
+
+	it.each(["answer", "report"] as const)(
+		"keeps the set-aside range of a skipped turn on the recovered %s turn (#1334 L3-03)",
+		(turn) => {
+			const setAside = { fromSeq: 12, throughSeq: 19, fork: null };
+			const original = rewound(undefined, false);
+			if (!original.resume) throw new Error("no resume");
+			original.resume.setAside = setAside;
+
+			const recovered = recoveryPayload(original, plan, turn, restart);
+
+			expect(recovered.resume?.setAside).toEqual(setAside);
+		},
+	);
 });

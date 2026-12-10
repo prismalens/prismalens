@@ -7,9 +7,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseReset } from "@prismalens/engine";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { startFakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import {
 	fakeEffects,
 	fakeForks,
+	releaseRun,
 	setFakeAgentVersion,
 	setFakeCapability,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -465,6 +468,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(
 			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes("PL-RECALL")),
 		).toHaveLength(1);
+		expect(allEvents.filter((e) => e.kind === "operator_message" && e.text === SKIP_NOTE)).toHaveLength(1);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes(poison)),
+		).toHaveLength(1);
 	}, 35_000);
 
 	it("skip: true when fork is offered forks at last good message without PL-POISON", async () => {
@@ -518,6 +525,168 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			setFakeAgentVersion(null, pl.fakeState);
 		}
 	}, 35_000);
+	const REFUSED_NOTE = "Your model provider refused the last message at";
+	const settled = (r: { status: string; liveTurn: unknown; cutTurnId: string | null }, not: string | null = null) =>
+		!["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null && r.cutTurnId !== not;
+
+	type Message = { kind: string; text?: string; delivered?: boolean; seq: number; via?: { restart?: { cause?: string } } };
+	const said = (evs: Event[]) => evs as unknown as Message[];
+
+	/**
+	 * A thread whose first turn is held while B is queued and C is sent Now: the engine cancels the turn
+	 * and sends B and C as one prompt, the second of the job, and the provider refuses it.
+	 */
+	async function refusedBatch(tag: string) {
+		const mark = `PL-MARK-${tag}${Date.now()}`;
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const queued = `PL-B-queued-${tag}-${Date.now()}`;
+		const now = `PL-POISON-C-now-${tag}-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-poison-held ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: queued, mode: "queue" } });
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: now, mode: "now" } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batched prompt to be refused", 25_000);
+		// A later prompt of the saved session is not held again.
+		releaseRun(hold, pl.fakeState);
+		return { id, mark, queued, now, cut };
+	}
+
+	it("Resume of a refused first message continues the same saved session, with the provider note, and records it as written by PrismaLens", async () => {
+		const poison = `PL-POISON-first-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		expect(cut.cutCause).toBe("provider");
+		expect(cut.acpSessionId).toEqual(expect.any(String));
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the resent message to settle", 25_000);
+
+		expect(again.acpSessionId).toBe(cut.acpSessionId);
+		const written = said(await events(id)).filter(
+			(e) => e.kind === "operator_message" && e.via?.restart?.cause === "provider",
+		);
+		expect(written).toHaveLength(1);
+		// The thread namer's own prompt quotes the message too; it is not the agent's turn.
+		const resent = promptsWith(poison).filter((p) => !p.startsWith("You name threads."));
+		expect(resent).toHaveLength(2);
+		expect(resent.filter((p) => p.includes(REFUSED_NOTE))).toHaveLength(1);
+	}, 35_000);
+
+	it("Resume of a refused later prompt that carried queued B and Now C sends B and C joined by a blank line, in the same session, not the job's first message", async () => {
+		const { id, mark, queued, now, cut } = await refusedBatch("resume");
+		expect(cut.cutCause).toBe("provider");
+		expect(promptsWith(`${queued}\n\n${now}`)).toHaveLength(1);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the resent prompt to settle", 25_000);
+
+		expect(again.acpSessionId).toBe(cut.acpSessionId);
+		const resent = promptsWith(`${queued}\n\n${now}`);
+		expect(resent).toHaveLength(2);
+		expect(resent.filter((p) => p.includes(REFUSED_NOTE))).toHaveLength(1);
+		expect(promptsWith(mark).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
+	}, 45_000);
+
+	it("skip: true on a refused prompt that carried queued B and Now C sets aside from B, through the last event before the skip, and records one turn_set_aside with the cut turn", async () => {
+		const { id, queued, now, cut } = await refusedBatch("skip");
+		const before = said(await events(id));
+		const b = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === queued);
+		const c = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === now);
+		if (!b || !c) throw new Error("B and C were not both delivered");
+		expect(b.seq).toBeLessThan(c.seq);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		expect(res.status).toBe(200);
+		await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		const after = await events(id);
+		const asides = after.filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(1);
+		expect(asides[0]).toMatchObject({
+			kind: "turn_set_aside",
+			fromSeq: b.seq,
+			throughSeq: before.at(-1)?.seq,
+			turnId: cut.cutTurnId,
+		});
+	}, 45_000);
+
+	it("skip: true on an alert-started run with no brief, whose first prompt was refused, is admitted and sets aside from the refused prompt's own turn_input", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books");
+			const alert = am.fire({
+				labels: { alertname: "BooksListSlow fake-session:provider-refuse-first", service: "books", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the first prompt to be refused", 30_000);
+			expect(cut.cutCause).toBe("provider");
+			const before = said(await events(run.id));
+			expect(before.filter((e) => e.kind === "operator_message" && e.delivered === true)).toEqual([]);
+			const inputs = before.filter((e) => e.kind === "turn_input");
+			expect(inputs).toHaveLength(1);
+
+			const res = await pl.fetchAs("POST", `/investigations/${run.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+
+			expect(res.status).toBeLessThan(300);
+			const after = await eventually(
+				async () => said(await events(run.id)),
+				(evs) => evs.some((e) => e.kind === "operator_message" && e.text === SKIP_NOTE),
+				"the skip message to be sent",
+				25_000,
+			);
+			expect(after.filter((e) => e.kind === "turn_set_aside")).toMatchObject([
+				{ fromSeq: inputs[0]?.seq, throughSeq: before.at(-1)?.seq, turnId: cut.cutTurnId },
+			]);
+			expect(after.filter((e) => e.kind === "operator_message" && e.text === SKIP_NOTE)).toHaveLength(1);
+		} finally {
+			await am.close();
+		}
+	}, 60_000);
+
+	it("a Start fresh with a summary after a skip seeds the new session without the refused message, and the refused text went out once", async () => {
+		const mark = `PL-MARK-fresh${Date.now()}`;
+		const poison = `PL-POISON-fresh-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 20_000);
+		await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		const skipped = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+			"the skip to complete",
+			20_000,
+		);
+
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL fresh start", fresh: true } });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== skipped.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+
+		const seeded = sessionPrompts(fresh.acpSessionId ?? "");
+		expect(seeded.some((p) => p.includes(mark))).toBe(true);
+		expect(seeded.some((p) => p.includes(poison))).toBe(false);
+		expect(promptsWith(poison)).toHaveLength(1);
+	}, 60_000);
 });
 
 describe("Recorded-agent scenarios for provider stops and restart (#1101)", () => {
