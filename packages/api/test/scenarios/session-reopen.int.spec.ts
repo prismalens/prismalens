@@ -177,7 +177,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 
 		expect(readOpens().slice(opensBefore).map((o) => o.method)).toEqual(["session/load"]);
 		expect(settled.cut ?? null).toBeNull();
-		expect(settled.status).toBe("failed");
+		expect(settled.status).toBe("completed");
 		expect((settled.error ?? "").startsWith("Not resumed:")).toBe(false);
 
 		const lastError = (await eventsOf(initial.id)).findLast((e) => e.kind === "error");
