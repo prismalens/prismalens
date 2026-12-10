@@ -783,6 +783,40 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		expect(countMethod(wire, "session/new")).toBe(0);
 	});
 
+	it.each([
+		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },
+		{ method: "session/resume", env: { FAKE_SESSION_RESUME: "1" } },
+	])("stop() while $method hangs rejects open() with a cancellation within CANCEL_GRACE_MS + 1s, not the init timeout, and not ReopenRefused (#1334)", async ({ method, env }) => {
+		const { session, wire } = openWith(
+			{ ...env, FAKE_OPEN_HANG: "1" },
+			{ sessionId: "ses_old", fresh: true },
+			CANCEL_GRACE_MS + 5_000,
+		);
+		const opening = session.open().then(
+			() => null,
+			(e: unknown) => e,
+		);
+		await vi.waitFor(
+			() =>
+				expect(
+					wire.filter((l) => (JSON.parse(l) as { method?: string }).method === method),
+				).toHaveLength(1),
+			{ timeout: 10_000, interval: 10 },
+		);
+		const stoppedAt = Date.now();
+		session.stop(new Error("stopped by operator"));
+		const caught = (await opening) as (Error & { refusal?: unknown }) | null;
+		const elapsed = Date.now() - stoppedAt;
+		await session.close();
+
+		expect(caught).toBeInstanceOf(Error);
+		expect(caught?.constructor?.name).not.toBe("ReopenRefused");
+		expect(caught?.refusal).toBeUndefined();
+		expect(caught?.message).toMatch(/cancel/i);
+		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
+		expect(countMethod(wire, "session/new")).toBe(0);
+	}, CANCEL_GRACE_MS + 10_000);
+
 	it("missing (-32002) with fresh:false rejects with missing ReopenRefused and zero session/new", async () => {
 		const { session, wire } = openWith(
 			{

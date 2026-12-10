@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { TerminalAvailability } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { reconnectNow } from "@/lib/api/live-refresh";
 import { formatClock } from "@/lib/format-time";
+import { SignInButton } from "./SignInButton";
 import {
 	ConnectionDock,
 	FailedDock,
@@ -15,6 +17,13 @@ import {
 	InterruptedDock,
 	ScheduledFailedDock,
 } from "./StopDocks";
+
+let availability: TerminalAvailability | undefined = {
+	available: true,
+} as never;
+vi.mock("@/lib/terminal/use-terminal-availability", () => ({
+	useTerminalAvailability: () => availability,
+}));
 
 const runNow = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const navigate = vi.hoisted(() => vi.fn());
@@ -46,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	availability = { available: true } as never;
 	await act(async () => root.unmount());
 	container.remove();
 	vi.clearAllMocks();
@@ -153,6 +163,148 @@ describe("InterruptedDock", () => {
 		);
 		expect(next?.textContent).toBe(`Not resumed: ${reason}`);
 	});
+
+	it("a sign_in cut with a command offers Sign in before Resume, titled with the command (#1334)", async () => {
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<InterruptedDock
+						cause="sign_in"
+						signIn="codex login"
+						onResume={vi.fn()}
+					/>
+				</TooltipProvider>,
+			),
+		);
+		const signIn = container.querySelector<HTMLButtonElement>(
+			'[data-testid="interrupted-dock-sign-in"]',
+		);
+		const resume = container.querySelector<HTMLButtonElement>(
+			'[data-testid="interrupted-dock-resume"]',
+		);
+		expect(signIn?.textContent).toBe("Sign in");
+		expect(signIn?.title).toBe("Run codex login, then Resume");
+		expect(resume?.textContent).toBe("Resume");
+		expect(
+			signIn?.compareDocumentPosition(resume as Node) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+	});
+
+	it.each(["restart", "agent_exit", "sleep", "reopen"] as const)(
+		"a %s cut offers no Sign in even when a command is passed (#1334)",
+		async (cause) => {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<InterruptedDock
+							cause={cause}
+							signIn="codex login"
+							onResume={vi.fn()}
+						/>
+					</TooltipProvider>,
+				),
+			);
+			expect(
+				container.querySelector('[data-testid="interrupted-dock-sign-in"]'),
+			).toBeNull();
+			expect(
+				container.querySelector('[data-testid="interrupted-dock-resume"]')
+					?.textContent,
+			).toBe("Resume");
+		},
+	);
+
+	it.each([null, undefined, ""] as const)(
+		"a sign_in cut with signIn=%j offers no Sign in, only Resume (#1334)",
+		async (signIn) => {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<InterruptedDock
+							cause="sign_in"
+							signIn={signIn}
+							onResume={vi.fn()}
+						/>
+					</TooltipProvider>,
+				),
+			);
+			expect(
+				container.querySelector('[data-testid="interrupted-dock-sign-in"]'),
+			).toBeNull();
+			expect(
+				container.querySelector('[data-testid="interrupted-dock-resume"]')
+					?.textContent,
+			).toBe("Resume");
+		},
+	);
+
+	it("on a paired device Sign in shows the command and says Resume picks the thread up (#1334)", async () => {
+		availability = { available: false, reason: "not-host" } as never;
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<InterruptedDock
+						cause="sign_in"
+						signIn="codex login"
+						onResume={vi.fn()}
+					/>
+				</TooltipProvider>,
+			),
+		);
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'[data-testid="interrupted-dock-sign-in"]',
+				)
+				?.click(),
+		);
+		expect(
+			document.body.querySelector('[data-testid="sign-in-on-host"] p')
+				?.textContent,
+		).toBe(
+			"Run this on the machine PrismaLens runs on. Once it is signed in, Resume picks the thread up where it stopped.",
+		);
+	});
+});
+
+describe("SignInButton then (#1334)", () => {
+	it.each([
+		[undefined, "Retry"],
+		["Retry", "Retry"],
+		["Resume", "Resume"],
+	] as const)(
+		"then=%j names %s in the paired-device popover",
+		async (then, word) => {
+			availability = { available: false, reason: "not-host" } as never;
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<SignInButton
+							command="codex login"
+							then={then}
+							trigger={(onClick) => (
+								<button type="button" data-testid="t" onClick={onClick}>
+									Sign in
+								</button>
+							)}
+						/>
+					</TooltipProvider>,
+				),
+			);
+			await act(async () =>
+				container
+					.querySelector<HTMLButtonElement>('[data-testid="t"]')
+					?.click(),
+			);
+			expect(
+				document.body.querySelector('[data-testid="sign-in-on-host"] p')
+					?.textContent,
+			).toBe(
+				`Run this on the machine PrismaLens runs on. Once it is signed in, ${word} picks the thread up where it stopped.`,
+			);
+		},
+	);
 });
 
 describe("ConnectionDock", () => {

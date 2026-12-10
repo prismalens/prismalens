@@ -30,11 +30,22 @@ describe("reopenRefusalCut (#1334 L3-04)", () => {
 			said: "boom",
 			expected: {
 				cause: "reopen",
-				text: "Claude Code refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own.",
+				text: `Claude Code could not reopen this thread's session ("boom"). Resume asks again.`,
 			},
 		},
 	])("$kind -> $expected.cause", ({ kind, agent, said, expected }) => {
 		expect(reopenRefusalCut(kind, agent, said)).toEqual(expected);
+	});
+
+	it.each([
+		["Internal error.", "Internal error"],
+		["boom!?. ", "boom"],
+		["it said no... really.", "it said no... really"],
+	])("unclassified trims trailing . ! ? and spaces from %j (#1334)", (said, trimmed) => {
+		expect(reopenRefusalCut("unclassified", "Codex", said)).toEqual({
+			cause: "reopen",
+			text: `Codex could not reopen this thread's session ("${trimmed}"). Resume asks again.`,
+		});
 	});
 
 	it.each(["missing", "provider", "exit"] as const)(
