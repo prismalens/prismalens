@@ -2165,6 +2165,38 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect((await store.claim("spec", 10, later, ours)).map((j) => j.investigationId)).toEqual([row.id]);
 	});
 
+	it("an agent exit whose terminal write lands while dispatch stops leaves its turn cut for Resume, and starts no agent (#1334 L3-05)", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "failed", error: "harness exited early (code=1 signal=null)" });
+		const claimedAt = new Date(Date.now() - 60_000);
+		const payload = JSON.stringify({ incidentId: inc.id, investigationId: row.id, turn: { id: "turn-x", retries: 0 } });
+		const j = await prisma.job.create({
+			data: { investigationId: row.id, incidentId: inc.id, payload, status: "failed", claimedAt },
+		});
+		await event(row.id, 0, { kind: "turn_input" }, new Date(claimedAt.getTime() + 1_000));
+		const { service } = recovering();
+		type Seam = {
+			dispatcher: {
+				stop: (ms?: number) => Promise<void>;
+				options: { onSettled: (job: unknown, outcome: { outcome: string; error?: string }) => void };
+			};
+		};
+		const { dispatcher } = service as never as Seam;
+		await dispatcher.stop(0);
+
+		// What the dispatcher calls once the run's terminal write has committed.
+		dispatcher.options.onSettled(
+			{ id: j.id, kind: j.kind, investigationId: row.id, incidentId: inc.id, payload, priority: j.priority, attempts: 1 },
+			{ outcome: "failed", error: "harness exited early (code=1 signal=null)" },
+		);
+		await service.beforeApplicationShutdown();
+
+		expect(await read(row.id)).toMatchObject({ status: "failed", cutTurnId: "turn-x", cutCause: "agent_exit" });
+		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).status).toBe("failed");
+		await service.resumeInterrupted(row.id, "turn-x");
+		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null });
+	});
+
 	it("a continuation a later start refuses leaves its turn cut, so Resume is still offered (#1334 L3-01)", async () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "pending", liveTurn: "report", endReason: "interrupted" });
