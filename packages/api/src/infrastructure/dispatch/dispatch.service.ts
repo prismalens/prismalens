@@ -3252,8 +3252,11 @@ export class DispatchService
 			);
 			if (events.some((e) => e?.kind === "turn_input")) return;
 			const refused = events.findLast((e) => e?.kind === "error" && !!e.reopen);
-			const reopen = refused?.kind === "error" ? refused.reopen : undefined;
-			const cut = reopen && reopenRefusalCut(reopen.kind, agent, reopen.said);
+			if (refused?.kind !== "error" || !refused.reopen) return;
+			// A rejected key stays the Blocked stop with Update key, never a sign-in cut (login.expired).
+			if (refused.failure?.mode === "key_rejected") return;
+			const { reopen } = refused;
+			const cut = reopenRefusalCut(reopen.kind, agent, reopen.said);
 			if (!cut) return;
 			const { count } = await this.prisma.investigation.updateMany({
 				where: {

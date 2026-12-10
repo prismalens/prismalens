@@ -49,8 +49,8 @@ export function classifyReopenFailure(err: unknown): ReopenRefusal {
 	)
 		return { kind: "missing", said };
 	const failure = classifyFailure(message, errorFacts(message, err.raw, code));
-	if (code === AUTH_REQUIRED || failure?.mode === "key_rejected")
-		return { kind: "auth", said };
+	if (failure?.mode === "key_rejected") return { kind: "auth", said, failure };
+	if (code === AUTH_REQUIRED) return { kind: "auth", said };
 	if (failure) return { kind: "provider", said, failure };
 	return { kind: "unclassified", said };
 }
