@@ -58,7 +58,10 @@ test("with PRISMALENS_HOME unset the sim's API and Vite get the sim's own worksp
 
 test("PRISMALENS_SIM_HOME is the sim's home, and the operator's PRISMALENS_HOME beside it is ignored", () => {
 	const simHome = join("stack", "workspace");
-	const env = { PRISMALENS_SIM_HOME: simHome, PRISMALENS_HOME: join("operator", "home") };
+	const env = {
+		PRISMALENS_SIM_HOME: simHome,
+		PRISMALENS_HOME: join("operator", "home"),
+	};
 	const out = simDevEnv(env, SIM, PORTS);
 	assert.equal(out.PRISMALENS_HOME, simHome);
 });
