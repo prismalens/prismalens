@@ -467,7 +467,8 @@ let defaultDistro: string | null = null;
 
 function workspaceDir(): string {
 	if ("refused" in desktopHome) throw new Error(desktopHome.refused);
-	return desktopHome.home;
+	// The packaged update smoke repoints PRISMALENS_HOME after startup (smokeNativeUpdate).
+	return process.env.PRISMALENS_HOME || desktopHome.home;
 }
 
 class LaunchRefused extends Error {
