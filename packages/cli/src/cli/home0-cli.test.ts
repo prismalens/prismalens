@@ -86,6 +86,15 @@ const COMMANDS = [
 ] as const;
 
 describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
+	it("doctor reports a file home with its fix and leaves the file unchanged", () => {
+		const file = join(scratch, "doctor-file");
+		writeFileSync(file, "untouched");
+		const result = runCli(["doctor", "--home", file]);
+		expect(result.status).toBe(1);
+		expect(`${result.stdout}${result.stderr}`).toContain(`Home: ${file} is a file, not a folder. Choose a folder with --home or PRISMALENS_HOME.`);
+		expect(readFileSync(file, "utf8")).toBe("untouched");
+	}, 15_000);
+
 	it.each(COMMANDS)(
 		"refuses --workspace <dir> (R4) on `%s` with exit 1",
 		(...cmd) => {
@@ -119,7 +128,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			const r = runCli([...cmd], { PRISMALENS_WORKSPACE_DIR: oldWs });
 			expect(r.status).toBe(1);
 			expect(`${r.stdout}${r.stderr}`).toContain(
-				`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+				`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${oldWs}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 			);
 		},
 		15_000,
@@ -146,7 +155,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			});
 			expect(r.status).toBe(1);
 			expect(`${r.stdout}${r.stderr}`).toContain(
-				`PRISMALENS_HOME (${install}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+				`The home (${install}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			);
 		},
 		15_000,
@@ -173,7 +182,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			);
 			expect(r.status).toBe(1);
 			expect(`${r.stdout}${r.stderr}`).toContain(
-				`PRISMALENS_HOME (${expectedAbs}) and the install folder (${expectedAbs}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+				`The home (${expectedAbs}) and the install folder (${expectedAbs}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			);
 		},
 		15_000,

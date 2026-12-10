@@ -66,7 +66,7 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 			const r = runDbInit({ PRISMALENS_WORKSPACE_DIR: oldWs });
 			expect(r.status).toBe(1);
 			expect(r.stderr).toContain(
-				`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+				`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${oldWs}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 			);
 			expect(existsSync(join(oldWs, "prismalens.db"))).toBe(false);
 		},
@@ -95,7 +95,7 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 			});
 			expect(r.status).toBe(1);
 			expect(r.stderr).toContain(
-				`PRISMALENS_HOME (${same}) and the install folder (${same}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+				`The home (${same}) and the install folder (${same}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			);
 			expect(existsSync(join(same, "prismalens.db"))).toBe(false);
 		},

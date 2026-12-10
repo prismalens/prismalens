@@ -24,7 +24,7 @@ describe("HOME0: desktop resolveDesktopHome refusals (§3)", () => {
 			true,
 		);
 		expect(res).toEqual({
-			refused: `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			refused: `PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${oldWs}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 		});
 	});
 
@@ -73,7 +73,7 @@ describe("HOME0: desktop resolveDesktopHome refusals (§3)", () => {
 				true,
 			);
 			expect(res).toEqual({
-				refused: `PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+				refused: `The home (${home}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			});
 		},
 	);
