@@ -36,6 +36,8 @@ export function installAppClock(): AppClock {
 	const fake = FakeTimers.withGlobal(timers).install({
 		toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
 		shouldAdvanceTime: true,
+		// The app armed some timers before this install; clearing one through the door must cancel it.
+		shouldClearNativeTimers: true,
 	});
 	clock.useTimers({
 		setTimeout: timers.setTimeout,
