@@ -87,6 +87,7 @@ export function networkFailure(/** @type {string} */ log) {
  * code's own. A named one is listed; the ci-gate-report test keeps this list exact both ways.
  */
 const INFRA_STEP_NAMES = new Set([
+	"0.5.11 home fixture (saved for the jobs that read it)",
 	"Download standalone archives",
 	"Download tarballs",
 	"Keep a focused run's reports",
@@ -96,6 +97,7 @@ const INFRA_STEP_NAMES = new Set([
 	"Playwright browsers (saved for the jobs that run them)",
 	"Restore Playwright's browsers",
 	"Restore main's pnpm store",
+	"Restore the 0.5.11 home fixture",
 	"Restore the build from the build job",
 	"Restore the turbo cache",
 	"Setup Node",
