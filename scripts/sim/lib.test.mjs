@@ -48,7 +48,10 @@ test("an exported PRISMALENS_HOME never reaches the sim's API and Vite, and the 
 	const env = { PRISMALENS_HOME: join("operator", "home"), KEEP: "1" };
 	const out = simDevEnv(env, SIM, PORTS);
 	assert.equal(out.PRISMALENS_HOME, join(SIM, "workspace"));
-	assert.deepEqual(env, { PRISMALENS_HOME: join("operator", "home"), KEEP: "1" });
+	assert.deepEqual(env, {
+		PRISMALENS_HOME: join("operator", "home"),
+		KEEP: "1",
+	});
 });
 
 test("with PRISMALENS_HOME unset the sim's API and Vite get the sim's own workspace", () => {
@@ -84,6 +87,10 @@ test("the sim env carries the API port, UI port, frontend URL and an unset CORS 
 });
 
 test("an exported PRISMALENS_CORS_ORIGIN wins over the frontend URL", () => {
-	const out = simDevEnv({ PRISMALENS_CORS_ORIGIN: "http://example.test:9" }, SIM, PORTS);
+	const out = simDevEnv(
+		{ PRISMALENS_CORS_ORIGIN: "http://example.test:9" },
+		SIM,
+		PORTS,
+	);
 	assert.equal(out.PRISMALENS_CORS_ORIGIN, "http://example.test:9");
 });
