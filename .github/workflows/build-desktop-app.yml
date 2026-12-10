@@ -176,10 +176,23 @@ jobs:
         env:
           ZIP: ${{ steps.zip.outputs.name }}
         run: |
-          # Found from the listing: Windows's unzip wildcard never crosses a "/", so "*esources/..." matched nothing there.
-          entry=$(unzip -Z1 "$ZIP" | grep -iE '(^|[/\\])resources[/\\]app-owner\.json$' | head -n1 || true)
-          [ -n "$entry" ] || { echo "::error::no resources/app-owner.json in $ZIP"; unzip -Z1 "$ZIP" | grep -i resources | head -20; exit 1; }
-          stamp=$(unzip -p "$ZIP" "$(printf '%s' "$entry" | sed 's/[][*?\\]/\\&/g')")
+          # Python's zipfile, which every hosted image has: windows-2022's Git Bash dropped unzip.
+          for py in python3 python; do "$py" -c 'import zipfile' 2>/dev/null && break; py=; done
+          [ -n "$py" ] || { echo "::error::no Python on this runner to read $ZIP"; exit 1; }
+          rc=0
+          stamp=$("$py" - "$ZIP" <<'PY'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          want = "resources/app-owner.json"
+          hit = [n for n in names if ("/" + n.replace(chr(92), "/").lower()).endswith("/" + want)]
+          if not hit:
+              print("\n".join(n for n in names if "resources" in n.lower())[:2000], file=sys.stderr)
+              sys.exit(3)
+          sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read(hit[0]).decode())
+          PY
+          ) || rc=$?
+          [ "$rc" != 3 ] || { echo "::error::no resources/app-owner.json in $ZIP"; exit 1; }
+          [ "$rc" = 0 ] || { echo "::error::could not read $ZIP (exit $rc)"; exit 1; }
           [ "$stamp" = '{"kind":"zip"}' ] || { echo "::error::the zip's stamp is '$stamp'"; exit 1; }
           echo "ok: $stamp"
 
