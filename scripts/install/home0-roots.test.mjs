@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { homeRootCases } from "./home-roots.mjs";
-import { inventory, makeLegacyHome } from "./legacy-home.mjs";
+import { copyLegacyHome, inventory } from "./legacy-home-from-release.mjs";
 
 const INSTALLER = fileURLToPath(new URL("./install.sh", import.meta.url));
 const HOME_ROOTS_JSON = fileURLToPath(
@@ -71,6 +71,9 @@ const SH = findSh();
 const shSkip = SH
 	? false
 	: "needs sh with tar and sha256sum (covered by CI: ci.yml lint ubuntu-latest)";
+const legacyHomeSkip = process.env.PRISMALENS_LEGACY_HOME
+	? false
+	: "PRISMALENS_LEGACY_HOME unset (no built 0.5.x release home; covered by CI: ci.yml lint ubuntu-latest)";
 
 const toShPath = (p) =>
 	WIN
@@ -234,7 +237,7 @@ for (const c of cases) {
 		}
 	} else {
 		test(`install.sh install and --uninstall succeed for ${c.name} and keep a 0.5.x home intact`, {
-			skip: shSkip,
+			skip: shSkip || legacyHomeSkip,
 		}, () => {
 			const work = mkdtempSync(join(scratch, "ok-"));
 			const mirror = join(work, "mirror");
@@ -247,7 +250,7 @@ for (const c of cases) {
 			);
 			const homeFs = fromShPath(concrete.home);
 			mkdirSync(homeFs, { recursive: true });
-			makeLegacyHome(homeFs);
+			copyLegacyHome(homeFs);
 			const before = inventory(homeFs);
 
 			const env = {
@@ -323,7 +326,7 @@ for (const shape of ["R1", "equal", "H-in-I", "I-in-H"]) {
 		["uninstall", ["--uninstall"]],
 	]) {
 		test(`install.sh ${action} refuses ${shape} while preserving 0.5.x home bytes`, {
-			skip: shSkip,
+			skip: shSkip || legacyHomeSkip,
 		}, () => {
 			const work = mkdtempSync(join(scratch, `preserve-${shape}-`));
 			const mirror = join(work, "mirror");
@@ -360,7 +363,7 @@ for (const shape of ["R1", "equal", "H-in-I", "I-in-H"]) {
 			const cfg = configs[shape];
 			mkdirSync(fromShPath(cfg.instPath), { recursive: true });
 			mkdirSync(fromShPath(cfg.checkPath), { recursive: true });
-			makeLegacyHome(fromShPath(cfg.checkPath));
+			copyLegacyHome(fromShPath(cfg.checkPath));
 			const before = inventory(fromShPath(cfg.checkPath));
 
 			const r = runInstaller(

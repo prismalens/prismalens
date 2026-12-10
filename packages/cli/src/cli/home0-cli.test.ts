@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -172,25 +178,132 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 	);
 
 	it(
-		"refuses pl reset --yes under Vitest with PRISMALENS_HOME set and PRISMALENS_TEST_ROOT unset (R8) with exit 1 and deletes nothing",
+		"refuses pl reset --yes under Vitest when PRISMALENS_TEST_ROOT is unset (R8) with exit 1 and keeps seeded homes byte-identical",
 		() => {
-			const guardHome = mkdtempSync(join(scratch, "reset-guard-home-"));
-			const dbPath = join(guardHome, "prismalens.db");
-			const sentinel = join(guardHome, "sentinel.txt");
-			writeFileSync(dbPath, "");
-			writeFileSync(sentinel, "keep-me\n");
+			const caseDir = mkdtempSync(join(scratch, "reset-r8-"));
+			const userDir = join(caseDir, "user");
+			const dotHome = join(userDir, ".prismalens");
+			const envHome = join(caseDir, "env-home");
+			const dbBytes = Buffer.from("sqlite-placeholder-r8\n");
+			const sentinelBytes = Buffer.from("keep-me-r8\n");
+			mkdirSync(dotHome, { recursive: true });
+			mkdirSync(envHome, { recursive: true });
+			writeFileSync(join(dotHome, "prismalens.db"), dbBytes);
+			writeFileSync(join(dotHome, "sentinel.txt"), sentinelBytes);
+			writeFileSync(join(envHome, "prismalens.db"), dbBytes);
+			writeFileSync(join(envHome, "sentinel.txt"), sentinelBytes);
 
 			const r = runCli(["reset", "--yes"], {
+				HOME: userDir,
+				USERPROFILE: userDir,
+				APPDATA: join(caseDir, "appdata"),
+				LOCALAPPDATA: join(caseDir, "localappdata"),
+				XDG_CONFIG_HOME: join(caseDir, "xdg-config"),
+				XDG_DATA_HOME: join(caseDir, "xdg-data"),
+				XDG_STATE_HOME: join(caseDir, "xdg-state"),
+				XDG_CACHE_HOME: join(caseDir, "xdg-cache"),
 				VITEST: "1",
-				PRISMALENS_HOME: guardHome,
+				PRISMALENS_HOME: envHome,
 				PRISMALENS_TEST_ROOT: undefined,
 			});
 			expect(r.status).toBe(1);
-			expect(`${r.stdout}${r.stderr}`).toContain(
+			expect(r.stderr).toContain(
 				"tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config",
 			);
-			expect(existsSync(sentinel)).toBe(true);
-			expect(existsSync(dbPath)).toBe(true);
+			expect(readFileSync(join(dotHome, "prismalens.db"))).toEqual(dbBytes);
+			expect(readFileSync(join(dotHome, "sentinel.txt"))).toEqual(
+				sentinelBytes,
+			);
+			expect(readFileSync(join(envHome, "prismalens.db"))).toEqual(dbBytes);
+			expect(readFileSync(join(envHome, "sentinel.txt"))).toEqual(
+				sentinelBytes,
+			);
+		},
+		15_000,
+	);
+
+	it(
+		"refuses pl reset --yes under Vitest with PRISMALENS_TEST_ROOT set and PRISMALENS_HOME unset (R6) with exit 1 and keeps seeded .prismalens byte-identical",
+		() => {
+			const caseDir = mkdtempSync(join(scratch, "reset-r6-"));
+			const userDir = join(caseDir, "user");
+			const runRoot = join(caseDir, "run-root");
+			const dotHome = join(userDir, ".prismalens");
+			const dbBytes = Buffer.from("sqlite-placeholder-r6\n");
+			const sentinelBytes = Buffer.from("keep-me-r6\n");
+			mkdirSync(dotHome, { recursive: true });
+			mkdirSync(runRoot, { recursive: true });
+			writeFileSync(join(dotHome, "prismalens.db"), dbBytes);
+			writeFileSync(join(dotHome, "sentinel.txt"), sentinelBytes);
+
+			const r = runCli(["reset", "--yes"], {
+				HOME: userDir,
+				USERPROFILE: userDir,
+				APPDATA: join(caseDir, "appdata"),
+				LOCALAPPDATA: join(caseDir, "localappdata"),
+				XDG_CONFIG_HOME: join(caseDir, "xdg-config"),
+				XDG_DATA_HOME: join(caseDir, "xdg-data"),
+				XDG_STATE_HOME: join(caseDir, "xdg-state"),
+				XDG_CACHE_HOME: join(caseDir, "xdg-cache"),
+				VITEST: "1",
+				PRISMALENS_TEST_ROOT: runRoot,
+				PRISMALENS_HOME: undefined,
+			});
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(
+				"tests must set PRISMALENS_HOME to a temporary directory",
+			);
+			expect(readFileSync(join(dotHome, "prismalens.db"))).toEqual(dbBytes);
+			expect(readFileSync(join(dotHome, "sentinel.txt"))).toEqual(
+				sentinelBytes,
+			);
+		},
+		15_000,
+	);
+
+	it(
+		"refuses pl reset --yes under Vitest when PRISMALENS_HOME is outside PRISMALENS_TEST_ROOT (R7) with exit 1 and keeps seeded folders byte-identical",
+		() => {
+			const caseDir = mkdtempSync(join(scratch, "reset-r7-"));
+			const userDir = join(caseDir, "user");
+			const runRoot = join(caseDir, "run-root");
+			const dotHome = join(userDir, ".prismalens");
+			const outsideHome = join(caseDir, "outside-home");
+			const dbBytes = Buffer.from("sqlite-placeholder-r7\n");
+			const sentinelBytes = Buffer.from("keep-me-r7\n");
+			mkdirSync(dotHome, { recursive: true });
+			mkdirSync(runRoot, { recursive: true });
+			mkdirSync(outsideHome, { recursive: true });
+			writeFileSync(join(dotHome, "prismalens.db"), dbBytes);
+			writeFileSync(join(dotHome, "sentinel.txt"), sentinelBytes);
+			writeFileSync(join(outsideHome, "prismalens.db"), dbBytes);
+			writeFileSync(join(outsideHome, "sentinel.txt"), sentinelBytes);
+
+			const r = runCli(["reset", "--yes"], {
+				HOME: userDir,
+				USERPROFILE: userDir,
+				APPDATA: join(caseDir, "appdata"),
+				LOCALAPPDATA: join(caseDir, "localappdata"),
+				XDG_CONFIG_HOME: join(caseDir, "xdg-config"),
+				XDG_DATA_HOME: join(caseDir, "xdg-data"),
+				XDG_STATE_HOME: join(caseDir, "xdg-state"),
+				XDG_CACHE_HOME: join(caseDir, "xdg-cache"),
+				VITEST: "1",
+				PRISMALENS_TEST_ROOT: runRoot,
+				PRISMALENS_HOME: outsideHome,
+			});
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(
+				`tests must keep PRISMALENS_HOME inside the run root ${runRoot}, got ${outsideHome}`,
+			);
+			expect(readFileSync(join(dotHome, "prismalens.db"))).toEqual(dbBytes);
+			expect(readFileSync(join(dotHome, "sentinel.txt"))).toEqual(
+				sentinelBytes,
+			);
+			expect(readFileSync(join(outsideHome, "prismalens.db"))).toEqual(dbBytes);
+			expect(readFileSync(join(outsideHome, "sentinel.txt"))).toEqual(
+				sentinelBytes,
+			);
 		},
 		15_000,
 	);
