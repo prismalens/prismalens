@@ -31,6 +31,7 @@ import {
 	type UpdateChannel,
 	updateActionFor,
 	updateCheckDisabledBy,
+	WORKSPACE_LOCK_FILE,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
 import {
@@ -118,6 +119,7 @@ import {
 	backendSpawn,
 	backendUrl,
 	nextFreePort,
+	notReadyMessage,
 	OLDER_BACKEND_DIALOG,
 	pairOperatorSpawn,
 	planLaunch,
@@ -128,6 +130,7 @@ import {
 	serviceStartCommands,
 	stopDialog,
 	type Target,
+	type WaitedOn,
 } from "./supervisor.js";
 import { trayStatus } from "./tray.js";
 import {
@@ -494,7 +497,7 @@ function protocol(): "http" | "https" {
 async function boot(): Promise<void> {
 	if (DEV_URL) {
 		owned = false;
-		return connectTo(DEV_URL);
+		return connectTo(DEV_URL, { kind: "dev" });
 	}
 	wsl = readWslSettings();
 	inWsl = wslActive(process.platform, wsl);
@@ -515,7 +518,15 @@ async function boot(): Promise<void> {
 	owned = plan.kind === "spawn";
 	if (plan.kind === "spawn") await spawnOwned(plan.target);
 	if (plan.kind === "service" && service) startService(service.unitPath);
-	await connect(plan.target);
+	const lockPath = join(dir, WORKSPACE_LOCK_FILE);
+	await connect(
+		plan.target,
+		plan.kind === "attach"
+			? { kind: "attach", pid: plan.pid, lockPath }
+			: plan.kind === "service"
+				? { kind: "service" }
+				: { kind: "spawn", lockPath },
+	);
 }
 
 /** Spawn `pl up` on the workspace's own port, refusing one something else holds. */
@@ -683,7 +694,7 @@ async function bootWsl(): Promise<void> {
 		return leaveOrRetry(nothingRunningChoice(wsl, response));
 	}
 	owned = false;
-	await connect(plan.target);
+	await connect(plan.target, { kind: "wsl", distro: wsl.distro ?? null });
 }
 
 async function leaveOrRetry(choice: NothingRunningChoice): Promise<void> {
@@ -776,18 +787,18 @@ function startService(unitPath: string): void {
 	}
 }
 
-async function connect(target: Target): Promise<void> {
-	return connectTo(backendUrl(target));
+async function connect(target: Target, on: WaitedOn): Promise<void> {
+	return connectTo(backendUrl(target), on);
 }
 
-async function connectTo(url: string): Promise<void> {
+async function connectTo(url: string, on: WaitedOn): Promise<void> {
 	baseUrl = url;
 	const healthy = await Promise.race([
 		waitForHealth(baseUrl, READY_TIMEOUT_MS),
 		owned ? exited.then(() => null) : new Promise<never>(() => {}),
 	]);
 	if (healthy === null) throw new BackendExited();
-	if (!healthy) throw new Error(`Backend not ready at ${baseUrl}`);
+	if (!healthy) throw new Error(notReadyMessage(baseUrl, READY_TIMEOUT_MS, on));
 	await pairWindow(workspaceDir());
 	const [themeCookie] = await session.defaultSession.cookies.get({
 		url: baseUrl,
@@ -973,7 +984,7 @@ async function showStop(input: {
 			return;
 		}
 		if (DEV_URL) {
-			await connectTo(DEV_URL);
+			await connectTo(DEV_URL, { kind: "dev" });
 		} else {
 			const target: Target = {
 				protocol: protocol(),
@@ -981,7 +992,10 @@ async function showStop(input: {
 				port: portOverride ?? ensureInstanceFile(workspaceDir()).port,
 			};
 			await spawnOwned(target);
-			await connect(target);
+			await connect(target, {
+				kind: "spawn",
+				lockPath: join(workspaceDir(), WORKSPACE_LOCK_FILE),
+			});
 		}
 		if (!booted) {
 			afterBoot();
@@ -1185,7 +1199,10 @@ async function startOnPort(port: number): Promise<void> {
 	const target: Target = { protocol: protocol(), host: "127.0.0.1", port };
 	try {
 		await spawnOwned(target);
-		await connect(target);
+		await connect(target, {
+			kind: "spawn",
+			lockPath: join(workspaceDir(), WORKSPACE_LOCK_FILE),
+		});
 		if (!booted) {
 			afterBoot();
 			return;

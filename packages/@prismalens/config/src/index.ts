@@ -129,6 +129,11 @@ export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
 } from "./utils/node-version.js";
+export {
+	PID_REUSE_SLACK_MS,
+	processStartMs,
+	startedAfterLock,
+} from "./utils/process-start.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export { FILE_SUFFIX, SecretEnvVars, secretFileName } from "./utils/secrets.js";
