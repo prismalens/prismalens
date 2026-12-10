@@ -17,7 +17,7 @@ A frontend unit test that reaches the API fails (`packages/frontend/src/test-set
 
 On CI, an api or frontend test that spends over 40% of its timeout fails (`VITEST_TIMEOUT_BUDGET`, read by `scripts/lib/timeout-budget-reporter.mjs`; each turbo test task passes the variable through).
 
-`test-later` in `ci.yml` runs the api's tests again with the clock 40 days ahead (libfaketime). It runs every api test but `test/scenarios/agent-browser.int.spec.ts`, whose real browser has no coherent clock. So a test written against today's date fails on its PR: use fake timers or a measured timeout.
+`test-later` in `ci.yml` runs the api's tests again with the clock 40 days ahead (libfaketime). It skips the browser specs, whose real browser has no coherent clock. So a test written against today's date fails on its PR: use fake timers or a measured timeout.
 
 API code reads time and signals through `src/core/clock.ts` and `src/infrastructure/dispatch/process-signals.ts`; Biome forbids direct calls.
 
@@ -57,8 +57,8 @@ A PR never waits on a live model, and nothing here spends money on one.
 
 | Check | Model | Runs |
 | --- | --- | --- |
-| `test`, `packed-intake`, `packed-upgrade-smoke`, `gate-side-checks` | the scripted ACP agent, `scripts/fakes/fake-acp-agent.mjs` | on a PR that changes what they read (`ci.yml`, `proofs.yml`); side checks on three OSes nightly and on `main`, Linux only on a release PR |
-| `harness-admission`: the admission (R1-R11) and the behaviour matrix, one leg per agent | the real pinned agent, its model calls served by aimock from `scripts/fakes/scenarios/` | `main`, nightly; non-draft PRs with the `agents` tier on: release, pin-bump, no-code, `full-ci` or `tool-search` (`proofs.yml`) |
+| `test`, `packed-intake`, `gate-side-checks` | the scripted ACP agent, `scripts/fakes/fake-acp-agent.mjs` | on a PR that changes what they read (`ci.yml`, `proofs.yml`); side checks on three OSes nightly, Linux only on a release PR |
+| `harness-admission`: the admission (R1-R11) and the behaviour matrix, one leg per agent | the real pinned agent, its model calls served by aimock from `scripts/fakes/scenarios/` | nightly; non-draft PRs with the `agents` tier on: release, pin-bump, no-code, `full-ci` or `tool-search` (`proofs.yml`) |
 | protocol probe and pin bump | none | nightly and daily (`agent-release-watch.yml`) |
 | `harness-admission-live`, `packed-intake-live` | the real pinned OpenCode on its free model | on dispatch with `live`, and before a release (`nightly.yml`) |
 

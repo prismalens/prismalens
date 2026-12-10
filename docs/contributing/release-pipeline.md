@@ -78,7 +78,7 @@ To inspect the adapters tarball, run `pnpm --filter @prismalens/agent-adapters p
 - Each check runs in its own throwaway HOME, workspace and port, with an agent-free PATH and the fake ACP agent; PostHog and GitHub requests go to a local stub.
 - CI passes `--no-skip`, so a SKIP fails.
 - `rollback` is N/A off Linux, because the trial runs under systemd, and skipped on Linux without a systemd user manager or when a `prismalens.service` exists.
-- `Gate side checks` in `proofs.yml` runs on three OSes nightly and on a code push to `main`; a qualifying PR (release, packaging, `full-ci`) runs Linux only, since a third of PR macOS jobs got no runner (#1292).
+- `Gate side checks` in `proofs.yml` runs on three OSes nightly; a qualifying PR (release, packaging, `full-ci`) runs Linux only (#1292, #1412).
 
 `pnpm gate:upgrade-chain <dir-with-tarball>` is the chain behind the release's `upgrade-chain`. It runs a local registry that proxies npm and carries the tarball, installs the oldest stable release from 0.6.0 on, and upgrades it release by release to the tarball with each release's own `pl upgrade`, booting after every hop and checking that an incident written by the oldest release survives. The oldest also upgrades straight to the tarball. 0.6.0, with no predecessor, is cold-installed, then switches channels. A later candidate with none, or a 0.5.x draft, fails; 0.5.x tarballs run as 0.6.0.
 

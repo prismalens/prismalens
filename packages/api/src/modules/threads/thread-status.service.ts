@@ -20,6 +20,7 @@ import {
 	PrChecksSchema,
 	pendingAsks,
 	projectAsks,
+	TERMINAL_WORKFLOW_STATUSES,
 	type ThreadAsks,
 	type ThreadStatusInfo,
 	threadStatus,
@@ -213,21 +214,20 @@ export class ThreadStatusService {
 			{ blocked: boolean; mode?: ReturnType<typeof FailureModeSchema.parse> }
 		>();
 		if (!ids.length) return out;
+		// The status filter is in this one query: a nested select is a second read, null once the thread is deleted.
 		const rows = await this.prisma.threadWake.findMany({
-			where: { investigationId: { in: ids }, kind: "limit" },
-			orderBy: { createdAt: "desc" },
-			select: {
-				investigationId: true,
-				state: true,
-				payload: true,
-				investigation: { select: { status: true } },
+			where: {
+				investigationId: { in: ids },
+				kind: "limit",
+				investigation: { status: { in: [...TERMINAL_WORKFLOW_STATUSES] } },
 			},
+			orderBy: { createdAt: "desc" },
+			select: { investigationId: true, state: true, payload: true },
 		});
 		const seen = new Set<string>();
 		for (const r of rows) {
 			if (seen.has(r.investigationId)) continue;
 			seen.add(r.investigationId);
-			if (!isWorkflowTerminal(r.investigation.status)) continue;
 			let payload: { mode?: unknown; gaveUp?: unknown; blocked?: unknown } = {};
 			try {
 				payload = JSON.parse(r.payload ?? "{}") as typeof payload;

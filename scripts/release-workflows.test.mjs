@@ -220,6 +220,46 @@ test("nightly runs the Windows basic journeys and the crash-reopen journey at it
 	assert.match(run("success"), /the Windows journeys `success`/);
 });
 
+test("nightly runs the macOS basic journeys that left the push to main at its ref, and a red macOS leg keeps the issue open", () => {
+	const { jobs } = workflow("nightly.yml");
+	assert.deepEqual(jobs["macos-journeys"].with, {
+		ref: "${{ inputs.ref }}",
+		linux: "[]",
+		windows: "[]",
+		macos: "[1, 2]",
+	});
+	assert.equal(jobs["macos-journeys"].if, jobs.proofs.if);
+	assert.equal(workflow("ci.yml").jobs.e2e.with, undefined);
+	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
+		(s) => String(s.uses).startsWith("actions/checkout@"),
+	);
+	assert.deepEqual(checkout.with, { ref: "${{ inputs.ref }}" });
+	assert.ok(jobs.report.needs.includes("macos-journeys"));
+	const step = jobs.report.steps.find((s) => s.id === "night");
+	assert.equal(step.env.MACOS, "${{ needs.macos-journeys.result }}");
+	const dir = mkdtempSync(join(tmpdir(), "pl-report-"));
+	const run = (macos) =>
+		runStep(
+			step,
+			{
+				PROOFS: "success",
+				WINDOWS: "success",
+				MACOS: macos,
+				PUBLISH: "skipped",
+				LIVE: "success success success",
+				RUNNER_TEMP: dir,
+				REPO: "prismalens/prismalens",
+				RUN_URL: "u",
+				RUN_ID: "1",
+			},
+			{ gh: "true" },
+		).out;
+	assert.match(run("failure"), /^ok=false$/m);
+	assert.match(run("cancelled"), /^ok=false$/m);
+	assert.match(run("success"), /^ok=true$/m);
+	assert.match(run("failure"), /the macOS journeys `failure`/);
+});
+
 test("a night with NIGHTLY_ENABLED unset says it was skipped and touches no issue", () => {
 	const { jobs } = workflow("nightly.yml");
 	const gate = jobs.report.steps.find((s) => s.id === "gate");
@@ -520,7 +560,7 @@ test("the lint job may read the issues its quarantine check looks up (#1154)", (
 	});
 });
 
-test("draft code changes run install ownership on three OSes and skip packing and clock-ahead tests", () => {
+test("draft code changes run install ownership on Linux, leave macOS and Windows to the nightly, and skip packing and clock-ahead tests", () => {
 	const { jobs } = workflow("ci.yml");
 	// A draft plan turns `ship` off (ci-plan.test.mjs), which skips `pack`.
 	assert.equal(jobs.pack.if, "needs.changes.outputs.ship == 'true'");
@@ -532,14 +572,24 @@ test("draft code changes run install ownership on three OSes and skip packing an
 	const proofs = workflow("proofs.yml").jobs;
 	assert.equal(
 		proofs.pack.if,
-		"(inputs.full || inputs.sim || (inputs.code && !inputs.pull_request)) && !github.event.pull_request.draft",
+		"(inputs.full || inputs.sim || (inputs.code && !inputs.ci)) && !github.event.pull_request.draft && (inputs.tarballs == '' || inputs.ref != '')",
 	);
 	assert.equal(proofs["update-ownership"].if, "inputs.ownership");
-	assert.deepEqual(proofs["update-ownership"].strategy.matrix.os, [
+	assert.equal(
+		proofs["update-ownership"].strategy.matrix.os,
+		"${{ fromJSON(inputs.ownership_os) }}",
+	);
+	const { inputs } = workflow("proofs.yml").on.workflow_call;
+	assert.deepEqual(JSON.parse(inputs.ownership_os.default), [
 		"ubuntu-latest",
 		"macos-latest",
 		"windows-latest",
 	]);
+	assert.equal(jobs.proofs.with.ownership_os, '["ubuntu-latest"]');
+	assert.equal(
+		Object.hasOwn(workflow("nightly.yml").jobs.proofs.with, "ownership_os"),
+		false,
+	);
 	assert.equal(jobs.build.if, "needs.changes.outputs.code == 'true'");
 	assert.equal(
 		jobs.lint.if,
@@ -583,7 +633,6 @@ const DRAFT_RESULTS = {
 	pack: "skipped",
 	"packed-smoke": "skipped",
 	"packed-intake": "skipped",
-	"packed-upgrade-smoke": "skipped",
 	lint: "success",
 	e2e: "skipped",
 	installer: "skipped",
@@ -663,7 +712,6 @@ test("CI gate accepts a reused release PR's skips of unit tests and lint only wh
 		pack: "success",
 		"packed-smoke": "success",
 		"packed-intake": "success",
-		"packed-upgrade-smoke": "success",
 		installer: "success",
 		lint: "skipped",
 		e2e: "skipped",
@@ -742,11 +790,29 @@ function runWithPnpm(step, env, cwd, stub = "") {
 	return { calls: readFileSync(log, "utf8").trim().split("\n"), stdout };
 }
 
-test("the api's shard is skipped only when the plan's `api` is false; any other value runs it", () => {
+test("the packages' unit tests are skipped only when the plan's `packages` is false, so turbo never runs an empty --affected", () => {
+	const step = ciStep("test", "Test with coverage thresholds");
+	assert.equal(step.env.PACKAGES, "${{ needs.changes.outputs.packages }}");
+	const off = runWithPnpm(step, { PACKAGES: "false", AFFECTED: "--affected" });
+	assert.deepEqual(off.calls, [""]);
+	assert.equal(
+		off.stdout,
+		"the plan's units are the affected packages, and none but the api is one\n",
+	);
+	// Any other value reaches the gated turbo run, its last line.
+	assert.equal(
+		step.run.trim().split("\n").at(-1),
+		"node scripts/warnings-gate.mjs unit -- pnpm turbo run test --filter='!@prismalens/api' $AFFECTED",
+	);
+	assert.match(step.run, /^if \[ "\$PACKAGES" = "false" \]; then/);
+});
+
+test("the api's shard is skipped only when the plan's `api` is false; any other value runs its selection into its own blob", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-shard-"));
 	mkdirSync(join(dir, "packages", "api"), { recursive: true });
 	const step = ciStep("test", "Test the api's shard");
-	const off = runWithPnpm(step, { API: "false", PART: "api-1" }, dir);
+	const replay = "test/scenarios/limits-replay.int.spec.ts";
+	const off = runWithPnpm(step, { API: "false", PART: "api", SELECT: "" }, dir);
 	assert.deepEqual(off.calls, [""]);
 	assert.equal(
 		off.stdout,
@@ -755,14 +821,14 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	for (const api of ["true", ""]) {
 		const { calls, stdout } = runWithPnpm(
 			step,
-			{ API: api, PART: "api-2" },
+			{ API: api, PART: "api-replay", SELECT: replay },
 			dir,
 		);
 		assert.deepEqual(
 			calls,
 			[
 				"turbo run build --filter=@prismalens/api...",
-				"exec vitest run --coverage --shard=2/2 --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs",
+				`exec vitest run --coverage ${replay} --outputFile.blob=.vitest/blob/api-replay.json --reporter=default --reporter=blob --reporter=../../scripts/lib/timeout-budget-reporter.mjs`,
 			],
 			api,
 		);
@@ -770,7 +836,28 @@ test("the api's shard is skipped only when the plan's `api` is false; any other 
 	}
 });
 
-test("a draft that changes a @reset-data spec runs the reset projects with one worker", () => {
+test("the limits replay runs in its own leg in both clock modes, and the api's other legs exclude it", () => {
+	const { jobs } = workflow("ci.yml");
+	const replay = "test/scenarios/limits-replay.int.spec.ts";
+	const legs = {
+		api: `--exclude ${replay}`,
+		"api-replay": replay,
+	};
+	assert.deepEqual(jobs.test.strategy.matrix.include, [
+		{ part: "packages" },
+		...Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+	]);
+	assert.deepEqual(
+		jobs["test-later"].strategy.matrix.include,
+		Object.entries(legs).map(([part, vitest]) => ({ part, vitest })),
+	);
+	const later = jobs["test-later"].steps.find((s) => s.name === "Test");
+	assert.equal(later.env.SELECT, "${{ matrix.vitest }}");
+	assert.match(later.run, /vitest run \$SELECT --exclude /);
+});
+
+/** A git repo with a frontend e2e tree, committed as `base`, and a helper to commit a change on top. */
+function draftRepo() {
 	const repo = mkdtempSync(join(tmpdir(), "pl-draft-e2e-"));
 	const git = (...args) => {
 		const r = spawnSync(
@@ -780,31 +867,69 @@ test("a draft that changes a @reset-data spec runs the reset projects with one w
 		);
 		assert.equal(r.status, 0, r.stderr);
 	};
-	const journeys = join(repo, "packages", "frontend", "e2e", "journeys");
-	const spec = join(journeys, "wipe.spec.ts");
-	mkdirSync(journeys, { recursive: true });
+	const e2e = join(repo, "packages", "frontend", "e2e");
+	mkdirSync(join(e2e, "journeys"), { recursive: true });
 	git("init", "-q");
-	writeFileSync(spec, 'test("wipes @reset-data", () => {});\n');
+	for (const f of [
+		"journeys/wipe.spec.ts",
+		"journeys/other.spec.ts",
+		"steps.ts",
+	])
+		writeFileSync(join(e2e, f), "// base\n");
 	git("add", ".");
 	git("commit", "-qm", "base");
-	writeFileSync(spec, 'test("wipes twice @reset-data", () => {});\n');
-	git("commit", "-qam", "change the reset spec");
+	const change = (/** @type {Record<string, string | null>} */ files) => {
+		for (const [f, text] of Object.entries(files))
+			if (text === null) git("rm", "-q", join(e2e, f));
+			else writeFileSync(join(e2e, f), text);
+		git("add", "-A");
+		git("commit", "-qm", "change");
+		return runStep(ciStep("e2e-changed", "Specs this PR changes"), {}, {}, repo)
+			.out;
+	};
+	return { repo, change };
+}
 
-	const specs = runStep(
-		ciStep("e2e-changed", "Specs this PR changes"),
-		{},
-		{},
-		repo,
+test("a draft runs the spec files it changes by name, not every spec that imports a changed module", () => {
+	const { repo, change } = draftRepo();
+	assert.equal(
+		change({
+			"journeys/wipe.spec.ts": 'test("wipes @reset-data", () => {});\n',
+		}),
+		"count=1\nselect=e2e/journeys/wipe.spec.ts\n",
 	);
-	assert.equal(specs.out, "count=1\n");
 	const run = ciStep("e2e-changed", "Run the changed specs");
 	assert.equal(run.if, "steps.specs.outputs.count != '0'");
-	assert.deepEqual(runWithPnpm(run, {}, repo).calls, [
-		"build",
-		"--filter @prismalens/frontend exec playwright install chromium",
-		"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys --only-changed=HEAD^1 --pass-with-no-tests",
-		"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 --only-changed=HEAD^1 --pass-with-no-tests",
-	]);
+	assert.equal(run.env.SELECT, "${{ steps.specs.outputs.select }}");
+	assert.deepEqual(
+		runWithPnpm(run, { SELECT: "e2e/journeys/wipe.spec.ts" }, repo).calls,
+		[
+			"build",
+			"--filter @prismalens/frontend exec playwright install chromium",
+			"--filter @prismalens/frontend test:e2e --project=chromium --project=journeys e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+			"--filter @prismalens/frontend test:e2e --project=chromium-reset --project=journeys-reset --workers=1 e2e/journeys/wipe.spec.ts --pass-with-no-tests",
+		],
+	);
+	const basic = ciStep("e2e-changed", "Run the changed basic journeys");
+	assert.equal(basic.env.SELECT, "${{ steps.specs.outputs.select }}");
+	assert.deepEqual(
+		runWithPnpm(basic, { ...basic.env, SELECT: "e2e/a.spec.ts" }).calls,
+		[
+			"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 e2e/a.spec.ts --pass-with-no-tests",
+		],
+	);
+});
+
+test("a draft that changes an e2e helper or fixture runs the specs that import it; one that only deletes a spec runs none", () => {
+	const { change } = draftRepo();
+	assert.equal(
+		change({ "steps.ts": "// helper\n", "journeys/wipe.spec.ts": "// b\n" }),
+		"count=2\nselect=--only-changed=HEAD^1\n",
+	);
+	assert.equal(
+		change({ "journeys/other.spec.ts": null }),
+		"count=0\nselect=\n",
+	);
 });
 
 test("draft E2E runs changed basic journeys separately in built mode", () => {
@@ -815,10 +940,8 @@ test("draft E2E runs changed basic journeys separately in built mode", () => {
 		PRISMALENS_E2E_BUILT: "1",
 		PRISMALENS_SIM_PREBUILT: "1",
 		PRISMALENS_E2E_BASIC_ONLY: "1",
+		SELECT: "${{ steps.specs.outputs.select }}",
 	});
-	assert.deepEqual(runWithPnpm(step, step.env).calls, [
-		"--filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 --only-changed=HEAD^1 --pass-with-no-tests",
-	]);
 });
 
 test("the registry guard skips its steps only on a release PR of release metadata", () => {

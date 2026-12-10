@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       macos:
-        description: "macOS basic-journey legs as JSON; ci.yml passes them on a push to main only"
+        description: "macOS basic-journey legs as JSON; nightly.yml passes them"
         type: string
         default: "[]"
       # Nightly's Windows reopen evidence (#1334 L3-06): Windows legs only, at the night's ref.
@@ -65,8 +65,9 @@ env:
   E2E_REPEAT: ${{ inputs.repeat_each || 1 }}
 
 # Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older run's shards.
+# Nightly calls this twice at once; its macOS call takes its own group so neither cancels the other.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}${{ inputs.macos != '' && inputs.macos != '[]' && '-macos' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -369,6 +370,8 @@ jobs:
         shard: ${{ fromJSON(inputs.macos || '[]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

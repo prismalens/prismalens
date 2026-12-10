@@ -49,8 +49,11 @@ on:
       - "scripts/lib/app-boot-retry.mjs"
       - "packages/@prismalens/config/src/utils/windows-powershell.ts"
       - ".release-please-manifest.json"
-  schedule:
-    - cron: "11 4 * * *"
+  # Daily after the agent probe, which itself runs after Nightly: one scheduled fanout at a time.
+  workflow_run:
+    workflows: ["Agent releases (probe and pin bumps)"]
+    types: [completed]
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -63,9 +66,9 @@ on:
 permissions:
   contents: read
 
-# Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older one's proof.
+# A newer push to main cancels the smoke it supersedes, as in ci.yml (#1412).
 concurrency:
-  group: cross-os-smoke-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: cross-os-smoke-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -149,8 +152,10 @@ jobs:
     steps:
       # ci.yml's `Pack npm tarball` job packs the same commit; wait for it and take its
       # artifact (#885). Anything but a green pack there falls through to packing below.
+      # Only a push or a PR has a ci.yml run on its commit; a daily smoke packs at once.
       - name: Reuse the tarball from ci.yml's pack job
         id: reuse
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

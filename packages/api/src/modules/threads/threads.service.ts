@@ -781,7 +781,9 @@ export class ThreadsService {
 		for (const r of rows) {
 			if (seen.has(r.investigationId)) continue;
 			seen.add(r.investigationId);
-			if (!isWorkflowTerminal(r.investigation.status)) continue;
+			// A nested select is a second read: a thread deleted between the two comes back null.
+			if (!r.investigation || !isWorkflowTerminal(r.investigation.status))
+				continue;
 			let payload: {
 				mode?: unknown;
 				gaveUp?: unknown;

@@ -2,7 +2,8 @@
 
 Minor release {{VERSION}}: the per-release checklist. The walk is the full walk; what a minor release does is in [RELEASING.md](https://github.com/prismalens/prismalens/blob/main/RELEASING.md).
 
-- [ ] **`CI gate` green on the release PR's base SHA.** It already proves the install, a run from an alert in to an investigation out, the side checks on Linux, macOS and Windows, the upgrade chain from every published release, and the browser suite.
+- [ ] **`CI gate` green on the release PR's base SHA.** It proves the install, a run from an alert in to an investigation out, and the browser suite.
+- [ ] **Nightly green on the base SHA**, dispatched as [the workflows README](https://github.com/prismalens/prismalens/blob/main/.github/workflows/README.md) says. It proves the side checks on three OSes, `pl service`, agent admission and the macOS and Windows journeys.
 - [ ] **Full manual walk**, every step CI cannot prove, none carried forward:
   - one real, signed-in agent run per agent and per OS;
   - `pl doctor`, and a private-repo clone through the real credential helper;

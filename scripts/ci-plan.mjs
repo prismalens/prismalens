@@ -8,12 +8,14 @@
 //   e2e     "false": neither the frontend nor the api, nor anything they depend on, changed.
 //   intake  "false": nothing the packed tarball (the `prismalens` package) is built from changed.
 //   ship    "false": nothing `pack` and `packed-smoke` pack or boot changed.
-//   ownership "false": nothing the install-ownership proof installs changed: the desktop app's closure, the CLI, the installers.
+//   ownership "false": nothing the install-ownership proof installs changed: the desktop app's closure, the CLI, the installers;
+//           or the PR changes only data the app reads (DATA), such as the model catalogue.
 //   sim     "false": nothing the sim's proof specs drive changed: the tarball's closure, the UI, the sim.
 //   proofs  "false": no `proofs.yml` job would run, so it is not called.
 //   units   "affected": every `code` reason is a package, so unit tests run for turbo's affected packages only;
-//           `api` "false" then skips the api's shards, its floors and its clock-ahead run.
-//   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS, service and upgrade-chain proofs.
+//           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
+//           other packages' unit tests.
+//   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
 //   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
 //           run, e2e and lint do not repeat, the shipping proofs still run, and `Base run passed` waits for the base's push run.
@@ -124,7 +126,6 @@ export const WORKFLOW_JOBS = {
 			pack: ["ship"],
 			"packed-smoke": ["ship"],
 			"packed-intake": ["intake"],
-			"packed-upgrade-smoke": ["intake"],
 			installer: ["installer"],
 			lint: [],
 			e2e: ["e2e"],
@@ -137,7 +138,7 @@ export const WORKFLOW_JOBS = {
 		top: PROOF_TIERS,
 		jobs: {
 			pack: [],
-			// No PR runs these; main and the nightly do.
+			// No ci.yml run runs these; the nightly does.
 			"macos-tests": [],
 			"windows-tests": [],
 			"update-ownership": ["ownership"],
@@ -146,7 +147,6 @@ export const WORKFLOW_JOBS = {
 			"gate-side-checks": ["full"],
 			"agent-legs": ["agents"],
 			"harness-admission": ["agents"],
-			"upgrade-chain": ["full"],
 			"import-scan-trace": ["scan"],
 			"sim-specs": ["sim"],
 		},
@@ -247,12 +247,11 @@ const OUTSIDE = [
 		["agents"],
 	],
 	[/^scripts\/agent-locks\//, ["agents"]],
+	// Only release.yml runs the upgrade chain; its tests run in `lint`.
+	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
+	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
 	[
-		/^scripts\/(gate-side-checks|packed-upgrade-chain)(\.test)?\.mjs$/,
-		["full"],
-	],
-	[
-		/^scripts\/lib\/(service-proof|service-proof-launchd|service-stops|gate-portable|gate-service-sandbox|upgrade-chain)(\.test)?\.mjs$/,
+		/^scripts\/lib\/(service-proof|service-proof-launchd|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
 	],
 	[
@@ -275,7 +274,7 @@ const OUTSIDE = [
 		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
 		["ship"],
 	],
-	[/^scripts\/(packed-intake|packed-upgrade-smoke)\.mjs$/, ["intake"]],
+	[/^scripts\/packed-intake\.mjs$/, ["intake"]],
 	[
 		/^scripts\/(install-ownership-proof|lib\/install-proof-github)\.mjs$/,
 		["ownership"],
@@ -300,6 +299,11 @@ const OUTSIDE = [
 		/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.base\.json|patches\/.*)$/,
 		["code", "e2e", "intake", "ship", "agents", "ownership", "sim"],
 	],
+];
+
+/** Data the app reads at run time; a PR of these alone installs nothing differently (#1408 ran 81 minutes of ownership proofs). */
+export const DATA = [
+	/^packages\/@prismalens\/config\/src\/(acp-registry|providers\/[^/]+)\.json$/,
 ];
 
 /** @param {string} file @returns {Tier[]} */
@@ -337,7 +341,7 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   workflows?: Record<string, Tier[]>,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -420,13 +424,15 @@ export function plan(input) {
 				result.scan ||
 				agentLegs),
 		api: result.units === "all" || affected.includes("@prismalens/api"),
+		packages:
+			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
 	};
 }
 
 /**
  * The plan's tiers before the draft cut and the derived `proofs` and `api`.
  * @param {PlanInput} input
- * @returns {Omit<PlanResult, "proofs" | "api">}
+ * @returns {Omit<PlanResult, "proofs" | "api" | "packages">}
  */
 function planFull({
 	event,
@@ -537,6 +543,7 @@ function planFull({
 	for (const [tier, names] of Object.entries(TIER_PACKAGES))
 		if (names.some((p) => affected.includes(p)))
 			need.add(/** @type {Tier} */ (tier));
+	if (files.every((f) => DATA.some((p) => p.test(f)))) need.delete("ownership");
 	if (directlyChangesCli(files)) {
 		need.add("full");
 		need.add("ownership");
@@ -802,6 +809,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`proofs=${result.proofs}`,
 		`units=${result.units}`,
 		`api=${result.api}`,
+		`packages=${result.packages}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,

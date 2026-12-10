@@ -1,14 +1,11 @@
 # Mutation testing: StrykerJS breaks the guarded code and checks a test goes red.
 #
-# Weekly and on demand, never on PRs: a full run takes hours. Scoped to the
+# On demand only, never on a schedule or a PR: a full run takes hours of the shared runners PRs wait on. Scoped to the
 # permission policy, device pairing, the API's guards and dispatch, where a test
 # that cannot fail costs the most. A survived mutant is reported, not failed.
 name: Mutation testing
 
 on:
-  schedule:
-    # Saturday is this repo's quietest CI day; off the hour, when GitHub delays scheduled runs.
-    - cron: "37 1 * * 6" # Saturdays 01:37 UTC
   workflow_dispatch:
 
 permissions:

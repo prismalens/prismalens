@@ -34,6 +34,38 @@ function transaction(id: number) {
 	return entry;
 }
 
+/**
+ * A deferred BEGIN that reads, then writes, gets SQLITE_BUSY at once when another process holds
+ * the write lock: SQLite runs no busy handler on that upgrade. IMMEDIATE waits up to the timeout (#1417).
+ */
+async function begin(
+	isolationLevel: Parameters<SqlDriverAdapter["startTransaction"]>[0],
+): Promise<Transaction> {
+	if ((workerData as SqliteOptions).readonly)
+		return adapter.startTransaction(isolationLevel);
+	if (isolationLevel && isolationLevel !== "SERIALIZABLE")
+		throw new DriverAdapterError({
+			kind: "InvalidIsolationLevel",
+			level: isolationLevel,
+		});
+	const raw = (sql: string) =>
+		adapter.executeRaw({ sql, args: [], argTypes: [] }).then(() => undefined);
+	await raw("BEGIN IMMEDIATE");
+	// Prisma sends COMMIT or ROLLBACK itself (usePhantomQuery false), as the adapter's own transaction expects.
+	return {
+		provider: adapter.provider,
+		adapterName: adapter.adapterName,
+		options: { usePhantomQuery: false },
+		queryRaw: (query) => adapter.queryRaw(query),
+		executeRaw: (query) => adapter.executeRaw(query),
+		commit: async () => {},
+		rollback: async () => {},
+		createSavepoint: (name) => raw(`SAVEPOINT ${name}`),
+		rollbackToSavepoint: (name) => raw(`ROLLBACK TO ${name}`),
+		releaseSavepoint: (name) => raw(`RELEASE SAVEPOINT ${name}`),
+	};
+}
+
 async function execute(command: Command): Promise<unknown> {
 	switch (command.kind) {
 		case "connect": {
@@ -69,7 +101,7 @@ async function execute(command: Command): Promise<unknown> {
 		case "startTransaction": {
 			const release = await access.acquire();
 			try {
-				const item = await adapter.startTransaction(command.isolationLevel);
+				const item = await begin(command.isolationLevel);
 				const id = ++nextTransaction;
 				transactions.set(id, { item, release });
 				return { id, options: item.options };
