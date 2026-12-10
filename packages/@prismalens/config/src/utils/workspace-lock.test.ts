@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdtempSync,
@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { PID_REUSE_SLACK_MS, processStartMs } from "./process-start.js";
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
@@ -76,7 +77,7 @@ describe("workspace lock (#605 edge 5)", () => {
 		const owner = {
 			pid: process.ppid,
 			port: 3162,
-			startedAt: "2026-09-19T00:00:00Z",
+			startedAt: new Date().toISOString(),
 		};
 		writeFileSync(lockIn(dir), JSON.stringify(owner));
 		expect(() => take(dir)).toThrow(WorkspaceLockedError);
@@ -221,5 +222,102 @@ describe("workspace lock (#605 edge 5)", () => {
 			JSON.stringify({ pid: process.pid, startedAt: "t" }),
 		);
 		expect(readWorkspaceLockState(dir).kind).toBe("unreadable");
+	});
+});
+
+// #1356: a pid the OS handed to an unrelated process after the owner died.
+describe("a lock whose pid was reused (#1356)", () => {
+	const children: ReturnType<typeof spawn>[] = [];
+	afterEach(() => {
+		for (const c of children.splice(0)) c.kill();
+	});
+	const liveChild = (): { pid: number; startMs: number } => {
+		const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], {
+			stdio: "ignore",
+		});
+		children.push(child);
+		const pid = child.pid as number;
+		const startMs = processStartMs(pid);
+		if (startMs === null) throw new Error(`cannot read the start of pid ${pid}`);
+		return { pid, startMs };
+	};
+	const lockFor = (dir: string, pid: number, startedAt: string): void =>
+		writeFileSync(lockIn(dir), JSON.stringify({ pid, port: 3170, startedAt }));
+
+	it("reads stale for a live pid stamped 60 s before that process started", () => {
+		const dir = workspace();
+		const { pid, startMs } = liveChild();
+		const startedAt = new Date(startMs - 60_000).toISOString();
+		lockFor(dir, pid, startedAt);
+		expect(readWorkspaceLockState(dir)).toEqual({
+			kind: "stale",
+			owner: { pid, port: 3170, startedAt },
+		});
+		expect(readWorkspaceLock(dir)).toBe(null);
+	});
+
+	it("is taken over by acquireWorkspaceLock, which rewrites the lock with this pid", () => {
+		const dir = workspace();
+		const { pid, startMs } = liveChild();
+		lockFor(dir, pid, new Date(startMs - 60_000).toISOString());
+		const release = take(dir, 3171);
+		expect(readWorkspaceLock(dir)).toMatchObject({ pid: process.pid, port: 3171 });
+		release();
+	});
+
+	it("reads held for the same live pid stamped after it started", () => {
+		const dir = workspace();
+		const { pid } = liveChild();
+		const startedAt = new Date().toISOString();
+		lockFor(dir, pid, startedAt);
+		expect(readWorkspaceLockState(dir)).toEqual({
+			kind: "held",
+			owner: { pid, port: 3170, startedAt },
+		});
+	});
+
+	it("reads held when the process started only 5 s after the stamp, inside the slack", () => {
+		const dir = workspace();
+		const { pid, startMs } = liveChild();
+		const startedAt = new Date(startMs - 5_000).toISOString();
+		lockFor(dir, pid, startedAt);
+		expect(readWorkspaceLockState(dir)).toEqual({
+			kind: "held",
+			owner: { pid, port: 3170, startedAt },
+		});
+	});
+
+	it("reports a .steal sidecar as interrupted when its holder is a reused pid, and does not seize it", () => {
+		const dir = workspace();
+		writeFileSync(
+			lockIn(dir),
+			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
+		);
+		const { pid, startMs } = liveChild();
+		const stealPath = `${lockIn(dir)}.steal`;
+		writeFileSync(
+			stealPath,
+			JSON.stringify({ pid, startedAt: new Date(startMs - 60_000).toISOString() }),
+		);
+		expect(() => take(dir)).toThrow(/was interrupted/i);
+		expect(existsSync(stealPath)).toBe(true);
+	});
+
+	it("keeps reporting a .steal sidecar as held while its holder started before its stamp", () => {
+		const dir = workspace();
+		writeFileSync(
+			lockIn(dir),
+			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
+		);
+		const { pid } = liveChild();
+		writeFileSync(
+			`${lockIn(dir)}.steal`,
+			JSON.stringify({ pid, startedAt: new Date().toISOString() }),
+		);
+		expect(() => take(dir)).toThrow(/reclaiming/i);
+	});
+
+	it("tolerates a start up to 10 s after the stamp", () => {
+		expect(PID_REUSE_SLACK_MS).toBe(10_000);
 	});
 });

@@ -29,7 +29,7 @@ describe.skipIf(!LINUX)("the WSL probe script, run by sh (a distro is Linux)", (
 			join(user, ".prismalens", "instance.json"),
 			'{"instanceId":"i-default","port":6491}\n',
 		);
-		const lock = { pid: process.pid, port: 6491, startedAt: "2026-12-10T00:00:00Z" };
+		const lock = { pid: process.pid, port: 6491, startedAt: new Date().toISOString() };
 		writeFileSync(join(user, ".prismalens", "prismalens.lock"), JSON.stringify(lock));
 		const seen = probe({ HOME: user });
 		expect([seen.refused, seen.port, seen.instanceId, seen.lock]).toEqual([
@@ -43,5 +43,17 @@ describe.skipIf(!LINUX)("the WSL probe script, run by sh (a distro is Linux)", (
 			pid: process.pid,
 			target: { protocol: "http", host: "localhost", port: 6491 },
 		});
+	});
+
+	it("reports a lock for a live pid stamped two days before that process started as stale (#1356)", () => {
+		const user = join(root, "reused-pid-user");
+		mkdirSync(join(user, ".prismalens"), { recursive: true });
+		const lock = {
+			pid: process.pid,
+			port: 6492,
+			startedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+		};
+		writeFileSync(join(user, ".prismalens", "prismalens.lock"), JSON.stringify(lock));
+		expect(probe({ HOME: user }).lock).toEqual({ kind: "stale", owner: lock });
 	});
 });

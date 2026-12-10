@@ -270,3 +270,31 @@ describe("scripts", () => {
 		}
 	});
 });
+
+describe("parseProbe lock kind by process start (#1356)", () => {
+	// LOCK is stamped 2026-10-01T00:00:00Z.
+	const stamped = Date.parse("2026-10-01T00:00:00Z");
+	const owner = { pid: 42, port: 6480, startedAt: "2026-10-01T00:00:00Z" };
+	const probeWith = (extra: string) =>
+		parseProbe(`lock=${LOCK}\nalive=1\n${extra}`).lock;
+
+	it("is held when the pid started before the lock was stamped", () => {
+		expect(probeWith(`pidstart=${stamped - 3_600_000}\n`)).toEqual({ kind: "held", owner });
+	});
+
+	it("is held when the pid started exactly 10 s after the stamp", () => {
+		expect(probeWith(`pidstart=${stamped + 10_000}\n`)).toEqual({ kind: "held", owner });
+	});
+
+	it("is stale when the pid started 10.001 s after the stamp: the pid was reused", () => {
+		expect(probeWith(`pidstart=${stamped + 10_001}\n`)).toEqual({ kind: "stale", owner });
+	});
+
+	it("is held when the probe printed no pidstart line", () => {
+		expect(probeWith("")).toEqual({ kind: "held", owner });
+	});
+
+	it("is stale when the pid is not alive, whatever pidstart says", () => {
+		expect(parseProbe(`lock=${LOCK}\npidstart=${stamped - 1}\n`).lock).toEqual({ kind: "stale", owner });
+	});
+});

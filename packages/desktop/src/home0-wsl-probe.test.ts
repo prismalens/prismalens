@@ -180,7 +180,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 				JSON.stringify({
 					pid: process.pid,
 					port: 6490,
-					startedAt: "2026-10-01T00:00:00Z",
+					startedAt: new Date().toISOString(),
 				}),
 			);
 
