@@ -114,17 +114,32 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 	});
 
 	it("homePaths keeps a filesystem root trailing separator when PRISMALENS_HOME is root", () => {
-		const root = parse(scratch).root;
-		const install = join(scratch, "root-install");
 		const res = config.homePaths(
 			{
-				PRISMALENS_HOME: root,
-				PRISMALENS_INSTALL_DIR: install,
+				PRISMALENS_HOME: "Z:\\",
+				PRISMALENS_INSTALL_DIR: "Y:\\prismalens-install",
 			},
-			process.platform,
-			{ packed: true, homedir: join(scratch, "user") },
+			"win32",
+			{ packed: true, homedir: "Y:\\Users\\tester" },
 		);
-		expect(res.home).toBe(root);
+		expect(res.home).toBe("Z:\\");
+	});
+
+	it("refuses H as filesystem root when PRISMALENS_INSTALL_DIR is inside it with R3", () => {
+		const root = parse(scratch).root;
+		const install = join(root, "root-install");
+		expectHomePathsError(
+			() =>
+				config.homePaths(
+					{
+						PRISMALENS_HOME: root,
+						PRISMALENS_INSTALL_DIR: install,
+					},
+					process.platform,
+					{ packed: true, homedir: join(scratch, "user") },
+				),
+			`PRISMALENS_HOME (${root}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+		);
 	});
 
 	it("homePaths respects PRISMALENS_LOG_FILE_LOCATION over H/logs", () => {

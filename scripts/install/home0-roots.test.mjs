@@ -19,9 +19,12 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { homeRootCases } from "./home-roots.mjs";
-import { inventory, makeLegacyHome } from "./legacy-home.mjs";
+import { copyLegacyHome, inventory } from "./legacy-home-from-release.mjs";
 
 const INSTALLER = fileURLToPath(new URL("./install.sh", import.meta.url));
+const HOME_ROOTS_JSON = fileURLToPath(
+	new URL("./home-roots.json", import.meta.url),
+);
 const WIN = process.platform === "win32";
 const scratch = mkdtempSync(join(tmpdir(), "pl-home0-sh-"));
 after(() => {
@@ -29,14 +32,35 @@ after(() => {
 });
 
 function findSh() {
-	const candidates = WIN
-		? ["sh", "C:\\Program Files\\Git\\bin\\sh.exe"]
-		: ["sh"];
+	let candidates = ["sh"];
+	if (WIN) {
+		const where = spawnSync("where.exe", ["sh"], {
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		const fromPath =
+			where.status === 0
+				? where.stdout
+						.trim()
+						.split(/\r?\n/)
+						.map((s) => s.trim())
+						.filter(Boolean)
+				: [];
+		candidates = [
+			...fromPath,
+			"C:\\Program Files\\Git\\bin\\sh.exe",
+			"C:\\Program Files\\Git\\usr\\bin\\sh.exe",
+		];
+	}
 	for (const sh of candidates) {
 		const r = spawnSync(
 			sh,
 			["-c", "command -v tar >/dev/null && command -v sha256sum >/dev/null"],
-			{ encoding: "utf8", windowsHide: true },
+			{
+				env: WIN ? { PATH: "/usr/bin:/bin" } : undefined,
+				encoding: "utf8",
+				windowsHide: true,
+			},
 		);
 		if (r.status === 0) return sh;
 	}
@@ -47,6 +71,9 @@ const SH = findSh();
 const shSkip = SH
 	? false
 	: "needs sh with tar and sha256sum (covered by CI: ci.yml lint ubuntu-latest)";
+const legacyHomeSkip = process.env.PRISMALENS_LEGACY_HOME
+	? false
+	: "PRISMALENS_LEGACY_HOME unset (no built 0.5.x release home; covered by CI: ci.yml lint ubuntu-latest)";
 
 const toShPath = (p) =>
 	WIN
@@ -145,8 +172,27 @@ function runInstaller(args, extraEnv, toolsDir) {
 const rootForCases = toShPath(join(scratch, "matrix-cases"));
 const cases = homeRootCases(rootForCases, "linux");
 
-test("homeRootCases returns 9 cases matching home-roots.json", () => {
-	assert.equal(cases.length, 9);
+test("home-roots.json holds 9 cases and homeRootCases returns the 8 unix and 8 win32 cases", () => {
+	const rawJson = JSON.parse(readFileSync(HOME_ROOTS_JSON, "utf8"));
+	const jsonEntries = Array.isArray(rawJson) ? rawJson : rawJson.cases;
+	const idsFor = (os) =>
+		jsonEntries
+			.filter((e) => !e.platforms || e.platforms.includes(os))
+			.map((e) => e.id ?? e.name ?? "");
+	const expectedUnix = idsFor("unix");
+	const expectedWin32 = idsFor("win32");
+
+	assert.equal(jsonEntries.length, 9);
+	assert.equal(expectedUnix.length, 8);
+	assert.equal(expectedWin32.length, 8);
+	assert.deepEqual(
+		cases.map((c) => c.name),
+		expectedUnix,
+	);
+	assert.deepEqual(
+		homeRootCases(rootForCases, "win32").map((c) => c.name),
+		expectedWin32,
+	);
 });
 
 for (const c of cases) {
@@ -191,7 +237,7 @@ for (const c of cases) {
 		}
 	} else {
 		test(`install.sh install and --uninstall succeed for ${c.name} and keep a 0.5.x home intact`, {
-			skip: shSkip,
+			skip: shSkip || legacyHomeSkip,
 		}, () => {
 			const work = mkdtempSync(join(scratch, "ok-"));
 			const mirror = join(work, "mirror");
@@ -204,7 +250,7 @@ for (const c of cases) {
 			);
 			const homeFs = fromShPath(concrete.home);
 			mkdirSync(homeFs, { recursive: true });
-			makeLegacyHome(homeFs);
+			copyLegacyHome(homeFs);
 			const before = inventory(homeFs);
 
 			const env = {
@@ -280,7 +326,7 @@ for (const shape of ["R1", "equal", "H-in-I", "I-in-H"]) {
 		["uninstall", ["--uninstall"]],
 	]) {
 		test(`install.sh ${action} refuses ${shape} while preserving 0.5.x home bytes`, {
-			skip: shSkip,
+			skip: shSkip || legacyHomeSkip,
 		}, () => {
 			const work = mkdtempSync(join(scratch, `preserve-${shape}-`));
 			const mirror = join(work, "mirror");
@@ -317,7 +363,7 @@ for (const shape of ["R1", "equal", "H-in-I", "I-in-H"]) {
 			const cfg = configs[shape];
 			mkdirSync(fromShPath(cfg.instPath), { recursive: true });
 			mkdirSync(fromShPath(cfg.checkPath), { recursive: true });
-			makeLegacyHome(fromShPath(cfg.checkPath));
+			copyLegacyHome(fromShPath(cfg.checkPath));
 			const before = inventory(fromShPath(cfg.checkPath));
 
 			const r = runInstaller(
