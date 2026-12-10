@@ -24,7 +24,7 @@
 			],
 			"license": "Apache-2.0",
 			"dependencies": {
-				"@agentclientprotocol/sdk": "2.12.0",
+				"@agentclientprotocol/sdk": "2.12.1",
 				"@anthropic-ai/claude-agent-sdk": "0.3.328",
 				"@lezer/highlight": "^1.2.5",
 				"@lezer/lr": "^1.4.13",
@@ -38,12 +38,12 @@
 				"@nestjs/platform-express": "^12.6.3",
 				"@nestjs/serve-static": "^12.1.1",
 				"@nestjs/throttler": "^6.8.0",
-				"@noble/hashes": "^2.4.0",
-				"@orpc/contract": "^1.17.0",
-				"@orpc/nest": "^1.17.0",
-				"@orpc/openapi": "^1.17.0",
-				"@orpc/server": "^1.17.0",
-				"@orpc/zod": "^1.17.0",
+				"@noble/hashes": "^2.5.0",
+				"@orpc/contract": "^1.17.3",
+				"@orpc/nest": "^1.17.3",
+				"@orpc/openapi": "^1.17.3",
+				"@orpc/server": "^1.17.3",
+				"@orpc/zod": "^1.17.3",
 				"@prisma/adapter-better-sqlite3": "7.10.1",
 				"@prisma/client": "^7.10.1",
 				"@prisma/driver-adapter-utils": "7.10.1",
@@ -66,8 +66,8 @@
 				"class-validator": "^0.15.1",
 				"compression": "1.8.2",
 				"consola": "^3.4.2",
-				"croner": "^11.0.1",
-				"cronstrue": "^3.51.0",
+				"croner": "^11.1.0",
+				"cronstrue": "^3.64.0",
 				"cross-spawn": "^8.0.0",
 				"dotenv": "^18.0.10",
 				"express": "^5.3.0",
@@ -81,14 +81,14 @@
 				"pino": "^10.4.0",
 				"pino-pretty": "^13.2.0",
 				"pino-roll": "^4.0.0",
-				"playwright-core": "1.65.1",
+				"playwright-core": "1.65.2",
 				"qrcode": "^1.5.4",
 				"reflect-metadata": "^0.2.2",
 				"rxjs": "^7.8.2",
 				"semver": "^7.8.6",
 				"shell-quote": "^1.12.0",
 				"smol-toml": "1.9.1",
-				"svix": "^2.11.1",
+				"svix": "^2.11.2",
 				"unpdf": "3.0.0",
 				"web-push": "^4.0.0",
 				"which": "7.0.0",
@@ -105,9 +105,9 @@
 			}
 		},
 		"node_modules/@agentclientprotocol/sdk": {
-			"version": "2.12.0",
-			"resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-2.12.0.tgz",
-			"integrity": "sha512-nSkamfY4Lw9/AVBU5G5V9p82ScXhANDMBybQwcPH/9+euUtZm04/VFUMaLj4gLFEXxQEy+QP1VQiKgSRbYVIPg==",
+			"version": "2.12.1",
+			"resolved": "https://registry.npmjs.org/@agentclientprotocol/sdk/-/sdk-2.12.1.tgz",
+			"integrity": "sha512-STHv/LxeTJaJyZkEsz0HxMxNY3Vmqflh4IZiJcmn/1XdzVRtV8Mte5AKbyNycK4eNav8/B20ThkzVxi2E8jmEg==",
 			"license": "Apache-2.0",
 			"peerDependencies": {
 				"@modelcontextprotocol/server": "^2.4.0",
@@ -538,9 +538,9 @@
 			}
 		},
 		"node_modules/@noble/hashes": {
-			"version": "2.4.0",
-			"resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
-			"integrity": "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==",
+			"version": "2.5.0",
+			"resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz",
+			"integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
 			"license": "MIT",
 			"engines": {
 				"node": ">= 20.19.0"
@@ -1655,9 +1655,9 @@
 			}
 		},
 		"node_modules/croner": {
-			"version": "11.0.1",
-			"resolved": "https://registry.npmjs.org/croner/-/croner-11.0.1.tgz",
-			"integrity": "sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA==",
+			"version": "11.1.0",
+			"resolved": "https://registry.npmjs.org/croner/-/croner-11.1.0.tgz",
+			"integrity": "sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==",
 			"funding": [
 				{
 					"type": "other",
@@ -1674,9 +1674,9 @@
 			}
 		},
 		"node_modules/cronstrue": {
-			"version": "3.54.0",
-			"resolved": "https://registry.npmjs.org/cronstrue/-/cronstrue-3.54.0.tgz",
-			"integrity": "sha512-BhNXZRUJkvB9enrQJRWn9oDY/eTuCz+/aDAs5YU5oUVJWuCbTfdBRFzMOClDtzcWkhqOJmB4bpnBjcuxj+gvVw==",
+			"version": "3.67.0",
+			"resolved": "https://registry.npmjs.org/cronstrue/-/cronstrue-3.67.0.tgz",
+			"integrity": "sha512-CiIfTGC0/MZTw8HRg7sKcsCcm8ao06Q3sAWJv+gPDygS2QTFpU5GQytm+mEzLNENuq686yOhi1IP1uaH275LpQ==",
 			"license": "MIT",
 			"bin": {
 				"cronstrue": "bin/cli.js"
@@ -2923,9 +2923,9 @@
 			}
 		},
 		"node_modules/playwright-core": {
-			"version": "1.65.1",
-			"resolved": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz",
-			"integrity": "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==",
+			"version": "1.65.2",
+			"resolved": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz",
+			"integrity": "sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==",
 			"license": "Apache-2.0",
 			"bin": {
 				"playwright-core": "cli.js"
