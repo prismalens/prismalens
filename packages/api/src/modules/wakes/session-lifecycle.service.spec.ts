@@ -168,6 +168,10 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				const first = list[0];
 				return first ? { ...first } : null;
 			}),
+			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+				const row = wakes.get(where.id);
+				return row ? { ...row } : null;
+			}),
 			create: vi.fn(async ({ data }: { data: Omit<MemThreadWake, "id" | "doneAt" | "createdAt"> }) => {
 				const id = `wake-${wakeSeq++}`;
 				const row: MemThreadWake = {

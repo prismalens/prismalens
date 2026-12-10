@@ -242,18 +242,34 @@ export function mcpReplyJson(body, contentType) {
 	return events.at(-1) ?? "";
 }
 
+const AGENT_PINS = join(HERE, "../../packages/@prismalens/providers/src/agent");
+
+/** The pinned CLI version of the agent whose binary is `bin`, so a version probe sees a real one (#1392). */
+function pinnedCliVersion(/** @type {string} */ bin) {
+	if (!existsSync(AGENT_PINS)) return undefined;
+	for (const id of readdirSync(AGENT_PINS)) {
+		const pin = join(AGENT_PINS, id, "pin.json");
+		if (!existsSync(pin)) continue;
+		const { cli } = JSON.parse(readFileSync(pin, "utf8"));
+		if (cli?.bin === bin) return String(cli.version);
+	}
+	return undefined;
+}
+
 /**
  * Puts the fake on PATH under the harness binaries the registry looks for.
+ * Each binary named like a pinned agent CLI reports that pin's version unless `version` is given.
  * @param {string} binDir
  * @param {{ session?: string, binaries?: string[], stateDir?: string, mcp?: boolean, version?: string }} [opts]
  */
 export function installFakeAgent(binDir, opts = {}) {
 	const session = opts.session ?? "success";
 	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp"];
-	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}${opts.version ? ` --cli-version "${opts.version}"` : ""}`;
+	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}`;
 	for (const bin of binaries) {
 		const target = join(binDir, bin);
-		const own = `${args} --as "${bin}"`;
+		const version = opts.version ?? pinnedCliVersion(bin);
+		const own = `${args}${version ? ` --cli-version "${version}"` : ""} --as "${bin}"`;
 		writeFileSync(
 			target,
 			`#!/bin/sh\nexec "${process.execPath}" "${FAKE_AGENT_PATH}" ${own} "$@"\n`,

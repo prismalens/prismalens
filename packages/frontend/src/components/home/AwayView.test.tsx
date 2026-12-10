@@ -84,7 +84,12 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")
 	>()),
-	useRunBase: () => ({ data: undefined }),
+	useRunBase: () => ({
+		data: undefined,
+		isPending: false,
+		isError: false,
+		refetch: vi.fn(),
+	}),
 }));
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),

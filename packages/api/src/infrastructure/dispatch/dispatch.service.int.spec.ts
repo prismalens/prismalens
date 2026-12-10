@@ -191,6 +191,7 @@ function realDispatch(
 			checkedOutcome,
 			getSettings: vi.fn(async () => ({})),
 			effectiveChoice: vi.fn(async () => ({ accessLevel: "supervised" })),
+			resumeAfterRestart: vi.fn(async () => true),
 		} as never,
 		{} as never,
 		prisma,
@@ -1142,14 +1143,21 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 		expect(await realDispatch().service.getJobStatus(row.id)).toMatchObject({ status: "cancelled" });
 	});
 
-	it("a running first run without a Stop ends failed with the restart reason", async () => {
+	it("a running first run without a Stop, at a boot that could not read what the runs did, ends failed with the restart reason and logs why", async () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
 		await job(row.id, inc.id, {}, "running");
+		const { service } = realDispatch();
+		vi.spyOn(service as unknown as { bootContext: () => Promise<unknown> }, "bootContext").mockRejectedValueOnce(
+			new Error("database busy"),
+		);
+		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 
-		await boot();
+		await service.onModuleInit();
+		await service.beforeApplicationShutdown();
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted" });
+		expect(warn.mock.calls.map(([m]) => m)).toContain("Could not read the runs a stop cut off: database busy");
 	});
 
 	it("a follow-up cut off by a restart puts the finished run back with an error turn, and says so in the conversation", async () => {

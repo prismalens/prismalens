@@ -64,4 +64,4 @@ A major release is not decided. `1.0.0` is a deliberate stability promise, set o
 
 Two repository variables switch it on, under Settings, Secrets and variables, Actions, Variables:
 - `NIGHTLY_ENABLED` set to `true` lets the schedule run the proofs. Unset, the scheduled run skips every job and says so in its summary.
-- `NIGHTLY_PUBLISH` set to `true` lets the schedule draft and publish the nightly. A dispatch on `main` with `publish` checked and no `ref` publishes once by hand.
+- `NIGHTLY_PUBLISH` set to `true` lets a scheduled night, or a dispatch on `main` with `publish` checked and no `ref`, draft and publish the nightly.

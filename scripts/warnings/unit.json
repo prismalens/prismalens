@@ -17,11 +17,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/components/home/AwayView\\.test\\.tsx: TypeError: runBase\\.refetch is not a function",
-			"why": "the spec's query mock lacks refetch; fix the mock",
-			"ref": "#1392"
-		},
-		{
 			"match": "^console: src/components/usage/UsageReport\\.test\\.tsx: The width\\(-?\\d+\\) and height\\(-?\\d+\\) of chart should be greater than 0",
 			"why": "jsdom lays out no size, so the chart library warns",
 			"ref": "#1392"
@@ -87,18 +82,8 @@
 			"ref": "#1334"
 		},
 		{
-			"match": "^nest: \\[DispatchService\\] (Could not read the runs a stop cut off: this\\.harnessService\\.resumeAfterRestart is not a function)",
-			"why": "a recovery spec's harness mock lacks resumeAfterRestart; fix the mock",
-			"ref": "#1392"
-		},
-		{
 			"match": "^nest: \\[DraftsAfterSend\\] (Could not clear the sent draft \\S+: Error: db locked)",
 			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
-			"match": "^nest: \\[Event\\] (Cannot open database because the directory does not exist)",
-			"why": "a pass still running when its spec removes the database folder; a teardown race",
 			"ref": "#1392"
 		},
 		{
@@ -167,11 +152,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[SessionLifecycleService\\] (Wake \\S+ \\(agent\\) did not fire: this\\.prisma\\.threadWake\\.findUnique is not a function)",
-			"why": "a wake spec's Prisma mock lacks threadWake.findUnique; fix the mock",
-			"ref": "#1392"
-		},
-		{
 			"match": "^nest: \\[StreamRelayService\\] (Cleaning up idle buffer for investigation )",
 			"why": "the idle-relay spec waits past the relay's idle limit",
 			"ref": "#1392"
@@ -192,18 +172,8 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^pino: \\[Cron\\] (A cron pass failed|Cron for \\S+ waits): (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\)|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
-			"why": "a pass still running when its spec closes the database (folder removed, worker stopped, or the closing database refusing a new transaction); a teardown race",
-			"ref": "#1392"
-		},
-		{
-			"match": "^pino: \\[AttentionService\\] Attention scan failed: (Error: Cannot open database because the directory does not exist|Error: The database connection is not open|Error: SQLite worker exited \\(1\\))$",
-			"why": "an attention scan still running when its spec closes the database (folder removed, connection closed or worker stopped); a teardown race",
-			"ref": "#1392"
-		},
-		{
-			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): (Error: Cannot open database because the directory does not exist|PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.)$",
-			"why": "a pass still running when its spec removes the database folder (a teardown race), or a boot pass that met a busy database; the thread stays due and the next pass ends it",
+			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.$",
+			"why": "a boot pass that met a busy database; the thread stays due and the next pass ends it",
 			"ref": "#1392"
 		},
 		{
@@ -218,7 +188,7 @@
 		},
 		{
 			"match": "^pino: \\[InvestigationProcessor\\] Could not read the PrismaLens set$",
-			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); the same teardown race as the Cron and Event entries",
+			"why": "a run still reading the set when its spec's database closes gets Prisma's 'Transaction not found' (seen once, api-2); a teardown race",
 			"ref": "#1392"
 		},
 		{
