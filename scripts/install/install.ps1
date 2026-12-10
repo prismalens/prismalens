@@ -486,7 +486,7 @@ function Test-Within([string]$Child, [string]$Parent) {
 # Settled before the lock, recovery or any download, the way homePaths() settles them
 # (scripts/install/home-roots.json pins the two).
 if ($env:PRISMALENS_WORKSPACE_DIR) {
-	Fail "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to $($env:PRISMALENS_WORKSPACE_DIR); unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default"
+	Fail "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to $($env:PRISMALENS_WORKSPACE_DIR); unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; set PRISMALENS_HOME only to choose a folder other than the default"
 }
 if ($env:PRISMALENS_HOME -and -not [IO.Path]::IsPathRooted($env:PRISMALENS_HOME)) {
 	Fail "PRISMALENS_HOME must be an absolute path, got `"$($env:PRISMALENS_HOME)`""
@@ -494,7 +494,7 @@ if ($env:PRISMALENS_HOME -and -not [IO.Path]::IsPathRooted($env:PRISMALENS_HOME)
 $homeDir = if ($env:PRISMALENS_HOME) { $env:PRISMALENS_HOME } else { Join-Path $env:USERPROFILE ".prismalens" }
 $homeDir = [IO.Path]::GetFullPath($homeDir).TrimEnd('\')
 if ((Test-Within $homeDir $dataRoot) -or (Test-Within $dataRoot $homeDir)) {
-	Fail "The home ($homeDir) and the install folder ($dataRoot) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
+	Fail "The home ($homeDir) and the install folder ($dataRoot) overlap; choose two separate folders with PRISMALENS_HOME and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 }
 
 if ($Uninstall) {

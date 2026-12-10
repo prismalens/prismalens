@@ -7,6 +7,7 @@
  * Agents, sources and credentials stay out; their own pages check them.
  */
 
+import { randomUUID } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -119,7 +120,10 @@ export function workspaceCheck(dir: string): DiagnosticCheck {
 			`${dir} is a file, not a folder`,
 			"Choose a folder with --home or PRISMALENS_HOME.",
 		);
-	const probe = join(dir, `.prismalens-write-probe-${process.pid}`);
+	const probe = join(
+		dir,
+		`.prismalens-write-probe-${process.pid}-${randomUUID()}`,
+	);
 	try {
 		mkdirSync(dir, { recursive: true });
 		writeFileSync(probe, "", { flag: "wx" });
