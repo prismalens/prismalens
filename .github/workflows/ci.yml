@@ -677,6 +677,13 @@ jobs:
       - name: Script tests
         run: node --test --test-timeout=300000 'scripts/**/*.test.mjs'
 
+      # Every registry fact's `verifiedAt` against the pins, here so `CI gate` holds a pin bump whose
+      # source-read facts nobody re-read (#1101). The registry is read from the built config package.
+      - name: Agent facts name their pins
+        run: |
+          pnpm --filter "@prismalens/config..." build
+          node scripts/agent-facts.mjs check
+
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:
     name: E2E

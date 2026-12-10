@@ -3486,3 +3486,70 @@ test("the zip-stamp step reads resources/app-owner.json with no unzip on the run
 		],
 	);
 });
+
+/** The Lint job's facts step, run in a checkout holding one gemini pin and a fact verified on `verifiedAt`. */
+function factsStep(verifiedAt) {
+	const box = mkdtempSync(join(tmpdir(), "pl-facts-"));
+	const scripts = fileURLToPath(new URL(".", import.meta.url));
+	mkdirSync(join(box, "scripts"));
+	for (const f of ["agent-facts.mjs", "agent-pins.mjs"])
+		copyFileSync(join(scripts, f), join(box, "scripts", f));
+	const put = (path, text) => {
+		mkdirSync(dirname(join(box, path)), { recursive: true });
+		writeFileSync(join(box, path), text);
+	};
+	put(
+		"packages/@prismalens/providers/src/agent/gemini/pin.json",
+		JSON.stringify({
+			cli: { package: "@google/gemini-cli", version: "0.72.1", channel: "npm" },
+		}),
+	);
+	put(
+		"packages/@prismalens/agent-adapters/package.json",
+		JSON.stringify({ devDependencies: {} }),
+	);
+	put(
+		"packages/@prismalens/config/dist/providers/harness.js",
+		`export const HARNESS_REGISTRY = { gemini: { id: "gemini", channel: { npm: "@google/gemini-cli" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
+export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);
+`,
+	);
+	const bin = join(box, "bin");
+	mkdirSync(bin);
+	writeFileSync(join(bin, "pnpm"), "#!/usr/bin/env bash\nexit 0\n");
+	chmodSync(join(bin, "pnpm"), 0o755);
+	const step = stepOf("ci.yml", "lint", "Agent facts name their pins");
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STUBS" && pwd):$PATH"\n${step.run}`],
+		{ cwd: box, encoding: "utf8", env: { ...process.env, STUBS: bin } },
+	);
+	rmSync(box, { recursive: true, force: true });
+	return { status: r.status, stdout: r.stdout.trim() };
+}
+
+test("CI gate waits on the always-run Lint job, whose facts step fails when a pin moved past a fact's verifiedAt and passes when the fact names the pin", () => {
+	const ci = workflow("ci.yml");
+	assert.equal(ci.jobs["ci-gate"].needs.includes("lint"), true);
+	assert.equal(
+		ci.jobs.lint.if,
+		"needs.changes.outputs.skip != 'true' && needs.changes.outputs.reused != 'true'",
+	);
+	assert.equal(
+		stepOf("ci.yml", "lint", "Agent facts name their pins").if,
+		undefined,
+	);
+	assert.deepEqual(
+		[factsStep("0.71.1"), factsStep("0.72.1")],
+		[
+			{
+				status: 1,
+				stdout: [
+					"Facts checked on other versions than the pins; re-read each and move its verifiedAt:",
+					"- gemini: rewindVia (source, checked on cli 0.71.1), read in `acpRpcDispatcher.ts initialize`",
+				].join("\n"),
+			},
+			{ status: 0, stdout: "every agent fact names its row's pins" },
+		],
+	);
+});
