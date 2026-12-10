@@ -760,11 +760,12 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 	it.each([
 		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },
 		{ method: "session/resume", env: { FAKE_SESSION_RESUME: "1" } },
-	])("hang on $method with initTimeoutMs:300 rejects with timeout ReopenRefused and zero session/new", async ({ method, env }) => {
+	])("hang on $method with initTimeoutMs:3000 rejects with timeout ReopenRefused and zero session/new", async ({ method, env }) => {
+		// initTimeoutMs also bounds spawn + initialize; 300 ms lost that race on a loaded CI runner.
 		const { session, wire } = openWith(
 			{ ...env, FAKE_OPEN_HANG: "1" },
 			{ sessionId: "ses_old", fresh: true },
-			300,
+			3_000,
 		);
 		let caught: unknown = null;
 		try {
@@ -774,7 +775,7 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		} finally {
 			await session.close();
 		}
-		const expectedSaid = `ACP ${method} timed out after 300ms`;
+		const expectedSaid = `ACP ${method} timed out after 3000ms`;
 		expect(caught?.constructor?.name).toBe("ReopenRefused");
 		expect(caught).toMatchObject({
 			message: expectedSaid,
