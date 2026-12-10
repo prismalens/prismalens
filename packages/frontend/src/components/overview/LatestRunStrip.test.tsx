@@ -103,10 +103,40 @@ describe("LatestRunStrip after a restart (#981)", () => {
 	const render = (o: Overview) =>
 		renderToStaticMarkup(createElement(LatestRunStrip, { o }));
 
-	it("reads Resumed after a restart on a live run whose latest message is a restart", () => {
+	it("reads Resumed after PrismaLens restarted on a live run whose latest message is a restart", () => {
 		const o = overview("Working");
 		(o.latestRun as unknown as { events: unknown[] }).events = [restart];
-		expect(render(o)).toContain("Resumed after a restart");
+		expect(render(o)).toContain("Resumed after PrismaLens restarted");
+	});
+
+	it("says a live run was continued after its agent exited, or resumed by you, when the restart record says so (#1334 L3)", () => {
+		const exit = (by: "auto" | "operator") => ({
+			kind: "operator_message",
+			via: {
+				restart: { stoppedAt: "a", resumedAt: "b", by, cause: "agent_exit" },
+			},
+		});
+		const o = overview("Working");
+		(o.latestRun as unknown as { events: unknown[] }).events = [exit("auto")];
+		expect(render(o)).toContain("Continued after its agent exited");
+		(o.latestRun as unknown as { events: unknown[] }).events = [
+			exit("operator"),
+		];
+		expect(render(o)).toContain("Resumed by you after its agent exited");
+	});
+
+	it("reads a turn its agent's exits left cut as an exit, though the row names no end reason (#1334 L3)", () => {
+		const o = overview("");
+		o.latestRun = {
+			...o.latestRun,
+			state: "failed",
+			investigation: {
+				endReason: null,
+				error: "boom",
+				cut: { turnId: "t-2", cause: "agent_exit" },
+			},
+		} as unknown as Overview["latestRun"];
+		expect(render(o)).toContain("Claude Code exited");
 	});
 
 	it("reads Working once a later message is the operator's own", () => {
@@ -116,7 +146,7 @@ describe("LatestRunStrip after a restart (#981)", () => {
 			{ kind: "operator_message" },
 		];
 		expect(render(o)).toContain("Checking the pool");
-		expect(render(o)).not.toContain("Resumed after a restart");
+		expect(render(o)).not.toContain("Resumed after PrismaLens restarted");
 	});
 
 	it("reads Interrupted, not resumed with the reason on an interrupted run", () => {
@@ -126,7 +156,11 @@ describe("LatestRunStrip after a restart (#981)", () => {
 		o.latestRun = {
 			...o.latestRun,
 			state: "failed",
-			investigation: { endReason: "interrupted", error },
+			investigation: {
+				endReason: "interrupted",
+				error,
+				cut: { turnId: "t-0", cause: "restart" },
+			},
 		} as unknown as Overview["latestRun"];
 		expect(render(o)).toContain(
 			"Interrupted, not resumed: Codex isn&#x27;t signed in on studio-mac. Sign in there, then resume.",
@@ -141,6 +175,7 @@ describe("LatestRunStrip after a restart (#981)", () => {
 			investigation: {
 				endReason: "interrupted",
 				error: "Not resumed: PrismaLens stopped again.",
+				cut: { turnId: "t-0", cause: "restart" },
 			},
 		} as unknown as Overview["latestRun"];
 		expect(render(o)).toMatch(

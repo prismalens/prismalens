@@ -228,13 +228,14 @@ export function endedRun(
 	interrupted: { name: string; reason: string | null; exited?: boolean } | null;
 } {
 	if (!latest || state !== "failed") return { failed: null, interrupted: null };
-	if (latest.endReason === "interrupted")
+	// The cut turn is what Resume continues; with none there is nothing to resume (#1334 L3).
+	if (latest.cut)
 		return {
 			failed: null,
 			interrupted: {
 				name,
 				reason: notResumedReason(latest.error),
-				...(latest.cut?.cause === "agent_exit" ? { exited: true } : {}),
+				...(latest.cut.cause === "agent_exit" ? { exited: true } : {}),
 			},
 		};
 	return {

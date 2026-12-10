@@ -160,7 +160,7 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 			20_000,
 		);
 
-		expect(done).toMatchObject({ cutTurnId: null, cutCause: null });
+		expect(done).toMatchObject({ cutTurnId: null, cutCause: null, lastTurnOutcome: "answered" });
 		expect(fakeEffects(pl.fakeState).filter((e) => e.toolCallId === "toolu_exit_write")).toHaveLength(1);
 		const marks = (await events(id)).filter((e) => e.kind === "run_interrupted");
 		expect(marks.map((e) => e.reason)).toEqual(["agent_exit"]);
@@ -190,7 +190,42 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(promptsWith(marker)).toHaveLength(1);
 		expect(promptsWith(marker)[0]).not.toContain(EXIT_WARNING);
 		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+		// The same turn, counted once: a continuation would carry a new id and `from`.
+		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } });
+		expect((JSON.parse(job.payload) as { turn: unknown }).turn).toEqual({
+			id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+			retries: 1,
+		});
 	});
+
+	it("Given an agent that exits every time it opens a session, When the in-place retries run out, Then the turn is left cut with no prompt and no warning sent", async () => {
+		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
+		const marker = `Never opens ${Date.now()}`;
+		try {
+			const id = await startThread("success", marker);
+
+			const cut = await eventually(
+				() => row(id),
+				(r) => r.status === "failed" && !!r.error?.startsWith("Not resumed: "),
+				"the turn to be left cut",
+				30_000,
+			);
+			// Give a wrongly started continuation the time it would take to open.
+			await new Promise((r) => setTimeout(r, 1_500));
+
+			expect(await row(id)).toMatchObject({
+				status: "failed",
+				cutCause: "agent_exit",
+				cutTurnId: cut.cutTurnId,
+				error: "Not resumed: OpenCode exited while opening its session 4 times, so PrismaLens stopped trying.",
+			});
+			expect(promptsWith(marker)).toEqual([]);
+			expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
+			expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+		} finally {
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+		}
+	}, 40_000);
 
 	it("Given an agent that exits every time, When it has been continued 3 times, Then PrismaLens stops trying and leaves the turn cut, its thread Interrupted by the exit", async () => {
 		const id = await startThread("exit-always", "Keep starting");
@@ -239,6 +274,14 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 			"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
 		);
 		expect(promptsWith("Keep starting").filter((t) => t.includes(EXIT_WARNING))).toHaveLength(4);
+		// The Resume the operator is offered now is the continuation's own turn, cut by its exit.
+		const after = await pl.api<{ statuses: Record<string, { turnId?: string }> }>("/threads/statuses", {
+			method: "POST",
+			body: { ids: [id] },
+		});
+		expect(after.statuses[id]).toEqual({ status: "interrupted", turnId: again.cutTurnId, cause: "agent_exit" });
+		expect(again.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
+		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
 	});
 });
 

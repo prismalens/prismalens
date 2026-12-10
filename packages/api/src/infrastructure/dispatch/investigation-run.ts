@@ -1434,7 +1434,7 @@ async function runFollowUp(
 									const fresh = buildHandoff({
 										events: await ports.events(id),
 										report: storedReport(inv.report),
-										accessLevel: inheritedLevel(data.accessLevel),
+										accessLevel: inheritedLevel(runLevel),
 										from: row.label,
 										afterRestart: !!resume.afterRestart,
 									});
@@ -1464,7 +1464,7 @@ async function runFollowUp(
 									const fresh = buildHandoff({
 										events: await ports.events(id),
 										report: storedReport(inv.report),
-										accessLevel: inheritedLevel(data.accessLevel),
+										accessLevel: inheritedLevel(runLevel),
 										from: returning ? (missed?.from ?? null) : row.label,
 										afterRestart: !!resume.afterRestart,
 									});

@@ -9,42 +9,61 @@ import { expect, it, vi } from "vitest";
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
-import { renderHookWithApp } from "@/test/render";
-import { orpc } from "../orpc-client";
+import { renderHookWithApp, renderWithApp } from "@/test/render";
 import {
-	investigationKeys,
+	useInvestigation,
 	useResumeInvestigation,
 } from "./use-investigations-orpc";
 
+/** A run's Resume as the app shows it: only while the run holds a cut turn. */
+function ResumeButton({ id }: { id: string }) {
+	const inv = useInvestigation(id).data;
+	const resume = useResumeInvestigation("inline");
+	if (!inv?.cut) return <span data-testid="no-resume" />;
+	const { turnId } = inv.cut;
+	return (
+		<button
+			type="button"
+			data-testid="resume"
+			onClick={() => resume.mutate({ id, turnId })}
+		>
+			Resume
+		</button>
+	);
+}
+
 it("a refused Resume re-reads the run, so a stale tab's button goes once the turn has moved on (#1334 L3)", async () => {
 	vi.spyOn(console, "error").mockImplementation(() => {});
-	const queryClient = new QueryClient({
-		defaultOptions: { mutations: { retry: false } },
-	});
-	const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-	const { result } = await renderHookWithApp(() => useResumeInvestigation(), {
-		queryClient,
+	let moved = false;
+	const { container } = await renderWithApp(<ResumeButton id="run-1" />, {
 		api: {
+			"investigations.get": () => ({
+				id: "run-1",
+				status: "completed",
+				cut: moved ? null : { turnId: "turn-1", cause: "restart" },
+			}),
 			"investigations.resume": () => {
+				moved = true;
 				throw new Error(
 					"That turn is no longer the one to resume. Reload the thread.",
 				);
 			},
 		},
 	});
-
-	await act(async () => {
-		await result.current
-			.mutateAsync({ id: "run-1", turnId: "turn-1" })
-			.catch(() => undefined);
-	});
-
-	const keys = invalidate.mock.calls.map(([filters]) =>
-		JSON.stringify(filters?.queryKey),
+	await vi.waitFor(() =>
+		expect(container.querySelector('[data-testid="resume"]')).not.toBeNull(),
 	);
-	expect(keys).toContain(JSON.stringify(investigationKeys.detail("run-1")));
-	expect(keys).toContain(JSON.stringify(investigationKeys.lists()));
-	expect(keys).toContain(JSON.stringify(orpc.threads.feed.key()));
+
+	await act(async () =>
+		container
+			.querySelector<HTMLButtonElement>('[data-testid="resume"]')
+			?.click(),
+	);
+
+	await vi.waitFor(() =>
+		expect(container.querySelector('[data-testid="no-resume"]')).not.toBeNull(),
+	);
+	expect(container.querySelector('[data-testid="resume"]')).toBeNull();
 });
 
 it("a refused Resume says why in a toast even when the button that fired it is gone (#1334 L3)", async () => {

@@ -160,7 +160,8 @@ export function setFakeCapability(
 		| "holdSetMode"
 		| "fork"
 		| "ignoreForkPoint"
-		| "exitOnOpen",
+		| "exitOnOpen"
+		| "exitOnEveryOpen",
 	on: boolean,
 	stateDir?: string,
 ): void;

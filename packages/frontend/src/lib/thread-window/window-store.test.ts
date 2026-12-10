@@ -414,6 +414,30 @@ describe("ThreadWindowStore", () => {
 		expect(store.unsaved).toBe(2);
 	});
 
+	it("A live row a reconnect dropped and no stream replayed or saved counts as unsaved at done, once (#1334 L3).", () => {
+		const store = new ThreadWindowStore();
+		const page = makePage(1, [{ key: "main:1", ordinal: 1, event: operatorMessage(1, "one") }], {
+			lo: "main:1",
+			hi: "main:1",
+			hasBefore: false,
+			hasAfter: false,
+		});
+		store.applyOpen(makeOpen(1, page));
+		store.applyLive(1, operatorMessage(2, "two"));
+		store.applyLive(1, operatorMessage(3, "three"));
+
+		store.dropLive();
+		// The new stream replays "three" from the process that still holds it; "two" died with the old one.
+		store.applyLive(1, operatorMessage(3, "three"));
+		store.applyCommit({ gen: 1, through: 12, events: [], acks: [["main:3", 3]] });
+		store.applyDone({ gen: 1, through: 12, lost: 0 });
+
+		expect(store.sorted().map((it) => it.key)).toEqual(["main:1", "main:3"]);
+		expect(store.unsaved).toBe(1);
+		store.applyDone({ gen: 1, through: 12, lost: 0 });
+		expect(store.unsaved).toBe(1);
+	});
+
 	it("Frames whose gen differs from the store's are ignored: version is unchanged.", () => {
 		const store = new ThreadWindowStore();
 		const page = makePage(

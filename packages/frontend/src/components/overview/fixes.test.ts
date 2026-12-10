@@ -545,12 +545,13 @@ describe("the latest run's end on the Next strip (#1010)", () => {
 	const none = { ...base, option: null, stage: null, reported: false };
 
 	it("an interrupted run reads interrupted and offers Resume, never Retry run", () => {
-		const ended = endedRun({ endReason: "interrupted", error: "API restarted while the run was in flight" }, "failed", "Run 2", "Codex");
+		const restart = { turnId: "turn-0", cause: "restart" as const };
+		const ended = endedRun({ endReason: "interrupted", error: "API restarted while the run was in flight", cut: restart }, "failed", "Run 2", "Codex");
 		expect(ended.failed).toBeNull();
 		const s = nextStrip({ ...none, ...ended });
 		expect(s.primary).toEqual({ id: "resume", label: "Resume" });
 		expect(s.text).toBe("Run 2 was interrupted when PrismaLens restarted. Resume picks it up where it stopped.");
-		const unresumed = endedRun({ endReason: "interrupted", error: "Not resumed: Codex isn't signed in." }, "failed", "Run 2", "Codex");
+		const unresumed = endedRun({ endReason: "interrupted", error: "Not resumed: Codex isn't signed in.", cut: restart }, "failed", "Run 2", "Codex");
 		expect(nextStrip({ ...none, ...unresumed }).text).toBe("Run 2 was interrupted when PrismaLens restarted and not resumed: Codex isn't signed in.");
 	});
 
@@ -566,6 +567,20 @@ describe("the latest run's end on the Next strip (#1010)", () => {
 		);
 		expect(nextStrip({ ...none, ...capped }).text).toBe(
 			"Run 2 was interrupted when its agent exited and not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		);
+	});
+
+	it("a run a restart ended with no cut turn offers no Resume, since it has nothing to continue (#1334 L3)", () => {
+		const ended = endedRun({ endReason: "interrupted", error: "API restarted while the run was in flight", cut: null }, "failed", "Run 2", "Codex");
+		expect(ended.interrupted).toBeNull();
+		expect(nextStrip({ ...none, ...ended }).primary).toEqual({ id: "retry", label: "Retry run" });
+	});
+
+	it("a turn its agent's exits left cut reads interrupted though the row names no end reason (#1334 L3)", () => {
+		const ended = endedRun({ endReason: null, error: "Not resumed: Codex exited while opening its session 4 times, so PrismaLens stopped trying.", cut: { cause: "agent_exit" } }, "failed", "Run 2", "Codex");
+		expect(ended.failed).toBeNull();
+		expect(nextStrip({ ...none, ...ended }).text).toBe(
+			"Run 2 was interrupted when its agent exited and not resumed: Codex exited while opening its session 4 times, so PrismaLens stopped trying.",
 		);
 	});
 

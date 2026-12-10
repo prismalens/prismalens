@@ -16,14 +16,16 @@ import {
 } from "./fault-places";
 
 // The copy button's registry block loads with a notice; until then, or offline, the text alone.
+const plainDetail = (p: { detail: string; children: ReactNode }) => (
+	<div className="relative mt-1 text-left" data-testid="fault-detail">
+		{p.children}
+	</div>
+);
 const FaultDetail = lazyPart(
 	() => import("./FaultDetail").then((m) => m.FaultDetail),
-	(p: { detail: string; children: ReactNode }) => (
-		<div className="relative mt-1 text-left" data-testid="fault-detail">
-			{p.children}
-		</div>
-	),
-	{ now: true },
+	plainDetail,
+	// Optional: a chunk that cannot load keeps the text, never escapes the notice (#1334 L3).
+	{ now: true, failed: (_retry, p) => plainDetail(p) },
 );
 
 /**

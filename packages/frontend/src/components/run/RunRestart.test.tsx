@@ -15,7 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { resumeFailed } from "@/lib/restart";
-import { endReasonStatus, stripWords } from "./RunPage";
+import { endReasonStatus, stripKind, stripWords } from "./RunPage";
 import { RunStrip } from "./RunStrip";
 
 /** The header's run reads its hints through the app's tooltip provider. */
@@ -203,6 +203,56 @@ describe("an interrupted run's ended card (#981)", () => {
 		expect(container.textContent).not.toContain("PrismaLens stopped");
 	});
 
+	it("keeps an earlier turn's failure and dates the exit by the later turn it cut (#1334 L3)", async () => {
+		const FAILED_AT = new Date("2026-10-26T18:41:00").toISOString();
+		const ASKED_AT = new Date("2026-10-28T09:00:00").toISOString();
+		const EXITED_AT = new Date("2026-10-28T09:05:00").toISOString();
+		const base = { runId: RUN_ID, branchId: "main", path: [], label: null };
+		const events = [
+			{
+				...base,
+				kind: "error",
+				seq: 1,
+				ts: FAILED_AT,
+				message: "The model refused the request.",
+			},
+			{
+				...base,
+				kind: "operator_message",
+				seq: 2,
+				ts: ASKED_AT,
+				text: "Why did it fail?",
+				mode: "queue",
+				delivered: true,
+			},
+			{
+				...base,
+				branchId: "run",
+				kind: "run_interrupted",
+				seq: 3,
+				ts: EXITED_AT,
+				reason: "agent_exit",
+				turnId: "t-2",
+			},
+		] as unknown as CanonicalEvent[];
+		await renderTranscript(events, {}, {
+			...interrupted,
+			error:
+				"Not resumed: Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+			completedAt: EXITED_AT,
+			cut: { turnId: "t-2", cause: "agent_exit" },
+		} as never);
+		expect(container.textContent).toContain("The model refused the request.");
+		expect(
+			[...container.querySelectorAll('[role="separator"]')].map(
+				(e) => e.textContent,
+			),
+		).toContain(`The agent exited at ${formatDayClock(EXITED_AT, NOW)}`);
+		expect(container.textContent).not.toContain(
+			`The agent exited at ${formatDayClock(FAILED_AT, NOW)}`,
+		);
+	});
+
 	it("an interrupted run's page has exactly one Resume (#1010)", async () => {
 		const items = deriveTranscript([], { run: interrupted });
 		await act(async () => {
@@ -302,11 +352,14 @@ describe("the strip's words after a restart (#981)", () => {
 		);
 	});
 
+	const RESTART_CUT = { turnId: "t-0", cause: "restart" };
+
 	it("names why an interrupted run was not resumed", () => {
 		const run = inv({
 			status: "failed",
 			endReason: "interrupted",
 			error: NOT_RESUMED,
+			cut: RESTART_CUT,
 		});
 		expect(words(run, "failed", null).detail).toBe(
 			"PrismaLens restarted, not resumed",
@@ -348,11 +401,42 @@ describe("the strip's words after a restart (#981)", () => {
 		);
 	});
 
+	it("reads a turn its agent's exits left cut as interrupted, though the row names no end reason (#1334 L3)", () => {
+		const run = inv({
+			status: "failed",
+			endReason: null,
+			error:
+				"Not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+			cut: { turnId: "t-2", cause: "agent_exit" },
+		});
+		expect(stripKind(run, "failed", false)).toBe("interrupted");
+		expect(words(run, "failed", null)).toEqual({
+			label: "Run 1 interrupted",
+			detail: "Codex exited, not resumed",
+		});
+		expect(endReasonStatus(run, "Codex")).toEqual({
+			text: "Interrupted",
+			sub: "Not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+		});
+	});
+
+	it("reads a run with no cut turn as failed, though a restart ended it, since Resume has nothing to continue (#1334 L3)", () => {
+		const run = inv({
+			status: "failed",
+			endReason: "interrupted",
+			error: "boom",
+			cut: null,
+		});
+		expect(stripKind(run, "failed", false)).toBe("failed");
+		expect(endReasonStatus(run, "Codex")).toBeNull();
+	});
+
 	it("keeps today's text on an interrupted run without that prefix", () => {
 		const run = inv({
 			status: "failed",
 			endReason: "interrupted",
 			error: "boom",
+			cut: RESTART_CUT,
 		});
 		expect(endReasonStatus(run, "Codex")?.sub).toContain(
 			"Its last command may or may not have completed.",

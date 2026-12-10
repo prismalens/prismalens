@@ -102,7 +102,7 @@ export function incidentSummary(i: SummaryInput): {
 		);
 	else if (state === "stopped")
 		lines.push("The last investigation was stopped.");
-	else if (latest.endReason === "interrupted") {
+	else if (latest.cut || latest.endReason === "interrupted") {
 		const why = notResumedReason(latest.error);
 		const when =
 			latest.cut?.cause === "agent_exit"

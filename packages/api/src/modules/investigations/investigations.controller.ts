@@ -337,6 +337,10 @@ export class InvestigationsController {
 			resume: implement(investigationsContract.resume).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
+					// A missing run still gets resumeInterrupted's own CONFLICT.
+					const run = await this.investigationsService.findById(input.id);
+					if (run)
+						scheduledRunHostOnly(run, context?.request as Request | undefined);
 					try {
 						await this.dispatchService.resumeInterrupted(
 							input.id,

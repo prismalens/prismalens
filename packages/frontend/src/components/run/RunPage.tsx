@@ -233,6 +233,7 @@ export function RunPage() {
 							lastTurnOutcome: inv.lastTurnOutcome,
 							accessLevel: inv.report?.fidelity?.access ?? inv.accessLevel,
 							endReason: inv.endReason,
+							cut: inv.cut ?? null,
 						}
 					: undefined,
 			}),
@@ -1200,7 +1201,8 @@ export function stripKind(
 	if (waiting && isRunStateLive(state)) return "approval";
 	if (state === "failed") {
 		if (inv.endReason === "limited") return "limited";
-		if (inv.endReason === "interrupted") return "interrupted";
+		// A cut turn is what Resume continues: the cut, not the end reason, says interrupted (#1334 L3).
+		if (inv.cut) return "interrupted";
 		return inv.endReason === "blocked" || inv.endReason === "disk_full"
 			? "blocked"
 			: "failed";
@@ -1261,9 +1263,9 @@ export function stripWords(
 						.filter(Boolean)
 						.join(", "),
 				};
-			if (inv.endReason === "interrupted") {
+			if (inv.cut) {
 				const cut =
-					inv.cut?.cause === "agent_exit"
+					inv.cut.cause === "agent_exit"
 						? `${agent} exited`
 						: "PrismaLens restarted";
 				return {
@@ -1427,7 +1429,7 @@ export function endReasonStatus(
 			text: "Limited",
 			sub: `${agent} reached its usage limit.${can ? " Send a message below to continue with another agent, or wait for the limit to reset." : ""}`,
 		};
-	if (inv.endReason === "interrupted")
+	if (inv.cut)
 		return {
 			text: statusWord("interrupted"),
 			sub: notResumedReason(inv.error)

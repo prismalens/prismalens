@@ -148,6 +148,11 @@ export class Dispatcher {
 		this.log = options.log ?? NOOP_LOG;
 	}
 
+	/** True once {@link stop} ran: boot, not this process, owns what a run left. */
+	get isStopped(): boolean {
+		return this.stopped;
+	}
+
 	/** How many runs this loop currently owns. */
 	get running(): number {
 		return this.inFlight.size;
@@ -352,21 +357,25 @@ export class Dispatcher {
 			(q) => q.reply(running.change?.(q.messageId, q.text) ?? null),
 		);
 
-		void running.done
-			.then(async (outcome) => {
-				// Closing: the job stays claimed for boot, which tells a cut from a Stop (#981).
-				if (this.stopped) return;
-				const settled = await this.store.complete(
-					job.id,
-					outcome.outcome,
-					outcome.error,
+		// onSettled follows the terminal write, so a listener never races the job row's end.
+		const settled = running.done.then(async (outcome) => {
+			// Closing: the job stays claimed for boot, which tells a cut from a Stop (#981).
+			if (this.stopped) return outcome;
+			const written = await this.store
+				.complete(job.id, outcome.outcome, outcome.error)
+				.catch((error) => {
+					this.log.error(`Settling job ${job.id} failed`, error);
+					return true;
+				});
+			if (!written) {
+				this.log.warn(
+					`Job ${job.id} finished but its claim was already gone; the terminal write was refused`,
 				);
-				if (!settled) {
-					this.log.warn(
-						`Job ${job.id} finished but its claim was already gone; the terminal write was refused`,
-					);
-				}
-			})
+			}
+			return outcome;
+		});
+
+		void settled
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))
 			.finally(() => {
 				cancelSub.unsubscribe();
@@ -382,7 +391,7 @@ export class Dispatcher {
 				setImmediate(() => void this.tick());
 			});
 
-		void running.done
+		void settled
 			.then((outcome) => this.options.onSettled?.(job, outcome))
 			.catch((error) =>
 				this.log.error(`onSettled for job ${job.id} failed`, error),

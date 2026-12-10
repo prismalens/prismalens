@@ -132,12 +132,14 @@ describe("chunkLoader (#1334 L3)", () => {
 	});
 
 	it("never reloads without somewhere to record it, so a reload cannot loop", async () => {
-		const e = { ...env(["new"]), storage: null };
-		const err = await chunkLoader(e)(() => Promise.reject(FETCH_FAILED())).catch(
+		const e = env(["new"]);
+		// The copy shares e's reload, which counts on e.
+		const err = await chunkLoader({ ...e, storage: null })(() => Promise.reject(FETCH_FAILED())).catch(
 			(x: unknown) => x,
 		);
 
 		expect(isChunkUnavailable(err)).toBe(true);
+		expect(e.reloads).toBe(0);
 	});
 
 	it("gives up past the deadline while an import hangs, never a load that stays pending", async () => {

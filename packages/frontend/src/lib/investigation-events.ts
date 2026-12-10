@@ -652,6 +652,8 @@ export interface TranscriptRun {
 	accessLevel?: AccessLevel | null;
 	/** `interrupted`: a restart cut the run off (#981). */
 	endReason?: string | null;
+	/** The turn an interruption cut, until Resume continues it (#1334 L3). */
+	cut?: { cause: string } | null;
 	/** When a usage limit resets, for a Limited run's one plain line (sheet §10). */
 	resetsAt?: string | null;
 }
@@ -2018,15 +2020,30 @@ export function deriveTranscript(
 		}
 	}
 	const standing = standingAt >= 0 ? items[standingAt] : undefined;
-	if (run?.endReason === "interrupted" && standing?.kind === "end") {
-		const stoppedAt = standing.at ?? run.completedAt ?? lastTs;
+	if (
+		(run?.cut || run?.endReason === "interrupted") &&
+		standing?.kind === "end"
+	) {
 		const cut = events.findLast((e) => e.kind === "run_interrupted");
 		const exited =
 			cut?.kind === "run_interrupted" && cut.reason === "agent_exit";
+		// A cut in a later turn than the standing end leaves that end as it was (#1334 L3).
+		const later =
+			!!cut &&
+			!!standing.at &&
+			events.some(
+				(e) =>
+					e.kind === "operator_message" &&
+					e.ts > (standing.at ?? "") &&
+					e.ts <= cut.ts,
+			);
+		const stoppedAt = later
+			? cut.ts
+			: (standing.at ?? run.completedAt ?? lastTs);
 		// The dock says it once, with Resume; the transcript keeps only when (#1101 cat 23).
 		items.splice(
-			standingAt,
-			1,
+			later ? items.length : standingAt,
+			later ? 0 : 1,
 			...(stoppedAt
 				? [
 						{
