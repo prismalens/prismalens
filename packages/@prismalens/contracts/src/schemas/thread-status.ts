@@ -13,11 +13,8 @@ import { THREAD_STATUSES } from "./thread-status-values.js";
 export { THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
-import {
-	INTERRUPT_CAUSES,
-	type InterruptCause,
-	type TurnCut,
-} from "./investigation.js";
+import type { InterruptCause, TurnCut } from "./investigation.js";
+import { INTERRUPT_CAUSES } from "./investigation-values.js";
 import { FailureModeSchema } from "./provider-failure.js";
 import { isWorkflowLive } from "./state-semantics.js";
 import { isNeedsYou } from "./thread-status-values.js";

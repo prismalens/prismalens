@@ -14,8 +14,11 @@ import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availabilit
 export function SignInButton({
 	command,
 	trigger,
+	then = "Retry",
 }: {
 	command: string;
+	/** The action that picks the thread up once signed in. */
+	then?: "Retry" | "Resume";
 	/** The button, from the surface it sits on (a dock strip or the run header). */
 	trigger: (onClick?: () => void) => ReactElement;
 }) {
@@ -34,8 +37,8 @@ export function SignInButton({
 		>
 			<div className="flex flex-col gap-2 p-2.5" data-testid="sign-in-on-host">
 				<p className="text-body text-text-2">
-					Run this on the machine PrismaLens runs on. Once it is signed in,
-					Retry picks the thread up where it stopped.
+					Run this on the machine PrismaLens runs on. Once it is signed in,{" "}
+					{then} picks the thread up where it stopped.
 				</p>
 				<CommandChip command={command} wrap testId="sign-in-command" />
 			</div>

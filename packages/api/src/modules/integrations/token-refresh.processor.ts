@@ -70,7 +70,7 @@ export class TokenRefreshProcessor implements OnModuleInit, OnModuleDestroy {
 	}
 
 	onModuleDestroy() {
-		if (this.timer) clearInterval(this.timer);
+		if (this.timer) clock.clearInterval(this.timer);
 		this.timer = null;
 	}
 

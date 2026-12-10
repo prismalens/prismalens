@@ -40,7 +40,7 @@ function beforeDeadline<T>(op: Promise<T>, left: number): Promise<T> {
 		new Promise<never>((_, reject) => {
 			timer = clock.setTimeout(() => reject(new ReadTimeout()), left);
 		}),
-	]).finally(() => clearTimeout(timer));
+	]).finally(() => clock.clearTimeout(timer));
 }
 
 function timed<T>(make: () => Promise<T>, b: Budget): Promise<T> {

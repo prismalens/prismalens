@@ -120,7 +120,7 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 	}
 
 	onModuleDestroy(): void {
-		if (this.orphanTimer) clearInterval(this.orphanTimer);
+		if (this.orphanTimer) clock.clearInterval(this.orphanTimer);
 	}
 
 	async get(scope: string): Promise<ComposerDraft | null> {

@@ -3,6 +3,8 @@
 
 import {
 	type IncidentAttention,
+	type InterruptCause,
+	interruptedWhen,
 	isAlertFiring,
 	runState,
 } from "@prismalens/contracts";
@@ -20,7 +22,7 @@ export interface SummaryInput {
 		error?: string | null;
 		rootCause?: string | null;
 		endReason?: string | null;
-		cut?: { cause: string } | null;
+		cut?: { cause: InterruptCause } | null;
 	}[];
 	/** The latest investigation ran with no repository. */
 	noRepo: boolean;
@@ -104,10 +106,7 @@ export function incidentSummary(i: SummaryInput): {
 		lines.push("The last investigation was stopped.");
 	else if (latest.cut || latest.endReason === "interrupted") {
 		const why = notResumedReason(latest.error);
-		const when =
-			latest.cut?.cause === "agent_exit"
-				? "its agent exited"
-				: "PrismaLens restarted";
+		const when = interruptedWhen(latest.cut?.cause);
 		lines.push(
 			why
 				? `The last investigation was interrupted when ${when}, and not resumed: ${why}`

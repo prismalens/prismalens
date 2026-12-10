@@ -353,7 +353,7 @@ async function withinContainment(
 	try {
 		return await Promise.race([contain(stop.signal), late]);
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 	}
 }
 

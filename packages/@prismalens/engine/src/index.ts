@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 export * from "./adapter/acp-adapter.js";
+export * as clock from "./clock.js";
 export * from "./launch/policy.js";
 export * from "./launch/process.js";
 export * from "./launch/types.js";

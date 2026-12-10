@@ -53,6 +53,8 @@
 // with ids; FAKE_AGENT_NAME names the agent in initialize.
 // FAKE_TERM_DELAY_MS=<n> exits n ms after a SIGTERM, as an agent still releasing a lock does;
 // FAKE_IGNORE_TERM=1 ignores SIGTERM, so only a SIGKILL ends it.
+// FAKE_OPEN_ERROR=<JSON {code,message,data}> answers session/load and session/resume with that
+// error; FAKE_OPEN_HANG=1 never answers them (#1334 L3-04).
 import {
 	appendFileSync,
 	existsSync,
@@ -695,10 +697,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				agentCapabilities: {
 					...(process.env.FAKE_LOAD_SESSION ? { loadSession: true } : {}),
 					...(process.env.FAKE_SESSION_RESUME ||
-					process.env.FAKE_REPLAY_COMPLETE
+					process.env.FAKE_REPLAY_COMPLETE ||
+					process.env.FAKE_FORK
 						? {
 								sessionCapabilities: {
 									...(process.env.FAKE_SESSION_RESUME ? { resume: {} } : {}),
+									...(process.env.FAKE_FORK ? { fork: {} } : {}),
 									...(process.env.FAKE_REPLAY_COMPLETE
 										? { replayComplete: {} }
 										: {}),
@@ -829,6 +833,18 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 			},
 		});
 		if (!process.env.FAKE_SDK_INIT_EARLY) sendInit();
+	} else if (msg.method === "session/fork" && process.env.FAKE_FORK) {
+		send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "forked" } });
+	} else if (
+		(msg.method === "session/load" || msg.method === "session/resume") &&
+		(process.env.FAKE_OPEN_ERROR || process.env.FAKE_OPEN_HANG)
+	) {
+		if (process.env.FAKE_OPEN_ERROR)
+			send({
+				jsonrpc: "2.0",
+				id: msg.id,
+				error: JSON.parse(process.env.FAKE_OPEN_ERROR),
+			});
 	} else if (msg.method === "session/load" || msg.method === "session/resume") {
 		const sessionId = msg.params?.sessionId;
 		const history = [
@@ -872,6 +888,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				});
 			}
 		}
+		if (process.env.FAKE_HANG_AFTER_REPLAY) return;
 		const options = configOptions();
 		const modes = sessionModes();
 		send({

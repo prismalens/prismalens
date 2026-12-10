@@ -66,19 +66,88 @@ export function preview(text: string): string {
 		: flat;
 }
 
-/** What cut a turn, as the rail and the transcript name it (#1334 L3). */
+// Every surface names a cut through these three, so a new cause cannot read as a restart (#1334 L3).
+/** What cut a turn, as the rail, the transcript and the dock name it; absent is a restart. */
 export function interruptedLabel(
 	cause: InterruptCause | null | undefined,
 ): string {
-	switch (cause) {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "restart":
+			return "Interrupted by restart";
 		case "agent_exit":
 			return "Interrupted by agent exit";
 		case "sign_in":
-			return "Interrupted when its sign-in expired";
+			return "Interrupted: sign-in needed";
 		case "sleep":
 			return "Interrupted by sleep";
+		case "reopen":
+			return "Interrupted: the conversation didn't reopen";
 		default:
-			return "Interrupted by restart";
+			return c satisfies never;
+	}
+}
+
+/** What cut a turn, as the clause after "interrupted when"; `agent` names the agent. */
+export function interruptedWhen(
+	cause: InterruptCause | null | undefined,
+	agent = "its agent",
+): string {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "restart":
+			return "PrismaLens restarted";
+		case "agent_exit":
+			return `${agent} exited`;
+		case "sign_in":
+			return `${agent}'s sign-in expired`;
+		case "sleep":
+			return "the computer went to sleep";
+		case "reopen":
+			return `${agent} could not reopen the conversation`;
+		default:
+			return c satisfies never;
+	}
+}
+
+/** `interruptedWhen` as a sentence start: "The computer went to sleep, not resumed". */
+export function interruptedSentence(
+	cause: InterruptCause | null | undefined,
+	agent = "the agent",
+): string {
+	return capital(interruptedWhen(cause, agent));
+}
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** What happened at the moment a turn was cut, as a sentence start: "{…} at 18:41". */
+export function interruptedAt(
+	cause: InterruptCause | null | undefined,
+	agent = "the agent",
+): string {
+	const c = cause ?? "restart";
+	if (c === "restart") return "PrismaLens stopped";
+	// The refusal's time is known, not when the sign-in lapsed.
+	if (c === "sign_in") return `${capital(agent)} asked for a new sign-in`;
+	return interruptedSentence(cause, agent);
+}
+
+/** The thread-status reason for a cut turn; a refused reopen never started, so it is not "mid-run". */
+export function interruptedStatus(
+	cause: InterruptCause | null | undefined,
+): string {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "sign_in":
+			return "Sign in again to resume";
+		case "reopen":
+			return "Conversation didn't reopen";
+		case "restart":
+		case "agent_exit":
+		case "sleep":
+			return `${interruptedSentence(c)} mid-run`;
+		default:
+			return c satisfies never;
 	}
 }
 

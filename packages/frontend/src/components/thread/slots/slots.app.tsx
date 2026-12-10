@@ -28,6 +28,7 @@ import {
 	useRetryNow,
 	useSetAutoResume,
 } from "@/lib/api/hooks/use-session-orpc";
+import { signInCommand } from "@/lib/failure-words";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
@@ -138,6 +139,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const interruptedDock = interrupted && inv && (
 		<InterruptedDock
 			cause={inv.cut?.cause}
+			signIn={signInCommand(agent?.loginHint)}
 			notResumed={notResumedReason(inv.error)}
 			pending={resume.isPending}
 			error={resumeError}

@@ -20,6 +20,7 @@ import type {
 	Quote,
 	RecordedFinding,
 	ReferenceRef,
+	ReopenRefusalKind,
 	RunFailure,
 	SessionOpening,
 	ToolCategory,
@@ -776,12 +777,17 @@ export class AcpAdapter {
 	}
 
 	/** Terminal: a branch failed; `failure` when it was a classified provider stop (#1101). */
-	error(message: string, failure?: RunFailure): CanonicalEvent {
+	error(
+		message: string,
+		failure?: RunFailure,
+		reopen?: { kind: ReopenRefusalKind; said: string },
+	): CanonicalEvent {
 		return {
 			kind: "error",
 			...this.base(),
 			message,
 			...(failure ? { failure } : {}),
+			...(reopen ? { reopen } : {}),
 		};
 	}
 

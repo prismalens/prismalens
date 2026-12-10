@@ -44,7 +44,7 @@ export class RemoteBranchesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	onModuleDestroy(): void {
-		if (this.timer) clearInterval(this.timer);
+		if (this.timer) clock.clearInterval(this.timer);
 	}
 
 	async tick(now = clock.date()): Promise<void> {

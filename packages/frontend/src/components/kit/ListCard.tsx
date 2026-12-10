@@ -114,7 +114,10 @@ export function ListCard({
 					</div>
 				)}
 				{detail && (
-					<p className="line-clamp-2 text-meta text-text-2" data-card-detail>
+					<p
+						className="line-clamp-2 text-meta text-text-2 [overflow-wrap:anywhere]"
+						data-card-detail
+					>
 						{detail}
 					</p>
 				)}

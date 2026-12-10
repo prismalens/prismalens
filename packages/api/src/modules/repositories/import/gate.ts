@@ -119,6 +119,6 @@ export async function gated<T>(
 			}),
 		]);
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 	}
 }
