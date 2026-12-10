@@ -3698,12 +3698,14 @@ test("the desktop build restores @electron/get's default cache, which electron-b
 	const cache = steps[at("Electron cache folders and key") + 1];
 	assert.deepEqual(
 		{
+			setupId: steps[at("Electron cache folders and key")].id,
 			order: at("Electron cache folders and key") < at("Install dependencies"),
 			uses: cache.uses,
 			path: cache.with.path.trim().split("\n"),
 			key: cache.with.key,
 		},
 		{
+			setupId: "electron-cache",
 			order: true,
 			uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 			path: [
@@ -3728,8 +3730,21 @@ test("the desktop build restores @electron/get's default cache, which electron-b
 		"  electron@45.6.1:",
 		"",
 	].join("\n");
+	const onlyElectron = lock
+		.split("\n")
+		.filter((l) => !l.startsWith("  electron-builder@"))
+		.join("\n");
+	const onlyBuilder = lock
+		.split("\n")
+		.filter((l) => !/^ {2}electron@/.test(l))
+		.join("\n");
 	assert.deepEqual(
-		[electronCacheStep(lock), electronCacheStep("packages:\n")],
+		[
+			electronCacheStep(lock),
+			electronCacheStep("packages:\n"),
+			electronCacheStep(onlyElectron),
+			electronCacheStep(onlyBuilder),
+		],
 		[
 			{
 				status: 0,
@@ -3742,6 +3757,26 @@ test("the desktop build restores @electron/get's default cache, which electron-b
 					"key=electron-Linux-X64-45.6.1-builder-27.0.0-alpha.17",
 				],
 				error: "",
+			},
+			{
+				status: 1,
+				env: [
+					"electron_config_cache=/h/.cache/electron",
+					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
+				],
+				output: ["electron=/h/.cache/electron"],
+				error:
+					"::error::pnpm-lock.yaml names no electron or electron-builder version",
+			},
+			{
+				status: 1,
+				env: [
+					"electron_config_cache=/h/.cache/electron",
+					"ELECTRON_BUILDER_CACHE=/rt/electron-builder-cache",
+				],
+				output: ["electron=/h/.cache/electron"],
+				error:
+					"::error::pnpm-lock.yaml names no electron or electron-builder version",
 			},
 			{
 				status: 1,
