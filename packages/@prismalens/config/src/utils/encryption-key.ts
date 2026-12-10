@@ -3,14 +3,12 @@
 
 import { randomBytes } from "node:crypto";
 import {
-	closeSync,
-	constants,
 	existsSync,
+	linkSync,
 	mkdirSync,
-	openSync,
 	readFileSync,
 	rmSync,
-	writeSync,
+	writeFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { ensureAppDataDir, getAppDataDir } from "./app-data.js";
@@ -72,19 +70,18 @@ function getOrCreateSecret(
 		? upgrade(readFileSync(legacy, "utf-8").trim())
 		: null;
 	const secret = moved ?? generate();
-	// O_EXCL: a concurrent process that created it first wins, and both use its value.
+	// Written whole to a temp file, then linked into place: a failed write leaves no
+	// empty secret behind, and a concurrent process that linked first wins for both.
+	const temp = `${path}.${process.pid}.tmp`;
 	try {
-		const fd = openSync(
-			path,
-			constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
-			0o600,
-		);
-		writeSync(fd, secret);
-		closeSync(fd);
+		writeFileSync(temp, secret, { mode: 0o600, flag: "w" });
+		linkSync(temp, path);
 	} catch (err: unknown) {
 		if ((err as NodeJS.ErrnoException).code === "EEXIST")
 			return readFileSync(path, "utf-8").trim();
 		throw err;
+	} finally {
+		rmSync(temp, { force: true });
 	}
 	if (moved !== null) rmSync(legacy, { force: true });
 	else secretNotice(envName, path);
@@ -141,7 +138,11 @@ function parseVapid(raw: string): VapidKeys | null {
 	if (raw.startsWith("{")) {
 		try {
 			const v = JSON.parse(raw) as Partial<VapidKeys> & { version?: unknown };
-			return v.version === 1 && v.publicKey && v.privateKey
+			return v.version === 1 &&
+				typeof v.publicKey === "string" &&
+				typeof v.privateKey === "string" &&
+				v.publicKey &&
+				v.privateKey
 				? { publicKey: v.publicKey, privateKey: v.privateKey }
 				: null;
 		} catch {
