@@ -24,7 +24,10 @@ function linuxStartMs(pid: number): number | null {
 	);
 	if (clockTicks === undefined) {
 		const hz = Number(
-			execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }).trim(),
+			execFileSync("getconf", ["CLK_TCK"], {
+				encoding: "utf8",
+				windowsHide: true,
+			}).trim(),
 		);
 		clockTicks = hz > 0 ? hz : null;
 	}
