@@ -48,13 +48,13 @@
 		"name": "Claude Agent",
 		"description": "ACP wrapper for Anthropic's Claude",
 		"install": [
-			"npx -y @agentclientprotocol/claude-agent-acp@0.116.0",
-			"darwin-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-darwin-arm64.zip",
-			"darwin-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-darwin-x64.zip",
-			"linux-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-linux-arm64.tar.gz",
-			"linux-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-linux-x64.tar.gz",
-			"linux-aarch64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-linux-arm64-musl.tar.gz",
-			"linux-x86_64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.116.0/claude-agent-acp-linux-x64-musl.tar.gz"
+			"npx -y @agentclientprotocol/claude-agent-acp@0.117.0",
+			"darwin-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-darwin-arm64.zip",
+			"darwin-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-darwin-x64.zip",
+			"linux-aarch64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-linux-arm64.tar.gz",
+			"linux-x86_64: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-linux-x64.tar.gz",
+			"linux-aarch64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-linux-arm64-musl.tar.gz",
+			"linux-x86_64-musl: https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.0/claude-agent-acp-linux-x64-musl.tar.gz"
 		]
 	},
 	{
