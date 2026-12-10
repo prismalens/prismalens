@@ -12,8 +12,8 @@ import { parse } from "./extract.ts";
 
 /** The placeholders an id fills in a scaffold. */
 export function namesOf(id: string) {
-	const parts = id.split(/[.-]/).filter(Boolean);
-	const object = id.split(".")[0] ?? id;
+	const parts = id.split(/[./-]/).filter(Boolean);
+	const object = id.split(/[./]/)[0] ?? id;
 	const camel = parts
 		.map((p, i) => (i === 0 ? p : `${p[0]?.toUpperCase()}${p.slice(1)}`))
 		.join("");
@@ -21,7 +21,7 @@ export function namesOf(id: string) {
 	const words = last.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
 	const member = id.slice(object.length + 1);
 	const memberCamel = member
-		.split("-")
+		.split(/[-/]/)
 		.map((p) => `${p[0]?.toUpperCase()}${p.slice(1)}`)
 		.join("");
 	return {
@@ -36,7 +36,7 @@ export function namesOf(id: string) {
 		lower: words,
 		slug: id
 			.replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-			.replace(/\./g, "-")
+			.replace(/[./]/g, "-")
 			.toLowerCase(),
 	};
 }
@@ -189,7 +189,15 @@ export function planEntry(
 			`"${id}" is not a behaviour id: write lower-case words joined by -, e.g. picker-rail.`,
 		);
 	if (
+		k.scaffold.ids === "path" &&
+		!/^[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*$/.test(id)
+	)
+		throw new Error(
+			`"${id}" is not an id: write lower-case words joined by /, e.g. thread/panel.`,
+		);
+	if (
 		kind !== BEHAVIOUR &&
+		k.scaffold.ids !== "path" &&
 		!/^[a-z][a-zA-Z0-9]*(?:[.-][a-zA-Z0-9]+)+$/.test(id)
 	)
 		throw new Error(
@@ -216,7 +224,8 @@ export function planEntry(
 			names,
 			read,
 		);
-	const sameObject = (e: { id: string }) => e.id.split(".")[0] === names.object;
+	const sameObject = (e: { id: string }) =>
+		e.id.split(/[./]/)[0] === names.object;
 	const own = manifest.entries[kind]?.find(sameObject)?.file;
 	const sibling = Object.values(manifest.entries).flat().find(sameObject)?.file;
 	const dir =

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:projects
 
 /**
  * Add project (#1020): one dialog for a folder or a git URL. The host browses its own

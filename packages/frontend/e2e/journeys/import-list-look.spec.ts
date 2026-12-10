@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:projects
 
 /**
  * First run's import list as a browser draws it (#1239): the middots between each agent's

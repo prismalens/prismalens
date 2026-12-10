@@ -1,7 +1,7 @@
 # flows-v3.feature, @pr3, the part design PR 3b builds: the box, the conversation,
 # Stop then continue, the model reaching the agent, attachments and two devices.
 # Scenario text is flows-v3's; backgrounds name the fake agent's script a scene needs.
-@pr3
+@pr3 @area:incidents/investigation
 Feature: The conversation and the box
 
   Rule: Incident page

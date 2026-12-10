@@ -70,6 +70,9 @@ jobs:
       agents: ${{ steps.plan.outputs.agents }}
       scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
+      e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
+      e2e_bins: ${{ steps.plan.outputs.e2e_bins }}
+      e2e_shadow: ${{ steps.plan.outputs.e2e_shadow }}
       defer: ${{ steps.plan.outputs.defer }}
       draft: ${{ steps.plan.outputs.draft }}
       reused: ${{ steps.plan.outputs.reused }}
@@ -84,19 +87,16 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm
-        if: github.event_name == 'pull_request'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        if: github.event_name == 'pull_request'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # Turbo is the root package's own dependency; the graph needs no other install.
+      # Turbo and dependency-cruiser are the root package's own dependencies; the graphs need no other install.
       - name: Install turbo
-        if: github.event_name == 'pull_request'
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
       - name: Plan
@@ -689,6 +689,11 @@ jobs:
     uses: ./.github/workflows/e2e-browser.yml
     cache-mode: read
     # macOS journeys run nightly (#1412); a PR changing them dispatches e2e-browser.yml with `macos`.
+    # Every spec on area runners (scripts/lib/e2e-areas.mjs); the shadow plan is measured against the run, never applied.
+    with:
+      linux: ${{ needs.changes.outputs.e2e_linux }}
+      area_bins: ${{ needs.changes.outputs.e2e_bins }}
+      shadow: ${{ needs.changes.outputs.e2e_shadow }}
 
   # A draft's browser check: only the specs the PR changes. The whole suite runs once it is ready.
   e2e-changed:

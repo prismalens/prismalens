@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:incidents/run
 
 import { expect, type Page } from "@playwright/test";
+import { isWorkflowTerminal } from "@prismalens/contracts";
 import { test } from "../steps/fixtures";
 import {
 	detail,
@@ -54,7 +56,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 }
 
 test.describe("Run strip retry (#1020)", () => {
-	test("a failed investigation's run page shows Retry and starts a new run", async ({
+	test("a failed investigation's run page shows Retry and starts a new run, which ends failed for the same reason", async ({
 		page,
 		alertmanager,
 		deliverWebhook,
@@ -95,6 +97,14 @@ test.describe("Run strip retry (#1020)", () => {
 					: undefined,
 			"the retried run",
 		);
+		// Ended before teardown, which would otherwise cancel it mid-run and skip its own failed write.
+		const retried = await waitForRun(
+			page,
+			made.id,
+			(r) => r.id !== run.id && isWorkflowTerminal(r.status),
+			"the retried run to end",
+		);
+		expect(retried.status).toBe("failed");
 	});
 
 	test("an interrupted run shows Resume and no Retry run", async ({

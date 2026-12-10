@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Incident page.
-@pr2
+@pr2 @area:incidents
 Feature: Incident page
 
   Background:

@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Services.
-@pr2
+@pr2 @area:services
 Feature: Services
   A door of its own; a service is one page that says what a run reads and what it depends on.
 

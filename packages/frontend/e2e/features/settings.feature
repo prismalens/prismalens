@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Settings.
-@pr2
+@pr2 @area:settings
 Feature: Settings
 
   Scenario: Usage data is one line, a switch and a disclosure

@@ -1,7 +1,7 @@
 # flows-v3.feature, @pr3, the part design PR 3a builds: the record, the report,
 # connection lost on a run, and an agent that is not signed in. The conversation,
 # the box, Stop then continue, attachments and two devices are PR 3b's.
-@pr3
+@pr3 @area:incidents
 Feature: The incident record and its report
 
   Rule: Shell and Back
