@@ -298,8 +298,9 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
-        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/home-sentinel" >> "$GITHUB_ENV"
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
       # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
@@ -354,7 +355,7 @@ jobs:
       # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
       - name: Home sentinel
         if: ${{ !cancelled() }}
-        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/home-sentinel"
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
       # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
       - name: Changed-line coverage
@@ -722,15 +723,16 @@ jobs:
 
       # These read scripts and workflows only, so a CI-only change is proven here without a build.
       # Found by glob, so a new `*.test.mjs` runs without a line here.
+      # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
-        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/home-sentinel" >> "$GITHUB_ENV"
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
 
       - name: Script tests
         run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
 
       - name: Home sentinel
         if: ${{ !cancelled() }}
-        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/home-sentinel"
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:
