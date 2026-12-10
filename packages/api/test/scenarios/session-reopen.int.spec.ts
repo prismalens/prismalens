@@ -155,6 +155,38 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 		},
 	);
 
+	it("a rejected key (-32603 invalid x-api-key) at reopen fails Blocked as key_rejected and is never cut for sign-in", async () => {
+		const initial = await startCompletedThread();
+		const opensBefore = readOpens().length;
+
+		setFakeOpenError({ code: -32603, message: "invalid x-api-key" }, pl.fakeState);
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: "PL-RECALL check" },
+		});
+
+		const settled = await eventually(
+			() => runDetail(initial.id),
+			(r) =>
+				readOpens().length > opensBefore &&
+				!["pending", "running"].includes(r.status) &&
+				r.liveTurn === null,
+			"rejected-key refusal to settle",
+			20_000,
+		);
+
+		expect(readOpens().slice(opensBefore).map((o) => o.method)).toEqual(["session/load"]);
+		expect(settled.cut ?? null).toBeNull();
+		expect(settled.status).toBe("failed");
+		expect((settled.error ?? "").startsWith("Not resumed:")).toBe(false);
+
+		const lastError = (await eventsOf(initial.id)).findLast((e) => e.kind === "error");
+		expect(lastError).toMatchObject({
+			kind: "error",
+			failure: { mode: "key_rejected" },
+		});
+	});
+
 	it("missing (-32002 Resource not found) falls back to one session/new handoff with lost and recalls turn 1", async () => {
 		const initial = await startCompletedThread();
 		const originalSessionId = initial.acpSessionId;
