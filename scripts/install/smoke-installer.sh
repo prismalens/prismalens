@@ -15,6 +15,19 @@ port=3942
 fail() { echo "SMOKE FAIL: $*" >&2; exit 1; }
 pass() { echo "ok - $*"; }
 
+# The cross-version path starts at 0.6.0: 0.5.x has no upgrade path. Only major.minor.patch
+# counts, so 0.6.0-nightly.X is at the floor and 0.5.7-nightly.Y is below it.
+if [ -n "$old_version" ]; then
+	v_core=${old_version%%[-+]*}
+	case "$v_core" in *[!0-9.]* | .* | *..* | *. | *.*.*.*) fail "the old version '$old_version' is not major.minor.patch" ;; esac
+	case "$v_core" in *.*.*) ;; *) fail "the old version '$old_version' is not major.minor.patch" ;; esac
+	v_major=${v_core%%.*} v_rest=${v_core#*.}
+	v_minor=${v_rest%%.*}
+	if [ "$v_major" -eq 0 ] && [ "$v_minor" -lt 6 ]; then
+		fail "cross-version smoke starts at 0.6.0; 0.5.x has no upgrade path"
+	fi
+fi
+
 # A release-shaped base URL, <base>/v<version>/{archive,SHA256SUMS}; old and new
 # can share a version number before the release bumps it, hence the label.
 stage() {
