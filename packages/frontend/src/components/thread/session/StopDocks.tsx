@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { InterruptCause } from "@prismalens/contracts";
+import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { actionById } from "@/components/kit/registry";
@@ -39,8 +40,7 @@ export function InterruptedDock({
 	pending?: boolean;
 	error?: string | null;
 }) {
-	const exited = cause === "agent_exit";
-	const head = exited ? "Interrupted by agent exit" : "Interrupted by restart";
+	const head = interruptedLabel(cause);
 	return (
 		<div className="contents" data-testid="interrupted-dock">
 			<Strip
@@ -50,7 +50,7 @@ export function InterruptedDock({
 				title={
 					notResumed
 						? `Not resumed: ${notResumed}`
-						: `${exited ? "The agent exited" : "PrismaLens stopped"} while this run worked. Resume picks up where it stopped.`
+						: `${interruptedAt(cause)} while this run worked. Resume picks up where it stopped.`
 				}
 				detail={
 					error ? (

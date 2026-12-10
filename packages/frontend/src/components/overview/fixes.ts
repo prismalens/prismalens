@@ -12,7 +12,12 @@ import type {
 	RunState,
 	Threshold,
 } from "@prismalens/contracts";
-import { isAlertFiring, REFIRE_LABEL } from "@prismalens/contracts";
+import {
+	type InterruptCause,
+	interruptedWhen,
+	isAlertFiring,
+	REFIRE_LABEL,
+} from "@prismalens/contracts";
 import { failureWords } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { notResumedReason } from "@/lib/restart";
@@ -217,7 +222,7 @@ export function endedRun(
 	latest: {
 		endReason?: string | null;
 		error?: string | null;
-		cut?: { cause: string } | null;
+		cut?: { cause: InterruptCause } | null;
 	} | null,
 	state: RunState | null,
 	name: string,
@@ -225,7 +230,11 @@ export function endedRun(
 	hint?: string,
 ): {
 	failed: { name: string; reason: string; next?: string } | null;
-	interrupted: { name: string; reason: string | null; exited?: boolean } | null;
+	interrupted: {
+		name: string;
+		reason: string | null;
+		cause?: InterruptCause;
+	} | null;
 } {
 	if (!latest || state !== "failed") return { failed: null, interrupted: null };
 	// The cut turn is what Resume continues; with none there is nothing to resume (#1334 L3).
@@ -235,7 +244,7 @@ export function endedRun(
 			interrupted: {
 				name,
 				reason: notResumedReason(latest.error),
-				...(latest.cut.cause === "agent_exit" ? { exited: true } : {}),
+				cause: latest.cut.cause,
 			},
 		};
 	return {
@@ -274,7 +283,7 @@ export function nextStrip(input: {
 	interrupted?: {
 		name: string;
 		reason: string | null;
-		exited?: boolean;
+		cause?: InterruptCause;
 	} | null;
 	reported: boolean;
 	/** The last run's reply when it filed no report; the strip never calls that "no finding" (#1101 cat 23). */
@@ -445,9 +454,7 @@ export function nextStrip(input: {
 			primary: { id: "watch", label: "Watch" },
 		};
 	if (input.interrupted && !input.reported) {
-		const when = input.interrupted.exited
-			? "when its agent exited"
-			: "when PrismaLens restarted";
+		const when = `when ${interruptedWhen(input.interrupted.cause)}`;
 		return {
 			tone: "warn",
 			text: input.interrupted.reason

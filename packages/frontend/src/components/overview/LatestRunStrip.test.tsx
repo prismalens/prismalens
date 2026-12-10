@@ -81,6 +81,35 @@ describe("an agent exit on the overview (#1334 L3)", () => {
 		expect(why).toContain("was interrupted when its agent exited");
 		expect(why).not.toContain("PrismaLens restarted");
 	});
+
+	it.each([
+		["sign_in", "Claude Code's sign-in expired", "its agent's sign-in expired"],
+		["sleep", "The computer went to sleep", "the computer went to sleep"],
+	] as const)(
+		"the strip and the Why card name a %s cut, not a restart",
+		(cause, strip, why) => {
+			const o = failed();
+			const cut = { turnId: "t-1", cause };
+			const run = { ...(o.latest as object), cut };
+			const cutO = {
+				...o,
+				latest: run,
+				latestRun: { ...o.latestRun, investigation: run },
+			} as unknown as Overview;
+			const html = renderToStaticMarkup(
+				createElement(LatestRunStrip, { o: cutO }),
+			);
+			expect(html.replaceAll("&#x27;", "'")).toContain(strip);
+			expect(html).not.toContain("PrismaLens restarted");
+			const card = renderToStaticMarkup(
+				createElement(WhyCard, { o: cutO, onInvestigate: vi.fn() }),
+			);
+			expect(card.replaceAll("&#x27;", "'")).toContain(
+				`was interrupted when ${why}`,
+			);
+			expect(card).not.toContain("PrismaLens restarted");
+		},
+	);
 });
 
 describe("LatestRunStrip (#673 w9-2)", () => {

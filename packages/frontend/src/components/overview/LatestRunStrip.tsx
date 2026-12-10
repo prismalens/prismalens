@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isRunStateLive } from "@prismalens/contracts";
+import { interruptedSentence, isRunStateLive } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Square } from "lucide-react";
 import { RunDot } from "@/components/incidents/RunTree";
@@ -63,9 +63,7 @@ export function LatestRunStrip({ o }: { o: Overview }) {
 					? unresumed
 						? `Interrupted, not resumed: ${unresumed}`
 						: cut
-							? cutBy?.cause === "agent_exit"
-								? `${who.agent} exited`
-								: "PrismaLens restarted"
+							? interruptedSentence(cutBy?.cause, who.agent)
 							: failureWords(inv?.error ?? latest.error, who.agent).what
 					: latest.hasReport
 						? latest.rootCause

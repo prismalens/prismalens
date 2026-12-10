@@ -7,6 +7,7 @@ import {
 	type CanonicalEvent,
 	fidelityAccess,
 	type InvestigationWithRelations,
+	interruptedSentence,
 	isRunStateLive,
 	type LinkTarget,
 	modelSubstituted,
@@ -1264,10 +1265,7 @@ export function stripWords(
 						.join(", "),
 				};
 			if (inv.cut) {
-				const cut =
-					inv.cut.cause === "agent_exit"
-						? `${agent} exited`
-						: "PrismaLens restarted";
+				const cut = interruptedSentence(inv.cut.cause, agent);
 				return {
 					label: chat ? "Ask, interrupted" : `${who} interrupted`,
 					detail: notResumedReason(inv.error)

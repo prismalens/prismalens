@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
-import { compareKeys, findOccurrences, indexEntryOf, parseEventKey } from "./thread-window-values.js";
+import { compareKeys, findOccurrences, indexEntryOf, interruptedAt, interruptedLabel, interruptedSentence, interruptedWhen, parseEventKey } from "./thread-window-values.js";
+import { INTERRUPT_CAUSES } from "./investigation.js";
 import type { CanonicalEvent } from "./investigation.js";
 
 describe("thread-window schemas and helpers", () => {
@@ -452,5 +453,26 @@ describe("indexEntryOf never shows a stop's stored text (#1101 category 23)", ()
 				window: "daily",
 			}),
 		).toEqual(["usage_limit", "Codex reached its daily limit"]);
+	});
+});
+
+describe("a cut turn's cause words (#1334 L3)", () => {
+	it.each([
+		["restart", "Interrupted by restart", "PrismaLens restarted", "PrismaLens restarted", "PrismaLens stopped"],
+		["agent_exit", "Interrupted by agent exit", "Codex exited", "The agent exited", "The agent exited"],
+		["sign_in", "Interrupted when its sign-in expired", "Codex's sign-in expired", "The agent's sign-in expired", "The agent's sign-in expired"],
+		["sleep", "Interrupted by sleep", "the computer went to sleep", "The computer went to sleep", "The computer went to sleep"],
+	] as const)("%s has its own label, clause, sentence and stop line", (cause, label, when, sentence, at) => {
+		expect(interruptedLabel(cause)).toBe(label);
+		expect(interruptedWhen(cause, "Codex")).toBe(when);
+		expect(interruptedSentence(cause)).toBe(sentence);
+		expect(interruptedAt(cause)).toBe(at);
+	});
+
+	it("covers every cause, and an absent cause reads as a restart", () => {
+		expect(INTERRUPT_CAUSES).toEqual(["restart", "agent_exit", "sign_in", "sleep"]);
+		expect(interruptedWhen(undefined)).toBe("PrismaLens restarted");
+		expect(interruptedWhen(null, "Codex")).toBe("PrismaLens restarted");
+		expect(interruptedWhen("agent_exit")).toBe("its agent exited");
 	});
 });

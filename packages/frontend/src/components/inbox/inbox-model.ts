@@ -4,6 +4,7 @@
 import {
 	awaitingApproval,
 	type IncidentWithRelations,
+	interruptedWhen,
 	isAlertFiring,
 	isWorkflowLive,
 	latestRun,
@@ -315,7 +316,7 @@ export function reasonOf(
 				: {
 						tag: "Interrupted:",
 						tagTone: "warn",
-						text: `${ended?.cut?.cause === "agent_exit" ? "its agent exited" : "PrismaLens restarted"}${ended?.completedAt ? ` at ${formatClock(ended.completedAt)}` : ""}`,
+						text: `${interruptedWhen(ended?.cut?.cause)}${ended?.completedAt ? ` at ${formatClock(ended.completedAt)}` : ""}`,
 					};
 		}
 		case "uninvestigated":

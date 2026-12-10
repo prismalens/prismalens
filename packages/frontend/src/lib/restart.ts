@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { interruptedWhen } from "@prismalens/contracts";
 import type { useToast } from "@/hooks/use-toast";
 import { formatDayClock } from "./format-time";
 import { getErrorMessage } from "./get-error-message";
@@ -49,13 +50,14 @@ export function latestRestart(
 
 /** The strip's detail while a resumed run works. */
 export function resumedDetail(r: RestartVia): string {
+	const restart = (r.cause ?? "restart") === "restart";
 	if (r.by === "operator")
-		return r.cause === "agent_exit"
-			? "Resumed by you after its agent exited"
-			: "Resumed by you";
-	return r.cause === "agent_exit"
-		? "Continued after its agent exited"
-		: "Resumed after PrismaLens restarted";
+		return restart
+			? "Resumed by you"
+			: `Resumed by you after ${interruptedWhen(r.cause)}`;
+	return restart
+		? "Resumed after PrismaLens restarted"
+		: `Continued after ${interruptedWhen(r.cause)}`;
 }
 
 /** A refused Resume (409: the run was not interrupted, or is live) says why in the app's error toast (#981). */

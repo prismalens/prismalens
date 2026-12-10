@@ -72,6 +72,21 @@ describe("incidentSummary", () => {
 		);
 	});
 
+	it.each([
+		["sign_in", "its agent's sign-in expired"],
+		["sleep", "the computer went to sleep"],
+	] as const)("names a %s cut, not a restart (#1334 L3)", (cause, when) => {
+		const s = incidentSummary({
+			now,
+			alerts: [alert("triggered")],
+			services: ["booklogr-api"],
+			runs: [{ status: "failed", endReason: "interrupted", error: null, cut: { cause } }],
+			noRepo: false,
+			attention: "failed_run",
+		});
+		expect(s.lines[1]).toBe(`The last investigation was interrupted when ${when}.`);
+	});
+
 	it("names an agent exit on a turn its exits left cut, though the row names no end reason (#1334 L3)", () => {
 		const s = incidentSummary({
 			now,

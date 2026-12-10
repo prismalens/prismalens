@@ -66,6 +66,27 @@ describe("InterruptedDock", () => {
 		expect(dock?.textContent).not.toContain("restart");
 	});
 
+	it.each([
+		["sign_in", "Interrupted when its sign-in expired"],
+		["sleep", "Interrupted by sleep"],
+	] as const)(
+		"names a %s cut as its cause, not a restart (#1334 L3)",
+		async (cause, head) => {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<InterruptedDock cause={cause} onResume={vi.fn()} />
+					</TooltipProvider>,
+				),
+			);
+
+			const dock = container.querySelector('[data-testid="interrupted-dock"]');
+			expect(dock?.textContent).toContain(head);
+			expect(dock?.textContent).not.toContain("restart");
+			expect(dock?.textContent).not.toContain("PrismaLens stopped");
+		},
+	);
+
 	// 14d81ef5f moves the reason into a hint, so the dock renders inside TooltipProvider.
 	// adab5e11c: the dock is the page's one restart notice, so it carries what may not have finished.
 	it("shows Interrupted by restart with what may not have finished, and Resume calls onResume", async () => {

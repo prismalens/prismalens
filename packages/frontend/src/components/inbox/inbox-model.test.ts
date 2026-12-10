@@ -153,6 +153,15 @@ describe("needOf", () => {
 			expect(`${reason.tag} ${reason.text}`).toBe(`Interrupted: its agent exited at ${formatClock(at(1))}`);
 		});
 
+		it.each([
+			["sign_in", "its agent's sign-in expired"],
+			["sleep", "the computer went to sleep"],
+		] as const)("an interrupted run a %s cut names that cause, not a restart (#1334 L3)", (cause, words) => {
+			const cut = run({ status: "failed", endReason: "interrupted", cut: { turnId: "turn-1", cause }, error: null, completedAt: at(1) });
+			const reason = reasonOf(incident({ investigations: [cut] }), "interrupted", NOW);
+			expect(`${reason.tag} ${reason.text}`).toBe(`Interrupted: ${words} at ${formatClock(at(1))}`);
+		});
+
 		it("a failed run keeps Retry run", () => {
 			const i = incident({ investigations: [run({ status: "failed", error: "boom" })] });
 			expect(needOf(i)).toBe("failed");

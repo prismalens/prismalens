@@ -66,11 +66,15 @@ export function preview(text: string): string {
 		: flat;
 }
 
-/** What cut a turn, as the rail and the transcript name it (#1334 L3). */
+// Every surface names a cut through these three, so a new cause cannot read as a restart (#1334 L3).
+/** What cut a turn, as the rail, the transcript and the dock name it; absent is a restart. */
 export function interruptedLabel(
 	cause: InterruptCause | null | undefined,
 ): string {
-	switch (cause) {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "restart":
+			return "Interrupted by restart";
 		case "agent_exit":
 			return "Interrupted by agent exit";
 		case "sign_in":
@@ -78,8 +82,47 @@ export function interruptedLabel(
 		case "sleep":
 			return "Interrupted by sleep";
 		default:
-			return "Interrupted by restart";
+			return c satisfies never;
 	}
+}
+
+/** What cut a turn, as the clause after "interrupted when"; `agent` names the agent. */
+export function interruptedWhen(
+	cause: InterruptCause | null | undefined,
+	agent = "its agent",
+): string {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "restart":
+			return "PrismaLens restarted";
+		case "agent_exit":
+			return `${agent} exited`;
+		case "sign_in":
+			return `${agent}'s sign-in expired`;
+		case "sleep":
+			return "the computer went to sleep";
+		default:
+			return c satisfies never;
+	}
+}
+
+/** `interruptedWhen` as a sentence start: "The computer went to sleep, not resumed". */
+export function interruptedSentence(
+	cause: InterruptCause | null | undefined,
+	agent = "the agent",
+): string {
+	const when = interruptedWhen(cause, agent);
+	return when.charAt(0).toUpperCase() + when.slice(1);
+}
+
+/** What happened at the moment a turn was cut, as a sentence start: "{…} at 18:41". */
+export function interruptedAt(
+	cause: InterruptCause | null | undefined,
+	agent = "the agent",
+): string {
+	return (cause ?? "restart") === "restart"
+		? "PrismaLens stopped"
+		: interruptedSentence(cause, agent);
 }
 
 /** The rail entry an event makes, or null: messages get a tick, breaks and products a mark. */

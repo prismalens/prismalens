@@ -203,6 +203,29 @@ describe("an interrupted run's ended card (#981)", () => {
 		expect(container.textContent).not.toContain("PrismaLens stopped");
 	});
 
+	it.each([
+		["sign_in", "The agent's sign-in expired"],
+		["sleep", "The computer went to sleep"],
+	] as const)(
+		"names a %s cut in the stop line, not that PrismaLens stopped (#1334 L3)",
+		async (reason, words) => {
+			const cut = {
+				kind: "run_interrupted",
+				runId: RUN_ID,
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: MONDAY,
+				reason,
+			} as unknown as CanonicalEvent;
+			await renderTranscript([cut], {}, interrupted);
+			expect(container.querySelector('[role="separator"]')?.textContent).toBe(
+				`${words} at ${formatDayClock(MONDAY, NOW)}`,
+			);
+		},
+	);
+
 	it("keeps an earlier turn's failure and dates the exit by the later turn it cut (#1334 L3)", async () => {
 		const FAILED_AT = new Date("2026-10-26T18:41:00").toISOString();
 		const ASKED_AT = new Date("2026-10-28T09:00:00").toISOString();
@@ -369,6 +392,22 @@ describe("the strip's words after a restart (#981)", () => {
 			sub: NOT_RESUMED,
 		});
 	});
+
+	it.each([
+		["sign_in", "Codex's sign-in expired"],
+		["sleep", "The computer went to sleep"],
+	] as const)(
+		"names a %s cut in the strip, not a restart (#1334 L3)",
+		(cause, text) => {
+			const run = inv({
+				status: "failed",
+				endReason: "interrupted",
+				error: NOT_RESUMED,
+				cut: { turnId: "t-1", cause },
+			});
+			expect(words(run, "failed", null).detail).toBe(`${text}, not resumed`);
+		},
+	);
 
 	it("names an agent exit in the strip when the cut says so (#1334 L3)", () => {
 		const cut = { turnId: "t-1", cause: "agent_exit" };
