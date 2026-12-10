@@ -24,7 +24,7 @@ dir_path() {
 	p_base=$(CDPATH='' cd -- "$p_dir" && pwd ${2:-})
 	printf '%s%s' "${p_base%/}" "$p_rest"
 }
-data_root=$(dir_path "${PRISMALENS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/prismalens}")
+data_root=$(dir_path "${PRISMALENS_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/prismalens}")
 runtime_root="${data_root}/runtime"
 receipt="${data_root}/receipt"
 bin_dir="${PRISMALENS_INSTALL_BIN_DIR:-$HOME/.local/bin}"
@@ -61,14 +61,15 @@ Options:
                       Skipped on Ubuntu's restricted user namespaces until the app has an
                       AppArmor profile; the installer prints the command that adds it.
   --uninstall         Remove the runtime, the desktop app, the pl wrappers, the launcher
-                      and the PATH line. Your workspace (~/.prismalens) is kept.
+                      and the PATH line. Your PrismaLens home (~/.prismalens) is kept.
   -h, --help          Show this.
 
 Environment:
   PRISMALENS_VERSION, PRISMALENS_NO_MODIFY_PATH=1   Same as the flags.
   PRISMALENS_DESKTOP=0           Same as --no-desktop; =1 installs the app even where it would be skipped.
   PRISMALENS_ALLOW_DOWNGRADE=1   Allow an older version than the one installed.
-  PRISMALENS_HOME                Where the runtime and receipt go (default ~/.local/share/prismalens).
+  PRISMALENS_INSTALL_DIR         Where the runtime and receipt go (default ~/.local/share/prismalens).
+  PRISMALENS_HOME                Your PrismaLens data, kept by --uninstall (default ~/.prismalens).
   PRISMALENS_INSTALL_BIN_DIR     Where pl goes (default ~/.local/bin).
   PRISMALENS_RELEASE_BASE_URL    Download only from this base, as <base>/v<version>/<file>.
                                  Default: archives from downloads.prismalens.io, then GitHub releases;
@@ -353,7 +354,7 @@ discard() {
 		return
 	fi
 	k_list=$(mktemp) || return 1
-	# Below $1 only: $1 itself may be named like a pruned folder (PRISMALENS_HOME=.../runtime).
+	# Below $1 only: $1 itself may be named like a pruned folder (PRISMALENS_INSTALL_DIR=.../runtime).
 	if ! find "$1" -mindepth 1 -maxdepth 3 \( -name unpacked -o -name runtime -o -name node_modules \) -prune -o \
 		\( -type d -o -type l \) \( -name previous -o -name '*.app' -o -path '*/desktop/app' \) -prune -print >"$k_list"; then
 		rm -f "$k_list"
@@ -695,6 +696,22 @@ release_lock() {
 	rmdir "$lock_dir" 2>/dev/null || true
 }
 
+# --- the home and the install folder ----------------------------------------
+
+# Settled before the lock, recovery or any download, the way homePaths() settles them
+# (scripts/install/home-roots.json pins the two).
+[ -z "${PRISMALENS_WORKSPACE_DIR:-}" ] || fail "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${PRISMALENS_WORKSPACE_DIR} (a 0.5.x workspace there is not opened by 0.6.0)"
+case "${PRISMALENS_HOME:-/}" in
+/*) ;;
+*) fail "PRISMALENS_HOME must be an absolute path, got \"${PRISMALENS_HOME}\"" ;;
+esac
+home_dir=$(dir_path "${PRISMALENS_HOME:-$HOME/.prismalens}")
+home_real=$(dir_path "$home_dir" -P)
+data_real=$(dir_path "$data_root" -P)
+case "$home_real/" in "$data_real/"*) overlap=1 ;; esac
+case "$data_real/" in "$home_real/"*) overlap=1 ;; esac
+[ -z "${overlap:-}" ] || fail "PRISMALENS_HOME ($home_dir) and the install folder ($data_root) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+
 # --- uninstall --------------------------------------------------------------
 
 if [ "$action" = uninstall ]; then
@@ -730,12 +747,9 @@ if [ "$action" = uninstall ]; then
 		esac
 		done_ "Removed the PATH line from $rc"
 	fi
-	workspace=$(dir_path "${PRISMALENS_WORKSPACE_DIR:-$HOME/.prismalens}" -P)
 	if [ -d "$data_root" ]; then
 		if [ "$(receipt_get channel)" != installer ]; then
 			warn "$data_root holds no receipt from this installer, so it was left as it is"
-		elif case "$workspace/" in "$(dir_path "$data_root" -P)/"*) true ;; *) false ;; esac; then
-			warn "Your workspace is inside $data_root, so $data_root was left as it is"
 		elif discard "$data_root"; then
 			if [ -e "$data_root" ]; then warn "$data_root stays, holding only what this installer didn't put there"; else done_ "Removed $data_root"; fi
 		else
@@ -743,8 +757,8 @@ if [ "$action" = uninstall ]; then
 		fi
 	fi
 	[ -n "$installed_bin$rc" ] || [ -d "$data_root" ] || warn "Nothing installed by this installer was found."
-	printf '\n  Your workspace is kept: %s\n  To delete it as well, run %spl reset%s first, or remove that folder.\n\n' \
-		"${PRISMALENS_WORKSPACE_DIR:-$HOME/.prismalens}" "$bold" "$r" >&2
+	printf '\n  Your PrismaLens home is kept: %s\n  To delete it as well, run %spl reset%s first, or remove that folder.\n\n' \
+		"$home_dir" "$bold" "$r" >&2
 	exit 0
 fi
 

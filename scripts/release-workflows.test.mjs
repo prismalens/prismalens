@@ -1794,14 +1794,14 @@ test(
 // the app does, then writes, lingers and exits as told, releasing the lock unless KEEP_LOCK.
 const FAKE_APP = [
 	"@echo off",
-	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_WORKSPACE_DIR% cwd=%CD%',
-	'mkdir "%PRISMALENS_WORKSPACE_DIR%" 2>nul',
-	'>"%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" echo held',
-	'if exist "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
+	'>"%APP_LOG%" echo smoke=%PRISMALENS_DESKTOP_SMOKE% launcher=%PRISMALENS_DESKTOP_SMOKE_LAUNCHER% telemetry=%PRISMALENS_TELEMETRY% workspace=%PRISMALENS_HOME% cwd=%CD%',
+	'mkdir "%PRISMALENS_HOME%" 2>nul',
+	'>"%PRISMALENS_HOME%\\prismalens.lock" echo held',
+	'if exist "%PRISMALENS_HOME%\\prismalens.lock" >>"%APP_LOG%" echo lock taken',
 	'if defined PNG_SOURCE copy /y "%PNG_SOURCE%" "%PRISMALENS_DESKTOP_SMOKE%" >nul',
 	'>"%APP_READY%" echo ready',
 	'for /l %%i in (1,1,%LINGER%) do if not exist "%APP_STOP%" ping -n 2 127.0.0.1 >nul',
-	'if not defined KEEP_LOCK del "%PRISMALENS_WORKSPACE_DIR%\\prismalens.lock"',
+	'if not defined KEEP_LOCK del "%PRISMALENS_HOME%\\prismalens.lock"',
 	"exit %APP_EXIT%",
 	"",
 ].join("\r\n");

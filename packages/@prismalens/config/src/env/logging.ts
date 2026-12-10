@@ -44,7 +44,7 @@ export const loggingSchema = /* @__PURE__ */ lazySchema(() =>
 			.string()
 			.default(() => join(getAppDataDir(), "logs"))
 			.describe(
-				"Directory path for log files. Defaults to PRISMALENS_WORKSPACE_DIR/logs (~/.prismalens/logs)",
+				"Directory path for log files. Defaults to PRISMALENS_HOME/logs (~/.prismalens/logs)",
 			),
 		PRISMALENS_LOG_FILE_COUNT_MAX: z.coerce
 			.number()

@@ -203,10 +203,10 @@ export default defineCommand({
 			description:
 				"Host `pl up` will bind (default localhost, or PRISMALENS_HOST)",
 		},
-		workspace: {
+		home: {
 			type: "string",
 			description:
-				"Data directory `pl up` will use (default ~/.prismalens, or PRISMALENS_WORKSPACE_DIR)",
+				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
 		},
 	},
 	async run({ args, cmd }) {
@@ -215,9 +215,6 @@ export default defineCommand({
 			// The same three knobs `pl up` takes, so the doctor reports the install `pl up` will run (#337 run e, G12).
 			if (args.port) process.env.PRISMALENS_PORT = String(args.port);
 			if (args.host) process.env.PRISMALENS_HOST = String(args.host);
-			if (args.workspace) {
-				process.env.PRISMALENS_WORKSPACE_DIR = String(args.workspace);
-			}
 
 			const checks = doctorChecks();
 

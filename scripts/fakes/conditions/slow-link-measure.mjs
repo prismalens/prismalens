@@ -9,7 +9,7 @@
 // each page's calls while it loads, idles and watches another thread's agent work, on the slow
 // link and (`--direct`) without it; `--tabs` two tabs at once; `--pool` a fresh tab beside live ones.
 // `--stamp` writes the net.slow-link stamp, each metric per page, for `pnpm sim report`.
-//   PRISMALENS_WORKSPACE_DIR=<ws> node scripts/fakes/conditions/slow-link-measure.mjs --ui <slowUrl> --thread <id> [--width 1440] [--census 30 --runs 3 --direct <url> --tabs 2 --pool] [--stamp]
+//   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/slow-link-measure.mjs --ui <slowUrl> --thread <id> [--width 1440] [--census 30 --runs 3 --direct <url> --tabs 2 --pool] [--stamp]
 import { execFileSync, execSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";

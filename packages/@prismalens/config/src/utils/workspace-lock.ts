@@ -161,7 +161,7 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 		: "Another PrismaLens process";
 	return new WorkspaceLockedError(
 		lockPath,
-		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --workspace for a separate one. Lock: ${lockPath}`,
+		`${processName} (pid ${owner.pid}, port ${owner.port}, started ${owner.startedAt}) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lockPath}`,
 	);
 }
 

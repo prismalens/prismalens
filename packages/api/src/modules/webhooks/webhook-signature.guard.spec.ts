@@ -37,7 +37,7 @@ describe("WebhookSignatureGuard secret drift (#605 edge 14)", () => {
 
 	beforeEach(() => {
 		workspace = mkdtempSync(join(tmpdir(), "pl-webhook-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+		vi.stubEnv("PRISMALENS_HOME", workspace);
 		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
 	});

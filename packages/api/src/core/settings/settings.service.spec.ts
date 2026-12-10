@@ -15,7 +15,7 @@ describe("SettingsService (#1066)", () => {
 	let workspace: string;
 	beforeEach(() => {
 		workspace = mkdtempSync(join(tmpdir(), "pl-reset-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+		vi.stubEnv("PRISMALENS_HOME", workspace);
 	});
 	afterEach(() => {
 		vi.unstubAllEnvs();

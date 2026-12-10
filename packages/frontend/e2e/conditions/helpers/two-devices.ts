@@ -4,7 +4,7 @@
 // two-devices.steer (#1101): the same running thread open on a desk (1600 px) and a phone
 // (390 px); the phone steers mid-turn. Stamps how long the desk took to show the message
 // and whether the phone kept its own draft state.
-//   PRISMALENS_WORKSPACE_DIR=<ws> pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/two-devices.ts --url http://127.0.0.1:3410
+//   PRISMALENS_HOME=<ws> pnpm --filter @prismalens/frontend exec tsx e2e/conditions/helpers/two-devices.ts --url http://127.0.0.1:3410
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";

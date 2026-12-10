@@ -23,12 +23,12 @@ let workspace: string;
 let before: string | undefined;
 beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-about-"));
-	before = process.env.PRISMALENS_WORKSPACE_DIR;
-	process.env.PRISMALENS_WORKSPACE_DIR = workspace;
+	before = process.env.PRISMALENS_HOME;
+	process.env.PRISMALENS_HOME = workspace;
 });
 afterEach(() => {
-	if (before === undefined) delete process.env.PRISMALENS_WORKSPACE_DIR;
-	else process.env.PRISMALENS_WORKSPACE_DIR = before;
+	if (before === undefined) delete process.env.PRISMALENS_HOME;
+	else process.env.PRISMALENS_HOME = before;
 	rmSync(workspace, { recursive: true, force: true });
 });
 

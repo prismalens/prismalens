@@ -31,8 +31,8 @@ export function stateDir(/** @type {string} */ name) {
  * @param {string} url
  */
 export async function connect(url) {
-	if (!process.env.PRISMALENS_WORKSPACE_DIR)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+	if (!process.env.PRISMALENS_HOME)
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	const out = execSync(
 		"pnpm --silent --filter prismalens dev pair --operator",
 		{ encoding: "utf8", env: process.env },

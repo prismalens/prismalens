@@ -8,7 +8,7 @@
 // and a run held by a usage limit. The PR's host data is recorded: nothing calls a git host.
 // #1176 adds a head commit on the PR's branch, usage, sub-agents and the PRs #413 and #414;
 // the project stores one script and an incident has a run.
-//   PRISMALENS_WORKSPACE_DIR=<server's workspace> pnpm --filter @prismalens/api fixture:pr-checks --url http://127.0.0.1:3311 [--remote]
+//   PRISMALENS_HOME=<server's workspace> pnpm --filter @prismalens/api fixture:pr-checks --url http://127.0.0.1:3311 [--remote]
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -738,9 +738,9 @@ async function schedule(
 
 export async function fixture(): Promise<void> {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	await clear();
 	const api = await connect(url);
 	const thread = await prThread(api, workspace);

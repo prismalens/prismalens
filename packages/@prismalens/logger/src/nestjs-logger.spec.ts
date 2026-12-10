@@ -44,7 +44,7 @@ describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 			`prismalens-nest-logger-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 		);
 		mkdirSync(testDir, { recursive: true });
-		process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+		process.env.PRISMALENS_HOME = testDir;
 		delete process.env.PRISMALENS_LOG_FILE_LOCATION;
 		delete process.env.PRISMALENS_LOG_FILE_NAME;
 		delete process.env.PRISMALENS_LOG_LEVEL;

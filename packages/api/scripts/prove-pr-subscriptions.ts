@@ -7,7 +7,7 @@
  * host carried. Each step runs on its own thread and PR; a failed assertion fails its step,
  * the rest still run, and the exit code is non-zero when any failed. Writes
  * `<out>/report.json` and, with `--shots`, the panel and transcript in light and dark.
- *   PRISMALENS_WORKSPACE_DIR=<sim workspace> PRISMALENS_CONDITIONS_STATE=<sim>/conditions \
+ *   PRISMALENS_HOME=<sim workspace> PRISMALENS_CONDITIONS_STATE=<sim>/conditions \
  *     pnpm --filter @prismalens/api exec tsx scripts/prove-pr-subscriptions.ts --url <sim url> --out <dir> [--only P3,P5] [--shots]
  * Start the sim with `PRISMALENS_CONDITIONS=fake-code-host,standby pnpm sim up`. Steps that
  * restart the sim (P3, P4, P16, P17) run `pnpm sim restart` from the repo root.
@@ -255,8 +255,8 @@ async function idle(id: string, ms = 180_000) {
 let projectId: string | undefined;
 async function project(): Promise<string> {
 	if (projectId) return projectId;
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
-	if (!workspace) throw new Error("Set PRISMALENS_WORKSPACE_DIR.");
+	const workspace = process.env.PRISMALENS_HOME;
+	if (!workspace) throw new Error("Set PRISMALENS_HOME.");
 	const source = join(workspace, `pr-subs-${Date.now()}`);
 	mkdirSync(source, { recursive: true });
 	writeFileSync(join(source, "README.md"), "# subs\n");

@@ -1983,7 +1983,7 @@ describe("read tools for the coding agent (#848)", () => {
 		beforeEach(() => {
 			dir = mkdtempSync(join(tmpdir(), "pl-att-"));
 			mkdirSync(join(dir, "attachments"));
-			vi.stubEnv("PRISMALENS_WORKSPACE_DIR", dir);
+			vi.stubEnv("PRISMALENS_HOME", dir);
 			writeFileSync(join(dir, "attachments", "att-1"), "ERROR pool exhausted\n");
 			writeFileSync(
 				join(dir, "attachments", "att-big"),

@@ -197,7 +197,7 @@ async function attachesToTheLaunchersBackend(launcher, env) {
 			"--host",
 			"127.0.0.1",
 			"--no-open",
-			"--workspace",
+			"--home",
 			ws,
 		],
 		{ env, stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
@@ -242,7 +242,7 @@ async function supervisedLauncherStopsGracefully(launcher, env) {
 			"--host",
 			"127.0.0.1",
 			"--no-open",
-			"--workspace",
+			"--home",
 			ws,
 		],
 		env,
@@ -273,7 +273,7 @@ if (archive && launcherTgz) {
 	const env = {
 		...process.env,
 		PRISMALENS_RELEASE_BASE_URL: mirror(),
-		PRISMALENS_LAUNCHER_DIR: join(scratch, "cache"),
+		PRISMALENS_INSTALL_DIR: join(scratch, "cache"),
 	};
 	const attached = await attachesToTheLaunchersBackend(launcher, env);
 	await supervisedLauncherStopsGracefully(launcher, env);

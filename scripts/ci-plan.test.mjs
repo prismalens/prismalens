@@ -427,7 +427,7 @@ test("a draft PR and a docs-only PR leave the installer test off", () => {
 	assert.equal(pr({ files: ["README.md"] }).installer, false);
 });
 
-test("ci.yml runs the installer test on Windows when the plan says so, and CI gate waits for it", () => {
+test("ci.yml runs the installer test on Windows when the plan says so, then proves the home sentinel as the job's last step, and CI gate waits for it", () => {
 	const { jobs } = parse(readFileSync(join(WORKFLOWS, "ci.yml"), "utf8"));
 	assert.equal(
 		jobs.changes.outputs.installer,
@@ -436,11 +436,23 @@ test("ci.yml runs the installer test on Windows when the plan says so, and CI ga
 	assert.equal(jobs.installer.needs, "changes");
 	assert.equal(jobs.installer.if, "needs.changes.outputs.installer == 'true'");
 	assert.equal(jobs.installer["runs-on"], "windows-latest");
-	assert.equal(jobs.installer.steps.at(-1).shell, "powershell");
-	assert.equal(
-		jobs.installer.steps.at(-1).run.trim().split("\n").at(-1),
-		"Invoke-Pester scripts/install -Output Detailed -CI",
+	const { steps } = jobs.installer;
+	const pester = steps.findIndex(
+		(/** @type {{ name?: string }} */ s) => s.name === "Pester",
 	);
+	assert.notEqual(pester, -1);
+	assert.equal(steps[pester].shell, "powershell");
+	assert.ok(
+		steps[pester].run.includes(
+			"try { Invoke-Pester scripts/install -Output Detailed -CI } finally {",
+		),
+	);
+	assert.equal(steps[pester + 1].name, "Home sentinel");
+	assert.equal(
+		steps[pester + 1].run,
+		'node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\\home-sentinel"',
+	);
+	assert.equal(pester + 1, steps.length - 1);
 	assert.equal(jobs["ci-gate"].needs.includes("installer"), true);
 });
 
@@ -680,7 +692,7 @@ test("the script tests run by discovery of every test file under scripts/, neste
 	);
 	assert.equal(
 		step.run,
-		"node --test --test-timeout=300000 'scripts/**/*.test.mjs'",
+		"node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'",
 	);
 	const found = globSync("scripts/**/*.test.mjs", { cwd: ROOT }).map((p) =>
 		p.replaceAll("\\", "/"),

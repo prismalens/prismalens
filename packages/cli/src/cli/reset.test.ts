@@ -59,8 +59,9 @@ describe("refuseReason", () => {
 			.mockImplementation((() => undefined as never));
 		const errorSpy = vi.spyOn(consola, "error").mockImplementation(() => {});
 		try {
+			process.env.PRISMALENS_HOME = ws;
 			await resetCommand.run!({
-				args: { yes: true, workspace: ws },
+				args: { yes: true },
 				rawArgs: [],
 				cmd: resetCommand,
 			});
@@ -93,8 +94,9 @@ describe("refuseReason", () => {
 			.spyOn(process, "exit")
 			.mockImplementation((() => undefined as never));
 		try {
+			process.env.PRISMALENS_HOME = ws;
 			await resetCommand.run!({
-				args: { yes: true, workspace: ws },
+				args: { yes: true },
 				rawArgs: [],
 				cmd: resetCommand,
 			});
@@ -115,8 +117,9 @@ describe("refuseReason", () => {
 			.mockImplementation((() => undefined as never));
 		const errorSpy = vi.spyOn(consola, "error").mockImplementation(() => {});
 		try {
+			process.env.PRISMALENS_HOME = ws;
 			await resetCommand.run!({
-				args: { yes: true, workspace: ws },
+				args: { yes: true },
 				rawArgs: [],
 				cmd: resetCommand,
 			});
@@ -144,8 +147,9 @@ describe("refuseReason", () => {
 		}) as typeof consola.prompt);
 		const infoSpy = vi.spyOn(consola, "info").mockImplementation(() => {});
 		try {
+			process.env.PRISMALENS_HOME = ws;
 			await resetCommand.run!({
-				args: { workspace: ws },
+				args: {},
 				rawArgs: [],
 				cmd: resetCommand,
 			});

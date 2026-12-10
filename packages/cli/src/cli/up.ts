@@ -135,10 +135,10 @@ export default defineCommand({
 			type: "string",
 			description: "Host to bind (default localhost, or PRISMALENS_HOST)",
 		},
-		workspace: {
+		home: {
 			type: "string",
 			description:
-				"Data directory for the database, secrets and logs (default ~/.prismalens, or PRISMALENS_WORKSPACE_DIR)",
+				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
 		},
 		verbose: {
 			type: "boolean",
@@ -186,9 +186,6 @@ export default defineCommand({
 		if (args.lan) {
 			process.env.PRISMALENS_LAN = "1";
 			process.env.PRISMALENS_HOST ||= lanBindHost(hasIpv6());
-		}
-		if (args.workspace) {
-			process.env.PRISMALENS_WORKSPACE_DIR = String(args.workspace);
 		}
 		if (args.telemetry !== undefined) {
 			if (String(args.telemetry) !== "off") {

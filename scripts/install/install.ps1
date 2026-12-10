@@ -19,7 +19,7 @@ $githubBase = "https://github.com/prismalens/prismalens/releases/download"
 [string[]]$bases = if ($env:PRISMALENS_RELEASE_BASE_URL) { @($env:PRISMALENS_RELEASE_BASE_URL.TrimEnd('/')) } else { @($mirrorBase, $githubBase) }
 $sumsBase = $bases[$bases.Count - 1]
 $localAppData = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE "AppData\Local" }
-$dataRoot = if ($env:PRISMALENS_HOME) { $env:PRISMALENS_HOME } else { Join-Path $localAppData "prismalens" }
+$dataRoot = if ($env:PRISMALENS_INSTALL_DIR) { $env:PRISMALENS_INSTALL_DIR } else { Join-Path $localAppData "prismalens" }
 # One spelling of it, full and without a trailing separator, so its -kept sibling sits outside it.
 $dataRoot = [IO.Path]::GetFullPath($dataRoot).TrimEnd('\')
 $runtimeRoot = Join-Path $dataRoot "runtime"
@@ -50,15 +50,16 @@ Options:
   -NoDesktop       Install the CLI only, without the desktop app and its Start menu shortcut.
                    Skipped by itself on Server Core and in CI.
   -Uninstall       Remove the runtime, the desktop app, the pl wrappers, the shortcut and
-                   the PATH entry. Your workspace (%USERPROFILE%\.prismalens) is kept.
+                   the PATH entry. Your PrismaLens home (%USERPROFILE%\.prismalens) is kept.
   -Help            Show this.
 
 Environment:
   PRISMALENS_VERSION, PRISMALENS_NO_MODIFY_PATH=1   Same as the options.
   PRISMALENS_DESKTOP=0           Same as -NoDesktop; =1 installs the app even where it would be skipped.
   PRISMALENS_ALLOW_DOWNGRADE=1   Allow an older version than the one installed.
-  PRISMALENS_HOME                Where the runtime and receipt go (default %LOCALAPPDATA%\prismalens).
-  PRISMALENS_INSTALL_BIN_DIR     Where pl goes (default %PRISMALENS_HOME%\bin).
+  PRISMALENS_INSTALL_DIR         Where the runtime and receipt go (default %LOCALAPPDATA%\prismalens).
+  PRISMALENS_HOME                Your PrismaLens data, kept by -Uninstall (default %USERPROFILE%\.prismalens).
+  PRISMALENS_INSTALL_BIN_DIR     Where pl goes (default %PRISMALENS_INSTALL_DIR%\bin).
   PRISMALENS_RELEASE_BASE_URL    Download only from this base, as <base>/v<version>/<file>.
                                  Default: archives from downloads.prismalens.io, then GitHub releases;
                                  SHA256SUMS always from GitHub (or that base).
@@ -461,6 +462,41 @@ function Unlock-Install {
 }
 trap { Unlock-Install; break }
 
+# --- the home and the install folder ----------------------------------------
+
+# Every link resolved, so a junction can't hide one inside the other; 8.3 names come out long.
+function Get-RealPath([string]$Path) {
+	$full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+	$root = [IO.Path]::GetPathRoot($full).TrimEnd('\')
+	if ($full -eq $root) { return $full }
+	$parent = [IO.Path]::GetDirectoryName($full)
+	$item = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+	if ($item -and $item.LinkType -and $item.Target) {
+		$to = @($item.Target)[0]
+		if (-not [IO.Path]::IsPathRooted($to)) { $to = Join-Path $parent $to }
+		return Get-RealPath $to
+	}
+	$leaf = if ($item) { $item.Name } else { Split-Path -Leaf $full }
+	Join-Path (Get-RealPath $parent) $leaf
+}
+function Test-Within([string]$Child, [string]$Parent) {
+	"$(Get-RealPath $Child)\".StartsWith("$(Get-RealPath $Parent)\", [StringComparison]::OrdinalIgnoreCase)
+}
+
+# Settled before the lock, recovery or any download, the way homePaths() settles them
+# (scripts/install/home-roots.json pins the two).
+if ($env:PRISMALENS_WORKSPACE_DIR) {
+	Fail "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=$($env:PRISMALENS_WORKSPACE_DIR) (a 0.5.x workspace there is not opened by 0.6.0)"
+}
+if ($env:PRISMALENS_HOME -and -not [IO.Path]::IsPathRooted($env:PRISMALENS_HOME)) {
+	Fail "PRISMALENS_HOME must be an absolute path, got `"$($env:PRISMALENS_HOME)`""
+}
+$homeDir = if ($env:PRISMALENS_HOME) { $env:PRISMALENS_HOME } else { Join-Path $env:USERPROFILE ".prismalens" }
+$homeDir = [IO.Path]::GetFullPath($homeDir).TrimEnd('\')
+if ((Test-Within $homeDir $dataRoot) -or (Test-Within $dataRoot $homeDir)) {
+	Fail "PRISMALENS_HOME ($homeDir) and the install folder ($dataRoot) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+}
+
 if ($Uninstall) {
 	Banner "uninstaller"
 	Lock-Install
@@ -482,19 +518,16 @@ if ($Uninstall) {
 		Set-UserPath ($parts -join ';')
 		Done "Removed $dir from your user PATH"
 	}
-	$ws = if ($env:PRISMALENS_WORKSPACE_DIR) { $env:PRISMALENS_WORKSPACE_DIR } else { Join-Path $env:USERPROFILE ".prismalens" }
 	if (Test-Path -LiteralPath $dataRoot) {
 		if ($rec["channel"] -ne "installer") {
 			Warn "$dataRoot holds no receipt from this installer, so it was left as it is"
-		} elseif ("$(Get-LongPath $ws)\".StartsWith("$(Get-LongPath $dataRoot)\", [StringComparison]::OrdinalIgnoreCase)) {
-			Warn "Your workspace is inside $dataRoot, so $dataRoot was left as it is"
 		} elseif (Remove-Owned $dataRoot) {
 			if (Test-Path -LiteralPath $dataRoot) { Warn "$dataRoot stays, holding only what this installer didn't put there" } else { Done "Removed $dataRoot" }
 		} else {
 			Warn "$dataRoot was kept: a file in it is open, or an app in it couldn't be moved aside"
 		}
 	}
-	[Console]::Error.WriteLine("`n  Your workspace is kept: $ws`n  To delete it as well, run ${bold}pl reset${r} first, or remove that folder.`n")
+	[Console]::Error.WriteLine("`n  Your PrismaLens home is kept: $homeDir`n  To delete it as well, run ${bold}pl reset${r} first, or remove that folder.`n")
 	Unlock-Install
 	return
 }

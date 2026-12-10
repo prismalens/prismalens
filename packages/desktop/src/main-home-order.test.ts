@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * The desktop shell's startup order for the PrismaLens home, shown by loading the real
+ * `main.ts` under a mocked `electron` and recording what it calls, in order.
+ * Not shown: Electron itself honouring `setPath` (a packaged run, `smoke-native.mjs`).
+ */
+
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => {
+	const state = {
+		calls: [] as string[],
+		packaged: true,
+		paths: new Map<string, string>(),
+		userDataDefault: "",
+		readyHandlers: [] as Array<() => void>,
+		resolveReady: (() => {}) as () => void,
+		spawned: null as null | {
+			command: string;
+			args: string[];
+			env: NodeJS.ProcessEnv;
+		},
+	};
+	return state;
+});
+
+vi.mock("electron", () => {
+	const fallback = (base: Record<string | symbol, unknown>) =>
+		new Proxy(base, {
+			get: (target, key) => {
+				if (key in target) return target[key];
+				if (key === "then" || typeof key === "symbol") return undefined;
+				return vi.fn();
+			},
+		});
+	const app = fallback({
+		get isPackaged() {
+			return h.packaged;
+		},
+		getPath: (name: string) =>
+			h.paths.get(name) ??
+			(name === "home"
+				? homedir()
+				: path.join(h.userDataDefault, `default-${name}`)),
+		setPath: (name: string, value: string) => {
+			h.calls.push(`setPath:${name}:${value}`);
+			h.paths.set(name, value);
+		},
+		requestSingleInstanceLock: () => {
+			h.calls.push("requestSingleInstanceLock");
+			return true;
+		},
+		whenReady: () => {
+			h.calls.push("whenReady");
+			return new Promise<void>((resolve) => {
+				h.resolveReady = resolve;
+			});
+		},
+		on: (event: string, cb: () => void) => {
+			if (event === "ready") h.readyHandlers.push(cb);
+		},
+		once: (event: string, cb: () => void) => {
+			if (event === "ready") h.readyHandlers.push(cb);
+		},
+		quit: () => {
+			h.calls.push("quit");
+		},
+		getVersion: () => "0.0.0-test",
+	});
+	const dialog = fallback({
+		showErrorBox: (title: string, content: string) => {
+			h.calls.push(`showErrorBox:${title}|${content}`);
+		},
+	});
+	const klass = () =>
+		new Proxy(function Mock() {}, {
+			construct: () => fallback({}),
+			get: (target, key) =>
+				key in target ? Reflect.get(target, key) : vi.fn(),
+		});
+	return {
+		app,
+		dialog,
+		ipcMain: fallback({}),
+		clipboard: fallback({}),
+		Menu: fallback({}),
+		nativeImage: fallback({}),
+		nativeTheme: fallback({}),
+		session: fallback({}),
+		shell: fallback({}),
+		BrowserWindow: klass(),
+		Notification: klass(),
+		Tray: klass(),
+	};
+});
+vi.mock("electron-context-menu", () => ({ default: vi.fn() }));
+vi.mock("electron-window-state", () => ({
+	default: vi.fn(() => ({ manage: vi.fn(), x: 0, y: 0, width: 1, height: 1 })),
+}));
+vi.mock("./login-shell-path.js", () => ({
+	readLoginShellEnv: async () => null,
+}));
+vi.mock("./backend.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./backend.js")>()),
+	resolveBackendMain: () => path.join(path.sep, "fake", "prismalens.js"),
+	startBackend: (plan: {
+		command: string;
+		args: string[];
+		env: NodeJS.ProcessEnv;
+	}) => {
+		h.calls.push("spawn");
+		h.spawned = plan;
+		throw new Error("test stops at the spawn");
+	},
+}));
+vi.mock("./supervisor.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./supervisor.js")>()),
+	portFree: async () => true,
+}));
+
+const REPO = path.resolve(
+	path.dirname(fileURLToPath(import.meta.url)),
+	"..",
+	"..",
+	"..",
+);
+// A cold import of main.js takes over 5 s on a loaded CI machine.
+const LOAD_TIMEOUT = 60_000;
+const TITLE = "PrismaLens could not start";
+const KEYS = [
+	"PRISMALENS_HOME",
+	"PRISMALENS_WORKSPACE_DIR",
+	"PRISMALENS_DESKTOP_DEV_URL",
+	"PRISMALENS_DESKTOP_SMOKE",
+	"USERPROFILE",
+	"HOME",
+	"VITEST",
+	"JEST_WORKER_ID",
+];
+
+let scratch = "";
+let saved: Record<string, string | undefined> = {};
+let savedResources: string | undefined;
+
+const retired = (value: string) =>
+	`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${value} (a 0.5.x workspace there is not opened by 0.6.0)`;
+
+/** The home guard's test markers are dropped where a case needs PRISMALENS_HOME unset. */
+const unguarded = () => {
+	delete process.env.VITEST;
+	delete process.env.JEST_WORKER_ID;
+};
+
+/** The import in flight, so afterEach can drain it: a late one would record into the next case. */
+let pendingImport: Promise<unknown> = Promise.resolve();
+
+async function loadShell(): Promise<void> {
+	vi.resetModules();
+	pendingImport = import("./main.js");
+	await pendingImport;
+}
+
+async function fireReady(): Promise<void> {
+	h.resolveReady();
+	for (const cb of h.readyHandlers) cb();
+}
+
+const named = (prefix: string) => h.calls.filter((c) => c.startsWith(prefix));
+const events = () =>
+	h.calls.filter(
+		(c) =>
+			c === "requestSingleInstanceLock" ||
+			c === "spawn" ||
+			c === "quit" ||
+			c.startsWith("setPath:") ||
+			c.startsWith("showErrorBox:"),
+	);
+
+beforeEach(() => {
+	saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+	savedResources = (process as { resourcesPath?: string }).resourcesPath;
+	const base = process.env.PRISMALENS_TEST_ROOT ?? tmpdir();
+	scratch = realpathSync(mkdtempSync(path.join(base, "pl-main-home-")));
+	h.userDataDefault = path.join(scratch, "electron-default");
+	mkdirSync(h.userDataDefault, { recursive: true });
+	(process as { resourcesPath?: string }).resourcesPath = path.join(
+		scratch,
+		"resources",
+	);
+	h.calls = [];
+	h.paths = new Map();
+	h.readyHandlers = [];
+	h.resolveReady = () => {};
+	h.spawned = null;
+	h.packaged = true;
+	for (const k of [
+		"PRISMALENS_HOME",
+		"PRISMALENS_WORKSPACE_DIR",
+		"PRISMALENS_DESKTOP_DEV_URL",
+	])
+		delete process.env[k];
+	// Skips registerLauncher, which would write the real machine's launcher.
+	process.env.PRISMALENS_DESKTOP_SMOKE = path.join(scratch, "smoke.png");
+});
+
+afterEach(async () => {
+	await pendingImport.catch(() => {});
+	pendingImport = Promise.resolve();
+	for (const k of KEYS) {
+		if (saved[k] === undefined) delete process.env[k];
+		else process.env[k] = saved[k];
+	}
+	(process as { resourcesPath?: string }).resourcesPath = savedResources;
+	rmSync(scratch, { recursive: true, force: true });
+}, LOAD_TIMEOUT);
+
+describe("the desktop shell and the PrismaLens home", { timeout: LOAD_TIMEOUT }, () => {
+	it("with PRISMALENS_HOME set, sets userData to <H>/desktop before requesting the single-instance lock and before ready", async () => {
+		const home = path.join(scratch, "home");
+		process.env.PRISMALENS_HOME = home;
+
+		await loadShell();
+
+		// Nothing has fired `ready` yet: this is the module-load order.
+		expect(events()).toEqual([
+			`setPath:userData:${path.join(home, "desktop")}`,
+			"requestSingleInstanceLock",
+		]);
+	});
+
+	it("unpacked from source with PRISMALENS_HOME unset, sets userData to <dev home>/desktop before the single-instance lock and before ready", async () => {
+		h.packaged = false;
+		unguarded();
+
+		await loadShell();
+
+		const [setPath, lock, ...rest] = events();
+		const expected = new RegExp(
+			`^setPath:userData:${escape(path.join(homedir(), ".prismalens-dev", `${path.basename(REPO)}-`))}[0-9a-f]{8}${escape(`${path.sep}desktop`)}$`,
+		);
+		expect({ setPath, lock, rest }).toEqual({
+			setPath: expect.stringMatching(expected),
+			lock: "requestSingleInstanceLock",
+			rest: [],
+		});
+	});
+
+	it("spawns the backend with PRISMALENS_HOME=<H> in its environment and --home <H>, never --workspace", async () => {
+		const home = path.join(scratch, "home");
+		process.env.PRISMALENS_HOME = home;
+		await loadShell();
+
+		await fireReady();
+		await vi.waitFor(() => expect(h.spawned).not.toBeNull(), {
+			timeout: LOAD_TIMEOUT / 2,
+		});
+
+		const spawned = h.spawned as NonNullable<typeof h.spawned>;
+		expect({
+			home: spawned.env.PRISMALENS_HOME,
+			homeFlag: spawned.args.slice(spawned.args.indexOf("--home")),
+			workspaceFlag: spawned.args.includes("--workspace"),
+			retiredVariable: spawned.env.PRISMALENS_WORKSPACE_DIR,
+		}).toEqual({
+			home,
+			homeFlag: ["--home", home],
+			workspaceFlag: false,
+			retiredVariable: undefined,
+		});
+	});
+
+	it("unpacked from source with PRISMALENS_HOME unset, spawns the backend with PRISMALENS_HOME set to the folder whose desktop subfolder is userData", async () => {
+		h.packaged = false;
+		unguarded();
+		// The dev home is created under the user home: keep that off the real one.
+		const userHome = path.join(scratch, "user");
+		mkdirSync(userHome, { recursive: true });
+		process.env.USERPROFILE = userHome;
+		process.env.HOME = userHome;
+		await loadShell();
+
+		await fireReady();
+		await vi.waitFor(() => expect(h.spawned).not.toBeNull(), {
+			timeout: LOAD_TIMEOUT / 2,
+		});
+
+		const spawned = h.spawned as NonNullable<typeof h.spawned>;
+		const userData = h.paths.get("userData");
+		expect({
+			home: spawned.env.PRISMALENS_HOME,
+			homeFlag: spawned.args[spawned.args.indexOf("--home") + 1],
+			userData,
+		}).toEqual({
+			home: path.dirname(userData ?? ""),
+			homeFlag: path.dirname(userData ?? ""),
+			userData: expect.stringMatching(
+				new RegExp(
+					`^${escape(path.join(userHome, ".prismalens-dev", `${path.basename(REPO)}-`))}[0-9a-f]{8}${escape(`${path.sep}desktop`)}$`,
+				),
+			),
+		});
+	});
+
+	it("with the retired PRISMALENS_WORKSPACE_DIR set, shows the R1 error box after ready, then quits, and never requests the lock or spawns", async () => {
+		const value = path.join(scratch, "old-workspace");
+		process.env.PRISMALENS_WORKSPACE_DIR = value;
+		unguarded();
+
+		await loadShell();
+		expect(events()).toEqual([]);
+
+		await fireReady();
+		await vi.waitFor(
+			() =>
+				expect(named("showErrorBox:")).toEqual([
+					`showErrorBox:${TITLE}|${retired(value)}`,
+				]),
+			{ timeout: 2000 },
+		);
+		await vi.waitFor(() => expect(h.calls).toContain("quit"), {
+			timeout: 2000,
+		});
+		await new Promise((r) => setTimeout(r, 100));
+
+		expect(events()).toEqual([
+			`showErrorBox:${TITLE}|${retired(value)}`,
+			"quit",
+		]);
+	});
+
+	it("with the retired PRISMALENS_WORKSPACE_DIR set beside PRISMALENS_HOME, still shows the R1 error box after ready, then quits, and never requests the lock or spawns", async () => {
+		const value = path.join(scratch, "old-workspace");
+		process.env.PRISMALENS_WORKSPACE_DIR = value;
+		process.env.PRISMALENS_HOME = path.join(scratch, "home");
+
+		await loadShell();
+		expect(events()).not.toContain("requestSingleInstanceLock");
+
+		await fireReady();
+		await vi.waitFor(
+			() =>
+				expect(named("showErrorBox:")).toEqual([
+					`showErrorBox:${TITLE}|${retired(value)}`,
+				]),
+			{ timeout: 2000 },
+		);
+		await vi.waitFor(() => expect(h.calls).toContain("quit"), {
+			timeout: 2000,
+		});
+		await new Promise((r) => setTimeout(r, 100));
+
+		expect(
+			events().filter((e) => !e.startsWith("setPath:")),
+		).toEqual([`showErrorBox:${TITLE}|${retired(value)}`, "quit"]);
+	});
+});
+
+function escape(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

@@ -242,7 +242,7 @@ test.describe
 						encoding: "utf8",
 						env: {
 							...process.env,
-							PRISMALENS_WORKSPACE_DIR: simState.workspace,
+							PRISMALENS_HOME: simState.workspace,
 						},
 						timeout: 300_000,
 					},

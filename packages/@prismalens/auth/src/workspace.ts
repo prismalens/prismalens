@@ -31,7 +31,7 @@ export async function createPairingLinkInWorkspace(
 ): Promise<CreatedPairingLink> {
 	// `@prismalens/database` builds its client from the config at import time,
 	// so the workspace has to be chosen before the import, not after.
-	process.env.PRISMALENS_WORKSPACE_DIR = workspaceDir;
+	process.env.PRISMALENS_HOME = workspaceDir;
 	const dbPath = join(workspaceDir, "prismalens.db");
 	if (!existsSync(dbPath)) {
 		throw new WorkspaceError(
@@ -56,7 +56,7 @@ export async function createPairingLinkInWorkspace(
 export async function createStartupLinkInWorkspace(
 	workspaceDir: string,
 ): Promise<CreatedPairingLink> {
-	process.env.PRISMALENS_WORKSPACE_DIR = workspaceDir;
+	process.env.PRISMALENS_HOME = workspaceDir;
 	const { prisma } = await import("@prismalens/database");
 	return createPairingLink(prismaPairingStore(prisma), {
 		label: STARTUP_LINK_LABEL,

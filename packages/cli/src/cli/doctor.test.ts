@@ -86,7 +86,7 @@ describe("doctor — summary", () => {
 
 describe("doctor — webhook token", () => {
 	let tempDir: string;
-	const originalWorkspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const originalWorkspace = process.env.PRISMALENS_HOME;
 
 	beforeEach(() => {
 		tempDir = join(
@@ -94,14 +94,14 @@ describe("doctor — webhook token", () => {
 			`pl-doctor-token-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 		);
 		mkdirSync(tempDir, { recursive: true });
-		process.env.PRISMALENS_WORKSPACE_DIR = tempDir;
+		process.env.PRISMALENS_HOME = tempDir;
 	});
 
 	afterEach(() => {
 		if (originalWorkspace === undefined) {
-			delete process.env.PRISMALENS_WORKSPACE_DIR;
+			delete process.env.PRISMALENS_HOME;
 		} else {
-			process.env.PRISMALENS_WORKSPACE_DIR = originalWorkspace;
+			process.env.PRISMALENS_HOME = originalWorkspace;
 		}
 		rmSync(tempDir, { recursive: true, force: true });
 	});
@@ -265,7 +265,7 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 	it("prints what runDiagnostics returns, then only its own bind checks", () => {
 		const git = () => ({ status: 0, stdout: "git version 2.43.0" });
 		const shared = runDiagnostics({
-			workspaceDir: process.env.PRISMALENS_WORKSPACE_DIR ?? os.tmpdir(),
+			workspaceDir: process.env.PRISMALENS_HOME ?? os.tmpdir(),
 			version: "0.0.0",
 			git,
 			runVersion: () => null,

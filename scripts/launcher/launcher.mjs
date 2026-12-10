@@ -74,9 +74,72 @@ export function downgradeRefusal(
 	return `${want.channel} ${want.version} is older than the ${current.channel} ${current.version} this copy runs, and a workspace ${current.version} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file made before those migrations.`;
 }
 
-/** The workspace a switch checks when not given one: the app's default, as pl up resolves it. */
-export function defaultWorkspace(env = process.env) {
-	return env.PRISMALENS_WORKSPACE_DIR || path.join(os.homedir(), ".prismalens");
+/**
+ * `H` and `I` as `homePaths()` in @prismalens/config resolves them for a packed build
+ * (scripts/install/home-roots.json pins the two): `--home`, then PRISMALENS_HOME, else
+ * ~/.prismalens; PRISMALENS_INSTALL_DIR, else the OS data folder. Refused before any lock or download.
+ */
+export function launcherRoots(
+	env = process.env,
+	platform = process.platform,
+	{ home: flag, homedir = os.homedir() } = {},
+) {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	if (env.PRISMALENS_WORKSPACE_DIR)
+		throw new LauncherError(
+			`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${env.PRISMALENS_WORKSPACE_DIR} (a 0.5.x workspace there is not opened by 0.6.0)`,
+		);
+	if (env.PRISMALENS_LAUNCHER_DIR)
+		throw new LauncherError(
+			`PRISMALENS_LAUNCHER_DIR was removed in 0.6.0; set PRISMALENS_INSTALL_DIR to a folder and runtimes go in its npm folder`,
+		);
+	const set = flag === undefined ? env.PRISMALENS_HOME : p.resolve(flag);
+	if (set && !p.isAbsolute(set))
+		throw new LauncherError(
+			`PRISMALENS_HOME must be an absolute path, got "${set}"`,
+		);
+	const home = set ? p.normalize(set) : p.join(homedir, ".prismalens");
+	const installDir = env.PRISMALENS_INSTALL_DIR
+		? p.resolve(env.PRISMALENS_INSTALL_DIR)
+		: platform === "win32"
+			? p.join(
+					env.LOCALAPPDATA ?? p.join(homedir, "AppData", "Local"),
+					"prismalens",
+				)
+			: p.join(
+					env.XDG_DATA_HOME ?? p.join(homedir, ".local", "share"),
+					"prismalens",
+				);
+	if (within(home, installDir, platform) || within(installDir, home, platform))
+		throw new LauncherError(
+			`PRISMALENS_HOME (${home}) and the install folder (${installDir}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+		);
+	return { home, installDir, npmDir: p.join(installDir, "npm") };
+}
+
+/** `child` is `parent` or below it, by real path where one exists, case-folded on Windows. */
+function within(child, parent, platform) {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	const real = (value) => {
+		let dir = p.resolve(value);
+		const rest = [];
+		if (platform !== process.platform) return dir;
+		while (!fs.existsSync(dir)) {
+			const up = p.dirname(dir);
+			if (up === dir) return p.resolve(value);
+			rest.unshift(p.basename(dir));
+			dir = up;
+		}
+		try {
+			return p.join(fs.realpathSync.native(dir), ...rest);
+		} catch {
+			return p.resolve(value);
+		}
+	};
+	const fold = (s) => (platform === "win32" ? s.toLowerCase() : s);
+	const rel = p.relative(fold(real(parent)), fold(real(child)));
+	const up = rel === ".." || rel.startsWith(`..${p.sep}`);
+	return rel === "" || (!up && !p.isAbsolute(rel));
 }
 
 const RELEASES_API =
@@ -129,13 +192,7 @@ export function detectTarget({
 }
 
 export function cacheRoot(env = process.env, platform = process.platform) {
-	if (env.PRISMALENS_LAUNCHER_DIR)
-		return path.resolve(env.PRISMALENS_LAUNCHER_DIR);
-	const data =
-		platform === "win32"
-			? (env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"))
-			: (env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"));
-	return path.join(data, "prismalens", "npm");
+	return launcherRoots(env, platform).npmDir;
 }
 
 // --- the release server ------------------------------------------------------------------
@@ -1276,7 +1333,8 @@ Environment
                                then ${DEFAULT_BASE}; SHA256SUMS always from the latter.
                                https://user:token@host/... sends an Authorization header;
                                the credentials are never printed.
-  PRISMALENS_LAUNCHER_DIR      Where runtimes are kept. Default: ${root}
+  PRISMALENS_INSTALL_DIR       Runtimes are kept in its npm folder. Default: ${root}
+  PRISMALENS_HOME              The PrismaLens home a switch checks. Default: ~/.prismalens
   PRISMALENS_LAUNCHER_TIMEOUT_SECONDS
                                How long a download may take, retries included. Default: 900
   HTTPS_PROXY, NO_PROXY        Proxy for the download; npm's https-proxy, proxy and
@@ -1299,8 +1357,9 @@ Offline
 }
 
 function option(argv, name) {
-	const i = argv.indexOf(name);
-	return i === -1 ? undefined : argv[i + 1];
+	const i = argv.findIndex((a) => a === name || a.startsWith(`${name}=`));
+	if (i === -1) return undefined;
+	return argv[i] === name ? argv[i + 1] : argv[i].slice(name.length + 1);
 }
 
 /** `--launcher-switch stable|nightly|previous`: verify first, flip the pointer last. */
@@ -1375,8 +1434,7 @@ async function switchTo(argv, ctx) {
 		throw new LauncherError(
 			`the ${want.version} runtime changed while switching; run the switch again`,
 		);
-	const workspace = option(argv, "--workspace") ?? defaultWorkspace();
-	const dbFile = path.join(workspace, "prismalens.db");
+	const dbFile = path.join(ctx.home, "prismalens.db");
 	const skew = await migrationSkew(rt.dir, dbFile);
 	if (skew.length)
 		throw new LauncherError(skewMessage(dbFile, want, skew, pointer?.current));
@@ -1561,7 +1619,17 @@ export async function main(argv = process.argv.slice(2)) {
 		const detected = detectTarget();
 		if (detected.error) throw new LauncherError(detected.error);
 		const { target } = detected;
-		const root = cacheRoot();
+		if (argv.some((a) => a === "--workspace" || a.startsWith("--workspace=")))
+			throw new LauncherError(
+				"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
+			);
+		const { home, npmDir: root } = launcherRoots(
+			process.env,
+			process.platform,
+			{
+				home: option(argv, "--home"),
+			},
+		);
 		const net = makeNet({
 			log: (m) => process.stderr.write(`prismalens: ${redact(m, secrets)}\n`),
 		});
@@ -1573,7 +1641,7 @@ export async function main(argv = process.argv.slice(2)) {
 			target,
 			pinned: release.sha256?.[target],
 		};
-		const ctx = { root, target, own, net };
+		const ctx = { root, home, target, own, net };
 		if (argv[0] === "--launcher-help") {
 			process.stdout.write(help(release, root, target));
 			return;

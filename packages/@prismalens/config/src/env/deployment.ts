@@ -11,7 +11,7 @@ import { SecretEnvVars } from "../utils/secrets.js";
  */
 export const deploymentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		PRISMALENS_WORKSPACE_DIR: z
+		PRISMALENS_HOME: z
 			.string()
 			.optional()
 			.describe(

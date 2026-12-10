@@ -113,7 +113,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-attach-thread-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", dir);
+		vi.stubEnv("PRISMALENS_HOME", dir);
 		rows = [];
 	});
 	afterEach(() => {
