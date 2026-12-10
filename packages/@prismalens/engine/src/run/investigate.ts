@@ -1044,7 +1044,8 @@ async function* sessionRun(
 		agent: string,
 	) => {
 		const [message, failure] = plainStop(end.error, end.failure, agent);
-		return adapter.error(message, failure, undefined, end.refused);
+		// A refusal some rule classified after all (a rejected key) keeps that stop's route.
+		return adapter.error(message, failure, undefined, !failure && end.refused);
 	};
 	const level = opts.toolFree
 		? "supervised"

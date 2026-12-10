@@ -3,7 +3,7 @@
 
 import type { HarnessId } from "@prismalens/config/harness";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import {
 	agentCurrentModel,
 	useAgentChoice,
@@ -79,6 +79,10 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const { toast } = useToast();
+	// One skip at a time: a second click inside the Undo window would outlive its Undo.
+	const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const skipToast = useRef<{ dismiss: () => void } | null>(null);
+	const [skipping, setSkipping] = useState(false);
 	const limit = !live && threadId ? inv?.session?.limit : undefined;
 	const agent = harnesses.find((h) => h.id === inv?.harness);
 	const choices: SwitchChoices = {
@@ -147,10 +151,16 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			signIn={signInCommand(agent?.loginHint)}
 			notResumed={notResumedReason(inv.error)}
 			pending={resume.isPending}
+			skipping={skipping}
 			error={resumeError}
 			onResume={() => {
 				setResumeError(null);
 				if (!inv.cut) return;
+				// Resume wins over a skip still inside its Undo window.
+				if (skipTimer.current) clearTimeout(skipTimer.current);
+				skipTimer.current = null;
+				skipToast.current?.dismiss();
+				setSkipping(false);
 				resume.mutate(
 					{ id: inv.id, turnId: inv.cut.turnId },
 					{ onError: (e) => setResumeError(getErrorMessage(e)) },
@@ -159,28 +169,35 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			onSkip={() => {
 				setResumeError(null);
 				const cut = inv.cut;
-				if (!cut) return;
+				if (!cut || skipTimer.current) return;
+				setSkipping(true);
 				// Setting a message aside starts a new session: it waits out an Undo first (#1334 L3-03).
-				const skip = setTimeout(
-					() =>
-						resume.mutate(
-							{ id: inv.id, turnId: cut.turnId, skip: true },
-							{ onError: (e) => setResumeError(getErrorMessage(e)) },
-						),
-					SKIP_UNDO_MS,
-				);
-				toast({
+				skipToast.current = toast({
 					title: "Carrying on without the refused message",
 					duration: SKIP_UNDO_MS,
 					action: (
 						<ToastAction
 							altText="Keep the refused message"
-							onClick={() => clearTimeout(skip)}
+							onClick={() => {
+								if (skipTimer.current) clearTimeout(skipTimer.current);
+								skipTimer.current = null;
+								setSkipping(false);
+							}}
 						>
 							Undo
 						</ToastAction>
 					),
 				});
+				skipTimer.current = setTimeout(() => {
+					skipTimer.current = null;
+					setSkipping(false);
+					// Sent: the toast, and with it Undo, goes even while hovered.
+					skipToast.current?.dismiss();
+					resume.mutate(
+						{ id: inv.id, turnId: cut.turnId, skip: true },
+						{ onError: (e) => setResumeError(getErrorMessage(e)) },
+					);
+				}, SKIP_UNDO_MS);
 			}}
 		/>
 	);
