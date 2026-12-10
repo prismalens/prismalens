@@ -287,15 +287,16 @@ describe("a status update that lands after a reset", () => {
 		const service = investigations({
 			settings: quiet(false),
 		});
-		(service as unknown as { prisma: unknown }).prisma = {
+		// The guarded write matches no row, as it does once the reset deleted it; "failed"
+		// runs it inside a transaction that gets this same double.
+		const prisma = {
 			investigation: {
-				update: async () => {
-					throw Object.assign(new Error("Record to update not found"), {
-						code: "P2025",
-					});
-				},
+				count: async () => 0,
+				updateMany: async () => ({ count: 0 }),
 			},
+			$transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
 		};
+		(service as unknown as { prisma: unknown }).prisma = prisma;
 
 		await expect(
 			service.updateStatusInternal("inv-gone", "failed", undefined, "boom"),

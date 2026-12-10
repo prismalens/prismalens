@@ -2,10 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as appClock from "../../src/core/clock.js";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 10_000 }); // both tests finish in well under 1 s once booted; 10 s names a hang (#1154)
 
 const MINUTE = 60_000;
 
