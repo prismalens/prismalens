@@ -155,6 +155,50 @@ describe("new <kind> <id>", () => {
 		]);
 	});
 
+	it("takes a path id for a kind whose ids are paths: one word starts its object's file, a nested one joins it", () => {
+		const paths: Manifest = {
+			...manifest,
+			kinds: {
+				area: kind({
+					suffix: ".areas.ts",
+					scaffold: {
+						dir: "src/registry/areas",
+						ids: "path",
+						test: false,
+						imports: [],
+						entry: 'export const {{name}} = define.area({ id: "{{id}}", label: "{{label}}" });',
+					},
+				}),
+			},
+			entries: {
+				area: [{ id: "thread", file: "src/registry/areas/thread.areas.ts", export: "thread", fields: { id: "thread" } }],
+			},
+		};
+		const areaFile = "src/registry/areas/thread.areas.ts";
+		const own = (f: string) => (f === areaFile ? "// header\n" : null);
+		const top = planEntry(paths, "area", "billing", own).edits;
+		const nested = planEntry(paths, "area", "thread/panel/notes", own).edits;
+		expect([top, nested]).toEqual([
+			[
+				{
+					file: "src/registry/areas/billing.areas.ts",
+					created: true,
+					text: expect.stringContaining('export const billing = define.area({ id: "billing", label: "Billing" });'),
+				},
+			],
+			[
+				{
+					file: areaFile,
+					created: false,
+					text: '// header\n\nexport const threadPanelNotes = define.area({ id: "thread/panel/notes", label: "Notes" });\n',
+				},
+			],
+		]);
+		expect(() => planEntry(paths, "area", "thread.panel", own)).toThrow(
+			'"thread.panel" is not an id: write lower-case words joined by /, e.g. thread/panel.',
+		);
+	});
+
 	it("writes a per-entry file from the object's variant, with its extra files and next steps", () => {
 		const perEntry: Manifest = {
 			...manifest,

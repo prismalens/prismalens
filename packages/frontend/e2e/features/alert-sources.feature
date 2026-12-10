@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: Alert intake (#848).
-@pr2
+@pr2 @area:settings
 Feature: Alert intake
 
   Scenario: A stranger can copy the webhook with its token

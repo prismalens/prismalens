@@ -30,6 +30,8 @@
 // A renamed file counts under both its names. A push to main or a merge group runs every PR tier but full, agents and scan,
 // which run on the PR and nightly (#1023).
 // ci.yml's `CI gate` allows a skip only where the plan says `false` in so many words.
+// The Linux browser suite runs on eight area runners (`e2e_linux`, `e2e_bins`, scripts/lib/e2e-areas.mjs);
+// `e2e_shadow` is what a ready PR's change alone would run, measured and never applied (#1419).
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -292,6 +294,11 @@ const OUTSIDE = [
 	[/^scripts\/launcher\//, ["ship", "intake", "full", "ownership"]],
 	[/^scripts\/install\//, ["ship", "full", "installer", "ownership"]],
 	[/^scripts\/(e2e-selected(\.test)?\.mjs|playwright-summary\.sh)$/, ["e2e"]],
+	// The area planner and the areas queries: they shape the browser runners.
+	[
+		/^scripts\/(areas|e2e-areas|lib\/areas|lib\/area-ids|lib\/e2e-areas)(\.test)?\.(mjs|d\.mts)$/,
+		["e2e"],
+	],
 	[/^scripts\/(sim\/|pl-up-e2e\.mjs$)/, ["e2e", "sim"]],
 	[/^scripts\/build-cache\.mjs$/, ["sim"]],
 	// What every package builds from.
@@ -308,6 +315,16 @@ export const DATA = [
 
 /** @param {string} file @returns {Tier[]} */
 const outsideNeeds = (file) => OUTSIDE.find(([p]) => p.test(file))?.[1] ?? ALL;
+
+/**
+ * Whether a path outside the packages runs no browser job: its path rule, or its workflow's changed jobs, leave e2e off.
+ * @param {string} file
+ * @param {{ name: string, path: string }[]} packages
+ * @param {Record<string, Tier[]>} workflows
+ */
+export const e2eFree = (file, packages, workflows) =>
+	!owner(packages, file) &&
+	!(workflows[file] ?? outsideNeeds(file)).includes("e2e");
 
 /** The longest package path that holds the file, if any. */
 const owner = (
@@ -339,9 +356,11 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   readyOnPassedHead?: boolean,
  *   metadataOnly?: boolean,
  *   workflows?: Record<string, Tier[]>,
+ *   e2ePlan?: import("./lib/e2e-areas.mjs").E2EPlan | null,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -415,6 +434,7 @@ export function plan(input) {
 	const affected = input.affected ?? [];
 	return {
 		...result,
+		...e2eRunners(input, result),
 		proofs:
 			!result.skip &&
 			(!pr ||
@@ -426,6 +446,58 @@ export function plan(input) {
 		api: result.units === "all" || affected.includes("@prismalens/api"),
 		packages:
 			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
+	};
+}
+
+/**
+ * The Linux runners the browser suite runs, every spec on area runners, and the shadow plan: what the change
+ * alone would run. Empty runners run the numeric shards; the shadow is never applied (#1419).
+ * @param {PlanInput} input
+ * @param {{ e2e: boolean, draft?: boolean }} result
+ */
+function e2eRunners(input, result) {
+	const plan = input.e2ePlan;
+	if (!result.e2e)
+		return {
+			e2eLinux: "",
+			e2eBins: "",
+			e2eShadow: "",
+			e2eAreas: result.draft ? "none: draft" : "none",
+		};
+	if (!plan)
+		return {
+			e2eLinux: "",
+			e2eBins: "",
+			e2eShadow: "",
+			e2eAreas: "every spec on the numeric shards: no area plan",
+		};
+	const forced = (input.labels ?? []).includes("full-ci")
+		? "label full-ci"
+		: (input.headRef ?? "").startsWith("release-please--")
+			? "release PR"
+			: null;
+	const shadow = forced ? { all: forced } : plan.shadow;
+	const runners = {
+		e2eLinux: JSON.stringify(plan.full.linux),
+		e2eBins: JSON.stringify(plan.full.bins),
+	};
+	if ("all" in shadow)
+		return {
+			...runners,
+			e2eShadow: JSON.stringify({ all: shadow.all }),
+			e2eAreas: `every spec; shadow: every spec (${shadow.all})`,
+		};
+	const saved =
+		Math.round((plan.full.minutes - shadow.runners.minutes) * 10) / 10;
+	return {
+		...runners,
+		e2eShadow: JSON.stringify({
+			areas: shadow.areas,
+			specs: shadow.specs,
+			minutes: shadow.runners.minutes,
+			fullMinutes: plan.full.minutes,
+		}),
+		e2eAreas: `every spec; shadow: ${shadow.areas.join(", ") || "core only"}, ${shadow.specs.length} specs on ${shadow.runners.linux.length - 2} runners, ${shadow.runners.minutes} of ${plan.full.minutes} min (${saved} saved)`,
 	};
 }
 
@@ -785,7 +857,24 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		for (const f of diffed)
 			workflows[f] = workflowNeeds(f, at("HEAD^1", f), at("HEAD", f), parse);
 	}
+	/** @type {PlanInput["e2ePlan"]} */
+	let e2ePlan = null;
+	if (env.DRAFT !== "true") {
+		try {
+			// Imported here: it loads dependency-cruiser, which `release-only` (before any install) never needs.
+			const { planE2e } = await import("./lib/e2e-areas.mjs");
+			e2ePlan = await planE2e({
+				root: process.cwd(),
+				files,
+				event,
+				ignore: (f) => e2eFree(f, packages, workflows),
+			});
+		} catch (error) {
+			console.log(`area plan failed, running the numeric shards: ${error}`);
+		}
+	}
 	const result = plan({
+		e2ePlan,
 		workflows,
 		metadataOnly,
 		event,
@@ -814,6 +903,10 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`agents=${result.agents}`,
 		`scan=${result.scan}`,
 		`installer=${result.installer}`,
+		`e2e_linux=${result.e2eLinux}`,
+		`e2e_bins=${result.e2eBins}`,
+		`e2e_shadow=${result.e2eShadow}`,
+		`e2e_areas=${result.e2eAreas}`,
 		`defer=${Boolean(result.defer)}`,
 		`draft=${Boolean(result.draft)}`,
 		`reused=${Boolean(result.reused)}`,
@@ -826,7 +919,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

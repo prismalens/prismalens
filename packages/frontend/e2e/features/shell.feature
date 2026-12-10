@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr1: Shell and Back, and the alert page without Acknowledge.
-@pr1
+@pr1 @area:core
 Feature: Shell and Back
   The sidebar's doors, always lit where you are; one way back from every
   leaf, and it goes to where you came from.

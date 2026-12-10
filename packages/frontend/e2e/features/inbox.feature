@@ -1,5 +1,5 @@
 # flows-v3.feature, @pr2: the inbox that replaced the board (#811).
-@pr2
+@pr2 @area:home
 Feature: Inbox
 
   Background:

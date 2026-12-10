@@ -4,8 +4,20 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fieldAt, guard, stringsIn } from "@prismalens/registry";
+import {
+	fieldAt,
+	guard,
+	type ManifestEntry,
+	stringsIn,
+} from "@prismalens/registry";
 import { g1, g2, g3, g5, g6 } from "@prismalens/registry/ui";
+import {
+	type Area,
+	areaTags,
+	ownersOf,
+	parentOf,
+	SPEC,
+} from "../../../../scripts/lib/area-ids.mjs";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -266,5 +278,96 @@ export const linted = guard(
 						`behaviour "${e.id}" names ${rule.toUpperCase()}, whose plugin biome.json does not load`,
 					];
 		});
+	},
+);
+
+/** The repository root: an area's roots and its tests are repo-relative. */
+const repoRoot = join(appRoot, "../..");
+const areasIn = (entries: readonly ManifestEntry[]): Area[] =>
+	entries.map((e) => ({
+		id: e.id,
+		roots: stringsIn(fieldAt(e.fields, "roots")),
+	}));
+/** Files under a frontend folder, repo-relative, tests left out. */
+const sources = (dir: string) =>
+	(readdirSync(join(appRoot, dir), { recursive: true }) as string[])
+		.map((f) => `packages/frontend/${dir}/${f.split("\\").join("/")}`)
+		.filter((f) => /\.[jt]sx?$/.test(f) && !/\.test\.[jt]sx?$/.test(f));
+/** Every e2e test file the Linux runners run, with its `@area:` tags. */
+const areaSpecs = () =>
+	["e2e/journeys", "e2e/features"]
+		.flatMap((dir) =>
+			readdirSync(join(appRoot, dir)).map(
+				(f) => `packages/frontend/${dir}/${f}`,
+			),
+		)
+		.filter((f) => SPEC.test(f))
+		.map((f) => ({
+			file: f,
+			tags: areaTags(readFileSync(join(repoRoot, f), "utf8")),
+		}));
+
+/** Every area but a top-level one has its parent registered. */
+export const areaParents = guard(
+	"area-parent",
+	"Register the parent area too: the id without its last /segment.",
+	(c) => {
+		const ids = new Set(c.entries.map((e) => e.id));
+		return c.entries.flatMap((e) => {
+			const parent = parentOf(e.id);
+			return parent && !ids.has(parent)
+				? [`area "${e.id}" has no parent area "${parent}"`]
+				: [];
+		});
+	},
+);
+
+/** Every root exists, and every route and every registered surface sits under some area's roots. */
+export const areaRoots = guard(
+	"area-roots",
+	"Point each root at a file or folder that exists, and list the route's or the surface's file, or a folder holding it, in an area's roots.",
+	(c) => {
+		const areas = areasIn(c.entries);
+		const missing = areas.flatMap((a) =>
+			a.roots
+				.filter((r) => !existsSync(join(repoRoot, r)))
+				.map((r) => `area "${a.id}" root ${r} does not exist`),
+		);
+		const routes = sources("src/routes")
+			.filter((f) => ownersOf(f, areas).length === 0)
+			.map((f) => `route ${f} is in no area's roots`);
+		const surfaces = (c.manifest.entries.surface ?? [])
+			.filter(
+				(s) => ownersOf(`packages/frontend/${s.file}`, areas).length === 0,
+			)
+			.map((s) => `surface "${s.id}" (${s.file}) is in no area's roots`);
+		return [...missing, ...routes, ...surfaces];
+	},
+);
+
+/** Every e2e test file names known areas, and every area has a test file in its subtree. */
+export const areaCases = guard(
+	"area-cases",
+	"Tag the test file @area:<id>: a `// @area:<id>` line at the top of a spec, a tag line above a feature's Feature:. Every area needs a test tagged with it or one of its descendants.",
+	(c) => {
+		const ids = new Set(c.entries.map((e) => e.id));
+		const specs = areaSpecs();
+		const untagged = specs
+			.filter((s) => s.tags.length === 0)
+			.map((s) => `${s.file} has no @area: tag`);
+		const unknown = specs.flatMap((s) =>
+			s.tags
+				.filter((t) => !ids.has(t))
+				.map((t) => `${s.file} tags @area:${t}, which is no area`),
+		);
+		const uncovered = [...ids]
+			.filter(
+				(id) =>
+					!specs.some((s) =>
+						s.tags.some((t) => t === id || t.startsWith(`${id}/`)),
+					),
+			)
+			.map((id) => `area "${id}" has no test tagged with it or a descendant`);
+		return [...untagged, ...unknown, ...uncovered];
 	},
 );

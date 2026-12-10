@@ -1,7 +1,7 @@
 # flows-v3.feature, @pr2: Agent and model picker.
 # #673 w7's rail is back: Starred, one tile per agent that can run, Add agent; the list
 # beside it holds the shown tile's models under their providers.
-@pr2
+@pr2 @area:thread/composer
 Feature: Agent and model picker
 
   Scenario: Each agent is a tile on the rail, with Starred first
