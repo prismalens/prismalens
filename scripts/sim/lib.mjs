@@ -5,7 +5,7 @@
 // the threads it printed, and the sheet a person reads (#1101).
 import { execFileSync, execSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -188,4 +188,23 @@ export function readyTail(
 ) {
 	const text = `${tail}${chunk}`.replace(ANSI, "");
 	return { ready: want.test(text), tail: text.slice(-keep) };
+}
+
+/**
+ * The env bootDev gives the API and Vite. The home is always `<sim>/workspace`: an exported
+ * PRISMALENS_HOME is the operator's own, never the sim's.
+ */
+export function simDevEnv(
+	/** @type {NodeJS.ProcessEnv} */ env,
+	/** @type {string} */ sim,
+	/** @type {{ api: string, ui: string, url: string }} */ { api, ui, url },
+) {
+	return {
+		...env,
+		PRISMALENS_PORT: api,
+		PRISMALENS_FRONTEND_PORT: ui,
+		PRISMALENS_FRONTEND_URL: url,
+		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
+		PRISMALENS_HOME: join(sim, "workspace"),
+	};
 }

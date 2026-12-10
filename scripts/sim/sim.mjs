@@ -33,7 +33,14 @@ import { cpuLoad } from "../../packages/@prismalens/registry/src/ui/stamp.ts";
 import { buildForSim } from "../build-cache.mjs";
 import { freePort } from "../fakes/conditions/lib.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
-import { liveLinks, readyTail, renderSheet, runLine, runNode } from "./lib.mjs";
+import {
+	liveLinks,
+	readyTail,
+	renderSheet,
+	runLine,
+	runNode,
+	simDevEnv,
+} from "./lib.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SIM = resolve(process.env.PRISMALENS_SIM_DIR ?? join(ROOT, ".sim"));
@@ -358,17 +365,9 @@ async function bootDev(env, pids, foreground, apiOnly = false) {
 	const api = env.PRISMALENS_PORT ?? String(await freePort());
 	const ui = env.PRISMALENS_FRONTEND_PORT ?? String(await freePort());
 	const url = env.PRISMALENS_FRONTEND_URL ?? `http://localhost:${ui}`;
-	// Its own home always: an exported PRISMALENS_HOME is the operator's, never the sim's.
-	const workspace = join(SIM, "workspace");
+	const full = simDevEnv(env, SIM, { api, ui, url });
+	const workspace = full.PRISMALENS_HOME;
 	mkdirSync(workspace, { recursive: true });
-	const full = {
-		...env,
-		PRISMALENS_PORT: api,
-		PRISMALENS_FRONTEND_PORT: ui,
-		PRISMALENS_FRONTEND_URL: url,
-		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
-		PRISMALENS_HOME: workspace,
-	};
 	const lines = [
 		["api", process.execPath, ["dist/src/main.js"], join(ROOT, "packages/api")],
 		// Vite straight from node: through pnpm and a PATH shim, a tree kill missed it.
