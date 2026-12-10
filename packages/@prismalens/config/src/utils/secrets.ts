@@ -7,8 +7,10 @@
  * The _FILE suffix follows Docker/K8s secrets convention:
  * - ENV_VAR: direct value
  * - ENV_VAR_FILE: path to file containing the value
- * - ~/.prismalens/ENV_VAR_FILE: auto-generated default file
+ * - <home>/secrets/<name>: auto-generated default file ({@link SecretFiles})
  */
+
+import { join } from "node:path";
 
 export const FILE_SUFFIX = "_FILE" as const;
 
@@ -22,7 +24,20 @@ export const SecretEnvVars = {
 
 export type SecretEnvVar = (typeof SecretEnvVars)[keyof typeof SecretEnvVars];
 
-/** Derive the default filename for a secret env var: e.g. "PRISMALENS_AUTH_SECRET" → "PRISMALENS_AUTH_SECRET_FILE" */
-export function secretFileName(envName: SecretEnvVar): string {
-	return `${envName}${FILE_SUFFIX}`;
+/** Each secret's file under `<home>/secrets/` (fslayout1 §2.5). */
+export const SecretFiles: Readonly<Record<SecretEnvVar, string>> = {
+	[SecretEnvVars.ENCRYPTION_KEY]: "encryption.key",
+	[SecretEnvVars.AUTH_SECRET]: "auth.secret",
+	[SecretEnvVars.WEBHOOK_SECRET]: "webhook.secret",
+	[SecretEnvVars.VAPID_KEYS]: "vapid.json",
+};
+
+/** Where a home keeps `envName`'s generated secret. */
+export function secretPath(home: string, envName: SecretEnvVar): string {
+	return join(home, "secrets", SecretFiles[envName]);
+}
+
+/** The earlier name, `<home>/PRISMALENS_X_FILE`, moved into {@link secretPath} on first read (#1375). */
+export function legacySecretPath(home: string, envName: SecretEnvVar): string {
+	return join(home, `${envName}${FILE_SUFFIX}`);
 }

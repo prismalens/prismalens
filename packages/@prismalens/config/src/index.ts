@@ -39,7 +39,7 @@ export {
 } from "./utils/encryption-key.js";
 
 import { lazySchema } from "./lazy-schema.js";
-import { FILE_SUFFIX, SecretEnvVars } from "./utils/secrets.js";
+import { SecretEnvVars } from "./utils/secrets.js";
 
 // Re-export env readers and all env schemas
 export * from "./env/index.js";
@@ -131,7 +131,13 @@ export {
 } from "./utils/node-version.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
-export { FILE_SUFFIX, SecretEnvVars, secretFileName } from "./utils/secrets.js";
+export {
+	FILE_SUFFIX,
+	legacySecretPath,
+	SecretEnvVars,
+	SecretFiles,
+	secretPath,
+} from "./utils/secrets.js";
 export {
 	APP_OWNERS,
 	type AppOwner,
@@ -255,10 +261,7 @@ let _config: GlobalConfig | null = null;
 export function getConfig(): GlobalConfig {
 	if (!_config) {
 		// Resolve secrets before Zod validation (auto-generate and persist if not set)
-		if (
-			!process.env[SecretEnvVars.ENCRYPTION_KEY] &&
-			!process.env[`${SecretEnvVars.ENCRYPTION_KEY}${FILE_SUFFIX}`]
-		) {
+		if (!process.env[SecretEnvVars.ENCRYPTION_KEY]) {
 			process.env[SecretEnvVars.ENCRYPTION_KEY] = getOrCreateEncryptionKey();
 		}
 		if (!process.env[SecretEnvVars.AUTH_SECRET]) {
