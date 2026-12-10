@@ -49,12 +49,14 @@ import {
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
+	NOT_SIGNED_IN,
 	parseEventRows,
 	questionTimeoutFrom,
 	queuedLeftWaiting,
 	type RunWorkspace,
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
+	SIGN_IN_EXPIRED,
 } from "@prismalens/contracts";
 import {
 	type AskResult,
@@ -2980,9 +2982,14 @@ export class DispatchService
 	private async afterAgentExit(id: string, outcome: RunOutcome): Promise<void> {
 		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
 			return;
-		// An agent that exits on its provider's refusal (a rejected key, a spent limit) failed on
-		// that cause: continuing it would only meet the refusal again.
-		if (classifyFailure(outcome.error)) return;
+		// An agent that exits on its provider's refusal (a rejected key, a spent limit) or on its
+		// own sign-in failed on that cause: continuing it would only meet the refusal again.
+		if (
+			classifyFailure(outcome.error) ||
+			NOT_SIGNED_IN.test(outcome.error ?? "") ||
+			SIGN_IN_EXPIRED.test(outcome.error ?? "")
+		)
+			return;
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: { status: true, stopRequestedAt: true },

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { NOT_SIGNED_IN, SIGN_IN_EXPIRED } from "@prismalens/contracts";
 import { firstClause } from "./incident-board";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";
 
@@ -96,7 +97,7 @@ const KNOWN: {
 		},
 	},
 	{
-		test: /failed to authenticate|oauth|session (has )?expired|token (has )?expired|log ?in again/i,
+		test: SIGN_IN_EXPIRED,
 		words: (agent) => ({
 			what: `${cap(agent)}'s sign-in has expired.`,
 			next: `Sign in to ${agent} again, then start a new run.`,
@@ -105,7 +106,7 @@ const KNOWN: {
 		}),
 	},
 	{
-		test: /not logged in|auth(entication)?[ _]required|unauthori[sz]ed|\b403\b|sign(ed)? in|\/login/i,
+		test: NOT_SIGNED_IN,
 		words: (agent, hint) => notSignedIn(agent, hint),
 	},
 	{

@@ -16,6 +16,12 @@ import {
  * The run strip's Retry run and Resume actions (#1020, commit 0ff09f98).
  */
 
+// Resume continues the cut turn by its id (#1334 L3), so the routed run carries one.
+const CUT = {
+	turnId: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
+	cause: "restart",
+};
+
 // This stack cannot restart mid-test, so the failed run reads as interrupted via API routing.
 async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
@@ -30,6 +36,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 				if (body) {
 					body.endReason = "interrupted";
 					body.error = "Not resumed: Resume after a restart is off.";
+					body.cut = CUT;
 				}
 			} else {
 				const incidents = Array.isArray(body?.data) ? body.data : [body];
@@ -38,6 +45,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 						if (r.id === runId) {
 							r.endReason = "interrupted";
 							r.error = "Not resumed: Resume after a restart is off.";
+							r.cut = CUT;
 						}
 			}
 			await route.fulfill({ response: res, json: body });

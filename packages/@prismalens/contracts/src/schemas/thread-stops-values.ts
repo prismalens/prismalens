@@ -59,6 +59,13 @@ export const STOP_REASONS: Readonly<Record<ThreadStopReason, StopReasonDef>> = {
 /** The text a run whose agent process died ends with (engine `acp-client`). */
 const CRASH = /^harness exited early/;
 
+/** An agent's words for a sign-in that lapsed; the UI's failure words and dispatch read the same ones. */
+export const SIGN_IN_EXPIRED =
+	/failed to authenticate|oauth|session (has )?expired|token (has )?expired|log ?in again/i;
+/** An agent's words for never having signed in. */
+export const NOT_SIGNED_IN =
+	/not logged in|auth(entication)?[ _]required|unauthori[sz]ed|\b403\b|sign(ed)? in|\/login/i;
+
 /** The reason an ended run stopped, or null for a normal finish or a run still going. */
 export function stopReasonOf(r: {
 	status: string;
