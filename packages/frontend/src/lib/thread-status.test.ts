@@ -129,8 +129,9 @@ describe("an interrupted row names what cut its turn (#1334 L3)", () => {
 		["agent_exit", "The agent exited mid-run"],
 		["sign_in", "The agent's sign-in expired mid-run"],
 		["sleep", "The computer went to sleep mid-run"],
+		["reopen", "The agent would not reopen its session mid-run"],
 	] as const)("%s reads as its sentence", (cause, words) => {
-		const info: ThreadStatusInfo = { status: "interrupted", turnId: "turn-1", cause };
+		const info: ThreadStatusInfo = { status: "interrupted", turnId: "turn-1", cause: cause as never };
 		expect(statusReason({} as ThreadRow, info, 0, fixedClock)).toBe(words);
 		expect(rowReason({} as ThreadRow, info, 0, fixedClock)).toEqual({ words });
 	});

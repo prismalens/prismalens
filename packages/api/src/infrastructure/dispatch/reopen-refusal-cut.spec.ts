@@ -6,14 +6,41 @@ import { reopenRefusalCut } from "./dispatch.service.js";
 
 describe("reopenRefusalCut (#1334 L3-04)", () => {
 	it.each([
-		["auth", { cause: "sign_in", text: "Codex needs you to sign in again before it can reopen this thread's session." }],
-		["timeout", { cause: "reopen", text: "Codex did not answer within 120s when asked to reopen this thread's session. Resume asks again." }],
-		["unclassified", { cause: "reopen", text: "Codex refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own." }],
-	] as const)("a %s refusal cuts the turn with its exact reason", (kind, cut) => {
-		expect(reopenRefusalCut(kind, "Codex", "boom")).toEqual(cut);
+		{
+			kind: "auth" as const,
+			agent: "OpenCode",
+			said: "Authentication required",
+			expected: {
+				cause: "sign_in",
+				text: "OpenCode needs you to sign in again before it can reopen this thread's session.",
+			},
+		},
+		{
+			kind: "timeout" as const,
+			agent: "Codex",
+			said: "ACP session/load timed out after 120000ms",
+			expected: {
+				cause: "reopen",
+				text: "Codex did not answer within 120s when asked to reopen this thread's session. Resume asks again.",
+			},
+		},
+		{
+			kind: "unclassified" as const,
+			agent: "Claude Code",
+			said: "boom",
+			expected: {
+				cause: "reopen",
+				text: "Claude Code refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own.",
+			},
+		},
+	])("$kind -> $expected.cause", ({ kind, agent, said, expected }) => {
+		expect(reopenRefusalCut(kind, agent, said)).toEqual(expected);
 	});
 
-	it.each(["missing", "provider", "exit"] as const)("a %s refusal leaves no cut: it has its own path", (kind) => {
-		expect(reopenRefusalCut(kind, "Codex", "boom")).toBeNull();
-	});
+	it.each(["missing", "provider", "exit"] as const)(
+		"%s returns null",
+		(kind) => {
+			expect(reopenRefusalCut(kind, "OpenCode", "some error")).toBeNull();
+		},
+	);
 });

@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-09T00:00:00Z",
+	"updatedAt": "2026-12-10T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -188,8 +188,14 @@
 				{
 					"id": "opencode/flint-40b-free",
 					"name": "Flint 40B Free",
-					"status": "training",
+					"status": "legacy",
 					"maker": "recursive"
+				},
+				{
+					"id": "opencode/flint-v1.1-free",
+					"name": "Flint 1.1 Free",
+					"status": "training",
+					"maker": "opencode"
 				},
 				{
 					"id": "opencode/gemini-3-flash",

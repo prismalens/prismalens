@@ -97,16 +97,6 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 	return { events, ...o };
 }
 
-
-/** The methods the run sent its agent, in order, from its wire transcript. */
-const wireMethods = (runDir: string): string[] =>
-	readFileSync(join(runDir, "transcript.jsonl"), "utf8")
-		.split("\n")
-		.filter(Boolean)
-		.map((l) => JSON.parse(l) as { d: string; m: string })
-		.filter((r) => r.d === "out")
-		.map((r) => (JSON.parse(r.m) as { method?: string }).method ?? "");
-
 describe("runInvestigation over a fake ACP harness", () => {
 	it("offers the gateway in session/new but keeps its bearer out of the transcript (#848)", async () => {
 		const token = "run-bearer-0123456789abcdef";
@@ -907,56 +897,6 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const prompt = wire.split("\n").find((l) => l.includes("session/prompt"));
 		expect(prompt).toContain("STORED: the pool");
 		expect(prompt).toContain("Why the pool?");
-	});
-
-	it("a follow-up whose agent no longer has its session continues in one fresh session seeded with the stored conversation, saying why (#1334 L3-04)", async () => {
-		const { events, runDir } = await collect("resume", {
-			env: {
-				...process.env,
-				FAKE_ACP_MODE: "resume",
-				FAKE_LOAD_SESSION: "1",
-				FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: "Resource not found" }),
-			},
-			resume: {
-				sessionId: "ses_old",
-				fresh: async () => ({ text: "STORED: the pool", from: "claude", carried: "alert, 1 message", omitted: null }),
-				via: { harness: "claude", model: null, accessLevel: null },
-				text: "Why the pool?",
-				mode: "queue",
-				heads: [],
-			},
-		});
-		expect(events[0]).toMatchObject({
-			kind: "session_opened",
-			how: "handoff",
-			from: "claude",
-			carried: "alert, 1 message",
-			lost: "Resource not found",
-		});
-		expect(wireMethods(runDir).filter((m) => m === "session/new")).toHaveLength(1);
-		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8").split("\n");
-		expect(wire.find((l) => l.includes("session/prompt"))).toContain("STORED: the pool");
-		expect(events.some((e) => e.kind === "error")).toBe(false);
-	});
-
-	it.each([
-		["auth", { code: -32000, message: "Authentication required" }],
-		["unclassified", { code: -32603, message: "boom" }],
-	] as const)("a follow-up whose agent refuses its session (%s) ends with that refusal and sends no prompt (#1334 L3-04)", async (kind, err) => {
-		const { events, runDir } = await collect("resume", {
-			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_OPEN_ERROR: JSON.stringify(err) },
-			resume: {
-				sessionId: "ses_old",
-				fresh: async () => ({ text: "STORED: the pool", from: "claude", carried: "alert, 1 message", omitted: null }),
-				via: { harness: "claude", model: null, accessLevel: null },
-				text: "Why the pool?",
-				mode: "queue",
-				heads: [],
-			},
-		});
-		expect(events.at(-1)).toMatchObject({ kind: "error", message: err.message, reopen: { kind, said: err.message } });
-		expect(wireMethods(runDir)).not.toContain("session/new");
-		expect(wireMethods(runDir)).not.toContain("session/prompt");
 	});
 
 	it("a handoff opens a fresh session seeded with the handoff, and records the agent, model and level on the first message", async () => {
@@ -3619,4 +3559,97 @@ describe("Stop always ends a turn (#1334)", () => {
 		await runEnded(state);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
 	}, 15_000);
+});
+
+describe("runInvestigation follow-up reopen refusals (#1334 L3-04)", () => {
+	const outboundMethods = (runDir: string) =>
+		readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((e) => e.d === "out")
+			.map((e) => ({ raw: e.m, msg: JSON.parse(e.m) as { method?: string } }));
+
+	it("missing (-32002) opens one fresh handoff with lost, sends seed text, and emits no error event", async () => {
+		const { events, runDir } = await collect("resume", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "resume",
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: "Resource not found" }),
+			},
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({
+					text: "STORED: turn 1 context",
+					from: "opencode",
+					carried: "1 message",
+					omitted: null,
+				}),
+				via: { harness: "opencode", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+
+		expect(events[0]).toMatchObject({
+			kind: "session_opened",
+			how: "handoff",
+			from: "opencode",
+			carried: "1 message",
+			lost: "Resource not found",
+		});
+		expect(events.some((e) => e.kind === "error")).toBe(false);
+
+		const out = outboundMethods(runDir);
+		expect(out.filter((e) => e.msg.method === "session/new")).toHaveLength(1);
+		const prompts = out.filter((e) => e.msg.method === "session/prompt");
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.raw).toContain("STORED: turn 1 context");
+	});
+
+	it.each([
+		{
+			name: "auth (-32000)",
+			err: { code: -32000, message: "Authentication required" },
+			kind: "auth",
+		},
+		{
+			name: "unclassified (-32603 boom)",
+			err: { code: -32603, message: "boom" },
+			kind: "unclassified",
+		},
+	])("$name emits error with reopen metadata and sends zero session/new or session/prompt", async ({ err, kind }) => {
+		const { events, runDir } = await collect("resume", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "resume",
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify(err),
+			},
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({
+					text: "STORED: turn 1 context",
+					from: "opencode",
+					carried: "1 message",
+					omitted: null,
+				}),
+				via: { harness: "opencode", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+
+		expect(events.at(-1)).toMatchObject({
+			kind: "error",
+			message: err.message,
+			reopen: { kind, said: err.message },
+		});
+		const out = outboundMethods(runDir);
+		expect(out.filter((e) => e.msg.method === "session/new")).toHaveLength(0);
+		expect(out.filter((e) => e.msg.method === "session/prompt")).toHaveLength(0);
+	});
 });

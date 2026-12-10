@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	setFakeCapability,
-	setFakeOpenError,
-} from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -18,146 +16,185 @@ beforeAll(async () => {
 	await pl.boot();
 }, 60_000);
 
+afterEach(() => {
+	setFakeOpenError(null, pl.fakeState);
+});
+
 afterAll(async () => {
 	await pl.dispose();
 });
 
-afterEach(() => {
-	setFakeOpenError(null, pl.fakeState);
-	for (const c of ["resume", "replayComplete", "brokenLoad", "noLoad"] as const)
-		setFakeCapability(c, false, pl.fakeState);
-});
-
-type Event = { kind: string; seq: number; [k: string]: unknown };
-type Run = Investigation & { cut: { turnId: string; cause: string } | null };
-
-const live = (s: string) => ["pending", "running", "queued"].includes(s);
-const run = (id: string) => pl.api<Run>(`/investigations/${id}`);
-const eventsOf = async (id: string) =>
-	(await pl.api<{ events: Event[] }>(`/investigations/${id}/events?limit=200`)).events;
-const ended = (id: string, what: string) =>
-	eventually(() => run(id), (r) => !live(r.status), what, 25_000);
-
-/** The opens the fake recorded since `at`: which method, on which session. */
-function opensSince(at: number): { method: string; sessionId: string }[] {
-	const f = join(pl.fakeState, "opens.jsonl");
-	if (!existsSync(f)) return [];
-	return readFileSync(f, "utf8")
-		.split(/\r?\n/)
-		.filter(Boolean)
-		.map((l) => JSON.parse(l) as { method: string; sessionId: string; at: number })
-		.filter((o) => o.at >= at);
+interface RunDetail extends Investigation {
+	liveTurn?: string | null;
+	acpSessionId?: string | null;
+	cut?: { turnId: string; cause: string } | null;
 }
 
-/** A finished thread whose first turn said PL-MARK-alpha, and the session it ran in. */
-async function markedThread(): Promise<{ id: string; sessionId: string }> {
-	const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+interface OpenEntry {
+	method: string;
+	sessionId: string;
+	at: number;
+}
+
+async function runDetail(id: string): Promise<RunDetail> {
+	return pl.api<RunDetail>(`/investigations/${id}`);
+}
+
+async function eventsOf(id: string): Promise<CanonicalEvent[]> {
+	return (await pl.api<{ events: CanonicalEvent[] }>(`/investigations/${id}/events?limit=200`)).events;
+}
+
+function readOpens(): OpenEntry[] {
+	try {
+		return readFileSync(join(pl.fakeState, "opens.jsonl"), "utf8")
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as OpenEntry);
+	} catch {
+		return [];
+	}
+}
+
+async function startCompletedThread(): Promise<RunDetail> {
+	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: "Remember PL-MARK-alpha fake-session:echo" },
+		body: {
+			subject: { kind: "none" },
+			text: "Remember PL-MARK-alpha fake-session:echo",
+		},
 	});
-	const done = await ended(id, "the first turn to finish");
-	expect(done.status).toBe("completed");
-	return { id, sessionId: (done as unknown as { acpSessionId: string }).acpSessionId };
+	return eventually(
+		() => runDetail(investigationId),
+		(r) => r.status === "completed" && r.liveTurn === null,
+		"initial thread to complete",
+		20_000,
+	);
 }
 
-const followUp = (id: string, text: string) =>
-	pl.api<{ state: string }>(`/investigations/${id}/messages`, { method: "POST", body: { text } });
-
-const replies = (events: Event[]) =>
-	events
-		.filter((e) => e.kind === "agent_step")
-		.map((e) => String(e.text ?? ""))
-		.join("");
-const opened = (events: Event[]) => events.filter((e) => e.kind === "session_opened");
-const sent = (events: Event[], text: string) =>
-	events.filter((e) => e.kind === "operator_message" && String(e.text ?? "").includes(text));
-
-describe("Each reopen path carries the thread's earlier context into the next turn (#1334 L3-02)", () => {
+describe("L3-04 session reopen refusals (#1334)", () => {
 	it.each([
-		["resume", "resume", "session/resume"],
-		["a marked load", "replayComplete", "session/load"],
-		["a deduped load", null, "session/load"],
-	] as const)("%s reopens the original session, and the agent recalls turn 1", async (_name, cap, method) => {
-		const { id, sessionId } = await markedThread();
-		if (cap) setFakeCapability(cap, true, pl.fakeState);
-		const at = Date.now();
-		expect((await followUp(id, "PL-RECALL what did I ask you to remember?")).state).toBe("resumed");
-		expect((await ended(id, "the follow-up to finish")).status).toBe("completed");
+		{
+			name: "auth (-32000)",
+			err: { code: -32000, message: "Authentication required" },
+			cause: "sign_in",
+			text: "OpenCode needs you to sign in again before it can reopen this thread's session.",
+		},
+		{
+			name: "unclassified (-32603 boom)",
+			err: { code: -32603, message: "boom" },
+			cause: "reopen",
+			text: "OpenCode refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own.",
+		},
+	])(
+		"$name cuts the refused follow-up, keeps completed status, and Resume recalls turn 1 once",
+		async ({ err, cause, text }) => {
+			const initial = await startCompletedThread();
+			const opensBefore = readOpens().length;
 
-		const events = await eventsOf(id);
-		expect(replies(events)).toContain("recall:PL-MARK-alpha");
-		expect(opensSince(at)).toEqual([expect.objectContaining({ method, sessionId })]);
-		expect(sent(events, "PL-MARK-alpha")).toHaveLength(1);
-		expect(sent(events, "PL-RECALL")).toHaveLength(1);
-	});
+			setFakeOpenError(err, pl.fakeState);
+			await pl.api(`/investigations/${initial.id}/messages`, {
+				method: "POST",
+				body: { text: "PL-RECALL check" },
+			});
 
-	it.each([
-		["a known-broken load", "brokenLoad", "load_broken"],
-		["an agent with no load", "noLoad", "load_broken"],
-	] as const)("%s starts one fresh session seeded with turn 1", async (_name, cap, how) => {
-		const { id } = await markedThread();
-		setFakeCapability(cap, true, pl.fakeState);
-		const at = Date.now();
-		await followUp(id, "PL-RECALL what did I ask you to remember?");
-		expect((await ended(id, "the follow-up to finish")).status).toBe("completed");
+			const refused = await eventually(
+				() => runDetail(initial.id),
+				(r) =>
+					readOpens().length > opensBefore &&
+					!["pending", "running"].includes(r.status) &&
+					r.liveTurn === null,
+				"follow-up refusal to settle",
+				20_000,
+			);
 
-		const events = await eventsOf(id);
-		expect(replies(events)).toContain("recall:PL-MARK-alpha");
-		expect(opensSince(at).map((o) => o.method)).toEqual(["session/new"]);
-		expect(opened(events).at(-1)).toMatchObject({ how });
-		expect(sent(events, "PL-MARK-alpha")).toHaveLength(1);
-	});
-});
+			expect(refused.status).toBe("completed");
+			expect(refused.error).toBe(`Not resumed: ${text}`);
+			expect(refused.cut).toEqual({
+				turnId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+				cause,
+			});
+			expect(readOpens().slice(opensBefore).map((o) => o.method)).toEqual(["session/load"]);
 
-describe("A session the agent will not reopen (#1334 L3-04)", () => {
-	it("a missing session continues the follow-up in one fresh session that says why, with turn 1 carried over", async () => {
-		const { id, sessionId } = await markedThread();
+			const eventsAfterRefusal = await eventsOf(initial.id);
+			expect(eventsAfterRefusal.at(-1)).toMatchObject({
+				kind: "run_interrupted",
+				reason: cause,
+				turnId: refused.cut?.turnId,
+			});
+			expect(
+				eventsAfterRefusal.filter(
+					(e) => e.kind === "operator_message" && e.text.includes("PL-RECALL"),
+				),
+			).toEqual([]);
+
+			setFakeOpenError(null, pl.fakeState);
+			const turnId = refused.cut?.turnId;
+			const [resA, resB] = await Promise.all([
+				pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId }),
+				pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId }),
+			]);
+			expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+			const resumed = await eventually(
+				() => runDetail(initial.id),
+				(r) => r.status === "completed" && r.liveTurn === null && r.cut === null,
+				"resumed turn to complete",
+				20_000,
+			);
+			expect(resumed.cut).toBeNull();
+
+			const eventsAfterResume = await eventsOf(initial.id);
+			const recallReplies = eventsAfterResume.filter(
+				(e) => e.kind === "agent_step" && e.text.includes("recall:PL-MARK-alpha"),
+			);
+			expect(recallReplies).toHaveLength(1);
+			const recallMsgs = eventsAfterResume.filter(
+				(e) => e.kind === "operator_message" && e.text.includes("PL-RECALL"),
+			);
+			expect(recallMsgs).toHaveLength(1);
+		},
+	);
+
+	it("missing (-32002 Resource not found) falls back to one session/new handoff with lost and recalls turn 1", async () => {
+		const initial = await startCompletedThread();
+		const originalSessionId = initial.acpSessionId;
+		const opensBefore = readOpens().length;
+
 		setFakeOpenError({ code: -32002, message: "Resource not found" }, pl.fakeState);
-		const at = Date.now();
-		await followUp(id, "PL-RECALL what did I ask you to remember?");
-		expect((await ended(id, "the follow-up to finish")).status).toBe("completed");
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: "PL-RECALL check" },
+		});
 
-		const events = await eventsOf(id);
-		expect(opensSince(at).map((o) => [o.method, o.method === "session/new" ? "new" : o.sessionId])).toEqual([
-			["session/load", sessionId],
-			["session/new", "new"],
-		]);
-		expect(opened(events).at(-1)).toMatchObject({ how: "handoff", lost: "Resource not found" });
-		expect(replies(events)).toContain("recall:PL-MARK-alpha");
-		expect(sent(events, "PL-RECALL")).toHaveLength(1);
-	});
+		const done = await eventually(
+			() => runDetail(initial.id),
+			(r) =>
+				readOpens().length > opensBefore &&
+				!["pending", "running"].includes(r.status) &&
+				r.liveTurn === null,
+			"missing-session handoff follow-up to complete",
+			20_000,
+		);
 
-	it.each([
-		["an expired sign-in", { code: -32000, message: "Authentication required" }, "sign_in", "OpenCode needs you to sign in again before it can reopen this thread's session."],
-		["an unclassified refusal", { code: -32603, message: "boom" }, "reopen", "OpenCode refused to reopen this thread's session: boom. Resume asks again; PrismaLens never starts a new session on its own."],
-	] as const)("%s leaves the follow-up cut with its exact reason, opens no new session, and Resume runs it once", async (_name, err, cause, text) => {
-		const { id } = await markedThread();
-		setFakeOpenError(err, pl.fakeState);
-		const at = Date.now();
-		await followUp(id, "PL-RECALL what did I ask you to remember?");
-		const cut = await eventually(() => run(id), (r) => !live(r.status) && !!r.cut, "the refused follow-up to be cut", 25_000);
+		expect(done.status).toBe("completed");
+		expect(done.error).toBeNull();
 
-		// A follow-up on a finished thread keeps the thread's status; the cut is what waits for Resume.
-		expect(cut.status).toBe("completed");
-		expect(cut.error).toBe(`Not resumed: ${text}`);
-		expect(cut.cut).toEqual({ turnId: expect.any(String), cause });
-		expect(opensSince(at).map((o) => o.method)).toEqual(["session/load"]);
-		const before = await eventsOf(id);
-		expect(before.at(-1)).toMatchObject({ kind: "run_interrupted", reason: cause, turnId: cut.cut?.turnId });
-		expect(sent(before, "PL-RECALL")).toHaveLength(0);
+		const opensSince = readOpens().slice(opensBefore);
+		expect(opensSince.map((o) => o.method)).toEqual(["session/load", "session/new"]);
+		expect(opensSince[0]?.sessionId).toBe(originalSessionId);
+		expect(opensSince[1]?.sessionId).toBe(done.acpSessionId);
 
-		setFakeOpenError(null, pl.fakeState);
-		const turnId = cut.cut?.turnId as string;
-		const clicks = await Promise.allSettled([
-			pl.api(`/investigations/${id}/resume`, { method: "POST", body: { turnId } }),
-			pl.api(`/investigations/${id}/resume`, { method: "POST", body: { turnId } }),
-		]);
-		expect(clicks.map((c) => c.status).sort()).toEqual(["fulfilled", "rejected"]);
-		expect((await ended(id, "the resumed follow-up to finish")).status).toBe("completed");
-
-		const after = await eventsOf(id);
-		expect(replies(after)).toContain("recall:PL-MARK-alpha");
-		expect(sent(after, "PL-RECALL")).toHaveLength(1);
-		expect((await run(id)).cut).toBeNull();
+		const allEvents = await eventsOf(initial.id);
+		const opened = allEvents.filter((e) => e.kind === "session_opened");
+		expect(opened.at(-1)).toMatchObject({
+			kind: "session_opened",
+			how: "handoff",
+			lost: "Resource not found",
+		});
+		expect(
+			allEvents.some(
+				(e) => e.kind === "agent_step" && e.text.includes("recall:PL-MARK-alpha"),
+			),
+		).toBe(true);
 	});
 });

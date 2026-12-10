@@ -32,7 +32,6 @@ import {
 	reopenPath,
 	selectedModel,
 } from "./acp-client.js";
-import { ReopenRefused } from "./reopen-refusal.js";
 
 /** A child whose stdin fails every write the way a dead peer's pipe does. */
 function brokenPipeChild(code: string): HarnessChild {
@@ -649,15 +648,21 @@ describe("reopenPath (#942)", () => {
 			reopenPath({}, { loadSession: true, sessionCapabilities: { replayComplete: {} } as never }, false),
 		).toBe("load-marker");
 		expect(reopenPath({}, { loadSession: true }, false)).toBe("load-dedupe");
-		// No load at all: a caller that can seed a fresh session gets one (#1334 L3-04).
 		expect(reopenPath({}, {}, true)).toBe("fresh");
 		expect(reopenPath({}, {}, false)).toBeNull();
 		expect(reopenPath({}, { sessionCapabilities: { resume: null } }, false)).toBeNull();
 	});
 });
 
-describe("AcpSession reopen refusals: one chooser for Resume and follow-up (#1334 L3-04)", () => {
-	const open = async (env: Record<string, string>, fresh: boolean) => {
+describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
+	const countMethod = (wire: string[], method: string) =>
+		wire.filter((line) => (JSON.parse(line) as { method?: string }).method === method).length;
+
+	const openWith = (
+		env: Record<string, string>,
+		resume: NonNullable<ConstructorParameters<typeof AcpSession>[0]["resume"]>,
+		initTimeoutMs = 5_000,
+	) => {
 		const wire: string[] = [];
 		const session = new AcpSession({
 			command: process.execPath,
@@ -665,69 +670,142 @@ describe("AcpSession reopen refusals: one chooser for Resume and follow-up (#133
 			cwd: tmpdir(),
 			env: { ...process.env, FAKE_ACP_MODE: "resume", ...env },
 			permission: () => ({ allow: true, optionId: "once" }),
-			initTimeoutMs: env.FAKE_OPEN_HANG ? 300 : 5_000,
+			initTimeoutMs,
 			promptTimeoutMs: 5_000,
 			onWire: (d, line) => {
 				if (d === "out") wire.push(line);
 			},
-			resume: { sessionId: "ses_old", fresh },
+			resume,
 		});
-		const error = await session.open().then(
-			() => null,
-			(e: unknown) => e,
-		);
-		await session.close();
-		const sent = (method: string) =>
-			wire.filter((l) => (JSON.parse(l) as { method?: string }).method === method).length;
-		return { session, error, sent };
+		return { session, wire };
 	};
-	const paths = [
-		["load", { FAKE_LOAD_SESSION: "1" }, "session/load"],
-		["resume", { FAKE_SESSION_RESUME: "1" }, "session/resume"],
-	] as const;
-	const missing = [
-		["Claude", { code: -32002, message: "Resource not found", data: { sessionId: "ses_old" } }],
-		["Codex", { code: -32002, message: "Session not found: ses_old" }],
-		["Codex archived", { code: -32600, message: "Invalid request", data: { reason: "archived" } }],
-		["OpenCode", { code: -32602, message: "session not found: ses_old" }],
+
+	const MISSING_ERRORS = [
+		{ name: "Claude -32002", err: { code: -32002, message: "Resource not found" } },
+		{ name: "Codex -32002", err: { code: -32002, message: "Session not found: ses_old" } },
+		{
+			name: "Codex archived -32600",
+			err: { code: -32600, message: "Invalid request", data: { reason: "archived" } },
+		},
+		{ name: "OpenCode -32602 not found", err: { code: -32602, message: "session not found: ses_old" } },
+		{
+			name: "OpenCode -32602 wrong cwd",
+			err: { code: -32602, message: "session ses_old does not belong to cwd /x" },
+		},
 	] as const;
 
-	for (const [path, caps, method] of paths) {
-		it.each(missing)(`on ${path}, %s's missing session opens exactly one fresh session`, async (_agent, err) => {
-			const { session, error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, true);
-			expect(error).toBeNull();
-			expect(sent(method)).toBe(1);
-			expect(sent("session/new")).toBe(1);
+	it.each(MISSING_ERRORS)(
+		"missing on load ($name) with fresh:true falls back to one session/new and records lost",
+		async ({ err }) => {
+			const { session, wire } = openWith(
+				{ FAKE_LOAD_SESSION: "1", FAKE_OPEN_ERROR: JSON.stringify(err) },
+				{ sessionId: "ses_old", fresh: true },
+			);
+			await session.open();
+			await session.close();
+			expect(countMethod(wire, "session/load")).toBe(1);
+			expect(countMethod(wire, "session/new")).toBe(1);
 			expect(session.reopen).toBe("fresh");
 			expect(session.reopenFailed).toBe(err.message);
-		});
+			expect((session as unknown as { lost?: string | null }).lost).toBe(err.message);
+		},
+	);
 
-		it.each([
-			["auth", { code: -32000, message: "Authentication required" }],
-			["unclassified", { code: -32603, message: "boom" }],
-		] as const)(`on ${path}, a %s refusal starts no session`, async (kind, err) => {
-			const { error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, true);
-			expect(error).toBeInstanceOf(ReopenRefused);
-			expect((error as ReopenRefused).refusal).toEqual({ kind, said: err.message });
-			expect(sent("session/new")).toBe(0);
-		});
+	it.each(MISSING_ERRORS)(
+		"missing on resume ($name) with fresh:true falls back to one session/new and records lost",
+		async ({ err }) => {
+			const { session, wire } = openWith(
+				{ FAKE_SESSION_RESUME: "1", FAKE_OPEN_ERROR: JSON.stringify(err) },
+				{ sessionId: "ses_old", fresh: true },
+			);
+			await session.open();
+			await session.close();
+			expect(countMethod(wire, "session/resume")).toBe(1);
+			expect(countMethod(wire, "session/new")).toBe(1);
+			expect(session.reopen).toBe("fresh");
+			expect(session.reopenFailed).toBe(err.message);
+			expect((session as unknown as { lost?: string | null }).lost).toBe(err.message);
+		},
+	);
 
-		it(`on ${path}, an open that never answers times out and starts no session`, async () => {
-			const { error, sent } = await open({ ...caps, FAKE_OPEN_HANG: "1" }, true);
-			expect((error as ReopenRefused).refusal).toEqual({
-				kind: "timeout",
-				said: `ACP ${method} timed out after 300ms`,
+	it.each([
+		{ name: "auth -32000 on load", env: { FAKE_LOAD_SESSION: "1" }, err: { code: -32000, message: "Authentication required" }, kind: "auth" },
+		{ name: "auth -32603 key on resume", env: { FAKE_SESSION_RESUME: "1" }, err: { code: -32603, message: "invalid x-api-key" }, kind: "auth" },
+		{ name: "unclassified -32603 on load", env: { FAKE_LOAD_SESSION: "1" }, err: { code: -32603, message: "boom" }, kind: "unclassified" },
+		{ name: "unclassified -32602 on resume", env: { FAKE_SESSION_RESUME: "1" }, err: { code: -32602, message: "cwd must be absolute" }, kind: "unclassified" },
+	])(
+		"$name rejects with ReopenRefused and starts zero session/new even when fresh:true",
+		async ({ env, err, kind }) => {
+			const { session, wire } = openWith(
+				{ ...env, FAKE_OPEN_ERROR: JSON.stringify(err) },
+				{ sessionId: "ses_old", fresh: true },
+			);
+			let caught: unknown = null;
+			try {
+				await session.open();
+			} catch (e) {
+				caught = e;
+			} finally {
+				await session.close();
+			}
+			expect(caught?.constructor?.name).toBe("ReopenRefused");
+			expect(caught).toMatchObject({
+				message: err.message,
+				refusal: { kind, said: err.message },
 			});
-			expect(sent("session/new")).toBe(0);
-		});
+			expect(countMethod(wire, "session/new")).toBe(0);
+		},
+	);
 
-		it(`on ${path}, a missing session with nothing to seed a fresh one is refused, not replaced`, async () => {
-			const err = missing[0][1];
-			const { error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, false);
-			expect((error as ReopenRefused).refusal).toEqual({ kind: "missing", said: "Resource not found" });
-			expect(sent("session/new")).toBe(0);
+	it.each([
+		{ method: "session/load", env: { FAKE_LOAD_SESSION: "1" } },
+		{ method: "session/resume", env: { FAKE_SESSION_RESUME: "1" } },
+	])("hang on $method with initTimeoutMs:300 rejects with timeout ReopenRefused and zero session/new", async ({ method, env }) => {
+		const { session, wire } = openWith(
+			{ ...env, FAKE_OPEN_HANG: "1" },
+			{ sessionId: "ses_old", fresh: true },
+			300,
+		);
+		let caught: unknown = null;
+		try {
+			await session.open();
+		} catch (e) {
+			caught = e;
+		} finally {
+			await session.close();
+		}
+		const expectedSaid = `ACP ${method} timed out after 300ms`;
+		expect(caught?.constructor?.name).toBe("ReopenRefused");
+		expect(caught).toMatchObject({
+			message: expectedSaid,
+			refusal: { kind: "timeout", said: expectedSaid },
 		});
-	}
+		expect(countMethod(wire, "session/new")).toBe(0);
+	});
+
+	it("missing (-32002) with fresh:false rejects with missing ReopenRefused and zero session/new", async () => {
+		const { session, wire } = openWith(
+			{
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: "Resource not found" }),
+			},
+			{ sessionId: "ses_old", fresh: false },
+		);
+		let caught: unknown = null;
+		try {
+			await session.open();
+		} catch (e) {
+			caught = e;
+		} finally {
+			await session.close();
+		}
+		expect(caught?.constructor?.name).toBe("ReopenRefused");
+		expect(caught).toMatchObject({
+			message: "Resource not found",
+			refusal: { kind: "missing", said: "Resource not found" },
+		});
+		expect(countMethod(wire, "session/new")).toBe(0);
+	});
 });
 
 describe("AcpSession additionalDirectories (#918)", () => {

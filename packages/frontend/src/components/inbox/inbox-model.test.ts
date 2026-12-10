@@ -156,11 +156,34 @@ describe("needOf", () => {
 		it.each([
 			["sign_in", "its agent's sign-in expired"],
 			["sleep", "the computer went to sleep"],
-		] as const)("an interrupted run a %s cut names that cause, not a restart (#1334 L3)", (cause, words) => {
-			const cut = run({ status: "failed", endReason: "interrupted", cut: { turnId: "turn-1", cause }, error: null, completedAt: at(1) });
+			["reopen", "its agent would not reopen its session"],
+		] as const)("an interrupted run a %s cut names that cause (#1334 L3)", (cause, when) => {
+			const cut = run({
+				status: "failed",
+				endReason: "interrupted",
+				cut: { turnId: "turn-1", cause: cause as never },
+				error: null,
+				completedAt: at(1),
+			});
 			const reason = reasonOf(incident({ investigations: [cut] }), "interrupted", NOW);
-			expect(`${reason.tag} ${reason.text}`).toBe(`Interrupted: ${words} at ${formatClock(at(1))}`);
+			expect(reason.tag).toBe("Interrupted:");
+			expect(reason.text).toBe(`${when} at ${formatClock(at(1))}`);
 		});
+
+		it.each(["sign_in", "sleep", "reopen"] as const)(
+			"an interrupted run a %s cut never reads PrismaLens restarted (#1334 L3)",
+			(cause) => {
+				const cut = run({
+					status: "failed",
+					endReason: "interrupted",
+					cut: { turnId: "turn-1", cause: cause as never },
+					error: null,
+					completedAt: at(1),
+				});
+				const reason = reasonOf(incident({ investigations: [cut] }), "interrupted", NOW);
+				expect(reason.text).not.toContain("PrismaLens restarted");
+			},
+		);
 
 		it("a failed run keeps Retry run", () => {
 			const i = incident({ investigations: [run({ status: "failed", error: "boom" })] });

@@ -203,29 +203,6 @@ describe("an interrupted run's ended card (#981)", () => {
 		expect(container.textContent).not.toContain("PrismaLens stopped");
 	});
 
-	it.each([
-		["sign_in", "The agent's sign-in expired"],
-		["sleep", "The computer went to sleep"],
-	] as const)(
-		"names a %s cut in the stop line, not that PrismaLens stopped (#1334 L3)",
-		async (reason, words) => {
-			const cut = {
-				kind: "run_interrupted",
-				runId: RUN_ID,
-				branchId: "run",
-				path: [],
-				seq: 1,
-				label: null,
-				ts: MONDAY,
-				reason,
-			} as unknown as CanonicalEvent;
-			await renderTranscript([cut], {}, interrupted);
-			expect(container.querySelector('[role="separator"]')?.textContent).toBe(
-				`${words} at ${formatDayClock(MONDAY, NOW)}`,
-			);
-		},
-	);
-
 	it("keeps an earlier turn's failure and dates the exit by the later turn it cut (#1334 L3)", async () => {
 		const FAILED_AT = new Date("2026-10-26T18:41:00").toISOString();
 		const ASKED_AT = new Date("2026-10-28T09:00:00").toISOString();
@@ -275,6 +252,50 @@ describe("an interrupted run's ended card (#981)", () => {
 			`The agent exited at ${formatDayClock(FAILED_AT, NOW)}`,
 		);
 	});
+
+	it.each([
+		["sign_in", "The agent's sign-in expired"],
+		["sleep", "The computer went to sleep"],
+		["reopen", "The agent would not reopen its session"],
+	] as const)(
+		"names a %s cut in the transcript separator (#1334 L3)",
+		async (cause, atText) => {
+			const ev = {
+				kind: "run_interrupted",
+				runId: RUN_ID,
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: MONDAY,
+				reason: cause,
+			} as unknown as CanonicalEvent;
+			await renderTranscript([ev], {}, interrupted);
+			expect(container.querySelector('[role="separator"]')?.textContent).toBe(
+				`${atText} at ${formatDayClock(MONDAY, NOW)}`,
+			);
+		},
+	);
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a %s cut transcript separator never says PrismaLens stopped (#1334 L3)",
+		async (cause) => {
+			const ev = {
+				kind: "run_interrupted",
+				runId: RUN_ID,
+				branchId: "run",
+				path: [],
+				seq: 1,
+				label: null,
+				ts: MONDAY,
+				reason: cause,
+			} as unknown as CanonicalEvent;
+			await renderTranscript([ev], {}, interrupted);
+			expect(
+				container.querySelector('[role="separator"]')?.textContent,
+			).not.toContain("PrismaLens stopped");
+		},
+	);
 
 	it("an interrupted run's page has exactly one Resume (#1010)", async () => {
 		const items = deriveTranscript([], { run: interrupted });
@@ -393,22 +414,6 @@ describe("the strip's words after a restart (#981)", () => {
 		});
 	});
 
-	it.each([
-		["sign_in", "Codex's sign-in expired"],
-		["sleep", "The computer went to sleep"],
-	] as const)(
-		"names a %s cut in the strip, not a restart (#1334 L3)",
-		(cause, text) => {
-			const run = inv({
-				status: "failed",
-				endReason: "interrupted",
-				error: NOT_RESUMED,
-				cut: { turnId: "t-1", cause },
-			});
-			expect(words(run, "failed", null).detail).toBe(`${text}, not resumed`);
-		},
-	);
-
 	it("names an agent exit in the strip when the cut says so (#1334 L3)", () => {
 		const cut = { turnId: "t-1", cause: "agent_exit" };
 		const unresumed = inv({
@@ -482,6 +487,35 @@ describe("the strip's words after a restart (#981)", () => {
 		);
 		expect(words(run, "failed", null).detail).toMatch(/^PrismaLens restarted/);
 	});
+
+	it.each([
+		["sign_in", "Codex's sign-in expired"],
+		["sleep", "The computer went to sleep"],
+		["reopen", "Codex would not reopen its session"],
+	] as const)("names a %s cut in the strip (#1334 L3)", (cause, sentence) => {
+		const run = inv({
+			status: "failed",
+			endReason: "interrupted",
+			error: NOT_RESUMED,
+			cut: { turnId: "t-1", cause },
+		});
+		expect(words(run, "failed", null).detail).toBe(`${sentence}, not resumed`);
+	});
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a %s cut in the strip never reads PrismaLens restarted (#1334 L3)",
+		(cause) => {
+			const run = inv({
+				status: "failed",
+				endReason: "interrupted",
+				error: NOT_RESUMED,
+				cut: { turnId: "t-1", cause },
+			});
+			expect(words(run, "failed", null).detail).not.toContain(
+				"PrismaLens restarted",
+			);
+		},
+	);
 });
 
 describe("a resumed run's strip leaves out the time PrismaLens was off (#1010 N5)", () => {

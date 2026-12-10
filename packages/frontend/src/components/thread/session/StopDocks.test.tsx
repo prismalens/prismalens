@@ -69,19 +69,35 @@ describe("InterruptedDock", () => {
 	it.each([
 		["sign_in", "Interrupted when its sign-in expired"],
 		["sleep", "Interrupted by sleep"],
+		["reopen", "Interrupted when its session would not reopen"],
 	] as const)(
-		"names a %s cut as its cause, not a restart (#1334 L3)",
-		async (cause, head) => {
+		"names a %s cut as its cause (#1334 L3)",
+		async (cause, label) => {
 			await act(async () =>
 				root.render(
 					<TooltipProvider>
-						<InterruptedDock cause={cause} onResume={vi.fn()} />
+						<InterruptedDock cause={cause as never} onResume={vi.fn()} />
 					</TooltipProvider>,
 				),
 			);
 
 			const dock = container.querySelector('[data-testid="interrupted-dock"]');
-			expect(dock?.textContent).toContain(head);
+			expect(dock?.textContent).toContain(label);
+		},
+	);
+
+	it.each(["sign_in", "sleep", "reopen"] as const)(
+		"a %s cut dock mentions neither restart nor PrismaLens stopped (#1334 L3)",
+		async (cause) => {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<InterruptedDock cause={cause as never} onResume={vi.fn()} />
+					</TooltipProvider>,
+				),
+			);
+
+			const dock = container.querySelector('[data-testid="interrupted-dock"]');
 			expect(dock?.textContent).not.toContain("restart");
 			expect(dock?.textContent).not.toContain("PrismaLens stopped");
 		},
