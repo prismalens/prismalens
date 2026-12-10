@@ -387,6 +387,38 @@ describe("ThreadStatusService (#1101)", () => {
 		});
 	});
 
+	it("a thread deleted while its limit wakes are read leaves every other thread's status intact (an attention scan threw on it)", async () => {
+		const prisma = await pl.prisma();
+		const now = new Date();
+		const [gone, kept] = [await createThread("deleted mid-read", "failed"), await createThread("kept", "failed")];
+		for (const id of [gone, kept])
+			await prisma.threadWake.create({
+				data: { investigationId: id, kind: "limit", at: now, reason: "rate limit reached", state: "pending", payload: JSON.stringify({ mode: "rate_limited" }) },
+			});
+		// Prisma reads a nested relation with a second query; a delete between the two returns it as null.
+		const wakes = prisma.threadWake;
+		const read = wakes.findMany.bind(wakes);
+		let limitReads = 0;
+		const spy = vi.spyOn(wakes, "findMany").mockImplementation((async (args: Parameters<typeof read>[0] & { where?: { kind?: unknown } }) => {
+			const rows = (await read(args)) as Record<string, unknown>[];
+			if (args?.where?.kind !== "limit") return rows;
+			limitReads += 1;
+			await prisma.investigation.delete({ where: { id: gone } });
+			return rows.map((r) => (r.investigationId === gone && "investigation" in r ? { ...r, investigation: null } : r));
+		}) as never);
+		try {
+			const service = pl.resolve<ThreadStatusService>(ThreadStatusService)!;
+			const statuses = await service.statuses(
+				[gone, kept].map((id) => ({ id, status: "failed", awaitingApprovalAt: null, autoPause: null, lastActivityAt: now })),
+				now,
+			);
+			expect(limitReads).toBe(1);
+			expect(statuses.get(kept)).toEqual({ status: "limited", mode: "rate_limited" });
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it("a skipped limit wake with payload {blocked:true,mode:'key_rejected'} gives 'blocked'", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("blocked limit wake thread", "failed");
