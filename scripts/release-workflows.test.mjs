@@ -3563,3 +3563,94 @@ test("CI gate waits on the always-run Lint job, whose facts step fails when a pi
 		],
 	);
 });
+
+/**
+ * The clock-40 job's faketime install, with apt stubbed: `archive` says whether the canonical
+ * archive's universe has faketime, `mirror` whether the image's own mirror index does.
+ */
+function faketimeStep({ mirror, archive }) {
+	const box = mkdtempSync(join(tmpdir(), "pl-faketime-"));
+	const bin = join(box, "bin");
+	const sources = join(box, "sources.list.d");
+	mkdirSync(bin);
+	mkdirSync(sources);
+	const stub = (name, body) => {
+		writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+		chmodSync(join(bin, name), 0o755);
+	};
+	stub("sudo", '"$@"');
+	stub("lsb_release", '[ "$1" = -cs ] && echo resolute');
+	stub("apt-get", 'echo "$*" >> "$BOX/apt-get.log"');
+	stub(
+		"apt-cache",
+		[
+			'[ "$1 $2" = "policy faketime" ] || { echo "policy listing"; exit 0; }',
+			`if ${mirror ? "true" : "false"} || { ${archive ? "true" : "false"} && grep -qs universe "$APT_SOURCES_DIR"/*.list; }; then`,
+			'  echo "  Candidate: 0.9.10+2024-06-05+gba9ed5b2-0.6build1"',
+			"else",
+			'  echo "  Candidate: (none)"',
+			"fi",
+		].join("\n"),
+	);
+	const step = stepOf("ci.yml", "test-later", "Install libfaketime");
+	const r = spawnSync(
+		"bash",
+		["-e", "-c", `PATH="$(cd "$STUBS" && pwd):$PATH"\n${step.run}`],
+		{
+			cwd: box,
+			encoding: "utf8",
+			env: { ...process.env, STUBS: bin, BOX: box, APT_SOURCES_DIR: sources },
+		},
+	);
+	const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").trim() : null);
+	const out = {
+		status: r.status,
+		apt: read(join(box, "apt-get.log"))?.split("\n") ?? [],
+		added: read(join(sources, "pl-universe.list")),
+		notes: r.stdout
+			.split("\n")
+			.filter((l) => l.startsWith("::"))
+			.map((l) => l.trim()),
+	};
+	rmSync(box, { recursive: true, force: true });
+	return out;
+}
+
+test("the faketime install uses the image's index when it has faketime, adds the archive's universe when it does not, and fails by name when neither has it", () => {
+	assert.deepEqual(
+		[
+			faketimeStep({ mirror: true, archive: true }),
+			faketimeStep({ mirror: false, archive: true }),
+			faketimeStep({ mirror: false, archive: false }),
+		],
+		[
+			{
+				status: 0,
+				apt: ["update -qq", "install -y --no-install-recommends faketime"],
+				added: null,
+				notes: [],
+			},
+			{
+				status: 0,
+				apt: [
+					"update -qq",
+					"update -qq",
+					"install -y --no-install-recommends faketime",
+				],
+				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
+				notes: [
+					"::warning::apt has no faketime candidate after update; adding archive.ubuntu.com resolute universe",
+				],
+			},
+			{
+				status: 1,
+				apt: ["update -qq", "update -qq"],
+				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
+				notes: [
+					"::warning::apt has no faketime candidate after update; adding archive.ubuntu.com resolute universe",
+					"::error::faketime has no install candidate, even from archive.ubuntu.com resolute universe",
+				],
+			},
+		],
+	);
+});
