@@ -16,13 +16,14 @@ export { CORE, related } from "./area-ids.mjs";
 const FRONTEND = "packages/frontend";
 const API = "packages/api";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
+/** A generated module, by its path or its import specifier: `routeTree.gen.ts`, `./registry.agent.gen.ts`, `@/registry/registry.gen`. */
+export const generated = (/** @type {string} */ f) => /\.gen(\.ts)?$/.test(f);
 /**
- * Wiring, not use: a generated UI file (the route tree, the registry) imports every entry, and a Nest module
+ * Wiring, not use: a generated file (the route tree, a registry) imports every entry, and a Nest module
  * file imports the modules it injects from. Following either would make every file reach every area; a change to one reaches its own owners.
  */
 const wiring = (/** @type {string} */ f) =>
-	(f.startsWith(`${FRONTEND}/src/`) && f.endsWith(".gen.ts")) ||
-	(f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
+	generated(f) || (f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
 	/\.(test|spec)\.[cm]?[jt]sx?$|^packages\/frontend\/src\/(test\/|test-setup\.ts$)|^packages\/api\/test\//;
@@ -211,7 +212,7 @@ export async function dependencyGraph(root) {
 				if (
 					d.couldNotResolve &&
 					/^(\.|@\/|@prismalens\/)/.test(d.module) &&
-					!/\.gen$/.test(d.module)
+					!generated(d.module)
 				)
 					unresolved.push(`${m.source} imports ${d.module}`);
 				if (!d.resolved.startsWith("packages/")) continue;

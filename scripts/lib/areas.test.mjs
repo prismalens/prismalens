@@ -5,7 +5,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { before, test } from "node:test";
-import { areaOf, areasForPaths, loadAll, workspaceSources } from "./areas.mjs";
+import {
+	areaOf,
+	areasForPaths,
+	generated,
+	loadAll,
+	workspaceSources,
+} from "./areas.mjs";
 
 const FE = "packages/frontend/src";
 const API = "packages/api/src";
@@ -212,5 +218,18 @@ test("a workspace import resolves to the source its export is built from, and a 
 			entry: "packages/@prismalens/contracts/src/index.ts",
 			generated: "packages/@prismalens/contracts/src/index.ts",
 		},
+	);
+});
+
+test("a generated module is known by its path and by its import specifier, and a source file is not", () => {
+	assert.deepEqual(
+		[
+			"packages/frontend/src/routeTree.gen.ts",
+			"./registry.agent.gen.ts",
+			"@/registry/registry.gen",
+			"packages/frontend/src/lib/general.ts",
+			"./generate",
+		].map(generated),
+		[true, true, true, false, false],
 	);
 });
