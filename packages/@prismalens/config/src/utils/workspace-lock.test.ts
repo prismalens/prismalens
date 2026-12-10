@@ -358,6 +358,34 @@ describe("a lock whose pid was reused (#1356)", {
 		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
 	});
 
+	// CodeRabbit r4881001875: a truthy non-string used to throw in sameProcess and read as unreadable.
+	it.each([
+		["123", 123],
+		["true", true],
+		["{}", {}],
+	])("a lock with a live pid and a non-string processStart reads held, for %s", (_label, value) => {
+		const dir = workspace();
+		const pid = livePid();
+		const owner = { pid, port: 3170, startedAt: "now", processStart: value };
+		writeFileSync(lockIn(dir), JSON.stringify(owner));
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+	});
+
+	it("acquireWorkspaceLock refuses a live owner's lock with a non-string processStart, even after the malformed grace has passed", () => {
+		const dir = workspace();
+		const pid = livePid();
+		const content = JSON.stringify({
+			pid,
+			port: 3170,
+			startedAt: "now",
+			processStart: 123,
+		});
+		writeFileSync(lockIn(dir), content);
+		age(lockIn(dir), MALFORMED_GRACE_MS + 60_000);
+		expect(refusal(dir)[0]).toBe("WorkspaceLockedError");
+		expect(readFileSync(lockIn(dir), "utf8")).toBe(content);
+	});
+
 	it("reads held for a live pid when the recorded start is a kind this platform does not read", () => {
 		const dir = workspace();
 		const { pid, token } = liveChild();

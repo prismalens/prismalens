@@ -65,7 +65,14 @@ describe("sameProcess (#1356)", () => {
 	];
 	it.each(cases)("%s: %s vs %s is %s", (_name, recorded, now, expected) => {
 		expect(sameProcess(recorded, now)).toBe(expected);
+	});	it.each([
+		[123, "ms:1"],
+		[true, "ticks:1"],
+		[{}, "ms:1"],
+	])("a non-string recorded value %j is unknown, so sameProcess is true", (recorded, now) => {
+		expect(sameProcess(recorded, now as ProcessStart)).toBe(true);
 	});
+
 });
 
 /** A cold Windows runner's first PowerShell can outlast the reader's own 5 s timeout. */
