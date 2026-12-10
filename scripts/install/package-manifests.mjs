@@ -28,6 +28,14 @@ const caskName = (version) =>
 	isNightly(version) ? "prismalens-app@nightly" : "prismalens-app";
 const scoopAppName = (version) =>
 	isNightly(version) ? "prismalens-app-nightly" : "prismalens-app";
+/** Where the nightly's manifests live in the tap and the bucket; the nightly prune spares the tags they name. */
+const SOME_NIGHTLY = "0.0.0-nightly.0.0";
+export const NIGHTLY_MANIFESTS = [
+	{ repo: "homebrew-tap", path: `Formula/${cliName(SOME_NIGHTLY)}.rb` },
+	{ repo: "homebrew-tap", path: `Casks/${caskName(SOME_NIGHTLY)}.rb` },
+	{ repo: "scoop-bucket", path: `bucket/${cliName(SOME_NIGHTLY)}.json` },
+	{ repo: "scoop-bucket", path: `bucket/${scoopAppName(SOME_NIGHTLY)}.json` },
+];
 const releases = `https://github.com/${REPO}/releases/download`;
 const checkver = (version) =>
 	isNightly(version)

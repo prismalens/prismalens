@@ -3,14 +3,16 @@
 // Copyright 2026 Sumit Patel
 
 // Deletes nightly prereleases beyond the newest `--keep`, never a stable release, a draft, or a
-// tag a published npm launcher downloads from (#717). A launcher pointed at a pruned nightly it
-// hasn't cached starts nothing and says to run prismalens --launcher-switch nightly (#1239).
-//   node scripts/prune-nightlies.mjs [--keep 10] [--dry-run] [--releases <json>] [--registry <json>]
+// tag a published npm launcher or a nightly Homebrew or Scoop manifest downloads from (#717). A
+// launcher pointed at a pruned nightly it hasn't cached starts nothing and says to run
+// prismalens --launcher-switch nightly (#1239).
+//   node scripts/prune-nightlies.mjs [--keep 10] [--dry-run] [--releases <json>] [--registry <json>] [--manifests <json>]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
+import { NIGHTLY_MANIFESTS } from "./install/package-manifests.mjs";
 
 const NIGHTLY = /^v(\d+\.\d+\.\d+-nightly\.\d+\.\d+)$/;
 
@@ -49,6 +51,49 @@ export function protectedTags(packument) {
 			.map((v) => v?.prismalens?.release?.tag)
 			.filter(Boolean),
 	);
+}
+
+// A concrete tag only: Scoop's autoupdate URL holds the placeholder `v$version`.
+const DOWNLOAD = /\/releases\/download\/(v\d+\.\d+\.\d+[^/\s"']*)\//g;
+
+/** The release tags the given Homebrew and Scoop manifests download from. */
+export function manifestTags(texts) {
+	const tags = new Set();
+	for (const text of texts)
+		for (const m of String(text ?? "").matchAll(DOWNLOAD)) tags.add(m[1]);
+	return tags;
+}
+
+/**
+ * Each nightly manifest's text, null for one its repository does not hold. `given` maps
+ * `<repo>/<path>` to text or null; without it they are read from GitHub.
+ */
+export function readManifests(owner, given) {
+	return NIGHTLY_MANIFESTS.map(({ repo, path }) => {
+		const key = `${repo}/${path}`;
+		const unread = new Error(
+			`${key} could not be read; nothing is pruned without it`,
+		);
+		if (given) {
+			if (!(key in given)) throw unread;
+			return given[key];
+		}
+		try {
+			return execFileSync(
+				"gh",
+				[
+					"api",
+					"-H",
+					"Accept: application/vnd.github.raw+json",
+					`repos/${owner}/${repo}/contents/${path}`,
+				],
+				{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+			);
+		} catch (error) {
+			if (/HTTP 404/.test(String(error.stderr))) return null;
+			throw unread;
+		}
+	});
 }
 
 /** `{remove, keep}` tag lists; `releases` as `gh release list --json tagName,isPrerelease,isDraft`. */
@@ -116,7 +161,25 @@ if (
 		console.error(error.message);
 		process.exit(1);
 	}
-	const { remove } = plan(releases, protectedTags(packument), keep);
+	let fromManagers;
+	try {
+		fromManagers = manifestTags(
+			readManifests(
+				repo.split("/")[0],
+				opt("--manifests")
+					? JSON.parse(readFileSync(opt("--manifests"), "utf8"))
+					: undefined,
+			),
+		);
+	} catch (error) {
+		console.error(error.message);
+		process.exit(1);
+	}
+	const { remove } = plan(
+		releases,
+		new Set([...protectedTags(packument), ...fromManagers]),
+		keep,
+	);
 	for (const tag of remove) {
 		console.log(
 			`${args.includes("--dry-run") ? "would delete" : "delete"} ${tag}`,
