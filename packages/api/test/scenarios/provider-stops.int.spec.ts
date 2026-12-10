@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -610,7 +611,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
 		expect(res.status).toBe(200);
-		await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+		const skipped = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		// The prompt after the skip leaves out B as well as C: the set-aside range starts at B.
+		const nextPrompts = sessionPrompts(skipped.acpSessionId ?? "");
+		expect(nextPrompts.length).toBeGreaterThan(0);
+		expect(nextPrompts.filter((p) => p.includes(queued))).toEqual([]);
+		expect(nextPrompts.filter((p) => p.includes(now))).toEqual([]);
+		expect(nextPrompts.some((p) => p.includes(SKIP_NOTE))).toBe(true);
 
 		const after = await events(id);
 		const asides = after.filter((e) => e.kind === "turn_set_aside");
@@ -747,6 +755,43 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(await row(initial.id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider", liveTurn: null });
 
 		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL after failed skip", fresh: true } });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== cut.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		expect(sessionPrompts(fresh.acpSessionId ?? "").some((p) => p.includes(poison))).toBe(true);
+	}, 60_000);
+
+	it("skip: true whose job enqueue throws after the marker insert and whose process dies before any cleanup leaves no turn_set_aside, the thread still cut, and a Start fresh with a summary still carries the refused text", async () => {
+		const mark = `PL-MARK-enqfail${Date.now()}`;
+		const poison = `PL-POISON-enqfail-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 20_000);
+		expect(cut.cutCause).toBe("provider");
+		const lastSeq = (await events(initial.id)).at(-1)?.seq;
+
+		// The enqueue is the last step of the admission, after the marker insert; no compensating delete can run.
+		const enqueue = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockRejectedValueOnce(new Error("job enqueue failed"));
+		const prisma = await pl.prisma();
+		const cleanup = vi.spyOn(prisma.investigationEvent, "deleteMany").mockRejectedValue(new Error("process died before cleanup"));
+		try {
+			const res = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+			expect(res.status).toBeGreaterThanOrEqual(400);
+			expect(enqueue).toHaveBeenCalledTimes(1);
+		} finally {
+			cleanup.mockRestore();
+			enqueue.mockRestore();
+		}
+
+		const after = await events(initial.id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(initial.id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider", liveTurn: null });
+
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL after enqueue failure", fresh: true } });
 		const fresh = await eventually(
 			() => row(initial.id),
 			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== cut.acpSessionId,
