@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,11 +10,11 @@ import {
 	Logger,
 } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
+import { secretPath } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebhookSignatureGuard } from "./webhook-signature.guard.js";
 
 const BOOT_SECRET = "secret-at-boot";
-const SECRET_FILE = "PRISMALENS_WEBHOOK_SECRET_FILE";
 
 const guardWith = (secret: string) =>
 	new WebhookSignatureGuard({
@@ -34,6 +34,10 @@ const bearer = (token: string): ExecutionContext =>
 describe("WebhookSignatureGuard secret drift (#605 edge 14)", () => {
 	let workspace: string;
 	let error: ReturnType<typeof vi.spyOn>;
+	const writeSecret = (value: string) => {
+		mkdirSync(join(workspace, "secrets"));
+		writeFileSync(secretPath(workspace, "PRISMALENS_WEBHOOK_SECRET"), value);
+	};
 
 	beforeEach(() => {
 		workspace = mkdtempSync(join(tmpdir(), "pl-webhook-"));
@@ -53,7 +57,7 @@ describe("WebhookSignatureGuard secret drift (#605 edge 14)", () => {
 	});
 
 	it("names the changed secret file once when a sender is refused after a rotation", () => {
-		writeFileSync(join(workspace, SECRET_FILE), "rotated-secret\n");
+		writeSecret("rotated-secret\n");
 		const guard = guardWith(BOOT_SECRET);
 
 		expect(() => guard.canActivate(bearer("rotated-secret"))).toThrow(
@@ -67,7 +71,7 @@ describe("WebhookSignatureGuard secret drift (#605 edge 14)", () => {
 	});
 
 	it("says nothing extra when the file still matches", () => {
-		writeFileSync(join(workspace, SECRET_FILE), BOOT_SECRET);
+		writeSecret(BOOT_SECRET);
 		expect(() => guardWith(BOOT_SECRET).canActivate(bearer("wrong"))).toThrow(
 			ForbiddenException,
 		);

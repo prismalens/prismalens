@@ -160,6 +160,7 @@ async function main() {
 	});
 }
 
+// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
 /** Fires the case's alert; returns the alert's id. */
 async function fire(url, name) {
 	const workspace = process.env.PRISMALENS_HOME;
@@ -167,7 +168,7 @@ async function fire(url, name) {
 		arg("--token") ??
 		(workspace
 			? readFileSync(
-					join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"),
+					join(workspace, "secrets", "webhook.secret"),
 					"utf8",
 				).trim()
 			: undefined);
