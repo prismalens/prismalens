@@ -321,6 +321,28 @@ export function reportHeld(
 	else api(["issue", "comment", String(issue), "--body", body]);
 }
 
+/**
+ * Edits the branch's open PR or opens one. `gh pr view <branch>` also finds a merged PR, so a
+ * new bump on a reused branch once retitled an old merged PR instead of opening its own.
+ */
+export function publishPr(branch, title, bodyFile, api = gh) {
+	const [open] = JSON.parse(
+		api([
+			"pr",
+			"list",
+			"--head",
+			branch,
+			"--state",
+			"open",
+			"--json",
+			"number",
+		]),
+	);
+	const what = ["--title", title, "--body-file", bodyFile];
+	if (open) api(["pr", "edit", String(open.number), ...what]);
+	else api(["pr", "create", "--head", branch, ...what]);
+}
+
 async function main() {
 	const { values, positionals } = parseArgs({
 		allowPositionals: true,
@@ -333,6 +355,9 @@ async function main() {
 			digest: { type: "string" },
 			run: { type: "string" },
 			base: { type: "string" },
+			branch: { type: "string" },
+			title: { type: "string" },
+			"body-file": { type: "string" },
 		},
 	});
 	const [command] = positionals;
@@ -352,6 +377,8 @@ async function main() {
 		console.error(why);
 		return;
 	}
+	if (command === "pr")
+		return publishPr(values.branch, values.title, values["body-file"]);
 	const pin = pins.find((p) => p.agent === values.agent);
 	if (!pin) {
 		console.error(
@@ -404,7 +431,7 @@ async function main() {
 		);
 	}
 	console.error(
-		"usage: agent-bump.mjs matrix | legs | package|pick|probe|body --agent <id> | apply --agent <id> --cli <v> [--adapter <v>] | gate --legs <dir> --digest <d> | hold --agent <id> [--cli <v>] [--adapter <v>] --legs <dir> --digest <d> --run <url>",
+		"usage: agent-bump.mjs matrix | legs | package|pick|probe|body --agent <id> | apply --agent <id> --cli <v> [--adapter <v>] | gate --legs <dir> --digest <d> | hold --agent <id> [--cli <v>] [--adapter <v>] --legs <dir> --digest <d> --run <url> | pr --branch <b> --title <t> --body-file <f>",
 	);
 	process.exit(2);
 }
