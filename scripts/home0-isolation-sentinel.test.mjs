@@ -187,6 +187,45 @@ test("home-sentinel.mjs check exits 0 when clean and reports sorted strays, empt
 	assert.equal(lines.length, 100);
 });
 
+test("home-sentinel.mjs check allows the empty ambient/home/AppData/Roaming but reports a sibling AppData/Local write as a stray", () => {
+	const dir = mkdtempSync(join(scratch, "sentinel-appdata-"));
+	assert.equal(runNode(SENTINEL, ["env", dir]).status, 0);
+	mkdirSync(join(dir, "ambient", "home", "AppData", "Roaming"), {
+		recursive: true,
+	});
+
+	const clean = runNode(SENTINEL, ["check", dir]);
+	assert.equal(clean.status, 0, `${clean.stdout}${clean.stderr}`);
+	assert.equal(
+		clean.stdout.trim(),
+		`home sentinel: nothing outside the harness under ${dir}`,
+	);
+
+	const strayFile = join(
+		dir,
+		"ambient",
+		"home",
+		"AppData",
+		"Local",
+		"prismalens",
+		"escape.txt",
+	);
+	mkdirSync(dirname(strayFile), { recursive: true });
+	writeFileSync(strayFile, "x");
+
+	const dirty = runNode(SENTINEL, ["check", dir]);
+	assert.notEqual(dirty.status, 0, `${dirty.stdout}${dirty.stderr}`);
+	const lines = dirty.stderr.split(/\r?\n/);
+	assert.ok(
+		lines.includes("  ambient/home/AppData/Local/"),
+		`stray line missing from: ${dirty.stderr}`,
+	);
+	assert.equal(
+		lines.some((l) => l.includes("Roaming")),
+		false,
+	);
+});
+
 test("home-sentinel.mjs check honors exact exception subtrees in home-sentinel.json and rejects sibling strays (§6)", () => {
 	const dir = mkdtempSync(join(scratch, "sentinel-exc-"));
 	assert.equal(runNode(SENTINEL, ["env", dir]).status, 0);

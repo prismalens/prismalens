@@ -130,6 +130,8 @@ const REPO = path.resolve(
 	"..",
 	"..",
 );
+// A cold import of main.js takes over 5 s on a loaded CI machine.
+const LOAD_TIMEOUT = 60_000;
 const TITLE = "PrismaLens could not start";
 const KEYS = [
 	"PRISMALENS_HOME",
@@ -155,9 +157,13 @@ const unguarded = () => {
 	delete process.env.JEST_WORKER_ID;
 };
 
+/** The import in flight, so afterEach can drain it: a late one would record into the next case. */
+let pendingImport: Promise<unknown> = Promise.resolve();
+
 async function loadShell(): Promise<void> {
 	vi.resetModules();
-	await import("./main.js");
+	pendingImport = import("./main.js");
+	await pendingImport;
 }
 
 async function fireReady(): Promise<void> {
@@ -203,16 +209,18 @@ beforeEach(() => {
 	process.env.PRISMALENS_DESKTOP_SMOKE = path.join(scratch, "smoke.png");
 });
 
-afterEach(() => {
+afterEach(async () => {
+	await pendingImport.catch(() => {});
+	pendingImport = Promise.resolve();
 	for (const k of KEYS) {
 		if (saved[k] === undefined) delete process.env[k];
 		else process.env[k] = saved[k];
 	}
 	(process as { resourcesPath?: string }).resourcesPath = savedResources;
 	rmSync(scratch, { recursive: true, force: true });
-});
+}, LOAD_TIMEOUT);
 
-describe("the desktop shell and the PrismaLens home", () => {
+describe("the desktop shell and the PrismaLens home", { timeout: LOAD_TIMEOUT }, () => {
 	it("with PRISMALENS_HOME set, sets userData to <H>/desktop before requesting the single-instance lock and before ready", async () => {
 		const home = path.join(scratch, "home");
 		process.env.PRISMALENS_HOME = home;
@@ -250,7 +258,7 @@ describe("the desktop shell and the PrismaLens home", () => {
 
 		await fireReady();
 		await vi.waitFor(() => expect(h.spawned).not.toBeNull(), {
-			timeout: 5000,
+			timeout: LOAD_TIMEOUT / 2,
 		});
 
 		const spawned = h.spawned as NonNullable<typeof h.spawned>;
@@ -279,7 +287,7 @@ describe("the desktop shell and the PrismaLens home", () => {
 
 		await fireReady();
 		await vi.waitFor(() => expect(h.spawned).not.toBeNull(), {
-			timeout: 5000,
+			timeout: LOAD_TIMEOUT / 2,
 		});
 
 		const spawned = h.spawned as NonNullable<typeof h.spawned>;

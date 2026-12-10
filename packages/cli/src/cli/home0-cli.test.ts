@@ -388,6 +388,32 @@ describe("HOME0: CLI bin review fixes (PR #1422)", () => {
 		15_000,
 	);
 
+	it.skipIf(process.platform === "win32")(
+		"pl reset --yes --home '<dir>/victim\\' deletes only the folder literally named victim\\ and leaves the existing sibling <dir>/victim byte-identical on POSIX",
+		() => {
+			const dir = mkdtempSync(join(scratch, "backslash-both-"));
+			const victim = join(dir, "victim");
+			const selected = `${victim}\\`;
+			for (const home of [victim, selected]) {
+				mkdirSync(home);
+				writeFileSync(join(home, "prismalens.db"), `db-of-${home}\n`);
+				writeFileSync(join(home, "keep.txt"), `marker-of-${home}\n`);
+			}
+			const before = snapshot(victim);
+
+			const r = runCli(["reset", "--yes", "--home", selected]);
+
+			expect(r.status).toBe(0);
+			expect(existsSync(selected)).toBe(false);
+			expect(snapshot(victim)).toEqual(before);
+			expect(Object.keys(before).sort()).toEqual([
+				"keep.txt",
+				"prismalens.db",
+			]);
+		},
+		15_000,
+	);
+
 	it.each([
 		["--home=", ["--home="]],
 		['--home ""', ["--home", ""]],
