@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // Zod-free, so the shell reads these without loading a schema (#1130).
-import type { CanonicalEvent } from "./investigation.js";
+import type { CanonicalEvent, InterruptCause } from "./investigation.js";
 import { INVESTIGATION_REPORT_BRANCH } from "./investigation-values.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
@@ -66,6 +66,22 @@ export function preview(text: string): string {
 		: flat;
 }
 
+/** What cut a turn, as the rail and the transcript name it (#1334 L3). */
+export function interruptedLabel(
+	cause: InterruptCause | null | undefined,
+): string {
+	switch (cause) {
+		case "agent_exit":
+			return "Interrupted by agent exit";
+		case "sign_in":
+			return "Interrupted when its sign-in expired";
+		case "sleep":
+			return "Interrupted by sleep";
+		default:
+			return "Interrupted by restart";
+	}
+}
+
 /** The rail entry an event makes, or null: messages get a tick, breaks and products a mark. */
 export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 	const key = eventKey(e);
@@ -76,7 +92,7 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 					key,
 					"system",
 					"restart",
-					"Interrupted by restart",
+					interruptedLabel(e.via.restart.cause),
 					e.ts,
 					e.via.restart.stoppedAt,
 				];
@@ -139,7 +155,7 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 				e.mode,
 			];
 		case "run_interrupted":
-			return [key, "system", "restart", "Interrupted by restart", e.ts, null];
+			return [key, "system", "restart", interruptedLabel(e.reason), e.ts, null];
 		case "error": {
 			if (STOP_ERROR.test(e.message)) return null;
 			// A classified stop names itself; an unclassified one only says it was an error.

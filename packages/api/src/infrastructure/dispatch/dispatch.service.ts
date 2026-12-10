@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import {
 	BeforeApplicationShutdown,
 	Inject,
@@ -22,6 +23,7 @@ import type {
 	AskAnswer,
 	FollowUpKind,
 	FollowUpRoute,
+	InterruptCause,
 	InvestigationJobData,
 	JobAttachment,
 	JobMessageContext,
@@ -36,6 +38,7 @@ import type {
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
+	agentSignedOut,
 	asksLeftOpen,
 	type CustomModel,
 	customModelsOf,
@@ -44,6 +47,7 @@ import {
 	effectiveAccess,
 	HelperPlaceSchema,
 	InvestigationJobDataSchema,
+	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	parseEventRows,
@@ -53,7 +57,11 @@ import {
 	RunWorkspaceSchema,
 	ScheduledRunSchema,
 } from "@prismalens/contracts";
-import { type AskResult, reapLiveHarnesses } from "@prismalens/engine";
+import {
+	type AskResult,
+	classifyFailure,
+	reapLiveHarnesses,
+} from "@prismalens/engine";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { RepoSourceService } from "../../core/harness/repo-source.service.js";
@@ -114,7 +122,11 @@ import {
 	sameCheckout,
 	takeLease,
 } from "./checkout-lease.js";
-import { Dispatcher, type DispatchLimits } from "./dispatcher.js";
+import {
+	Dispatcher,
+	type DispatchLimits,
+	type RunOutcome,
+} from "./dispatcher.js";
 import {
 	EVENT_BUS,
 	type EventBus,
@@ -149,16 +161,19 @@ import {
 	sweepRunWorkspaces,
 } from "./investigation-run.js";
 import {
+	type ClaimedJob,
 	type EnqueueJobInput,
 	type JobDelegate,
 	type JobStore,
 	PrismaJobStore,
+	SCHEDULED_KIND,
 } from "./job-store.js";
 import {
 	BOOT_LOOP_MS,
 	NOT_RESUMED,
 	notResumedReason,
 	RECOVERY_DELAY_MS,
+	RESTART_ATTEMPT_CAP,
 	type RestartFacts,
 } from "./restart-recovery.js";
 import type { RunPorts } from "./run-ports.js";
@@ -253,6 +268,36 @@ function jobResume(payload: string): InvestigationJobData["resume"] {
 	}
 }
 
+/** The engine's words for an agent process that died (acp-client, `thread-stops-values.ts`). */
+const AGENT_EXIT = /^harness exited early/;
+const NO_CUT = "Only an interrupted turn can be resumed.";
+const STALE_CUT =
+	"That turn is no longer the one to resume. Reload the thread.";
+const RESUMING_CUT = "This turn is already resuming.";
+
+/** The turn a job's payload runs; a payload from before turn ids gets one fixed per run (#1334 L3). */
+export function turnIdOf(payload: string, id: string): string {
+	try {
+		const turn = (JSON.parse(payload) as { turn?: { id?: unknown } }).turn;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {
+		// An unreadable payload is a legacy one.
+	}
+	return `legacy-${id}`;
+}
+
+/** The cut turn a continuation's job came from, else its own turn. */
+function fromTurnOf(payload: string): string | null {
+	try {
+		const turn = (
+			JSON.parse(payload) as { turn?: { id?: unknown; from?: unknown } }
+		).turn;
+		if (typeof turn?.from === "string") return turn.from;
+		if (typeof turn?.id === "string") return turn.id;
+	} catch {}
+	return null;
+}
+
 /** An unlinked check's frozen subject and brief from its stored snapshot, for its follow-up job (#979). */
 function serviceCheckOf(
 	snapshot: string | null,
@@ -330,8 +375,24 @@ export function recoveryPayload(
 				: {}),
 			...(prev?.rewind ? { rewind: prev.rewind } : {}),
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
+			// A first message has its attachments and context on `chat`, not `resume`.
+			...(turn === "answer" && !prev && original.chat
+				? {
+						...(original.chat.attachments?.length
+							? { attachments: original.chat.attachments }
+							: {}),
+						...(original.chat.context
+							? { context: original.chat.context }
+							: {}),
+					}
+				: {}),
 			...(turn === "answer" && prev
 				? {
+						// The message whole: a fresh session has only this payload to read it from.
+						...(prev.attachments?.length
+							? { attachments: prev.attachments }
+							: {}),
+						...(prev.context ? { context: prev.context } : {}),
 						...(prev.wakeId ? { wakeId: prev.wakeId } : {}),
 						...(prev.messageId ? { messageId: prev.messageId } : {}),
 						...(prev.delivers?.length ? { delivers: prev.delivers } : {}),
@@ -436,6 +497,7 @@ export class DispatchService
 							report: investigation.report ?? null,
 							usage: investigation.usage ?? null,
 							agentSessions: investigation.agentSessions ?? null,
+							accessLevel: investigation.accessLevel ?? null,
 						}
 					: null;
 			},
@@ -868,6 +930,15 @@ export class DispatchService
 					this.withAdmission(job.investigationId, async () => {}),
 				onSettled: (job, outcome) => {
 					this.logger.log(`Job ${job.id} settled (${job.investigationId})`);
+					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
+					const exiting = this.afterAgentExit(job, outcome)
+						.catch((e) =>
+							this.logger.warn(
+								`Could not continue run ${job.investigationId} after its agent exited: ${(e as Error).message}`,
+							),
+						)
+						.finally(() => this.settling.delete(exiting));
+					this.settling.add(exiting);
 					for (const listener of this.settledListeners) {
 						const settling = Promise.resolve()
 							.then(() => listener(job.investigationId, outcome))
@@ -1245,7 +1316,7 @@ export class DispatchService
 		for (const row of rows) {
 			const job = await this.prisma.job.findUnique({
 				where: { investigationId: row.id },
-				select: { status: true, payload: true },
+				select: { status: true, payload: true, claimedAt: true },
 			});
 			if (job?.status === "pending") {
 				waiting.push(row);
@@ -1255,10 +1326,11 @@ export class DispatchService
 				!!row.stopRequestedAt ||
 				(!wasRunning.has(row.id) && job?.status === "cancelled");
 			if (!stopped && job)
-				await this.markInterrupted(row.id).catch((e) =>
-					this.logger.warn(
-						`Could not mark run ${row.id} interrupted: ${(e as Error).message}`,
-					),
+				await this.markInterrupted(row.id, turnIdOf(job.payload, row.id)).catch(
+					(e) =>
+						this.logger.warn(
+							`Could not mark run ${row.id} interrupted: ${(e as Error).message}`,
+						),
 				);
 			if (!stopped && job && boot) {
 				const verdict = await this.tryRecover(row.id, boot).catch(
@@ -1300,7 +1372,7 @@ export class DispatchService
 				await this.cancelPendingJob(row.id);
 				const job = await this.prisma.job.findUnique({
 					where: { investigationId: row.id },
-					select: { status: true, payload: true },
+					select: { status: true, payload: true, claimedAt: true },
 				});
 				await this.endAtBoot(row, job, false, RESTART_REASON).catch((e) =>
 					this.logger.warn(
@@ -1468,13 +1540,30 @@ export class DispatchService
 	}
 
 	/** The rail's "Interrupted by restart" mark (#1101): once, even when a boot is cut off and runs again. */
-	private async markInterrupted(id: string): Promise<void> {
+	private async markInterrupted(
+		id: string,
+		turnId: string,
+		reason: InterruptCause = "restart",
+	): Promise<void> {
 		const last = await this.prisma.investigationEvent.findFirst({
 			where: { investigationId: id, foldedBy: null },
 			orderBy: { seq: "desc" },
 			select: { event: true },
 		});
-		if (last?.event.includes('"kind":"run_interrupted"')) return;
+		// A boot cut off and run again marks its turn once; another turn's mark is not this one.
+		const prev = last
+			? (safeJson(last.event) as {
+					kind?: unknown;
+					turnId?: unknown;
+					reason?: unknown;
+				} | null)
+			: null;
+		if (
+			prev?.kind === "run_interrupted" &&
+			prev.turnId === turnId &&
+			(prev.reason ?? "restart") === reason
+		)
+			return;
 		const seq = (await this.investigationsService.lastEventSeq(id)) + 1;
 		await this.investigationsService.appendEvents(id, [
 			{
@@ -1485,18 +1574,31 @@ export class DispatchService
 				seq,
 				label: null,
 				ts: clock.date().toISOString(),
-				reason: "restart",
+				reason,
+				turnId,
 			},
 		]);
 	}
 
 	private async endAtBoot(
 		row: { id: string; kind: string },
-		job: { status: string; payload: string } | null,
+		job: { status: string; payload: string; claimedAt?: Date | null } | null,
 		stopped: boolean,
 		reason = job ? RESTART_REASON : UNQUEUED_REASON,
 		notResumed?: string,
 	): Promise<void> {
+		// The cut turn is the one Resume continues; a follow-up put back keeps its standing (#1334 L3).
+		// Written before the end, so a crash between them leaves a live row the next boot ends again.
+		// A turn that recorded its end is not cut: Resume would run it again.
+		if (
+			!stopped &&
+			job &&
+			!(await this.finishedTurn(row.id, job.claimedAt ?? null))
+		)
+			await this.prisma.investigation.updateMany({
+				where: { id: row.id },
+				data: { cutTurnId: turnIdOf(job.payload, row.id), cutCause: "restart" },
+			});
 		if (job && jobResume(job.payload)) {
 			await this.restoreFollowUp(
 				row.id,
@@ -1719,6 +1821,9 @@ export class DispatchService
 						stopRequestedAt: null,
 						liveTurn: kind === "continue" ? "report" : "answer",
 						endedNote: null,
+						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
+						cutTurnId: null,
+						cutCause: null,
 						// A picked level is the thread's from this turn on; the run sets the mode it maps to.
 						...(to.accessLevel
 							? { accessLevel: to.accessLevel, agentMode: null }
@@ -2406,6 +2511,7 @@ export class DispatchService
 				agentSessions: true,
 				status: true,
 				endReason: true,
+				cutTurnId: true,
 			},
 		});
 		const job = await this.prisma.job.findUnique({
@@ -2452,7 +2558,7 @@ export class DispatchService
 		turn: "report" | "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | "interrupted",
+		from: "live" | { cut: string },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
 			this.rearmHeld(id, incidentId, turn, data, runAt, from),
@@ -2465,7 +2571,7 @@ export class DispatchService
 		turn: "report" | "answer",
 		data: InvestigationJobData,
 		runAt: Date,
-		from: "live" | "interrupted",
+		from: "live" | { cut: string },
 	): Promise<boolean> {
 		const repositoryId =
 			(
@@ -2479,16 +2585,45 @@ export class DispatchService
 		return this.prisma.$transaction(async (tx) => {
 			const own = await tx.investigation.findUnique({
 				where: { id },
-				select: { repositoryId: true },
+				select: {
+					id: true,
+					repositoryId: true,
+					incidentId: true,
+					scheduleId: true,
+				},
 			});
 			if (own?.repositoryId && (await folderBusy(tx, own.repositoryId, id)))
 				throw new FollowUpRefused(FOLDER_BUSY);
-			if (checkout) await this.leaseIn(tx, checkout, id);
+			// A cut on an ended row admits like a new message: one live run per incident or schedule.
+			if (from !== "live" && own && sharesAdmission(own)) {
+				const other = await tx.investigation.findFirst({
+					where: {
+						...runScope(own),
+						id: { not: id },
+						status: { in: [...LIVE_WORKFLOW_STATUSES] },
+					},
+					orderBy: { createdAt: "desc" },
+					select: { createdAt: true },
+				});
+				if (other) {
+					const n = await tx.investigation.count({
+						where: { ...runScope(own), createdAt: { lte: other.createdAt } },
+					});
+					throw new FollowUpRefused(
+						`Run #${n} is working; message it or stop it.`,
+					);
+				}
+			}
 			const { count } = await tx.investigation.updateMany({
 				where:
 					from === "live"
 						? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
-						: { id, status: "failed", endReason: "interrupted" },
+						: // The cut turn, once: a double click or a stale tab matches nothing (#1334 L3).
+							{
+								id,
+								cutTurnId: from.cut,
+								status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+							},
 				data: {
 					status: "pending",
 					completedAt: null,
@@ -2496,15 +2631,28 @@ export class DispatchService
 					stopRequestedAt: null,
 					endReason: "interrupted",
 					liveTurn: turn,
+					cutTurnId: null,
+					cutCause: null,
 				},
 			});
 			if (count === 0) return false;
+			// After the compare-and-set, so a refused Resume commits no lease.
+			if (checkout) await this.leaseIn(tx, checkout, id);
+			// A scheduled job stays one, so it still counts against the scheduled slot.
+			const prev = await tx.job.findUnique({
+				where: { investigationId: id },
+				select: { kind: true, priority: true },
+			});
+			const scheduled = prev?.kind === SCHEDULED_KIND;
 			await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 				investigationId: id,
 				incidentId,
 				payload: JSON.stringify(data),
-				priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
+				priority: scheduled
+					? prev.priority
+					: (PRIORITY_ORDER[data.priority ?? "normal"] ?? 3),
 				runAt,
+				...(scheduled ? { kind: SCHEDULED_KIND } : {}),
 			});
 			return true;
 		}, FOLDER_TX);
@@ -2556,7 +2704,12 @@ export class DispatchService
 				continue;
 			}
 			boot.keep.add(id);
-			const landed = await this.refuseRecovery(id, resume, reason).then(
+			const landed = await this.refuseRecovery(
+				id,
+				resume,
+				reason,
+				job.payload,
+			).then(
 				() => true,
 				(e: Error) => {
 					this.logger.warn(
@@ -2614,11 +2767,14 @@ export class DispatchService
 		// An interrupted switch still goes to the agent its job chose (#1168).
 		const plan = await this.planFollowUp(inv, to);
 		return notResumedReason({
-			enabled: boot.enabled,
 			now: boot.now,
 			// The activity carried from the boot that re-armed it; a refusal's own writes never refresh it.
-			lastActivityAt: new Date(restart.lastActivityAt),
-			attempt: restart.attempt,
+			// The day limit is for automatic recovery: a Resume the user clicked has no age.
+			lastActivityAt:
+				restart.by === "operator" ? boot.now : new Date(restart.lastActivityAt),
+			// The setting and the cap stop automatic continuations; one the user clicked is theirs to start.
+			enabled: boot.enabled || restart.by === "operator",
+			attempt: restart.by === "operator" ? 1 : restart.attempt,
 			bootLoop: boot.bootLoop,
 			contained: boot.contained.get(id) ?? true,
 			agent: agentLabel(plan?.harness ?? inv.harness),
@@ -2635,6 +2791,7 @@ export class DispatchService
 		id: string,
 		resume: NonNullable<InvestigationJobData["resume"]>,
 		reason: string,
+		payload: string,
 	): Promise<void> {
 		const failed = resume.restore.status === "failed";
 		await this.prisma.$transaction(async (tx) => {
@@ -2650,6 +2807,9 @@ export class DispatchService
 					liveTurn: null,
 					stopRequestedAt: null,
 					...(failed ? { endReason: "interrupted" } : {}),
+					// The turn stays cut, so Resume is still offered for it (#1334 L3-01).
+					cutTurnId: turnIdOf(payload, id),
+					cutCause: resume.restart?.cause ?? "restart",
 				},
 			});
 			await new PrismaJobStore(
@@ -2795,16 +2955,46 @@ export class DispatchService
 	}
 
 	/** Resume, pressed on a run a restart cut off that PrismaLens left for the operator (#981). */
-	async resumeInterrupted(id: string): Promise<void> {
+	/** Resume, pressed on a turn an interruption cut (#981, #1334 L3). */
+	async resumeInterrupted(id: string, turnId: string): Promise<void> {
+		const cause =
+			(
+				await this.prisma.investigation.findUnique({
+					where: { id },
+					select: { cutCause: true },
+				})
+			)?.cutCause === "agent_exit"
+				? "agent_exit"
+				: "restart";
+		// A Resume of an agent exit authorizes one continuation: it counts on from the turn's
+		// last attempt, so a capped turn is not continued again on its own after that click.
+		await this.continueCut(id, turnId, {
+			by: "operator",
+			cause,
+			attempt: cause === "agent_exit" ? "next" : 1,
+		});
+	}
+
+	/** Continues the cut turn `turnId` once: the compare-and-set in `rearm` admits one caller. */
+	private async continueCut(
+		id: string,
+		turnId: string,
+		how: Pick<RestartRecovery, "by"> & {
+			cause: "restart" | "agent_exit";
+			attempt: number | "next";
+		},
+	): Promise<void> {
 		const found = await this.recoverable(id);
-		if (found?.inv.status !== "failed" || found.inv.endReason !== "interrupted")
-			throw new FollowUpRefused(
-				"Only a run a restart interrupted can be resumed this way.",
-			);
+		if (!found || found.inv.cutTurnId !== turnId)
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		const { inv, original, turn } = found;
 		const plan = await this.planFollowUp(inv, original.resume?.to ?? {});
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
-		if (!(await this.previousGone(id, inv.acpSessionId)))
+		// An agent that exited on its own ended its run, and the run's teardown ended its tree.
+		if (
+			how.cause === "restart" &&
+			!(await this.previousGone(id, inv.acpSessionId))
+		)
 			throw new FollowUpRefused(
 				`${agentLabel(plan.harness)} from before the restart may still be running. Resume once it has stopped.`,
 			);
@@ -2819,17 +3009,163 @@ export class DispatchService
 			plan,
 			turn,
 			{
-				attempt: 1,
-				stoppedAt: last.toISOString(),
+				attempt:
+					how.attempt === "next"
+						? (original.resume?.restart?.attempt ?? 0) + 1
+						: how.attempt,
+				stoppedAt: (how.cause === "agent_exit" ? now : last).toISOString(),
 				lastActivityAt: last.toISOString(),
-				by: "operator",
+				by: how.by,
+				...(how.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
 			},
 			await this.hasToolResult(id),
 		);
-		if (!(await this.rearm(id, inv.incidentId, turn, data, now, "interrupted")))
-			throw new FollowUpRefused("The run changed; reload it.");
+		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
+		data.turn = { id: randomUUID(), retries: 0, from: turnId };
+		if (
+			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
+		)
+			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
+	}
+
+	/**
+	 * An agent that exited mid-turn (#1334 L3-05): a turn whose prompt was never sent is
+	 * retried in place; any other is cut and continued once more with the #1334 warning,
+	 * up to RESTART_ATTEMPT_CAP continuations of that turn.
+	 */
+	private async afterAgentExit(
+		claimed: ClaimedJob,
+		outcome: RunOutcome,
+	): Promise<void> {
+		const id = claimed.investigationId;
+		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
+			return;
+		// An agent that exits on its provider's refusal (a rejected key, a spent limit) or on its
+		// own sign-in failed on that cause: continuing it would only meet the refusal again.
+		if (classifyFailure(outcome.error) || agentSignedOut(outcome.error)) return;
+		const parsed = InvestigationJobDataSchema.safeParse(
+			safeJson(claimed.payload),
+		);
+		if (!parsed.success) return;
+		const original = parsed.data;
+		const turnId = turnIdOf(claimed.payload, id);
+		const retries = original.turn?.retries ?? 0;
+		const agent = agentLabel(
+			(original.resume?.to?.harness ??
+				original.harness ??
+				"opencode") as HarnessId,
+		);
+		// Serialized with a new message's admission: the cut and its marker are written only
+		// while this claim's turn is still the run's last one.
+		const cut = await this.withAdmission(id, async () => {
+			const row = await this.prisma.investigation.findUnique({
+				where: { id },
+				select: { status: true, stopRequestedAt: true },
+			});
+			const job = await this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { id: true, status: true, payload: true, claimedAt: true },
+			});
+			if (
+				!row ||
+				row.stopRequestedAt ||
+				isWorkflowLive(row.status as WorkflowStatus) ||
+				job?.id !== claimed.id ||
+				job.status === "pending" ||
+				job.status === "running" ||
+				turnIdOf(job.payload, id) !== turnId
+			)
+				return null;
+			const prompted = job.claimedAt
+				? await this.prisma.investigationEvent.count({
+						where: {
+							investigationId: id,
+							createdAt: { gte: job.claimedAt },
+							event: { contains: '"kind":"turn_input"' },
+						},
+					})
+				: 1;
+			const attempt = (original.resume?.restart?.attempt ?? 0) + 1;
+			const capped =
+				prompted === 0
+					? retries >= RESTART_ATTEMPT_CAP
+					: attempt > RESTART_ATTEMPT_CAP;
+			const { count } = await this.prisma.investigation.updateMany({
+				where: { id, status: { notIn: [...LIVE_WORKFLOW_STATUSES] } },
+				data: {
+					cutTurnId: turnId,
+					cutCause: "agent_exit",
+					...(capped
+						? {
+								error:
+									prompted === 0
+										? `${NOT_RESUMED}${agent} exited while opening its session ${RESTART_ATTEMPT_CAP + 1} times, so PrismaLens stopped trying.`
+										: `${NOT_RESUMED}${agent} exited during each of the last ${RESTART_ATTEMPT_CAP} continuations of this turn, so PrismaLens stopped trying.`,
+							}
+						: {}),
+				},
+			});
+			if (count === 0) return null;
+			if (prompted > 0 && !capped)
+				await this.markInterrupted(id, turnId, "agent_exit");
+			return { prompted, attempt, capped };
+		});
+		// Closing: the cut stands for Resume, and no agent starts after dispatch stops.
+		if (!cut || cut.capped || this.dispatcher.isStopped) return;
+		// No prompt went out: nothing can have taken effect, so the same turn runs again as it was.
+		if (cut.prompted === 0) {
+			const found = await this.recoverable(id);
+			if (!found) return;
+			const data = {
+				...original,
+				turn: { ...original.turn, id: turnId, retries: retries + 1 },
+			};
+			if (
+				await this.rearm(
+					id,
+					found.inv.incidentId,
+					found.turn,
+					data,
+					clock.date(),
+					{ cut: turnId },
+				)
+			) {
+				this.streamRelay.attach(id);
+				void this.dispatcher.tick();
+			}
+			return;
+		}
+		await this.continueCut(id, turnId, {
+			by: "auto",
+			cause: "agent_exit",
+			attempt: cut.attempt,
+		}).catch((e: unknown) => {
+			if (!(e instanceof FollowUpRefused)) throw e;
+			this.logger.warn(
+				`Did not continue run ${id} after its agent exited: ${e.message}`,
+			);
+		});
+	}
+
+	/** Why a Resume of a cut turn found nothing to continue (#1334 L3). */
+	private async cutRefusal(id: string, turnId: string): Promise<string> {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { status: true, cutTurnId: true },
+		});
+		if (row && isWorkflowLive(row.status) && !row.cutTurnId) {
+			// Live on this turn is a duplicate click; live on a newer one means this tab is stale.
+			const job = await this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { payload: true },
+			});
+			return job && fromTurnOf(job.payload) === turnId
+				? RESUMING_CUT
+				: STALE_CUT;
+		}
+		return row?.cutTurnId ? STALE_CUT : NO_CUT;
 	}
 
 	async restoreFollowUp(

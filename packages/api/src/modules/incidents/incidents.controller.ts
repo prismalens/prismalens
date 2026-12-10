@@ -14,6 +14,7 @@ import {
 	isIncidentEnded,
 	placeAttachments,
 	toFiringAlert,
+	turnCutOf,
 } from "@prismalens/contracts";
 import {
 	AccessLevelSchema,
@@ -713,6 +714,7 @@ export class IncidentsController {
 				stopRequestedAt: iso(i.stopRequestedAt),
 				awaitingApprovalAt: iso(i.awaitingApprovalAt),
 				endReason: i.endReason ?? null,
+				cut: turnCutOf(i),
 				lastEventAt: iso(i.lastEventAt),
 				latestText: i.latestText ?? null,
 				evidenceCount: i.evidenceCount ?? null,

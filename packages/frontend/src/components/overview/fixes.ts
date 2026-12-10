@@ -214,20 +214,29 @@ export function failedStrip(
 
 /** The latest run's end: a restart's cut-off run resumes, any other failure retries (#1010). */
 export function endedRun(
-	latest: { endReason?: string | null; error?: string | null } | null,
+	latest: {
+		endReason?: string | null;
+		error?: string | null;
+		cut?: { cause: string } | null;
+	} | null,
 	state: RunState | null,
 	name: string,
 	agent: string | undefined,
 	hint?: string,
 ): {
 	failed: { name: string; reason: string; next?: string } | null;
-	interrupted: { name: string; reason: string | null } | null;
+	interrupted: { name: string; reason: string | null; exited?: boolean } | null;
 } {
 	if (!latest || state !== "failed") return { failed: null, interrupted: null };
-	if (latest.endReason === "interrupted")
+	// The cut turn is what Resume continues; with none there is nothing to resume (#1334 L3).
+	if (latest.cut)
 		return {
 			failed: null,
-			interrupted: { name, reason: notResumedReason(latest.error) },
+			interrupted: {
+				name,
+				reason: notResumedReason(latest.error),
+				...(latest.cut.cause === "agent_exit" ? { exited: true } : {}),
+			},
 		};
 	return {
 		failed: failedStrip(name, latest.error, agent, hint),
@@ -262,7 +271,11 @@ export function nextStrip(input: {
 	/** `next`: what to do first, when the failure has a known fix (#831 v5-39). */
 	failed: { name: string; reason: string; next?: string } | null;
 	/** A run a restart cut off; `reason` when PrismaLens did not resume it. */
-	interrupted?: { name: string; reason: string | null } | null;
+	interrupted?: {
+		name: string;
+		reason: string | null;
+		exited?: boolean;
+	} | null;
 	reported: boolean;
 	/** The last run's reply when it filed no report; the strip never calls that "no finding" (#1101 cat 23). */
 	answered?: boolean;
@@ -431,14 +444,18 @@ export function nextStrip(input: {
 			text: `${input.live.name} is investigating. Its finding and any way to stop the impact land on this page.`,
 			primary: { id: "watch", label: "Watch" },
 		};
-	if (input.interrupted && !input.reported)
+	if (input.interrupted && !input.reported) {
+		const when = input.interrupted.exited
+			? "when its agent exited"
+			: "when PrismaLens restarted";
 		return {
 			tone: "warn",
 			text: input.interrupted.reason
-				? `${input.interrupted.name} was interrupted when PrismaLens restarted and not resumed: ${input.interrupted.reason}`
-				: `${input.interrupted.name} was interrupted when PrismaLens restarted. Resume picks it up where it stopped.`,
+				? `${input.interrupted.name} was interrupted ${when} and not resumed: ${input.interrupted.reason}`
+				: `${input.interrupted.name} was interrupted ${when}. Resume picks it up where it stopped.`,
 			primary: { id: "resume", label: "Resume" },
 		};
+	}
 	if (input.failed && !input.reported)
 		return {
 			tone: "danger",

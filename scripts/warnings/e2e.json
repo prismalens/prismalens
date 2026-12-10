@@ -7,6 +7,11 @@
 			"ref": "#1334"
 		},
 		{
+			"match": "^pino: \\[DispatchService\\] Denied the asks of 1 run\\(s\\) left waiting by a previous process$",
+			"why": "the restart-reopen journey kills its stack's API while a run waits on an ask, and boot closes that ask as restarted",
+			"ref": "#1334"
+		},
+		{
 			"match": "^pino: \\[InvestigationProcessor\\] pre-run: not available on this follow-up: no stored snapshot for this run$",
 			"why": "a basic journey continues a chat whose first turn stored no pre-run snapshot (Windows built, shard 3/4); whether the journey or the run should store one is unconfirmed",
 			"ref": "#1392"

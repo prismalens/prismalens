@@ -14,7 +14,12 @@ import { useVisitTrail } from "@/hooks/use-back";
 import { readOperator } from "@/hooks/use-operator";
 import { useLiveChanges } from "@/lib/api/live-refresh";
 import { orpc } from "@/lib/api/orpc-client";
-import { lazyPart, useAfterFirstContent, useOpenedOnce } from "@/lib/lazy";
+import {
+	ChunkFaults,
+	lazyPart,
+	useAfterFirstContent,
+	useOpenedOnce,
+} from "@/lib/lazy";
 
 // What the first frame does not show loads after it (#1101 category 12).
 const AttentionRuntime = lazyPart(() =>
@@ -78,7 +83,9 @@ function AuthenticatedLayout() {
 			{later && <AttentionRuntime />}
 			{later && <GlobalShortcuts onHelp={openHelp} />}
 			<PanelShell>
-				<Outlet />
+				<ChunkFaults>
+					<Outlet />
+				</ChunkFaults>
 				<TerminalDock />
 			</PanelShell>
 			{helpMounted && (

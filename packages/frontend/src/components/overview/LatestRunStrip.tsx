@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { ago, useNow } from "@/hooks/use-now";
 import { failureWords } from "@/lib/failure-words";
 import { formatElapsed } from "@/lib/format-time";
-import { latestRestart, notResumedReason } from "@/lib/restart";
+import { latestRestart, notResumedReason, resumedDetail } from "@/lib/restart";
 import { askTitle } from "@/lib/run-asks";
 import { stripInlineMarkdown } from "@/lib/strip-inline-markdown";
 import { cn } from "@/lib/utils";
@@ -47,21 +47,25 @@ export function LatestRunStrip({ o }: { o: Overview }) {
 			? formatElapsed(runElapsed(inv, now, run.events))
 			: null;
 	const outcome = latest ? runOutcome(latest) : "";
-	const cut = (inv?.endReason ?? latest?.endReason) === "interrupted";
+	const cutBy = inv?.cut ?? latest?.cut ?? null;
+	const cut = !!cutBy;
 	const unresumed = cut ? notResumedReason(inv?.error) : null;
+	const restarted = live ? latestRestart(run.events) : null;
 	const detail = !latest
 		? "No run yet"
 		: waiting
 			? `${who.agent} asks to run ${ask ? askTitle(ask) : "a tool"}`
 			: live
-				? latestRestart(run.events)
-					? "Resumed after a restart"
+				? restarted
+					? resumedDetail(restarted)
 					: stripInlineMarkdown(run.latestText ?? "Working")
 				: state === "failed"
 					? unresumed
 						? `Interrupted, not resumed: ${unresumed}`
 						: cut
-							? "PrismaLens restarted"
+							? cutBy?.cause === "agent_exit"
+								? `${who.agent} exited`
+								: "PrismaLens restarted"
 							: failureWords(inv?.error ?? latest.error, who.agent).what
 					: latest.hasReport
 						? latest.rootCause

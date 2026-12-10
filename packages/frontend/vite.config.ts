@@ -8,6 +8,7 @@ import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 import { firstPaintChunks } from "./chunk-plan.ts";
+import { chunkRetry } from "./chunk-retry.ts";
 import { devPair } from "./dev-pair.ts";
 import { apiProxy } from "./dev-proxy.ts";
 import { firstPaintReport } from "./first-paint-report.ts";
@@ -108,6 +109,7 @@ export default defineConfig({
 		devPair({ apiOrigin: API_ORIGIN }),
 		iconImports(),
 		pinFields(),
+		chunkRetry(),
 		// Enables Vite to resolve imports using path aliases
 		tsConfigPaths(),
 		// SPA mode is what makes `pl up` possible (issue #237). Without it

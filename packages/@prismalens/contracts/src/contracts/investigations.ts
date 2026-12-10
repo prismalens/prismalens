@@ -36,6 +36,7 @@ import {
 	paginatedResponseSchema,
 	QueuedMessageChangeResultSchema,
 	RestartSummarySchema,
+	ResumeCutSchema,
 	RevertChangesInputSchema,
 	RevertChangesResultSchema,
 	RunDiffQuerySchema,
@@ -518,21 +519,22 @@ export const investigationsContract = {
 		.output(RevertChangesResultSchema),
 
 	/**
-	 * Take up a run a restart cut off and PrismaLens did not resume itself (#981)
+	 * Continue the turn an interruption cut, once (#981, #1334 L3)
 	 * POST /investigations/:id/resume
 	 */
 	resume: oc
 		.route({
 			method: "POST",
 			path: "/investigations/{id}/resume",
-			summary: "Resume a run a restart interrupted",
+			summary: "Continue the turn an interruption cut",
 			tags: ["investigations"],
 		})
-		.input(IdParamSchema)
+		.input(IdParamSchema.merge(ResumeCutSchema))
 		.output(InvestigationSchema)
 		.errors({
 			CONFLICT: {
-				message: "The run was not interrupted by a restart, or is live",
+				message:
+					"No interrupted turn, or not this one: it is already resuming, or a later turn replaced it",
 			},
 		}),
 

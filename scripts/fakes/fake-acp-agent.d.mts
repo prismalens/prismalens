@@ -14,8 +14,11 @@ export interface ToolStep {
 	title: string;
 	kind?: string;
 	rawInput: Record<string, unknown>;
-	/** true: send a permission request first; the run waits on the operator's answer (#673 w21). */
-	ask?: boolean;
+	/**
+	 * true: send a permission request first; the run waits on the operator's answer (#673 w21).
+	 * "config": ask only when the launch's opencode.json rule for the tool asks, as OpenCode does.
+	 */
+	ask?: boolean | "config";
 	/** With `ask`: the options offered instead of the default three; an answer naming none of them fails the call. */
 	permissionOptions?: PermissionOption[];
 	/** With `ask`: says `Permission reply: <optionId>.` (or `cancelled`, or `<id> was not offered`) once answered. */
@@ -156,7 +159,9 @@ export function setFakeCapability(
 		| "refuseEffort"
 		| "holdSetMode"
 		| "fork"
-		| "ignoreForkPoint",
+		| "ignoreForkPoint"
+		| "exitOnOpen"
+		| "exitOnEveryOpen",
 	on: boolean,
 	stateDir?: string,
 ): void;

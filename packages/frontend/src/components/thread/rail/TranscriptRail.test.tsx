@@ -278,6 +278,26 @@ describe("railItems", () => {
 		);
 	});
 
+	it("names an agent exit on the rail, not a restart (#1334 L3)", () => {
+		const items = railItems(
+			[
+				["main:1", "you", null, "Deploy service", "2026-11-12T10:00:00", null],
+				[
+					"main:2",
+					"system",
+					"restart",
+					"Interrupted by agent exit",
+					"2026-11-12T10:01:00",
+					null,
+				],
+			],
+			false,
+			now,
+		);
+		expect(items.map((i) => i.title)).toContain("Interrupted by agent exit");
+		expect(items.map((i) => i.title)).not.toContain("Interrupted by restart");
+	});
+
 	it("a break before any agent words marks the turn, while a break after the agent said words does not", () => {
 		const failItems = railItems(
 			[

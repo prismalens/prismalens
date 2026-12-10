@@ -120,9 +120,9 @@ function concluded(incident: IncidentWithRelations): {
 	};
 }
 
-/** A run a restart cut off; Resume takes up this same run (#981, #1010). */
+/** A run whose turn an interruption cut; Resume continues that turn of this same run (#981, #1010, #1334 L3). */
 function interrupted(run: Run | null): run is Run {
-	return run?.status === "failed" && run.endReason === "interrupted";
+	return !!run?.cut;
 }
 
 /** A provider stop is Limited or Blocked, never Failed (#1101). */
@@ -315,9 +315,7 @@ export function reasonOf(
 				: {
 						tag: "Interrupted:",
 						tagTone: "warn",
-						text: ended?.completedAt
-							? `PrismaLens restarted at ${formatClock(ended.completedAt)}`
-							: "PrismaLens restarted",
+						text: `${ended?.cut?.cause === "agent_exit" ? "its agent exited" : "PrismaLens restarted"}${ended?.completedAt ? ` at ${formatClock(ended.completedAt)}` : ""}`,
 					};
 		}
 		case "uninvestigated":

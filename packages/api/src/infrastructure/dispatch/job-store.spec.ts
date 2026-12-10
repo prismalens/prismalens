@@ -259,10 +259,12 @@ describe("PrismaJobStore", () => {
 
 	describe("follow-up on a finished run", () => {
 		it.each(["succeeded", "failed", "cancelled"] as const)(
-			"re-arms the %s run's own job row instead of inserting a second one",
+			"re-arms the %s run's own job row instead of inserting a second one, as a new turn",
 			async (finished) => {
 				const id = await store.enqueue(job(1));
-				await store.claim("owner-a", 1, at(0));
+				const [claimed] = await store.claim("owner-a", 1, at(0));
+				const first = JSON.parse(String(claimed?.payload)).turn;
+				expect(first).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), retries: 0 });
 				await store.complete(id, finished, "boom");
 
 				const again = await store.enqueue(
@@ -277,9 +279,16 @@ describe("PrismaJobStore", () => {
 					claimedBy: null,
 					finishedAt: null,
 					lastError: null,
-					payload: JSON.stringify({ followUp: "why?" }),
 				});
-				expect(await store.claim("owner-b", 1, at(0))).toHaveLength(1);
+				// Each enqueue is a turn of its own: Resume names the one a cut stopped (#1334 L3).
+				const reclaimed = await store.claim("owner-b", 1, at(0));
+				expect(reclaimed).toHaveLength(1);
+				const payload = JSON.parse(String(reclaimed[0]?.payload));
+				expect(payload).toEqual({
+					followUp: "why?",
+					turn: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), retries: 0 },
+				});
+				expect(payload.turn.id).not.toBe(first.id);
 			},
 		);
 

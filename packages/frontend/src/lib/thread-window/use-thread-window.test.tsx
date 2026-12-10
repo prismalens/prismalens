@@ -5,6 +5,7 @@
 import type { CanonicalEvent, OpenThread } from "@prismalens/contracts";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadThreadSchemas } from "@/lib/thread-schemas-load";
 import { renderHookWithAppSync as renderHook } from "@/test/render";
 import { APPEND_MIN_MS, paced, useThreadWindow } from "./use-thread-window";
 import type { WindowChange } from "./window-store";
@@ -282,6 +283,66 @@ describe("useThreadWindow", () => {
 			]),
 		);
 	});
+	it("a reopened stream drops the live-only rows the closed one sent and keeps the committed ones: a crashed process never commits them (#1334 L3)", async () => {
+		const runId = "6ef16e05-6fe1-4e41-b7ad-054860c22368";
+		mockedOpenWindow.mockResolvedValueOnce({
+			gen: 0,
+			revision: 1,
+			index: { gen: 0, revision: 1, total: 0, lost: 0, turns: [], entries: [] },
+			page: {
+				gen: 0,
+				revision: 1,
+				lo: "main:0",
+				hi: "main:0",
+				hasBefore: false,
+				hasAfter: false,
+				items: [{ key: "main:0", ordinal: 0, event: makeStepEvent(0) }],
+				context: {
+					stepsBefore: 0,
+					endsBefore: 0,
+					operatorsBefore: 0,
+					agentBefore: false,
+				},
+				folded: [],
+				target: null,
+			},
+			state: { openAsks: [], queue: [], hypotheses: [] },
+			landing: null,
+		});
+		await act(async () => {
+			loadThreadSchemas();
+			await schemasLoad.release?.();
+		});
+		const { result, unmount } = renderHook(() =>
+			useThreadWindow("t1", { enabled: true, live: true }),
+		);
+		await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+		const first = MockEventSource.instances[0]!;
+		act(() => {
+			first.onopen?.();
+			first.emit("live", { gen: 0, event: { ...makeStepEvent(1), runId } });
+		});
+		await vi.waitFor(() =>
+			expect(result.current.items.map((i) => i.key)).toEqual([
+				"main:0",
+				"main:1",
+			]),
+		);
+
+		act(() => first.onerror?.());
+		await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(2), {
+			timeout: 3_000,
+		});
+		const second = MockEventSource.instances[1]!;
+		expect(second.url).toBe(first.url);
+		act(() => second.onopen?.());
+
+		await vi.waitFor(() =>
+			expect(result.current.items.map((i) => i.key)).toEqual(["main:0"]),
+		);
+		unmount();
+	});
+
 	it("with a live stream, setting document.visibilityState to hidden and dispatching visibilitychange closes EventSource after 5 s (not before); visible again reopens with same after= cursor", async () => {
 		const e0 = makeStepEvent(0);
 		const minimalOpen: OpenThread = {

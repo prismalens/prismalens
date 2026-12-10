@@ -421,7 +421,7 @@ function useRowActions(
 	const close = useMutation(orpc.incidents.close.mutationOptions());
 	const merge = useMutation(orpc.incidents.merge.mutationOptions());
 	const cancel = useMutation(orpc.investigations.cancel.mutationOptions());
-	const resume = useResumeInvestigation();
+	const resume = useResumeInvestigation("inline");
 	const done = (id: string) => async () => {
 		await queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 		await queryClient.invalidateQueries({ queryKey: investigationKeys.all() });
@@ -457,9 +457,12 @@ function useRowActions(
 		},
 		/** Takes up the run a restart cut off, by its own id; never a new investigation (#1010). */
 		resume: (incident: IncidentWithRelations, runId: string) => {
+			const turnId = incident.investigations?.find((r) => r.id === runId)?.cut
+				?.turnId;
+			if (!turnId) return;
 			setBusy((b) => ({ ...b, [incident.id]: "Resuming" }));
 			resume.mutate(
-				{ id: runId },
+				{ id: runId, turnId },
 				{
 					onSuccess: done(incident.id),
 					onError: fail(incident.id, "Run not resumed"),

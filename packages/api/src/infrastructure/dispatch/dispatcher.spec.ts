@@ -164,6 +164,87 @@ describe("Dispatcher", () => {
 		bus = new InProcessEventBus();
 	});
 
+	describe("onSettled", () => {
+		it("runs once the job's terminal write has committed, with the run's outcome", async () => {
+			const { runner, finish } = controllableRunner();
+			store.pending = [job(1)];
+			let release!: () => void;
+			const gate = new Promise<void>((r) => {
+				release = r;
+			});
+			const complete = store.complete.bind(store);
+			store.complete = async (id, status, error) => {
+				await gate;
+				return complete(id, status, error);
+			};
+			const seen: Array<{ completed: number; outcome: RunOutcome }> = [];
+			const dispatcher = new Dispatcher(store, bus, runner, {
+				...OPTS,
+				onSettled: (_j, outcome) => {
+					seen.push({ completed: store.completed.length, outcome });
+				},
+			});
+			await dispatcher.tick();
+
+			finish.get("job-1")?.({ outcome: "failed", error: "harness exited early (code=1 signal=null)" });
+			await vi.advanceTimersByTimeAsync(20);
+			expect(seen).toEqual([]);
+
+			release();
+			await vi.advanceTimersByTimeAsync(20);
+			expect(seen).toEqual([
+				{ completed: 1, outcome: { outcome: "failed", error: "harness exited early (code=1 signal=null)" } },
+			]);
+			expect(store.completed).toEqual([
+				{ id: "job-1", status: "failed", error: "harness exited early (code=1 signal=null)" },
+			]);
+		});
+	});
+
+	describe("stop during a terminal write", () => {
+		it("waits for the write already under way, past its settle timeout, and onSettled still runs before stop returns", async () => {
+			const { runner, finish } = controllableRunner();
+			store.pending = [job(1)];
+			let release!: () => void;
+			const gate = new Promise<void>((r) => {
+				release = r;
+			});
+			const complete = store.complete.bind(store);
+			store.complete = async (id, status, error) => {
+				await gate;
+				return complete(id, status, error);
+			};
+			const settledWith: string[] = [];
+			const dispatcher = new Dispatcher(store, bus, runner, {
+				...OPTS,
+				onSettled: (j) => {
+					settledWith.push(j.id);
+				},
+			});
+			await dispatcher.tick();
+			finish.get("job-1")?.({ outcome: "failed", error: "harness exited early (code=1 signal=null)" });
+			await vi.advanceTimersByTimeAsync(0);
+
+			let stopped = false;
+			const stopping = dispatcher.stop(1_000).then(() => {
+				stopped = true;
+			});
+			// Held past stop's own settle timeout: a killed run may give up, a write under way may not.
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(stopped).toBe(false);
+			expect(settledWith).toEqual([]);
+
+			release();
+			await vi.advanceTimersByTimeAsync(20);
+			await stopping;
+			expect(store.completed).toEqual([
+				{ id: "job-1", status: "failed", error: "harness exited early (code=1 signal=null)" },
+			]);
+			expect(settledWith).toEqual(["job-1"]);
+			expect(stopped).toBe(true);
+		});
+	});
+
 	describe("the global concurrency cap", () => {
 		it("never runs more than the cap, however many jobs are waiting", async () => {
 			const { runner, started, finish } = controllableRunner();

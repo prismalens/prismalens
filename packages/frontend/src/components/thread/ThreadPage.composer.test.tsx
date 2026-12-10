@@ -629,3 +629,29 @@ describe("the thread page's view level (COMP1)", () => {
 		expect(q("transcript")?.getAttribute("data-level")).toBe("focus");
 	});
 });
+
+describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
+	it("is absent on a turn its agent's exits left cut, which Resume continues instead of Retry", async () => {
+		finished({
+			status: "failed",
+			endReason: null,
+			error:
+				"Not resumed: OpenCode exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
+			cut: { turnId: "turn-1", cause: "agent_exit" },
+		});
+		await render();
+		expect(q("failed-dock-head")).toBeNull();
+		expect(q("failed-dock-retry")).toBeNull();
+	});
+
+	it("still shows Retry on an ordinary failed turn", async () => {
+		finished({
+			status: "failed",
+			endReason: null,
+			error: "Rate limited (429)",
+			cut: null,
+		});
+		await render();
+		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+});

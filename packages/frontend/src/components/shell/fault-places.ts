@@ -3,8 +3,17 @@
 
 import { defineClosed } from "@prismalens/registry";
 
-/** Where a crash is caught: the whole app, a page, a thread, or one pane of it. */
-export type FaultPlace = "app" | "page" | "thread" | "transcript" | "panel";
+/**
+ * Where a crash is caught: the whole app, a page, a thread, or one pane of it. `restarted`
+ * is any of them when a part of the page could not load across a restart (#1334 L3).
+ */
+export type FaultPlace =
+	| "app"
+	| "page"
+	| "thread"
+	| "transcript"
+	| "panel"
+	| "restarted";
 
 export interface FaultView {
 	/** The plain sentence's head: what stopped, never the exception. */
@@ -52,6 +61,13 @@ const FAULT_PLACES: Record<FaultPlace, FaultView> = {
 		title: "This panel stopped showing",
 		line: "The rest of the thread still works.",
 		retry: "Reload the panel",
+		home: false,
+		size: "pane",
+	},
+	restarted: {
+		title: "Part of this page could not load",
+		line: "PrismaLens restarted or could not be reached. Your threads and drafts are kept; reload when it is back.",
+		retry: "Reload",
 		home: false,
 		size: "pane",
 	},

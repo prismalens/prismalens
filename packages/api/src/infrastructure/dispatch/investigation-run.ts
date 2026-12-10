@@ -41,6 +41,7 @@ import {
 } from "@prismalens/config/harness-selection";
 import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import {
+	AccessLevelSchema,
 	type BorrowedCheckout,
 	type CanonicalEvent,
 	correlatedAlertsContext,
@@ -1296,11 +1297,12 @@ async function runFollowUp(
 					.resolveHarness({ harness, model })
 					.then((r) => r.customModel)
 					.catch(() => false));
+		// A recovery's job names no level: the run's own stands, or a resumed agent runs unasked (#1334).
+		const runLevel =
+			data.accessLevel ?? AccessLevelSchema.safeParse(inv.accessLevel).data;
 		// A handoff or a return keeps the run's level, never more.
 		const accessLevel =
-			handoff || returning
-				? inheritedLevel(data.accessLevel)
-				: data.accessLevel;
+			handoff || returning ? inheritedLevel(runLevel) : runLevel;
 		// "Start fresh with a summary" seeds the new session with the record's summary, never the whole handoff (#1024).
 		const seed = !handoff
 			? null
@@ -1313,7 +1315,7 @@ async function runFollowUp(
 				: buildHandoff({
 						events: await ports.events(id),
 						report: storedReport(inv.report),
-						accessLevel: inheritedLevel(data.accessLevel),
+						accessLevel: inheritedLevel(runLevel),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 						afterRestart: !!resume.afterRestart,
 					});
@@ -1321,7 +1323,7 @@ async function runFollowUp(
 		const missed = sessionId
 			? await missedSince(entry, sessionId, harness, own, ports, id, {
 					report: storedReport(inv.report),
-					accessLevel: inheritedLevel(data.accessLevel),
+					accessLevel: inheritedLevel(runLevel),
 					afterRestart: !!resume.afterRestart,
 				})
 			: null;
@@ -1432,7 +1434,7 @@ async function runFollowUp(
 									const fresh = buildHandoff({
 										events: await ports.events(id),
 										report: storedReport(inv.report),
-										accessLevel: inheritedLevel(data.accessLevel),
+										accessLevel: inheritedLevel(runLevel),
 										from: row.label,
 										afterRestart: !!resume.afterRestart,
 									});
@@ -1462,7 +1464,7 @@ async function runFollowUp(
 									const fresh = buildHandoff({
 										events: await ports.events(id),
 										report: storedReport(inv.report),
-										accessLevel: inheritedLevel(data.accessLevel),
+										accessLevel: inheritedLevel(runLevel),
 										from: returning ? (missed?.from ?? null) : row.label,
 										afterRestart: !!resume.afterRestart,
 									});
@@ -1528,6 +1530,9 @@ async function runFollowUp(
 										stoppedAt: resume.restart.stoppedAt,
 										resumedAt: restartAt.toISOString(),
 										by: resume.restart.by,
+										...(resume.restart.cause
+											? { cause: resume.restart.cause }
+											: {}),
 									},
 								}
 							: {}),
@@ -3518,6 +3523,7 @@ async function restartFacts(
 		resolved: [],
 	};
 	return {
+		...(restart.cause === "agent_exit" ? { cause: "agent_exit" as const } : {}),
 		stoppedAt,
 		resumedAt,
 		turn: resume.kind === "continue" ? "report" : "answer",

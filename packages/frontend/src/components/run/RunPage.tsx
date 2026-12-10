@@ -110,7 +110,6 @@ import {
 	notResumedReason,
 	type RestartVia,
 	resumedDetail,
-	resumeFailed,
 } from "@/lib/restart";
 import { askTitle, askWho } from "@/lib/run-asks";
 import { runLinks } from "@/lib/run-links";
@@ -234,6 +233,7 @@ export function RunPage() {
 							lastTurnOutcome: inv.lastTurnOutcome,
 							accessLevel: inv.report?.fidelity?.access ?? inv.accessLevel,
 							endReason: inv.endReason,
+							cut: inv.cut ?? null,
 						}
 					: undefined,
 			}),
@@ -754,8 +754,7 @@ export function RunPage() {
 	);
 	const { mutate: resumeMutate, isPending: resuming } = resumeRun;
 	const invId = inv?.id;
-	const interrupted =
-		!live && run.state === "failed" && inv?.endReason === "interrupted";
+	const interrupted = !live && !!inv?.cut;
 	// Retry, the Next strip and the header's Investigate again start one run per incident at a time.
 	const retrying = useTargetPending("incident.investigateAgain", incident.id);
 	const retryable =
@@ -775,9 +774,10 @@ export function RunPage() {
 			),
 		);
 	const resumeNow = useCallback(() => {
-		if (!invId) return;
-		resumeMutate({ id: invId }, { onError: resumeFailed(toast) });
-	}, [invId, resumeMutate, toast]);
+		const turnId = inv?.cut?.turnId;
+		if (!invId || !turnId) return;
+		resumeMutate({ id: invId, turnId });
+	}, [invId, inv?.cut?.turnId, resumeMutate]);
 	const fidelity =
 		report?.fidelity?.harness === who.id ? report.fidelity : undefined;
 	const substituted = !!fidelity && modelSubstituted(fidelity);
@@ -858,8 +858,8 @@ export function RunPage() {
 		commandRef,
 		// The strip speaks of the latest run, which may not be the one in view (#1010).
 		resume: () => {
-			if (o.latest)
-				resumeMutate({ id: o.latest.id }, { onError: resumeFailed(toast) });
+			if (o.latest?.cut)
+				resumeMutate({ id: o.latest.id, turnId: o.latest.cut.turnId });
 		},
 		investigate: retryNow,
 		ask: () => compose(""),
@@ -1201,7 +1201,8 @@ export function stripKind(
 	if (waiting && isRunStateLive(state)) return "approval";
 	if (state === "failed") {
 		if (inv.endReason === "limited") return "limited";
-		if (inv.endReason === "interrupted") return "interrupted";
+		// A cut turn is what Resume continues: the cut, not the end reason, says interrupted (#1334 L3).
+		if (inv.cut) return "interrupted";
 		return inv.endReason === "blocked" || inv.endReason === "disk_full"
 			? "blocked"
 			: "failed";
@@ -1262,13 +1263,18 @@ export function stripWords(
 						.filter(Boolean)
 						.join(", "),
 				};
-			if (inv.endReason === "interrupted")
+			if (inv.cut) {
+				const cut =
+					inv.cut.cause === "agent_exit"
+						? `${agent} exited`
+						: "PrismaLens restarted";
 				return {
 					label: chat ? "Ask, interrupted" : `${who} interrupted`,
 					detail: notResumedReason(inv.error)
-						? "PrismaLens restarted, not resumed"
-						: ["PrismaLens restarted", ago].filter(Boolean).join(", "),
+						? `${cut}, not resumed`
+						: [cut, ago].filter(Boolean).join(", "),
 				};
+			}
 			// A provider or host stop reads Blocked, as the thread's row does.
 			const stop =
 				inv.endReason === "blocked" || inv.endReason === "disk_full"
@@ -1423,7 +1429,7 @@ export function endReasonStatus(
 			text: "Limited",
 			sub: `${agent} reached its usage limit.${can ? " Send a message below to continue with another agent, or wait for the limit to reset." : ""}`,
 		};
-	if (inv.endReason === "interrupted")
+	if (inv.cut)
 		return {
 			text: statusWord("interrupted"),
 			sub: notResumedReason(inv.error)

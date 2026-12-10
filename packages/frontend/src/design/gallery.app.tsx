@@ -24,6 +24,7 @@ import {
 	FailedDock,
 	InterruptedDock,
 } from "@/components/thread/session/StopDocks";
+import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import type { GallerySection } from "./gallery";
 
@@ -279,6 +280,19 @@ export const appGallery: GallerySection[] = [
 							/>
 						</div>
 					))}
+					{/* A route's chunk that could not load across a restart: page-sized, in its place. */}
+					<div className="rounded-surface bg-surface-1">
+						<FaultNotice
+							place="thread"
+							error={
+								new ChunkUnavailable(
+									"PrismaLens could not be reached to load this part of the page.",
+								)
+							}
+							onRetry={noop}
+							onHome={noop}
+						/>
+					</div>
 				</div>
 			</Stage>
 		),
@@ -500,6 +514,16 @@ export const appGallery: GallerySection[] = [
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						Interrupted by its agent's exit, not resumed
+					</span>
+					<InterruptedDock
+						cause="agent_exit"
+						onResume={noop}
+						notResumed="Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying."
+					/>
 				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">

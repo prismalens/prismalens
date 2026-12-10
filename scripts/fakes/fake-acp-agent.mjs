@@ -140,7 +140,9 @@ const DEFAULT_MODES =
  * `loadFails` refuses a load, `autoTurn` starts a tool after a load, `refuseEffort` keeps the old
  * effort, `holdSetMode` answers `session/set_mode` after 30 s.
  * Rewind (#1193): `fork` offers `session/fork`; `ignoreForkPoint` forks the whole history.
- * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint"} name
+ * `exitOnOpen` exits once while opening a session, before any prompt (#1334 L3-05), then clears itself;
+ * `exitOnEveryOpen` exits on every opening.
+ * @param {"additionalDirectories" | "resume" | "replayComplete" | "brokenLoad" | "noLoad" | "emptyReload" | "staleReload" | "loadFails" | "autoTurn" | "refuseEffort" | "holdSetMode" | "fork" | "ignoreForkPoint" | "exitOnOpen" | "exitOnEveryOpen"} name
  * @param {boolean} on
  */
 export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
@@ -717,6 +719,29 @@ function run() {
 	}
 
 	/**
+	 * OpenCode's rule for a call: the build agent's catch-all in OPENCODE_CONFIG_CONTENT, else the
+	 * top level's. With no rule OpenCode runs it unasked, so a launch without its level never asks.
+	 * @param {string} kind
+	 */
+	function configAsks(kind) {
+		const tool = kind === "edit" ? "edit" : "bash";
+		let config = {};
+		try {
+			config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
+		} catch {}
+		const ruleOf = (rule) =>
+			typeof rule === "string"
+				? rule
+				: rule && typeof rule === "object"
+					? rule["*"]
+					: undefined;
+		const rule =
+			ruleOf(config.agent?.build?.permission?.[tool]) ??
+			ruleOf(config.permission?.[tool]);
+		return rule === "ask";
+	}
+
+	/**
 	 * Claude Code's shape: the call opens as "Terminal" with empty input, and the
 	 * command arrives in a progress update before the permission request.
 	 * @param {string} sessionId
@@ -754,7 +779,10 @@ function run() {
 		});
 		let allowed = t.fail === undefined;
 		// Reads run unasked, as a supervised mode runs them; `ask: true` is a call the agent asks about (#673 w21).
-		if (allowed && t.ask === true) {
+		if (
+			allowed &&
+			(t.ask === true || (t.ask === "config" && configAsks(kind)))
+		) {
 			// The run dies on its own while the ask is open, as a crashed agent does (#1101 bar 8.5).
 			if (t.exitWhileAsking !== undefined)
 				setTimeout(() => process.exit(1), t.exitWhileAsking);
@@ -996,6 +1024,11 @@ function run() {
 					authMethods: [],
 				});
 			case "session/new":
+				if (cap("exitOnEveryOpen")) process.exit(1);
+				if (cap("exitOnOpen")) {
+					rmSync(join(CAPS_DIR, "exitOnOpen"), { force: true });
+					process.exit(1);
+				}
 				sessionId = `fake-${Date.now().toString(36)}-${process.pid}`;
 				rootSessionId = sessionId;
 				// A fresh session after a broken load offers the model list, as a real one does (#1166).

@@ -1036,16 +1036,18 @@ async function* sessionRun(
 		branchId: "run",
 		...(opts.seqStart !== undefined ? { seqStart: opts.seqStart } : {}),
 	});
-	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
-	let keepMode =
-		!!opts.resume?.sessionId &&
-		!opts.accessLevel &&
-		!opts.agentMode &&
-		!opts.toolFree;
 	const level = opts.toolFree
 		? "supervised"
 		: (opts.accessLevel ?? DEFAULT_ACCESS_LEVEL);
 	const access = resolveAccess(opts.harness, level);
+	// A follow-up on a run from before permission levels keeps the session's mode and shows every ask (#673 w21).
+	// A level the registry sets in launch config lives outside the session: a launch without it asks nothing (#1334).
+	let keepMode =
+		!!opts.resume?.sessionId &&
+		!opts.accessLevel &&
+		!opts.agentMode &&
+		!opts.toolFree &&
+		!access.configPatch;
 	const askedMode = opts.agentMode ?? access.mode ?? null;
 	let fidelity = buildRunFidelity(
 		opts.harness,

@@ -5,7 +5,8 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { lazyPart } from "@/lib/lazy";
+import { isChunkUnavailable } from "@/lib/chunk-load";
+import { ChunkFaults, lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import {
 	type FaultPlace,
@@ -15,14 +16,16 @@ import {
 } from "./fault-places";
 
 // The copy button's registry block loads with a notice; until then, or offline, the text alone.
+const plainDetail = (p: { detail: string; children: ReactNode }) => (
+	<div className="relative mt-1 text-left" data-testid="fault-detail">
+		{p.children}
+	</div>
+);
 const FaultDetail = lazyPart(
 	() => import("./FaultDetail").then((m) => m.FaultDetail),
-	(p: { detail: string; children: ReactNode }) => (
-		<div className="relative mt-1 text-left" data-testid="fault-detail">
-			{p.children}
-		</div>
-	),
-	{ now: true },
+	plainDetail,
+	// Optional: a chunk that cannot load keeps the text, never escapes the notice (#1334 L3).
+	{ now: true, failed: (_retry, p) => plainDetail(p) },
 );
 
 /**
@@ -43,7 +46,13 @@ export function FaultNotice({
 	onHome?: () => void;
 	className?: string;
 }) {
-	const view = faultPlaces.get(place);
+	// A part that could not load across a restart says so, in its place's size, and reloads the page.
+	const restarted = place === "restarted" || isChunkUnavailable(error);
+	const at = faultPlaces.get(place);
+	const view = restarted
+		? { ...faultPlaces.get("restarted"), size: at.size }
+		: at;
+	const retry = restarted ? () => window.location.reload() : onRetry;
 	const detail = faultDetail(
 		error,
 		typeof window === "undefined" ? undefined : window.location.pathname,
@@ -53,7 +62,7 @@ export function FaultNotice({
 		<div
 			role="alert"
 			data-testid="fault"
-			data-place={place}
+			data-place={restarted ? "restarted" : place}
 			className={cn(
 				pane
 					? "mx-auto flex w-full max-w-(--lane-w) flex-col gap-2 px-4 py-5"
@@ -68,7 +77,12 @@ export function FaultNotice({
 				)}
 			>
 				<AlertTriangle
-					className={cn("shrink-0 text-danger", pane ? "size-4" : "size-6")}
+					className={cn(
+						"shrink-0",
+						// A restart broke nothing: warn, as Interrupted does.
+						restarted ? "text-warn" : "text-danger",
+						pane ? "size-4" : "size-6",
+					)}
 					aria-hidden
 				/>
 				<h2 className={pane ? "text-body font-medium" : "text-title"}>
@@ -82,7 +96,7 @@ export function FaultNotice({
 					pane ? "justify-start" : "justify-center",
 				)}
 			>
-				<Button variant="primary" onClick={onRetry} data-testid="fault-retry">
+				<Button variant="primary" onClick={retry} data-testid="fault-retry">
 					{view.retry}
 				</Button>
 				{view.home &&
@@ -157,7 +171,9 @@ export class FaultBoundary extends Component<
 				/>
 			);
 		return (
-			<Fragmented key={this.state.mount}>{this.props.children}</Fragmented>
+			<ChunkFaults>
+				<Fragmented key={this.state.mount}>{this.props.children}</Fragmented>
+			</ChunkFaults>
 		);
 	}
 }

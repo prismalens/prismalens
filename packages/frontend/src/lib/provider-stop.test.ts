@@ -357,6 +357,12 @@ describe("stopMarkName", () => {
 		expect(stopMarkName(ev, clock)).toBe("Interrupted by restart");
 	});
 
+	it("run_interrupted by an agent exit names the exit (#1334 L3)", () => {
+		const ev = { kind: "run_interrupted", reason: "agent_exit" } as CanonicalEvent;
+		expect(stopMarkName(ev, clock)).toBe("Interrupted by agent exit");
+		expect(stopNodeLine(ev, clock)).toBe("Interrupted by agent exit");
+	});
+
 	it("resumed for limit_reset", () => {
 		const ev = { kind: "resumed", reason: "limit_reset" } as CanonicalEvent;
 		expect(stopMarkName(ev, clock)).toBe("Resumed after the stop");

@@ -388,6 +388,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			es.onopen = () => {
 				alive.open();
 				attempt = 0;
+				store.dropLive();
 				setConnection("live");
 			};
 			const current = () => !stopped && source === es;

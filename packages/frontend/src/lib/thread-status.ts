@@ -139,7 +139,9 @@ export function statusReason(
 				? failureWords(t.error).what.replace(/\.$/, "")
 				: "Run failed";
 		case "interrupted":
-			return "PrismaLens restarted mid-run";
+			return info.cause === "agent_exit"
+				? "The agent exited mid-run"
+				: "PrismaLens restarted mid-run";
 		case "done":
 			return info.stopped ? "Stopped by you" : null;
 	}

@@ -37,6 +37,7 @@ afterAll(async () => {
 interface Run extends Investigation {
 	endReason?: string | null;
 	acpSessionId?: string | null;
+	cut?: { turnId: string; cause: string } | null;
 	workspace?: { cwd: string; repos: Array<{ dir: string }> } | null;
 }
 type OperatorMessage = Extract<CanonicalEvent, { kind: "operator_message" }>;
@@ -228,6 +229,52 @@ describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one a
 	}, WALK_TEST_MS);
 });
 
+// #1334: OpenCode holds its Ask-always rules in its launch config, not its session, so a resumed
+// process without them runs the cut command unasked. This fake asks only when the config says so.
+describe("Walk #1334: a resumed turn never runs a call its closed ask was gating", () => {
+	it("Given OpenCode in Ask always and a thread started at the settings' level, When PrismaLens restarts with its ask pending, Then the resumed agent asks again and runs nothing until that ask is approved", async () => {
+		const probes = () =>
+			fakeEffects(pl.fakeState)
+				.filter((e) => e.toolCallId.startsWith("call_probe_"))
+				.map((e) => e.toolCallId);
+		const before = (await pl.api<{ harness: string }>("/settings/harness")).harness;
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode", accessLevels: { opencode: "supervised" } } });
+		try {
+			await pl.serviceWithRepo("probing");
+			const alert = am.fire({
+				labels: { alertname: "probing fake-session:opencode-ask-restart", service: "probing", severity: "medium" },
+			});
+			await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] });
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "the probing incident", STEP_MS);
+			// No level on the start: the run takes the settings' level, as a thread the composer starts does.
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: {} });
+			const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the probing run", STEP_MS);
+			const id = started.id;
+			const [old] = asksOf(await eventually(() => eventsOf(id), (events) => asksOf(events).length === 1, "the probe's ask", STEP_MS));
+
+			await restart();
+			await pullIn(id);
+
+			const raised = await eventually(
+				() => eventsOf(id),
+				(all) => asksOf(all).length === 2 || all.some((e) => e.kind === "tool_result" && e.result.toolCallId === "call_probe_2"),
+				"the resumed agent to ask again or run the probe",
+				STEP_MS,
+			);
+			expect(probes()).toEqual([]);
+			const [, fresh] = asksOf(raised);
+			expect(fresh?.toolCallId).toBe("call_probe_2");
+			expect(closesOf(raised, old.askId)).toEqual(["restarted"]);
+
+			expect((await approve(id, fresh.askId)).status).toBe(200);
+			await eventually(() => run(id), ended, "the run to end", STEP_MS);
+			expect(probes()).toEqual(["call_probe_2"]);
+		} finally {
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: before } });
+		}
+	}, WALK_TEST_MS);
+});
+
 describe("Walk #981: runs a restart cut off are taken up again", () => {
 	it("Given a run working, When PrismaLens stops and starts, Then its row is held pending as interrupted until it resumes", async () => {
 		const id = await work("held", "live-resume");
@@ -381,8 +428,12 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.status).toBe("failed");
 		expect(left.endReason).toBe("interrupted");
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
+		expect(left.cut?.cause).toBe("restart");
 
-		await pl.api(`/investigations/${id}/resume`, { method: "POST" });
+		await pl.api(`/investigations/${id}/resume`, {
+			method: "POST",
+			body: { turnId: left.cut?.turnId },
+		});
 		const done = await eventually(() => run(id), (r) => r.status === "completed", "the resumed run to end", STEP_MS);
 		expect(done.status).toBe("completed");
 		const [message] = restartMessages(await eventsOf(id));

@@ -13,14 +13,25 @@ import { lazyPart } from "@/lib/lazy";
 import { terminalStore } from "@/lib/terminal/store";
 
 /** The terminal's code loads on its first open, not with every page (#1101 category 12). */
-const TerminalPanel = lazyPart(
+export const TerminalPanel = lazyPart(
 	() => import("./TerminalPanel").then((m) => m.TerminalPanel),
 	(p: { onHide?: () => void }) => <TerminalLoading onHide={p.onHide} />,
-	{ now: true },
+	{
+		now: true,
+		// The dock stays mounted when hidden, so a load that failed offers its own retry (#1334 L3).
+		failed: (retry, p) => <TerminalLoading onHide={p.onHide} retry={retry} />,
+	},
 );
 
 /** The panel's place while its code loads on a slow link: a word and the close, never a blank strip. */
-function TerminalLoading({ onHide }: { onHide?: () => void }) {
+function TerminalLoading({
+	onHide,
+	retry,
+}: {
+	onHide?: () => void;
+	/** Set once the code could not load. */
+	retry?: () => void;
+}) {
 	return (
 		<section
 			aria-label="Terminal"
@@ -42,9 +53,22 @@ function TerminalLoading({ onHide }: { onHide?: () => void }) {
 				role="status"
 				className="m-0 flex flex-1 items-center justify-center gap-2 text-body text-text-2"
 			>
-				<Ring className="size-3.5" />
-				Opening the terminal
+				{retry ? (
+					"The terminal could not load."
+				) : (
+					<>
+						<Ring className="size-3.5" />
+						Opening the terminal
+					</>
+				)}
 			</p>
+			{retry && (
+				<div className="flex flex-none justify-center pb-4">
+					<Button type="button" variant="outline" size="sm" onClick={retry}>
+						Try again
+					</Button>
+				</div>
+			)}
 		</section>
 	);
 }

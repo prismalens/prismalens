@@ -139,8 +139,12 @@ export class ThreadWindowStore {
 	/** The window in display order, kept until an item changes: sorting parses every key. */
 	private order: WindowItem[] | null = null;
 
+	/** Live rows a reconnect dropped, until a replay or a save resolves them; the rest count at `done`. */
+	private droppedLive = new Set<string>();
+
 	private remember(item: WindowItem): void {
 		this.order = null;
+		this.droppedLive.delete(item.key);
 		this.items.set(item.key, item);
 		for (const a of anchorIdsOf(item.event))
 			this.openers.set(`${a.kind}#${a.id}`, item.key);
@@ -191,6 +195,7 @@ export class ThreadWindowStore {
 		this.through = open.revision;
 		this.index = open.index;
 		this.lost = open.index.lost;
+		this.droppedLive.clear();
 		this.state = open.state;
 		this.delta = [];
 		this.deltaKeys = new Set();
@@ -317,11 +322,29 @@ export class ThreadWindowStore {
 		this.emit("append");
 	}
 
+	/**
+	 * Drops what the last stream sent live and never committed. A new stream replays the live
+	 * rows its process still holds; a crashed process held them only in memory (#1334 L3).
+	 */
+	dropLive(): void {
+		let dropped = false;
+		for (const [key, it] of this.items)
+			if (it.ordinal === null) {
+				this.items.delete(key);
+				this.droppedLive.add(key);
+				dropped = true;
+			}
+		if (!dropped) return;
+		this.order = null;
+		this.emit("replace");
+	}
+
 	/** Committed events and acks: the only thing that moves the cursor. */
 	applyCommit(frame: CommitFrame): void {
 		if (frame.gen !== this.gen) return;
 		for (const { ordinal, event } of frame.events) this.take(event, ordinal);
 		for (const [key, ordinal] of frame.acks) {
+			this.droppedLive.delete(key);
 			const it = this.items.get(key);
 			if (it && it.ordinal === null) {
 				this.order = null;
@@ -406,7 +429,8 @@ export class ThreadWindowStore {
 				this.items.delete(key);
 				dropped++;
 			}
-		this.unsaved += dropped;
+		this.unsaved += dropped + this.droppedLive.size;
+		this.droppedLive.clear();
 		this.emit("update");
 	}
 

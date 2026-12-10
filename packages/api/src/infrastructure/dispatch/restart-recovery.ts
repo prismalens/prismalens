@@ -67,6 +67,8 @@ export type WorkspaceState =
 	| { repo: string | null; state: "rebuilt"; head: string };
 
 export interface RestartFacts {
+	/** What cut the turn; absent is PrismaLens's own restart (#1334 L3). */
+	cause?: "restart" | "agent_exit";
 	stoppedAt: Date;
 	resumedAt: Date;
 	/** Renders times; the host's own clock, with its offset named once. */
@@ -91,7 +93,9 @@ const LIST_MAX = 5;
 export function composeRestartMessage(f: RestartFacts): string {
 	const clock = (d: Date) => time(d, f.timeZone);
 	const parts = [
-		`PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
+		f.cause === "agent_exit"
+			? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
+			: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
 	];
 	const happened: string[] = [];
 	if (f.alerts.fired.length)

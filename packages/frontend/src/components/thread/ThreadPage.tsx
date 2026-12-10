@@ -367,7 +367,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
 	const { harnesses, effective, axes } = useAgentChoice();
-	const resume = useResumeInvestigation();
+	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
 	// This page's own settle or Undo, until the feed row says so too.
@@ -486,6 +486,7 @@ export function ThreadPage({ id }: { id: string }) {
 							lastTurnOutcome: inv.lastTurnOutcome,
 							accessLevel: inv.accessLevel,
 							endReason: inv.endReason,
+							cut: inv.cut ?? null,
 							resetsAt: inv.session?.limit?.resetsAt ?? null,
 						}
 					: undefined,
@@ -1647,7 +1648,7 @@ export function ThreadPage({ id }: { id: string }) {
 
 	const state: ComposerState = run.isActive
 		? "live"
-		: inv.endReason === "interrupted"
+		: inv.cut
 			? "interrupted"
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
@@ -1684,8 +1685,13 @@ export function ThreadPage({ id }: { id: string }) {
 			? (run.resumeBlockedReason ?? "Can't continue")
 			: null;
 	// A failed turn says so once, in its dock: the transcript drops its own end line.
+	// A cut turn has the interrupted dock and Resume instead (#1334 L3).
 	const failedTurn =
-		!run.isActive && inv.status === "failed" && !!inv.error && !inv.endReason;
+		!run.isActive &&
+		inv.status === "failed" &&
+		!!inv.error &&
+		!inv.endReason &&
+		!inv.cut;
 	// The turn's failed end line, even with events (a PR's status) after it; a chat's
 	// error end reads "stale", as a message's own end does (investigation-events).
 	// The disk dock names its cause, so the transcript keeps only when it stopped (#1101 cat 23).
@@ -1967,8 +1973,9 @@ ${about}`
 						stopping={run.stopRequested}
 						onResume={() => {
 							setResumeError(null);
+							if (!inv.cut) return;
 							resume.mutate(
-								{ id: inv.id },
+								{ id: inv.id, turnId: inv.cut.turnId },
 								{ onError: (e) => setResumeError(getErrorMessage(e)) },
 							);
 						}}
