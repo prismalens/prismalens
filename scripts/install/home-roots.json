@@ -1,9 +1,9 @@
 {
 	"$comment": "How every copy resolves the home H and the install folder I (fslayout1 §2.1): homePaths() in @prismalens/config, the npm launcher, the WSL probe, install.sh and install.ps1. Paths are segments under a test root; the user's home is <root>/user, XDG_DATA_HOME <root>/data and LOCALAPPDATA <root>/local. In messages {home}, {install} and {value} stand for the paths and value the case names.",
 	"messages": {
-		"retired": "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME={value} (a 0.5.x workspace there is not opened by 0.6.0)",
+		"retired": "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to {value}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default",
 		"relative": "PRISMALENS_HOME must be an absolute path, got \"{value}\"",
-		"overlap": "PRISMALENS_HOME ({home}) and the install folder ({install}) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+		"overlap": "The home ({home}) and the install folder ({install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 	},
 	"cases": [
 		{
