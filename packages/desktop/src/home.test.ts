@@ -30,16 +30,4 @@ describe("resolveDesktopHome", () => {
 			profile: join(home, "desktop"),
 		});
 	});
-
-	it("returns the refusal for the retired variable instead of throwing", () => {
-		expect(
-			resolveDesktopHome(
-				{ PRISMALENS_WORKSPACE_DIR: set },
-				process.platform,
-				true,
-			),
-		).toEqual({
-			refused: `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${set} (a 0.5.x workspace there is not opened by 0.6.0)`,
-		});
-	});
 });

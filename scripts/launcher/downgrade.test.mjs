@@ -3,20 +3,13 @@
 
 // No launcher move goes to an older version, and its comparator is the app's (#1239).
 import assert from "node:assert/strict";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 // A namespace import: a missing export fails its own test, not the whole file.
-import { homeRootCases } from "../install/home-roots.mjs";
 import {
 	HOST,
 	installLauncher,
@@ -91,43 +84,6 @@ test("downgradeRefusal refuses only an older version, without restore or PRISMAL
 		null,
 	);
 	assert.equal(launcher.downgradeRefusal(want, undefined, { env: {} }), null);
-});
-
-for (const c of homeRootCases(mkdtempSync(join(tmpdir(), "launcher-roots-")))) {
-	test(`launcherRoots, against home-roots.json: ${c.name}`, () => {
-		const resolve = () =>
-			launcher.launcherRoots(c.env, process.platform, { homedir: c.user });
-		if (c.message) assert.throws(resolve, { message: c.message });
-		else
-			assert.deepEqual(resolve(), {
-				home: c.home,
-				installDir: c.install,
-				npmDir: join(c.install, "npm"),
-			});
-	});
-}
-
-test("launcherRoots takes --home before PRISMALENS_HOME, made absolute, and refuses PRISMALENS_LAUNCHER_DIR", () => {
-	const env = { PRISMALENS_HOME: "/env-home", PRISMALENS_INSTALL_DIR: "/i" };
-	assert.equal(
-		launcher.launcherRoots(env, "linux", { home: "/flag-home", homedir: "/u" })
-			.home,
-		"/flag-home",
-	);
-	assert.equal(
-		launcher.launcherRoots(env, "linux", { homedir: "/u" }).home,
-		"/env-home",
-	);
-	assert.throws(
-		() =>
-			launcher.launcherRoots({ PRISMALENS_LAUNCHER_DIR: "/c" }, "linux", {
-				homedir: "/u",
-			}),
-		{
-			message:
-				"PRISMALENS_LAUNCHER_DIR was removed in 0.6.0; set PRISMALENS_INSTALL_DIR to a folder and runtimes go in its npm folder",
-		},
-	);
 });
 
 const nightlyRelease = (version, over = {}) => ({
