@@ -29,6 +29,9 @@ export function installAppClock(): AppClock {
 		setInterval: globalThis.setInterval,
 		clearInterval: globalThis.clearInterval,
 		Date: globalThis.Date,
+		// `tickAsync` exists only when the target has a Promise.
+		Promise: globalThis.Promise,
+		performance: globalThis.performance,
 	};
 	const fake = FakeTimers.withGlobal(timers).install({
 		toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
