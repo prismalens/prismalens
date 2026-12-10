@@ -20,6 +20,8 @@ import {
 	DiskDock,
 	InterruptedDock,
 } from "@/components/thread/session/StopDocks";
+import { ToastAction } from "@/components/ui/toast";
+import { useToast } from "@/hooks/use-toast";
 import {
 	useInvestigation,
 	useResumeInvestigation,
@@ -65,6 +67,8 @@ const SWITCH_NOTE = "Continue where you left off.";
  * busy provider, Blocked), Interrupted by restart, and the quiet connection dock.
  * Only UI 3 edits this file.
  */
+
+const SKIP_UNDO_MS = 5_000;
 export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const { threadId, live } = ctx;
 	const inv = useInvestigation(threadId ?? "").data;
@@ -74,6 +78,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const retry = useRetryNow(threadId ?? "");
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
+	const { toast } = useToast();
 	const limit = !live && threadId ? inv?.session?.limit : undefined;
 	const agent = harnesses.find((h) => h.id === inv?.harness);
 	const choices: SwitchChoices = {
@@ -150,6 +155,32 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 					{ id: inv.id, turnId: inv.cut.turnId },
 					{ onError: (e) => setResumeError(getErrorMessage(e)) },
 				);
+			}}
+			onSkip={() => {
+				setResumeError(null);
+				const cut = inv.cut;
+				if (!cut) return;
+				// Setting a message aside starts a new session: it waits out an Undo first (#1334 L3-03).
+				const skip = setTimeout(
+					() =>
+						resume.mutate(
+							{ id: inv.id, turnId: cut.turnId, skip: true },
+							{ onError: (e) => setResumeError(getErrorMessage(e)) },
+						),
+					SKIP_UNDO_MS,
+				);
+				toast({
+					title: "Carrying on without the refused message",
+					duration: SKIP_UNDO_MS,
+					action: (
+						<ToastAction
+							altText="Keep the refused message"
+							onClick={() => clearTimeout(skip)}
+						>
+							Undo
+						</ToastAction>
+					),
+				});
 			}}
 		/>
 	);
