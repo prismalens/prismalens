@@ -12,7 +12,7 @@ import { expect, it, vi } from "vitest";
 // #1417: a draft save (read, then write) failed at once while another process held the write lock.
 it("a transaction that reads then writes waits for another process's write lock and commits", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-busy-tx-"));
-	vi.stubEnv("PRISMALENS_WORKSPACE_DIR", workspace);
+	vi.stubEnv("PRISMALENS_HOME", workspace);
 	vi.stubEnv("PRISMALENS_DB_SQLITE_TIMEOUT", "8000");
 	resetConfig();
 	const { prisma } = await import("./client.js");

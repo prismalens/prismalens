@@ -31,14 +31,14 @@ run_installer() {
 	r_base=$1
 	shift
 	env -i HOME="$work/home" PATH="${SHIM:+$SHIM:}$clean_path" SHELL=/bin/bash \
-		PRISMALENS_HOME="${PL_HOME:-$work/home/.local/share/prismalens}" PRISMALENS_WORKSPACE_DIR="${PL_WS:-}" \
+		PRISMALENS_INSTALL_DIR="${PL_HOME:-$work/home/.local/share/prismalens}" PRISMALENS_HOME="${PL_WS:-}" \
 		PRISMALENS_RELEASE_BASE_URL="$r_base" sh "$installer" "$@"
 }
 
 # POSIX sh has no `local`: the names are prefixed so they can't clobber callers'.
 health() {
 	h_ws=$1 h_pl=$2
-	env -i HOME="$work/home" PATH="$clean_path" CI=true "$h_pl" up --port "$port" --workspace "$h_ws" >"$work/up.log" 2>&1 &
+	env -i HOME="$work/home" PATH="$clean_path" CI=true "$h_pl" up --port "$port" --home "$h_ws" >"$work/up.log" 2>&1 &
 	pid=$!
 	i=0
 	while [ $i -lt 90 ]; do
@@ -239,7 +239,7 @@ printf '1\n' >"$work/userns-on"
 run_app_installer() {
 	env -i HOME="${APP_HOME:-$work/home}" PATH="${SHIM:+$SHIM:}$clean_path" SHELL=/bin/bash DISPLAY=:99 PRISMALENS_DESKTOP="${PRISMALENS_DESKTOP:-$want_app}" \
 		PRISMALENS_USERNS_SYSCTL="${USERNS:-$work/userns-off}" PRISMALENS_APPARMOR_PROFILE="$work/apparmor.d/prismalens" \
-		PRISMALENS_HOME="${PL_HOME:-${APP_HOME:-$work/home}/.local/share/prismalens}" \
+		PRISMALENS_INSTALL_DIR="${PL_HOME:-${APP_HOME:-$work/home}/.local/share/prismalens}" \
 		PRISMALENS_RELEASE_BASE_URL="${APP_BASE:-$app_base}" sh "$installer" --version "$new_version" --no-modify-path "$@"
 }
 # covering_profile <data root> <file>: the profile the printed command puts in place for that

@@ -128,7 +128,7 @@ export async function main(argv, over = {}) {
 
 /** The sim's paired API, with the server's workspace the pairing command needs. */
 async function api(/** @type {SimInfo} */ sim) {
-	process.env.PRISMALENS_WORKSPACE_DIR = sim.workspace;
+	process.env.PRISMALENS_HOME = sim.workspace;
 	return connect(sim.url);
 }
 

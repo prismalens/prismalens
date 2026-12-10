@@ -127,7 +127,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 
 	beforeEach(() => {
 		baseDir = mkdtempSync(join(tmpdir(), "pl-rewind-spec-"));
-		process.env.PRISMALENS_WORKSPACE_DIR = join(baseDir, "data");
+		process.env.PRISMALENS_HOME = join(baseDir, "data");
 		runId = "11111111-2222-4333-8444-666666666666";
 		loc = join(baseDir, "wt");
 		root = join(loc, `pl-${runId}`);

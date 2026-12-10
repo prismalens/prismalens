@@ -316,7 +316,7 @@ export async function runJourney(platform) {
 	for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
 	const env = {
 		...process.env,
-		PRISMALENS_WORKSPACE_DIR: dirs.workspace,
+		PRISMALENS_HOME: dirs.workspace,
 		PRISMALENS_NO_MODIFY_PATH: "1",
 		PRISMALENS_TELEMETRY: "off",
 		PRISMALENS_UPDATE_CHECK: "off",
@@ -713,8 +713,8 @@ export async function runJourney(platform) {
 	async function npmChannel() {
 		const npmEnv = {
 			...env,
-			PRISMALENS_WORKSPACE_DIR: join(dirs.npm, "workspace"),
-			PRISMALENS_LAUNCHER_DIR: join(dirs.npm, "launcher"),
+			PRISMALENS_HOME: join(dirs.npm, "workspace"),
+			PRISMALENS_INSTALL_DIR: join(dirs.npm, "launcher"),
 		};
 		const prefix = join(dirs.npm, "prefix");
 		mkdirSync(prefix, { recursive: true });

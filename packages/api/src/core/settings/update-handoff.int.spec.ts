@@ -186,7 +186,7 @@ describe("spawnLauncher", () => {
 				);
 			}
 
-			const args = ["up", "--workspace", "C:\\a b&c%PATH%d"];
+			const args = ["up", "--home", "C:\\a b&c%PATH%d"];
 			const child = spawnLauncher(launcherFile, args, "ignore");
 			await new Promise<void>((resolve, reject) => {
 				child.on("exit", (code) => {

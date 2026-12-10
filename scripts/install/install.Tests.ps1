@@ -105,7 +105,7 @@ function global:Test-Path {
 `$ErrorActionPreference = 'Stop'
 `$env:PRISMALENS_RELEASE_BASE_URL = '$BaseUrl'
 `$env:PRISMALENS_VERSION = '$version'
-`$env:PRISMALENS_HOME = '$Work\data'
+`$env:PRISMALENS_INSTALL_DIR = '$Work\data'
 `$env:PRISMALENS_INSTALL_BIN_DIR = '$Work\bin'
 `$env:PRISMALENS_NO_MODIFY_PATH = '1'
 `$env:PRISMALENS_ALLOW_DOWNGRADE = ''
@@ -275,11 +275,11 @@ Describe "install.ps1 and the desktop app" {
 		Get-Receipt | Should -Contain "desktop_version=$version"
 	}
 
-	It "keeps its own shortcut when PRISMALENS_HOME is given as an 8.3 short path" {
+	It "keeps its own shortcut when PRISMALENS_INSTALL_DIR is given as an 8.3 short path" {
 		$short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($work).ShortPath
 		if ($short -eq $work) { Set-ItResult -Skipped -Because "8.3 names are off on this volume, so $work has no short form" }
 		$null = Invoke-Installer $work $base $want
-		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_HOME = '$short\data'"
+		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_INSTALL_DIR = '$short\data'"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Not -Match "Desktop app skipped"
@@ -478,7 +478,7 @@ function global:Move-Item {
 
 	It "keeps a Unicode data root whole in the receipt and the pl wrappers" {
 		$jose = Join-Path $work ("Jos" + [char]0xE9)
-		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_HOME = '$jose\data'"
+		$run = Invoke-Installer $work $base "$want`n`$env:PRISMALENS_INSTALL_DIR = '$jose\data'"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Installed | Should -BeExactly "genuine"
@@ -486,7 +486,7 @@ function global:Move-Item {
 		$text | Should -Match ([regex]::Escape("desktop_app=$jose\data\desktop\$version\PrismaLens.exe"))
 
 		# The default bin dir, inside the data root.
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$jose\data'`n`$env:PRISMALENS_INSTALL_BIN_DIR = ''"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$jose\data'`n`$env:PRISMALENS_INSTALL_BIN_DIR = ''"
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		[string](& (Join-Path $jose "data\bin\pl.cmd") --version) | Should -BeExactly "genuine"
 	}
@@ -610,34 +610,24 @@ function global:Move-Item {
 		Test-Path $lnk | Should -BeFalse
 	}
 
-	It "uninstall leaves a data root without its receipt, and one that holds the workspace" {
+	It "uninstall leaves a data root without its receipt" {
 		$stuff = Join-Path $work "stuff"
 		New-Item -ItemType Directory -Path $stuff -Force | Out-Null
 		Set-Content -Path (Join-Path $stuff "notes.txt") -Value "theirs"
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$stuff'" "-Uninstall"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$stuff'" "-Uninstall"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		$run.Stderr | Should -Match ([regex]::Escape("$stuff holds no receipt from this installer, so it was left as it is"))
 		Get-Content (Join-Path $stuff "notes.txt") | Should -BeExactly "theirs"
-
-		$ws = Join-Path $work "ws"
-		$both = "`$env:PRISMALENS_HOME = '$ws'`n`$env:PRISMALENS_WORKSPACE_DIR = '$ws'"
-		$null = Invoke-Installer $work $base $both
-		Set-Content -Path (Join-Path $ws "prismalens.db") -Value "db"
-		$run = Invoke-Installer $work $base $both "-Uninstall"
-
-		$run.ExitCode | Should -Be 0 -Because $run.Stderr
-		$run.Stderr | Should -Match ([regex]::Escape("Your workspace is inside $ws, so $ws was left as it is"))
-		Get-Content (Join-Path $ws "prismalens.db") | Should -BeExactly "db"
 	}
 
 	It "a data root given with a trailing backslash: uninstall leaves a folder it didn't make where it is" {
-		$slash = "$want`n`$env:PRISMALENS_HOME = '$work\data\'"
+		$slash = "$want`n`$env:PRISMALENS_INSTALL_DIR = '$work\data\'"
 		$null = Invoke-Installer $work $base $slash
 		$theirs = Split-Path $app
 		Remove-Item -LiteralPath (Join-Path $theirs ".prismalens-install-id")
 		Set-Content -Path (Join-Path $theirs "marker.txt") -Value "theirs"
-		$run = Invoke-Installer $work $base "`$env:PRISMALENS_HOME = '$work\data\'" "-Uninstall"
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$work\data\'" "-Uninstall"
 
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		Get-Content (Join-Path $theirs "marker.txt") | Should -BeExactly "theirs"
@@ -1083,5 +1073,114 @@ Describe "install.ps1 and a nightly's desktop app" {
 		$run.ExitCode | Should -Be 0 -Because $run.Stderr
 		Test-Path -LiteralPath (Join-Path $mine "PrismaLens.exe") | Should -BeTrue
 		Get-Folders | Should -BeExactly @("0.5.7-mine")
+	}
+}
+
+BeforeDiscovery {
+	$table = Get-Content (Join-Path $PSScriptRoot "home-roots.json") -Raw | ConvertFrom-Json
+	$rootCases = foreach ($c in $table.cases) {
+		if ($c.platforms -and $c.platforms -notcontains "win32") { continue }
+		foreach ($action in "install", "uninstall") {
+			if (-not $c.refused -and $action -eq "install") { continue }
+			@{ Name = $c.name; Action = $action; Case = $c }
+		}
+	}
+}
+
+# install.ps1 settles the home and the install folder as homePaths() does (scripts/install/home-roots.json),
+# refusing before its lock or any download, and a 0.5.x home is left byte for byte.
+Describe "install.ps1 and the home" {
+	BeforeAll {
+		$messages = (Get-Content (Join-Path $PSScriptRoot "home-roots.json") -Raw | ConvertFrom-Json).messages
+		$legacy = Join-Path $PSScriptRoot "legacy-home.mjs"
+		function At([string]$Root, $Value) { if ($Value -is [array]) { Join-Path $Root ($Value -join '\') } else { $Value } }
+		# A 0.5.x home at $Dir, and its inventory as JSON: every file's sha256.
+		function New-LegacyHome([string]$Dir) { (& node $legacy $Dir) | Out-String }
+		function Get-Inventory([string]$Dir) {
+			$files = Get-ChildItem -LiteralPath $Dir -Recurse -File | Sort-Object FullName
+			($files | ForEach-Object { "$($_.FullName.Substring($Dir.Length)) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }) -join "`n"
+		}
+	}
+
+	BeforeEach {
+		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N").Substring(0, 8))
+		New-Item -ItemType Directory -Path $work -Force | Out-Null
+		New-Release (Join-Path $work "release") "installed"
+		$base = ([uri](Join-Path $work "release")).AbsoluteUri
+	}
+
+	It "<Action>, against home-roots.json: <Name>" -ForEach $rootCases {
+		$c = $Case
+		$setup = @("Remove-Item Env:PRISMALENS_INSTALL_DIR", "`$env:USERPROFILE = '$(At $work @('user'))'", "`$env:LOCALAPPDATA = '$(At $work @('local'))'")
+		foreach ($p in $c.env.PSObject.Properties) { $setup += "`$env:$($p.Name) = '$(At $work $p.Value)'" }
+		$home_ = if ($c.home) { At $work $c.home } else { "" }
+		$install = if ($c.install) { At $work $c.install.win32 } else { At $work @("local", "prismalens") }
+		$arguments = if ($Action -eq "uninstall") { "-Uninstall" } else { "-NoDesktop" }
+		$run = Invoke-Installer $work $base ($setup -join "`n") $arguments
+
+		if ($c.refused) {
+			$want = $messages.($c.refused).Replace("{home}", $home_).Replace("{install}", $install).Replace("{value}", (At $work $c.value))
+			$run.ExitCode | Should -Be 1 -Because $run.Stderr
+			$run.Stderr | Should -Match ([regex]::Escape($want))
+			$run.Downloads | Should -BeNullOrEmpty
+			Test-Path -LiteralPath "$install.install-lock" | Should -BeFalse
+		} else {
+			$run.ExitCode | Should -Be 0 -Because $run.Stderr
+			$run.Stderr | Should -Match ([regex]::Escape("Your PrismaLens home is kept: $home_"))
+		}
+	}
+
+	It "beside a 0.5.x home, an ordinary install and uninstall work and leave every byte of it" {
+		$h = Join-Path $work "user\.prismalens"
+		$null = New-LegacyHome $h
+		$before = Get-Inventory $h
+		$setup = "`$env:USERPROFILE = '$work\user'"
+		$install = Invoke-Installer $work $base $setup "-NoDesktop"
+		$install.ExitCode | Should -Be 0 -Because $install.Stderr
+		$install.Installed | Should -BeExactly "installed"
+		Get-Inventory $h | Should -BeExactly $before
+		$uninstall = Invoke-Installer $work $base $setup "-Uninstall"
+		$uninstall.ExitCode | Should -Be 0 -Because $uninstall.Stderr
+		$uninstall.Stderr | Should -Match ([regex]::Escape("Your PrismaLens home is kept: $h"))
+		Test-Path (Join-Path $work "data") | Should -BeFalse
+		Get-Inventory $h | Should -BeExactly $before
+	}
+
+	It "<Action> with <Name> is refused before its lock or any download, and the 0.5.x home keeps every byte" -ForEach @(
+		@{ Action = "install"; Name = "PRISMALENS_WORKSPACE_DIR naming it"; Var = "PRISMALENS_WORKSPACE_DIR"; Sub = "" }
+		@{ Action = "uninstall"; Name = "PRISMALENS_WORKSPACE_DIR naming it"; Var = "PRISMALENS_WORKSPACE_DIR"; Sub = "" }
+		@{ Action = "install"; Name = "the install folder equal to it"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "" }
+		@{ Action = "uninstall"; Name = "the install folder equal to it"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "" }
+		@{ Action = "install"; Name = "the install folder inside it"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "\runtime-root" }
+		@{ Action = "uninstall"; Name = "the install folder inside it"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "\runtime-root" }
+		@{ Action = "install"; Name = "it inside the install folder"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "\.." }
+		@{ Action = "uninstall"; Name = "it inside the install folder"; Var = "PRISMALENS_INSTALL_DIR"; Sub = "\.." }
+	) {
+		$h = Join-Path $work "user\.prismalens"
+		$null = New-LegacyHome $h
+		$before = Get-Inventory $h
+		$value = [IO.Path]::GetFullPath("$h$Sub")
+		$setup = "`$env:USERPROFILE = '$work\user'`n`$env:$Var = '$value'"
+		$arguments = if ($Action -eq "uninstall") { "-Uninstall" } else { "-NoDesktop" }
+		$run = Invoke-Installer $work $base $setup $arguments
+
+		$want = if ($Var -eq "PRISMALENS_WORKSPACE_DIR") { $messages.retired.Replace("{value}", $value) } else { "PRISMALENS_HOME ($h) and the install folder ($value) overlap" }
+		$run.ExitCode | Should -Be 1 -Because $run.Stderr
+		$run.Stderr | Should -Match ([regex]::Escape($want))
+		$run.Downloads | Should -BeNullOrEmpty
+		Test-Path -LiteralPath "$value.install-lock" | Should -BeFalse
+		Test-Path -LiteralPath (Join-Path $work "data") | Should -BeFalse
+		Get-Inventory $h | Should -BeExactly $before
+	}
+
+	It "refuses a PRISMALENS_HOME that is a junction into the install folder" {
+		$install = Join-Path $work "install"
+		New-Item -ItemType Directory -Path (Join-Path $install "inner") -Force | Out-Null
+		$link = Join-Path $work "home-link"
+		New-Item -ItemType Junction -Path $link -Target (Join-Path $install "inner") | Out-Null
+		$run = Invoke-Installer $work $base "`$env:PRISMALENS_INSTALL_DIR = '$install'`n`$env:PRISMALENS_HOME = '$link'" "-Uninstall"
+
+		$run.ExitCode | Should -Be 1 -Because $run.Stderr
+		$run.Stderr | Should -Match ([regex]::Escape("PRISMALENS_HOME ($link) and the install folder ($install) overlap"))
 	}
 }

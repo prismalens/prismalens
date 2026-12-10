@@ -87,6 +87,21 @@ export {
 	workspaceCheck,
 } from "./utils/diagnostics.js";
 export {
+	devHome,
+	type HomePaths,
+	HomePathsError,
+	type HomePathsOptions,
+	homePaths,
+	inside,
+	overlapMessage,
+	RETIRED_WORKSPACE_VAR,
+	relativeHomeMessage,
+	retiredWorkspaceMessage,
+	sourceCheckout,
+	TEST_HOME_MESSAGE,
+	testRootMessage,
+} from "./utils/home-paths.js";
+export {
 	appUpgradeCommand,
 	INSTALL_CHANNELS,
 	type InstallChannel,

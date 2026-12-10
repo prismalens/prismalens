@@ -110,7 +110,7 @@ function stackEnv(stack: Stack): Record<string, string> {
 	return {
 		...Object.fromEntries(inherited),
 		PATH: `${harnessBinDir}${delimiter}${toolsPath}`,
-		PRISMALENS_WORKSPACE_DIR: stack.workspaceDir,
+		PRISMALENS_HOME: stack.workspaceDir,
 		PRISMALENS_SEED_DEMO: "1",
 		// Both servers read these: the API binds PRISMALENS_PORT, and Vite both
 		// binds PRISMALENS_FRONTEND_PORT and proxies /api to PRISMALENS_PORT.

@@ -99,7 +99,7 @@ export function launcherSteps(
 		info.launcher,
 		"--launcher-switch",
 		...args,
-		"--workspace",
+		"--home",
 		workspace,
 	];
 	// The target decides, not the channel: a stable release can overtake the newest nightly.
@@ -130,7 +130,7 @@ export function rollbackSteps(
 		"--launcher-switch",
 		...args,
 		"--restore",
-		"--workspace",
+		"--home",
 		workspace,
 	];
 	const from = trial.runtime;
@@ -467,7 +467,7 @@ export default defineCommand({
 		const channel = config.installChannel();
 		const info = channel === "npm" ? launcherInfo(process.env) : null;
 		// The service runs this install whatever workspace it serves, so its
-		// workspace is the one trialled and whose channel counts; `pl upgrade` takes no --workspace (#673 w54).
+		// workspace is the one trialled and whose channel counts; `pl upgrade` takes no --home (#673 w54).
 		const service = config.installedService();
 		const workspace = service?.workspace ?? config.getAppDataDir();
 

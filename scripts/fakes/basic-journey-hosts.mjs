@@ -27,7 +27,7 @@ export const OPENER =
 			: "xdg-open";
 
 const server = /[\\/]dist[\\/]src[\\/]main(\.js)?$/.test(process.argv[1] ?? "");
-const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+const workspace = process.env.PRISMALENS_HOME;
 
 if (server && workspace) {
 	const roots = (process.env.PRISMALENS_E2E_OWNED_ROOTS ?? workspace)

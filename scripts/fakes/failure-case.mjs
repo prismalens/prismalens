@@ -162,7 +162,7 @@ async function main() {
 
 /** Fires the case's alert; returns the alert's id. */
 async function fire(url, name) {
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	const token =
 		arg("--token") ??
 		(workspace
@@ -173,7 +173,7 @@ async function fire(url, name) {
 			: undefined);
 	if (!token)
 		throw new Error(
-			"Pass --token, or set PRISMALENS_WORKSPACE_DIR to the server's workspace.",
+			"Pass --token, or set PRISMALENS_HOME to the server's workspace.",
 		);
 	const labels = {
 		alertname: `Simulated ${name} fake-session:${name}`,

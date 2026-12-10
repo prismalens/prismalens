@@ -284,6 +284,10 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # From here the user's home, its data folders and OS temp are empty sentinel folders (fslayout1 §2.3).
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/home-sentinel" >> "$GITHUB_ENV"
+
       # Coverage floors (#58): cli and database `test` already pass --coverage; the api's are
       # held on the merged shards. Only the packages a change reaches run when the plan says `units` is `affected`.
       # A test over 40% of its timeout here times out on a slower runner (#1085).
@@ -333,6 +337,11 @@ jobs:
           path: packages/api/.vitest/blob/
           include-hidden-files: true
           retention-days: 1
+
+      # Anything a test left outside its harness home fails here; a seeded escape in each root must too.
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/home-sentinel"
 
       # The PR's added lines no test runs, in the job summary and inline on the diff; never fails.
       - name: Changed-line coverage
@@ -611,15 +620,18 @@ jobs:
       - name: Install the script tests' dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
 
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$env:RUNNER_TEMP\home-sentinel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       # The release gate's shortcut and desktop-smoke steps are Windows-only tests, skipped in `lint`.
       - name: Release workflow tests on Windows
         if: matrix.part == 'scripts'
-        run: node --test --test-timeout=300000 scripts/release-workflows.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/release-workflows.test.mjs
 
       # cross-spawn 8 refuses a ^ or % in a path on Windows only (#1301); these guards need a real Windows run.
       - name: Gate runner path guards on Windows
         if: matrix.part == 'scripts'
-        run: node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
 
       - name: Pester
         if: matrix.part == 'pester'
@@ -629,7 +641,15 @@ jobs:
           # Use the hosted image's Pester 5 instead of resolving it from PSGallery.
           Import-Module -FullyQualifiedName @{ ModuleName = 'Pester'; ModuleVersion = '5.7.1'; MaximumVersion = '5.999' } -ErrorAction Stop
           "Pester $((Get-Module Pester).Version)"
-          Invoke-Pester scripts/install -Output Detailed -CI
+          # OS temp inside one run root, removed after, as scripts/run-root.mjs does for node --test.
+          $root = Join-Path $env:TEMP "prismalens-test-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path "$root\tmp" -Force | Out-Null
+          $env:TEMP = "$root\tmp"; $env:TMP = "$root\tmp"
+          try { Invoke-Pester scripts/install -Output Detailed -CI } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$env:RUNNER_TEMP\home-sentinel"
 
   lint:
     name: Lint (Biome)
@@ -674,8 +694,15 @@ jobs:
 
       # These read scripts and workflows only, so a CI-only change is proven here without a build.
       # Found by glob, so a new `*.test.mjs` runs without a line here.
+      - name: Point the home and temp at the sentinel
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/home-sentinel" >> "$GITHUB_ENV"
+
       - name: Script tests
-        run: node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 'scripts/**/*.test.mjs'
+
+      - name: Home sentinel
+        if: ${{ !cancelled() }}
+        run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/home-sentinel"
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:

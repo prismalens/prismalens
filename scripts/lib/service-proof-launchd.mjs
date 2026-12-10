@@ -59,7 +59,7 @@ const env = {
 	...process.env,
 	PATH: `${join(prefix, "bin")}:${process.env.PATH}`,
 	PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-	PRISMALENS_LAUNCHER_DIR: launcherDir,
+	PRISMALENS_INSTALL_DIR: launcherDir,
 	PRISMALENS_TELEMETRY: "off",
 	PRISMALENS_UPDATE_CHECK: "off",
 };
@@ -126,7 +126,7 @@ async function main() {
 		"install",
 		"--port",
 		String(PORT),
-		"--workspace",
+		"--home",
 		workspace,
 	);
 	check(inst.code === 0, `pl service install: ${inst.out.slice(-800)}`);

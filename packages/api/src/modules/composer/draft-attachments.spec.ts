@@ -146,7 +146,7 @@ describe("composer draft attachments (#1024)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-draft-attach-"));
-		vi.stubEnv("PRISMALENS_WORKSPACE_DIR", dir);
+		vi.stubEnv("PRISMALENS_HOME", dir);
 		mkdirSync(join(dir, "attachments"), { recursive: true });
 	});
 

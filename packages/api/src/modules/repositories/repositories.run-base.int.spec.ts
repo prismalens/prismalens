@@ -16,7 +16,7 @@ const env = await vi.hoisted(async () => {
 	const path = await import("node:path");
 	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-")));
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-home-"));
-	process.env.PRISMALENS_WORKSPACE_DIR = path.join(root, "data");
+	process.env.PRISMALENS_HOME = path.join(root, "data");
 	process.env.HOME = home;
 	process.env.GIT_CONFIG_NOSYSTEM = "1";
 	return { root, home };

@@ -103,7 +103,7 @@ async function boot(
 			PATH: process.env.PATH ?? "",
 			SystemRoot: process.env.SystemRoot ?? "",
 			NODE_ENV: "production",
-			PRISMALENS_WORKSPACE_DIR: workspace,
+			PRISMALENS_HOME: workspace,
 			PRISMALENS_LOG_FILE_LOCATION: logDir,
 			PRISMALENS_HOST: opts.host ?? "127.0.0.1",
 			PRISMALENS_PORT: String(port),

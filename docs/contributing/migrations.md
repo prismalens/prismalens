@@ -21,8 +21,8 @@ It never partially applies; each refusal leaves the database as found.
 
 | `MigrationError.code` | What happened | What to do |
 | --- | --- | --- |
-| `pre-release-database` | created by a version before 0.5.0, whose lineage does not upgrade | move the file aside, or point `PRISMALENS_WORKSPACE_DIR` elsewhere |
-| `version-skew` | the database records a migration this build does not ship: a newer PrismaLens wrote it | upgrade PrismaLens, or point `PRISMALENS_WORKSPACE_DIR` elsewhere |
+| `pre-release-database` | created by a version before 0.5.0, whose lineage does not upgrade | move the file aside, or point `PRISMALENS_HOME` elsewhere |
+| `version-skew` | the database records a migration this build does not ship: a newer PrismaLens wrote it | upgrade PrismaLens, or point `PRISMALENS_HOME` elsewhere |
 | `checksum-mismatch` | a shipped migration's SQL differs from what was applied: an edited history | restore the migration file; never delete the database |
 | `history-gap` | the recorded migrations are not an ordered prefix of the shipped ones | restore a validated backup |
 | `incomplete-migration` | a started-but-unfinished row, reachable only through the Prisma CLI | restore a validated backup |

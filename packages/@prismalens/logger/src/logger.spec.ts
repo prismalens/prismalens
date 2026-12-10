@@ -72,7 +72,7 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 
 	describe("Log marks (#1372)", () => {
 		it("writes a mark to the file at the warn level, in order, while an info record stays out", async () => {
-			process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+			process.env.PRISMALENS_HOME = testDir;
 			delete process.env.PRISMALENS_LOG_FILE_LOCATION;
 			process.env.PRISMALENS_LOG_CONSOLE = "quiet";
 			process.env.PRISMALENS_LOG_LEVEL = "warn";
@@ -98,7 +98,7 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 
 	describe("File rotation and console streaming modes", () => {
 		it("logs to file and quiet console mode outputs 0 lines to stdout", async () => {
-			process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+			process.env.PRISMALENS_HOME = testDir;
 			delete process.env.PRISMALENS_LOG_FILE_LOCATION;
 			process.env.PRISMALENS_LOG_CONSOLE = "quiet";
 			process.env.PRISMALENS_LOG_LEVEL = "debug";
@@ -137,7 +137,7 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		});
 
 		it("verbose console mode outputs both info and warn lines to stdout", async () => {
-			process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+			process.env.PRISMALENS_HOME = testDir;
 			delete process.env.PRISMALENS_LOG_FILE_LOCATION;
 			process.env.PRISMALENS_LOG_CONSOLE = "verbose";
 			process.env.PRISMALENS_LOG_LEVEL = "debug";
@@ -164,7 +164,7 @@ describe("Pino Logger Integration", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 
 	describe("Redaction hook", () => {
 		it("redacts nested secrets at any depth", async () => {
-			process.env.PRISMALENS_WORKSPACE_DIR = testDir;
+			process.env.PRISMALENS_HOME = testDir;
 			delete process.env.PRISMALENS_LOG_FILE_LOCATION;
 			process.env.PRISMALENS_LOG_LEVEL = "debug";
 

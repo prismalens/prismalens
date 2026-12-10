@@ -312,7 +312,7 @@ export async function openPackedTarget(config, log = console.log) {
 		if (!existsSync(bin)) throw new Error(`pl bin not linked at ${bin}`);
 		const launcherEnv = {
 			PRISMALENS_RELEASE_BASE_URL: release.baseUrl,
-			PRISMALENS_LAUNCHER_DIR: join(prefix, "launcher-cache"),
+			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
 		const printed = runLauncher(bin, ["--version"], {
@@ -353,7 +353,7 @@ export async function openPackedTarget(config, log = console.log) {
 						PRISMALENS_TELEMETRY:
 							process.env.PRISMALENS_TELEMETRY || "internal",
 						PATH: agentPath,
-						PRISMALENS_WORKSPACE_DIR: workspace,
+						PRISMALENS_HOME: workspace,
 						// The default (quiet) console level keeps the readiness line out of stdout (#610).
 						PRISMALENS_LOG_CONSOLE: "verbose",
 						PRISMALENS_HOST: "127.0.0.1",
@@ -431,7 +431,7 @@ async function pairDevice({ bin, workspace, raw, log }) {
 	const pairOut = runLauncher(bin, [
 		"pair",
 		"--start-runs",
-		"--workspace",
+		"--home",
 		workspace,
 	]);
 	const token = pairOut.match(/\/pair#([^\s#]+)/)?.[1] ?? "";

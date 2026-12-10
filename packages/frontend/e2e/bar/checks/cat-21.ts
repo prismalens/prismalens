@@ -14,7 +14,7 @@ function mintPairToken(): string {
 	const out = execSync("pnpm --silent --filter prismalens dev pair", {
 		encoding: "utf8",
 		cwd: resolve(import.meta.dirname, "../../../.."),
-		env: { ...process.env, PRISMALENS_WORKSPACE_DIR: state.workspace },
+		env: { ...process.env, PRISMALENS_HOME: state.workspace },
 	});
 	const token = out.match(/\/pair#([A-Za-z0-9_-]+)/)?.[1];
 	if (!token) throw new Error("could not mint a pairing token");

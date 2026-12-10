@@ -57,18 +57,24 @@ describe("upgradeCommand", () => {
 });
 
 describe("installerDataDir", () => {
-	it("is PRISMALENS_HOME when set, on every platform", () => {
-		const env = { PRISMALENS_HOME: "/tmp/pl-home", LOCALAPPDATA: "/local" };
-		expect(installerDataDir(env, "win32")).toBe("/tmp/pl-home");
-		expect(installerDataDir(env, "linux")).toBe("/tmp/pl-home");
+	it("is PRISMALENS_INSTALL_DIR when set, on every platform", () => {
+		expect(
+			installerDataDir(
+				{ PRISMALENS_INSTALL_DIR: "D:\\pl\\install", LOCALAPPDATA: "C:\\local" },
+				"win32",
+			),
+		).toBe("D:\\pl\\install");
+		expect(
+			installerDataDir({ PRISMALENS_INSTALL_DIR: "/tmp/pl-home" }, "linux"),
+		).toBe("/tmp/pl-home");
 	});
 
 	it("is the platform's data folder otherwise", () => {
-		expect(installerDataDir({ LOCALAPPDATA: "/local" }, "win32")).toBe(
-			join("/local", "prismalens"),
+		expect(installerDataDir({ LOCALAPPDATA: "C:\\local" }, "win32")).toBe(
+			"C:\\local\\prismalens",
 		);
 		expect(installerDataDir({ XDG_DATA_HOME: "/x" }, "linux")).toBe(
-			join("/x", "prismalens"),
+			"/x/prismalens",
 		);
 	});
 });

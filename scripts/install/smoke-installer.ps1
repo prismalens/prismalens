@@ -41,7 +41,7 @@ function Healthy([string]$ws) {
 	$script:port++
 	$out = Join-Path $work "up-$script:port.out"
 	$err = Join-Path $work "up-$script:port.err"
-	$p = Start-Process -FilePath (Join-Path $bin "pl.cmd") -ArgumentList "up", "--port", "$script:port", "--workspace", $ws `
+	$p = Start-Process -FilePath (Join-Path $bin "pl.cmd") -ArgumentList "up", "--port", "$script:port", "--home", $ws `
 		-PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
 	for ($i = 0; $i -lt 90; $i++) {
 		try {

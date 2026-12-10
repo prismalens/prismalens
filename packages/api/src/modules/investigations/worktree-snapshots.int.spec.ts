@@ -63,7 +63,7 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 
 	beforeEach(() => {
 		baseDir = mkdtempSync(join(tmpdir(), "pl-snapshots-spec-"));
-		process.env.PRISMALENS_WORKSPACE_DIR = join(baseDir, "data");
+		process.env.PRISMALENS_HOME = join(baseDir, "data");
 		runId = "11111111-2222-4333-8444-555555555555";
 		loc = join(baseDir, "wt");
 		root = join(loc, `pl-${runId}`);

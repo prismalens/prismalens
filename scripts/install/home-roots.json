@@ -1,0 +1,101 @@
+{
+	"$comment": "How every copy resolves the home H and the install folder I (fslayout1 §2.1): homePaths() in @prismalens/config, the npm launcher, the WSL probe, install.sh and install.ps1. Paths are segments under a test root; the user's home is <root>/user, XDG_DATA_HOME <root>/data and LOCALAPPDATA <root>/local. In messages {home}, {install} and {value} stand for the paths and value the case names.",
+	"messages": {
+		"retired": "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME={value} (a 0.5.x workspace there is not opened by 0.6.0)",
+		"relative": "PRISMALENS_HOME must be an absolute path, got \"{value}\"",
+		"overlap": "PRISMALENS_HOME ({home}) and the install folder ({install}) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+	},
+	"cases": [
+		{
+			"name": "the defaults",
+			"env": {},
+			"home": ["user", ".prismalens"],
+			"install": {
+				"win32": ["local", "prismalens"],
+				"unix": ["data", "prismalens"]
+			}
+		},
+		{
+			"name": "PRISMALENS_HOME and PRISMALENS_INSTALL_DIR set",
+			"env": {
+				"PRISMALENS_HOME": ["elsewhere", "home"],
+				"PRISMALENS_INSTALL_DIR": ["elsewhere", "install"]
+			},
+			"home": ["elsewhere", "home"],
+			"install": {
+				"win32": ["elsewhere", "install"],
+				"unix": ["elsewhere", "install"]
+			}
+		},
+		{
+			"name": "the retired PRISMALENS_WORKSPACE_DIR, even beside PRISMALENS_HOME",
+			"env": {
+				"PRISMALENS_WORKSPACE_DIR": ["old", "workspace"],
+				"PRISMALENS_HOME": ["elsewhere", "home"]
+			},
+			"refused": "retired",
+			"value": ["old", "workspace"]
+		},
+		{
+			"name": "a relative PRISMALENS_HOME",
+			"env": { "PRISMALENS_HOME": "relative/home" },
+			"refused": "relative",
+			"value": "relative/home"
+		},
+		{
+			"name": "PRISMALENS_HOME equal to the install folder",
+			"env": {
+				"PRISMALENS_HOME": ["shared"],
+				"PRISMALENS_INSTALL_DIR": ["shared"]
+			},
+			"refused": "overlap",
+			"home": ["shared"],
+			"install": { "win32": ["shared"], "unix": ["shared"] }
+		},
+		{
+			"name": "PRISMALENS_HOME inside the install folder",
+			"env": {
+				"PRISMALENS_HOME": ["shared", "home"],
+				"PRISMALENS_INSTALL_DIR": ["shared"]
+			},
+			"refused": "overlap",
+			"home": ["shared", "home"],
+			"install": { "win32": ["shared"], "unix": ["shared"] }
+		},
+		{
+			"name": "the install folder inside PRISMALENS_HOME",
+			"env": {
+				"PRISMALENS_HOME": ["shared"],
+				"PRISMALENS_INSTALL_DIR": ["shared", "install"]
+			},
+			"refused": "overlap",
+			"home": ["shared"],
+			"install": {
+				"win32": ["shared", "install"],
+				"unix": ["shared", "install"]
+			}
+		},
+		{
+			"name": "the default install folder inside PRISMALENS_HOME",
+			"env": { "PRISMALENS_HOME": ["data"] },
+			"refused": "overlap",
+			"home": ["data"],
+			"install": {
+				"win32": ["local", "prismalens"],
+				"unix": ["data", "prismalens"]
+			},
+			"platforms": ["unix"]
+		},
+		{
+			"name": "the default install folder inside PRISMALENS_HOME",
+			"env": { "PRISMALENS_HOME": ["local"] },
+			"refused": "overlap",
+			"home": ["local"],
+			"install": {
+				"win32": ["local", "prismalens"],
+				"unix": ["data", "prismalens"]
+			},
+			"platforms": ["win32"]
+		}
+	]
+}

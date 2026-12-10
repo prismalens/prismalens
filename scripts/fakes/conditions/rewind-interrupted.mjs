@@ -54,9 +54,9 @@ function snapshot(
 async function main() {
 	const url = (arg("--url") ?? "").replace(/\/$/, "");
 	if (!url) throw new Error("Pass --url <the sim's app URL>.");
-	const workspace = process.env.PRISMALENS_WORKSPACE_DIR;
+	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace)
-		throw new Error("Set PRISMALENS_WORKSPACE_DIR to the server's workspace.");
+		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	let { api } = await connect(url);
 
 	const source = join(workspace, `rewind-shop-${Date.now()}`);

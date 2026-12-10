@@ -436,7 +436,7 @@ jobs:
           $ws = Join-Path $env:RUNNER_TEMP "draft-desktop-ws"
           $env:PRISMALENS_DESKTOP_SMOKE = $png
           $env:PRISMALENS_DESKTOP_SMOKE_LAUNCHER = "1"
-          $env:PRISMALENS_WORKSPACE_DIR = $ws
+          $env:PRISMALENS_HOME = $ws
           $env:PRISMALENS_TELEMETRY = "off"
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT)
           if (-not $shortcut.TargetPath -or -not (Test-Path -LiteralPath $shortcut.TargetPath)) {

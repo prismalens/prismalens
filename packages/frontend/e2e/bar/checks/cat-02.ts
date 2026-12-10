@@ -28,7 +28,7 @@ function freshStalled(url: string): string | null {
 		{
 			cwd: ROOT,
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_WORKSPACE_DIR: workspace },
+			env: { ...process.env, PRISMALENS_HOME: workspace },
 		},
 	);
 	return /\/threads\/([0-9a-f-]{36})/.exec(out)?.[1] ?? null;

@@ -71,6 +71,7 @@ import {
 	titleBarOverlay,
 } from "./chrome.js";
 import { firstRunPending, openWelcomeWindow } from "./first-run.js";
+import { resolveDesktopHome } from "./home.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -165,6 +166,17 @@ const DEV_URL = process.env.PRISMALENS_DESKTOP_DEV_URL;
 const POLL_MS = 15_000;
 /** Every dialog's title; the default is the package name, `@prismalens/desktop` (#673 w50). */
 const TITLE = "PrismaLens";
+
+// Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
+const desktopHome = resolveDesktopHome(
+	process.env,
+	process.platform,
+	app.isPackaged,
+);
+if ("home" in desktopHome) {
+	if (desktopHome.profile) app.setPath("userData", desktopHome.profile);
+	process.env.PRISMALENS_HOME = desktopHome.home;
+}
 /** A port chosen for this run because the workspace's own was taken; never saved. */
 let portOverride: number | null = null;
 
@@ -454,11 +466,8 @@ let distros: string[] = [];
 let defaultDistro: string | null = null;
 
 function workspaceDir(): string {
-	// Same default as `pl up`, so the CLI and the app share one workspace.
-	return (
-		process.env.PRISMALENS_WORKSPACE_DIR ??
-		path.join(app.getPath("home"), ".prismalens")
-	);
+	if ("refused" in desktopHome) throw new Error(desktopHome.refused);
+	return desktopHome.home;
 }
 
 class LaunchRefused extends Error {
@@ -639,6 +648,11 @@ async function bootWsl(): Promise<void> {
 		storeWslSettings(withCheck(wsl, name, null));
 	}
 	const probe = parseProbe(output);
+	if (probe.refused) {
+		dialog.showErrorBox("PrismaLens could not start", probe.refused);
+		app.quit();
+		throw new Leaving();
+	}
 	if (!probe.hasPl) {
 		const defaultName = wsl.distro ? null : (await listDistros()).defaultName;
 		const d = wslMissingPl(wsl.distro, defaultName);
@@ -1063,7 +1077,7 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 		journey?: { ready: string; restart: string; finish: string };
 		checkNightlyPromotion?: boolean;
 	};
-	process.env.PRISMALENS_WORKSPACE_DIR = path.dirname(control);
+	process.env.PRISMALENS_HOME = path.dirname(control);
 	delete process.env.PRISMALENS_UPDATE_CHANNEL;
 	const report = (entry: string) => appendFileSync(log, `${entry}\n`);
 	const fail = (message: string) => {
@@ -1694,7 +1708,12 @@ function afterBoot(): void {
 	startUpdateChecks();
 }
 
-if (!app.requestSingleInstanceLock()) {
+if ("refused" in desktopHome) {
+	void app.whenReady().then(() => {
+		dialog.showErrorBox("PrismaLens could not start", desktopHome.refused);
+		app.quit();
+	});
+} else if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {
 	app.on("second-instance", () => openWindow());

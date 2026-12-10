@@ -389,7 +389,7 @@ test("the packed launcher installs through it, then fetches, verifies and runs i
 	const { url } = release(join(work, "mirror"), "0.5.6");
 	const env = {
 		...process.env,
-		PRISMALENS_LAUNCHER_DIR: join(work, "cache"),
+		PRISMALENS_INSTALL_DIR: work,
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const ran = sh(pl, ["hello", "--exit", "7"], { env });

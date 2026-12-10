@@ -32,7 +32,7 @@ import { switchInstallerRuntime, type TrialDeps, takeSnapshot } from "./upgrade-
 
 describe("launcherSteps (#717)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.6" };
-	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--workspace", "/w"];
+	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--home", "/w"];
 	it("switches to a nightly through the launcher alone", () => {
 		expect(launcherSteps(info, "0.5.7-nightly.20261117.3", "/w", "linux")).toEqual({
 			steps: [sw("nightly", "--version", "0.5.7-nightly.20261117.3")],
@@ -53,7 +53,7 @@ describe("launcherSteps (#717)", () => {
 
 describe("rollbackSteps, marked --restore (#717, #1239)", () => {
 	const info = { node: "/n/node", launcher: "/usr/local/bin/pl", version: "0.5.7" };
-	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--restore", "--workspace", "/w"];
+	const sw = (...a: string[]) => ["/n/node", "/usr/local/bin/pl", "--launcher-switch", ...a, "--restore", "--home", "/w"];
 	const trial = { from: "0.5.6", to: "0.5.7", channel: "npm", startedAt: "t" };
 	it("puts back the recorded stable runtime: its launcher first, never the shared previous", () => {
 		const steps = rollbackSteps(

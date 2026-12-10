@@ -20,7 +20,7 @@ import fsModule, {
 	writeFileSync,
 } from "node:fs";
 import http from "node:http";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import {
@@ -52,7 +52,7 @@ function setup(version = "0.5.6") {
 		dir,
 		bin: installLauncher(join(dir, "pkg"), version),
 		mirror: join(dir, "mirror"),
-		cache: join(dir, "cache"),
+		cache: join(dir, "install", "npm"),
 	};
 }
 
@@ -62,7 +62,7 @@ test("1: a runtime installed for a switch survives a concurrent switch's prune",
 	release(mirror, "0.5.7-nightly.20261117.3");
 	const { url } = release(mirror, "0.5.7-nightly.20261117.4");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 		// Both orders must switch here: the older one landing second is otherwise refused (#1239).
 		PRISMALENS_ALLOW_DOWNGRADE: "1",
@@ -117,7 +117,7 @@ test("2: a crashed install's staging dir is never run, and a pointer never names
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -138,13 +138,13 @@ test("2: a crashed install's staging dir is never run, and a pointer never names
 test("3: a warm cache never runs an archive the manifest does not pin", async () => {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
-	const cache = join(dir, "cache");
+	const cache = join(dir, "install", "npm");
 	const { url } = release(mirror, "0.5.6");
 	const unpinned = installLauncher(join(dir, "unpinned"), "0.5.6");
 	assert.equal(
 		(
 			await launch(unpinned, ["--exit", "0"], {
-				PRISMALENS_LAUNCHER_DIR: cache,
+				PRISMALENS_INSTALL_DIR: dirname(cache),
 				PRISMALENS_RELEASE_BASE_URL: url,
 			})
 		).status,
@@ -154,7 +154,7 @@ test("3: a warm cache never runs an archive the manifest does not pin", async ()
 		[HOST]: "a".repeat(64),
 	});
 	const warm = await launch(pinned, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	});
 	assert.equal(warm.status, 1, `the warm cache ran: ${warm.stdout}`);
@@ -168,7 +168,7 @@ test("4: a truncated or altered entry point is quarantined and fetched once more
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -229,7 +229,7 @@ test("5: npm's cafile is read from its npmrc even when npm refuses to print its 
 		`https-proxy=http://user:pw@127.0.0.1:9\nnoproxy=127.0.0.1,localhost\ncafile=${tlsCert().file}\n`,
 	);
 	const r = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		npm_config_userconfig: npmrc,
 		NODE_EXTRA_CA_CERTS: "",
@@ -242,7 +242,7 @@ test("5: npm's cafile is read from its npmrc even when npm refuses to print its 
 	assert.doesNotMatch(r.stderr, /pw@/);
 
 	const untrusted = await launch(bin, ["--exit", "0"], {
-		PRISMALENS_LAUNCHER_DIR: join(dir, "cache-2"),
+		PRISMALENS_INSTALL_DIR: join(dir, "install-2"),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		npm_config_userconfig: join(dir, "none"),
 		NODE_EXTRA_CA_CERTS: "",
@@ -269,7 +269,7 @@ test("r3-1: repair and quarantine never move a runtime a running PrismaLens uses
 	const { dir, bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -330,7 +330,7 @@ test("r3-3: a missing, legacy or malformed install record is unverified: fetched
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const records = {
@@ -389,7 +389,7 @@ test("r3-4: a node binary damaged at the same size is found and fetched again", 
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -466,7 +466,7 @@ test("r3-5: npmrc values follow npm: inline comments, arrays, ${VAR}, and the pr
 // whose lock was moved away under it; a lock left stuck stops the racers short of their holds.
 const RACER = `
 import * as fs from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 const [src, file, inside, holds] = process.argv.slice(1);
 const m = await import(src);
 const n = { held: 0, both: 0, lost: 0, crashed: 0, broken: 0 };
@@ -703,7 +703,7 @@ test("cr-971: switching to a nightly this copy verified keeps the digest it was 
 	release(mirror, "0.5.6");
 	const { url } = release(mirror, "0.5.7-nightly.20261117.3");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const sw = [
@@ -733,11 +733,11 @@ test("cr-971: switching to a nightly this copy verified keeps the digest it was 
 async function afterStableUpgrade() {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
-	const cache = join(dir, "cache");
+	const cache = join(dir, "install", "npm");
 	release(mirror, "0.5.5");
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal(
@@ -806,7 +806,7 @@ test("cr-1015: a launch that waited never overwrites a channel switch made meanw
 	});
 	servers.push(srv);
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: srv.url,
 		NODE_EXTRA_CA_CERTS: tlsCert().file,
 	};
@@ -860,7 +860,7 @@ test("cr-1015b: a launch whose pointer changes on every try stops with an error 
 	}, 500);
 	try {
 		const r = await launch(bin, ["--exit", "0"], {
-			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_INSTALL_DIR: dirname(cache),
 			PRISMALENS_RELEASE_BASE_URL: srv.url,
 			NODE_EXTRA_CA_CERTS: tlsCert().file,
 		});
@@ -883,7 +883,7 @@ test("cr-1051: repair works when the cache folder is gone", async () => {
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const r = await launch(bin, ["--launcher-repair"], {
-		PRISMALENS_LAUNCHER_DIR: join(cache, "never-made"),
+		PRISMALENS_INSTALL_DIR: join(cache, "never-made"),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	});
 	assert.equal(r.status, 0, r.stderr);
@@ -915,7 +915,7 @@ for (const [channel, repairing, landing] of [
 		});
 		servers.push(srv);
 		const env = {
-			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_INSTALL_DIR: dirname(cache),
 			PRISMALENS_RELEASE_BASE_URL: srv.url,
 			NODE_EXTRA_CA_CERTS: tlsCert().file,
 			PRISMALENS_ALLOW_DOWNGRADE: "",
@@ -961,7 +961,7 @@ test("an uncontended repair points the pointer at the fresh copy", async () => {
 	const { bin, mirror, cache } = setup();
 	const { url } = release(mirror, "0.5.6");
 	const env = {
-		PRISMALENS_LAUNCHER_DIR: cache,
+		PRISMALENS_INSTALL_DIR: dirname(cache),
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
@@ -1007,7 +1007,7 @@ for (const [from, baseOf] of [
 			`https-proxy=http://127.0.0.1:${proxy.address().port}\n`,
 		);
 		const r = await launch(bin, ["--launcher-switch", "nightly"], {
-			PRISMALENS_LAUNCHER_DIR: cache,
+			PRISMALENS_INSTALL_DIR: dirname(cache),
 			PRISMALENS_RELEASE_BASE_URL: baseOf(mirror),
 			PRISMALENS_LAUNCHER_TIMEOUT_SECONDS: "3",
 			npm_config_userconfig: npmrc,

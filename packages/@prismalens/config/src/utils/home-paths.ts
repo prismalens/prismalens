@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * Where PrismaLens keeps everything it owns: the home `H` (PRISMALENS_HOME, data and state)
+ * and the install root `I` (PRISMALENS_INSTALL_DIR, script and npm runtimes). The launcher,
+ * the desktop's WSL probe and both install scripts carry copies of this precedence;
+ * `scripts/install/home-roots.json` pins every copy to it.
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir as osHomedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const RETIRED_WORKSPACE_VAR = "PRISMALENS_WORKSPACE_DIR";
+
+export function retiredWorkspaceMessage(value: string): string {
+	return `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${value} (a 0.5.x workspace there is not opened by 0.6.0)`;
+}
+
+export function relativeHomeMessage(value: string): string {
+	return `PRISMALENS_HOME must be an absolute path, got "${value}"`;
+}
+
+export function overlapMessage(home: string, installDir: string): string {
+	return `PRISMALENS_HOME (${home}) and the install folder (${installDir}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`;
+}
+
+export const TEST_HOME_MESSAGE =
+	"tests must set PRISMALENS_HOME to a temporary directory";
+
+export function testRootMessage(
+	home: string,
+	root: string | undefined,
+): string {
+	return root
+		? `tests must keep PRISMALENS_HOME inside the run root ${root}, got ${home}`
+		: `tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.mts to this project's Vitest config`;
+}
+
+/** A refusal of the chosen roots; nothing has been written when it is thrown. */
+export class HomePathsError extends Error {
+	override readonly name = "HomePathsError";
+}
+
+export interface HomePathsOptions {
+	/** False for a source checkout, which defaults to a dev home of its own. Detected when omitted. */
+	packed?: boolean;
+	/** The source checkout the dev home is named after. Detected when omitted. */
+	checkout?: string | null;
+	homedir?: string;
+}
+
+export interface HomePaths {
+	/** `H`: data, secrets, state, logs, worktrees. */
+	home: string;
+	/** `I`: the script installer's runtimes and receipt. */
+	installDir: string;
+	/** The npm launcher's runtimes, inside `I`. */
+	npmDir: string;
+	/** The default log folder; PRISMALENS_LOG_FILE_LOCATION still overrides it. */
+	logs: string;
+	/** Electron `userData` when it must not be the OS default (override set, or a source build); else null. */
+	desktopProfile: string | null;
+	/** One isolated agent instance's home. */
+	agentInstance(id: string): string;
+}
+
+const TEST_MARKERS = ["VITEST", "JEST_WORKER_ID"] as const;
+
+export function homePaths(
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+	options: HomePathsOptions = {},
+): HomePaths {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	const retired = env[RETIRED_WORKSPACE_VAR];
+	if (retired) throw new HomePathsError(retiredWorkspaceMessage(retired));
+	const set = env.PRISMALENS_HOME;
+	if (set && !p.isAbsolute(set))
+		throw new HomePathsError(relativeHomeMessage(set));
+	if (TEST_MARKERS.some((key) => env[key])) {
+		if (!set) throw new HomePathsError(TEST_HOME_MESSAGE);
+		const root = env.PRISMALENS_TEST_ROOT;
+		if (!root || !inside(set, root, platform))
+			throw new HomePathsError(testRootMessage(set, root));
+	}
+	const user = options.homedir ?? osHomedir();
+	const checkout =
+		options.checkout !== undefined ? options.checkout : sourceCheckout();
+	const packed = options.packed ?? checkout === null;
+	const home = set
+		? trimmed(p.normalize(set), p)
+		: packed || !checkout
+			? p.join(user, ".prismalens")
+			: devHome(user, checkout, p);
+	const installDir = env.PRISMALENS_INSTALL_DIR
+		? p.resolve(env.PRISMALENS_INSTALL_DIR)
+		: platform === "win32"
+			? p.join(
+					env.LOCALAPPDATA ?? p.join(user, "AppData", "Local"),
+					"prismalens",
+				)
+			: p.join(
+					env.XDG_DATA_HOME ?? p.join(user, ".local", "share"),
+					"prismalens",
+				);
+	if (inside(home, installDir, platform) || inside(installDir, home, platform))
+		throw new HomePathsError(overlapMessage(home, installDir));
+	return {
+		home,
+		installDir,
+		npmDir: p.join(installDir, "npm"),
+		logs: p.join(home, "logs"),
+		desktopProfile: set || !packed ? p.join(home, "desktop") : null,
+		agentInstance: (id) => p.join(home, "agents", "instances", id),
+	};
+}
+
+function trimmed(value: string, p: typeof path.posix): string {
+	const root = p.parse(value).root;
+	return value.length > root.length ? value.replace(/[\\/]+$/, "") : value;
+}
+
+/** `~/.prismalens-dev/<checkout name>-<sha8 of its path>`: one per worktree, never the installed app's. */
+export function devHome(
+	user: string,
+	checkout: string,
+	p: typeof path.posix = path,
+): string {
+	const sha8 = createHash("sha256").update(checkout).digest("hex").slice(0, 8);
+	return p.join(user, ".prismalens-dev", `${p.basename(checkout)}-${sha8}`);
+}
+
+let checkoutMemo: string | null | undefined;
+/** The PrismaLens repository this module runs from, or null when it runs from a packed build. */
+export function sourceCheckout(from?: string): string | null {
+	if (from === undefined && checkoutMemo !== undefined) return checkoutMemo;
+	let dir = from ?? path.dirname(fileURLToPath(import.meta.url));
+	let found: string | null = null;
+	for (;;) {
+		if (
+			existsSync(path.join(dir, "pnpm-workspace.yaml")) &&
+			existsSync(
+				path.join(dir, "packages", "@prismalens", "config", "package.json"),
+			)
+		) {
+			found = dir;
+			break;
+		}
+		const up = path.dirname(dir);
+		if (up === dir) break;
+		dir = up;
+	}
+	if (from === undefined) checkoutMemo = found;
+	return found;
+}
+
+/** Whether `child` is `parent` or below it, comparing real paths (case-insensitively on Windows). */
+export function inside(
+	child: string,
+	parent: string,
+	platform: NodeJS.Platform = process.platform,
+): boolean {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	const a = canonical(child, platform);
+	const b = canonical(parent, platform);
+	const fold = (s: string) => (platform === "win32" ? s.toLowerCase() : s);
+	const rel = p.relative(fold(b), fold(a));
+	return rel === "" || (!rel.startsWith("..") && !p.isAbsolute(rel));
+}
+
+/** The real path of the deepest existing ancestor, with the rest appended; normalized only off-platform. */
+function canonical(value: string, platform: NodeJS.Platform): string {
+	const p = platform === "win32" ? path.win32 : path.posix;
+	const abs = p.resolve(value);
+	if (platform !== process.platform) return abs;
+	let dir = abs;
+	const rest: string[] = [];
+	while (!existsSync(dir)) {
+		const up = p.dirname(dir);
+		if (up === dir) return abs;
+		rest.unshift(p.basename(dir));
+		dir = up;
+	}
+	try {
+		return p.join(realpathSync.native(dir), ...rest);
+	} catch {
+		return abs;
+	}
+}
