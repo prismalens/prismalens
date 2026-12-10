@@ -452,7 +452,7 @@ export class GatewayService {
 					? Promise.resolve(true)
 					: new Promise<boolean>((resolve) => {
 							const done = (ok: boolean) => {
-								clearTimeout(timer);
+								clock.clearTimeout(timer);
 								state.waiters.delete(done);
 								resolve(ok);
 							};
@@ -602,7 +602,7 @@ export class GatewayService {
 		if (!server?.once) return null;
 		await new Promise<void>((resolve) => {
 			const done = () => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				server.off?.("listening", done);
 				resolve();
 			};

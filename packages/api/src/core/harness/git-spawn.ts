@@ -146,7 +146,7 @@ export function spawnGit(
 		const onAbort = () => fail(opts.signal?.reason as Error);
 		opts.signal?.addEventListener("abort", onAbort, { once: true });
 		const done = () => {
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 			opts.signal?.removeEventListener("abort", onAbort);
 		};
 		child.on("error", (err) => {

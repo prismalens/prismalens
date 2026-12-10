@@ -43,6 +43,8 @@ export function sessionHow(o: SessionOpening, names: SessionNames): string {
 		case "handoff":
 			if (o.cause === "rewind")
 				return `New session with the conversation up to your edited message${o.forkFailed ? ` (${o.forkFailed})` : ""}. It got ${o.carried ?? "the conversation"}.`;
+			if (o.lost && !o.returnFailed)
+				return `${a} no longer had its session, so the conversation was carried over. It got ${o.carried ?? "the conversation"}.`;
 			return o.returnFailed
 				? `couldn't reopen its own session, so it got a full handoff. It got ${o.carried ?? "the conversation"}.`
 				: `handed off${o.from ? ` from ${names.agent(o.from)}` : ""}. It got ${o.carried ?? "the conversation"}.`;

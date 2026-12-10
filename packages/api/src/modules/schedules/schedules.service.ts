@@ -159,7 +159,7 @@ export class SchedulesService
 	}
 
 	onModuleDestroy(): void {
-		if (this.timer) clearInterval(this.timer);
+		if (this.timer) clock.clearInterval(this.timer);
 	}
 
 	/** Queue one evaluation; resolves when it ran. */

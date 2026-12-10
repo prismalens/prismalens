@@ -402,7 +402,7 @@ export function watchReceipt(
 	timer.unref();
 	return () => {
 		stopped = true;
-		clearInterval(timer);
+		clock.clearInterval(timer);
 	};
 }
 

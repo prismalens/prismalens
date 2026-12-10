@@ -130,8 +130,8 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	/** The database closes after this, so a pass in flight ends first. */
 	async onModuleDestroy(): Promise<void> {
-		clearTimeout(this.boot);
-		clearInterval(this.timer);
+		clock.clearTimeout(this.boot);
+		clock.clearInterval(this.timer);
 		await this.ticking?.catch(() => undefined);
 	}
 

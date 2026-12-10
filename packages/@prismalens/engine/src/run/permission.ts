@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The agent's own mode decides what it asks; the run's permission level
- * answers it (#673 w21 ruling 2026-10-10). At Ask always every ask waits on
- * the operator's Approve or Deny, and nobody answering denies it.
- */
 import { createHash, randomUUID } from "node:crypto";
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
@@ -14,6 +9,12 @@ import {
 	type AskWhy,
 	type PermissionAskOutcome,
 } from "@prismalens/contracts/schemas";
+/**
+ * The agent's own mode decides what it asks; the run's permission level
+ * answers it (#673 w21 ruling 2026-10-10). At Ask always every ask waits on
+ * the operator's Approve or Deny, and nobody answering denies it.
+ */
+import * as clock from "../clock.js";
 
 export interface PermissionOption {
 	optionId: string;
@@ -455,7 +456,7 @@ export function createAskChannel(
 			const askedAt = now();
 			const settle = (d: PermissionDecision) => {
 				if (!waiting.delete(ctx.askId)) return;
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				ctx.signal.removeEventListener("abort", onAbort);
 				resolve(d);
 				changed();
@@ -469,7 +470,7 @@ export function createAskChannel(
 			const timer =
 				windowMs === null
 					? undefined
-					: setTimeout(
+					: clock.setTimeout(
 							() =>
 								settle(
 									deny(
@@ -561,7 +562,7 @@ export function createAskChannel(
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				const settle = (o: HeldOutcome) => {
 					if (!held.delete(askId)) return;
-					if (timer) clearTimeout(timer);
+					if (timer) clock.clearTimeout(timer);
 					ctx.signal?.removeEventListener("abort", onAbort);
 					resolve(o);
 					changed();
@@ -572,7 +573,7 @@ export function createAskChannel(
 							ctx.signal && isShutdown(ctx.signal) ? "restarted" : "stopped",
 					});
 				if (ctx.timeoutMs > 0) {
-					timer = setTimeout(
+					timer = clock.setTimeout(
 						() => settle({ outcome: "expired" }),
 						ctx.timeoutMs,
 					);

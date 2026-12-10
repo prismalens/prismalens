@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Launches the harness child through `@prismalens/agent-host` (#916): the env is the
- * launch plan's, the spawn `spawnAgent`'s, the kill `killProcessTree`'s. This file adds
- * the run's wall clock and the reaping of every live harness on the way out.
- */
 import {
 	type AgentChild,
 	killProcessTree,
 	spawnAgent,
 } from "@prismalens/agent-host";
+/**
+ * Launches the harness child through `@prismalens/agent-host` (#916): the env is the
+ * launch plan's, the spawn `spawnAgent`'s, the kill `killProcessTree`'s. This file adds
+ * the run's wall clock and the reaping of every live harness on the way out.
+ */
+import * as clock from "../clock.js";
 import type {
 	HarnessChild,
 	HarnessLauncher,
@@ -58,12 +59,12 @@ export function withWallClock(
 	};
 	proc.timedOut = false;
 	if (limits?.wallClockMs && limits.wallClockMs > 0) {
-		const timer = setTimeout(() => {
+		const timer = clock.setTimeout(() => {
 			proc.timedOut = true;
 			proc.kill("SIGKILL");
 		}, limits.wallClockMs);
 		timer.unref(); // a pending deadline must not keep the event loop alive
-		child.on("close", () => clearTimeout(timer));
+		child.on("close", () => clock.clearTimeout(timer));
 	}
 	return proc;
 }

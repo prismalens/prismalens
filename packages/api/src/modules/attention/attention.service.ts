@@ -170,8 +170,8 @@ export class AttentionService
 	/** The database closes after this, so a scan in flight ends first. */
 	async beforeApplicationShutdown(): Promise<void> {
 		this.stop.abort();
-		clearInterval(this.timer);
-		clearTimeout(this.debounce);
+		clock.clearInterval(this.timer);
+		clock.clearTimeout(this.debounce);
 		await this.scanning?.catch(() => undefined);
 	}
 
@@ -193,7 +193,7 @@ export class AttentionService
 
 	private soon(): void {
 		if (this.stop.signal.aborted) return;
-		clearTimeout(this.debounce);
+		clock.clearTimeout(this.debounce);
 		this.debounce = clock.setTimeout(() => {
 			void this.scan().catch((error: unknown) =>
 				this.logger.warn(`Attention scan failed: ${String(error)}`),

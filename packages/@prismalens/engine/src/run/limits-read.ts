@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Plan limits before any run (#1180): Codex through `codex app-server`, Claude Code through
- * the Agent SDK driving the user's own `claude`. No prompt, no model call; PrismaLens reads
- * no credential, the CLI reads its own. Hooks and the MCP servers found are off for the read.
- */
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +19,12 @@ import {
 } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { LimitWindow } from "@prismalens/contracts";
+/**
+ * Plan limits before any run (#1180): Codex through `codex app-server`, Claude Code through
+ * the Agent SDK driving the user's own `claude`. No prompt, no model call; PrismaLens reads
+ * no credential, the CLI reads its own. Hooks and the MCP servers found are off for the read.
+ */
+import * as clock from "../clock.js";
 import { foundMcpNames } from "./agent-config.js";
 import { withCodexAppServer } from "./codex-app-server.js";
 import { removeRunDir } from "./harness-doctor.js";
@@ -453,7 +454,7 @@ function isoFromString(v: unknown): string | null {
 function withBudget<T>(work: Promise<T | null>, ms: number): Promise<T | null> {
 	let timer: NodeJS.Timeout | undefined;
 	const late = new Promise<null>((resolve) => {
-		timer = setTimeout(() => resolve(null), ms);
+		timer = clock.setTimeout(() => resolve(null), ms);
 	});
-	return Promise.race([work, late]).finally(() => clearTimeout(timer));
+	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
 }

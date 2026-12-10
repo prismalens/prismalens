@@ -191,7 +191,7 @@ async function within<T>(
 	try {
 		return await Promise.race([work, late]);
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 	}
 }
 
@@ -976,7 +976,7 @@ async function runbookScan(
 			return { entries: [], skipped: "the runbook scan failed" };
 		}
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		deadline.abort();
 	}
 	return {
@@ -2944,7 +2944,7 @@ async function checkoutAll<T>(
 			Array.from({ length: Math.min(CHECKOUT_CONCURRENCY, count) }, worker),
 		);
 	} finally {
-		clearTimeout(budget);
+		clock.clearTimeout(budget);
 		cancel?.removeEventListener("abort", onCancel);
 	}
 	if (cancel?.aborted)

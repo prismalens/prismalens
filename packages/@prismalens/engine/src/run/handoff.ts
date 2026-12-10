@@ -458,6 +458,8 @@ export function sessionOpening(o: {
 	} | null;
 	/** A rewind whose fork was abandoned, and why (#1193). */
 	forkFailed?: string | null;
+	/** The agent no longer had the stored session, in its words (#1334 L3-04). */
+	lost?: string | null;
 }): Omit<SessionOpening, "cause" | "harness" | "model"> {
 	const switched = o.modelFrom ? { modelFrom: o.modelFrom } : {};
 	if (o.reopen === "fork") return { how: "fork", ...switched };
@@ -466,7 +468,15 @@ export function sessionOpening(o: {
 			how: "handoff",
 			from: o.fresh?.from ?? null,
 			carried: o.fresh?.carried ?? "",
-			forkFailed: o.forkFailed.slice(0, 200),
+			forkFailed: o.forkFailed,
+		};
+	const lost = o.lost ? { lost: o.lost } : {};
+	if (o.reopen === "fresh" && o.lost && !o.back?.returnFailed)
+		return {
+			how: "handoff",
+			from: o.fresh?.from ?? null,
+			carried: o.fresh?.carried ?? "",
+			...lost,
 		};
 	if (o.reopen === "fresh")
 		return o.back?.returnFailed
@@ -474,7 +484,8 @@ export function sessionOpening(o: {
 					how: "handoff",
 					from: o.fresh?.from ?? null,
 					carried: o.fresh?.carried ?? "",
-					returnFailed: o.back.returnFailed.slice(0, 200),
+					returnFailed: o.back.returnFailed,
+					...lost,
 				}
 			: {
 					how: "load_broken",
@@ -507,7 +518,7 @@ export function sessionOpening(o: {
 			how: "handoff",
 			from: o.seed.from,
 			carried: o.seed.carried,
-			...(o.forkFailed ? { forkFailed: o.forkFailed.slice(0, 200) } : {}),
+			...(o.forkFailed ? { forkFailed: o.forkFailed } : {}),
 		};
 	return { how: "new" };
 }

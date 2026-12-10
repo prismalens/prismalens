@@ -256,7 +256,7 @@ export class BrowserHostService implements OnModuleDestroy {
 
 	/** Closes the browser after a quiet spell with no tabs; the profile stays on disk. */
 	private touch(): void {
-		clearTimeout(this.idle);
+		clock.clearTimeout(this.idle);
 		this.idle = clock.setTimeout(() => {
 			if (this.tabs.size === 0)
 				void this.engine?.context.close().catch(() => {});
@@ -275,7 +275,7 @@ export class BrowserHostService implements OnModuleDestroy {
 	}
 
 	async onModuleDestroy(): Promise<void> {
-		clearTimeout(this.idle);
+		clock.clearTimeout(this.idle);
 		for (const tab of this.tabs.values()) tab.abort.abort();
 		await this.engine?.context.close().catch(() => {});
 	}

@@ -404,7 +404,7 @@ export class TelemetryService
 
 	onModuleDestroy(): void {
 		if (this.activeInterval) {
-			clearInterval(this.activeInterval);
+			clock.clearInterval(this.activeInterval);
 			this.activeInterval = undefined;
 		}
 	}

@@ -7,6 +7,7 @@ import {
 	type CanonicalEvent,
 	fidelityAccess,
 	type InvestigationWithRelations,
+	interruptedSentence,
 	isRunStateLive,
 	type LinkTarget,
 	modelSubstituted,
@@ -983,7 +984,8 @@ export function RunPage() {
 			}
 			retrying={retrying}
 			signIn={
-				run.state === "failed" && inv?.error && failureWords(inv.error).signIn
+				inv?.cut?.cause === "sign_in" ||
+				(run.state === "failed" && inv?.error && failureWords(inv.error).signIn)
 					? signInCommand(harness?.loginHint)
 					: null
 			}
@@ -1264,10 +1266,7 @@ export function stripWords(
 						.join(", "),
 				};
 			if (inv.cut) {
-				const cut =
-					inv.cut.cause === "agent_exit"
-						? `${agent} exited`
-						: "PrismaLens restarted";
+				const cut = interruptedSentence(inv.cut.cause, agent);
 				return {
 					label: chat ? "Ask, interrupted" : `${who} interrupted`,
 					detail: notResumedReason(inv.error)

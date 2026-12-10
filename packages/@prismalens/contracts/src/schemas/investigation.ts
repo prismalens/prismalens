@@ -34,9 +34,11 @@ import {
 import { type ContextPack, ContextPackSchema } from "./context-pack.js";
 import {
 	ARTIFACT_HTML_CHARS,
+	INTERRUPT_CAUSES,
 	KEEP_WHYS,
 	MAX_ATTACHMENTS_PER_MESSAGE,
 	MESSAGE_TEXT_MAX,
+	REOPEN_REFUSALS,
 	REWIND_PATHS_MAX,
 	SUBAGENT_STATES,
 } from "./investigation-values.js";
@@ -694,14 +696,9 @@ export const SESSION_OPENINGS = [
 	"fork",
 ] as const;
 export type SessionOpeningHow = (typeof SESSION_OPENINGS)[number];
-/** What cut a turn (#1334 L3): a restart, its agent's exit, a lapsed sign-in or sleep. */
-export const INTERRUPT_CAUSES = [
-	"restart",
-	"agent_exit",
-	"sign_in",
-	"sleep",
-] as const;
+export { INTERRUPT_CAUSES, REOPEN_REFUSALS };
 export type InterruptCause = (typeof INTERRUPT_CAUSES)[number];
+export type ReopenRefusalKind = (typeof REOPEN_REFUSALS)[number];
 /** The turn an interruption cut, until Resume continues it (#1334 L3). */
 export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -751,9 +748,11 @@ export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 		/** `return`: it got a full handoff, as its session no longer held its last prompt, or never got its seed. */
 		full: z.enum(["stale", "unsent"]).optional(),
 		/** `handoff`: a return whose own session could not be reopened, and why. */
-		returnFailed: z.string().max(200).optional(),
+		returnFailed: z.string().optional(),
+		/** `handoff`: the agent no longer had the stored session, in its words (#1334 L3-04). */
+		lost: z.string().optional(),
 		/** `fresh` or `handoff` after a rewind: the agent's own fork was abandoned, and why (#1193). */
-		forkFailed: z.string().max(200).optional(),
+		forkFailed: z.string().optional(),
 		/** The PrismaLens set this session was given: its instructions revision and `pl-*` servers (#1180 §3.3). */
 		sharedSet: z
 			.object({ revision: z.string(), servers: z.array(z.string()) })
@@ -1439,6 +1438,13 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			message: z.string(),
 			/** The provider stop this error was classified as (#1101); absent for any other failure. */
 			failure: RunFailureSchema.optional(),
+			/** The agent refused to reopen the stored session, so no prompt went out (#1334 L3-04). */
+			reopen: z
+				.object({
+					kind: z.enum(REOPEN_REFUSALS),
+					said: z.string(),
+				})
+				.optional(),
 		}),
 		z.object({
 			/**

@@ -176,11 +176,11 @@ export class InvestigationStreamController {
 		);
 		// A frame with no cursor every beat: the client counts a silent stream down (#1101 category 12).
 		const beat = clock.setInterval(() => {
-			if (writer.isClosed) clearInterval(beat);
+			if (writer.isClosed) clock.clearInterval(beat);
 			else writer.sendNamed("beat", "{}");
 		}, STREAM_BEAT_MS);
 		res.on("close", () => {
-			clearInterval(beat);
+			clock.clearInterval(beat);
 			stream.stop();
 			writer.close();
 		});
