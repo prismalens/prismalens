@@ -1,41 +1,38 @@
-{
-	"$comment": "Tool-owned paths the CI sentinel allows under its ambient and temp roots (scripts/home-sentinel.mjs). Exact relative paths, never patterns; each names its owner.",
-	"exceptions": [
-		{
-			"path": "ambient/localappdata/vitest",
-			"owner": "Vitest: its API token, .vitest-secret-token"
-		},
-		{
-			"path": "ambient/appdata/Prisma",
-			"owner": "Prisma CLI, run by the database package's tests"
-		},
-		{
-			"path": "ambient/appdata/prisma-nodejs",
-			"owner": "Prisma CLI configuration"
-		},
-		{
-			"path": "ambient/localappdata/checkpoint-nodejs",
-			"owner": "Prisma's version check (checkpoint-client)"
-		},
-		{
-			"path": "ambient/xdg-cache/node",
-			"owner": "Node's corepack cache, when a test runs pnpm"
-		},
-		{
-			"path": "ambient/home/.npm",
-			"owner": "npm's cache on Unix, from the launcher tests' npm install"
-		},
-		{
-			"path": "ambient/localappdata/npm-cache",
-			"owner": "npm's cache"
-		},
-		{
-			"path": "temp/node-compile-cache",
-			"owner": "Node's module compile cache (npm enables it)"
-		},
-		{
-			"path": "ambient/home/AppData",
-			"owner": "Windows PowerShell 5.1 profile folders, under USERPROFILE"
-		}
-	]
-}
+[
+	{
+		"path": "ambient/localappdata/vitest",
+		"owner": "Vitest: its API token, .vitest-secret-token"
+	},
+	{
+		"path": "ambient/appdata/Prisma",
+		"owner": "Prisma CLI, run by the database package's tests"
+	},
+	{
+		"path": "ambient/appdata/prisma-nodejs",
+		"owner": "Prisma CLI configuration"
+	},
+	{
+		"path": "ambient/localappdata/checkpoint-nodejs",
+		"owner": "Prisma's version check (checkpoint-client)"
+	},
+	{
+		"path": "ambient/xdg-cache/node",
+		"owner": "Node's corepack cache, when a test runs pnpm"
+	},
+	{
+		"path": "ambient/home/.npm",
+		"owner": "npm's cache on Unix, from the launcher tests' npm install"
+	},
+	{
+		"path": "ambient/localappdata/npm-cache",
+		"owner": "npm's cache"
+	},
+	{
+		"path": "temp/node-compile-cache",
+		"owner": "Node's module compile cache (npm enables it)"
+	},
+	{
+		"path": "ambient/home/AppData",
+		"owner": "Windows PowerShell 5.1 profile folders, under USERPROFILE"
+	}
+]

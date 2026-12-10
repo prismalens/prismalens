@@ -60,7 +60,7 @@ export interface HomePaths {
 	installDir: string;
 	/** The npm launcher's runtimes, inside `I`. */
 	npmDir: string;
-	/** The default log folder; PRISMALENS_LOG_FILE_LOCATION still overrides it. */
+	/** PRISMALENS_LOG_FILE_LOCATION, else H/logs. */
 	logs: string;
 	/** Electron `userData` when it must not be the OS default (override set, or a source build); else null. */
 	desktopProfile: string | null;
@@ -113,7 +113,7 @@ export function homePaths(
 		home,
 		installDir,
 		npmDir: p.join(installDir, "npm"),
-		logs: p.join(home, "logs"),
+		logs: env.PRISMALENS_LOG_FILE_LOCATION || p.join(home, "logs"),
 		desktopProfile: set || !packed ? p.join(home, "desktop") : null,
 		agentInstance: (id) => p.join(home, "agents", "instances", id),
 	};

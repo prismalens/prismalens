@@ -5,7 +5,8 @@
 /**
  * The CI sentinel (fslayout1 §2.3, plan-v5 §2.6 c): test steps run with the user's home, its
  * OS data folders and the OS temp pointed at empty folders, and afterwards nothing may be in
- * them but what home-sentinel.json names, each a tool's own folder. A test, or anything it
+ * them but what home-sentinel.json names: an array of { path, owner }, each an exact relative
+ * path to a tool's own folder, never a pattern. A test, or anything it
  * starts, that writes outside its harness home fails the job.
  *
  *   home-sentinel.mjs env <dir>           make <dir>/ambient and <dir>/temp; print KEY=value lines
@@ -26,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 const EXCEPTIONS = JSON.parse(
 	readFileSync(new URL("./home-sentinel.json", import.meta.url), "utf8"),
-).exceptions;
+);
 
 /** Every variable a home or temp lookup reads, pointed into `dir`. */
 export function sentinelEnv(dir) {

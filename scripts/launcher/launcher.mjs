@@ -1356,8 +1356,9 @@ Offline
 }
 
 function option(argv, name) {
-	const i = argv.indexOf(name);
-	return i === -1 ? undefined : argv[i + 1];
+	const i = argv.findIndex((a) => a === name || a.startsWith(`${name}=`));
+	if (i === -1) return undefined;
+	return argv[i] === name ? argv[i + 1] : argv[i].slice(name.length + 1);
 }
 
 /** `--launcher-switch stable|nightly|previous`: verify first, flip the pointer last. */
@@ -1617,7 +1618,7 @@ export async function main(argv = process.argv.slice(2)) {
 		const detected = detectTarget();
 		if (detected.error) throw new LauncherError(detected.error);
 		const { target } = detected;
-		if (argv.includes("--workspace"))
+		if (argv.some((a) => a === "--workspace" || a.startsWith("--workspace=")))
 			throw new LauncherError(
 				"--workspace was replaced by --home in 0.6.0; pass --home <same folder>",
 			);
