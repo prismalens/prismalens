@@ -12,8 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { processStart } from "./process-start.js";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
@@ -23,14 +23,16 @@ import {
 	WorkspaceLockedError,
 } from "./workspace-lock.js";
 
+/** A cold Windows runner's first PowerShell can outlast the reader's own 5 s timeout. */
+const POWERSHELL_TEST_TIMEOUT_MS = 90_000;
+
 const deadPid = (): number => {
 	const child = spawnSync(process.execPath, ["-e", ""]);
 	return child.pid as number;
 };
 
 const workspace = () => mkdtempSync(join(tmpdir(), "pl-lock-"));
-const take = (dir: string, port = 3001) =>
-	acquireWorkspaceLock(dir, { port });
+const take = (dir: string, port = 3001) => acquireWorkspaceLock(dir, { port });
 const lockIn = (dir: string) => join(dir, WORKSPACE_LOCK_FILE);
 
 /** Backdate a file so a grace period has elapsed. */
@@ -52,7 +54,7 @@ describe("workspace lock (#605 edge 5)", () => {
 			"processStart",
 			"startedAt",
 		]);
-		expect(written.processStart).toBe(processStart(process.pid));
+		expect(written.processStart).toBe(ownProcessStart());
 		expect(written.processStart).toMatch(/^(ticks|ms):\d+$/);
 		expect(written.pid).toBe(process.pid);
 		expect(written.port).toBe(3161);
@@ -64,6 +66,20 @@ describe("workspace lock (#605 edge 5)", () => {
 		expect(readWorkspaceLock(dir)).toBe(null);
 	});
 
+	it(
+		"records a start token the reader's own reading of this pid accepts",
+		() => {
+			const dir = workspace();
+			const release = take(dir);
+			const written = JSON.parse(readFileSync(lockIn(dir), "utf8"));
+			const read = processStart(process.pid);
+			expect(read).toMatch(/^(ticks|ms):\d+$/);
+			expect(sameProcess(written.processStart, read)).toBe(true);
+			release();
+		},
+		POWERSHELL_TEST_TIMEOUT_MS,
+	);
+
 	it("records the bind host when given, and a 0.5.0 lock without one still parses (#763)", () => {
 		const dir = workspace();
 		const release = acquireWorkspaceLock(dir, { port: 6473, host: "0.0.0.0" });
@@ -71,7 +87,11 @@ describe("workspace lock (#605 edge 5)", () => {
 		release();
 		writeFileSync(
 			lockIn(dir),
-			JSON.stringify({ pid: process.pid, port: 3001, startedAt: new Date().toISOString() }),
+			JSON.stringify({
+				pid: process.pid,
+				port: 3001,
+				startedAt: new Date().toISOString(),
+			}),
 		);
 		expect(readWorkspaceLock(dir)).toMatchObject({ port: 3001 });
 		expect(readWorkspaceLock(dir)?.host).toBeUndefined();
@@ -160,7 +180,10 @@ describe("workspace lock (#605 edge 5)", () => {
 			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
 		);
 		const stealPath = `${lockIn(dir)}.steal`;
-		writeFileSync(stealPath, JSON.stringify({ pid: deadPid(), startedAt: "t" }));
+		writeFileSync(
+			stealPath,
+			JSON.stringify({ pid: deadPid(), startedAt: "t" }),
+		);
 
 		expect(() => take(dir, 3164)).toThrow(/was interrupted/i);
 		expect(() => take(dir, 3164)).toThrow(stealPath);
@@ -233,19 +256,29 @@ describe("workspace lock (#605 edge 5)", () => {
 });
 
 // #1356: a pid the OS handed to an unrelated process after the owner died.
-describe("a lock whose pid was reused (#1356)", () => {
+describe("a lock whose pid was reused (#1356)", {
+	timeout: POWERSHELL_TEST_TIMEOUT_MS,
+}, () => {
 	const children: ReturnType<typeof spawn>[] = [];
+	// Warm PowerShell, so a reader's null below is its answer, not its 5 s timeout.
+	beforeAll(() => {
+		const warmed = [1, 2, 3, 4].some(() => processStart(process.pid) !== null);
+		expect(warmed).toBe(true);
+	}, POWERSHELL_TEST_TIMEOUT_MS);
 	afterEach(() => {
 		vi.useRealTimers();
 		for (const c of children.splice(0)) c.kill();
 	});
-	const liveChild = (): { pid: number; token: string } => {
+	const livePid = (): number => {
 		const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], {
 			stdio: "ignore",
 			windowsHide: true,
 		});
 		children.push(child);
-		const pid = child.pid as number;
+		return child.pid as number;
+	};
+	const liveChild = (): { pid: number; token: string } => {
+		const pid = livePid();
 		const token = processStart(pid);
 		if (token === null) throw new Error(`cannot read the start of pid ${pid}`);
 		return { pid, token };
@@ -259,7 +292,12 @@ describe("a lock whose pid was reused (#1356)", () => {
 		dir: string,
 		pid: number,
 		extra: { processStart?: string; startedAt?: string },
-	): { pid: number; port: number; startedAt: string; processStart?: string } => {
+	): {
+		pid: number;
+		port: number;
+		startedAt: string;
+		processStart?: string;
+	} => {
 		const owner = {
 			pid,
 			port: 3170,
@@ -301,7 +339,7 @@ describe("a lock whose pid was reused (#1356)", () => {
 		expect(readWorkspaceLock(dir)).toMatchObject({
 			pid: process.pid,
 			port: 3171,
-			processStart: processStart(process.pid),
+			processStart: ownProcessStart(),
 		});
 		release();
 	});
@@ -315,7 +353,7 @@ describe("a lock whose pid was reused (#1356)", () => {
 
 	it("reads held for a live pid in a lock written before processStart existed", () => {
 		const dir = workspace();
-		const { pid } = liveChild();
+		const pid = livePid();
 		const owner = lockFor(dir, pid, {});
 		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
 	});
@@ -415,7 +453,7 @@ describe("a lock whose pid was reused (#1356)", () => {
 	it("reports a .steal sidecar without processStart as held while its pid is alive", () => {
 		const dir = workspace();
 		deadLock(dir);
-		const { pid } = liveChild();
+		const pid = livePid();
 		writeFileSync(
 			stealPathOf(dir),
 			JSON.stringify({ pid, startedAt: new Date().toISOString() }),

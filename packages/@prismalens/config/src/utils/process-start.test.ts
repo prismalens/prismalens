@@ -4,9 +4,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
 	linuxStartTicks,
+	ownProcessStart,
 	type ProcessStart,
 	processStart,
 	sameProcess,
@@ -39,7 +40,9 @@ describe("linuxStartTicks (#1356)", () => {
 	});
 
 	it("is null when field 22 is not a number", () => {
-		expect(linuxStartTicks(statLine("node", 1).replace(" 1 11 12", " x 11 12"))).toBe(null);
+		expect(
+			linuxStartTicks(statLine("node", 1).replace(" 1 11 12", " x 11 12")),
+		).toBe(null);
 	});
 });
 
@@ -65,11 +68,24 @@ describe("sameProcess (#1356)", () => {
 	});
 });
 
+/** A cold Windows runner's first PowerShell can outlast the reader's own 5 s timeout. */
+const POWERSHELL_TEST_TIMEOUT_MS = 90_000;
+
 describe("processStart (#1356)", () => {
-	it("is null for a pid that has exited", () => {
-		const dead = spawnSync(process.execPath, ["-e", ""]).pid as number;
-		expect(processStart(dead)).toBe(null);
-	});
+	// Warm PowerShell, so a null below is the reader's answer, not its 5 s timeout.
+	beforeAll(() => {
+		const warmed = [1, 2, 3, 4].some(() => processStart(process.pid) !== null);
+		expect(warmed).toBe(true);
+	}, POWERSHELL_TEST_TIMEOUT_MS);
+
+	it(
+		"is null for a pid that has exited",
+		() => {
+			const dead = spawnSync(process.execPath, ["-e", ""]).pid as number;
+			expect(processStart(dead)).toBe(null);
+		},
+		POWERSHELL_TEST_TIMEOUT_MS,
+	);
 
 	it("is null on a platform it does not support", () => {
 		expect(processStart(process.pid, "aix")).toBe(null);
@@ -101,10 +117,14 @@ describe("processStart (#1356)", () => {
 	it.skipIf(process.platform !== "win32")(
 		"is the CIM creation time of a child within 2 s, when the child is older than that (skipped off Windows: reads Get-Process; the Linux and macOS readers have their own tests)",
 		async () => {
-			const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], {
-				stdio: "ignore",
-				windowsHide: true,
-			});
+			const child = spawn(
+				process.execPath,
+				["-e", "setTimeout(()=>{},60000)"],
+				{
+					stdio: "ignore",
+					windowsHide: true,
+				},
+			);
 			try {
 				await sleep(2_500);
 				const pid = child.pid as number;
@@ -130,5 +150,42 @@ describe("processStart (#1356)", () => {
 				child.kill();
 			}
 		},
+		POWERSHELL_TEST_TIMEOUT_MS,
+	);
+});
+
+describe("ownProcessStart (#1356)", () => {
+	it.each(["win32", "darwin"] as const)(
+		"is `ms:` plus performance.timeOrigin rounded, on %s",
+		(platform) => {
+			expect(ownProcessStart(platform)).toBe(
+				`ms:${Math.round(performance.timeOrigin)}`,
+			);
+		},
+	);
+
+	it("is null on a platform it does not support", () => {
+		expect(ownProcessStart("aix")).toBe(null);
+	});
+
+	it.skipIf(process.platform !== "linux")(
+		"is the ticks: token of /proc/self/stat on linux (skipped off Linux: no /proc; CI: ubuntu-latest)",
+		() => {
+			const stat = readFileSync("/proc/self/stat", "utf8");
+			const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+			expect(ownProcessStart("linux")).toBe(`ticks:${after[19]}`);
+		},
+	);
+
+	it(
+		"matches what processStart reads for this pid, within the 2 s tolerance sameProcess applies",
+		() => {
+			const own = ownProcessStart();
+			const read = processStart(process.pid);
+			expect(own).toMatch(/^(ticks|ms):\d+$/);
+			expect(read).toMatch(/^(ticks|ms):\d+$/);
+			expect(sameProcess(own as string, read)).toBe(true);
+		},
+		POWERSHELL_TEST_TIMEOUT_MS,
 	);
 });
