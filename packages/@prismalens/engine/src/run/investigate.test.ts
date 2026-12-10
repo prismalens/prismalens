@@ -3636,6 +3636,88 @@ describe("runInvestigation follow-up reopen refusals (#1334 L3-04)", () => {
 		expect(prompts[0]?.raw).toContain("STORED: turn 1 context");
 	});
 
+	describe("a requested secret across character 200 of a refusal reason (#1334)", () => {
+		const secret = "wxyz-0123456789-QRSTUV";
+		const filler = "a".repeat(190);
+		const refusal = `${filler}${secret} and more`;
+		const redactedRefusal = `${filler}[redacted] and more`;
+		const fragments = [secret.slice(0, 8), secret.slice(-8)];
+		const sessionOpened = (events: { kind: string }[]) => events.find((e) => e.kind === "session_opened");
+		const fresh = async () => ({ text: "STORED: turn 1 context", from: "opencode", carried: "1 message", omitted: null });
+		const via = { harness: "opencode", model: null, accessLevel: null } as const;
+		const leaked = (events: unknown[], runDir: string) =>
+			[JSON.stringify(events), readFileSync(join(runDir, "transcript.jsonl"), "utf8")].map((s) =>
+				fragments.filter((f) => s.includes(f)),
+			);
+
+		it("is redacted whole from `lost` in the stored event and the transcript", async () => {
+			const { events, runDir } = await collect("resume", {
+				env: {
+					...process.env,
+					FAKE_ACP_MODE: "resume",
+					FAKE_LOAD_SESSION: "1",
+					FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: refusal }),
+				},
+				resume: { sessionId: "ses_old", fresh, via, text: "Why the pool?", mode: "queue", heads: [] },
+				secrets: [secret],
+			});
+			expect([sessionOpened(events), leaked(events, runDir)]).toMatchObject([
+				{ kind: "session_opened", how: "handoff", lost: redactedRefusal },
+				[[], []],
+			]);
+		});
+
+		it("is redacted whole from `returnFailed` in the stored event and the transcript", async () => {
+			const { events, runDir } = await collect("resume", {
+				env: {
+					...process.env,
+					FAKE_ACP_MODE: "resume",
+					FAKE_LOAD_SESSION: "1",
+					FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: refusal }),
+				},
+				resume: {
+					sessionId: "ses_old",
+					fresh,
+					via,
+					text: "Why the pool?",
+					mode: "queue",
+					heads: [],
+					back: { from: "Claude Code", full: { text: "missed context note", carried: "1 message" } },
+				},
+				secrets: [secret],
+			});
+			expect([sessionOpened(events), leaked(events, runDir)]).toMatchObject([
+				{ kind: "session_opened", how: "handoff", returnFailed: redactedRefusal },
+				[[], []],
+			]);
+		});
+
+		it("is redacted whole from `forkFailed` in the stored event and the transcript", async () => {
+			const { events, runDir } = await collect("resume", {
+				env: {
+					...process.env,
+					FAKE_ACP_MODE: "resume",
+					FAKE_LOAD_SESSION: "1",
+					FAKE_FORK: "1",
+					FAKE_OPEN_ERROR: JSON.stringify({ code: -32603, message: refusal }),
+				},
+				resume: {
+					fresh,
+					via,
+					fork: { from: "ses_old", messageId: "m_agent", adapter: "0", tail: { prompts: 1, text: "REPLAYED" } },
+					text: "Why the pool?",
+					mode: "queue",
+					heads: [],
+				},
+				secrets: [secret],
+			});
+			expect([sessionOpened(events), leaked(events, runDir)]).toMatchObject([
+				{ kind: "session_opened", how: "handoff", forkFailed: `the fork did not load: ${redactedRefusal}` },
+				[[], []],
+			]);
+		});
+	});
+
 	it.each([
 		{
 			name: "auth (-32000)",

@@ -261,6 +261,10 @@ describe("InterruptedDock", () => {
 				?.click(),
 		);
 		expect(
+			document.body.querySelector('[data-testid="sign-in-command"] code')
+				?.textContent,
+		).toBe("codex login");
+		expect(
 			document.body.querySelector('[data-testid="sign-in-on-host"] p')
 				?.textContent,
 		).toBe(
