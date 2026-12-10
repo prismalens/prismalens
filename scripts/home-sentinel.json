@@ -81,6 +81,14 @@
 		"owner": "Google Chrome's per-user settings, from the browser engine tests"
 	},
 	{
+		"path": "ambient/xdg-cache/fontconfig",
+		"owner": "Fontconfig's font cache, built when the browser engine tests start Chrome on Linux"
+	},
+	{
+		"path": "ambient/xdg-data/pki",
+		"owner": "Chrome's NSS certificate database on Linux, from the browser engine tests"
+	},
+	{
 		"path": "ambient/xdg-config/microsoft-edge",
 		"owner": "Microsoft Edge's per-user settings, from the browser engine tests"
 	},
