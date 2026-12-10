@@ -83,14 +83,14 @@ jobs:
 
   # Main's head as `<next patch>-nightly.<date>.<run>` (#1024): a draft prerelease gets the standalone archives and
   # SHA256SUMS, then publishes. npm carries stable launchers only; they switch to a nightly in the app (#717).
-  # Off until NIGHTLY_PUBLISH is "true" (RELEASING.md).
+  # Off until NIGHTLY_PUBLISH is "true", for a dispatch with `publish` too (RELEASING.md).
   nightly-draft:
     name: Draft the nightly
     needs: proofs
     if: >-
       needs.proofs.result == 'success' && github.ref == 'refs/heads/main' && !inputs.ref &&
-      ((github.event_name == 'schedule' && vars.NIGHTLY_PUBLISH == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish))
+      vars.NIGHTLY_PUBLISH == 'true' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -262,9 +262,11 @@ jobs:
           gh release view "$TAG" --json body --jq .body -R "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
           grep -qF "$NOTE" "$RUNNER_TEMP/notes.md" || { printf '\n%s\n' "$NOTE" >> "$RUNNER_TEMP/notes.md"; gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md" -R "$GITHUB_REPOSITORY"; }
 
+  # The `publish` environment is the live hold: parked, it admits no branch and this job never starts.
   publish:
     name: Publish the nightly
     needs: [nightly-draft, nightly-sums]
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -320,6 +322,7 @@ jobs:
   nightly-package-managers:
     name: Update the nightly Homebrew and Scoop packages
     needs: [nightly-draft, nightly-sums, publish]
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

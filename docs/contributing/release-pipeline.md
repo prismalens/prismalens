@@ -11,7 +11,7 @@ Three packages publish to npm: `prismalens` (the CLI), `@prismalens/agent-adapte
 ## The flow
 
 1. On push to `main`, release-please reads the conventional-commit titles and opens or updates a draft release PR (`draft-pull-request`) with the version and changelog. `CI gate` is red on purpose while it is a draft, so it cannot merge before a run on its own head. It runs only while the repository variable `RELEASE_ENABLED` is `true`.
-2. Merging that PR runs the release draft-first, in one `release.yml` run, because the repository has immutable releases on and GitHub refuses any upload to a published release (#717):
+2. Merging that PR runs the release draft-first, in one `release.yml` run, because GitHub refuses any upload to a published, immutable release (#717):
    1. release-please creates the tag and a draft release (`draft` and `force-tag-creation` in `release-please-config.json`; a draft has no tag without the forced one).
    2. `build-standalone-cli.yml` and `build-desktop-app.yml`, called with the tag, attach the archives, SBOM, `install.sh`, `install.ps1` and desktop zips to the draft.
    3. The `sums` job writes one `SHA256SUMS` over every asset and one build-provenance attestation over it, then uploads `SHA256SUMS`.
@@ -20,7 +20,8 @@ Three packages publish to npm: `prismalens` (the CLI), `@prismalens/agent-adapte
    6. `publish-release` makes the release public, which makes it immutable.
    7. `npm` publishes that same file (`pack-launcher.mjs --publish --tarball`), refusing unless the public release downloads anonymously and holds the digests it pins. It uses npm trusted publishing (OIDC) and `NPM_CONFIG_PROVENANCE=true`, so a publish without provenance fails. It runs after the release is public because the in-app update notice reads `releases/latest`.
    8. The Homebrew tap and Scoop bucket are updated from the published `SHA256SUMS`, failing when `PACKAGE_MANAGERS_TOKEN` is unset, then installed from on macOS and Windows runners.
-3. Publishing the release with `RELEASE_PAT`, so the event reaches other workflows, also starts the registry-mode `cross-os-smoke` run against that version.
+   Steps 6 to 8's writes, and the nightly's `publish` and `nightly-package-managers`, run in the `publish` environment, checked at job start, re-runs included; admitting no branch holds them.
+3. Publishing the release with `RELEASE_PAT` also starts the registry-mode `cross-os-smoke` run against that version.
 
 A hand-run `gh workflow run release.yml -f tag=<tag>` refuses a release that is not a draft. A version older than the latest release goes to npm under the `previous` dist-tag, unmarked as latest, and leaves the tap and bucket alone.
 

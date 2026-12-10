@@ -965,12 +965,21 @@ const STATUS_FUNCTION = /\b(always|success|failure|cancelled)\(\)/;
  * Which release.yml jobs run, by GitHub's rules: an `if` without a status function also needs
  * every ancestor to have succeeded. A job that runs ends as `ends[job]`, else success.
  */
-function simulate({ event, inputs = {}, enabled = "true", ends = {} }) {
-	const { jobs } = workflow("release.yml");
+function simulate({
+	file = "release.yml",
+	event,
+	ref = "refs/heads/main",
+	inputs = {},
+	enabled = "true",
+	vars = { RELEASE_ENABLED: enabled },
+	ends = {},
+}) {
+	const { jobs } = workflow(file);
 	const results = {};
 	const outputs = {
 		"release-please": { created: event === "push" ? "true" : "", pr: "" },
 		"publish-release": { latest: "true" },
+		"nightly-draft": { build: "true" },
 	};
 	const run = (id) => {
 		if (results[id]) return results[id];
@@ -1001,8 +1010,8 @@ function simulate({ event, inputs = {}, enabled = "true", ends = {} }) {
 		)(
 			needs,
 			inputs,
-			{ RELEASE_ENABLED: enabled },
-			{ event_name: event },
+			vars,
+			{ event_name: event, ref },
 			() => true,
 			() => succeeded,
 			() => false,
@@ -1127,6 +1136,115 @@ test("a dry run whose draft job fails does not run the Windows gate, with or wit
 			["draft", "release-please"],
 			`RELEASE_ENABLED=${enabled}`,
 		);
+});
+
+// The 0.5 publishing hold (#1400): NIGHTLY_PUBLISH parks drafting on both triggers, and every job
+// that writes a public release or package waits on the `publish` environment, checked at job start.
+const nightly = (event, { publish, inputs = {}, ref } = {}) =>
+	ran(
+		simulate({
+			file: "nightly.yml",
+			event,
+			ref,
+			inputs,
+			vars: { NIGHTLY_ENABLED: "true", NIGHTLY_PUBLISH: publish },
+		}),
+	);
+
+const NIGHT_PROOFS = [
+	"harness-admission-live",
+	"live-pack",
+	"macos-journeys",
+	"packed-intake-live",
+	"proofs",
+	"report",
+	"windows-journeys",
+];
+const NIGHT_PUBLICATION = [
+	"nightly-desktop",
+	"nightly-draft",
+	"nightly-package-managers",
+	"nightly-sums",
+	"nightly-standalone",
+	"publish",
+];
+const DISPATCH_PROOFS = [
+	"macos-journeys",
+	"proofs",
+	"report",
+	"windows-journeys",
+];
+
+test("with NIGHTLY_PUBLISH unset or false, a scheduled night runs every proof, the Windows jobs included, and drafts nothing", () => {
+	for (const publish of [undefined, "", "false"])
+		assert.deepEqual(
+			nightly("schedule", { publish }),
+			NIGHT_PROOFS,
+			`NIGHTLY_PUBLISH=${publish}`,
+		);
+});
+
+test("with NIGHTLY_PUBLISH unset or false, a publish=true dispatch on main runs the proofs and drafts nothing", () => {
+	for (const publish of [undefined, "", "false"])
+		assert.deepEqual(
+			nightly("workflow_dispatch", { publish, inputs: { publish: true } }),
+			DISPATCH_PROOFS,
+			`NIGHTLY_PUBLISH=${publish}`,
+		);
+});
+
+test("with NIGHTLY_PUBLISH true, a scheduled night and a publish=true dispatch on main draft and publish", () => {
+	assert.deepEqual(
+		nightly("schedule", { publish: "true" }),
+		[...NIGHT_PROOFS, ...NIGHT_PUBLICATION].sort(),
+	);
+	assert.deepEqual(
+		nightly("workflow_dispatch", {
+			publish: "true",
+			inputs: { publish: true },
+		}),
+		[...DISPATCH_PROOFS, ...NIGHT_PUBLICATION].sort(),
+	);
+});
+
+test("with NIGHTLY_PUBLISH true, a dispatch without publish, with a ref, or off main drafts nothing", () => {
+	assert.deepEqual(
+		nightly("workflow_dispatch", {
+			publish: "true",
+			inputs: { publish: false },
+		}),
+		DISPATCH_PROOFS,
+	);
+	assert.deepEqual(
+		nightly("workflow_dispatch", {
+			publish: "true",
+			inputs: { publish: true, ref: "abc123" },
+		}),
+		DISPATCH_PROOFS,
+	);
+	assert.deepEqual(
+		nightly("workflow_dispatch", {
+			publish: "true",
+			ref: "refs/heads/feature",
+			inputs: { publish: true },
+		}),
+		DISPATCH_PROOFS,
+	);
+});
+
+test("exactly the jobs that publish a release or a package declare the publish environment", () => {
+	const declared = ["nightly.yml", "release.yml"].flatMap((file) =>
+		Object.entries(workflow(file).jobs)
+			.filter(([, job]) => job.environment !== undefined)
+			.map(([id, job]) => `${file}:${id}=${JSON.stringify(job.environment)}`),
+	);
+	assert.deepEqual(declared.sort(), [
+		'nightly.yml:nightly-package-managers="publish"',
+		'nightly.yml:publish="publish"',
+		'release.yml:npm="publish"',
+		'release.yml:package-managers="publish"',
+		'release.yml:publish-release="publish"',
+	]);
 });
 
 test("a failed Windows gate leaves publish-release, mirror, mirror-notes, npm, package-managers and verify-install skipped", () => {

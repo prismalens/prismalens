@@ -553,6 +553,9 @@ jobs:
     name: Publish the release
     needs: [draft, sums, inventory, upgrade-chain, release-side-checks, windows-draft-install]
     if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
+    # The `publish` environment is the live hold on every public write: parked, it admits no branch,
+    # so this job, npm and package-managers never start, even on a re-run (RELEASING.md).
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One release promotes at a time across every ref, and `latest` is decided then, not when
@@ -618,6 +621,7 @@ jobs:
   npm:
     name: Publish to npm
     needs: [draft, publish-release, launcher, upgrade-chain, release-side-checks]
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # One npm publish at a time across every ref, from reading npm's `latest` to publishing,
@@ -676,6 +680,7 @@ jobs:
       queue: max
     needs: [draft, publish-release]
     if: needs.publish-release.outputs.latest == 'true'
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
