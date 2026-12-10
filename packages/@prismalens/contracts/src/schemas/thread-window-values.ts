@@ -115,18 +115,40 @@ export function interruptedSentence(
 	cause: InterruptCause | null | undefined,
 	agent = "the agent",
 ): string {
-	const when = interruptedWhen(cause, agent);
-	return when.charAt(0).toUpperCase() + when.slice(1);
+	return capital(interruptedWhen(cause, agent));
 }
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What happened at the moment a turn was cut, as a sentence start: "{…} at 18:41". */
 export function interruptedAt(
 	cause: InterruptCause | null | undefined,
 	agent = "the agent",
 ): string {
-	return (cause ?? "restart") === "restart"
-		? "PrismaLens stopped"
-		: interruptedSentence(cause, agent);
+	const c = cause ?? "restart";
+	if (c === "restart") return "PrismaLens stopped";
+	// The refusal's time is known, not when the sign-in lapsed.
+	if (c === "sign_in") return `${capital(agent)} asked for a new sign-in`;
+	return interruptedSentence(cause, agent);
+}
+
+/** The thread-status reason for a cut turn; a refused reopen never started, so it is not "mid-run". */
+export function interruptedStatus(
+	cause: InterruptCause | null | undefined,
+): string {
+	const c = cause ?? "restart";
+	switch (c) {
+		case "sign_in":
+			return "Sign in again to resume";
+		case "reopen":
+			return "Its session didn't reopen";
+		case "restart":
+		case "agent_exit":
+		case "sleep":
+			return `${interruptedSentence(c)} mid-run`;
+		default:
+			return c satisfies never;
+	}
 }
 
 /** The rail entry an event makes, or null: messages get a tick, breaks and products a mark. */

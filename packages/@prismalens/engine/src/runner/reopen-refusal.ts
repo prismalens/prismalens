@@ -21,6 +21,9 @@ export type ReopenRefusal = {
 export class AcpTimeoutError extends Error {}
 
 /** A load or resume the agent refused for any reason but a missing session. */
+/** A Stop while the session was still reopening: a cancellation, never a refusal. */
+export class OpenStopped extends Error {}
+
 export class ReopenRefused extends Error {
 	constructor(readonly refusal: ReopenRefusal) {
 		super(refusal.said);

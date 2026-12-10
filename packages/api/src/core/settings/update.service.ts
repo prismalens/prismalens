@@ -163,7 +163,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	onModuleDestroy(): void {
-		clearInterval(this.timer);
+		clock.clearInterval(this.timer);
 	}
 
 	async prefs(): Promise<StoredPrefs> {
@@ -492,11 +492,11 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			}, INSTALL_TIMEOUT_MS);
 			timer.unref?.();
 			child.on("error", (e) => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				resolve(`Couldn't run the installer: ${e.message}`);
 			});
 			child.on("exit", (code) => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				resolve(
 					code === 0 ? null : last || `The installer exited with code ${code}.`,
 				);

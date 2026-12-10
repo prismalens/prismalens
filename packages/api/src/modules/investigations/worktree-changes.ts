@@ -437,7 +437,7 @@ function beforeDeadline<T>(work: Promise<T>, until: number): Promise<T | null> {
 	const late = new Promise<null>((resolve) => {
 		timer = clock.setTimeout(() => resolve(null), left);
 	});
-	return Promise.race([work, late]).finally(() => clearTimeout(timer));
+	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
 }
 
 /** A new file past this is listed with no count, as a binary one is. */

@@ -141,16 +141,16 @@ export class StreamRelayService implements OnModuleDestroy {
 	}
 
 	onModuleDestroy() {
-		clearInterval(this.sweepInterval);
+		clock.clearInterval(this.sweepInterval);
 		for (const detach of this.attached.values()) detach();
 		this.attached.clear();
 		this.emitter.removeAllListeners();
 		for (const timer of this.cleanupTimers.values()) {
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 		}
 		this.cleanupTimers.clear();
 		for (const timer of this.terminalTimers) {
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 		}
 		this.terminalTimers.clear();
 		this.buffers.clear();
@@ -211,7 +211,7 @@ export class StreamRelayService implements OnModuleDestroy {
 	private clearCleanupTimer(investigationId: string): void {
 		const timer = this.cleanupTimers.get(investigationId);
 		if (timer === undefined) return;
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		this.cleanupTimers.delete(investigationId);
 	}
 
@@ -342,7 +342,7 @@ export class StreamRelayService implements OnModuleDestroy {
 		this.terminalTimers.add(timer);
 		return {
 			unsubscribe: () => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				this.terminalTimers.delete(timer);
 			},
 		};

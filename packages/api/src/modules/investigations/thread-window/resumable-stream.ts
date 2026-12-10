@@ -136,7 +136,7 @@ export class ResumableStream {
 	stop(): void {
 		if (this.closed) return;
 		this.closed = true;
-		if (this.tick) clearInterval(this.tick);
+		if (this.tick) clock.clearInterval(this.tick);
 		for (const off of this.unsubscribe) off();
 		this.unsubscribe = [];
 	}

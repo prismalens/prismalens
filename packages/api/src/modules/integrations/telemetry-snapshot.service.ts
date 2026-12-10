@@ -131,7 +131,7 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
 			ms,
 		);
 	});
-	return Promise.race([work, late]).finally(() => clearTimeout(timer));
+	return Promise.race([work, late]).finally(() => clock.clearTimeout(timer));
 }
 
 /** Every source in parallel, each under its own limit; one that fails is skipped with its reason. */

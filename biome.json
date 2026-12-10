@@ -258,6 +258,17 @@
 			]
 		},
 		{
+			"path": "./tools/lint/no-direct-timers.grit",
+			"includes": [
+				"packages/@prismalens/engine/src/**/*.ts",
+				"!packages/@prismalens/engine/src/**/*.test.ts",
+				"!packages/@prismalens/engine/src/clock.ts",
+				"packages/api/src/**/*.ts",
+				"!packages/api/src/**/*.spec.ts",
+				"!packages/api/src/infrastructure/dispatch/process-signals.ts"
+			]
+		},
+		{
 			"path": "./tools/lint/small-spec-no-child-process.grit",
 			"includes": [
 				"packages/api/src/**/*.spec.ts",

@@ -134,6 +134,19 @@ export type InvestigationWithRelations = Investigation & {
 	recommendations: Recommendation[];
 };
 
+/** Waits before each retry of a busy status write: three attempts in all. */
+const STATUS_WRITE_BACKOFF_MS = [100, 400];
+
+/** SQLite busy or locked, or a Prisma transaction that could not start or expired. */
+function isBusyWrite(err: unknown): boolean {
+	const code = (err as { code?: unknown } | null)?.code;
+	const message = err instanceof Error ? err.message : String(err);
+	return (
+		code === "P2034" ||
+		/database is locked|SQLITE_BUSY|Transaction API error/.test(message)
+	);
+}
+
 @Injectable()
 export class InvestigationsService {
 	private readonly logger = new Logger(InvestigationsService.name);
@@ -365,6 +378,32 @@ export class InvestigationsService {
 	 * cancelled (#673 w59). The guards ride in the UPDATE's WHERE so check-and-write
 	 * is one statement; a blocked (or missing-row) write returns null.
 	 */
+	/**
+	 * A status write that never reads as a skip when it threw: a busy or expired write retries,
+	 * then logs and rethrows. Only a guarded write that matched no row returns null (#1334).
+	 */
+	private async writeStatus(
+		id: string,
+		status: string,
+		updateData: Record<string, unknown>,
+	): Promise<Investigation | null> {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await this.applyStatusUpdate(id, status, updateData);
+			} catch (err) {
+				const backoff = STATUS_WRITE_BACKOFF_MS[attempt - 1];
+				if (backoff !== undefined && isBusyWrite(err)) {
+					await clock.sleep(backoff);
+					continue;
+				}
+				this.logger.error(
+					`Status write "${status}" for investigation ${id} failed: ${err instanceof Error ? err.message : String(err)}`,
+				);
+				throw err;
+			}
+		}
+	}
+
 	private async applyStatusUpdate(
 		id: string,
 		status: string,
@@ -413,24 +452,20 @@ export class InvestigationsService {
 		id: string,
 		status: string,
 	): Promise<Investigation | null> {
-		try {
-			const updateData: Record<string, unknown> = {
-				status,
-				updatedAt: clock.date(),
-			};
+		const updateData: Record<string, unknown> = {
+			status,
+			updatedAt: clock.date(),
+		};
 
-			if (status === "running") {
-				updateData.startedAt = clock.date();
-			}
-
-			if (isWorkflowTerminal(status)) {
-				updateData.completedAt = clock.date();
-			}
-
-			return await this.applyStatusUpdate(id, status, updateData);
-		} catch {
-			return null;
+		if (status === "running") {
+			updateData.startedAt = clock.date();
 		}
+
+		if (isWorkflowTerminal(status)) {
+			updateData.completedAt = clock.date();
+		}
+
+		return await this.writeStatus(id, status, updateData);
 	}
 
 	async updateStatusInternal(
@@ -452,45 +487,41 @@ export class InvestigationsService {
 			endReason?: RunEndReason;
 		},
 	): Promise<Investigation | null> {
-		try {
-			const updateData: Record<string, unknown> = {
-				status,
-				updatedAt: clock.date(),
-			};
+		const updateData: Record<string, unknown> = {
+			status,
+			updatedAt: clock.date(),
+		};
 
-			if (status === "running" && startedAt) {
-				updateData.startedAt = startedAt;
-			} else if (status === "running") {
-				updateData.startedAt = clock.date();
-			}
-
-			if (isWorkflowTerminal(status)) {
-				updateData.completedAt = clock.date();
-			}
-
-			if (error) {
-				updateData.error = error;
-			}
-
-			if (harnessThreadId) {
-				updateData.harnessThreadId = harnessThreadId;
-			}
-			if (facts?.harness) updateData.harness = facts.harness;
-			if (facts?.model) updateData.model = facts.model;
-			if (facts?.effort) updateData.effort = facts.effort;
-			if (facts?.acpSessionId) updateData.acpSessionId = facts.acpSessionId;
-			if (facts?.workspace) updateData.workspace = facts.workspace;
-			if (facts?.agentMode) updateData.agentMode = facts.agentMode;
-			if (facts?.accessLevel) updateData.accessLevel = facts.accessLevel;
-			if (facts?.lastTurnOutcome)
-				updateData.lastTurnOutcome = facts.lastTurnOutcome;
-			updateData.endReason =
-				status === "failed" ? (facts?.endReason ?? null) : null;
-
-			return await this.applyStatusUpdate(id, status, updateData);
-		} catch {
-			return null;
+		if (status === "running" && startedAt) {
+			updateData.startedAt = startedAt;
+		} else if (status === "running") {
+			updateData.startedAt = clock.date();
 		}
+
+		if (isWorkflowTerminal(status)) {
+			updateData.completedAt = clock.date();
+		}
+
+		if (error) {
+			updateData.error = error;
+		}
+
+		if (harnessThreadId) {
+			updateData.harnessThreadId = harnessThreadId;
+		}
+		if (facts?.harness) updateData.harness = facts.harness;
+		if (facts?.model) updateData.model = facts.model;
+		if (facts?.effort) updateData.effort = facts.effort;
+		if (facts?.acpSessionId) updateData.acpSessionId = facts.acpSessionId;
+		if (facts?.workspace) updateData.workspace = facts.workspace;
+		if (facts?.agentMode) updateData.agentMode = facts.agentMode;
+		if (facts?.accessLevel) updateData.accessLevel = facts.accessLevel;
+		if (facts?.lastTurnOutcome)
+			updateData.lastTurnOutcome = facts.lastTurnOutcome;
+		updateData.endReason =
+			status === "failed" ? (facts?.endReason ?? null) : null;
+
+		return await this.writeStatus(id, status, updateData);
 	}
 
 	/** Record that the operator asked a running run to stop (#743). */

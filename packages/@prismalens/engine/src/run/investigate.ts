@@ -73,6 +73,7 @@ import {
 	parentToolUseOf,
 	toolOutputText,
 } from "../adapter/acp-adapter.js";
+import * as clock from "../clock.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import type { RunLimits } from "../launch/types.js";
 import {
@@ -83,7 +84,7 @@ import {
 	type PromptPart,
 	type ReopenPath,
 } from "../runner/acp-client.js";
-import { ReopenRefused } from "../runner/reopen-refusal.js";
+import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
 import { withFindings } from "./findings.js";
@@ -1873,7 +1874,8 @@ async function* sessionRun(
 				);
 			return `${label} started work on its own when its session reopened`;
 		};
-		if (watching) await new Promise((r) => setTimeout(r, RETURN_SETTLE_MS));
+		if (watching)
+			await new Promise((r) => clock.setTimeout(r, RETURN_SETTLE_MS));
 		const early = await tripped();
 		if (early) {
 			yield* toolsSummary();
@@ -1914,7 +1916,7 @@ async function* sessionRun(
 			const store = opts.onTurnInput;
 			if (store) {
 				const stop = new AbortController();
-				const timer = setTimeout(() => stop.abort(), TURN_INPUT_MS);
+				const timer = clock.setTimeout(() => stop.abort(), TURN_INPUT_MS);
 				if (opts.signal?.aborted) stop.abort();
 				else
 					opts.signal?.addEventListener("abort", () => stop.abort(), {
@@ -1944,7 +1946,7 @@ async function* sessionRun(
 						),
 					]);
 				} finally {
-					clearTimeout(timer);
+					clock.clearTimeout(timer);
 				}
 			}
 			yield adapter.turnInput({
@@ -1959,7 +1961,7 @@ async function* sessionRun(
 			const hook = opts.onTurn;
 			if (!hook) return;
 			const stop = new AbortController();
-			const timer = setTimeout(
+			const timer = clock.setTimeout(
 				() => stop.abort(),
 				phase === "start" ? TURN_START_SNAPSHOT_MS : TURN_END_SNAPSHOT_MS,
 			);
@@ -1977,7 +1979,7 @@ async function* sessionRun(
 					),
 				]);
 			} finally {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				stop.abort();
 			}
 		};
@@ -2510,7 +2512,9 @@ async function* sessionRun(
 					kind: err.refusal.kind,
 					said: err.refusal.said,
 				})
-			: adapter.error(err instanceof Error ? err.message : String(err));
+			: err instanceof OpenStopped
+				? adapter.error(CANCELLED_MESSAGE)
+				: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
 		unsubscribe?.();
 		unQueued?.();
@@ -2685,9 +2689,9 @@ export function apiKeyIn(
 function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve) => {
 		if (signal?.aborted) return resolve();
-		const t = setTimeout(done, ms);
+		const t = clock.setTimeout(done, ms);
 		function done() {
-			clearTimeout(t);
+			clock.clearTimeout(t);
 			signal?.removeEventListener("abort", done);
 			resolve();
 		}

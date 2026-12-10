@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
- * investigation: `initialize` → `session/new` → one or more `session/prompt`
- * turns. Every `session/update` is yielded from the turn that caused it; every
- * `session/request_permission` is yielded as an ask, and answered by the injected
- * policy, which may wait on the operator (#673 w21). The child is
- * spawned as a child by the process launcher.
- */
 import { createInterface } from "node:readline";
 import type {
 	InitializeResponse,
@@ -30,6 +22,15 @@ import type {
 	TurnUsage,
 } from "@prismalens/contracts/schemas";
 import type { AcpUpdate } from "../adapter/acp-adapter.js";
+/**
+ * ACP session over stdio (Agent Client Protocol v1, JSON-RPC). One session per
+ * investigation: `initialize` → `session/new` → one or more `session/prompt`
+ * turns. Every `session/update` is yielded from the turn that caused it; every
+ * `session/request_permission` is yielded as an ask, and answered by the injected
+ * policy, which may wait on the operator (#673 w21). The child is
+ * spawned as a child by the process launcher.
+ */
+import * as clock from "../clock.js";
 import { createProcessLauncher } from "../launch/process.js";
 import type {
 	HarnessChild,
@@ -58,6 +59,7 @@ import { usageLimitText } from "../run/usage-limit.js";
 import {
 	AcpTimeoutError,
 	classifyReopenFailure,
+	OpenStopped,
 	ReopenRefused,
 } from "./reopen-refusal.js";
 
@@ -364,9 +366,9 @@ export const CANCEL_GRACE_MS = 10_000;
 /** True when `p` settles within `ms`; false once `ms` passes first. */
 function settlesWithin(p: Promise<void>, ms: number): Promise<boolean> {
 	return new Promise((done) => {
-		const timer = setTimeout(() => done(false), ms);
+		const timer = clock.setTimeout(() => done(false), ms);
 		void p.then(() => {
-			clearTimeout(timer);
+			clock.clearTimeout(timer);
 			done(true);
 		});
 	});
@@ -783,7 +785,7 @@ export class AcpSession {
 				// died. Give `close` a moment to win with the exit code and stderr;
 				// if it never comes, this still reports.
 				if (name === "stdin" && PIPE_GONE.has(nodeErrorCode(err))) {
-					setTimeout(report, PIPE_DEATH_GRACE_MS).unref();
+					clock.setTimeout(report, PIPE_DEATH_GRACE_MS).unref();
 					return;
 				}
 				report();
@@ -912,6 +914,7 @@ export class AcpSession {
 				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 			)
 				.catch((e: unknown) => {
+					if (e instanceof OpenStopped) throw e;
 					// Only a session the agent no longer has is replaced; anything else fails with its reason.
 					const refusal = classifyReopenFailure(e);
 					this.reopenFailed = refusal.said;
@@ -1278,8 +1281,16 @@ export class AcpSession {
 	 */
 	stop(reason?: unknown): void {
 		this.cancel(reason);
+		// A reopen the agent never answers would otherwise hold Stop until the init timeout.
+		const opening = this.loading
+			? this.pending.get(this.loadRequestId)
+			: undefined;
+		if (opening) {
+			this.pending.delete(this.loadRequestId);
+			opening.reject(new OpenStopped("cancelled while the session reopened"));
+		}
 		if (!this.turnOpen || this.cancelTimer) return;
-		this.cancelTimer = setTimeout(() => {
+		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
@@ -1290,7 +1301,7 @@ export class AcpSession {
 	}
 
 	private clearCancelTimer(): void {
-		if (this.cancelTimer) clearTimeout(this.cancelTimer);
+		if (this.cancelTimer) clock.clearTimeout(this.cancelTimer);
 		this.cancelTimer = null;
 	}
 
@@ -1425,7 +1436,7 @@ export class AcpSession {
 			const timer =
 				timeoutMs === undefined
 					? undefined
-					: setTimeout(() => {
+					: clock.setTimeout(() => {
 							if (this.pending.delete(id))
 								reject(
 									new AcpTimeoutError(
@@ -1435,11 +1446,11 @@ export class AcpSession {
 						}, timeoutMs);
 			this.pending.set(id, {
 				resolve: (r) => {
-					clearTimeout(timer);
+					clock.clearTimeout(timer);
 					resolve(r);
 				},
 				reject: (e) => {
-					clearTimeout(timer);
+					clock.clearTimeout(timer);
 					reject(e);
 				},
 			});
@@ -1565,11 +1576,11 @@ export class AcpSession {
 			return Promise.resolve(this.authStatusKind);
 		return new Promise((resolve) => {
 			const done = () => {
-				clearTimeout(timer);
+				clock.clearTimeout(timer);
 				this.authStatusSeen = null;
 				resolve(this.authStatusKind);
 			};
-			const timer = setTimeout(done, ms);
+			const timer = clock.setTimeout(done, ms);
 			this.authStatusSeen = done;
 		});
 	}

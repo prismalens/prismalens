@@ -132,7 +132,7 @@ export class RuntimeLifecycleService
 
 	/** The clean-stop stamp: before the database closes in the last shutdown phase. */
 	async beforeApplicationShutdown(): Promise<void> {
-		if (this.timer) clearInterval(this.timer);
+		if (this.timer) clock.clearInterval(this.timer);
 		this.timer = null;
 		const at = this.now();
 		this.last = { wall: at.getTime(), mono: this.monotonic() };

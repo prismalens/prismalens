@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One `codex app-server` with `-c` overrides, such as the check isolation's switches (#1180 R1).
- * No thread is started on it, so no hook runs.
- */
 import { createInterface } from "node:readline";
 import {
 	codexConfigArgs,
 	killProcessTree,
 	spawnAgent,
 } from "@prismalens/agent-host";
+/**
+ * One `codex app-server` with `-c` overrides, such as the check isolation's switches (#1180 R1).
+ * No thread is started on it, so no hook runs.
+ */
+import * as clock from "../clock.js";
 
 const CLIENT_VERSION = "1";
 
@@ -83,22 +84,22 @@ export async function withCodexAppServer<T>(
 	};
 	let timer: NodeJS.Timeout | undefined;
 	const late = new Promise<null>((resolve) => {
-		timer = setTimeout(() => resolve(null), budgetMs);
+		timer = clock.setTimeout(() => resolve(null), budgetMs);
 	});
 	try {
 		return await Promise.race([run().catch(() => null), exited, late]);
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		// Windows keeps the folder locked until the process is gone; one that outlives SIGTERM is killed.
 		const gone = async (ms: number) => {
 			let grace: NodeJS.Timeout | undefined;
 			const out = await Promise.race([
 				exited.then(() => true),
 				new Promise<false>((r) => {
-					grace = setTimeout(() => r(false), ms);
+					grace = clock.setTimeout(() => r(false), ms);
 				}),
 			]);
-			clearTimeout(grace);
+			clock.clearTimeout(grace);
 			return out;
 		};
 		killProcessTree(child);

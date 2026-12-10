@@ -542,6 +542,7 @@ export const appGallery: GallerySection[] = [
 						cause="sign_in"
 						onResume={noop}
 						notResumed="Claude Code needs you to sign in again before it can reopen this thread's session."
+						signIn="claude /login"
 					/>
 				</div>
 				<div className="flex flex-col gap-1">
@@ -551,7 +552,7 @@ export const appGallery: GallerySection[] = [
 					<InterruptedDock
 						cause="reopen"
 						onResume={noop}
-						notResumed="Claude Code refused to reopen this thread's session: Internal error. Resume asks again; PrismaLens never starts a new session on its own."
+						notResumed={`Claude Code could not reopen this thread's session ("Internal error"). Resume asks again.`}
 					/>
 				</div>
 				<div

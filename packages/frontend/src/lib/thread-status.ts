@@ -6,7 +6,7 @@
  * and the reason line under it. Agent text stays plain strings for text nodes.
  */
 import {
-	interruptedSentence,
+	interruptedStatus,
 	isNeedsYou,
 	isWorkflowLive,
 	limitedResumesItself,
@@ -140,7 +140,7 @@ export function statusReason(
 				? failureWords(t.error).what.replace(/\.$/, "")
 				: "Run failed";
 		case "interrupted":
-			return `${interruptedSentence(info.cause)} mid-run`;
+			return interruptedStatus(info.cause);
 		case "done":
 			return info.stopped ? "Stopped by you" : null;
 	}

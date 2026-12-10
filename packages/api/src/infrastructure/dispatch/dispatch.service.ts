@@ -297,7 +297,7 @@ export function reopenRefusalCut(
 		case "unclassified":
 			return {
 				cause: "reopen",
-				text: `${agent} refused to reopen this thread's session: ${said}. Resume asks again; PrismaLens never starts a new session on its own.`,
+				text: `${agent} could not reopen this thread's session ("${said.replace(/[\s.!?]+$/, "")}"). Resume asks again.`,
 			};
 		default:
 			// A missing session already continued fresh; a provider stop and an exit have their own paths.
@@ -1248,7 +1248,7 @@ export class DispatchService
 				.setInterval(() => {
 					void this.checkRecoveries(boot).then((ok) => {
 						if (!ok) return;
-						clearInterval(this.recheckTimer);
+						clock.clearInterval(this.recheckTimer);
 						this.dispatcher.unhold();
 						this.recoveryWake = clock
 							.setTimeout(
@@ -1276,9 +1276,9 @@ export class DispatchService
 
 	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
 	async beforeApplicationShutdown(): Promise<void> {
-		clearTimeout(this.recoveryWake);
-		clearInterval(this.recheckTimer);
-		clearTimeout(this.leaseRetry);
+		clock.clearTimeout(this.recoveryWake);
+		clock.clearInterval(this.recheckTimer);
+		clock.clearTimeout(this.leaseRetry);
 		await this.dispatcher.stop();
 		// Aborting a run only asks the harness to stop; its own process group
 		// never saw the terminal's signal, so kill it before the API exits.
@@ -2002,7 +2002,7 @@ export class DispatchService
 			this.logger.warn(
 				`Could not release ${failed} checkout lease(s); retrying in a minute`,
 			);
-			clearTimeout(this.leaseRetry);
+			clock.clearTimeout(this.leaseRetry);
 			this.leaseRetry = clock.setTimeout(
 				() => void this.releaseEndedLeases(null),
 				LEASE_RETRY_MS,

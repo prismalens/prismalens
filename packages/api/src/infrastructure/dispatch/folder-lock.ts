@@ -67,7 +67,7 @@ export async function canonical(
 	} catch {
 		return null;
 	} finally {
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 	}
 }
 

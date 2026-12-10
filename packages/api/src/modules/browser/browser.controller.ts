@@ -155,7 +155,7 @@ export class BrowserController {
 		try {
 			yield* this.browser.watch(threadId, tab, both);
 		} finally {
-			clearInterval(timer);
+			clock.clearInterval(timer);
 		}
 	}
 }

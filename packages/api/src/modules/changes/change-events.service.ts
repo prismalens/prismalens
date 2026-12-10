@@ -125,7 +125,7 @@ export class ChangeEventsService {
 				timer = clock.setTimeout(r, WAIT_MS);
 			}),
 		]);
-		clearTimeout(timer);
+		clock.clearTimeout(timer);
 		return this.read(scope, opts.limit ?? 6, !sync.done);
 	}
 

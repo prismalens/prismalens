@@ -31,9 +31,12 @@ export function InterruptedDock({
 	onResume,
 	pending = false,
 	error,
+	signIn,
 }: {
-	/** What cut the turn: PrismaLens's restart or its agent's exit (#1334 L3). */
+	/** What cut the turn (#1334 L3). */
 	cause?: InterruptCause;
+	/** The agent's sign-in command; a sign-in cut offers it before Resume. */
+	signIn?: string | null;
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
@@ -70,13 +73,30 @@ export function InterruptedDock({
 					)
 				}
 				actions={
-					<StripAction
-						disabled={pending}
-						onClick={onResume}
-						testId="interrupted-dock-resume"
-					>
-						{pending ? "Resuming…" : "Resume"}
-					</StripAction>
+					<>
+						{cause === "sign_in" && signIn && (
+							<SignInButton
+								command={signIn}
+								then="Resume"
+								trigger={(onClick) => (
+									<StripAction
+										onClick={onClick}
+										title={`Run ${signIn}, then Resume`}
+										testId="interrupted-dock-sign-in"
+									>
+										Sign in
+									</StripAction>
+								)}
+							/>
+						)}
+						<StripAction
+							disabled={pending}
+							onClick={onResume}
+							testId="interrupted-dock-resume"
+						>
+							{pending ? "Resuming…" : "Resume"}
+						</StripAction>
+					</>
 				}
 			/>
 		</div>
