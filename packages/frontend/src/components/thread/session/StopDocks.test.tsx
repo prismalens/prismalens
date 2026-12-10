@@ -185,9 +185,10 @@ describe("InterruptedDock", () => {
 		expect(signIn?.textContent).toBe("Sign in");
 		expect(signIn?.title).toBe("Run codex login, then Resume");
 		expect(resume?.textContent).toBe("Resume");
+		if (!signIn || !resume)
+			throw new Error("the dock rendered no Sign in or Resume");
 		expect(
-			signIn?.compareDocumentPosition(resume as Node) &
-				Node.DOCUMENT_POSITION_FOLLOWING,
+			signIn.compareDocumentPosition(resume) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
