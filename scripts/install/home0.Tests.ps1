@@ -119,24 +119,24 @@ Describe "HOME0: install.ps1 home and install dir roots, refusals, and preservat
 		if ($Kind -eq "R1") {
 			$oldWs = Join-Path $work "old-ws"
 			$envVars["PRISMALENS_WORKSPACE_DIR"] = $oldWs
-			$expected = "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=$oldWs (a 0.5.x workspace there is not opened by 0.6.0)"
+			$expected = "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to $oldWs; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default"
 		} elseif ($Kind -eq "R2") {
 			$envVars["PRISMALENS_HOME"] = "rel-win-home"
 			$expected = 'PRISMALENS_HOME must be an absolute path, got "rel-win-home"'
 		} elseif ($Kind -eq "R3Equal") {
 			$envVars["PRISMALENS_HOME"] = $install
-			$expected = "PRISMALENS_HOME ($install) and the install folder ($install) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+			$expected = "The home ($install) and the install folder ($install) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 		} elseif ($Kind -eq "R3HInI") {
 			$h = Join-Path $install "sub"
 			$envVars["PRISMALENS_HOME"] = $h
-			$expected = "PRISMALENS_HOME ($h) and the install folder ($install) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+			$expected = "The home ($h) and the install folder ($install) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 		} else {
 			$h = Join-Path $work "parent-home"
 			$i = Join-Path $h "install"
 			$install = $i
 			$envVars["PRISMALENS_INSTALL_DIR"] = $i
 			$envVars["PRISMALENS_HOME"] = $h
-			$expected = "PRISMALENS_HOME ($h) and the install folder ($i) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+			$expected = "The home ($h) and the install folder ($i) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 		}
 
 		$run = Invoke-Home0Installer $work $envVars $CliArgs
@@ -164,7 +164,7 @@ Describe "HOME0: install.ps1 home and install dir roots, refusals, and preservat
 			PRISMALENS_INSTALL_DIR = $install
 		} $CliArgs
 
-		$expected = "PRISMALENS_HOME ($link) and the install folder ($install) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+		$expected = "The home ($link) and the install folder ($install) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 		$run.ExitCode | Should -Not -Be 0
 		$run.Stderr | Should -Match ([regex]::Escape("  $cross $expected"))
 		$run.Requests | Should -Be @()

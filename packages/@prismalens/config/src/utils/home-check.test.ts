@@ -3,7 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import { workspaceCheck } from "./diagnostics.js";
@@ -20,7 +20,10 @@ it("creates a writable home and removes its probe", () => {
 
 it.skipIf(process.platform !== "win32")("reports a Windows ACL deny-write home as not writable", () => {
 	const dir = mkdtempSync(join(root, "denied-"));
-	const user = `${process.env.USERDOMAIN}\\${userInfo().username}`;
+	// The current user's SID names the account without USERDOMAIN, which a harness may not pass on.
+	const whoami = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe");
+	const sid = execFileSync(whoami, ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true }).trim().split(",")[1]?.replace(/"/g, "");
+	const user = `*${sid}`;
 	execFileSync("icacls", [dir, "/deny", `${user}:(W)`], { windowsHide: true });
 	try {
 		const result = workspaceCheck(dir);

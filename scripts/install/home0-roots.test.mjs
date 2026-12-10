@@ -312,7 +312,7 @@ test("install.sh refuses a symlink PRISMALENS_HOME pointing inside I (skipped on
 	assert.equal(r.status, 1, r.stderr);
 	assert.ok(
 		r.stderr.includes(
-			`  ✘ PRISMALENS_HOME (${linkHome}) and the install folder (${installDir}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`  ✘ ${JSON.parse(readFileSync(HOME_ROOTS_JSON, "utf8")).messages.overlap.replace("{home}", linkHome).replace("{install}", installDir)}`,
 		),
 		r.stderr,
 	);

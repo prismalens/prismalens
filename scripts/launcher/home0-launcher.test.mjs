@@ -3,13 +3,20 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { installLauncher, lastJson, release, workdir } from "./fixtures.mjs";
 import * as launcher from "./launcher.mjs";
+
+const MESSAGES = JSON.parse(
+	readFileSync(new URL("../install/home-roots.json", import.meta.url), "utf8"),
+).messages;
+const retiredMessage = (value) => MESSAGES.retired.replace("{value}", value);
+const overlapMessage = (home, install) =>
+	MESSAGES.overlap.replace("{home}", home).replace("{install}", install);
 
 function runLauncher(bin, args, extraEnv = {}, cwd = workdir()) {
 	const ambient = workdir("pl-ambient-");
@@ -139,7 +146,7 @@ test("launcherRoots refuses R1, R5, R2, and R3 with exact messages", () => {
 				{ homedir: user },
 			),
 		{
-			message: `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			message: retiredMessage(oldWs),
 		},
 	);
 
@@ -186,7 +193,7 @@ test("launcherRoots refuses R1, R5, R2, and R3 with exact messages", () => {
 				{ homedir: user },
 			),
 		{
-			message: `PRISMALENS_HOME (${install}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			message: overlapMessage(install, install),
 		},
 	);
 });
@@ -205,7 +212,7 @@ test("launcherRoots refuses a home named ..home inside the install folder with R
 				{ homedir: user },
 			),
 		{
-			message: `PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			message: overlapMessage(home, install),
 		},
 	);
 
@@ -269,10 +276,7 @@ test("main() refuses PRISMALENS_WORKSPACE_DIR (R1) with exit 1 before creating c
 		PRISMALENS_RELEASE_BASE_URL: emptyMirror,
 	});
 	assert.equal(r.status, 1, r.stderr);
-	assert.equal(
-		r.stderr.trim(),
-		`prismalens: PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
-	);
+	assert.equal(r.stderr.trim(), `prismalens: ${retiredMessage(oldWs)}`);
 	assert.equal(existsSync(install), false);
 });
 
@@ -326,7 +330,7 @@ test("main() refuses overlapping PRISMALENS_HOME and PRISMALENS_INSTALL_DIR (R3)
 	assert.equal(r.status, 1, r.stderr);
 	assert.equal(
 		r.stderr.trim(),
-		`prismalens: PRISMALENS_HOME (${install}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+		`prismalens: ${overlapMessage(install, install)}`,
 	);
 });
 
