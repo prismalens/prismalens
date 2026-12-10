@@ -272,29 +272,56 @@ describe("scripts", () => {
 });
 
 describe("parseProbe lock kind by process start (#1356)", () => {
-	// LOCK is stamped 2026-10-01T00:00:00Z.
-	const stamped = Date.parse("2026-10-01T00:00:00Z");
-	const owner = { pid: 42, port: 6480, startedAt: "2026-10-01T00:00:00Z" };
-	const probeWith = (extra: string) =>
-		parseProbe(`lock=${LOCK}\nalive=1\n${extra}`).lock;
+	const lockWith = (processStart?: string): string =>
+		JSON.stringify({
+			pid: 42,
+			port: 6480,
+			host: "127.0.0.1",
+			startedAt: "2026-10-01T00:00:00Z",
+			...(processStart ? { processStart } : {}),
+		});
+	// parseProbe reports the owner's pid, port and startedAt, not the start token.
+	const owner = {
+		pid: 42,
+		port: 6480,
+		startedAt: "2026-10-01T00:00:00Z",
+	};
 
-	it("is held when the pid started before the lock was stamped", () => {
-		expect(probeWith(`pidstart=${stamped - 3_600_000}\n`)).toEqual({ kind: "held", owner });
+	it("is held when the live pid's pidticks equal the recorded ticks", () => {
+		expect(
+			parseProbe(`lock=${lockWith("ticks:5000")}\nalive=1\npidticks=5000\n`).lock,
+		).toEqual({ kind: "held", owner });
 	});
 
-	it("is held when the pid started exactly 10 s after the stamp", () => {
-		expect(probeWith(`pidstart=${stamped + 10_000}\n`)).toEqual({ kind: "held", owner });
+	it("is stale when the live pid's pidticks differ from the recorded ticks by 1: the pid was reused", () => {
+		expect(
+			parseProbe(`lock=${lockWith("ticks:5000")}\nalive=1\npidticks=5001\n`).lock,
+		).toEqual({ kind: "stale", owner });
 	});
 
-	it("is stale when the pid started 10.001 s after the stamp: the pid was reused", () => {
-		expect(probeWith(`pidstart=${stamped + 10_001}\n`)).toEqual({ kind: "stale", owner });
+	it("is held when the probe printed no pidticks line", () => {
+		expect(parseProbe(`lock=${lockWith("ticks:5000")}\nalive=1\n`).lock).toEqual({
+			kind: "held",
+			owner,
+		});
 	});
 
-	it("is held when the probe printed no pidstart line", () => {
-		expect(probeWith("")).toEqual({ kind: "held", owner });
+	it("is held when the lock records no processStart, whatever pidticks says", () => {
+		expect(parseProbe(`lock=${lockWith()}\nalive=1\npidticks=5001\n`).lock).toEqual({
+			kind: "held",
+			owner,
+		});
 	});
 
-	it("is stale when the pid is not alive, whatever pidstart says", () => {
-		expect(parseProbe(`lock=${LOCK}\npidstart=${stamped - 1}\n`).lock).toEqual({ kind: "stale", owner });
+	it("is held when the recorded start is ms-kind, which a distro never reads", () => {
+		expect(
+			parseProbe(`lock=${lockWith("ms:1")}\nalive=1\npidticks=5001\n`).lock,
+		).toEqual({ kind: "held", owner });
+	});
+
+	it("is stale when the pid is not alive, whatever pidticks says", () => {
+		expect(
+			parseProbe(`lock=${lockWith("ticks:5000")}\npidticks=5000\n`).lock,
+		).toEqual({ kind: "stale", owner });
 	});
 });

@@ -368,9 +368,15 @@ describe("notReadyMessage (#1356)", () => {
 		);
 	});
 
-	it("names the lock a freshly spawned backend holds, and where its log is", () => {
-		expect(notReadyMessage(url, 30_600, { kind: "spawn", lockPath: "/h/.prismalens/prismalens.lock" })).toBe(
-			`${head} It waited on the backend it started, which holds /h/.prismalens/prismalens.lock; its log is in the home's logs folder.`,
+	it("names the lock a freshly spawned backend holds, and the logs folder it was given", () => {
+		expect(
+			notReadyMessage(url, 30_600, {
+				kind: "spawn",
+				lockPath: "/h/.prismalens/prismalens.lock",
+				logs: "/elsewhere/pl-logs",
+			}),
+		).toBe(
+			`${head} It waited on the backend it started, which holds /h/.prismalens/prismalens.lock; its log is in /elsewhere/pl-logs.`,
 		);
 	});
 

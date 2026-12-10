@@ -3,7 +3,7 @@
 
 // The real probe script under sh, as a distro runs it, against a home seeded on disk.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -29,7 +29,7 @@ describe.skipIf(!LINUX)("the WSL probe script, run by sh (a distro is Linux)", (
 			join(user, ".prismalens", "instance.json"),
 			'{"instanceId":"i-default","port":6491}\n',
 		);
-		const lock = { pid: process.pid, port: 6491, startedAt: new Date().toISOString() };
+		const lock = { pid: process.pid, port: 6491, startedAt: "2026-12-10T00:00:00Z" };
 		writeFileSync(join(user, ".prismalens", "prismalens.lock"), JSON.stringify(lock));
 		const seen = probe({ HOME: user });
 		expect([seen.refused, seen.port, seen.instanceId, seen.lock]).toEqual([
@@ -45,15 +45,42 @@ describe.skipIf(!LINUX)("the WSL probe script, run by sh (a distro is Linux)", (
 		});
 	});
 
-	it("reports a lock for a live pid stamped two days before that process started as stale (#1356)", () => {
-		const user = join(root, "reused-pid-user");
+	/** Field 22 of this process's /proc stat, read here rather than by the product code. */
+	const ownTicks = (): number => {
+		const stat = readFileSync("/proc/self/stat", "utf8");
+		return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+	};
+	const lockWith = (name: string, extra: Record<string, string>) => {
+		const user = join(root, name);
 		mkdirSync(join(user, ".prismalens"), { recursive: true });
 		const lock = {
 			pid: process.pid,
 			port: 6492,
-			startedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+			startedAt: "2026-12-10T00:00:00Z",
+			...extra,
 		};
 		writeFileSync(join(user, ".prismalens", "prismalens.lock"), JSON.stringify(lock));
-		expect(probe({ HOME: user }).lock).toEqual({ kind: "stale", owner: lock });
+		// parseProbe reports the owner without its start token.
+		const owner = { pid: lock.pid, port: lock.port, startedAt: lock.startedAt };
+		return { user, owner };
+	};
+
+	it("reports a lock whose recorded ticks are this live process's own as held (#1356)", () => {
+		const { user, owner } = lockWith("same-ticks-user", {
+			processStart: `ticks:${ownTicks()}`,
+		});
+		expect(probe({ HOME: user }).lock).toEqual({ kind: "held", owner });
+	});
+
+	it("reports a lock for a live pid whose recorded ticks differ by 1 as stale: the pid was reused (#1356)", () => {
+		const { user, owner } = lockWith("reused-pid-user", {
+			processStart: `ticks:${ownTicks() + 1}`,
+		});
+		expect(probe({ HOME: user }).lock).toEqual({ kind: "stale", owner });
+	});
+
+	it("reports a lock of a live pid with no recorded processStart as held (#1356)", () => {
+		const { user, owner } = lockWith("old-lock-user", {});
+		expect(probe({ HOME: user }).lock).toEqual({ kind: "held", owner });
 	});
 });

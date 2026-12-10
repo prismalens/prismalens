@@ -1,49 +1,134 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import {
-	PID_REUSE_SLACK_MS,
-	processStartMs,
-	startedAfterLock,
+	linuxStartTicks,
+	type ProcessStart,
+	processStart,
+	sameProcess,
 } from "./process-start.js";
 
-const STAMP = "2026-12-01T00:00:00.000Z";
-const stamped = Date.parse(STAMP);
+/** A /proc/<pid>/stat line: field 22 is `ticks`, the 18 fields before it are filler. */
+const statLine = (name: string, ticks: number): string =>
+	`4242 (${name}) S ${"7 ".repeat(18)}${ticks} 11 12 13`;
 
-describe("startedAfterLock (#1356)", () => {
-	it("is false at exactly the slack after the stamp", () => {
-		expect(startedAfterLock(stamped + PID_REUSE_SLACK_MS, STAMP)).toBe(false);
+describe("linuxStartTicks (#1356)", () => {
+	it("reads field 22 of a plain name", () => {
+		expect(linuxStartTicks(statLine("node", 987_654))).toBe(987_654);
 	});
-	it("is true 1 ms past the slack", () => {
-		expect(startedAfterLock(stamped + PID_REUSE_SLACK_MS + 1, STAMP)).toBe(true);
+
+	it("reads field 22 when the name holds spaces and parentheses: `a) (b c`", () => {
+		expect(linuxStartTicks(statLine("a) (b c", 123_456))).toBe(123_456);
 	});
-	it("is false for a process that started before the stamp", () => {
-		expect(startedAfterLock(stamped - 60_000, STAMP)).toBe(false);
+
+	it("reads field 22 when the name is `) 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 (`", () => {
+		const name = ") 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 (";
+		expect(linuxStartTicks(statLine(name, 55))).toBe(55);
 	});
-	it("is false when the start is unknown", () => {
-		expect(startedAfterLock(null, STAMP)).toBe(false);
+
+	it("is null for an empty string", () => {
+		expect(linuxStartTicks("")).toBe(null);
 	});
-	it("is false when the stamp does not parse, however late the start", () => {
-		expect(startedAfterLock(stamped + 3_600_000, "then")).toBe(false);
+
+	it("is null when the line stops before field 22", () => {
+		expect(linuxStartTicks("4242 (node) S 1 2 3")).toBe(null);
+	});
+
+	it("is null when field 22 is not a number", () => {
+		expect(linuxStartTicks(statLine("node", 1).replace(" 1 11 12", " x 11 12"))).toBe(null);
 	});
 });
 
-describe("processStartMs (#1356)", () => {
-	it("puts this process's start within 10 minutes before now", () => {
-		const start = processStartMs(process.pid);
-		expect(start).not.toBeNull();
-		expect(start as number).toBeLessThanOrEqual(Date.now() + 2_000);
-		expect(start as number).toBeGreaterThan(Date.now() - 10 * 60_000);
+describe("sameProcess (#1356)", () => {
+	const cases: [string, string | undefined, ProcessStart | null, boolean][] = [
+		["equal ticks", "ticks:500", "ticks:500", true],
+		["ticks differing by 1", "ticks:500", "ticks:501", false],
+		["ms 2000 apart, later", "ms:1000000", "ms:1002000", true],
+		["ms 2000 apart, earlier", "ms:1002000", "ms:1000000", true],
+		["ms 2001 apart, later", "ms:1000000", "ms:1002001", false],
+		["ms 2001 apart, earlier", "ms:1002001", "ms:1000000", false],
+		["no recorded token", undefined, "ticks:500", true],
+		["an empty recorded token", "", "ticks:500", true],
+		["no current token", "ticks:500", null, true],
+		["a ticks record against an ms reading", "ticks:500", "ms:500", true],
+		["an ms record against a ticks reading", "ms:500", "ticks:501", true],
+		["an unparseable recorded value", "ticks:abc", "ticks:500", true],
+		["a record with no value", "ticks:", "ticks:500", true],
+		["an unknown recorded kind", "jiffies:1", "ticks:500", true],
+	];
+	it.each(cases)("%s: %s vs %s is %s", (_name, recorded, now, expected) => {
+		expect(sameProcess(recorded, now)).toBe(expected);
 	});
+});
 
+describe("processStart (#1356)", () => {
 	it("is null for a pid that has exited", () => {
 		const dead = spawnSync(process.execPath, ["-e", ""]).pid as number;
-		expect(processStartMs(dead)).toBe(null);
+		expect(processStart(dead)).toBe(null);
 	});
 
 	it("is null on a platform it does not support", () => {
-		expect(processStartMs(process.pid, "aix")).toBe(null);
+		expect(processStart(process.pid, "aix")).toBe(null);
 	});
+
+	it.skipIf(process.platform !== "linux")(
+		"equals ticks: plus field 22 read by sed and cut from /proc (skipped off Linux: no /proc; CI: ubuntu-latest)",
+		() => {
+			const field22 = spawnSync(
+				"sh",
+				["-c", "sed 's/.*) //' /proc/$PPID/stat | cut -d' ' -f20"],
+				{ encoding: "utf8", windowsHide: true },
+			).stdout.trim();
+			expect(field22).toMatch(/^\d+$/);
+			expect(processStart(process.pid)).toBe(`ticks:${field22}`);
+		},
+	);
+
+	it.skipIf(process.platform !== "linux")(
+		"reads the same token twice, and the token is the raw field 22 of /proc/self/stat (skipped off Linux: no /proc; CI: ubuntu-latest)",
+		() => {
+			const stat = readFileSync("/proc/self/stat", "utf8");
+			const after = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+			expect(processStart(process.pid)).toBe(`ticks:${after[19]}`);
+			expect(processStart(process.pid)).toBe(processStart(process.pid));
+		},
+	);
+
+	it.skipIf(process.platform !== "win32")(
+		"is the CIM creation time of a child within 2 s, when the child is older than that (skipped off Windows: reads Get-Process; the Linux and macOS readers have their own tests)",
+		async () => {
+			const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], {
+				stdio: "ignore",
+				windowsHide: true,
+			});
+			try {
+				await sleep(2_500);
+				const pid = child.pid as number;
+				const cim = spawnSync(
+					"powershell.exe",
+					[
+						"-NoProfile",
+						"-NonInteractive",
+						"-Command",
+						`(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate.ToUniversalTime().ToString('o')`,
+					],
+					{ encoding: "utf8", windowsHide: true },
+				).stdout.trim();
+				const expected = Date.parse(cim);
+				expect(expected).toBeGreaterThan(0);
+				const token = processStart(pid) as string;
+				expect(token).toMatch(/^ms:\d+$/);
+				const ms = Number(token.slice(3));
+				expect(Math.abs(ms - expected)).toBeLessThanOrEqual(2_000);
+				// A reader that answered "now" would be at least the child's 2.5 s age away.
+				expect(Date.now() - ms).toBeGreaterThanOrEqual(2_400);
+			} finally {
+				child.kill();
+			}
+		},
+	);
 });

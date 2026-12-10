@@ -12,8 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { PID_REUSE_SLACK_MS, processStartMs } from "./process-start.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { processStart } from "./process-start.js";
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
@@ -46,7 +46,14 @@ describe("workspace lock (#605 edge 5)", () => {
 		// The whole record, because a launcher reads it: #662 / the Electron
 		// attach path needs the port, not just proof that someone holds it.
 		const written = JSON.parse(readFileSync(lockIn(dir), "utf8"));
-		expect(Object.keys(written).sort()).toEqual(["pid", "port", "startedAt"]);
+		expect(Object.keys(written).sort()).toEqual([
+			"pid",
+			"port",
+			"processStart",
+			"startedAt",
+		]);
+		expect(written.processStart).toBe(processStart(process.pid));
+		expect(written.processStart).toMatch(/^(ticks|ms):\d+$/);
 		expect(written.pid).toBe(process.pid);
 		expect(written.port).toBe(3161);
 		expect(Date.parse(written.startedAt)).not.toBeNaN();
@@ -229,95 +236,193 @@ describe("workspace lock (#605 edge 5)", () => {
 describe("a lock whose pid was reused (#1356)", () => {
 	const children: ReturnType<typeof spawn>[] = [];
 	afterEach(() => {
+		vi.useRealTimers();
 		for (const c of children.splice(0)) c.kill();
 	});
-	const liveChild = (): { pid: number; startMs: number } => {
+	const liveChild = (): { pid: number; token: string } => {
 		const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], {
 			stdio: "ignore",
+			windowsHide: true,
 		});
 		children.push(child);
 		const pid = child.pid as number;
-		const startMs = processStartMs(pid);
-		if (startMs === null) throw new Error(`cannot read the start of pid ${pid}`);
-		return { pid, startMs };
+		const token = processStart(pid);
+		if (token === null) throw new Error(`cannot read the start of pid ${pid}`);
+		return { pid, token };
 	};
-	const lockFor = (dir: string, pid: number, startedAt: string): void =>
-		writeFileSync(lockIn(dir), JSON.stringify({ pid, port: 3170, startedAt }));
+	/** The same kind of token, for a process that started later: ticks + 1, or ms + `msLater`. */
+	const shifted = (token: string, msLater: number): string => {
+		const [kind, value] = token.split(":");
+		return `${kind}:${Number(value) + (kind === "ticks" ? 1 : msLater)}`;
+	};
+	const lockFor = (
+		dir: string,
+		pid: number,
+		extra: { processStart?: string; startedAt?: string },
+	): { pid: number; port: number; startedAt: string; processStart?: string } => {
+		const owner = {
+			pid,
+			port: 3170,
+			startedAt: new Date().toISOString(),
+			...extra,
+		};
+		writeFileSync(lockIn(dir), JSON.stringify(owner));
+		return owner;
+	};
+	/** The refusal `take` throws, as its class name and exact message. */
+	const refusal = (dir: string): [string, string] => {
+		try {
+			take(dir);
+		} catch (e) {
+			return [(e as Error).name, (e as Error).message];
+		}
+		throw new Error("acquireWorkspaceLock did not refuse");
+	};
+	const stealPathOf = (dir: string): string => `${lockIn(dir)}.steal`;
+	const deadLock = (dir: string): void =>
+		writeFileSync(
+			lockIn(dir),
+			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
+		);
 
-	it("reads stale for a live pid stamped 60 s before that process started", () => {
+	it("reads stale for a live pid whose recorded start differs from its own", () => {
 		const dir = workspace();
-		const { pid, startMs } = liveChild();
-		const startedAt = new Date(startMs - 60_000).toISOString();
-		lockFor(dir, pid, startedAt);
-		expect(readWorkspaceLockState(dir)).toEqual({
-			kind: "stale",
-			owner: { pid, port: 3170, startedAt },
-		});
+		const { pid, token } = liveChild();
+		const owner = lockFor(dir, pid, { processStart: shifted(token, 60_000) });
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "stale", owner });
 		expect(readWorkspaceLock(dir)).toBe(null);
 	});
 
-	it("is taken over by acquireWorkspaceLock, which rewrites the lock with this pid", () => {
+	it("is taken over by acquireWorkspaceLock, which rewrites the lock with this pid and its own start", () => {
 		const dir = workspace();
-		const { pid, startMs } = liveChild();
-		lockFor(dir, pid, new Date(startMs - 60_000).toISOString());
+		const { pid, token } = liveChild();
+		lockFor(dir, pid, { processStart: shifted(token, 60_000) });
 		const release = take(dir, 3171);
-		expect(readWorkspaceLock(dir)).toMatchObject({ pid: process.pid, port: 3171 });
+		expect(readWorkspaceLock(dir)).toMatchObject({
+			pid: process.pid,
+			port: 3171,
+			processStart: processStart(process.pid),
+		});
 		release();
 	});
 
-	it("reads held for the same live pid stamped after it started", () => {
+	it("reads held for a live pid whose recorded start is its own", () => {
 		const dir = workspace();
-		const { pid } = liveChild();
-		const startedAt = new Date().toISOString();
-		lockFor(dir, pid, startedAt);
-		expect(readWorkspaceLockState(dir)).toEqual({
-			kind: "held",
-			owner: { pid, port: 3170, startedAt },
-		});
+		const { pid, token } = liveChild();
+		const owner = lockFor(dir, pid, { processStart: token });
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
 	});
 
-	it("reads held when the process started only 5 s after the stamp, inside the slack", () => {
+	it("reads held for a live pid in a lock written before processStart existed", () => {
 		const dir = workspace();
-		const { pid, startMs } = liveChild();
-		const startedAt = new Date(startMs - 5_000).toISOString();
-		lockFor(dir, pid, startedAt);
-		expect(readWorkspaceLockState(dir)).toEqual({
-			kind: "held",
-			owner: { pid, port: 3170, startedAt },
-		});
+		const { pid } = liveChild();
+		const owner = lockFor(dir, pid, {});
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+	});
+
+	it("reads held for a live pid when the recorded start is a kind this platform does not read", () => {
+		const dir = workspace();
+		const { pid, token } = liveChild();
+		const otherKind = token.startsWith("ticks:") ? "ms:1" : "ticks:1";
+		const owner = lockFor(dir, pid, { processStart: otherKind });
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+	});
+
+	it.skipIf(process.platform === "linux").each([
+		[2_000, "held"],
+		[-2_000, "held"],
+		[2_001, "stale"],
+		[-2_001, "stale"],
+	] as const)(
+		"reads a recorded start %i ms off the process's own as %s (skipped on Linux: its token is exact ticks, the 1-tick case is in the stale test above)",
+		(offset, kind) => {
+			const dir = workspace();
+			const { pid, token } = liveChild();
+			const owner = lockFor(dir, pid, { processStart: shifted(token, offset) });
+			expect(readWorkspaceLockState(dir)).toEqual({ kind, owner });
+		},
+	);
+
+	it("reads held, and refuses a second acquire, when the wall clock was an hour behind at the stamp", () => {
+		const dir = workspace();
+		const { pid, token } = liveChild();
+		const startedAt = new Date(Date.now() - 3_600_000).toISOString();
+		const owner = lockFor(dir, pid, { processStart: token, startedAt });
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+		expect(refusal(dir)).toEqual([
+			"WorkspaceLockedError",
+			`Another PrismaLens process (pid ${pid}, port 3170, started ${startedAt}) is using this workspace. Stop it first, or use --home for a separate one. Lock: ${lockIn(dir)}`,
+		]);
+		expect(readWorkspaceLock(dir)).toEqual(owner);
+	});
+
+	it("reads held, and refuses a second acquire, after the wall clock jumps an hour forward past the stamp", () => {
+		const dir = workspace();
+		const { pid, token } = liveChild();
+		const owner = lockFor(dir, pid, { processStart: token });
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(Date.now() + 3_600_000);
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+		expect(() => take(dir)).toThrow(WorkspaceLockedError);
+		expect(readWorkspaceLock(dir)).toEqual(owner);
+	});
+
+	it("reads held, and refuses a second acquire, after the wall clock jumps an hour back before the stamp", () => {
+		const dir = workspace();
+		const { pid, token } = liveChild();
+		const owner = lockFor(dir, pid, { processStart: token });
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(Date.now() - 3_600_000);
+		expect(readWorkspaceLockState(dir)).toEqual({ kind: "held", owner });
+		expect(() => take(dir)).toThrow(WorkspaceLockedError);
+		expect(readWorkspaceLock(dir)).toEqual(owner);
 	});
 
 	it("reports a .steal sidecar as interrupted when its holder is a reused pid, and does not seize it", () => {
 		const dir = workspace();
-		writeFileSync(
-			lockIn(dir),
-			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
-		);
-		const { pid, startMs } = liveChild();
-		const stealPath = `${lockIn(dir)}.steal`;
-		writeFileSync(
-			stealPath,
-			JSON.stringify({ pid, startedAt: new Date(startMs - 60_000).toISOString() }),
-		);
-		expect(() => take(dir)).toThrow(/was interrupted/i);
-		expect(existsSync(stealPath)).toBe(true);
+		deadLock(dir);
+		const { pid, token } = liveChild();
+		const sidecar = JSON.stringify({
+			pid,
+			startedAt: new Date().toISOString(),
+			processStart: shifted(token, 60_000),
+		});
+		writeFileSync(stealPathOf(dir), sidecar);
+		expect(refusal(dir)).toEqual([
+			"WorkspaceLockedError",
+			`A previous reclaim of the workspace lock was interrupted and left ${stealPathOf(dir)} behind. No process holds it. Remove that file, then start again.`,
+		]);
+		expect(readFileSync(stealPathOf(dir), "utf8")).toBe(sidecar);
 	});
 
-	it("keeps reporting a .steal sidecar as held while its holder started before its stamp", () => {
+	it("reports a .steal sidecar as held while its holder's recorded start is its own", () => {
 		const dir = workspace();
-		writeFileSync(
-			lockIn(dir),
-			JSON.stringify({ pid: deadPid(), port: 3001, startedAt: "then" }),
-		);
+		deadLock(dir);
+		const { pid, token } = liveChild();
+		const sidecar = JSON.stringify({
+			pid,
+			startedAt: new Date().toISOString(),
+			processStart: token,
+		});
+		writeFileSync(stealPathOf(dir), sidecar);
+		expect(refusal(dir)).toEqual([
+			"WorkspaceLockedError",
+			`Another process is reclaiming the workspace lock at ${lockIn(dir)}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${stealPathOf(dir)}.`,
+		]);
+		expect(readFileSync(stealPathOf(dir), "utf8")).toBe(sidecar);
+	});
+
+	it("reports a .steal sidecar without processStart as held while its pid is alive", () => {
+		const dir = workspace();
+		deadLock(dir);
 		const { pid } = liveChild();
 		writeFileSync(
-			`${lockIn(dir)}.steal`,
+			stealPathOf(dir),
 			JSON.stringify({ pid, startedAt: new Date().toISOString() }),
 		);
-		expect(() => take(dir)).toThrow(/reclaiming/i);
-	});
-
-	it("tolerates a start up to 10 s after the stamp", () => {
-		expect(PID_REUSE_SLACK_MS).toBe(10_000);
+		expect(refusal(dir)).toEqual([
+			"WorkspaceLockedError",
+			`Another process is reclaiming the workspace lock at ${lockIn(dir)}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${stealPathOf(dir)}.`,
+		]);
 	});
 });
