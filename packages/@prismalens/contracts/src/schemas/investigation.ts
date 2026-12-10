@@ -767,7 +767,7 @@ export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 		/** `handoff`: a return whose own session could not be reopened, and why. */
 		returnFailed: z.string().max(200).optional(),
 		/** `handoff`: the agent no longer had the stored session, in its words (#1334 L3-04). */
-		lost: z.string().max(200).optional(),
+		lost: z.string().optional(),
 		/** `fresh` or `handoff` after a rewind: the agent's own fork was abandoned, and why (#1193). */
 		forkFailed: z.string().max(200).optional(),
 		/** The PrismaLens set this session was given: its instructions revision and `pl-*` servers (#1180 §3.3). */
@@ -1459,7 +1459,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			reopen: z
 				.object({
 					kind: z.enum(REOPEN_REFUSALS),
-					said: z.string().max(200),
+					said: z.string(),
 				})
 				.optional(),
 		}),

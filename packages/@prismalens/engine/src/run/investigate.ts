@@ -2508,7 +2508,7 @@ async function* sessionRun(
 	} catch (err) {
 		yield* leftovers();
 		yield err instanceof ReopenRefused
-			? adapter.error(err.message, err.refusal.failure, {
+			? adapter.error(err.message, reopenFailure(err.refusal, keyed), {
 					kind: err.refusal.kind,
 					said: err.refusal.said,
 				})
@@ -2659,6 +2659,17 @@ type TurnEnd =
 	| { error: string; failure?: RunFailure };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;
+
+/** A refused reopen's failure; with a key set, auth-required means the key was rejected, as on a prompt. */
+function reopenFailure(
+	refusal: ReopenRefused["refusal"],
+	keyed: boolean,
+): ReopenRefused["refusal"]["failure"] {
+	if (refusal.failure) return refusal.failure;
+	return refusal.kind === "auth" && keyed && AUTH_REQUIRED.test(refusal.said)
+		? { mode: "key_rejected" }
+		: undefined;
+}
 
 /**
  * A provider stop's error says it in plain words, its own words kept as `raw`, so

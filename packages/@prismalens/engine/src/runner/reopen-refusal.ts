@@ -41,7 +41,8 @@ const OPENCODE_MISSING = /session not found|does not belong to cwd/i;
 /** The one classifier both Resume and a follow-up reach, through `AcpSession.open`. */
 export function classifyReopenFailure(err: unknown): ReopenRefusal {
 	const message = err instanceof Error ? err.message : String(err);
-	const said = message.slice(0, 200);
+	// Whole: a cut here would split a secret before the conductor redacts the event (#1334).
+	const said = message;
 	if (err instanceof AcpTimeoutError) return { kind: "timeout", said };
 	if (!(err instanceof AcpRpcError)) return { kind: "exit", said };
 	const { code } = err;

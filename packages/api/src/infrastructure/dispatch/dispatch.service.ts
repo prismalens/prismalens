@@ -297,7 +297,7 @@ export function reopenRefusalCut(
 		case "unclassified":
 			return {
 				cause: "reopen",
-				text: `${agent} could not reopen this thread's conversation ("${said.replace(/[\s.!?]+$/, "")}"). Resume tries again.`,
+				text: `${agent} could not reopen this thread's conversation ("${said.slice(0, 200).replace(/[\s.!?]+$/, "")}"). Resume tries again.`,
 			};
 		default:
 			// A missing session already continued fresh; a provider stop and an exit have their own paths.
@@ -974,8 +974,9 @@ export class DispatchService
 						)
 						.finally(() => this.settling.delete(exiting));
 					this.settling.add(exiting);
+					// After the cut step, so a listener's effect means the cut decision is final.
 					for (const listener of this.settledListeners) {
-						const settling = Promise.resolve()
+						const settling = exiting
 							.then(() => listener(job.investigationId, outcome))
 							.catch((e) =>
 								this.logger.warn(

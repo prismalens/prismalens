@@ -1021,6 +1021,7 @@ export class AcpSession {
 				timeout,
 			)) as Partial<LoadSessionResponse> | null;
 		} catch (e) {
+			if (e instanceof OpenStopped) throw e;
 			return fail(
 				`the fork did not load: ${e instanceof Error ? e.message : String(e)}`,
 			);
@@ -1282,9 +1283,8 @@ export class AcpSession {
 	stop(reason?: unknown): void {
 		this.cancel(reason);
 		// A reopen the agent never answers would otherwise hold Stop until the init timeout.
-		const opening = this.loading
-			? this.pending.get(this.loadRequestId)
-			: undefined;
+		// Its pending entry, not the replay flag: a replay marker clears `loading` before the answer.
+		const opening = this.pending.get(this.loadRequestId);
 		if (opening) {
 			this.pending.delete(this.loadRequestId);
 			opening.reject(new OpenStopped("cancelled while the session reopened"));

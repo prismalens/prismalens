@@ -20,5 +20,11 @@ or {
 	},
 	`globalThis.clearTimeout($...)` as $c where {
 		register_diagnostic(span=$c, message="Clear the timer through clock.clearTimeout; a direct clear cannot clear a timer the app clock armed.", severity="error")
+	},
+	`globalThis.setInterval($...)` as $c where {
+		register_diagnostic(span=$c, message="Arm the interval through clock.setInterval; a direct one escapes a test's app clock.", severity="error")
+	},
+	`globalThis.clearInterval($...)` as $c where {
+		register_diagnostic(span=$c, message="Clear the interval through clock.clearInterval; a direct clear cannot clear one the app clock armed.", severity="error")
 	}
 }
