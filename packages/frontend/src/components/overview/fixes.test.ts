@@ -573,7 +573,7 @@ describe("the latest run's end on the Next strip (#1010)", () => {
 	it.each([
 		["sign_in", "its agent's sign-in expired"],
 		["sleep", "the computer went to sleep"],
-		["reopen", "its agent would not reopen its session"],
+		["reopen", "its agent could not reopen the conversation"],
 	] as const)("a run a %s cut names that cause (#1334 L3)", (cause, when) => {
 		const cut = { turnId: "turn-1", cause };
 		const ended = endedRun({ endReason: "interrupted", error: null, cut }, "failed", "Run 2", "Codex");

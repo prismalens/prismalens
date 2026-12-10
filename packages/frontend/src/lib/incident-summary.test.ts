@@ -89,7 +89,7 @@ describe("incidentSummary", () => {
 	it.each([
 		["sign_in", "its agent's sign-in expired"],
 		["sleep", "the computer went to sleep"],
-		["reopen", "its agent would not reopen its session"],
+		["reopen", "its agent could not reopen the conversation"],
 	] as const)("names a %s cut (#1334 L3)", (cause, when) => {
 		const s = incidentSummary({
 			now,

@@ -497,7 +497,7 @@ describe("a cut turn's cause words (#1334 L3)", () => {
 		},
 		{
 			cause: "sign_in" as const,
-			label: "Interrupted when its sign-in expired",
+			label: "Interrupted: sign-in needed",
 			whenCodex: "Codex's sign-in expired",
 			whenDefault: "its agent's sign-in expired",
 			sentenceDefault: "The agent's sign-in expired",
@@ -515,12 +515,12 @@ describe("a cut turn's cause words (#1334 L3)", () => {
 		},
 		{
 			cause: "reopen" as const,
-			label: "Interrupted when its session would not reopen",
-			whenCodex: "Codex would not reopen its session",
-			whenDefault: "its agent would not reopen its session",
-			sentenceDefault: "The agent would not reopen its session",
-			sentenceCodex: "Codex would not reopen its session",
-			at: "The agent would not reopen its session",
+			label: "Interrupted: the conversation didn't reopen",
+			whenCodex: "Codex could not reopen the conversation",
+			whenDefault: "its agent could not reopen the conversation",
+			sentenceDefault: "The agent could not reopen the conversation",
+			sentenceCodex: "Codex could not reopen the conversation",
+			at: "The agent could not reopen the conversation",
 		},
 	])(
 		"$cause formats label, when, sentence, at and rail entry",
@@ -557,7 +557,7 @@ describe("a cut turn's cause words (#1334 L3)", () => {
 		["agent_exit", "The agent exited mid-run"],
 		["sleep", "The computer went to sleep mid-run"],
 		["sign_in", "Sign in again to resume"],
-		["reopen", "Its session didn't reopen"],
+		["reopen", "Conversation didn't reopen"],
 	] as const)("interruptedStatus(%s) reads %j", (cause, words) => {
 		expect(interruptedStatus(cause)).toBe(words);
 	});

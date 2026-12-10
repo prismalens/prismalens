@@ -256,7 +256,7 @@ describe("an interrupted run's ended card (#981)", () => {
 	it.each([
 		["sign_in", "The agent asked for a new sign-in"],
 		["sleep", "The computer went to sleep"],
-		["reopen", "The agent would not reopen its session"],
+		["reopen", "The agent could not reopen the conversation"],
 	] as const)(
 		"names a %s cut in the transcript separator (#1334 L3)",
 		async (cause, atText) => {
@@ -491,7 +491,7 @@ describe("the strip's words after a restart (#981)", () => {
 	it.each([
 		["sign_in", "Codex's sign-in expired"],
 		["sleep", "The computer went to sleep"],
-		["reopen", "Codex would not reopen its session"],
+		["reopen", "Codex could not reopen the conversation"],
 	] as const)("names a %s cut in the strip (#1334 L3)", (cause, sentence) => {
 		const run = inv({
 			status: "failed",

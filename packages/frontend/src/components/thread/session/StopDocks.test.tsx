@@ -77,9 +77,9 @@ describe("InterruptedDock", () => {
 	});
 
 	it.each([
-		["sign_in", "Interrupted when its sign-in expired"],
+		["sign_in", "Interrupted: sign-in needed"],
 		["sleep", "Interrupted by sleep"],
-		["reopen", "Interrupted when its session would not reopen"],
+		["reopen", "Interrupted: the conversation didn't reopen"],
 	] as const)(
 		"names a %s cut as its cause (#1334 L3)",
 		async (cause, label) => {
