@@ -81,6 +81,8 @@ export function interruptedLabel(
 			return "Interrupted when its sign-in expired";
 		case "sleep":
 			return "Interrupted by sleep";
+		case "reopen":
+			return "Interrupted when its session would not reopen";
 		default:
 			return c satisfies never;
 	}
@@ -101,6 +103,8 @@ export function interruptedWhen(
 			return `${agent}'s sign-in expired`;
 		case "sleep":
 			return "the computer went to sleep";
+		case "reopen":
+			return `${agent} would not reopen its session`;
 		default:
 			return c satisfies never;
 	}

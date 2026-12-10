@@ -55,6 +55,11 @@ import {
 import { classifyFailure, errorFacts } from "../run/provider-failure.js";
 import { turnUsageOf } from "../run/usage.js";
 import { usageLimitText } from "../run/usage-limit.js";
+import {
+	AcpTimeoutError,
+	classifyReopenFailure,
+	ReopenRefused,
+} from "./reopen-refusal.js";
 
 export type AcpStreamItem =
 	/**
@@ -247,8 +252,6 @@ export interface AcpSessionConfig {
 		fresh?: boolean;
 		/** The caller must see the replayed prompts (#1168): `session/resume`, which replays none, is skipped. */
 		needReplay?: boolean;
-		/** A return (#1168): a session that can't be reloaded, or a load the agent refuses, starts fresh instead. */
-		fallback?: boolean;
 		/**
 		 * A rewind (#1193): fork `from` at the agent message `messageId`, kept only on adapter
 		 * `adapter` and when the loaded fork's tail matches; anything else starts fresh.
@@ -309,7 +312,6 @@ export function reopenPath(
 	capabilities: InitializeResponse["agentCapabilities"] | undefined,
 	canStartFresh: boolean,
 	needReplay = false,
-	fallback = false,
 ): ReopenPath | null {
 	const session = capabilities?.sessionCapabilities as
 		| Record<string, unknown>
@@ -318,8 +320,8 @@ export function reopenPath(
 	if (session?.resume != null && !needReplay) return "resume";
 	if (agent.name && BROKEN_LOAD[agent.name])
 		return canStartFresh ? "fresh" : null;
-	if (capabilities?.loadSession !== true)
-		return canStartFresh && fallback ? "fresh" : null;
+	// No load at all: a caller that can seed one starts fresh (#1334 L3-04).
+	if (capabilities?.loadSession !== true) return canStartFresh ? "fresh" : null;
 	return session?.replayComplete != null ? "load-marker" : "load-dedupe";
 }
 
@@ -694,6 +696,8 @@ export class AcpSession {
 	replayed = 0;
 	/** How `open` reopened the stored session; null when it started a new one unasked. */
 	reopen: ReopenPath | null = null;
+	/** The agent no longer had the stored session, in its words, so a fresh one replaced it. */
+	lost: string | null = null;
 	/** Milliseconds the reopen request took, `initialize` excluded. */
 	reopenMs = 0;
 	/** `tool:` and `message:` ids of the history; a later update carrying one is replay too. */
@@ -879,7 +883,6 @@ export class AcpSession {
 				init?.agentCapabilities,
 				!!config.resume.fresh,
 				!!config.resume.needReplay,
-				!!config.resume.fallback,
 			);
 			const name = `${this.agent.name ?? config.command} ${this.agent.version ?? ""}`;
 			if (!path) {
@@ -891,7 +894,7 @@ export class AcpSession {
 				);
 			}
 			this.reopen = path;
-			if (path === "fresh" && config.resume.fallback)
+			if (path === "fresh")
 				this.reopenFailed =
 					this.agent.name && BROKEN_LOAD[this.agent.name]
 						? `${name.trim()} can't reload a session reliably`
@@ -909,11 +912,14 @@ export class AcpSession {
 				config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 			)
 				.catch((e: unknown) => {
-					// Only the agent's own refusal falls back; a timeout still fails the run.
-					if (!(config.resume?.fallback && config.resume.fresh)) throw e;
-					if (!(e instanceof AcpRpcError)) throw e;
-					this.reopenFailed = e.message.slice(0, 200);
-					return FELL_BACK;
+					// Only a session the agent no longer has is replaced; anything else fails with its reason.
+					const refusal = classifyReopenFailure(e);
+					this.reopenFailed = refusal.said;
+					if (refusal.kind === "missing" && config.resume?.fresh) {
+						this.lost = refusal.said;
+						return FELL_BACK;
+					}
+					throw new ReopenRefused(refusal);
 				})
 				.finally(() => {
 					this.loading = false;
@@ -1422,7 +1428,9 @@ export class AcpSession {
 					: setTimeout(() => {
 							if (this.pending.delete(id))
 								reject(
-									new Error(`ACP ${method} timed out after ${timeoutMs}ms`),
+									new AcpTimeoutError(
+										`ACP ${method} timed out after ${timeoutMs}ms`,
+									),
 								);
 						}, timeoutMs);
 			this.pending.set(id, {

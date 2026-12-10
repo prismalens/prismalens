@@ -32,6 +32,7 @@ import {
 	reopenPath,
 	selectedModel,
 } from "./acp-client.js";
+import { ReopenRefused } from "./reopen-refusal.js";
 
 /** A child whose stdin fails every write the way a dead peer's pipe does. */
 function brokenPipeChild(code: string): HarnessChild {
@@ -648,9 +649,85 @@ describe("reopenPath (#942)", () => {
 			reopenPath({}, { loadSession: true, sessionCapabilities: { replayComplete: {} } as never }, false),
 		).toBe("load-marker");
 		expect(reopenPath({}, { loadSession: true }, false)).toBe("load-dedupe");
-		expect(reopenPath({}, {}, true)).toBeNull();
+		// No load at all: a caller that can seed a fresh session gets one (#1334 L3-04).
+		expect(reopenPath({}, {}, true)).toBe("fresh");
+		expect(reopenPath({}, {}, false)).toBeNull();
 		expect(reopenPath({}, { sessionCapabilities: { resume: null } }, false)).toBeNull();
 	});
+});
+
+describe("AcpSession reopen refusals: one chooser for Resume and follow-up (#1334 L3-04)", () => {
+	const open = async (env: Record<string, string>, fresh: boolean) => {
+		const wire: string[] = [];
+		const session = new AcpSession({
+			command: process.execPath,
+			args: [FAKE],
+			cwd: tmpdir(),
+			env: { ...process.env, FAKE_ACP_MODE: "resume", ...env },
+			permission: () => ({ allow: true, optionId: "once" }),
+			initTimeoutMs: env.FAKE_OPEN_HANG ? 300 : 5_000,
+			promptTimeoutMs: 5_000,
+			onWire: (d, line) => {
+				if (d === "out") wire.push(line);
+			},
+			resume: { sessionId: "ses_old", fresh },
+		});
+		const error = await session.open().then(
+			() => null,
+			(e: unknown) => e,
+		);
+		await session.close();
+		const sent = (method: string) =>
+			wire.filter((l) => (JSON.parse(l) as { method?: string }).method === method).length;
+		return { session, error, sent };
+	};
+	const paths = [
+		["load", { FAKE_LOAD_SESSION: "1" }, "session/load"],
+		["resume", { FAKE_SESSION_RESUME: "1" }, "session/resume"],
+	] as const;
+	const missing = [
+		["Claude", { code: -32002, message: "Resource not found", data: { sessionId: "ses_old" } }],
+		["Codex", { code: -32002, message: "Session not found: ses_old" }],
+		["Codex archived", { code: -32600, message: "Invalid request", data: { reason: "archived" } }],
+		["OpenCode", { code: -32602, message: "session not found: ses_old" }],
+	] as const;
+
+	for (const [path, caps, method] of paths) {
+		it.each(missing)(`on ${path}, %s's missing session opens exactly one fresh session`, async (_agent, err) => {
+			const { session, error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, true);
+			expect(error).toBeNull();
+			expect(sent(method)).toBe(1);
+			expect(sent("session/new")).toBe(1);
+			expect(session.reopen).toBe("fresh");
+			expect(session.reopenFailed).toBe(err.message);
+		});
+
+		it.each([
+			["auth", { code: -32000, message: "Authentication required" }],
+			["unclassified", { code: -32603, message: "boom" }],
+		] as const)(`on ${path}, a %s refusal starts no session`, async (kind, err) => {
+			const { error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, true);
+			expect(error).toBeInstanceOf(ReopenRefused);
+			expect((error as ReopenRefused).refusal).toEqual({ kind, said: err.message });
+			expect(sent("session/new")).toBe(0);
+		});
+
+		it(`on ${path}, an open that never answers times out and starts no session`, async () => {
+			const { error, sent } = await open({ ...caps, FAKE_OPEN_HANG: "1" }, true);
+			expect((error as ReopenRefused).refusal).toEqual({
+				kind: "timeout",
+				said: `ACP ${method} timed out after 300ms`,
+			});
+			expect(sent("session/new")).toBe(0);
+		});
+
+		it(`on ${path}, a missing session with nothing to seed a fresh one is refused, not replaced`, async () => {
+			const err = missing[0][1];
+			const { error, sent } = await open({ ...caps, FAKE_OPEN_ERROR: JSON.stringify(err) }, false);
+			expect((error as ReopenRefused).refusal).toEqual({ kind: "missing", said: "Resource not found" });
+			expect(sent("session/new")).toBe(0);
+		});
+	}
 });
 
 describe("AcpSession additionalDirectories (#918)", () => {

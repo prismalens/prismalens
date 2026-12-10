@@ -83,6 +83,7 @@ import {
 	type PromptPart,
 	type ReopenPath,
 } from "../runner/acp-client.js";
+import { ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
 import { withFindings } from "./findings.js";
@@ -1257,7 +1258,6 @@ async function* sessionRun(
 						...(opts.resume.known ? { known: opts.resume.known } : {}),
 						fresh: !!opts.resume.fresh,
 						needReplay: !!opts.resume.back?.delta,
-						fallback: !!opts.resume.back?.returning,
 					},
 				}
 			: opts.resume?.fork
@@ -1801,6 +1801,7 @@ async function* sessionRun(
 				reopen: session.reopen,
 				replayed: session.replayed,
 				fresh,
+				lost: session.lost,
 				seed: opts.resume?.sessionId ? null : seed,
 				back: back
 					? {
@@ -2504,7 +2505,12 @@ async function* sessionRun(
 		);
 	} catch (err) {
 		yield* leftovers();
-		yield adapter.error(err instanceof Error ? err.message : String(err));
+		yield err instanceof ReopenRefused
+			? adapter.error(err.message, err.refusal.failure, {
+					kind: err.refusal.kind,
+					said: err.refusal.said,
+				})
+			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
 		unsubscribe?.();
 		unQueued?.();

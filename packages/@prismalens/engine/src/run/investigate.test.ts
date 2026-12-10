@@ -899,6 +899,57 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(prompt).toContain("Why the pool?");
 	});
 
+	it("a follow-up whose agent no longer has its session continues in one fresh session seeded with the stored conversation, saying why (#1334 L3-04)", async () => {
+		const { events, runDir } = await collect("resume", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "resume",
+				FAKE_LOAD_SESSION: "1",
+				FAKE_OPEN_ERROR: JSON.stringify({ code: -32002, message: "Resource not found" }),
+			},
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({ text: "STORED: the pool", from: "claude", carried: "alert, 1 message", omitted: null }),
+				via: { harness: "claude", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+		expect(events[0]).toMatchObject({
+			kind: "session_opened",
+			how: "handoff",
+			from: "claude",
+			carried: "alert, 1 message",
+			lost: "Resource not found",
+		});
+		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8").split("\n");
+		expect(wire.filter((l) => l.includes('"method":"session/new"'))).toHaveLength(1);
+		expect(wire.find((l) => l.includes("session/prompt"))).toContain("STORED: the pool");
+		expect(events.some((e) => e.kind === "error")).toBe(false);
+	});
+
+	it.each([
+		["auth", { code: -32000, message: "Authentication required" }],
+		["unclassified", { code: -32603, message: "boom" }],
+	] as const)("a follow-up whose agent refuses its session (%s) ends with that refusal and sends no prompt (#1334 L3-04)", async (kind, err) => {
+		const { events, runDir } = await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_OPEN_ERROR: JSON.stringify(err) },
+			resume: {
+				sessionId: "ses_old",
+				fresh: async () => ({ text: "STORED: the pool", from: "claude", carried: "alert, 1 message", omitted: null }),
+				via: { harness: "claude", model: null, accessLevel: null },
+				text: "Why the pool?",
+				mode: "queue",
+				heads: [],
+			},
+		});
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: err.message, reopen: { kind, said: err.message } });
+		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
+		expect(wire).not.toContain('"method":"session/new"');
+		expect(wire).not.toContain("session/prompt");
+	});
+
 	it("a handoff opens a fresh session seeded with the handoff, and records the agent, model and level on the first message", async () => {
 		const { events, runDir } = await collect("resume", {
 			env: { ...process.env, FAKE_ACP_MODE: "resume" },

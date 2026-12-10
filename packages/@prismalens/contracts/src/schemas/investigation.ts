@@ -694,14 +694,28 @@ export const SESSION_OPENINGS = [
 	"fork",
 ] as const;
 export type SessionOpeningHow = (typeof SESSION_OPENINGS)[number];
-/** What cut a turn (#1334 L3): a restart, its agent's exit, a lapsed sign-in or sleep. */
+/**
+ * What cut a turn (#1334 L3): a restart, its agent's exit, a lapsed sign-in, sleep, or a
+ * stored session its agent would not reopen for a reason other than having lost it.
+ */
 export const INTERRUPT_CAUSES = [
 	"restart",
 	"agent_exit",
 	"sign_in",
 	"sleep",
+	"reopen",
 ] as const;
 export type InterruptCause = (typeof INTERRUPT_CAUSES)[number];
+/** Why an agent did not reopen a stored session; only `missing` may start a new one (#1334 L3-04). */
+export const REOPEN_REFUSALS = [
+	"missing",
+	"auth",
+	"timeout",
+	"provider",
+	"exit",
+	"unclassified",
+] as const;
+export type ReopenRefusalKind = (typeof REOPEN_REFUSALS)[number];
 /** The turn an interruption cut, until Resume continues it (#1334 L3). */
 export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -752,6 +766,8 @@ export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
 		full: z.enum(["stale", "unsent"]).optional(),
 		/** `handoff`: a return whose own session could not be reopened, and why. */
 		returnFailed: z.string().max(200).optional(),
+		/** `handoff`: the agent no longer had the stored session, in its words (#1334 L3-04). */
+		lost: z.string().max(200).optional(),
 		/** `fresh` or `handoff` after a rewind: the agent's own fork was abandoned, and why (#1193). */
 		forkFailed: z.string().max(200).optional(),
 		/** The PrismaLens set this session was given: its instructions revision and `pl-*` servers (#1180 §3.3). */
@@ -1439,6 +1455,13 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			message: z.string(),
 			/** The provider stop this error was classified as (#1101); absent for any other failure. */
 			failure: RunFailureSchema.optional(),
+			/** The agent refused to reopen the stored session, so no prompt went out (#1334 L3-04). */
+			reopen: z
+				.object({
+					kind: z.enum(REOPEN_REFUSALS),
+					said: z.string().max(200),
+				})
+				.optional(),
 		}),
 		z.object({
 			/**
