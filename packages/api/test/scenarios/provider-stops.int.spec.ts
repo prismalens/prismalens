@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseReset } from "@prismalens/engine";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import {
+	fakeEffects,
+	fakeForks,
+	setFakeAgentVersion,
+	setFakeCapability,
+} from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	LIMIT_RESET_NOTE,
 	PROVIDER_BACK_NOTE,
@@ -284,6 +289,232 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(again.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
 	});
+});
+
+describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
+	const SKIP_NOTE =
+		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
+
+	function sessionPrompts(sessionId: string): string[] {
+		let raw = "";
+		try {
+			raw = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8");
+		} catch {
+			return [];
+		}
+		return raw
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { sessionId: string; prompt: { text?: string }[] })
+			.filter((p) => p.sessionId === sessionId)
+			.map((p) => p.prompt.map((b) => b.text ?? "").join(""));
+	}
+
+	function sessionHistory(sessionId: string): string[] {
+		let raw = "";
+		try {
+			raw = readFileSync(join(pl.fakeState, "history.jsonl"), "utf8");
+		} catch {
+			return [];
+		}
+		return raw
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { sessionId: string; text: string })
+			.filter((h) => h.sessionId === sessionId)
+			.map((h) => h.text);
+	}
+
+	async function startPoisonThread(mark: string) {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "none" },
+				text: `Remember ${mark} fake-session:provider-poison`,
+			},
+		});
+		return eventually(
+			() => row(id),
+			(r) => r.status === "completed" && r.liveTurn === null,
+			"turn 1 to complete",
+			20_000,
+		);
+	}
+
+	it("provider refusal cuts with cause provider; normal Resume resends PL-POISON once in same session and concurrent Resume returns 200 and 409", async () => {
+		const mark = `PL-MARK-norm${Date.now()}`;
+		const poison = `PL-POISON-norm-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: poison },
+		});
+		const cut = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+			"provider-refused turn to settle",
+			20_000,
+		);
+
+		expect(cut.cutCause).toBe("provider");
+		expect(cut.endReason).toBe("interrupted");
+		expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
+		expect((await events(initial.id)).at(-1)).toMatchObject({
+			kind: "run_interrupted",
+			reason: "provider",
+			turnId: cut.cutTurnId,
+		});
+		expect(promptsWith(poison)).toHaveLength(1);
+
+		const [resA, resB] = await Promise.all([
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId }),
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId }),
+		]);
+		expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+		const again = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== cut.cutTurnId,
+			"retried poison turn to settle",
+			20_000,
+		);
+		expect(again.cutCause).toBe("provider");
+		expect(again.acpSessionId).toBe(initial.acpSessionId);
+		expect(promptsWith(poison)).toHaveLength(2);
+	}, 30_000);
+
+	it("skip: true on a non-provider cut returns 409 with the exact refusal message", async () => {
+		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
+		try {
+			const id = await startThread("success", `NonProviderSkip ${Date.now()}`);
+			const cut = await eventually(
+				() => row(id),
+				(r) => r.status === "failed" && !!r.cutTurnId,
+				"non-provider cut to be recorded",
+				25_000,
+			);
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+			const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, {
+				turnId: cut.cutTurnId,
+				skip: true,
+			});
+			expect(res.status).toBe(409);
+			expect(await res.json()).toMatchObject({
+				message: "Only a turn the provider refused can be resumed without it.",
+			});
+		} finally {
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+		}
+	}, 35_000);
+
+	it("skip: true on fresh handoff excludes PL-POISON from seed and prompts, preserves turn-1 recall, and leaves no duplicate transcript rows", async () => {
+		const mark = `PL-MARK-skip${Date.now()}`;
+		const poison = `PL-POISON-skip-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: poison },
+		});
+		const cut = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+			"provider-refused turn to settle",
+			20_000,
+		);
+		expect(cut.cutCause).toBe("provider");
+
+		const skipRes = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, {
+			turnId: cut.cutTurnId,
+			skip: true,
+		});
+		expect(skipRes.status).toBe(200);
+
+		const skipped = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+			"skip resume to complete",
+			20_000,
+		);
+		expect(promptsWith(poison)).toHaveLength(1);
+		const freshPrompts = sessionPrompts(skipped.acpSessionId ?? "");
+		expect(freshPrompts.some((p) => p.includes(SKIP_NOTE))).toBe(true);
+		expect(freshPrompts.some((p) => p.includes(poison))).toBe(false);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: "PL-RECALL check" },
+		});
+		await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null,
+			"recall follow-up to complete",
+			20_000,
+		);
+
+		const allEvents = await events(initial.id);
+		expect(
+			allEvents.some((e) => e.kind === "agent_step" && String(e.text).includes(`recall:${mark}`)),
+		).toBe(true);
+		const keys = allEvents.map((e) => `${String(e.branchId)}:${String(e.seq)}`);
+		expect(new Set(keys).size).toBe(keys.length);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes(mark)),
+		).toHaveLength(1);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes("PL-RECALL")),
+		).toHaveLength(1);
+	}, 35_000);
+
+	it("skip: true when fork is offered forks at last good message without PL-POISON", async () => {
+		setFakeCapability("fork", true, pl.fakeState);
+		setFakeAgentVersion("0.109.0", pl.fakeState);
+		try {
+			const mark = `PL-MARK-fork${Date.now()}`;
+			const poison = `PL-POISON-fork-${Date.now()}`;
+			const forksBefore = fakeForks(pl.fakeState).length;
+			const initial = await startPoisonThread(mark);
+
+			await pl.api(`/investigations/${initial.id}/messages`, {
+				method: "POST",
+				body: { text: poison },
+			});
+			const cut = await eventually(
+				() => row(initial.id),
+				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && (r.cutTurnId !== null || r.lastTurnOutcome === "error"),
+				"provider-refused turn to settle",
+				20_000,
+			);
+			expect(cut.cutCause).toBe("provider");
+
+			const skipRes = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, {
+				turnId: cut.cutTurnId,
+				skip: true,
+			});
+			expect(skipRes.status).toBe(200);
+
+			const forked = await eventually(
+				() => row(initial.id),
+				(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+				"fork skip resume to complete",
+				20_000,
+			);
+			const forksSince = fakeForks(pl.fakeState).slice(forksBefore);
+			expect(forksSince).toHaveLength(1);
+			expect(forksSince[0]?.ignored).toBe(false);
+			expect(forked.acpSessionId).toBe(forksSince[0]?.to);
+
+			const hist = sessionHistory(forked.acpSessionId ?? "");
+			expect(hist.some((t) => t.includes(mark))).toBe(true);
+			expect(hist.some((t) => t.includes(poison))).toBe(false);
+			expect(sessionPrompts(forked.acpSessionId ?? "").some((p) => p.includes(SKIP_NOTE))).toBe(true);
+			expect(promptsWith(poison)).toHaveLength(1);
+		} finally {
+			setFakeCapability("fork", false, pl.fakeState);
+			setFakeAgentVersion(null, pl.fakeState);
+		}
+	}, 35_000);
 });
 
 describe("Recorded-agent scenarios for provider stops and restart (#1101)", () => {
