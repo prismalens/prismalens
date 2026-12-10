@@ -65,8 +65,9 @@ env:
   E2E_REPEAT: ${{ inputs.repeat_each || 1 }}
 
 # Pushes group by commit, as in ci.yml, so a newer merge does not cancel an older run's shards.
+# Nightly calls this twice at once; its macOS call takes its own group so neither cancels the other.
 concurrency:
-  group: e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}${{ inputs.macos != '' && inputs.macos != '[]' && '-macos' || '' }}
   cancel-in-progress: true
 
 jobs:

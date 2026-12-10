@@ -26,7 +26,10 @@ export const prisma =
 		adapter,
 		// One connection serialises every transaction, and BEGIN IMMEDIATE waits out another process's
 		// write lock: starting one may take the SQLite timeout and the queue ahead of it (#1417).
-		transactionOptions: { maxWait: config.PRISMALENS_DB_SQLITE_TIMEOUT * 3 },
+		// Never below Prisma's 2 s default, which also keeps a 0 timeout valid.
+		transactionOptions: {
+			maxWait: Math.max(2_000, config.PRISMALENS_DB_SQLITE_TIMEOUT * 3),
+		},
 	});
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
