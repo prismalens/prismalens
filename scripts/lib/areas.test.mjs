@@ -34,6 +34,8 @@ const GRAPH = graphOf([
 	[`${FE}/components/thread/List.tsx`, `${FE}/lib/shared.ts`],
 	[`${FE}/components/kit/Menu.tsx`, `${FE}/lib/menu-keys.ts`],
 	[`${FE}/routeTree.gen.ts`, `${FE}/lib/route-only.ts`],
+	[`${FE}/registry/registry.gen.ts`, `${FE}/lib/entry-only.ts`],
+	[`${FE}/components/kit/Menu.tsx`, `${FE}/registry/registry.gen.ts`],
 	[`${API}/modules/threads/threads.service.ts`, `${API}/lib/tree.ts`],
 	[`${API}/core/settings/settings.module.ts`, `${API}/lib/tree.ts`],
 	[
@@ -63,7 +65,7 @@ test("a changed file, in a workspace package too, reaches the areas whose roots 
 	);
 });
 
-test("a Nest module file and the route tree are wiring, not use, so an import through them reaches no area", () => {
+test("a Nest module file, the route tree and the generated registry are wiring, not use, so an import through them reaches no area", () => {
 	assert.deepEqual(reach([`${API}/lib/tree.ts`]), {
 		areas: ["thread"],
 		specs: [],
@@ -76,6 +78,7 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 		{
 			core: reach([`${FE}/lib/menu-keys.ts`]).all,
 			orphan: reach([`${FE}/lib/route-only.ts`]).all,
+			generated: reach([`${FE}/lib/entry-only.ts`]).all,
 			config: reach(["packages/frontend/vite.config.ts"]).all,
 			build: reach([
 				"packages/@prismalens/contracts/scripts/minify-contract.mjs",
@@ -89,6 +92,7 @@ test("core, a file no area imports, a path outside the sources, e2e support and 
 		{
 			core: `${FE}/lib/menu-keys.ts reaches core`,
 			orphan: `${FE}/lib/route-only.ts is in no area and no area imports it`,
+			generated: `${FE}/lib/entry-only.ts is in no area and no area imports it`,
 			config: "packages/frontend/vite.config.ts is in no area's sources",
 			build:
 				"packages/@prismalens/contracts/scripts/minify-contract.mjs is in no area's sources",

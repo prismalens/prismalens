@@ -7,8 +7,8 @@
 // A changed source file reaches every area whose roots hold it or a file that imports it, by
 // dependency-cruiser's import graph of the UI and the API.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
-import ts from "typescript";
 import { areaTags, CORE, ownersOf, SPEC } from "./area-ids.mjs";
 
 export { CORE, related } from "./area-ids.mjs";
@@ -17,11 +17,11 @@ const FRONTEND = "packages/frontend";
 const API = "packages/api";
 const MANIFEST = `${FRONTEND}/src/registry/registry.manifest.json`;
 /**
- * Wiring, not use: the route tree imports every route, and a Nest module file imports the modules it injects
- * from. Following either would make every file reach every area; a change to one reaches its own owners.
+ * Wiring, not use: a generated UI file (the route tree, the registry) imports every entry, and a Nest module
+ * file imports the modules it injects from. Following either would make every file reach every area; a change to one reaches its own owners.
  */
 const wiring = (/** @type {string} */ f) =>
-	f === `${FRONTEND}/src/routeTree.gen.ts` ||
+	(f.startsWith(`${FRONTEND}/src/`) && f.endsWith(".gen.ts")) ||
 	(f.startsWith(`${API}/src/`) && f.endsWith(".module.ts"));
 /** Test files: they import sources, and no page or request loads them. */
 const TEST =
@@ -47,6 +47,9 @@ function manifest(/** @type {string} */ root) {
  * @returns {Area[]}
  */
 export function loadAreas(root) {
+	// Loaded here: the shadow-recall job runs without an install and never reads areas.
+	/** @type {typeof import("typescript")} */
+	const ts = createRequire(import.meta.url)("typescript");
 	/** @type {Area[]} */
 	const areas = [];
 	const files = readdirSync(join(root, FRONTEND, "src"), {
@@ -58,7 +61,7 @@ export function loadAreas(root) {
 	for (const f of files) {
 		const text = readFileSync(join(root, FRONTEND, "src", f), "utf8");
 		const source = ts.createSourceFile(f, text, ts.ScriptTarget.Latest);
-		const visit = (/** @type {ts.Node} */ node) => {
+		const visit = (/** @type {import("typescript").Node} */ node) => {
 			if (
 				ts.isCallExpression(node) &&
 				node.expression.getText(source) === "define.area"
@@ -66,7 +69,7 @@ export function loadAreas(root) {
 				const [arg] = node.arguments;
 				if (!arg || !ts.isObjectLiteralExpression(arg))
 					throw new Error(`${f}: define.area takes an object literal`);
-				/** @type {Record<string, ts.Expression>} */
+				/** @type {Record<string, import("typescript").Expression>} */
 				const fields = {};
 				for (const p of arg.properties)
 					if (ts.isPropertyAssignment(p))
@@ -204,7 +207,12 @@ export async function dependencyGraph(root) {
 			if (!m.source.startsWith(`${pkg}/src/`)) continue;
 			if (!importers.has(m.source)) importers.set(m.source, new Set());
 			for (const d of m.dependencies) {
-				if (d.couldNotResolve && /^(\.|@\/|@prismalens\/)/.test(d.module))
+				// A generated file absent before its build is wiring, which the walk never follows anyway.
+				if (
+					d.couldNotResolve &&
+					/^(\.|@\/|@prismalens\/)/.test(d.module) &&
+					!/\.gen$/.test(d.module)
+				)
 					unresolved.push(`${m.source} imports ${d.module}`);
 				if (!d.resolved.startsWith("packages/")) continue;
 				if (!importers.has(d.resolved)) importers.set(d.resolved, new Set());

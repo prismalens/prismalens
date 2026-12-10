@@ -229,7 +229,11 @@ test("nightly runs the macOS basic journeys that left the push to main at its re
 		macos: "[1, 2]",
 	});
 	assert.equal(jobs["macos-journeys"].if, jobs.proofs.if);
-	assert.equal(workflow("ci.yml").jobs.e2e.with, undefined);
+	assert.deepEqual(workflow("ci.yml").jobs.e2e.with, {
+		linux: "${{ needs.changes.outputs.e2e_linux }}",
+		area_bins: "${{ needs.changes.outputs.e2e_bins }}",
+		shadow: "${{ needs.changes.outputs.e2e_shadow }}",
+	});
 	const checkout = workflow("e2e-browser.yml").jobs["e2e-macos"].steps.find(
 		(s) => String(s.uses).startsWith("actions/checkout@"),
 	);
