@@ -113,6 +113,17 @@ describe("ScriptDialog", () => {
 		vi.clearAllMocks();
 	});
 
+	/**
+	 * The save settles some ticks after the submit's act scope ends (#1185), and the query client
+	 * renders its result on a later timer, so the wait and that render stay inside act (#1392).
+	 */
+	async function settled(check: () => void) {
+		await act(async () => {
+			await vi.waitFor(check);
+			await new Promise((r) => setTimeout(r, 0));
+		});
+	}
+
 	async function renderDialog(props: {
 		projectId: string;
 		script?: { id: string; name: string; command: string };
@@ -231,8 +242,7 @@ describe("ScriptDialog", () => {
 			name: "build",
 			command: "pnpm build",
 		});
-		// The save settles some ticks after the submit's act scope ends (#1185).
-		await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+		await settled(() => expect(onClose).toHaveBeenCalled());
 	});
 
 	it("submits valid update form and triggers onClose on success", async () => {
@@ -272,7 +282,7 @@ describe("ScriptDialog", () => {
 			name: "test",
 			command: "pnpm test:unit",
 		});
-		await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+		await settled(() => expect(onClose).toHaveBeenCalled());
 	});
 
 	it("displays server error when save mutation fails", async () => {
@@ -317,7 +327,7 @@ describe("ScriptDialog", () => {
 			);
 		});
 
-		await vi.waitFor(() =>
+		await settled(() =>
 			expect(
 				container.querySelector('[data-testid="script-error"]')?.textContent,
 			).toBe("Database error saving script"),

@@ -47,6 +47,11 @@ const registry = {
 	},
 };
 
+/** No nightly manifest in the tap or the bucket yet, so the CLI tests never read GitHub. */
+const noManifests = Object.fromEntries(
+	NIGHTLY_MANIFESTS.map(({ repo, path }) => [`${repo}/${path}`, null]),
+);
+
 test("keeps the newest 10 nightlies and any a published launcher names; never a stable release", () => {
 	const { remove } = plan(releases, protectedTags(registry), 10);
 	assert.deepEqual(remove, [nightly(4, 4), nightly(3, 3), nightly(1, 1)]);
@@ -66,6 +71,7 @@ test("the dry run prints exactly what it would delete", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pl-prune-"));
 	writeFileSync(join(dir, "releases.json"), JSON.stringify(releases));
 	writeFileSync(join(dir, "registry.json"), JSON.stringify(registry));
+	writeFileSync(join(dir, "manifests.json"), JSON.stringify(noManifests));
 	const out = execFileSync(
 		process.execPath,
 		[
@@ -75,6 +81,8 @@ test("the dry run prints exactly what it would delete", () => {
 			join(dir, "releases.json"),
 			"--registry",
 			join(dir, "registry.json"),
+			"--manifests",
+			join(dir, "manifests.json"),
 		],
 		{ encoding: "utf8" },
 	);
