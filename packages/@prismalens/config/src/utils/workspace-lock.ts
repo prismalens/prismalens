@@ -44,10 +44,10 @@
  *
  * ## Pid reuse, and the gap left open
  *
- * 1. **Pid reuse after a crash** is closed by start time (#1356): a live pid
- *    whose process started more than {@link PID_REUSE_SLACK_MS} after the
- *    record's `startedAt` did not write it, so the lock reads stale. Where the
- *    platform cannot say when a pid started, the pid-only answer stands.
+ * 1. **Pid reuse after a crash** is closed by start time (#1356): the owner
+ *    records its own `processStart` token, and a live pid whose token differs
+ *    did not write the lock, so it reads stale. A record without one (written
+ *    before #1356), or a platform that cannot say, keeps the pid-only answer.
  * 2. **`link()` is not atomic everywhere.** Creation relies on `link(2)`
  *    failing with `EEXIST` when the target exists, which holds on every local
  *    POSIX filesystem and on NFS, and is why it is used instead of `open("wx")`.
@@ -75,7 +75,7 @@ import {
 	isUpdateOwner,
 	type UpdateOwner,
 } from "./install-channel.js";
-import { processStartMs, startedAfterLock } from "./process-start.js";
+import { processStart, sameProcess } from "./process-start.js";
 
 export const WORKSPACE_LOCK_FILE = "prismalens.lock";
 /**
@@ -99,6 +99,8 @@ export interface WorkspaceLockOwner {
 	/** The bind address; absent in a lock written by 0.5.0. */
 	host?: string;
 	startedAt: string;
+	/** This process's {@link processStart} token; absent in a lock written before #1356. */
+	processStart?: string;
 	installOwner?: UpdateOwner;
 }
 
@@ -161,12 +163,19 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 	);
 }
 
-/** Alive and not a reused pid: a process that started after the record was stamped did not write it (#1356). */
-function ownerAlive(owner: { pid: number; startedAt: string }): boolean {
+/** Alive and not a reused pid: the process now at the pid has the start the owner recorded (#1356). */
+function ownerAlive(owner: { pid: number; processStart?: string }): boolean {
 	return (
 		isAlive(owner.pid) &&
-		!startedAfterLock(processStartMs(owner.pid), owner.startedAt)
+		sameProcess(owner.processStart, processStart(owner.pid))
 	);
+}
+
+/** This process's start token for its own records, cached: it never changes. */
+let ownStartToken: string | null | undefined;
+function ownStart(): { processStart?: string } {
+	if (ownStartToken === undefined) ownStartToken = processStart(process.pid);
+	return ownStartToken ? { processStart: ownStartToken } : {};
 }
 
 function isAlive(pid: number): boolean {
@@ -263,6 +272,7 @@ function tryCreateLock(lockPath: string, owner: WorkspaceLockOwner): boolean {
 interface StealOwner {
 	pid: number;
 	startedAt: string;
+	processStart?: string;
 }
 
 /** Why a `.steal` sidecar could not be taken, for the refusal message. */
@@ -351,6 +361,7 @@ function reclaim(
 			JSON.stringify({
 				pid: process.pid,
 				startedAt: new Date().toISOString(),
+				...ownStart(),
 			} satisfies StealOwner),
 		);
 		// Re-check inside the steal lock: the holder may have been replaced
@@ -399,6 +410,7 @@ export function acquireWorkspaceLock(
 		...(options.host ? { host: options.host } : {}),
 		...(options.installOwner ? { installOwner: options.installOwner } : {}),
 		startedAt: new Date().toISOString(),
+		...ownStart(),
 	};
 	// Records the lock as ours and keeps the `exit` listener as the fallback for
 	// a normal exit. Signals are handled by the application's shutdown hooks,

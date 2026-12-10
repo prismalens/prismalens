@@ -130,9 +130,10 @@ export {
 	nodeVersionProblem,
 } from "./utils/node-version.js";
 export {
-	PID_REUSE_SLACK_MS,
-	processStartMs,
-	startedAfterLock,
+	linuxStartTicks,
+	type ProcessStart,
+	processStart,
+	sameProcess,
 } from "./utils/process-start.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants

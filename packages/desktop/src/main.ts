@@ -22,6 +22,7 @@ import {
 	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	ensureInstanceFile,
+	homePaths,
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
@@ -525,7 +526,7 @@ async function boot(): Promise<void> {
 			? { kind: "attach", pid: plan.pid, lockPath }
 			: plan.kind === "service"
 				? { kind: "service" }
-				: { kind: "spawn", lockPath },
+				: { kind: "spawn", lockPath, logs: homePaths().logs },
 	);
 }
 
@@ -995,6 +996,7 @@ async function showStop(input: {
 			await connect(target, {
 				kind: "spawn",
 				lockPath: join(workspaceDir(), WORKSPACE_LOCK_FILE),
+				logs: homePaths().logs,
 			});
 		}
 		if (!booted) {
@@ -1202,6 +1204,7 @@ async function startOnPort(port: number): Promise<void> {
 		await connect(target, {
 			kind: "spawn",
 			lockPath: join(workspaceDir(), WORKSPACE_LOCK_FILE),
+			logs: homePaths().logs,
 		});
 		if (!booted) {
 			afterBoot();

@@ -28,7 +28,7 @@ export type LaunchPlan =
 export type WaitedOn =
 	| { kind: "attach"; pid: number; lockPath: string }
 	| { kind: "service" }
-	| { kind: "spawn"; lockPath: string }
+	| { kind: "spawn"; lockPath: string; logs: string }
 	| { kind: "wsl"; distro: string | null }
 	| { kind: "dev" };
 
@@ -45,7 +45,7 @@ export function notReadyMessage(
 		case "service":
 			return `${waited}. It waited on the PrismaLens service; check it with \`pl service status\`, or restart it with \`pl service restart\`.`;
 		case "spawn":
-			return `${waited}. It waited on the backend it started, which holds ${on.lockPath}; its log is in the home's logs folder.`;
+			return `${waited}. It waited on the backend it started, which holds ${on.lockPath}; its log is in ${on.logs}.`;
 		case "wsl":
 			return `${waited}. It waited on PrismaLens in WSL${on.distro ? ` (${on.distro})` : ""}; run \`pl service status\` there.`;
 		case "dev":

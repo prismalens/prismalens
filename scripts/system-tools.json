@@ -7,7 +7,6 @@
 	},
 	"tools": {
 		"git": { "platforms": ["linux", "darwin", "win32"], "args": ["--version"] },
-		"getconf": { "platforms": ["linux"], "args": ["CLK_TCK"] },
 		"ps": {
 			"platforms": ["linux", "darwin"],
 			"args": ["-o", "pid=", "-p", "1"]
