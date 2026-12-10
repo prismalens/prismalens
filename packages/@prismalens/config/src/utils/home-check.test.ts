@@ -18,6 +18,15 @@ it("creates a writable home and removes its probe", () => {
 	expect(readdirSync(dir)).toEqual([]);
 });
 
+it("reports ok for a home holding a leftover probe named for this pid, and leaves that file", () => {
+	const dir = mkdtempSync(join(root, "stale-probe-"));
+	const stale = `.prismalens-write-probe-${process.pid}`;
+	writeFileSync(join(dir, stale), "left by a failed removal");
+	expect(workspaceCheck(dir)).toEqual({ id: "workspace", label: "Home", status: "ok", detail: dir, required: true });
+	expect(readdirSync(dir)).toEqual([stale]);
+	expect(readFileSync(join(dir, stale), "utf8")).toBe("left by a failed removal");
+});
+
 it.skipIf(process.platform !== "win32")("reports a Windows ACL deny-write home as not writable", () => {
 	const dir = mkdtempSync(join(root, "denied-"));
 	// The current user's SID names the account without USERDOMAIN, which a harness may not pass on.

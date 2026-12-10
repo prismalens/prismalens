@@ -321,7 +321,7 @@ case "$out" in *"holds no receipt from this installer, so it was left as it is"*
 # A home equal to the install folder is refused before any lock or download, by install and uninstall.
 mkdir -p "$work/home/ws" && printf 'db' >"$work/home/ws/prismalens.db"
 eq_before=$(cd "$work/home/ws" && find . | LC_ALL=C sort && cksum prismalens.db)
-eq_msg="The home ($work/home/ws) and the install folder ($work/home/ws) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
+eq_msg="The home ($work/home/ws) and the install folder ($work/home/ws) overlap; choose two separate folders with PRISMALENS_HOME and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 for eq_args in "--version $new_version --no-modify-path --no-desktop" "--uninstall"; do
 	# shellcheck disable=SC2086
 	if out=$(PL_HOME="$work/home/ws" PL_WS="$work/home/ws" run_installer "$app_base" $eq_args 2>&1); then echo "$out"; fail "equal home and install folder: '$eq_args' was not refused"; fi

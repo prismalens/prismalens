@@ -14,9 +14,12 @@ import * as launcher from "./launcher.mjs";
 const MESSAGES = JSON.parse(
 	readFileSync(new URL("../install/home-roots.json", import.meta.url), "utf8"),
 ).messages;
-const retiredMessage = (value) => MESSAGES.retired.replace("{value}", value);
+const retiredMessage = (value) =>
+	MESSAGES.retired.replace("{value}", () => value);
 const overlapMessage = (home, install) =>
-	MESSAGES.overlap.replace("{home}", home).replace("{install}", install);
+	MESSAGES.overlap
+		.replace("{home}", () => home)
+		.replace("{install}", () => install);
 
 function runLauncher(bin, args, extraEnv = {}, cwd = workdir()) {
 	const ambient = workdir("pl-ambient-");
@@ -133,7 +136,7 @@ test("launcherRoots refuses R1, R5, R2, and R3 with exact messages", () => {
 	const dir = workdir();
 	const user = join(dir, "user");
 	const oldWs = join(dir, "old-ws");
-	const install = join(dir, "inst");
+	const install = join(dir, "inst$&");
 
 	assert.throws(
 		() =>

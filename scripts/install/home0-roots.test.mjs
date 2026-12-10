@@ -227,8 +227,8 @@ for (const c of cases) {
 				);
 				assert.equal(r.status, 1, r.stderr);
 				assert.ok(
-					r.stderr.includes(`  ✘ ${concrete.message}`),
-					`expected "  ✘ ${concrete.message}" in stderr:\n${r.stderr}`,
+					r.stderr.includes(`  ✘ ${concrete.installerMessage}`),
+					`expected "  ✘ ${concrete.installerMessage}" in stderr:\n${r.stderr}`,
 				);
 				assert.equal(existsSync(curlLog), false);
 				assert.equal(existsSync(lockFs), false);
@@ -312,7 +312,9 @@ test("install.sh refuses a symlink PRISMALENS_HOME pointing inside I (skipped on
 	assert.equal(r.status, 1, r.stderr);
 	assert.ok(
 		r.stderr.includes(
-			`  ✘ ${JSON.parse(readFileSync(HOME_ROOTS_JSON, "utf8")).messages.overlap.replace("{home}", linkHome).replace("{install}", installDir)}`,
+			`  ✘ ${JSON.parse(readFileSync(HOME_ROOTS_JSON, "utf8"))
+				.installerMessages.overlap.replace("{home}", () => linkHome)
+				.replace("{install}", () => installDir)}`,
 		),
 		r.stderr,
 	);
