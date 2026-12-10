@@ -56,6 +56,18 @@ test("with PRISMALENS_HOME unset the sim's API and Vite get the sim's own worksp
 	assert.equal(out.PRISMALENS_HOME, join(SIM, "workspace"));
 });
 
+test("PRISMALENS_SIM_HOME is the sim's home, and the operator's PRISMALENS_HOME beside it is ignored", () => {
+	const simHome = join("stack", "workspace");
+	const env = { PRISMALENS_SIM_HOME: simHome, PRISMALENS_HOME: join("operator", "home") };
+	const out = simDevEnv(env, SIM, PORTS);
+	assert.equal(out.PRISMALENS_HOME, simHome);
+});
+
+test("an empty PRISMALENS_SIM_HOME falls back to the sim's own workspace", () => {
+	const out = simDevEnv({ PRISMALENS_SIM_HOME: "" }, SIM, PORTS);
+	assert.equal(out.PRISMALENS_HOME, join(SIM, "workspace"));
+});
+
 test("the sim env carries the API port, UI port, frontend URL and an unset CORS origin falls back to the URL, with other keys passed through", () => {
 	const out = simDevEnv({ OTHER_KEY: "kept" }, SIM, PORTS);
 	assert.deepEqual(out, {
