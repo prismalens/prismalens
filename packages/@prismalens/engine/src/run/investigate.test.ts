@@ -97,6 +97,16 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 	return { events, ...o };
 }
 
+
+/** The methods the run sent its agent, in order, from its wire transcript. */
+const wireMethods = (runDir: string): string[] =>
+	readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => JSON.parse(l) as { d: string; m: string })
+		.filter((r) => r.d === "out")
+		.map((r) => (JSON.parse(r.m) as { method?: string }).method ?? "");
+
 describe("runInvestigation over a fake ACP harness", () => {
 	it("offers the gateway in session/new but keeps its bearer out of the transcript (#848)", async () => {
 		const token = "run-bearer-0123456789abcdef";
@@ -923,8 +933,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 			carried: "alert, 1 message",
 			lost: "Resource not found",
 		});
+		expect(wireMethods(runDir).filter((m) => m === "session/new")).toHaveLength(1);
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8").split("\n");
-		expect(wire.filter((l) => l.includes('"method":"session/new"'))).toHaveLength(1);
 		expect(wire.find((l) => l.includes("session/prompt"))).toContain("STORED: the pool");
 		expect(events.some((e) => e.kind === "error")).toBe(false);
 	});
@@ -945,9 +955,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 			},
 		});
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: err.message, reopen: { kind, said: err.message } });
-		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
-		expect(wire).not.toContain('"method":"session/new"');
-		expect(wire).not.toContain("session/prompt");
+		expect(wireMethods(runDir)).not.toContain("session/new");
+		expect(wireMethods(runDir)).not.toContain("session/prompt");
 	});
 
 	it("a handoff opens a fresh session seeded with the handoff, and records the agent, model and level on the first message", async () => {

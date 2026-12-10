@@ -45,6 +45,19 @@ describe("sessionLine (#1166)", () => {
 	});
 });
 
+describe("a session its agent no longer had (#1334 L3-04)", () => {
+	it("says the conversation was carried over because its agent no longer had its session", () => {
+		expect(
+			sessionLine(
+				open({ how: "handoff", cause: "follow_up", from: "claude-code", carried: "1 message", lost: "Resource not found" }),
+				names,
+			),
+		).toBe(
+			"New session · Claude Code · Opus 5.5 · Claude Code no longer had its session, so the conversation was carried over. It got 1 message.",
+		);
+	});
+});
+
 describe("session divider keys (#1166)", () => {
 	const base = (seq: number) => ({
 		runId: "00000000-0000-4000-8000-000000000001",
