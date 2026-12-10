@@ -220,6 +220,41 @@ test("home-sentinel.mjs check accepts an empty AppData/Roaming and AppData/Local
 	assert.deepEqual(lines, ["  ambient/home/AppData/Local/prismalens/"]);
 });
 
+test("home-sentinel.mjs check accepts AppData/Local/Microsoft/PowerShell/ModuleAnalysisCache and StartupProfileData-NonInteractive files with exit 0, and reports AppData/Local/Microsoft/prismalens/escape.txt as exactly the line '  ambient/home/AppData/Local/Microsoft/prismalens/'", () => {
+	const dir = mkdtempSync(join(scratch, "sentinel-pwsh7-"));
+	assert.equal(runNode(SENTINEL, ["env", dir]).status, 0);
+	const microsoft = join(
+		dir,
+		"ambient",
+		"home",
+		"AppData",
+		"Local",
+		"Microsoft",
+	);
+	const cache = join(microsoft, "PowerShell");
+	mkdirSync(cache, { recursive: true });
+	writeFileSync(join(cache, "ModuleAnalysisCache"), "x");
+	writeFileSync(join(cache, "StartupProfileData-NonInteractive"), "x");
+
+	const clean = runNode(SENTINEL, ["check", dir]);
+	assert.equal(clean.status, 0, `${clean.stdout}${clean.stderr}`);
+	assert.equal(
+		clean.stdout.trim(),
+		`home sentinel: nothing outside the harness under ${dir}`,
+	);
+
+	const strayFile = join(microsoft, "prismalens", "escape.txt");
+	mkdirSync(dirname(strayFile), { recursive: true });
+	writeFileSync(strayFile, "x");
+
+	const dirty = runNode(SENTINEL, ["check", dir]);
+	assert.equal(dirty.status, 1, `${dirty.stdout}${dirty.stderr}`);
+	const lines = dirty.stderr.split(/\r?\n/).filter((l) => l.startsWith("  "));
+	assert.deepEqual(lines, [
+		"  ambient/home/AppData/Local/Microsoft/prismalens/",
+	]);
+});
+
 test("home-sentinel.mjs check accepts an empty AppData/Roaming alone with exit 0, and reports AppData/Roaming/prismalens/escape.txt as exactly the line '  ambient/home/AppData/Roaming/prismalens/' with a non-zero exit", () => {
 	const dir = mkdtempSync(join(scratch, "sentinel-roaming-"));
 	assert.equal(runNode(SENTINEL, ["env", dir]).status, 0);
