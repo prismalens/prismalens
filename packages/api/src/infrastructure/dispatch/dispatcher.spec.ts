@@ -202,7 +202,7 @@ describe("Dispatcher", () => {
 	});
 
 	describe("stop during a terminal write", () => {
-		it("waits for the write already under way, and onSettled still runs before stop returns", async () => {
+		it("waits for the write already under way, past its settle timeout, and onSettled still runs before stop returns", async () => {
 			const { runner, finish } = controllableRunner();
 			store.pending = [job(1)];
 			let release!: () => void;
@@ -226,11 +226,13 @@ describe("Dispatcher", () => {
 			await vi.advanceTimersByTimeAsync(0);
 
 			let stopped = false;
-			const stopping = dispatcher.stop(60_000).then(() => {
+			const stopping = dispatcher.stop(1_000).then(() => {
 				stopped = true;
 			});
-			await vi.advanceTimersByTimeAsync(20);
+			// Held past stop's own settle timeout: a killed run may give up, a write under way may not.
+			await vi.advanceTimersByTimeAsync(5_000);
 			expect(stopped).toBe(false);
+			expect(settledWith).toEqual([]);
 
 			release();
 			await vi.advanceTimersByTimeAsync(20);

@@ -193,16 +193,15 @@ export class Dispatcher {
 		// A killed run still writes its last events; exiting first leaves them for the next boot to trip on (#981).
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([
-			Promise.allSettled([
-				...runs.map((r) => r.done),
-				this.ticking,
-				...this.settles,
-			]),
+			Promise.allSettled([...runs.map((r) => r.done), this.ticking]),
 			new Promise((r) => {
 				timer = clock.setTimeout(r, settleMs);
 			}),
 		]);
 		clearTimeout(timer);
+		// A terminal write already under way, and its onSettled, finish whatever the timeout: the
+		// job is terminal by then, and only that callback records the cut boot will not (#1334 L3).
+		await Promise.allSettled([...this.settles]);
 	}
 
 	/**
@@ -381,14 +380,20 @@ export class Dispatcher {
 			return outcome;
 		});
 
-		// Stop waits for a write already under way, and for onSettled after it (#1334 L3).
-		const settling = settled
-			.then((outcome) => this.options.onSettled?.(job, outcome))
-			.catch((error) =>
-				this.log.error(`onSettled for job ${job.id} failed`, error),
-			)
-			.finally(() => this.settles.delete(settling));
-		this.settles.add(settling);
+		// From the run's end on, stop waits for its write and onSettled; a run that never
+		// ends is never waited on (#1334 L3).
+		void running.done.then(
+			() => {
+				const settling = settled
+					.then((outcome) => this.options.onSettled?.(job, outcome))
+					.catch((error) =>
+						this.log.error(`onSettled for job ${job.id} failed`, error),
+					)
+					.finally(() => this.settles.delete(settling));
+				this.settles.add(settling);
+			},
+			() => undefined,
+		);
 
 		void settled
 			.catch((error) => this.log.error(`Settling job ${job.id} failed`, error))

@@ -2143,6 +2143,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 		const { service } = recovering();
 
+		// Another schedule's run holds the scheduled slot.
+		const other = await incident();
+		const holder = await thread(other.id, { status: "running", liveTurn: "report" });
+		await prisma.job.create({
+			data: { investigationId: holder.id, incidentId: other.id, kind: SCHEDULED_KIND, priority: 5, payload: "{}", status: "running" },
+		});
+
 		await service.resumeInterrupted(row.id, "turn-s");
 
 		expect(await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).toMatchObject({
@@ -2150,6 +2157,12 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			kind: SCHEDULED_KIND,
 			priority: 5,
 		});
+		const store = new PrismaJobStore(prisma.job as never);
+		const ours = (j: { investigationId: string }) => j.investigationId === row.id;
+		const later = new Date(Date.now() + 60_000);
+		expect(await store.claim("spec", 10, later, ours)).toEqual([]);
+		await prisma.job.update({ where: { investigationId: holder.id }, data: { status: "succeeded" } });
+		expect((await store.claim("spec", 10, later, ours)).map((j) => j.investigationId)).toEqual([row.id]);
 	});
 
 	it("a continuation a later start refuses leaves its turn cut, so Resume is still offered (#1334 L3-01)", async () => {
