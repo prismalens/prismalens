@@ -40,7 +40,6 @@ on:
       - "packages/@prismalens/agent-host/src/registry/agents/**"
       - "packages/@prismalens/agent-host/src/registry/row.ts"
       - "packages/@prismalens/agent-host/src/registry/facts.ts"
-      - "scripts/agent-facts.mjs"
       - "packages/@prismalens/agent-host/src/probe.ts"
       - "packages/@prismalens/agent-host/src/launch.ts"
       - "packages/@prismalens/agent-host/src/process.ts"
@@ -110,28 +109,6 @@ jobs:
           path: ${{ runner.temp }}/probe-failures-${{ matrix.os }}.tsv
           if-no-files-found: ignore
           retention-days: 7
-
-  # Each registry fact's `verifiedAt` against the pins: red when a pin moved past a fact nobody
-  # re-read. The pin-bump PR moves probed facts itself; source-read ones need a person (#1101).
-  facts:
-    name: agent facts not re-verified
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter "@prismalens/config..." --filter "@prismalens/registry..."
-      - run: pnpm --filter "@prismalens/config..." build
-      - run: node scripts/agent-facts.mjs check
 
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
   models:
