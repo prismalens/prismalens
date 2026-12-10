@@ -62,6 +62,7 @@ const api = {
 	"threads.visit": { ok: true },
 	"threadTree.links": { subagents: [] },
 	"references.citations": { citations: [] },
+	"terminal.availability": { available: true },
 };
 
 it("offers Sign in before Resume on an interrupted (not failed) run with a sign_in cut", async () => {
