@@ -5,6 +5,8 @@ export const c = setInterval(() => {}, 1);
 export const d = clearInterval(undefined);
 export const e = globalThis.setTimeout(() => {}, 1);
 export const f = globalThis.clearTimeout(undefined);
+export const g = globalThis.setInterval(() => {}, 1);
+export const h = globalThis.clearInterval(undefined);
 
 // Allowed: the clock's own door.
 export const ok1 = clock.setTimeout(() => {}, 1);

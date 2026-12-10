@@ -168,16 +168,13 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			body: { text: "PL-RECALL check" },
 		});
 
-		// The positive end signal is the key_rejected error event: a cut, if one were coming,
-		// is written by the same settle step, so it cannot slip in after this read.
-		await eventually(
-			async () => (await eventsOf(initial.id)).findLast((e) => e.kind === "error"),
-			(e) =>
-				e?.kind === "error" &&
-				(e as { failure?: { mode?: string } }).failure?.mode === "key_rejected",
-			"the key_rejected error event",
+		const blocked = await eventually(
+			async () => (await eventsOf(initial.id)).findLast((e) => e.kind === "provider_blocked"),
+			(e) => e?.kind === "provider_blocked" && e.mode === "key_rejected",
+			"the key_rejected provider_blocked event",
 			20_000,
 		);
+		expect(blocked).toMatchObject({ kind: "provider_blocked", mode: "key_rejected" });
 		const settled = await eventually(
 			() => runDetail(initial.id),
 			(r) =>

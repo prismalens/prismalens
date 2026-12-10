@@ -664,6 +664,7 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		initTimeoutMs = 5_000,
 	) => {
 		const wire: string[] = [];
+		const incoming: string[] = [];
 		const session = new AcpSession({
 			command: process.execPath,
 			args: [FAKE],
@@ -674,10 +675,11 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 			promptTimeoutMs: 5_000,
 			onWire: (d, line) => {
 				if (d === "out") wire.push(line);
+				else incoming.push(line);
 			},
 			resume,
 		});
-		return { session, wire };
+		return { session, wire, incoming };
 	};
 
 	const MISSING_ERRORS = [
@@ -817,6 +819,33 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 10_000);
+
+	it("stop during fork load cancels opening without starting a new session", async () => {
+		const { session, wire } = openWith({ FAKE_LOAD_SESSION: "1", FAKE_FORK: "1", FAKE_OPEN_HANG: "1" }, { fork: { from: "ses_old", messageId: "m_agent", adapter: "0", tail: { prompts: 1, text: "REPLAYED" } } }, CANCEL_GRACE_MS + 5_000);
+		const opening = session.open().then(() => null, (error: unknown) => error);
+		await vi.waitFor(() => expect(countMethod(wire, "session/load")).toBe(1), { timeout: 10_000 });
+		session.stop();
+		const caught = await opening as Error | null;
+		await session.close();
+		expect(caught?.constructor.name).toBe("OpenStopped");
+		expect(caught?.message).toBe("cancelled while the session reopened");
+		expect(countMethod(wire, "session/new")).toBe(0);
+	}, CANCEL_GRACE_MS + 20_000);
+
+	it("stop after replay_complete cancels a pending load within the grace period", async () => {
+		const { session, wire, incoming } = openWith({ FAKE_LOAD_SESSION: "1", FAKE_REPLAY_COMPLETE: "1", FAKE_HANG_AFTER_REPLAY: "1" }, { sessionId: "ses_old", fresh: true }, CANCEL_GRACE_MS + 5_000);
+		const opening = session.open().then(() => null, (error: unknown) => error);
+		await vi.waitFor(() => expect(incoming.some((line) => line.includes("replay_complete"))).toBe(true), { timeout: 10_000 });
+		const stoppedAt = Date.now();
+		session.stop();
+		const caught = await opening as Error | null;
+		const elapsed = Date.now() - stoppedAt;
+		await session.close();
+		expect(caught?.constructor.name).toBe("OpenStopped");
+		expect(caught?.message).toBe("cancelled while the session reopened");
+		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
+		expect(countMethod(wire, "session/new")).toBe(0);
+	}, CANCEL_GRACE_MS + 20_000);
 
 	it("missing (-32002) with fresh:false rejects with missing ReopenRefused and zero session/new", async () => {
 		const { session, wire } = openWith(
