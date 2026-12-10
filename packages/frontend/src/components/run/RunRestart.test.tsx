@@ -254,7 +254,7 @@ describe("an interrupted run's ended card (#981)", () => {
 	});
 
 	it.each([
-		["sign_in", "The agent's sign-in expired"],
+		["sign_in", "The agent asked for a new sign-in"],
 		["sleep", "The computer went to sleep"],
 		["reopen", "The agent would not reopen its session"],
 	] as const)(

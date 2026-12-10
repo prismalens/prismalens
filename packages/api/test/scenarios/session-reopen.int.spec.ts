@@ -102,8 +102,11 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 				(r) =>
 					readOpens().length > opensBefore &&
 					!["pending", "running"].includes(r.status) &&
-					r.liveTurn === null,
-				"follow-up refusal to settle",
+					r.liveTurn === null &&
+					// The run's end writes the row non-live first; the cut lands in a later write (#1334).
+					r.cut !== null &&
+					r.error !== null,
+				"follow-up refusal to settle with its cut",
 				20_000,
 			);
 
@@ -165,6 +168,16 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			body: { text: "PL-RECALL check" },
 		});
 
+		// The positive end signal is the key_rejected error event: a cut, if one were coming,
+		// is written by the same settle step, so it cannot slip in after this read.
+		await eventually(
+			async () => (await eventsOf(initial.id)).findLast((e) => e.kind === "error"),
+			(e) =>
+				e?.kind === "error" &&
+				(e as { failure?: { mode?: string } }).failure?.mode === "key_rejected",
+			"the key_rejected error event",
+			20_000,
+		);
 		const settled = await eventually(
 			() => runDetail(initial.id),
 			(r) =>
