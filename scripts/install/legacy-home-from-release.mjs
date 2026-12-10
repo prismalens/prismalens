@@ -4,11 +4,12 @@
 
 // A real 0.5.x home: the published release's own `pl up` writes it, then is stopped.
 //   node scripts/install/legacy-home-from-release.mjs <dir> [--version 0.5.11] [--cache <dir>] [--archive <file>]
-// Test support, not wired into CI. Needs the network once per cache (about 90 MB) and about 30 s
-// of the release's own startup; the cache is reused. Prints the home's files, `/`-separated, as JSON.
+// CI builds it once per release version and caches it; tests copy it with `copyLegacyHome`, which
+// reads the built home from PRISMALENS_LEGACY_HOME. Prints the home's files, `/`-separated, as JSON.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	cpSync,
 	createReadStream,
 	existsSync,
 	mkdirSync,
@@ -153,6 +154,27 @@ export async function makeRealLegacyHome(dir, opts = {}) {
 		rmSync(scratch, { recursive: true, force: true });
 	}
 	return { files: listFiles(dir), port };
+}
+
+/** Copy the built 0.5.x home (PRISMALENS_LEGACY_HOME) into `dir`; throws when it was not built. */
+export function copyLegacyHome(dir, from = process.env.PRISMALENS_LEGACY_HOME) {
+	if (!from || !existsSync(join(from, "prismalens.db")))
+		throw new Error(
+			`no built 0.5.x home at PRISMALENS_LEGACY_HOME (${from ?? "unset"}); build one with ` +
+				"node scripts/install/legacy-home-from-release.mjs <dir> and point PRISMALENS_LEGACY_HOME at it",
+		);
+	cpSync(from, dir, { recursive: true });
+	return listFiles(dir);
+}
+
+/** Every file under `dir`, `/`-separated, to its sha256. */
+export function inventory(dir) {
+	const out = {};
+	for (const file of listFiles(dir))
+		out[file] = createHash("sha256")
+			.update(readFileSync(join(dir, ...file.split("/"))))
+			.digest("hex");
+	return out;
 }
 
 export function listFiles(dir) {

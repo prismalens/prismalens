@@ -214,6 +214,19 @@ jobs:
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @prismalens/frontend exec playwright install chromium
 
+      # A home the published 0.5.11 release wrote itself, for the tests that must leave one untouched.
+      - name: 0.5.11 home fixture (saved for the jobs that read it)
+        id: legacy-home
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+          lookup-only: true
+
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
   # A run's turbo cache serves its own jobs and the next push's warm start, so older ones on the ref go.
   # No repository code runs under `actions: write`; a fork's read-only token only warns.
   prune-turbo-caches:
@@ -691,6 +704,21 @@ jobs:
       - name: Static UI checks
         if: github.event_name == 'pull_request'
         run: bash packages/frontend/scripts/ui-gates.sh "origin/${{ github.base_ref }}"
+
+      - name: Restore the 0.5.11 home fixture
+        id: legacy-home
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/legacy-home-0.5.11
+          key: legacy-home-0.5.11-${{ runner.os }}-x64
+
+      # Build skips a docs- or CI-only change, so the fixture can be missing here; build it, unsaved.
+      - name: Build the 0.5.11 home fixture
+        if: steps.legacy-home.outputs.cache-hit != 'true'
+        run: node scripts/install/legacy-home-from-release.mjs "$RUNNER_TEMP/legacy-home-0.5.11" --version 0.5.11 --cache "$RUNNER_TEMP/legacy-release"
+
+      - name: Point the tests at the fixture
+        run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
       # These read scripts and workflows only, so a CI-only change is proven here without a build.
       # Found by glob, so a new `*.test.mjs` runs without a line here.
