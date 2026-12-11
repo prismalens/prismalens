@@ -156,11 +156,13 @@ export interface AgentDescriptor {
 	instanceHome?: "configDir";
 	/**
 	 * An isolated instance signs in on its own (#1398): `unset` never reaches it from the host, in
-	 * any letter case, and each `dirs` key is set to that folder under its home.
+	 * any letter case, and each `dirs` key is set to that folder under its home. `endpoint` is the
+	 * host variable that routes its requests elsewhere: inherited, and shown on its card.
 	 */
 	instanceCredentials?: {
 		unset: readonly string[];
 		dirs?: Readonly<Record<string, string>>;
+		endpoint?: string;
 	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {

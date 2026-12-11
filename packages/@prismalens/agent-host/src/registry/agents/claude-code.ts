@@ -109,7 +109,6 @@ export const claudeCode = {
 		unset: [
 			"ANTHROPIC_API_KEY",
 			"ANTHROPIC_AUTH_TOKEN",
-			"ANTHROPIC_BASE_URL",
 			"CLAUDE_CODE_OAUTH_TOKEN",
 			"CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
 			"CLAUDE_CODE_OAUTH_SCOPES",
@@ -137,6 +136,7 @@ export const claudeCode = {
 		],
 		// Profiles and the keyless Console sign-in live here, not under CLAUDE_CONFIG_DIR.
 		dirs: { ANTHROPIC_CONFIG_DIR: "anthropic" },
+		endpoint: "ANTHROPIC_BASE_URL",
 	},
 	subagentLimits: {
 		depth: { env: "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" },

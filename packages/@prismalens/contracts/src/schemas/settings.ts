@@ -625,6 +625,11 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),
 		signOut: z.object({ command: z.string() }).nullable().optional(),
+		/** The host variable routing its requests elsewhere, which it inherits; null when unset. */
+		endpoint: z
+			.object({ name: z.string(), url: z.string() })
+			.nullable()
+			.optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;

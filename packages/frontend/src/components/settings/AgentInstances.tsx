@@ -81,7 +81,20 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 	return (
 		<SettingRow
 			label={i.label}
-			description={<Mono>{i.home}</Mono>}
+			description={
+				<>
+					<Mono>{i.home}</Mono>
+					{i.endpoint && (
+						<span
+							className="block"
+							data-testid={`agent-instance-endpoint-${i.id}`}
+						>
+							Requests go to <Mono>{i.endpoint.url}</Mono> ({i.endpoint.name}{" "}
+							from your environment)
+						</span>
+					)}
+				</>
+			}
 			testId={`agent-instance-${i.id}`}
 		>
 			<StatePill

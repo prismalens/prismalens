@@ -49,7 +49,6 @@ export const codex = {
 			"CODEX_API_KEY",
 			"OPENAI_API_KEY",
 			"CODEX_ACCESS_TOKEN",
-			"OPENAI_BASE_URL",
 			"OPENAI_FEDERATION_RULE_ID",
 			"OPENAI_IDENTITY_TOKEN_FILE",
 			"OPENAI_IDENTITY_TOKEN_SOURCE",
@@ -59,6 +58,7 @@ export const codex = {
 			"SPIFFE_ENDPOINT_SOCKET",
 			"DEFAULT_AUTH_REQUEST",
 		],
+		endpoint: "OPENAI_BASE_URL",
 	},
 	// codex-acp takes Codex's `agents.max_depth` / `max_threads` through CODEX_CONFIG, not `-c` (README, Runtime options).
 	subagentLimits: {

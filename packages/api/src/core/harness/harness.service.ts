@@ -1782,8 +1782,15 @@ export class HarnessService implements OnApplicationBootstrap {
 			checked: this.models.checked(i.id),
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
+			endpoint: endpointOf(row.instanceCredentials?.endpoint),
 		};
 	}
+}
+
+/** The host's value for an inherited endpoint variable, which an isolated launch keeps (#1398). */
+function endpointOf(name: string | undefined): AgentInstance["endpoint"] {
+	const url = name ? process.env[name]?.trim() : undefined;
+	return name && url ? { name, url } : null;
 }
 
 /** An isolated instance always uses its own home; the Settings folder is the external login's (#1398). */
