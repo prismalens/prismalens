@@ -42,17 +42,12 @@
  * {@link reclaim} makes, so a lock another process has since taken is left
  * alone. A `SIGKILL` still leaves the file, which is what gap 1 covers.
  *
- * ## Two known gaps, neither closed here
+ * ## Pid reuse, and the gap left open
  *
- * 1. **Pid reuse after a crash.** Liveness is `kill(pid, 0)`, which answers
- *    "some process has this pid", not "*our* process has this pid". After a
- *    reboot or a deep crash the operating system can hand the recorded pid to
- *    something unrelated, and this reads the lock as held by a live owner
- *    forever. `startedAt` is not a fix: a pid reused within the same boot would
- *    still pass any age test worth writing. The escape is in the refusal
- *    message, which names the lock path so `rm <workspace>/prismalens.lock`
- *    clears it. Closing it properly needs a boot id (`/proc/sys/kernel/random/boot_id`,
- *    `kern.boottime`) recorded beside the pid, which is per-platform work.
+ * 1. **Pid reuse after a crash** is closed by start time (#1356): the owner
+ *    records its own `processStart` token, and a live pid whose token differs
+ *    did not write the lock, so it reads stale. A record without one (written
+ *    before #1356), or a platform that cannot say, keeps the pid-only answer.
  * 2. **`link()` is not atomic everywhere.** Creation relies on `link(2)`
  *    failing with `EEXIST` when the target exists, which holds on every local
  *    POSIX filesystem and on NFS, and is why it is used instead of `open("wx")`.
@@ -80,6 +75,7 @@ import {
 	isUpdateOwner,
 	type UpdateOwner,
 } from "./install-channel.js";
+import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
 
 export const WORKSPACE_LOCK_FILE = "prismalens.lock";
 /**
@@ -103,6 +99,8 @@ export interface WorkspaceLockOwner {
 	/** The bind address; absent in a lock written by 0.5.0. */
 	host?: string;
 	startedAt: string;
+	/** This process's {@link processStart} token; absent in a lock written before #1356. */
+	processStart?: string;
 	installOwner?: UpdateOwner;
 }
 
@@ -165,6 +163,27 @@ function ownerBusy(lockPath: string, owner: WorkspaceLockOwner): Error {
 	);
 }
 
+/** Alive and not a reused pid: the process now at the pid has the start the owner recorded (#1356). */
+function ownerAlive(owner: { pid: number; processStart?: string }): boolean {
+	return (
+		isAlive(owner.pid) &&
+		// Reading another pid's start may spawn ps or PowerShell; skip it when there is nothing to compare.
+		(typeof owner.processStart !== "string" ||
+			!owner.processStart ||
+			sameProcess(
+				owner.processStart,
+				owner.pid === process.pid ? ownProcessStart() : processStart(owner.pid),
+			))
+	);
+}
+
+/** This process's start token for its own records, cached: it never changes. */
+let ownStartToken: string | null | undefined;
+function ownStart(): { processStart?: string } {
+	if (ownStartToken === undefined) ownStartToken = ownProcessStart();
+	return ownStartToken ? { processStart: ownStartToken } : {};
+}
+
 function isAlive(pid: number): boolean {
 	try {
 		process.kill(pid, 0);
@@ -200,7 +219,7 @@ export function readWorkspaceLockState(
 		) {
 			return { kind: "unreadable", ageMs };
 		}
-		return isAlive(owner.pid)
+		return ownerAlive(owner)
 			? { kind: "held", owner }
 			: { kind: "stale", owner };
 	} catch {
@@ -259,6 +278,7 @@ function tryCreateLock(lockPath: string, owner: WorkspaceLockOwner): boolean {
 interface StealOwner {
 	pid: number;
 	startedAt: string;
+	processStart?: string;
 }
 
 /** Why a `.steal` sidecar could not be taken, for the refusal message. */
@@ -306,12 +326,15 @@ function takeStealLock(
 		let holder: StealOwner | null = null;
 		try {
 			const parsed = JSON.parse(raw) as StealOwner;
-			holder = Number.isInteger(parsed.pid) ? parsed : null;
+			holder =
+				Number.isInteger(parsed.pid) && typeof parsed.startedAt === "string"
+					? parsed
+					: null;
 		} catch {
 			holder = null;
 		}
 		const orphaned = holder
-			? !isAlive(holder.pid)
+			? !ownerAlive(holder)
 			: // No readable record: an older build, or a crash between create and
 				// write. Age is the only evidence.
 				ageMs > MALFORMED_GRACE_MS;
@@ -344,6 +367,7 @@ function reclaim(
 			JSON.stringify({
 				pid: process.pid,
 				startedAt: new Date().toISOString(),
+				...ownStart(),
 			} satisfies StealOwner),
 		);
 		// Re-check inside the steal lock: the holder may have been replaced
@@ -392,6 +416,7 @@ export function acquireWorkspaceLock(
 		...(options.host ? { host: options.host } : {}),
 		...(options.installOwner ? { installOwner: options.installOwner } : {}),
 		startedAt: new Date().toISOString(),
+		...ownStart(),
 	};
 	// Records the lock as ours and keeps the `exit` listener as the fallback for
 	// a normal exit. Signals are handled by the application's shutdown hooks,

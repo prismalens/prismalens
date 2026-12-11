@@ -12,8 +12,10 @@
 
 import {
 	overlapMessage,
+	type ProcessStart,
 	relativeHomeMessage,
 	retiredWorkspaceMessage,
+	sameProcess,
 	type WorkspaceLockState,
 } from "@prismalens/config";
 import type { BackendSpawn, Target } from "./supervisor.js";
@@ -132,7 +134,11 @@ command -v pl >/dev/null 2>&1 && echo "pl=1"
 if [ -f "$d/prismalens.lock" ]; then
   echo "lock=$(cat "$d/prismalens.lock")"
   pid=$(sed -n 's/.*"pid":\\([0-9]*\\).*/\\1/p' "$d/prismalens.lock")
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "alive=1"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "alive=1"
+    t=$(sed 's/.*) //' "/proc/$pid/stat" 2>/dev/null | cut -d' ' -f20)
+    [ -n "$t" ] && echo "pidticks=$t"
+  fi
 fi
 exit 0
 `;
@@ -165,6 +171,8 @@ export function parseProbe(stdout: string): WslProbe {
 	const instance = json("instance");
 	const port = Number.isInteger(instance?.port) ? Number(instance?.port) : null;
 	const owner = json("lock");
+	const ticks = fields.get("pidticks");
+	const now: ProcessStart | null = ticks ? `ticks:${Number(ticks)}` : null;
 	let lock: WorkspaceLockState = { kind: "free" };
 	if (fields.has("lock")) {
 		lock =
@@ -173,7 +181,16 @@ export function parseProbe(stdout: string): WslProbe {
 			Number.isInteger(owner.port) &&
 			typeof owner.startedAt === "string"
 				? {
-						kind: fields.has("alive") ? "held" : "stale",
+						kind:
+							fields.has("alive") &&
+							sameProcess(
+								typeof owner.processStart === "string"
+									? owner.processStart
+									: undefined,
+								now,
+							)
+								? "held"
+								: "stale",
 						owner: {
 							pid: owner.pid as number,
 							port: owner.port as number,

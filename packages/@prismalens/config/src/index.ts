@@ -129,6 +129,13 @@ export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
 } from "./utils/node-version.js";
+export {
+	linuxStartTicks,
+	ownProcessStart,
+	type ProcessStart,
+	processStart,
+	sameProcess,
+} from "./utils/process-start.js";
 export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export { FILE_SUFFIX, SecretEnvVars, secretFileName } from "./utils/secrets.js";

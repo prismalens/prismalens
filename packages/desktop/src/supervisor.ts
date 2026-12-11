@@ -24,6 +24,35 @@ export type LaunchPlan =
 	| { kind: "service"; target: Target }
 	| { kind: "spawn"; target: Target };
 
+/** What a launch waited on, for the not-ready error (#1356). */
+export type WaitedOn =
+	| { kind: "attach"; pid: number; lockPath: string }
+	| { kind: "service" }
+	| { kind: "spawn"; lockPath: string; logs: string }
+	| { kind: "wsl"; distro: string | null }
+	| { kind: "dev" };
+
+/** The health timeout's error: the URL, the wait, what it waited on and how to recover. */
+export function notReadyMessage(
+	url: string,
+	waitedMs: number,
+	on: WaitedOn,
+): string {
+	const waited = `PrismaLens did not answer at ${url} within ${Math.round(waitedMs / 1000)} s`;
+	switch (on.kind) {
+		case "attach":
+			return `${waited}. It waited on the backend holding ${on.lockPath} (pid ${on.pid}). Stop that process, or delete the lock if nothing is running, then reopen.`;
+		case "service":
+			return `${waited}. It waited on the PrismaLens service; check it with \`pl service status\`, or restart it with \`pl service restart\`.`;
+		case "spawn":
+			return `${waited}. It waited on the backend it started, which holds ${on.lockPath}; its log is in ${on.logs}.`;
+		case "wsl":
+			return `${waited}. It waited on PrismaLens in WSL${on.distro ? ` (${on.distro})` : ""}; run \`pl service status\` there.`;
+		case "dev":
+			return `${waited}. It waited on the dev server; start it with \`pnpm dev\`.`;
+	}
+}
+
 /** A wildcard or missing bind is reached over loopback. */
 export function reachableHost(host: string | undefined): string {
 	return !host || host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
