@@ -1810,6 +1810,12 @@ export class DispatchService
 		const person = !session.wakeId;
 		const plan = await this.planFollowUp(row, to);
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
+		// A named instance that is gone is refused before anything is queued (#1398).
+		if (plan.agentInstance)
+			await this.harnessService.resolveInstance(
+				plan.harness,
+				plan.agentInstance,
+			);
 		if (plan.preflight)
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,

@@ -52,6 +52,7 @@ import {
 	UNSHOWN_REPO,
 } from "../../core/harness/git-credential.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
+import { HarnessSettingsError } from "../../core/harness/harness-settings-error.js";
 import { sharedRead } from "../../core/live/shared-read.js";
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
@@ -870,6 +871,10 @@ export class InvestigationsController {
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
 									throw new ORPCError("CONFLICT", { message: e.message });
+								if (e instanceof HarnessSettingsError)
+									throw new ORPCError("PRECONDITION_FAILED", {
+										message: e.message,
+									});
 								throw e;
 							});
 						if (!resumed)
@@ -1329,6 +1334,7 @@ export class InvestigationsController {
 			overlay: this.parseOverlay(investigation.overlay),
 			error: investigation.error ?? null,
 			harness: investigation.harness ?? null,
+			agentInstance: investigation.agentInstance ?? null,
 			model: investigation.model ?? null,
 			effort: investigation.effort ?? null,
 			usage: this.parseUsage(investigation.usage),

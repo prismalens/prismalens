@@ -151,6 +151,8 @@ export function followUpRoute(
 			};
 		return { route: loads ? "load" : "handoff", harness, ...bound };
 	}
+	// A return's delta is cut by harness, so another instance of the thread's harness hands off (#1398, X7 owns switching).
+	if (harness === own) return { route: "handoff", harness, ...bound };
 	const back = returnable(sessions[key], harness, to);
 	if (back === true) return { route: "return", harness, ...bound };
 	return {
