@@ -112,8 +112,7 @@ BIN="$SCRATCH/node_modules/.bin"
 
 echo "==> --version matches the packed package.json, through the archive the launcher unpacked"
 EXPECTED=$(node -p "require('$SCRATCH/node_modules/prismalens/package.json').version")
-# `--version` answers without installing, so `--help` is the run that unpacks the runtime.
-"$BIN/prismalens" --help >/dev/null || fail "the launcher's first run failed"
+PKG=$(node "$SCRIPT_DIR/lib/launcher-mirror.mjs" warm "$BIN/prismalens" "$PRISMALENS_INSTALL_DIR" "$EXPECTED") || fail "the launcher's first run unpacked no runtime of $EXPECTED"
 GOT=$("$BIN/prismalens" --version) || fail "--version failed"
 [ "$GOT" = "$EXPECTED" ] || fail "--version printed '$GOT', package.json says '$EXPECTED'"
 echo "    $GOT"
@@ -121,7 +120,6 @@ echo "    $GOT"
 echo "==> the copied first-party closure survived into the runtime"
 # `pl up` resolves @prismalens/api from the archive's app; if it lost the closure,
 # the launcher still runs and `pl up` fails at the first user's first command.
-PKG=$(node -e "import('$SCRIPT_DIR/lib/launcher-mirror.mjs').then((m) => console.log(m.runtimeAppDir(process.argv[1], process.argv[2])))" "$PRISMALENS_INSTALL_DIR/npm" "$EXPECTED") || fail "no unpacked runtime of $EXPECTED"
 for p in api database engine config contracts logger auth integrations; do
 	[ -d "$PKG/node_modules/@prismalens/$p" ] || fail "@prismalens/$p is missing from the installed package"
 done

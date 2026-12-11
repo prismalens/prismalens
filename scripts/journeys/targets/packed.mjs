@@ -20,7 +20,11 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { installFakeAgent } from "../../fakes/fake-acp-agent.mjs";
-import { prepareLauncher, tarballVersion } from "../../lib/launcher-mirror.mjs";
+import {
+	prepareLauncher,
+	tarballVersion,
+	warmLauncher,
+} from "../../lib/launcher-mirror.mjs";
 import { installWithRetry } from "../../lib/npm-install-retry.mjs";
 
 /** @import { Target } from "../types.mjs" */
@@ -315,8 +319,11 @@ export async function openPackedTarget(config, log = console.log) {
 			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
-		// `--version` answers without installing, so `--help` is the run that unpacks.
-		runLauncher(bin, ["--help"], { timeout: 600_000 });
+		await warmLauncher(
+			(args) => runLauncher(bin, args, { timeout: 600_000 }),
+			launcherEnv.PRISMALENS_INSTALL_DIR,
+			version,
+		);
 		const printed = runLauncher(bin, ["--version"]).trim();
 		if (printed !== version)
 			throw new Error(
