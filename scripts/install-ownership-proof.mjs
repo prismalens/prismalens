@@ -150,8 +150,8 @@ const appPackage = (build) =>
 		: win
 			? "prismalens-app-nightly"
 			: "prismalens-app@nightly";
-// Every copy on a machine shares one install folder, so the install folder comes from the pair's env.
 const npmEnv = {
+	PRISMALENS_INSTALL_DIR: join(scratch, "npm-runtime"),
 	PRISMALENS_RELEASE_BASE_URL: pathToFileURL(release).href,
 };
 
@@ -296,10 +296,9 @@ async function installScript(dir, childEnv, build) {
 	const owner = "installer";
 	mkdirSync(dir, { recursive: true });
 	const bin = join(dir, "bin");
-	const data = childEnv.PRISMALENS_INSTALL_DIR ?? join(dir, "data");
 	const installerEnv = {
 		...childEnv,
-		PRISMALENS_INSTALL_DIR: data,
+		PRISMALENS_INSTALL_DIR: join(dir, "data"),
 		PRISMALENS_INSTALL_BIN_DIR: bin,
 		PRISMALENS_NO_MODIFY_PATH: "1",
 		PRISMALENS_RELEASE_BASE_URL: mirror,
@@ -321,7 +320,7 @@ async function installScript(dir, childEnv, build) {
 			],
 			installerEnv,
 		);
-	const receipt = readFileSync(join(data, "receipt"), "utf8");
+	const receipt = readFileSync(join(dir, "data", "receipt"), "utf8");
 	assert.ok(
 		receipt.split(/\r?\n/).includes(`version=${build}`),
 		"installer receipt names the built version",
@@ -330,7 +329,7 @@ async function installScript(dir, childEnv, build) {
 		owner,
 		pl: join(bin, shim),
 		version: build,
-		extraEnv: { PRISMALENS_INSTALL_DIR: data },
+		extraEnv: { PRISMALENS_INSTALL_DIR: join(dir, "data") },
 	};
 }
 
@@ -766,7 +765,6 @@ try {
 			const childEnv = {
 				...env,
 				PRISMALENS_HOME: workspace,
-				PRISMALENS_INSTALL_DIR: join(dir, "install"),
 				PRISMALENS_HOST: "127.0.0.1",
 				XDG_DATA_HOME: join(dir, "xdg"),
 				PL_PROOF_PROFILE: profile,
