@@ -1512,7 +1512,7 @@ describe("follow-up on a finished run (#747)", () => {
 			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
 		});
 		await runInvestigationJob({ id: "job-rt", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
-		expect(ports.agentRuntime).toHaveBeenCalledWith("opencode");
+		expect(ports.agentRuntime).toHaveBeenCalledWith("opencode", null);
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ env: Record<string, string>; binaryPath?: string; runtimeNote?: unknown }];
 		expect(opts.env).toEqual({ OPENROUTER_API_KEY: "or-1" });
 		expect(opts.binaryPath).toBe(binaryPath);

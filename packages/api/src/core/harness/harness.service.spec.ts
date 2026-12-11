@@ -21,6 +21,7 @@ import { HarnessModelsService } from "./harness-models.service.js";
 import type { HarnessProbeService } from "./harness-probe.service.js";
 
 const mockPrismaService = {
+	agentInstance: { findMany: vi.fn().mockResolvedValue([]) },
 	setting: {
 		findUnique: vi.fn(),
 		upsert: vi.fn(),
@@ -702,6 +703,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const models = new HarnessModelsService();
 		const forget = vi.spyOn(models, "forget");
 		const prisma = {
+			agentInstance: { findMany: vi.fn().mockResolvedValue([]) },
 			setting: {
 				findUnique: vi.fn(async ({ where }: { where: { key: string } }) => {
 					const row = store[where.key] ?? null;
@@ -1016,7 +1018,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		await svc.updateSettings({ env: { codex: { OPENAI_API_KEY: "sk-1" } } });
 		expect(forget).toHaveBeenCalledWith("codex");
 		await vi.waitFor(() => expect(check).toHaveBeenCalled());
-		expect(check).toHaveBeenCalledWith("codex", expect.objectContaining({ env: expect.objectContaining({ OPENAI_API_KEY: "sk-1" }) }), expect.anything(), expect.anything(), { requireIsolation: true });
+		expect(check).toHaveBeenCalledWith("codex", expect.objectContaining({ env: expect.objectContaining({ OPENAI_API_KEY: "sk-1" }) }), expect.anything(), expect.anything(), { requireIsolation: true, key: "codex" });
 		await svc.updateSettings({ hiddenModels: { codex: ["gpt-5"] } });
 		expect(forget).toHaveBeenCalledTimes(1);
 	});
@@ -1187,7 +1189,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 
 		await svc.updateSettings({ off: { codex: false } });
 		await vi.advanceTimersByTimeAsync(10);
-		expect(check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true });
+		expect(check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true, key: "codex" });
 	});
 
 	it("ensureReady refuses an off agent unless env names it (#1171)", async () => {
@@ -1641,7 +1643,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 			const { svc, probe } = world(["codex-acp"], []);
 			probe.check.mockResolvedValue({ id: "codex", outcome: "answers-acp", detail: "answers ACP", hard: false });
 			await svc.backgroundCheck("codex");
-			expect(probe.check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true });
+			expect(probe.check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true, key: "codex" });
 		});
 
 		it("refuses an agent that is off, without checking it", async () => {
