@@ -94,6 +94,7 @@ export {
 export { Strip, StripAction } from "./Strip";
 export { Surface, SurfaceMore } from "./Surface";
 export { type TabItem, TabPanel, Tabs } from "./Tabs";
+export { Text } from "./Text";
 export { Time } from "./Time";
 export {
 	TOOL_LINE,

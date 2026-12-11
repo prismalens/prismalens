@@ -36,6 +36,7 @@ import { ResponseActions } from "@/components/kit/ResponseActions";
 import { Status, type StatusKind, statusKinds } from "@/components/kit/Status";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { TabPanel, Tabs } from "@/components/kit/Tabs";
+import { Text } from "@/components/kit/Text";
 import { type ToolCall, ToolGroup, ToolLine } from "@/components/kit/ToolLine";
 import { selectionCtx } from "@/components/thread/composer/quote-target";
 import { DetailsActions } from "@/components/thread/panel/DetailsActions";
@@ -108,6 +109,21 @@ function Cards() {
 				{KINDS.map((k) => (
 					<Status key={k} kind={k} />
 				))}
+			</Stage>
+			<Stage
+				id="text-fit"
+				caption="Text that doesn't fit: cut with a hint, or wrapped"
+				className="flex w-48 flex-col gap-1 text-body"
+			>
+				<Text overflow="truncate" testId="text-fit-cut">
+					checkout-service-reconciliation-weekly-report
+				</Text>
+				<Text overflow="truncate" testId="text-fit-fits">
+					checkout
+				</Text>
+				<Text overflow="wrap" testId="text-fit-wrap">
+					C:\Users\someone\source\checkout-service-reconciliation
+				</Text>
 			</Stage>
 			<Stage id="list-cards" caption="Cards in a reflowing grid">
 				<ListGrid label="Schedules">
