@@ -7,6 +7,7 @@ import {
 	type Server,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { performance } from "node:perf_hooks";
 import { prisma } from "@prismalens/database";
 import express, { type RequestHandler } from "express";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,8 +27,8 @@ let sqlLines: string[];
 let stopSql: (() => void) | undefined;
 
 function busyWait(ms: number): void {
-	const until = clock.now() + ms;
-	while (clock.now() < until) {}
+	const start = performance.now();
+	while (performance.now() - start < ms) {}
 }
 
 async function serve(handler: RequestHandler): Promise<number> {
