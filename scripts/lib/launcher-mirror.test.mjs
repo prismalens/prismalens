@@ -167,8 +167,8 @@ test("WARM_ARGS is a frozen array containing only --help", () => {
 	assert.equal(Object.isFrozen(launcherMirror.WARM_ARGS), true);
 });
 
-test("the warm CLI runs pl --help, prints the unpacked app, and exits 1 if pl fails", () => {
-	const dir = join(work, "warm-cli");
+function warmCliFixture(name) {
+	const dir = join(work, name);
 	mkdirSync(dir);
 	const installDir = join(dir, "cache");
 	const app = join(installDir, "npm", "0.5.6-x", "app");
@@ -188,7 +188,6 @@ writeFileSync(${JSON.stringify(join(app, "package.json"))}, '{"version":"0.5.6"}
 `,
 		{ mode: 0o755 },
 	);
-	const bin = process.platform === "win32" ? ".\\fake-pl.cmd" : "./fake-pl.mjs";
 	if (process.platform === "win32") {
 		writeFileSync(
 			join(dir, "fake-pl.cmd"),
@@ -196,25 +195,38 @@ writeFileSync(${JSON.stringify(join(app, "package.json"))}, '{"version":"0.5.6"}
 		);
 	}
 	const cli = fileURLToPath(new URL("./launcher-mirror.mjs", import.meta.url));
-	const args = [cli, "warm", bin, installDir, "0.5.6"];
-	const run = (exit) =>
-		spawnSync(process.execPath, args, {
+	const run = (bin, exit) =>
+		spawnSync(process.execPath, [cli, "warm", bin, installDir, "0.5.6"], {
 			cwd: dir,
 			encoding: "utf8",
 			env: { ...process.env, FAKE_PL_EXIT: exit },
 		});
+	return { app, dir, run };
+}
 
-	const success = run("0");
+test("the warm CLI runs pl --help, prints the unpacked app, and exits 1 if pl fails", () => {
+	const { app, run } = warmCliFixture("warm-cli");
+	const bin = process.platform === "win32" ? ".\\fake-pl.cmd" : "./fake-pl.mjs";
+	const success = run(bin, "0");
 	assert.equal(success.status, 0, success.error?.message ?? success.stderr);
 	assert.equal(success.stdout, `${app}\n`);
 
-	const failure = run("3");
+	const failure = run(bin, "3");
 	assert.equal(failure.status, 1, failure.error?.message ?? failure.stderr);
 	assert.equal(failure.stdout, "");
 	assert.match(
 		failure.stderr,
 		/^Error: the launcher's first run exited 3: boom\r?$/m,
 	);
+});
+
+test("the warm CLI exits 0 and prints the unpacked app for an absolute launcher path with a space on Windows", {
+	skip: process.platform !== "win32" && "requires Windows cmd.exe",
+}, () => {
+	const { app, dir, run } = warmCliFixture("Jane Doe");
+	const result = run(join(dir, "fake-pl.cmd"), "0");
+	assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+	assert.equal(result.stdout, `${app}\n`);
 });
 
 const served =
