@@ -195,7 +195,7 @@
 					"id": "opencode/flint-v1.1-free",
 					"name": "Flint 1.1 Free",
 					"status": "training",
-					"maker": "opencode"
+					"maker": "recursive"
 				},
 				{
 					"id": "opencode/gemini-3-flash",
@@ -597,7 +597,7 @@
 					"id": "opencode/ling-2.6-flash-free",
 					"name": "Ling 2.6 Flash Free",
 					"status": "legacy",
-					"maker": "opencode"
+					"maker": "inclusionai"
 				},
 				{
 					"id": "opencode/ling-3.0-flash-fin-free",
@@ -615,7 +615,7 @@
 					"id": "opencode/ling-3.0-tiny-free",
 					"name": "Ling-3.0-tiny Free",
 					"status": "legacy",
-					"maker": "opencode"
+					"maker": "inclusionai"
 				},
 				{
 					"id": "opencode/ling-3.1-flash-free",
@@ -861,7 +861,7 @@
 					"id": "opencode/ring-2.6-1t-free",
 					"name": "Ring 2.6 1T Free",
 					"status": "legacy",
-					"maker": "opencode"
+					"maker": "inclusionai"
 				},
 				{
 					"id": "opencode/seaglass-alpha-free",
@@ -896,7 +896,7 @@
 				{
 					"id": "opencode/tinsel-alpha-free",
 					"name": "Tinsel Alpha Free",
-					"status": "training",
+					"status": "legacy",
 					"maker": "opencode"
 				},
 				{
