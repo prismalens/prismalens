@@ -6,6 +6,7 @@
  * linked to the incident's services, read with the credential the resolver picks (#810),
  * kept as ChangeEvents so the overlay and later reads see the same rows.
  */
+import { existsSync } from "node:fs";
 import { Injectable, Logger } from "@nestjs/common";
 import type {
 	ChangeSource,
@@ -240,8 +241,8 @@ export class ChangeEventsService {
 	): Promise<void> {
 		const repo = link.repository;
 		const base = this.sourceOf(link);
+		const folder = repo.sourceKind === "folder";
 		try {
-			const folder = repo.sourceKind === "folder";
 			let gitDir = repo.url;
 			let credential: RunCredential = {
 				source: "none",
@@ -286,9 +287,11 @@ export class ChangeEventsService {
 				checkedAt: clock.date().toISOString(),
 			});
 		} catch (err) {
-			this.logger.warn(
-				`What changed: ${repoLabel(repo.url)}: ${err instanceof GitFailure ? err.code : "error"}`,
-			);
+			const reason = `What changed: ${repoLabel(repo.url)}: ${err instanceof GitFailure ? err.code : "error"}`;
+			// A folder the user (or a test) deleted is expected; any other git failure is worth a warning.
+			if (folder && !existsSync(repo.url))
+				this.logger.debug(`${reason} (the folder no longer exists)`);
+			else this.logger.warn(reason);
 			this.sources.set(link.key, {
 				...base,
 				status: "failed",
