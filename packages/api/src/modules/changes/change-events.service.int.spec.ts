@@ -14,6 +14,26 @@ import { dirname, join } from "node:path";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+const statFaults = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs")>();
+	return {
+		...actual,
+		default: actual,
+		// existsSync swallows every stat error and answers false, as it does for a real EACCES.
+		existsSync: ((path: string) =>
+			statFaults.has(String(path))
+				? false
+				: actual.existsSync(path)) as typeof actual.existsSync,
+		statSync: ((path: string, ...rest: unknown[]) => {
+			const code = statFaults.get(String(path));
+			if (code) throw Object.assign(new Error(code), { code });
+			return (actual.statSync as (...a: unknown[]) => unknown)(path, ...rest);
+		}) as typeof actual.statSync,
+	};
+});
+
 const env = await vi.hoisted(async () => {
 	const fs = await import("node:fs");
 	const os = await import("node:os");
@@ -397,6 +417,51 @@ describe("ChangeEventsService", () => {
 			`What changed: ${plain}: error`,
 		]);
 		expect(debugged.filter((m) => m.startsWith("What changed:"))).toEqual([]);
+	});
+
+	it.each(["EACCES", "EPERM"])(
+		"still warns, with its exact message, when stat on the folder fails with %s",
+		async (code) => {
+			const plain = mkdtempSync(join(env.root, `plain-${code}-`));
+			const id = await incidentFor([{ url: plain, sourceKind: "folder" }]);
+			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+			const debug = vi.spyOn(Logger.prototype, "debug").mockImplementation(() => {});
+			statFaults.set(plain, code);
+			let res: Awaited<ReturnType<typeof service.forIncident>>;
+			try {
+				res = await service.forIncident(id);
+			} finally {
+				statFaults.delete(plain);
+			}
+			const warned = warn.mock.calls.map(([m]) => String(m));
+			const debugged = debug.mock.calls.map(([m]) => String(m));
+			warn.mockRestore();
+			debug.mockRestore();
+			expect(res?.sources[0]?.status).toBe("failed");
+			expect(warned.filter((m) => m.startsWith("What changed:"))).toEqual([
+				`What changed: ${plain}: error`,
+			]);
+			expect(debugged.filter((m) => m.startsWith("What changed:"))).toEqual([]);
+		},
+	);
+
+	it("logs at debug when stat says a path segment is not a directory (ENOTDIR)", async () => {
+		const file = join(env.root, "regular-file");
+		writeFileSync(file, "x");
+		const under = `${file}/sub`;
+		const id = await incidentFor([{ url: under, sourceKind: "folder" }]);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		const debug = vi.spyOn(Logger.prototype, "debug").mockImplementation(() => {});
+		const res = await service.forIncident(id);
+		const warned = warn.mock.calls.map(([m]) => String(m));
+		const debugged = debug.mock.calls.map(([m]) => String(m));
+		warn.mockRestore();
+		debug.mockRestore();
+		expect(res?.sources[0]?.status).toBe("failed");
+		expect(warned.filter((m) => m.startsWith("What changed:"))).toEqual([]);
+		expect(debugged.filter((m) => m.startsWith("What changed:"))).toEqual([
+			`What changed: ${under}: error (the folder no longer exists)`,
+		]);
 	});
 
 	it("maps git's failures to what the user can do", () => {
