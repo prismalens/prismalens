@@ -155,8 +155,7 @@ describe("slow-request middleware", () => {
 		const [slow] = reported;
 		expect(slow?.dbCalls).toBe(1);
 		expect(slow?.dbMs).toBeGreaterThan(0);
-		expect(slow?.dbLongest).toBeGreaterThan(0);
-		expect(slow?.dbLongest).toBeLessThanOrEqual(slow?.dbMs ?? 0);
+		expect(slow?.dbLongest).toBe(slow?.dbMs);
 		expect(slow?.dbAhead).toBe(0);
 	});
 });
