@@ -56,19 +56,29 @@ describe("withCodexAppServer (#1180)", () => {
 			const dir = mkdtempSync(join(tmpdir(), "pl-codex-term-"));
 			dirs.push(dir);
 			const pidFile = join(dir, "pid");
-			const out = await withCodexAppServer(
-				{
-					command: process.execPath,
-					args: [FAKE],
-					cwd: dir,
-					env: { PATH: process.env.PATH ?? "", FAKE_CODEX_IGNORE_TERM: "1", FAKE_CODEX_HOLD: "x/held", FAKE_CODEX_PID: pidFile },
-				},
-				[],
-				200,
-				(call) => call("x/held", {}),
-			);
-			expect([out, alive(Number(readFileSync(pidFile, "utf8")))]).toEqual([null, false]);
+			let pid: number | undefined;
+			let started = 0;
+			try {
+				const out = await withCodexAppServer(
+					{
+						command: process.execPath,
+						args: [FAKE],
+						cwd: dir,
+						env: { PATH: process.env.PATH ?? "", FAKE_CODEX_IGNORE_TERM: "1", FAKE_CODEX_PID: pidFile },
+					},
+					[],
+					30_000,
+					async () => {
+						pid = Number(readFileSync(pidFile, "utf8"));
+						started = performance.now();
+						return "initialized";
+					},
+				);
+				expect([out, performance.now() - started >= 2_000, alive(pid ?? 0)]).toEqual(["initialized", true, false]);
+			} finally {
+				if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL");
+			}
 		},
-		10_000,
+		45_000,
 	);
 });
