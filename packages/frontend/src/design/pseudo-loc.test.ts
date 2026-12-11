@@ -46,4 +46,29 @@ describe("pseudoLocalise", () => {
 		expect(root.textContent).toBe("dog");
 		root.remove();
 	});
+	it("leaves changed style text untouched", async () => {
+		const root = document.createElement("div");
+		root.innerHTML = "<style>p{color:blue}</style>";
+		document.body.append(root);
+		const styleText = root.querySelector("style")?.firstChild as Text;
+		const restore = pseudoLocalise(root);
+		styleText.data = "p{color:red}";
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(styleText.data).toBe("p{color:red}");
+		restore();
+		root.remove();
+	});
+	it("restores the app's whitespace change instead of the original text", async () => {
+		const root = document.createElement("div");
+		root.textContent = "cat";
+		document.body.append(root);
+		const node = root.firstChild as Text;
+		const restore = pseudoLocalise(root);
+		node.data = " ";
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		restore();
+		expect(node.data).toBe(" ");
+		root.remove();
+	});
+
 });

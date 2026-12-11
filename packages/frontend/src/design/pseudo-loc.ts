@@ -36,13 +36,15 @@ export function pseudo(text: string): string {
  * popover's; returns a function that puts the originals back.
  */
 export function pseudoLocalise(root: HTMLElement): () => void {
-	const originals = new Map<Text, string>();
+	// Each node's original text and the text this wrote, so restore skips nodes the app changed since.
+	const originals = new Map<Text, { data: string; wrote: string }>();
 	const apply = (n: Node) => {
 		if (n.nodeType === Node.TEXT_NODE) {
 			const t = n as Text;
+			if (t.parentElement?.closest("script, style")) return;
 			const next = pseudo(t.data);
 			if (next === t.data) return;
-			originals.set(t, t.data);
+			originals.set(t, { data: t.data, wrote: next });
 			t.data = next;
 			return;
 		}
@@ -63,6 +65,7 @@ export function pseudoLocalise(root: HTMLElement): () => void {
 	});
 	return () => {
 		observer.disconnect();
-		for (const [t, data] of originals) if (t.isConnected) t.data = data;
+		for (const [t, { data, wrote }] of originals)
+			if (t.isConnected && t.data === wrote) t.data = data;
 	};
 }
