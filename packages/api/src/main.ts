@@ -46,6 +46,7 @@ import {
 import {
 	createSlowRequestMiddleware,
 	formatSlowRequest,
+	reportSlowSql,
 } from "./middlewares/slow-request.middleware.js";
 import { TerminalService } from "./modules/terminal/terminal.service.js";
 import {
@@ -294,6 +295,7 @@ async function bootstrap() {
 	);
 
 	const slowRequests = new Logger({ context: "SlowRequest" });
+	reportSlowSql((line) => slowRequests.info(line));
 	app.use(
 		`/${API_GLOBAL_PREFIX}`,
 		createSlowRequestMiddleware((slow) =>

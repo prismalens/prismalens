@@ -21,6 +21,8 @@ interface Stall {
 }
 
 interface RequestTime {
+	/** `METHOD /path`, naming the request a slow SQLite call ran for. */
+	label: string;
 	dbCalls: number;
 	dbMs: number;
 	dbLongest: number;
@@ -40,6 +42,50 @@ export interface SlowRequest {
 	dbAhead: number;
 }
 
+const current = new AsyncLocalStorage<RequestTime>();
+
+let counting = false;
+/** One observer for every middleware: each round trip counts once, against the request it ran for. */
+function countRequestSql(): void {
+	if (counting) return;
+	counting = true;
+	observeSqliteCalls((_kind, waitedMs, ahead) => {
+		const time = current.getStore();
+		if (!time) return;
+		time.dbCalls++;
+		time.dbMs += waitedMs;
+		time.dbLongest = Math.max(time.dbLongest, waitedMs);
+		time.dbAhead = Math.max(time.dbAhead, ahead);
+	});
+}
+
+/** A SQLite statement slower than this, or a transaction holding the connection longer, is logged. */
+export const SLOW_SQL_MS = 250;
+
+/**
+ * Reports a statement that ran slowly, or a transaction that held the one runtime connection
+ * long enough to queue every other database call behind it, with the request it ran for.
+ */
+export function reportSlowSql(
+	report: (line: string) => void,
+	thresholdMs = SLOW_SQL_MS,
+): () => void {
+	const ms = (n: number) => `${Math.round(n)}ms`;
+	const head = (sql: string | undefined) =>
+		(sql ?? "").replace(/\s+/g, " ").slice(0, 160);
+	return observeSqliteCalls((kind, waitedMs, ahead, d) => {
+		const by = current.getStore()?.label ?? "background work";
+		if (d.heldMs !== undefined && d.heldMs >= thresholdMs)
+			report(
+				`Slow SQLite transaction: held the connection ${ms(d.heldMs)} over ${d.statements ?? 0} statements (${kind}), for ${by}: ${head(d.firstSql)}`,
+			);
+		else if (d.ranMs !== undefined && d.ranMs >= thresholdMs)
+			report(
+				`Slow SQLite statement: ran ${ms(d.ranMs)} after waiting ${ms(waitedMs - d.ranMs)} behind ${ahead} calls, for ${by}: ${head(d.sql)}`,
+			);
+	});
+}
+
 export function formatSlowRequest(r: SlowRequest): string {
 	const ms = (n: number) => `${Math.round(n)}ms`;
 	return `Slow request: ${r.method} ${r.path} took ${ms(r.ms)}; event loop held up to ${ms(r.loopHeldMs)}; database ${r.dbCalls} calls waited ${ms(r.dbMs)} (longest ${ms(r.dbLongest)}, up to ${r.dbAhead} queued ahead)`;
@@ -55,7 +101,6 @@ export function createSlowRequestMiddleware(
 ) {
 	const threshold = options.thresholdMs ?? SLOW_REQUEST_MS;
 	const now = options.now ?? (() => performance.now());
-	const current = new AsyncLocalStorage<RequestTime>();
 	const stalls: Stall[] = [];
 	let expected = now() + TICK_MS;
 	clock
@@ -68,17 +113,16 @@ export function createSlowRequestMiddleware(
 			if (stalls.length > MAX_STALLS) stalls.shift();
 		}, TICK_MS)
 		.unref();
-	observeSqliteCalls((_kind, waitedMs, ahead) => {
-		const time = current.getStore();
-		if (!time) return;
-		time.dbCalls++;
-		time.dbMs += waitedMs;
-		time.dbLongest = Math.max(time.dbLongest, waitedMs);
-		time.dbAhead = Math.max(time.dbAhead, ahead);
-	});
+	countRequestSql();
 	return (req: Request, res: Response, next: NextFunction) => {
 		const start = now();
-		const time: RequestTime = { dbCalls: 0, dbMs: 0, dbLongest: 0, dbAhead: 0 };
+		const time: RequestTime = {
+			label: `${req.method} ${req.originalUrl.split("?")[0] ?? req.originalUrl}`,
+			dbCalls: 0,
+			dbMs: 0,
+			dbLongest: 0,
+			dbAhead: 0,
+		};
 		res.once("close", () => {
 			const end = now();
 			if (end - start < threshold) return;

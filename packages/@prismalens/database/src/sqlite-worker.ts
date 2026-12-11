@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { performance } from "node:perf_hooks";
 import { parentPort, workerData } from "node:worker_threads";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import {
@@ -66,7 +67,10 @@ async function begin(
 	};
 }
 
-async function execute(command: Command): Promise<unknown> {
+async function execute(
+	command: Command,
+	timing: { ran?: number },
+): Promise<unknown> {
 	switch (command.kind) {
 		case "connect": {
 			const options = workerData as SqliteOptions;
@@ -92,11 +96,17 @@ async function execute(command: Command): Promise<unknown> {
 		case "queryRaw":
 		case "executeRaw": {
 			const method = command.kind;
+			const run = async (item: Pick<SqlDriverAdapter, typeof method>) => {
+				const started = performance.now();
+				try {
+					return await item[method](command.query);
+				} finally {
+					timing.ran = performance.now() - started;
+				}
+			};
 			if (command.transaction === undefined)
-				return access.runExclusive<unknown>(() =>
-					adapter[method](command.query),
-				);
-			return transaction(command.transaction).item[method](command.query);
+				return access.runExclusive<unknown>(() => run(adapter));
+			return run(transaction(command.transaction).item);
 		}
 		case "startTransaction": {
 			const release = await access.acquire();
@@ -131,8 +141,10 @@ async function execute(command: Command): Promise<unknown> {
 
 port.on("message", async (request: Request) => {
 	let reply: Reply;
+	const timing: { ran?: number } = {};
 	try {
-		reply = { id: request.id, value: await execute(request) };
+		const value = await execute(request, timing);
+		reply = { id: request.id, value, ...timing };
 	} catch (error) {
 		reply = {
 			id: request.id,
