@@ -21,6 +21,7 @@ import {
 } from "@/components/kit/registry";
 import { composePage, holdComposeText } from "@/lib/compose-pending";
 import { PLACES } from "./places";
+import { takesKeys } from "./takes-keys";
 
 /**
  * The keyboard (#1101 cat 18): an action's `keys` field is its shortcut; the `?`
@@ -249,7 +250,7 @@ function codeOf(key: string): string | undefined {
 	return CODE[key.toLowerCase()];
 }
 
-const isMac = () =>
+export const isMac = () =>
 	typeof navigator !== "undefined" &&
 	/Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -389,12 +390,7 @@ setActionKeys((id) => {
 
 export { setPageSurface } from "@/components/kit/active-surface";
 
-const typing = (el: Element | null) =>
-	!!el &&
-	(el.tagName === "INPUT" ||
-		el.tagName === "TEXTAREA" ||
-		el.tagName === "SELECT" ||
-		(el as HTMLElement).isContentEditable);
+const typing = takesKeys;
 
 /** The page's message box: its editor, else the plain field standing in until the editor loads. */
 export const COMPOSE_TARGET = [

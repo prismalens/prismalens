@@ -9,8 +9,8 @@ import type { Request } from "express";
 import { OperatorResolver } from "../../core/auth/operator.resolver.js";
 import { isOwner, requireOwner } from "../../core/auth/owner.js";
 import * as clock from "../../core/clock.js";
-import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import { BrowserError, BrowserHostService } from "./browser-host.service.js";
+import { BrowserThrottleGuard } from "./browser-throttle.guard.js";
 
 /** Frames can show what the user is signed in to: only the owner watches, types or decides (#1061). */
 const OWNER_ONLY = "Only the host can watch the browser.";
@@ -26,7 +26,7 @@ async function mapped<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-@UseGuards(MutationThrottleGuard)
+@UseGuards(BrowserThrottleGuard)
 @Controller()
 export class BrowserController {
 	constructor(

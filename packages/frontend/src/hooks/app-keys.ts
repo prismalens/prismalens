@@ -23,6 +23,7 @@ import {
 	shortcuts,
 	typeToCompose,
 } from "@/lib/shortcuts";
+import { takesKeys } from "@/lib/takes-keys";
 import { listenKeys } from "./use-global-shortcuts";
 
 /** The app command an `app.*` action's keys run, when these keys are one. */
@@ -49,12 +50,8 @@ const keyLike = (key: string): KeyLike => ({
 
 function isTyping(target: EventTarget | null): boolean {
 	const el = target as HTMLElement | null;
-	const tag = el?.tagName;
 	return (
-		tag === "INPUT" ||
-		tag === "TEXTAREA" ||
-		tag === "SELECT" ||
-		!!el?.isContentEditable ||
+		takesKeys(el) ||
 		// An open list or menu's typeahead owns plain letters (#1154).
 		!!el?.closest?.("[role=listbox], [role=menu]")
 	);
