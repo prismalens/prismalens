@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { installFakeAgent } from "../../fakes/fake-acp-agent.mjs";
 import {
+	cmdLine,
 	launcherCommand,
 	prepareLauncher,
 	tarballVersion,
