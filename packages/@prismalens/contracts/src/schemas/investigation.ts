@@ -2533,8 +2533,9 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A follow-up on a finished run: reopen its session and send this (#747). */
 		resume: z
 			.object({
-				// A limit resume carries every message it re-sends whole, so it can pass one message's cap (#1024).
-				text: z.string().max(200_000),
+				// Server-written: a resume re-sends whole messages, each held to its own cap when it was
+				// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
+				text: z.string(),
 				/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
 				messageId: z.string().uuid().optional(),
 				/** Queued messages this line carries, so a later resume never sends them again (#1024). */
