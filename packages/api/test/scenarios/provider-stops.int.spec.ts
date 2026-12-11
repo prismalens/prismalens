@@ -589,6 +589,9 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(
 			said(await events(id)).filter((e) => e.kind === "operator_message" && e.via?.restart?.cause === "provider"),
 		).toEqual([]);
+		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the rerun's refusal to settle", 25_000);
+		expect(again.cutTurnId).toEqual(expect.any(String));
+		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
 	}, 35_000);
 
 	it("Resume of a refused later prompt that carried queued B and Now C sends B and C joined by a blank line again, verbatim, in the same session, not the job's first message", async () => {
@@ -1458,6 +1461,54 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(async () => firstPrompts(), (p) => p.length === 2, "the first message to go again", 40_000);
 		return eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the rerun to be cut again", 40_000);
 	}
+
+	it("a skip of a message refused as a later prompt of an earlier skip job sets aside from that message, not from the first skipped one, and leaves the skip's own response outside", async () => {
+		const initial = await startOn("provider-skip-slow", `PL-MARK-skipchain${Date.now()}`);
+		const b = `PL-POISON-skipchain-B-${Date.now()}`;
+		await send(initial.id, { text: b });
+		const cutB = await eventually(() => row(initial.id), (r) => settled(r), "B to be refused", 25_000);
+		const bSeq = said(await events(initial.id)).find((e) => e.kind === "operator_message" && e.delivered === true && e.text === b)?.seq;
+		expect((await resume(initial.id, cutB.cutTurnId, true)).status).toBe(200);
+		// The skip note's prompt answers after 4 s: C queues behind it and goes out as the skip job's next prompt.
+		const c = `PL-POISON-skipchain-C-${Date.now()}`;
+		await send(initial.id, { text: c, mode: "queue" });
+		const cutC = await eventually(() => row(initial.id), (r) => settled(r, cutB.cutTurnId), "C to be refused as the skip job's second prompt", 40_000);
+		const beforeSkipC = said(await events(initial.id));
+		const cSeq = beforeSkipC.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === c)?.seq;
+		const answer = beforeSkipC.find((e) => JSON.stringify(e).includes("Ready after the skip."));
+		expect(bSeq).toEqual(expect.any(Number));
+		expect(cSeq).toEqual(expect.any(Number));
+		expect(answer?.seq).toEqual(expect.any(Number));
+		expect(answer?.seq).toBeLessThan(cSeq as number);
+
+		expect((await resume(initial.id, cutC.cutTurnId, true)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "C's skip to complete", 40_000);
+
+		const asides = (await events(initial.id)).filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(2);
+		expect(asides[1]).toMatchObject({ kind: "turn_set_aside", fromSeq: cSeq, turnId: cutC.cutTurnId });
+		expect(asides[1].fromSeq as number).toBeGreaterThan(answer?.seq as number);
+	}, 120_000);
+
+	it("skip: true on a first message refused again on Resume returns 409 with the exact message and sets nothing aside", async () => {
+		const poison = `PL-POISON-firstagain-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		const again = await secondRefusal(id, cut, () => promptsWith(poison).filter((p) => !p.startsWith("You name threads.")));
+		const lastSeq = (await events(id)).at(-1)?.seq;
+
+		const res = await resume(id, again.cutTurnId, true);
+
+		expect(res.status).toBe(409);
+		expect(await res.json()).toMatchObject({ message: NOTHING_BEFORE });
+		const after = await events(id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(id)).toMatchObject({ cutTurnId: again.cutTurnId, cutCause: "provider" });
+	}, 120_000);
 
 	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
 		const poison = `PL-POISON-rerun-${Date.now()}`;

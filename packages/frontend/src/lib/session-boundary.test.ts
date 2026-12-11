@@ -44,6 +44,15 @@ describe("sessionLine (#1166)", () => {
 		);
 	});
 
+	it("says a skip's fork cut back to carry on without the refused message, and a rewind's fork still cut back to the edited message", () => {
+		expect(sessionLine(open({ how: "fork", cause: "skip" }), names)).toBe(
+			"Same session · Claude Code · Opus 5.5 · cut back · to carry on without the refused message",
+		);
+		expect(sessionLine(open({ how: "fork", cause: "rewind" }), names)).toContain(
+			"Session cut back to your edited message",
+		);
+	});
+
 	it("names a session its agent no longer had (#1334 L3-04)", () => {
 		expect(
 			sessionLine(

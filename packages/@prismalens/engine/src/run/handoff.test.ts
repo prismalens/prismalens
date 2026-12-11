@@ -362,6 +362,30 @@ describe("buildFreshSummary: defaults and fork opening (#1176 D13)", () => {
 	});
 });
 
+describe("buildHandoff: PrismaLens's own notes (#1334)", () => {
+	const note = (seq: number, text: string, cause: "skip" | "limit"): CanonicalEvent => ({
+		...(said(seq, text) as Extract<CanonicalEvent, { kind: "operator_message" }>),
+		via: { cause },
+	});
+
+	it.each(["skip", "limit"] as const)(
+		"lists a via.cause %s note under PrismaLens's own messages, not among the user's messages",
+		(cause) => {
+			const text = `PL-NOTE-${cause} carry on from your last step`;
+			const h = buildHandoff({
+				events: [said(1, "look at checkout"), note(2, text, cause)],
+				report: null,
+				accessLevel: "auto-edits",
+				from: "Claude Code",
+			});
+			const [userPart, ownPart] = h.text.split("## PrismaLens's own messages\n");
+			expect(userPart).toContain("1. look at checkout");
+			expect(userPart).not.toContain(text);
+			expect(ownPart).toContain(`- ${text}`);
+		},
+	);
+});
+
 describe("buildHandoff returns (#1168)", () => {
 	it("holds only messages with seq > since and says it is a return, while without since it holds all", () => {
 		const withSince = buildHandoff({
