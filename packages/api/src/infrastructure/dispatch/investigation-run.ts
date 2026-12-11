@@ -501,13 +501,15 @@ async function runJobInternal(
 					: await comparisonsFor(checkout.repos, ports, io.signal),
 		};
 		await recordWorkspace(data, workspace, ports, context);
-		const afterSetup = await logBorrowed(
-			data.investigationId,
-			io,
-			ports,
-			workspace.borrowed,
-			await logWorkspaceSetup(data.investigationId, io, ports),
-		);
+		// A rerun of a first job (#1334 L3) finds its first attempt's events: it counts on past them.
+		const afterSetup =
+			(await logBorrowed(
+				data.investigationId,
+				io,
+				ports,
+				workspace.borrowed,
+				await logWorkspaceSetup(data.investigationId, io, ports),
+			)) ?? (await ports.lastEventSeq(data.investigationId)) + 1;
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
@@ -600,7 +602,7 @@ async function runJobInternal(
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, runId),
 				...deliveredPort(ports, runId, harness),
-				...(afterSetup !== null ? { seqStart: afterSetup } : {}),
+				seqStart: afterSetup,
 				initTimeoutMs: INVESTIGATION_DEFAULTS.harnessInitTimeoutMs,
 				onHarnessStderr: (chunk) => {
 					const line = chunk.trimEnd();
