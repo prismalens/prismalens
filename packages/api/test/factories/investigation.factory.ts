@@ -37,6 +37,7 @@ export class InvestigationFactory {
 			overlay: null,
 			harnessThreadId: null,
 			harness: null,
+			agentInstance: null,
 			model: null,
 			effort: null,
 			usage: null,

@@ -123,6 +123,8 @@ import {
 	agentSessionsOf,
 	followUpRoute,
 	inheritedLevel,
+	rowKey,
+	sessionKey,
 } from "../../modules/investigations/follow-up-route.js";
 import { compareFor } from "../../modules/investigations/run-views.js";
 import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
@@ -421,7 +423,8 @@ async function runJobInternal(
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
 		ports.startedOn?.(data.investigationId, selection.harness);
-		const runtime = await ports.agentRuntime(selection.harness);
+		const instance = data.agentInstance ?? null;
+		const runtime = await ports.agentRuntime(selection.harness, instance);
 		const secrets = await secretOptions(ports, data.investigationId, runtime);
 		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));
 		// Off the run's path: a slow or failing title never delays it (#1101).
@@ -540,6 +543,7 @@ async function runJobInternal(
 			incidentId: data.incidentId,
 			runId,
 			harness: selection.harness,
+			agentInstance: instance,
 			...(model ? { model } : {}),
 			...(effort ? { effort } : {}),
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
@@ -601,7 +605,7 @@ async function runJobInternal(
 				...secrets,
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, runId),
-				...deliveredPort(ports, runId, harness),
+				...deliveredPort(ports, runId, harness, instance),
 				seqStart: afterSetup,
 				initTimeoutMs: INVESTIGATION_DEFAULTS.harnessInitTimeoutMs,
 				onHarnessStderr: (chunk) => {
@@ -1090,10 +1094,18 @@ async function runFollowUp(
 		if (inv?.kind === "chat") kind = "chat";
 		const own = HARNESS_IDS.find((h) => h === inv?.harness);
 		const harness = resume.to?.harness ?? own;
+		// Naming no agent keeps the thread's instance; naming one names its instance too (#1398).
+		const instance = resume.to?.harness
+			? (resume.to.agentInstance ?? null)
+			: (inv?.agentInstance ?? null);
+		const switched =
+			!harness || !inv || sessionKey(harness, instance) !== rowKey(inv);
 		// The route is the thread's when the job runs, never the one planned at send (#1168);
 		// a planned load that cannot load is refused below, not turned into a handoff.
 		const planned =
-			inv && harness ? followUpRoute(inv, harness, resume.to ?? {}) : null;
+			inv && harness
+				? followUpRoute(inv, resume.to?.harness, resume.to ?? {})
+				: null;
 		// A rewind never takes the thread's saved sessions: a fork names its source, else a handoff (#1193 R2).
 		const fork = resume.rewind?.fork ?? resume.setAside?.fork ?? undefined;
 		const route =
@@ -1103,7 +1115,7 @@ async function runFollowUp(
 					: "handoff"
 				: resume.fresh
 					? "handoff"
-					: planned && (harness !== own || planned.noReturn)
+					: planned && (switched || planned.noReturn)
 						? planned.route
 						: resume.handoff
 							? "handoff"
@@ -1111,7 +1123,7 @@ async function runFollowUp(
 		const handoff = route === "handoff";
 		const returning = route === "return";
 		const entry = harness
-			? agentSessionsOf(inv?.agentSessions)[harness]
+			? agentSessionsOf(inv?.agentSessions)[sessionKey(harness, instance)]
 			: undefined;
 		const sessionId =
 			handoff || fork
@@ -1135,7 +1147,7 @@ async function runFollowUp(
 			throw new Error(
 				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
 			);
-		const runtime = await ports.agentRuntime(harness);
+		const runtime = await ports.agentRuntime(harness, instance);
 		const secrets = await secretOptions(ports, id, runtime);
 		// A follow-up is a person's message; an alert run, or any run a restart recovers, is its starter's.
 		refuseByTerms(
@@ -1227,12 +1239,12 @@ async function runFollowUp(
 					harness,
 					...(asked !== undefined
 						? { model: asked }
-						: harness === own
+						: !switched
 							? { model: inv.model }
 							: {}),
 					...(resume.to?.effort !== undefined
 						? { effort: resume.to.effort }
-						: harness === own
+						: !switched
 							? { effort: inv.effort ?? null }
 							: {}),
 				})
@@ -1378,7 +1390,7 @@ async function runFollowUp(
 				...secrets,
 				...(shared ? { shared } : {}),
 				...turnInputPort(ports, id),
-				...deliveredPort(ports, id, harness),
+				...deliveredPort(ports, id, harness, instance),
 				sessionCause: resume.restart
 					? "restart"
 					: (resume.cause ?? "follow_up"),
@@ -1408,7 +1420,7 @@ async function runFollowUp(
 									if (returning)
 										handedOff =
 											ports
-												.recordReturn?.(id, harness)
+												.recordReturn?.(id, harness, instance)
 												.catch((e) =>
 													logger.warn("Failed to record the return", e),
 												) ?? Promise.resolve();
@@ -1417,6 +1429,7 @@ async function runFollowUp(
 								handedOff = ports
 									.recordHandoff(id, {
 										harness,
+										agentInstance: instance,
 										model,
 										effort,
 										acpSessionId:
@@ -1513,7 +1526,7 @@ async function runFollowUp(
 										? {
 												returning: true,
 												onTripped: async () => {
-													await ports.recordNoReturn?.(id, harness);
+													await ports.recordNoReturn?.(id, harness, instance);
 												},
 											}
 										: {}),
@@ -1599,7 +1612,7 @@ async function runFollowUp(
 								: null;
 					if (accepted)
 						await ports
-							.recordAccepted?.(id, harness, accepted)
+							.recordAccepted?.(id, harness, accepted, instance)
 							.catch((e) =>
 								logger.warn("Failed to record the return's settings", e),
 							);
@@ -1931,6 +1944,7 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 		...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
 		...(runtime.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		...(runtime.note ? { runtimeNote: runtime.note } : {}),
+		...(runtime.agentInstance ? { agentInstance: runtime.agentInstance } : {}),
 		...(runtime.subagentLimits
 			? { subagentLimits: runtime.subagentLimits }
 			: {}),
@@ -1947,11 +1961,13 @@ function deliveredPort(
 	ports: RunPorts,
 	runId: string,
 	harness: HarnessId,
+	agentInstance: string | null,
 ): Pick<RunInvestigationOptions, "onDelivered"> {
 	const record = ports.recordSeen;
 	if (!record) return {};
 	return {
-		onDelivered: (d) => record.call(ports, runId, { harness, ...d }),
+		onDelivered: (d) =>
+			record.call(ports, runId, { harness, agentInstance, ...d }),
 	};
 }
 

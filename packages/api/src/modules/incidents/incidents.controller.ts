@@ -87,12 +87,14 @@ const MERGE_REFUSAL_CODE: Record<
 /** The chips a request named; each field it left out falls back to Settings (#673 w52). */
 function runChoice({
 	harness,
+	agentInstance,
 	model,
 	effort,
 	agentMode,
 }: RunChoice): RunChoice {
 	return {
 		...(harness ? { harness } : {}),
+		...(agentInstance ? { agentInstance } : {}),
 		...(model !== undefined ? { model } : {}),
 		...(effort !== undefined ? { effort } : {}),
 		...(agentMode ? { agentMode } : {}),

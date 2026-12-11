@@ -12,6 +12,7 @@ import {
 	SANDBOX_STATES,
 } from "@prismalens/config/harness";
 import { z } from "zod";
+import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { MODEL_LABELS, UNATTENDED_TURN_MINUTES } from "./settings-values.js";
 import { SubagentLimitSchema, SubagentsOnStopSchema } from "./subagents.js";
 
@@ -608,10 +609,38 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type UpdateHarnessSettings = z.infer<typeof UpdateHarnessSettingsSchema>;
 
+/**
+ * An isolated agent instance (#1398): its own config home under `H/agents/instances/<id>/home`.
+ * Inherited host credentials still reach it until INSTALL1 2b strips them, so it is not a private sign-in.
+ */
+export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: AgentInstanceIdSchema,
+		harness: z.enum(HARNESS_IDS),
+		label: z.string(),
+		home: z.string(),
+		createdAt: z.string(),
+		/** Its own last check; null when never checked. */
+		checked: HarnessStatusSchema.shape.checked,
+	}),
+);
+export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
+
+export const CreateAgentInstanceInputSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		harness: z.enum(HARNESS_IDS),
+		label: z.string().trim().min(1).max(64),
+	}),
+);
+export type CreateAgentInstanceInput = z.infer<
+	typeof CreateAgentInstanceInputSchema
+>;
+
 export const HarnessesResponseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harnesses: z.array(HarnessStatusSchema),
 		selection: HarnessSelectionStatusSchema,
+		instances: z.array(AgentInstanceSchema),
 	}),
 );
 export type HarnessesResponse = z.infer<typeof HarnessesResponseSchema>;
@@ -620,6 +649,8 @@ export type HarnessesResponse = z.infer<typeof HarnessesResponseSchema>;
 export const CheckHarnessInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.enum(HARNESS_IDS),
+		/** An isolated instance of `id` (#1398); absent checks its external login. */
+		agentInstance: AgentInstanceIdSchema.optional(),
 		/** Home's ask for an agent never checked: only the isolated check the startup sweep runs (#1239). */
 		background: z.boolean().optional(),
 	}),
@@ -630,6 +661,7 @@ export type CheckHarnessInput = z.infer<typeof CheckHarnessInputSchema>;
 export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.enum(HARNESS_IDS),
+		agentInstance: z.string().optional(),
 		outcome: HarnessProbeOutcomeSchema,
 		detail: z.string(),
 		hard: z.literal(false),

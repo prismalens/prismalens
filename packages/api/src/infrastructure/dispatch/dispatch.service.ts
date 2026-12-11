@@ -96,6 +96,8 @@ import {
 	agentSessionsOf,
 	followUpRoute,
 	handoffPreflight,
+	rowKey,
+	sessionKey,
 } from "../../modules/investigations/follow-up-route.js";
 import { forkSource } from "../../modules/investigations/fork-source.js";
 import {
@@ -397,7 +399,11 @@ function safeJson(text: string): unknown {
  */
 export function recoveryPayload(
 	original: InvestigationJobData,
-	plan: { route: FollowUpRoute; harness: HarnessId },
+	plan: {
+		route: FollowUpRoute;
+		harness: HarnessId;
+		agentInstance?: string | null;
+	},
 	turn: "report" | "answer",
 	restart: RestartRecovery,
 	sawEvidence = false,
@@ -430,7 +436,11 @@ export function recoveryPayload(
 				completedAt: null,
 				error: RESTART_REASON,
 			},
-			to: { ...(prev?.to ?? {}), harness: plan.harness },
+			to: {
+				...(prev?.to ?? {}),
+				harness: plan.harness,
+				agentInstance: plan.agentInstance ?? undefined,
+			},
 			// A replayed rewind or fresh start must not resume the saved session it abandoned (#1193);
 			// once the job opened its own session, that session is the one to load.
 			...(plan.route === "handoff" ||
@@ -559,6 +569,7 @@ export class DispatchService
 							id: investigation.id,
 							status: investigation.status,
 							harness: investigation.harness ?? null,
+							agentInstance: investigation.agentInstance ?? null,
 							model: investigation.model ?? null,
 							effort: investigation.effort ?? null,
 							acpSessionId: investigation.acpSessionId ?? null,
@@ -582,7 +593,8 @@ export class DispatchService
 			recordHandoff: (id, to) =>
 				this.editSessions(id, (sessions) => {
 					// A new session's seed counts only once it is answered (#1168).
-					sessions[to.harness] = {
+					sessions[sessionKey(to.harness, to.agentInstance)] = {
+						harness: to.harness,
 						acpSessionId: to.acpSessionId,
 						seenSeq: null,
 						receipts: 0,
@@ -592,18 +604,20 @@ export class DispatchService
 					};
 					return {
 						harness: to.harness,
+						agentInstance: to.agentInstance ?? null,
 						model: to.model,
 						effort: to.effort,
 						acpSessionId: to.acpSessionId,
 						usage: null,
 					};
 				}),
-			recordReturn: (id, harness) =>
+			recordReturn: (id, harness, instance) =>
 				this.editSessions(id, (sessions) => {
-					const own = sessions[harness];
+					const own = sessions[sessionKey(harness, instance)];
 					return own
 						? {
 								harness,
+								agentInstance: instance ?? null,
 								model: own.model,
 								effort: own.effort,
 								acpSessionId: own.acpSessionId,
@@ -611,22 +625,25 @@ export class DispatchService
 							}
 						: null;
 				}),
-			recordAccepted: (id, harness, accepted) =>
+			recordAccepted: (id, harness, accepted, instance) =>
 				this.editSessions(id, (sessions, row) => {
-					if (row.harness !== harness) return null;
-					const own = sessions[harness];
+					const key = sessionKey(harness, instance);
+					if (rowKey(row) !== key) return null;
+					const own = sessions[key];
 					if (own && own.acpSessionId === row.acpSessionId)
-						sessions[harness] = { ...own, ...accepted };
+						sessions[key] = { ...own, ...accepted };
 					return { ...accepted };
 				}),
 			recordSeen: (id, seen) =>
 				this.editSessions(id, (sessions, row) => {
+					const key = sessionKey(seen.harness, seen.agentInstance);
 					const current =
-						row.harness === seen.harness && row.acpSessionId === seen.sessionId;
+						rowKey(row) === key && row.acpSessionId === seen.sessionId;
 					const own =
-						sessions[seen.harness] ??
+						sessions[key] ??
 						(current
 							? {
+									harness: seen.harness,
 									acpSessionId: seen.sessionId,
 									seenSeq: null,
 									receipts: 0,
@@ -637,7 +654,7 @@ export class DispatchService
 							: null);
 					// A session the agent has since left keeps no cursor of the new one.
 					if (own?.acpSessionId !== seen.sessionId) return null;
-					sessions[seen.harness] = {
+					sessions[key] = {
 						...own,
 						seenSeq: Math.max(own.seenSeq ?? seen.seq, seen.seq),
 						receipts: own.receipts + 1,
@@ -646,11 +663,12 @@ export class DispatchService
 					};
 					return {};
 				}),
-			recordNoReturn: (id, harness) =>
+			recordNoReturn: (id, harness, instance) =>
 				this.editSessions(id, (sessions) => {
-					const own = sessions[harness];
+					const key = sessionKey(harness, instance);
+					const own = sessions[key];
 					if (!own) return null;
-					sessions[harness] = { ...own, noReturn: true };
+					sessions[key] = { ...own, noReturn: true };
 					return {};
 				}),
 			updateStatus: async (id, dto) => {
@@ -662,6 +680,7 @@ export class DispatchService
 					dto.harnessThreadId,
 					{
 						harness: dto.harness,
+						agentInstance: dto.agentInstance,
 						model: dto.model,
 						effort: dto.effort,
 						acpSessionId: dto.acpSessionId,
@@ -822,7 +841,8 @@ export class DispatchService
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
 				this.bus.publish<string>(runAgentTopic(id), harness),
-			agentRuntime: (id) => this.harnessService.runtimeFor(id),
+			agentRuntime: (id, instance) =>
+				this.harnessService.runtimeFor(id, instance),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
 			},
@@ -1767,6 +1787,7 @@ export class DispatchService
 				report: true,
 				triggerType: true,
 				harness: true,
+				agentInstance: true,
 				model: true,
 				acpSessionId: true,
 				agentSessions: true,
@@ -1847,7 +1868,11 @@ export class DispatchService
 				...(kind === "continue" ? { sawEvidence } : {}),
 				...(attachments.length ? { attachments } : {}),
 				...(context ? { context } : {}),
-				to: { ...to, harness: plan.harness },
+				to: {
+					...to,
+					harness: plan.harness,
+					agentInstance: plan.agentInstance ?? undefined,
+				},
 				...(plan.route === "handoff" ||
 				session.fresh ||
 				(session.rewind && !session.rewind.fork) ||
@@ -2231,12 +2256,14 @@ export class DispatchService
 			sessions: AgentSessions,
 			row: {
 				harness: string | null;
+				agentInstance: string | null;
 				acpSessionId: string | null;
 				model: string | null;
 				effort: string | null;
 			},
 		) => {
 			harness?: string;
+			agentInstance?: string | null;
 			model?: string | null;
 			effort?: string | null;
 			acpSessionId?: string | null;
@@ -2248,6 +2275,7 @@ export class DispatchService
 				where: { id },
 				select: {
 					harness: true,
+					agentInstance: true,
 					acpSessionId: true,
 					model: true,
 					effort: true,
@@ -2272,6 +2300,7 @@ export class DispatchService
 	async planFollowUp(
 		row: {
 			harness: string | null;
+			agentInstance?: string | null;
 			acpSessionId: string | null;
 			model: string | null;
 			agentSessions?: string | null;
@@ -2280,19 +2309,21 @@ export class DispatchService
 	): Promise<{
 		route: FollowUpRoute;
 		harness: HarnessId;
+		agentInstance?: string;
 		noReturn?: "autonomous" | "default";
 		preflight: { problem: string; fix: string } | null;
 	} | null> {
 		const plan = followUpRoute(row, to.harness, to);
 		if (!plan) return null;
+		const key = sessionKey(plan.harness, plan.agentInstance);
 		// A return is checked on the model its own session ran, so an agent switched Off is refused too.
 		const model =
 			to.model !== undefined
 				? to.model
-				: plan.harness === row.harness
+				: key === rowKey(row)
 					? row.model
 					: plan.route === "return"
-						? (agentSessionsOf(row.agentSessions)[plan.harness]?.model ?? null)
+						? (agentSessionsOf(row.agentSessions)[key]?.model ?? null)
 						: undefined;
 		const selection = await this.harnessService.resolveSelection({
 			harness: plan.harness,
@@ -2303,7 +2334,7 @@ export class DispatchService
 			preflight: handoffPreflight(
 				plan.harness,
 				selection,
-				this.harnessService.checkedOutcome(plan.harness),
+				this.harnessService.checkedOutcome(key),
 			),
 		};
 	}
@@ -2641,6 +2672,7 @@ export class DispatchService
 				incidentId: true,
 				kind: true,
 				harness: true,
+				agentInstance: true,
 				model: true,
 				acpSessionId: true,
 				agentSessions: true,
@@ -2891,6 +2923,7 @@ export class DispatchService
 			where: { id },
 			select: {
 				harness: true,
+				agentInstance: true,
 				model: true,
 				acpSessionId: true,
 				agentSessions: true,

@@ -42,6 +42,7 @@ export const codex = {
 	sandboxedModes: ["read-only", "workspace-write", "agent"],
 	modelVia: "acp",
 	configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
+	instanceHome: "configDir",
 	// codex-acp takes Codex's `agents.max_depth` / `max_threads` through CODEX_CONFIG, not `-c` (README, Runtime options).
 	subagentLimits: {
 		depth: { jsonEnv: "CODEX_CONFIG", path: ["agents", "max_depth"] },

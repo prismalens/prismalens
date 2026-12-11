@@ -7,7 +7,7 @@ import {
 	type ForkPoint,
 	forkPointOf,
 } from "@prismalens/contracts";
-import { agentSessionsOf } from "./follow-up-route.js";
+import { agentSessionsOf, sessionKey } from "./follow-up-route.js";
 
 /** A new session forked from an agent's own at a message (#1193). */
 export interface ForkSource extends ForkPoint {
@@ -22,6 +22,7 @@ export interface ForkSource extends ForkPoint {
 export function forkSource(
 	t: {
 		harness: string | null;
+		agentInstance?: string | null;
 		acpSessionId: string | null;
 		agentSessions: string | null;
 	},
@@ -37,7 +38,8 @@ export function forkSource(
 			why: `${harness ? HARNESS_REGISTRY[harness].label : "This agent"} can't cut its session at a message`,
 		};
 	const from =
-		agentSessionsOf(t.agentSessions)[harness]?.acpSessionId ?? t.acpSessionId;
+		agentSessionsOf(t.agentSessions)[sessionKey(harness, t.agentInstance)]
+			?.acpSessionId ?? t.acpSessionId;
 	if (!from) return { fork: null, why: "the agent kept no session to cut" };
 	const point = forkPointOf(events, seq, branchId);
 	if (!point.point)

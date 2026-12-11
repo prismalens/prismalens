@@ -20,7 +20,9 @@ import {
 } from "../schemas/agent-setup.js";
 import {
 	AboutSchema,
+	AgentInstanceSchema,
 	CheckHarnessInputSchema,
+	CreateAgentInstanceInputSchema,
 	DangerOperationResultSchema,
 	DiagnosticsSchema,
 	FactoryResetInputSchema,
@@ -297,6 +299,20 @@ export const settingsContract = {
 				tags: ["settings"],
 			})
 			.output(z.array(HarnessProbeResultSchema)),
+
+		/**
+		 * Create an isolated instance of an agent that supports one (#1398)
+		 * POST /settings/agent-instances
+		 */
+		createInstance: oc
+			.route({
+				method: "POST",
+				path: "/settings/agent-instances",
+				summary: "Create an isolated agent instance with its own config home",
+				tags: ["settings"],
+			})
+			.input(CreateAgentInstanceInputSchema)
+			.output(AgentInstanceSchema),
 	},
 
 	/** The editors on this computer's PATH (#1024). */

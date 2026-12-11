@@ -27,7 +27,11 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
-import { HarnessService } from "../../core/harness/harness.service.js";
+import {
+	HarnessService,
+	HarnessSettingsError,
+	type Readiness,
+} from "../../core/harness/harness.service.js";
 import { RuntimeLifecycleService } from "../../core/lifecycle/runtime-lifecycle.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -220,10 +224,7 @@ export class SchedulesService
 		let outcome: TickOutcome = decision.outcome;
 		let reason: string | null = decision.gap;
 		if (STARTING.has(outcome)) {
-			const ready = await this.harness.ensureReady(
-				s.harness as HarnessId,
-				s.model ?? undefined,
-			);
+			const ready = await this.readyOf(s);
 			if (!ready.ready) {
 				outcome = "skipped_agent_not_ready";
 				reason = ready.reason;
@@ -379,6 +380,7 @@ export class SchedulesService
 					...scheduled,
 					brief: s.brief,
 					harness: s.harness,
+					agentInstance: s.agentInstance,
 					model: s.model,
 					effort: s.effort,
 				}),
@@ -394,6 +396,7 @@ export class SchedulesService
 				triggerReason:
 					outcome === "run_now" ? "Run now" : `Schedule: ${s.name}`,
 				harness: s.harness,
+				agentInstance: s.agentInstance,
 				model: s.model,
 				effort: s.effort,
 				accessLevel,
@@ -413,6 +416,7 @@ export class SchedulesService
 			startedBy: "schedule",
 			accessLevel,
 			harness: s.harness as HarnessId,
+			...(s.agentInstance ? { agentInstance: s.agentInstance } : {}),
 			...(s.model ? { model: s.model } : {}),
 			...(s.effort ? { effort: s.effort } : {}),
 		};
@@ -835,10 +839,7 @@ export class SchedulesService
 		return this.serial(async () => {
 			const s = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!s) throw new ScheduleError("NOT_FOUND", "No such schedule.");
-			const ready = await this.harness.ensureReady(
-				s.harness as HarnessId,
-				s.model ?? undefined,
-			);
+			const ready = await this.readyOf(s);
 			if (!ready.ready)
 				throw new ScheduleError("PRECONDITION_FAILED", ready.reason);
 			const slot = now;
@@ -918,6 +919,12 @@ export class SchedulesService
 		revision: number,
 		alwaysAllow: string | null,
 	) {
+		if (input.agentInstance)
+			await this.harness
+				.resolveInstance(input.harness, input.agentInstance)
+				.catch((err: unknown) => {
+					throw new ScheduleError("BAD_REQUEST", (err as Error).message);
+				});
 		if (input.serviceId && input.repositoryId)
 			throw new ScheduleError(
 				"BAD_REQUEST",
@@ -956,6 +963,25 @@ export class SchedulesService
 		return r;
 	}
 
+	/** The bound instance's readiness; a binding to a gone instance is not ready, never Auto (#1398). */
+	private async readyOf(s: {
+		harness: string;
+		agentInstance: string | null;
+		model: string | null;
+	}): Promise<Readiness> {
+		try {
+			return await this.harness.ensureReady(
+				s.harness as HarnessId,
+				s.model ?? undefined,
+				s.agentInstance,
+			);
+		} catch (err) {
+			if (err instanceof HarnessSettingsError)
+				return { ready: false, reason: err.message };
+			throw err;
+		}
+	}
+
 	private columns(input: ScheduleInput) {
 		return {
 			name: input.name,
@@ -965,6 +991,7 @@ export class SchedulesService
 			brief: input.brief,
 			recurrence: JSON.stringify(input.recurrence),
 			harness: input.harness,
+			agentInstance: input.agentInstance ?? null,
 			model: input.model,
 			effort: input.effort,
 			accessLevel: input.accessLevel,
@@ -984,6 +1011,7 @@ export class SchedulesService
 			brief: row.brief,
 			recurrence: JSON.parse(row.recurrence),
 			harness: row.harness as ScheduleInput["harness"],
+			agentInstance: row.agentInstance,
 			model: row.model,
 			effort: row.effort,
 			accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,

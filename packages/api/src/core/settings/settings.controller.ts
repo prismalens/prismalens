@@ -215,7 +215,16 @@ export class SettingsController {
 			checkHarness: implement(settingsContract.harnesses.checkHarness).handler(
 				async ({ input }) => {
 					const id = input.id as HarnessId;
-					if (!input.background) return this.harnessService.check(id);
+					if (!input.background)
+						try {
+							return await this.harnessService.check(id, {
+								instance: input.agentInstance ?? null,
+							});
+						} catch (error) {
+							if (error instanceof HarnessSettingsError)
+								throw new ORPCError(error.code, { message: error.message });
+							throw error;
+						}
 					try {
 						return await this.harnessService.backgroundCheck(id);
 					} catch (error) {
@@ -230,6 +239,21 @@ export class SettingsController {
 			checkAllHarnesses: implement(
 				settingsContract.harnesses.checkAllHarnesses,
 			).handler(async () => this.refresh.checkAll()),
+			createInstance: implement(
+				settingsContract.harnesses.createInstance,
+			).handler(async ({ input, context }) => {
+				requireOwner(context.request);
+				try {
+					return await this.harnessService.createInstance(
+						input.harness as HarnessId,
+						input.label,
+					);
+				} catch (error) {
+					if (error instanceof HarnessSettingsError)
+						throw new ORPCError(error.code, { message: error.message });
+					throw error;
+				}
+			}),
 		};
 	}
 

@@ -230,6 +230,10 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.setting;
 	}
 
+	get agentInstance() {
+		return db.agentInstance;
+	}
+
 	get changeEvent() {
 		return db.changeEvent;
 	}

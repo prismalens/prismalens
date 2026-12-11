@@ -97,6 +97,7 @@ import * as clock from "../../core/clock.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
+	sessionKey,
 	sessionsOf,
 } from "./follow-up-route.js";
 import {
@@ -543,6 +544,9 @@ export class InvestigationsController {
 					if (blocked) throw new ORPCError("CONFLICT", { message: blocked });
 					const plan = await this.dispatchService.planFollowUp(inv, {
 						...(input.harness ? { harness: input.harness } : {}),
+						...(input.agentInstance
+							? { agentInstance: input.agentInstance }
+							: {}),
 						...(input.defaultModel
 							? { model: null }
 							: input.model
@@ -568,6 +572,7 @@ export class InvestigationsController {
 						return {
 							route: plan.route,
 							harness: plan.harness,
+							agentInstance: plan.agentInstance,
 							carried: "the agent's own session",
 							omitted: null,
 							accessLevel: level ?? null,
@@ -578,8 +583,9 @@ export class InvestigationsController {
 					// A return carries what its own session missed since its last answered prompt (#1168).
 					const since =
 						plan.route === "return"
-							? (agentSessionsOf(inv.agentSessions)[plan.harness]?.seenSeq ??
-								undefined)
+							? (agentSessionsOf(inv.agentSessions)[
+									sessionKey(plan.harness, plan.agentInstance)
+								]?.seenSeq ?? undefined)
 							: undefined;
 					const seed = buildHandoff({
 						events: await this.investigationsService.allEvents(inv.id),
@@ -594,6 +600,7 @@ export class InvestigationsController {
 					return {
 						route: plan.route,
 						harness: plan.harness,
+						agentInstance: plan.agentInstance,
 						carried: seed.carried,
 						omitted: seed.omitted,
 						accessLevel: inheritedLevel(level),
@@ -844,6 +851,9 @@ export class InvestigationsController {
 								attachments,
 								{
 									...(input.harness ? { harness: input.harness } : {}),
+									...(input.agentInstance
+										? { agentInstance: input.agentInstance }
+										: {}),
 									...(input.model !== undefined ? { model: input.model } : {}),
 									...(input.effort !== undefined
 										? { effort: input.effort }
