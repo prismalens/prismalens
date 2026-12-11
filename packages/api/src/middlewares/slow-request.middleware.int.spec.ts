@@ -98,6 +98,20 @@ describe("slow-request middleware", () => {
 		});
 	});
 
+	it("reports the block of a request that busy-waits and answers in the same turn, before any late sampler tick has run", async () => {
+		const port = await serve((_req, res) => {
+			busyWait(300);
+			res.json({ ok: true });
+		});
+		await get(port, "/api/same-turn");
+		await settle();
+
+		expect(reported).toHaveLength(1);
+		expect(reported[0]?.ms).toBeGreaterThanOrEqual(300);
+		// Lower bound only: the next tick was due at most one 50 ms interval after the request began, so it is overdue by at least 250 ms.
+		expect(reported[0]?.loopHeldMs).toBeGreaterThanOrEqual(250);
+	});
+
 	it("does not report a request faster than the threshold", async () => {
 		const port = await serve((_req, res) => {
 			res.json({ ok: true });
