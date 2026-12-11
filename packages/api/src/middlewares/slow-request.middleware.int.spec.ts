@@ -14,6 +14,7 @@ import * as clock from "../core/clock.js";
 import {
 	createSlowRequestMiddleware,
 	formatSlowRequest,
+	reportSlowSql,
 	type SlowRequest,
 } from "./slow-request.middleware.js";
 
@@ -21,6 +22,8 @@ vi.setConfig({ testTimeout: 5_000 }); // slowest test ~0.5 s; 3x, rounded up to 
 
 let server: Server | undefined;
 let reported: SlowRequest[];
+let sqlLines: string[];
+let stopSql: (() => void) | undefined;
 
 function busyWait(ms: number): void {
 	const until = clock.now() + ms;
@@ -63,9 +66,12 @@ async function settle(): Promise<void> {
 beforeEach(async () => {
 	await prisma.$connect();
 	reported = [];
+	sqlLines = [];
+	stopSql = undefined;
 });
 
 afterEach(async () => {
+	stopSql?.();
 	await new Promise<void>((resolve) =>
 		server ? server.close(() => resolve()) : resolve(),
 	);
@@ -151,6 +157,76 @@ describe("slow-request middleware", () => {
 		expect(slow?.dbLongest).toBeGreaterThan(0);
 		expect(slow?.dbLongest).toBeLessThanOrEqual(slow?.dbMs ?? 0);
 		expect(slow?.dbAhead).toBe(0);
+	});
+});
+
+/** A transaction that holds the connection for ~300 ms between its two statements. */
+const heldTransaction = () =>
+	prisma.$transaction(async (tx) => {
+		await tx.$queryRawUnsafe("SELECT   1 AS\n first");
+		await clock.sleep(300);
+		await tx.$queryRawUnsafe("SELECT 2 AS second");
+	});
+
+describe("reportSlowSql", () => {
+	it("reports a transaction held 300 ms inside a request once, naming the request without its query string and the first statement", async () => {
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		const port = await serve(async (_req, res) => {
+			await heldTransaction();
+			res.json({ ok: true });
+		});
+		await get(port, "/api/x?y=1");
+		await settle();
+
+		expect(sqlLines).toHaveLength(1);
+		expect(sqlLines[0]).toMatch(
+			/^Slow SQLite transaction: held the connection 3\d\dms over 3 statements \(commit\), for GET \/api\/x: SELECT 1 AS first$/,
+		);
+	});
+
+	it("says background work for a transaction held outside any request", async () => {
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		await heldTransaction();
+
+		expect(sqlLines).toHaveLength(1);
+		expect(sqlLines[0]).toMatch(
+			/^Slow SQLite transaction: held the connection 3\d\dms over 3 statements \(commit\), for background work: SELECT 1 AS first$/,
+		);
+	});
+
+	it("reports nothing for fast work", async () => {
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		await prisma.$transaction(async (tx) => {
+			await tx.$queryRawUnsafe("SELECT 1");
+		});
+		await prisma.$queryRaw`SELECT 1`;
+
+		expect(sqlLines).toEqual([]);
+	});
+
+	it("stops reporting once unsubscribed", async () => {
+		const stop = reportSlowSql((l) => sqlLines.push(l), 100);
+		stop();
+		await heldTransaction();
+
+		expect(sqlLines).toEqual([]);
+	});
+
+	it("reports a statement that ran past the threshold, with how long it ran and the request", async () => {
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		const port = await serve(async (_req, res) => {
+			await prisma.$queryRawUnsafe(
+				"WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) SELECT count(*) AS total FROM c",
+			);
+			res.json({ ok: true });
+		});
+		await get(port, "/api/slow-statement?z=1");
+		await settle();
+
+		expect(sqlLines).toHaveLength(1);
+		expect(sqlLines[0]).toMatch(
+			/^Slow SQLite statement: ran \d+ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
+		);
 	});
 });
 

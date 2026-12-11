@@ -9,17 +9,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	observeSqliteCalls,
 	SqliteWorkerAdapter,
+	type SqliteCallDetail,
 } from "./sqlite-worker-adapter.js";
 
 interface Call {
 	kind: string;
 	waitedMs: number;
 	ahead: number;
+	detail: SqliteCallDetail;
 }
 
 let dir: string;
 let calls: Call[];
 let adapter: SqlDriverAdapter | undefined;
+let unobserve: () => void;
 
 const select = (sql: string) => ({
 	sql,
@@ -30,13 +33,13 @@ const select = (sql: string) => ({
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "pl-sqlite-observer-"));
 	calls = [];
-	observeSqliteCalls((kind, waitedMs, ahead) =>
-		calls.push({ kind, waitedMs, ahead }),
+	unobserve = observeSqliteCalls((kind, waitedMs, ahead, detail) =>
+		calls.push({ kind, waitedMs, ahead, detail }),
 	);
 });
 
 afterEach(async () => {
-	observeSqliteCalls(undefined);
+	unobserve();
 	await adapter?.dispose();
 	adapter = undefined;
 	rmSync(dir, { recursive: true, force: true });
@@ -106,5 +109,61 @@ describe("observeSqliteCalls", () => {
 			["queryRaw", 0],
 			["queryRaw", 1],
 		]);
+	});
+
+	it("reports a statement's own run time, within the time the call took, and its SQL", async () => {
+		const db = await open();
+		calls.length = 0;
+		await db.queryRaw(select("SELECT 42 AS answer"));
+
+		const [call] = calls;
+		expect(calls).toHaveLength(1);
+		expect(call?.detail.sql).toBe("SELECT 42 AS answer");
+		expect(typeof call?.detail.ranMs).toBe("number");
+		expect(call?.detail.ranMs).toBeGreaterThanOrEqual(0);
+		expect(call?.detail.ranMs).toBeLessThanOrEqual(call?.waitedMs ?? -1);
+	});
+
+	it("reports on commit how long the transaction held the connection, its statement count and its first SQL", async () => {
+		const db = await open();
+		const tx = await db.startTransaction();
+		calls.length = 0;
+		await tx.queryRaw(select("SELECT 1 AS first"));
+		await new Promise((r) => setTimeout(r, 200));
+		await tx.queryRaw(select("SELECT 2 AS second"));
+		await tx.commit();
+
+		const commit = calls.find((c) => c.kind === "commit");
+		expect(commit?.detail.heldMs).toBeGreaterThanOrEqual(180);
+		expect(commit?.detail.statements).toBe(2);
+		expect(commit?.detail.firstSql).toBe("SELECT 1 AS first");
+	});
+
+	it("reports the same fields on rollback", async () => {
+		const db = await open();
+		const tx = await db.startTransaction();
+		calls.length = 0;
+		await tx.queryRaw(select("SELECT 1 AS first"));
+		await new Promise((r) => setTimeout(r, 200));
+		await tx.queryRaw(select("SELECT 2 AS second"));
+		await tx.rollback();
+
+		const rollback = calls.find((c) => c.kind === "rollback");
+		expect(rollback?.detail.heldMs).toBeGreaterThanOrEqual(180);
+		expect(rollback?.detail.statements).toBe(2);
+		expect(rollback?.detail.firstSql).toBe("SELECT 1 AS first");
+	});
+
+	it("delivers a call to every observer, and stops delivering to one that unsubscribed", async () => {
+		const db = await open();
+		const second: string[] = [];
+		const stopSecond = observeSqliteCalls((kind) => second.push(kind));
+		calls.length = 0;
+		await db.queryRaw(select("SELECT 1"));
+		stopSecond();
+		await db.queryRaw(select("SELECT 2"));
+
+		expect(calls.map((c) => c.kind)).toEqual(["queryRaw", "queryRaw"]);
+		expect(second).toEqual(["queryRaw"]);
 	});
 });
