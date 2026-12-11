@@ -3414,7 +3414,7 @@ export class DispatchService
 		);
 		// A skip sets aside the whole refused message: a chain of Resumes of one cut counts from
 		// the first cut, and a command turn after its lead from the job's own command line.
-		const prior = job ? fromTurnOf(job.payload) : undefined;
+		const prior = job && !later ? fromTurnOf(job.payload) : undefined;
 		const inherited = prior
 			? events.findLast(
 					(e) =>
@@ -3437,14 +3437,16 @@ export class DispatchService
 				? own.seq
 				: undefined,
 		].filter((n): n is number => n !== undefined);
+		const setAsideFrom = Math.min(...starts);
 		return {
 			events,
 			input,
 			carried,
 			later,
 			toolRan,
-			first: at === 0,
-			setAsideFrom: Math.min(...starts),
+			// Across its Resume chain: no prompt went out before this message.
+			first: !inputs.some((e) => e.seq < setAsideFrom),
+			setAsideFrom,
 		};
 	}
 

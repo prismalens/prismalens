@@ -209,13 +209,9 @@ export function showQuoteSource(q: Quote) {
 export function scrollToQuote(q: Quote) {
 	const line = firstLine(q).slice(0, 80);
 	if (!line) return;
-	// The page's rows first: a virtualized transcript draws only the rows near the view.
-	const found = findItem?.(line);
-	if (found && jumpToItem) return void jumpToItem(found);
 	const root = document.querySelector('[data-testid="transcript"]');
-	if (!root) return;
-	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-	for (let n = walker.nextNode(); n; n = walker.nextNode())
+	const walker = root && document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	for (let n = walker?.nextNode(); n; n = walker?.nextNode())
 		if (n.textContent?.includes(line)) {
 			const source = n.parentElement;
 			const key = source?.closest("[data-at]")?.getAttribute("data-at");
@@ -223,6 +219,9 @@ export function scrollToQuote(q: Quote) {
 			else source?.scrollIntoView({ block: "center" });
 			return;
 		}
+	// A virtualized transcript draws only the rows near the view: then the page's loaded rows.
+	const found = findItem?.(line);
+	if (found && jumpToItem) void jumpToItem(found);
 }
 
 export type NewThreadSearch = {
