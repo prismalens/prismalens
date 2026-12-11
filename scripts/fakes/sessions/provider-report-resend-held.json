@@ -1,0 +1,137 @@
+{
+	"description": "provider-report-once, but the resent PL-POISON prompt is held until released, so a test can stop PrismaLens while it runs (#1334 L3-03).",
+	"agent": {
+		"name": "claude-agent-acp",
+		"version": "0.109.0"
+	},
+	"turns": [
+		[
+			{
+				"say": "Holding the first turn.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_held",
+					"title": "`ls`",
+					"rawInput": {
+						"command": "ls"
+					},
+					"ask": false,
+					"output": "README.md"
+				}
+			},
+			{
+				"waitForRelease": true
+			},
+			{
+				"say": "Done with the first turn.\n"
+			},
+			{
+				"report": {
+					"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+					"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+					"rootCauseCategory": "code",
+					"hypotheses": [
+						{
+							"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+							"status": "speculative",
+							"evidence": []
+						}
+					],
+					"ruledOut": [],
+					"coverage": {
+						"queried": [],
+						"notQueried": ["prometheus"]
+					},
+					"nextSteps": [
+						{
+							"title": "Restore the index",
+							"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+							"priority": "high"
+						}
+					]
+				}
+			}
+		]
+	],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					},
+					"onlyOnce": true
+				},
+				{
+					"say": "Holding the resent message.\n"
+				},
+				{
+					"waitForRelease": true
+				},
+				{
+					"say": "Back on the investigation.\n"
+				},
+				{
+					"report": {
+						"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+						"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+						"rootCauseCategory": "code",
+						"hypotheses": [
+							{
+								"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+								"status": "speculative",
+								"evidence": []
+							}
+						],
+						"ruledOut": [],
+						"coverage": {
+							"queried": [],
+							"notQueried": ["prometheus"]
+						},
+						"nextSteps": [
+							{
+								"title": "Restore the index",
+								"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+								"priority": "high"
+							}
+						]
+					}
+				}
+			]
+		}
+	],
+	"followUp": [
+		{
+			"say": "Carrying on from the last step.\n"
+		},
+		{
+			"report": {
+				"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+				"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+				"rootCauseCategory": "code",
+				"hypotheses": [
+					{
+						"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+						"status": "speculative",
+						"evidence": []
+					}
+				],
+				"ruledOut": [],
+				"coverage": {
+					"queried": [],
+					"notQueried": ["prometheus"]
+				},
+				"nextSteps": [
+					{
+						"title": "Restore the index",
+						"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+						"priority": "high"
+					}
+				]
+			}
+		}
+	]
+}

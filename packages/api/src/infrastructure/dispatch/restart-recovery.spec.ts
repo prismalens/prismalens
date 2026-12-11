@@ -166,6 +166,48 @@ describe("composeRestartMessage (#981)", () => {
 	});
 });
 
+describe("composeRestartMessage after a provider refusal or a restart on a report turn (#1334 L3-03)", () => {
+	it("a provider note says a tool had run, asks to confirm a state-changing command, never quotes the message, and ends Carry on from your last step.", () => {
+		const text = composeRestartMessage(
+			facts({ cause: "provider", question: "PL-SECRET refused words" }),
+		);
+		expect(
+			text.startsWith(
+				"Your model provider refused to go on with this turn at 28 Oct, 08:52 (times UTC), after some of its tools had run. Confirm a state-changing command did not take effect before repeating it.",
+			),
+		).toBe(true);
+		expect(text.endsWith("Carry on from your last step.")).toBe(true);
+		expect(text).not.toContain("PL-SECRET refused words");
+		expect(text).not.toContain("The message it refused was");
+	});
+
+	it("a provider note on an answer turn also never quotes the question and ends Carry on from your last step.", () => {
+		const text = composeRestartMessage(
+			facts({ cause: "provider", turn: "answer", question: "why did p99 jump?" }),
+		);
+		expect(text).not.toContain("why did p99 jump?");
+		expect(text).not.toContain("The message it refused was");
+		expect(text.endsWith("Carry on from your last step.")).toBe(true);
+	});
+
+	it.each([undefined, "agent_exit"] as const)(
+		"a report turn with a question (cause %s) ends You were acting on the question and Carry on with it.",
+		(cause) => {
+			const text = composeRestartMessage(
+				facts({ ...(cause ? { cause } : {}), question: "PL-B resent words" }),
+			);
+			expect(text.endsWith('You were acting on: "PL-B resent words". Carry on with it.')).toBe(true);
+			expect(text).not.toContain("The message it refused was");
+		},
+	);
+
+	it("a restart or agent exit keeps its own wording", () => {
+		expect(composeRestartMessage(facts({ cause: "agent_exit" }))).toBe(
+			"Your agent process exited at 28 Oct, 08:52 (times UTC) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it. Your workspace is at commit 4f1c2ab, as it was. Continue the investigation from your last step.",
+		);
+	});
+});
+
 describe("observeWorkspace (#981 OBJ-011)", () => {
 	it("tells a kept, changed, moved and rebuilt workspace apart from what git shows", async () => {
 		const { observeWorkspace } = await import("./investigation-run.js");

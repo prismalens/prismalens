@@ -477,6 +477,7 @@ describe("a turn set aside stays out of every seed (#1334 L3-03)", () => {
 		expect(h.text).not.toContain(REFUSED);
 		expect(h.transcript).not.toContain(REFUSED);
 		expect(h.transcript).not.toContain("PL-PARTIAL");
+		expect(h.text).not.toContain("PL-PARTIAL");
 		expect(h.text).toContain("1. PL-KEPT-A the first question\n2. PL-AFTER the next question");
 		expect(h.transcript).toContain(KEPT);
 		expect(h.transcript).toContain("PL-AFTER the next question");
