@@ -749,8 +749,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		try {
 			const res = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
 			expect(res.status).toBe(409);
-			const refusal = (await res.json()) as { message: string };
-			expect(refusal.message.startsWith(`${HARNESS_REGISTRY[agent as HarnessId].label} is off. Turn it on in Settings → Agents.`)).toBe(true);
+			const row = HARNESS_REGISTRY[agent as HarnessId];
+			expect(await res.json()).toMatchObject({
+				message: `${row.label} is off. Turn it on in Settings → Agents. Install it (${row.install}), or pick another agent.`,
+			});
 		} finally {
 			await pl.api("/settings/harness", { method: "PATCH", body: { off: { [agent]: false } } });
 		}
@@ -1413,12 +1415,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			20_000,
 		);
 		const poison = `PL-POISON-D-now-cap-${Date.now()}`;
+		// The scripted agent refuses on the last paragraph, which here is the Now message's last quote.
+		const quoteText = (tag: string, i: number) => `${tag}${i}-${tag === "QD" && i === 6 ? poison : ""}`.padEnd(8000, "x");
 		const quotes = (tag: string) =>
-			Array.from({ length: 7 }, (_, i) => ({
-				source: { threadId: id, kind: "transcript" },
-				// The scripted agent refuses on the last paragraph, which here is the Now message's last quote.
-				text: `${tag}${i}-${tag === "QD" && i === 6 ? poison : ""}`.padEnd(8000, "x"),
-			}));
+			Array.from({ length: 7 }, (_, i) => ({ source: { threadId: id, kind: "transcript" }, text: quoteText(tag, i) }));
 		const stamp = Date.now();
 		const texts = { QA: `A says look at the pods ${stamp}`, QB: `B says check the logs ${stamp}`, QC: `C says read the runbook ${stamp}`, QD: `D says go ahead ${stamp}` };
 		await send(id, { text: texts.QA, mode: "queue", quotes: quotes("QA") });
@@ -1436,9 +1436,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const sent = blocksWith(texts.QD).map(textOf);
 		expect(sent[1]?.length).toBeGreaterThan(200_000);
 		const at = (needle: string) => sent[1]?.indexOf(needle) ?? -1;
-		const order = ["QA", "QB", "QC", "QD"].flatMap((tag) => [texts[tag as keyof typeof texts], `${tag}0-`, `${tag}6-`]);
-		expect(order.map(at)).toEqual([...order.map(at)].sort((x, y) => x - y));
+		// Each message's text, then all seven of its own quotes in full, then the next message.
+		const order = ["QA", "QB", "QC", "QD"].flatMap((tag) => [
+			texts[tag as keyof typeof texts],
+			...Array.from({ length: 7 }, (_, i) => quoteText(tag, i)),
+		]);
+		expect(order).toHaveLength(32);
 		expect(order.map(at).filter((n) => n < 0)).toEqual([]);
+		expect(order.map(at)).toEqual([...order.map(at)].sort((x, y) => x - y));
 		expect(sent[1]).not.toContain("refused");
 	}, 120_000);
 	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
@@ -1500,6 +1505,63 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			await am.close();
 		}
 	}, 150_000);
+
+	// ----- r9: CodeRabbit r4881997285 and r4882022172 -----
+
+	it("Resume of a message queued on a report turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed with its report", async () => {
+		const { id, hold } = await heldReportRun("resume-queued");
+		const b = `PL-POISON-B-queued-${Date.now()}`;
+		await send(id, { text: b, mode: "queue" });
+		releaseRun(hold, pl.fakeState);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the queued message to be refused", 40_000);
+		expect(cut.cutCause).toBe("provider");
+		const [first] = promptsWith(b);
+		expect(promptsWith(b)).toHaveLength(1);
+
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		const done = await eventually(() => row(id), (r) => ended(r) && r.cutTurnId !== cut.cutTurnId, "the resumed report turn to end", 40_000);
+
+		const sent = promptsWith(b);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).not.toContain("Your model provider");
+		expect(sent[1]).not.toContain("PrismaLens is sending it again");
+		expect(sent[1]).toBe(first);
+		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
+		expect(done.report).toEqual(expect.stringContaining("ix_books_owner_lower_title"));
+	}, 120_000);
+
+	it("Resume of a later prompt queued while the first turn was held, with an image and a reference (CodeRabbit r4882022172), sends the image and the reference's composed text again", async () => {
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember PL-MARK-heldimage${Date.now()} fake-session:provider-poison-held-images ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		const image = await pl.uploadFile(`/threads/${id}/attachments`, new File([PNG], "shot.png", { type: "image/png" }));
+		const label = `PL-REF-${Date.now()}`;
+		const text = `what is in this? PL-B-queued-image-${Date.now()}`;
+		await send(id, { text, mode: "queue", attachments: [image.id], references: [{ kind: "thread", id, label }] });
+		releaseRun(hold, pl.fakeState);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the queued prompt to be refused", 30_000);
+		expect(cut.cutCause).toBe("provider");
+		const [first] = blocksWith(text);
+		expect(first?.filter((b) => b.type === "image")).toHaveLength(1);
+		expect(textOf(first ?? [])).toContain(`thread "${label}"`);
+
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		await eventually(async () => blocksWith(text), (p) => p.length === 2, "the queued prompt to go again", 30_000);
+
+		const sent = blocksWith(text);
+		expect(sent[1]?.filter((b) => b.type === "image")).toEqual(first?.filter((b) => b.type === "image"));
+		expect(textOf(sent[1] ?? [])).toContain("Referenced:");
+		expect(textOf(sent[1] ?? [])).toContain(`thread "${label}"`);
+		expect(textOf(sent[1] ?? [])).not.toContain("Your model provider");
+	}, 90_000);
 
 });
 
