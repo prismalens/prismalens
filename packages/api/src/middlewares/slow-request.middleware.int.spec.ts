@@ -224,9 +224,10 @@ describe("reportSlowSql", () => {
 		await settle();
 
 		expect(sqlLines).toHaveLength(1);
-		expect(sqlLines[0]).toMatch(
-			/^Slow SQLite statement: ran \d+ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
+		const match = sqlLines[0]?.match(
+			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
 		);
+		expect(Number(match?.[1])).toBeGreaterThanOrEqual(100);
 	});
 });
 
