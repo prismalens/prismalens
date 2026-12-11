@@ -301,3 +301,87 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 		.poll(() => scroller.evaluate((el) => el.scrollTop))
 		.toBeLessThan(tailOffset);
 });
+
+test("Show source on a keyless quote of an unrendered row lands there and stays through further reconnect cycles", async ({
+	page,
+}) => {
+	test.setTimeout(240_000);
+	const { id } = seedLongThread();
+	trackRequests(page);
+	let streamOpens = 0;
+	page.on("request", (r) => {
+		if (new URL(r.url()).pathname === `/api/investigations/${id}/stream`)
+			streamOpens++;
+	});
+	// Every stream open answers one frame and ends, so the page flaps through reconnects until the test ends.
+	const live = await liveStreamOnce(
+		page,
+		id,
+		"A new answer arrived while you read.",
+	);
+	await visit(page, `/threads/${id}`, "thread-page");
+	const scroller = page.getByTestId("transcript-scroller");
+	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
+		timeout: 60_000,
+	});
+
+	// The quote's text comes from a real row, made keyless the way the spec above makes it.
+	await page.keyboard.press("Control+f");
+	await page.getByTestId("find-input").fill("Turn 70:");
+	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport({
+		timeout: 30_000,
+	});
+	const quoteText = await turnRow(page, "Turn 70:")
+		.first()
+		.evaluate((row) => row.textContent ?? "");
+	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("find-bar")).toHaveCount(0);
+
+	// Back at the tail, where the source row is outside the rendered range.
+	await page.getByTestId("transcript-to-end").click();
+	await expect(turnRow(page, "Turn 242:").first()).toBeInViewport({
+		timeout: 30_000,
+	});
+	await expect(turnRow(page, "Turn 70:")).toHaveCount(0);
+
+	live.release();
+	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
+		timeout: 30_000,
+	});
+	const added = await page.evaluate(
+		async ([threadId, text]) => {
+			const quoteModule = "/src/components/thread/composer/quote.ts";
+			const { quoteOf, sendQuote } = await import(quoteModule);
+			return sendQuote(
+				threadId,
+				quoteOf(text, { threadId, kind: "transcript" }),
+			);
+		},
+		[id, quoteText] as const,
+	);
+	expect(added).toBe(true);
+	await page
+		.getByTestId("composer-quote")
+		.getByTestId("composer-chip-open")
+		.click();
+	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
+	await expect(turnRow(page, "Turn 70:")).toHaveCount(0);
+
+	const opensAtClick = streamOpens;
+	await page.getByRole("button", { name: "Show source" }).click();
+	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport({
+		timeout: 30_000,
+	});
+	await expect
+		.poll(() => scroller.evaluate((el) => el.scrollTop))
+		.toBeLessThan(tailOffset);
+
+	// Two more drop-and-reconnect cycles: the view stays at the row, not re-pinned to the tail.
+	await expect
+		.poll(() => streamOpens, { timeout: 30_000 })
+		.toBeGreaterThanOrEqual(opensAtClick + 3);
+	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport();
+	expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(
+		tailOffset,
+	);
+});
