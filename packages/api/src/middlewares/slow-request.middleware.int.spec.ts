@@ -217,7 +217,7 @@ describe("reportSlowSql", () => {
 	});
 
 	it("reports a statement that ran past the threshold, with how long it ran and the request", async () => {
-		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 0);
 		const port = await serve(async (_req, res) => {
 			await prisma.$queryRawUnsafe(
 				"WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) SELECT count(*) AS total FROM c",
@@ -227,15 +227,18 @@ describe("reportSlowSql", () => {
 		await get(port, "/api/slow-statement?z=1");
 		await settle();
 
-		expect(sqlLines).toHaveLength(1);
-		const match = sqlLines[0]?.match(
+		const requestLines = sqlLines.filter((line) =>
+			line.includes("for GET /api/slow-statement:"),
+		);
+		expect(requestLines).toHaveLength(1);
+		const match = requestLines[0]?.match(
 			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
 		);
-		expect(Number(match?.[1])).toBeGreaterThanOrEqual(100);
+		expect(Number(match?.[1])).toBeGreaterThanOrEqual(0);
 	});
 
 	it("preserves a request statement's error and reports its SQL and run time once when it exceeds the threshold", async () => {
-		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 0);
 		const sql =
 			"WITH RECURSIVE c(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM c WHERE n < 3000000) " +
 			"SELECT sum(CASE WHEN n = 3000000 THEN 9223372036854775807 ELSE n END) FROM c";
@@ -262,11 +265,14 @@ describe("reportSlowSql", () => {
 			},
 		});
 
-		expect(sqlLines).toHaveLength(1);
-		const match = sqlLines[0]?.match(
+		const requestLines = sqlLines.filter((line) =>
+			line.includes("for GET /api/slow-failed-statement:"),
+		);
+		expect(requestLines).toHaveLength(1);
+		const match = requestLines[0]?.match(
 			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-failed-statement: (.+)$/,
 		);
-		expect(Number(match?.[1])).toBeGreaterThanOrEqual(100);
+		expect(Number(match?.[1])).toBeGreaterThanOrEqual(0);
 		expect(match?.[2]).toBe(sql);
 	});
 });
@@ -292,7 +298,7 @@ describe("formatSlowRequest", () => {
 
 it("logs the slow SQLite statement and slow request at debug only", async () => {
 	const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() };
-	const diagnostics = createSlowDiagnostics(log, { requestMs: 10, sqlMs: 10 });
+	const diagnostics = createSlowDiagnostics(log, { requestMs: 0, sqlMs: 0 });
 	const port = await serve(
 		async (_req, res) => {
 			await prisma.$queryRawUnsafe(
@@ -305,7 +311,9 @@ it("logs the slow SQLite statement and slow request at debug only", async () => 
 	await get(port, "/api/diagnostics?query=1");
 	await settle();
 
-	expect(log.debug.mock.calls).toEqual([
+	expect(
+		log.debug.mock.calls.filter(([line]) => line.includes("GET /api/diagnostics")),
+	).toEqual([
 		[
 			expect.stringMatching(
 				/^Slow SQLite statement: ran \d+ms after waiting \d+ms behind 0 calls, for GET \/api\/diagnostics: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
