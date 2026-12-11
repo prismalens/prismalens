@@ -1,5 +1,5 @@
 {
-	"updatedAt": "2026-12-09T00:00:00Z",
+	"updatedAt": "2026-12-11T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"makers": {
 		"alibaba": {
@@ -806,6 +806,9 @@
 		},
 		"requesty": {
 			"name": "Requesty"
+		},
+		"respan": {
+			"name": "Respan"
 		},
 		"routing-run": {
 			"name": "routing.run"
