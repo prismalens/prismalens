@@ -88,21 +88,30 @@ export const BROWSER_TEXT_MAX = 2_000;
 /** How long one input may go unanswered before the next one is sent. */
 const BROWSER_INPUT_GIVE_UP_MS = 5_000;
 
-/** Two queued inputs as one request: text joins up to the limit, scrolls add up. */
+/** The most one scroll moves on either axis (`BrowserInputSchema`). */
+const BROWSER_WHEEL_MAX = 10_000;
+
+/** Two queued inputs as one request: text joins, scrolls at one point add up, each within its limit. */
 function merge(a: BrowserInput, b: BrowserInput): BrowserInput | null {
 	if (a.kind === "text" && b.kind === "text")
 		return a.text.length + b.text.length <= BROWSER_TEXT_MAX
 			? { kind: "text", text: a.text + b.text }
 			: null;
-	if (a.kind === "wheel" && b.kind === "wheel")
-		return { ...b, dx: a.dx + b.dx, dy: a.dy + b.dy };
-	return null;
+	if (a.kind !== "wheel" || b.kind !== "wheel") return null;
+	if (a.x !== b.x || a.y !== b.y) return null;
+	const dx = a.dx + b.dx;
+	const dy = a.dy + b.dy;
+	const within = (n: number) => Math.abs(n) <= BROWSER_WHEEL_MAX;
+	return within(dx) && within(dy) ? { ...b, dx, dy } : null;
 }
 
 export function useBrowserActions(threadId: string) {
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: orpc.browser.status.key() });
+	// One input at a time, so typing reaches the page in order; text typed while one is
+	// in flight goes as one request, so a fast typist doesn't wait a round trip per key.
+	const queue = useRef<{ tab: string; input: BrowserInput }[]>([]);
 	const open = useMutation({
 		mutationFn: (url: string) => client.browser.open({ id: threadId, url }),
 		onSuccess: refresh,
@@ -113,17 +122,18 @@ export function useBrowserActions(threadId: string) {
 		onSuccess: refresh,
 	});
 	const control = useMutation({
-		mutationFn: (v: { tab: string; to: BrowserOwner }) =>
-			client.browser.control({ id: threadId, ...v }),
+		mutationFn: (v: { tab: string; to: BrowserOwner }) => {
+			// Input still waiting when the user hands back would take the tab straight back.
+			if (v.to === "agent")
+				queue.current = queue.current.filter((q) => q.tab !== v.tab);
+			return client.browser.control({ id: threadId, ...v });
+		},
 		onSuccess: refresh,
 	});
 	const close = useMutation({
 		mutationFn: (tab: string) => client.browser.close({ id: threadId, tab }),
 		onSuccess: refresh,
 	});
-	// One input at a time, so typing reaches the page in order; text typed while one is
-	// in flight goes as one request, so a fast typist doesn't wait a round trip per key.
-	const queue = useRef<{ tab: string; input: BrowserInput }[]>([]);
 	const busy = useRef(false);
 	const pump = async () => {
 		if (busy.current) return;

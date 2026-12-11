@@ -75,8 +75,11 @@ const MOD_KEYS = new Set(
 /** How a keyboard user gets out of the frame, which takes Tab and Escape: the commands key, remaps included. */
 function leaveHint(): string | undefined {
 	const s = shortcutForAction("app.search");
-	const keys = s && keyCaps(bindingOf(s.id))[0]?.join("+");
-	return keys ? `Your keys go to the page. ${keys} opens commands.` : undefined;
+	const caps = s ? keyCaps(bindingOf(s.id))[0] : undefined;
+	// A key without Ctrl, Cmd or Alt goes to the page, so it is no way out.
+	if (!caps?.some((c) => ["Ctrl", "Cmd", "Alt", "Meta"].includes(c)))
+		return undefined;
+	return `Your keys go to the page. ${caps.join("+")} opens commands.`;
 }
 
 /** A key on the frame as the page's input, or null when the app keeps it. */

@@ -5,7 +5,11 @@
 import type { BrowserTab } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { setRemaps, shortcutForAction } from "@/lib/shortcuts";
+
+afterEach(() => setRemaps({}));
+
 import { LiveView } from "./HostBrowserPane";
 
 (
@@ -99,71 +103,61 @@ it("sends a Mac Option character as text", async () => {
 	});
 });
 
-it("keeps Ctrl+Tab and Ctrl+Escape while sending Ctrl+A to the page", async () => {
-	await withFrame("Win32", async (frame, input) => {
-		await act(async () => {
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Tab",
-					ctrlKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Escape",
-					ctrlKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "a",
-					ctrlKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
+it.each([
+	["Win32", "ctrlKey", "Ctrl"],
+	["MacIntel", "metaKey", "Cmd"],
+] as const)(
+	"keeps %s reserved keys uncancelled and cancels the page shortcut",
+	async (platform, modifier, _label) => {
+		await withFrame(platform, async (frame, input) => {
+			const tabKey = new KeyboardEvent("keydown", {
+				key: "Tab",
+				[modifier]: true,
+				bubbles: true,
+				cancelable: true,
+			});
+			const escapeKey = new KeyboardEvent("keydown", {
+				key: "escapeKey",
+				[modifier]: true,
+				bubbles: true,
+				cancelable: true,
+			});
+			const selectAll = new KeyboardEvent("keydown", {
+				key: "a",
+				[modifier]: true,
+				bubbles: true,
+				cancelable: true,
+			});
+			await act(async () => {
+				frame.dispatchEvent(tabKey);
+				frame.dispatchEvent(escapeKey);
+				frame.dispatchEvent(selectAll);
+			});
+			expect(tabKey.defaultPrevented).toBe(false);
+			expect(escapeKey.defaultPrevented).toBe(false);
+			expect(selectAll.defaultPrevented).toBe(true);
+			expect(input.mock.calls).toEqual([
+				[{ kind: "key", key: "ControlOrMeta+a" }],
+			]);
 		});
-		expect(input.mock.calls).toEqual([
-			[{ kind: "key", key: "ControlOrMeta+a" }],
-		]);
+	},
+);
+it("omits the exit description when commands are remapped to a plain key", async () => {
+	const shortcut = shortcutForAction("app.search");
+	if (!shortcut) throw new Error("app.search shortcut missing");
+	setRemaps({ [shortcut.id]: "p" });
+	await withFrame("Win32", async (frame) => {
+		expect(frame.getAttribute("aria-description")).toBe(null);
 	});
 });
-
-it("keeps Cmd+Tab and Cmd+Escape while sending Cmd+A to the page", async () => {
-	await withFrame("MacIntel", async (frame, input) => {
-		await act(async () => {
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Tab",
-					metaKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Escape",
-					metaKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-			frame.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "a",
-					metaKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-		});
-		expect(input.mock.calls).toEqual([
-			[{ kind: "key", key: "ControlOrMeta+a" }],
-		]);
+it("describes the modified command shortcut after remapping on Windows", async () => {
+	const shortcut = shortcutForAction("app.search");
+	if (!shortcut) throw new Error("app.search shortcut missing");
+	setRemaps({ [shortcut.id]: "Mod+P" });
+	await withFrame("Win32", async (frame) => {
+		expect(frame.getAttribute("aria-description")).toBe(
+			"Your keys go to the page. Ctrl+P opens commands.",
+		);
 	});
 });
 
