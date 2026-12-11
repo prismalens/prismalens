@@ -365,6 +365,40 @@ describe("ChangeEventsService", () => {
 		expect(res?.sources[0]?.problem?.code).toBe("error");
 	});
 
+	it("logs a vanished folder's failed read at debug, not as a warning, and still records the source as failed", async () => {
+		const gone = join(env.root, "vanished-folder");
+		const id = await incidentFor([{ url: gone, sourceKind: "folder" }]);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		const debug = vi.spyOn(Logger.prototype, "debug").mockImplementation(() => {});
+		const res = await service.forIncident(id);
+		const warned = warn.mock.calls.map(([m]) => String(m));
+		const debugged = debug.mock.calls.map(([m]) => String(m));
+		warn.mockRestore();
+		debug.mockRestore();
+		expect(res?.sources[0]?.status).toBe("failed");
+		expect(warned.filter((m) => m.startsWith("What changed:"))).toEqual([]);
+		expect(debugged).toContain(
+			`What changed: ${gone}: error (the folder no longer exists)`,
+		);
+	});
+
+	it("still warns when a folder that exists fails to read as git history", async () => {
+		const plain = mkdtempSync(join(env.root, "plain-warn-"));
+		const id = await incidentFor([{ url: plain, sourceKind: "folder" }]);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		const debug = vi.spyOn(Logger.prototype, "debug").mockImplementation(() => {});
+		const res = await service.forIncident(id);
+		const warned = warn.mock.calls.map(([m]) => String(m));
+		const debugged = debug.mock.calls.map(([m]) => String(m));
+		warn.mockRestore();
+		debug.mockRestore();
+		expect(res?.sources[0]?.status).toBe("failed");
+		expect(warned.filter((m) => m.startsWith("What changed:"))).toEqual([
+			`What changed: ${plain}: error`,
+		]);
+		expect(debugged.filter((m) => m.startsWith("What changed:"))).toEqual([]);
+	});
+
 	it("maps git's failures to what the user can do", () => {
 		expect(
 			problemOf(new GitFailure("other", "The requested URL returned error: 429")),
