@@ -44,9 +44,11 @@ describe("SettingsService (#1066)", () => {
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			setting: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			agentInstance: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 		};
 
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -61,6 +63,7 @@ describe("SettingsService (#1066)", () => {
 		expect(fakeTx.prDelivery.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.prOwnWrite.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.setting.deleteMany).toHaveBeenCalled();
+		expect(fakeTx.agentInstance.deleteMany).toHaveBeenCalled();
 		expect("session" in fakeTx).toBe(false);
 		expect("account" in fakeTx).toBe(false);
 		expect("verification" in fakeTx).toBe(false);
@@ -82,6 +85,7 @@ describe("SettingsService (#1066)", () => {
 			event: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -99,6 +103,7 @@ describe("SettingsService (#1066)", () => {
 			recommendation: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -125,6 +130,7 @@ describe("SettingsService (#1066)", () => {
 			recommendation: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			investigation: fakeTx.investigation,
 			job: fakeTx.job,
 			$transaction: vi.fn(

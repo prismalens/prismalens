@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
@@ -41,3 +41,20 @@ it("two isolated instances of one agent launch with their own config home", asyn
 	expect([first.instance, second.instance, external.instance]).toEqual([a.id, b.id, undefined]);
 }, 90_000);
 
+
+it("run defaults use the selected instance's configuration", async () => {
+	const external = join(pl.workspace, "access-external");
+	mkdirSync(external);
+	writeFileSync(join(external, "settings.json"), JSON.stringify({ permissions: { defaultMode: "bypassPermissions" } }));
+	await pl.api("/settings/harness", { method: "PATCH", body: { configDirs: { "claude-code": external } } });
+	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Access defaults" } });
+	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+	const app = pl["app"];
+	if (!app) throw new Error("scenario app is not running");
+	const dispatch = app.get(DispatchService);
+	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("full-access");
+	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("supervised");
+	const run = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
+	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`/investigations/${run.investigationId}`), (r) => r.status === "completed", "explicit access", 20_000);
+	expect(detail.accessLevel).toBe("auto-edits");
+});

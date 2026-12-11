@@ -120,3 +120,68 @@ it("a schedule keeps its instance when the default agent changes", async () => {
 	if (!job) throw new Error("scheduled job missing");
 	expect(JSON.parse(job.payload)).toMatchObject({ agentInstance: instance.id });
 }, 60_000);
+
+it("a follow-up without a harness refuses an unknown instance without changing the thread", async () => {
+	const id = "clunknowninstance12345678";
+	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
+	const before = await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
+	const opens = join(pl.fakeState, "opens.jsonl");
+	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
+	const response = await pl.fetchAs("POST", `/investigations/${started.investigationId}/messages`, { text: "Follow up", agentInstance: id });
+	expect(response.status).toBe(412);
+	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
+	expect(await pl.api(`/investigations/${started.investigationId}`)).toEqual(before);
+	expect(existsSync(opens) ? readFileSync(opens, "utf8") : "").toBe(opened);
+});
+
+it("a follow-up without a harness runs on the selected instance", async () => {
+	const instance = await pl.api<{ id: string; home: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Follow-up" } });
+	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
+	await eventually(() => pl.api<{ status: string }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
+	await pl.api(`/investigations/${started.investigationId}/messages`, { method: "POST", body: { text: "Check fake-session:instance-env", agentInstance: instance.id } });
+	const run = await eventually(() => pl.api<{ status: string; agentInstance: string | null; liveTurn: string | null }>(`/investigations/${started.investigationId}`), (r) => r.status === "completed" && r.liveTurn === null && r.agentInstance === instance.id, "follow-up", 20_000);
+	expect(run.agentInstance).toBe(instance.id);
+	const events = await pl.api<{ events: unknown[] }>(`/investigations/${started.investigationId}/events?limit=200`);
+	expect(JSON.stringify(events)).toContain(`INSTANCE_ENV=${instance.home.replaceAll("\\", "\\\\")}|:END`);
+});
+
+it("a background check refuses an unknown instance", async () => {
+	const id = "clunknowninstance12345678";
+	const response = await pl.fetchAs("POST", "/settings/harness/check", { id: "claude-code", background: true, agentInstance: id });
+	expect(response.status).toBe(412);
+	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
+});
+
+it("schedule updates retain, replace and clear the instance binding", async () => {
+	const service = await pl.serviceWithRepo("update-instance-schedule");
+	const a = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Schedule A" } });
+	const b = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Schedule B" } });
+	const input = { name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide" };
+	const schedule = await pl.api<{ id: string; revision: number }>("/schedules", { method: "POST", body: { ...input, agentInstance: a.id } });
+	const read = () => pl.api<{ schedule: { agentInstance: string | null; revision: number } }>(`/schedules/${schedule.id}`);
+	await pl.api(`/schedules/${schedule.id}`, { method: "PUT", body: { revision: schedule.revision, schedule: input } });
+	const first = (await read()).schedule;
+	expect(first.agentInstance).toBe(a.id);
+	await pl.api(`/schedules/${schedule.id}`, { method: "PUT", body: { revision: first.revision, schedule: { ...input, agentInstance: b.id } } });
+	const second = (await read()).schedule;
+	expect(second.agentInstance).toBe(b.id);
+	await pl.api(`/schedules/${schedule.id}`, { method: "PUT", body: { revision: second.revision, schedule: { ...input, harness: "codex" } } });
+	expect((await read()).schedule.agentInstance).toBeNull();
+});
+
+it("changing strict environment clears an isolated check while its binary is absent", async () => {
+	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Strict check" } });
+	const result = await pl.api<{ outcome: string }>("/settings/harness/check", { method: "POST", body: { id: "claude-code", agentInstance: instance.id } });
+	expect(result.outcome).toBe("answers-acp");
+	const path = process.env.PATH;
+	try {
+		process.env.PATH = pl.workspace;
+		const absent = await pl.api<{ harnesses: Array<{ id: string; installed: boolean }> }>("/settings/harnesses");
+		expect(absent.harnesses.find((row) => row.id === "claude-code")?.installed).toBe(false);
+		await pl.api("/settings/harness", { method: "PATCH", body: { strictEnv: true } });
+	} finally {
+		process.env.PATH = path;
+	}
+	const status = await pl.api<{ instances: Array<{ id: string; checked: unknown }> }>("/settings/harnesses");
+	expect(status.instances.find((row) => row.id === instance.id)?.checked).toBeNull();
+});

@@ -27,7 +27,7 @@ import { telemetryStub } from "../../../test/factories/index.js";
 function prismaWith(
 	transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>,
 ) {
-	return { $transaction: transaction } as unknown as PrismaService;
+	return { agentInstance: { findMany: async () => [] }, $transaction: transaction } as unknown as PrismaService;
 }
 
 type SettingsStub = Pick<
