@@ -92,6 +92,21 @@ export function formatSlowRequest(r: SlowRequest): string {
 }
 
 /**
+ * Wires both slow reports to `log.debug`: they are diagnostics, so a default-level log leaves
+ * them out, and `PRISMALENS_LOG_LEVEL=debug` turns them on (#1444).
+ */
+export function createSlowDiagnostics(
+	log: { debug(message: string): void },
+	options: { requestMs?: number; sqlMs?: number } = {},
+) {
+	reportSlowSql((line) => log.debug(line), options.sqlMs);
+	return createSlowRequestMiddleware(
+		(slow) => log.debug(formatSlowRequest(slow)),
+		{ thresholdMs: options.requestMs },
+	);
+}
+
+/**
  * Times each API request and reports one slower than {@link SLOW_REQUEST_MS}, splitting the
  * wait between a blocked event loop and the SQLite worker queue (#1376). Streams are skipped.
  */

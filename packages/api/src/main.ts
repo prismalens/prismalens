@@ -43,11 +43,7 @@ import {
 	plainLanRefusal,
 	resolveAllowedHostnames,
 } from "./middlewares/host-allowlist.middleware.js";
-import {
-	createSlowRequestMiddleware,
-	formatSlowRequest,
-	reportSlowSql,
-} from "./middlewares/slow-request.middleware.js";
+import { createSlowDiagnostics } from "./middlewares/slow-request.middleware.js";
 import { TerminalService } from "./modules/terminal/terminal.service.js";
 import {
 	API_GLOBAL_PREFIX,
@@ -294,13 +290,9 @@ async function bootstrap() {
 		}),
 	);
 
-	const slowRequests = new Logger({ context: "SlowRequest" });
-	reportSlowSql((line) => slowRequests.info(line));
 	app.use(
 		`/${API_GLOBAL_PREFIX}`,
-		createSlowRequestMiddleware((slow) =>
-			slowRequests.info(formatSlowRequest(slow)),
-		),
+		createSlowDiagnostics(new Logger({ context: "SlowRequest" })),
 	);
 
 	// Where the change stream stood as each API read began: a tab's first connect replays from it (#1181).
