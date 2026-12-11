@@ -274,7 +274,7 @@ export function stopMark(mode: FailureMode): RailMark {
 }
 
 /** Resume causes whose message PrismaLens wrote; a `compact` resume carries the user's own words. */
-const SYSTEM_CAUSES = new Set(["limit", "idle_compact", "wake"]);
+const SYSTEM_CAUSES = new Set(["limit", "idle_compact", "wake", "skip"]);
 
 /** PrismaLens wrote this message (a restart, a limit's resume, a wake), so it is never the user's (#1193). */
 export function systemWritten(

@@ -1331,23 +1331,26 @@ async function runFollowUp(
 			: null;
 		if (missed?.full) writeHandoffTranscript(workspace, missed.transcript);
 		const restartAt = clock.date();
-		const restartText = resume.restart
-			? composeRestartMessage(
-					await restartFacts(
-						resume,
-						restartAt,
-						data.incidentId,
-						await ports.events(id),
-						await observeWorkspace(workspace.repos, existed),
-						!ports.preRun || !data.incidentId
-							? "none"
-							: context.preRun?.state === "unavailable"
-								? "unavailable"
-								: "available",
-						ports,
-					),
-				)
-			: null;
+		// A provider-refused prompt with no tool run goes again as it was, never inside a note.
+		const restartText =
+			resume.restart &&
+			(resume.restart.cause !== "provider" || resume.restart.toolRan)
+				? composeRestartMessage(
+						await restartFacts(
+							resume,
+							restartAt,
+							data.incidentId,
+							await ports.events(id),
+							await observeWorkspace(workspace.repos, existed),
+							!ports.preRun || !data.incidentId
+								? "none"
+								: context.preRun?.state === "unavailable"
+									? "unavailable"
+									: "available",
+							ports,
+						),
+					)
+				: null;
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
@@ -3531,9 +3534,9 @@ async function restartFacts(
 		stoppedAt,
 		resumedAt,
 		turn: resume.kind === "continue" ? "report" : "answer",
-		// A refused prompt PrismaLens wrote (a report repair) is sent again inside the note.
-		...(resume.kind !== "continue" ||
-		(restart.cause === "provider" && resume.text !== CONTINUE_TEXT)
+		// A provider note never quotes the message (#1334 OBJ-013); a report turn quotes only a message it carries.
+		...(restart.cause !== "provider" &&
+		(resume.kind !== "continue" || resume.text !== CONTINUE_TEXT)
 			? { question: resume.text }
 			: {}),
 		alerts,

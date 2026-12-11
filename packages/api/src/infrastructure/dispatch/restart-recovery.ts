@@ -97,7 +97,7 @@ export function composeRestartMessage(f: RestartFacts): string {
 	const clock = (d: Date) => time(d, f.timeZone);
 	const parts = [
 		f.cause === "provider"
-			? `Your model provider refused the last message at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}), so it had no effect. PrismaLens is sending it again.`
+			? `Your model provider refused to go on with this turn at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}), after some of its tools had run. Confirm a state-changing command did not take effect before repeating it.`
 			: f.cause === "agent_exit"
 				? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
 				: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
@@ -128,8 +128,10 @@ export function composeRestartMessage(f: RestartFacts): string {
 		f.turn === "answer" && f.question
 			? `You were answering: "${f.question}". Answer it.`
 			: f.question
-				? `The message it refused was: "${f.question}". Act on it.`
-				: "Continue the investigation from your last step.",
+				? `You were acting on: "${f.question}". Carry on with it.`
+				: f.cause === "provider"
+					? "Carry on from your last step."
+					: "Continue the investigation from your last step.",
 	);
 	const text = parts.join(" ");
 	if (!happened.length) return text;

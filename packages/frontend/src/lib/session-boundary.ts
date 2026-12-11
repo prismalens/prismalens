@@ -13,6 +13,7 @@ const CAUSE_WORDS: Partial<Record<SessionOpening["cause"], string>> = {
 	wake: "woken by a scheduled wake",
 	compact: "to compact",
 	idle_compact: "to compact",
+	skip: "to carry on without the refused message",
 };
 
 /** A seeded opening, a return included: the next turn's input is what it got. */

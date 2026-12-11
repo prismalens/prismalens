@@ -717,6 +717,7 @@ export const SESSION_CAUSES = [
 	"compact",
 	"idle_compact",
 	"rewind",
+	"skip",
 ] as const;
 export type SessionCause = (typeof SESSION_CAUSES)[number];
 /** The causes a job carries; the rest the run reads from the job's own shape. */
@@ -726,6 +727,7 @@ export const RESUME_CAUSES = [
 	"compact",
 	"idle_compact",
 	"rewind",
+	"skip",
 ] as const;
 export type ResumeCause = (typeof RESUME_CAUSES)[number];
 export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
@@ -1839,6 +1841,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			reason: z.enum(INTERRUPT_CAUSES),
 			turnId: z.string().min(1).max(80).optional(),
+			/** A provider cut: where a skip's set-aside range starts, carried across a chain of Resumes. */
+			fromSeq: z.number().int().nonnegative().optional(),
 		}),
 		z.object({
 			/**
@@ -2438,6 +2442,8 @@ export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
 		by: z.enum(["auto", "operator"]),
 		/** What cut the turn; absent is a restart (#1334 L3). */
 		cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
+		/** A provider cut after a tool ran: a note carries on, never the message again (#1334 OBJ-013). */
+		toolRan: z.boolean().optional(),
 	}),
 );
 export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;
