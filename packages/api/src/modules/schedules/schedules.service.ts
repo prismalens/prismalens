@@ -740,14 +740,23 @@ export class SchedulesService
 	update(
 		id: string,
 		revision: number,
-		input: ScheduleInput,
+		edited: ScheduleInput,
 		deviceId: string | null,
 		now = clock.date(),
 	) {
 		return this.serial(async () => {
-			const r = this.validRecurrence(input);
+			const r = this.validRecurrence(edited);
 			const before = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!before) throw new ScheduleError("NOT_FOUND", "No such schedule.");
+			// An edit that omits the instance keeps the stored one while the agent stays the same (#1398).
+			const input: ScheduleInput =
+				edited.agentInstance !== undefined
+					? edited
+					: {
+							...edited,
+							agentInstance:
+								before.harness === edited.harness ? before.agentInstance : null,
+						};
 			const frozen = await this.saveable(
 				input,
 				id,

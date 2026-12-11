@@ -1151,7 +1151,10 @@ export class DispatchService
 		const pick = (asked: string | null | undefined, stored?: string) =>
 			asked === undefined ? stored : (asked ?? undefined);
 		const effort = pick(requested.effort, settings.efforts?.[h]);
-		const runtime = await this.harnessService.runtimeFor(h);
+		const runtime = await this.harnessService.runtimeFor(
+			h,
+			requested.agentInstance,
+		);
 		const local = this.harnessService.localDefaultOf(h, runtime.env);
 		const model = resolveHarnessRunModel(
 			h,

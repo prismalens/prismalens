@@ -128,11 +128,10 @@ export function followUpRoute(
 	const own = HARNESS_IDS.find((h) => h === inv.harness);
 	const harness = chosen ?? own;
 	if (!harness) return null;
-	// Naming no agent keeps the thread's instance; naming one names its instance too (#1398).
+	// A named instance wins; naming only an agent means its own login; naming neither keeps the thread's (#1398).
 	const agentInstance =
-		chosen === undefined
-			? (inv.agentInstance ?? null)
-			: (to.agentInstance ?? null);
+		to.agentInstance ??
+		(chosen === undefined ? (inv.agentInstance ?? null) : null);
 	const key = sessionKey(harness, agentInstance);
 	const bound = agentInstance ? { agentInstance } : {};
 	const sessions = agentSessionsOf(inv.agentSessions);

@@ -226,7 +226,10 @@ export class SettingsController {
 							throw error;
 						}
 					try {
-						return await this.harnessService.backgroundCheck(id);
+						return await this.harnessService.backgroundCheck(
+							id,
+							input.agentInstance ?? null,
+						);
 					} catch (error) {
 						if (error instanceof HarnessSettingsError)
 							throw new ORPCError("PRECONDITION_FAILED", {

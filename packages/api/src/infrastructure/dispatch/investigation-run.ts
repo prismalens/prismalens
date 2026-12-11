@@ -419,6 +419,7 @@ async function runJobInternal(
 			...(data.harness ? { harness: data.harness } : {}),
 			...(data.model !== undefined ? { model: data.model } : {}),
 			...(data.effort !== undefined ? { effort: data.effort } : {}),
+			...(data.agentInstance ? { agentInstance: data.agentInstance } : {}),
 		});
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
@@ -1094,10 +1095,10 @@ async function runFollowUp(
 		if (inv?.kind === "chat") kind = "chat";
 		const own = HARNESS_IDS.find((h) => h === inv?.harness);
 		const harness = resume.to?.harness ?? own;
-		// Naming no agent keeps the thread's instance; naming one names its instance too (#1398).
-		const instance = resume.to?.harness
-			? (resume.to.agentInstance ?? null)
-			: (inv?.agentInstance ?? null);
+		// A named instance wins; naming only an agent means its own login; naming neither keeps the thread's (#1398).
+		const instance =
+			resume.to?.agentInstance ??
+			(resume.to?.harness ? null : (inv?.agentInstance ?? null));
 		const switched =
 			!harness || !inv || sessionKey(harness, instance) !== rowKey(inv);
 		// The route is the thread's when the job runs, never the one planned at send (#1168);
@@ -1237,6 +1238,7 @@ async function runFollowUp(
 		const pick = handoff
 			? await ports.resolveHarness({
 					harness,
+					...(instance ? { agentInstance: instance } : {}),
 					...(asked !== undefined
 						? { model: asked }
 						: !switched
@@ -1261,7 +1263,14 @@ async function runFollowUp(
 			: null;
 		// The chips were checked at send; the agent or model may have gone since, or been switched Off.
 		const checked =
-			pick ?? (back ? await ports.resolveHarness({ harness, ...back }) : null);
+			pick ??
+			(back
+				? await ports.resolveHarness({
+						harness,
+						...back,
+						...(instance ? { agentInstance: instance } : {}),
+					})
+				: null);
 		if (checked && !checked.selection.runnable)
 			throw new Error(
 				`This run cannot be continued: ${checked.selection.reason}`,

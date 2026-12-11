@@ -1039,7 +1039,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * Home's ask for an agent never checked: the startup sweep's isolated check, never an
 	 * un-isolated launch; an off agent or one with no safe check is refused (#1239).
 	 */
-	async backgroundCheck(id: HarnessId): Promise<HarnessProbeResult> {
+	async backgroundCheck(
+		id: HarnessId,
+		instance: string | null = null,
+	): Promise<HarnessProbeResult> {
 		if (await this.isOff(id))
 			throw new HarnessSettingsError(this.offMessage(id));
 		if (!checksInBackground(id))
@@ -1047,7 +1050,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				`${HARNESS_REGISTRY[id].label} has no background check. Check it in Settings, Agent.`,
 			);
 		try {
-			return await this.check(id, { requireIsolation: true });
+			return await this.check(id, { requireIsolation: true, instance });
 		} catch (err) {
 			if ((err as Error).name !== "CheckNotIsolatedError") throw err;
 			throw new HarnessSettingsError(
@@ -1488,9 +1491,13 @@ export class HarnessService implements OnApplicationBootstrap {
 			if (checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
 		}
-		if (shared.size)
+		// A floor change reaches every instance, even one whose binary is absent right now.
+		const floor =
+			patch.strictEnv !== undefined &&
+			patch.strictEnv !== (current.strictEnv === true);
+		if (floor || shared.size)
 			for (const i of await this.instances.list())
-				if (shared.has(i.harness)) {
+				if (floor || shared.has(i.harness)) {
 					this.models.forget(i.id);
 					this.inFlight.delete(i.id);
 				}

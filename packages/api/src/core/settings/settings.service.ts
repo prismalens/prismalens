@@ -4,6 +4,7 @@
 import { Injectable, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
+import { removeInstanceDir } from "../harness/agent-instance.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 
@@ -157,6 +158,9 @@ export class SettingsService {
 	private async deleteEverything() {
 		// FK-safe deletion order: children before parents.
 		// Includes auth tables so setup wizard can be re-entered after reset.
+		const instances = await this.prisma.agentInstance.findMany({
+			select: { id: true },
+		});
 		await this.prisma.$transaction(async (tx) => {
 			await this.refuseIfRunning(tx as never);
 			// Deep children first (no dependents)
@@ -181,8 +185,10 @@ export class SettingsService {
 			// Registered integrations hold encrypted OAuth client secrets.
 			await tx.integration.deleteMany({});
 			await tx.setting.deleteMany({});
+			await tx.agentInstance.deleteMany({});
 		});
 		removeAllAttachmentFiles();
+		for (const { id } of instances) removeInstanceDir(id);
 
 		return { success: true, message: "Factory reset complete" };
 	}

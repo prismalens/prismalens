@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { homePaths } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { AgentInstanceIdSchema } from "@prismalens/contracts";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";
 
@@ -105,6 +107,18 @@ export class AgentInstanceService {
 	private resolved(id: string, harness: HarnessId): ResolvedInstance {
 		return { key: id, harness, id, home: homeOf(id) };
 	}
+}
+
+/**
+ * Deletes an instance's own folder. A row that is not an instance id, or whose folder would
+ * not sit directly under the instances folder, is left alone: a recursive delete never leaves it.
+ */
+export function removeInstanceDir(id: string): boolean {
+	if (!AgentInstanceIdSchema.safeParse(id).success) return false;
+	const dir = resolve(homePaths().agentInstance(id));
+	if (dirname(dir) !== resolve(homePaths().agentInstance(""))) return false;
+	rmSync(dir, { recursive: true, force: true });
+	return true;
 }
 
 /** Only ever called with an id read back from the database, never a request's string. */
