@@ -190,7 +190,8 @@ async function update(executable, directory, channel, from, to, previous) {
 						raw("/api/webhooks/prometheus", {
 							method: "POST",
 							headers: {
-								authorization: `Bearer ${readFileSync(join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"), "utf8").trim()}`,
+								// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
+								authorization: `Bearer ${readFileSync(join(workspace, "secrets", "webhook.secret"), "utf8").trim()}`,
 							},
 							body: JSON.stringify(body),
 						}),

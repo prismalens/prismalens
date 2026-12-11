@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { acquireWorkspaceLock, runDiagnostics, secretFileName, type UpdateOwner } from "@prismalens/config";
+import { acquireWorkspaceLock, runDiagnostics, secretPath, type UpdateOwner } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AGENTS_LINE,
@@ -107,10 +107,7 @@ describe("doctor — webhook token", () => {
 	});
 
 	it("reports webhook token file path and whether it exists without exposing the secret", () => {
-		const expectedFile = join(
-			tempDir,
-			secretFileName("PRISMALENS_WEBHOOK_SECRET"),
-		);
+		const expectedFile = secretPath(tempDir, "PRISMALENS_WEBHOOK_SECRET");
 
 		// Before creation: does not exist, hard is false
 		const checkBefore = checkWebhookToken();
@@ -122,6 +119,7 @@ describe("doctor — webhook token", () => {
 
 		// After creation: exists, hard is false, does NOT print the secret
 		const secretValue = "super_secret_webhook_token_value_42";
+		mkdirSync(join(tempDir, "secrets"));
 		writeFileSync(expectedFile, secretValue);
 
 		const checkAfter = checkWebhookToken();

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
+import { secretPath } from "@prismalens/config";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -211,7 +212,7 @@ export class ScenarioApp {
 
 	get webhookToken(): string {
 		return readFileSync(
-			join(DATA_DIR, "PRISMALENS_WEBHOOK_SECRET_FILE"),
+			secretPath(DATA_DIR, "PRISMALENS_WEBHOOK_SECRET"),
 			"utf8",
 		).trim();
 	}

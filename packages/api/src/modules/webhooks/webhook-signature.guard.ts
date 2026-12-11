@@ -3,7 +3,6 @@
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
 	type CanActivate,
 	type ExecutionContext,
@@ -17,7 +16,7 @@ import {
 	type EnvironmentVariables,
 	getAppDataDir,
 	SecretEnvVars,
-	secretFileName,
+	secretPath,
 } from "@prismalens/config";
 import type { Response } from "express";
 import type { RequestWithRawBody } from "../../middlewares/webhook-raw-body.middleware.js";
@@ -177,7 +176,7 @@ export class WebhookSignatureGuard implements CanActivate {
 		let onDisk: string;
 		try {
 			onDisk = readFileSync(
-				join(getAppDataDir(), secretFileName(SecretEnvVars.WEBHOOK_SECRET)),
+				secretPath(getAppDataDir(), SecretEnvVars.WEBHOOK_SECRET),
 				"utf-8",
 			).trim();
 		} catch {
