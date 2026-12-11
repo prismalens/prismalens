@@ -1441,6 +1441,62 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(order.map(at).filter((n) => n < 0)).toEqual([]);
 		expect(sent[1]).not.toContain("refused");
 	}, 120_000);
+	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
+
+	/** Resume of a first-message cut, the rerun refused again: what the row says once it settles. */
+	async function secondRefusal(id: string, cut: { cutTurnId: string | null }, firstPrompts: () => string[]) {
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		await eventually(async () => firstPrompts(), (p) => p.length === 2, "the first message to go again", 40_000);
+		return eventually(() => row(id), (r) => ended(r), "the rerun to settle", 40_000);
+	}
+
+	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
+		const poison = `PL-POISON-rerun-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		const agentPrompts = () => promptsWith(poison).filter((p) => !p.startsWith("You name threads."));
+
+		const again = await secondRefusal(id, cut, agentPrompts);
+
+		expect(again.cutCause).toBe("provider");
+		expect(again.cutTurnId).toEqual(expect.any(String));
+		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
+		expect(again.error).toMatch(/^Not resumed: .+'s model provider refused to go on/);
+		expect((await resume(id, again.cutTurnId)).status).toBe(200);
+		await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first message to go a third time", 40_000);
+	}, 120_000);
+
+	it("an alert-started investigation's first prompt refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books-rerun");
+			const alert = am.fire({
+				labels: { alertname: "BooksRerun fake-session:provider-refuse-first", service: "books-rerun", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the first prompt to be refused", 30_000);
+			const agentPrompts = () => promptsWith("BooksRerun").filter((p) => !p.startsWith("You name threads."));
+
+			const again = await secondRefusal(run.id, cut, agentPrompts);
+
+			expect(again.cutCause).toBe("provider");
+			expect(again.cutTurnId).toEqual(expect.any(String));
+			expect(again.cutTurnId).not.toBe(cut.cutTurnId);
+			expect(again.error).toMatch(/^Not resumed: .+'s model provider refused to go on/);
+			expect((await resume(run.id, again.cutTurnId)).status).toBe(200);
+			await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first prompt to go a third time", 40_000);
+		} finally {
+			await am.close();
+		}
+	}, 150_000);
+
 });
 
 describe("Recorded-agent scenarios for provider stops and restart (#1101)", () => {
