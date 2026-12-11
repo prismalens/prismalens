@@ -1456,7 +1456,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	async function secondRefusal(id: string, cut: { cutTurnId: string | null }, firstPrompts: () => string[]) {
 		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
 		await eventually(async () => firstPrompts(), (p) => p.length === 2, "the first message to go again", 40_000);
-		return eventually(() => row(id), (r) => ended(r), "the rerun to settle", 40_000);
+		return eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the rerun to be cut again", 40_000);
 	}
 
 	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
