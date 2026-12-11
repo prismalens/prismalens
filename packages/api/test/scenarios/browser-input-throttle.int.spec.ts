@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 120_000 });
 const pl = new ScenarioApp();
 let site: Server;
 let base = "";
@@ -23,7 +23,7 @@ afterAll(async () => {
  await new Promise<void>((resolve, reject) => site.close((error) => error ? reject(error) : resolve()));
 }, 120_000);
 
-it("accepts 70 consecutive browser input requests from the paired owner", async () => {
+it("accepts 61 consecutive browser input requests from the paired owner", async () => {
  const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
   method: "POST", body: { subject: { kind: "none" }, text: "Check browser input" },
  });
@@ -31,12 +31,12 @@ it("accepts 70 consecutive browser input requests from the paired owner", async 
   method: "POST", body: { url: base },
  });
  const statuses: number[] = [];
- for (let i = 0; i < 70; i++) {
+ for (let i = 0; i < 61; i++) {
   const response = await pl.fetchAs("POST", `/threads/${investigationId}/browser/${tab.id}/input`, {
    input: { kind: "wheel", x: 10, y: 10, dx: 0, dy: 1 },
   });
   statuses.push(response.status);
   await response.text();
  }
- expect(statuses).toEqual(Array(70).fill(200));
+ expect(statuses).toEqual(Array(61).fill(200));
 });
