@@ -50,13 +50,22 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		model: string;
 		onPick: (agent: Agent, model: string) => void;
 	}) => (
-		<button
-			type="button"
-			data-testid="chip"
-			onClick={() => onPick(harness?.id === claude.id ? codex : claude, "")}
-		>
-			{(harness?.id ?? "none") + ":" + model}
-		</button>
+		<>
+			<button
+				type="button"
+				data-testid="chip"
+				onClick={() => onPick(harness?.id === claude.id ? codex : claude, "")}
+			>
+				{`${harness?.id ?? "none"}:${model}`}
+			</button>
+			<button
+				type="button"
+				data-testid="pick-claude-sonnet"
+				onClick={() => onPick(claude, "sonnet")}
+			>
+				Claude Sonnet
+			</button>
+		</>
 	),
 	EffortChip: () => null,
 	ModeChip: ({ level }: { level: string }) => (
@@ -427,6 +436,37 @@ describe("schedule sign-in choice (#1398)", () => {
 		await click("chip");
 		expect(chip()).toBe("claude-code:");
 		expect(q("schedule-instance")?.textContent).toBe("Your own login");
+	});
+
+	it("opens a new schedule prefilled with Work selected and saves that instance", async () => {
+		await render({
+			prefill: {
+				brief: "Run the checks",
+				subject: { kind: "none" },
+				harness: "claude-code",
+				agentInstance: instance.id,
+			},
+		});
+		expect(q("schedule-instance")?.textContent).toBe("Work");
+		await send();
+		expect(
+			create.mock.calls.map(([input]) => [input.harness, input.agentInstance]),
+		).toEqual([["claude-code", "claude-work"]]);
+	});
+
+	it("keeps Work selected and saves it with the new model after a same-agent model pick", async () => {
+		await render({ copyOf: source });
+		await pick("claude-work");
+		await click("pick-claude-sonnet");
+		expect(q("schedule-instance")?.textContent).toBe("Work");
+		await send();
+		expect(
+			create.mock.calls.map(([input]) => [
+				input.harness,
+				input.model,
+				input.agentInstance,
+			]),
+		).toEqual([["claude-code", "sonnet", "claude-work"]]);
 	});
 
 	it("seeds the sign-in picker from the schedule being edited and preserves that choice on save", async () => {

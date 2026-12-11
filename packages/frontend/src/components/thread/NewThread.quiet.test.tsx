@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -14,12 +14,16 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { getEditor, settleEditor } from "./composer/editor/test-helpers";
 import { NewThread } from "./NewThread";
 
 let effective: HarnessStatus | undefined;
-const startThread = vi.fn(async () => ({ investigationId: "t1" }));
+let instances: AgentInstance[] = [];
+const startThread = vi.fn(async (_input: { agentInstance?: string }) => ({
+	investigationId: "t1",
+}));
 
 vi.mock("@/components/agent/AgentPicker", () => ({
 	ModelChip: () => <span data-testid="model-chip" />,
@@ -28,6 +32,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	effortLevels: () => [],
 	useAgentChoice: () => ({
 		harnesses: effective ? [effective] : [],
+		instances,
 		effective,
 		model: "",
 		models: {},
@@ -123,6 +128,7 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	startThread.mockClear();
+	instances = [];
 	localStorage.clear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -166,6 +172,59 @@ async function trySend(text: string) {
 			?.click(),
 	);
 }
+
+describe("NewThread instance readiness (#1398)", () => {
+	const pickWork = async (
+		host: HarnessStatus,
+		instanceCheck: AgentInstance["checked"],
+	) => {
+		instances = [
+			{
+				id: "codex-work",
+				harness: "codex",
+				label: "Work",
+				home: "/instances/codex-work/home",
+				createdAt: "2026-01-01T00:00:00Z",
+				endpoint: null,
+				checked: instanceCheck,
+			},
+		];
+		pickerList.prime(await import("@/components/kit/PickerList"));
+		await render(host, true);
+		const click = async (id: string) => {
+			const button = document.querySelector<HTMLElement>(
+				`[data-testid="${id}"]`,
+			);
+			if (!button) throw new Error(`Missing test element: ${id}`);
+			await act(async () => button.click());
+		};
+		await click("composer-instance");
+		await click("composer-instance-codex-work");
+	};
+
+	it("blocks Send with the sign-in reason when Work needs sign-in and the host is ready", async () => {
+		await pickWork(
+			{ ...unconfirmed, providerSignIn: "signed-in" },
+			signedOut.checked,
+		);
+		const reason = under();
+		await trySend("rename it");
+		expect([reason, startThread.mock.calls]).toEqual([
+			"Codex is not signed in to its model provider. Run codex login in a terminal, then retry. Check it in Settings, Agent.",
+			[],
+		]);
+	});
+
+	it("allows Send with Work when the instance is ready and the host needs sign-in", async () => {
+		await pickWork(signedOut, checked);
+		const reason = under();
+		await trySend("rename it");
+		expect([
+			reason,
+			startThread.mock.calls.map(([input]) => input.agentInstance),
+		]).toEqual([null, ["codex-work"]]);
+	});
+});
 
 describe("NewThread beside a panel that explains the agent (#1239 design round 3)", () => {
 	it("shows the gate's warning under the box when it is not quiet, and still sends", async () => {

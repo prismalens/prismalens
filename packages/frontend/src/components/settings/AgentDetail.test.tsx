@@ -8,6 +8,7 @@ import type {
 	CustomModel,
 	HarnessStatus,
 } from "@prismalens/contracts";
+import { QueryClient, useMutation } from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,7 +21,10 @@ let mockSettings: Record<string, unknown> = { harness: "claude-code" };
 let mockSelection: { harness?: string } = { harness: "claude-code" };
 const mutateAsyncSpy = vi.fn();
 const createInstanceSpy = vi.fn(async () => ({}));
-const checkInstanceSpy = vi.fn(async () => ({}));
+const checkInstanceSpy = vi.fn(
+	async (_input: { id: HarnessId; agentInstance?: string }) => ({}),
+);
+const mutationClient = new QueryClient();
 let mockInstances: AgentInstance[] = [];
 
 const mockHarnesses: HarnessStatus[] = [
@@ -114,11 +118,14 @@ vi.mock("@/lib/api/hooks", () => ({
 		isPending: mockSaving,
 		error: null,
 	}),
-	useCheckHarness: () => ({
-		mutate: vi.fn(),
-		mutateAsync: checkInstanceSpy,
-		isPending: false,
-	}),
+	useCheckHarness: () =>
+		useMutation(
+			{
+				mutationFn: (input: Parameters<typeof checkInstanceSpy>[0]) =>
+					checkInstanceSpy(input),
+			},
+			mutationClient,
+		),
 }));
 
 const { stageSpy, checkHarnessSpy, invalidateSpy } = vi.hoisted(() => ({
@@ -247,7 +254,8 @@ beforeEach(() => {
 	mockSelection = { harness: "claude-code" };
 	mockInstances = [];
 	createInstanceSpy.mockClear();
-	checkInstanceSpy.mockClear();
+	checkInstanceSpy.mockReset();
+	mutationClient.clear();
 	mockHarnesses[1].added = false;
 	mockHarnesses[1].off = false;
 });
@@ -1311,18 +1319,56 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		).toBeNull();
 	});
 
-	it("checks the selected instance", async () => {
-		mockInstances = [base];
-		await draw("claude-code");
-		await act(async () => {
-			get("agent-instance-check-work").click();
-		});
-		expect(checkInstanceSpy.mock.calls).toEqual([
-			[{ id: "claude-code", agentInstance: "work" }],
-		]);
+	it("shows the selected instance check error and clears it after a successful retry", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		try {
+			checkInstanceSpy.mockRejectedValueOnce(new Error("boom"));
+			mockInstances = [base];
+			await draw("claude-code");
+			const row = get("agent-instance-work");
+			const check = get("agent-instance-check-work", row);
+			await act(async () => check.click());
+			await vi.waitFor(() => {
+				expect(query("agent-instance-check-error-work", row)?.textContent).toBe(
+					"Check failed: boom. Try Check again.",
+				);
+			});
+			await act(async () => check.click());
+			await vi.waitFor(() => {
+				expect(query("agent-instance-check-error-work", row)).toBeNull();
+			});
+			expect(checkInstanceSpy.mock.calls).toEqual([
+				[{ id: "claude-code", agentInstance: "work" }],
+				[{ id: "claude-code", agentInstance: "work" }],
+			]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
-	it("adds an instance with a trimmed label and clears the field after success", async () => {
+	it("keeps a successfully checked instance Ready and shows the later timeout detail", async () => {
+		mockInstances = [
+			{
+				...base,
+				checked: {
+					...checked("answers-acp"),
+					lastTry: {
+						detail: "timed out after 30s",
+						outcome: "no-answer",
+						at: "2026-01-02T00:00:00Z",
+					},
+				},
+			},
+		];
+		await draw("claude-code");
+		const row = get("agent-instance-work");
+		expect(query("agent-instance-state-work", row)?.textContent).toBe("Ready");
+		expect(
+			query("agent-instance-last-try-work", row)?.textContent ?? "",
+		).toMatch(/^Last check timed out\s*timed out after 30s\s*\u00B7/);
+	});
+
+	it("adds an instance with a trimmed label, disables the name while pending and clears it after success", async () => {
 		const created = Promise.withResolvers<Record<string, never>>();
 		createInstanceSpy.mockReturnValueOnce(created.promise);
 		await draw("claude-code");
@@ -1342,7 +1388,8 @@ describe("AgentDetail isolated instances (#1398)", () => {
 			[{ harness: "claude-code", label: "Work account" }],
 		]);
 		expect(input.value).toBe("  Work account  ");
+		expect.soft(input.disabled).toBe(true);
 		await act(async () => created.resolve({}));
-		expect(input.value).toBe("");
+		expect([input.value, input.disabled]).toEqual(["", false]);
 	});
 });

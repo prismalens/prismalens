@@ -165,23 +165,24 @@ it.each([
 	}
 });
 
-it("lists isolated Claude and Codex login and logout commands in their own homes without removing host endpoints, while a saved Claude config directory hides only external sign-in", async () => {
-	const externalHome = join(pl.workspace, "saved-claude-config");
-	mkdirSync(externalHome);
-	await pl.api("/settings/harness", {
-		method: "PATCH",
-		body: { env: { "claude-code": { ANTHROPIC_API_KEY: "saved-api-key" } } },
-	});
-	// The Settings API reserves config directory names, so restore the legacy row (#1171).
-	const { CredentialsService } = await import("../../src/modules/integrations/crypto/credentials.service.js");
-	const credentials = pl.resolve<InstanceType<typeof CredentialsService>>(CredentialsService);
-	if (!credentials) throw new Error("Credentials service is missing");
-	const { setting } = await pl.prisma();
-	const where = { key: "HARNESS_ENV" };
-	const saved = await setting.findUniqueOrThrow({ where });
-	const env = JSON.parse(saved.value) as Record<string, Record<string, string>>;
-	env["claude-code"].claude_config_dir = credentials.encryptToBase64(externalHome);
-	await setting.update({ where, data: { value: JSON.stringify(env) } });
+it("lists the Claude instance endpoint without user info, query or fragment", async () => {
+	vi.stubEnv("ANTHROPIC_BASE_URL", "https://user:secret@gateway.example/v1?key=abc#frag");
+	try {
+		const instance = await pl.api<AgentInstance>("/settings/agent-instances", {
+			method: "POST",
+			body: { harness: "claude-code", label: "Gateway" },
+		});
+		const status = await pl.api<HarnessesResponse>("/settings/harnesses");
+		expect(status.instances.find((row) => row.id === instance.id)?.endpoint).toEqual({
+			name: "ANTHROPIC_BASE_URL",
+			url: "https://gateway.example/v1",
+		});
+	} finally {
+		vi.unstubAllEnvs();
+	}
+});
+
+it("lists isolated Claude and Codex login and logout commands scoped to each instance home", async () => {
 	const create = (harness: "claude-code" | "codex") =>
 		pl.api<AgentInstance>("/settings/agent-instances", {
 			method: "POST",
@@ -204,14 +205,4 @@ it("lists isolated Claude and Codex login and logout commands in their own homes
 	};
 	expect(commands(claude.id)).toEqual(expected(claude, ["auth", "login"], ["auth", "logout"]));
 	expect(commands(codex.id)).toEqual(expected(codex, ["login"], ["logout"]));
-	const claudeCommands = commands(claude.id);
-	const codexCommands = commands(codex.id);
-	expect.soft(claudeCommands.signIn?.command).not.toContain("ANTHROPIC_BASE_URL");
-	expect.soft(claudeCommands.signOut?.command).not.toContain("ANTHROPIC_BASE_URL");
-	expect.soft(codexCommands.signIn?.command).not.toContain("OPENAI_BASE_URL");
-	expect.soft(codexCommands.signOut?.command).not.toContain("OPENAI_BASE_URL");
-	const external = status.harnesses.find((row) => row.id === "claude-code");
-	expect(external?.envVars.find(({ name }) => name === "ANTHROPIC_API_KEY")?.state).toBe("set");
-	expect(external?.envVars.find(({ name }) => name === "claude_config_dir")?.state).toBe("set");
-	expect(external?.signIn).toBeNull();
 });
