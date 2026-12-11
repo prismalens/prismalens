@@ -1681,7 +1681,7 @@ describe("Recorded-agent scenarios for provider stops and restart (#1101)", () =
 			expect((await session(id)).limit).toMatchObject({ mode, autoResume: true });
 			expect((await session(id)).limit?.nextAttemptAt).toBeUndefined();
 			const evsAfterBoot = await events(id);
-			expect(evsAfterBoot.filter((e) => e.kind === "resumed")).toHaveLength(0);
+			expect(evsAfterBoot.filter((e) => e.kind === "resumed"), `Events after boot: ${JSON.stringify(evsAfterBoot, null, 2)}`).toHaveLength(0);
 
 			// POST retry-now resumes the turn once: one resumed, operator_message starting with UNBLOCKED_NOTE.
 			await pl.api(`/investigations/${id}/retry-now`, { method: "POST" });
