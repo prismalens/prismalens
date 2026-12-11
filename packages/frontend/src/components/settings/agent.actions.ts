@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ArrowUpCircle, LogOut, RefreshCw, UserRoundCog } from "lucide-react";
+import {
+	ArrowUpCircle,
+	KeyRound,
+	LogOut,
+	RefreshCw,
+	UserRoundCog,
+} from "lucide-react";
 import {
 	defineAction,
 	defineObject,
@@ -26,6 +32,10 @@ export interface AgentCtx {
 	changeAccount: () => void;
 	updateAll: () => void;
 	checkAll: () => void;
+	/** An isolated instance's Check, or Add instance on the agent's page (#1398); `target` is what it acts on. */
+	target?: string;
+	checkInstance?: () => Promise<unknown>;
+	addInstance?: () => Promise<unknown>;
 	facts: Facts<AgentFacts>;
 }
 
@@ -61,6 +71,24 @@ export const agentUpdateAll = defineAction({
 	icon: RefreshCw,
 	when: (f) => !!f.is?.canUpdateAll,
 	run: (c) => c.updateAll(),
+});
+
+export const agentCheckInstance = defineAction({
+	id: "agent.checkInstance",
+	label: "Check",
+	icon: RefreshCw,
+	placement: "form",
+	target: (c) => c.target ?? "",
+	run: (c) => c.checkInstance?.(),
+});
+
+export const agentAddInstance = defineAction({
+	id: "agent.addInstance",
+	label: "Add instance",
+	icon: KeyRound,
+	placement: "form",
+	target: (c) => c.target ?? "",
+	run: (c) => c.addInstance?.(),
 });
 
 /** Checks every installed agent that is on whose check runs isolated (#1180 §1.4). */

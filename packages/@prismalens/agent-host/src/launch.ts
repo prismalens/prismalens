@@ -229,6 +229,8 @@ export interface PlanLaunchInput {
 	/** The agent CLI's version, for an isolation that holds only on some versions. */
 	agentVersion?: string | null;
 	isolationHost?: IsolationHost;
+	/** An isolated agent instance's home (#1398): the host's credentials never reach it. */
+	instanceHome?: string;
 }
 
 /** The machine an isolation reads policy files from; tests swap it. */
@@ -517,11 +519,22 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		[...(policy.refuseEnvPrefixes ?? []), ...(own.prefixes ?? [])],
 	);
 
+	const instance = input.instanceHome ? row.instanceCredentials : undefined;
+	// Unset, never blank: an empty credential still takes its place in the vendor's order.
+	const foreign = refusal(instance?.unset ?? []);
 	const env = floorEnv(policy.floor ?? { mode: "allowlist" }, host);
 	for (const key of row.providerKeys) {
 		const value = host[key];
 		if (value !== undefined) env[key] = value;
 	}
+	for (const key of Object.keys(env)) if (foreign(key)) delete env[key];
+	// The card says requests go to the host endpoint, so an allowlist floor keeps it too (#1398).
+	const endpointName = instance?.endpoint;
+	const hostEndpoint = endpointName
+		? envValue(host as Readonly<Record<string, string>>, endpointName)
+		: undefined;
+	if (endpointName && hostEndpoint !== undefined)
+		env[endpointName] = hostEndpoint;
 	for (const layer of [stored, input.launch.env ?? {}]) overlay(env, layer);
 	// The endpoint the child ends up with: overrides win, and a refused name is dropped.
 	const endpoint = { ...env };
@@ -535,7 +548,11 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	const limits = subagentLimitLayers(row, input.subagents, env);
 	for (const layer of [limits.env, input.overrides ?? {}]) overlay(env, layer);
 
-	for (const key of Object.keys(env)) if (refused(key)) delete env[key];
+	for (const key of Object.keys(env))
+		if (refused(key) || foreign(key)) delete env[key];
+	if (instance?.dirs && input.instanceHome)
+		for (const [key, rel] of Object.entries(instance.dirs))
+			env[key] = join(input.instanceHome, rel);
 
 	const dirs = [runEnv.configDir, runEnv.dataDir];
 	if (policy.github === "exclude") {

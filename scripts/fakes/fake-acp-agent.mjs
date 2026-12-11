@@ -20,7 +20,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -114,6 +114,39 @@ const versionArg = process.argv.indexOf("--cli-version");
 const CLI_VERSION = versionArg > -1 ? process.argv[versionArg + 1] : null;
 const asArg = process.argv.indexOf("--as");
 const AS = asArg > -1 ? process.argv[asArg + 1] : "claude-agent-acp";
+
+function claudeHome() {
+	return (
+		process.env.CLAUDE_CONFIG_DIR ?? join(PICKED_DIR, "external", ".claude")
+	);
+}
+
+function claudeCredentials() {
+	const marker = join(claudeHome(), ".credentials.json");
+	return existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null;
+}
+
+function claudeAuth() {
+	const home = claudeHome();
+	const marker = join(home, ".credentials.json");
+	switch (process.argv.at(-1)) {
+		case "login":
+			mkdirSync(home, { recursive: true });
+			writeFileSync(
+				marker,
+				JSON.stringify({ account: basename(dirname(home)) }),
+			);
+			break;
+		case "logout":
+			rmSync(marker, { force: true });
+			break;
+		case "status":
+			process.stdout.write(`${JSON.stringify(claudeCredentials())}\n`);
+			break;
+		default:
+			throw new Error("Expected claude auth login, logout or status");
+	}
+}
 /** The name and version a fake installed as another agent reports; the scripts speak as the default one. */
 const AS_INFO =
 	/** @type {Record<string, { name: string, version: string }>} */ ({
@@ -308,6 +341,8 @@ function run() {
 				? process.argv[sessionArg + 1]
 				: "success";
 	const cwd = process.cwd();
+	const instanceAuth =
+		AS === "claude-agent-acp" && defaultName === "instance-auth";
 	let script = loadSession(defaultName);
 	let scriptName = defaultName;
 	let turns = 0;
@@ -1062,6 +1097,14 @@ function run() {
 					authMethods: [],
 				});
 			case "session/new":
+				if (instanceAuth && !claudeCredentials()) {
+					send({
+						jsonrpc: "2.0",
+						id: msg.id,
+						error: { code: -32000, message: "Authentication required" },
+					});
+					return;
+				}
 				if (cap("exitOnEveryOpen")) process.exit(1);
 				if (cap("exitOnOpen")) {
 					rmSync(join(CAPS_DIR, "exitOnOpen"), { force: true });
@@ -1265,6 +1308,18 @@ function run() {
 					});
 					return reply({ stopReason: "end_turn" });
 				}
+				if (instanceAuth) {
+					const keys = Object.keys(process.env).map((key) => key.toUpperCase());
+					const apiKey = keys.includes("ANTHROPIC_API_KEY");
+					const authToken = keys.includes("ANTHROPIC_AUTH_TOKEN");
+					notify(sessionId, {
+						sessionUpdate: "agent_message_chunk",
+						content: text(
+							`Account ${claudeCredentials()?.account}; API key ${apiKey}; auth token ${authToken}`,
+						),
+					});
+					return reply({ stopReason: "end_turn" });
+				}
 				if (turns === 0) {
 					// The last one wins: a child's roster may quote its root's title, pick and all (#1024).
 					const picked =
@@ -1339,5 +1394,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	if (CLI_VERSION && process.argv.includes("--version"))
 		process.stdout.write(`${CLI_VERSION}
 `);
+	else if (AS === "claude" && process.argv.at(-2) === "auth") claudeAuth();
 	else run();
 }

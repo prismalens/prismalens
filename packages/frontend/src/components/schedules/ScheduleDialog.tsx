@@ -14,6 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { FileCheck2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
+import { InstancePicker } from "@/components/agent/InstancePicker";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import { Composer } from "@/components/thread/Composer";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,8 @@ export interface SchedulePrefill {
 	model?: string;
 	effort?: string | null;
 	accessLevel?: AccessLevel;
+	/** The box's picked sign-in; absent, your own login. */
+	agentInstance?: string | null;
 }
 
 /** The subject picker's value: `none`, `project:<id>` or `service:<id>`. */
@@ -182,6 +185,7 @@ export function ScheduleDialog({
 	const [when, setWhen] = useState<WhenForm>(defaultWhen(HOST_ZONE));
 	const [harness, setHarness] = useState<string>("");
 	const [model, setModel] = useState("");
+	const [agentInstance, setAgentInstance] = useState<string | null>(null);
 	const [effort, setEffort] = useState<string | null>(null);
 	const [accessLevel, setAccessLevel] = useState<AccessLevel | null>(null);
 	const [report, setReport] = useState(true);
@@ -222,6 +226,9 @@ export function ScheduleDialog({
 			seed ? seed.harness : (prefill?.harness ?? agents.effective?.id ?? ""),
 		);
 		setModel(seed ? (seed.model ?? "") : (prefill?.model ?? agents.model));
+		setAgentInstance(
+			seed ? (seed.agentInstance ?? null) : (prefill?.agentInstance ?? null),
+		);
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
 		setReport(seed?.report ?? prefill?.report ?? true);
@@ -267,6 +274,7 @@ export function ScheduleDialog({
 					brief: text.trim(),
 					recurrence,
 					harness: harness as HarnessId,
+					agentInstance,
 					model: model || null,
 					effort,
 					accessLevel,
@@ -367,6 +375,8 @@ export function ScheduleDialog({
 							choice={{ harness: agent, model, effort, accessLevel: level }}
 							onChoice={(next) => {
 								if (next.harnessId) {
+									// A model pick re-sends the same agent; only a new agent drops the instance.
+									if (next.harnessId !== harness) setAgentInstance(null);
 									setHarness(next.harnessId);
 									setEffort(null);
 								}
@@ -384,6 +394,13 @@ export function ScheduleDialog({
 									className="flex flex-wrap items-center gap-1.5 px-0.5"
 									data-testid="schedule-top"
 								>
+									<InstancePicker
+										harness={(harness || undefined) as HarnessId | undefined}
+										instances={agents.instances}
+										value={agentInstance}
+										onChange={setAgentInstance}
+										testId="schedule-instance"
+									/>
 									<Select value={about} onValueChange={setAbout}>
 										<SelectTrigger
 											aria-label="Subject"

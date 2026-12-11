@@ -9,7 +9,7 @@ import type { HarnessDescriptor } from "./harness.js";
 
 type CommandRow = Pick<
 	HarnessDescriptor,
-	"binary" | "companionBinary" | "configDir"
+	"binary" | "companionBinary" | "configDir" | "instanceCredentials"
 >;
 type SignInRow = CommandRow & Pick<HarnessDescriptor, "signInArgs">;
 
@@ -18,6 +18,8 @@ export interface CommandOpts {
 	binaryPath?: string;
 	configDir?: string;
 	platform: string;
+	/** An isolated instance's home (#1398): its config folder, with the host's credentials unset. */
+	instanceHome?: string;
 }
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a newline or control character would end the staged line early (#1171).
@@ -40,22 +42,34 @@ export function agentCommand(
 ): string | null {
 	const program = opts.binaryPath ?? row.companionBinary ?? row.binary;
 	if (!program) return null;
-	const configDir = row.configDir && opts.configDir ? opts.configDir : null;
-	const values = [program, ...args, ...(configDir ? [configDir] : [])];
+	const instance = opts.instanceHome ? row.instanceCredentials : undefined;
+	const home = instance ? opts.instanceHome : undefined;
+	const configDir = row.configDir ? (home ?? opts.configDir ?? null) : null;
+	const set: [string, string][] = [
+		...(configDir && row.configDir
+			? [[row.configDir.envKey, configDir] as [string, string]]
+			: []),
+		...Object.entries(instance?.dirs ?? {}).map(
+			([key, rel]): [string, string] => [
+				key,
+				`${home}${opts.platform === "win32" ? "\\" : "/"}${rel}`,
+			],
+		),
+	];
+	const unset = instance?.unset ?? [];
+	const values = [program, ...args, ...set.map(([, v]) => v)];
 	if (values.some((v) => CONTROL.test(v))) return null;
 	if (opts.platform === "win32") {
-		const prefix =
-			configDir && row.configDir
-				? `$env:${row.configDir.envKey}=${psQuote(configDir)}; `
-				: "";
-		const head = opts.binaryPath ? `& ${psQuote(program)}` : psArg(program);
-		return `${prefix}${[head, ...args.map(psArg)].join(" ")}`;
-	}
-	const prefix =
-		configDir && row.configDir
-			? `${row.configDir.envKey}=${quote([configDir])} `
+		const clear = unset.length
+			? `Remove-Item ${unset.map((k) => `Env:${k}`).join(", ")} -ErrorAction Ignore; `
 			: "";
-	return `${prefix}${quote([program, ...args])}`;
+		const prefix = set.map(([k, v]) => `$env:${k}=${psQuote(v)}; `).join("");
+		const head = opts.binaryPath ? `& ${psQuote(program)}` : psArg(program);
+		return `${clear}${prefix}${[head, ...args.map(psArg)].join(" ")}`;
+	}
+	const clear = unset.length ? `unset ${unset.join(" ")}; ` : "";
+	const prefix = set.map(([k, v]) => `${k}=${quote([v])} `).join("");
+	return `${clear}${prefix}${quote([program, ...args])}`;
 }
 
 /** The agent's own login as one shell line; null when it has none. */

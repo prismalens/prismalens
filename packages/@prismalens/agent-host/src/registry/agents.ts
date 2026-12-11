@@ -151,9 +151,19 @@ export interface AgentDescriptor {
 	configDir?: { envKey: string; shownDefault: string };
 	/**
 	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it.
-	 * Absent, only the user's own external login runs; sign-in isolation itself is unproven until INSTALL1 2b.
+	 * Absent, only the user's own external login runs.
 	 */
 	instanceHome?: "configDir";
+	/**
+	 * An isolated instance signs in on its own (#1398): `unset` never reaches it from the host, in
+	 * any letter case, and each `dirs` key is set to that folder under its home. `endpoint` is the
+	 * host variable that routes its requests elsewhere: inherited, and shown on its card.
+	 */
+	instanceCredentials?: {
+		unset: readonly string[];
+		dirs?: Readonly<Record<string, string>>;
+		endpoint?: string;
+	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {
 		depth?: SubagentLimitKey;

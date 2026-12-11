@@ -352,6 +352,8 @@ export async function probeHarness(
 		authWaitMs?: number;
 		/** The agent's stored values from Settings (#907). */
 		env?: Record<string, string>;
+		/** An isolated instance's home; the host's credentials never reach it (#1398). */
+		instanceHome?: string;
 		/** The floor a run on this agent would get (#817). */
 		policy?: LaunchPolicy;
 		binaryPath?: string;
@@ -384,6 +386,7 @@ export async function probeHarness(
 			cwd,
 			runDir,
 			env: opts.env ?? {},
+			...(opts.instanceHome ? { instanceHome: opts.instanceHome } : {}),
 			...(opts.policy ? { policy: opts.policy } : {}),
 			...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
 			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),

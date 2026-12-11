@@ -3,7 +3,12 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
-import type { CustomModel, HarnessStatus } from "@prismalens/contracts";
+import type {
+	AgentInstance,
+	CustomModel,
+	HarnessStatus,
+} from "@prismalens/contracts";
+import { QueryClient, useMutation } from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,6 +20,12 @@ let mockSaving = false;
 let mockSettings: Record<string, unknown> = { harness: "claude-code" };
 let mockSelection: { harness?: string } = { harness: "claude-code" };
 const mutateAsyncSpy = vi.fn();
+const createInstanceSpy = vi.fn(async () => ({}));
+const checkInstanceSpy = vi.fn(
+	async (_input: { id: HarnessId; agentInstance?: string }) => ({}),
+);
+const mutationClient = new QueryClient();
+let mockInstances: AgentInstance[] = [];
 
 const mockHarnesses: HarnessStatus[] = [
 	{
@@ -83,9 +94,14 @@ const mockHarnesses: HarnessStatus[] = [
 ];
 
 vi.mock("@/lib/api/hooks", () => ({
+	useCreateAgentInstance: () => ({
+		mutateAsync: createInstanceSpy,
+		isPending: false,
+	}),
 	useHarnesses: () => ({
 		data: {
 			harnesses: mockHarnesses,
+			instances: mockInstances,
 			selection: mockSelection,
 		},
 		isLoading: false,
@@ -102,11 +118,14 @@ vi.mock("@/lib/api/hooks", () => ({
 		isPending: mockSaving,
 		error: null,
 	}),
-	useCheckHarness: () => ({
-		mutate: vi.fn(),
-		mutateAsync: vi.fn(),
-		isPending: false,
-	}),
+	useCheckHarness: () =>
+		useMutation(
+			{
+				mutationFn: (input: Parameters<typeof checkInstanceSpy>[0]) =>
+					checkInstanceSpy(input),
+			},
+			mutationClient,
+		),
 }));
 
 const { stageSpy, checkHarnessSpy, invalidateSpy } = vi.hoisted(() => ({
@@ -233,6 +252,10 @@ beforeEach(() => {
 	};
 	mockSettings = { harness: "claude-code" };
 	mockSelection = { harness: "claude-code" };
+	mockInstances = [];
+	createInstanceSpy.mockClear();
+	checkInstanceSpy.mockReset();
+	mutationClient.clear();
 	mockHarnesses[1].added = false;
 	mockHarnesses[1].off = false;
 });
@@ -1136,5 +1159,255 @@ describe("AgentDetail Clean profile (#1180 §3.4)", () => {
 		expect(
 			container.querySelector('[data-testid="agent-clean-profile"]'),
 		).toBeNull();
+	});
+});
+
+describe("AgentDetail isolated instances (#1398)", () => {
+	const base: AgentInstance = {
+		id: "work",
+		harness: "claude-code",
+		label: "Work",
+		home: "/instances/work/home",
+		endpoint: null,
+		createdAt: "2026-01-01T00:00:00Z",
+		checked: null,
+		signIn: {
+			command: "CLAUDE_CONFIG_DIR=/instances/work/home claude auth login",
+		},
+		signOut: {
+			command: "CLAUDE_CONFIG_DIR=/instances/work/home claude auth logout",
+		},
+	};
+	const checked = (
+		outcome: NonNullable<AgentInstance["checked"]>["outcome"],
+	): NonNullable<AgentInstance["checked"]> => ({
+		at: "2026-01-01T00:00:00Z",
+		detail: "Instance check",
+		outcome,
+		version: null,
+		companionVersion: null,
+		servedModel: null,
+		effort: null,
+		modes: null,
+		efforts: null,
+		images: false,
+		sandbox: null,
+	});
+	const query = (id: string, scope: ParentNode = container) =>
+		scope.querySelector<HTMLElement>('[data-testid="' + id + '"]');
+	const get = (id: string, scope?: ParentNode) => {
+		const el = query(id, scope);
+		if (!el) throw new Error("Missing test element: " + id);
+		return el;
+	};
+	const draw = (id: HarnessId) =>
+		act(async () => root.render(<AgentDetail id={id} />));
+
+	it("shows Instances for installed Claude Code and Codex, and hides it for uninstalled Codex and installed OpenCode", async () => {
+		const statuses = mockHarnesses.map((harness) => harness.installed);
+		try {
+			await draw("claude-code");
+			expect(
+				container.querySelectorAll('[data-testid="agent-instances"]'),
+			).toHaveLength(1);
+			mockHarnesses[1].installed = false;
+			await draw("codex");
+			expect(query("agent-instances")).toBeNull();
+			mockHarnesses[1].installed = true;
+			await draw("codex");
+			expect(
+				container.querySelectorAll('[data-testid="agent-instances"]'),
+			).toHaveLength(1);
+			mockHarnesses[2].installed = true;
+			await draw("opencode");
+			expect(query("agent-instances")).toBeNull();
+		} finally {
+			mockHarnesses.forEach((harness, index) => {
+				harness.installed = statuses[index];
+			});
+		}
+	});
+
+	it("shows each Claude instance's own check state and only its applicable auth action", async () => {
+		mockInstances = [
+			{ ...base, id: "ready", checked: checked("answers-acp") },
+			{ ...base, id: "signed-out", checked: checked("sign-in-needed") },
+			{ ...base, id: "failed", checked: checked("failed-to-start") },
+			base,
+			{ ...base, id: "codex-work", harness: "codex" },
+		];
+		await draw("claude-code");
+
+		const view = (id: string) => {
+			const row = get("agent-instance-" + id);
+			return [
+				get("agent-instance-state-" + id, row).textContent,
+				query("agent-instance-sign-in-" + id, row)?.textContent ?? null,
+				query("agent-instance-sign-out-" + id, row)?.textContent ?? null,
+			];
+		};
+		expect([
+			view("ready"),
+			view("signed-out"),
+			view("failed"),
+			view("work"),
+		]).toEqual([
+			["Ready", null, "Sign out"],
+			["Sign-in needed", "Sign in", null],
+			["Not responding", "Sign in", null],
+			["Not checked yet", "Sign in", null],
+		]);
+		expect(query("agent-instance-codex-work")).toBeNull();
+	});
+
+	it.each([
+		{ action: "in", outcome: "sign-in-needed", verb: "login" },
+		{ action: "out", outcome: "answers-acp", verb: "logout" },
+	] as const)(
+		"stages instance sign $action in a fresh terminal and checks that instance when the command ends",
+		async ({ action, outcome, verb }) => {
+			mockInstances = [{ ...base, checked: checked(outcome) }];
+			stageSpy.mockClear();
+			checkHarnessSpy.mockClear();
+			await draw("claude-code");
+			await act(async () =>
+				get("agent-instance-sign-" + action + "-work").click(),
+			);
+			expect(stageSpy.mock.calls).toEqual([
+				[
+					"CLAUDE_CONFIG_DIR=/instances/work/home claude auth " +
+						verb +
+						"; exit",
+					{ fresh: true, onEnd: expect.any(Function) },
+				],
+			]);
+			expect(checkHarnessSpy.mock.calls).toEqual([]);
+			const [, opts] = stageSpy.mock.calls[0] as [
+				string,
+				{ onEnd: () => void },
+			];
+			await act(async () => opts.onEnd());
+			expect(checkHarnessSpy.mock.calls).toEqual([
+				[{ id: "claude-code", agentInstance: "work" }],
+			]);
+		},
+	);
+
+	it("shows the exact inherited endpoint on an instance row and omits it for a null endpoint", async () => {
+		mockInstances = [
+			{
+				...base,
+				endpoint: {
+					name: "ANTHROPIC_BASE_URL",
+					url: "https://gateway.example/anthropic",
+				},
+			},
+			{ ...base, id: "personal", label: "Personal" },
+		];
+		await draw("claude-code");
+
+		expect
+			.soft(
+				query("agent-instance-endpoint-work", get("agent-instance-work"))
+					?.textContent,
+			)
+			.toBe(
+				"Requests go to https://gateway.example/anthropic (ANTHROPIC_BASE_URL from your environment)",
+			);
+		expect(
+			query("agent-instance-endpoint-personal", get("agent-instance-personal")),
+		).toBeNull();
+	});
+
+	it("shows the selected instance check error and clears it after a successful retry", async () => {
+		vi.stubGlobal("reportError", vi.fn());
+		try {
+			checkInstanceSpy.mockRejectedValueOnce(new Error("boom"));
+			mockInstances = [base];
+			await draw("claude-code");
+			const row = get("agent-instance-work");
+			const check = get("agent-instance-check-work", row);
+			await act(async () => check.click());
+			await vi.waitFor(() => {
+				expect(query("agent-instance-check-error-work", row)?.textContent).toBe(
+					"Check failed: boom. Try Check again.",
+				);
+			});
+			await act(async () => check.click());
+			await vi.waitFor(() => {
+				expect(query("agent-instance-check-error-work", row)).toBeNull();
+			});
+			expect(checkInstanceSpy.mock.calls).toEqual([
+				[{ id: "claude-code", agentInstance: "work" }],
+				[{ id: "claude-code", agentInstance: "work" }],
+			]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("keeps a successfully checked instance Ready and shows the later timeout detail and time", async () => {
+		const at = "2026-01-02T00:00:00Z";
+		const realToLocaleString = Date.prototype.toLocaleString;
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-01-02T01:00:00Z"));
+		const locale = vi
+			.spyOn(Date.prototype, "toLocaleString")
+			.mockImplementation(function (this: Date) {
+				return realToLocaleString.call(this, "en-US", { timeZone: "UTC" });
+			});
+		try {
+			mockInstances = [
+				{
+					...base,
+					checked: {
+						...checked("answers-acp"),
+						lastTry: {
+							detail: "timed out after 30s",
+							outcome: "no-answer",
+							at,
+						},
+					},
+				},
+			];
+			await draw("claude-code");
+			const row = get("agent-instance-work");
+			const timeout = get("agent-instance-last-try-work", row);
+			expect(query("agent-instance-state-work", row)?.textContent).toBe(
+				"Ready",
+			);
+			expect(timeout.firstChild?.textContent).toBe("Last check timed out");
+			expect(timeout.querySelector("span")?.textContent).toBe(
+				"timed out after 30s · 1/2/2026, 12:00:00 AM",
+			);
+		} finally {
+			locale.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
+	it("adds an instance with a trimmed label, disables the name while pending and clears it after success", async () => {
+		const created = Promise.withResolvers<Record<string, never>>();
+		createInstanceSpy.mockReturnValueOnce(created.promise);
+		await draw("claude-code");
+
+		const input = get("agent-instance-label") as HTMLInputElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, "  Work account  ");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => {
+			get("agent-instance-create").click();
+		});
+		expect(createInstanceSpy.mock.calls).toEqual([
+			[{ harness: "claude-code", label: "Work account" }],
+		]);
+		expect(input.value).toBe("  Work account  ");
+		expect.soft(input.disabled).toBe(true);
+		await act(async () => created.resolve({}));
+		expect([input.value, input.disabled]).toEqual(["", false]);
 	});
 });

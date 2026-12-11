@@ -43,6 +43,23 @@ export const codex = {
 	modelVia: "acp",
 	configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
 	instanceHome: "configDir",
+	// codex-rs/login auth manager and workload identity; without DEFAULT_AUTH_REQUEST the adapter uses the home's own login.
+	instanceCredentials: {
+		unset: [
+			"CODEX_API_KEY",
+			"OPENAI_API_KEY",
+			"CODEX_ACCESS_TOKEN",
+			"OPENAI_FEDERATION_RULE_ID",
+			"OPENAI_IDENTITY_TOKEN_FILE",
+			"OPENAI_IDENTITY_TOKEN_SOURCE",
+			"OPENAI_SPIFFE_AUDIENCE",
+			"OPENAI_SPIFFE_ID",
+			"OPENAI_WORKLOAD_IDENTITY_CONTEXT",
+			"SPIFFE_ENDPOINT_SOCKET",
+			"DEFAULT_AUTH_REQUEST",
+		],
+		endpoint: "OPENAI_BASE_URL",
+	},
 	// codex-acp takes Codex's `agents.max_depth` / `max_threads` through CODEX_CONFIG, not `-c` (README, Runtime options).
 	subagentLimits: {
 		depth: { jsonEnv: "CODEX_CONFIG", path: ["agents", "max_depth"] },

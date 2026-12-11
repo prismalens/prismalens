@@ -76,6 +76,21 @@ function plan(over: Partial<PlanLaunchInput> = {}) {
 }
 
 describe("planLaunch env", () => {
+	it.each([
+		{ agent: "codex", name: "OPENAI_BASE_URL" },
+		{ agent: "claude-code", name: "ANTHROPIC_BASE_URL" },
+	] as const)("keeps the host $name for an isolated $agent under the allowlist floor", ({ agent, name }) => {
+		const url = "https://gateway.example/v1";
+		const { env } = plan({
+			agent,
+			launch: { command: agent },
+			instanceHome: "/instances/work/home",
+			policy: { ...POLICY, github: "exclude", floor: { mode: "allowlist" } },
+			hostEnv: { ...HOST, [name]: url },
+		});
+		expect(env[name]).toBe(url);
+	});
+
 	it("lets no host variable outside the floor, the row's keys or extraAllow reach the child", () => {
 		const env = plan({
 			policy: { ...POLICY, floor: { mode: "allowlist", extraAllow: ["RANDOM_HOST_VAR"] } },

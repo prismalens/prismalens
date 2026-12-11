@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { HarnessId } from "@prismalens/config/harness";
+import type { AgentInstance, HarnessStatus } from "@prismalens/contracts";
+import { useState } from "react";
+import { ActionButton, useActionForm } from "@/components/kit/ActionButton";
+import { Mono } from "@/components/shared/Mono";
+import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { agentFacts } from "@/lib/agent-facts";
+import {
+	useCheckHarness,
+	useCreateAgentInstance,
+	useHarnesses,
+} from "@/lib/api/hooks";
+import type { AgentCtx } from "./agent.actions";
+import { StagedCommand } from "./StagedCommand";
+import { StatePill, type Word } from "./source-words";
+
+/** An instance's one state word, from its own last check. */
+export function instanceState(i: AgentInstance): Word {
+	const outcome = i.checked?.outcome ?? null;
+	if (outcome === "answers-acp") return { text: "Ready", tone: "ok" };
+	if (outcome === "sign-in-needed")
+		return { text: "Sign-in needed", tone: "warn" };
+	if (outcome) return { text: "Not responding", tone: "danger" };
+	return { text: "Not checked yet", tone: "neutral" };
+}
+
+/**
+ * Settings → Agent → Instances (#1398): each isolated instance of an agent that has them,
+ * with its own home, check, sign-in and sign-out, and Add instance.
+ */
+export function AgentInstances({ agent }: { agent: HarnessStatus }) {
+	const { data } = useHarnesses();
+	if (!agentFacts(agent.id)?.instanceHome) return null;
+	const instances = (data?.instances ?? []).filter(
+		(i) => i.harness === agent.id,
+	);
+	return (
+		<SettingGroup
+			title="Instances"
+			count={instances.length}
+			description={`Each instance signs in to ${agent.label} on its own, in its own folder. Your own login stays as it is.`}
+			testId="agent-instances"
+		>
+			{instances.map((i) => (
+				<InstanceRow key={i.id} instance={i} />
+			))}
+			<AddInstance harness={agent.id as HarnessId} />
+		</SettingGroup>
+	);
+}
+
+const none = () => {};
+/** The agent object's context for one instance action; the menu's lines stay off here. */
+const instanceCtx = (
+	target: string,
+	run: Pick<AgentCtx, "checkInstance" | "addInstance">,
+): AgentCtx => ({
+	update: none,
+	signOut: none,
+	changeAccount: none,
+	updateAll: none,
+	checkAll: none,
+	target,
+	...run,
+	facts: {},
+});
+
+function InstanceRow({ instance: i }: { instance: AgentInstance }) {
+	const check = useCheckHarness();
+	const ctx = instanceCtx(i.id, {
+		checkInstance: () =>
+			check.mutateAsync({ id: i.harness as HarnessId, agentInstance: i.id }),
+	});
+	const state = instanceState(i);
+	const ready = i.checked?.outcome === "answers-acp";
+	return (
+		<SettingRow
+			label={i.label}
+			description={
+				<>
+					<Mono>{i.home}</Mono>
+					{i.endpoint && (
+						<span
+							className="block"
+							data-testid={`agent-instance-endpoint-${i.id}`}
+						>
+							Requests go to <Mono>{i.endpoint.url}</Mono> ({i.endpoint.name}{" "}
+							from your environment)
+						</span>
+					)}
+				</>
+			}
+			testId={`agent-instance-${i.id}`}
+			below={
+				check.error ? (
+					<p
+						className="text-meta text-danger"
+						role="alert"
+						data-testid={`agent-instance-check-error-${i.id}`}
+					>
+						Check failed: {check.error.message}. Try Check again.
+					</p>
+				) : i.checked?.lastTry ? (
+					<p
+						className="text-meta text-warn"
+						data-testid={`agent-instance-last-try-${i.id}`}
+					>
+						Last check timed out
+						<span className="ml-2 text-text-3">
+							{i.checked.lastTry.detail} ·{" "}
+							{new Date(i.checked.lastTry.at).toLocaleString()}
+						</span>
+					</p>
+				) : undefined
+			}
+		>
+			<StatePill
+				word={check.isPending ? { text: "Checking", tone: "neutral" } : state}
+				testId={`agent-instance-state-${i.id}`}
+			/>
+			{!ready && i.signIn && (
+				<StagedCommand
+					agents={[i.harness]}
+					agentInstance={i.id}
+					command={i.signIn.command}
+					label="Sign in"
+					testId={`agent-instance-sign-in-${i.id}`}
+				/>
+			)}
+			{ready && i.signOut && (
+				<StagedCommand
+					agents={[i.harness]}
+					agentInstance={i.id}
+					command={i.signOut.command}
+					label="Sign out"
+					testId={`agent-instance-sign-out-${i.id}`}
+				/>
+			)}
+			<ActionButton
+				action="agent.checkInstance"
+				ctx={ctx}
+				variant="secondary"
+				size="sm"
+				data-testid={`agent-instance-check-${i.id}`}
+			>
+				{check.isPending ? "Checking" : "Check"}
+			</ActionButton>
+		</SettingRow>
+	);
+}
+
+function AddInstance({ harness }: { harness: HarnessId }) {
+	const create = useCreateAgentInstance();
+	const [label, setLabel] = useState("");
+	const name = label.trim();
+	const form = useActionForm(
+		"agent.addInstance",
+		instanceCtx(harness, {
+			addInstance: () => create.mutateAsync({ harness, label: name }),
+		}),
+		(o) => {
+			if (o.status === "done") setLabel("");
+		},
+	);
+	return (
+		<SettingRow
+			label="Add instance"
+			testId="agent-instance-add"
+			below={
+				create.error ? (
+					<p className="text-meta text-danger" role="alert">
+						{create.error.message}
+					</p>
+				) : undefined
+			}
+		>
+			<form className="flex items-center gap-2" onSubmit={form.onSubmit}>
+				<Input
+					value={label}
+					onChange={(e) => setLabel(e.target.value)}
+					placeholder="Name, such as Work"
+					aria-label="Instance name"
+					disabled={form.pending}
+					className="w-48"
+					data-testid="agent-instance-label"
+				/>
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					disabled={!name || form.pending}
+					data-testid="agent-instance-create"
+				>
+					Add
+				</Button>
+			</form>
+		</SettingRow>
+	);
+}

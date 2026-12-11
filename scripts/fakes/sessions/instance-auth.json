@@ -1,0 +1,5 @@
+{
+	"description": "Tests an isolated Claude Code account using the companion CLI's credential marker.",
+	"agent": { "name": "claude-agent-acp", "version": "0.86.0-fake" },
+	"turns": []
+}

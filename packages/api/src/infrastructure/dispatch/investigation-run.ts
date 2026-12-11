@@ -1954,6 +1954,7 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 		...(runtime.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		...(runtime.note ? { runtimeNote: runtime.note } : {}),
 		...(runtime.agentInstance ? { agentInstance: runtime.agentInstance } : {}),
+		...(runtime.instanceHome ? { instanceHome: runtime.instanceHome } : {}),
 		...(runtime.subagentLimits
 			? { subagentLimits: runtime.subagentLimits }
 			: {}),

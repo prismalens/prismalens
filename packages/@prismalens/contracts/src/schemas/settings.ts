@@ -611,7 +611,7 @@ export type UpdateHarnessSettings = z.infer<typeof UpdateHarnessSettingsSchema>;
 
 /**
  * An isolated agent instance (#1398): its own config home under `H/agents/instances/<id>/home`.
- * Inherited host credentials still reach it until INSTALL1 2b strips them, so it is not a private sign-in.
+ * It signs in on its own: the host's credentials named by the agent's `instanceCredentials` never reach it.
  */
 export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -622,6 +622,14 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		createdAt: z.string(),
 		/** Its own last check; null when never checked. */
 		checked: HarnessStatusSchema.shape.checked,
+		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
+		signIn: z.object({ command: z.string() }).nullable().optional(),
+		signOut: z.object({ command: z.string() }).nullable().optional(),
+		/** The host variable routing its requests elsewhere, which it inherits; null when unset. */
+		endpoint: z
+			.object({ name: z.string(), url: z.string() })
+			.nullable()
+			.optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;

@@ -95,6 +95,16 @@ export function useCheckHarness() {
 	});
 }
 
+/** A new isolated instance of an agent, with its own home and sign-in (#1398). */
+export function useCreateAgentInstance() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.settings.harnesses.createInstance.mutationOptions(),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
+	});
+}
+
 /** Check all (`POST /settings/harness/check-all`, #1180): every installed agent whose check runs isolated, in turn. */
 export function useCheckAllHarnesses() {
 	const queryClient = useQueryClient();
