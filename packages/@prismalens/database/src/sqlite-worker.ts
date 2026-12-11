@@ -153,6 +153,7 @@ port.on("message", async (request: Request) => {
 				message: error instanceof Error ? error.message : String(error),
 				...(error instanceof DriverAdapterError ? { driver: error.cause } : {}),
 			},
+			...timing,
 		};
 	}
 	port.postMessage(reply);

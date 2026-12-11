@@ -36,4 +36,5 @@ export type Reply =
 	| {
 			id: number;
 			error: { message: string; driver?: DriverAdapterError["cause"] };
+			ran?: number;
 	  };
