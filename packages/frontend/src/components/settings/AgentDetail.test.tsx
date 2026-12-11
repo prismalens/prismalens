@@ -1160,6 +1160,7 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		harness: "claude-code",
 		label: "Work",
 		home: "/instances/work/home",
+		endpoint: null,
 		createdAt: "2026-01-01T00:00:00Z",
 		checked: null,
 		signIn: {
@@ -1283,6 +1284,32 @@ describe("AgentDetail isolated instances (#1398)", () => {
 			]);
 		},
 	);
+
+	it("shows the exact inherited endpoint on an instance row and omits it for a null endpoint", async () => {
+		mockInstances = [
+			{
+				...base,
+				endpoint: {
+					name: "ANTHROPIC_BASE_URL",
+					url: "https://gateway.example/anthropic",
+				},
+			},
+			{ ...base, id: "personal", label: "Personal" },
+		];
+		await draw("claude-code");
+
+		expect
+			.soft(
+				query("agent-instance-endpoint-work", get("agent-instance-work"))
+					?.textContent,
+			)
+			.toBe(
+				"Requests go to https://gateway.example/anthropic (ANTHROPIC_BASE_URL from your environment)",
+			);
+		expect(
+			query("agent-instance-endpoint-personal", get("agent-instance-personal")),
+		).toBeNull();
+	});
 
 	it("checks the selected instance", async () => {
 		mockInstances = [base];

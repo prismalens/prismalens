@@ -372,6 +372,7 @@ describe("schedule sign-in choice (#1398)", () => {
 		label: "Work",
 		home: "/instances/claude-work/home",
 		createdAt: "2026-01-01T00:00:00Z",
+		endpoint: null,
 		checked: null,
 	};
 	beforeEach(async () => {

@@ -130,6 +130,7 @@ it("only offers the chosen agent's instances, sends the picked instance and clea
 			label: "Work",
 			home: "/instances/claude-work/home",
 			createdAt: "2026-01-01T00:00:00Z",
+			endpoint: null,
 			checked: null,
 		},
 	];

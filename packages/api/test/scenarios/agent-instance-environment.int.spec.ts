@@ -61,7 +61,7 @@ it("run defaults use the selected instance's configuration", async () => {
 	expect(detail.accessLevel).toBe("auto-edits");
 });
 
-it("isolated Claude runs and checks remove host credentials and use the instance folders while an external run inherits the host API key", async () => {
+it("isolated Claude runs and checks inherit the host endpoint, remove host credentials and use the instance folders while an external run inherits the host API key", async () => {
 	const recorder = join(pl.workspace, "record-instance-env.cjs");
 	copyFileSync(new URL("./support/record-instance-env.cjs", import.meta.url), recorder);
 	const adapter = join(pl.workspace, "harness-bin", "claude-agent-acp");
@@ -85,7 +85,8 @@ it("isolated Claude runs and checks remove host credentials and use the instance
 		);
 	const hostKey = "host-api-key";
 	vi.stubEnv("ANTHROPIC_API_KEY", hostKey);
-	vi.stubEnv("anthropic_base_url", "https://host.invalid");
+	const hostEndpoint = "https://host.invalid";
+	vi.stubEnv("anthropic_base_url", hostEndpoint);
 	vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "host-oauth-token");
 	try {
 		await pl.api("/settings/harness", {
@@ -101,6 +102,7 @@ it("isolated Claude runs and checks remove host credentials and use the instance
 		const isolatedEnv = {
 			CLAUDE_CONFIG_DIR: home,
 			ANTHROPIC_CONFIG_DIR: join(home, "anthropic"),
+			anthropic_base_url: hostEndpoint,
 		};
 		const run = async (agentInstance?: string) => {
 			resetTrace();
@@ -121,7 +123,7 @@ it("isolated Claude runs and checks remove host credentials and use the instance
 			);
 			return observed();
 		};
-		expect(await run(instance.id)).toEqual([isolatedEnv]);
+		expect.soft(await run(instance.id)).toEqual([isolatedEnv]);
 		expect((await run()).map((env) => env.ANTHROPIC_API_KEY)).toEqual([hostKey]);
 
 		resetTrace();
@@ -134,14 +136,36 @@ it("isolated Claude runs and checks remove host credentials and use the instance
 			instance.id,
 			"answers-acp",
 		]);
-		expect(observed()).toEqual([isolatedEnv]);
+		expect.soft(observed()).toEqual([isolatedEnv]);
 	} finally {
 		for (const { file, script } of shims) writeFileSync(file, script);
 		vi.unstubAllEnvs();
 	}
 });
 
-it("lists isolated Claude and Codex login and logout commands in their own homes while a saved Claude config directory hides only external sign-in", async () => {
+it.each([
+	{ harness: "claude-code", name: "ANTHROPIC_BASE_URL", url: "https://claude.example/anthropic" },
+	{ harness: "codex", name: "OPENAI_BASE_URL", url: "https://codex.example/v1" },
+] as const)("lists the trimmed host $name for a $harness instance and returns null when it is unset", async ({ harness, name, url }) => {
+	const instance = await pl.api<AgentInstance>("/settings/agent-instances", {
+		method: "POST",
+		body: { harness, label: "Endpoint status" },
+	});
+	const endpoint = async () => {
+		const status = await pl.api<HarnessesResponse>("/settings/harnesses");
+		return status.instances.find((row) => row.id === instance.id)?.endpoint;
+	};
+	try {
+		vi.stubEnv(name, `  ${url}  `);
+		expect.soft(await endpoint()).toEqual({ name, url });
+		vi.stubEnv(name, undefined);
+		expect.soft(await endpoint()).toBeNull();
+	} finally {
+		vi.unstubAllEnvs();
+	}
+});
+
+it("lists isolated Claude and Codex login and logout commands in their own homes without removing host endpoints, while a saved Claude config directory hides only external sign-in", async () => {
 	const externalHome = join(pl.workspace, "saved-claude-config");
 	mkdirSync(externalHome);
 	await pl.api("/settings/harness", {
@@ -180,6 +204,12 @@ it("lists isolated Claude and Codex login and logout commands in their own homes
 	};
 	expect(commands(claude.id)).toEqual(expected(claude, ["auth", "login"], ["auth", "logout"]));
 	expect(commands(codex.id)).toEqual(expected(codex, ["login"], ["logout"]));
+	const claudeCommands = commands(claude.id);
+	const codexCommands = commands(codex.id);
+	expect.soft(claudeCommands.signIn?.command).not.toContain("ANTHROPIC_BASE_URL");
+	expect.soft(claudeCommands.signOut?.command).not.toContain("ANTHROPIC_BASE_URL");
+	expect.soft(codexCommands.signIn?.command).not.toContain("OPENAI_BASE_URL");
+	expect.soft(codexCommands.signOut?.command).not.toContain("OPENAI_BASE_URL");
 	const external = status.harnesses.find((row) => row.id === "claude-code");
 	expect(external?.envVars.find(({ name }) => name === "ANTHROPIC_API_KEY")?.state).toBe("set");
 	expect(external?.envVars.find(({ name }) => name === "claude_config_dir")?.state).toBe("set");
