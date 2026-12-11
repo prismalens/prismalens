@@ -216,20 +216,6 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 		openaiBaseUrl: "http://127.0.0.1:45678/v1",
 	};
 
-	it("points gemini at aimock's Gemini REST from a throwaway home", () => {
-		tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
-		const env = agentEnv("gemini", model, tempHome);
-		expect(env.GOOGLE_GEMINI_BASE_URL).toBe(model.url);
-		expect(env.GEMINI_API_KEY).toBe("scripted");
-		expect(env.GEMINI_CLI_HOME?.startsWith(tempHome)).toBe(true);
-		const settings = JSON.parse(
-			readFileSync(
-				join(env.GEMINI_CLI_HOME as string, ".gemini", "settings.json"),
-				"utf8",
-			),
-		);
-		expect(settings.security.auth.selectedType).toBe("gemini-api-key");
-	});
 
 	it("points dcode's OpenAI provider at aimock from its own profile", () => {
 		tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
@@ -242,7 +228,7 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 		expect(toml).toContain(`base_url = "${model.openaiBaseUrl}"`);
 	});
 
-	it.each(["opencode", "claude-code", "codex", "gemini", "deepagents"])(
+	it.each(["opencode", "claude-code", "codex", "deepagents"])(
 		"leaves %s with no key when signed out, still pointed at aimock",
 		(agent) => {
 			tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
@@ -277,8 +263,8 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 	});
 
 	it("parses the agent, the repeat and the part to run", () => {
-		expect(parseArgs(["gemini", ".", "--repeat", "3", "--only", "matrix"])).toMatchObject({
-			harness: "gemini",
+		expect(parseArgs(["codex", ".", "--repeat", "3", "--only", "matrix"])).toMatchObject({
+			harness: "codex",
 			repeat: 3,
 			admission: false,
 			matrix: true,
@@ -293,50 +279,14 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 	});
 });
 
-describe("admissionProblem known failures (#914)", () => {
-	const WHY =
-		"shell output never reaches ACP clients (google-gemini/gemini-cli#29930)";
-	const v = {
-		pass: false,
-		failedChecks: ["cwdProved", "readAllowed"],
-		// A fresh session seeded from the stored run, since gemini's load is broken (#942).
-		r5: "pass",
-		r6: "skipped",
-		r7: "skipped",
-		r8: "pass",
-		r9: "pass",
-		r10: "n/a",
-		r11: "pass",
-	};
+describe("admissionProblem (#914)", () => {
+	const v = { pass: false, failedChecks: ["cwdProved", "readAllowed"] };
 
-	it("accepts gemini failing exactly as its open upstream bugs predict", () => {
-		expect(admissionProblem("gemini", v, 1)).toBeNull();
+	it("has no known admission failures", () => {
+		expect(KNOWN_ADMISSION_FAILURES).toEqual({});
 	});
 
-	it("fails once gemini's known failure is fixed", () => {
-		expect(
-			admissionProblem("gemini", { ...v, pass: true, failedChecks: [] }, 0),
-		).toBe(
-			`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
-		);
-	});
-
-	it("fails gemini when it fails some other way", () => {
-		expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1)).toBe(
-			"the admission failed differently from its known failure",
-		);
-		expect(admissionProblem("gemini", { ...v, r5: "fail" }, 1)).toBe(
-			"the admission failed differently from its known failure",
-		);
-		expect(admissionProblem("gemini", { ...v, r10: "fail" }, 1)).toBe(
-			"the admission failed differently from its known failure",
-		);
-		expect(admissionProblem("gemini", { ...v, r11: "fail" }, 1)).toBe(
-			"the admission failed differently from its known failure",
-		);
-	});
-
-	it("keeps every other agent strict", () => {
+	it("keeps every agent strict", () => {
 		expect(admissionProblem("claude-code", v, 1)).toBe("the admission failed");
 		expect(admissionProblem("claude-code", v, 0)).toBeNull();
 		expect(admissionProblem("codex", v, 1)).toBe("the admission failed");
@@ -347,47 +297,4 @@ describe("admissionProblem known failures (#914)", () => {
 		expect(admissionProblem("deepagents", v, 0)).toBeNull();
 	});
 
-	describe("past the version the known failure holds through", () => {
-		const fixed = { ...v, pass: true, failedChecks: [] };
-		const through = KNOWN_ADMISSION_FAILURES.gemini.through;
-		const [major, minor, patch] = through.split(".").map(Number);
-		const above = `${major}.${minor + 1}.${patch}`;
-		const below = `${major}.${minor - 1}.${patch}`;
-
-		it("accepts a passing admission above the through version", () => {
-			expect(admissionProblem("gemini", fixed, 0, above)).toBeNull();
-		});
-
-		it("names the persisting known failure, the version, the through version and the instruction", () => {
-			expect(admissionProblem("gemini", v, 1, above)).toBe(
-				`the known failure (${WHY}) persists at ${above}, past ${through}; move its \`through\` in KNOWN_ADMISSION_FAILURES`,
-			);
-		});
-
-		it("reports any other failure above the through version as a plain failure", () => {
-			expect(admissionProblem("gemini", { ...v, r8: "fail" }, 1, above)).toBe(
-				"the admission failed",
-			);
-		});
-
-		it("reports a non-zero exit above the through version as a plain failure even when pass is true", () => {
-			expect(
-				admissionProblem("gemini", { ...fixed, r8: "fail" }, 1, above),
-			).toBe("the admission failed");
-			expect(admissionProblem("gemini", fixed, 1, above)).toBe(
-				"the admission failed",
-			);
-		});
-
-		it("keeps the old behaviour at or below the through version", () => {
-			expect(admissionProblem("gemini", v, 1, through)).toBeNull();
-			expect(admissionProblem("gemini", v, 1, below)).toBeNull();
-			expect(admissionProblem("gemini", fixed, 0, through)).toBe(
-				`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
-			);
-			expect(admissionProblem("gemini", fixed, 0, below)).toBe(
-				`the known failure is fixed (${WHY}); remove it from KNOWN_ADMISSION_FAILURES`,
-			);
-		});
-	});
 });

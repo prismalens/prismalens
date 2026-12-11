@@ -34,12 +34,11 @@ describe("agent family helpers", () => {
 });
 
 describe("built-in agents", () => {
-	it("list the ten shipped agents in their declared order and resolve by id", () => {
+	it("lists the nine shipped agents in their declared order and resolves by id", () => {
 		expect(agents().map((a) => a.id)).toEqual([
 			"agent.opencode",
 			"agent.claude-code",
 			"agent.codex",
-			"agent.gemini",
 			"agent.cursor",
 			"agent.antigravity",
 			"agent.copilot",
@@ -62,5 +61,18 @@ describe("built-in agents", () => {
 		expect(full({ modes: [{ id: "acceptEdits", name: "Accept Edits" }] })).toBe(
 			"Claude Code runs in Accept Edits: your settings turn Bypass Permissions off.",
 		);
+	});
+
+	it("Codex explains its edit mode when the check offers or omits workspace write", () => {
+		const row = providers.resolve("agent.codex");
+		if (!row.ok) throw new Error(row.reason);
+		const facts = (row.provider as ReturnType<typeof agents>[number]).facts;
+		const withWrite = { modes: [{ id: "workspace-write", name: "Workspace access" }] };
+		const withoutWrite = { modes: [{ id: "read-only", name: "Ask first" }] };
+		expect(facts.lines["auto-edits"](withWrite)).toBe("Codex runs in Workspace access.");
+		expect(facts.lines["auto-edits"](withoutWrite)).toBe("Codex runs in Ask first, the same mode as Ask always on this version.");
+		expect(facts.lines["auto-edits"](null)).toBe("Codex runs in Workspace write, or Ask for approval on a version without it.");
+		expect(facts.ownSettingsNote?.(withWrite)).toBeNull();
+		expect(facts.ownSettingsNote?.(withoutWrite)).toBe("This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask.");
 	});
 });

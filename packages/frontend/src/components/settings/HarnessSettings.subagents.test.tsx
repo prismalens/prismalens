@@ -197,7 +197,7 @@ describe("Agents → Sub-agents: the agent's in-session helpers, not threads (#1
 	});
 
 	it("shows Set by the agent where the next run's agent has no key", async () => {
-		choice.effective = { id: "gemini", label: "Gemini CLI" };
+		choice.effective = { id: "copilot", label: "GitHub Copilot" };
 		await act(async () => root.render(<SubagentsGroup />));
 		for (const row of ["subagentDepth", "subagentConcurrency"]) {
 			expect(limitIn(row)).toBeNull();
@@ -278,7 +278,7 @@ describe("when you stop a turn: its running sub-agents (#1101 cat 10)", () => {
 		).toBe("Not on OpenCode");
 		expect(
 			Object.fromEntries(
-				(["claude-code", "codex", "opencode", "gemini"] as const).map((id) => {
+				(["claude-code", "codex", "opencode"] as const).map((id) => {
 					const f = HARNESS_REGISTRY[id].facts?.subagentsOnStop?.value;
 					return [id, [f?.stop, f?.finish]];
 				}),
@@ -287,7 +287,6 @@ describe("when you stop a turn: its running sub-agents (#1101 cat 10)", () => {
 			"claude-code": [true, true],
 			codex: [false, false],
 			opencode: [false, false],
-			gemini: [true, false],
 		});
 	});
 });
@@ -300,7 +299,6 @@ describe("which agents take a sub-agent limit (#1024)", () => {
 			"claude-code": { depth: true, concurrency: true },
 			codex: { depth: true, concurrency: true },
 			opencode: { depth: true, concurrency: false },
-			gemini: { depth: false, concurrency: false },
 			cursor: { depth: false, concurrency: false },
 			antigravity: { depth: false, concurrency: false },
 			copilot: { depth: false, concurrency: false },

@@ -227,7 +227,7 @@ describe("InvestigationsController.message (#743)", () => {
 		});
 
 		it("refuses Compact for an agent with no compact command (#1024)", async () => {
-			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "gemini" });
+			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "copilot" });
 			await expect(
 				messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } }),
 			).rejects.toMatchObject({ code: "CONFLICT" });

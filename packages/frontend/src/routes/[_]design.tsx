@@ -267,7 +267,7 @@ function Gallery() {
 							</StateWord>
 						))}
 						<Ring />
-						{["claude-code", "codex", "opencode", "gemini", "unknown"].map(
+						{["claude-code", "codex", "opencode", "cursor", "unknown"].map(
 							(id) => (
 								<AgentMark key={id} id={id} className="size-5" />
 							),

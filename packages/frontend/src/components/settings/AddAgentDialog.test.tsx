@@ -86,11 +86,11 @@ const harnesses: HarnessStatus[] = [
 		checked: checked("failed-to-start", "failed to start"),
 	}),
 	status({
-		id: "gemini",
-		label: "Gemini CLI",
+		id: "copilot",
+		label: "GitHub Copilot",
 		installed: false,
 		runnable: false,
-		windowsOnlyPath: "/mnt/c/x/gemini",
+		windowsOnlyPath: "/mnt/c/x/copilot",
 	}),
 	status({
 		id: "local",
@@ -230,7 +230,7 @@ describe("Add agent tiles (#907)", () => {
 		expect(q("add-agent-tile-deepagents-state")?.textContent).toBe(
 			"Not responding",
 		);
-		expect(q("add-agent-tile-gemini-state")?.textContent).toBe(
+		expect(q("add-agent-tile-copilot-state")?.textContent).toBe(
 			"Windows install, can't run in WSL",
 		);
 		expect(q("add-agent-tile-local")?.textContent).toContain(

@@ -1,7 +1,7 @@
 # prismalens
 
 PrismaLens is an open-source app that runs the coding agents you already use,
-such as Claude Code, Codex, OpenCode and Gemini CLI, on your machine, in
+such as Claude Code, Codex, OpenCode and Cursor, on your machine, in
 threads that each work in their own git worktree. This package is the `pl`
 command: it starts the app, checks a machine, pairs devices, upgrades and
 manages a background service.

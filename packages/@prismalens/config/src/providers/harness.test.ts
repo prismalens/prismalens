@@ -86,8 +86,8 @@ describe("harness config (#817: the repo's own agent config loads)", () => {
 		});
 	});
 
-	it("claude-code, codex and gemini keep the user's own config and sign-in", () => {
-		for (const id of ["claude-code", "codex", "gemini"] as const) {
+	it("claude-code, codex and copilot keep the user's own config and sign-in", () => {
+		for (const id of ["claude-code", "codex", "copilot"] as const) {
 			const env = HARNESS_REGISTRY[id].acpEnv(runEnv);
 			for (const key of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "HOME"]) {
 				expect(env[key], `${id} ${key}`).toBeUndefined();
@@ -123,10 +123,7 @@ describe("harness config (#817: the repo's own agent config loads)", () => {
 		).toMatchObject({ claudeCode: { options: { perTaskStopAffordance: true } } });
 	});
 
-	it("gemini forces no folder trust, and starts with --acp alone (#817, #848)", () => {
-		expect(Object.keys(HARNESS_REGISTRY.gemini.acpEnv(runEnv))).toEqual([]);
-		expect(HARNESS_REGISTRY.gemini.acpArgs(runEnv)).toEqual(["--acp"]);
-	});
+
 });
 
 describe("row data every reader needs (#634)", () => {
@@ -140,7 +137,7 @@ describe("row data every reader needs (#634)", () => {
 		expect(HARNESS_REGISTRY.opencode.modelVia).toBe("acp");
 		expect(HARNESS_REGISTRY["claude-code"].modelVia).toBe("acp");
 		expect(HARNESS_REGISTRY.codex.modelVia).toBe("acp");
-		expect(HARNESS_REGISTRY.gemini.modelVia).toBe("unsupported");
+		expect(HARNESS_REGISTRY.copilot.modelVia).toBe("unsupported");
 		expect(HARNESS_REGISTRY.deepagents.modelVia).toBe("unsupported");
 	});
 });
@@ -185,17 +182,17 @@ describe("resolveHarnessModel (#337 run e, G11)", () => {
 	});
 
 	it("names the harness default as the source when a row has none", () => {
-		expect(resolveHarnessModel("gemini", "")).toEqual({ source: "harness-default" });
+		expect(resolveHarnessModel("copilot", "")).toEqual({ source: "harness-default" });
 	});
 });
 
 describe("refuseModel (#639 rec 4)", () => {
 	it("refuses a model on a harness that cannot take one, and nothing else", () => {
-		expect(refuseModel("gemini", "synthetic/model-a")).toBe(
-			"Gemini CLI picks its own model. Unstar synthetic/model-a in the picker above.",
+		expect(refuseModel("copilot", "synthetic/model-a")).toBe(
+			"GitHub Copilot picks its own model. Unstar synthetic/model-a in the picker above.",
 		);
-		expect(refuseModel("gemini", undefined)).toBeNull();
-		expect(refuseModel("gemini", "  ")).toBeNull();
+		expect(refuseModel("copilot", undefined)).toBeNull();
+		expect(refuseModel("copilot", "  ")).toBeNull();
 		expect(refuseModel("codex", "synthetic/model-a")).toBeNull();
 		expect(refuseModel("opencode", "synthetic/model-a")).toBeNull();
 	});
@@ -204,7 +201,7 @@ describe("refuseModel (#639 rec 4)", () => {
 describe("resumeBlockedReason (#747)", () => {
 	it("is null on a row that passed the resume probe and names the harness otherwise", () => {
 		expect(resumeBlockedReason("claude-code")).toBeNull();
-		expect(resumeBlockedReason("gemini")).toBeNull();
+		expect(resumeBlockedReason("copilot")).toBeNull();
 		// deepagents loads sessions since its facts landed (395d70363).
 		expect(resumeBlockedReason("deepagents")).toBeNull();
 		expect(resumeBlockedReason("local")).toBe(
@@ -261,13 +258,7 @@ describe("permission levels (#673 w21 ruling 2026-10-10)", () => {
 		expect(HARNESS_REGISTRY.codex.access["auto-edits"].mode).toBe("workspace-write");
 		expect(HARNESS_REGISTRY.codex.access["auto-edits"].fallbackMode).toBe("read-only");
 		expect(HARNESS_REGISTRY.codex.modeMechanism).toBe("acp");
-		// gemini-cli 0.64.0's own mode ids; Auto has no reviewer to hand to (#907).
-		expect(Object.fromEntries(ACCESS_LEVELS.map((l) => [l, HARNESS_REGISTRY.gemini.access[l].mode]))).toEqual({
-			supervised: "default",
-			"auto-edits": "autoEdit",
-			auto: "default",
-			"full-access": "yolo",
-		});
+
 	});
 
 	it("levelOfAgentMode round-trips every non-null mode and returns null for unknown ids", () => {

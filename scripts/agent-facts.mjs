@@ -33,10 +33,6 @@ export const SOURCES = {
 		tag: (v) => `v${v}`,
 	},
 	"opencode-ai": { repo: "anomalyco/opencode", tag: (v) => `v${v}` },
-	"@google/gemini-cli": {
-		repo: "google-gemini/gemini-cli",
-		tag: (v) => `v${v}`,
-	},
 	"@openai/codex": { repo: "openai/codex", tag: (v) => `rust-v${v}` },
 };
 

@@ -76,7 +76,7 @@ describe("pickImportAgent (#1239 (e) Done when 5)", () => {
 	});
 
 	it("falls back to the default agent when none of the project's agents is Ready", () => {
-		const fallback = agent("gemini");
+		const fallback = agent("copilot");
 		expect(
 			pickImportAgent(
 				[{ agent: "opencode", lastUsed: 1 }],
@@ -84,7 +84,7 @@ describe("pickImportAgent (#1239 (e) Done when 5)", () => {
 				{ opencode: CHOSEN },
 				fallback,
 			),
-		).toEqual({ agent: "gemini", ready: true });
+		).toEqual({ agent: "copilot", ready: true });
 	});
 
 	it("names the newest project agent that is on, not Ready, when neither it nor the default is Ready", () => {
@@ -103,16 +103,16 @@ describe("pickImportAgent (#1239 (e) Done when 5)", () => {
 	});
 
 	it("returns the env-pinned agent and its readiness whatever the history says, Ready even when Settings has it Off", () => {
-		const pinnedOff = agent("gemini", { off: true });
-		const pinnedMissing = agent("gemini", { installed: false, checked: null });
+		const pinnedOff = agent("copilot", { off: true });
+		const pinnedMissing = agent("copilot", { installed: false, checked: null });
 		expect([
-			pickImportAgent(used, [agent("claude-code"), middle, oldest, agent("gemini")], {}, oldest, agent("gemini")),
+			pickImportAgent(used, [agent("claude-code"), middle, oldest, agent("copilot")], {}, oldest, agent("copilot")),
 			pickImportAgent(used, [agent("claude-code"), pinnedOff], {}, oldest, pinnedOff),
 			pickImportAgent(used, [agent("claude-code"), pinnedMissing], {}, oldest, pinnedMissing),
 		]).toEqual([
-			{ agent: "gemini", ready: true },
-			{ agent: "gemini", ready: true },
-			{ agent: "gemini", ready: false },
+			{ agent: "copilot", ready: true },
+			{ agent: "copilot", ready: true },
+			{ agent: "copilot", ready: false },
 		]);
 	});
 
@@ -134,7 +134,7 @@ describe("pickImportAgent (#1239 (e) Done when 5)", () => {
 
 	it("names the installed fallback before a not-installed project agent", () => {
 		const missing = agent("opencode", { installed: false, checked: null });
-		const fallback = agent("gemini", { checked: null });
+		const fallback = agent("copilot", { checked: null });
 		expect(
 			pickImportAgent(
 				[{ agent: "opencode", lastUsed: 9 }],
@@ -142,6 +142,6 @@ describe("pickImportAgent (#1239 (e) Done when 5)", () => {
 				{},
 				fallback,
 			),
-		).toEqual({ agent: "gemini", ready: false });
+		).toEqual({ agent: "copilot", ready: false });
 	});
 });

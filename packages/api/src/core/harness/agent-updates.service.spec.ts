@@ -121,7 +121,7 @@ describe("AgentUpdatesService.releases (#1180)", () => {
 	])("$name: no npm fetch and nothing stored", async ({ env, rows }) => {
 		const { svc, urls, upsert } = service({ ...rows }, "linux");
 		svc.env = { PATH: "", ...env };
-		expect(await svc.releases(["codex", "gemini"])).toEqual({});
+		expect(await svc.releases(["codex", "claude-code"])).toEqual({});
 		await svc.settled();
 		expect(urls).toEqual([]);
 		expect(upsert).not.toHaveBeenCalled();
@@ -131,15 +131,15 @@ describe("AgentUpdatesService.releases (#1180)", () => {
 		const rows: Record<string, unknown> = {};
 		const { svc, urls } = service(rows, "linux");
 		svc.env = { PATH: "", DO_NOT_TRACK: "0" };
-		await svc.releases(["codex", "gemini"]);
+		await svc.releases(["codex", "claude-code"]);
 		await svc.settled();
 		expect(urls).toEqual([
 			"https://registry.npmjs.org/@openai/codex/latest",
-			"https://registry.npmjs.org/@google/gemini-cli/latest",
+			"https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
 		]);
 		expect(rows.AGENT_RELEASES).toEqual({
 			"@openai/codex": { checkedAt: 10 * DAY, latest: "0.200.0" },
-			"@google/gemini-cli": { checkedAt: 10 * DAY, latest: "0.200.0" },
+			"@anthropic-ai/claude-code": { checkedAt: 10 * DAY, latest: "0.200.0" },
 		});
 	});
 
@@ -198,17 +198,17 @@ describe("AgentUpdatesService.releases (#1180)", () => {
 	it("on: reads the installed npm agents' latest once and stores it", async () => {
 		const rows: Record<string, unknown> = {};
 		const { svc, urls } = service(rows, "linux");
-		await svc.releases(["codex", "gemini"]);
+		await svc.releases(["codex", "claude-code"]);
 		await svc.settled();
 		expect(urls).toEqual([
 			"https://registry.npmjs.org/@openai/codex/latest",
-			"https://registry.npmjs.org/@google/gemini-cli/latest",
+			"https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
 		]);
 		expect(rows.AGENT_RELEASES).toEqual({
 			"@openai/codex": { checkedAt: 10 * DAY, latest: "0.200.0" },
-			"@google/gemini-cli": { checkedAt: 10 * DAY, latest: "0.200.0" },
+			"@anthropic-ai/claude-code": { checkedAt: 10 * DAY, latest: "0.200.0" },
 		});
-		await svc.releases(["codex", "gemini"]);
+		await svc.releases(["codex", "claude-code"]);
 		await svc.settled();
 		expect(urls).toHaveLength(2);
 	});

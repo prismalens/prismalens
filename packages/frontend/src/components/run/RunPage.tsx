@@ -138,7 +138,7 @@ import {
 import { RunRunbooks } from "./RunRunbooks";
 import { RunStrip, type StripChip } from "./RunStrip";
 import { RunSubagentPanel } from "./RunSubagentPanel";
-import { codeLine, runsFolder, toolsStatus, toolTurns } from "./RunTools";
+import { codeLine, toolsStatus, toolTurns } from "./RunTools";
 import {
 	contextSections,
 	evidenceSections,
@@ -807,18 +807,11 @@ export function RunPage() {
 		live,
 	});
 	const preRun = inv?.preRun ?? null;
-	const toolsHint =
-		inv && harness?.toolsHint
-			? {
-					text: harness.toolsHint.text,
-					folder: runsFolder(inv.workspace?.cwd),
-				}
-			: null;
 	// A chat has no five steps, but its tools warning needs the same explanation (0.5.3 walk W11).
 	const overview =
 		inv && chat ? (
 			<div className="mb-4">
-				<RunToolsSection status={tools} turns={turns} hint={toolsHint} />
+				<RunToolsSection status={tools} turns={turns} />
 			</div>
 		) : (
 			inv && (
@@ -831,7 +824,6 @@ export function RunPage() {
 					})}
 					status={tools}
 					turns={turns}
-					hint={toolsHint}
 				/>
 			)
 		);
@@ -842,7 +834,7 @@ export function RunPage() {
 					// Said as what the answer lacks, not as the mechanism (#1020).
 					text: "Could not read alerts or metrics",
 					title:
-						"The agent could not reach PrismaLens's tools, so it did not read alerts, metrics or the timeline. Open the details for the fix.",
+						"The agent could not reach PrismaLens's tools, so it did not read alerts, metrics or the timeline.",
 					warn: true,
 				}
 			: null;

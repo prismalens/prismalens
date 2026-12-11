@@ -26,7 +26,7 @@ const mockHarness = (
 	over: Partial<HarnessStatus> = {},
 ): HarnessStatus => ({
 	id,
-	label: id === "claude-code" ? "Claude Code" : id === "gemini" ? "Gemini CLI" : id === "codex" ? "Codex" : id === "opencode" ? "OpenCode" : "deepagents",
+	label: id === "claude-code" ? "Claude Code" : id === "codex" ? "Codex" : id === "opencode" ? "OpenCode" : "deepagents",
 	binary: id,
 	installed: true,
 	runnable: true,
@@ -121,9 +121,7 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		expect(permissionLine(mockHarness("codex"), undefined)).toBe(
 			"Ask always, PrismaLens's pick. No level set in ~/.codex/config.toml.",
 		);
-		expect(permissionLine(mockHarness("gemini"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. No level set in ~/.gemini/settings.json.",
-		);
+
 	});
 
 	it("mapped: '<label>, from <file> (\"<value>\").'", () => {
@@ -137,19 +135,19 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		);
 	});
 
-	it("present, cannot run here (Gemini reason): '<default label>, PrismaLens's pick. <reason>, so \"<value>\" cannot apply.'", () => {
-		const h = mockHarness("gemini", {
+	it("present, cannot run here (Codex reason): '<default label>, PrismaLens's pick. <reason>, so \"<value>\" cannot apply.'", () => {
+		const h = mockHarness("codex", {
 			localDefault: {
 				permission: {
 					level: null,
-					file: "~/.gemini/settings.json",
+					file: "~/.codex/config.toml",
 					value: "auto_edit",
-					reason: "Gemini CLI does not offer it here",
+					reason: "Codex does not offer it here",
 				},
 			},
 		});
 		expect(permissionLine(h, undefined)).toBe(
-			`Ask always, PrismaLens's pick. Gemini CLI does not offer it here, so "auto_edit" cannot apply.`,
+			`Ask always, PrismaLens's pick. Codex does not offer it here, so "auto_edit" cannot apply.`,
 		);
 	});
 
@@ -219,11 +217,6 @@ describe("agentNote variants (the four agent notes)", () => {
 		);
 	});
 
-	it("Gemini CLI agent note", () => {
-		expect(agentNote(mockHarness("gemini"))).toBe(
-			"Gemini CLI's own folder trust and settings apply, as in your terminal.",
-		);
-	});
 
 	it("deepagents has no agent note", () => {
 		expect(agentNote(mockHarness("deepagents"))).toBeNull();

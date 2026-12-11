@@ -24,13 +24,6 @@
 				"justification": "Scenario step"
 			}
 		},
-		"gemini": {
-			"shell": "run_shell_command",
-			"command": "command",
-			"extra": {
-				"description": "Scenario step"
-			}
-		},
 		"deepagents": {
 			"shell": "execute",
 			"command": "command",

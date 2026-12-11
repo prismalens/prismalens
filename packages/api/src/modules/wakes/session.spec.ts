@@ -182,8 +182,8 @@ Why?`);
 describe("the compact command", () => {
 	it("is the registry's, or `compact` when the agent advertised it", () => {
 		expect(compactCommandOf(registryFacts("codex"))).toBe("compact");
-		expect(compactCommandOf(registryFacts("gemini"))).toBeNull();
-		expect(compactCommandOf(registryFacts("gemini"), ["compact"])).toBe("compact");
+		expect(compactCommandOf(registryFacts("copilot"))).toBeNull();
+		expect(compactCommandOf(registryFacts("copilot"), ["compact"])).toBe("compact");
 	});
 
 	it("reads context from stored usage, and nothing from a bad one", () => {

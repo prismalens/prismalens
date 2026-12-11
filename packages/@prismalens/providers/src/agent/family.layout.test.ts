@@ -14,13 +14,13 @@ const pathsOf = (l: ConfigLayout): LayoutPath[] => [
 ];
 
 describe("configLayout (#1180 §3.1)", () => {
-	it("Claude Code, Codex, OpenCode and Gemini CLI carry a layout, and no other agent claims one", () => {
+	it("Claude Code, Codex and OpenCode carry a layout, and no other agent claims one", () => {
 		expect(
 			agents()
 				.filter((a) => a.facts.configLayout)
 				.map((a) => a.launch)
 				.sort(),
-		).toEqual(["claude-code", "codex", "gemini", "opencode"]);
+		).toEqual(["claude-code", "codex", "opencode"]);
 	});
 
 	it("every path starts at ~, an env var with a fallback, <repo> or <ancestors>, and a repo token only on repo scope", () => {

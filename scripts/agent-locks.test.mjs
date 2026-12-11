@@ -120,11 +120,11 @@ test("a moved Python pin fails the check on its requirements.lock", () => {
 test("a pin with no lock folder, and a lock folder with no pin, are both stale", () => {
 	const root = fixtureRoot();
 	try {
-		rmSync(join(root, "scripts/agent-locks/gemini-cli"), { recursive: true });
+		rmSync(join(root, "scripts/agent-locks/opencode-ai"), { recursive: true });
 		mkdirSync(join(root, "scripts/agent-locks/retired-agent"));
 		const result = checkCli(root);
 		assert.equal(result.status, 1);
-		assert.match(result.stderr, /^agent-locks\/gemini-cli: no lock folder$/m);
+		assert.match(result.stderr, /^agent-locks\/opencode-ai: no lock folder$/m);
 		assert.match(
 			result.stderr,
 			/^agent-locks\/retired-agent: has no agent pin\.json$/m,

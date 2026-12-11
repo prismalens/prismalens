@@ -117,7 +117,7 @@ beforeEach(async () => {
 		home: env.home,
 		tmpdir: join(env.root, "no-temp-here"),
 		dataDir: join(env.root, "data"),
-		agents: F.scanAgents(["claude-code", "codex", "gemini"]),
+		agents: F.scanAgents(["claude-code", "codex", "opencode"]),
 		now: () => F.NOW,
 		listVolumes: async () => F.volumesFixedFor(env.root),
 		readMountinfo: async () => "22 1 8:1 / / rw - ext4 /dev/sda1 rw",

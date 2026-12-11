@@ -175,26 +175,6 @@ hooks = [{ type = "command", command = "x" }]
 		]);
 	});
 
-	it("Gemini: GEMINI_CLI_HOME, extensions as folders, a settings file that does not parse is failed", () => {
-		const gh = h("gem");
-		const fs = memoryFs({
-			[resolve(gh, ".gemini", "GEMINI.md")]: "g",
-			[resolve(gh, ".gemini", "extensions", "jira", "gemini-extension.json")]: "{}",
-			[resolve(gh, ".gemini", "settings.json")]: JSON.stringify({
-				mcpServers: { docs: { httpUrl: "https://d" } },
-				hooks: { BeforeTool: [] },
-			}),
-			[r(".gemini", "settings.json")]: "{ not json",
-		});
-		expect(rows(readOnDisk("gemini", { ...env, GEMINI_CLI_HOME: gh }, repo, fs))).toEqual([
-			["instructions", "GEMINI.md", "global", "found", resolve(gh, ".gemini", "GEMINI.md")],
-			["mcp", "docs", "global", "found", resolve(gh, ".gemini", "settings.json"), "http"],
-			["mcp", "settings.json", "repo", "failed", r(".gemini", "settings.json")],
-			["hook", "BeforeTool", "global", "found", resolve(gh, ".gemini", "settings.json")],
-			["hook", "settings.json", "repo", "failed", r(".gemini", "settings.json")],
-			["plugin", "jira", "global", "found", resolve(gh, ".gemini", "extensions", "jira")],
-		]);
-	});
 
 	it("an agent with no layout reads nothing", () => {
 		const fs = memoryFs({ [r(".mcp.json")]: JSON.stringify({ mcpServers: { a: {} } }) });
@@ -279,12 +259,11 @@ describe("configFingerprint (#1180 §3.1)", () => {
 });
 
 describe("readMcpSource (#1180 §3.3)", () => {
-	it("normalizes a Claude stdio entry and an OpenCode command array, names only for env", async () => {
+	it("normalizes Claude stdio and HTTP entries and an OpenCode command array, naming env keys", async () => {
 		const { readMcpSource } = await import("./agent-config.js");
 		const fs = memoryFs({
-			[h(".claude.json")]: JSON.stringify({ mcpServers: { docs: { command: "docs", args: ["--k", SECRET], env: { TOKEN: SECRET } } } }),
+			[h(".claude.json")]: JSON.stringify({ mcpServers: { docs: { command: "docs", args: ["--k", SECRET], env: { TOKEN: SECRET } }, web: { url: "https://u:p@w/x?k=1", headers: { Authorization: SECRET } } } }),
 			[h(".config", "opencode", "opencode.json")]: JSON.stringify({ mcp: { db: { type: "local", command: ["db-mcp", "/data"], environment: { PW: SECRET } } } }),
-			[h(".gemini", "settings.json")]: JSON.stringify({ mcpServers: { web: { httpUrl: "https://u:p@w/x?k=1", headers: { Authorization: SECRET } } } }),
 		});
 		expect(readMcpSource("claude-code", env, h(".claude.json"), "docs", fs)).toEqual({
 			transport: "stdio", command: "docs", args: ["--k", SECRET], url: null, env: ["TOKEN"], headers: [],
@@ -292,7 +271,7 @@ describe("readMcpSource (#1180 §3.3)", () => {
 		expect(readMcpSource("opencode", env, h(".config", "opencode", "opencode.json"), "db", fs)).toEqual({
 			transport: "stdio", command: "db-mcp", args: ["/data"], url: null, env: ["PW"], headers: [],
 		});
-		expect(readMcpSource("gemini", env, h(".gemini", "settings.json"), "web", fs)).toEqual({
+		expect(readMcpSource("claude-code", env, h(".claude.json"), "web", fs)).toEqual({
 			transport: "http", command: null, args: [], url: "https://u:p@w/x?k=1", env: [], headers: ["Authorization"],
 		});
 		expect(readMcpSource("claude-code", env, r(".mcp.json"), "docs", fs)).toBeNull();

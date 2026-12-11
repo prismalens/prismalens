@@ -122,7 +122,7 @@ describe("checkSandbox", () => {
 			build: { state: "none", reason: "OpenCode has no sandbox" },
 		});
 		expect((await checkSandbox("deepagents", ["agent-default"]))["agent-default"]?.state).toBe("none");
-		expect((await checkSandbox("gemini", ["plan"])).plan?.state).toBe("unknown");
+		expect((await checkSandbox("copilot", ["plan"])).plan?.state).toBe("unknown");
 		const off = await checkSandbox("claude-code", ["plan", "default"], {
 			claudeManagedDir: tmp("none"),
 			claudeUserSettings: null,

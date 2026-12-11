@@ -6,8 +6,7 @@
 	"expect": "gateway",
 	"na": {
 		"claude-code": "PrismaLens does not offer pl_ask_user to Claude Code: claude-agent-acp routes its own AskUserQuestion to the client by elicitation, so no PrismaLens tool runs and the run has no evidence",
-		"codex": "PrismaLens does not offer pl_ask_user to Codex: codex-acp routes its own request_user_input to the client by elicitation, so no PrismaLens tool runs and the run has no evidence",
-		"gemini": "Gemini CLI never ran the pl_ask_user call in CI run 42207366195 (no tool ran) while pl_secret_request runs; the cause is not found yet and is an open question on #1024. pl_ask_user is offered to no run until the ask dock ships"
+		"codex": "PrismaLens does not offer pl_ask_user to Codex: codex-acp routes its own request_user_input to the client by elicitation, so no PrismaLens tool runs and the run has no evidence"
 	},
 	"gateway": {
 		"calls": [

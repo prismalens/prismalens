@@ -124,7 +124,7 @@ vi.mock("@/lib/api/hooks", () => ({
 			harnesses: [
 				{ id: "claude-code", installed: true },
 				{ id: "codex", installed: false },
-				{ id: "gemini", installed: true },
+				{ id: "copilot", installed: true },
 			],
 		},
 	}),
@@ -170,7 +170,7 @@ const AVAILABLE: ProjectImportAvailability = {
 	agents: [
 		{ id: "claude-code", name: "Claude Code" },
 		{ id: "codex", name: "Codex" },
-		{ id: "gemini", name: "Gemini CLI" },
+		{ id: "copilot", name: "GitHub Copilot" },
 	],
 };
 const AVAIL_KEY = orpc.projectImport.importAvailable.queryKey({ input: {} });
@@ -244,13 +244,13 @@ describe("listedNames", () => {
 		expect([
 			listedNames([]),
 			listedNames(["Codex"]),
-			listedNames(["Codex", "Gemini CLI"]),
-			listedNames(["Claude Code", "Codex", "Gemini CLI"]),
+			listedNames(["Codex", "GitHub Copilot"]),
+			listedNames(["Claude Code", "Codex", "GitHub Copilot"]),
 		]).toEqual([
 			"",
 			"Codex",
-			"Codex and Gemini CLI",
-			"Claude Code, Codex and Gemini CLI",
+			"Codex and GitHub Copilot",
+			"Claude Code, Codex and GitHub Copilot",
 		]);
 	});
 });
@@ -261,14 +261,14 @@ describe("WelcomeAsk (#1239 (e) ask first)", () => {
 		act(() =>
 			root.render(
 				<WelcomeAsk
-					names={listedNames(["Claude Code", "Codex", "Gemini CLI"])}
+					names={listedNames(["Claude Code", "Codex", "GitHub Copilot"])}
 					onLook={() => calls.push("look")}
 					onChooseFolder={() => calls.push("folder")}
 				/>,
 			),
 		);
 		expect(container.querySelector("p")?.textContent).toBe(
-			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and Gemini CLI) for the folders you work in. Nothing is sent anywhere.",
+			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and GitHub Copilot) for the folders you work in. Nothing is sent anywhere.",
 		);
 		expect(calls).toEqual([]);
 		act(() => byId("import-look")?.click());
@@ -336,7 +336,7 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 	it("lists every agent importAvailable names in the ask, installed or not", async () => {
 		await renderWelcome();
 		expect(byId("welcome")?.querySelector("p")?.textContent).toBe(
-			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and Gemini CLI) for the folders you work in. Nothing is sent anywhere.",
+			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and GitHub Copilot) for the folders you work in. Nothing is sent anywhere.",
 		);
 	});
 

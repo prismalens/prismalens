@@ -38,7 +38,7 @@ afterEach(() => act(() => root.unmount()));
 
 const AGENTS: ImportedAgent[] = [
 	{ agent: "codex", lastUsed: 5 },
-	{ agent: "gemini", lastUsed: 9 },
+	{ agent: "copilot", lastUsed: 9 },
 	{ agent: "claude-code", lastUsed: null },
 ];
 
@@ -55,19 +55,19 @@ const handed = (agents: ImportedAgent[]) => {
 };
 
 describe("useImportHandOff (#1239 (e))", () => {
-	it("opens the project's newest agent, gemini, with its setup while agents load", () => {
+	it("opens the project's newest agent, copilot, with its setup while agents load", () => {
 		withChoice({ isLoading: true, harnesses: [], models: {} });
 		expect(handed(AGENTS)).toEqual({
 			project: "repo-1",
-			setup: "gemini",
-			agent: "gemini",
-			seeded: "gemini",
+			setup: "copilot",
+			agent: "copilot",
+			seeded: "copilot",
 		});
 	});
 
 	it("treats no agent choice yet as loading and opens the newest agent", () => {
 		withChoice(null);
-		expect(handed(AGENTS).agent).toBe("gemini");
+		expect(handed(AGENTS).agent).toBe("copilot");
 	});
 
 	it("picks among loaded agents once they load: none runs or is installed, so none", () => {
@@ -86,7 +86,7 @@ describe("useImportHandOff (#1239 (e))", () => {
 		const before = atRender("repo-1", AGENTS).setup;
 		withChoice({ isLoading: false, harnesses: [], models: {} });
 		expect([before, atRender("repo-1", AGENTS).setup]).toEqual([
-			"gemini",
+			"copilot",
 			"none",
 		]);
 	});

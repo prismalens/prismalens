@@ -18,7 +18,6 @@ import { Loading } from "@/components/shared/State";
 import { PanelStack } from "@/components/thread/panel/PanelStack";
 import { type PanelId, panelTabs } from "@/components/thread/panel/panel-model";
 import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
-import { CommandChip } from "@/components/ui/command-chip";
 import { citationText, type FileAt } from "@/lib/evidence-files";
 import { lazyPart } from "@/lib/lazy";
 import type { RunLink } from "@/lib/run-links";
@@ -685,13 +684,10 @@ export function RunOverview({
 	steps,
 	status,
 	turns,
-	hint,
 }: {
 	steps: RunOverviewStep[];
 	status: ToolsStatus;
 	turns: TurnTools[];
-	/** The agent's own line when the tools did not reach it, and the folder to trust. */
-	hint?: { text: string; folder: string | null } | null;
 }) {
 	return (
 		<div className="mb-4 flex flex-col gap-4" data-testid="run-overview">
@@ -721,21 +717,18 @@ export function RunOverview({
 					);
 				})}
 			</ol>
-			<RunToolsSection status={status} turns={turns} hint={hint} />
+			<RunToolsSection status={status} turns={turns} />
 		</div>
 	);
 }
 
-/** Whether PrismaLens's tools reached the agent, per turn, and what to do when they did not. */
+/** Whether PrismaLens's tools reached the agent, and per turn which ones ran. */
 export function RunToolsSection({
 	status,
 	turns,
-	hint,
 }: {
 	status: ToolsStatus;
 	turns: TurnTools[];
-	/** The agent's own line when the tools did not reach it, and the folder to trust. */
-	hint?: { text: string; folder: string | null } | null;
 }) {
 	return (
 		<section className="flex flex-col gap-1.5" aria-label="PrismaLens tools">
@@ -750,12 +743,6 @@ export function RunToolsSection({
 			>
 				{toolsWord(status)}
 			</p>
-			{status.state === "not-reached" && hint && (
-				<div className="flex flex-col gap-1.5" data-testid="run-tools-hint">
-					<p className="text-meta text-text-2">{hint.text}</p>
-					{hint.folder && <CommandChip command={hint.folder} path />}
-				</div>
-			)}
 			{turns.map((t) => (
 				<div
 					key={t.turn}

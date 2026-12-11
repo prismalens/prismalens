@@ -931,7 +931,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				runnable: false,
 				failure: "invalid-env-harness",
 				reason:
-					'PRISMALENS_HARNESS="bogus" is not a known harness (opencode, claude-code, codex, gemini, deepagents)',
+					'PRISMALENS_HARNESS="bogus" is not a known harness (opencode, claude-code, codex, cursor, antigravity, copilot, grok, deepagents, local)',
 			} satisfies HarnessSelection),
 		};
 

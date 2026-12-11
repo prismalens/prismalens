@@ -60,12 +60,6 @@ describe("levels", () => {
 				auto: ["agent", null, "acp-config"],
 				"full-access": ["agent-full-access", null, "acp-config"],
 			},
-			gemini: {
-				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["autoEdit", null, "acp-mode"],
-				auto: ["default", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
-			},
 			cursor: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
@@ -173,12 +167,6 @@ describe("registry facts", () => {
 			expect(AGENT_REGISTRY[id].facts?.systemPromptVia, id).toBeUndefined();
 	});
 
-	it("starts Gemini with --acp alone and forces no folder trust (#848)", () => {
-		const env = { configDir: "c", dataDir: "d", cwd: "w" };
-		expect(AGENT_REGISTRY.gemini.acpArgs(env)).toEqual(["--acp"]);
-		expect(AGENT_REGISTRY.gemini.acpEnv(env)).toEqual({});
-	});
-
 	it("hands deepagents the gateway by --mcp-config once launch marks the run file, and nothing without one (#848)", () => {
 		const row = AGENT_REGISTRY.deepagents;
 		const env = { configDir: "/run/config", dataDir: "d", cwd: "w" };
@@ -246,7 +234,6 @@ describe("agent facts (#1101)", () => {
 			"opencode",
 			"claude-code",
 			"codex",
-			"gemini",
 			"cursor",
 			"antigravity",
 			"copilot",
@@ -262,7 +249,7 @@ describe("agent facts (#1101)", () => {
 	});
 
 	it("read probed facts from initialize as the engine does, and name each one an answer contradicts", () => {
-		const facts = AGENT_REGISTRY.gemini.facts;
+		const facts = AGENT_REGISTRY.copilot.facts;
 		const init = {
 			agentCapabilities: {
 				promptCapabilities: { image: true, embeddedContext: true },
@@ -313,7 +300,6 @@ describe("agent facts (#1101)", () => {
 			"opencode",
 			"claude-code",
 			"codex",
-			"gemini",
 			"cursor",
 			"antigravity",
 			"copilot",

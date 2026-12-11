@@ -44,7 +44,6 @@ export const BRANDS: readonly Brand[] = [
 		source: PRESS_KIT,
 	},
 	lobe("codex", "codex-color"),
-	lobe("gemini", "geminicli-color"),
 	{
 		id: "opencode",
 		files: { light: "opencode-light", dark: "opencode-dark" },

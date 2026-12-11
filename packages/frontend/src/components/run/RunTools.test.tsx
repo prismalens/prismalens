@@ -10,7 +10,6 @@ import { overviewSteps, RunOverview } from "./RunDetailsPanel";
 import { RunStrip } from "./RunStrip";
 import {
 	codeLine,
-	runsFolder,
 	skippedWord,
 	toolsStatus,
 	toolsWord,
@@ -26,18 +25,7 @@ vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
 
-describe("runsFolder and codeLine (#848)", () => {
-	it("finds the runs folder on posix and windows paths", () => {
-		expect(runsFolder("/home/u/.prismalens/runs/abc/repo")).toBe(
-			"/home/u/.prismalens/runs",
-		);
-		expect(runsFolder("C:\\Users\\u\\.prismalens\\runs\\abc\\repo")).toBe(
-			"C:\\Users\\u\\.prismalens\\runs",
-		);
-		expect(runsFolder("/other/path")).toBeNull();
-		expect(runsFolder(null)).toBeNull();
-	});
-
+describe("codeLine (#848)", () => {
 	it("formats codeLine for empty, single, and skipped repositories", () => {
 		expect(codeLine(null, [])).toBe("Ran without code");
 		expect(codeLine({ repos: [] }, [])).toBe("Ran without code");
@@ -255,7 +243,7 @@ describe("overviewSteps and RunOverview component (#848)", () => {
 		});
 	});
 
-	it("renders RunOverview with hint command-chip when tools did not reach", async () => {
+	it("renders the tools status without a hint when tools did not reach", async () => {
 		const turns = toolTurns([
 			{
 				kind: "harness_tools",
@@ -272,22 +260,12 @@ describe("overviewSteps and RunOverview component (#848)", () => {
 		const steps = overviewSteps({
 			snapshot: "Saved",
 			code: "1 repo",
-			agent: "Gemini",
+			agent: "GitHub Copilot",
 			status,
 		});
 
 		await act(async () => {
-			root?.render(
-				<RunOverview
-					steps={steps}
-					status={status}
-					turns={turns}
-					hint={{
-						text: "Gemini requires folder trust",
-						folder: "/home/u/.prismalens/runs",
-					}}
-				/>,
-			);
+			root?.render(<RunOverview steps={steps} status={status} turns={turns} />);
 		});
 
 		const statusEl = container?.querySelector(
@@ -295,10 +273,9 @@ describe("overviewSteps and RunOverview component (#848)", () => {
 		);
 		expect(statusEl?.textContent).toBe("Did not reach the model");
 
-		const hintEl = container?.querySelector('[data-testid="run-tools-hint"]');
-		expect(hintEl).not.toBeNull();
-		const chipEl = container?.querySelector('[data-testid="command-chip"]');
-		expect(chipEl?.textContent).toContain("/home/u/.prismalens/runs");
+		expect(
+			container?.querySelector('[data-testid="run-tools-hint"]'),
+		).toBeNull();
 	});
 
 	it("renders RunStrip showing run-strip-tools only when tools chip is provided", async () => {

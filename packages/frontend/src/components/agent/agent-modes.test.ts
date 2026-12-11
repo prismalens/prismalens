@@ -80,10 +80,10 @@ describe("switching agents keeps the closest mode (#1101)", () => {
 		{ id: "build", name: "Build" },
 		{ id: "plan", name: "Plan" },
 	]);
-	const gemini = agent("gemini", [
-		{ id: "default", name: "Default" },
-		{ id: "autoEdit", name: "Auto edit" },
-		{ id: "yolo", name: "YOLO" },
+	const codex = agent("codex", [
+		{ id: "read-only", name: "Read-only" },
+		{ id: "workspace-write", name: "Workspace access" },
+		{ id: "agent-full-access", name: "Full access" },
 	]);
 
 	it("keeps a picked mode the next agent offers under the same id", () => {
@@ -93,14 +93,15 @@ describe("switching agents keeps the closest mode (#1101)", () => {
 	});
 
 	it("takes the next agent's mode of the same kind, as its level when one maps to it", () => {
-		expect(modeOnSwitch(gemini, "supervised", "bypassPermissions")).toEqual({
+		expect(modeOnSwitch(codex, "supervised", "bypassPermissions")).toEqual({
 			accessLevel: "full-access",
 			agentMode: null,
 		});
 	});
 
-	it("drops a pick the next agent has no match for, and changes nothing without a pick", () => {
-		expect(modeOnSwitch(gemini, "auto-edits", "plan")).toEqual({
+	it("uses the supervised level for a plan pick Codex cannot match, and changes nothing without a pick", () => {
+		expect(modeOnSwitch(codex, "auto-edits", "plan")).toEqual({
+			accessLevel: "supervised",
 			agentMode: null,
 		});
 		expect(modeOnSwitch(claude, "auto", null)).toEqual({});

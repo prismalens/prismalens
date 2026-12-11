@@ -122,9 +122,7 @@ test("sign-in-needed counts as started only on a row the probe hands no key", ()
 		detail: null,
 	};
 	assert.deepEqual(
-		["opencode", "claude-code", "codex", "gemini", "deepagents"].filter(
-			keyless,
-		),
+		["opencode", "claude-code", "codex", "deepagents"].filter(keyless),
 		["opencode", "claude-code"],
 	);
 	assert.equal(
@@ -175,7 +173,7 @@ test("an agent that answers another protocol major is held, with the protocol li
 
 test("a probed fact the initialize answer contradicts turns an answering agent red, and says which", () => {
 	const answered = {
-		agentInfo: { name: "gemini", version: "0.60.0" },
+		agentInfo: { name: "copilot", version: "0.60.0" },
 		protocolVersion: 1,
 		modes: null,
 		detail: null,
@@ -184,7 +182,7 @@ test("a probed fact the initialize answer contradicts turns an answering agent r
 	};
 	assert.deepEqual(verdict(answered, { keyless: false, mismatches: [] }), {
 		ok: true,
-		text: "answers ACP (protocol 1, gemini 0.60.0; 0 modes); facts hold",
+		text: "answers ACP (protocol 1, copilot 0.60.0; 0 modes); facts hold",
 	});
 	assert.deepEqual(
 		verdict(answered, {
@@ -193,7 +191,7 @@ test("a probed fact the initialize answer contradicts turns an answering agent r
 		}),
 		{
 			ok: false,
-			text: "answers ACP (protocol 1, gemini 0.60.0; 0 modes); facts differ: images: registry true, agent false",
+			text: "answers ACP (protocol 1, copilot 0.60.0; 0 modes); facts differ: images: registry true, agent false",
 		},
 	);
 });

@@ -183,12 +183,12 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 
 	it("an agent installed after approval is not a recipient until the person adds it", async () => {
 		await approveDocs();
-		installed = ["claude-code", "codex", "gemini"];
-		const before = await service.loadout({ id: "gemini" });
+		installed = ["claude-code", "codex", "copilot"];
+		const before = await service.loadout({ id: "copilot" });
 		expect(before.items.find((i) => i.name === "pl-docs")?.note).toBe("Not a recipient");
-		await service.setMembership("gemini", true);
+		await service.setMembership("copilot", true);
 		const docs = (await service.sharedSet()).servers.find((s) => s.name === "docs");
-		expect(docs?.recipients).toEqual(["claude-code", "codex", "gemini"]);
+		expect(docs?.recipients).toEqual(["claude-code", "codex", "copilot"]);
 	});
 
 	it("refuses a secret in argument 3 that looks like a path (relative, absolute or a base64 token with a slash), and stores nothing", async () => {

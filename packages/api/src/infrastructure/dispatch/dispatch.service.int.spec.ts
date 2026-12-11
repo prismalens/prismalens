@@ -247,7 +247,7 @@ describe("resolveHarnessRunModel (#634, #639)", () => {
 	});
 
 	it("claims no model and no source for a modelVia: unsupported harness", () => {
-		expect(resolveHarnessRunModel("gemini", undefined)).toEqual({});
+		expect(resolveHarnessRunModel("copilot", undefined)).toEqual({});
 	});
 });
 

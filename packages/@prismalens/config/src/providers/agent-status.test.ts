@@ -114,7 +114,7 @@ describe("agentCommand (#1180)", () => {
 	const claude = HARNESS_REGISTRY["claude-code"];
 
 	it("stages each agent's sign-out and change-account lines on linux and win32", () => {
-		const lines = (["claude-code", "codex", "opencode", "gemini"] as const).map(
+		const lines = (["claude-code", "codex", "opencode"] as const).map(
 			(id) => {
 				const row = HARNESS_REGISTRY[id];
 				const at = (args: readonly string[] | undefined, platform: string) =>
@@ -131,7 +131,6 @@ describe("agentCommand (#1180)", () => {
 			["claude-code", "claude auth logout", "claude auth login", "claude auth login"],
 			["codex", "codex logout", "codex login", "codex login"],
 			["opencode", "opencode auth logout", null, null],
-			["gemini", null, "gemini -i '/auth signin'", "gemini -i '/auth signin'"],
 		]);
 	});
 
@@ -221,16 +220,16 @@ describe("installChannelOf (#1180)", () => {
 		});
 		const formula = installChannelOf(
 			{
-				path: "/opt/homebrew/bin/gemini",
-				realPath: "/opt/homebrew/Cellar/gemini-cli/9.9.9/libexec/bin/gemini",
+				path: "/opt/homebrew/bin/codex",
+				realPath: "/opt/homebrew/Cellar/codex/9.9.9/libexec/bin/codex",
 			},
 			where,
-			{ formula: "gemini-cli" },
+			{ formula: "codex" },
 			"darwin",
 		);
-		expect(formula).toEqual({ formula: "gemini-cli" });
-		expect(updateRoute(HARNESS_REGISTRY.gemini, formula, { platform: "darwin" })).toEqual({
-			command: "brew upgrade gemini-cli",
+		expect(formula).toEqual({ formula: "codex" });
+		expect(updateRoute(HARNESS_REGISTRY.codex, formula, { platform: "darwin" })).toEqual({
+			command: "brew upgrade codex",
 		});
 	});
 
@@ -250,14 +249,14 @@ describe("installChannelOf (#1180)", () => {
 
 	it("an unknown path shows the agent's own update line, never another install's command", () => {
 		const found = installChannelOf(
-			{ path: "/home/o/bin/gemini", realPath: "/home/o/bin/gemini" },
+			{ path: "/home/o/bin/codex", realPath: "/home/o/bin/codex" },
 			{ npmPrefix: "/usr/local", brewPrefix: "/opt/homebrew" },
-			{ formula: "gemini-cli" },
+			{ formula: "codex" },
 			"linux",
 		);
 		expect(found).toBeNull();
-		expect(updateRoute(HARNESS_REGISTRY.gemini, found, { platform: "linux" })).toEqual({
-			line: "Download the latest release from github.com/google-gemini/gemini-cli/releases",
+		expect(updateRoute(HARNESS_REGISTRY.codex, found, { platform: "linux" })).toEqual({
+			command: "codex update",
 		});
 	});
 
@@ -279,9 +278,7 @@ describe("updateRoute (#1180)", () => {
 		expect(updateRoute(HARNESS_REGISTRY.codex, "npm", { platform: "win32" })).toEqual({
 			command: "npm i -g @openai/codex@latest",
 		});
-		expect(updateRoute(HARNESS_REGISTRY.gemini, "npm", { platform: "linux" })).toEqual({
-			command: "npm i -g @google/gemini-cli@latest",
-		});
+
 	});
 
 	it("an agent with its own updater runs it whatever the channel", () => {

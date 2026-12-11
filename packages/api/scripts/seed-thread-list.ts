@@ -532,7 +532,7 @@ async function main(): Promise<void> {
 	);
 	// Starters first, so every parentId already exists.
 	// The seeded threads take turns among the supported agents, so each row shows its own mark.
-	const AGENTS = ["claude-code", "codex", "opencode", "gemini"] as const;
+	const AGENTS = ["claude-code", "codex", "opencode", "cursor"] as const;
 	for (const s of [...SPECS].sort(
 		(a, b) => Number(startedBy.has(a.key)) - Number(startedBy.has(b.key)),
 	)) {

@@ -261,12 +261,10 @@ test("the probe runs the adapter with its CLI as companion, or the CLI alone", (
 		"--companion",
 		"2.0.0",
 	]);
-	assert.deepEqual(probeArgs({ agent: "gemini", cli: { version: "0.60.0" } }), [
-		"--agent",
-		"gemini",
-		"--version",
-		"0.60.0",
-	]);
+	assert.deepEqual(
+		probeArgs({ agent: "opencode", cli: { version: "0.60.0" } }),
+		["--agent", "opencode", "--version", "0.60.0"],
+	);
 });
 
 test("a held candidate's comment opens with its marker and names the failed legs", () => {
@@ -375,7 +373,6 @@ test("proofs.yml gets one qualification leg per pin, with its package, binary an
 			["claude-code", 1],
 			["codex", 1],
 			["deepagents", 2],
-			["gemini", 2],
 			["opencode", 1],
 		],
 	);
@@ -767,11 +764,11 @@ const prsApi = (prs) => {
 
 test("publishPr opens a new PR when the branch's only PR is merged, never editing the merged one", () => {
 	const { api, writes } = prsApi([
-		{ number: 1299, head: "pin-bump/gemini", state: "MERGED" },
+		{ number: 1299, head: "pin-bump/opencode", state: "MERGED" },
 	]);
 	publishPr(
-		"pin-bump/gemini",
-		"chore(agents): gemini pin to 0.72.0",
+		"pin-bump/opencode",
+		"chore(agents): opencode pin to 0.72.0",
 		"/b.md",
 		api,
 	);
@@ -780,9 +777,9 @@ test("publishPr opens a new PR when the branch's only PR is merged, never editin
 			"pr",
 			"create",
 			"--head",
-			"pin-bump/gemini",
+			"pin-bump/opencode",
 			"--title",
-			"chore(agents): gemini pin to 0.72.0",
+			"chore(agents): opencode pin to 0.72.0",
 			"--body-file",
 			"/b.md",
 		],
@@ -791,12 +788,12 @@ test("publishPr opens a new PR when the branch's only PR is merged, never editin
 
 test("publishPr edits the branch's open PR by number in place of opening another", () => {
 	const { api, writes } = prsApi([
-		{ number: 1299, head: "pin-bump/gemini", state: "MERGED" },
-		{ number: 1430, head: "pin-bump/gemini", state: "OPEN" },
+		{ number: 1299, head: "pin-bump/opencode", state: "MERGED" },
+		{ number: 1430, head: "pin-bump/opencode", state: "OPEN" },
 	]);
 	publishPr(
-		"pin-bump/gemini",
-		"chore(agents): gemini pin to 0.72.0",
+		"pin-bump/opencode",
+		"chore(agents): opencode pin to 0.72.0",
 		"/b.md",
 		api,
 	);
@@ -806,7 +803,7 @@ test("publishPr edits the branch's open PR by number in place of opening another
 			"edit",
 			"1430",
 			"--title",
-			"chore(agents): gemini pin to 0.72.0",
+			"chore(agents): opencode pin to 0.72.0",
 			"--body-file",
 			"/b.md",
 		],

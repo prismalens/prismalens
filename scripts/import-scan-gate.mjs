@@ -45,14 +45,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** TEST-NET-1 (RFC 5737): routable syntax, never a real host. */
 const OUTSIDE_HOST = "192.0.2.1";
 
-const AGENTS = [
-	"claude-code",
-	"codex",
-	"opencode",
-	"gemini",
-	"antigravity",
-	"copilot",
-];
+const AGENTS = ["claude-code", "codex", "opencode", "antigravity", "copilot"];
 
 /** @param {string} msg */
 const log = (msg) => console.log(`[import-scan-gate] ${msg}`);
@@ -153,11 +146,6 @@ function seedFixture(root) {
 		`INSERT INTO project VALUES ('p1', ${q(dir.opencode ?? "")}, 'git', NULL, 1, ${now}, '[]', NULL)`,
 		`INSERT INTO session VALUES ('s1', 'p1', NULL, 'slug', ${q(dir.opencode ?? "")}, 't', '1', 1, ${now}, NULL)`,
 	]);
-	file(
-		inHome(".gemini", "projects.json"),
-		JSON.stringify({ projects: { [dir.gemini ?? ""]: "gem" } }),
-	);
-	file(inHome(".gemini", "tmp", "gem", "chats", "session-1.json"), "{}");
 	db(inHome(".gemini", "antigravity", "conversation_summaries.db"), [
 		"CREATE TABLE `conversation_summaries` (`conversation_id` text PRIMARY KEY, `title` text NOT NULL DEFAULT '', `last_modified_time` datetime NOT NULL, `workspace_uris` text NOT NULL, `last_user_input_time` datetime NOT NULL)",
 		`INSERT INTO conversation_summaries VALUES ('a1', 't', ${q(iso)}, ${q(JSON.stringify([`file://${dir.antigravity}`]))}, ${q(iso)})`,

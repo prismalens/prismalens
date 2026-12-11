@@ -152,8 +152,6 @@ export interface AgentFacts {
 	tested?: { version: string; date: string; companion?: string };
 	/** Its entries in the bundled ACP registry, so Add agent never lists it twice (#911). */
 	acpRegistryIds?: readonly string[];
-	/** What the run view says when PrismaLens's tools did not reach this agent (#848). */
-	toolsHint?: { text: string };
 	/** PrismaLens's tools come as a core plus `pl_tools_search`, on only where the scripted-model matrix measured it (#848). */
 	harnessToolSearch?: true;
 	/** Minutes the agent's prompt cache lives idle; null when no source states it (#1024). */

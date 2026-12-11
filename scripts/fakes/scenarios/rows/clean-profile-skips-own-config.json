@@ -13,8 +13,7 @@
 			"project-hook",
 			"user-hook",
 			"user-prompt-hook"
-		],
-		"gemini": ["mcp-project", "mcp-user"]
+		]
 	},
 	"na": {
 		"codex": "Codex 0.171.0 starts the user's, the repo's and plugins' MCP servers at a turn although CODEX_CONFIG turns them off",

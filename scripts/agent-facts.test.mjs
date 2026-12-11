@@ -36,16 +36,16 @@ const registry = {
 			},
 		},
 	},
-	gemini: {
-		id: "gemini",
-		channel: { npm: "@google/gemini-cli" },
+	opencode: {
+		id: "opencode",
+		channel: { npm: "opencode-ai" },
 		facts: { images: fact("probe", "0.60.0", null) },
 	},
 	local: { id: "local" },
 };
 const pins = {
 	"@anthropic-ai/claude-code": "2.1.318",
-	"@google/gemini-cli": "0.60.0",
+	"opencode-ai": "0.60.0",
 };
 const adapters = { "@agentclientprotocol/claude-agent-acp": "0.100.0" };
 
@@ -53,7 +53,7 @@ test("a row's facts are due on its CLI pin and, for an adapter row, its adapter 
 	assert.deepEqual(
 		[
 			pinnedAt(registry["claude-code"], pins, adapters),
-			pinnedAt(registry.gemini, pins, adapters),
+			pinnedAt(registry.opencode, pins, adapters),
 			pinnedAt(registry.local, pins, adapters),
 		],
 		[

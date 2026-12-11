@@ -324,10 +324,6 @@ const NO_SANDBOX: Partial<Record<HarnessId, SandboxCheck>> = {
 		state: "none",
 		reason: "deepagents runs commands on this machine with no sandbox",
 	},
-	gemini: {
-		state: "unknown",
-		reason: "PrismaLens does not check Gemini CLI's sandbox yet",
-	},
 	local: {
 		state: "unknown",
 		reason: "PrismaLens does not know whether a local agent has a sandbox",

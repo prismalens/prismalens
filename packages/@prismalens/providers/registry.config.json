@@ -9,7 +9,7 @@
 		"file": "stored-ids.tsv",
 		"kind": "provider",
 		"field": "stored",
-		"retired": ["agent.kiro", "agent.qwen", "agent.goose"]
+		"retired": ["agent.kiro", "agent.qwen", "agent.goose", "agent.gemini"]
 	},
 	"label": "registry-approved",
 	"protected": [

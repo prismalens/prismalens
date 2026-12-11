@@ -7,7 +7,6 @@ import { codex } from "./agents/codex.js";
 import { copilot } from "./agents/copilot.js";
 import { cursor } from "./agents/cursor.js";
 import { deepagents } from "./agents/deepagents.js";
-import { gemini } from "./agents/gemini.js";
 import { grok } from "./agents/grok.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
@@ -20,7 +19,6 @@ export const AGENT_IDS = [
 	"opencode",
 	"claude-code",
 	"codex",
-	"gemini",
 	"cursor",
 	"antigravity",
 	"copilot",
@@ -178,7 +176,6 @@ export const AGENT_ROWS = [
 	opencode,
 	claudeCode,
 	codex,
-	gemini,
 	cursor,
 	antigravity,
 	copilot,

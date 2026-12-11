@@ -122,42 +122,6 @@
 				"reject": "decline"
 			}
 		},
-		"gemini": {
-			"version": {
-				"binary": "0.71.1",
-				"companion": null,
-				"source": "providers agent/gemini/pin.json cli"
-			},
-			"loadSession": true,
-			"loadSessionSource": "agent-host agents/gemini.ts facts.loadSession (probe)",
-			"modeVia": "modes",
-			"modes": [
-				{ "id": "default", "name": "Default" },
-				{ "id": "autoEdit", "name": "Auto Edit" },
-				{ "id": "yolo", "name": "YOLO" }
-			],
-			"currentMode": "default",
-			"supervisedMode": "default",
-			"modesSource": "agent-host agents/gemini.ts levels and modeNames",
-			"permission": {
-				"dialect": "gemini-cli",
-				"verified": "source",
-				"source": "https://raw.githubusercontent.com/google-gemini/gemini-cli/v0.71.1/packages/cli/src/acp/acpUtils.ts",
-				"note": "An `exec` confirmation with always-allow on and permanent approval off; ids are ToolConfirmationOutcome in packages/core/src/tools/tools.ts.",
-				"options": [
-					{
-						"optionId": "proceed_always",
-						"name": "Allow for this session",
-						"kind": "allow_always"
-					},
-					{ "optionId": "proceed_once", "name": "Allow", "kind": "allow_once" },
-					{ "optionId": "cancel", "name": "Reject", "kind": "reject_once" }
-				],
-				"once": "proceed_once",
-				"always": "proceed_always",
-				"reject": "cancel"
-			}
-		},
 		"cursor": {
 			"version": {
 				"binary": "2026.11.22",

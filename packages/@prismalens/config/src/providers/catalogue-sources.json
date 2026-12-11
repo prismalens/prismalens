@@ -5,6 +5,5 @@
 		"freeIsTraining": true
 	},
 	"claude-code": { "providers": ["anthropic"] },
-	"codex": { "providers": ["openai"] },
-	"gemini": { "providers": ["google"] }
+	"codex": { "providers": ["openai"] }
 }

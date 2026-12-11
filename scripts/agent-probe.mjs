@@ -38,7 +38,6 @@ const PINS = readPins();
 /** Keys that get an agent past its own start-up key check; none ever reaches a model (#914). */
 const PROBE_ENV = {
 	codex: () => ({ CODEX_API_KEY: "probe-no-model" }),
-	gemini: () => ({ GEMINI_API_KEY: "probe-no-model" }),
 	// deepagents has no config-folder variable in the registry; its own empty profile instead.
 	deepagents: (home) => ({
 		OPENAI_API_KEY: "probe-no-model",

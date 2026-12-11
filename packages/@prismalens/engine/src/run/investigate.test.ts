@@ -872,14 +872,14 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(sessions).toEqual([{ sessionId: "ses_old", loadSession: true }]);
 	});
 
-	it("a follow-up on gemini-cli starts a fresh session seeded with the stored conversation, never its load (#942)", async () => {
+	it("a follow-up on Gemini CLI added as a local agent starts a fresh session seeded with the stored conversation, never its load (#942)", async () => {
 		const reopens: { path: string; replayed: number }[] = [];
 		const { events, runDir } = await collect("resume", {
 			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_AGENT_NAME: "gemini-cli" },
 			resume: {
 				sessionId: "ses_old",
-				fresh: async () => ({ text: "STORED: the pool", from: "gemini", carried: "alert, 1 message", omitted: null }),
-				via: { harness: "gemini", model: null, accessLevel: null },
+				fresh: async () => ({ text: "STORED: the pool", from: "local", carried: "alert, 1 message", omitted: null }),
+				via: { harness: "local", model: null, accessLevel: null },
 				text: "Why the pool?",
 				mode: "queue",
 				heads: [],
@@ -890,7 +890,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(events[0]).toMatchObject({ kind: "session_opened", how: "load_broken", carried: "alert, 1 message" });
 		expect(events[1]).toMatchObject({
 			kind: "operator_message",
-			via: { harness: "gemini", handoff: { from: "gemini", carried: "alert, 1 message" } },
+			via: { harness: "local", handoff: { from: "local", carried: "alert, 1 message" } },
 		});
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
 		expect(wire).not.toContain("session/load");

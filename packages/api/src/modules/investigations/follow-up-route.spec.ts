@@ -110,11 +110,11 @@ describe("handoffPreflight: a failure names the fix", () => {
 	it("a model the agent cannot take: pick another model", () => {
 		expect(
 			handoffPreflight(
-				"gemini",
+				"copilot",
 				{
 					runnable: false,
 					failure: "model-unsupported",
-					reason: "Gemini CLI cannot take a model.",
+					reason: "GitHub Copilot cannot take a model.",
 				},
 				null,
 			)?.fix,

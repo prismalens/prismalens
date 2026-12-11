@@ -5,7 +5,7 @@ The words the investigation engine uses, so modules and reviews name things the 
 **Supervisor**: our thin, deterministic orchestrator. It starts a harness, reads its events and
 synthesizes the report. No ReAct loop. _Avoid_: orchestrator-agent, controller.
 
-**Harness**: a coding agent the user already runs (Claude Code, Codex, OpenCode, Gemini CLI),
+**Harness**: a coding agent the user already runs (Claude Code, Codex, OpenCode, Cursor),
 as the supervisor drives it to perform one investigation in its own shell. _Avoid_: executor, worker.
 
 **Branch**: one harness run, one slice of an investigation. Today an investigation has one.

@@ -13,7 +13,7 @@ import {
 	SCENARIOS_DIR,
 } from "../../../../scripts/fakes/scripted-model.mjs";
 
-const AGENTS = ["opencode", "claude-code", "codex", "gemini", "deepagents"];
+const AGENTS = ["opencode", "claude-code", "codex", "deepagents"];
 
 function jsonFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {

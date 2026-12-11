@@ -206,103 +206,13 @@ approval_policy = "on-request"
 		});
 	});
 
-	describe("Gemini CLI", () => {
-		it("maps default, auto_edit, plan and other values per §3", () => {
-			const home = tmp("gemini-modes");
-			const settingsFile = join(home, ".gemini", "settings.json");
-
-			// default
-			write(settingsFile, JSON.stringify({ general: { defaultApprovalMode: "default" } }));
-			const resDefault = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(resDefault.permission).toEqual({
-				level: "supervised",
-				file: "~/.gemini/settings.json",
-				value: "default",
-			});
-
-			// auto_edit and yolo map to their levels; trust is the user's own (#817, #907)
-			write(settingsFile, JSON.stringify({ general: { defaultApprovalMode: "auto_edit" } }));
-			const resAutoEdit = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(resAutoEdit.permission).toEqual({
-				level: "auto-edits",
-				file: "~/.gemini/settings.json",
-				value: "auto_edit",
-			});
-			write(settingsFile, JSON.stringify({ general: { defaultApprovalMode: "yolo" } }));
-			const resYolo = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(resYolo.permission).toEqual({
-				level: "full-access",
-				file: "~/.gemini/settings.json",
-				value: "yolo",
-			});
-
-			// plan
-			write(settingsFile, JSON.stringify({ general: { defaultApprovalMode: "plan" } }));
-			const resPlan = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(resPlan.permission).toEqual({
-				level: null,
-				file: "~/.gemini/settings.json",
-				value: "plan",
-			});
-
-			// other string
-			write(settingsFile, JSON.stringify({ general: { defaultApprovalMode: "custom-mode" } }));
-			const resOther = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(resOther.permission).toEqual({
-				level: null,
-				file: "~/.gemini/settings.json",
-				value: "custom-mode",
-			});
-		});
-
-		it("prefers system settings over user settings and respects GEMINI_CLI_HOME", () => {
-			const home = tmp("gemini-home");
-			const customHome = tmp("gemini-cli-home");
-			const systemFile = join(tmp("gemini-sys"), "settings.json");
-
-			write(systemFile, JSON.stringify({ general: { defaultApprovalMode: "plan" } }));
-			write(join(customHome, ".gemini", "settings.json"), JSON.stringify({ general: { defaultApprovalMode: "default" } }));
-			write(join(home, ".gemini", "settings.json"), JSON.stringify({ general: { defaultApprovalMode: "auto_edit" } }));
-
-			// System overrides user
-			const resSys = localDefault(
-				"gemini",
-				{ HOME: home, GEMINI_CLI_HOME: customHome },
-				{ geminiSystemFile: systemFile },
-			);
-			expect(resSys.permission?.value).toBe("plan");
-			expect(resSys.permission?.file).toBe(systemFile);
-
-			// Without system, GEMINI_CLI_HOME overrides HOME
-			const resUser = localDefault(
-				"gemini",
-				{ HOME: home, GEMINI_CLI_HOME: customHome },
-				{ geminiSystemFile: null },
-			);
-			expect(resUser.permission?.level).toBe("supervised");
-			expect(resUser.permission?.file).toBe(join(customHome, ".gemini", "settings.json"));
-		});
-
-		it("loads from fixture file", () => {
-			const home = tmp("gemini-fixture-home");
-			const settingsFile = join(home, ".gemini", "settings.json");
-			mkdirSync(dirname(settingsFile), { recursive: true });
-			copyFileSync(join(FIXTURES_DIR, "gemini-settings.json"), settingsFile);
-
-			const res = localDefault("gemini", { HOME: home }, { geminiSystemFile: null });
-			expect(res.permission?.level).toBe("supervised");
-		});
-	});
-
 	describe("error handling and deepagents", () => {
 		it("returns NONE when key is missing", () => {
 			const home = tmp("missing-keys");
 			write(join(home, ".claude", "settings.json"), JSON.stringify({}));
-			write(join(home, ".gemini", "settings.json"), JSON.stringify({}));
 			write(join(home, ".config", "opencode", "opencode.json"), JSON.stringify({}));
 
 			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null })).toEqual({ permission: null });
-			expect(localDefault("gemini", { HOME: home }, { geminiSystemFile: null })).toEqual({ permission: null });
 			expect(localDefault("opencode", { HOME: home })).toEqual({ permission: null });
 		});
 
@@ -313,16 +223,13 @@ approval_policy = "on-request"
 
 			write(join(home, ".claude", "settings.json"), "{ invalid json ");
 			write(join(home, ".codex", "config.toml"), "invalid toml == [");
-			write(join(home, ".gemini", "settings.json"), "{ broken json ");
 			write(join(home, ".config", "opencode", "opencode.json"), "{ bad json ");
 
 			expect(localDefault("claude-code", { HOME: home }, { claudeManagedDir: null, onDebug })).toEqual({ permission: null });
 			expect(localDefault("codex", { HOME: home }, { onDebug })).toEqual({ permission: null });
-			expect(localDefault("gemini", { HOME: home }, { geminiSystemFile: null, onDebug })).toEqual({ permission: null });
 			expect(localDefault("opencode", { HOME: home }, { onDebug })).toEqual({ permission: null });
 
 			expect(debugMsgs.some((m) => m.includes(join(".codex", "config.toml")))).toBe(true);
-			expect(debugMsgs.some((m) => m.includes(join(".gemini", "settings.json")))).toBe(true);
 		});
 
 		it("returns null for deepagents, and for OpenCode whose permission default is not read", () => {

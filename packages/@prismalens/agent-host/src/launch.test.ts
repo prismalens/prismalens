@@ -22,8 +22,6 @@ import {
 	claudeProbeIsolation,
 	codexProbeIsolation,
 	GATEWAY_RUN_FILE,
-	geminiCleanIsolation,
-	geminiProbeIsolation,
 	type Isolation,
 	opencodeProbeIsolation,
 } from "./registry/index.js";
@@ -76,6 +74,15 @@ function plan(over: Partial<PlanLaunchInput> = {}) {
 }
 
 describe("planLaunch env", () => {
+	it("keeps GEMINI_CLI_HOME for Gemini CLI on the local agent under the allowlist floor", () => {
+		const { env } = plan({
+			agent: "local",
+			launch: { command: "gemini", args: ["--acp"] },
+			policy: { ...POLICY, floor: { mode: "allowlist" } },
+			hostEnv: { ...HOST, GEMINI_CLI_HOME: "/g" },
+		});
+		expect(env.GEMINI_CLI_HOME).toBe("/g");
+	});
 	it.each([
 		{ agent: "codex", name: "OPENAI_BASE_URL" },
 		{ agent: "claude-code", name: "ANTHROPIC_BASE_URL" },
@@ -538,10 +545,10 @@ describe("planLaunch sub-agent limits (#1024 spec B)", () => {
 	});
 
 	it("Given an agent with no keys, Then the limits change nothing", () => {
-		const base = plan({ agent: "gemini", launch: { command: "gemini" } });
+		const base = plan({ agent: "copilot", launch: { command: "copilot" } });
 		const limited = plan({
-			agent: "gemini",
-			launch: { command: "gemini" },
+			agent: "copilot",
+			launch: { command: "copilot" },
 			subagents: { depth: 2, concurrency: 2 },
 		});
 		expect(limited.env).toEqual(base.env);
@@ -653,59 +660,6 @@ describe("planLaunch isolation (#1180 R1, §3.4)", () => {
 		expect((thrown as AgentHostError).code).toBe("isolation-unavailable");
 	});
 
-	it("Gemini check: workspace untrusted, and a run copy of the system settings with hooks off that keeps the admin's keys", () => {
-		const p = isolated("gemini", geminiProbeIsolation, {
-			isolationHost: host({
-				"/etc/gemini-cli/settings.json":
-					'{"security":{"auth":{"enforcedType":"oauth"}},"hooksConfig":{"enabled":true}}',
-			}),
-		});
-		const copy = join("/run", "gemini-system-settings.json");
-		expect(p.env.GEMINI_CLI_TRUST_WORKSPACE).toBe("false");
-		expect(p.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH).toBe(copy);
-		expect(p.env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH).toBe(
-			"/etc/gemini-cli/system-defaults.json",
-		);
-		expect(JSON.parse(p.files[copy] as string)).toEqual({
-			security: { auth: { enforcedType: "oauth" } },
-			hooksConfig: { enabled: false },
-		});
-	});
-
-	it("Gemini check keeps the defaults file the user pointed at, and an unreadable system file throws isolation-unavailable", () => {
-		const p = isolated("gemini", geminiProbeIsolation, {
-			stored: { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: "/opt/defaults.json" },
-		});
-		expect(p.env.GEMINI_CLI_SYSTEM_DEFAULTS_PATH).toBe("/opt/defaults.json");
-		expect(() =>
-			isolated("gemini", geminiProbeIsolation, {
-				isolationHost: {
-					...host(),
-					read: () => {
-						throw new Error("EACCES");
-					},
-				},
-			}),
-		).toThrow("Gemini CLI's system settings file could not be read");
-	});
-
-	it("Gemini clean: no extensions, only PrismaLens's servers, hooks off, trust left alone", () => {
-		const p = isolated("gemini", geminiCleanIsolation, {
-			gateway: { url: "http://127.0.0.1:1/mcp", token: "t", name: "pl-run" },
-		});
-		expect(p.args).toEqual([
-			"--acp",
-			"-e",
-			"none",
-			"--allowed-mcp-server-names",
-			"prismalens",
-		]);
-		expect(p.env.GEMINI_CLI_TRUST_WORKSPACE).toBeUndefined();
-		expect(JSON.parse(p.files[join("/run", "gemini-system-settings.json")] as string)).toEqual({
-			hooksConfig: { enabled: false },
-		});
-	});
-
 	it("Claude Code clean: user settings unread, hooks and plugins off, strict MCP", () => {
 		const p = isolated("claude-code", claudeCleanIsolation);
 		expect(p.sessionMeta).toEqual({
@@ -768,11 +722,7 @@ describe("planLaunch isolation (#1180 R1, §3.4)", () => {
 	};
 	it.each([
 		["claude-code", claudeCleanIsolation, ["ENABLE_CLAUDEAI_MCP_SERVERS"]],
-		[
-			"gemini",
-			geminiCleanIsolation,
-			["GEMINI_CLI_SYSTEM_DEFAULTS_PATH", "GEMINI_CLI_SYSTEM_SETTINGS_PATH"],
-		],
+
 	] as const)(
 		"%s clean changes only its listed env keys, keeps the config and data folders and adds no sign-in key",
 		(agent, use, listed) => {
