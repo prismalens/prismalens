@@ -46,7 +46,7 @@ import {
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge } from "@/lib/desktop";
-import { bindingOf, isMac, keyCaps, shortcutForAction } from "@/lib/shortcuts";
+import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -72,15 +72,9 @@ const MOD_KEYS = new Set(
 	),
 );
 
-/** How a keyboard user gets out of the frame, which takes Tab and Escape: the commands key, remaps included. */
-function leaveHint(): string | undefined {
-	const s = shortcutForAction("app.search");
-	const caps = s ? keyCaps(bindingOf(s.id))[0] : undefined;
-	// A key without Ctrl, Cmd or Alt goes to the page, so it is no way out.
-	if (!caps?.some((c) => ["Ctrl", "Cmd", "Alt", "Meta"].includes(c)))
-		return undefined;
-	return `Your keys go to the page. ${caps.join("+")} opens commands.`;
-}
+/** The frame takes Tab, Escape and any remapped plain key, so its way out is fixed: Escape twice. */
+const LEAVE_HINT = "Your keys go to the page. Press Escape twice to leave.";
+const LEAVE_WITHIN_MS = 500;
 
 /** A key on the frame as the page's input, or null when the app keeps it. */
 function pageKey(e: KeyboardEvent): BrowserInput | null {
@@ -473,9 +467,21 @@ export function LiveView({
 			return null;
 		return { x, y };
 	};
+	const strip = useRef<HTMLDivElement>(null);
+	const lastEscape = useRef(Number.NEGATIVE_INFINITY);
 	const onKey = (e: KeyboardEvent) => {
 		const key = pageKey(e);
 		if (!key) return;
+		if (key.kind === "key" && key.key === "Escape") {
+			const now = Date.now();
+			const leave = now - lastEscape.current <= LEAVE_WITHIN_MS;
+			lastEscape.current = leave ? Number.NEGATIVE_INFINITY : now;
+			if (leave) {
+				e.preventDefault();
+				strip.current?.querySelector("button")?.focus();
+				return;
+			}
+		}
 		actions.input(tab.id, key);
 		e.preventDefault();
 	};
@@ -490,8 +496,9 @@ export function LiveView({
 			});
 	};
 
-	const strip = (
+	const controls = (
 		<div
+			ref={strip}
 			className="mx-2 mb-1 flex shrink-0 flex-wrap items-center @sm:flex-nowrap gap-x-2 gap-y-0.5 rounded-control bg-surface-2 px-2.5 py-1.5 text-meta"
 			data-testid="browser-control-strip"
 			data-owner={live.owner}
@@ -542,10 +549,10 @@ export function LiveView({
 		<div className="@container flex min-h-0 flex-1 flex-col">
 			{menu ? (
 				<Surface id="browser.tab" ctx={menu}>
-					{strip}
+					{controls}
 				</Surface>
 			) : (
-				strip
+				controls
 			)}
 			<div
 				ref={area}
@@ -557,7 +564,7 @@ export function LiveView({
 						tabIndex={0}
 						role="application"
 						aria-label={`Page: ${live.title || live.url}`}
-						aria-description={leaveHint()}
+						aria-description={LEAVE_HINT}
 						className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
 						onKeyDown={onKey}
 						onPaste={onPaste}

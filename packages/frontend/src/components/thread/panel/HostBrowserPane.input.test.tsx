@@ -30,6 +30,7 @@ const tab: BrowserTab = {
 async function withFrame(
 	platform: string,
 	run: (frame: HTMLElement, input: ReturnType<typeof vi.fn>) => Promise<void>,
+	owner: BrowserTab["owner"] = "human",
 ) {
 	const original = Object.getOwnPropertyDescriptor(navigator, "platform");
 	Object.defineProperty(navigator, "platform", {
@@ -44,7 +45,7 @@ async function withFrame(
 		await act(async () =>
 			root.render(
 				<LiveView
-					tab={tab}
+					tab={{ ...tab, owner }}
 					frame={{
 						src: "data:image/jpeg;base64,AA==",
 						width: 1000,
@@ -117,7 +118,7 @@ it.each([
 				cancelable: true,
 			});
 			const escapeKey = new KeyboardEvent("keydown", {
-				key: "escapeKey",
+				key: "Escape",
 				[modifier]: true,
 				bubbles: true,
 				cancelable: true,
@@ -142,37 +143,136 @@ it.each([
 		});
 	},
 );
-it("omits the exit description when commands are remapped to a plain key", async () => {
-	const shortcut = shortcutForAction("app.search");
-	if (!shortcut) throw new Error("app.search shortcut missing");
-	setRemaps({ [shortcut.id]: "p" });
-	await withFrame("Win32", async (frame) => {
-		expect(frame.getAttribute("aria-description")).toBe(null);
-	});
-});
-it("describes the modified command shortcut after remapping on Windows", async () => {
-	const shortcut = shortcutForAction("app.search");
-	if (!shortcut) throw new Error("app.search shortcut missing");
-	setRemaps({ [shortcut.id]: "Mod+P" });
-	await withFrame("Win32", async (frame) => {
-		expect(frame.getAttribute("aria-description")).toBe(
-			"Your keys go to the page. Ctrl+P opens commands.",
+it("sends a plain Escape to the page and keeps focus on the frame", async () => {
+	await withFrame("Win32", async (frame, input) => {
+		await act(async () =>
+			frame.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				}),
+			),
 		);
+		expect(input.mock.calls).toEqual([[{ kind: "key", key: "Escape" }]]);
+		expect(document.activeElement).toBe(frame);
 	});
 });
 
-it("describes Ctrl+K as the way to open commands on Windows", async () => {
-	await withFrame("Win32", async (frame) => {
-		expect(frame.getAttribute("aria-description")).toBe(
-			"Your keys go to the page. Ctrl+K opens commands.",
-		);
-	});
+it.each([
+	["human", "browser-hand-back"],
+	["agent", "browser-take-control"],
+] as const)(
+	"two quick Escapes send one key and focus the %s control",
+	async (owner, controlId) => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+		try {
+			await withFrame(
+				"Win32",
+				async (frame, input) => {
+					const control = document.querySelector<HTMLElement>(
+						`[data-testid="${controlId}"]`,
+					);
+					if (!control) throw new Error(`missing ${controlId}`);
+					await act(async () =>
+						frame.dispatchEvent(
+							new KeyboardEvent("keydown", {
+								key: "Escape",
+								bubbles: true,
+								cancelable: true,
+							}),
+						),
+					);
+					now.mockReturnValue(1400);
+					await act(async () =>
+						frame.dispatchEvent(
+							new KeyboardEvent("keydown", {
+								key: "Escape",
+								bubbles: true,
+								cancelable: true,
+							}),
+						),
+					);
+					expect(input.mock.calls).toEqual([[{ kind: "key", key: "Escape" }]]);
+					expect(document.activeElement).toBe(control);
+				},
+				owner,
+			);
+		} finally {
+			now.mockRestore();
+		}
+	},
+);
+
+it("sends both Escapes 600 ms apart and keeps focus on the frame", async () => {
+	const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+	try {
+		await withFrame("Win32", async (frame, input) => {
+			await act(async () =>
+				frame.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Escape",
+						bubbles: true,
+						cancelable: true,
+					}),
+				),
+			);
+			now.mockReturnValue(1600);
+			await act(async () =>
+				frame.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Escape",
+						bubbles: true,
+						cancelable: true,
+					}),
+				),
+			);
+			expect(input.mock.calls).toEqual([
+				[{ kind: "key", key: "Escape" }],
+				[{ kind: "key", key: "Escape" }],
+			]);
+			expect(document.activeElement).toBe(frame);
+		});
+	} finally {
+		now.mockRestore();
+	}
 });
 
-it("describes Cmd+K as the way to open commands on Mac", async () => {
-	await withFrame("MacIntel", async (frame) => {
-		expect(frame.getAttribute("aria-description")).toBe(
-			"Your keys go to the page. Cmd+K opens commands.",
+it.each([
+	["Win32", undefined],
+	["Win32", "Q"],
+	["Win32", "Mod+P"],
+	["MacIntel", undefined],
+	["MacIntel", "Q"],
+	["MacIntel", "Mod+P"],
+])(
+	"describes the double Escape exit on %s with remap %s",
+	async (platform, remap) => {
+		const shortcut = shortcutForAction("app.search");
+		if (!shortcut) throw new Error("app.search shortcut missing");
+		setRemaps(remap ? { [shortcut.id]: remap } : {});
+		await withFrame(platform, async (frame) => {
+			expect(frame.getAttribute("aria-description")).toBe(
+				"Your keys go to the page. Press Escape twice to leave.",
+			);
+		});
+	},
+);
+
+it("sends q to the page when commands are remapped to Q", async () => {
+	const shortcut = shortcutForAction("app.search");
+	if (!shortcut) throw new Error("app.search shortcut missing");
+	setRemaps({ [shortcut.id]: "Q" });
+	await withFrame("Win32", async (frame, input) => {
+		await act(async () =>
+			frame.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "q",
+					bubbles: true,
+					cancelable: true,
+				}),
+			),
 		);
+		expect(input.mock.calls).toEqual([[{ kind: "text", text: "q" }]]);
 	});
 });
