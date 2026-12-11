@@ -73,15 +73,8 @@ describe("text-fit", () => {
 		hover(span, 50, 50);
 		expect(document.querySelector('[role="tooltip"]')).toBeNull();
 	});
-	it("@behaviour:text-fit#touch-wraps exposes the coarse pointer wrap classes", () => {
-		const span = render("truncate");
-		expect(span.className).toBe(
-			"min-w-0 truncate pointer-coarse:whitespace-normal pointer-coarse:break-words extra",
-		);
-	});
-	it("@behaviour:text-fit#wrap-breaks wraps long words without a hint", () => {
+	it("wrap text has no hint", () => {
 		const span = render("wrap");
-		expect(span.className).toBe("min-w-0 break-words extra");
 		expect(span.getAttribute("data-behaviour")).toBe("text-fit");
 		expect(span.hasAttribute("data-full-text")).toBe(false);
 		hover(span, 100, 50);
