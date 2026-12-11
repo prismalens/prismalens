@@ -124,13 +124,15 @@ export function composeRestartMessage(f: RestartFacts): string {
 	parts.push(...f.workspace.map(workspaceLine));
 	if (f.snapshot === "unavailable")
 		parts.push("The pre-run evidence snapshot is unavailable.");
+	// A provider note never quotes the message: it may have taken effect (#1334 OBJ-013).
+	const question = f.cause === "provider" ? undefined : f.question;
 	parts.push(
-		f.turn === "answer" && f.question
-			? `You were answering: "${f.question}". Answer it.`
-			: f.question
-				? `You were acting on: "${f.question}". Carry on with it.`
-				: f.cause === "provider"
-					? "Carry on from your last step."
+		f.cause === "provider"
+			? "Carry on from your last step."
+			: f.turn === "answer" && question
+				? `You were answering: "${question}". Answer it.`
+				: question
+					? `You were acting on: "${question}". Carry on with it.`
 					: "Continue the investigation from your last step.",
 	);
 	const text = parts.join(" ");
