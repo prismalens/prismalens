@@ -91,7 +91,16 @@ describe("observeSqliteCalls", () => {
 	it("still reports a call the worker rejects", async () => {
 		const db = await open();
 		calls.length = 0;
-		await expect(db.queryRaw(select("SELEKT nonsense"))).rejects.toThrow();
+		await expect(db.queryRaw(select("SELEKT nonsense"))).rejects.toMatchObject({
+			name: "DriverAdapterError",
+			message: 'near "SELEKT": syntax error',
+			cause: {
+				kind: "sqlite",
+				extendedCode: 1,
+				originalCode: "SQLITE_ERROR",
+				originalMessage: 'near "SELEKT": syntax error',
+			},
+		});
 
 		expect(calls.map((c) => [c.kind, c.ahead])).toEqual([["queryRaw", 0]]);
 		expect(calls[0]?.waitedMs).toBeGreaterThan(0);
