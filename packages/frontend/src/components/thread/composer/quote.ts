@@ -181,11 +181,20 @@ export function openThreadAt(threadId: string, key?: string) {
 }
 
 type ItemJumper = (key: string) => void | Promise<void>;
+type ItemFinder = (line: string) => string | null;
 let jumpToItem: ItemJumper | null = null;
+let findItem: ItemFinder | null = null;
 
-/** The thread page's jump to a message by key, which loads the page around it when it is not rendered. */
-export function setItemJumper(next: ItemJumper | null) {
+/**
+ * The thread page's jump to a message by key, which loads the page around it when it is
+ * not rendered, and its lookup of the key whose text holds a line.
+ */
+export function setItemJumper(
+	next: ItemJumper | null,
+	find: ItemFinder | null = null,
+) {
 	jumpToItem = next;
+	findItem = find;
 }
 
 /** A quote's source: its message on its own thread's page, opened at the message from anywhere else. */
@@ -199,10 +208,10 @@ export function showQuoteSource(q: Quote) {
 /** Scrolls the transcript to the message a quote came from, found by its first line. */
 export function scrollToQuote(q: Quote) {
 	const line = firstLine(q).slice(0, 80);
+	if (!line) return;
 	const root = document.querySelector('[data-testid="transcript"]');
-	if (!root || !line) return;
-	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-	for (let n = walker.nextNode(); n; n = walker.nextNode())
+	const walker = root && document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	for (let n = walker?.nextNode(); n; n = walker?.nextNode())
 		if (n.textContent?.includes(line)) {
 			const source = n.parentElement;
 			const key = source?.closest("[data-at]")?.getAttribute("data-at");
@@ -210,6 +219,9 @@ export function scrollToQuote(q: Quote) {
 			else source?.scrollIntoView({ block: "center" });
 			return;
 		}
+	// A virtualized transcript draws only the rows near the view: then the page's loaded rows.
+	const found = findItem?.(line);
+	if (found && jumpToItem) void jumpToItem(found);
 }
 
 export type NewThreadSearch = {

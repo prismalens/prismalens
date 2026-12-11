@@ -2,6 +2,11 @@
 	"//": "WARN and ERROR lines the ubuntu unit-test steps may print (scripts/warnings-gate.mjs, #1372). Each names today's offenders; a new file or message fails.",
 	"allow": [
 		{
+			"match": "^nest: \\[ExceptionsHandler\\] Error: job enqueue failed$",
+			"why": "provider-stops.int.spec makes a skip's job enqueue throw on purpose, to show its set-aside marker rolls back with the admission",
+			"ref": "#1334"
+		},
+		{
 			"match": "^nest: \\[DispatchService\\] Could not settle run [0-9a-f-]{36} at boot: the disk went away$",
 			"why": "dispatch.service.int.spec fails boot's cut write on purpose, to show the next boot ends the run with its cut",
 			"ref": "#1334"

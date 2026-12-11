@@ -7,6 +7,7 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	INTERRUPT_CAUSES,
+	ResumeCutSchema,
 	SessionOpeningSchema,
 } from "./investigation.js";
 import { EventKeySchema, parseCursor, QueryFlagSchema, searchableText } from "./thread-window.js";
@@ -20,6 +21,7 @@ import {
 	interruptedStatus,
 	interruptedWhen,
 	parseEventKey,
+	withoutSetAside,
 } from "./thread-window-values.js";
 
 describe("thread-window schemas and helpers", () => {
@@ -472,8 +474,15 @@ describe("indexEntryOf never shows a stop's stored text (#1101 category 23)", ()
 });
 
 describe("a cut turn's cause words (#1334 L3)", () => {
-	it("INTERRUPT_CAUSES lists all five PR3 causes in order", () => {
-		expect(INTERRUPT_CAUSES).toEqual(["restart", "agent_exit", "sign_in", "sleep", "reopen"]);
+	it("INTERRUPT_CAUSES lists all six causes in order, provider last", () => {
+		expect(INTERRUPT_CAUSES).toEqual([
+			"restart",
+			"agent_exit",
+			"sign_in",
+			"sleep",
+			"reopen",
+			"provider",
+		]);
 	});
 
 	it.each([
@@ -652,5 +661,89 @@ describe("SessionOpening.lost and error.reopen (#1334 L3-04)", () => {
 			reopen: { kind: "unknown", said: "boom" },
 		});
 		expect(badKind.success).toBe(false);
+	});
+});
+
+describe("L3-03 provider interrupt cause and ResumeCutSchema.skip (#1334)", () => {
+	it("interruptedLabel(provider) reads the exact label", () => {
+		expect(interruptedLabel("provider")).toBe("Interrupted: the provider refused the message");
+	});
+
+	it("interruptedWhen(provider, agent) names the agent's model provider", () => {
+		expect(interruptedWhen("provider", "Codex")).toBe("Codex's model provider refused the message");
+	});
+
+	it("interruptedStatus(provider) reads the exact status", () => {
+		expect(interruptedStatus("provider")).toBe("Provider refused the message");
+	});
+
+	it("INTERRUPT_CAUSES includes provider", () => {
+		expect(INTERRUPT_CAUSES).toContain("provider");
+	});
+
+	it("ResumeCutSchema defaults skip to false and accepts skip: true", () => {
+		expect(ResumeCutSchema.parse({ turnId: "t-1" })).toEqual({
+			turnId: "t-1",
+			skip: false,
+		});
+		expect(ResumeCutSchema.parse({ turnId: "t-1", skip: true })).toEqual({
+			turnId: "t-1",
+			skip: true,
+		});
+	});
+});
+
+describe("withoutSetAside and the turn_set_aside event (#1334 L3-03)", () => {
+	const at = (seq: number) => ({
+		runId: "11111111-1111-4111-8111-111111111111",
+		branchId: "run",
+		path: [],
+		seq,
+		label: null,
+		ts: "2026-10-20T06:00:00.000Z",
+	});
+	const note = (seq: number, text: string): CanonicalEvent => ({
+		kind: "operator_message",
+		...at(seq),
+		text,
+		mode: "queue",
+		delivered: true,
+	});
+	const aside = (seq: number, fromSeq: number, throughSeq: number): CanonicalEvent => ({
+		kind: "turn_set_aside",
+		...at(seq),
+		fromSeq,
+		throughSeq,
+		turnId: "turn-9",
+	});
+
+	it("drops every event inside a range, both ends included, and keeps the marker and everything outside", () => {
+		const events = [note(1, "a"), note(2, "b"), note(3, "c"), note(4, "d"), aside(5, 2, 3), note(6, "e")];
+
+		expect(withoutSetAside(events).map((e) => e.seq)).toEqual([1, 4, 5, 6]);
+	});
+
+	it("drops the events of two ranges", () => {
+		const events = [note(1, "a"), note(2, "b"), aside(3, 2, 2), note(4, "c"), aside(5, 4, 4), note(6, "d")];
+
+		expect(withoutSetAside(events).map((e) => e.seq)).toEqual([1, 3, 5, 6]);
+	});
+
+	it("returns the events as they were when no range is set", () => {
+		const events = [note(1, "a"), note(2, "b")];
+
+		expect(withoutSetAside(events)).toEqual(events);
+	});
+
+	it("is exported from the contracts package root", async () => {
+		const root = await import("../index.js");
+
+		expect(root.withoutSetAside).toBe(withoutSetAside);
+	});
+
+	it("CanonicalEventSchema accepts { kind: turn_set_aside, fromSeq, throughSeq, turnId } and keeps all four", () => {
+		const parsed = CanonicalEventSchema.parse(aside(5, 2, 3));
+
+		expect(parsed).toMatchObject({ kind: "turn_set_aside", fromSeq: 2, throughSeq: 3, turnId: "turn-9" });
 	});
 });

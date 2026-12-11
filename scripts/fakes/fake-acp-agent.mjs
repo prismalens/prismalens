@@ -4,6 +4,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 // Speaks ACP v1 on stdio and replays a scripted session (scripts/fakes/sessions/*.json).
 // The harness env is allowlisted, so the script is picked by --session or by
 // `fake-session:<name>` or the session's own `prompt` in the first prompt; a file under
@@ -695,7 +696,16 @@ function run() {
 			if (step.respond) respond = { ...respond, ...step.respond };
 			if (step.stop) return step.stop;
 			// The prompt answers with a JSON-RPC error, as an agent reports a usage limit (#1024).
-			if (step.error) return { error: step.error };
+			if (step.error) {
+				// `onlyOnce`: this exact prompt is refused the first time it arrives and answered after.
+				const seen = join(
+					PICKED_DIR,
+					`refused-${createHash("sha1").update(prompt).digest("hex")}`,
+				);
+				if (step.onlyOnce && existsSync(seen)) continue;
+				if (step.onlyOnce) writeFileSync(seen, "");
+				return { error: step.error };
+			}
 		}
 		return null;
 	}

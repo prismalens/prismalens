@@ -2446,6 +2446,73 @@ describe("session lifecycle over a fake ACP harness (#1024)", () => {
 		});
 	});
 
+	it("marks a prompt the agent answered with an unclassified JSON-RPC error as refused (#1334 L3-03)", async () => {
+		const { events } = await collect("ok", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "ok",
+				FAKE_PROMPT_ERROR: JSON.stringify({
+					code: -32603,
+					message: "Provider refused request (400): bad message",
+				}),
+			},
+		});
+		expect(events.at(-1)).toMatchObject({
+			kind: "error",
+			refused: true,
+			message: expect.stringContaining("Provider refused request (400): bad message"),
+		});
+	});
+
+	it("does not mark an auth_required (-32000) prompt error as refused (#1334 L3-03)", async () => {
+		const { events } = await collect("ok", {
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "ok",
+				FAKE_PROMPT_ERROR: JSON.stringify({ code: -32000, message: "Authentication required" }),
+			},
+		});
+		const last = events.at(-1);
+		expect(last?.kind).toBe("error");
+		expect(last).not.toHaveProperty("refused");
+	});
+
+	it("does not mark a classified usage-limit prompt error as refused (#1334 L3-03)", async () => {
+		const { events } = await collect("limited");
+		const last = events.at(-1);
+		expect(last).toMatchObject({ kind: "error", failure: { mode: "usage_limit" } });
+		expect(last).not.toHaveProperty("refused");
+	});
+
+	const authRequiredPromptError = (keyed: boolean) => {
+		const key = HARNESS_REGISTRY.opencode.providerKeys[0];
+		if (!key) throw new Error("OpenCode has no provider key");
+		const env = {
+			...process.env,
+			FAKE_ACP_MODE: "ok",
+			FAKE_PROMPT_ERROR: JSON.stringify({ code: -32603, message: "Authentication required" }),
+		};
+		for (const name of HARNESS_REGISTRY.opencode.providerKeys) delete env[name];
+		if (keyed) env[key] = "test-provider-key";
+		return collect("ok", { env }).then(({ events }) => events.at(-1));
+	};
+
+	it("a -32603 \"Authentication required\" prompt error with a configured key ends as key_rejected, with no refused field (#1334 L3-03)", async () => {
+		const last = await authRequiredPromptError(true);
+		expect(last).toMatchObject({ kind: "error", failure: { mode: "key_rejected" } });
+		expect(last).not.toHaveProperty("refused");
+	});
+
+	it("a -32603 \"Authentication required\" prompt error with no key configured ends refused, with no failure (#1334 L3-03)", async () => {
+		const last = await authRequiredPromptError(false);
+		expect(last).toMatchObject({
+			kind: "error",
+			refused: true,
+			message: expect.stringContaining("Authentication required"),
+		});
+		expect(last).not.toHaveProperty("failure");
+	});
+
 	it("compacts with the agent's own command before the message, between two boundary events", async () => {
 		const { events } = await collect("resume", {
 			// Claude Code's compact takes focus instructions; the registry says so.

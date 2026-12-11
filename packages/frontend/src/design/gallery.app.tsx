@@ -555,6 +555,17 @@ export const appGallery: GallerySection[] = [
 						notResumed={`Claude Code could not reopen this thread's conversation ("Internal error"). Resume tries again.`}
 					/>
 				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						Interrupted: the provider refused the message
+					</span>
+					<InterruptedDock
+						cause="provider"
+						onResume={noop}
+						onSkip={noop}
+						notResumed={`Claude Code's model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`}
+					/>
+				</div>
 				<div
 					className="flex flex-col gap-1"
 					data-testid="gallery-limit-inbound"

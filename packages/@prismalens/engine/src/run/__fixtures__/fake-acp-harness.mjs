@@ -25,6 +25,7 @@
 // FAKE_USAGE=1 sends one usage_update before the final message; FAKE_RATE_LIMIT=1 adds
 // Claude Code's `_claude/rateLimit` five-hour window to it.
 // FAKE_FAIL_ON=<prefix> answers any prompt starting with it with an RPC error.
+// FAKE_PROMPT_ERROR=<JSON {code,message,data}> answers every prompt with that RPC error, in any mode (#1334 L3-03).
 // FAKE_SESSION_DELAY_MS delays the session/new answer in any mode.
 // FAKE_ADDITIONAL_DIRS=1 advertises sessionCapabilities.additionalDirectories.
 // FAKE_MCP_HTTP=1 advertises mcpCapabilities.http, so a run offers it the gateway.
@@ -964,6 +965,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				`${JSON.stringify(text)}
 `,
 			);
+		if (process.env.FAKE_PROMPT_ERROR) {
+			send({
+				jsonrpc: "2.0",
+				id: msg.id,
+				error: JSON.parse(process.env.FAKE_PROMPT_ERROR),
+			});
+			return;
+		}
 		// FAKE_FAIL_ON: a prompt starting with it answers with an RPC error, in any mode.
 		if (process.env.FAKE_FAIL_ON && text.startsWith(process.env.FAKE_FAIL_ON)) {
 			send({

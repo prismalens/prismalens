@@ -717,6 +717,7 @@ export const SESSION_CAUSES = [
 	"compact",
 	"idle_compact",
 	"rewind",
+	"skip",
 ] as const;
 export type SessionCause = (typeof SESSION_CAUSES)[number];
 /** The causes a job carries; the rest the run reads from the job's own shape. */
@@ -726,6 +727,7 @@ export const RESUME_CAUSES = [
 	"compact",
 	"idle_compact",
 	"rewind",
+	"skip",
 ] as const;
 export type ResumeCause = (typeof RESUME_CAUSES)[number];
 export const SessionOpeningSchema = /* @__PURE__ */ lazySchema(() =>
@@ -1238,9 +1240,15 @@ export type CompactInvestigationInput = z.infer<
 	typeof CompactInvestigationSchema
 >;
 
-/** Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3). */
+/**
+ * Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3).
+ * `skip` sets a provider-refused turn aside and carries on without it (L3-03).
+ */
 export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ turnId: z.string().min(1).max(80) }),
+	z.object({
+		turnId: z.string().min(1).max(80),
+		skip: z.boolean().default(false),
+	}),
 );
 export type ResumeCutInput = z.infer<typeof ResumeCutSchema>;
 
@@ -1445,6 +1453,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 					said: z.string(),
 				})
 				.optional(),
+			/** The agent answered the prompt with an error no provider rule names (#1334 L3-03). */
+			refused: z.literal(true).optional(),
 		}),
 		z.object({
 			/**
@@ -1496,7 +1506,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 							resumedAt: z.string(),
 							by: z.enum(["auto", "operator"]),
 							/** What cut the turn: absent for a restart, from before #1334 L3. */
-							cause: z.enum(["restart", "agent_exit"]).optional(),
+							cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
 						})
 						.optional(),
 				})
@@ -1831,6 +1841,19 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			reason: z.enum(INTERRUPT_CAUSES),
 			turnId: z.string().min(1).max(80).optional(),
+			/** A provider cut: where a skip's set-aside range starts, carried across a chain of Resumes. */
+			fromSeq: z.number().int().nonnegative().optional(),
+		}),
+		z.object({
+			/**
+			 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+			 * stay in the transcript and out of every handoff and summary seed.
+			 */
+			kind: z.literal("turn_set_aside"),
+			...StreamBaseShape,
+			fromSeq: z.number().int().nonnegative(),
+			throughSeq: z.number().int().nonnegative(),
+			turnId: z.string().min(1).max(80),
 		}),
 		z.object({
 			/**
@@ -2418,7 +2441,9 @@ export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
 		/** `operator`: Resume was pressed on a run PrismaLens did not resume itself. */
 		by: z.enum(["auto", "operator"]),
 		/** What cut the turn; absent is a restart (#1334 L3). */
-		cause: z.enum(["restart", "agent_exit"]).optional(),
+		cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
+		/** A provider cut after a tool ran: a note carries on, never the message again (#1334 OBJ-013). */
+		toolRan: z.boolean().optional(),
 	}),
 );
 export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;
@@ -2447,6 +2472,18 @@ export const RestartSummarySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RestartSummary = z.infer<typeof RestartSummarySchema>;
 
+/** Where a new session forks an agent's own: its source session, the message and adapter (#1193). */
+const ForkSourceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		from: z.string().min(1),
+		messageId: z.string().min(1).max(200),
+		adapter: z.string().min(1),
+		tail: z.object({
+			prompts: z.number().int().nonnegative(),
+			text: z.string(),
+		}),
+	}),
+);
 export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Null for a scheduled service check (#979). */
@@ -2496,8 +2533,9 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		/** A follow-up on a finished run: reopen its session and send this (#747). */
 		resume: z
 			.object({
-				// A limit resume carries every message it re-sends whole, so it can pass one message's cap (#1024).
-				text: z.string().max(200_000),
+				// Server-written: a resume re-sends whole messages, each held to its own cap when it was
+				// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
+				text: z.string(),
 				/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
 				messageId: z.string().uuid().optional(),
 				/** Queued messages this line carries, so a later resume never sends them again (#1024). */
@@ -2531,19 +2569,20 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				rewind: z
 					.object({
 						rewindId: z.string().uuid(),
-						fork: z
-							.object({
-								from: z.string().min(1),
-								messageId: z.string().min(1).max(200),
-								adapter: z.string().min(1),
-								tail: z.object({
-									prompts: z.number().int().nonnegative(),
-									text: z.string(),
-								}),
-							})
-							.nullable(),
+						fork: ForkSourceSchema.nullable(),
 						/** Why the session replays, for the divider; null with a fork. */
 						why: z.string().max(200).nullable().optional(),
+					})
+					.optional(),
+				/**
+				 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+				 * stay out of any seed, and a fork names its source, as a rewind's does.
+				 */
+				setAside: z
+					.object({
+						fromSeq: z.number().int().nonnegative(),
+						throughSeq: z.number().int().nonnegative(),
+						fork: ForkSourceSchema.nullable(),
 					})
 					.optional(),
 				/** A restart cut the run off: the agent is told its last command may not have completed. */

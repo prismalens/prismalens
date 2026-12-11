@@ -24,7 +24,7 @@ const HOST = device(["investigate:read", "investigate:operate", ACCESS_SCOPE]);
 const investigations = { findById: vi.fn() };
 const dispatch = { resumeInterrupted: vi.fn(async () => undefined) };
 
-type Resume = (args: { input: { id: string; turnId: string }; context: { request: unknown } }) => Promise<unknown>;
+type Resume = (args: { input: { id: string; turnId: string; skip?: boolean }; context: { request: unknown } }) => Promise<unknown>;
 
 describe("InvestigationsController.resume on a scheduled run (#1334 L3)", () => {
 	let resume: Resume;
@@ -55,7 +55,7 @@ describe("InvestigationsController.resume on a scheduled run (#1334 L3)", () => 
 	it("refuses a paired device, and continues nothing", async () => {
 		investigations.findById.mockResolvedValue(InvestigationFactory.create({ id: "run-1", scheduleId: "sched-1" }));
 
-		await expect(resume({ input: { id: "run-1", turnId: "turn-1" }, context: { request: PHONE } })).rejects.toMatchObject({
+		await expect(resume({ input: { id: "run-1", turnId: "turn-1", skip: false }, context: { request: PHONE } })).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: SCHEDULE_HOST_ONLY,
 		});
@@ -65,16 +65,24 @@ describe("InvestigationsController.resume on a scheduled run (#1334 L3)", () => 
 	it("lets the host continue the cut turn", async () => {
 		investigations.findById.mockResolvedValue(InvestigationFactory.create({ id: "run-1", scheduleId: "sched-1" }));
 
-		await resume({ input: { id: "run-1", turnId: "turn-1" }, context: { request: HOST } });
+		await resume({ input: { id: "run-1", turnId: "turn-1", skip: false }, context: { request: HOST } });
 
-		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-1", "turn-1");
+		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-1", "turn-1", false);
 	});
 
 	it("lets a paired device resume a run no schedule started", async () => {
 		investigations.findById.mockResolvedValue(InvestigationFactory.create({ id: "run-2", scheduleId: null }));
 
-		await resume({ input: { id: "run-2", turnId: "turn-2" }, context: { request: PHONE } });
+		await resume({ input: { id: "run-2", turnId: "turn-2", skip: false }, context: { request: PHONE } });
 
-		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-2", "turn-2");
+		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-2", "turn-2", false);
+	});
+
+	it("passes skip through to resumeInterrupted as the third argument", async () => {
+		investigations.findById.mockResolvedValue(InvestigationFactory.create({ id: "run-3", scheduleId: "sched-1" }));
+
+		await resume({ input: { id: "run-3", turnId: "turn-3", skip: true }, context: { request: HOST } });
+
+		expect(dispatch.resumeInterrupted).toHaveBeenCalledWith("run-3", "turn-3", true);
 	});
 });

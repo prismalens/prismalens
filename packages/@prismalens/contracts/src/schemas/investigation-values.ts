@@ -198,7 +198,8 @@ export const SUBAGENT_STATES = [
 
 /**
  * What cut a turn (#1334 L3): a restart, its agent's exit, a lapsed sign-in, sleep, or a
- * stored session its agent would not reopen for a reason other than having lost it.
+ * stored session its agent would not reopen for a reason other than having lost it, or a
+ * message the model provider refused (L3-03).
  */
 export const INTERRUPT_CAUSES = [
 	"restart",
@@ -206,6 +207,7 @@ export const INTERRUPT_CAUSES = [
 	"sign_in",
 	"sleep",
 	"reopen",
+	"provider",
 ] as const;
 /** Why an agent did not reopen a stored session; only `missing` may start a new one (#1334 L3-04). */
 export const REOPEN_REFUSALS = [

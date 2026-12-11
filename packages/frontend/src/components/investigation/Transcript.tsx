@@ -1030,6 +1030,7 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 	compact: "PrismaLens compacted and resumed",
 	idle_compact: "PrismaLens resumed after idle compaction",
 	rewind: "PrismaLens sent the edited message",
+	skip: "PrismaLens carried on without the refused message",
 };
 
 function RestartNote({
