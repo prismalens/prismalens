@@ -44,6 +44,7 @@ import {
 } from "@prismalens/config/harness-selection";
 import {
 	type AgentEnvVar,
+	type AgentInstance,
 	COLD_RESUME_TOKENS,
 	type CustomModel,
 	type DispatchConcurrency,
@@ -74,6 +75,12 @@ import { localDefault, prismalensLaunchPolicy } from "@prismalens/engine";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import {
+	type AgentInstanceRow,
+	AgentInstanceService,
+	externalInstance,
+	type ResolvedInstance,
+} from "./agent-instance.service.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 import {
 	ChecksSnapshotSchema,
@@ -108,15 +115,9 @@ const CHECKS_KEY = "HARNESS_CHECKS";
 const ENV_KEY = "HARNESS_ENV";
 const MAX_ENV_NAMES = 50;
 
-/** A refused settings write, in the words the field shows; the controller maps `code` to the oRPC error. */
-export class HarnessSettingsError extends Error {
-	constructor(
-		message: string,
-		readonly code: "BAD_REQUEST" | "FORBIDDEN" = "BAD_REQUEST",
-	) {
-		super(message);
-	}
-}
+import { HarnessSettingsError } from "./harness-settings-error.js";
+
+export { HarnessSettingsError };
 
 /** What a spawn of one agent uses from Settings (#907): the floor's host env < config dir < Environment rows. */
 export interface AgentRuntime {
@@ -141,6 +142,8 @@ export interface AgentRuntime {
 	};
 	/** Settings → Agent → Clean profile: runs skip the user's hooks and plugins (#1180 §3.4). */
 	cleanProfile?: { version: string | null };
+	/** The isolated instance it launches (#1398); absent is the harness's external login. */
+	agentInstance?: string;
 }
 
 export interface HarnessSettings {
@@ -676,8 +679,8 @@ function mergeRuntime(
 @Injectable()
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
-	/** One probe per harness at a time: a second caller shares the first's answer. */
-	private readonly inFlight = new Map<HarnessId, Promise<Check | null>>();
+	/** One probe per instance key at a time: a second caller shares the first's answer. */
+	private readonly inFlight = new Map<string, Promise<Check | null>>();
 
 	/** The last settings read, so the sync follow-up gate sees binary paths (#907). */
 	private lastSettings: HarnessSettings = { harness: "auto" };
@@ -685,8 +688,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	private lastStored: Partial<Record<HarnessId, Record<string, string>>> = {};
 	/** Moves on each committed settings write: a read begun before it must not overwrite the cache after it. */
 	private cacheEpoch = 0;
-	/** Per agent, the last probe start number handed out (#1171). */
-	private readonly started = new Map<HarnessId, number>();
+	/** Per instance key, the last probe start number handed out (#1171). */
+	private readonly started = new Map<string, number>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
 
@@ -698,6 +701,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		),
 		@Optional() private readonly credentials?: CredentialsService,
 		@Optional() private readonly updates?: AgentUpdatesService,
+		@Optional()
+		private readonly instances: AgentInstanceService = new AgentInstanceService(
+			prisma,
+		),
 	) {}
 
 	/** Check each installed agent once, in the background, so the picker is right on first open. */
@@ -758,20 +765,22 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * A stored variable's ciphertext changes on each write, so it stands in for a revision counter.
 	 */
 	runtimeKey(
-		id: HarnessId,
+		target: HarnessId | ResolvedInstance,
 		s: HarnessSettings = this.lastSettings,
 		stored: Partial<Record<HarnessId, Record<string, string>>> = this
 			.lastStored,
 	): string {
+		const inst = typeof target === "string" ? externalInstance(target) : target;
+		const id = inst.harness;
 		const row = HARNESS_REGISTRY[id];
-		const cipher = Object.entries(stored[id] ?? {}).sort(([a], [b]) =>
+		const cipher = Object.entries(rowsOf(stored, inst) ?? {}).sort(([a], [b]) =>
 			a.localeCompare(b),
 		);
 		return createHash("sha256")
 			.update(
 				JSON.stringify({
 					binaryPath: id === "local" ? null : (s.binaryPaths?.[id] ?? null),
-					configDir: row.configDir ? (s.configDirs?.[id] ?? null) : null,
+					configDir: row.configDir ? (configDirOf(inst, s) ?? null) : null,
 					local: id === "local" ? (s.localAgent ?? null) : null,
 					strict: s.strictEnv === true,
 					env: cipher,
@@ -789,7 +798,21 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (!row) return;
 		try {
 			const snapshot = ChecksSnapshotSchema.parse(JSON.parse(row.value));
-			this.models.restore(snapshot, (id) => this.runtimeKey(id));
+			const isolated = Object.keys(snapshot.agents).some(
+				(key) => !HARNESS_IDS.includes(key as HarnessId),
+			);
+			const live = new Map(
+				(isolated ? await this.instances.list() : []).map((i) => [
+					i.id,
+					{ key: i.id, harness: i.harness, id: i.id, home: i.home },
+				]),
+			);
+			this.models.restore(snapshot, (key) => {
+				const inst = HARNESS_IDS.includes(key as HarnessId)
+					? externalInstance(key as HarnessId)
+					: live.get(key);
+				return inst ? this.runtimeKey(inst) : null;
+			});
 		} catch (err) {
 			this.logger.warn(
 				`${CHECKS_KEY} unreadable, checks start empty: ${(err as Error).message}`,
@@ -855,22 +878,28 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
-	/** One agent's spawn inputs from Settings (#907). */
-	async runtimeFor(id: HarnessId): Promise<AgentRuntime> {
+	/** One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws. */
+	async runtimeFor(
+		id: HarnessId,
+		instance?: string | null,
+	): Promise<AgentRuntime> {
+		const inst = await this.instances.resolve({ harness: id, instance });
 		const settings = await this.getSettings();
-		return this.runtimeOf(id, settings, await this.readEnv());
+		return this.runtimeOf(inst, settings, await this.readEnv());
 	}
 
 	private runtimeOf(
-		id: HarnessId,
+		target: HarnessId | ResolvedInstance,
 		s: HarnessSettings,
 		stored: Partial<Record<HarnessId, Record<string, string>>>,
 	): AgentRuntime {
+		const inst = typeof target === "string" ? externalInstance(target) : target;
+		const id = inst.harness;
 		const row = HARNESS_REGISTRY[id];
 		const local = id === "local" ? s.localAgent : undefined;
 		const binaryPath = local ? local.command : s.binaryPaths?.[id];
-		const configDir = row.configDir ? s.configDirs?.[id] : undefined;
-		const rows = this.decryptRows(stored[id]);
+		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
+		const rows = this.decryptRows(rowsOf(stored, inst));
 		const env = {
 			...(configDir && row.configDir
 				? { [row.configDir.envKey]: configDir }
@@ -907,10 +936,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...(s.cleanProfile?.includes(id) && HARNESS_REGISTRY[id].cleanProfile
 				? {
 						cleanProfile: {
-							version: this.models.checked(id)?.version ?? null,
+							version: this.models.checked(inst.key)?.version ?? null,
 						},
 					}
 				: {}),
+			...(inst.id ? { agentInstance: inst.id } : {}),
 			...(binaryPath ? { binaryPath } : {}),
 			...(local ? { launchArgs: args } : {}),
 			note: set
@@ -989,11 +1019,18 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** The Settings Check button: the handshake with this agent's runtime (#907). */
 	async check(
 		id: HarnessId,
-		opts: { requireIsolation?: boolean } = {},
+		opts: { requireIsolation?: boolean; instance?: string | null } = {},
 	): Promise<HarnessProbeResult> {
-		const seq = this.reserve(id);
-		const { runtime, guard } = await this.probeInputs(id);
-		const result = await this.probe.check(id, runtime, guard, seq, opts);
+		const inst = await this.instances.resolve({
+			harness: id,
+			instance: opts.instance,
+		});
+		const seq = this.reserve(inst.key);
+		const { runtime, guard } = await this.probeInputs(inst);
+		const result = await this.probe.check(id, runtime, guard, seq, {
+			...(opts.requireIsolation ? { requireIsolation: true } : {}),
+			key: inst.key,
+		});
 		void this.persistChecks();
 		return result;
 	}
@@ -1002,7 +1039,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * Home's ask for an agent never checked: the startup sweep's isolated check, never an
 	 * un-isolated launch; an off agent or one with no safe check is refused (#1239).
 	 */
-	async backgroundCheck(id: HarnessId): Promise<HarnessProbeResult> {
+	async backgroundCheck(
+		id: HarnessId,
+		instance: string | null = null,
+	): Promise<HarnessProbeResult> {
 		if (await this.isOff(id))
 			throw new HarnessSettingsError(this.offMessage(id));
 		if (!checksInBackground(id))
@@ -1010,7 +1050,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				`${HARNESS_REGISTRY[id].label} has no background check. Check it in Settings, Agent.`,
 			);
 		try {
-			return await this.check(id, { requireIsolation: true });
+			return await this.check(id, { requireIsolation: true, instance });
 		} catch (err) {
 			if ((err as Error).name !== "CheckNotIsolatedError") throw err;
 			throw new HarnessSettingsError(
@@ -1019,22 +1059,22 @@ export class HarnessService implements OnApplicationBootstrap {
 		}
 	}
 
-	/** The next probe start number for `id`, taken before any await so an older read never outranks a newer one. */
-	private reserve(id: HarnessId): number {
-		const seq = (this.started.get(id) ?? 0) + 1;
-		this.started.set(id, seq);
+	/** The next probe start number for `key`, taken before any await so an older read never outranks a newer one. */
+	private reserve(key: string): number {
+		const seq = (this.started.get(key) ?? 0) + 1;
+		this.started.set(key, seq);
 		return seq;
 	}
 
 	/** The runtime and its key from one settings and env read, so a probe is keyed by what it ran (#1171). */
-	private async probeInputs(id: HarnessId) {
+	private async probeInputs(inst: ResolvedInstance) {
 		const settings = await this.getSettings();
 		const stored = await this.readEnv();
 		return {
-			runtime: this.runtimeOf(id, settings, stored),
+			runtime: this.runtimeOf(inst, settings, stored),
 			guard: {
-				key: this.runtimeKey(id, settings, stored),
-				current: () => this.runtimeKey(id),
+				key: this.runtimeKey(inst, settings, stored),
+				current: () => this.runtimeKey(inst),
 			},
 		};
 	}
@@ -1058,19 +1098,24 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * in takes effect on the next run (#673 w9). `null` asks for the agent's own
 	 * default, as dispatch does; `undefined` takes Settings'.
 	 */
-	async ensureReady(id: HarnessId, model?: string | null): Promise<Readiness> {
+	async ensureReady(
+		id: HarnessId,
+		model?: string | null,
+		instance?: string | null,
+	): Promise<Readiness> {
 		const off = { ready: false, reason: this.offMessage(id) } as const;
 		if (await this.isOff(id)) return off;
+		const inst = await this.instances.resolve({ harness: id, instance });
 		const settings = await this.getSettings();
 		const chosenBy = (c: Check) =>
 			model === null
 				? (c.servedModel ?? null)
 				: (model ?? settings.models?.[id] ?? this.runModelOf(id));
-		const remembered = this.models.checked(id);
+		const remembered = this.models.checked(inst.key);
 		const fresh =
 			remembered?.outcome === "answers-acp" &&
 			clock.now() - Date.parse(remembered.at) < READY_CHECK_TTL_MS;
-		const check = fresh ? remembered : await this.checkOnce(id);
+		const check = fresh ? remembered : await this.checkOnce(inst);
 		if (!check)
 			return {
 				ready: false,
@@ -1092,19 +1137,24 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** `requireIsolation`: a check nobody asked for starts only isolated (#1180 R1). */
 	private checkOnce(
-		id: HarnessId,
+		target: HarnessId | ResolvedInstance,
 		opts: { requireIsolation?: boolean } = {},
 	): Promise<Check | null> {
-		const running = this.inFlight.get(id);
+		const inst = typeof target === "string" ? externalInstance(target) : target;
+		const id = inst.harness;
+		const running = this.inFlight.get(inst.key);
 		if (running) return running;
-		const seq = this.reserve(id);
-		const next: Promise<Check | null> = this.probeInputs(id)
+		const seq = this.reserve(inst.key);
+		const next: Promise<Check | null> = this.probeInputs(inst)
 			.then(({ runtime, guard }) =>
-				this.probe.check(id, runtime, guard, seq, opts),
+				this.probe.check(id, runtime, guard, seq, {
+					...opts,
+					key: inst.key,
+				}),
 			)
 			.then(() => {
 				void this.persistChecks();
-				return this.models.checked(id) ?? null;
+				return this.models.checked(inst.key) ?? null;
 			})
 			.catch((err: unknown) => {
 				this.logger.warn(
@@ -1113,9 +1163,10 @@ export class HarnessService implements OnApplicationBootstrap {
 				return null;
 			})
 			.finally(() => {
-				if (this.inFlight.get(id) === next) this.inFlight.delete(id);
+				if (this.inFlight.get(inst.key) === next)
+					this.inFlight.delete(inst.key);
 			});
-		this.inFlight.set(id, next);
+		this.inFlight.set(inst.key, next);
 		return next;
 	}
 
@@ -1135,9 +1186,13 @@ export class HarnessService implements OnApplicationBootstrap {
 	async effectiveChoice(
 		id: HarnessId,
 		autoStart = false,
+		instance?: string | null,
 	): Promise<{ accessLevel: AccessLevel }> {
 		const settings = await this.getSettings();
-		const local = this.localDefaultOf(id, (await this.runtimeFor(id)).env);
+		const local = this.localDefaultOf(
+			id,
+			(await this.runtimeFor(id, instance)).env,
+		);
 		return {
 			accessLevel: effectiveAccess(settings, id, local.permission, autoStart)
 				.level,
@@ -1422,12 +1477,30 @@ export class HarnessService implements OnApplicationBootstrap {
 		this.cacheEpoch += 1;
 		// The list, the picker and the run gate describe what the next run uses (#907 decision 13).
 		const settings = await this.withEnvNames(next);
+		// The floor and the binary are shared by a harness's isolated instances; its folder and rows are not (#1398).
+		const shared = new Set<HarnessId>([
+			...(patch.strictEnv !== undefined &&
+			patch.strictEnv !== (current.strictEnv === true)
+				? changed
+				: []),
+			...(Object.keys(patch.binaryPaths ?? {}) as HarnessId[]),
+		]);
 		for (const id of changed) {
 			this.models.forget(id);
 			this.inFlight.delete(id);
 			if (checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
 		}
+		// A floor change reaches every instance, even one whose binary is absent right now.
+		const floor =
+			patch.strictEnv !== undefined &&
+			patch.strictEnv !== (current.strictEnv === true);
+		if (floor || shared.size)
+			for (const i of await this.instances.list())
+				if (floor || shared.has(i.harness)) {
+					this.models.forget(i.id);
+					this.inFlight.delete(i.id);
+				}
 		if (changed.size) void this.persistChecks();
 		for (const id of turnedOn)
 			if (!changed.has(id) && checksInBackground(id))
@@ -1555,7 +1628,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	/** The last readiness check's verdict for this agent; null when none has run. */
-	checkedOutcome(id: HarnessId): HarnessProbeOutcome | null {
+	checkedOutcome(id: string): HarnessProbeOutcome | null {
 		return this.models.checked(id)?.outcome ?? null;
 	}
 
@@ -1653,8 +1726,54 @@ export class HarnessService implements OnApplicationBootstrap {
 						pinnedBy: selection.pinnedBy ?? null,
 						blockedReason: selection.reason,
 					},
+			instances: (await this.instances.list()).map((i) =>
+				this.instanceStatus(i),
+			),
 		};
 	}
+
+	/** The instance a binding names; a missing or mismatched explicit one throws its refusal. */
+	resolveInstance(
+		harness: HarnessId,
+		instance?: string | null,
+	): Promise<ResolvedInstance> {
+		return this.instances.resolve({ harness, instance });
+	}
+
+	/** A new isolated instance of `harness`; its first check runs on demand, like any agent's (#1398). */
+	async createInstance(
+		harness: HarnessId,
+		label: string,
+	): Promise<AgentInstance> {
+		return this.instanceStatus(await this.instances.create(harness, label));
+	}
+
+	private instanceStatus(i: AgentInstanceRow): AgentInstance {
+		return {
+			id: i.id,
+			harness: i.harness,
+			label: i.label,
+			home: i.home,
+			createdAt: i.createdAt.toISOString(),
+			checked: this.models.checked(i.id),
+		};
+	}
+}
+
+/** An isolated instance always uses its own home; the Settings folder is the external login's (#1398). */
+function configDirOf(
+	inst: ResolvedInstance,
+	s: HarnessSettings,
+): string | undefined {
+	return inst.home ?? s.configDirs?.[inst.harness];
+}
+
+/** An isolated instance starts with no stored variables; the harness's rows are its external login's. */
+function rowsOf(
+	stored: Partial<Record<HarnessId, Record<string, string>>>,
+	inst: ResolvedInstance,
+): Record<string, string> | undefined {
+	return inst.id ? undefined : stored[inst.harness];
 }
 
 /** The agent CLI's own version from the last check: behind a shipped adapter, its companion's. */

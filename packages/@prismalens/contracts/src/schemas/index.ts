@@ -6,6 +6,7 @@
  * All Zod schemas and their inferred types
  */
 
+export * from "./agent-instance.js";
 export * from "./agent-setup.js";
 export * from "./agent-setup-values.js";
 export * from "./alert.js";

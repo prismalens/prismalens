@@ -77,6 +77,8 @@ export interface RunPorts {
 		id: string;
 		status: string;
 		harness: string | null;
+		/** The isolated instance the thread is bound to; null is its harness's external login (#1398). */
+		agentInstance?: string | null;
 		model: string | null;
 		/** The effort the run asked for; a follow-up asks for it again (#673 w52). */
 		effort?: string | null;
@@ -106,6 +108,7 @@ export interface RunPorts {
 		id: string,
 		to: {
 			harness: HarnessId;
+			agentInstance?: string | null;
 			model: string | null;
 			effort: string | null;
 			acpSessionId: string | null;
@@ -115,25 +118,35 @@ export interface RunPorts {
 	 * A return moved the thread back to `harness`'s own session (#1168): its
 	 * stored session, model and effort become the thread's; what it saw stays.
 	 */
-	recordReturn?(id: string, harness: HarnessId): Promise<void>;
+	recordReturn?(
+		id: string,
+		harness: HarnessId,
+		instance?: string | null,
+	): Promise<void>;
 	/** What a return's agent accepted (#1168): the thread's and its own session's from now on. */
 	recordAccepted?(
 		id: string,
 		harness: HarnessId,
 		accepted: { model?: string; effort?: string },
+		instance?: string | null,
 	): Promise<void>;
 	/** `sessionId` answered a prompt (#1168): `harness` has seen up to `seq`, while that session is still its own. */
 	recordSeen?(
 		id: string,
 		seen: {
 			harness: HarnessId;
+			agentInstance?: string | null;
 			sessionId: string;
 			seq: number;
 			checkpoint: string;
 		},
 	): Promise<void>;
 	/** `harness` started work on its own when reopened: it is never returned to again (#1168). */
-	recordNoReturn?(id: string, harness: HarnessId): Promise<void>;
+	recordNoReturn?(
+		id: string,
+		harness: HarnessId,
+		instance?: string | null,
+	): Promise<void>;
 	/**
 	 * A status write. False when the row refused it (cancelled, Stop asked for,
 	 * or gone): the caller then writes no timeline entry and delivers nothing.
@@ -146,6 +159,8 @@ export interface RunPorts {
 			harnessThreadId?: string;
 			startedAt?: Date;
 			harness?: string;
+			/** Written with `harness`; null is its external login (#1398). */
+			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
 			acpSessionId?: string;
@@ -251,7 +266,8 @@ export interface RunPorts {
 		customModel?: boolean;
 	}>;
 	/** The agent's env, binary path and arguments from Settings → Agent (#907). */
-	agentRuntime(id: HarnessId): Promise<AgentRuntime>;
+	/** An explicit instance that is gone throws its refusal; it never falls back (#1398). */
+	agentRuntime(id: HarnessId, instance?: string | null): Promise<AgentRuntime>;
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
 	getIncident(id: string): Promise<Record<string, unknown> | null>;

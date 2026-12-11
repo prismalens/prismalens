@@ -4,11 +4,21 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { homePaths } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import type { ModuleRef } from "@nestjs/core";
 import { RUNS_IN_FLIGHT } from "../runs-in-flight.js";
 import { SettingsService } from "./settings.service.js";
+
+const removal = vi.hoisted(() => ({ failPath: "" }));
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	return { ...fs, rmSync: (path: Parameters<typeof fs.rmSync>[0], options?: Parameters<typeof fs.rmSync>[1]) => {
+		if (path === removal.failPath) throw new Error("instance removal failed");
+		return fs.rmSync(path, options);
+	} };
+});
 
 describe("SettingsService (#1066)", () => {
 	// The reset removes the workspace's attachment files: keep it off a real workspace.
@@ -18,8 +28,35 @@ describe("SettingsService (#1066)", () => {
 		vi.stubEnv("PRISMALENS_HOME", workspace);
 	});
 	afterEach(() => {
+		removal.failPath = "";
 		vi.unstubAllEnvs();
 		rmSync(workspace, { recursive: true, force: true });
+	});
+
+	it("a second factory reset removes a folder left by failed cleanup", async () => {
+		const id = `c${"g".repeat(24)}`;
+		const folder = homePaths().agentInstance(id);
+		mkdirSync(folder, { recursive: true });
+		let rows = [id];
+		const del = () => ({ deleteMany: vi.fn(async () => ({ count: 0 })) });
+		const tx = {
+			job: { count: vi.fn(async () => 0) },
+			investigation: { ...del(), count: vi.fn(async () => 0) },
+			recommendation: del(), prDelivery: del(), prOwnWrite: del(), timelineEntry: del(),
+			changeEvent: del(), attachment: del(), incident: del(), alert: del(), event: del(),
+			serviceIntegration: del(), serviceDependency: del(), service: del(), connection: del(),
+			integration: del(), setting: del(),
+			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
+		};
+		const prisma = { $transaction: async (cb: (value: typeof tx) => Promise<unknown>) => cb(tx) } as unknown as PrismaService;
+		const service = new SettingsService(prisma);
+		removal.failPath = folder;
+		await expect(service.factoryReset()).rejects.toThrow("instance removal failed");
+		expect(rows).toEqual([]);
+		expect(existsSync(folder)).toBe(true);
+		removal.failPath = "";
+		await expect(service.factoryReset()).resolves.toEqual({ success: true, message: "Factory reset complete" });
+		expect(existsSync(folder)).toBe(false);
 	});
 
 	it("factoryReset runs against a transaction without session, account, verification or user", async () => {
@@ -44,9 +81,11 @@ describe("SettingsService (#1066)", () => {
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			setting: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			agentInstance: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 		};
 
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -61,6 +100,7 @@ describe("SettingsService (#1066)", () => {
 		expect(fakeTx.prDelivery.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.prOwnWrite.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.setting.deleteMany).toHaveBeenCalled();
+		expect(fakeTx.agentInstance.deleteMany).toHaveBeenCalled();
 		expect("session" in fakeTx).toBe(false);
 		expect("account" in fakeTx).toBe(false);
 		expect("verification" in fakeTx).toBe(false);
@@ -82,6 +122,7 @@ describe("SettingsService (#1066)", () => {
 			event: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -99,6 +140,7 @@ describe("SettingsService (#1066)", () => {
 			recommendation: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			$transaction: vi.fn(
 				async (cb: (tx: typeof fakeTx) => Promise<unknown>) => cb(fakeTx),
 			),
@@ -125,6 +167,7 @@ describe("SettingsService (#1066)", () => {
 			recommendation: del(),
 		};
 		const prisma = {
+			agentInstance: { findMany: vi.fn(async () => []) },
 			investigation: fakeTx.investigation,
 			job: fakeTx.job,
 			$transaction: vi.fn(

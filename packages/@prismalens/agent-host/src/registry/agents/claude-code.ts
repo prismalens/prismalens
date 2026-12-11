@@ -103,6 +103,7 @@ export const claudeCode = {
 	modelVia: "acp",
 	signInAtFirstTurn: true,
 	configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
+	instanceHome: "configDir",
 	subagentLimits: {
 		depth: { env: "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" },
 		concurrency: { env: "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS" },

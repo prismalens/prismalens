@@ -62,8 +62,9 @@ export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 @Injectable()
 export class HarnessModelsService {
 	private readonly logger = new Logger(HarnessModelsService.name);
+	/** Keyed by instance key (#1398): an isolated instance's id, else the harness id. */
 	private readonly offered = new Map<
-		HarnessId,
+		string,
 		{ at: string; models: OfferedModel[] }
 	>();
 	private lastWarning: string | undefined;
@@ -72,14 +73,14 @@ export class HarnessModelsService {
 	workspaceDir: () => string = getAppDataDir;
 
 	private readonly checks = new Map<
-		HarnessId,
+		string,
 		NonNullable<HarnessStatus["checked"]>
 	>();
 	/** The runtime key each kept check ran under (#1171). */
-	private readonly runtimes = new Map<HarnessId, string>();
+	private readonly runtimes = new Map<string, string>();
 
 	/** Remember what a readiness check saw the harness offer. An empty list forgets. */
-	remember(id: HarnessId, models: OfferedModel[] | undefined) {
+	remember(id: string, models: OfferedModel[] | undefined) {
 		if (models?.length)
 			this.offered.set(id, { at: clock.date().toISOString(), models });
 		else this.offered.delete(id);
@@ -87,7 +88,7 @@ export class HarnessModelsService {
 
 	/** What the check read from the harness itself: its current model, effort option and image capability. */
 	rememberCheck(
-		id: HarnessId,
+		id: string,
 		facts: Omit<
 			Check,
 			| "at"
@@ -131,13 +132,13 @@ export class HarnessModelsService {
 	}
 
 	/** A later check that did not answer: the pass stands, with the try beside it. */
-	keepWithTry(id: HarnessId, lastTry: NonNullable<Check["lastTry"]>): void {
+	keepWithTry(id: string, lastTry: NonNullable<Check["lastTry"]>): void {
 		const kept = this.checks.get(id);
 		if (kept) this.checks.set(id, { ...kept, lastTry });
 	}
 
 	/** Drops what the last check saw, after a runtime field changed what the next run starts (#907). */
-	forget(id: HarnessId): void {
+	forget(id: string): void {
 		this.offered.delete(id);
 		this.checks.delete(id);
 		this.runtimes.delete(id);
@@ -158,19 +159,19 @@ export class HarnessModelsService {
 	/** Loads a snapshot, keeping only the entries whose runtime is still the agent's current one. */
 	restore(
 		snapshot: ChecksSnapshot,
-		currentRuntime: (id: HarnessId) => string | null,
+		/** Null for a key that is neither a harness nor a live instance: its entry is dropped. */
+		currentRuntime: (key: string) => string | null,
 	): void {
 		for (const [key, entry] of Object.entries(snapshot.agents)) {
-			const id = HARNESS_IDS.find((h) => h === key);
-			if (!id || currentRuntime(id) !== entry.runtime) continue;
-			this.checks.set(id, entry.check);
-			this.runtimes.set(id, entry.runtime);
-			if (entry.offered) this.offered.set(id, entry.offered);
+			if (currentRuntime(key) !== entry.runtime) continue;
+			this.checks.set(key, entry.check);
+			this.runtimes.set(key, entry.runtime);
+			if (entry.offered) this.offered.set(key, entry.offered);
 		}
 	}
 
-	/** Null until a readiness check has answered for this harness. */
-	checked(id: HarnessId): HarnessStatus["checked"] {
+	/** Null until a readiness check has answered for this instance key. */
+	checked(id: string): HarnessStatus["checked"] {
 		return this.checks.get(id) ?? null;
 	}
 

@@ -7,6 +7,7 @@
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { DateStringSchema } from "./common.js";
 import { AccessLevelSchema } from "./settings.js";
 
@@ -129,6 +130,8 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		brief: z.string().trim().min(1).max(4000),
 		recurrence: RecurrenceSchema,
 		harness: z.enum(HARNESS_IDS),
+		/** Null: the harness's external login, kept when Settings' defaults change (#1398). */
+		agentInstance: AgentInstanceIdSchema.nullable().optional(),
 		model: z.string().min(1).max(200).nullable(),
 		effort: z.string().min(1).max(64).nullable(),
 		/** Null: the level alert-started runs use. */

@@ -52,6 +52,7 @@ import {
 	UNSHOWN_REPO,
 } from "../../core/harness/git-credential.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
+import { HarnessSettingsError } from "../../core/harness/harness-settings-error.js";
 import { sharedRead } from "../../core/live/shared-read.js";
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
@@ -97,6 +98,7 @@ import * as clock from "../../core/clock.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
+	sessionKey,
 	sessionsOf,
 } from "./follow-up-route.js";
 import {
@@ -543,6 +545,9 @@ export class InvestigationsController {
 					if (blocked) throw new ORPCError("CONFLICT", { message: blocked });
 					const plan = await this.dispatchService.planFollowUp(inv, {
 						...(input.harness ? { harness: input.harness } : {}),
+						...(input.agentInstance
+							? { agentInstance: input.agentInstance }
+							: {}),
 						...(input.defaultModel
 							? { model: null }
 							: input.model
@@ -568,6 +573,7 @@ export class InvestigationsController {
 						return {
 							route: plan.route,
 							harness: plan.harness,
+							agentInstance: plan.agentInstance,
 							carried: "the agent's own session",
 							omitted: null,
 							accessLevel: level ?? null,
@@ -578,8 +584,9 @@ export class InvestigationsController {
 					// A return carries what its own session missed since its last answered prompt (#1168).
 					const since =
 						plan.route === "return"
-							? (agentSessionsOf(inv.agentSessions)[plan.harness]?.seenSeq ??
-								undefined)
+							? (agentSessionsOf(inv.agentSessions)[
+									sessionKey(plan.harness, plan.agentInstance)
+								]?.seenSeq ?? undefined)
 							: undefined;
 					const seed = buildHandoff({
 						events: await this.investigationsService.allEvents(inv.id),
@@ -594,6 +601,7 @@ export class InvestigationsController {
 					return {
 						route: plan.route,
 						harness: plan.harness,
+						agentInstance: plan.agentInstance,
 						carried: seed.carried,
 						omitted: seed.omitted,
 						accessLevel: inheritedLevel(level),
@@ -844,6 +852,9 @@ export class InvestigationsController {
 								attachments,
 								{
 									...(input.harness ? { harness: input.harness } : {}),
+									...(input.agentInstance
+										? { agentInstance: input.agentInstance }
+										: {}),
 									...(input.model !== undefined ? { model: input.model } : {}),
 									...(input.effort !== undefined
 										? { effort: input.effort }
@@ -860,6 +871,10 @@ export class InvestigationsController {
 							.catch((e: unknown) => {
 								if (e instanceof FollowUpRefused)
 									throw new ORPCError("CONFLICT", { message: e.message });
+								if (e instanceof HarnessSettingsError)
+									throw new ORPCError("PRECONDITION_FAILED", {
+										message: e.message,
+									});
 								throw e;
 							});
 						if (!resumed)
@@ -1319,6 +1334,7 @@ export class InvestigationsController {
 			overlay: this.parseOverlay(investigation.overlay),
 			error: investigation.error ?? null,
 			harness: investigation.harness ?? null,
+			agentInstance: investigation.agentInstance ?? null,
 			model: investigation.model ?? null,
 			effort: investigation.effort ?? null,
 			usage: this.parseUsage(investigation.usage),

@@ -225,6 +225,8 @@ export interface RunInvestigationOptions {
 	launchArgs?: string[];
 	/** What Settings set for this run, recorded as `fidelity.runtime`; names only. */
 	runtimeNote?: RunRuntimeNote | null;
+	/** The isolated instance it launches, recorded on each turn's fidelity (#1398). */
+	agentInstance?: string;
 	limits?: RunLimits;
 	initTimeoutMs?: number;
 	promptTimeoutMs?: number;
@@ -1727,6 +1729,8 @@ async function* sessionRun(
 		if (session.agent.version) {
 			fidelity = { ...fidelity, harnessVersion: session.agent.version };
 		}
+		if (opts.agentInstance)
+			fidelity = { ...fidelity, agentInstance: opts.agentInstance };
 		// A newer agent keeps running; the thread says so once (#1101 protocol.drift).
 		if (
 			session.agentProtocolVersion !== null &&

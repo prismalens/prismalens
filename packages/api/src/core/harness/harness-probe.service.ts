@@ -17,8 +17,8 @@ import { HarnessModelsService } from "./harness-models.service.js";
 
 @Injectable()
 export class HarnessProbeService {
-	/** Per agent, the start number of the last published probe; an older result never publishes (#1171). */
-	private readonly published = new Map<HarnessId, number>();
+	/** Per instance key, the start number of the last published probe; an older result never publishes (#1171). */
+	private readonly published = new Map<string, number>();
 
 	constructor(private readonly models: HarnessModelsService) {}
 
@@ -36,10 +36,15 @@ export class HarnessProbeService {
 		},
 		guard?: { key: string; current: () => string | null },
 		/** The caller's start number, taken before it read the runtime; absent publishes as the newest. */
-		seq = (this.published.get(id) ?? 0) + 1,
-		/** A background pass or Check all: throw `CheckNotIsolatedError` rather than launch un-isolated (#1180 R1). */
-		opts: { requireIsolation?: boolean } = {},
+		seq?: number,
+		/**
+		 * `requireIsolation`: a background pass or Check all throws `CheckNotIsolatedError` rather than launch un-isolated (#1180 R1).
+		 * `key`: the instance key the result is kept under (#1398); absent is the harness's external login.
+		 */
+		opts: { requireIsolation?: boolean; key?: string } = {},
 	): Promise<HarnessProbeResult> {
+		const key = opts.key ?? id;
+		const order = seq ?? (this.published.get(key) ?? 0) + 1;
 		const probed = await probeHarness(id, {
 			...(opts.requireIsolation ? { requireIsolation: true } : {}),
 			...(runtime ? { env: runtime.env } : {}),
@@ -49,10 +54,10 @@ export class HarnessProbeService {
 		});
 		const current =
 			(!guard || guard.current() === guard.key) &&
-			seq > (this.published.get(id) ?? 0);
-		if (current) this.published.set(id, seq);
+			order > (this.published.get(key) ?? 0);
+		if (current) this.published.set(key, order);
 		if (current && probed.outcome === "answers-acp")
-			this.models.remember(id, probed.models);
+			this.models.remember(key, probed.models);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
 		const result: typeof probed =
 			probed.outcome === "answers-acp" && probed.signedOut === true
@@ -65,12 +70,12 @@ export class HarnessProbeService {
 					default: result.effort.default,
 				}
 			: null;
-		const prev = this.models.checked(id);
+		const prev = this.models.checked(key);
 		// A hang after a pass keeps the pass, with the try beside it (#1171).
 		const hungAfterPass =
 			prev?.outcome === "answers-acp" && result.outcome === "no-answer";
 		if (current && hungAfterPass)
-			this.models.keepWithTry(id, {
+			this.models.keepWithTry(key, {
 				at: clock.date().toISOString(),
 				outcome: result.outcome,
 				detail: result.detail,
@@ -78,7 +83,7 @@ export class HarnessProbeService {
 		// Every outcome, so a run can be refused before it starts (#673 w9).
 		else if (current)
 			this.models.rememberCheck(
-				id,
+				key,
 				{
 					outcome: result.outcome,
 					detail: result.detail,
@@ -105,6 +110,7 @@ export class HarnessProbeService {
 			);
 		return {
 			id: result.id,
+			...(key !== id ? { agentInstance: key } : {}),
 			outcome: result.outcome,
 			detail: result.detail,
 			hard: result.hard,

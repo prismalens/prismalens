@@ -149,6 +149,11 @@ export interface AgentDescriptor {
 	providerKeys: readonly string[];
 	/** The env var naming the agent's own config folder (#907). */
 	configDir?: { envKey: string; shownDefault: string };
+	/**
+	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it.
+	 * Absent, only the user's own external login runs; sign-in isolation itself is unproven until INSTALL1 2b.
+	 */
+	instanceHome?: "configDir";
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {
 		depth?: SubagentLimitKey;

@@ -291,7 +291,8 @@ model Investigation {
   usage             String? // JSON RunUsage: the harness's last ACP usage_update; null when it sent none
   stopRequestedAt   DateTime? // the operator asked it to stop (#743)
   acpSessionId      String? // the harness's own session id, set only when it can be loaded again (#747)
-  agentSessions     String? // JSON { [harness]: its own session and the last event it saw } (#1168)
+  agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
+  agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
   workspace         String? // JSON RunWorkspace (#747)
   origin            String    @default("local")
   schemaVersion     Int       @default(1)
@@ -652,6 +653,19 @@ model IncidentSimilarity {
 // SETTINGS - SYSTEM CONFIGURATION
 // =============================================================================
 
+/// An isolated agent instance (#1398); its home is `H/agents/instances/<id>/home`.
+/// A harness's external login has no row: its instance key is the harness id.
+model AgentInstance {
+  id        String   @id @default(cuid())
+  harness   String
+  label     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([harness])
+  @@map("agent_instances")
+}
+
 /// System settings and configuration
 model Setting {
   id          String   @id @default(uuid())
@@ -809,6 +823,7 @@ model Schedule {
   brief          String
   recurrence     String // JSON Recurrence: cron in a time zone, or an elapsed interval
   harness        String
+  agentInstance  String? // null: the harness's external login, never "the current default" (#1398)
   model          String?
   effort         String?
   accessLevel    String? // null: the level alert runs use

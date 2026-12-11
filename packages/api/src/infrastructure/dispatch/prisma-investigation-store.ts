@@ -62,6 +62,8 @@ export interface PrismaInvestigationStoreParams {
 	incidentId: string | null;
 	runId: string;
 	harness?: string;
+	/** Bound with `harness`: null is its external login (#1398). */
+	agentInstance?: string | null;
 	model?: string;
 	/** The effort it asked for, kept so a follow-up asks again (#673 w52). */
 	effort?: string;
@@ -110,6 +112,7 @@ export function createPrismaInvestigationStore(
 		incidentId,
 		runId,
 		harness,
+		agentInstance,
 		model,
 		effort,
 		workspace,
@@ -218,7 +221,7 @@ export function createPrismaInvestigationStore(
 			await ports.updateStatus(investigationId, {
 				status: "running",
 				harnessThreadId: runId,
-				...(harness ? { harness } : {}),
+				...(harness ? { harness, agentInstance: agentInstance ?? null } : {}),
 				...(model ? { model } : {}),
 				...(effort ? { effort } : {}),
 				...(workspace ? { workspace } : {}),

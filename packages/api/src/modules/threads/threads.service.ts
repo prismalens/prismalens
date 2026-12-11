@@ -138,12 +138,14 @@ export const actionReason = (actionId: string) => `action:${actionId}`;
 /** The chips a request named; each field it left out falls back to Settings. */
 function runChoice({
 	harness,
+	agentInstance,
 	model,
 	effort,
 	agentMode,
 }: RunChoice): RunChoice {
 	return {
 		...(harness ? { harness } : {}),
+		...(agentInstance ? { agentInstance } : {}),
 		...(model !== undefined ? { model } : {}),
 		...(effort !== undefined ? { effort } : {}),
 		...(agentMode ? { agentMode } : {}),

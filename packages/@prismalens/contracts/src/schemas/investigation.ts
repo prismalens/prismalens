@@ -4,6 +4,7 @@
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { AgentInstanceIdSchema } from "./agent-instance.js";
 import { AgentLoadoutReportSchema } from "./agent-setup.js";
 import {
 	ASK_CLOSED_OUTCOMES,
@@ -290,6 +291,8 @@ export const RunFidelitySchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** ACP `initialize` `agentInfo.version`; absent when the harness did not report one. */
 		harnessVersion: z.string().optional(),
+		/** The isolated instance the turn ran under (#1398); absent is the harness's external login. */
+		agentInstance: z.string().optional(),
 		/** The model `session/new` reported as selected; absent when the harness reported none (#639). */
 		servedModel: z.string().optional(),
 		/** The effort the harness accepted over `session/set_config_option` (R4.2); absent when none was set. */
@@ -908,6 +911,8 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		error: z.string().nullable(),
 		/** The harness and model the run started with; the report's fidelity says what actually ran (#743). */
 		harness: z.string().nullable().optional(),
+		/** The isolated instance the thread is bound to; null is the harness's external login (#1398). */
+		agentInstance: z.string().nullable().optional(),
 		model: z.string().nullable().optional(),
 		/** The effort the run asked for (#673 w52); null asked for the agent's own. */
 		effort: z.string().nullable().optional(),
@@ -934,6 +939,8 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 			.array(
 				z.object({
 					harness: z.string(),
+					/** Null is the harness's external login (#1398). */
+					agentInstance: z.string().nullable().optional(),
 					seenSeq: z.number().int().nullable(),
 					current: z.boolean(),
 					returnable: z.boolean(),
@@ -1157,6 +1164,8 @@ export const AttachmentPlacesSchema = /* @__PURE__ */ lazySchema(() =>
 export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harness: z.enum(HARNESS_IDS).optional(),
+		/** An isolated instance of `harness` (#1398); absent is its external login. */
+		agentInstance: AgentInstanceIdSchema.optional(),
 		model: z.string().min(1).max(256).nullable().optional(),
 		effort: z.string().min(1).max(64).nullable().optional(),
 		/** The agent's own mode when no permission level maps to it; the level still sets PrismaLens's asks. */
@@ -1271,6 +1280,7 @@ export type FollowUpRoute = z.infer<typeof FollowUpRouteSchema>;
 export const HandoffPreviewQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harness: z.enum(HARNESS_IDS).optional(),
+		agentInstance: AgentInstanceIdSchema.optional(),
 		model: z.string().min(1).max(256).optional(),
 		effort: z.string().min(1).max(64).optional(),
 		/** The send asks for the agent's own default model or effort (a chip's `null`). */
@@ -1284,6 +1294,7 @@ export const HandoffPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		route: FollowUpRouteSchema,
 		harness: z.enum(HARNESS_IDS),
+		agentInstance: z.string().nullable().optional(),
 		/** e.g. "alert, 3 messages, report, 2 refuted hypotheses, 9 cited calls". */
 		carried: z.string(),
 		/** e.g. "31 tool calls (in the transcript file)"; null when nothing is left out. */

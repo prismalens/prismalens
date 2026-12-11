@@ -4,7 +4,7 @@
 import { ORPCError } from "@orpc/nest";
 import type { HarnessSelection } from "@prismalens/config/harness-selection";
 import { describe, expect, it, vi } from "vitest";
-import type { HarnessService } from "../../core/harness/harness.service.js";
+import { HarnessSettingsError, type HarnessService } from "../../core/harness/harness.service.js";
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { DraftsService } from "../composer/drafts.service.js";
@@ -647,7 +647,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(orpcErr.code).toBe("PRECONDITION_FAILED");
 		expect(orpcErr.message).toBe("Codex: sign in needed (API Key, ChatGPT)");
 		expect(orpcErr.data).toMatchObject({ harness: "codex" });
-		expect(harnessService.ensureReady).toHaveBeenCalledWith("codex", undefined);
+		expect(harnessService.ensureReady).toHaveBeenCalledWith("codex", undefined, null);
 		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
 		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 	});
@@ -718,7 +718,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ harness: "codex", model: null },
 				{ personStarted: true },
 			);
-			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("codex", null);
+			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("codex", null, null);
 			expect(t.investigationsService.startOrGet).not.toHaveBeenCalled();
 		});
 
@@ -726,7 +726,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			const t = make({ ready: true });
 			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi" } });
 			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({}, { personStarted: true });
-			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined);
+			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined, null);
 			// Admission names the agent it admitted, and the job carries it (#1239 B3).
 			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
 				expect.objectContaining({ harness: "opencode" }),
@@ -762,7 +762,27 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi", ...choice } });
 			for (const call of t.dispatchService.addInvestigationJob.mock.calls)
 				expect(call[0]).toMatchObject(choice);
-			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]");
+			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", null);
+		});
+
+		it.each(["investigate", "chat"] as const)("gates and enqueues the selected agent instance: %s", async (action) => {
+			const t = make({ ready: true });
+			const agentInstance = "c12345678901234567890123";
+			await t.handlers[action]({ input: { id: mockIncident.id, text: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } });
+			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
+			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(expect.objectContaining({ agentInstance }));
+		});
+
+		it.each(["investigate", "chat"] as const)("refuses a missing agent instance without enqueuing: %s", async (action) => {
+			const t = make({ ready: true });
+			const agentInstance = "c12345678901234567890123";
+			const message = `Agent instance ${agentInstance} does not exist. Choose another agent in Settings → Agents.`;
+			t.harnessService.ensureReady.mockRejectedValueOnce(new HarnessSettingsError(message));
+			const thrown = await t.handlers[action]({ input: { id: mockIncident.id, text: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } }).catch((err: unknown) => err);
+			expect(thrown).toBeInstanceOf(ORPCError);
+			expect(thrown).toMatchObject({ code: "PRECONDITION_FAILED", message });
+			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
+			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 		});
 	});
 

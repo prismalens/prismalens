@@ -4,6 +4,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { homePaths } from "@prismalens/config";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
@@ -21,12 +22,38 @@ import { HarnessModelsService } from "./harness-models.service.js";
 import type { HarnessProbeService } from "./harness-probe.service.js";
 
 const mockPrismaService = {
+	agentInstance: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(null) },
 	setting: {
 		findUnique: vi.fn(),
 		upsert: vi.fn(),
 	},
 	$transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrismaService),
 };
+
+
+const isolatedId = "caaaaaaaaaaaaaaaaaaaaaaaa";
+const isolatedRow = { id: isolatedId, harness: "codex", label: "Isolated", createdAt: new Date("2026-01-01T00:00:00Z") };
+
+function publishingProbe(models: HarnessModelsService, externalKey?: string) {
+	return vi.fn(async (id: HarnessId, runtime?: { env: Record<string, string> }, _guard?: unknown, _seq?: number, opts?: { key?: string; requireIsolation?: boolean }) => {
+		const key = opts?.key ?? id;
+		const isolated = key === isolatedId;
+		const expectedHome = isolated ? join(homePaths().agentInstance(isolatedId), "home") : undefined;
+		const passes = opts?.requireIsolation === true && runtime?.env.CODEX_HOME === expectedHome && runtime?.env.OPENAI_API_KEY === (isolated ? undefined : externalKey);
+		const detail = passes ? (isolated ? "isolated answer" : "external answer") : "wrong probe input";
+		const outcome = passes ? "answers-acp" as const : "failed-to-start" as const;
+		models.rememberCheck(key, { outcome, detail, servedModel: null, effort: null, images: false });
+		return { id, outcome, detail, hard: false };
+	});
+}
+
+async function instanceChecks(svc: HarnessService) {
+	const status = await svc.getStatus();
+	return {
+		external: status.harnesses.find((row) => row.id === "codex")?.checked?.detail,
+		isolated: status.instances.find((row) => row.id === isolatedId)?.checked?.detail,
+	};
+}
 
 /** A PATH containing exactly the named binaries (registry `binary` values, not ids). */
 function pathWith(...binaries: string[]): string {
@@ -702,6 +729,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const models = new HarnessModelsService();
 		const forget = vi.spyOn(models, "forget");
 		const prisma = {
+			agentInstance: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(null) },
 			setting: {
 				findUnique: vi.fn(async ({ where }: { where: { key: string } }) => {
 					const row = store[where.key] ?? null;
@@ -730,7 +758,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 			{ check } as unknown as HarnessProbeService,
 			credentials as never,
 		);
-		return { svc, models, forget, check };
+		return { svc, models, forget, check, prisma };
 	}
 
 	beforeEach(() => {
@@ -1011,12 +1039,18 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("forgets the agent's check after a runtime save, then checks it isolated with the new runtime", async () => {
-		const { svc, models, forget, check } = runtimeService();
-		models.rememberCheck("codex", { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false });
+		const fixture = runtimeService();
+		const { svc, models, forget, prisma } = fixture;
+		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
+		prisma.agentInstance.findUnique.mockResolvedValue(isolatedRow as never);
+		fixture.check.mockImplementation(publishingProbe(models, "sk-1") as never);
+		models.rememberCheck("codex", { outcome: "answers-acp", detail: "old answer", servedModel: null, effort: null, images: false });
 		await svc.updateSettings({ env: { codex: { OPENAI_API_KEY: "sk-1" } } });
+		expect((await svc.runtimeFor("codex")).env.OPENAI_API_KEY).toBe("sk-1");
 		expect(forget).toHaveBeenCalledWith("codex");
-		await vi.waitFor(() => expect(check).toHaveBeenCalled());
-		expect(check).toHaveBeenCalledWith("codex", expect.objectContaining({ env: expect.objectContaining({ OPENAI_API_KEY: "sk-1" }) }), expect.anything(), expect.anything(), { requireIsolation: true });
+		await vi.waitFor(async () => expect((await instanceChecks(svc)).external).toBe("external answer"));
+		await svc.backgroundCheck("codex", isolatedId);
+		expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });
 		await svc.updateSettings({ hiddenModels: { codex: ["gpt-5"] } });
 		expect(forget).toHaveBeenCalledTimes(1);
 	});
@@ -1177,7 +1211,11 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("updateSettings off:true resets stored harness to auto, and off:false triggers an isolated check (#1171)", async () => {
-		const { svc, check } = runtimeService();
+		const fixture = runtimeService();
+		const { svc, models, prisma } = fixture;
+		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
+		prisma.agentInstance.findUnique.mockResolvedValue(isolatedRow as never);
+		fixture.check.mockImplementation(publishingProbe(models) as never);
 		await svc.updateSettings({ harness: "codex" });
 		expect((await svc.getSettings()).harness).toBe("codex");
 
@@ -1186,8 +1224,9 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect(updated.off).toEqual(["codex"]);
 
 		await svc.updateSettings({ off: { codex: false } });
-		await vi.advanceTimersByTimeAsync(10);
-		expect(check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true });
+		await vi.waitFor(async () => expect((await instanceChecks(svc)).external).toBe("external answer"));
+		await svc.backgroundCheck("codex", isolatedId);
+		expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });
 	});
 
 	it("ensureReady refuses an off agent unless env names it (#1171)", async () => {
@@ -1638,10 +1677,19 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 
 	describe("backgroundCheck", () => {
 		it("checks an installed agent isolated, as a background pass does", async () => {
-			const { svc, probe } = world(["codex-acp"], []);
-			probe.check.mockResolvedValue({ id: "codex", outcome: "answers-acp", detail: "answers ACP", hard: false });
-			await svc.backgroundCheck("codex");
-			expect(probe.check).toHaveBeenCalledWith("codex", expect.anything(), expect.anything(), expect.anything(), { requireIsolation: true });
+			const { svc, models, probe } = world(["codex-acp"], []);
+			mockPrismaService.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
+			mockPrismaService.agentInstance.findUnique.mockResolvedValue(isolatedRow as never);
+			probe.check.mockImplementation(publishingProbe(models));
+			try {
+				await svc.backgroundCheck("codex");
+				expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: undefined });
+				await svc.backgroundCheck("codex", isolatedId);
+				expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });
+			} finally {
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([]);
+				mockPrismaService.agentInstance.findUnique.mockResolvedValue(null);
+			}
 		});
 
 		it("refuses an agent that is off, without checking it", async () => {

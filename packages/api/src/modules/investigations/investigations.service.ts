@@ -476,6 +476,7 @@ export class InvestigationsService {
 		harnessThreadId?: string,
 		facts?: {
 			harness?: string;
+			agentInstance?: string | null;
 			model?: string;
 			effort?: string;
 			acpSessionId?: string;
@@ -509,7 +510,10 @@ export class InvestigationsService {
 		if (harnessThreadId) {
 			updateData.harnessThreadId = harnessThreadId;
 		}
-		if (facts?.harness) updateData.harness = facts.harness;
+		if (facts?.harness) {
+			updateData.harness = facts.harness;
+			updateData.agentInstance = facts.agentInstance ?? null;
+		}
 		if (facts?.model) updateData.model = facts.model;
 		if (facts?.effort) updateData.effort = facts.effort;
 		if (facts?.acpSessionId) updateData.acpSessionId = facts.acpSessionId;

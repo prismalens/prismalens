@@ -18,6 +18,8 @@ import { z } from "zod";
 
 /** One agent's own session in a thread (#1168); `seenSeq` null until its seed or first prompt landed. */
 const AgentSessionSchema = z.object({
+	/** Absent on entries keyed by their harness id, the external login's key (#1398). */
+	harness: z.enum(HARNESS_IDS).optional(),
 	acpSessionId: z.string().nullable(),
 	seenSeq: z.number().int().nullable(),
 	/** Prompts this session answered with a stop other than cancelled. */
@@ -29,8 +31,28 @@ const AgentSessionSchema = z.object({
 	/** It started work on its own when reopened: it gets handoffs from then on. */
 	noReturn: z.boolean().optional(),
 });
-export type AgentSession = z.infer<typeof AgentSessionSchema>;
-export type AgentSessions = Partial<Record<HarnessId, AgentSession>>;
+export type AgentSession = z.infer<typeof AgentSessionSchema> & {
+	harness: HarnessId;
+};
+/** Keyed by instance key: an isolated instance's id, else the harness id (#1398). */
+export type AgentSessions = Record<string, AgentSession>;
+
+/** Which session a thread's agent keeps: its isolated instance's, else its external login's. */
+export function sessionKey(
+	harness: HarnessId,
+	instance?: string | null,
+): string {
+	return instance ?? harness;
+}
+
+/** The session key of the agent a thread row is bound to; null when it names none. */
+export function rowKey(row: {
+	harness: string | null;
+	agentInstance?: string | null;
+}): string | null {
+	const harness = HARNESS_IDS.find((h) => h === row.harness);
+	return harness ? sessionKey(harness, row.agentInstance) : null;
+}
 
 /** The stored map; an unparsable or missing column is no entries. */
 export function agentSessionsOf(
@@ -40,9 +62,14 @@ export function agentSessionsOf(
 	try {
 		const raw = JSON.parse(json) as Record<string, unknown>;
 		const out: AgentSessions = {};
-		for (const h of HARNESS_IDS) {
-			const parsed = AgentSessionSchema.safeParse(raw?.[h]);
-			if (parsed.success) out[h] = parsed.data;
+		for (const [key, value] of Object.entries(raw ?? {})) {
+			const parsed = AgentSessionSchema.safeParse(value);
+			if (!parsed.success) continue;
+			const named = HARNESS_IDS.find((h) => h === key);
+			const harness = parsed.data.harness ?? named;
+			// A harness id keys only that harness's external login.
+			if (!harness || (named && named !== harness)) continue;
+			out[key] = { ...parsed.data, harness };
 		}
 		return out;
 	} catch {
@@ -85,53 +112,78 @@ function returnable(
 export function followUpRoute(
 	inv: {
 		harness: string | null;
+		agentInstance?: string | null;
 		acpSessionId: string | null;
 		agentSessions?: string | null;
 	},
 	chosen?: HarnessId,
-	to: Pick<RunChoice, "model" | "effort"> = {},
+	to: Pick<RunChoice, "model" | "effort" | "agentInstance"> = {},
 ): {
 	route: FollowUpRoute;
 	harness: HarnessId;
+	/** Absent is the harness's external login. */
+	agentInstance?: string;
 	noReturn?: "autonomous" | "default";
 } | null {
 	const own = HARNESS_IDS.find((h) => h === inv.harness);
 	const harness = chosen ?? own;
 	if (!harness) return null;
+	// A named instance wins; naming only an agent means its own login; naming neither keeps the thread's (#1398).
+	const agentInstance =
+		to.agentInstance ??
+		(chosen === undefined ? (inv.agentInstance ?? null) : null);
+	const key = sessionKey(harness, agentInstance);
+	const bound = agentInstance ? { agentInstance } : {};
 	const sessions = agentSessionsOf(inv.agentSessions);
-	if (harness === own) {
+	if (own && key === sessionKey(own, inv.agentInstance)) {
 		const loads = !!inv.acpSessionId && reopens(HARNESS_REGISTRY[harness]);
 		// A session that started work on its own when reopened is never reopened again.
 		const tripped =
-			sessions[harness]?.noReturn &&
-			sessions[harness]?.acpSessionId === inv.acpSessionId;
+			sessions[key]?.noReturn &&
+			sessions[key]?.acpSessionId === inv.acpSessionId;
 		if (loads && tripped)
-			return { route: "handoff", harness, noReturn: "autonomous" };
-		return { route: loads ? "load" : "handoff", harness };
+			return {
+				route: "handoff",
+				harness,
+				...bound,
+				noReturn: "autonomous",
+			};
+		return { route: loads ? "load" : "handoff", harness, ...bound };
 	}
-	const back = returnable(sessions[harness], harness, to);
-	if (back === true) return { route: "return", harness };
-	return { route: "handoff", harness, ...(back ? { noReturn: back } : {}) };
+	// A return's delta is cut by harness, so another instance of the thread's harness hands off (#1398, X7 owns switching).
+	if (harness === own) return { route: "handoff", harness, ...bound };
+	const back = returnable(sessions[key], harness, to);
+	if (back === true) return { route: "return", harness, ...bound };
+	return {
+		route: "handoff",
+		harness,
+		...bound,
+		...(back ? { noReturn: back } : {}),
+	};
 }
 
 /** Each agent's own session for the thread's record (#1168); never the checkpoint text. */
 export function sessionsOf(inv: {
 	harness: string | null;
+	agentInstance?: string | null;
 	agentSessions?: string | null;
 }): Array<{
 	harness: string;
+	agentInstance: string | null;
 	seenSeq: number | null;
 	current: boolean;
 	returnable: boolean;
 }> {
-	return Object.entries(agentSessionsOf(inv.agentSessions)).map(
-		([harness, e]) => ({
-			harness,
-			seenSeq: e.seenSeq,
-			current: harness === inv.harness,
-			returnable: returnable(e, harness as HarnessId, {}) === true,
-		}),
-	);
+	const current = inv.harness
+		? sessionKey(inv.harness as HarnessId, inv.agentInstance)
+		: null;
+	return Object.entries(agentSessionsOf(inv.agentSessions)).map(([key, e]) => ({
+		harness: e.harness,
+		agentInstance: key === e.harness ? null : key,
+		seenSeq: e.seenSeq,
+		current: key === current,
+		returnable: returnable(e, e.harness, {}) === true,
+	}));
 }
 
 /** What stops the recipient taking the handoff, and the fix; null when it can. */

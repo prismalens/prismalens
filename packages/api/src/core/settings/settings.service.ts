@@ -4,6 +4,7 @@
 import { Injectable, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { removeAllAttachmentFiles } from "../../modules/investigations/attachments.service.js";
+import { removeInstanceDirs } from "../harness/agent-instance.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 
@@ -181,8 +182,10 @@ export class SettingsService {
 			// Registered integrations hold encrypted OAuth client secrets.
 			await tx.integration.deleteMany({});
 			await tx.setting.deleteMany({});
+			await tx.agentInstance.deleteMany({});
 		});
 		removeAllAttachmentFiles();
+		removeInstanceDirs();
 
 		return { success: true, message: "Factory reset complete" };
 	}
