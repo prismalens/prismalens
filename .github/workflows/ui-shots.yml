@@ -13,9 +13,10 @@ permissions:
   contents: read
   actions: read
 
+# Main keeps every commit's capture (a later PR's merge base may be any of them), so each
+# main push gets its own group: a shared one would replace a pending run.
 concurrency:
-  group: ui-shots-${{ github.ref }}
-  # Main keeps every commit's capture: a later PR's merge base may be any of them.
+  group: ui-shots-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

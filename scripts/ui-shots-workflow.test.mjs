@@ -6,19 +6,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parse } from "yaml";
 
-function evaluate(value, context) {
-	if (typeof value === "boolean") return value;
-	assert.equal(
-		typeof value,
-		"string",
-		"cancel-in-progress must be a boolean or expression",
-	);
-	const match = /^\s*\$\{\{([\s\S]*)\}\}\s*$/.exec(value);
-	assert.ok(match, `Unsupported cancel-in-progress expression: ${value}`);
-	const source = match[1];
+function evaluateExpression(source, context) {
 	const tokens = [];
 	const pattern =
-		/\s*(==|!=|&&|\|\||\(|\)|'[^']*'|"[^"]*"|github\.event_name|github\.ref)/y;
+		/\s*(==|!=|&&|\|\||\(|\)|'[^']*'|"[^"]*"|github\.event_name|github\.ref|github\.sha)/y;
 	let position = 0;
 	while (position < source.length) {
 		if (!source.slice(position).trim()) break;
@@ -41,6 +32,7 @@ function evaluate(value, context) {
 		}
 		if (token === "github.event_name") return context.event_name;
 		if (token === "github.ref") return context.ref;
+		if (token === "github.sha") return context.sha;
 		if (token?.startsWith("'") || token?.startsWith('"'))
 			return token.slice(1, -1);
 		assert.fail(`Unsupported expression token: ${token}`);
@@ -59,8 +51,6 @@ function evaluate(value, context) {
 		while (tokens[index] === "&&") {
 			index++;
 			const right = comparison();
-			assert.equal(typeof result, "boolean", "&& requires boolean operands");
-			assert.equal(typeof right, "boolean", "&& requires boolean operands");
 			result = result && right;
 		}
 		return result;
@@ -70,8 +60,6 @@ function evaluate(value, context) {
 		while (tokens[index] === "||") {
 			index++;
 			const right = and();
-			assert.equal(typeof result, "boolean", "|| requires boolean operands");
-			assert.equal(typeof right, "boolean", "|| requires boolean operands");
 			result = result || right;
 		}
 		return result;
@@ -82,6 +70,19 @@ function evaluate(value, context) {
 		tokens.length,
 		`Unsupported expression token: ${tokens[index]}`,
 	);
+	return result;
+}
+
+function evaluate(value, context) {
+	if (typeof value === "boolean") return value;
+	assert.equal(
+		typeof value,
+		"string",
+		"cancel-in-progress must be a boolean or expression",
+	);
+	const match = /^\s*\$\{\{([\s\S]*?)\}\}\s*$/.exec(value);
+	assert.ok(match, `Unsupported cancel-in-progress expression: ${value}`);
+	const result = evaluateExpression(match[1], context);
 	assert.equal(
 		typeof result,
 		"boolean",
@@ -90,7 +91,39 @@ function evaluate(value, context) {
 	return result;
 }
 
+function evaluateGroup(value, context) {
+	assert.equal(typeof value, "string", "concurrency group must be a string");
+	const result = value.replace(/\$\{\{([\s\S]*?)\}\}/g, (_, source) =>
+		String(evaluateExpression(source, context)),
+	);
+	assert.ok(
+		!result.includes("${{") && !result.includes("}}"),
+		`Unsupported concurrency group syntax: ${value}`,
+	);
+	return result;
+}
+
 function checkWorkflow(workflow) {
+	const group = workflow.concurrency?.group;
+	const push = (sha) =>
+		evaluateGroup(group, { event_name: "push", ref: "refs/heads/main", sha });
+	const pull = (ref, sha) =>
+		evaluateGroup(group, { event_name: "pull_request", ref, sha });
+	assert.notEqual(
+		push("aaa111"),
+		push("bbb222"),
+		"main pushes with different commits must use different concurrency groups",
+	);
+	assert.equal(
+		pull("refs/pull/7/merge", "ccc333"),
+		pull("refs/pull/7/merge", "ddd444"),
+		"runs of the same pull request must share a concurrency group",
+	);
+	assert.notEqual(
+		pull("refs/pull/7/merge", "ccc333"),
+		pull("refs/pull/8/merge", "ccc333"),
+		"different pull requests must use different concurrency groups",
+	);
 	const value = workflow.concurrency?.["cancel-in-progress"];
 	assert.equal(
 		evaluate(value, { event_name: "push", ref: "refs/heads/main" }),
