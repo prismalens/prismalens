@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: ui-shots-${{ github.ref }}
-  cancel-in-progress: true
+  # Main keeps every commit's capture: a later PR's merge base may be any of them.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   shots:
