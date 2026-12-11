@@ -100,4 +100,15 @@ describe("a quote's source on its own thread's page (#1193)", () => {
 		expect(jump.mock.calls).toEqual([["main:7"]]);
 		expect(source.scrollIntoView).not.toHaveBeenCalled();
 	});
+
+	it("jumps to the drawn row of a keyless quote, not to the older loaded item that holds the same first line", () => {
+		const drawn = document.getElementById("second") as HTMLElement;
+		drawn.dataset.at = "mounted";
+		drawn.scrollIntoView = vi.fn();
+		const jump = vi.fn();
+		const find = vi.fn(() => "old");
+		setItemJumper(jump, find);
+		showQuoteSource(quote());
+		expect(jump.mock.calls).toEqual([["mounted"]]);
+	});
 });
