@@ -2,18 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { type RefObject, useEffect } from "react";
+import { takesKeys } from "@/lib/takes-keys";
 import { listenKeys } from "./use-global-shortcuts";
-
-function isTyping(target: EventTarget | null): boolean {
-	const el = target as HTMLElement | null;
-	const tag = el?.tagName;
-	return (
-		tag === "INPUT" ||
-		tag === "TEXTAREA" ||
-		tag === "SELECT" ||
-		!!el?.isContentEditable
-	);
-}
 
 /** The row after (1) or before (-1) the focused one; from outside the list, the current row or the first. */
 export function nextRow(
@@ -37,7 +27,7 @@ export function useRowKeys(
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== "j" && e.key !== "k") return;
-			if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+			if (e.metaKey || e.ctrlKey || e.altKey || takesKeys(e.target)) return;
 			if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
 			const root = ref.current;
 			if (!root) return;

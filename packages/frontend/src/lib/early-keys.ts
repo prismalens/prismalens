@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { composePage } from "@/lib/compose-pending";
+import { takesKeys } from "@/lib/takes-keys";
 
 /**
  * The prerendered shell shows the page before React runs, so a shortcut pressed then
@@ -35,16 +36,7 @@ export interface EarlyKey {
 
 type EarlyKeysWindow = Window & { __plEarlyKeys?: EarlyKey[] | null };
 
-const editable = (el: Element | null) => {
-	const h = el as HTMLElement | null;
-	const tag = h?.tagName;
-	return (
-		tag === "INPUT" ||
-		tag === "TEXTAREA" ||
-		tag === "SELECT" ||
-		!!h?.isContentEditable
-	);
-};
+const editable = takesKeys;
 
 /**
  * The keys still worth replaying, oldest first; keeping stops here, so each is taken once.
