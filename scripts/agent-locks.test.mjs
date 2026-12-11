@@ -52,8 +52,8 @@ const movePin = (root, pin, version) => {
 	writeFileSync(file, JSON.stringify(json));
 };
 
-const checkCli = (root) =>
-	spawnSync(process.execPath, [SCRIPT, "check", "--root", root], {
+const checkCli = (root, script = SCRIPT) =>
+	spawnSync(process.execPath, [script, "check", "--root", root], {
 		encoding: "utf8",
 	});
 
@@ -101,16 +101,32 @@ test("the check passes on a fixture whose pins did not move", () => {
 test("a moved Python pin fails the check on its requirements.lock", () => {
 	const root = fixtureRoot();
 	try {
-		movePin(root, "deepagents-code", "99.0.0");
-		const result = checkCli(root);
+		for (const file of [
+			"agent-locks.mjs",
+			"agent-pins.mjs",
+			"lib/write-json.mjs",
+		]) {
+			cpSync(join(REPO, "scripts", file), join(root, "scripts", file));
+		}
+		const file = join(root, pinFile("fixture-python"));
+		mkdirSync(join(file, ".."), { recursive: true });
+		writeFileSync(
+			file,
+			JSON.stringify({
+				cli: { package: "fixture-python", version: "1.0.0", channel: "pypi" },
+				with: ["fixture-extra"],
+			}),
+		);
+		const lock = join(root, "scripts/agent-locks/fixture-python");
+		mkdirSync(lock);
+		writeFileSync(join(lock, "requirements.lock"), "fixture-python==1.0.0\n");
+		movePin(root, "fixture-python", "99.0.0");
+		const result = checkCli(root, join(root, "scripts/agent-locks.mjs"));
 		assert.equal(result.status, 1);
 		assert.equal(
 			result.stderr,
-			[
-				`agent-locks/deepagents-code: requirements.lock has deepagents-code==${readPins()["deepagents-code"]}, the pin is 99.0.0`,
-				"Run `node scripts/agent-locks.mjs regen` and commit scripts/agent-locks.",
-				"",
-			].join("\n"),
+			"agent-locks/fixture-python: requirements.lock has fixture-python==1.0.0, the pin is 99.0.0\n" +
+				"Run `node scripts/agent-locks.mjs regen` and commit scripts/agent-locks.\n",
 		);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
@@ -134,24 +150,28 @@ test("a pin with no lock folder, and a lock folder with no pin, are both stale",
 	}
 });
 
-test("a lock folder missing its files names each one", () => {
+test("a lock folder missing its files names each one", (t) => {
+	PYTHON_PINS["fixture-python"] = [];
+	t.after(() => delete PYTHON_PINS["fixture-python"]);
 	assert.deepEqual(lockProblems("opencode-ai", "1.0.0", {}), [
 		"package.json is missing",
 		"package-lock.json is missing",
 		"plugin-deps/package.json is missing",
 		"plugin-deps/package-lock.json is missing",
 	]);
-	assert.deepEqual(lockProblems("deepagents-code", "0.1.0", {}), [
+	assert.deepEqual(lockProblems("fixture-python", "0.1.0", {}), [
 		"requirements.lock is missing",
 	]);
 });
 
-test("a Python lock matches on the whole pinned name, not a package that ends with it", () => {
+test("a Python lock matches the whole pinned name", (t) => {
+	PYTHON_PINS["fixture-python"] = [];
+	t.after(() => delete PYTHON_PINS["fixture-python"]);
 	assert.deepEqual(
-		lockProblems("deepagents-code", "0.1.0", {
-			"requirements.lock": "not-deepagents-code==0.1.0 \\\n",
+		lockProblems("fixture-python", "0.1.0", {
+			"requirements.lock": "not-fixture-python==0.1.0 \\\n",
 		}),
-		["requirements.lock has deepagents-code==nothing, the pin is 0.1.0"],
+		["requirements.lock has fixture-python==nothing, the pin is 0.1.0"],
 	);
 });
 
@@ -191,19 +211,12 @@ test("installing a pin whose lock is stale throws instead of installing the old 
 	}
 });
 
-test("the Python extras the lock installs are the uv channel the install hint names", async () => {
-	const { channelOf } = await import(
-		"../packages/@prismalens/providers/src/agent/family.ts"
-	);
-	const pypi = agentPins().filter((p) => p.cli.channel === "pypi");
+test("no built-in agent needs a Python lock", () => {
 	assert.deepEqual(
-		pypi.map((p) => channelOf(p)),
-		pypi.map((p) => ({ uv: [p.cli.package, ...PYTHON_PINS[p.cli.package]] })),
+		agentPins().filter((p) => p.cli.channel === "pypi"),
+		[],
 	);
-	assert.deepEqual(
-		pypi.map((p) => p.agent),
-		["deepagents"],
-	);
+	assert.deepEqual(PYTHON_PINS, {});
 });
 
 test("every pinned install in a workflow comes from its lock, never from the registry", () => {

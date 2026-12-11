@@ -26,7 +26,7 @@ const mockHarness = (
 	over: Partial<HarnessStatus> = {},
 ): HarnessStatus => ({
 	id,
-	label: id === "claude-code" ? "Claude Code" : id === "codex" ? "Codex" : id === "opencode" ? "OpenCode" : "deepagents",
+	label: id === "claude-code" ? "Claude Code" : id === "codex" ? "Codex" : id === "opencode" ? "OpenCode" : "Grok Build",
 	binary: id,
 	installed: true,
 	runnable: true,
@@ -92,9 +92,9 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 		expect(permissionLine(mockHarness("codex"), "full-access")).toBe("Full access, set here.");
 	});
 
-	it("deepagents: 'Ask always, PrismaLens's pick. deepagents has no modes.'", () => {
-		expect(permissionLine(mockHarness("deepagents"), undefined)).toBe(
-			"Ask always, PrismaLens's pick. deepagents has no modes.",
+	it("Grok Build: 'Ask always, PrismaLens's pick. Grok Build has no modes.'", () => {
+		expect(permissionLine(mockHarness("grok"), undefined)).toBe(
+			"Ask always, PrismaLens's pick. Grok Build has no modes.",
 		);
 	});
 
@@ -218,8 +218,8 @@ describe("agentNote variants (the four agent notes)", () => {
 	});
 
 
-	it("deepagents has no agent note", () => {
-		expect(agentNote(mockHarness("deepagents"))).toBeNull();
+	it("Grok Build has no agent note", () => {
+		expect(agentNote(mockHarness("grok"))).toBeNull();
 	});
 
 	it("Antigravity and Cursor have no agent note (#1252)", () => {
@@ -235,7 +235,7 @@ describe("levelRowLine, levelModeId, and levelSandbox", () => {
 
 	it("levelModeId resolves the agent mode id for a level", () => {
 		expect(levelModeId(mockHarness("claude-code"), "supervised")).toBe("default");
-		expect(levelModeId(mockHarness("deepagents"), "supervised")).toBe("agent-default");
+		expect(levelModeId(mockHarness("grok"), "supervised")).toBe("agent-default");
 	});
 
 	it("levelSandbox returns sandbox check from checked.sandbox", () => {

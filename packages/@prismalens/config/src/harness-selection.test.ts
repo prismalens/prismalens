@@ -94,7 +94,6 @@ describe("resolveHarnessSelection", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"deepagents",
 			"local",
 		]);
 		// Read from the registry: a pin-bump PR moves `tested`, and this test must not need editing (#914).
@@ -230,17 +229,24 @@ describe.skipIf(process.platform === "win32")("resolveOnPath", () => {
 		expect(resolveOnPath("copilot", path, { env: {}, ...only(shim) })).toBe(shim);
 		expect(windowsInstallOnPath("copilot", path, { env: {}, ...only(shim) })).toBeNull();
 	});
+});
 
+describe("listHarnessStatus", () => {
 	it("lists the Windows-only path on a row that is not installed", () => {
+		const windowsInstall = (bin: string) => (bin === "copilot" ? "/mnt/c/npm/copilot" : null);
 		const rows = listHarnessStatus({
 			isOnPath: onPath([]),
-			windowsInstall: (bin) => (bin === "copilot" ? "/mnt/c/npm/copilot" : null),
+			windowsInstall,
 		});
 		expect(rows.find((r) => r.binary === "copilot")).toMatchObject({
 			installed: false,
 			windowsOnlyPath: "/mnt/c/npm/copilot",
 		});
-		expect(listHarnessStatus({ isOnPath: onPath(["copilot"]) }).every((r) => r.windowsOnlyPath === null)).toBe(true);
+		const installed = listHarnessStatus({ isOnPath: onPath(["copilot"]), windowsInstall });
+		expect(installed.find((r) => r.binary === "copilot")).toMatchObject({
+			installed: true,
+			windowsOnlyPath: null,
+		});
 	});
 });
 

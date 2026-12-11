@@ -405,12 +405,12 @@ jobs:
         run: |
           legs=$(node scripts/agent-bump.mjs legs)
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
-      # The two slow agents run their matrix rows as two halves.
+      # The slow agent runs its matrix rows as two halves.
       - id: split
         env:
           LEGS: ${{ steps.legs.outputs.legs }}
         run: |
-          legs=$(jq -c '[.[] | if .harness == "opencode" or .harness == "deepagents" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
+          legs=$(jq -c '[.[] | if .harness == "opencode" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 
   harness-admission:
@@ -446,16 +446,12 @@ jobs:
       - name: Build the packages the engine imports
         run: pnpm --filter "@prismalens/contracts..." --filter "@prismalens/integrations..." --filter "@prismalens/engine..." build
 
-      - name: Setup uv
-        if: matrix.harness == 'deepagents'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
       - name: Install the pinned agent
         env:
           PIN: ${{ matrix.pin }}
           BINARY: ${{ matrix.binary }}
         run: |
-          # The pin installs from its committed lock, the same bytes everywhere (#1154); deepagents-code needs Python 3.14, which uv fetches.
+          # The pin installs from its committed lock, the same bytes everywhere (#1154).
           bin=$(node scripts/agent-locks.mjs install "$PIN")
           echo "$bin" >> "$GITHUB_PATH"
           PATH="$bin:$PATH" "$BINARY" --version

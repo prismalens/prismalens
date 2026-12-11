@@ -6,7 +6,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	GATEWAY_RUN_FILE,
 	refuseModel,
 	isSafeGatewayUrl,
 	HARNESS_REGISTRY,
@@ -68,31 +67,16 @@ describe("harness config (#817: the repo's own agent config loads)", () => {
 		expect(HARNESS_REGISTRY.codex.acpEnv(runEnv).INITIAL_AGENT_MODE).toBeUndefined();
 	});
 
-	it("deepagents takes the gateway as an --mcp-config run file once launch marks it, and never --no-mcp (#848)", () => {
-		const d = HARNESS_REGISTRY.deepagents;
-		expect(d.binary).toBe("dcode");
-		expect(d.gatewayDelivery).toBe("mcp-config-file");
-		expect(d.acpArgs(runEnv)).toEqual(["--acp"]);
-		expect(d.configFiles?.(runEnv)).toEqual({});
-		const gateway = { url: "http://127.0.0.1:3001/api/mcp/runs/r1", token: "tok", name: "prismalens-abcdefgh23" };
-		const args = d.acpArgs({ ...runEnv, gateway, runFile: true });
-		expect(args.slice(0, 2)).toEqual(["--acp", "--mcp-config"]);
-		expect(args[2]).toContain(GATEWAY_RUN_FILE);
-		expect(args).not.toContain("--trust-project-mcp");
-		expect(JSON.parse(d.configFiles?.({ ...runEnv, gateway })[GATEWAY_RUN_FILE] ?? "{}")).toEqual({
-			mcpServers: {
-				"prismalens-abcdefgh23": { type: "http", url: gateway.url, headers: { Authorization: "Bearer tok" } },
-			},
-		});
-	});
 
 	it("claude-code, codex and copilot keep the user's own config and sign-in", () => {
-		for (const id of ["claude-code", "codex", "copilot"] as const) {
-			const env = HARNESS_REGISTRY[id].acpEnv(runEnv);
-			for (const key of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME", "HOME"]) {
-				expect(env[key], `${id} ${key}`).toBeUndefined();
-			}
-		}
+		const keys = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "HOME"];
+		const written = Object.fromEntries(
+			(["claude-code", "codex", "copilot"] as const).map((id) => {
+				const env = HARNESS_REGISTRY[id].acpEnv(runEnv);
+				return [id, Object.fromEntries(Object.entries(env).filter(([key]) => keys.includes(key)))];
+			}),
+		);
+		expect(written).toEqual({ "claude-code": {}, codex: {}, copilot: {} });
 	});
 
 	it("claude-code drives the PATH claude, never a second bundled binary (#650)", () => {
@@ -122,8 +106,6 @@ describe("harness config (#817: the repo's own agent config loads)", () => {
 			HARNESS_REGISTRY["claude-code"].sessionMeta?.({ subagentsOnStop: "finish" }),
 		).toMatchObject({ claudeCode: { options: { perTaskStopAffordance: true } } });
 	});
-
-
 });
 
 describe("row data every reader needs (#634)", () => {
@@ -134,11 +116,16 @@ describe("row data every reader needs (#634)", () => {
 	});
 
 	it("gives every row a modelVia matching how it actually takes a model", () => {
-		expect(HARNESS_REGISTRY.opencode.modelVia).toBe("acp");
-		expect(HARNESS_REGISTRY["claude-code"].modelVia).toBe("acp");
-		expect(HARNESS_REGISTRY.codex.modelVia).toBe("acp");
-		expect(HARNESS_REGISTRY.copilot.modelVia).toBe("unsupported");
-		expect(HARNESS_REGISTRY.deepagents.modelVia).toBe("unsupported");
+		expect(Object.fromEntries(Object.entries(HARNESS_REGISTRY).map(([id, row]) => [id, row.modelVia]))).toEqual({
+			opencode: "acp",
+			"claude-code": "acp",
+			codex: "acp",
+			cursor: "acp",
+			antigravity: "acp",
+			copilot: "unsupported",
+			grok: "acp",
+			local: "acp",
+		});
 	});
 });
 
@@ -202,8 +189,6 @@ describe("resumeBlockedReason (#747)", () => {
 	it("is null on a row that passed the resume probe and names the harness otherwise", () => {
 		expect(resumeBlockedReason("claude-code")).toBeNull();
 		expect(resumeBlockedReason("copilot")).toBeNull();
-		// deepagents loads sessions since its facts landed (395d70363).
-		expect(resumeBlockedReason("deepagents")).toBeNull();
 		expect(resumeBlockedReason("local")).toBe(
 			"Local agent can't reopen a finished session, so a new run starts from the report.",
 		);

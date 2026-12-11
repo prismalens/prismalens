@@ -108,37 +108,39 @@ const CODEX_INSTALLED: HarnessFixture = {
 	models: NO_MODELS,
 };
 
-const DEEPAGENTS_MISSING: HarnessFixture = {
-	id: "deepagents",
-	label: "deepagents",
-	binary: "deepagents-acp",
+const GROK_MISSING: HarnessFixture = {
+	id: "grok",
+	label: "Grok Build",
+	binary: "grok",
 	installed: false,
-	install: "pip install deepagents-acp",
+	install: "npm i -g @xai-official/grok (or the installer at x.ai/cli)",
 	defaultModel: null,
 	tested: null,
-	modelVia: "unsupported",
-	loginHint: "`ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in env",
+	modelVia: "acp",
+	loginHint: "`grok login`, or `XAI_API_KEY` in env",
 	models: NO_MODELS,
 };
 
 /** A machine with opencode (CI-tested, on PATH), claude-code and codex (both
- * installed, untested), and deepagents missing. */
+ * installed, untested), and Grok Build missing. */
 const RUNNABLE: HarnessFixture[] = [
 	OPENCODE_INSTALLED,
 	CLAUDE_INSTALLED,
 	CODEX_INSTALLED,
-	DEEPAGENTS_MISSING,
+	GROK_MISSING,
 ];
 
 /** The falsifier machine: no harness binary anywhere. */
 const NOTHING: HarnessFixture[] = [
 	{ ...OPENCODE_INSTALLED, installed: false },
 	{ ...CLAUDE_INSTALLED, installed: false },
-	DEEPAGENTS_MISSING,
+	GROK_MISSING,
 ];
 
 const NO_HARNESS_REASON =
-	"No coding agent on this machine. Install one: OpenCode: curl -fsSL https://opencode.ai/install | bash  (or: npm i -g opencode-ai); Claude Code: npm i -g @agentclientprotocol/claude-agent-acp  (set ANTHROPIC_API_KEY); Codex: npm i -g @agentclientprotocol/codex-acp  (set OPENAI_API_KEY); Gemini CLI: npm i -g @google/gemini-cli; deepagents: pip install deepagents-acp.";
+	"No coding agent on this machine. Install one: " +
+	NOTHING.map((row) => row.label + ": " + row.install).join("; ") +
+	".";
 
 const isHarnessesUrl = (url: URL) => url.pathname === "/api/settings/harnesses";
 
@@ -360,7 +362,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 				`/settings?tab=agent&agent=${h.id}`,
 			);
 		}
-		await expect(registry.getByTestId("harness-row-deepagents")).toHaveCount(0);
+		await expect(registry.getByTestId("harness-row-grok")).toHaveCount(0);
 		await expect(registry.getByText("not installed")).toHaveCount(0);
 		await expect(registry.getByTestId("harness-add-agent")).toBeVisible();
 		await expect(page.getByTestId("harness-none-available")).toHaveCount(0);
@@ -715,10 +717,10 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			page,
 			{
 				harness: "codex",
-				// deepagents is not installed; its star must not be pickable.
+				// Grok Build is not installed; its star must not be pickable.
 				models: {
 					codex: "vendor/stale",
-					deepagents: "vendor/ghost",
+					grok: "vendor/ghost",
 					opencode: "vendor/fixture-current",
 				},
 			},
@@ -915,13 +917,13 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await openHarnessSettings(page);
 
 		await page.getByTestId("harness-add-agent").first().click();
-		await expect(
-			page.getByTestId("add-agent-tile-deepagents-state"),
-		).toHaveText("Not installed");
-		await page.getByTestId("add-agent-tile-deepagents").click();
+		await expect(page.getByTestId("add-agent-tile-grok-state")).toHaveText(
+			"Not installed",
+		);
+		await page.getByTestId("add-agent-tile-grok").click();
 		await page.getByTestId("add-agent-next").click();
 		await expect(page.getByTestId("add-agent-copy")).toContainText(
-			"pip install deepagents-acp",
+			GROK_MISSING.install,
 		);
 	});
 
@@ -1215,12 +1217,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		};
 		await serveHarnesses(
 			page,
-			[
-				OPENCODE_INSTALLED,
-				CLAUDE_WITH_DEFAULTS,
-				CODEX_INSTALLED,
-				DEEPAGENTS_MISSING,
-			],
+			[OPENCODE_INSTALLED, CLAUDE_WITH_DEFAULTS, CODEX_INSTALLED, GROK_MISSING],
 			{
 				runnable: true,
 				harness: "claude-code",
@@ -1317,33 +1314,23 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 				sandbox: null,
 			},
 		};
-		const GEMINI_AUTO_EDIT: HarnessFixture = {
-			id: "gemini",
-			label: "Gemini CLI",
-			binary: "gemini",
-			installed: true,
-			install: "npm i -g @google/gemini-cli",
-			defaultModel: null,
-			tested: null,
-			modelVia: "unsupported",
-			loginHint: "`gemini login`",
+		const CLAUDE_AUTO_EDIT: HarnessFixture = {
+			...CLAUDE_INSTALLED,
 			localDefault: {
 				permission: {
 					level: "auto-edits",
-					file: "~/.gemini/settings.json",
-					value: "auto_edit",
+					file: "~/.claude/settings.json",
+					value: "acceptEdits",
 				},
 			},
-			models: NO_MODELS,
 		};
 		await serveHarnesses(
 			page,
 			[
 				OPENCODE_INSTALLED,
-				CLAUDE_INSTALLED,
+				CLAUDE_AUTO_EDIT,
 				CODEX_UNCHECKED,
-				GEMINI_AUTO_EDIT,
-				{ ...DEEPAGENTS_MISSING, installed: true },
+				{ ...GROK_MISSING, installed: true },
 			],
 			{
 				runnable: true,
@@ -1368,15 +1355,15 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await expect(row("codex")).toContainText(
 			"This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask.",
 		);
-		// Gemini: its own auto_edit maps to Auto-accept edits (#907).
-		await expect(row("gemini")).toContainText(
-			'Auto-accept edits, from ~/.gemini/settings.json ("auto_edit").',
+		// Claude Code maps its acceptEdits setting to Auto-accept edits.
+		await expect(row("claude-code")).toContainText(
+			'Auto-accept edits, from ~/.claude/settings.json ("acceptEdits").',
 		);
-		await expect(row("gemini")).toContainText(
-			"Gemini CLI's own folder trust and settings apply, as in your terminal.",
+		await expect(row("claude-code")).toContainText(
+			"Your ~/.claude/settings.json allow and deny rules, hooks and sandbox apply, as in your terminal.",
 		);
-		await expect(row("deepagents")).toContainText(
-			"Ask always, PrismaLens's pick. deepagents has no modes.",
+		await expect(row("grok")).toContainText(
+			"Ask always, PrismaLens's pick. Grok Build has no modes.",
 		);
 	});
 });

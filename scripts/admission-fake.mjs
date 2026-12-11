@@ -19,7 +19,7 @@ import {
 } from "./fakes/scripted-model.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const AGENTS = ["opencode", "claude-code", "codex", "deepagents"];
+export const AGENTS = ["opencode", "claude-code", "codex"];
 export const FAKE_MODEL = "fake/scripted";
 const KEYS = [
 	"ANTHROPIC_API_KEY",
@@ -72,31 +72,6 @@ export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
 			].join("\n"),
 		);
 		return { CODEX_HOME: codexHome, ...withKey("OPENAI_API_KEY") };
-	}
-	if (harness === "deepagents") {
-		const profile = join(home, "deepagents");
-		mkdirSync(profile, { recursive: true });
-		writeFileSync(
-			join(profile, "config.toml"),
-			[
-				"[models]",
-				'default = "openai:scripted"',
-				"",
-				"[models.providers.openai]",
-				`base_url = "${model.openaiBaseUrl}"`,
-				'api_key_env = "OPENAI_API_KEY"',
-				'models = ["scripted"]',
-				"",
-				"[retries]",
-				"max_retries = 1",
-				"",
-			].join("\n"),
-		);
-		return {
-			DEEPAGENTS_HOME: profile,
-			DEEPAGENTS_CODE_NO_UPDATE_CHECK: "1",
-			...withKey("OPENAI_API_KEY"),
-		};
 	}
 	const config = join(home, "config");
 	mkdirSync(join(config, "opencode"), { recursive: true });

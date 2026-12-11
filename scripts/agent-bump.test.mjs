@@ -372,7 +372,6 @@ test("proofs.yml gets one qualification leg per pin, with its package, binary an
 		[
 			["claude-code", 1],
 			["codex", 1],
-			["deepagents", 2],
 			["opencode", 1],
 		],
 	);

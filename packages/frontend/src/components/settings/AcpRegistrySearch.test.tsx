@@ -174,13 +174,15 @@ describe("Registry search under Add agent's tiles (#911)", () => {
 			"codex-acp",
 			"opencode",
 			"opencode-v2",
-			"deepagents",
 			"github-copilot-cli",
 			"grok-build",
 		];
 		expect(ids.filter((id) => tiles.includes(id))).toEqual([]);
 		expect(ids).toContain("amp-acp");
 		expect(searchRegistry("gemini").map((e) => e.id)).toContain("gemini");
+		expect(searchRegistry("deepagents").map((e) => e.id)).toEqual([
+			"deepagents",
+		]);
 		expect(searchRegistry("goose").map((e) => e.id)).toEqual(["goose"]);
 		expect(searchRegistry("kiro").map((e) => e.id)).toEqual(["kiro"]);
 		expect(searchRegistry("qwen").map((e) => e.id)).toEqual(["qwen-code"]);

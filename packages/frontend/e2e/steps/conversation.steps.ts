@@ -11,6 +11,7 @@
 
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { defaultAgent, escapeRegExp } from "../journeys/default-agent";
 import { investigateButton } from "../journeys/verb";
@@ -141,21 +142,13 @@ const said = (words: string) => new RegExp(`^, ${words}`);
 /** Stop sits in the box while the agent works (RunStrip: "Stop lives in the composer"). */
 const stop = (page: Page) => page.getByTestId("composer-stop");
 
-/** Each agent's name as the model chip says it runs the model (#1215). */
-const VIA: Record<string, string> = {
-	OpenCode: "OpenCode",
-	"Claude Code": "Claude Code",
-	Codex: "Codex",
-	Gemini: "Gemini CLI",
-};
-
 /** The box's model chip names a model, shows its maker's mark, and says which agent runs it; with no agent named, the default one. */
 async function chipNames(page: Page, agent?: string) {
-	const via = agent ? VIA[agent] : (await defaultAgent(page)).label;
+	const via = agent ?? (await defaultAgent(page)).label;
 	const chip = page.getByTestId("agent-picker");
 	await expect(
 		chip.locator(
-			'[data-testid="agent-logo"], [data-testid="maker-lettermark"]',
+			'[data-testid="agent-logo"], [data-testid="agent-lettermark"], [data-testid="maker-lettermark"]',
 		),
 	).toHaveCount(1);
 	await expect(chip).toHaveAttribute(
@@ -652,14 +645,14 @@ Then(
 );
 
 Given(
-	"the run was on deepagents and was stopped",
+	"the run was on OpenCode and was stopped",
 	async ({ page, agents, alertmanager, deliverWebhook, unique }) => {
-		agents.install(["dcode"], "live");
-		await pick(page, "deepagents");
+		agents.install(["opencode"], "live");
+		await pick(page, "opencode");
 		await runOn(
 			page,
 			{ alertmanager, deliverWebhook, unique },
-			"DeepagentsStopped",
+			"OpenCodeStopped",
 			"live",
 		);
 		const res = await page.request.post(
@@ -676,15 +669,17 @@ Given(
 	},
 );
 
-Then("the box answers in the same deepagents session", async ({ page }) => {
-	// deepagents loads its sessions (agent-host registry: loadSession), so a stop reopens it (#747).
-	const hint = page.getByTestId("composer-hint");
-	await expect(hint).toContainText(
-		"Answers here, in the same deepagents session",
-	);
-	await expect(box(page)).toBeVisible();
-	await expect(page.getByTestId("composer-no-session")).toHaveCount(0);
-});
+Then(
+	"the box offers to answer in the same OpenCode session",
+	async ({ page }) => {
+		const hint = page.getByTestId("composer-hint");
+		await expect(hint).toContainText(
+			"Answers here, in the same OpenCode session",
+		);
+		await expect(box(page)).toBeVisible();
+		await expect(page.getByTestId("composer-no-session")).toHaveCount(0);
+	},
+);
 
 // --- Agent controls ------------------------------------------------------------------
 
@@ -849,15 +844,18 @@ async function removeRefused(page: Page) {
 }
 
 When("I pick an agent not yet checked", async ({ page, agents }) => {
-	agents.install(["gemini"], "attach");
-	await pick(page, "gemini");
+	agents.install([HARNESS_REGISTRY.grok.id], "attach");
+	await pick(page, HARNESS_REGISTRY.grok.id);
 	await page.reload();
 	await firstPaint(page);
-	await chipNames(page, "Gemini");
+	await chipNames(page, HARNESS_REGISTRY.grok.label);
+	await expect(
+		page.getByTestId("agent-picker").getByTestId("agent-lettermark"),
+	).toHaveAttribute("data-letters", "GR");
 });
 
 Then(
-	'the paperclip\'s tooltip reads "Images: not checked yet" and only text attaches',
+	'the paperclip\'s tooltip reads "Images: not checked yet" and an image is refused',
 	async ({ page }) => {
 		await expect(async () => {
 			await page.mouse.move(0, 0);
@@ -876,7 +874,7 @@ Then(
 );
 
 When("I attach a 20-line log file", async ({ page }) => {
-	// Not on gemini: a run there records its check, and the next attempt on this stack finds it checked.
+	// Claude Code handles the attachment so Grok Build stays unchecked on retries.
 	await pick(page, "claude-code");
 	await page.reload();
 	await firstPaint(page);

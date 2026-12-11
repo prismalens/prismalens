@@ -56,9 +56,9 @@ describe("followUpState (#747)", () => {
 			followUpState({
 				status: "failed",
 				resumable: false,
-				resumeBlockedReason: "deepagents can't reopen a finished session, so a new run starts from the report.",
+				resumeBlockedReason: "Local agent can't reopen a finished session, so a new run starts from the report.",
 			}).resumeBlockedReason,
-		).toMatch(/^deepagents can't reopen/);
+		).toBe("Local agent can't reopen a finished session, so a new run starts from the report.");
 	});
 });
 

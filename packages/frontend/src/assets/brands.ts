@@ -52,12 +52,6 @@ export const BRANDS: readonly Brand[] = [
 		min: { width: 16, height: 20 },
 	},
 	{
-		id: "deepagents",
-		files: { light: "deepagents", dark: "deepagents" },
-		source:
-			"https://github.com/langchain-ai/deepagents/blob/main/.github/images/logo-dark.svg",
-	},
-	{
 		id: "anthropic",
 		files: { light: "anthropic-slate", dark: "anthropic-ivory" },
 		source: PRESS_KIT,

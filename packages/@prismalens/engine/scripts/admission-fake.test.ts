@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	admissionProblem,
+	AGENTS,
 	agentEnv,
 	FAKE_MODEL,
 	KNOWN_ADMISSION_FAILURES,
@@ -217,18 +218,11 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 	};
 
 
-	it("points dcode's OpenAI provider at aimock from its own profile", () => {
-		tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
-		const env = agentEnv("deepagents", model, tempHome);
-		expect(env.OPENAI_API_KEY).toBe("scripted");
-		const toml = readFileSync(
-			join(env.DEEPAGENTS_HOME as string, "config.toml"),
-			"utf8",
-		);
-		expect(toml).toContain(`base_url = "${model.openaiBaseUrl}"`);
+	it("admits OpenCode, Claude Code and Codex", () => {
+		expect(AGENTS).toEqual(["opencode", "claude-code", "codex"]);
 	});
 
-	it.each(["opencode", "claude-code", "codex", "deepagents"])(
+	it.each(AGENTS)(
 		"leaves %s with no key when signed out, still pointed at aimock",
 		(agent) => {
 			tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
@@ -293,8 +287,6 @@ describe("admissionProblem (#914)", () => {
 		expect(admissionProblem("codex", v, 0)).toBeNull();
 		expect(admissionProblem("opencode", v, 1)).toBe("the admission failed");
 		expect(admissionProblem("opencode", v, 0)).toBeNull();
-		expect(admissionProblem("deepagents", v, 1)).toBe("the admission failed");
-		expect(admissionProblem("deepagents", v, 0)).toBeNull();
 	});
 
 });

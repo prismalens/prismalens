@@ -5,8 +5,17 @@ import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { markerProblem, rowShared, runSharedSetRow } from "./acp-shared-set.js";
+
+vi.mock("@prismalens/config/harness", async (load) => {
+	const actual = await load<typeof import("@prismalens/config/harness")>();
+	const { runFileAgent } = await import("../../agent-host/src/__fixtures__/run-file-agent.js");
+	return {
+		...actual,
+		HARNESS_REGISTRY: { ...actual.HARNESS_REGISTRY, [runFileAgent.id]: runFileAgent },
+	};
+});
 
 describe("the shared-set-reaches-agent row's marker verdict (#1180 §3.3)", () => {
 	it("fails a new session whose recorded revision is not the one its system prompt held, even when that held the one sent", () => {
@@ -39,8 +48,8 @@ describe("the shared-set-reaches-agent row's folders (#1180 §3.3)", () => {
 });
 
 describe("the shared-set-reaches-agent row's set (#1180 §3.3)", () => {
-	it("goes in deepagents' run file, which is where it reads servers, and in no ACP mcpServers", async () => {
-		const set = await rowShared("deepagents", "/markers");
+	it("goes in the run file for a run-file descriptor and omits ACP mcpServers", async () => {
+		const set = await rowShared("grok", "/markers");
 		expect([set.servers, Object.keys(set.runFile?.servers ?? {})]).toEqual([[], ["pl-mk"]]);
 		expect(set.runFile?.servers["pl-mk"]).toMatchObject({ command: process.execPath, env: {} });
 	});

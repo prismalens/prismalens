@@ -175,7 +175,7 @@ describe("AgentMark", () => {
 			const square = Math.abs(h / view[3] - s) < 0.001;
 			return s >= 0.85 - 0.001 && s < 1 && centred && square ? [] : [f];
 		});
-		expect(padded.length).toBe(7);
+		expect(padded.length).toBe(6);
 		expect(off).toEqual([]);
 	});
 

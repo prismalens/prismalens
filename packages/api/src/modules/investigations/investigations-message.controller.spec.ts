@@ -19,7 +19,7 @@ import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { composerStubs, telemetryStub } from "../../../test/factories/index.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -171,10 +171,7 @@ describe("InvestigationsController.message (#743)", () => {
 		let bin: string;
 		beforeEach(() => {
 			bin = mkdtempSync(join(tmpdir(), "pl-bin-"));
-			for (const name of ["opencode", "dcode"]) {
-				writeFileSync(join(bin, name), "#!/bin/sh\n");
-				chmodSync(join(bin, name), 0o755);
-			}
+			writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });
 			vi.stubEnv("PATH", bin);
 		});
 		afterEach(() => {
@@ -275,10 +272,12 @@ describe("InvestigationsController.message (#743)", () => {
 		});
 
 		it("takes a follow-up on a harness that cannot reopen a session, and passes the chips' agent on", async () => {
-			mockInvestigationsService.findById.mockResolvedValue(finished("deepagents"));
+			mockInvestigationsService.findById.mockResolvedValue(finished("local"));
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 
-			await messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue", harness: "codex", model: "gpt-x" } });
+			const result = await messageHandler()({ input: { id: "inv-1", text: "hi", mode: "queue", harness: "codex", model: "gpt-x" } });
+
+			expect(result).toEqual({ state: "resumed" });
 
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "hi", "queue", "chat", [], {
 				harness: "codex",

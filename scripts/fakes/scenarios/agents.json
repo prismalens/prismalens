@@ -23,11 +23,6 @@
 				"sandbox_permissions": "require_escalated",
 				"justification": "Scenario step"
 			}
-		},
-		"deepagents": {
-			"shell": "execute",
-			"command": "command",
-			"extra": {}
 		}
 	}
 }

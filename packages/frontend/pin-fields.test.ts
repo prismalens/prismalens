@@ -47,10 +47,10 @@ describe("pinFields", () => {
 
 	it("reads a real pin by its Windows path in the providers source", () => {
 		const out = transform(
-			source("deepagents"),
-			"C:\\repo\\packages\\@prismalens\\providers\\src\\agent\\deepagents\\pin.json",
+			source("codex"),
+			"C:\\repo\\packages\\@prismalens\\providers\\src\\agent\\codex\\pin.json",
 		);
-		const { cli, with: extras, tested } = JSON.parse(source("deepagents"));
+		const { cli, with: extras, tested } = JSON.parse(source("codex"));
 		expect(JSON.parse(out?.code ?? "")).toEqual({
 			cli,
 			with: extras,

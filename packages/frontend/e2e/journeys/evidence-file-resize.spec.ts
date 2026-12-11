@@ -564,15 +564,13 @@ test.describe("Evidence file view resize (#874)", () => {
 	test.describe("a phone chat whose tools did not connect (0.5.3 walk W11)", () => {
 		test.use({ hasTouch: true, isMobile: true });
 
-		test("Question details shows the tools status and the trust hint the strip hides", async ({
-			page,
-		}) => {
+		test("Question details shows the tools status", async ({ page }) => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			await hideQueryDevtools(page);
 			await serveInvestigationAs(page, INVESTIGATION_ID, {
 				status: "completed",
 				kind: "chat",
-				harness: "gemini",
+				harness: "opencode",
 				report: null,
 				workspace,
 			});
@@ -601,9 +599,6 @@ test.describe("Evidence file view resize (#874)", () => {
 			await openPhoneDetails(page);
 			await expect(page.getByTestId("run-tools-status")).toHaveText(
 				"Did not reach the model",
-			);
-			await expect(page.getByTestId("run-tools-hint")).toContainText(
-				"trust the runs folder",
 			);
 		});
 	});

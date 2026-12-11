@@ -26,16 +26,11 @@ import { investigateButton } from "./verb";
  * Command Center screen was deleted), so this file no longer opens it.
  */
 
-/**
- * A real gate message: anthropic is active with a model and a key, but the
- * harness is pinned to deepagents, which speaks only the OpenAI protocol. The
- * claude-code ROW is runnable, which is exactly what the old predicate saw.
- */
-const PROTOCOL_MISMATCH_REASON =
-	'Harness "deepagents" only supports OpenAI-protocol providers ' +
-	'(openai/ollama/custom); active provider is "anthropic". ' +
-	"Switch provider or set PRISMALENS_HARNESS to a harness that " +
-	"supports it (e.g. claude-code for anthropic).";
+const GROK_INSTALL =
+	"npm i -g @xai-official/grok (or the installer at x.ai/cli)";
+const PINNED_MISSING_REASON =
+	'PRISMALENS_HARNESS="grok" but Grok Build is not installed. Install: ' +
+	GROK_INSTALL;
 
 const NO_MODELS = {
 	source: "catalogue",
@@ -57,16 +52,16 @@ const RUNNABLE_ROW = {
 	models: NO_MODELS,
 };
 
-const MISMATCHED_ROW = {
-	id: "deepagents",
-	label: "deepagents",
-	binary: "deepagents-acp",
-	installed: true,
+const MISSING_ROW = {
+	id: "grok",
+	label: "Grok Build",
+	binary: "grok",
+	installed: false,
 	tested: null,
-	install: "pip install deepagents-acp",
+	install: GROK_INSTALL,
 	defaultModel: null,
-	modelVia: "unsupported",
-	loginHint: "`OPENAI_API_KEY` in env",
+	modelVia: "acp",
+	loginHint: "`grok login`, or `XAI_API_KEY` in env",
 	models: NO_MODELS,
 };
 
@@ -76,13 +71,13 @@ async function serveUnrunnableSelection(page: Page): Promise<void> {
 			status: 200,
 			contentType: "application/json",
 			body: JSON.stringify({
-				harnesses: [RUNNABLE_ROW, MISMATCHED_ROW],
+				harnesses: [RUNNABLE_ROW, MISSING_ROW],
 				selection: {
 					runnable: false,
-					harness: "deepagents",
-					pinned: false,
-					pinnedBy: null,
-					blockedReason: PROTOCOL_MISMATCH_REASON,
+					harness: "grok",
+					pinned: true,
+					pinnedBy: "env",
+					blockedReason: PINNED_MISSING_REASON,
 				},
 			}),
 		});
@@ -95,7 +90,7 @@ async function serveRunnableSelection(page: Page): Promise<void> {
 			status: 200,
 			contentType: "application/json",
 			body: JSON.stringify({
-				harnesses: [RUNNABLE_ROW, MISMATCHED_ROW],
+				harnesses: [RUNNABLE_ROW, MISSING_ROW],
 				selection: {
 					runnable: true,
 					harness: "claude-code",
@@ -164,14 +159,14 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("composer-blocked")).toContainText(
-			PROTOCOL_MISMATCH_REASON,
+			PINNED_MISSING_REASON,
 		);
 
 		// On the conversation draft, the box is also disabled with the same reason
 		await page.goto(`/incidents/${id}/conversation?investigation=new`);
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
 		await expect(page.getByTestId("composer-blocked")).toContainText(
-			PROTOCOL_MISMATCH_REASON,
+			PINNED_MISSING_REASON,
 		);
 	});
 

@@ -11,7 +11,6 @@ import {
 	AGENT_REGISTRY,
 	AGENT_ROWS,
 	factMismatches,
-	GATEWAY_RUN_FILE,
 	isSafeGatewayUrl,
 	levelOfAgentMode,
 	MODE_NAMES,
@@ -79,12 +78,6 @@ describe("levels", () => {
 				"full-access": [null, null, "none"],
 			},
 			grok: {
-				supervised: [null, null, "none"],
-				"auto-edits": [null, null, "none"],
-				auto: [null, null, "none"],
-				"full-access": [null, null, "none"],
-			},
-			deepagents: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
 				auto: [null, null, "none"],
@@ -167,22 +160,8 @@ describe("registry facts", () => {
 			expect(AGENT_REGISTRY[id].facts?.systemPromptVia, id).toBeUndefined();
 	});
 
-	it("hands deepagents the gateway by --mcp-config once launch marks the run file, and nothing without one (#848)", () => {
-		const row = AGENT_REGISTRY.deepagents;
-		const env = { configDir: "/run/config", dataDir: "d", cwd: "w" };
-		expect(row.gatewayDelivery).toBe("mcp-config-file");
-		expect(row.acpArgs(env)).toEqual(["--acp"]);
-		expect(row.configFiles?.(env)).toEqual({});
-		const gateway = { url: "http://127.0.0.1:9/mcp", token: "tok", name: "prismalens-x" };
-		expect(row.acpArgs({ ...env, gateway, runFile: true })).toEqual([
-			"--acp",
-			"--mcp-config",
-			`/run/config/${GATEWAY_RUN_FILE}`,
-		]);
-		expect(row.acpArgs({ ...env, configDir: "C:\\run\\config", gateway, runFile: true }).at(-1)).toBe(
-			`C:\\run\\config\\${GATEWAY_RUN_FILE}`,
-		);
-		expect(AGENT_IDS.filter((a) => AGENT_REGISTRY[a].gatewayDelivery)).toEqual(["deepagents"]);
+	it("ships no built-in agent that needs MCP run-file delivery", () => {
+		expect(AGENT_IDS.filter((id) => AGENT_REGISTRY[id].gatewayDelivery === "mcp-config-file")).toEqual([]);
 	});
 
 	it("keeps userSetup a setting with more than one value", () => {
@@ -229,7 +208,6 @@ describe("registry facts", () => {
 describe("agent facts (#1101)", () => {
 	it("give every probed row its four probed facts, with no version stamp: the probe asserts them live", () => {
 		const rows = AGENT_IDS.filter((id) => AGENT_REGISTRY[id].facts);
-		// deepagents gained its facts in 395d70363.
 		expect(rows).toEqual([
 			"opencode",
 			"claude-code",
@@ -238,7 +216,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"deepagents",
 		]);
 		const seen = rows.map((id) => {
 			const f = AGENT_REGISTRY[id].facts;
@@ -304,7 +281,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"deepagents",
 		]);
 	});
 });

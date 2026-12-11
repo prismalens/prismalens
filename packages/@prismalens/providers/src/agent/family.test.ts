@@ -34,7 +34,7 @@ describe("agent family helpers", () => {
 });
 
 describe("built-in agents", () => {
-	it("lists the nine shipped agents in their declared order and resolves by id", () => {
+	it("lists the eight registered agents in their declared order and resolves by id", () => {
 		expect(agents().map((a) => a.id)).toEqual([
 			"agent.opencode",
 			"agent.claude-code",
@@ -43,7 +43,6 @@ describe("built-in agents", () => {
 			"agent.antigravity",
 			"agent.copilot",
 			"agent.grok",
-			"agent.deepagents",
 			"agent.local",
 		]);
 		expect(providers.resolve("agent.claude-code")).toMatchObject({ ok: true, provider: { launch: "claude-code" } });

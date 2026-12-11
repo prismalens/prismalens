@@ -206,7 +206,7 @@ approval_policy = "on-request"
 		});
 	});
 
-	describe("error handling and deepagents", () => {
+	describe("error handling and grok", () => {
 		it("returns NONE when key is missing", () => {
 			const home = tmp("missing-keys");
 			write(join(home, ".claude", "settings.json"), JSON.stringify({}));
@@ -232,8 +232,8 @@ approval_policy = "on-request"
 			expect(debugMsgs.some((m) => m.includes(join(".codex", "config.toml")))).toBe(true);
 		});
 
-		it("returns null for deepagents, and for OpenCode whose permission default is not read", () => {
-			expect(localDefault("deepagents")).toEqual({ permission: null });
+		it("returns null for grok, and for OpenCode whose permission default is not read", () => {
+			expect(localDefault("grok")).toEqual({ permission: null });
 			const home = tmp("opencode");
 			write(join(home, ".config", "opencode", "opencode.json"), JSON.stringify({ default_agent: "build" }));
 			expect(localDefault("opencode", { HOME: home })).toEqual({ permission: null });

@@ -20,7 +20,6 @@
 		"opencode": "OpenCode 1.19.6 loads the user's plugins at a turn although OPENCODE_PURE is set",
 		"cursor": "no clean profile",
 		"antigravity": "no clean profile",
-		"deepagents": "no clean profile",
 		"local": "no clean profile"
 	},
 	"fixtures": []

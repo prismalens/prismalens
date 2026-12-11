@@ -2325,7 +2325,7 @@ describe("follow-up on a finished run (#747)", () => {
 		});
 	});
 
-	it("refuses to continue on a harness that can't reopen a session (the local agent; deepagents reopens since 395d70363), before any clone or conductRun", async () => {
+	it("refuses to continue on a harness that can't reopen a session (the local agent), before any clone or conductRun", async () => {
 		const ports = followUpPorts({
 			findInvestigation: vi.fn(async () => ({
 				id: "inv-1",

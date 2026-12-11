@@ -6,7 +6,6 @@ import { claudeCode } from "./agents/claude-code.js";
 import { codex } from "./agents/codex.js";
 import { copilot } from "./agents/copilot.js";
 import { cursor } from "./agents/cursor.js";
-import { deepagents } from "./agents/deepagents.js";
 import { grok } from "./agents/grok.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
@@ -23,7 +22,6 @@ export const AGENT_IDS = [
 	"antigravity",
 	"copilot",
 	"grok",
-	"deepagents",
 	"local",
 ] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
@@ -180,7 +178,6 @@ export const AGENT_ROWS = [
 	antigravity,
 	copilot,
 	grok,
-	deepagents,
 	local,
 ] as const satisfies readonly AgentDescriptor[];
 

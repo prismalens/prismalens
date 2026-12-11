@@ -287,42 +287,6 @@
 				"reject": "reject-once"
 			}
 		},
-		"deepagents": {
-			"version": {
-				"binary": "0.2.16",
-				"companion": null,
-				"source": "providers agent/deepagents/pin.json cli (dcode)"
-			},
-			"loadSession": true,
-			"loadSessionSource": "agent-host agents/deepagents.ts facts.loadSession (probe)",
-			"modeVia": "none",
-			"modes": [],
-			"currentMode": null,
-			"supervisedMode": null,
-			"modesSource": "agent-host agents/deepagents.ts: no modes",
-			"permission": {
-				"dialect": "acp-synthetic-v1",
-				"verified": "synthetic",
-				"source": null,
-				"note": "deepagents-acp's source was not read for this set.",
-				"options": [
-					{
-						"optionId": "allow-once",
-						"name": "Allow once",
-						"kind": "allow_once"
-					},
-					{
-						"optionId": "allow-always",
-						"name": "Always allow",
-						"kind": "allow_always"
-					},
-					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
-				],
-				"once": "allow-once",
-				"always": "allow-always",
-				"reject": "reject-once"
-			}
-		},
 		"local": {
 			"version": {
 				"binary": "0.0.0",

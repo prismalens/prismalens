@@ -38,22 +38,10 @@ const PINS = readPins();
 /** Keys that get an agent past its own start-up key check; none ever reaches a model (#914). */
 const PROBE_ENV = {
 	codex: () => ({ CODEX_API_KEY: "probe-no-model" }),
-	// deepagents has no config-folder variable in the registry; its own empty profile instead.
-	deepagents: (home) => ({
-		OPENAI_API_KEY: "probe-no-model",
-		DEEPAGENTS_HOME: home,
-	}),
 };
 
-/**
- * Files a row needs in its empty profile to start. deepagents-code 0.2.4 stops at "No model
- * configured" without a default model; a placeholder is enough, nothing ever prompts (#1035).
- */
-export const PROBE_FILES = {
-	deepagents: {
-		"config.toml": '[models]\ndefault = "openai:probe-no-model"\n',
-	},
-};
+/** Files a row needs in its empty profile to start, by row id (#1035). */
+export const PROBE_FILES = {};
 
 /** A row the probe hands no key, so asking for a sign-in is how it answers when it works. */
 export const keyless = (id) => !PROBE_ENV[id];

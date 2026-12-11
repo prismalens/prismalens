@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** What loads and the PrismaLens set (#1180 §3.1, §3.3) over a temp SQLite database and scratch agent homes. */
+import { runFileAgent } from "../../../../@prismalens/agent-host/src/__fixtures__/run-file-agent.js";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,6 +27,15 @@ vi.mock("@prismalens/engine", async (load) => ({
 	...(await load<typeof import("@prismalens/engine")>()),
 	readAgentLoadout: async (id: string) => (id === "codex" ? codexSaid.items : null),
 }));
+
+vi.mock("@prismalens/config/harness", async (load) => {
+	const actual = await load<typeof import("@prismalens/config/harness")>();
+	const { runFileAgent } = await import("../../../../@prismalens/agent-host/src/__fixtures__/run-file-agent.js");
+	return {
+		...actual,
+		HARNESS_REGISTRY: { ...actual.HARNESS_REGISTRY, [runFileAgent.id]: runFileAgent },
+	};
+});
 
 const { PrismaService } = await import("../prisma/prisma.service.js");
 const { CredentialsService } = await import(
@@ -356,21 +366,21 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 		expect(await names()).toEqual([]);
 	});
 
-	it("What loads uses the run's delivery: deepagents gets a server with values and a value-free one, both in its run file and neither value in it", async () => {
-		await approveDocs(["deepagents"]);
-		await approveWeb("/v1", {}, ["deepagents"], []);
-		const view = await service.loadout({ id: "deepagents" });
-		const cwd = join(env.root, "deepagents-ws");
-		const runDir = join(env.root, "deepagents-run");
+	it("What loads and the run file agree on both servers, with the literal argument in the file and secret values only in the child env", async () => {
+		await approveDocs([runFileAgent.id]);
+		await approveWeb("/v1", {}, [runFileAgent.id], []);
+		const view = await service.loadout({ id: runFileAgent.id });
+		const cwd = join(env.root, "run-file-ws");
+		const runDir = join(env.root, "run-file-run");
 		mkdirSync(cwd, { recursive: true });
-		const shared = await service.forRun("deepagents", cwd);
-		const run = prepareRunEnv({ harness: "deepagents", cwd, runDir, shared, hostEnv: {} });
+		const shared = await service.forRun(runFileAgent.id, cwd);
+		const run = prepareRunEnv({ harness: runFileAgent.id, descriptor: runFileAgent, cwd, runDir, shared, hostEnv: {} });
 		const text = readFileSync(join(runDir, "config", GATEWAY_RUN_FILE), "utf8");
 		expect([
 			view.items.filter((i) => i.scope === "prismalens").map((i) => [i.name, i.state, i.note ?? null]),
 			shared?.servers,
 			Object.keys((JSON.parse(text) as { mcpServers: object }).mcpServers),
-			text.includes(SECRET),
+			[text.includes(ARG), text.includes(SECRET)],
 			run.args,
 		]).toEqual([
 			[
@@ -379,10 +389,10 @@ describe("the PrismaLens set (#1180 §3.3)", () => {
 			],
 			[],
 			["pl-docs", "pl-web"],
-			false,
+			[true, false],
 			["--acp", "--mcp-config", join(runDir, "config", GATEWAY_RUN_FILE)],
 		]);
-		// deepagents-code 0.2.1 expands each `${VAR}` once, from the env the child gets.
+		// Expand each placeholder once with the child environment.
 		const resolved = JSON.parse(text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k: string) => run.env[k] ?? "<unset>")) as {
 			mcpServers: Record<string, Record<string, unknown>>;
 		};

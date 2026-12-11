@@ -12,7 +12,6 @@
 	"na": {
 		"cursor": "no documented switch: a background pass never starts it",
 		"antigravity": "no documented switch: a background pass never starts it",
-		"deepagents": "no documented switch: a background pass never starts it",
 		"local": "no documented switch: a background pass never starts it"
 	},
 	"fixtures": []

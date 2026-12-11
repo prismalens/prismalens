@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { runFileAgent } from "./__fixtures__/run-file-agent.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
@@ -413,23 +414,29 @@ describe("launch files", () => {
 		]);
 	});
 
-	it("writes the gateway run file owner-only and points deepagents at it (#848)", () => {
+	function gatewayRunFile() {
 		const runDir = mkdtempSync(join(tmpdir(), "ah-launch-"));
 		dirs.push(runDir);
 		const gateway = { url: "http://127.0.0.1:9/mcp", token: "bearer-tok", name: "prismalens-run1" };
 		const p = planLaunch({
-			agent: "deepagents",
+			agent: runFileAgent.id,
+			descriptor: runFileAgent,
 			level: "supervised",
 			policy: POLICY,
-			launch: { command: "dcode" },
+			launch: { command: runFileAgent.binary },
 			cwd: "/w",
 			runDir,
 			hostEnv: HOST,
 			gateway,
 		});
 		const file = join(runDir, "config", GATEWAY_RUN_FILE);
-		expect(p.args).toEqual(["--acp", "--mcp-config", file]);
 		writeLaunchFiles(p);
+		return { p, file, gateway, runDir };
+	}
+
+	it("points the test agent at the gateway run file with the run bearer (#848)", () => {
+		const { p, file, gateway } = gatewayRunFile();
+		expect(p.args).toEqual(["--acp", "--mcp-config", file]);
 		expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
 			mcpServers: {
 				"prismalens-run1": {
@@ -439,20 +446,23 @@ describe("launch files", () => {
 				},
 			},
 		});
-		if (process.platform !== "win32") {
-			expect(statSync(file).mode & 0o777).toBe(0o600);
-			expect(statSync(join(runDir, "config")).mode & 0o777).toBe(0o700);
-		}
 	});
 
-	it("writes shared servers into deepagents' run file beside the gateway as env references, with their values in the child env only (#1180 §3.3)", () => {
+	it.skipIf(process.platform === "win32")("writes the gateway run file and its directory owner-only (#848)", () => {
+		const { file, runDir } = gatewayRunFile();
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		expect(statSync(join(runDir, "config")).mode & 0o777).toBe(0o700);
+	});
+
+	it("writes shared servers into the run file beside the gateway as env references, with their values in the child env only (#1180 §3.3)", () => {
 		const runDir = mkdtempSync(join(tmpdir(), "ah-runfile-"));
 		dirs.push(runDir);
 		const runFile = {
 			servers: { "pl-docs": { command: "/bin/docs", args: ["--key", "${PL_SV_DOCS_1}"], env: { TOKEN: "${PL_SV_DOCS_2}" } } },
 			env: { PL_SV_DOCS_1: "arg-value-1", PL_SV_DOCS_2: "env-value-2" },
 		};
-		const base = { agent: "deepagents" as const, level: "supervised" as const, policy: POLICY, launch: { command: "dcode" }, cwd: "/w", runDir, hostEnv: HOST };
+		const base = { agent: runFileAgent.id, descriptor: runFileAgent, level: "supervised" as const, policy: POLICY, launch: { command: runFileAgent.binary }, cwd: "/w", runDir, hostEnv: HOST };
+		expect(planLaunch(base).args).toEqual(["--acp"]);
 		const p = planLaunch({ ...base, runFile, gateway: { url: "http://127.0.0.1:9/mcp", token: "bearer-tok", name: "prismalens-run1" } });
 		const file = join(runDir, "config", GATEWAY_RUN_FILE);
 		expect(p.args).toEqual(["--acp", "--mcp-config", file]);
@@ -464,7 +474,7 @@ describe("launch files", () => {
 		expect([text.includes("arg-value-1"), text.includes("env-value-2")]).toEqual([false, false]);
 		const alone = planLaunch({ ...base, runFile });
 		expect([alone.args, Object.keys(JSON.parse(alone.files[file] ?? "{}").mcpServers)]).toEqual([["--acp", "--mcp-config", file], ["pl-docs"]]);
-		const other = planLaunch({ ...base, agent: "codex", launch: { command: "codex-acp" }, runFile });
+		const other = planLaunch({ ...base, agent: "codex", descriptor: undefined, launch: { command: "codex-acp" }, runFile });
 		expect([other.env.PL_SV_DOCS_1, other.runEnv.runFileServers]).toEqual([undefined, undefined]);
 	});
 

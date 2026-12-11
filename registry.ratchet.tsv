@@ -12,8 +12,8 @@ packages/@prismalens/contracts/src/schemas/source-type.ts	L9	2
 packages/@prismalens/engine/scripts/acp-admission.ts	agent-id-handmade	2
 packages/@prismalens/engine/scripts/stub-gateway.ts	as-never	1
 packages/@prismalens/engine/src/run/investigate.ts	agent-id-handmade	1
-packages/@prismalens/engine/src/run/local-default.ts	agent-id-handmade	3
-packages/@prismalens/engine/src/run/sandbox-check.ts	agent-id-handmade	6
+packages/@prismalens/engine/src/run/local-default.ts	agent-id-handmade	2
+packages/@prismalens/engine/src/run/sandbox-check.ts	agent-id-handmade	4
 packages/@prismalens/integrations/src/templates/alertmanager.ts	L9	1
 packages/@prismalens/integrations/src/templates/git-host-token.ts	L9	1
 packages/@prismalens/integrations/src/templates/github.ts	L9	1

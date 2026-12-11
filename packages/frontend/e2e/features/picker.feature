@@ -5,9 +5,9 @@
 Feature: Agent and model picker
 
   Scenario: Each agent is a tile on the rail, with Starred first
-    Given OpenCode, Claude Code and Codex are installed and deepagents is not
+    Given OpenCode, Claude Code and Codex are installed and Grok Build is not
     When I open the picker in Settings, Models
-    Then the rail has Starred, a tile per installed agent and Add agent, and none for deepagents
+    Then the rail has Starred, a tile per installed agent and Add agent, and none for Grok Build
     And OpenCode's tile shows its models by their own names, no Default row, each named once
     When I type "sonnet" in the search
     Then only models matching "sonnet" remain

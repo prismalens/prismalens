@@ -122,8 +122,25 @@ test("sign-in-needed counts as started only on a row the probe hands no key", ()
 		detail: null,
 	};
 	assert.deepEqual(
-		["opencode", "claude-code", "codex", "deepagents"].filter(keyless),
-		["opencode", "claude-code"],
+		[
+			"opencode",
+			"claude-code",
+			"codex",
+			"cursor",
+			"antigravity",
+			"copilot",
+			"grok",
+			"local",
+		].filter(keyless),
+		[
+			"opencode",
+			"claude-code",
+			"cursor",
+			"antigravity",
+			"copilot",
+			"grok",
+			"local",
+		],
 	);
 	assert.equal(
 		verdict({ ...base, outcome: "answers-acp" }, { keyless: false }).ok,
@@ -214,11 +231,8 @@ test("the next major is held to its own recorded differences, the pin and latest
 	assert.equal(factsFor({ facts: row.facts }, { next: true }), row.facts);
 });
 
-test("the deepagents profile names a default model, which deepagents-code 0.2.4 needs to start (#1035)", () => {
-	assert.match(
-		PROBE_FILES.deepagents["config.toml"],
-		/^\[models\]\ndefault = "[a-z]+:[^"]+"\n$/,
-	);
+test("built-in agents need no extra files in a probe profile", () => {
+	assert.deepEqual(PROBE_FILES, {});
 });
 
 test("native process arguments keep requirement operators literal on Windows", () => {
