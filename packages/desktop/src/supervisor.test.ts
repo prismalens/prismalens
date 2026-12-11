@@ -10,6 +10,7 @@ import {
 	appendTail,
 	backendUrl,
 	nextFreePort,
+	notReadyMessage,
 	OLDER_BACKEND_DIALOG,
 	planLaunch,
 	portFree,
@@ -346,5 +347,59 @@ describe("supervisor", () => {
 				"https://[::1]:443",
 			);
 		});
+	});
+});
+
+describe("notReadyMessage (#1356)", () => {
+	const url = "http://127.0.0.1:6480";
+	const head = `PrismaLens did not answer at ${url} within 31 s.`;
+
+	it("names the lock path and pid of an attached backend, and how to recover", () => {
+		expect(
+			notReadyMessage(url, 30_600, { kind: "attach", pid: 4242, lockPath: "/h/.prismalens/prismalens.lock" }),
+		).toBe(
+			`${head} It waited on the backend holding /h/.prismalens/prismalens.lock (pid 4242). Stop that process, or delete the lock if nothing is running, then reopen.`,
+		);
+	});
+
+	it("names the service, and the commands that check and restart it", () => {
+		expect(notReadyMessage(url, 30_600, { kind: "service" })).toBe(
+			`${head} It waited on the PrismaLens service; check it with \`pl service status\`, or restart it with \`pl service restart\`.`,
+		);
+	});
+
+	it("names the lock a freshly spawned backend holds, and the logs folder it was given", () => {
+		expect(
+			notReadyMessage(url, 30_600, {
+				kind: "spawn",
+				lockPath: "/h/.prismalens/prismalens.lock",
+				logs: "/elsewhere/pl-logs",
+			}),
+		).toBe(
+			`${head} It waited on the backend it started, which holds /h/.prismalens/prismalens.lock; its log is in /elsewhere/pl-logs.`,
+		);
+	});
+
+	it("names the WSL distro when there is one", () => {
+		expect(notReadyMessage(url, 30_600, { kind: "wsl", distro: "Ubuntu-24.04" })).toBe(
+			`${head} It waited on PrismaLens in WSL (Ubuntu-24.04); run \`pl service status\` there.`,
+		);
+	});
+
+	it("names WSL without a distro when the default distro is used", () => {
+		expect(notReadyMessage(url, 30_600, { kind: "wsl", distro: null })).toBe(
+			`${head} It waited on PrismaLens in WSL; run \`pl service status\` there.`,
+		);
+	});
+
+	it("names the dev server and how to start it", () => {
+		expect(notReadyMessage(url, 30_600, { kind: "dev" })).toBe(
+			`${head} It waited on the dev server; start it with \`pnpm dev\`.`,
+		);
+	});
+
+	it("rounds the wait to whole seconds", () => {
+		expect(notReadyMessage(url, 29_400, { kind: "dev" })).toContain("within 29 s.");
+		expect(notReadyMessage(url, 29_500, { kind: "dev" })).toContain("within 30 s.");
 	});
 });

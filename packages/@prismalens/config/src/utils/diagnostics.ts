@@ -33,7 +33,7 @@ import {
 	updateActionFor,
 } from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
-import { secretFileName } from "./secrets.js";
+import { secretPath } from "./secrets.js";
 import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
 import { readWorkspaceLock } from "./workspace-lock.js";
 import { isWindowsMountPath, isWsl } from "./wsl.js";
@@ -350,7 +350,7 @@ export function gitChecks(
 }
 
 export function webhookTokenCheck(dir: string): DiagnosticCheck {
-	const file = join(dir, secretFileName("PRISMALENS_WEBHOOK_SECRET"));
+	const file = secretPath(dir, "PRISMALENS_WEBHOOK_SECRET");
 	const exists = existsSync(file);
 	return {
 		id: "webhook-token",
