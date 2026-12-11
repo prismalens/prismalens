@@ -353,15 +353,33 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 		timeout: 60_000,
 	});
 
+	// The source is a turn of the loaded page just above what the tail draws: loaded, not rendered.
+	const lowestDrawn = await page.evaluate(() =>
+		Math.min(
+			...Array.from(
+				document.querySelectorAll<HTMLElement>(
+					"[data-testid=transcript] [data-at]",
+				),
+			)
+				.map((r) => /Turn (\d+):/.exec(r.textContent ?? "")?.[1])
+				.filter((n): n is string => n !== undefined)
+				.map(Number),
+		),
+	);
+	const sourceTurn = `Turn ${lowestDrawn - 3}:`;
+
 	// The quote's text comes from a real row, made keyless the way the spec above makes it.
 	await page.keyboard.press("Control+f");
-	await page.getByTestId("find-input").fill("Turn 70:");
-	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport({
+	await page.getByTestId("find-input").fill(sourceTurn);
+	await expect(turnRow(page, sourceTurn).first()).toBeInViewport({
 		timeout: 30_000,
 	});
-	const quoteText = await turnRow(page, "Turn 70:")
-		.first()
-		.evaluate((row) => row.textContent ?? "");
+	// The prompt's own text, as the page's items hold it, not the row with its chrome.
+	const quoteText =
+		(await page
+			.getByText(new RegExp(`^${sourceTurn}`))
+			.first()
+			.textContent()) ?? "";
 	await page.keyboard.press("Escape");
 	await expect(page.getByTestId("find-bar")).toHaveCount(0);
 
@@ -370,7 +388,7 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await expect(turnRow(page, "Turn 242:").first()).toBeInViewport({
 		timeout: 60_000,
 	});
-	await expect(turnRow(page, "Turn 70:")).toHaveCount(0);
+	await expect(turnRow(page, sourceTurn)).toHaveCount(0);
 
 	live.release();
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
@@ -382,11 +400,11 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 		.getByTestId("composer-chip-open")
 		.click();
 	const tailOffset = await scroller.evaluate((el) => el.scrollTop);
-	await expect(turnRow(page, "Turn 70:")).toHaveCount(0);
+	await expect(turnRow(page, sourceTurn)).toHaveCount(0);
 
 	const opensAtClick = streamOpens;
 	await page.getByRole("button", { name: "Show source" }).click();
-	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport({
+	await expect(turnRow(page, sourceTurn).first()).toBeInViewport({
 		timeout: 30_000,
 	});
 	await expect
@@ -397,7 +415,7 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await expect
 		.poll(() => streamOpens, { timeout: 30_000 })
 		.toBeGreaterThanOrEqual(opensAtClick + 3);
-	await expect(turnRow(page, "Turn 70:").first()).toBeInViewport();
+	await expect(turnRow(page, sourceTurn).first()).toBeInViewport();
 	expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(
 		tailOffset,
 	);
