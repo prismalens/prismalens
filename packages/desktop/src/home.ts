@@ -23,7 +23,8 @@ export function resolveDesktopHome(
 ): DesktopHome {
 	try {
 		const roots = homePaths(env, platform, { packed });
-		if (argv.some((arg) => arg.startsWith("--user-data-dir=")))
+		// Electron ignores an empty `=` value, so only a nonempty one is left to it.
+		if (argv.some((arg) => /^--user-data-dir=./.test(arg)))
 			return { home: roots.home, profile: null };
 		const at = argv.indexOf("--user-data-dir");
 		const next = at === -1 ? undefined : argv[at + 1];
