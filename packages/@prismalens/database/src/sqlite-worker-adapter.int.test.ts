@@ -133,6 +133,27 @@ describe("observeSqliteCalls", () => {
 		expect(call?.detail.ranMs).toBeLessThanOrEqual(call?.waitedMs ?? -1);
 	});
 
+	it("reports the run time of a statement that overflows after doing work and preserves its error", async () => {
+		const db = await open();
+		calls.length = 0;
+		const sql =
+			"WITH RECURSIVE c(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) " +
+			"SELECT sum(CASE WHEN n = 1000000 THEN 9223372036854775807 ELSE n END) FROM c";
+
+		await expect(db.queryRaw(select(sql))).rejects.toMatchObject({
+			name: "DriverAdapterError",
+			message: "integer overflow",
+			cause: { originalMessage: "integer overflow" },
+		});
+
+		expect(calls).toHaveLength(1);
+		const [call] = calls;
+		expect(call?.kind).toBe("queryRaw");
+		expect(call?.detail.sql).toBe(sql);
+		expect(typeof call?.detail.ranMs).toBe("number");
+		expect(call?.detail.ranMs).toBeGreaterThanOrEqual(10);
+	});
+
 	it("reports on commit how long the transaction held the connection, its statement count and its first SQL", async () => {
 		const db = await open();
 		const tx = await db.startTransaction();
