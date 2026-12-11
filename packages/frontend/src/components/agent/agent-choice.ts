@@ -40,6 +40,8 @@ export function useAgentChoice() {
 		const effective = harnesses.find((h) => h.id === effectiveId);
 		return {
 			harnesses,
+			/** Isolated instances of every agent (#1398); a run names one, or none for the person's own login. */
+			instances: hData?.instances ?? [],
 			selection,
 			setting,
 			effective,

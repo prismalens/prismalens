@@ -115,6 +115,7 @@ export {
 	harnessKeys,
 	useCheckAllHarnesses,
 	useCheckHarness,
+	useCreateAgentInstance,
 	useFactoryReset,
 	useHarnesses,
 	useHarnessSettings,

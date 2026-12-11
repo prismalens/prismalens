@@ -33,6 +33,7 @@ export class HarnessProbeService {
 			policy?: LaunchPolicy;
 			binaryPath?: string;
 			launchArgs?: string[];
+			instanceHome?: string;
 		},
 		guard?: { key: string; current: () => string | null },
 		/** The caller's start number, taken before it read the runtime; absent publishes as the newest. */
@@ -48,6 +49,7 @@ export class HarnessProbeService {
 		const probed = await probeHarness(id, {
 			...(opts.requireIsolation ? { requireIsolation: true } : {}),
 			...(runtime ? { env: runtime.env } : {}),
+			...(runtime?.instanceHome ? { instanceHome: runtime.instanceHome } : {}),
 			...(runtime?.policy ? { policy: runtime.policy } : {}),
 			...(runtime?.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
 			...(runtime?.launchArgs ? { launchArgs: runtime.launchArgs } : {}),

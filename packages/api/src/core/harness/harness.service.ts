@@ -22,6 +22,7 @@ import {
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
+	agentCommand,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
@@ -144,6 +145,8 @@ export interface AgentRuntime {
 	cleanProfile?: { version: string | null };
 	/** The isolated instance it launches (#1398); absent is the harness's external login. */
 	agentInstance?: string;
+	/** That instance's home: the host's credentials never reach it (#1398). */
+	instanceHome?: string;
 }
 
 export interface HarnessSettings {
@@ -940,7 +943,9 @@ export class HarnessService implements OnApplicationBootstrap {
 						},
 					}
 				: {}),
-			...(inst.id ? { agentInstance: inst.id } : {}),
+			...(inst.id && inst.home
+				? { agentInstance: inst.id, instanceHome: inst.home }
+				: {}),
 			...(binaryPath ? { binaryPath } : {}),
 			...(local ? { launchArgs: args } : {}),
 			note: set
@@ -1727,7 +1732,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						blockedReason: selection.reason,
 					},
 			instances: (await this.instances.list()).map((i) =>
-				this.instanceStatus(i),
+				this.instanceStatus(i, settings),
 			),
 		};
 	}
@@ -1745,10 +1750,29 @@ export class HarnessService implements OnApplicationBootstrap {
 		harness: HarnessId,
 		label: string,
 	): Promise<AgentInstance> {
-		return this.instanceStatus(await this.instances.create(harness, label));
+		return this.instanceStatus(
+			await this.instances.create(harness, label),
+			await this.getSettings(),
+		);
 	}
 
-	private instanceStatus(i: AgentInstanceRow): AgentInstance {
+	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */
+	private instanceStatus(
+		i: AgentInstanceRow,
+		s: HarnessSettings,
+	): AgentInstance {
+		const row = HARNESS_REGISTRY[i.harness];
+		const opts = {
+			...(s.binaryPaths?.[i.harness]
+				? { binaryPath: s.binaryPaths[i.harness] }
+				: {}),
+			instanceHome: i.home,
+			platform: process.platform,
+		};
+		const staged = (args: readonly string[] | undefined) => {
+			const command = args ? agentCommand(row, args, opts) : null;
+			return command ? { command } : null;
+		};
 		return {
 			id: i.id,
 			harness: i.harness,
@@ -1756,6 +1780,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
 			checked: this.models.checked(i.id),
+			signIn: staged(row.signInArgs),
+			signOut: staged(row.signOutArgs),
 		};
 	}
 }

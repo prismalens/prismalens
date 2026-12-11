@@ -227,6 +227,8 @@ export interface RunInvestigationOptions {
 	runtimeNote?: RunRuntimeNote | null;
 	/** The isolated instance it launches, recorded on each turn's fidelity (#1398). */
 	agentInstance?: string;
+	/** That instance's home; the host's credentials never reach it (#1398). */
+	instanceHome?: string;
 	limits?: RunLimits;
 	initTimeoutMs?: number;
 	promptTimeoutMs?: number;
@@ -765,6 +767,7 @@ export type PrepareRunEnvOptions = Pick<
 	| "hostEnv"
 	| "subagentLimits"
 	| "cleanProfile"
+	| "instanceHome"
 >;
 
 /** The clean profile's isolation input to `planLaunch`; none unless asked for. */
@@ -848,6 +851,7 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 				}
 			: {}),
 		...(opts.subagentLimits ? { subagents: opts.subagentLimits } : {}),
+		...(opts.instanceHome ? { instanceHome: opts.instanceHome } : {}),
 		...cleanProfileInput(opts),
 		...(opts.shared?.runFile ? { runFile: opts.shared.runFile } : {}),
 		descriptor: { ...AGENT_REGISTRY[opts.harness], ...descriptor },

@@ -17,6 +17,7 @@ import {
 } from "@/components/agent/AgentPicker";
 import { composerGate } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
+import { InstancePicker } from "@/components/agent/InstancePicker";
 import {
 	defaultWorkspace,
 	type WorkspacePick,
@@ -64,6 +65,8 @@ export function newThreadScope(
 
 interface Picked {
 	harness?: HarnessId;
+	/** An isolated instance of `harness`; absent or null is the person's own login (#1398). */
+	agentInstance?: string | null;
 	model?: string;
 	effort?: string | null;
 	accessLevel?: AccessLevel;
@@ -223,11 +226,13 @@ export function NewThread({
 			setPicked((p) => ({
 				...p,
 				harness: switchTo as HarnessId,
+				agentInstance: null,
 				model: undefined,
 				effort: undefined,
 				agentMode: null,
 			}));
 	}, [switchTo]);
+	const hasInstances = !!choice.instances?.some((i) => i.harness === hid);
 	const effort =
 		picked.effort !== undefined
 			? picked.effort
@@ -248,6 +253,9 @@ export function NewThread({
 		accessLevel,
 		...(agentMode ? { agentMode } : {}),
 		...(hid ? { harness: hid } : {}),
+		...(hid && picked.agentInstance
+			? { agentInstance: picked.agentInstance }
+			: {}),
 		...(picked.model !== undefined ? { model: picked.model } : {}),
 		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
 	};
@@ -386,6 +394,7 @@ export function NewThread({
 					...(next.harnessId
 						? {
 								harness: next.harnessId,
+								agentInstance: null,
 								effort: undefined,
 								agentMode: null,
 								...modeOnSwitch(
@@ -414,10 +423,22 @@ export function NewThread({
 			notice={quiet ? undefined : gate.warning}
 			autoFocus={autoFocus}
 			top={
-				seed?.forkOf || offersWorkspace || runBaseFailed || reserveWorkspace ? (
+				seed?.forkOf ||
+				offersWorkspace ||
+				runBaseFailed ||
+				reserveWorkspace ||
+				hasInstances ? (
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
+						<InstancePicker
+							harness={hid}
+							instances={choice.instances}
+							value={picked.agentInstance ?? null}
+							onChange={(agentInstance) =>
+								setPicked((p) => ({ ...p, agentInstance }))
+							}
+						/>
 						{reserveWorkspace && (
 							<span
 								role="status"

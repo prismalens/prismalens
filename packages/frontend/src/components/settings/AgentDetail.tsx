@@ -67,6 +67,7 @@ import {
 } from "@/lib/api/hooks";
 import { notSignedIn, signInNext } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
+import { AgentInstances } from "./AgentInstances";
 import { AccountButtons, UpdateButton, useAgentCtx } from "./AgentLines";
 import { AgentLoadout } from "./AgentLoadout";
 import { CheckTimes, safeCheck, UNSAFE_CHECK_HINT } from "./agent-checks";
@@ -305,6 +306,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 						)}
 					</div>
 					<UseGroup agent={agent} />
+					{agent.installed && <AgentInstances agent={agent} />}
 					{agent.installed && <AgentLoadout agent={agent} />}
 					{agent.modelVia === "acp" && <ModelsSection agent={agent} />}
 					<SettingGroup title="Runtime" testId="agent-runtime">

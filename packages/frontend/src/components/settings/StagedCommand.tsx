@@ -15,16 +15,24 @@ import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availabilit
 import { cn } from "@/lib/utils";
 
 /** Each agent checked again once its staged command's tab ends (#1171, #1180). */
-export function useRecheck(ids: readonly string[]) {
-	return recheckWith(useQueryClient(), ids);
+export function useRecheck(ids: readonly string[], agentInstance?: string) {
+	return recheckWith(useQueryClient(), ids, agentInstance);
 }
 
-export function recheckWith(queryClient: QueryClient, ids: readonly string[]) {
+/** `agentInstance`: the isolated instance the command ran in; absent, each agent's own login. */
+export function recheckWith(
+	queryClient: QueryClient,
+	ids: readonly string[],
+	agentInstance?: string,
+) {
 	return () =>
 		// One failed check still leaves the others' new status to show.
 		void Promise.allSettled(
 			ids.map((id) =>
-				client.settings.harnesses.checkHarness({ id: id as HarnessId }),
+				client.settings.harnesses.checkHarness({
+					id: id as HarnessId,
+					...(agentInstance ? { agentInstance } : {}),
+				}),
 			),
 		)
 			.then(() =>
@@ -46,6 +54,7 @@ export function useCanStage(line: string): boolean {
  */
 export function StagedCommand({
 	agents,
+	agentInstance,
 	command,
 	label,
 	testId,
@@ -54,6 +63,8 @@ export function StagedCommand({
 	className,
 }: {
 	agents: readonly string[];
+	/** The isolated instance the command runs in; its own check follows (#1398). */
+	agentInstance?: string;
 	command: string;
 	label: string;
 	testId: string;
@@ -63,7 +74,7 @@ export function StagedCommand({
 	className?: string;
 }) {
 	const sent = useContext(RunInTerminalSent);
-	const recheck = useRecheck(agents);
+	const recheck = useRecheck(agents, agentInstance);
 	const line = `${command}; exit`;
 	const canStage = useCanStage(line);
 	// Beside the button the chip only copies: its own run would skip the recheck.
