@@ -74,6 +74,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { localDefault, prismalensLaunchPolicy } from "@prismalens/engine";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
+import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import {
@@ -1787,10 +1788,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 }
 
-/** The host's value for an inherited endpoint variable, which an isolated launch keeps (#1398). */
+/** The host's inherited endpoint variable, shown without userinfo or query credentials (#1398). */
 function endpointOf(name: string | undefined): AgentInstance["endpoint"] {
 	const url = name ? process.env[name]?.trim() : undefined;
-	return name && url ? { name, url } : null;
+	return name && url ? { name, url: redactAddress(url) } : null;
 }
 
 /** An isolated instance always uses its own home; the Settings folder is the external login's (#1398). */

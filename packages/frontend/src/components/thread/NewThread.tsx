@@ -242,9 +242,22 @@ export function NewThread({
 	const accessLevel =
 		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
 	// A note starts no run, so nothing about the agent applies to it.
+	// A picked instance answers for itself: its own check, not the host login's.
+	const instance = picked.agentInstance
+		? choice.instances?.find((i) => i.id === picked.agentInstance)
+		: undefined;
 	const gate =
 		harness && !choice.isLoading && !(incident && note)
-			? composerGate(harness, model)
+			? composerGate(
+					instance
+						? {
+								...harness,
+								checked: instance.checked,
+								providerSignIn: undefined,
+							}
+						: harness,
+					model,
+				)
 			: {};
 
 	const agentMode = picked.agentMode ?? null;
@@ -394,7 +407,8 @@ export function NewThread({
 					...(next.harnessId
 						? {
 								harness: next.harnessId,
-								agentInstance: null,
+								// A model pick re-sends the same agent; only a new agent drops the instance.
+								...(next.harnessId !== hid ? { agentInstance: null } : {}),
 								effort: undefined,
 								agentMode: null,
 								...modeOnSwitch(
@@ -431,14 +445,17 @@ export function NewThread({
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
-						<InstancePicker
-							harness={hid}
-							instances={choice.instances}
-							value={picked.agentInstance ?? null}
-							onChange={(agentInstance) =>
-								setPicked((p) => ({ ...p, agentInstance }))
-							}
-						/>
+						{/* A fork keeps its parent's sign-in, so it offers no choice. */}
+						{!seed?.forkOf && (
+							<InstancePicker
+								harness={hid}
+								instances={choice.instances}
+								value={picked.agentInstance ?? null}
+								onChange={(agentInstance) =>
+									setPicked((p) => ({ ...p, agentInstance }))
+								}
+							/>
+						)}
 						{reserveWorkspace && (
 							<span
 								role="status"
@@ -491,6 +508,9 @@ export function NewThread({
 										model,
 										effort,
 										accessLevel,
+										...(hid && picked.agentInstance
+											? { agentInstance: picked.agentInstance }
+											: {}),
 									}),
 							},
 						]

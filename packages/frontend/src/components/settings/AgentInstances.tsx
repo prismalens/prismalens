@@ -96,6 +96,28 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 				</>
 			}
 			testId={`agent-instance-${i.id}`}
+			below={
+				check.error ? (
+					<p
+						className="text-meta text-danger"
+						role="alert"
+						data-testid={`agent-instance-check-error-${i.id}`}
+					>
+						Check failed: {check.error.message}. Try Check again.
+					</p>
+				) : i.checked?.lastTry ? (
+					<p
+						className="text-meta text-warn"
+						data-testid={`agent-instance-last-try-${i.id}`}
+					>
+						Last check timed out
+						<span className="ml-2 text-text-3">
+							{i.checked.lastTry.detail} ·{" "}
+							{new Date(i.checked.lastTry.at).toLocaleString()}
+						</span>
+					</p>
+				) : undefined
+			}
 		>
 			<StatePill
 				word={check.isPending ? { text: "Checking", tone: "neutral" } : state}
@@ -163,6 +185,7 @@ function AddInstance({ harness }: { harness: HarnessId }) {
 					onChange={(e) => setLabel(e.target.value)}
 					placeholder="Name, such as Work"
 					aria-label="Instance name"
+					disabled={form.pending}
 					className="w-48"
 					data-testid="agent-instance-label"
 				/>

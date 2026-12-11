@@ -121,6 +121,8 @@ export interface SchedulePrefill {
 	model?: string;
 	effort?: string | null;
 	accessLevel?: AccessLevel;
+	/** The box's picked sign-in; absent, your own login. */
+	agentInstance?: string | null;
 }
 
 /** The subject picker's value: `none`, `project:<id>` or `service:<id>`. */
@@ -224,7 +226,9 @@ export function ScheduleDialog({
 			seed ? seed.harness : (prefill?.harness ?? agents.effective?.id ?? ""),
 		);
 		setModel(seed ? (seed.model ?? "") : (prefill?.model ?? agents.model));
-		setAgentInstance(seed?.agentInstance ?? null);
+		setAgentInstance(
+			seed ? (seed.agentInstance ?? null) : (prefill?.agentInstance ?? null),
+		);
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
 		setReport(seed?.report ?? prefill?.report ?? true);
@@ -371,8 +375,9 @@ export function ScheduleDialog({
 							choice={{ harness: agent, model, effort, accessLevel: level }}
 							onChoice={(next) => {
 								if (next.harnessId) {
+									// A model pick re-sends the same agent; only a new agent drops the instance.
+									if (next.harnessId !== harness) setAgentInstance(null);
 									setHarness(next.harnessId);
-									setAgentInstance(null);
 									setEffort(null);
 								}
 								if (next.model !== undefined) setModel(next.model);

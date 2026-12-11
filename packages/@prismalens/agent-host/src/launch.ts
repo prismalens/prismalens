@@ -528,6 +528,13 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		if (value !== undefined) env[key] = value;
 	}
 	for (const key of Object.keys(env)) if (foreign(key)) delete env[key];
+	// The card says requests go to the host endpoint, so an allowlist floor keeps it too (#1398).
+	const endpointName = instance?.endpoint;
+	const hostEndpoint = endpointName
+		? envValue(host as Readonly<Record<string, string>>, endpointName)
+		: undefined;
+	if (endpointName && hostEndpoint !== undefined)
+		env[endpointName] = hostEndpoint;
 	for (const layer of [stored, input.launch.env ?? {}]) overlay(env, layer);
 	// The endpoint the child ends up with: overrides win, and a refused name is dropped.
 	const endpoint = { ...env };
