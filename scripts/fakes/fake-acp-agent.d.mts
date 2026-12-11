@@ -83,6 +83,8 @@ export interface Step {
 	readLinks?: boolean;
 	/** Ends the turn with this JSON-RPC error instead of a stop reason. */
 	error?: RpcErrorStep;
+	/** With `error`: only the first arrival of this exact prompt is refused; steps after it play on a repeat. */
+	onlyOnce?: boolean;
 	/** Fields the prompt's answer carries beside its stop reason, such as `usage` (#1101). */
 	respond?: Record<string, unknown>;
 	/** Plays `steps` up to `times` times, `{{i}}` filled with the pass; a cancel stops it (#1101). */
