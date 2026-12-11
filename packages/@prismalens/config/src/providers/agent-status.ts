@@ -80,6 +80,43 @@ export function signInCommand(
 	return row.signInArgs ? agentCommand(row, row.signInArgs, opts) : null;
 }
 
+type InstanceRow = Pick<HarnessDescriptor, "instanceCredentials">;
+
+/** An isolated instance's card line: what it keeps, then the host names that still reach it (#1398). */
+export function instanceNote(
+	row: InstanceRow,
+	hostEnv: Readonly<Record<string, string | undefined>>,
+): string | null {
+	const cred = row.instanceCredentials;
+	if (!cred?.note) return null;
+	const unset = new Set(cred.unset.map((k) => k.toUpperCase()));
+	const reaching = cred.reaching;
+	const names = reaching
+		? [
+				...new Set(
+					Object.keys(hostEnv)
+						.filter((k) => hostEnv[k] && reaching.test(k))
+						.map((k) => k.toUpperCase())
+						.filter((k) => !unset.has(k)),
+				),
+			].sort()
+		: [];
+	return names.length
+		? `${cred.note}, and these keys from your environment still reach it: ${names.join(", ")}.`
+		: `${cred.note}.`;
+}
+
+/** Why an isolated instance cannot run on `version`; null when it can, or the version is unknown. */
+export function instanceVersionRefusal(
+	row: InstanceRow,
+	version: string | null | undefined,
+): string | null {
+	const versions = row.instanceCredentials?.versions;
+	const v = version ? semver.coerce(version)?.version : undefined;
+	if (!versions || !v || semver.satisfies(v, versions.range)) return null;
+	return versions.refusal.replace("<v>", v);
+}
+
 /** How the agent's CLI was installed, read from where its binary lies; null when no known channel holds it. */
 export type FoundChannel =
 	| "npm"

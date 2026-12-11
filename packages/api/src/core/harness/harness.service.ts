@@ -26,6 +26,8 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	instanceNote,
+	instanceVersionRefusal,
 	isSafeGatewayUrl,
 	preferredModel,
 	providerSignedOutLine,
@@ -882,12 +884,19 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
-	/** One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws. */
+	/**
+	 * One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws,
+	 * and so does one on a version its isolation does not hold for. Its check runs through probeInputs.
+	 */
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
+		const refusal = inst.id
+			? this.versionRefusal({ id: inst.id, harness: id })
+			: null;
+		if (refusal) throw new HarnessSettingsError(refusal);
 		const settings = await this.getSettings();
 		return this.runtimeOf(inst, settings, await this.readEnv());
 	}
@@ -1784,7 +1793,17 @@ export class HarnessService implements OnApplicationBootstrap {
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
+			note: instanceNote(row, process.env),
+			versionRefusal: this.versionRefusal(i),
 		};
+	}
+
+	/** An instance is refused on a version its isolation was not checked for: its own last check, else its agent's. */
+	private versionRefusal(i: { id: string; harness: HarnessId }): string | null {
+		const version =
+			this.models.checked(i.id)?.version ??
+			this.models.checked(i.harness)?.version;
+		return instanceVersionRefusal(HARNESS_REGISTRY[i.harness], version);
 	}
 }
 

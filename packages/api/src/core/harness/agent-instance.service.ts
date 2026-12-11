@@ -92,7 +92,7 @@ export class AgentInstanceService {
 	}
 
 	async create(harness: HarnessId, label: string): Promise<AgentInstanceRow> {
-		if (HARNESS_REGISTRY[harness].instanceHome !== "configDir")
+		if (!HARNESS_REGISTRY[harness].instanceHome)
 			throw new HarnessSettingsError(
 				`${HARNESS_REGISTRY[harness].label} has no isolated instances yet: only its own login runs here.`,
 			);

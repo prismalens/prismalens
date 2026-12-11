@@ -6,6 +6,15 @@ import { opencodeProbeIsolation } from "../isolation.js";
 import { opencodePermission } from "../opencode.js";
 import { probed } from "../row.js";
 
+const PROVIDER_KEYS = [
+	"ANTHROPIC_API_KEY",
+	"OPENAI_API_KEY",
+	"GEMINI_API_KEY",
+	"GOOGLE_GENERATIVE_AI_API_KEY",
+	"GOOGLE_API_KEY",
+	"OPENROUTER_API_KEY",
+];
+
 export const opencode = {
 	id: "opencode",
 	label: "OpenCode",
@@ -27,14 +36,7 @@ export const opencode = {
 			2,
 		),
 	}),
-	providerKeys: [
-		"ANTHROPIC_API_KEY",
-		"OPENAI_API_KEY",
-		"GEMINI_API_KEY",
-		"GOOGLE_GENERATIVE_AI_API_KEY",
-		"GOOGLE_API_KEY",
-		"OPENROUTER_API_KEY",
-	],
+	providerKeys: PROVIDER_KEYS,
 	// OpenCode offers its agents as the ACP `mode` config option; a level is a catch-all overlay on its rules.
 	levels: {
 		supervised: {
@@ -90,6 +92,19 @@ export const opencode = {
 			verifiedAt: { cli: "1.19.6", adapter: null },
 			where:
 				"packages/opencode/src/acp/service.ts forkSession: session.fork has no point",
+		},
+	},
+	// Only its saved logins move: XDG_CONFIG_HOME and OPENCODE_CONFIG* stay the user's (#791, #817).
+	instanceHome: "dataDir",
+	instanceCredentials: {
+		unset: ["OPENCODE_AUTH_CONTENT", "OPENCODE_DB", ...PROVIDER_KEYS],
+		dirs: { XDG_DATA_HOME: "data" },
+		note: "Own saved logins. Your OpenCode config still applies",
+		reaching: /_API_KEY$/i,
+		// 2.x signs in with --standalone and its own store (#1237), not checked for isolation.
+		versions: {
+			range: "1.19.x",
+			refusal: "OpenCode <v> isolated instances need the tested 1.19 release.",
 		},
 	},
 	probeIsolation: opencodeProbeIsolation,

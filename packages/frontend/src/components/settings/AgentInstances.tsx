@@ -93,6 +93,19 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 							from your environment)
 						</span>
 					)}
+					{i.note && (
+						<span className="block" data-testid={`agent-instance-note-${i.id}`}>
+							{i.note}
+						</span>
+					)}
+					{i.versionRefusal && (
+						<span
+							className="block text-warn"
+							data-testid={`agent-instance-version-${i.id}`}
+						>
+							{i.versionRefusal}
+						</span>
+					)}
 				</>
 			}
 			testId={`agent-instance-${i.id}`}
