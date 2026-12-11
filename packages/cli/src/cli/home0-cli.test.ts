@@ -167,6 +167,15 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			const cwd = mkdtempSync(join(scratch, "cwd-"));
 			const rel = "sub-home";
 			const expectedAbs = resolve(cwd, rel);
+			// A child reports its cwd as the OS does (macOS: /private/var for a /var tmpdir);
+			// the CLI resolves a relative --home against that, not against the path given to spawn.
+			const childCwd = spawnSync(process.execPath, ["-p", "process.cwd()"], {
+				cwd,
+				encoding: "utf8",
+				windowsHide: true,
+			});
+			expect(childCwd.status).toBe(0);
+			const expectedHome = resolve(childCwd.stdout.trim(), rel);
 			const otherEnvHome = join(scratch, "ignored-env-home");
 			const arg = flag === "--home=" ? `--home=${rel}` : ["--home", rel];
 			const args = Array.isArray(arg)
@@ -182,7 +191,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 			);
 			expect(r.status).toBe(1);
 			expect(`${r.stdout}${r.stderr}`).toContain(
-				`The home (${expectedAbs}) and the install folder (${expectedAbs}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
+				`The home (${expectedHome}) and the install folder (${expectedAbs}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			);
 		},
 		15_000,
