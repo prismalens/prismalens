@@ -23,6 +23,36 @@ describe("resolveDesktopHome", () => {
 		).toEqual({ home: set, profile: join(set, "desktop") });
 	});
 
+	it.each([
+		{ form: "equals", args: [`--user-data-dir=${join(homedir(), "chosen")}`] },
+		{
+			form: "two-argument",
+			args: ["--user-data-dir", join(homedir(), "chosen")],
+		},
+	])(
+		"honors the $form profile switch and preserves PRISMALENS_HOME",
+		({ args }) => {
+			expect(
+				resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+					join(homedir(), "app"),
+					...args,
+				]),
+			).toEqual({ home: set, profile: null });
+		},
+	);
+
+	it.each(["--no-sandbox", "--user-data-directory=x"])(
+		"derives the profile from PRISMALENS_HOME when argv contains %s",
+		(arg) => {
+			expect(
+				resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+					join(homedir(), "app"),
+					arg,
+				]),
+			).toEqual({ home: set, profile: join(set, "desktop") });
+		},
+	);
+
 	it("an app run from source gets the checkout's dev home and a profile inside it", () => {
 		const home = devHome(homedir(), sourceCheckout() as string);
 		expect(resolveDesktopHome({}, process.platform, false)).toEqual({
