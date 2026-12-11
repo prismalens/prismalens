@@ -38,6 +38,7 @@ import { alwaysLine, askSubject, onceOffered, whyAsked } from "@/lib/ask-lines";
 import { askRefusal } from "@/lib/ask-refusal";
 import { formatClock, formatDateTimeUtc } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { takesKeys } from "@/lib/takes-keys";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 import type { AutoDecision } from "./decided";
@@ -609,8 +610,7 @@ function Questions({
 		const q = questions[0];
 		if (!q) return;
 		const onKey = (e: KeyboardEvent) => {
-			const t = e.target as HTMLElement | null;
-			if (t?.closest("input, textarea, [contenteditable]")) return;
+			if (takesKeys(e.target)) return;
 			const n = Number(e.key);
 			const opt = Number.isInteger(n) && n >= 1 ? q.options[n - 1] : undefined;
 			if (!opt || busy) return;

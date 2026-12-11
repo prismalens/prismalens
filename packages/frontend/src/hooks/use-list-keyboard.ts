@@ -2,18 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { useCallback, useEffect, useState } from "react";
+import { takesKeys } from "@/lib/takes-keys";
 import { listenKeys } from "./use-global-shortcuts";
-
-function isTyping(target: EventTarget | null): boolean {
-	const el = target as HTMLElement | null;
-	const tag = el?.tagName;
-	return (
-		tag === "INPUT" ||
-		tag === "TEXTAREA" ||
-		tag === "SELECT" ||
-		!!el?.isContentEditable
-	);
-}
 
 export interface ListKeyboard {
 	/** Index of the keyboard-highlighted row, or -1 when nothing is highlighted. */
@@ -46,7 +36,7 @@ export function useListKeyboard(
 	const onKey = useCallback(
 		(e: KeyboardEvent) => {
 			if (!enabled) return;
-			if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+			if (e.metaKey || e.ctrlKey || e.altKey || takesKeys(e.target)) return;
 			if (count === 0) return;
 			if (e.key === "j" || e.key === "ArrowDown") {
 				e.preventDefault();

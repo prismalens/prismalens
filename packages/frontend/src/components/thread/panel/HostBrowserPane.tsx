@@ -26,6 +26,7 @@ import {
 	X,
 } from "lucide-react";
 import {
+	type ClipboardEvent,
 	type FormEvent,
 	type KeyboardEvent,
 	useEffect,
@@ -39,11 +40,13 @@ import { BrowserTab as DesktopBrowserTab } from "@/components/run/BrowserTab";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import {
+	BROWSER_TEXT_MAX,
 	useBrowserActions,
 	useBrowserStatus,
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge } from "@/lib/desktop";
+import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
 
@@ -61,6 +64,39 @@ const KEYS = new Set([
 	"PageUp",
 	"PageDown",
 ]);
+
+/** Editing keys the page takes with Ctrl or Cmd; the rest, Tab and Escape too, stay the app's and the browser's. */
+const MOD_KEYS = new Set(
+	["a", "z", "y", "Backspace", "Delete", ...KEYS].filter(
+		(k) => k !== "Tab" && k !== "Escape",
+	),
+);
+
+/** The frame takes Tab, Escape and any remapped plain key, so its way out is fixed: Escape twice. */
+const LEAVE_HINT = "Your keys go to the page. Press Escape twice to leave.";
+const LEAVE_WITHIN_MS = 500;
+
+/** A key on the frame as the page's input, or null when the app keeps it. */
+function pageKey(e: KeyboardEvent): BrowserInput | null {
+	if (e.nativeEvent.isComposing) return null;
+	// AltGr (Ctrl+Alt on Windows) and a Mac's Option type characters such as @ and ø.
+	const typed =
+		e.key.length === 1 &&
+		(e.getModifierState("AltGraph") ||
+			(isMac() && e.altKey && !e.ctrlKey && !e.metaKey));
+	if (typed) return { kind: "text", text: e.key };
+	if (e.altKey) return null;
+	const mod = e.ctrlKey || e.metaKey;
+	const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+	if (mod) {
+		if (!MOD_KEYS.has(name)) return null;
+		const shift = e.shiftKey ? "Shift+" : "";
+		return { kind: "key", key: `ControlOrMeta+${shift}${name}` };
+	}
+	if (KEYS.has(e.key))
+		return { kind: "key", key: e.shiftKey ? `Shift+${e.key}` : e.key };
+	return e.key.length === 1 ? { kind: "text", text: e.key } : null;
+}
 
 /** The thread's browser: the host's, or the desktop's own view when the host has no engine. */
 export function ThreadBrowser({ threadId }: { threadId: string }) {
@@ -431,17 +467,38 @@ export function LiveView({
 			return null;
 		return { x, y };
 	};
+	const strip = useRef<HTMLDivElement>(null);
+	const lastEscape = useRef(Number.NEGATIVE_INFINITY);
 	const onKey = (e: KeyboardEvent) => {
-		if (e.ctrlKey || e.metaKey || e.altKey) return;
-		if (KEYS.has(e.key)) actions.input(tab.id, { kind: "key", key: e.key });
-		else if (e.key.length === 1)
-			actions.input(tab.id, { kind: "text", text: e.key });
-		else return;
+		const key = pageKey(e);
+		if (!key) return;
+		if (key.kind === "key" && key.key === "Escape") {
+			const now = Date.now();
+			const leave = now - lastEscape.current <= LEAVE_WITHIN_MS;
+			lastEscape.current = leave ? Number.NEGATIVE_INFINITY : now;
+			if (leave) {
+				e.preventDefault();
+				strip.current?.querySelector("button")?.focus();
+				return;
+			}
+		}
+		actions.input(tab.id, key);
 		e.preventDefault();
 	};
+	// Ctrl/Cmd+V is left to the browser, which fires paste here with the clipboard's text.
+	const onPaste = (e: ClipboardEvent) => {
+		const text = e.clipboardData.getData("text/plain");
+		e.preventDefault();
+		for (let at = 0; at < text.length; at += BROWSER_TEXT_MAX)
+			actions.input(tab.id, {
+				kind: "text",
+				text: text.slice(at, at + BROWSER_TEXT_MAX),
+			});
+	};
 
-	const strip = (
+	const controls = (
 		<div
+			ref={strip}
 			className="mx-2 mb-1 flex shrink-0 flex-wrap items-center @sm:flex-nowrap gap-x-2 gap-y-0.5 rounded-control bg-surface-2 px-2.5 py-1.5 text-meta"
 			data-testid="browser-control-strip"
 			data-owner={live.owner}
@@ -492,10 +549,10 @@ export function LiveView({
 		<div className="@container flex min-h-0 flex-1 flex-col">
 			{menu ? (
 				<Surface id="browser.tab" ctx={menu}>
-					{strip}
+					{controls}
 				</Surface>
 			) : (
-				strip
+				controls
 			)}
 			<div
 				ref={area}
@@ -507,8 +564,10 @@ export function LiveView({
 						tabIndex={0}
 						role="application"
 						aria-label={`Page: ${live.title || live.url}`}
+						aria-description={LEAVE_HINT}
 						className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
 						onKeyDown={onKey}
+						onPaste={onPaste}
 						data-testid="browser-frame"
 					>
 						<img
