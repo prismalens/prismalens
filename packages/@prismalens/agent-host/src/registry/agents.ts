@@ -12,7 +12,6 @@ import { goose } from "./agents/goose.js";
 import { grok } from "./agents/grok.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
-import { qwen } from "./agents/qwen.js";
 import type { AgentFacts } from "./facts.js";
 import type { HistorySpec } from "./history.js";
 import type { Isolation } from "./isolation.js";
@@ -27,7 +26,6 @@ export const AGENT_IDS = [
 	"antigravity",
 	"copilot",
 	"grok",
-	"qwen",
 	"goose",
 	"deepagents",
 	"local",
@@ -189,7 +187,6 @@ export const AGENT_ROWS = [
 	antigravity,
 	copilot,
 	grok,
-	qwen,
 	goose,
 	deepagents,
 	local,

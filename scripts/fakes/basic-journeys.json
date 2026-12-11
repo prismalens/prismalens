@@ -323,48 +323,6 @@
 				"reject": "reject-once"
 			}
 		},
-		"qwen": {
-			"version": {
-				"binary": "0.28.3",
-				"companion": null,
-				"source": "agent-host agents/qwen.ts, the version its comments name"
-			},
-			"loadSession": true,
-			"loadSessionSource": "agent-host agents/qwen.ts facts.loadSession (probe)",
-			"modeVia": "modes",
-			"modes": [
-				{ "id": "plan", "name": "Plan" },
-				{ "id": "default", "name": "Default" },
-				{ "id": "auto-edit", "name": "Auto Edit" },
-				{ "id": "auto", "name": "Auto" },
-				{ "id": "yolo", "name": "YOLO" }
-			],
-			"currentMode": "auto",
-			"supervisedMode": "default",
-			"modesSource": "agent-host agents/qwen.ts levels and modeNames; it starts in `auto`",
-			"permission": {
-				"dialect": "acp-synthetic-v1",
-				"verified": "synthetic",
-				"source": null,
-				"note": "Qwen Code's source is public (packages/cli/src/acp-integration/session/permissionUtils.ts), but PrismaLens pins no Qwen version to read it at.",
-				"options": [
-					{
-						"optionId": "allow-once",
-						"name": "Allow once",
-						"kind": "allow_once"
-					},
-					{
-						"optionId": "allow-always",
-						"name": "Always allow",
-						"kind": "allow_always"
-					},
-					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
-				],
-				"once": "allow-once",
-				"always": "allow-always",
-				"reject": "reject-once"
-			}
-		},
 		"goose": {
 			"version": {
 				"binary": "1.60.2",

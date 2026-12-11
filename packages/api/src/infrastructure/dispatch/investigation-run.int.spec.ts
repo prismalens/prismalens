@@ -1016,9 +1016,9 @@ describe("runInvestigationJob schema validation", () => {
 
 	// #1252: an alert run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
-		const QWEN_REFUSAL =
-			'Alert and scheduled runs can\'t use Qwen Code on Qwen account: its terms say "Modifying, copying, leasing, selling, distributing, or manipulating our Service; using bots to access the Service." (https://qwen.ai/termsservice). Start it yourself, or use OPENAI_API_KEY, OPENAI_MODEL and OPENAI_BASE_URL instead.';
-		const qwenPorts = (
+		const CLAUDE_REFUSAL =
+			'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Do not use the plan\'s API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
+		const claudePorts = (
 			env: Record<string, string>,
 			updateStatus = vi.fn(async () => true),
 			requestedSecrets?: RunPorts["requestedSecrets"],
@@ -1028,7 +1028,7 @@ describe("runInvestigationJob schema validation", () => {
 				...(requestedSecrets ? { requestedSecrets } : {}),
 				agentRuntime: vi.fn(async () => ({ env, note: null })),
 				resolveHarness: vi.fn(async () => ({
-					selection: { runnable: true as const, harness: "qwen" as const, auto: false },
+					selection: { runnable: true as const, harness: "claude-code" as const, auto: false },
 				})),
 			});
 		const run = (ports: RunPorts, data: Partial<InvestigationJobData>) =>
@@ -1040,7 +1040,7 @@ describe("runInvestigationJob schema validation", () => {
 			);
 
 		beforeEach(() => {
-			vi.stubEnv("OPENAI_API_KEY", "");
+			vi.stubEnv("ANTHROPIC_API_KEY", "");
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
 				await io.store.create();
@@ -1049,26 +1049,26 @@ describe("runInvestigationJob schema validation", () => {
 		});
 		afterEach(() => vi.unstubAllEnvs());
 
-		it("fails an alert run on Qwen Code's own sign-in with the clause, and never starts the agent", async () => {
+		it("fails an alert run on Claude Code's Coding Plan key with the clause, and never starts the agent", async () => {
 			const updateStatus = vi.fn(async () => true);
-			await expect(run(qwenPorts({}, updateStatus), { unattended: true })).rejects.toThrow(QWEN_REFUSAL);
-			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: QWEN_REFUSAL }));
+			await expect(run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }, updateStatus), { unattended: true })).rejects.toThrow(CLAUDE_REFUSAL);
+			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: CLAUDE_REFUSAL }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();
 		});
 
-		it("starts the same alert run on an OPENAI_API_KEY from Settings, and a person's run on the sign-in", async () => {
-			await run(qwenPorts({ OPENAI_API_KEY: "sk-live" }), { unattended: true });
-			await run(qwenPorts({}), {});
+		it("starts Claude Code on a regular key for an alert and a Coding Plan key for a person", async () => {
+			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-live" }), { unattended: true });
+			await run(claudePorts({ ANTHROPIC_API_KEY: "sk-sp-1" }), {});
 			expect(mocks.conductRun.mock.calls.map(([o]) => (o as { harness: string; termsWarning?: string }).harness)).toEqual([
-				"qwen",
-				"qwen",
+				"claude-code",
+				"claude-code",
 			]);
 		});
 
-		it("judges the key a secret the thread was given puts in the run's env, not the one in Settings", async () => {
-			const refusal = `Alert and scheduled runs can't use Qwen Code on Alibaba Coding Plan key (sk-sp-): its terms say "Do not use the plan's API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in OPENAI_API_KEY with a key from outside the plan.`;
+		it("judges Claude Code's key from the thread secret ahead of the key in Settings", async () => {
+			const refusal = CLAUDE_REFUSAL;
 			const updateStatus = vi.fn(async () => true);
-			const ports = qwenPorts({ OPENAI_API_KEY: "sk-live" }, updateStatus, vi.fn(async () => ({ OPENAI_API_KEY: "sk-sp-given" })));
+			const ports = claudePorts({ ANTHROPIC_API_KEY: "sk-live" }, updateStatus, vi.fn(async () => ({ ANTHROPIC_API_KEY: "sk-sp-given" })));
 			await expect(run(ports, { unattended: true })).rejects.toThrow(refusal);
 			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: refusal }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();

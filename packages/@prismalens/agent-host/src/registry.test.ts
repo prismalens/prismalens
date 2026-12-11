@@ -90,12 +90,6 @@ describe("levels", () => {
 				auto: [null, null, "none"],
 				"full-access": [null, null, "none"],
 			},
-			qwen: {
-				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["auto-edit", null, "acp-mode"],
-				auto: ["auto", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
-			},
 			goose: {
 				supervised: ["approve", null, "acp-mode"],
 				"auto-edits": ["approve", null, "acp-mode"],
@@ -263,7 +257,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
 			"goose",
 			"deepagents",
 		]);
@@ -332,7 +325,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
 			"goose",
 			"deepagents",
 		]);

@@ -40,11 +40,11 @@ describe("sign-in terms against the launch rows (#1252)", () => {
 		]).toEqual(["api-key", "login"]);
 	});
 
-	it("refuses an alert run on Qwen Code's own sign-in in the row's own name, and passes it on a key", () => {
-		expect(harnessTermsGate("qwen", {}, "alert")).toEqual({
+	it("refuses Claude Code's Coding Plan key for an alert and accepts its regular key", () => {
+		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-sp-1" }, "alert")).toEqual({
 			refuse:
-				'Alert and scheduled runs can\'t use Qwen Code on Qwen account: its terms say "Modifying, copying, leasing, selling, distributing, or manipulating our Service; using bots to access the Service." (https://qwen.ai/termsservice). Start it yourself, or use OPENAI_API_KEY, OPENAI_MODEL and OPENAI_BASE_URL instead.',
+				'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Do not use the plan\'s API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.',
 		});
-		expect(harnessTermsGate("qwen", { OPENAI_API_KEY: "sk-live" }, "alert")).toBeNull();
+		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-live" }, "alert")).toBeNull();
 	});
 });

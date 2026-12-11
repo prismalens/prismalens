@@ -14,8 +14,6 @@ const agent = (id: string) => {
 const pathOf = (id: string, env: Record<string, string>, sent?: string) =>
 	authPathOf(agent(id).auth, env, sent)?.method.id;
 
-const QWEN_BOTS =
-	'its terms say "Modifying, copying, leasing, selling, distributing, or manipulating our Service; using bots to access the Service." (https://qwen.ai/termsservice).';
 const CODING_PLAN =
 	'its terms say "Do not use the plan\'s API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan).';
 
@@ -39,21 +37,20 @@ describe("authPathOf", () => {
 		expect(pathOf("antigravity", {}, "oauth-personal")).toBe("login");
 	});
 
-	it("reads a Coding Plan key by its sk-sp- prefix or base URL, ahead of the method the run sends", () => {
-		expect(pathOf("qwen", { OPENAI_API_KEY: "sk-sp-abc" }, "openai")).toBe("coding-plan");
+	it("reads Claude Code's Coding Plan key by its sk-sp- prefix or base URL", () => {
+		expect(pathOf("claude-code", { ANTHROPIC_API_KEY: "sk-sp-abc" })).toBe("coding-plan");
 		expect(
 			pathOf("claude-code", {
 				ANTHROPIC_AUTH_TOKEN: "t",
 				ANTHROPIC_BASE_URL: "https://coding-intl.dashscope.aliyuncs.com/apps/anthropic",
 			}),
 		).toBe("coding-plan");
-		expect(pathOf("qwen", { OPENAI_API_KEY: "sk-abc" }, "openai")).toBe("api-key");
+		expect(pathOf("claude-code", { ANTHROPIC_API_KEY: "sk-abc" })).toBe("api-key");
 	});
 
-	it("takes the env key where the CLI's docs say env wins, else the stored sign-in when none is set", () => {
+	it("takes Claude Code's env key ahead of its stored sign-in, or the sign-in when none is set", () => {
 		expect(pathOf("claude-code", { ANTHROPIC_API_KEY: "sk-ant-x" })).toBe("api-key");
 		expect(pathOf("claude-code", {})).toBe("login");
-		expect(pathOf("qwen", {})).toBe("login");
 	});
 
 	it("holds a run to the stricter verdict when both may apply and the CLI does not document env as winning", () => {
@@ -96,13 +93,6 @@ describe("authPathOf", () => {
 });
 
 describe("termsGate", () => {
-	it("refuses an alert run on Qwen's own sign-in with the clause, and names the key that would run it", () => {
-		expect(termsGate(agent("qwen"), {}, "alert")).toEqual({
-			refuse: `Alert and scheduled runs can't use Qwen Code on Qwen account: ${QWEN_BOTS} Start it yourself, or use OPENAI_API_KEY, OPENAI_MODEL and OPENAI_BASE_URL instead.`,
-		});
-		expect(termsGate(agent("qwen"), {}, "person")).toBeNull();
-	});
-
 	it("refuses a scheduled Claude Code run on a Coding Plan key and names each plan setting to replace or clear", () => {
 		const lead = `Alert and scheduled runs can't use Claude Code on Alibaba Coding Plan key (sk-sp-): ${CODING_PLAN} Start it yourself, or`;
 		expect([

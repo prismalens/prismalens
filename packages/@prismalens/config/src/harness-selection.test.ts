@@ -48,9 +48,8 @@ describe("resolveHarnessSelection", () => {
 		["cursor", "cursor-agent"],
 		["antigravity", "agy_acp_server"],
 		["copilot", "copilot"],
-		["deepagents", "dcode"],
+		["codex", "codex-acp"],
 		["grok", "grok"],
-		["qwen", "qwen"],
 		["goose", "goose"],
 	])("honours a PRISMALENS_HARNESS pin to %s when %s is on PATH (#1235, #1236)", (harness, binary) => {
 		const s = resolveHarnessSelection({ envHarness: harness, isOnPath: onPath([binary]) });
@@ -97,7 +96,6 @@ describe("resolveHarnessSelection", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
 			"goose",
 			"deepagents",
 			"local",
@@ -389,10 +387,10 @@ describe("binary paths and the local agent (#907)", () => {
 
 	it("comes last in auto order", () => {
 		const s = resolveHarnessSelection({
-			isOnPath: onPath(["dcode"]),
+			isOnPath: onPath(["codex-acp"]),
 			localAgent: { command: "/usr/bin/node", args: [] },
 			isExecutable: () => true,
 		});
-		expect(s).toMatchObject({ harness: "deepagents" });
+		expect(s).toMatchObject({ harness: "codex" });
 	});
 });

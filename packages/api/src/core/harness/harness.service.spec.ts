@@ -1612,7 +1612,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 			harness: "codex",
 			auto: true,
 		});
-		const unreadFirst = world(["opencode", "qwen"], [], { providers: null });
+		const unreadFirst = world(["opencode", "cursor-agent"], [], { providers: null });
 		expect(await unreadFirst.svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
 			harness: "opencode",
@@ -1621,10 +1621,10 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 	});
 
 	it("a signed-out agent is the last resort: it loses to a never-checked one, and starts alone with today's warning", async () => {
-		const both = world(["opencode", "qwen"], [], { providers: ["Ollama Cloud"] });
+		const both = world(["opencode", "cursor-agent"], [], { providers: ["Ollama Cloud"] });
 		expect(await both.svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
-			harness: "qwen",
+			harness: "cursor",
 			auto: true,
 		});
 		const alone = world(["opencode"], [], { providers: ["Ollama Cloud"] });
@@ -1635,12 +1635,12 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 	});
 
-	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Qwen Code", async () => {
-		const { svc } = world(["opencode", "qwen"], ["qwen"]);
+	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
+		const { svc } = world(["opencode", "cursor-agent"], ["cursor"]);
 		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
-			harness: "qwen",
+			harness: "cursor",
 			auto: true,
 		});
 	});
@@ -1701,9 +1701,9 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 
 		it("refuses an agent whose check has no isolation, without checking it", async () => {
-			const { svc, probe } = world(["qwen"], []);
-			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(HarnessSettingsError);
-			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(/Qwen Code/);
+			const { svc, probe } = world(["cursor-agent"], []);
+			await expect(svc.backgroundCheck("cursor")).rejects.toThrow(HarnessSettingsError);
+			await expect(svc.backgroundCheck("cursor")).rejects.toThrow(/Cursor/);
 			expect(probe.check).not.toHaveBeenCalled();
 		});
 

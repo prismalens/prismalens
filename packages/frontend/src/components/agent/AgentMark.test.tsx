@@ -103,7 +103,6 @@ describe("AgentMark", () => {
 			antigravity: "AG",
 			copilot: "CP",
 			grok: "GR",
-			qwen: "QW",
 			goose: "GO",
 			local: "LA",
 		} as Record<string, string>;
@@ -112,7 +111,6 @@ describe("AgentMark", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
 			"goose",
 			"local",
 		]);
@@ -121,7 +119,6 @@ describe("AgentMark", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
 			"goose",
 			"local",
 		]);
