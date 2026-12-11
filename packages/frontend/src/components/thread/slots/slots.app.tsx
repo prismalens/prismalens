@@ -91,13 +91,15 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 		setSkipping(false);
 	};
 	const cutTurn = inv?.cut?.turnId;
-	// Leaving the thread, or its cut changing, drops a skip still waiting: it was offered for this page.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: leaving the thread, or its cut changing, drops a skip still waiting and its error.
 	useEffect(
 		() => () => {
 			if (skipTimer.current) clearTimeout(skipTimer.current);
 			skipTimer.current = null;
 			skipToast.current?.dismiss();
 			skipToast.current = null;
+			setSkipping(false);
+			setResumeError(null);
 		},
 		[threadId, cutTurn],
 	);
