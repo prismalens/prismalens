@@ -3109,6 +3109,8 @@ export class DispatchService
 		if (stored === "reopen" || stored === "sign_in")
 			return this.rerunCut(id, turnId);
 		// A refused job's own first message, with no tool run, runs again as it was (#1334 L3-03).
+		// A thread's first message so reruns in a new session, never the saved one: that holds
+		// only the refusal, and a refusal is answered with a context reset.
 		if (stored === "provider") {
 			const refused = await this.refusedPrompt(id);
 			if (!refused || (!refused.later && !refused.toolRan))
