@@ -13,6 +13,7 @@ import express, { type RequestHandler } from "express";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as clock from "../core/clock.js";
 import {
+	createSlowDiagnostics,
 	createSlowRequestMiddleware,
 	formatSlowRequest,
 	reportSlowSql,
@@ -31,11 +32,14 @@ function busyWait(ms: number): void {
 	while (performance.now() - start < ms) {}
 }
 
-async function serve(handler: RequestHandler): Promise<number> {
-	const app = express();
-	app.use("/api", createSlowRequestMiddleware((s) => reported.push(s), {
+async function serve(
+	handler: RequestHandler,
+	diagnostics = createSlowRequestMiddleware((s) => reported.push(s), {
 		thresholdMs: 100,
-	}));
+	}),
+): Promise<number> {
+	const app = express();
+	app.use("/api", diagnostics);
 	app.use("/api", handler);
 	server = createServer(app);
 	await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
@@ -248,6 +252,37 @@ describe("formatSlowRequest", () => {
 			"Slow request: POST /api/rpc/threads took 2346ms; event loop held up to 1200ms; database 7 calls waited 641ms (longest 310ms, up to 3 queued ahead)",
 		);
 	});
+});
+
+it("logs the slow SQLite statement and slow request at debug only", async () => {
+	const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn() };
+	const diagnostics = createSlowDiagnostics(log, { requestMs: 10, sqlMs: 10 });
+	const port = await serve(
+		async (_req, res) => {
+			await prisma.$queryRawUnsafe(
+				"WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) SELECT count(*) AS total FROM c",
+			);
+			res.json({ ok: true });
+		},
+		diagnostics,
+	);
+	await get(port, "/api/diagnostics?query=1");
+	await settle();
+
+	expect(log.debug.mock.calls).toEqual([
+		[
+			expect.stringMatching(
+				/^Slow SQLite statement: ran \d+ms after waiting \d+ms behind 0 calls, for GET \/api\/diagnostics: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
+			),
+		],
+		[
+			expect.stringMatching(
+				/^Slow request: GET \/api\/diagnostics took \d+ms; event loop held up to \d+ms; database 1 calls waited (\d+)ms \(longest \1ms, up to 0 queued ahead\)$/,
+			),
+		],
+	]);
+	expect(log.info).not.toHaveBeenCalled();
+	expect(log.warn).not.toHaveBeenCalled();
 });
 
 afterAll(async () => {
