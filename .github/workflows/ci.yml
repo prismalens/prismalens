@@ -476,10 +476,10 @@ jobs:
           SELECT: ${{ matrix.vitest }}
         # A real browser has no coherent clock here: faked, it takes over 20 s to start; exempted
         # (FAKETIME_SKIP_CMDS), it disagrees with the api and the scenario hangs. Every spec that
-        # launches one runs on the real clock only.
+        # launches one has "browser" in its name and runs on the real clock only.
         run: >-
           LD_PRELOAD="$(dpkg -L libfaketime | grep 'libfaketime.so.1$')"
-          pnpm exec vitest run $SELECT --exclude test/scenarios/agent-browser.int.spec.ts
+          pnpm exec vitest run $SELECT --exclude 'test/scenarios/*browser*.int.spec.ts'
           --exclude 'src/modules/browser/*.int.spec.ts'
 
   # Packed-artifact smoke (work-005 R0.d): pack the single published tarball
