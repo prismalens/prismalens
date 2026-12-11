@@ -21,6 +21,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { warmLauncher } from "../lib/launcher-mirror.mjs";
 import {
 	checkboxesOf,
 	checkoutProblem,
@@ -738,9 +739,10 @@ export async function runJourney(platform) {
 			? join(prefix, "prismalens.cmd")
 			: join(prefix, "bin", "prismalens");
 		// The launcher downloads its runtime on this first run.
-		ok(
-			exec(npmEnv, bin, ["--version"], { timeout: LONG_MS }),
-			"prismalens --version",
+		await warmLauncher(
+			(args) => exec(npmEnv, bin, args, { timeout: LONG_MS }),
+			npmEnv.PRISMALENS_INSTALL_DIR,
+			ctx.version,
 		);
 		const server = platform.serve(
 			bin,

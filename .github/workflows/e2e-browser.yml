@@ -363,6 +363,8 @@ jobs:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
+          # Debug carries the slow-request and slow-SQL lines these runners' stalls are read from (#1444).
+          PRISMALENS_LOG_LEVEL: debug
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-windows.json
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/4', matrix.shard) }}
           ALSO: ${{ inputs.windows_specs }}
@@ -444,6 +446,8 @@ jobs:
           PRISMALENS_E2E_BUILT: "1"
           PRISMALENS_SIM_PREBUILT: "1"
           PRISMALENS_E2E_BASIC_ONLY: "1"
+          # Debug carries the slow-request and slow-SQL lines these runners' stalls are read from (#1444).
+          PRISMALENS_LOG_LEVEL: debug
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/playwright-macos.json
           SHARD: ${{ (inputs.specs != '' || inputs.grep != '') && '--pass-with-no-tests' || format('--shard={0}/2', matrix.shard) }}
         run: pnpm --filter @prismalens/frontend test:e2e --project=basic-journeys --workers=2 $SHARD --repeat-each="$E2E_REPEAT" ${E2E_GREP:+"--grep=$E2E_GREP"} $E2E_FILTER

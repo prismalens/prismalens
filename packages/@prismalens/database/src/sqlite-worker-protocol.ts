@@ -31,8 +31,10 @@ export type Command =
 
 export type Request = Command & { id: number };
 export type Reply =
-	| { id: number; value: unknown }
+	/** `ran`: how long the statement itself ran, after waiting its turn on the connection. */
+	| { id: number; value: unknown; ran?: number }
 	| {
 			id: number;
 			error: { message: string; driver?: DriverAdapterError["cause"] };
+			ran?: number;
 	  };

@@ -14,3 +14,23 @@ export function prepareLauncher(options: {
 	launchers: Record<string, string>;
 	archives: Record<string, string>;
 };
+
+/** The arguments a first launcher run takes to unpack its runtime: `--version` never installs one. */
+export const WARM_ARGS: readonly string[];
+
+/** Runs the launcher with {@link WARM_ARGS} and returns the app directory it unpacked for `version`. */
+export function warmLauncher(
+	run: (args: string[]) => unknown,
+	installDir: string,
+	version: string,
+): Promise<string>;
+
+/** One cmd.exe command line with every part quoted. */
+export function cmdLine(parts: string[]): string;
+
+/** How to start the launcher: a quoted shell line for a Windows .cmd shim, direct elsewhere. */
+export function launcherCommand(
+	bin: string,
+	args: string[],
+	win?: boolean,
+): { command: string; args: string[]; shell: boolean };

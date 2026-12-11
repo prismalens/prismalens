@@ -187,7 +187,7 @@ function npmPublish(tarball, { tag, version, dryRun }) {
  * checked again, and the public release must hold exactly the archives it pins.
  */
 export async function publishPacked(tarball, { tag, dryRun = false, base }) {
-	assertLauncherEntries(tar(tarball, ["-tzf"]).split("\n").filter(Boolean));
+	assertLauncherEntries(tar(tarball, ["-tzf"]).split(/\r?\n/).filter(Boolean));
 	const manifest = JSON.parse(readPacked(tarball));
 	assertLauncherManifest(manifest);
 	assertPinned(manifest);
@@ -266,7 +266,7 @@ export async function packLauncher(argv = []) {
 	if (!readdirSync(out).includes(name))
 		throw new Error(`npm pack produced no ${name} in ${out}`);
 	const tarball = join(out, name);
-	assertLauncherEntries(tar(tarball, ["-tzf"]).split("\n").filter(Boolean));
+	assertLauncherEntries(tar(tarball, ["-tzf"]).split(/\r?\n/).filter(Boolean));
 	assertLauncherManifest(JSON.parse(readPacked(tarball)));
 	console.log(`==> ${tarball} (${manifest.prismalens.release.tag})`);
 

@@ -1456,6 +1456,20 @@ async function switchTo(argv, ctx) {
  * The runtime to run now: the pointer's nightly, else this launcher's own stable version, never
  * older than the committed pointer. A nightly that is gone and not cached starts nothing.
  */
+/**
+ * The version `pl --version` prints: the one a launch would run, read from the pointer without
+ * installing anything, so a probe such as pl doctor's never downloads a runtime.
+ */
+function versionOf({ root, target, own }) {
+	const pointer = readPointer(root, target);
+	const want = pointer?.current?.channel === "nightly" ? pointer.current : own;
+	if (!pointer?.current)
+		process.stderr.write(
+			`prismalens: the ${want.version} runtime is not installed in ${root} yet; the first pl command installs it\n`,
+		);
+	return want.version;
+}
+
 async function resolveRuntime({ root, target, own, net }) {
 	for (let attempt = 0; ; attempt++) {
 		const pointer = readPointer(root, target);
@@ -1652,6 +1666,10 @@ export async function main(argv = process.argv.slice(2)) {
 		}
 		if (argv[0] === "--launcher-repair") {
 			await repair(ctx);
+			return;
+		}
+		if (argv.length === 1 && (argv[0] === "--version" || argv[0] === "-v")) {
+			process.stdout.write(`${versionOf(ctx)}\n`);
 			return;
 		}
 		run(await resolveRuntime(ctx), ctx, argv);

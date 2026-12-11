@@ -13,7 +13,7 @@ import { expect, it, vi } from "vitest";
 import { PrismaClient } from "./prisma/generated/client.js";
 import { SqliteWorkerAdapter } from "./src/sqlite-worker-adapter.js";
 
-it("commits a runtime write while another connection holds a read snapshot", async () => {
+it("runs the runtime connection in WAL mode at synchronous NORMAL and commits a write while another connection holds a read snapshot", async () => {
 	const workspace = mkdtempSync(join(tmpdir(), "pl-sqlite-read-snapshot-"));
 	const file = join(workspace, "prismalens.db");
 	const prisma = new PrismaClient({
@@ -36,6 +36,7 @@ it("commits a runtime write while another connection holds a read snapshot", asy
 		reader.exec("COMMIT");
 		expect(read.all()).toEqual([{ id: 1 }]);
 		expect(reader.pragma("journal_mode", { simple: true })).toBe("wal");
+		expect(await prisma.$queryRaw`PRAGMA synchronous`).toEqual([{ synchronous: 1n }]);
 	} finally {
 		reader?.close();
 		await prisma.$disconnect();
