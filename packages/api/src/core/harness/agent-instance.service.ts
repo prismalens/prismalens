@@ -56,10 +56,7 @@ export class AgentInstanceService {
 		const row = await this.prisma.agentInstance.findUnique({
 			where: { id: ref.instance },
 		});
-		if (!row)
-			throw new HarnessSettingsError(
-				`Agent instance ${ref.instance} does not exist. Choose another agent in Settings → Agents.`,
-			);
+		if (!row) throw gone(ref.instance);
 		if (row.harness !== ref.harness)
 			throw new HarnessSettingsError(
 				`Agent instance ${ref.instance} is not a ${HARNESS_REGISTRY[ref.harness].label} instance.`,
@@ -67,6 +64,13 @@ export class AgentInstanceService {
 		const resolved = this.resolved(row.id, ref.harness);
 		// The vendor CLI may not create its own config folder.
 		await mkdir(resolved.home as string, { recursive: true, mode: 0o700 });
+		// A reset that deleted the row while the folder was being made already swept: undo the folder.
+		if (
+			!(await this.prisma.agentInstance.findUnique({ where: { id: row.id } }))
+		) {
+			removeInstanceDir(row.id);
+			throw gone(row.id);
+		}
 		return resolved;
 	}
 
@@ -132,6 +136,12 @@ export function removeInstanceDirs(): void {
 		throw err;
 	}
 	for (const e of entries) if (e.isDirectory()) removeInstanceDir(e.name);
+}
+
+function gone(id: string): HarnessSettingsError {
+	return new HarnessSettingsError(
+		`Agent instance ${id} does not exist. Choose another agent in Settings → Agents.`,
+	);
 }
 
 /** Only ever called with an id read back from the database, never a request's string. */
