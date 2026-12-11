@@ -27,6 +27,41 @@ const LEDGER = [
 ].join("\n");
 
 describe("ledgerProblems", () => {
+	it("allows unclaimed rows owned by a retired entry", () => {
+		expect(ledgerProblems(parseLedger(LEDGER).rows, [gitlab], "stored", ["code-host.github"])).toEqual([]);
+	});
+
+	it("reports unclaimed rows whose owners are not retired, including their where clause", () => {
+		expect(ledgerProblems(parseLedger(LEDGER).rows, [], "stored", ["code-host.gitlab"])).toEqual([
+			"the database may hold Integration.templateId=git-host-token (host=github.com) for code-host.github, but no entry claims it",
+			"the database may hold PullRequest.host=github for code-host.github, but no entry claims it",
+		]);
+	});
+
+	it("reports a live entry taking over a retired owner's row", () => {
+		const claimant = entry("code-host.gitea", [{ column: "PullRequest.host", value: "github" }]);
+		const rows = parseLedger(
+			"PullRequest.host\tgithub\tcode-host.github\nRun.harness\tgithub\tcode-host.github",
+		).rows;
+		expect(ledgerProblems(rows, [claimant], "stored", ["code-host.github"])).toEqual([
+			"code-host.gitea claims PullRequest.host=github, which the ledger gives to code-host.github",
+		]);
+	});
+
+	it("reports a retired id that owns no ledger row", () => {
+		expect(ledgerProblems([], [], "stored", ["code-host.missing"])).toEqual([
+			"`retired` names code-host.missing, which owns no ledger row",
+		]);
+	});
+
+	it("reports a retired id that is still a live entry", () => {
+		const rows = parseLedger("PullRequest.host\tgithub\tcode-host.github").rows;
+		const live = entry("code-host.github", [{ column: "PullRequest.host", value: "github" }]);
+		expect(ledgerProblems(rows, [live], "stored", ["code-host.github"])).toEqual([
+			"code-host.github is retired but is still an entry; take it off `retired`",
+		]);
+	});
+
 	it("holds when every row is claimed by its owner and every claim has its row", () => {
 		expect(ledgerProblems(parseLedger(LEDGER).rows, [github, gitlab], "stored")).toEqual([]);
 	});

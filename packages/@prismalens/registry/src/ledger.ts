@@ -66,14 +66,27 @@ function claims(entries: readonly ManifestEntry[], field: string): LedgerRow[] {
 /**
  * Both directions: every row is still claimed by its owner (or an alias of it), and every
  * claim has a row naming that same owner. A claim on another owner's row is a takeover.
+ * A `retired` owner's rows stay reserved with no claim, so a removed entry can come back.
  */
 export function ledgerProblems(
 	rows: readonly LedgerRow[],
 	entries: readonly ManifestEntry[],
 	field: string,
+	retired: readonly string[] = [],
 ): string[] {
 	const out: string[] = [];
 	const live = claims(entries, field);
+	const owners = new Set(rows.map((r) => r.owner));
+	const ids = new Set(entries.map((e) => e.id));
+	for (const id of retired) {
+		if (!owners.has(id))
+			out.push(`\`retired\` names ${id}, which owns no ledger row`);
+		else if (ids.has(id))
+			out.push(
+				`${id} is retired but is still an entry; take it off \`retired\``,
+			);
+	}
+	const isRetired = new Set(retired);
 	const claimed = new Set(live.map(keyOf));
 	const aliasOf = new Map<string, string>();
 	for (const e of entries)
@@ -87,7 +100,7 @@ export function ledgerProblems(
 				`${r.column}=${r.value} ${r.where ?? ""} is in the ledger twice`,
 			);
 		rowByKey.set(k, r);
-		if (!claimed.has(k))
+		if (!claimed.has(k) && !isRetired.has(r.owner))
 			out.push(
 				`the database may hold ${r.column}=${r.value}${r.where ? ` (${r.where})` : ""} for ${r.owner}, but no entry claims it`,
 			);
