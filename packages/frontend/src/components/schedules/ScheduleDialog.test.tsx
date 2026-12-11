@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Schedule } from "@prismalens/contracts";
+import type { AgentInstance, Schedule } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
@@ -14,6 +14,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { pickerList } from "@/components/kit/Picker";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
 import type { RepositoriesFailure } from "@/lib/api/hooks/use-repositories-orpc";
 import { aboutOf, nameFrom, ScheduleDialog } from "./ScheduleDialog";
@@ -24,11 +25,13 @@ vi.setConfig({ testTimeout: 30_000 });
 type Agent = { id: string; label: string };
 let agents: {
 	harnesses: Agent[];
+	instances?: AgentInstance[];
 	effective: Agent | undefined;
 	model: string;
 };
 let reposFailure: RepositoriesFailure | null = null;
 const create = vi.fn();
+const update = vi.fn();
 const SERVICE = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const FOLDER = "33333333-3333-4333-8333-333333333333";
@@ -38,8 +41,22 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
-	ModelChip: ({ harness, model }: { harness?: Agent; model: string }) => (
-		<span data-testid="chip">{`${harness?.id ?? "none"}:${model}`}</span>
+	ModelChip: ({
+		harness,
+		model,
+		onPick,
+	}: {
+		harness?: Agent;
+		model: string;
+		onPick: (agent: Agent, model: string) => void;
+	}) => (
+		<button
+			type="button"
+			data-testid="chip"
+			onClick={() => onPick(harness?.id === claude.id ? codex : claude, "")}
+		>
+			{(harness?.id ?? "none") + ":" + model}
+		</button>
 	),
 	EffortChip: () => null,
 	ModeChip: ({ level }: { level: string }) => (
@@ -85,7 +102,7 @@ vi.mock("@/lib/api/hooks", () => {
 });
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useCreateSchedule: () => ({ mutateAsync: create, isPending: false }),
-	useUpdateSchedule: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useUpdateSchedule: () => ({ mutateAsync: update, isPending: false }),
 	useSchedulePreview: () => ({ data: undefined }),
 }));
 // The saved toast's Open navigates (5f6a43ee6, the schedule says where it went).
@@ -99,6 +116,7 @@ vi.mock("@tanstack/react-router", () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const claude: Agent = { id: "claude-code", label: "Claude Code" };
+const codex: Agent = { id: "codex", label: "Codex" };
 const source = {
 	id: "s1",
 	name: "Morning check",
@@ -161,6 +179,7 @@ beforeEach(() => {
 	agents = { harnesses: [claude], effective: undefined, model: "" };
 	reposFailure = null;
 	create.mockReset().mockResolvedValue({});
+	update.mockReset().mockResolvedValue({});
 	root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 afterEach(() => {
@@ -343,5 +362,89 @@ describe("a schedule is a saved composer (#1020)", () => {
 		);
 		expect(aboutOf({})).toBe("none");
 		expect(nameFrom("x".repeat(80))).toHaveLength(60);
+	});
+});
+
+describe("schedule sign-in choice (#1398)", () => {
+	const instance: AgentInstance = {
+		id: "claude-work",
+		harness: "claude-code",
+		label: "Work",
+		home: "/instances/claude-work/home",
+		createdAt: "2026-01-01T00:00:00Z",
+		checked: null,
+	};
+	beforeEach(async () => {
+		agents = {
+			harnesses: [claude, codex],
+			effective: claude,
+			model: "",
+			instances: [instance],
+		};
+		pickerList.prime(await import("@/components/kit/PickerList"));
+	});
+	const click = (id: string) =>
+		act(async () => {
+			const el = q(id) as HTMLElement | null;
+			if (!el) throw new Error("Missing test element: " + id);
+			el.click();
+		});
+	const pick = async (option: string) => {
+		await click("schedule-instance");
+		await click("schedule-instance-" + option);
+	};
+
+	it.each([
+		{ option: "claude-work", label: "Work", agentInstance: "claude-work" },
+		{ option: "own", label: "Your own login", agentInstance: null },
+	])(
+		"saves $label as the schedule's sign-in choice",
+		async ({ option, label, agentInstance }) => {
+			await render({ copyOf: source });
+			await pick("claude-work");
+			await pick(option);
+			expect(q("schedule-instance")?.textContent).toBe(label);
+			await send();
+			expect(
+				create.mock.calls.map(([input]) => [
+					input.harness,
+					input.agentInstance,
+				]),
+			).toEqual([["claude-code", agentInstance]]);
+		},
+	);
+
+	it("hides the sign-in picker for an agent with no instances and clears the picked instance when switching back", async () => {
+		await render({ copyOf: source });
+		await pick("claude-work");
+		expect(q("schedule-instance")?.textContent).toBe("Work");
+
+		await click("chip");
+		expect(chip()).toBe("codex:");
+		expect(q("schedule-instance")).toBeNull();
+
+		await click("chip");
+		expect(chip()).toBe("claude-code:");
+		expect(q("schedule-instance")?.textContent).toBe("Your own login");
+	});
+
+	it("seeds the sign-in picker from the schedule being edited and preserves that choice on save", async () => {
+		await render({
+			editing: { ...source, agentInstance: instance.id, revision: 4 },
+		});
+		expect(q("schedule-instance")?.textContent).toBe("Work");
+		await act(async () =>
+			(
+				document.querySelector('button[aria-label="Save"]') as HTMLButtonElement
+			)?.click(),
+		);
+		expect(
+			update.mock.calls.map(([input]) => [
+				input.id,
+				input.revision,
+				input.schedule.harness,
+				input.schedule.agentInstance,
+			]),
+		).toEqual([["s1", 4, "claude-code", "claude-work"]]);
 	});
 });

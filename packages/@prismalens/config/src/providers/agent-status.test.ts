@@ -302,3 +302,56 @@ describe("updateRoute (#1180)", () => {
 		).toEqual({ line: "Update it the way you installed it" });
 	});
 });
+
+describe("isolated agent auth commands (#1398)", () => {
+	const claude = {
+		binary: "claude",
+		configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
+		instanceCredentials: {
+			unset: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+			dirs: { ANTHROPIC_CONFIG_DIR: "anthropic" },
+		},
+	};
+
+	it("stages Claude login with credential removals and both quoted instance folders in PowerShell", () => {
+		expect(
+			agentCommand(claude, ["auth", "login"], {
+				platform: "win32",
+				binaryPath: "C:\\Program Files\\claude.exe",
+				configDir: "C:\\external",
+				instanceHome: "C:\\O'Neil\\Work home",
+			}),
+		).toBe(
+			"Remove-Item Env:ANTHROPIC_API_KEY, Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction Ignore; $env:CLAUDE_CONFIG_DIR='C:\\O''Neil\\Work home'; $env:ANTHROPIC_CONFIG_DIR='C:\\O''Neil\\Work home\\anthropic'; & 'C:\\Program Files\\claude.exe' auth login",
+		);
+	});
+
+	it("stages isolated Claude login in POSIX shells and keeps the external command without removals", () => {
+		const opts = { platform: "linux", configDir: "/external" };
+		expect(
+			agentCommand(claude, ["auth", "login"], {
+				...opts,
+				instanceHome: "/home/Work account",
+			}),
+		).toBe(
+			"unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN; CLAUDE_CONFIG_DIR='/home/Work account' ANTHROPIC_CONFIG_DIR='/home/Work account/anthropic' claude auth login",
+		);
+		expect(agentCommand(claude, ["auth", "login"], opts)).toBe(
+			"CLAUDE_CONFIG_DIR=/external claude auth login",
+		);
+	});
+
+	it("stages Codex logout with credential removals and only CODEX_HOME", () => {
+		const codex = {
+			binary: "codex",
+			configDir: { envKey: "CODEX_HOME", shownDefault: "~/.codex" },
+			instanceCredentials: { unset: ["CODEX_API_KEY", "OPENAI_API_KEY"] },
+		};
+		expect(
+			agentCommand(codex, ["logout"], {
+				platform: "linux",
+				instanceHome: "/home/Work account",
+			}),
+		).toBe("unset CODEX_API_KEY OPENAI_API_KEY; CODEX_HOME='/home/Work account' codex logout");
+	});
+});

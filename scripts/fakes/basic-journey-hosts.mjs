@@ -30,6 +30,9 @@ const server = /[\\/]dist[\\/]src[\\/]main(\.js)?$/.test(process.argv[1] ?? "");
 const workspace = process.env.PRISMALENS_HOME;
 
 if (server && workspace) {
+	// Synthetic credentials give the isolated login journey a positive control.
+	process.env.ANTHROPIC_API_KEY = "e2e-host-key";
+	process.env.anthropic_auth_token = "e2e-host-token";
 	const roots = (process.env.PRISMALENS_E2E_OWNED_ROOTS ?? workspace)
 		.split(delimiter)
 		.filter(Boolean)

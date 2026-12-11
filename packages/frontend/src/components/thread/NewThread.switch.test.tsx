@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import type { AgentInstance } from "@prismalens/contracts";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pickerList } from "@/components/kit/Picker";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { NewThread } from "./NewThread";
 
 type Choice = { agentMode?: string | null; harnessId?: string };
+let instances: AgentInstance[] = [];
 let box: {
+	top?: ReactNode;
 	onSend: (s: SendEnvelope) => Promise<unknown>;
 	onChoice: (c: Choice) => void;
 	choice: { agentMode: string | null };
@@ -21,12 +25,13 @@ const startThread = vi.fn(async (_: Record<string, unknown>) => ({
 vi.mock("./Composer", () => ({
 	Composer: (props: NonNullable<typeof box>) => {
 		box = props;
-		return <span data-testid="composer" />;
+		return <div data-testid="composer">{props.top}</div>;
 	},
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({
 	useAgentChoice: () => ({
 		harnesses: [],
+		instances,
 		effective: undefined,
 		model: "",
 		models: {},
@@ -56,6 +61,7 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	box = null;
+	instances = [];
 	startThread.mockClear();
 	localStorage.clear();
 	container = document.createElement("div");
@@ -106,4 +112,54 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 			"codex",
 		]);
 	});
+});
+
+const query = (id: string) =>
+	document.querySelector<HTMLElement>('[data-testid="' + id + '"]');
+const get = (id: string) => {
+	const el = query(id);
+	if (!el) throw new Error("Missing test element: " + id);
+	return el;
+};
+
+it("only offers the chosen agent's instances, sends the picked instance and clears it when the agent switches", async () => {
+	instances = [
+		{
+			id: "claude-work",
+			harness: "claude-code",
+			label: "Work",
+			home: "/instances/claude-work/home",
+			createdAt: "2026-01-01T00:00:00Z",
+			checked: null,
+		},
+	];
+	pickerList.prime(await import("@/components/kit/PickerList"));
+	await draw("codex");
+	expect(query("composer-instance")).toBeNull();
+
+	await draw("claude-code");
+	expect(get("composer-instance").textContent).toBe("Your own login");
+	await act(async () => get("composer-instance").click());
+	expect(get("composer-instance-own").textContent).toBe("Your own login");
+	await act(async () => get("composer-instance-claude-work").click());
+	expect(get("composer-instance").textContent).toBe("Work");
+	await send();
+
+	await act(async () => box?.onChoice({ harnessId: "codex" }));
+	expect(query("composer-instance")).toBeNull();
+	await send();
+
+	await act(async () => box?.onChoice({ harnessId: "claude-code" }));
+	expect(get("composer-instance").textContent).toBe("Your own login");
+	await send();
+	expect(
+		startThread.mock.calls.map(([input]) => [
+			input.harness,
+			input.agentInstance,
+		]),
+	).toEqual([
+		["claude-code", "claude-work"],
+		["codex", undefined],
+		["claude-code", undefined],
+	]);
 });

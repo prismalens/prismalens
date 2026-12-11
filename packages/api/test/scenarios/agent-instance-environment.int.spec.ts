@@ -1,8 +1,10 @@
 ﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import type { AgentInstance, HarnessesResponse, HarnessProbeResult } from "@prismalens/contracts";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -57,4 +59,129 @@ it("run defaults use the selected instance's configuration", async () => {
 	const run = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
 	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`/investigations/${run.investigationId}`), (r) => r.status === "completed", "explicit access", 20_000);
 	expect(detail.accessLevel).toBe("auto-edits");
+});
+
+it("isolated Claude runs and checks remove host credentials and use the instance folders while an external run inherits the host API key", async () => {
+	const recorder = join(pl.workspace, "record-instance-env.cjs");
+	copyFileSync(new URL("./support/record-instance-env.cjs", import.meta.url), recorder);
+	const adapter = join(pl.workspace, "harness-bin", "claude-agent-acp");
+	const shims = [adapter, adapter + ".cmd"].map((file) => ({
+		file,
+		script: readFileSync(file, "utf8"),
+	}));
+	for (const { file, script } of shims) {
+		const entry = '"' + process.execPath + '" ';
+		if (!script.includes(entry)) throw new Error("Fake Claude adapter entry point is missing");
+		writeFileSync(
+			file,
+			script.replace(entry, () => entry.trimEnd() + ' --require "' + recorder + '" '),
+		);
+	}
+	const trace = join(pl.workspace, "instance-env.jsonl");
+	const resetTrace = () => writeFileSync(trace, "");
+	const observed = (): Record<string, string>[] =>
+		Array.from(new Set(readFileSync(trace, "utf8").trim().split("\n").filter(Boolean)), (line) =>
+			JSON.parse(line),
+		);
+	const hostKey = "host-api-key";
+	vi.stubEnv("ANTHROPIC_API_KEY", hostKey);
+	vi.stubEnv("anthropic_base_url", "https://host.invalid");
+	vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "host-oauth-token");
+	try {
+		await pl.api("/settings/harness", {
+			method: "PATCH",
+			body: { threadTitles: { enabled: false } },
+		});
+		const instance = await pl.api<AgentInstance>("/settings/agent-instances", {
+			method: "POST",
+			body: { harness: "claude-code", label: "Credentials" },
+		});
+		const home = join(pl.workspace, "data", "agents", "instances", instance.id, "home");
+		expect(instance.home).toBe(home);
+		const isolatedEnv = {
+			CLAUDE_CONFIG_DIR: home,
+			ANTHROPIC_CONFIG_DIR: join(home, "anthropic"),
+		};
+		const run = async (agentInstance?: string) => {
+			resetTrace();
+			const started = await pl.api<{ investigationId: string }>("/threads", {
+				method: "POST",
+				body: {
+					subject: { kind: "none" },
+					text: "Check the adapter environment",
+					harness: "claude-code",
+					...(agentInstance ? { agentInstance } : {}),
+				},
+			});
+			await eventually(
+				() => pl.investigation(started.investigationId),
+				(result) => result.status === "completed",
+				"credential test run",
+				20_000,
+			);
+			return observed();
+		};
+		expect(await run(instance.id)).toEqual([isolatedEnv]);
+		expect((await run()).map((env) => env.ANTHROPIC_API_KEY)).toEqual([hostKey]);
+
+		resetTrace();
+		const check = await pl.api<HarnessProbeResult>("/settings/harness/check", {
+			method: "POST",
+			body: { id: "claude-code", agentInstance: instance.id },
+		});
+		expect([check.id, check.agentInstance, check.outcome]).toEqual([
+			"claude-code",
+			instance.id,
+			"answers-acp",
+		]);
+		expect(observed()).toEqual([isolatedEnv]);
+	} finally {
+		for (const { file, script } of shims) writeFileSync(file, script);
+		vi.unstubAllEnvs();
+	}
+});
+
+it("lists isolated Claude and Codex login and logout commands in their own homes while a saved Claude config directory hides only external sign-in", async () => {
+	const externalHome = join(pl.workspace, "saved-claude-config");
+	mkdirSync(externalHome);
+	await pl.api("/settings/harness", {
+		method: "PATCH",
+		body: { env: { "claude-code": { ANTHROPIC_API_KEY: "saved-api-key" } } },
+	});
+	// The Settings API reserves config directory names, so restore the legacy row (#1171).
+	const { CredentialsService } = await import("../../src/modules/integrations/crypto/credentials.service.js");
+	const credentials = pl.resolve<InstanceType<typeof CredentialsService>>(CredentialsService);
+	if (!credentials) throw new Error("Credentials service is missing");
+	const { setting } = await pl.prisma();
+	const where = { key: "HARNESS_ENV" };
+	const saved = await setting.findUniqueOrThrow({ where });
+	const env = JSON.parse(saved.value) as Record<string, Record<string, string>>;
+	env["claude-code"].claude_config_dir = credentials.encryptToBase64(externalHome);
+	await setting.update({ where, data: { value: JSON.stringify(env) } });
+	const create = (harness: "claude-code" | "codex") =>
+		pl.api<AgentInstance>("/settings/agent-instances", {
+			method: "POST",
+			body: { harness, label: "Independent login" },
+		});
+	const claude = await create("claude-code");
+	const codex = await create("codex");
+	const status = await pl.api<HarnessesResponse>("/settings/harnesses");
+	const commands = (id: string) => {
+		const instance = status.instances.find((row) => row.id === id);
+		return { signIn: instance?.signIn, signOut: instance?.signOut };
+	};
+	const expected = (instance: AgentInstance, login: string[], logout: string[]) => {
+		const row = HARNESS_REGISTRY[instance.harness];
+		const opts = { platform: process.platform, instanceHome: instance.home };
+		return {
+			signIn: { command: agentCommand(row, login, opts) },
+			signOut: { command: agentCommand(row, logout, opts) },
+		};
+	};
+	expect(commands(claude.id)).toEqual(expected(claude, ["auth", "login"], ["auth", "logout"]));
+	expect(commands(codex.id)).toEqual(expected(codex, ["login"], ["logout"]));
+	const external = status.harnesses.find((row) => row.id === "claude-code");
+	expect(external?.envVars.find(({ name }) => name === "ANTHROPIC_API_KEY")?.state).toBe("set");
+	expect(external?.envVars.find(({ name }) => name === "claude_config_dir")?.state).toBe("set");
+	expect(external?.signIn).toBeNull();
 });

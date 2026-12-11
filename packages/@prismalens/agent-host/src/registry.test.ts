@@ -391,3 +391,23 @@ describe("rewind facts (#1193)", () => {
 		expect(factMismatches(replay, { agentCapabilities: {} })).toEqual([]);
 	});
 });
+
+describe("isolated instance credentials (#1398)", () => {
+	it("Claude Code clears API, endpoint and OAuth overrides and keeps Anthropic config under the instance home", () => {
+		const credentials = AGENT_REGISTRY["claude-code"].instanceCredentials;
+		expect(credentials?.unset).toContain("ANTHROPIC_API_KEY");
+		expect(credentials?.unset).toContain("ANTHROPIC_BASE_URL");
+		expect(credentials?.unset).toContain("CLAUDE_CODE_OAUTH_TOKEN");
+		expect(credentials?.dirs).toEqual({ ANTHROPIC_CONFIG_DIR: "anthropic" });
+	});
+
+	it("Codex clears API, endpoint and auth request overrides and declares no additional config directory", () => {
+		const credentials = AGENT_REGISTRY.codex.instanceCredentials;
+		expect(credentials?.unset).toContain("OPENAI_API_KEY");
+		expect(credentials?.unset).toContain("CODEX_API_KEY");
+		expect(credentials?.unset).toContain("CODEX_ACCESS_TOKEN");
+		expect(credentials?.unset).toContain("OPENAI_BASE_URL");
+		expect(credentials?.unset).toContain("DEFAULT_AUTH_REQUEST");
+		expect(credentials?.dirs).toBeUndefined();
+	});
+});
