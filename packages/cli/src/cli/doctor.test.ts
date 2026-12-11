@@ -28,6 +28,43 @@ vi.mock("node:fs", async (importOriginal) => {
 	return { ...fs, default: { ...fs, readFileSync }, readFileSync };
 });
 const SHIM = '#!/bin/sh\nexec node "$basedir/node_modules/prismalens/bin/pl.js" "$@"\n';
+// cmd-shim v9.0.2's POSIX output for a bin with a node shebang.
+const POSIX_NPM_SHIM = [
+	"#!/bin/sh",
+	"basedir=$(dirname \"$(echo \"$0\" | sed -e 's,\\\\,/,g')\")",
+	'basedir_win="$basedir"',
+	"",
+	"case `uname -a` in",
+	"  *CYGWIN*|*MINGW*|*MSYS*)",
+	"    if command -v cygpath > /dev/null 2>&1; then",
+	'      basedir_win=`cygpath -w "$basedir"`',
+	"    fi",
+	"  ;;",
+	"  *WSL2*)",
+	"    if command -v wslpath > /dev/null 2>&1; then",
+	'      basedir_win="$(wslpath -w "$basedir" 2> /dev/null)"',
+	'      if [ $? -ne 0 ] || [ -z "$basedir_win" ]; then',
+	'        echo "Error: wslpath failed to convert path. WSL environment may be misconfigured." >&2',
+	"        exit 1",
+	"      fi",
+	"    fi",
+	"  ;;",
+	"esac",
+	"",
+	'PROG_EXE="$basedir/node.exe"',
+	'if ! [ -x "$PROG_EXE" ]; then',
+	'  PROG_EXE="$basedir/node"',
+	'  if ! [ -x "$PROG_EXE" ]; then',
+	"    PROG_EXE=node",
+	'    if ! [ -x "$PROG_EXE" ]; then',
+	"      PROG_EXE=node.exe",
+	"    fi",
+	"  fi",
+	"fi",
+	"",
+	'exec "$PROG_EXE"  "$basedir_win/node_modules/prismalens/dist/bin/prismalens.js" "$@"',
+	"",
+].join("\n");
 afterEach(() => shims.clear());
 
 describe("doctor — agents are the app's, never the doctor's (#907)", () => {
@@ -166,16 +203,19 @@ describe("doctor — webhook URL", () => {
 });
 
 describe("doctor — WSL Windows install hint", () => {
-	it("adds a hint when a pl on PATH lives under /mnt/<drive>/ in WSL", () => {
-		shims.set("/mnt/c/Users/sumit/AppData/Roaming/npm/pl", SHIM);
+	it("lists the generated npm shim on the WSL PATH with the Windows install hint", () => {
+		const dir = "/mnt/c/Users/x/AppData/Roaming/npm";
+		const shim = `${dir}/pl`;
+		shims.set(shim, POSIX_NPM_SHIM);
 		const check = checkInstalls(
-			"/mnt/c/Users/sumit/AppData/Roaming/npm",
+			dir,
 			"linux",
 			{ WSL_DISTRO_NAME: "Ubuntu" },
-			(p) => p === "/mnt/c/Users/sumit/AppData/Roaming/npm/pl",
+			(p) => p === shim,
 		);
-		expect(check.detail).toContain(
-			"/mnt/c/Users/sumit/AppData/Roaming/npm/pl is the Windows install; it can't run inside WSL. Install PrismaLens inside this distro.",
+		expect(check.detail).toBe(
+			"pl on PATH: /mnt/c/Users/x/AppData/Roaming/npm/pl (npm, version unknown). " +
+				"/mnt/c/Users/x/AppData/Roaming/npm/pl is the Windows install; it can't run inside WSL. Install PrismaLens inside this distro.",
 		);
 		expect(check.pass).toBe(false);
 	});
