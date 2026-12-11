@@ -342,17 +342,21 @@ export function WindowedTranscript({
 	const targetKey = win.target?.key;
 	const targetNonce = win.target?.nonce;
 	const holdTarget = win.target?.hold;
+	// A jump whose row is not drawn yet waits for the row set to change, not for the next jump.
+	const landedNonce = useRef<number | undefined>(undefined);
 	useLayoutEffect(() => {
-		if (!targetKey || targetNonce === undefined) return;
+		if (!targetKey || targetNonce === undefined || rowCount === 0) return;
+		if (landedNonce.current === targetNonce) return;
 		const i = rowIndexOf(allRef.current, targetKey);
 		if (i < 0) return;
+		landedNonce.current = targetNonce;
 		tailRequested.current = false;
 		holdingItem.current = holdTarget === true;
 		followAfterPage.current = false;
 		if (holdTarget) setFollowing(false);
 		else atBottom.current = false;
 		v.current?.scrollToIndex(i, { align: "center" });
-	}, [targetKey, targetNonce, holdTarget, setFollowing]);
+	}, [targetKey, targetNonce, holdTarget, setFollowing, rowCount]);
 
 	// The rows on screen change with the row set; scrolling reports through onScrollEnd.
 	useEffect(() => {

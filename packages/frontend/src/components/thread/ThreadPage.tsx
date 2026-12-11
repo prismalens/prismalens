@@ -43,7 +43,10 @@ import {
 import { hasTranscriptNode } from "@/components/investigation/transcript/registry";
 import { unseenLabel } from "@/components/investigation/unseen.surface";
 import { useInvestigationRun } from "@/components/investigation/useInvestigationRun";
-import type { TranscriptWindow } from "@/components/investigation/WindowedTranscript";
+import {
+	itemEventKey,
+	type TranscriptWindow,
+} from "@/components/investigation/WindowedTranscript";
 import { BlockThread } from "@/components/kit/blocks";
 import { DetailsCard, DetailsDock } from "@/components/kit/DetailsCard";
 import { dockFor } from "@/components/kit/details";
@@ -660,8 +663,16 @@ export function ThreadPage({ id }: { id: string }) {
 		!!landing.at,
 	);
 	const { goTo } = jumps;
+	const itemsRef = useRef(items);
+	itemsRef.current = items;
 	useEffect(() => {
-		setItemJumper(goTo);
+		setItemJumper(goTo, (line) => {
+			const hit = itemsRef.current.find(
+				(i) =>
+					"text" in i && typeof i.text === "string" && i.text.includes(line),
+			);
+			return hit ? itemEventKey(hit.key) : null;
+		});
 		return () => setItemJumper(null);
 	}, [goTo]);
 	useReadAdvance(
