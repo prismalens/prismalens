@@ -4,6 +4,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { homePaths } from "@prismalens/config";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
@@ -33,12 +34,16 @@ const mockPrismaService = {
 const isolatedId = "caaaaaaaaaaaaaaaaaaaaaaaa";
 const isolatedRow = { id: isolatedId, harness: "codex", label: "Isolated", createdAt: new Date("2026-01-01T00:00:00Z") };
 
-function publishingProbe(models: HarnessModelsService) {
-	return vi.fn(async (id: HarnessId, _runtime?: unknown, _guard?: unknown, _seq?: number, opts?: { key?: string }) => {
+function publishingProbe(models: HarnessModelsService, externalKey?: string) {
+	return vi.fn(async (id: HarnessId, runtime?: { env: Record<string, string> }, _guard?: unknown, _seq?: number, opts?: { key?: string; requireIsolation?: boolean }) => {
 		const key = opts?.key ?? id;
-		const detail = key === isolatedId ? "isolated answer" : "external answer";
-		models.rememberCheck(key, { outcome: "answers-acp", detail, servedModel: null, effort: null, images: false });
-		return { id, outcome: "answers-acp" as const, detail, hard: false };
+		const isolated = key === isolatedId;
+		const expectedHome = isolated ? join(homePaths().agentInstance(isolatedId), "home") : undefined;
+		const passes = opts?.requireIsolation === true && runtime?.env.CODEX_HOME === expectedHome && runtime?.env.OPENAI_API_KEY === (isolated ? undefined : externalKey);
+		const detail = passes ? (isolated ? "isolated answer" : "external answer") : "wrong probe input";
+		const outcome = passes ? "answers-acp" as const : "failed-to-start" as const;
+		models.rememberCheck(key, { outcome, detail, servedModel: null, effort: null, images: false });
+		return { id, outcome, detail, hard: false };
 	});
 }
 
@@ -1038,13 +1043,13 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const { svc, models, forget, prisma } = fixture;
 		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
 		prisma.agentInstance.findUnique.mockResolvedValue(isolatedRow as never);
-		fixture.check.mockImplementation(publishingProbe(models) as never);
+		fixture.check.mockImplementation(publishingProbe(models, "sk-1") as never);
 		models.rememberCheck("codex", { outcome: "answers-acp", detail: "old answer", servedModel: null, effort: null, images: false });
 		await svc.updateSettings({ env: { codex: { OPENAI_API_KEY: "sk-1" } } });
 		expect((await svc.runtimeFor("codex")).env.OPENAI_API_KEY).toBe("sk-1");
 		expect(forget).toHaveBeenCalledWith("codex");
 		await vi.waitFor(async () => expect((await instanceChecks(svc)).external).toBe("external answer"));
-		await svc.check("codex", { instance: isolatedId });
+		await svc.backgroundCheck("codex", isolatedId);
 		expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });
 		await svc.updateSettings({ hiddenModels: { codex: ["gpt-5"] } });
 		expect(forget).toHaveBeenCalledTimes(1);
@@ -1220,7 +1225,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 
 		await svc.updateSettings({ off: { codex: false } });
 		await vi.waitFor(async () => expect((await instanceChecks(svc)).external).toBe("external answer"));
-		await svc.check("codex", { instance: isolatedId });
+		await svc.backgroundCheck("codex", isolatedId);
 		expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });
 	});
 
@@ -1677,7 +1682,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 			mockPrismaService.agentInstance.findUnique.mockResolvedValue(isolatedRow as never);
 			probe.check.mockImplementation(publishingProbe(models));
 			try {
-				await svc.check("codex");
+				await svc.backgroundCheck("codex");
 				expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: undefined });
 				await svc.backgroundCheck("codex", isolatedId);
 				expect(await instanceChecks(svc)).toEqual({ external: "external answer", isolated: "isolated answer" });

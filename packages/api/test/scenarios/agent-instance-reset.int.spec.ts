@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { homePaths } from "@prismalens/config";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
@@ -24,4 +25,13 @@ it("factory reset removes instances and their homes while preserving external co
 	expect((await pl.api<{ instances: unknown[] }>("/settings/harnesses")).instances).toEqual([]);
 	expect(existsSync(dirname(instance.home))).toBe(false);
 	expect(readFileSync(sentinel, "utf8")).toBe("external");
+});
+
+it("factory reset removes an instance folder without a database row", async () => {
+	const folder = homePaths().agentInstance(`c${"z".repeat(24)}`);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "sentinel"), "orphan");
+	expect((await pl.api<{ instances: unknown[] }>("/settings/harnesses")).instances).toEqual([]);
+	await pl.api("/settings/danger/factory-reset", { method: "POST", body: { confirmation: "FACTORY RESET" } });
+	expect(existsSync(folder)).toBe(false);
 });
