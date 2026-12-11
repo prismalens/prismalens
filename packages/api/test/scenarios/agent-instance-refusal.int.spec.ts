@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
 import { existsSync, readFileSync } from "node:fs";
@@ -78,6 +78,24 @@ it("refuses a schedule bound to an unknown instance", async () => {
 	});
 	expect(response.status).toBe(400);
 	expect(await response.json()).toMatchObject({ code: "BAD_REQUEST", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
+});
+
+it("a schedule bound to a gone instance refuses run-now with the exact message and starts nothing", async () => {
+	const id = "clunknowninstance12345678";
+	const service = await pl.serviceWithRepo("gone-instance-schedule");
+	const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: {
+		name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide",
+	} });
+	const prisma = await pl.prisma();
+	await prisma.schedule.update({ where: { id: schedule.id }, data: { agentInstance: id } });
+	const before = await prisma.investigation.count();
+	const opens = join(pl.fakeState, "opens.jsonl");
+	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
+	const response = await pl.fetchAs("POST", `/schedules/${schedule.id}/run`, {});
+	expect(response.status).toBe(412);
+	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
+	expect(await prisma.investigation.count()).toBe(before);
+	expect(existsSync(opens) ? readFileSync(opens, "utf8") : "").toBe(opened);
 });
 
 it("a schedule keeps its instance when the default agent changes", async () => {

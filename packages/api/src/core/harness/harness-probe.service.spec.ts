@@ -74,6 +74,24 @@ describe("HarnessProbeService.check signed out (w8-9)", () => {
 		expect(models.checked("claude-code")).toBeNull();
 	});
 
+	it("a late check of one instance leaves the other's verdict", async () => {
+		let finish!: (value: unknown) => void;
+		let runtimeKey = "old";
+		mocks.probeHarness
+			.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+			.mockResolvedValueOnce({ ...answered, detail: "instance B ready" });
+		const a = svc.check("claude-code", undefined, { key: "old", current: () => runtimeKey }, 1, { key: "instance-a" });
+		const b = await svc.check("claude-code", undefined, undefined, 1, { key: "instance-b" });
+		expect(b).toMatchObject({ agentInstance: "instance-b", detail: "instance B ready" });
+		const verdict = models.checked("instance-b");
+		expect(verdict).toMatchObject({ outcome: "answers-acp", detail: "instance B ready" });
+		runtimeKey = "new";
+		finish({ ...answered, detail: "stale instance A" });
+		expect(await a).toMatchObject({ agentInstance: "instance-a", detail: "stale instance A" });
+		expect(models.checked("instance-a")).toBeNull();
+		expect(models.checked("instance-b")).toEqual(verdict);
+	});
+
 	it("pass then no-answer keeps outcome as answers-acp with lastTry set (#1171)", async () => {
 		mocks.probeHarness.mockResolvedValueOnce({
 			...answered,
