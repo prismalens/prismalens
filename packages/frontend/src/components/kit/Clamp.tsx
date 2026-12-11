@@ -36,7 +36,7 @@ export function Clamp({
 }) {
 	if (!over) return <>{children}</>;
 	return (
-		<div data-testid={testId} data-open={open || undefined}>
+		<div data-clamp="" data-testid={testId} data-open={open || undefined}>
 			{open ? (
 				<FoldArea label="Message">{children}</FoldArea>
 			) : (

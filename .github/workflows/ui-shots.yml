@@ -1,0 +1,95 @@
+name: UI shots
+
+# The kit gallery's shots, never committed (UIQ1 item 4). Main keeps each commit's as an
+# artifact; a PR that touches the frontend diffs its own against its merge base's and uploads
+# only what changed. Not a required check, and outside the CI gate.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["packages/frontend/**"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ui-shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Gallery shots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build monorepo packages
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        working-directory: packages/frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      # One project and one worker, so shots never race; the spec disables animations.
+      - name: Shoot the kit gallery
+        working-directory: packages/frontend
+        env:
+          DESIGN_SHOTS: "1"
+          DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
+        run: pnpm exec playwright test design-matrix --grep "design kit states" --project=chromium --workers=1
+
+      - name: Keep main's shots
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-${{ github.sha }}
+          path: ${{ runner.temp }}/shots/kit/*.png
+          retention-days: 90
+
+      # The base is main's capture of this PR's merge base; none (first run, expired, a fork
+      # without access) is reported as unavailable, never as every shot added.
+      - name: Fetch the merge base's shots
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base=$(git merge-base "$BASE_REF" "$HEAD_REF")
+          run=$(gh api "repos/${{ github.repository }}/actions/workflows/ui-shots.yml/runs?head_sha=$base&status=success&event=push" --jq '.workflow_runs[0].id // empty' || true)
+          if [ -n "$run" ] && gh run download "$run" --repo "${{ github.repository }}" --name "ui-shots-$base" --dir "$RUNNER_TEMP/base"; then
+            echo "base $base from run $run"
+          else
+            echo "::notice::no shots of the merge base $base; the diff reports the baseline as unavailable"
+          fi
+
+      - name: Diff against the merge base
+        if: github.event_name == 'pull_request'
+        working-directory: packages/frontend
+        run: |
+          node scripts/ui-shots-diff.mjs "$RUNNER_TEMP/base" "$RUNNER_TEMP/shots/kit" "$RUNNER_TEMP/diff"
+          cat "$RUNNER_TEMP/diff/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload what changed
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-shots-diff
+          path: ${{ runner.temp }}/diff
+          retention-days: 30

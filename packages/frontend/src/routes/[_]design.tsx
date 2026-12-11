@@ -12,7 +12,7 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Transcript } from "@/components/investigation/Transcript";
 import { RunStrip } from "@/components/run/RunStrip";
@@ -39,6 +39,7 @@ import { registryGallery } from "@/design/gallery.registry";
 import { settingsGallery } from "@/design/gallery.settings";
 import { transcriptGallery } from "@/design/gallery.transcript";
 import { usageGallery } from "@/design/gallery.usage";
+import { pseudoLocalise } from "@/design/pseudo-loc";
 import type { TranscriptItem } from "@/lib/investigation-events";
 
 export const Route = createFileRoute("/_design")({
@@ -174,6 +175,11 @@ const ITEMS: TranscriptItem[] = [
 ];
 
 function Gallery() {
+	// `?stress=1` draws every word as a longer language would, popovers included (UIQ1).
+	useEffect(() => {
+		if (new URLSearchParams(location.search).get("stress") !== "1") return;
+		return pseudoLocalise(document.body);
+	}, []);
 	return (
 		<div className="h-full overflow-y-auto" data-testid="design-gallery">
 			<div className="mx-auto flex max-w-[960px] flex-col gap-10 px-6 py-8">
