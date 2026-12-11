@@ -1348,13 +1348,13 @@ describe("AgentDetail isolated instances (#1398)", () => {
 
 	it("keeps a successfully checked instance Ready and shows the later timeout detail and time", async () => {
 		const at = "2026-01-02T00:00:00Z";
-		const toLocaleString = Date.prototype.toLocaleString;
+		const realToLocaleString = Date.prototype.toLocaleString;
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(new Date("2026-01-02T01:00:00Z"));
 		const locale = vi
 			.spyOn(Date.prototype, "toLocaleString")
 			.mockImplementation(function (this: Date) {
-				return toLocaleString.call(this, "en-US", { timeZone: "UTC" });
+				return realToLocaleString.call(this, "en-US", { timeZone: "UTC" });
 			});
 		try {
 			mockInstances = [
