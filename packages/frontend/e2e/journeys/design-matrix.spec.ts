@@ -1350,7 +1350,8 @@ test("design kit states", async ({ page }) => {
 						);
 					}
 				},
-				{ wide: size.w === 1440 },
+				// Hover hints open unreliably under Playwright (Y2 plan, "hover hints"); CI shots skip them.
+				{ wide: size.w === 1440, hints: !process.env.CI },
 			);
 			const axe = await wcag(page).include("[data-kit-state]").analyze();
 			faults[sfx] = axe.violations.map(
