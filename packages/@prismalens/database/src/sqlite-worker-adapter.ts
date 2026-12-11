@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { performance } from "node:perf_hooks";
 import { Worker } from "node:worker_threads";
 import {
 	type ConnectionInfo,
@@ -16,6 +17,19 @@ import type {
 	Reply,
 	SqliteOptions,
 } from "./sqlite-worker-protocol.js";
+
+/** One worker round trip: its command, the wall time it waited (queue included) and the calls ahead of it. */
+export type SqliteCallObserver = (
+	kind: Command["kind"],
+	waitedMs: number,
+	ahead: number,
+) => void;
+let observer: SqliteCallObserver | undefined;
+
+/** Reports every round trip to the runtime worker, so a stalled request can name its database wait. */
+export function observeSqliteCalls(next: SqliteCallObserver | undefined): void {
+	observer = next;
+}
 
 class SqliteConnection {
 	private readonly worker: Worker;
@@ -63,6 +77,10 @@ class SqliteConnection {
 	async call<T>(command: Command): Promise<T> {
 		if (this.failure) throw this.failure;
 		const id = ++this.requestId;
+		const ahead = this.pending.size;
+		const started = performance.now();
+		const settled = () =>
+			observer?.(command.kind, performance.now() - started, ahead);
 		const value = await new Promise<unknown>((resolve, reject) => {
 			this.worker.ref();
 			this.pending.set(id, { resolve, reject });
@@ -73,7 +91,7 @@ class SqliteConnection {
 				if (!this.pending.size) this.worker.unref();
 				reject(error);
 			}
-		});
+		}).finally(settled);
 		return value as T;
 	}
 
