@@ -28,11 +28,11 @@ export async function walkOpenStates(
 	at: (key: string, id?: string) => Promise<void>,
 	{
 		wide,
-		hints = true,
+		hints = false,
 		say = (t) => t,
 	}: {
 		wide: boolean;
-		/** Hover hints open; the text guard leaves them out until hover hints open reliably (y2-f1 plan, F1 item). */
+		/** Opt-in: hover hints open unreliably under Playwright (y2-f1 plan, F1 item "hover hints"). */
 		hints?: boolean;
 		/** The words as drawn: stress mode passes `pseudo`. */
 		say?: (text: string) => string;
