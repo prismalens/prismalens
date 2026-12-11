@@ -88,7 +88,9 @@ export function createSlowRequestMiddleware(
 				)
 			)
 				return;
-			let loopHeldMs = 0;
+			// A block still running at close has no late tick yet; how overdue the next tick is counts.
+			const overdue = end - expected;
+			let loopHeldMs = overdue >= LAG_FLOOR_MS ? overdue : 0;
 			for (const s of stalls)
 				if (s.at > start && s.at - s.lag < end)
 					loopHeldMs = Math.max(loopHeldMs, s.lag);
