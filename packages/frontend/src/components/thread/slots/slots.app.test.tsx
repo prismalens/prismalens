@@ -72,10 +72,10 @@ function OpenToasts() {
 	);
 }
 
-function Page() {
+function Page({ threadId = "inv-1" }: { threadId?: string }) {
 	const slots = useAppSlots({
 		page: "thread",
-		threadId: "inv-1",
+		threadId,
 		incidentId: null,
 		live: false,
 		asks: [],
@@ -91,6 +91,8 @@ function Page() {
 
 let container: HTMLDivElement;
 let root: Root;
+let probe: HTMLDivElement;
+let probeRoot: Root;
 
 const skipButton = () =>
 	container.querySelector<HTMLButtonElement>(
@@ -118,12 +120,18 @@ beforeEach(async () => {
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
+	probe = document.createElement("div");
+	document.body.appendChild(probe);
+	probeRoot = createRoot(probe);
+	investigation.data.cut = { turnId: "turn-7", cause: "provider" };
 	await act(async () => root.render(<Page />));
 });
 
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
+	await act(async () => probeRoot.unmount());
+	probe.remove();
 	toastStore({ title: "reset" }).dismiss();
 	vi.useRealTimers();
 });
@@ -200,5 +208,86 @@ describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () =
 			turnId: "turn-7",
 		});
 		expect(skipButton()?.disabled).toBe(false);
+	});
+});
+
+const dockUndo = () =>
+	container.querySelector<HTMLButtonElement>(
+		'[data-testid="interrupted-dock-undo"]',
+	);
+const alertText = () =>
+	container.querySelector('[role="alert"]')?.textContent ?? null;
+const openToastTitles = () =>
+	[...probe.querySelectorAll('[data-testid="toast-title"]')].map(
+		(e) => e.textContent,
+	);
+
+describe("a pending skip that outlives its page or its cut (#1334 L3-03)", () => {
+	it("cancels from the dock's own Undo after another toast replaced the Undo toast: no skip request at 5 s and the skip button is enabled again", async () => {
+		await act(async () => probeRoot.render(<OpenToasts />));
+		await click(skipButton());
+		expect(dockUndo()?.title).toBe("Keep the refused message");
+		await act(async () => {
+			toastStore({ title: "Something else" });
+		});
+		expect(openToastTitles()).toStrictEqual(["Something else"]);
+		await tick(2_000);
+
+		await click(dockUndo());
+
+		expect(skipButton()?.disabled).toBe(false);
+		expect(dockUndo()).toBeNull();
+		await tick(10_000);
+		expect(resume.mutate).not.toHaveBeenCalled();
+	});
+
+	it("sends no skip request when the thread page unmounts at 2 s, and dismisses the Undo toast", async () => {
+		await act(async () => probeRoot.render(<OpenToasts />));
+		await click(skipButton());
+		expect(openToastTitles()).toStrictEqual([
+			"Carrying on without the refused message",
+		]);
+		await tick(2_000);
+
+		await act(async () => root.render(<div />));
+		await tick(10_000);
+
+		expect(resume.mutate).not.toHaveBeenCalled();
+		expect(openToastTitles()).toStrictEqual([]);
+	});
+
+	it("sends no skip request when the thread changes at 2 s, and enables the skip button again", async () => {
+		await click(skipButton());
+		await tick(2_000);
+
+		await act(async () => root.render(<Page threadId="inv-2" />));
+
+		expect(skipButton()?.disabled).toBe(false);
+		await tick(10_000);
+		expect(resume.mutate).not.toHaveBeenCalled();
+	});
+
+	it("sends no skip request when the cut changes to turn-9 at 2 s, enables the skip button for the new cut and drops the old cut's Resume error", async () => {
+		await click(resumeButton());
+		await click(skipButton());
+		const onError = resume.mutate.mock.calls[0]?.[1]?.onError as (
+			e: Error,
+		) => void;
+		await act(async () => onError(new Error("old cut failed")));
+		expect(alertText()).toBe("old cut failed");
+		expect(skipButton()?.disabled).toBe(true);
+		await tick(2_000);
+
+		investigation.data.cut = { turnId: "turn-9", cause: "provider" };
+		await act(async () => root.render(<Page />));
+
+		expect(skipButton()?.disabled).toBe(false);
+		expect(alertText()).toBeNull();
+		await tick(10_000);
+		expect(resume.mutate).toHaveBeenCalledTimes(1);
+		expect(resume.mutate.mock.calls[0]?.[0]).toStrictEqual({
+			id: "inv-1",
+			turnId: "turn-7",
+		});
 	});
 });
