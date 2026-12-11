@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { rmSync } from "node:fs";
+import { type Dirent, readdirSync, rmSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
@@ -119,6 +119,19 @@ export function removeInstanceDir(id: string): boolean {
 	if (dirname(dir) !== resolve(homePaths().agentInstance(""))) return false;
 	rmSync(dir, { recursive: true, force: true });
 	return true;
+}
+
+/** Removes every instance folder on disk, not a row snapshot, so a reset that failed part-way finishes on retry. */
+export function removeInstanceDirs(): void {
+	const root = homePaths().agentInstance("");
+	let entries: Dirent[];
+	try {
+		entries = readdirSync(root, { withFileTypes: true });
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw err;
+	}
+	for (const e of entries) if (e.isDirectory()) removeInstanceDir(e.name);
 }
 
 /** Only ever called with an id read back from the database, never a request's string. */
