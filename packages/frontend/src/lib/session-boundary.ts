@@ -40,7 +40,9 @@ export function sessionHow(o: SessionOpening, names: SessionNames): string {
 		case "new":
 			return "started";
 		case "fork":
-			return "Session cut back to your edited message";
+			return o.cause === "skip"
+				? "cut back"
+				: "Session cut back to your edited message";
 		case "handoff":
 			if (o.cause === "rewind")
 				return `New session with the conversation up to your edited message${o.forkFailed ? ` (${o.forkFailed})` : ""}. It got ${o.carried ?? "the conversation"}.`;

@@ -143,9 +143,10 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 			e.kind === "operator_message",
 	);
-	// PrismaLens's own restart notes are not the user's words (#981).
-	const messages = said.filter((m) => !m.via?.restart);
+	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
+	const messages = said.filter((m) => !systemWritten(m));
 	const restarts = said.filter((m) => m.via?.restart);
+	const notes = said.filter((m) => systemWritten(m) && !m.via?.restart);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -199,6 +200,10 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	if (restarts.length)
 		kept.push(
 			`## PrismaLens's messages after it restarted\n${restarts.map((m) => `- ${m.text}`).join("\n")}`,
+		);
+	if (notes.length)
+		kept.push(
+			`## PrismaLens's own messages\n${notes.map((m) => `- ${m.text}`).join("\n")}`,
 		);
 	kept.push(
 		since !== undefined && !report
