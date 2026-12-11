@@ -4,10 +4,12 @@
 import { join } from "node:path";
 import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessService } from "./harness.service.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // slowest test 870 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const prisma = new PrismaService();
 const credentials = new CredentialsService({
