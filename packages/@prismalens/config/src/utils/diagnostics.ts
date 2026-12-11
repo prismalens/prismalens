@@ -221,7 +221,8 @@ export function installsCheck(input: {
 			if ([...seen.values()].some((r) => r.real === real)) continue;
 			let contents = "";
 			try {
-				contents = readFileSync(candidate, "utf8").slice(0, 400);
+				// Whole script: an npm shim names its package after a long generated preamble.
+				contents = readFileSync(candidate, "utf8").slice(0, 64 * 1024);
 			} catch {}
 			if (!isOurs(real, contents)) continue;
 			seen.set(candidate, { real, contents });
