@@ -1,0 +1,15 @@
+{
+	"description": "The first prompt is refused at the provider with -32603, whatever it says; later prompts answer (#1334 L3-03).",
+	"agent": { "name": "claude-agent-acp", "version": "0.109.0" },
+	"turns": [
+		[
+			{
+				"error": {
+					"code": -32603,
+					"message": "Provider refused request (400): bad message"
+				}
+			}
+		]
+	],
+	"followUp": [{ "say": "Ready: {{reply}}" }]
+}

@@ -31,7 +31,7 @@ describe("HOME0: WSL probe parseProbe and planWslLaunch refusals (§3)", () => {
 	it("parses retired={value} into refused and planWslLaunch returns { kind: 'none', reason: 'refused', message }", () => {
 		const probe = parseProbe("retired=/home/u/old-ws\n");
 		const expected =
-			"PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=/home/u/old-ws (a 0.5.x workspace there is not opened by 0.6.0)";
+			"PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to /home/u/old-ws; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default";
 		expect(probe).toMatchObject({ refused: expected });
 		expect(planWslLaunch(probe)).toEqual({
 			kind: "none",
@@ -56,7 +56,7 @@ describe("HOME0: WSL probe parseProbe and planWslLaunch refusals (§3)", () => {
 			"overlap=/home/u/.local/share/prismalens|/home/u/.local/share/prismalens\n",
 		);
 		const expected =
-			"PRISMALENS_HOME (/home/u/.local/share/prismalens) and the install folder (/home/u/.local/share/prismalens) overlap; choose two separate folders, neither inside the other. Nothing was changed.";
+			"The home (/home/u/.local/share/prismalens) and the install folder (/home/u/.local/share/prismalens) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.";
 		expect(probe).toMatchObject({ refused: expected });
 		expect(planWslLaunch(probe)).toEqual({
 			kind: "none",
@@ -91,7 +91,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			expect(planWslLaunch(probe)).toEqual({
 				kind: "none",
 				reason: "refused",
-				message: `PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${ws} (a 0.5.x workspace there is not opened by 0.6.0)`,
+				message: `PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${ws}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 			});
 		},
 	);
@@ -141,7 +141,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			expect(planWslLaunch(parseProbe(eq.stdout))).toEqual({
 				kind: "none",
 				reason: "refused",
-				message: `PRISMALENS_HOME (${install}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+				message: `The home (${install}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 			});
 
 			const hInI = join(install, "sub");

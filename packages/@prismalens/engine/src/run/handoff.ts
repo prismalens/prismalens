@@ -8,6 +8,7 @@ import {
 	recordedFindings,
 	type SessionOpening,
 	systemWritten,
+	withoutSetAside,
 } from "@prismalens/contracts/schemas";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";
@@ -126,7 +127,8 @@ function renderReport(r: InvestigationReport): string {
  * The request, every user message, the report with every hypothesis status and
  * the permission with its denials are never trimmed; tool calls fill a budget newest first.
  */
-export function buildHandoff(input: HandoffInput): Handoff {
+export function buildHandoff(handed: HandoffInput): Handoff {
+	const input = { ...handed, events: withoutSetAside(handed.events) };
 	const { report: stored, since } = input;
 	const events =
 		since === undefined
@@ -141,9 +143,10 @@ export function buildHandoff(input: HandoffInput): Handoff {
 		(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
 			e.kind === "operator_message",
 	);
-	// PrismaLens's own restart notes are not the user's words (#981).
-	const messages = said.filter((m) => !m.via?.restart);
+	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
+	const messages = said.filter((m) => !systemWritten(m));
 	const restarts = said.filter((m) => m.via?.restart);
+	const notes = said.filter((m) => systemWritten(m) && !m.via?.restart);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -197,6 +200,10 @@ export function buildHandoff(input: HandoffInput): Handoff {
 	if (restarts.length)
 		kept.push(
 			`## PrismaLens's messages after it restarted\n${restarts.map((m) => `- ${m.text}`).join("\n")}`,
+		);
+	if (notes.length)
+		kept.push(
+			`## PrismaLens's own messages\n${notes.map((m) => `- ${m.text}`).join("\n")}`,
 		);
 	kept.push(
 		since !== undefined && !report
@@ -331,7 +338,8 @@ export function buildFreshSummary(input: {
 	/** What the summary left out, when it was not cut. */
 	omitted?: string;
 }): Handoff {
-	const { events, report } = input;
+	const { report } = input;
+	const events = withoutSetAside(input.events);
 	const answers = events.filter(
 		(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
 			e.kind === "agent_step" && e.text.trim().length > 0,

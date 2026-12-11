@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import {
 	serviceCheck,
 	WINDOWS_START_AT_LOGIN,
 } from "./diagnostics.js";
-import { secretFileName } from "./secrets.js";
+import { secretPath } from "./secrets.js";
 
 let workspace: string;
 beforeEach(() => {
@@ -83,7 +83,8 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 	});
 
 	it("warns about two copies on PATH and finds the webhook token once it exists", () => {
-		writeFileSync(join(workspace, secretFileName("PRISMALENS_WEBHOOK_SECRET")), "x");
+		mkdirSync(join(workspace, "secrets"));
+		writeFileSync(secretPath(workspace, "PRISMALENS_WEBHOOK_SECRET"), "x");
 		const c = run({
 			env: { PATH: "/a:/b" },
 			exists: (p) => p === "/a/pl" || p === "/b/pl",
@@ -91,6 +92,7 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 		expect(c.installs.status).toBe("warn");
 		expect(c.installs.detail).toBe("pl on PATH: /a/pl (npm, 0.6.0). Other copies: /b/pl (npm, 0.6.0). Older copies may stop after a workspace migration. This copy follows stable.");
 		expect(c["webhook-token"].status).toBe("ok");
+		expect(c["webhook-token"].detail).toBe(`${join(workspace, "secrets", "webhook.secret")} (exists)`);
 	});
 });
 

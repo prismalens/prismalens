@@ -32,6 +32,9 @@ export function InterruptedDock({
 	pending = false,
 	error,
 	signIn,
+	onSkip,
+	onUndo,
+	skipping = false,
 }: {
 	/** What cut the turn (#1334 L3). */
 	cause?: InterruptCause;
@@ -40,6 +43,12 @@ export function InterruptedDock({
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
+	/** A provider-refused turn only: set it aside and carry on without it (#1334 L3-03). */
+	onSkip?: () => void;
+	/** A skip waits out its Undo: a second one is not offered meanwhile. */
+	skipping?: boolean;
+	/** Cancels a skip inside its window; the dock keeps it whatever happens to the toast. */
+	onUndo?: () => void;
 	pending?: boolean;
 	error?: string | null;
 }) {
@@ -96,6 +105,25 @@ export function InterruptedDock({
 						>
 							{pending ? "Resuming…" : "Resume"}
 						</StripAction>
+						{cause === "provider" && onSkip && (
+							<StripAction
+								disabled={pending || skipping}
+								onClick={onSkip}
+								title="Set the refused message aside and carry on without it. Undo for 5 seconds."
+								testId="interrupted-dock-skip"
+							>
+								Carry on without it
+							</StripAction>
+						)}
+						{cause === "provider" && skipping && onUndo && (
+							<StripAction
+								onClick={onUndo}
+								title="Keep the refused message"
+								testId="interrupted-dock-undo"
+							>
+								Undo
+							</StripAction>
+						)}
 					</>
 				}
 			/>

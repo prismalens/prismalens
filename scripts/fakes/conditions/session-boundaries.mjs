@@ -93,9 +93,10 @@ function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 	setFakeCapability(name, on, fakes);
 }
 
+// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
 async function fire() {
 	const token = readFileSync(
-		join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"),
+		join(workspace, "secrets", "webhook.secret"),
 		"utf8",
 	).trim();
 	const labels = {

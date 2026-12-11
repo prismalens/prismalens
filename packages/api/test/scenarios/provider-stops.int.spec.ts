@@ -1,13 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { systemWritten } from "@prismalens/contracts";
 import { parseReset } from "@prismalens/engine";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fakeEffects, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { randomUUID } from "node:crypto";
+import { startFakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import {
+	fakeEffects,
+	fakeForks,
+	releaseRun,
+	setFakeAgentVersion,
+	setFakeCapability,
+} from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	LIMIT_RESET_NOTE,
 	PROVIDER_BACK_NOTE,
@@ -284,6 +295,1352 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(again.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
 	});
+});
+
+describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
+	const SKIP_NOTE =
+		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
+
+	const SKIP_REPORT_NOTE =
+		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Continue the investigation from your last step.";
+	const NOTHING_BEFORE = "Nothing came before this message to carry on with. Resume sends it again.";
+	const ALREADY_RESUMING = "This turn is already resuming.";
+
+	function sessionPrompts(sessionId: string): string[] {
+		let raw = "";
+		try {
+			raw = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8");
+		} catch {
+			return [];
+		}
+		return raw
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { sessionId: string; prompt: { text?: string }[] })
+			.filter((p) => p.sessionId === sessionId)
+			.map((p) => p.prompt.map((b) => b.text ?? "").join(""));
+	}
+
+	function sessionHistory(sessionId: string): string[] {
+		let raw = "";
+		try {
+			raw = readFileSync(join(pl.fakeState, "history.jsonl"), "utf8");
+		} catch {
+			return [];
+		}
+		return raw
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { sessionId: string; text: string })
+			.filter((h) => h.sessionId === sessionId)
+			.map((h) => h.text);
+	}
+
+	async function startPoisonThread(mark: string) {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "none" },
+				text: `Remember ${mark} fake-session:provider-poison`,
+			},
+		});
+		return eventually(
+			() => row(id),
+			(r) => r.status === "completed" && r.liveTurn === null,
+			"turn 1 to complete",
+			20_000,
+		);
+	}
+
+	it("provider refusal cuts with cause provider; normal Resume resends PL-POISON once in same session and concurrent Resume returns 200 and 409", async () => {
+		const mark = `PL-MARK-norm${Date.now()}`;
+		const poison = `PL-POISON-norm-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: poison },
+		});
+		const cut = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
+			"provider-refused turn to settle",
+			20_000,
+		);
+
+		expect(cut.cutCause).toBe("provider");
+		expect(cut.endReason).toBe("interrupted");
+		expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
+		expect((await events(initial.id)).at(-1)).toMatchObject({
+			kind: "run_interrupted",
+			reason: "provider",
+			turnId: cut.cutTurnId,
+		});
+		expect(promptsWith(poison)).toHaveLength(1);
+
+		const [resA, resB] = await Promise.all([
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId }),
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId }),
+		]);
+		expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 409]);
+
+		const again = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== cut.cutTurnId,
+			"retried poison turn to settle",
+			20_000,
+		);
+		expect(again.cutCause).toBe("provider");
+		expect(again.acpSessionId).toBe(initial.acpSessionId);
+		expect(promptsWith(poison)).toHaveLength(2);
+	}, 30_000);
+
+	it("skip: true on a non-provider cut returns 409 with the exact refusal message", async () => {
+		setFakeCapability("exitOnEveryOpen", true, pl.fakeState);
+		try {
+			const id = await startThread("success", `NonProviderSkip ${Date.now()}`);
+			const cut = await eventually(
+				() => row(id),
+				(r) => r.status === "failed" && !!r.cutTurnId,
+				"non-provider cut to be recorded",
+				25_000,
+			);
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+			const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, {
+				turnId: cut.cutTurnId,
+				skip: true,
+			});
+			expect(res.status).toBe(409);
+			expect(await res.json()).toMatchObject({
+				message: "Only a turn the provider refused can be resumed without it.",
+			});
+		} finally {
+			setFakeCapability("exitOnEveryOpen", false, pl.fakeState);
+		}
+	}, 35_000);
+
+	it("skip: true on fresh handoff excludes PL-POISON from seed and prompts, preserves turn-1 recall, and leaves no duplicate transcript rows", async () => {
+		const mark = `PL-MARK-skip${Date.now()}`;
+		const poison = `PL-POISON-skip-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: poison },
+		});
+		const cut = await eventually(
+			() => row(initial.id),
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
+			"provider-refused turn to settle",
+			20_000,
+		);
+		expect(cut.cutCause).toBe("provider");
+
+		const skipRes = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, {
+			turnId: cut.cutTurnId,
+			skip: true,
+		});
+		expect(skipRes.status).toBe(200);
+
+		const skipped = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+			"skip resume to complete",
+			20_000,
+		);
+		expect(promptsWith(poison)).toHaveLength(1);
+		const freshPrompts = sessionPrompts(skipped.acpSessionId ?? "");
+		expect(freshPrompts.some((p) => p.includes(SKIP_NOTE))).toBe(true);
+		expect(freshPrompts.some((p) => p.includes(poison))).toBe(false);
+
+		await pl.api(`/investigations/${initial.id}/messages`, {
+			method: "POST",
+			body: { text: "PL-RECALL check" },
+		});
+		await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null,
+			"recall follow-up to complete",
+			20_000,
+		);
+
+		const allEvents = await events(initial.id);
+		expect(
+			allEvents.some((e) => e.kind === "agent_step" && String(e.text).includes(`recall:${mark}`)),
+		).toBe(true);
+		const keys = allEvents.map((e) => `${String(e.branchId)}:${String(e.seq)}`);
+		expect(new Set(keys).size).toBe(keys.length);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes(mark)),
+		).toHaveLength(1);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes("PL-RECALL")),
+		).toHaveLength(1);
+		expect(allEvents.filter((e) => e.kind === "operator_message" && e.text === SKIP_NOTE)).toHaveLength(1);
+		expect(
+			allEvents.filter((e) => e.kind === "operator_message" && String(e.text).includes(poison)),
+		).toHaveLength(1);
+	}, 35_000);
+
+	it("skip: true when fork is offered forks at last good message without PL-POISON", async () => {
+		setFakeCapability("fork", true, pl.fakeState);
+		// Only Claude has a verified fork-at-message fact; the default harness never forks.
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
+		setFakeAgentVersion("0.109.0", pl.fakeState);
+		try {
+			const mark = `PL-MARK-fork${Date.now()}`;
+			const poison = `PL-POISON-fork-${Date.now()}`;
+			const forksBefore = fakeForks(pl.fakeState).length;
+			const initial = await startPoisonThread(mark);
+
+			await pl.api(`/investigations/${initial.id}/messages`, {
+				method: "POST",
+				body: { text: poison },
+			});
+			const cut = await eventually(
+				() => row(initial.id),
+				(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null,
+				"provider-refused turn to settle",
+				20_000,
+			);
+			expect(cut.cutCause).toBe("provider");
+
+			const skipRes = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, {
+				turnId: cut.cutTurnId,
+				skip: true,
+			});
+			expect(skipRes.status).toBe(200);
+
+			const forked = await eventually(
+				() => row(initial.id),
+				(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+				"fork skip resume to complete",
+				20_000,
+			);
+			const forksSince = fakeForks(pl.fakeState).slice(forksBefore);
+			expect(forksSince).toHaveLength(1);
+			expect(forksSince[0]?.ignored).toBe(false);
+			expect(forked.acpSessionId).toBe(forksSince[0]?.to);
+
+			const hist = sessionHistory(forked.acpSessionId ?? "");
+			expect(hist.some((t) => t.includes(mark))).toBe(true);
+			expect(hist.some((t) => t.includes(poison))).toBe(false);
+			expect(sessionPrompts(forked.acpSessionId ?? "").some((p) => p.includes(SKIP_NOTE))).toBe(true);
+			expect(promptsWith(poison)).toHaveLength(1);
+		} finally {
+			setFakeCapability("fork", false, pl.fakeState);
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
+			setFakeAgentVersion(null, pl.fakeState);
+		}
+	}, 35_000);
+	const settled = (r: { status: string; liveTurn: unknown; cutTurnId: string | null }, not: string | null = null) =>
+		!["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null && r.cutTurnId !== not;
+
+	type Message = { kind: string; text?: string; delivered?: boolean; seq: number; via?: { restart?: { cause?: string } } };
+	const said = (evs: Event[]) => evs as unknown as Message[];
+
+	/**
+	 * A thread whose first turn is held while B is queued and C is sent Now: the engine cancels the turn
+	 * and sends B and C as one prompt, the second of the job, and the provider refuses it.
+	 */
+	async function refusedBatch(tag: string) {
+		const mark = `PL-MARK-${tag}${Date.now()}`;
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const queued = `PL-B-queued-${tag}-${Date.now()}`;
+		const now = `PL-POISON-C-now-${tag}-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-poison-held ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: queued, mode: "queue" } });
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: now, mode: "now" } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batched prompt to be refused", 25_000);
+		// A later prompt of the saved session is not held again.
+		releaseRun(hold, pl.fakeState);
+		return { id, mark, queued, now, cut };
+	}
+
+	it("Resume of a refused first message sends the job's own message again exactly as first sent, as a new turn, with no provider note", async () => {
+		const poison = `PL-POISON-first-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		expect(cut.cutCause).toBe("provider");
+		expect(cut.acpSessionId).toEqual(expect.any(String));
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		// The thread namer's own prompt quotes the message too; it is not the agent's turn.
+		const agentPrompts = () => promptsWith(poison).filter((p) => !p.startsWith("You name threads."));
+		const resent = await eventually(async () => agentPrompts(), (p) => p.length === 2, "the message to go again", 25_000);
+
+		expect(resent).toHaveLength(2);
+		expect(resent[1]).toBe(resent[0]);
+		expect(resent[1]).not.toContain("Your model provider");
+		expect(resent[1]).not.toContain("PrismaLens is sending it again");
+		expect(
+			said(await events(id)).filter((e) => e.kind === "operator_message" && e.via?.restart?.cause === "provider"),
+		).toEqual([]);
+		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the rerun's refusal to settle", 25_000);
+		expect(again.cutTurnId).toEqual(expect.any(String));
+		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
+	}, 35_000);
+
+	it("Resume of a refused later prompt that carried queued B and Now C sends B and C joined by a blank line again, verbatim, in the same session, not the job's first message", async () => {
+		const { id, mark, queued, now, cut } = await refusedBatch("resume");
+		expect(cut.cutCause).toBe("provider");
+		expect(promptsWith(`${queued}\n\n${now}`)).toHaveLength(1);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		const again = await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the resent prompt to settle", 25_000);
+
+		expect(again.acpSessionId).toBe(cut.acpSessionId);
+		const resent = promptsWith(`${queued}\n\n${now}`);
+		expect(resent).toHaveLength(2);
+		expect(resent[1]).toBe(resent[0]);
+		expect(resent[1]).not.toContain("refused");
+		expect(promptsWith(mark).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
+	}, 45_000);
+
+	it("skip: true on a refused prompt that carried queued B and Now C sets aside from B, through the last event before the skip, and records one turn_set_aside with the cut turn", async () => {
+		const { id, queued, now, cut } = await refusedBatch("skip");
+		const before = said(await events(id));
+		const b = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === queued);
+		const c = before.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === now);
+		if (!b || !c) throw new Error("B and C were not both delivered");
+		expect(b.seq).toBeLessThan(c.seq);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		expect(res.status).toBe(200);
+		const skipped = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		// The prompt after the skip leaves out B as well as C: the set-aside range starts at B.
+		const nextPrompts = sessionPrompts(skipped.acpSessionId ?? "");
+		expect(nextPrompts.length).toBeGreaterThan(0);
+		expect(nextPrompts.filter((p) => p.includes(queued))).toEqual([]);
+		expect(nextPrompts.filter((p) => p.includes(now))).toEqual([]);
+		expect(nextPrompts.some((p) => p.includes(SKIP_NOTE))).toBe(true);
+
+		const after = await events(id);
+		const asides = after.filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(1);
+		expect(asides[0]).toMatchObject({
+			kind: "turn_set_aside",
+			fromSeq: b.seq,
+			throughSeq: before.at(-1)?.seq,
+			turnId: cut.cutTurnId,
+		});
+	}, 45_000);
+
+	it("skip: true on an alert-started run whose first prompt was refused returns 409 with the exact message, and sets nothing aside", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books");
+			const alert = am.fire({
+				labels: { alertname: "BooksListSlow fake-session:provider-refuse-first", service: "books", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the first prompt to be refused", 30_000);
+			expect(cut.cutCause).toBe("provider");
+			const before = said(await events(run.id));
+
+			const res = await pl.fetchAs("POST", `/investigations/${run.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+
+			expect(res.status).toBe(409);
+			expect(await res.json()).toMatchObject({ message: NOTHING_BEFORE });
+			const after = await events(run.id);
+			expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+			expect(after.at(-1)?.seq).toBe(before.at(-1)?.seq);
+			expect(await row(run.id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider" });
+		} finally {
+			await am.close();
+		}
+	}, 60_000);
+
+	it("Resume of a refused report-repair prompt sends the agent the exact repair text again, unwrapped, with no provider note", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books-repair");
+			const alert = am.fire({
+				labels: { alertname: "BooksListSlow fake-session:provider-repair-refused", service: "books-repair", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the repair prompt to be refused", 30_000);
+			expect(cut.cutCause).toBe("provider");
+			expect(cut.acpSessionId).toEqual(expect.any(String));
+
+			const [repair] = promptsWith("Your final message did not carry a valid report");
+			expect(repair).toContain("Reply with ONLY one fenced");
+			expect(said(await events(run.id)).filter((e) => e.kind === "operator_message" && e.delivered === true)).toEqual([]);
+
+			const res = await pl.fetchAs("POST", `/investigations/${run.id}/resume`, { turnId: cut.cutTurnId });
+			expect(res.status).toBeLessThan(300);
+			await eventually(
+				async () => promptsWith("Your final message did not carry a valid report"),
+				(p) => p.length === 2,
+				"the repair prompt to go again",
+				30_000,
+			);
+
+			const sent = promptsWith("Your final message did not carry a valid report");
+			expect(sent[1]).toBe(repair);
+			expect(sent[1]).not.toContain("The message it refused was");
+			expect(sent[1]).not.toContain("Your model provider refused");
+			expect(promptsWith("The message it refused was")).toEqual([]);
+			expect(promptsWith("Continue the investigation from your last step.")).toEqual([]);
+		} finally {
+			await am.close();
+		}
+	}, 90_000);
+
+	it("a Start fresh with a summary after a skip seeds the new session without the refused message, and the refused text went out once", async () => {
+		const mark = `PL-MARK-fresh${Date.now()}`;
+		const poison = `PL-POISON-fresh-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 20_000);
+		await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		const skipped = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null,
+			"the skip to complete",
+			20_000,
+		);
+
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL fresh start", fresh: true } });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== skipped.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+
+		const seeded = sessionPrompts(fresh.acpSessionId ?? "");
+		expect(seeded.some((p) => p.includes(mark))).toBe(true);
+		expect(seeded.some((p) => p.includes(poison))).toBe(false);
+		expect(promptsWith(poison)).toHaveLength(1);
+	}, 60_000);
+
+	it("skip: true refused because the thread's agent is switched Off leaves no turn_set_aside, so a Start fresh with a summary still carries the refused text", async () => {
+		const mark = `PL-MARK-failskip${Date.now()}`;
+		const poison = `PL-POISON-failskip-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		const agent = initial.harness as string;
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 20_000);
+		expect(cut.cutCause).toBe("provider");
+		const lastSeq = (await events(initial.id)).at(-1)?.seq;
+
+		await pl.api("/settings/harness", { method: "PATCH", body: { off: { [agent]: true } } });
+		try {
+			const res = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+			expect(res.status).toBe(409);
+			const row = HARNESS_REGISTRY[agent as HarnessId];
+			expect(await res.json()).toMatchObject({
+				message: `${row.label} is off. Turn it on in Settings → Agents. Install it (${row.install}), or pick another agent.`,
+			});
+		} finally {
+			await pl.api("/settings/harness", { method: "PATCH", body: { off: { [agent]: false } } });
+		}
+
+		const after = await events(initial.id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(initial.id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider", liveTurn: null });
+
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL after failed skip", fresh: true } });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== cut.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		expect(sessionPrompts(fresh.acpSessionId ?? "").some((p) => p.includes(poison))).toBe(true);
+	}, 60_000);
+
+	it("skip: true whose job enqueue throws after the marker insert and whose process dies before any cleanup leaves no turn_set_aside, the thread still cut, and a Start fresh with a summary still carries the refused text", async () => {
+		const mark = `PL-MARK-enqfail${Date.now()}`;
+		const poison = `PL-POISON-enqfail-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 20_000);
+		expect(cut.cutCause).toBe("provider");
+		const lastSeq = (await events(initial.id)).at(-1)?.seq;
+
+		// The enqueue is the last step of the admission, after the marker insert; no compensating delete can run.
+		const enqueue = vi.spyOn(PrismaJobStore.prototype, "enqueue").mockRejectedValueOnce(new Error("job enqueue failed"));
+		const prisma = await pl.prisma();
+		const cleanup = vi.spyOn(prisma.investigationEvent, "deleteMany").mockRejectedValue(new Error("process died before cleanup"));
+		try {
+			const res = await pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId: cut.cutTurnId, skip: true });
+			expect(res.status).toBeGreaterThanOrEqual(400);
+			expect(enqueue).toHaveBeenCalledTimes(1);
+		} finally {
+			cleanup.mockRestore();
+			enqueue.mockRestore();
+		}
+
+		const after = await events(initial.id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(initial.id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider", liveTurn: null });
+
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: "PL-RECALL after enqueue failure", fresh: true } });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== cut.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		expect(sessionPrompts(fresh.acpSessionId ?? "").some((p) => p.includes(poison))).toBe(true);
+	}, 60_000);
+
+	it("a skip interrupted by a PrismaLens restart is recovered without the refused message and in a fresh handoff session, not the one that held it", async () => {
+		const mark = `PL-MARK-recover${Date.now()}`;
+		const poison = `PL-POISON-recover-${Date.now()}`;
+		const hold = "Reply in one line that you are ready";
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-skip-held` },
+		});
+		await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "turn 1 to complete", 20_000);
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: poison } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the refused turn to settle", 20_000);
+		expect(cut.cutCause).toBe("provider");
+		const refusedSession = cut.acpSessionId ?? "";
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		expect(res.status).toBe(200);
+		await eventually(async () => promptsWith(hold).filter((p) => p.includes(mark)), (p) => p.length === 1, "the skip prompt to be held", 25_000);
+		const skipping = await row(id);
+		expect(skipping.acpSessionId).not.toBe(refusedSession);
+
+		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await pl.stop();
+		releaseRun(hold, pl.fakeState);
+		await pl.boot();
+		// Recovery comes due on its own 30 s delay; nothing here moves it.
+		const done = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "the recovered skip to complete", 70_000);
+
+		expect(done.cutTurnId).toBeNull();
+		// The recovered job holds the skip's prompt, never the refused text, and never the refused session.
+		const recovered = promptsWith(hold).filter((p) => p.includes(mark) && !p.startsWith("You name threads."));
+		expect(recovered).toHaveLength(2);
+		expect(promptsWith(poison).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
+		expect(sessionPrompts(refusedSession).filter((p) => p.includes(hold))).toEqual([]);
+		expect(done.acpSessionId).not.toBe(refusedSession);
+		const seeded = sessionPrompts(done.acpSessionId ?? "");
+		expect(seeded.some((p) => p.includes(mark))).toBe(true);
+		expect(seeded.some((p) => p.includes(poison))).toBe(false);
+		expect((await events(id)).filter((e) => e.kind === "turn_set_aside")).toHaveLength(1);
+	}, 120_000);
+
+	// ----- r8-api: provider Resume and skip across every refused-prompt route (#1334 L3-03) -----
+
+
+	/** An alert-started report turn held after its first tool, so a message sent Now becomes the job's second prompt. */
+	async function heldReportRun(tag: string, release = false) {
+		const am = await startFakeAlertmanager();
+		try {
+			const service = `books-${tag}`;
+			await pl.serviceWithRepo(service);
+			const hold = `hold-${randomUUID().slice(0, 8)}`;
+			const alert = am.fire({
+				labels: { alertname: `Slow fake-session:provider-report-once ${hold}`, service, severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			await eventually(
+				() => events(started.id),
+				(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+				"the first turn to be held",
+				30_000,
+			);
+			if (release) releaseRun(hold, pl.fakeState);
+			return { id: started.id, hold };
+		} finally {
+			await am.close();
+		}
+	}
+
+	const ended = (r: { status: string; liveTurn: unknown }) => !["pending", "running"].includes(r.status) && r.liveTurn === null;
+
+	it("Resume of a queued message refused on a report turn (CodeRabbit r4881342749) sends the message again verbatim with no restart note, and the resent job keeps report continuation: the run ends completed with its report", async () => {
+		const { id } = await heldReportRun("resume");
+		const b = `PL-POISON-B-report-${Date.now()}`;
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: b, mode: "now" } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "B to be refused", 30_000);
+		expect(cut.cutCause).toBe("provider");
+		const [first] = promptsWith(b);
+		expect(promptsWith(b)).toHaveLength(1);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		const done = await eventually(() => row(id), (r) => ended(r) && r.cutTurnId !== cut.cutTurnId, "the resumed report turn to end", 40_000);
+
+		const sent = promptsWith(b);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).not.toContain("refused");
+		expect(sent[1]).not.toContain("PrismaLens is sending it again");
+		expect(sent[1]).toBe(first);
+		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
+		expect(done.report).toEqual(expect.stringContaining("ix_books_owner_lower_title"));
+	}, 90_000);
+
+	it("skip: true on a report turn carries the investigation on to its report, and the row shows no refusal text once no cut exists", async () => {
+		const { id } = await heldReportRun("skip");
+		const b = `PL-POISON-B-skip-${Date.now()}`;
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: b, mode: "now" } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "B to be refused", 30_000);
+		expect(cut.error).toContain("refused");
+		// The skip opens a fresh session that plays the script's first turn, which holds; its prompt carries the note, not the hold key.
+		releaseRun("Continue the investigation from your last step.", pl.fakeState);
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
+		expect(res.status).toBe(200);
+		const seen: Awaited<ReturnType<typeof row>>[] = [];
+		const done = await eventually(
+			async () => {
+				const r = await row(id);
+				seen.push(r);
+				return r;
+			},
+			(r) => ended(r) && r.cutTurnId === null,
+			"the skip to end",
+			40_000,
+		);
+
+		expect(promptsWith(SKIP_REPORT_NOTE)).toHaveLength(1);
+		expect(promptsWith(b)).toHaveLength(1);
+		expect(seen.filter((r) => r.cutTurnId === null && /refused/i.test(r.error ?? ""))).toEqual([]);
+		expect(done).toMatchObject({ status: "completed", error: null });
+		expect(done.report).toEqual(expect.stringContaining("ix_books_owner_lower_title"));
+	}, 90_000);
+
+	it("an ordinary message after a provider cut on a thread that has a report settles with error null", async () => {
+		const { id } = await heldReportRun("after-report", true);
+		await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "the report turn to complete", 40_000);
+		const b = `PL-POISON-after-report-${Date.now()}`;
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: b } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the follow-up to be refused", 30_000);
+		expect(cut.cutCause).toBe("provider");
+		expect(cut.error).toContain("Not resumed: ");
+
+		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: "PL-ORDINARY thanks, what next?" } });
+		const done = await eventually(() => row(id), (r) => ended(r) && r.cutTurnId === null, "the ordinary message to settle", 40_000);
+
+		expect(done).toMatchObject({ status: "completed", cutTurnId: null, cutCause: null, error: null });
+	}, 120_000);
+
+	it("skip: true on a thread's first prompt returns 409 with the exact message and sets nothing aside", async () => {
+		const id = await startThread("provider-refuse-first", `PL-FIRST-skip-${Date.now()}`);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first prompt to be refused", 25_000);
+		expect(cut.cutCause).toBe("provider");
+		const lastSeq = (await events(id)).at(-1)?.seq;
+
+		const res = await pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId: cut.cutTurnId, skip: true });
+
+		expect(res.status).toBe(409);
+		expect(await res.json()).toMatchObject({ message: NOTHING_BEFORE });
+		const after = await events(id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider" });
+	}, 40_000);
+
+	it("two tabs' skips sent together: the one that loses gets 409 This turn is already resuming, not the stale-tab message", async () => {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember PL-MARK-twotab${Date.now()} fake-session:provider-skip-cancel` },
+		});
+		const initial = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "turn 1 to complete", 20_000);
+		await pl.api(`/investigations/${initial.id}/messages`, { method: "POST", body: { text: `PL-POISON-twotab-${Date.now()}` } });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 25_000);
+		const body = { turnId: cut.cutTurnId, skip: true };
+
+		// This script holds the skip's prompt until the turn is cancelled.
+		const [one, two] = await Promise.all([
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, body),
+			pl.fetchAs("POST", `/investigations/${initial.id}/resume`, body),
+		]);
+		const [won, lost] = one.status === 200 ? [one, two] : [two, one];
+
+		expect(won.status).toBe(200);
+		expect(lost.status).toBe(409);
+		expect(await lost.json()).toMatchObject({ message: ALREADY_RESUMING });
+		await pl.api(`/investigations/${initial.id}/cancel`, { method: "POST" });
+	}, 60_000);
+	// ----- r8-api batch B: routes by message shape, chains, seeds and recovery -----
+
+	type Block = { type: string; text?: string; data?: string };
+	/** Every prompt the fake agents received, with its blocks, in order. */
+	function wire(): { sessionId: string; prompt: Block[] }[] {
+		let raw = "";
+		try {
+			raw = readFileSync(join(pl.fakeState, "prompts.jsonl"), "utf8");
+		} catch {
+			return [];
+		}
+		return raw
+			.split(/\r?\n/)
+			.filter(Boolean)
+			.map((l) => JSON.parse(l) as { sessionId: string; prompt: Block[] });
+	}
+	const blocksWith = (marker: string) =>
+		wire()
+			.filter((w) => w.prompt.some((b) => b.text?.includes(marker)) && !w.prompt.some((b) => b.text?.startsWith("You name threads.")))
+			.map((w) => w.prompt);
+	const textOf = (blocks: Block[]) => blocks.map((b) => b.text ?? "").join("");
+
+	async function startOn(fixture: string, mark: string) {
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:${fixture}` },
+		});
+		return eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "turn 1 to complete", 20_000);
+	}
+	const send = (id: string, body: Record<string, unknown>) =>
+		pl.api(`/investigations/${id}/messages`, { method: "POST", body });
+	const resume = (id: string, turnId: string | null, skip = false) =>
+		pl.fetchAs("POST", `/investigations/${id}/resume`, { turnId, ...(skip ? { skip: true } : {}) });
+	const PNG = Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+		"base64",
+	);
+
+	it("Resume of a refused /cmd that is the job's own message sends a command turn whose only text is the command", async () => {
+		const initial = await startOn("provider-poison", `PL-MARK-cmdjob${Date.now()}`);
+		const cmd = `/explain PL-POISON-cmdjob-${Date.now()}`;
+		await send(initial.id, { text: cmd });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the command to be refused", 25_000);
+		expect(cut.cutCause).toBe("provider");
+
+		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => settled(r, cut.cutTurnId), "the command to go again", 25_000);
+
+		expect(blocksWith(cmd)).toEqual([[{ type: "text", text: cmd }], [{ type: "text", text: cmd }]]);
+	}, 60_000);
+
+	it("Resume of a refused command turn inside a batch sends a command turn whose only text is the command", async () => {
+		const mark = `PL-MARK-cmdbatch${Date.now()}`;
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const cmd = `/explain PL-POISON-C-cmdbatch-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember ${mark} fake-session:provider-poison-held ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		await send(id, { text: `PL-B-queued-cmdbatch-${Date.now()}`, mode: "queue" });
+		await send(id, { text: cmd, mode: "now" });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batched command to be refused", 25_000);
+		releaseRun(hold, pl.fakeState);
+		expect(cut.cutCause).toBe("provider");
+
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the command to go again", 25_000);
+
+		expect(blocksWith(cmd)).toEqual([[{ type: "text", text: cmd }], [{ type: "text", text: cmd }]]);
+	}, 60_000);
+
+	it("Resume of a refused idle /compact sends a command turn whose only text is the command", async () => {
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
+		try {
+			const initial = await startOn("provider-poison-compact", `PL-MARK-compact${Date.now()}`);
+			const focus = `PL-keep-index-${Date.now()}`;
+			await pl.api(`/investigations/${initial.id}/compact`, { method: "POST", body: { instructions: focus } });
+			const cut = await eventually(() => row(initial.id), (r) => settled(r), "the compaction to be refused", 25_000);
+			expect(cut.cutCause).toBe("provider");
+
+			expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
+			await eventually(() => row(initial.id), (r) => ended(r) && r.cutTurnId !== cut.cutTurnId, "the compaction to go again", 25_000);
+
+			expect(blocksWith(focus)).toEqual([[{ type: "text", text: `/compact ${focus}` }], [{ type: "text", text: `/compact ${focus}` }]]);
+		} finally {
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
+		}
+	}, 60_000);
+
+	it("Resume of a refused later message with an inline file puts the fenced file at the offset it was placed in the original text", async () => {
+		const initial = await startOn("provider-poison", `PL-MARK-inline${Date.now()}`);
+		const file = await pl.upload(`/threads/${initial.id}/attachments`, "pods: 3\n", "notes");
+		const poison = `PL-POISON-inline-${Date.now()}`;
+		const head = "look at ";
+		await send(initial.id, { text: `${head}and then answer ${poison}`, attachments: [file.id], attachmentsAt: [head.length] });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		const [first] = blocksWith(poison).map(textOf);
+		expect(first?.indexOf("<<<ATTACHMENT")).toBe(head.length + 2);
+
+		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => settled(r, cut.cutTurnId), "the message to go again", 25_000);
+
+		const sent = blocksWith(poison).map(textOf);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]?.slice(0, head.length)).toBe(head);
+		expect(sent[1]?.indexOf("<<<ATTACHMENT")).toBe(head.length + 2);
+		expect(sent[1]?.split("<<<ATTACHMENT").length - 1).toBe(1);
+		expect(sent[1]).toBe(first);
+	}, 60_000);
+
+	it("Resume of a refused later message with an image and a quote sends the image and the quote text again with it", async () => {
+		const initial = await startOn("provider-poison-images", `PL-MARK-image${Date.now()}`);
+		const image = await pl.uploadFile(`/threads/${initial.id}/attachments`, new File([PNG], "shot.png", { type: "image/png" }));
+		const poison = `PL-POISON-image-${Date.now()}`;
+		const quoted = `PL-QUOTE-body-${Date.now()}`;
+		await send(initial.id, {
+			text: `what is in this? ${poison}`,
+			attachments: [image.id],
+			quotes: [{ source: { threadId: initial.id, kind: "transcript" }, text: quoted }],
+		});
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		const [first] = blocksWith(poison);
+		expect(first?.filter((b) => b.type === "image")).toHaveLength(1);
+		expect(textOf(first ?? [])).toContain(quoted);
+
+		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => settled(r, cut.cutTurnId), "the message to go again", 25_000);
+
+		const sent = blocksWith(poison);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]?.filter((b) => b.type === "image")).toEqual(first?.filter((b) => b.type === "image"));
+		expect(textOf(sent[1] ?? [])).toContain(quoted);
+		expect(textOf(sent[1] ?? [])).not.toContain("refused");
+	}, 60_000);
+
+	it("a refused prompt resumed twice goes out the same both times, with no note nested in it", async () => {
+		const initial = await startOn("provider-poison", `PL-MARK-chain${Date.now()}`);
+		const poison = `PL-POISON-chain-${Date.now()}`;
+		await send(initial.id, { text: poison });
+		const first = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		expect((await resume(initial.id, first.cutTurnId)).status).toBe(200);
+		const second = await eventually(() => row(initial.id), (r) => settled(r, first.cutTurnId), "the first Resume to be refused", 25_000);
+		expect((await resume(initial.id, second.cutTurnId)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => settled(r, second.cutTurnId), "the second Resume to be refused", 25_000);
+
+		const sent = blocksWith(poison).map(textOf);
+		expect(sent).toHaveLength(3);
+		expect(sent[1]).toBe(sent[0]);
+		expect(sent[2]).toBe(sent[0]);
+	}, 90_000);
+
+	it("a refused alert-started first prompt with a text file goes again with the investigation prompt and the file fenced once", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books-first-file");
+			const alert = am.fire({
+				labels: { alertname: "BooksSlow fake-session:provider-refuse-first", service: "books-first-file", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			const file = await pl.upload(`/incidents/${incident.id}/attachments`, "PL-FILE-BODY pods: 3\n", "notes");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised", attachments: [file.id] } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the first prompt to be refused", 30_000);
+
+			expect((await resume(run.id, cut.cutTurnId)).status).toBe(200);
+			await eventually(async () => promptsWith("PL-FILE-BODY"), (p) => p.length === 2, "the first prompt to go again", 30_000);
+
+			const sent = promptsWith("PL-FILE-BODY");
+			expect(sent[1]?.split("<<<ATTACHMENT").length - 1).toBe(1);
+			expect(sent[1]?.split("PL-FILE-BODY").length - 1).toBe(1);
+			expect(sent[1]).toContain("BooksSlow");
+			expect(sent[1]).toContain("FIRING ALERT\n<<<ALERT_PAYLOAD");
+			expect(sent[1]).toContain("THIS RUN");
+		} finally {
+			await am.close();
+		}
+	}, 90_000);
+
+	it("a Continue follow-up's refused first message goes again with the shared instructions once and its file again", async () => {
+		// An agent with a system-prompt slot takes the instructions there; OpenCode takes them in its first prompt.
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
+		const { id } = await heldReportRun("continue-shared");
+		await pl.api(`/investigations/${id}/cancel`, { method: "POST" });
+		const done = await eventually(() => row(id), (r) => ended(r), "the held run to be cancelled", 40_000);
+		const instructions = `PL-SHARED-INSTR cite the runbook ${Date.now()}`;
+		await pl.api("/settings/agents/shared-set", { method: "PATCH", body: { instructions, instructionsFor: [done.harness] } });
+		try {
+			const file = await pl.upload(`/incidents/${done.incidentId}/attachments`, "PL-CONT-FILE pods: 3\n", "notes");
+			const poison = `PL-POISON-continue-${Date.now()}`;
+			await send(id, { text: `check the pods then ${poison}`, kind: "continue", attachments: [file.id] });
+			const cut = await eventually(() => row(id), (r) => settled(r) && r.cutCause === "provider", "the Continue message to be refused", 30_000);
+			expect(promptsWith(poison).filter((p) => p.includes(instructions))).toHaveLength(1);
+
+			expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+			await eventually(async () => promptsWith(poison), (p) => p.length === 2, "the message to go again", 40_000);
+
+			const sent = wire()
+				.map((w) => textOf(w.prompt))
+				.filter((t) => t.includes(poison));
+			expect(sent).toHaveLength(2);
+			expect(sent[1]?.split(instructions).length - 1).toBe(1);
+			expect(sent[1]?.split("PL-CONT-FILE").length - 1).toBe(1);
+		} finally {
+			await pl.api("/settings/agents/shared-set", { method: "PATCH", body: { instructions: "", instructionsFor: [] } });
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
+		}
+	}, 120_000);
+
+	it("Resume of a prompt refused after a tool ran sends a note that does not quote the message and ends Carry on from your last step.", async () => {
+		const initial = await startOn("provider-poison-after-tool", `PL-MARK-toolran${Date.now()}`);
+		const poison = `PL-POISON-toolran-${Date.now()}`;
+		await send(initial.id, { text: poison });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		expect(cut.error).toBe(
+			`Not resumed: ${HARNESS_REGISTRY[initial.harness as HarnessId].label}'s model provider refused to go on ("Provider refused request (400): bad message"). Resume carries on from the last step, or carry on without it.`,
+		);
+
+		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
+		await eventually(async () => promptsWith("Carry on from your last step."), (p) => p.length === 1, "the note to reach the agent", 25_000);
+
+		const [note] = promptsWith("Carry on from your last step.");
+		expect(note).toContain("Confirm a state-changing command did not take effect before repeating it.");
+		expect(note?.endsWith("Carry on from your last step.")).toBe(true);
+		expect(note).not.toContain(poison);
+		expect(note).not.toContain("The message it refused was");
+		expect(promptsWith(poison)).toHaveLength(1);
+	}, 60_000);
+
+	it("the skip note is system-written: not the user's message in the transcript, and no later seed carries it as User:", async () => {
+		const mark = `PL-MARK-notevoice${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await send(initial.id, { text: `PL-POISON-notevoice-${Date.now()}` });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the refused turn to settle", 25_000);
+		expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+		const skipped = await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		const note = said(await events(initial.id)).find(
+			(e) => e.kind === "operator_message" && e.text?.startsWith("Your previous request failed at the model provider and was set aside"),
+		);
+		expect(note).toBeDefined();
+		expect(systemWritten(note as Parameters<typeof systemWritten>[0])).toBe(true);
+
+		await send(initial.id, { text: "PL-RECALL after the skip note", fresh: true });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== skipped.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		const seeded = sessionPrompts(fresh.acpSessionId ?? "");
+		expect(seeded.some((p) => p.includes(mark))).toBe(true);
+		expect(seeded.filter((p) => p.includes(`User: ${note?.text}`))).toEqual([]);
+	}, 90_000);
+
+	it("a skip after a failed Resume leaves the original message out of the next skip session and the next fresh summary", async () => {
+		const mark = `PL-MARK-chainskip${Date.now()}`;
+		const poison = `PL-POISON-chainskip-${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		await send(initial.id, { text: poison });
+		const first = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		expect((await resume(initial.id, first.cutTurnId)).status).toBe(200);
+		const second = await eventually(() => row(initial.id), (r) => settled(r, first.cutTurnId), "the Resume to be refused", 25_000);
+
+		expect((await resume(initial.id, second.cutTurnId, true)).status).toBe(200);
+		const skipped = await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+		expect(sessionPrompts(skipped.acpSessionId ?? "").filter((p) => p.includes(poison))).toEqual([]);
+
+		await send(initial.id, { text: "PL-RECALL chain skip", fresh: true });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== skipped.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		const seeded = sessionPrompts(fresh.acpSessionId ?? "");
+		expect(seeded.some((p) => p.includes(mark))).toBe(true);
+		expect(seeded.filter((p) => p.includes(poison))).toEqual([]);
+		const asides = (await events(initial.id)).filter((e) => e.kind === "turn_set_aside");
+		const original = said(await events(initial.id)).find((e) => e.kind === "operator_message" && e.delivered === true && e.text === poison);
+		expect(asides).toHaveLength(1);
+		expect(asides[0]).toMatchObject({ fromSeq: original?.seq });
+	}, 120_000);
+
+	it("a skip of a refused command turn that is the job's own message leaves the command line out of every later seed", async () => {
+		const mark = `PL-MARK-cmdskip${Date.now()}`;
+		const initial = await startPoisonThread(mark);
+		const cmd = `/explain PL-POISON-cmdskip-${Date.now()}`;
+		await send(initial.id, { text: cmd });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the command to be refused", 25_000);
+		const before = said(await events(initial.id)).find((e) => e.kind === "operator_message" && e.delivered === true && e.text === cmd);
+
+		expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+		const skipped = await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+		expect(sessionPrompts(skipped.acpSessionId ?? "").filter((p) => p.includes(cmd))).toEqual([]);
+
+		await send(initial.id, { text: "PL-RECALL command skip", fresh: true });
+		const fresh = await eventually(
+			() => row(initial.id),
+			(r) => r.status === "completed" && r.liveTurn === null && r.acpSessionId !== skipped.acpSessionId,
+			"the fresh session to answer",
+			25_000,
+		);
+		expect(sessionPrompts(fresh.acpSessionId ?? "").filter((p) => p.includes(cmd))).toEqual([]);
+		const asides = (await events(initial.id)).filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(1);
+		expect(asides[0]).toMatchObject({ fromSeq: before?.seq });
+	}, 120_000);
+
+	it("a rate limit, then the provider refusing the same prompt, then skip sets aside from the original message", async () => {
+		const mark = `PL-MARK-ratelimit${Date.now()}`;
+		const poison = `PL-POISON-ratelimit-${Date.now()}`;
+		const initial = await startOn("provider-ratelimit-refuse", mark);
+		await send(initial.id, { text: poison });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused after its retry", 40_000);
+		expect(cut.cutCause).toBe("provider");
+		const all = said(await events(initial.id));
+		const original = all.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === poison);
+		expect(all.filter((e) => e.kind === "turn_input" && (e as unknown as { attempt?: number }).attempt === 2)).toHaveLength(1);
+
+		expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+		const skipped = await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		const asides = (await events(initial.id)).filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(1);
+		expect(asides[0]).toMatchObject({ fromSeq: original?.seq });
+		expect(sessionPrompts(skipped.acpSessionId ?? "").filter((p) => p.includes(poison))).toEqual([]);
+	}, 90_000);
+
+	it("a restart while a resent message runs on a report turn tells the agent what it was acting on", async () => {
+		const am = await startFakeAlertmanager();
+		let id: string;
+		const b = `PL-POISON-B-restart-${Date.now()}`;
+		try {
+			await pl.serviceWithRepo("books-restart-b");
+			const hold = `hold-${randomUUID().slice(0, 8)}`;
+			const alert = am.fire({
+				labels: { alertname: `Slow fake-session:provider-report-resend-held ${hold}`, service: "books-restart-b", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			id = started.id;
+			await eventually(
+				() => events(id),
+				(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+				"the first turn to be held",
+				30_000,
+			);
+			await send(id, { text: b, mode: "now" });
+			const cut = await eventually(() => row(id), (r) => settled(r), "B to be refused", 30_000);
+			expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+			await eventually(async () => promptsWith(b), (p) => p.length === 2, "B to go again and be held", 30_000);
+		} finally {
+			await am.close();
+		}
+
+		const before = wire().length;
+		const { acpSessionId } = await row(id);
+		await pl.ranSince(new Date(Date.now() - 10 * 60_000));
+		await pl.stop();
+		await pl.boot();
+		const [note] = await eventually(
+			async () => wire().slice(before).filter((w) => w.sessionId === acpSessionId).map((w) => textOf(w.prompt)),
+			(sent) => sent.length === 1,
+			"the restart note to reach the agent",
+			90_000,
+		);
+		expect(note).toContain(`You were acting on: "${b}". Carry on with it.`);
+		expect(promptsWith("The message it refused was")).toEqual([]);
+	}, 180_000);
+
+	it("a refusal on the second turn of a skip job, then Resume, loads the session the skip job opened and forks no new one", async () => {
+		setFakeCapability("fork", true, pl.fakeState);
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
+		setFakeAgentVersion("0.109.0", pl.fakeState);
+		try {
+			const initial = await startOn("provider-skip-slow", `PL-MARK-skipfork${Date.now()}`);
+			await send(initial.id, { text: `PL-POISON-skipfork-B-${Date.now()}` });
+			const cut = await eventually(() => row(initial.id), (r) => settled(r), "B to be refused", 25_000);
+			expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+			const c = `PL-POISON-skipfork-C-${Date.now()}`;
+			await send(initial.id, { text: c, mode: "queue" });
+			const second = await eventually(() => row(initial.id), (r) => settled(r, cut.cutTurnId), "C to be refused as the skip job's second prompt", 40_000);
+			const skipSession = second.acpSessionId;
+			expect(skipSession).not.toBe(initial.acpSessionId);
+			const forks = fakeForks(pl.fakeState).length;
+			const opens = () =>
+				readFileSync(join(pl.fakeState, "opens.jsonl"), "utf8")
+					.split(/\r?\n/)
+					.filter(Boolean)
+					.map((l) => JSON.parse(l) as { method: string; sessionId: string });
+			const opened = opens().length;
+
+			expect((await resume(initial.id, second.cutTurnId)).status).toBe(200);
+			await eventually(async () => promptsWith(c), (p) => p.length === 2, "C to go again", 30_000);
+
+			expect(opens().slice(opened)).toEqual([{ method: "session/load", sessionId: skipSession, at: expect.any(Number) }]);
+			expect(fakeForks(pl.fakeState)).toHaveLength(forks);
+		} finally {
+			setFakeCapability("fork", false, pl.fakeState);
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
+			setFakeAgentVersion(null, pl.fakeState);
+		}
+	}, 120_000);
+
+	it("a batch of three queued messages and a Now message, each valid alone with seven 8,000-character quotes, goes again whole after a refusal: every message with its own quote text (CodeRabbit review 6290763397)", async () => {
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember PL-MARK-cap${Date.now()} fake-session:provider-poison-held ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		const poison = `PL-POISON-D-now-cap-${Date.now()}`;
+		// The scripted agent refuses on the last paragraph, which here is the Now message's last quote.
+		const quoteText = (tag: string, i: number) => `${tag}${i}-${tag === "QD" && i === 6 ? poison : ""}`.padEnd(8000, "x");
+		const quotes = (tag: string) =>
+			Array.from({ length: 7 }, (_, i) => ({ source: { threadId: id, kind: "transcript" }, text: quoteText(tag, i) }));
+		const stamp = Date.now();
+		const texts = { QA: `A says look at the pods ${stamp}`, QB: `B says check the logs ${stamp}`, QC: `C says read the runbook ${stamp}`, QD: `D says go ahead ${stamp}` };
+		await send(id, { text: texts.QA, mode: "queue", quotes: quotes("QA") });
+		await send(id, { text: texts.QB, mode: "queue", quotes: quotes("QB") });
+		await send(id, { text: texts.QC, mode: "queue", quotes: quotes("QC") });
+		await send(id, { text: texts.QD, mode: "now", quotes: quotes("QD") });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batch to be refused", 30_000);
+		releaseRun(hold, pl.fakeState);
+		expect(cut.cutCause).toBe("provider");
+
+		const res = await resume(id, cut.cutTurnId);
+		expect(res.status).toBe(200);
+		await eventually(async () => blocksWith(texts.QD), (p) => p.length === 2, "the whole batch to reach the agent again", 40_000);
+
+		const sent = blocksWith(texts.QD).map(textOf);
+		expect(sent[1]?.length).toBeGreaterThan(200_000);
+		const at = (needle: string) => sent[1]?.indexOf(needle) ?? -1;
+		// Each message's text, then all seven of its own quotes in full, then the next message.
+		const order = ["QA", "QB", "QC", "QD"].flatMap((tag) => [
+			texts[tag as keyof typeof texts],
+			...Array.from({ length: 7 }, (_, i) => quoteText(tag, i)),
+		]);
+		expect(order).toHaveLength(32);
+		expect(order.map(at).filter((n) => n < 0)).toEqual([]);
+		expect(order.map(at)).toEqual([...order.map(at)].sort((x, y) => x - y));
+		expect(sent[1]).not.toContain("refused");
+	}, 120_000);
+	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
+
+	/** The row's error for a refusal before any tool ran: the message goes again, or it is skipped. */
+	const refusedNoTool = (harness: string | null) =>
+		`Not resumed: ${HARNESS_REGISTRY[harness as HarnessId].label}'s model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`;
+
+	/** Resume of a first-message cut, the rerun refused again: what the row says once it settles. */
+	async function secondRefusal(id: string, cut: { cutTurnId: string | null }, firstPrompts: () => string[]) {
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		await eventually(async () => firstPrompts(), (p) => p.length === 2, "the first message to go again", 40_000);
+		return eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the rerun to be cut again", 40_000);
+	}
+
+	it("a skip of a message refused as a later prompt of an earlier skip job sets aside from that message, not from the first skipped one, and leaves the skip's own response outside", async () => {
+		const initial = await startOn("provider-skip-slow", `PL-MARK-skipchain${Date.now()}`);
+		const b = `PL-POISON-skipchain-B-${Date.now()}`;
+		await send(initial.id, { text: b });
+		const cutB = await eventually(() => row(initial.id), (r) => settled(r), "B to be refused", 25_000);
+		const bSeq = said(await events(initial.id)).find((e) => e.kind === "operator_message" && e.delivered === true && e.text === b)?.seq;
+		expect((await resume(initial.id, cutB.cutTurnId, true)).status).toBe(200);
+		// The skip note's prompt answers after 4 s: C queues behind it and goes out as the skip job's next prompt.
+		const c = `PL-POISON-skipchain-C-${Date.now()}`;
+		await send(initial.id, { text: c, mode: "queue" });
+		const cutC = await eventually(() => row(initial.id), (r) => settled(r, cutB.cutTurnId), "C to be refused as the skip job's second prompt", 40_000);
+		const beforeSkipC = said(await events(initial.id));
+		const cSeq = beforeSkipC.find((e) => e.kind === "operator_message" && e.delivered === true && e.text === c)?.seq;
+		const answer = beforeSkipC.find((e) => JSON.stringify(e).includes("Ready after the skip."));
+		expect(bSeq).toEqual(expect.any(Number));
+		expect(cSeq).toEqual(expect.any(Number));
+		expect(answer?.seq).toEqual(expect.any(Number));
+		expect(answer?.seq).toBeLessThan(cSeq as number);
+
+		expect((await resume(initial.id, cutC.cutTurnId, true)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "C's skip to complete", 40_000);
+
+		const asides = (await events(initial.id)).filter((e) => e.kind === "turn_set_aside");
+		expect(asides).toHaveLength(2);
+		expect(asides[1]).toMatchObject({ kind: "turn_set_aside", fromSeq: cSeq, turnId: cutC.cutTurnId });
+		expect(asides[1].fromSeq as number).toBeGreaterThan(answer?.seq as number);
+	}, 120_000);
+
+	it("skip: true on a first message refused again on Resume returns 409 with the exact message and sets nothing aside", async () => {
+		const poison = `PL-POISON-firstagain-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		const again = await secondRefusal(id, cut, () => promptsWith(poison).filter((p) => !p.startsWith("You name threads.")));
+		const lastSeq = (await events(id)).at(-1)?.seq;
+
+		const res = await resume(id, again.cutTurnId, true);
+
+		expect(res.status).toBe(409);
+		expect(await res.json()).toMatchObject({ message: NOTHING_BEFORE });
+		const after = await events(id);
+		expect(after.filter((e) => e.kind === "turn_set_aside")).toEqual([]);
+		expect(after.at(-1)?.seq).toBe(lastSeq);
+		expect(await row(id)).toMatchObject({ cutTurnId: again.cutTurnId, cutCause: "provider" });
+	}, 120_000);
+
+	it("a skip, then a switch to another agent, hands off the skip note under PrismaLens's own messages and keeps the user's messages in the numbered list", async () => {
+		const mark = `PL-MARK-skipswitch${Date.now()}`;
+		const poison = `PL-POISON-skipswitch-${Date.now()}`;
+		const initial = await startOn("provider-poison", mark);
+		const was = initial.harness as HarnessId;
+		const to: HarnessId = was === "opencode" ? "claude-code" : "opencode";
+		const good = `PL-GOOD-skipswitch-${Date.now()}`;
+		await send(initial.id, { text: good });
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the good message to be answered", 25_000);
+		await send(initial.id, { text: poison });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		const next = `PL-SWITCH-next-${Date.now()}`;
+		await send(initial.id, { text: next, harness: to });
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.harness === to, "the new agent to answer", 40_000);
+
+		const [handoff] = promptsWith(next);
+		expect(handoff).toContain("You are taking over an investigation");
+		const [userPart, ownPart] = (handoff ?? "").split("## PrismaLens's own messages\n");
+		expect(userPart).toMatch(new RegExp(`## The user's messages[^\\n]*\\n1\\. Remember ${mark} [^\\n]*\\n2\\. ${good}\\n`));
+		expect(userPart).not.toContain(poison);
+		expect(userPart).not.toContain(SKIP_NOTE);
+		expect(ownPart).toContain(`- ${SKIP_NOTE}`);
+	}, 120_000);
+
+	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
+		const poison = `PL-POISON-rerun-${Date.now()}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `${poison} fake-session:provider-poison` },
+		});
+		const cut = await eventually(() => row(id), (r) => settled(r), "the first message to be refused", 25_000);
+		const agentPrompts = () => promptsWith(poison).filter((p) => !p.startsWith("You name threads."));
+
+		const again = await secondRefusal(id, cut, agentPrompts);
+
+		expect(again.cutCause).toBe("provider");
+		expect(again.cutTurnId).toEqual(expect.any(String));
+		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
+		expect(again.error).toBe(refusedNoTool(again.harness));
+		expect((await resume(id, again.cutTurnId)).status).toBe(200);
+		await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first message to go a third time", 40_000);
+	}, 120_000);
+
+	it("an alert-started investigation's first prompt refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
+		const am = await startFakeAlertmanager();
+		try {
+			await pl.serviceWithRepo("books-rerun");
+			const alert = am.fire({
+				labels: { alertname: "BooksRerun fake-session:provider-refuse-first", service: "books-rerun", severity: "medium" },
+				annotations: { summary: "p99 of GET /books above 2s" },
+			});
+			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
+			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+			const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+			const cut = await eventually(() => row(run.id), (r) => settled(r), "the first prompt to be refused", 30_000);
+			const agentPrompts = () => promptsWith("BooksRerun").filter((p) => !p.startsWith("You name threads."));
+
+			const again = await secondRefusal(run.id, cut, agentPrompts);
+
+			expect(again.cutCause).toBe("provider");
+			expect(again.cutTurnId).toEqual(expect.any(String));
+			expect(again.cutTurnId).not.toBe(cut.cutTurnId);
+			expect(again.error).toBe(refusedNoTool(again.harness));
+			expect((await resume(run.id, again.cutTurnId)).status).toBe(200);
+			await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first prompt to go a third time", 40_000);
+		} finally {
+			await am.close();
+		}
+	}, 150_000);
+
+	// ----- r9: CodeRabbit r4881997285 and r4882022172 -----
+
+	it("Resume of a message queued on a report turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed with its report", async () => {
+		const { id, hold } = await heldReportRun("resume-queued");
+		const b = `PL-POISON-B-queued-${Date.now()}`;
+		await send(id, { text: b, mode: "queue" });
+		releaseRun(hold, pl.fakeState);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the queued message to be refused", 40_000);
+		expect(cut.cutCause).toBe("provider");
+		const [first] = promptsWith(b);
+		expect(promptsWith(b)).toHaveLength(1);
+
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		const done = await eventually(() => row(id), (r) => ended(r) && r.cutTurnId !== cut.cutTurnId, "the resumed report turn to end", 40_000);
+
+		const sent = promptsWith(b);
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).not.toContain("Your model provider");
+		expect(sent[1]).not.toContain("PrismaLens is sending it again");
+		expect(sent[1]).toBe(first);
+		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
+		expect(done.report).toEqual(expect.stringContaining("ix_books_owner_lower_title"));
+	}, 120_000);
+
+	it("Resume of a later prompt queued while the first turn was held, with an image and a reference (CodeRabbit r4882022172), sends the image and the reference's composed text again", async () => {
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `Remember PL-MARK-heldimage${Date.now()} fake-session:provider-poison-held-images ${hold}` },
+		});
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => e.kind === "tool_result" && (e.result as { toolCallId?: string })?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		const image = await pl.uploadFile(`/threads/${id}/attachments`, new File([PNG], "shot.png", { type: "image/png" }));
+		const label = `PL-REF-${Date.now()}`;
+		const text = `what is in this? PL-B-queued-image-${Date.now()}`;
+		await send(id, { text, mode: "queue", attachments: [image.id], references: [{ kind: "thread", id, label }] });
+		releaseRun(hold, pl.fakeState);
+		const cut = await eventually(() => row(id), (r) => settled(r), "the queued prompt to be refused", 30_000);
+		expect(cut.cutCause).toBe("provider");
+		const [first] = blocksWith(text);
+		expect(first?.filter((b) => b.type === "image")).toHaveLength(1);
+		expect(textOf(first ?? [])).toContain(`thread "${label}"`);
+
+		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
+		await eventually(async () => blocksWith(text), (p) => p.length === 2, "the queued prompt to go again", 30_000);
+
+		const sent = blocksWith(text);
+		expect(sent[1]?.filter((b) => b.type === "image")).toEqual(first?.filter((b) => b.type === "image"));
+		expect(textOf(sent[1] ?? [])).toContain("Referenced:");
+		expect(textOf(sent[1] ?? [])).toContain(`thread "${label}"`);
+		expect(textOf(sent[1] ?? [])).not.toContain("Your model provider");
+	}, 90_000);
+
 });
 
 describe("Recorded-agent scenarios for provider stops and restart (#1101)", () => {

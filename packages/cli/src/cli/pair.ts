@@ -10,6 +10,7 @@
 
 import { defineCommand } from "citty";
 import consola from "consola";
+import { HOME_FLAG } from "./home-flag.js";
 import {
 	checkIdentity,
 	describeOutcome,
@@ -32,11 +33,7 @@ export default defineCommand({
 			"Print a one-time link that pairs another device with this instance",
 	},
 	args: {
-		home: {
-			type: "string",
-			description:
-				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
-		},
+		home: HOME_FLAG,
 		address: {
 			type: "string",
 			description:

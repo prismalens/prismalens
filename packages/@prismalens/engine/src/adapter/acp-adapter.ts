@@ -781,6 +781,7 @@ export class AcpAdapter {
 		message: string,
 		failure?: RunFailure,
 		reopen?: { kind: ReopenRefusalKind; said: string },
+		refused?: boolean,
 	): CanonicalEvent {
 		return {
 			kind: "error",
@@ -788,6 +789,7 @@ export class AcpAdapter {
 			message,
 			...(failure ? { failure } : {}),
 			...(reopen ? { reopen } : {}),
+			...(refused ? { refused: true as const } : {}),
 		};
 	}
 

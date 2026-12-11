@@ -16,6 +16,7 @@ function arg(name) {
 	return i > -1 ? process.argv[i + 1] : undefined;
 }
 
+// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
 async function main() {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 	const workspace = process.env.PRISMALENS_HOME;
@@ -23,7 +24,7 @@ async function main() {
 		arg("--token") ??
 		(workspace
 			? readFileSync(
-					join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"),
+					join(workspace, "secrets", "webhook.secret"),
 					"utf8",
 				).trim()
 			: undefined);

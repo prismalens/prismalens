@@ -1,0 +1,45 @@
+{
+	"description": "The first answer holds no report, so the host sends its repair prompt, which the provider refuses with -32603; a resumed turn answers with a report (#1334 L3-03).",
+	"agent": { "name": "claude-agent-acp", "version": "0.109.0" },
+	"turns": [
+		[
+			{
+				"say": "My best guess is the dropped books index, but I will not write it up as a report.\n"
+			}
+		]
+	],
+	"retry": [
+		{
+			"error": {
+				"code": -32603,
+				"message": "Provider refused request (400): bad message"
+			}
+		}
+	],
+	"resumedWhen": "The message it refused was",
+	"followUp": [
+		{
+			"report": {
+				"summary": "The p99 rise follows d37d888, which dropped the index the book list query uses.",
+				"rootCause": "Commit d37d888 dropped ix_books_owner_lower_title, so GET /books scans the table.",
+				"rootCauseCategory": "code",
+				"hypotheses": [
+					{
+						"statement": "Dropping ix_books_owner_lower_title in d37d888 made the list query scan",
+						"status": "inconclusive",
+						"evidence": []
+					}
+				],
+				"ruledOut": [],
+				"coverage": { "queried": [], "notQueried": ["prometheus"] },
+				"nextSteps": [
+					{
+						"title": "Restore the index",
+						"detail": "Revert d37d888 or recreate ix_books_owner_lower_title.",
+						"priority": "high"
+					}
+				]
+			}
+		}
+	]
+}

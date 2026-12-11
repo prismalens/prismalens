@@ -11,7 +11,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -244,14 +244,25 @@ describe("openTarget", () => {
 	it("returns no target under WSL, where the printed link is the way in", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-open-"));
 		const proc = fakeProc({ WSL_DISTRO_NAME: "Ubuntu" });
-		expect(openTarget(url, dir, proc)).toBeNull();
-		expect(existsSync(join(dir, "run"))).toBe(false);
+		const runDir = join(dir, "run");
+		expect(openTarget(url, runDir, proc)).toBeNull();
+		expect(existsSync(runDir)).toBe(false);
 	});
 
 	it("falls back to the printed link when the run directory cannot be created", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-open-"));
-		writeFileSync(join(dir, "run"), "a file where the directory belongs");
-		expect(openTarget(url, dir, fakeProc())).toBeNull();
+		const runDir = join(dir, "run");
+		writeFileSync(runDir, "a file where the directory belongs");
+		expect(openTarget(url, runDir, fakeProc())).toBeNull();
+		expect(openTarget(url, join(runDir, "nested"), fakeProc())).toBeNull();
+	});
+
+	it("openTarget writes the redirect page directly in the run folder it is given", () => {
+		const runDir = join(mkdtempSync(join(tmpdir(), "pl-open-")), "r", "run");
+		const file = fileURLToPath(openTarget(url, runDir, fakeProc()) as string);
+		expect(dirname(file)).toBe(runDir);
+		expect(basename(file)).toMatch(/^open-[0-9a-f]+\.html$/);
+		expect(readFileSync(file, "utf8")).toContain("t0ken");
 	});
 
 	it.each(["SIGINT", "SIGTERM"])(
@@ -259,7 +270,7 @@ describe("openTarget", () => {
 		(signal) => {
 			const dir = mkdtempSync(join(tmpdir(), "pl-open-"));
 			const proc = fakeProc();
-			const file = fileURLToPath(openTarget(url, dir, proc) as string);
+			const file = fileURLToPath(openTarget(url, join(dir, "run"), proc) as string);
 			expect(existsSync(file)).toBe(true);
 			proc.emit(signal);
 			expect(existsSync(file)).toBe(false);
@@ -270,10 +281,10 @@ describe("openTarget", () => {
 		vi.useFakeTimers();
 		const dir = mkdtempSync(join(tmpdir(), "pl-open-"));
 		const proc = fakeProc();
-		const file = fileURLToPath(openTarget(url, dir, proc) as string);
+		const file = fileURLToPath(openTarget(url, join(dir, "run"), proc) as string);
 		vi.advanceTimersByTime(120_000);
 		expect(existsSync(file)).toBe(false);
-		const second = fileURLToPath(openTarget(url, dir, proc) as string);
+		const second = fileURLToPath(openTarget(url, join(dir, "run"), proc) as string);
 		proc.emit("exit");
 		expect(existsSync(second)).toBe(false);
 	});

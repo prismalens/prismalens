@@ -235,11 +235,13 @@ Then(
 
 // --- Alert sources ------------------------------------------------------------------
 
+// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
 const webhookToken = () =>
 	readFileSync(
 		join(
 			process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",
-			"PRISMALENS_WEBHOOK_SECRET_FILE",
+			"secrets",
+			"webhook.secret",
 		),
 		"utf8",
 	).trim();

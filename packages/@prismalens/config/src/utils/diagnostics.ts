@@ -7,13 +7,15 @@
  * Agents, sources and credentials stay out; their own pages check them.
  */
 
+import { randomUUID } from "node:crypto";
 import {
-	accessSync,
-	constants,
 	existsSync,
 	mkdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
+	statSync,
+	writeFileSync,
 } from "node:fs";
 import { join, posix, win32 } from "node:path";
 import {
@@ -31,7 +33,7 @@ import {
 	updateActionFor,
 } from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
-import { secretFileName } from "./secrets.js";
+import { secretPath } from "./secrets.js";
 import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
 import { readWorkspaceLock } from "./workspace-lock.js";
 import { isWindowsMountPath, isWsl } from "./wsl.js";
@@ -95,27 +97,44 @@ export function nodeCheck(version: string): DiagnosticCheck {
 			};
 }
 
-/** The workspace exists (it is made when missing) and this user can write it. */
+/**
+ * The home is a folder (made when missing) that this user can write. Writability is a real
+ * file write: on Windows `access(W_OK)` reads only the read-only attribute, never the ACL.
+ */
 export function workspaceCheck(dir: string): DiagnosticCheck {
+	const check = (
+		status: "ok" | "fail",
+		detail: string,
+		fix?: string,
+	): DiagnosticCheck => ({
+		id: "workspace",
+		label: "Home",
+		status,
+		detail,
+		...(fix ? { fix } : {}),
+		required: true,
+	});
+	if (existsSync(dir) && !statSync(dir).isDirectory())
+		return check(
+			"fail",
+			`${dir} is a file, not a folder`,
+			"Choose a folder with --home or PRISMALENS_HOME.",
+		);
+	const probe = join(
+		dir,
+		`.prismalens-write-probe-${process.pid}-${randomUUID()}`,
+	);
 	try {
 		mkdirSync(dir, { recursive: true });
-		accessSync(dir, constants.W_OK);
-		return {
-			id: "workspace",
-			label: "Workspace",
-			status: "ok",
-			detail: dir,
-			required: true,
-		};
+		writeFileSync(probe, "", { flag: "wx" });
+		rmSync(probe, { force: true });
+		return check("ok", dir);
 	} catch (e) {
-		return {
-			id: "workspace",
-			label: "Workspace",
-			status: "fail",
-			detail: `${dir} — ${(e as Error).message}`,
-			fix: "Make the folder writable by the user PrismaLens runs as.",
-			required: true,
-		};
+		return check(
+			"fail",
+			`${dir} is not writable by this user — ${(e as Error).message}`,
+			"Choose a folder this user can write with --home or PRISMALENS_HOME, or give this user write permission on it.",
+		);
 	}
 }
 
@@ -320,7 +339,7 @@ export function gitChecks(
 }
 
 export function webhookTokenCheck(dir: string): DiagnosticCheck {
-	const file = join(dir, secretFileName("PRISMALENS_WEBHOOK_SECRET"));
+	const file = secretPath(dir, "PRISMALENS_WEBHOOK_SECRET");
 	const exists = existsSync(file);
 	return {
 		id: "webhook-token",

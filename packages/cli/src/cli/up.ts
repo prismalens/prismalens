@@ -17,10 +17,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isNightlyBuild } from "@prismalens/config";
+import { homePaths, isNightlyBuild } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
+import { HOME_FLAG } from "./home-flag.js";
 import { lockBase, probeInstance } from "./instance-check.js";
 import {
 	ensureServe,
@@ -135,11 +136,7 @@ export default defineCommand({
 			type: "string",
 			description: "Host to bind (default localhost, or PRISMALENS_HOST)",
 		},
-		home: {
-			type: "string",
-			description:
-				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
-		},
+		home: HOME_FLAG,
 		verbose: {
 			type: "boolean",
 			description:
@@ -368,7 +365,7 @@ async function printStartupLink(
 	watchPairings(link, onDevicePaired, (line, kind) =>
 		kind === "paired" ? consola.success(line) : consola.info(line),
 	);
-	const target = open ? openTarget(startupUrl, workspaceDir) : null;
+	const target = open ? openTarget(startupUrl, homePaths().run) : null;
 	if (open && !target) consola.info("Open the link above in your browser.");
 	const command = target
 		? browserCommand(process.platform, process.env, target)

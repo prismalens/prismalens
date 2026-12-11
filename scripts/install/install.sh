@@ -700,7 +700,7 @@ release_lock() {
 
 # Settled before the lock, recovery or any download, the way homePaths() settles them
 # (scripts/install/home-roots.json pins the two).
-[ -z "${PRISMALENS_WORKSPACE_DIR:-}" ] || fail "PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${PRISMALENS_WORKSPACE_DIR} (a 0.5.x workspace there is not opened by 0.6.0)"
+[ -z "${PRISMALENS_WORKSPACE_DIR:-}" ] || fail "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${PRISMALENS_WORKSPACE_DIR}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; set PRISMALENS_HOME only to choose a folder other than the default"
 case "${PRISMALENS_HOME:-/}" in
 /*) ;;
 *) fail "PRISMALENS_HOME must be an absolute path, got \"${PRISMALENS_HOME}\"" ;;
@@ -710,7 +710,7 @@ home_real=$(dir_path "$home_dir" -P)
 data_real=$(dir_path "$data_root" -P)
 case "$home_real/" in "$data_real/"*) overlap=1 ;; esac
 case "$data_real/" in "$home_real/"*) overlap=1 ;; esac
-[ -z "${overlap:-}" ] || fail "PRISMALENS_HOME ($home_dir) and the install folder ($data_root) overlap; choose two separate folders, neither inside the other. Nothing was changed."
+[ -z "${overlap:-}" ] || fail "The home ($home_dir) and the install folder ($data_root) overlap; choose two separate folders with PRISMALENS_HOME and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 
 # --- uninstall --------------------------------------------------------------
 

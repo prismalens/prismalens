@@ -3,13 +3,11 @@
 
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
 	deliveryEnvelope,
-	forkPointOf,
 	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
 	type JobAttachment,
@@ -47,7 +45,7 @@ import {
 	runEventsTopic,
 } from "../../infrastructure/dispatch/event-bus.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
-import { agentSessionsOf } from "../investigations/follow-up-route.js";
+import { forkSource } from "../investigations/fork-source.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import {
 	interruptedWritten,
@@ -307,32 +305,14 @@ export class RewindService {
 		});
 		if (settings?.rewindSession === "replay")
 			return replay("Settings start a new session on an edit");
-		const harness = HARNESS_IDS.find((h) => h === t.harness);
-		const fact = harness
-			? HARNESS_REGISTRY[harness].facts?.rewindVia
-			: undefined;
-		if (
-			!harness ||
-			fact?.value !== "fork-at-message" ||
-			!fact.verifiedAt.adapter
-		)
-			return replay(
-				`${harness ? HARNESS_REGISTRY[harness].label : "This agent"} can't cut its session at a message`,
-			);
-		const from =
-			agentSessionsOf(t.agentSessions)[harness]?.acpSessionId ?? t.acpSessionId;
-		if (!from) return replay("the agent kept no session to cut");
-		const point = forkPointOf(
+		const at = forkSource(
+			t,
 			rows.map((r) => r.event),
 			m.seq,
 			m.branchId,
 		);
-		if (!point.point) return replay(point.why ?? "no point to cut at");
-		return {
-			via: "fork",
-			why: null,
-			fork: { from, adapter: fact.verifiedAt.adapter, ...point.point },
-		};
+		if (!at.fork) return replay(at.why);
+		return { via: "fork", why: null, fork: at.fork };
 	}
 
 	/** The thread's sent messages a rewind may target, newest first, by seq. */

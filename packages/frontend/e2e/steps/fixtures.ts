@@ -90,8 +90,9 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 	},
 	deliverWebhook: async ({ alertmanager, baseURL }, use) => {
 		const workspace = process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "";
+		// The file name is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
 		const token = readFileSync(
-			join(workspace, "PRISMALENS_WEBHOOK_SECRET_FILE"),
+			join(workspace, "secrets", "webhook.secret"),
 			"utf8",
 		).trim();
 		await use(async (only?: string[]) => {

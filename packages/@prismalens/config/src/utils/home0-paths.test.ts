@@ -46,13 +46,13 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 			"tests must set PRISMALENS_HOME to a temporary directory",
 		);
 		expect(config.retiredWorkspaceMessage("/old/ws")).toBe(
-			"PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=/old/ws (a 0.5.x workspace there is not opened by 0.6.0)",
+			"PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to /old/ws; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default",
 		);
 		expect(config.relativeHomeMessage("rel/home")).toBe(
 			'PRISMALENS_HOME must be an absolute path, got "rel/home"',
 		);
 		expect(config.overlapMessage("/a/home", "/a")).toBe(
-			"PRISMALENS_HOME (/a/home) and the install folder (/a) overlap; choose two separate folders, neither inside the other. Nothing was changed.",
+			"The home (/a/home) and the install folder (/a) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.",
 		);
 		expect(config.testRootMessage("/outside", "/run-root")).toBe(
 			"tests must keep PRISMALENS_HOME inside the run root /run-root, got /outside",
@@ -138,7 +138,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 					process.platform,
 					{ packed: true, homedir: join(scratch, "user") },
 				),
-			`PRISMALENS_HOME (${root}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`The home (${root}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 		);
 	});
 
@@ -269,7 +269,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 					process.platform,
 					{ packed: true, homedir: join(base, "user") },
 				),
-			`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${oldWs} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${oldWs}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 		);
 	});
 
@@ -322,7 +322,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 					process.platform,
 					{ packed: true, homedir: join(base, "user") },
 				),
-			`PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`The home (${home}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 		);
 	});
 
@@ -349,7 +349,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 					process.platform,
 					{ packed: true, homedir: join(base, "user") },
 				),
-			`PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`The home (${home}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 		);
 	});
 
@@ -440,7 +440,7 @@ describe("HOME0: @prismalens/config homePaths API and exports (§2, §3, §4)", 
 					{ PRISMALENS_WORKSPACE_DIR: join(base, "old") },
 					process.platform,
 				),
-			`PRISMALENS_WORKSPACE_DIR was replaced by PRISMALENS_HOME in 0.6.0; set PRISMALENS_HOME=${join(base, "old")} (a 0.5.x workspace there is not opened by 0.6.0)`,
+			`PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to ${join(base, "old")}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default`,
 		);
 
 		const prevHome = process.env.PRISMALENS_HOME;
@@ -525,7 +525,7 @@ describe("HOME0: homePaths review fixes (PR #1422)", () => {
 					process.platform,
 					{ packed: true, homedir: join(r, "user") },
 				),
-			`PRISMALENS_HOME (${home}) and the install folder (${install}) overlap; choose two separate folders, neither inside the other. Nothing was changed.`,
+			`The home (${home}) and the install folder (${install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.`,
 		);
 	});
 
@@ -545,5 +545,52 @@ describe("HOME0: homePaths review fixes (PR #1422)", () => {
 		);
 		expect([res.home, res.installDir]).toEqual([a, b]);
 		expect([swapped.home, swapped.installDir]).toEqual([b, a]);
+	});
+});
+
+describe("homePaths().run is <home>/run", () => {
+	it("follows PRISMALENS_HOME on posix", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "/data/pl-home",
+				PRISMALENS_INSTALL_DIR: "/data/pl-install",
+			},
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(res.run).toBe("/data/pl-home/run");
+	});
+
+	it("follows PRISMALENS_HOME on win32 with backslashes", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "Z:\\pl-home",
+				PRISMALENS_INSTALL_DIR: "Y:\\pl-install",
+			},
+			"win32",
+			{ packed: true, homedir: "Y:\\Users\\tester" },
+		);
+		expect(res.run).toBe("Z:\\pl-home\\run");
+	});
+
+	it("is under the packed default ~/.prismalens", () => {
+		const res = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(res.run).toBe("/home/tester/.prismalens/run");
+	});
+
+	it("is under the dev home of a source checkout", () => {
+		const res = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: false, checkout: "/src/repo-copy", homedir: "/home/tester" },
+		);
+		expect(res.home).toMatch(
+			/^\/home\/tester\/\.prismalens-dev\/repo-copy-[0-9a-f]+$/,
+		);
+		expect(res.run).toBe(`${res.home}/run`);
 	});
 });

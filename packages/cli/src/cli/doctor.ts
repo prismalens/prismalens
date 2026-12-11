@@ -21,6 +21,7 @@ import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
 import { assertKnownFlags } from "./flags.js";
+import { HOME_FLAG } from "./home-flag.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
 
 export { NODE_PATCH_FLOORS, nodeVersionProblem } from "@prismalens/config";
@@ -37,7 +38,7 @@ function toCheck(d: DiagnosticCheck): Check {
 	return {
 		name: d.label,
 		pass: d.status === "ok",
-		detail: d.detail,
+		detail: d.status !== "ok" && d.fix ? `${d.detail}. ${d.fix}` : d.detail,
 		hard: d.required,
 	};
 }
@@ -203,11 +204,7 @@ export default defineCommand({
 			description:
 				"Host `pl up` will bind (default localhost, or PRISMALENS_HOST)",
 		},
-		home: {
-			type: "string",
-			description:
-				"PrismaLens home: data, secrets and logs (default ~/.prismalens, or PRISMALENS_HOME)",
-		},
+		home: HOME_FLAG,
 	},
 	async run({ args, cmd }) {
 		try {

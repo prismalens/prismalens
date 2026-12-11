@@ -1,0 +1,23 @@
+{
+	"description": "Turn 1 succeeds; a prompt holding PL-POISON fails at the provider with -32603; the skip's prompt runs until the turn is cancelled, so a test can send a second Resume while the first skip's job is live (#1334 L3-03).",
+	"agent": { "name": "claude-agent-acp", "version": "0.109.0" },
+	"turns": [[{ "say": "{{prompt}}" }]],
+	"promptWhen": [
+		{
+			"match": "PL-POISON",
+			"steps": [
+				{
+					"error": {
+						"code": -32603,
+						"message": "Provider refused request (400): bad message"
+					}
+				}
+			]
+		},
+		{
+			"match": "Reply in one line that you are ready",
+			"steps": [{ "say": "Holding the skip.\n" }, { "waitForCancel": true }]
+		}
+	],
+	"followUp": [{ "say": "Ready: {{reply}}" }]
+}

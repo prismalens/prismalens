@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { acquireWorkspaceLock, runDiagnostics, secretFileName, type UpdateOwner } from "@prismalens/config";
+import { acquireWorkspaceLock, runDiagnostics, secretPath, type UpdateOwner } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AGENTS_LINE,
@@ -107,19 +107,19 @@ describe("doctor — webhook token", () => {
 	});
 
 	it("reports webhook token file path and whether it exists without exposing the secret", () => {
-		const expectedFile = join(
-			tempDir,
-			secretFileName("PRISMALENS_WEBHOOK_SECRET"),
-		);
+		const expectedFile = secretPath(tempDir, "PRISMALENS_WEBHOOK_SECRET");
 
 		// Before creation: does not exist, hard is false
 		const checkBefore = checkWebhookToken();
 		expect(checkBefore.name).toBe("Webhook token");
 		expect(checkBefore.hard).toBe(false);
-		expect(checkBefore.detail).toBe(`${expectedFile} (does not exist yet)`);
+		expect(checkBefore.detail).toBe(
+			`${expectedFile} (does not exist yet). It is created the first time an alert source is set up.`,
+		);
 
 		// After creation: exists, hard is false, does NOT print the secret
 		const secretValue = "super_secret_webhook_token_value_42";
+		mkdirSync(join(tempDir, "secrets"));
 		writeFileSync(expectedFile, secretValue);
 
 		const checkAfter = checkWebhookToken();
@@ -276,6 +276,36 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 			shared.map((c) => c.label.replace(/^PrismaLens \S+/, "PrismaLens")),
 		);
 		expect(names.slice(shared.length)).toEqual(["Port/host", "Webhook URL"]);
+	});
+
+	it("shows the Home check with the folder as detail when PRISMALENS_HOME is writable, and with the fix appended when it is a file", () => {
+		const git = () => ({ status: 0, stdout: "git version 2.43.0" });
+		const original = process.env.PRISMALENS_HOME;
+		const root = mkdtempSync(join(os.tmpdir(), "pl-doctor-home-"));
+		const homeFolder = join(root, "home");
+		const homeFile = join(root, "home-file");
+		mkdirSync(homeFolder);
+		writeFileSync(homeFile, "not a folder");
+		try {
+			process.env.PRISMALENS_HOME = homeFolder;
+			const onFolder = doctorChecks(git).find((c) => c.name === "Home");
+			process.env.PRISMALENS_HOME = homeFile;
+			const onFile = doctorChecks(git).find((c) => c.name === "Home");
+			expect(onFolder).toEqual({ name: "Home", pass: true, detail: homeFolder, hard: true });
+			expect(onFile).toEqual({
+				name: "Home",
+				pass: false,
+				detail: `${homeFile} is a file, not a folder. Choose a folder with --home or PRISMALENS_HOME.`,
+				hard: true,
+			});
+		} finally {
+			if (original === undefined) {
+				delete process.env.PRISMALENS_HOME;
+			} else {
+				process.env.PRISMALENS_HOME = original;
+			}
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
 

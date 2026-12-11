@@ -1263,3 +1263,37 @@ describe("deriveTranscript: an answered question collapses to the choice (#1101)
 		});
 	});
 });
+
+describe("deriveTranscript: a set-aside turn leaves no mark in the transcript (#1334 L3-03)", () => {
+	const aside: CanonicalEvent = {
+		kind: "turn_set_aside",
+		runId: RUN_ID,
+		branchId: "run",
+		path: [],
+		seq: 3,
+		label: null,
+		ts: "2026-08-22T00:05:00Z",
+		fromSeq: 1,
+		throughSeq: 2,
+		turnId: "turn-9",
+	};
+	const live = { run: { id: RUN_ID, status: "running", live: true } } as const;
+
+	it("shows exactly the items it shows without the event, the refused turn's words kept", () => {
+		const turn = [agentStep("run", 1, "Refused turn words."), agentStep("run", 2, "More of it.")];
+
+		const withMarker = deriveTranscript([...turn, aside]);
+
+		expect(withMarker).toEqual(deriveTranscript(turn));
+		expect(JSON.stringify(withMarker)).not.toContain("turn_set_aside");
+		expect(JSON.stringify(withMarker)).toContain("Refused turn words.");
+	});
+
+	it("is a hidden event: the thinking line of a live run counts from the last visible event, not from the marker", () => {
+		const last = agentStep("run", 2, "More of it.");
+
+		const items = deriveTranscript([agentStep("run", 1, "Refused turn words."), last, aside], live);
+
+		expect(items.at(-1)).toEqual({ kind: "thinking", key: "thinking", since: last.ts });
+	});
+});

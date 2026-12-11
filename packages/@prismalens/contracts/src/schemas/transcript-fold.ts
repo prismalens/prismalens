@@ -54,6 +54,7 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		message_inbound: "thread",
 		message_received: "work",
 		run_interrupted: "read",
+		turn_set_aside: "read",
 		agent_quota: "read",
 		agent_drift: "read",
 		turn_usage: "work",

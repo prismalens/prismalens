@@ -68,7 +68,7 @@ export type WorkspaceState =
 
 export interface RestartFacts {
 	/** What cut the turn; absent is PrismaLens's own restart (#1334 L3). */
-	cause?: "restart" | "agent_exit";
+	cause?: "restart" | "agent_exit" | "provider";
 	stoppedAt: Date;
 	resumedAt: Date;
 	/** Renders times; the host's own clock, with its offset named once. */
@@ -89,13 +89,18 @@ export interface RestartFacts {
 
 const LIST_MAX = 5;
 
+/** A report turn's recovery text, when it carries no message of its own. */
+export const CONTINUE_TEXT = "PrismaLens restarted.";
+
 /** The message PrismaLens sends the resumed session; recorded as PrismaLens's, not the operator's. */
 export function composeRestartMessage(f: RestartFacts): string {
 	const clock = (d: Date) => time(d, f.timeZone);
 	const parts = [
-		f.cause === "agent_exit"
-			? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
-			: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
+		f.cause === "provider"
+			? `Your model provider refused to go on with this turn at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}), after some of its tools had run. Confirm a state-changing command did not take effect before repeating it.`
+			: f.cause === "agent_exit"
+				? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
+				: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
 	];
 	const happened: string[] = [];
 	if (f.alerts.fired.length)
@@ -106,11 +111,11 @@ export function composeRestartMessage(f: RestartFacts): string {
 		happened.push(`${count(f.alerts.resolved.length, "alert")} resolved`);
 	if (happened.length)
 		parts.push(
-			`While PrismaLens was stopped, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
+			`While ${f.cause === "provider" ? "the turn waited" : "PrismaLens was stopped"}, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
 		);
 	if (f.alerts.catchUp === "unchecked")
 		parts.push(
-			"PrismaLens couldn't check its alert sources for the time it was stopped, so alerts that fired then may be missing here.",
+			`PrismaLens couldn't check its alert sources for the time ${f.cause === "provider" ? "the turn waited" : "it was stopped"}, so alerts that fired then may be missing here.`,
 		);
 	for (const ask of f.deniedAsks)
 		parts.push(
@@ -119,10 +124,16 @@ export function composeRestartMessage(f: RestartFacts): string {
 	parts.push(...f.workspace.map(workspaceLine));
 	if (f.snapshot === "unavailable")
 		parts.push("The pre-run evidence snapshot is unavailable.");
+	// A provider note never quotes the message: it may have taken effect (#1334 OBJ-013).
+	const question = f.cause === "provider" ? undefined : f.question;
 	parts.push(
-		f.turn === "answer" && f.question
-			? `You were answering: "${f.question}". Answer it.`
-			: "Continue the investigation from your last step.",
+		f.cause === "provider"
+			? "Carry on from your last step."
+			: f.turn === "answer" && question
+				? `You were answering: "${question}". Answer it.`
+				: question
+					? `You were acting on: "${question}". Carry on with it.`
+					: "Continue the investigation from your last step.",
 	);
 	const text = parts.join(" ");
 	if (!happened.length) return text;
