@@ -1510,6 +1510,33 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(await row(id)).toMatchObject({ cutTurnId: again.cutTurnId, cutCause: "provider" });
 	}, 120_000);
 
+	it("a skip, then a switch to another agent, hands off the skip note under PrismaLens's own messages and keeps the user's messages in the numbered list", async () => {
+		const mark = `PL-MARK-skipswitch${Date.now()}`;
+		const poison = `PL-POISON-skipswitch-${Date.now()}`;
+		const initial = await startOn("provider-poison", mark);
+		const was = initial.harness as HarnessId;
+		const to: HarnessId = was === "opencode" ? "claude-code" : "opencode";
+		const good = `PL-GOOD-skipswitch-${Date.now()}`;
+		await send(initial.id, { text: good });
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the good message to be answered", 25_000);
+		await send(initial.id, { text: poison });
+		const cut = await eventually(() => row(initial.id), (r) => settled(r), "the message to be refused", 25_000);
+		expect((await resume(initial.id, cut.cutTurnId, true)).status).toBe(200);
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.cutTurnId === null, "the skip to complete", 25_000);
+
+		const next = `PL-SWITCH-next-${Date.now()}`;
+		await send(initial.id, { text: next, harness: to });
+		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.harness === to, "the new agent to answer", 40_000);
+
+		const [handoff] = promptsWith(next);
+		expect(handoff).toContain("You are taking over an investigation");
+		const [userPart, ownPart] = (handoff ?? "").split("## PrismaLens's own messages\n");
+		expect(userPart).toMatch(new RegExp(`## The user's messages[^\\n]*\\n1\\. Remember ${mark} [^\\n]*\\n2\\. ${good}\\n`));
+		expect(userPart).not.toContain(poison);
+		expect(userPart).not.toContain(SKIP_NOTE);
+		expect(ownPart).toContain(`- ${SKIP_NOTE}`);
+	}, 120_000);
+
 	it("a chat thread's first message refused again on Resume is cut again with a new turn id, and a second Resume sends it a third time", async () => {
 		const poison = `PL-POISON-rerun-${Date.now()}`;
 		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
