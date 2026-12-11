@@ -323,55 +323,6 @@
 				"reject": "reject-once"
 			}
 		},
-		"goose": {
-			"version": {
-				"binary": "1.60.2",
-				"companion": null,
-				"source": "agent-host agents/goose.ts, the version its comments name"
-			},
-			"loadSession": true,
-			"loadSessionSource": "agent-host agents/goose.ts facts.loadSession (probe)",
-			"modeVia": "modes",
-			"modes": [
-				{ "id": "auto", "name": "auto" },
-				{ "id": "approve", "name": "approve" },
-				{ "id": "smart_approve", "name": "smart_approve" }
-			],
-			"currentMode": "auto",
-			"supervisedMode": "approve",
-			"modesSource": "agent-host agents/goose.ts levels and modeNames; 1.60.2 starts in `auto`",
-			"permission": {
-				"dialect": "goose",
-				"verified": "source",
-				"source": "https://raw.githubusercontent.com/aaif-goose/goose/v1.60.2/crates/goose/src/acp/server.rs",
-				"note": "Each option's id and name is its kind's serde name, in this order.",
-				"options": [
-					{
-						"optionId": "allow_always",
-						"name": "allow_always",
-						"kind": "allow_always"
-					},
-					{
-						"optionId": "allow_once",
-						"name": "allow_once",
-						"kind": "allow_once"
-					},
-					{
-						"optionId": "reject_once",
-						"name": "reject_once",
-						"kind": "reject_once"
-					},
-					{
-						"optionId": "reject_always",
-						"name": "reject_always",
-						"kind": "reject_always"
-					}
-				],
-				"once": "allow_once",
-				"always": "allow_always",
-				"reject": "reject_once"
-			}
-		},
 		"deepagents": {
 			"version": {
 				"binary": "0.2.16",

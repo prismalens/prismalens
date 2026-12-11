@@ -90,12 +90,6 @@ describe("levels", () => {
 				auto: [null, null, "none"],
 				"full-access": [null, null, "none"],
 			},
-			goose: {
-				supervised: ["approve", null, "acp-mode"],
-				"auto-edits": ["approve", null, "acp-mode"],
-				auto: ["smart_approve", null, "acp-mode"],
-				"full-access": ["auto", null, "acp-mode"],
-			},
 			deepagents: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
@@ -257,7 +251,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"goose",
 			"deepagents",
 		]);
 		const seen = rows.map((id) => {
@@ -325,7 +318,6 @@ describe("agent facts (#1101)", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"goose",
 			"deepagents",
 		]);
 	});

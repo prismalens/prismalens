@@ -34,7 +34,7 @@ describe("agent family helpers", () => {
 });
 
 describe("built-in agents", () => {
-	it("list the eleven shipped agents in their declared order and resolve by id", () => {
+	it("list the ten shipped agents in their declared order and resolve by id", () => {
 		expect(agents().map((a) => a.id)).toEqual([
 			"agent.opencode",
 			"agent.claude-code",
@@ -44,7 +44,6 @@ describe("built-in agents", () => {
 			"agent.antigravity",
 			"agent.copilot",
 			"agent.grok",
-			"agent.goose",
 			"agent.deepagents",
 			"agent.local",
 		]);

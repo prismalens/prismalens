@@ -305,7 +305,6 @@ describe("which agents take a sub-agent limit (#1024)", () => {
 			antigravity: { depth: false, concurrency: false },
 			copilot: { depth: false, concurrency: false },
 			grok: { depth: false, concurrency: false },
-			goose: { depth: false, concurrency: false },
 			deepagents: { depth: false, concurrency: false },
 			local: { depth: false, concurrency: false },
 		});

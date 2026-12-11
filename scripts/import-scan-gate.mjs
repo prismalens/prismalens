@@ -52,7 +52,6 @@ const AGENTS = [
 	"gemini",
 	"antigravity",
 	"copilot",
-	"goose",
 ];
 
 /** @param {string} msg */
@@ -166,10 +165,6 @@ function seedFixture(root) {
 	db(inHome(".copilot", "session-store.db"), [
 		"CREATE TABLE sessions (id TEXT PRIMARY KEY, cwd TEXT, repository TEXT, host_type TEXT, branch TEXT, summary TEXT, created_at TEXT, updated_at TEXT)",
 		`INSERT INTO sessions VALUES ('c1', ${q(dir.copilot ?? "")}, NULL, NULL, NULL, 'x', ${q(iso)}, ${q(iso)})`,
-	]);
-	db(inHome(".local", "share", "goose", "sessions", "sessions.db"), [
-		"CREATE TABLE sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', working_dir TEXT NOT NULL, created_at TIMESTAMP, updated_at TIMESTAMP, archived_at TIMESTAMP, project_id TEXT)",
-		`INSERT INTO sessions (id, working_dir, created_at, updated_at, archived_at) VALUES ('g1', ${q(dir.goose ?? "")}, ${q(iso)}, ${q(iso)}, NULL)`,
 	]);
 	return { home, projects, dir };
 }

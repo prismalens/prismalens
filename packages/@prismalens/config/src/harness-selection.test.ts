@@ -50,7 +50,6 @@ describe("resolveHarnessSelection", () => {
 		["copilot", "copilot"],
 		["codex", "codex-acp"],
 		["grok", "grok"],
-		["goose", "goose"],
 	])("honours a PRISMALENS_HARNESS pin to %s when %s is on PATH (#1235, #1236)", (harness, binary) => {
 		const s = resolveHarnessSelection({ envHarness: harness, isOnPath: onPath([binary]) });
 		expect(s).toMatchObject({ runnable: true, harness, auto: false });
@@ -96,7 +95,6 @@ describe("resolveHarnessSelection", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"goose",
 			"deepagents",
 			"local",
 		]);

@@ -82,14 +82,6 @@ describe("authPathOf", () => {
 		]);
 	});
 
-	it("counts goose's Coding Plan key only when GOOSE_PROVIDER is unset or picks the provider that reads it", () => {
-		expect([
-			pathOf("goose", { GOOSE_PROVIDER: "ollama", ANTHROPIC_API_KEY: "sk-sp-1" }),
-			pathOf("goose", { GOOSE_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "sk-sp-1" }),
-			pathOf("goose", { GOOSE_PROVIDER: "openai", OPENAI_API_KEY: "sk-sp-1" }),
-			pathOf("goose", { ANTHROPIC_API_KEY: "sk-sp-1" }),
-		]).toEqual(["api-key", "coding-plan", "coding-plan", "coding-plan"]);
-	});
 });
 
 describe("termsGate", () => {

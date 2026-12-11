@@ -39,10 +39,10 @@ describe("projects.import conformance (#1239 (e) 6)", () => {
 		expect(mismatches(providers, rows)).toEqual([]);
 	});
 
-	it("lists projects.import on exactly the seven agents with a reader", () => {
+	it("lists projects.import on exactly the six agents with a reader", () => {
 		expect(
 			providers.filter((p) => p.entryPoints?.includes("projects.import")).map((p) => p.launch).sort(),
-		).toEqual(["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"]);
+		).toEqual(["antigravity", "claude-code", "codex", "copilot", "gemini", "opencode"]);
 	});
 
 	it("fails when the Gemini row's history is removed", () => {
@@ -65,13 +65,13 @@ describe("projects.import conformance (#1239 (e) 6)", () => {
 });
 
 describe("config's history re-exports (#1239 (e))", () => {
-	it("historyRows names the seven agents that list projects.import, and historyEnvKeys their nine root env vars", () => {
+	it("historyRows names the six agents that list projects.import, and historyEnvKeys their seven root env vars", () => {
 		expect([
 			historyRows().map((r) => r.id).sort(),
 			historyEnvKeys().sort(),
 		]).toEqual([
-			["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"],
-			["APPDATA", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "GEMINI_HOME", "GOOSE_PATH_ROOT", "OPENCODE_DB", "XDG_DATA_HOME"],
+			["antigravity", "claude-code", "codex", "copilot", "gemini", "opencode"],
+			["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "GEMINI_HOME", "OPENCODE_DB", "XDG_DATA_HOME"],
 		]);
 	});
 });

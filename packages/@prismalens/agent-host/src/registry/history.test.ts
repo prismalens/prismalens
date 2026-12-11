@@ -180,13 +180,6 @@ let cpSeq = 0;
 const cpSession = (cwd: string, updatedIso: string) =>
 	`INSERT INTO sessions VALUES ('c${++cpSeq}', '${cwd}', NULL, NULL, NULL, 'x', '${updatedIso}', '${updatedIso}')`;
 
-const GOOSE_DDL = [
-	"CREATE TABLE sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', working_dir TEXT NOT NULL, created_at TIMESTAMP, updated_at TIMESTAMP, archived_at TIMESTAMP, project_id TEXT)",
-];
-let gsSeq = 0;
-const gooseSession = (dir: string, updated: string, archived: string | null = null) =>
-	`INSERT INTO sessions (id, working_dir, created_at, updated_at, archived_at) VALUES ('g${++gsSeq}', '${dir}', '${updated}', '${updated}', ${archived ? `'${archived}'` : "NULL"})`;
-
 const AGY_DDL = [
 	"CREATE TABLE `conversation_summaries` (`conversation_id` text PRIMARY KEY, `title` text NOT NULL DEFAULT '', `last_modified_time` datetime NOT NULL, `workspace_uris` text NOT NULL, `last_user_input_time` datetime NOT NULL)",
 ];
@@ -236,7 +229,6 @@ const T = {
 	gemini: NOW - 4 * DAY,
 	agy: Date.UTC(2026, 10, 3, 1, 42, 30, 789),
 	copilot: Date.UTC(2026, 10, 25, 22, 19, 19, 553),
-	goose: Date.UTC(2026, 10, 25, 22, 27, 35),
 };
 
 /** Seeds every reader's default root with one folder per agent. */
@@ -262,11 +254,6 @@ function seedAll(L: Layout): Home {
 		...COPILOT_DDL,
 		cpSession(L.w("copilot"), "2026-11-25T22:19:19.553Z"),
 	]);
-	const gooseDb =
-		L.os === "win32"
-			? h.P.join(L.env.APPDATA as string, "Block", "goose", "data", "sessions", "sessions.db")
-			: J(".local", "share", "goose", "sessions", "sessions.db");
-	h.db(gooseDb, [...GOOSE_DDL, gooseSession(L.w("goose"), "2026-11-25 22:27:35")]);
 	return h;
 }
 
@@ -285,19 +272,19 @@ async function readAll(h: Home, L: Layout, env = L.env) {
 const pathsOf = (r: HistoryResult) => r.rows.map((x) => [x.path, x.lastUsed]);
 
 describe("history rows (#1239 (a))", () => {
-	it("registers exactly the seven agents with a reader, and their root env vars", () => {
+	it("registers exactly the six agents with a reader, and their root env vars", () => {
 		expect(historyRows().map((r) => r.id).sort()).toEqual(
-			["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"],
+			["antigravity", "claude-code", "codex", "copilot", "gemini", "opencode"],
 		);
 		expect(historyEnvKeys().sort()).toEqual(
-			["APPDATA", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "GEMINI_HOME", "GOOSE_PATH_ROOT", "OPENCODE_DB", "XDG_DATA_HOME"],
+			["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "GEMINI_HOME", "OPENCODE_DB", "XDG_DATA_HOME"],
 		);
 	});
 
-	it("loads a function reader for each of the seven rows", async () => {
+	it("loads a function reader for each of the six rows", async () => {
 		const kinds = await Promise.all(historyRows().map(async (r) => [r.id, typeof (await loadHistoryReader(r.id))]));
 		expect(kinds.sort()).toEqual(
-			["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"].map((id) => [id, "function"]),
+			["antigravity", "claude-code", "codex", "copilot", "gemini", "opencode"].map((id) => [id, "function"]),
 		);
 	});
 
@@ -317,7 +304,6 @@ describe("every reader over a fixture home per OS layout (#1239 (a) 1)", () => {
 		gemini: [[L.os === "win32" ? L.w("gemini").toLowerCase() : L.w("gemini"), T.gemini]],
 		antigravity: [[L.w("agy"), T.agy]],
 		copilot: [[L.w("copilot"), T.copilot]],
-		goose: [[L.w("goose"), T.goose]],
 	});
 
 	it.each(["linux", "win32"] as const)("returns exactly the expected {agent, path, lastUsed} rows on %s", async (os) => {
@@ -328,23 +314,20 @@ describe("every reader over a fixture home per OS layout (#1239 (a) 1)", () => {
 		const rows = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.rows.map((x) => [P.normalize(x.path), x.lastUsed])]));
 		const states = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.status.state]));
 		expect(rows).toEqual(expected(L));
-		expect(Object.values(states)).toEqual(Array(7).fill("found"));
+		expect(Object.values(states)).toEqual(Array(6).fill("found"));
 	});
 
 	it("returns exactly the expected rows on darwin for every reader whose macOS root is confirmed", async () => {
 		const L = LAYOUTS.darwin;
 		const got = await readAll(seedAll(L), L);
-		const { goose: _unconfirmed, ...want } = expected(L);
-		const { goose: _g, ...have } = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, pathsOf(v)]));
-		expect(have).toEqual(want);
+		expect(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, pathsOf(v)]))).toEqual(expected(L));
 	});
-	it.skip("goose on darwin: the spec marks its macOS data dir unconfirmed, so no expected root to seed", () => {});
 
 	it("answers not-installed for an agent whose root is absent, with no rows", async () => {
 		const L = LAYOUTS.linux;
 		const got = await readAll(new Home("linux"), L);
 		expect(Object.values(got).map((r) => [r.status.state, r.rows.length])).toEqual(
-			Array(7).fill(["not-installed", 0]),
+			Array(6).fill(["not-installed", 0]),
 		);
 	});
 });
@@ -365,8 +348,6 @@ describe("root overrides (#1239 (a) 2)", () => {
 				.file(`${r}/.gemini/tmp/m/chats/c.json`, "{}", T.claude)],
 		["opencode", "XDG_DATA_HOME", "/alt/xdg", "/home/u/.local/share/opencode",
 			(h: Home, r: string) => h.db(`${r}/opencode/opencode.db`, [...OPENCODE_DDL, ocProject("p", "/w/moved", 1), ocSession("p", "/w/moved", T.claude)])],
-		["goose", "GOOSE_PATH_ROOT", "/alt/goose", "/home/u/.local/share/goose",
-			(h: Home, r: string) => h.db(`${r}/data/sessions/sessions.db`, [...GOOSE_DDL, gooseSession("/w/moved", new Date(T.claude).toISOString().slice(0, 19).replace("T", " "))])],
 	] as const)("%s reads the fixture under %s and never opens its default root", async (id, key, root, def, seed) => {
 		const h = seedAll(L);
 		seed(h, root);
@@ -576,26 +557,24 @@ describe("each reader's own data folders (#1239)", () => {
 		return out;
 	};
 
-	it("names exactly the folders each of the seven readers reads on linux with no env", async () => {
+	it("names exactly the folders each of the six readers reads on linux with no env", async () => {
 		expect(await rootsOf("linux", "/home/u", {})).toEqual({
 			antigravity: ["/home/u/.gemini/antigravity", "/home/u/.gemini/antigravity-cli"],
 			"claude-code": ["/home/u/.claude"],
 			codex: ["/home/u/.codex"],
 			copilot: ["/home/u/.copilot"],
 			gemini: ["/home/u/.gemini", "/home/u/.cache/.gemini"],
-			goose: ["/home/u/.local/share/goose"],
 			opencode: ["/home/u/.local/share/opencode"],
 		});
 	});
 
-	it("adds goose's Application Support data folder on darwin", async () => {
+	it("names exactly the folders each of the six readers reads on darwin with no env", async () => {
 		expect(await rootsOf("darwin", "/Users/u", {})).toEqual({
 			antigravity: ["/Users/u/.gemini/antigravity", "/Users/u/.gemini/antigravity-cli"],
 			"claude-code": ["/Users/u/.claude"],
 			codex: ["/Users/u/.codex"],
 			copilot: ["/Users/u/.copilot"],
 			gemini: ["/Users/u/.gemini", "/Users/u/.cache/.gemini"],
-			goose: ["/Users/u/.local/share/goose", "/Users/u/Library/Application Support/Block/goose/data"],
 			opencode: ["/Users/u/.local/share/opencode"],
 		});
 	});
@@ -603,7 +582,7 @@ describe("each reader's own data folders (#1239)", () => {
 	it("moves each root to its env override on linux", async () => {
 		const env = {
 			CLAUDE_CONFIG_DIR: "/c", CODEX_HOME: "/x", COPILOT_HOME: "/p", GEMINI_CLI_HOME: "/gc",
-			GEMINI_HOME: "/gh", GOOSE_PATH_ROOT: "/g", XDG_DATA_HOME: "/xd",
+			GEMINI_HOME: "/gh", XDG_DATA_HOME: "/xd",
 		};
 		expect(await rootsOf("linux", "/home/u", env)).toEqual({
 			antigravity: ["/gh/antigravity", "/gh/antigravity-cli"],
@@ -611,7 +590,6 @@ describe("each reader's own data folders (#1239)", () => {
 			codex: ["/x"],
 			copilot: ["/p"],
 			gemini: ["/gc/.gemini", "/home/u/.cache/.gemini"],
-			goose: ["/g/data"],
 			opencode: ["/xd/opencode"],
 		});
 	});

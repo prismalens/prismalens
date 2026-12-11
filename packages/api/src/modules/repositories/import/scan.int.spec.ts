@@ -501,18 +501,11 @@ describe("an agent's own data folder is never a project (#1239)", () => {
 		return paths.map((p) => [p, ex.has(p)]);
 	};
 
-	it("excludes goose's ~/.local/share/goose and Gemini CLI's ~/.cache/.gemini on linux, and still offers /w/plain", async () => {
-		expect(await excludedUnder({}, ["/home/u/.local/share/goose/proj", "/home/u/.cache/.gemini/tmp/proj", "/w/plain"])).toEqual([
-			["/home/u/.local/share/goose/proj", true],
+	it("excludes Gemini CLI's ~/.cache/.gemini on linux, and still offers /w/plain", async () => {
+		expect(await excludedUnder({}, ["/home/u/.cache/.gemini/tmp/proj", "/w/plain"])).toEqual([
 			["/home/u/.cache/.gemini/tmp/proj", true],
 			["/w/plain", false],
 		]);
 	});
 
-	it("excludes /g/data under GOOSE_PATH_ROOT=/g, and still offers /g/proj", async () => {
-		expect(await excludedUnder({ GOOSE_PATH_ROOT: "/g" }, ["/g/data/proj", "/g/proj"])).toEqual([
-			["/g/data/proj", true],
-			["/g/proj", false],
-		]);
-	});
 });

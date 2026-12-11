@@ -8,7 +8,6 @@ import { copilot } from "./agents/copilot.js";
 import { cursor } from "./agents/cursor.js";
 import { deepagents } from "./agents/deepagents.js";
 import { gemini } from "./agents/gemini.js";
-import { goose } from "./agents/goose.js";
 import { grok } from "./agents/grok.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
@@ -26,7 +25,6 @@ export const AGENT_IDS = [
 	"antigravity",
 	"copilot",
 	"grok",
-	"goose",
 	"deepagents",
 	"local",
 ] as const;
@@ -133,8 +131,6 @@ export interface AgentDescriptor {
 	modelVia: "acp" | "unsupported";
 	/** ACP `authenticate` methods, first match wins; absent, the agent signs itself in (#1235). */
 	authenticate?: readonly AuthenticateMethod[];
-	/** Text in a refused `session/new` that means signed out, where the agent words it in its own terms. */
-	signedOutText?: RegExp;
 	/** Its handshake answers signed out: credentials are checked at the first prompt turn. */
 	signInAtFirstTurn?: boolean;
 	/** The host env var naming the model the agent runs when the host sets none. */
@@ -187,7 +183,6 @@ export const AGENT_ROWS = [
 	antigravity,
 	copilot,
 	grok,
-	goose,
 	deepagents,
 	local,
 ] as const satisfies readonly AgentDescriptor[];

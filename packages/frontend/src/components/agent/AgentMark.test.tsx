@@ -103,7 +103,6 @@ describe("AgentMark", () => {
 			antigravity: "AG",
 			copilot: "CP",
 			grok: "GR",
-			goose: "GO",
 			local: "LA",
 		} as Record<string, string>;
 		expect(HARNESS_IDS.filter((id) => !brandOf(id))).toEqual([
@@ -111,7 +110,6 @@ describe("AgentMark", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"goose",
 			"local",
 		]);
 		expect(HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].mark)).toEqual([
@@ -119,7 +117,6 @@ describe("AgentMark", () => {
 			"antigravity",
 			"copilot",
 			"grok",
-			"goose",
 			"local",
 		]);
 		const marks = HARNESS_IDS.map((id) => {
