@@ -70,6 +70,31 @@ const topOfText = (page: Page, text: string) =>
 const rowsInDom = (page: Page) =>
 	page.locator("[data-testid=transcript] [data-at]").count();
 
+/**
+ * Holds a quote of `text` for this thread's box, with no message key, and reloads: the box takes it
+ * as a chip when it mounts, the way a quote sent from another thread arrives (#1195).
+ */
+async function holdKeylessQuote(page: Page, id: string, text: string) {
+	await page.evaluate(
+		([threadId, quoted]) => {
+			const chip = {
+				key: crypto.randomUUID(),
+				quote: {
+					source: { threadId, kind: "transcript" },
+					text: (quoted ?? "").trim(),
+				},
+				cut: false,
+			};
+			sessionStorage.setItem(
+				`pl.quotesFor.${threadId}`,
+				JSON.stringify([chip]),
+			);
+		},
+		[id, text] as const,
+	);
+	await page.reload();
+}
+
 /** A row's text in the transcript; the rail's off-screen jump list names the same turns. */
 const turnRow = (page: Page, text: string) =>
 	page.locator("[data-testid=transcript] [data-at]").filter({ hasText: text });
@@ -236,6 +261,17 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
 		timeout: 60_000,
 	});
+	await holdKeylessQuote(
+		page,
+		id,
+		(await page
+			.getByText(/^Turn 241:/)
+			.first()
+			.textContent()) ?? "",
+	);
+	await expect(turnRow(page, "Turn 242:").first()).toBeVisible({
+		timeout: 60_000,
+	});
 	await page
 		.getByTestId("transcript-scroller")
 		.evaluate((el) => el.scrollBy(0, -1500));
@@ -280,15 +316,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	const scroller = page.getByTestId("transcript-scroller");
 	const source = scroller.getByText(/^Turn 241:/);
 	await expect(source).toBeAttached();
-	const added = await source.evaluate(async (row, threadId) => {
-		const quoteModule = "/src/components/thread/composer/quote.ts";
-		const { quoteOf, sendQuote } = await import(quoteModule);
-		return sendQuote(
-			threadId,
-			quoteOf(row.textContent, { threadId, kind: "transcript" }),
-		);
-	}, id);
-	expect(added).toBe(true);
+	await expect(page.getByTestId("composer-quote")).toBeVisible();
 	await page
 		.getByTestId("composer-quote")
 		.getByTestId("composer-chip-open")
@@ -337,10 +365,10 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await page.keyboard.press("Escape");
 	await expect(page.getByTestId("find-bar")).toHaveCount(0);
 
-	// Back at the tail, where the source row is outside the rendered range.
-	await page.getByTestId("transcript-to-end").click();
+	// The reload opens at the tail, where the source row is outside the rendered range.
+	await holdKeylessQuote(page, id, quoteText);
 	await expect(turnRow(page, "Turn 242:").first()).toBeInViewport({
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	await expect(turnRow(page, "Turn 70:")).toHaveCount(0);
 
@@ -348,18 +376,7 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	await expect(page.getByTestId("transcript-reconnecting")).toBeVisible({
 		timeout: 30_000,
 	});
-	const added = await page.evaluate(
-		async ([threadId, text]) => {
-			const quoteModule = "/src/components/thread/composer/quote.ts";
-			const { quoteOf, sendQuote } = await import(quoteModule);
-			return sendQuote(
-				threadId,
-				quoteOf(text, { threadId, kind: "transcript" }),
-			);
-		},
-		[id, quoteText] as const,
-	);
-	expect(added).toBe(true);
+	await expect(page.getByTestId("composer-quote")).toBeVisible();
 	await page
 		.getByTestId("composer-quote")
 		.getByTestId("composer-chip-open")
