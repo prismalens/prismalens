@@ -376,7 +376,7 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	});
 	// The prompt's own text, as the page's items hold it, not the row with its chrome.
 	const quoteText =
-		(await page
+		(await scroller
 			.getByText(new RegExp(`^${sourceTurn}`))
 			.first()
 			.textContent()) ?? "";
