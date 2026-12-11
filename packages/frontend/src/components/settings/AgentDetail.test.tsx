@@ -1346,26 +1346,44 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		}
 	});
 
-	it("keeps a successfully checked instance Ready and shows the later timeout detail", async () => {
-		mockInstances = [
-			{
-				...base,
-				checked: {
-					...checked("answers-acp"),
-					lastTry: {
-						detail: "timed out after 30s",
-						outcome: "no-answer",
-						at: "2026-01-02T00:00:00Z",
+	it("keeps a successfully checked instance Ready and shows the later timeout detail and time", async () => {
+		const at = "2026-01-02T00:00:00Z";
+		const toLocaleString = Date.prototype.toLocaleString;
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-01-02T01:00:00Z"));
+		const locale = vi
+			.spyOn(Date.prototype, "toLocaleString")
+			.mockImplementation(function (this: Date) {
+				return toLocaleString.call(this, "en-US", { timeZone: "UTC" });
+			});
+		try {
+			mockInstances = [
+				{
+					...base,
+					checked: {
+						...checked("answers-acp"),
+						lastTry: {
+							detail: "timed out after 30s",
+							outcome: "no-answer",
+							at,
+						},
 					},
 				},
-			},
-		];
-		await draw("claude-code");
-		const row = get("agent-instance-work");
-		expect(query("agent-instance-state-work", row)?.textContent).toBe("Ready");
-		expect(
-			query("agent-instance-last-try-work", row)?.textContent ?? "",
-		).toMatch(/^Last check timed out\s*timed out after 30s\s*\u00B7/);
+			];
+			await draw("claude-code");
+			const row = get("agent-instance-work");
+			const timeout = get("agent-instance-last-try-work", row);
+			expect(query("agent-instance-state-work", row)?.textContent).toBe(
+				"Ready",
+			);
+			expect(timeout.firstChild?.textContent).toBe("Last check timed out");
+			expect(timeout.querySelector("span")?.textContent).toBe(
+				"timed out after 30s · 1/2/2026, 12:00:00 AM",
+			);
+		} finally {
+			locale.mockRestore();
+			vi.useRealTimers();
+		}
 	});
 
 	it("adds an instance with a trimmed label, disables the name while pending and clears it after success", async () => {
