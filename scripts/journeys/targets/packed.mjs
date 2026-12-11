@@ -20,7 +20,16 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { installFakeAgent } from "../../fakes/fake-acp-agent.mjs";
-import { prepareLauncher, tarballVersion } from "../../lib/launcher-mirror.mjs";
+import {
+	cmdLine,
+	launcherCommand,
+	prepareLauncher,
+	tarballVersion,
+	warmLauncher,
+} from "../../lib/launcher-mirror.mjs";
+
+export { cmdLine, launcherCommand } from "../../lib/launcher-mirror.mjs";
+
 import { installWithRetry } from "../../lib/npm-install-retry.mjs";
 
 /** @import { Target } from "../types.mjs" */
@@ -134,25 +143,6 @@ function killTree(/** @type {number | undefined} */ pid) {
 
 const sleep = (/** @type {number} */ ms) =>
 	new Promise((r) => setTimeout(r, ms));
-
-/**
- * One cmd.exe command line from a program and its arguments. Every part is quoted, so a space or a
- * shell character such as `&` in a path stays part of it; a .cmd shim reads each with `%~1`.
- * @param {string[]} parts
- */
-export const cmdLine = (parts) => parts.map((a) => `"${a}"`).join(" ");
-
-/**
- * How to start the `pl` launcher. On Windows it is a .cmd shim that only a shell starts, and a shell takes
- * one string (`cmdLine`); elsewhere it runs directly.
- * @param {string} bin
- * @param {string[]} args
- * @param {boolean} [win]
- */
-export function launcherCommand(bin, args, win = WIN) {
-	if (!win) return { command: bin, args, shell: false };
-	return { command: cmdLine([bin, ...args]), args: [], shell: true };
-}
 
 /**
  * Runs the launcher to its end and returns its stdout.
@@ -315,9 +305,12 @@ export async function openPackedTarget(config, log = console.log) {
 			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
-		const printed = runLauncher(bin, ["--version"], {
-			timeout: 600_000,
-		}).trim();
+		await warmLauncher(
+			(args) => runLauncher(bin, args, { timeout: 600_000 }),
+			launcherEnv.PRISMALENS_INSTALL_DIR,
+			version,
+		);
+		const printed = runLauncher(bin, ["--version"]).trim();
 		if (printed !== version)
 			throw new Error(
 				`the launcher's first run printed ${printed}, not ${version}`,

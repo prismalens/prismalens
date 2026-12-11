@@ -180,6 +180,15 @@ export function channelOfPath(
 	return "npm";
 }
 
+/** A `pl` that is ours: a store's path, the installer's marker, or a path or script naming prismalens. */
+function isOurs(real: string, contents: string): boolean {
+	return (
+		channelOfPath(real, contents) !== "npm" ||
+		/prismalens/i.test(real) ||
+		/prismalens/i.test(contents)
+	);
+}
+
 /**
  * Every `pl` on PATH (#717). They all share one workspace, and an older copy
  * refuses a database a newer one has migrated, so more than one is worth a warning.
@@ -199,7 +208,8 @@ export function installsCheck(input: {
 	const names = platform === "win32" ? ["pl.cmd", "pl.exe"] : ["pl"];
 	// The PATH is the given platform's, so its own path rules read it (#776 review).
 	const paths = platform === "win32" ? win32 : posix;
-	const seen = new Map<string, string>();
+	// A foreign `pl` (macOS ships /usr/bin/pl, a property-list tool) is not a copy of PrismaLens.
+	const seen = new Map<string, { real: string; contents: string }>();
 	for (const dir of input.path.split(paths.delimiter).filter(Boolean)) {
 		for (const name of names) {
 			const candidate = paths.join(dir, name);
@@ -208,17 +218,19 @@ export function installsCheck(input: {
 			try {
 				real = realpathSync(candidate);
 			} catch {}
-			if ([...seen.values()].some((r) => r === real)) continue;
-			seen.set(candidate, real);
+			if ([...seen.values()].some((r) => r.real === real)) continue;
+			let contents = "";
+			try {
+				// Whole script: an npm shim names its package after a long generated preamble.
+				contents = readFileSync(candidate, "utf8").slice(0, 64 * 1024);
+			} catch {}
+			if (!isOurs(real, contents)) continue;
+			seen.set(candidate, { real, contents });
 		}
 	}
-	const rows = [...seen.keys()].map((p) => {
-		let contents = "";
-		try {
-			contents = readFileSync(p, "utf8").slice(0, 400);
-		} catch {}
+	const rows = [...seen].map(([p, { real, contents }]) => {
 		const version = input.runVersion(p, platform) ?? "version unknown";
-		return `${p} (${installOwnerEntry(channelOfPath(seen.get(p) ?? p, contents)).label}, ${version})`;
+		return `${p} (${installOwnerEntry(channelOfPath(real, contents)).label}, ${version})`;
 	});
 	const wslHints: string[] = [];
 	if (isWsl(input.env)) {

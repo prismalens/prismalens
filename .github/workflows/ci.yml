@@ -661,6 +661,11 @@ jobs:
         if: matrix.part == 'scripts'
         run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/gate-side-checks.test.mjs scripts/lib/gate-portable.test.mjs
 
+      # The launcher's .cmd shim is started through cmd.exe only on Windows.
+      - name: Launcher mirror tests on Windows
+        if: matrix.part == 'scripts'
+        run: node scripts/run-root.mjs node --test --test-timeout=300000 scripts/lib/launcher-mirror.test.mjs scripts/journeys/targets/packed.test.mjs
+
       - name: Pester
         if: matrix.part == 'pester'
         shell: powershell

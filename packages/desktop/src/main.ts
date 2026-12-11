@@ -176,6 +176,7 @@ const desktopHome = resolveDesktopHome(
 	process.env,
 	process.platform,
 	app.isPackaged,
+	process.argv,
 );
 if ("home" in desktopHome) {
 	if (desktopHome.profile) app.setPath("userData", desktopHome.profile);

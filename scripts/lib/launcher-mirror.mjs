@@ -5,7 +5,8 @@
 // archive of each version in a release-shaped mirror (<root>/v<version>/{archive,SHA256SUMS})
 // that the launcher reads through PRISMALENS_RELEASE_BASE_URL.
 //   node scripts/lib/launcher-mirror.mjs --tarball <app.tgz> | --archive <release archive> --out <dir> --release <v>[:launcher]...
-import { execFileSync } from "node:child_process";
+//   node scripts/lib/launcher-mirror.mjs warm <pl> <install dir> <version>
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -409,6 +410,41 @@ export function prepareLauncher({ tgz, archive: source, work, releases }) {
 	return { root, baseUrl: pathToFileURL(root).href, launchers, archives };
 }
 
+/**
+ * One cmd.exe command line from a program and its arguments. Every part is quoted, so a space or a
+ * shell character such as `&` in a path stays part of it; a .cmd shim reads each with `%~1`.
+ * @param {string[]} parts
+ */
+export const cmdLine = (parts) => parts.map((a) => `"${a}"`).join(" ");
+
+/**
+ * How to start the `pl` launcher. On Windows it is a .cmd shim that only a shell starts, and a shell takes
+ * one string (`cmdLine`); elsewhere it runs directly.
+ * @param {string} bin
+ * @param {string[]} args
+ * @param {boolean} [win]
+ */
+export function launcherCommand(bin, args, win = WIN) {
+	if (!win) return { command: bin, args, shell: false };
+	return { command: cmdLine([bin, ...args]), args: [], shell: true };
+}
+
+/** The launcher command that unpacks its runtime: `pl --version` answers without installing (#1444). */
+export const WARM_ARGS = Object.freeze(["--help"]);
+
+/**
+ * Runs the launcher's first command through the caller's `run(args)` and returns the app folder of
+ * the `version` runtime it unpacked under `installDir`; throws when the run failed or unpacked none.
+ */
+export async function warmLauncher(run, installDir, version) {
+	const result = await run([...WARM_ARGS]);
+	if (result && typeof result === "object" && result.code !== 0)
+		throw new Error(
+			`the launcher's first run exited ${result.code}: ${String(result.out ?? "").slice(-800)}`,
+		);
+	return runtimeAppDir(join(installDir, "npm"), version);
+}
+
 /** The app folder of the runtime the launcher unpacked for `version` under `launcherDir`. */
 export function runtimeAppDir(launcherDir, version) {
 	const found = [];
@@ -433,6 +469,39 @@ export const nightlyAfter = (stable, date = "20261117") => {
 };
 
 if (
+	process.argv[1] &&
+	resolve(process.argv[1]) === fileURLToPath(import.meta.url) &&
+	process.argv[2] === "warm"
+) {
+	const [bin, installDir, version] = process.argv.slice(3);
+	if (!bin || !installDir || !version) {
+		console.error(
+			"usage: launcher-mirror.mjs warm <pl> <install dir> <version>",
+		);
+		process.exit(2);
+	}
+	const app = await warmLauncher(
+		(args) => {
+			const {
+				command,
+				args: rest,
+				shell,
+			} = launcherCommand(bin, args, WIN && /\.cmd$/i.test(bin));
+			const r = spawnSync(command, rest, {
+				encoding: "utf8",
+				shell,
+				timeout: 600_000,
+			});
+			return {
+				code: r.status ?? 1,
+				out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error?.message ?? ""}`,
+			};
+		},
+		installDir,
+		version,
+	);
+	console.log(app);
+} else if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
