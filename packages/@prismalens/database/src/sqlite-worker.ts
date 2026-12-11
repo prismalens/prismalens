@@ -81,8 +81,9 @@ async function execute(
 					args: [],
 					argTypes: [],
 				});
+				// WAL + NORMAL: a commit's fsync stalled every queued call on hosted Windows (#1444).
 				await adapter.executeRaw({
-					sql: "PRAGMA synchronous = FULL",
+					sql: "PRAGMA synchronous = NORMAL",
 					args: [],
 					argTypes: [],
 				});
