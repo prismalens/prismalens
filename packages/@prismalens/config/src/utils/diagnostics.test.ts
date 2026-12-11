@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type DiagnosticGitRun,
 	runDiagnostics,
@@ -12,6 +12,16 @@ import {
 	WINDOWS_START_AT_LOGIN,
 } from "./diagnostics.js";
 import { secretFileName } from "./secrets.js";
+
+// Every test's temp folder sits under a run root named prismalens-test-*, so a real file there is
+// ours by its path alone. A foreign `pl` needs a path that does not name prismalens: its script is served here.
+const scripts = vi.hoisted(() => new Map<string, string>());
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	const readFileSync = ((path: string, ...rest: unknown[]) =>
+		scripts.get(path) ?? (fs.readFileSync as (...a: unknown[]) => unknown)(path, ...rest)) as typeof fs.readFileSync;
+	return { ...fs, default: { ...fs, readFileSync }, readFileSync };
+});
 
 let workspace: string;
 beforeEach(() => {
@@ -82,15 +92,47 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 		expect(c.service.detail).toContain("installed on port 6473");
 	});
 
+	// Real files, since a `pl` counts as ours only by its path or the first bytes of its script.
+	const plOnPath = (dirs: Record<string, string>) => {
+		const names = process.platform === "win32" ? "pl.cmd" : "pl";
+		const files = Object.entries(dirs).map(([dir, script]) => {
+			mkdirSync(join(workspace, dir));
+			writeFileSync(join(workspace, dir, names), script);
+			return join(workspace, dir, names);
+		});
+		return {
+			files,
+			over: {
+				platform: process.platform,
+				env: { PATH: Object.keys(dirs).map((d) => join(workspace, d)).join(delimiter) },
+				exists: (p: string) => files.includes(p),
+			},
+		};
+	};
+
 	it("warns about two copies on PATH and finds the webhook token once it exists", () => {
 		writeFileSync(join(workspace, secretFileName("PRISMALENS_WEBHOOK_SECRET")), "x");
-		const c = run({
-			env: { PATH: "/a:/b" },
-			exists: (p) => p === "/a/pl" || p === "/b/pl",
-		});
+		const { files, over } = plOnPath({ a: "exec prismalens-runtime\n", b: "exec prismalens-runtime\n" });
+		const c = run(over);
 		expect(c.installs.status).toBe("warn");
-		expect(c.installs.detail).toBe("pl on PATH: /a/pl (npm, 0.6.0). Other copies: /b/pl (npm, 0.6.0). Older copies may stop after a workspace migration. This copy follows stable.");
+		expect(c.installs.detail).toBe(`pl on PATH: ${files[0]} (npm, 0.6.0). Other copies: ${files[1]} (npm, 0.6.0). Older copies may stop after a workspace migration. This copy follows stable.`);
 		expect(c["webhook-token"].status).toBe("ok");
+	});
+
+	it("leaves a foreign pl on PATH out of the copies and never asks its version", () => {
+		scripts.set("/opt/foreign-tools/bin/pl", "#!/bin/sh\necho property list tool\n");
+		scripts.set("/opt/ours/bin/pl", "#!/bin/sh\nexec prismalens-runtime\n");
+		const asked: string[] = [];
+		const c = run({
+			platform: "linux",
+			env: { PATH: "/opt/foreign-tools/bin:/opt/ours/bin" },
+			exists: (p) => scripts.has(p),
+			runVersion: (p) => (asked.push(p), "0.6.0"),
+		});
+		scripts.clear();
+		expect(c.installs.status).toBe("ok");
+		expect(c.installs.detail).toBe("pl on PATH: /opt/ours/bin/pl (npm, 0.6.0). This copy follows stable.");
+		expect(asked).toEqual(["/opt/ours/bin/pl"]);
 	});
 });
 
