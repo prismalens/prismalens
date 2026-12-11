@@ -8,7 +8,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
-import { prisma } from "@prismalens/database";
+import { observeSqliteCalls, prisma } from "@prismalens/database";
 import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as clock from "../core/clock.js";
@@ -172,6 +172,18 @@ const heldTransaction = () =>
 		await tx.$queryRawUnsafe("SELECT 2 AS second");
 	});
 
+const COUNT_TO_A_MILLION =
+	"WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) SELECT count(*) AS total FROM c";
+
+/** Records each statement's own run time as the worker reports it, keyed by its SQL. */
+function recordRanMs(): { ran: Map<string, number>; stop: () => void } {
+	const ran = new Map<string, number>();
+	const stop = observeSqliteCalls((_kind, _waited, _ahead, d) => {
+		if (d.sql !== undefined && d.ranMs !== undefined) ran.set(d.sql, d.ranMs);
+	});
+	return { ran, stop };
+}
+
 describe("reportSlowSql", () => {
 	it("reports a transaction held 300 ms inside a request once, naming the request without its query string and the first statement", async () => {
 		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
@@ -217,11 +229,10 @@ describe("reportSlowSql", () => {
 	});
 
 	it("reports a statement that ran past the threshold, with how long it ran and the request", async () => {
+		const observed = recordRanMs();
 		stopSql = reportSlowSql((l) => sqlLines.push(l), 0);
 		const port = await serve(async (_req, res) => {
-			await prisma.$queryRawUnsafe(
-				"WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 1000000) SELECT count(*) AS total FROM c",
-			);
+			await prisma.$queryRawUnsafe(COUNT_TO_A_MILLION);
 			res.json({ ok: true });
 		});
 		await get(port, "/api/slow-statement?z=1");
@@ -234,10 +245,12 @@ describe("reportSlowSql", () => {
 		const match = requestLines[0]?.match(
 			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
 		);
-		expect(Number(match?.[1])).toBeGreaterThanOrEqual(0);
+		observed.stop();
+		expect(Number(match?.[1])).toBe(Math.round(observed.ran.get(COUNT_TO_A_MILLION) ?? Number.NaN));
 	});
 
 	it("preserves a request statement's error and reports its SQL and run time once when it exceeds the threshold", async () => {
+		const observed = recordRanMs();
 		stopSql = reportSlowSql((l) => sqlLines.push(l), 0);
 		const sql =
 			"WITH RECURSIVE c(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM c WHERE n < 3000000) " +
@@ -272,7 +285,8 @@ describe("reportSlowSql", () => {
 		const match = requestLines[0]?.match(
 			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-failed-statement: (.+)$/,
 		);
-		expect(Number(match?.[1])).toBeGreaterThanOrEqual(0);
+		observed.stop();
+		expect(Number(match?.[1])).toBe(Math.round(observed.ran.get(sql) ?? Number.NaN));
 		expect(match?.[2]).toBe(sql);
 	});
 });
