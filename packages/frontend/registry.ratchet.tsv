@@ -157,7 +157,7 @@ src/design/gallery.kit.tsx	L3	2
 src/design/gallery.kit.tsx	L7	1
 src/design/gallery.kit.tsx	agent-id-handmade	6
 src/design/gallery.phone.tsx	fact-unmarked	1
-src/design/gallery.usage.tsx	agent-id-handmade	5
+src/design/gallery.usage.tsx	agent-id-handmade	4
 src/hooks/use-shortcuts.ts	biome-ignore	1
 src/lib/places.ts	L9	1
 src/lib/restart-notice.ts	time-handmade	1

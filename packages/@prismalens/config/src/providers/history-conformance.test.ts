@@ -39,39 +39,39 @@ describe("projects.import conformance (#1239 (e) 6)", () => {
 		expect(mismatches(providers, rows)).toEqual([]);
 	});
 
-	it("lists projects.import on exactly the seven agents with a reader", () => {
+	it("lists projects.import on exactly the five agents with a reader", () => {
 		expect(
 			providers.filter((p) => p.entryPoints?.includes("projects.import")).map((p) => p.launch).sort(),
-		).toEqual(["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"]);
+		).toEqual(["antigravity", "claude-code", "codex", "copilot", "opencode"]);
 	});
 
-	it("fails when the Gemini row's history is removed", () => {
-		const broken = rows.map((r) => (r.id === "gemini" ? { id: r.id } : r));
+	it("fails when the Codex row's history is removed", () => {
+		const broken = rows.map((r) => (r.id === "codex" ? { id: r.id } : r));
 		expect(mismatches(providers, broken)).toEqual([
-			"gemini: lists projects.import, row has no history",
+			"codex: lists projects.import, row has no history",
 		]);
 	});
 
-	it("fails when the Gemini provider drops projects.import while its row keeps history", () => {
+	it("fails when the Codex provider drops projects.import while its row keeps history", () => {
 		const broken = providers.map((p) =>
-			p.launch === "gemini"
+			p.launch === "codex"
 				? { ...p, entryPoints: (p.entryPoints ?? []).filter((e) => e !== "projects.import") }
 				: p,
 		);
 		expect(mismatches(broken, rows)).toEqual([
-			"gemini: row has history, provider does not list projects.import",
+			"codex: row has history, provider does not list projects.import",
 		]);
 	});
 });
 
 describe("config's history re-exports (#1239 (e))", () => {
-	it("historyRows names the seven agents that list projects.import, and historyEnvKeys their nine root env vars", () => {
+	it("historyRows names the five agents that list projects.import, and historyEnvKeys their six root env vars", () => {
 		expect([
 			historyRows().map((r) => r.id).sort(),
 			historyEnvKeys().sort(),
 		]).toEqual([
-			["antigravity", "claude-code", "codex", "copilot", "gemini", "goose", "opencode"],
-			["APPDATA", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME", "GEMINI_HOME", "GOOSE_PATH_ROOT", "OPENCODE_DB", "XDG_DATA_HOME"],
+			["antigravity", "claude-code", "codex", "copilot", "opencode"],
+			["CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_HOME", "OPENCODE_DB", "XDG_DATA_HOME"],
 		]);
 	});
 });

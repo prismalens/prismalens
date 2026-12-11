@@ -6,11 +6,5 @@
 		"signedOut": true
 	},
 	"expect": "error",
-	"agents": {
-		"deepagents": {
-			"expect": "exited",
-			"why": "dcode exits before initialize when it has no provider key"
-		}
-	},
 	"fixtures": []
 }

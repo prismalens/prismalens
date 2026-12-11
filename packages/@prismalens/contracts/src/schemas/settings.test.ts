@@ -45,7 +45,7 @@ describe("UpdateHarnessSettingsSchema", () => {
 
 		expect(
 			UpdateHarnessSettingsSchema.safeParse({
-				autoAccessLevels: { gemini: null },
+				autoAccessLevels: { copilot: null },
 			}).success,
 		).toBe(false);
 		expect(
@@ -66,7 +66,7 @@ describe("HarnessSettingsSchema", () => {
 			harness: "claude-code" as const,
 			accessLevels: { "claude-code": "supervised" as const },
 			runModes: { codex: "plan" },
-			autoAccessLevels: { gemini: "auto" as const },
+			autoAccessLevels: { copilot: "auto" as const },
 			autoRunModes: { opencode: "execute" },
 			agentModes: { "claude-code": "default" },
 		};
@@ -158,7 +158,7 @@ describe("LocalDefaultSchema", () => {
 		const nullable = {
 			permission: {
 				level: null,
-				file: "~/.gemini/settings.json",
+				file: "~/.codex/config.toml",
 				value: "auto_edit",
 				reason: "cannot run untrusted",
 			},
@@ -196,7 +196,7 @@ describe("agent runtime settings (#907)", () => {
 		const ok = UpdateHarnessSettingsSchema.parse({
 			hiddenModels: { "claude-code": ["opus"] },
 			modelOrder: { codex: null },
-			binaryPaths: { "claude-code": "/opt/claude/bin/claude", gemini: null },
+			binaryPaths: { "claude-code": "/opt/claude/bin/claude", copilot: null },
 			configDirs: { codex: "~/.codex-work" },
 			env: { "claude-code": { ANTHROPIC_BASE_URL: "https://b.example", OLD: null } },
 			localAgent: { command: "/usr/bin/node", args: ["agent.mjs"] },
@@ -235,38 +235,7 @@ describe("agent runtime settings (#907)", () => {
 		);
 	});
 
-	it("parses a status with and without toolsHint (#848 C17)", () => {
-		const withHint = HarnessStatusSchema.parse({
-			id: "gemini",
-			label: "Gemini CLI",
-			binary: "gemini",
-			installed: true,
-			tested: null,
-			install: "npm i -g @google/gemini-cli",
-			defaultModel: null,
-			modelVia: "unsupported",
-			loginHint: "gemini sign-in",
-			models: { source: "catalogue", asOf: "2026-10-01", entries: [] },
-			toolsHint: {
-				text: "If you use Gemini's folder trust, trust the runs folder to give it PrismaLens's tools",
-			},
-		});
-		expect(withHint.toolsHint?.text).toContain("Gemini's folder trust");
 
-		const withoutHint = HarnessStatusSchema.parse({
-			id: "claude-code",
-			label: "Claude Code",
-			binary: "claude",
-			installed: true,
-			tested: null,
-			install: "npm i -g @anthropic-ai/claude-code",
-			defaultModel: null,
-			modelVia: "acp",
-			loginHint: "claude login",
-			models: { source: "catalogue", asOf: "2026-10-01", entries: [] },
-		});
-		expect(withoutHint.toolsHint).toBeUndefined();
-	});
 });
 
 describe("Unattended turn limit (#1334)", () => {

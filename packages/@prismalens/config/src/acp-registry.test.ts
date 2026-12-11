@@ -14,7 +14,7 @@ import { listHarnessStatus } from "./harness-selection.js";
 // @ts-expect-error script helper module
 import { installOf, marksOf, snapshotOf } from "../../../../scripts/acp-registry-snapshot.mjs";
 
-describe("ACP Registry and toolsHint (#848 C17)", () => {
+describe("ACP Registry (#848 C17)", () => {
 	it("ACP_REGISTRY parses against AcpRegistrySchema", () => {
 		expect(ACP_REGISTRY.length).toBeGreaterThan(0);
 		expect(AcpRegistrySchema.safeParse(ACP_REGISTRY).success).toBe(true);
@@ -117,22 +117,7 @@ describe("ACP Registry and toolsHint (#848 C17)", () => {
 		});
 	});
 
-	it("toolsHint is defined on gemini and listed in listHarnessStatus for gemini only", () => {
-		expect(HARNESS_REGISTRY["gemini"].toolsHint?.text).toBe(
-			"If you use Gemini's folder trust, trust the runs folder to give it PrismaLens's tools",
-		);
-		expect(HARNESS_REGISTRY["claude-code"].toolsHint).toBeUndefined();
-		expect(HARNESS_REGISTRY["codex"].toolsHint).toBeUndefined();
 
-		const statuses = listHarnessStatus({ env: {} });
-		const geminiStatus = statuses.find((s) => s.id === "gemini");
-		const claudeStatus = statuses.find((s) => s.id === "claude-code");
-
-		expect(geminiStatus?.toolsHint?.text).toBe(
-			"If you use Gemini's folder trust, trust the runs folder to give it PrismaLens's tools",
-		);
-		expect(claudeStatus?.toolsHint).toBeUndefined();
-	});
 });
 
 describe("acpRegistryIds (#911)", () => {

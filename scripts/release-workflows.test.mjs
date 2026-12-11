@@ -3487,7 +3487,7 @@ test("the zip-stamp step reads resources/app-owner.json with no unzip on the run
 	);
 });
 
-/** The Lint job's facts step, run in a checkout holding one gemini pin and a fact verified on `verifiedAt`. */
+/** The Lint job's facts step, run in a checkout holding one opencode pin and a fact verified on `verifiedAt`. */
 function factsStep(verifiedAt) {
 	const box = mkdtempSync(join(tmpdir(), "pl-facts-"));
 	const scripts = fileURLToPath(new URL(".", import.meta.url));
@@ -3499,9 +3499,9 @@ function factsStep(verifiedAt) {
 		writeFileSync(join(box, path), text);
 	};
 	put(
-		"packages/@prismalens/providers/src/agent/gemini/pin.json",
+		"packages/@prismalens/providers/src/agent/opencode/pin.json",
 		JSON.stringify({
-			cli: { package: "@google/gemini-cli", version: "0.72.1", channel: "npm" },
+			cli: { package: "opencode-ai", version: "0.72.1", channel: "npm" },
 		}),
 	);
 	put(
@@ -3511,7 +3511,7 @@ function factsStep(verifiedAt) {
 	// Only the stub `pnpm --filter "@prismalens/config..." build` puts the registry in dist.
 	put(
 		"fixture/harness.js",
-		`export const HARNESS_REGISTRY = { gemini: { id: "gemini", channel: { npm: "@google/gemini-cli" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
+		`export const HARNESS_REGISTRY = { opencode: { id: "opencode", channel: { npm: "opencode-ai" }, facts: { rewindVia: { value: "replay", via: "source", verifiedAt: { cli: ${JSON.stringify(verifiedAt)}, adapter: null }, where: "acpRpcDispatcher.ts initialize" } } } };
 export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) => f.verifiedAt.cli !== at.cli).map(([n, f]) => \`\${n} (\${f.via}, checked on cli \${f.verifiedAt.cli})\`);
 `,
 	);
@@ -3556,7 +3556,7 @@ test("CI gate waits on the always-run Lint job, whose facts step fails when a pi
 				status: 1,
 				stdout: [
 					"Facts checked on other versions than the pins; re-read each and move its verifiedAt:",
-					"- gemini: rewindVia (source, checked on cli 0.71.1), read in `acpRpcDispatcher.ts initialize`",
+					"- opencode: rewindVia (source, checked on cli 0.71.1), read in `acpRpcDispatcher.ts initialize`",
 				].join("\n"),
 			},
 			{ status: 0, stdout: "every agent fact names its row's pins" },

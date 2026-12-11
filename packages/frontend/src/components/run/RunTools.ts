@@ -142,17 +142,6 @@ export function turnLine(t: TurnTools): string {
 	return `${t.total} ${t.total === 1 ? "call" : "calls"}, first at ${clockSec(t.firstAt ?? "")}`;
 }
 
-/**
- * The folder Gemini's folder trust would need: the runs folder above the
- * session cwd (#848, gap 5). Its own trust command is unconfirmed, so only
- * the path is offered.
- */
-export function runsFolder(cwd: string | null | undefined): string | null {
-	if (!cwd) return null;
-	const m = cwd.match(/^(.*?[\\/]runs)(?:[\\/]|$)/);
-	return m?.[1] ?? null;
-}
-
 const SKIP_WORD: Record<CheckoutSkipped["code"], string> = {
 	budget: "Skipped: the time for checkouts ran out",
 	failed: "Not checked out",

@@ -730,7 +730,7 @@ ${"c".repeat(4000)}`);
 				text: "/compact",
 				session: { compact: { command: "compact", instructions: "keep the findings", only: true } },
 			});
-			const g = await thread({ status: "completed", harness: "gemini" });
+			const g = await thread({ status: "completed", harness: "copilot" });
 			await expect(s.compact(g.id)).rejects.toThrow("has no compact command");
 			const r = await thread({ status: "running" });
 			await expect(s.compact(r.id)).rejects.toThrow("running");

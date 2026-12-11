@@ -45,15 +45,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** TEST-NET-1 (RFC 5737): routable syntax, never a real host. */
 const OUTSIDE_HOST = "192.0.2.1";
 
-const AGENTS = [
-	"claude-code",
-	"codex",
-	"opencode",
-	"gemini",
-	"antigravity",
-	"copilot",
-	"goose",
-];
+const AGENTS = ["claude-code", "codex", "opencode", "antigravity", "copilot"];
 
 /** @param {string} msg */
 const log = (msg) => console.log(`[import-scan-gate] ${msg}`);
@@ -154,11 +146,6 @@ function seedFixture(root) {
 		`INSERT INTO project VALUES ('p1', ${q(dir.opencode ?? "")}, 'git', NULL, 1, ${now}, '[]', NULL)`,
 		`INSERT INTO session VALUES ('s1', 'p1', NULL, 'slug', ${q(dir.opencode ?? "")}, 't', '1', 1, ${now}, NULL)`,
 	]);
-	file(
-		inHome(".gemini", "projects.json"),
-		JSON.stringify({ projects: { [dir.gemini ?? ""]: "gem" } }),
-	);
-	file(inHome(".gemini", "tmp", "gem", "chats", "session-1.json"), "{}");
 	db(inHome(".gemini", "antigravity", "conversation_summaries.db"), [
 		"CREATE TABLE `conversation_summaries` (`conversation_id` text PRIMARY KEY, `title` text NOT NULL DEFAULT '', `last_modified_time` datetime NOT NULL, `workspace_uris` text NOT NULL, `last_user_input_time` datetime NOT NULL)",
 		`INSERT INTO conversation_summaries VALUES ('a1', 't', ${q(iso)}, ${q(JSON.stringify([`file://${dir.antigravity}`]))}, ${q(iso)})`,
@@ -166,10 +153,6 @@ function seedFixture(root) {
 	db(inHome(".copilot", "session-store.db"), [
 		"CREATE TABLE sessions (id TEXT PRIMARY KEY, cwd TEXT, repository TEXT, host_type TEXT, branch TEXT, summary TEXT, created_at TEXT, updated_at TEXT)",
 		`INSERT INTO sessions VALUES ('c1', ${q(dir.copilot ?? "")}, NULL, NULL, NULL, 'x', ${q(iso)}, ${q(iso)})`,
-	]);
-	db(inHome(".local", "share", "goose", "sessions", "sessions.db"), [
-		"CREATE TABLE sessions (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', working_dir TEXT NOT NULL, created_at TIMESTAMP, updated_at TIMESTAMP, archived_at TIMESTAMP, project_id TEXT)",
-		`INSERT INTO sessions (id, working_dir, created_at, updated_at, archived_at) VALUES ('g1', ${q(dir.goose ?? "")}, ${q(iso)}, ${q(iso)}, NULL)`,
 	]);
 	return { home, projects, dir };
 }

@@ -236,29 +236,29 @@ describe("refreshAgentReleases (#1180)", () => {
 	it("reads each package's latest from the npm registry once a day", async () => {
 		const { urls, fetchImpl } = npm("0.200.0");
 		const next = await refreshAgentReleases(
-			["@openai/codex", "@google/gemini-cli", "@openai/codex"],
-			{ "@google/gemini-cli": { checkedAt: DAY, latest: "0.70.0" } },
+			["@openai/codex", "@anthropic-ai/claude-code", "@openai/codex"],
+			{ "@anthropic-ai/claude-code": { checkedAt: DAY, latest: "0.70.0" } },
 			{ enabled: true, now: DAY + DAY - 1, fetchImpl },
 		);
 		expect(urls).toEqual(["https://registry.npmjs.org/@openai/codex/latest"]);
 		expect(next).toEqual({
 			"@openai/codex": { checkedAt: 2 * DAY - 1, latest: "0.200.0" },
-			"@google/gemini-cli": { checkedAt: DAY, latest: "0.70.0" },
+			"@anthropic-ai/claude-code": { checkedAt: DAY, latest: "0.70.0" },
 		});
 	});
 
 	it("reads a package again once its entry is a day old", async () => {
 		const { urls, fetchImpl } = npm("0.200.0");
 		const next = await refreshAgentReleases(
-			["@google/gemini-cli"],
-			{ "@google/gemini-cli": { checkedAt: DAY, latest: "0.70.0" } },
+			["@anthropic-ai/claude-code"],
+			{ "@anthropic-ai/claude-code": { checkedAt: DAY, latest: "0.70.0" } },
 			{ enabled: true, now: 2 * DAY, fetchImpl },
 		);
 		expect(urls).toEqual([
-			"https://registry.npmjs.org/@google/gemini-cli/latest",
+			"https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
 		]);
 		expect(next).toEqual({
-			"@google/gemini-cli": { checkedAt: 2 * DAY, latest: "0.200.0" },
+			"@anthropic-ai/claude-code": { checkedAt: 2 * DAY, latest: "0.200.0" },
 		});
 	});
 

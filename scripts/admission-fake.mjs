@@ -19,13 +19,7 @@ import {
 } from "./fakes/scripted-model.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const AGENTS = [
-	"opencode",
-	"claude-code",
-	"codex",
-	"gemini",
-	"deepagents",
-];
+export const AGENTS = ["opencode", "claude-code", "codex"];
 export const FAKE_MODEL = "fake/scripted";
 const KEYS = [
 	"ANTHROPIC_API_KEY",
@@ -78,51 +72,6 @@ export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
 			].join("\n"),
 		);
 		return { CODEX_HOME: codexHome, ...withKey("OPENAI_API_KEY") };
-	}
-	if (harness === "gemini") {
-		const geminiHome = join(home, "gemini");
-		mkdirSync(join(geminiHome, ".gemini"), { recursive: true });
-		writeFileSync(
-			join(geminiHome, ".gemini", "settings.json"),
-			// A named model skips Gemini's model router, a side call per turn.
-			JSON.stringify({
-				security: { auth: { selectedType: "gemini-api-key" } },
-				model: { name: "gemini-2.5-flash" },
-				general: { maxAttempts: 2 },
-			}),
-		);
-		return {
-			GEMINI_CLI_HOME: geminiHome,
-			// Folder trust is on by default, and an untrusted folder loads no MCP server (the row's toolsHint).
-			GEMINI_CLI_TRUST_WORKSPACE: "true",
-			GOOGLE_GEMINI_BASE_URL: model.url,
-			...withKey("GEMINI_API_KEY"),
-		};
-	}
-	if (harness === "deepagents") {
-		const profile = join(home, "deepagents");
-		mkdirSync(profile, { recursive: true });
-		writeFileSync(
-			join(profile, "config.toml"),
-			[
-				"[models]",
-				'default = "openai:scripted"',
-				"",
-				"[models.providers.openai]",
-				`base_url = "${model.openaiBaseUrl}"`,
-				'api_key_env = "OPENAI_API_KEY"',
-				'models = ["scripted"]',
-				"",
-				"[retries]",
-				"max_retries = 1",
-				"",
-			].join("\n"),
-		);
-		return {
-			DEEPAGENTS_HOME: profile,
-			DEEPAGENTS_CODE_NO_UPDATE_CHECK: "1",
-			...withKey("OPENAI_API_KEY"),
-		};
 	}
 	const config = join(home, "config");
 	mkdirSync(join(config, "opencode"), { recursive: true });
@@ -192,14 +141,7 @@ export function verdictOf(stdout) {
  * the fix, so a pass is accepted and the same failure asks for `through` to move.
  * @type {Record<string, { failedChecks: string[], r5: string, why: string, through: string }>}
  */
-export const KNOWN_ADMISSION_FAILURES = {
-	gemini: {
-		failedChecks: ["cwdProved", "readAllowed"],
-		r5: "pass",
-		why: "shell output never reaches ACP clients (google-gemini/gemini-cli#29930)",
-		through: "0.65.0",
-	},
-};
+export const KNOWN_ADMISSION_FAILURES = {};
 
 /**
  * `null` when the admission's outcome is acceptable for this agent, else why not.

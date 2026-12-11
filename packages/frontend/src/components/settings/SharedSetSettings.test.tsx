@@ -422,7 +422,7 @@ describe("SharedSetView", () => {
 			root.render(
 				<SharedSetView
 					set={set}
-					agents={[...AGENTS, { id: "gemini", label: "Gemini CLI" }]}
+					agents={[...AGENTS, { id: "copilot", label: "GitHub Copilot" }]}
 					labelOf={labelOf}
 					canEdit
 					saving={false}
@@ -533,10 +533,10 @@ describe("SharedSetView", () => {
 			byId("shared-set-agent-claude-code-switch")?.getAttribute("aria-checked"),
 		).toBe("true");
 		expect(
-			byId("shared-set-agent-gemini-switch")?.getAttribute("aria-checked"),
+			byId("shared-set-agent-copilot-switch")?.getAttribute("aria-checked"),
 		).toBe("false");
-		await click("shared-set-agent-gemini-switch");
-		expect(onMember).toHaveBeenCalledWith("gemini", true);
+		await click("shared-set-agent-copilot-switch");
+		expect(onMember).toHaveBeenCalledWith("copilot", true);
 	});
 });
 

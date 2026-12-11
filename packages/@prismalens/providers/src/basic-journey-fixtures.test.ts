@@ -60,7 +60,7 @@ describe("basic-journey-fixtures guard", () => {
 
 	it("passes the real fixture over every registered agent, code host and the none host", () => {
 		const live = own();
-		expect(Array.from(live.of("provider").keys()).filter((id) => id.startsWith("agent.")).length).toBe(13);
+		expect(Array.from(live.of("provider").keys()).filter((id) => id.startsWith("agent.")).length).toBe(8);
 		expect(Array.from(live.of("provider").keys()).filter((id) => id.startsWith("code-host.")).length).toBe(3);
 		expect(run()).toEqual([]);
 	});

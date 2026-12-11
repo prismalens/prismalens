@@ -80,6 +80,8 @@ export interface Config {
 		readonly file: string;
 		readonly kind: string;
 		readonly field: string;
+		/** Owners removed from the registry whose rows stay reserved, unclaimed, until they return. */
+		readonly retired?: readonly string[];
 	};
 }
 
@@ -541,7 +543,12 @@ export function generate(
 		problems.push(
 			...[
 				...parsed.problems,
-				...ledgerProblems(parsed.rows, entries, cfg.ledger.field),
+				...ledgerProblems(
+					parsed.rows,
+					entries,
+					cfg.ledger.field,
+					cfg.ledger.retired,
+				),
 			].map(
 				(p) =>
 					`[${cfg.ledger?.kind}/stored-id] ${p}. Fix: a new claim gets its row from \`pnpm registry gen --write-ledger\`; a shipped value keeps its owner (rename through aliases).`,

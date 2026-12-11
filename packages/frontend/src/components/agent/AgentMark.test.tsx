@@ -102,30 +102,21 @@ describe("AgentMark", () => {
 			cursor: "CU",
 			antigravity: "AG",
 			copilot: "CP",
-			kiro: "KR",
 			grok: "GR",
-			qwen: "QW",
-			goose: "GO",
 			local: "LA",
 		} as Record<string, string>;
 		expect(HARNESS_IDS.filter((id) => !brandOf(id))).toEqual([
 			"cursor",
 			"antigravity",
 			"copilot",
-			"kiro",
 			"grok",
-			"qwen",
-			"goose",
 			"local",
 		]);
 		expect(HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].mark)).toEqual([
 			"cursor",
 			"antigravity",
 			"copilot",
-			"kiro",
 			"grok",
-			"qwen",
-			"goose",
 			"local",
 		]);
 		const marks = HARNESS_IDS.map((id) => {
@@ -184,7 +175,7 @@ describe("AgentMark", () => {
 			const square = Math.abs(h / view[3] - s) < 0.001;
 			return s >= 0.85 - 0.001 && s < 1 && centred && square ? [] : [f];
 		});
-		expect(padded.length).toBe(8);
+		expect(padded.length).toBe(6);
 		expect(off).toEqual([]);
 	});
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { runFileAgent } from "../../../agent-host/src/__fixtures__/run-file-agent.js";
 import {
 	chmodSync,
 	existsSync,
@@ -13,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENT_REGISTRY, GATEWAY_RUN_FILE } from "@prismalens/agent-host";
+import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	CanonicalEvent,
@@ -872,14 +873,15 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(sessions).toEqual([{ sessionId: "ses_old", loadSession: true }]);
 	});
 
-	it("a follow-up on gemini-cli starts a fresh session seeded with the stored conversation, never its load (#942)", async () => {
+	it("a follow-up on Gemini CLI added as a local agent starts a fresh session seeded with the stored conversation, never its load (#942)", async () => {
 		const reopens: { path: string; replayed: number }[] = [];
 		const { events, runDir } = await collect("resume", {
+			harness: "local",
 			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_AGENT_NAME: "gemini-cli" },
 			resume: {
 				sessionId: "ses_old",
-				fresh: async () => ({ text: "STORED: the pool", from: "gemini", carried: "alert, 1 message", omitted: null }),
-				via: { harness: "gemini", model: null, accessLevel: null },
+				fresh: async () => ({ text: "STORED: the pool", from: "local", carried: "alert, 1 message", omitted: null }),
+				via: { harness: "local", model: null, accessLevel: null },
 				text: "Why the pool?",
 				mode: "queue",
 				heads: [],
@@ -890,7 +892,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(events[0]).toMatchObject({ kind: "session_opened", how: "load_broken", carried: "alert, 1 message" });
 		expect(events[1]).toMatchObject({
 			kind: "operator_message",
-			via: { harness: "gemini", handoff: { from: "gemini", carried: "alert, 1 message" } },
+			via: { harness: "local", handoff: { from: "local", carried: "alert, 1 message" } },
 		});
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
 		expect(wire).not.toContain("session/load");
@@ -3072,20 +3074,29 @@ describe("the PrismaLens set over a fake ACP harness (#1180 §3.1, §3.3)", () =
 		]);
 	});
 
-	it("writes the set's servers into a run-file agent's file beside no ACP server, and records them in session history", async () => {
+	it("writes the shared set and gateway into the run file, omits ACP servers, and records the set in session history", async () => {
 		const record = join(tmp("rec"), "record.json");
 		const servers = {
 			"pl-docs": { command: "/bin/docs-mcp", args: ["--root", "${PL_SV_DOCS_1}"], env: {} },
 			"pl-web": { type: "http", url: "https://mcp.example/v1", headers: {} },
 		};
 		const { events, runDir } = await collect("ok", {
-			harness: "deepagents",
+			harness: runFileAgent.id,
+			gateway: {
+				url: "http://127.0.0.1:9/mcp",
+				token: "test-token",
+				serverName: "prismalens-test",
+				promptLine: "",
+				tools: [],
+				connected: () => true,
+				waitConnected: async () => true,
+				onCall: () => () => {},
+				calls: () => [],
+			},
 			descriptor: {
+				...runFileAgent,
 				binary: process.execPath,
-				acpArgs: () => [FAKE],
-				acpEnv: () => ({}),
-				configFiles: AGENT_REGISTRY.deepagents.configFiles,
-				gatewayDelivery: "mcp-config-file",
+				acpArgs: (env) => [FAKE, ...runFileAgent.acpArgs(env)],
 			},
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_RECORD: record, FAKE_MCP_HTTP: "1" },
 			shared: { ...shared, hidden: [], servers: [], runFile: { servers, env: { PL_SV_DOCS_1: "/srv" } } },
@@ -3096,7 +3107,18 @@ describe("the PrismaLens set over a fake ACP harness (#1180 §3.1, §3.3)", () =
 			file,
 			(JSON.parse(readFileSync(record, "utf8")) as { mcpServers: unknown[] }).mcpServers,
 			opened && "sharedSet" in opened ? opened.sharedSet?.servers : null,
-		]).toEqual([{ mcpServers: servers }, [], ["pl-docs", "pl-web"]]);
+		]).toEqual([
+			{ mcpServers: {
+				...servers,
+				"prismalens-test": {
+					type: "http",
+					url: "http://127.0.0.1:9/mcp",
+					headers: { Authorization: "Bearer test-token" },
+				},
+			} },
+			[],
+			["pl-docs", "pl-web"],
+		]);
 	});
 
 	it("keeps a shared value with a quote and a backslash out of every inbound wire record, raw and JSON-escaped", async () => {

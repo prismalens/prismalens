@@ -141,12 +141,12 @@ function summary(
 			{ id: "p1", name: "acme/checkout" },
 			{ id: "p2", name: "acme/payments-api" },
 		],
-		agents: ["claude-code", "codex", "gemini"],
+		agents: ["claude-code", "codex", "cursor"],
 		silentAgents,
 	};
 }
 
-const WITH_DATA = summary([sonnet, opus], ["gemini"]);
+const WITH_DATA = summary([sonnet, opus], ["cursor"]);
 const WITH_UNPRICED = summary([sonnet, opus, unpriced]);
 const EMPTY = summary([], ["codex"]);
 
@@ -217,7 +217,7 @@ const LIMITS_HOT: UsageLimits = {
 				},
 			],
 		},
-		{ agent: "gemini", windows: [] },
+		{ agent: "cursor", windows: [] },
 	],
 };
 

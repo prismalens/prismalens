@@ -272,14 +272,12 @@ describe("probeAgent on a row that names authenticate methods (#1235)", () => {
 		]);
 	});
 
-	it("reads goose's missing provider as signed out, and the same refusal from another agent as a failed start (#1236)", async () => {
-		const goose = await gate({ GATE: "goose" }, undefined, "goose");
-		const other = await gate({ GATE: "goose" }, undefined, "kiro");
-		expect([goose.r.outcome, goose.r.authRequired, goose.r.detail, other.r.outcome]).toEqual([
-			"sign-in-needed",
-			true,
-			"Failed to resolve provider and model: Configuration value not found: GOOSE_PROVIDER",
+	it("reports a refused session/new with non-auth error data as a failed start", async () => {
+		const result = await gate({ GATE: "refusal" }, undefined, "copilot");
+		expect([result.r.outcome, result.r.authRequired, result.r.detail]).toEqual([
 			"failed-to-start",
+			false,
+			"Internal error",
 		]);
 	});
 });

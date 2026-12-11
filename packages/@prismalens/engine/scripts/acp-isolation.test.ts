@@ -61,13 +61,12 @@ describe("the isolation rows (#1180 R1)", () => {
 			[".claude.json"],
 			[".codex", "config.toml"],
 			[".codex", "hooks.json"],
-			[".gemini", "settings.json"],
 			[".config", "opencode", "opencode.json"],
 		].map((p) => join(homedir(), ...p));
 		const snap = () =>
 			real.map((p) => (existsSync(p) ? createHash("sha256").update(readFileSync(p)).digest("hex") : null));
 		const was = snap();
-		const agents = ["claude-code", "codex", "opencode", "gemini"];
+		const agents = ["claude-code", "codex", "opencode"];
 		const seen = agents.map((h) => {
 			const env = scratchEnv(h, {});
 			const home = dirname(env[configVar(h) as string] as string);

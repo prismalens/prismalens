@@ -74,23 +74,24 @@ const harnesses: HarnessStatus[] = [
 	status({
 		id: "opencode",
 		label: "OpenCode",
+		loginHint: "`opencode auth login`, or a provider key in env",
 		installed: false,
 		runnable: false,
 	}),
 	status({
-		id: "deepagents",
-		label: "deepagents",
+		id: "cursor",
+		label: "Cursor",
 		runnable: false,
-		loginHint: "`ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in env",
-		providerKeys: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+		loginHint: "`cursor-agent login`, or `CURSOR_API_KEY` in env",
+		providerKeys: ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"],
 		checked: checked("failed-to-start", "failed to start"),
 	}),
 	status({
-		id: "gemini",
-		label: "Gemini CLI",
+		id: "copilot",
+		label: "GitHub Copilot",
 		installed: false,
 		runnable: false,
-		windowsOnlyPath: "/mnt/c/x/gemini",
+		windowsOnlyPath: "/mnt/c/x/copilot",
 	}),
 	status({
 		id: "local",
@@ -227,10 +228,10 @@ describe("Add agent tiles (#907)", () => {
 		expect(q("add-agent-tile-opencode-state")?.textContent).toBe(
 			"Not installed",
 		);
-		expect(q("add-agent-tile-deepagents-state")?.textContent).toBe(
+		expect(q("add-agent-tile-cursor-state")?.textContent).toBe(
 			"Not responding",
 		);
-		expect(q("add-agent-tile-gemini-state")?.textContent).toBe(
+		expect(q("add-agent-tile-copilot-state")?.textContent).toBe(
 			"Windows install, can't run in WSL",
 		);
 		expect(q("add-agent-tile-local")?.textContent).toContain(
@@ -367,13 +368,14 @@ describe("Add agent steps (#907)", () => {
 		});
 	});
 
-	it("keeps a typed key until its name is picked, never dropping it (#911)", async () => {
+	it("keeps a typed key and asks which key it is before advancing (#911)", async () => {
 		await render();
-		await click("add-agent-tile-deepagents");
+		await click("add-agent-tile-opencode");
 		await click("add-agent-next");
 		await typeInto("add-agent-key", "sk-1");
 		await click("add-agent-next");
 		expect(q("add-agent-error")?.textContent).toBe("Pick which key this is.");
+		expect((q("add-agent-key") as HTMLInputElement).value).toBe("sk-1");
 		expect(mutateAsync).not.toHaveBeenCalled();
 		expect(q("add-agent-config")).toBeNull();
 	});

@@ -113,7 +113,7 @@ describe("IncidentsController - storm path alert serialization", () => {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: true,
-				harness: "deepagents",
+				harness: "grok",
 				auto: true,
 			} satisfies HarnessSelection),
 		};
@@ -292,7 +292,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: true,
-				harness: "deepagents",
+				harness: "grok",
 				auto: true,
 			} satisfies HarnessSelection),
 		};
@@ -871,9 +871,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: false,
 				failure: "pinned-harness-missing",
-				harness: "deepagents",
+				harness: "grok",
 				reason:
-					'PRISMALENS_HARNESS="deepagents" but dcode is not on PATH. Install: uv tool install -U deepagents-code --with deepagents-acp',
+					'PRISMALENS_HARNESS="grok" but Grok Build is not installed. Install: npm i -g @xai-official/grok (or the installer at x.ai/cli)',
 			} satisfies HarnessSelection),
 		};
 
@@ -904,7 +904,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(orpcErr.code).toBe("PRECONDITION_FAILED");
 		expect(orpcErr.status).toBe(412);
 		expect(orpcErr.data.failure).toBe("pinned-harness-missing");
-		expect(orpcErr.data.harness).toBe("deepagents");
+		expect(orpcErr.data.harness).toBe("grok");
 
 		expect(incidentsService.update).not.toHaveBeenCalled();
 		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
@@ -931,7 +931,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				runnable: false,
 				failure: "invalid-env-harness",
 				reason:
-					'PRISMALENS_HARNESS="bogus" is not a known harness (opencode, claude-code, codex, gemini, deepagents)',
+					'PRISMALENS_HARNESS="bogus" is not a known harness (opencode, claude-code, codex, cursor, antigravity, copilot, grok, local)',
 			} satisfies HarnessSelection),
 		};
 

@@ -98,9 +98,9 @@ Feature: The conversation and the box
       And another run on INC-1 starts working
       Then the stopped run's box says "is working; message it or stop it" and sends nothing
 
-    Scenario: deepagents reopens its own session after a stop
-      Given the run was on deepagents and was stopped
-      Then the box answers in the same deepagents session
+    Scenario: OpenCode offers to reopen its session after a stop
+      Given the run was on OpenCode and was stopped
+      Then the box offers to answer in the same OpenCode session
 
   Rule: Agent controls
 
@@ -121,7 +121,7 @@ Feature: The conversation and the box
       When I pick an agent whose check recorded no image capability
       Then the box says "<Agent> can't take images" and nothing is uploaded
       When I pick an agent not yet checked
-      Then the paperclip's tooltip reads "Images: not checked yet" and only text attaches
+      Then the paperclip's tooltip reads "Images: not checked yet" and an image is refused
       When I attach a 20-line log file
       Then the agent cites it as "attachment: <name>" in the report's evidence
 

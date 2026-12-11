@@ -478,21 +478,12 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 			levels: checkLevels(input.agent, modes?.available ?? null),
 		};
 	} catch (err) {
-		// goose 1.60.2 puts its reason in `data`, under a bare "Internal error".
-		const reason =
-			err instanceof RequestError && typeof err.data === "string"
-				? err.data
-				: "";
-		if (
-			err instanceof RequestError &&
-			(err.code === AUTH_REQUIRED ||
-				AGENT_REGISTRY[input.agent].signedOutText?.test(reason))
-		)
+		if (err instanceof RequestError && err.code === AUTH_REQUIRED)
 			return {
 				...result,
 				outcome: "sign-in-needed",
 				authRequired: true,
-				detail: oneLine(err.code === AUTH_REQUIRED ? err.message : reason),
+				detail: oneLine(err.message),
 			};
 		const message = err instanceof Error ? err.message : String(err);
 		// A closed connection is the child exiting; its stderr may still be in flight.

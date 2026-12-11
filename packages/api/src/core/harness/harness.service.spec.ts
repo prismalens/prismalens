@@ -326,25 +326,25 @@ describe("HarnessService", () => {
 
 	describe("a model stored for a harness that cannot take one (#639 rec 4)", () => {
 		it("makes the selection not runnable, with the reason", async () => {
-			process.env.PATH = pathWith("gemini");
+			process.env.PATH = pathWith("copilot");
 			mockPrismaService.setting.findUnique.mockResolvedValue(
-				settingRow({ harness: "gemini", models: { gemini: "synthetic/model-a" } }),
+				settingRow({ harness: "copilot", models: { copilot: "synthetic/model-a" } }),
 			);
 			await expect(service().resolveSelection()).resolves.toMatchObject({
 				runnable: false,
 				failure: "model-unsupported",
-				harness: "gemini",
+				harness: "copilot",
 				pinnedBy: "settings",
 				reason: expect.stringMatching(/picks its own model/),
 			});
 		});
 
 		it("never lets another harness's model block the run", async () => {
-			process.env.PATH = pathWith("gemini");
+			process.env.PATH = pathWith("copilot");
 			mockPrismaService.setting.findUnique.mockResolvedValue(
-				settingRow({ harness: "gemini", models: { opencode: "synthetic/model-a" } }),
+				settingRow({ harness: "copilot", models: { opencode: "synthetic/model-a" } }),
 			);
-			await expect(service().resolveSelection()).resolves.toMatchObject({ runnable: true, harness: "gemini" });
+			await expect(service().resolveSelection()).resolves.toMatchObject({ runnable: true, harness: "copilot" });
 		});
 
 		it("runs a harness that takes a model with one set", async () => {
@@ -443,15 +443,15 @@ describe("HarnessService", () => {
 		});
 
 		it("checks the run's own model, not the stored one", async () => {
-			process.env.PATH = pathWith("gemini");
+			process.env.PATH = pathWith("copilot");
 			mockPrismaService.setting.findUnique.mockResolvedValue(
-				settingRow({ harness: "gemini", models: { gemini: "synthetic/model-a" } }),
+				settingRow({ harness: "copilot", models: { copilot: "synthetic/model-a" } }),
 			);
 			await expect(
 				service().resolveSelection({ model: null }),
-			).resolves.toMatchObject({ runnable: true, harness: "gemini" });
+			).resolves.toMatchObject({ runnable: true, harness: "copilot" });
 			await expect(
-				service().resolveSelection({ harness: "gemini", model: "x/y" }),
+				service().resolveSelection({ harness: "copilot", model: "x/y" }),
 			).resolves.toMatchObject({ runnable: false, failure: "model-unsupported" });
 		});
 	});
@@ -1056,18 +1056,18 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("marks runnable only what starts and whose last check answered", async () => {
-		process.env.PATH = pathWith("opencode", "gemini");
+		process.env.PATH = pathWith("opencode", "copilot");
 		const { svc, models } = runtimeService();
-		models.rememberCheck("gemini", { outcome: "sign-in-needed", detail: "sign in needed", servedModel: null, effort: null, images: false });
+		models.rememberCheck("copilot", { outcome: "sign-in-needed", detail: "sign in needed", servedModel: null, effort: null, images: false });
 		const rows = Object.fromEntries((await svc.getStatus()).harnesses.map((h) => [h.id, h.runnable]));
-		expect(rows).toMatchObject({ opencode: true, gemini: false, codex: false, local: false });
+		expect(rows).toMatchObject({ opencode: true, copilot: false, codex: false, local: false });
 	});
 
 	it("auto never picks an agent whose check failed; a pin to it still holds", async () => {
-		process.env.PATH = pathWith("opencode", "gemini");
+		process.env.PATH = pathWith("opencode", "copilot");
 		const { svc, models } = runtimeService();
 		models.rememberCheck("opencode", { outcome: "failed-to-start", detail: "failed to start", servedModel: null, effort: null, images: false });
-		expect(await svc.resolveSelection()).toMatchObject({ runnable: true, harness: "gemini" });
+		expect(await svc.resolveSelection()).toMatchObject({ runnable: true, harness: "copilot" });
 		await svc.updateSettings({ harness: "opencode" });
 		expect(await svc.resolveSelection()).toMatchObject({ runnable: true, harness: "opencode" });
 	});
@@ -1612,7 +1612,7 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 			harness: "codex",
 			auto: true,
 		});
-		const unreadFirst = world(["opencode", "qwen"], [], { providers: null });
+		const unreadFirst = world(["opencode", "cursor-agent"], [], { providers: null });
 		expect(await unreadFirst.svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
 			harness: "opencode",
@@ -1621,10 +1621,10 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 	});
 
 	it("a signed-out agent is the last resort: it loses to a never-checked one, and starts alone with today's warning", async () => {
-		const both = world(["opencode", "qwen"], [], { providers: ["Ollama Cloud"] });
+		const both = world(["opencode", "cursor-agent"], [], { providers: ["Ollama Cloud"] });
 		expect(await both.svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
-			harness: "qwen",
+			harness: "cursor",
 			auto: true,
 		});
 		const alone = world(["opencode"], [], { providers: ["Ollama Cloud"] });
@@ -1635,12 +1635,12 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 	});
 
-	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Qwen Code", async () => {
-		const { svc } = world(["opencode", "qwen"], ["qwen"]);
+	it("an alert-started run keeps the first runnable agent whose login is known, a person-started one takes the checked Cursor", async () => {
+		const { svc } = world(["opencode", "cursor-agent"], ["cursor"]);
 		expect(await svc.resolveSelection()).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(await svc.resolveSelection({}, { personStarted: true })).toEqual({
 			runnable: true,
-			harness: "qwen",
+			harness: "cursor",
 			auto: true,
 		});
 	});
@@ -1701,9 +1701,9 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 		});
 
 		it("refuses an agent whose check has no isolation, without checking it", async () => {
-			const { svc, probe } = world(["qwen"], []);
-			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(HarnessSettingsError);
-			await expect(svc.backgroundCheck("qwen")).rejects.toThrow(/Qwen Code/);
+			const { svc, probe } = world(["cursor-agent"], []);
+			await expect(svc.backgroundCheck("cursor")).rejects.toThrow(HarnessSettingsError);
+			await expect(svc.backgroundCheck("cursor")).rejects.toThrow(/Cursor/);
 			expect(probe.check).not.toHaveBeenCalled();
 		});
 

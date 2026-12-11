@@ -27,8 +27,6 @@ export interface LocalDefaultOptions {
 	platform?: NodeJS.Platform;
 	/** Claude Code's managed-settings directory; this platform's by default. */
 	claudeManagedDir?: string | null;
-	/** Gemini CLI's system settings file; `/etc/gemini-cli/settings.json` on Linux by default. */
-	geminiSystemFile?: string | null;
 	/** A file that could not be parsed, for the host's debug log. */
 	onDebug?: (message: string) => void;
 }
@@ -173,46 +171,6 @@ function codex(
 	return { permission };
 }
 
-/** `general.defaultApprovalMode` values; `plan` has no level (#907). */
-const GEMINI_LEVEL: Record<string, AccessLevel> = {
-	default: "supervised",
-	auto_edit: "auto-edits",
-	yolo: "full-access",
-};
-
-function gemini(
-	env: NodeJS.ProcessEnv,
-	home: string,
-	opts: LocalDefaultOptions,
-): LocalDefault {
-	const user = join(env.GEMINI_CLI_HOME ?? home, ".gemini", "settings.json");
-	const system =
-		opts.geminiSystemFile !== undefined
-			? opts.geminiSystemFile
-			: (opts.platform ?? process.platform) === "linux"
-				? "/etc/gemini-cli/settings.json"
-				: null;
-	let found: { value: string; file: string } | null = null;
-	for (const file of [user, system]) {
-		if (!file) continue;
-		const value = at(
-			readJsonc(file, opts.onDebug),
-			"general",
-			"defaultApprovalMode",
-		);
-		if (typeof value === "string") found = { value, file };
-	}
-	if (!found) return NONE;
-	const { value } = found;
-	const file = shown(found.file, home);
-	const permission: Permission = {
-		level: GEMINI_LEVEL[value] ?? null,
-		file,
-		value,
-	};
-	return { permission };
-}
-
 /** What the user's own settings file names for `harness`'s permission level; OpenCode's is not read. */
 export function localDefault(
 	harness: HarnessId,
@@ -226,8 +184,6 @@ export function localDefault(
 				return claude(env, home, opts);
 			case "codex":
 				return codex(env, home, opts.onDebug);
-			case "gemini":
-				return gemini(env, home, opts);
 			default:
 				return NONE;
 		}

@@ -45,7 +45,7 @@ export const welcomeSearch = (s: Record<string, unknown>): WelcomeSearch => ({
 
 export const WELCOME_TITLE = "Start from the projects you already work in";
 
-/** "Claude Code, Codex and Gemini CLI". */
+/** "Claude Code, Codex and Cursor". */
 export const listedNames = (names: readonly string[]) =>
 	names.length < 2
 		? (names[0] ?? "")

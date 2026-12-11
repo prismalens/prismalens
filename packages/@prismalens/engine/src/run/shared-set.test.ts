@@ -97,16 +97,16 @@ describe("deliverShared (#1180 §3.3)", () => {
 		const s = await stdio();
 		const notes = async (stored: SharedMcpServerStored, agent: string, o: { ownNames?: string[]; runFile?: boolean } = {}) =>
 			(await deliverShared([stored], agent, { http: true, ownNames: o.ownNames ?? [], ...(o.runFile ? { runFile: true } : {}) })).items[0]?.note;
-		expect(await notes(s, "gemini")).toBe("Not a recipient");
+		expect(await notes(s, "grok")).toBe("Not a recipient");
 		expect(await notes({ ...s, valuesFor: "an-older-hash" }, "codex")).toBe("Not sent: needs values");
 		expect(await notes({ ...s, values: { TOKEN: VALUE } }, "codex")).toBe("Not sent: needs values");
 		expect(await notes(s, "codex", { ownNames: ["pl-docs"] })).toBe("Not sent: name taken");
 	});
 
 	it("gives an agent with a run file its servers as ${PL_SV_...} references, with each value only in the env they read", async () => {
-		const s = await stdio({ recipients: ["deepagents"] });
-		const w = http({ recipients: ["deepagents"] });
-		const out = await deliverShared([s, w], "deepagents", { http: true, ownNames: [], runFile: true });
+		const s = await stdio({ recipients: ["grok"] });
+		const w = http({ recipients: ["grok"] });
+		const out = await deliverShared([s, w], "grok", { http: true, ownNames: [], runFile: true });
 		const command = s.def.type === "stdio" ? s.def.command : "";
 		expect([out.servers, out.items.map((i) => i.state)]).toEqual([[], ["loads", "loads"]]);
 		expect(out.runFile).toEqual({
@@ -126,19 +126,19 @@ describe("deliverShared (#1180 §3.3)", () => {
 		expect(out.hidden).toEqual(expect.arrayContaining([VALUE, "db-secret-arg", "q-secret", "Bearer h-secret"]));
 	});
 
-	it("a run file's servers expand, as deepagents expands them, to exactly what ACP sends, whatever a value or a literal holds", async () => {
-		// deepagents-code 0.2.1 `_interpolate_env`: one pass of `${VAR}`, so a value's own `${...}` stays as it is.
+	it("a run file's servers expand once to exactly what ACP sends, whatever a value or a literal holds", async () => {
+		// One pass leaves placeholders that appear inside interpolated values untouched.
 		const expand = (text: string, env: Record<string, string>) =>
 			text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, k: string) => env[k] ?? "");
 		const key = "a&b+c#d=e%f g${PL_SV_WEB_2}";
 		const w = http({
-			recipients: ["deepagents", "claude-code"],
+			recipients: ["grok", "claude-code"],
 			def: { type: "http", url: "https://mcp.example/v1?fixed=${HOME}", query: ["key"], headers: ["Authorization"] },
 			values: { key, Authorization: "Bearer h-secret" },
 		});
-		const s = await stdio({ recipients: ["deepagents", "claude-code"] });
+		const s = await stdio({ recipients: ["grok", "claude-code"] });
 		const literal = { ...s, def: { ...s.def, args: ["--root=${HOME}", { value: "DB_ARG" }] } } as SharedMcpServerStored;
-		const viaFile = await deliverShared([w, literal], "deepagents", { http: true, ownNames: [], runFile: true });
+		const viaFile = await deliverShared([w, literal], "grok", { http: true, ownNames: [], runFile: true });
 		const viaAcp = await deliverShared([w, literal], "claude-code", { http: true, ownNames: [] });
 		const env = viaFile.runFile?.env ?? {};
 		const web = viaFile.runFile?.servers["pl-web"] as { url: string };

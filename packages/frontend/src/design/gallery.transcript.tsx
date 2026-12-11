@@ -612,7 +612,7 @@ export const transcriptGallery: GallerySection[] = [
 				<div className="flex gap-4">
 					<ContextMeter usage={{ used: 152_000, size: 200_000 }} autoAt={85} />
 					<ContextMeter usage={{ used: 174_000, size: 200_000 }} autoAt={85} />
-					<ContextMeter usage={null} agent="Gemini CLI" />
+					<ContextMeter usage={null} agent="Cursor" />
 					{/* Opens the /context dialog with its categories and Compact. */}
 					<span data-testid="gallery-context-dialog" className="contents">
 						<ContextMeter

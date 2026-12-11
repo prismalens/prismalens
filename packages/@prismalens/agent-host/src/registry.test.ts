@@ -11,7 +11,6 @@ import {
 	AGENT_REGISTRY,
 	AGENT_ROWS,
 	factMismatches,
-	GATEWAY_RUN_FILE,
 	isSafeGatewayUrl,
 	levelOfAgentMode,
 	MODE_NAMES,
@@ -60,12 +59,6 @@ describe("levels", () => {
 				auto: ["agent", null, "acp-config"],
 				"full-access": ["agent-full-access", null, "acp-config"],
 			},
-			gemini: {
-				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["autoEdit", null, "acp-mode"],
-				auto: ["default", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
-			},
 			cursor: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
@@ -84,31 +77,7 @@ describe("levels", () => {
 				auto: [null, null, "none"],
 				"full-access": [null, null, "none"],
 			},
-			kiro: {
-				supervised: [null, null, "none"],
-				"auto-edits": [null, null, "none"],
-				auto: [null, null, "none"],
-				"full-access": [null, null, "none"],
-			},
 			grok: {
-				supervised: [null, null, "none"],
-				"auto-edits": [null, null, "none"],
-				auto: [null, null, "none"],
-				"full-access": [null, null, "none"],
-			},
-			qwen: {
-				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["auto-edit", null, "acp-mode"],
-				auto: ["auto", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
-			},
-			goose: {
-				supervised: ["approve", null, "acp-mode"],
-				"auto-edits": ["approve", null, "acp-mode"],
-				auto: ["smart_approve", null, "acp-mode"],
-				"full-access": ["auto", null, "acp-mode"],
-			},
-			deepagents: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
 				auto: [null, null, "none"],
@@ -191,28 +160,8 @@ describe("registry facts", () => {
 			expect(AGENT_REGISTRY[id].facts?.systemPromptVia, id).toBeUndefined();
 	});
 
-	it("starts Gemini with --acp alone and forces no folder trust (#848)", () => {
-		const env = { configDir: "c", dataDir: "d", cwd: "w" };
-		expect(AGENT_REGISTRY.gemini.acpArgs(env)).toEqual(["--acp"]);
-		expect(AGENT_REGISTRY.gemini.acpEnv(env)).toEqual({});
-	});
-
-	it("hands deepagents the gateway by --mcp-config once launch marks the run file, and nothing without one (#848)", () => {
-		const row = AGENT_REGISTRY.deepagents;
-		const env = { configDir: "/run/config", dataDir: "d", cwd: "w" };
-		expect(row.gatewayDelivery).toBe("mcp-config-file");
-		expect(row.acpArgs(env)).toEqual(["--acp"]);
-		expect(row.configFiles?.(env)).toEqual({});
-		const gateway = { url: "http://127.0.0.1:9/mcp", token: "tok", name: "prismalens-x" };
-		expect(row.acpArgs({ ...env, gateway, runFile: true })).toEqual([
-			"--acp",
-			"--mcp-config",
-			`/run/config/${GATEWAY_RUN_FILE}`,
-		]);
-		expect(row.acpArgs({ ...env, configDir: "C:\\run\\config", gateway, runFile: true }).at(-1)).toBe(
-			`C:\\run\\config\\${GATEWAY_RUN_FILE}`,
-		);
-		expect(AGENT_IDS.filter((a) => AGENT_REGISTRY[a].gatewayDelivery)).toEqual(["deepagents"]);
+	it("ships no built-in agent that needs MCP run-file delivery", () => {
+		expect(AGENT_IDS.filter((id) => AGENT_REGISTRY[id].gatewayDelivery === "mcp-config-file")).toEqual([]);
 	});
 
 	it("keeps userSetup a setting with more than one value", () => {
@@ -259,20 +208,14 @@ describe("registry facts", () => {
 describe("agent facts (#1101)", () => {
 	it("give every probed row its four probed facts, with no version stamp: the probe asserts them live", () => {
 		const rows = AGENT_IDS.filter((id) => AGENT_REGISTRY[id].facts);
-		// deepagents gained its facts in 395d70363.
 		expect(rows).toEqual([
 			"opencode",
 			"claude-code",
 			"codex",
-			"gemini",
 			"cursor",
 			"antigravity",
 			"copilot",
-			"kiro",
 			"grok",
-			"qwen",
-			"goose",
-			"deepagents",
 		]);
 		const seen = rows.map((id) => {
 			const f = AGENT_REGISTRY[id].facts;
@@ -283,7 +226,7 @@ describe("agent facts (#1101)", () => {
 	});
 
 	it("read probed facts from initialize as the engine does, and name each one an answer contradicts", () => {
-		const facts = AGENT_REGISTRY.gemini.facts;
+		const facts = AGENT_REGISTRY.copilot.facts;
 		const init = {
 			agentCapabilities: {
 				promptCapabilities: { image: true, embeddedContext: true },
@@ -334,14 +277,10 @@ describe("agent facts (#1101)", () => {
 			"opencode",
 			"claude-code",
 			"codex",
-			"gemini",
 			"cursor",
 			"antigravity",
 			"copilot",
 			"grok",
-			"qwen",
-			"goose",
-			"deepagents",
 		]);
 	});
 });

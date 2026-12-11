@@ -39,7 +39,7 @@ const { posix } = await import("node:path");
 const { OpGate } = await import("./gate.js");
 const F = await import("./__fixtures__/fake-disk.js");
 const { FakeDisk, NOW, DAY, row, found } = F;
-const scanDeps = F.scanDepsFor(F.scanAgents(["claude-code", "codex", "gemini"]));
+const scanDeps = F.scanDepsFor(F.scanAgents(["claude-code", "codex", "opencode"]));
 type HistoryResult = import("@prismalens/agent-host/registry").HistoryResult;
 type ExecFileOptions = import("node:child_process").ExecFileOptions;
 type ExecFileCallback = (error: import("node:child_process").ExecFileException | null, stdout: string, stderr: string) => void;
@@ -86,7 +86,7 @@ describe("selection (#1239 (b) 1)", () => {
 			row("/w/wt2", NOW, 2), row("/w/wt3", NOW - 5 * DAY), row("/tmp/vitest-123", NOW), row("/w/gone", NOW),
 			row("//host/share/x", NOW), row("\\\\host\\share\\y", NOW), row("/w/netlink", NOW), row("/w/plain", NOW - 10 * DAY),
 		),
-		gemini: found(row("/home/u", NOW), row("/", NOW), row("/home/u/.prismalens/x", NOW), row("/home/u/.claude/projects/b", NOW)),
+		opencode: found(row("/home/u", NOW), row("/", NOW), row("/home/u/.prismalens/x", NOW), row("/home/u/.claude/projects/b", NOW)),
 	};
 
 	it("lists exactly the main checkout (all its agents, newest last use) and the plain folder", async () => {
@@ -122,7 +122,7 @@ describe("selection (#1239 (b) 1)", () => {
 		expect([...out.agents].sort((a, b) => a.agent.localeCompare(b.agent))).toEqual([
 			{ agent: "claude-code", name: "Claude Code", state: "found", found: 1, cutShort: false },
 			{ agent: "codex", name: "Codex", state: "found", found: 2, cutShort: false },
-			{ agent: "gemini", name: "Gemini CLI", state: "none", found: 0, cutShort: false },
+			{ agent: "opencode", name: "OpenCode", state: "none", found: 0, cutShort: false },
 		]);
 	});
 });
@@ -163,10 +163,10 @@ describe("merging by canonical path (#1239 (b) 3)", () => {
 		]);
 	});
 
-	it("shows a Gemini lower-cased Windows key with the disk's own case", async () => {
+	it("shows a lower-cased Windows key with the disk's own case", async () => {
 		const d = new FakeDisk("win32");
 		d.dir("C:\\Code\\MyApp");
-		const out = await new ProjectScanner(scanDeps(d, { gemini: found(row("c:\\code\\myapp", NOW)) })).scan(() => false);
+		const out = await new ProjectScanner(scanDeps(d, { opencode: found(row("c:\\code\\myapp", NOW)) })).scan(() => false);
 		expect(out.candidates.map((c) => [c.path, c.name])).toEqual([["C:\\Code\\MyApp", "MyApp"]]);
 	});
 });
@@ -243,7 +243,7 @@ describe("order, limit and pre-check (#1239 (b) 5, (a) 4)", () => {
 		const d = new FakeDisk();
 		d.dir("/w/dated").dir("/w/undated");
 		const out = await new ProjectScanner(
-			scanDeps(d, { gemini: found(row("/w/undated", null), row("/w/dated", NOW - 300 * DAY)) }),
+			scanDeps(d, { opencode: found(row("/w/undated", null), row("/w/dated", NOW - 300 * DAY)) }),
 		).scan(() => false);
 		expect(out.candidates.map((c) => [c.path, c.lastUsed])).toEqual([["/w/dated", NOW - 300 * DAY], ["/w/undated", null]]);
 	});
@@ -414,14 +414,14 @@ describe("deadline (#1239 (a) 10)", () => {
 
 	it("answers within 5.5 s with the other agents' rows, partial for the stalled and the slow, never over 2 file operations; BUSY until the stall ends; then the full list", async () => {
 		const d = new FakeDisk();
-		d.dir("/w/claude").dir("/w/codex").dir("/w/gem");
+		d.dir("/w/claude").dir("/w/codex").dir("/w/opencode");
 		const stalled = stalledReader();
 		let slowDone = false;
 		const slow = (): ReaderRun => {
 			const result = new Promise<HistoryResult>((r) =>
 				setTimeout(() => {
 					slowDone = true;
-					r(found(row("/w/gem", NOW - 2 * DAY)));
+					r(found(row("/w/opencode", NOW - 2 * DAY)));
 				}, 7_000),
 			);
 			return { result, stop: () => {}, exited: result };
@@ -429,7 +429,7 @@ describe("deadline (#1239 (a) 10)", () => {
 		const deps = scanDeps(d, {
 			"claude-code": (g) => stalled.start(g),
 			codex: found(row("/w/codex", NOW)),
-			gemini: slow,
+			opencode: slow,
 		});
 		const scanner = new ProjectScanner(deps);
 
@@ -453,7 +453,7 @@ describe("deadline (#1239 (a) 10)", () => {
 		expect(lines).toEqual({
 			"claude-code": ["partial", true],
 			codex: ["found", false],
-			gemini: ["partial", true],
+			opencode: ["partial", true],
 		});
 		expect(stalled.stop).toHaveBeenCalled();
 		expect(stalled.gate().peak()).toBeLessThanOrEqual(2);
@@ -470,10 +470,10 @@ describe("deadline (#1239 (a) 10)", () => {
 			F.answered(
 				agent.id === "claude-code" ? found(row("/w/claude", NOW - DAY))
 					: agent.id === "codex" ? found(row("/w/codex", NOW))
-						: found(row("/w/gem", NOW - 2 * DAY)),
+						: found(row("/w/opencode", NOW - 2 * DAY)),
 			);
 		const full = await scanner.scan(() => false);
-		expect(full.candidates.map((c) => c.path)).toEqual(["/w/codex", "/w/claude", "/w/gem"]);
+		expect(full.candidates.map((c) => c.path)).toEqual(["/w/codex", "/w/claude", "/w/opencode"]);
 		expect(full.agents.map((a) => a.state)).toEqual(["found", "found", "found"]);
 	}, 20_000);
 
@@ -501,18 +501,11 @@ describe("an agent's own data folder is never a project (#1239)", () => {
 		return paths.map((p) => [p, ex.has(p)]);
 	};
 
-	it("excludes goose's ~/.local/share/goose and Gemini CLI's ~/.cache/.gemini on linux, and still offers /w/plain", async () => {
-		expect(await excludedUnder({}, ["/home/u/.local/share/goose/proj", "/home/u/.cache/.gemini/tmp/proj", "/w/plain"])).toEqual([
-			["/home/u/.local/share/goose/proj", true],
-			["/home/u/.cache/.gemini/tmp/proj", true],
+	it("excludes OpenCode's ~/.local/share/opencode on linux, and still offers /w/plain", async () => {
+		expect(await excludedUnder({}, ["/home/u/.local/share/opencode/tmp/proj", "/w/plain"])).toEqual([
+			["/home/u/.local/share/opencode/tmp/proj", true],
 			["/w/plain", false],
 		]);
 	});
 
-	it("excludes /g/data under GOOSE_PATH_ROOT=/g, and still offers /g/proj", async () => {
-		expect(await excludedUnder({ GOOSE_PATH_ROOT: "/g" }, ["/g/data/proj", "/g/proj"])).toEqual([
-			["/g/data/proj", true],
-			["/g/proj", false],
-		]);
-	});
 });

@@ -30,28 +30,26 @@ describe("resolveHarnessSelection", () => {
 	});
 
 	it("auto-selects the first harness on PATH in registry order", () => {
-		const s = resolveHarnessSelection({ isOnPath: onPath(["gemini", "opencode"]) });
+		const s = resolveHarnessSelection({ isOnPath: onPath(["copilot", "opencode"]) });
 		expect(s).toMatchObject({ runnable: true, harness: "opencode", auto: true });
 	});
 
 	it("auto-selects a harness no compatibility run has tested", () => {
-		const s = resolveHarnessSelection({ isOnPath: onPath(["gemini"]) });
-		expect(s).toMatchObject({ runnable: true, harness: "gemini", auto: true });
+		const s = resolveHarnessSelection({ isOnPath: onPath(["copilot"]) });
+		expect(s).toMatchObject({ runnable: true, harness: "copilot", auto: true });
 	});
 
 	it("honours a pin to an installed harness", () => {
-		const s = resolveHarnessSelection({ envHarness: "gemini", isOnPath: onPath(["gemini"]) });
-		expect(s).toMatchObject({ runnable: true, harness: "gemini", auto: false });
+		const s = resolveHarnessSelection({ envHarness: "copilot", isOnPath: onPath(["copilot"]) });
+		expect(s).toMatchObject({ runnable: true, harness: "copilot", auto: false });
 	});
 
 	it.each([
 		["cursor", "cursor-agent"],
 		["antigravity", "agy_acp_server"],
 		["copilot", "copilot"],
-		["kiro", "kiro-cli"],
+		["codex", "codex-acp"],
 		["grok", "grok"],
-		["qwen", "qwen"],
-		["goose", "goose"],
 	])("honours a PRISMALENS_HARNESS pin to %s when %s is on PATH (#1235, #1236)", (harness, binary) => {
 		const s = resolveHarnessSelection({ envHarness: harness, isOnPath: onPath([binary]) });
 		expect(s).toMatchObject({ runnable: true, harness, auto: false });
@@ -92,15 +90,10 @@ describe("resolveHarnessSelection", () => {
 			"opencode",
 			"claude-code",
 			"codex",
-			"gemini",
 			"cursor",
 			"antigravity",
 			"copilot",
-			"kiro",
 			"grok",
-			"qwen",
-			"goose",
-			"deepagents",
 			"local",
 		]);
 		// Read from the registry: a pin-bump PR moves `tested`, and this test must not need editing (#914).
@@ -221,32 +214,39 @@ describe.skipIf(process.platform === "win32")("resolveOnPath", () => {
 	});
 
 	it("skips a Windows install under WSL and keeps it outside WSL (#673 w8)", () => {
-		const shim = "/mnt/c/Users/me/AppData/Roaming/npm/gemini";
+		const shim = "/mnt/c/Users/me/AppData/Roaming/npm/copilot";
 		const path = "/mnt/c/Users/me/AppData/Roaming/npm:/usr/local/bin";
 		const only = (...paths: string[]) => ({ isExecutable: (p: string) => paths.includes(p) });
 		const wsl = { WSL_DISTRO_NAME: "Ubuntu" };
 
-		expect(resolveOnPath("gemini", path, { env: wsl, ...only(shim) })).toBeNull();
-		expect(windowsInstallOnPath("gemini", path, { env: wsl, ...only(shim) })).toBe(shim);
+		expect(resolveOnPath("copilot", path, { env: wsl, ...only(shim) })).toBeNull();
+		expect(windowsInstallOnPath("copilot", path, { env: wsl, ...only(shim) })).toBe(shim);
 		// A copy in the distro wins and nothing is reported as Windows-only.
-		const linux = "/usr/local/bin/gemini";
-		expect(resolveOnPath("gemini", path, { env: wsl, ...only(shim, linux) })).toBe(linux);
-		expect(windowsInstallOnPath("gemini", path, { env: wsl, ...only(shim, linux) })).toBeNull();
+		const linux = "/usr/local/bin/copilot";
+		expect(resolveOnPath("copilot", path, { env: wsl, ...only(shim, linux) })).toBe(linux);
+		expect(windowsInstallOnPath("copilot", path, { env: wsl, ...only(shim, linux) })).toBeNull();
 
-		expect(resolveOnPath("gemini", path, { env: {}, ...only(shim) })).toBe(shim);
-		expect(windowsInstallOnPath("gemini", path, { env: {}, ...only(shim) })).toBeNull();
+		expect(resolveOnPath("copilot", path, { env: {}, ...only(shim) })).toBe(shim);
+		expect(windowsInstallOnPath("copilot", path, { env: {}, ...only(shim) })).toBeNull();
 	});
+});
 
+describe("listHarnessStatus", () => {
 	it("lists the Windows-only path on a row that is not installed", () => {
+		const windowsInstall = (bin: string) => (bin === "copilot" ? "/mnt/c/npm/copilot" : null);
 		const rows = listHarnessStatus({
 			isOnPath: onPath([]),
-			windowsInstall: (bin) => (bin === "gemini" ? "/mnt/c/npm/gemini" : null),
+			windowsInstall,
 		});
-		expect(rows.find((r) => r.binary === "gemini")).toMatchObject({
+		expect(rows.find((r) => r.binary === "copilot")).toMatchObject({
 			installed: false,
-			windowsOnlyPath: "/mnt/c/npm/gemini",
+			windowsOnlyPath: "/mnt/c/npm/copilot",
 		});
-		expect(listHarnessStatus({ isOnPath: onPath(["gemini"]) }).every((r) => r.windowsOnlyPath === null)).toBe(true);
+		const installed = listHarnessStatus({ isOnPath: onPath(["copilot"]), windowsInstall });
+		expect(installed.find((r) => r.binary === "copilot")).toMatchObject({
+			installed: true,
+			windowsOnlyPath: null,
+		});
 	});
 });
 
@@ -368,7 +368,7 @@ describe("binary paths and the local agent (#907)", () => {
 		const by = Object.fromEntries(rows.map((r) => [r.id, r]));
 		expect(by.opencode?.installed).toBe(true);
 		expect(by.local?.installed).toBe(true);
-		expect(by.gemini?.installed).toBe(false);
+		expect(by.copilot?.installed).toBe(false);
 		expect(by["claude-code"]).toMatchObject({
 			cliBinary: "claude",
 			configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
@@ -378,10 +378,10 @@ describe("binary paths and the local agent (#907)", () => {
 
 	it("auto skips an agent whose check failed, and a pin still holds", () => {
 		const input = {
-			isOnPath: onPath(["opencode", "gemini"]),
+			isOnPath: onPath(["opencode", "copilot"]),
 			isRunnable: (id: string) => id !== "opencode",
 		};
-		expect(resolveHarnessSelection(input)).toMatchObject({ runnable: true, harness: "gemini", auto: true });
+		expect(resolveHarnessSelection(input)).toMatchObject({ runnable: true, harness: "copilot", auto: true });
 		expect(resolveHarnessSelection({ ...input, envHarness: "opencode" })).toMatchObject({
 			runnable: true,
 			harness: "opencode",
@@ -390,10 +390,10 @@ describe("binary paths and the local agent (#907)", () => {
 
 	it("comes last in auto order", () => {
 		const s = resolveHarnessSelection({
-			isOnPath: onPath(["dcode"]),
+			isOnPath: onPath(["codex-acp"]),
 			localAgent: { command: "/usr/bin/node", args: [] },
 			isExecutable: () => true,
 		});
-		expect(s).toMatchObject({ harness: "deepagents" });
+		expect(s).toMatchObject({ harness: "codex" });
 	});
 });

@@ -7,12 +7,6 @@
 		"answer": "deny"
 	},
 	"expect": "gateway",
-	"agents": {
-		"gemini": {
-			"expect": "report",
-			"why": "gemini's permission ask for an MCP tool names no server (its title can be the call's own command argument), so PrismaLens cannot tell its own tool apart: a supervised run shows the card, an unattended one refuses"
-		}
-	},
 	"gateway": {
 		"calls": [
 			{

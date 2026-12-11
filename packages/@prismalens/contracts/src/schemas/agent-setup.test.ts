@@ -72,7 +72,7 @@ describe("heldSharedRevision (#1180 §3.3)", () => {
 		expect([
 			heldSharedRevision(thread, "opencode"),
 			heldSharedRevision(thread.slice(0, 5), "claude-code"),
-			heldSharedRevision(thread, "gemini"),
+			heldSharedRevision(thread, "grok"),
 			heldSharedRevision(thread.slice(0, 5)),
 		]).toEqual(["r1", "r3", null, "r3"]);
 	});

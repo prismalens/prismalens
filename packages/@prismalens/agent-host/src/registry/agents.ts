@@ -6,14 +6,9 @@ import { claudeCode } from "./agents/claude-code.js";
 import { codex } from "./agents/codex.js";
 import { copilot } from "./agents/copilot.js";
 import { cursor } from "./agents/cursor.js";
-import { deepagents } from "./agents/deepagents.js";
-import { gemini } from "./agents/gemini.js";
-import { goose } from "./agents/goose.js";
 import { grok } from "./agents/grok.js";
-import { kiro } from "./agents/kiro.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
-import { qwen } from "./agents/qwen.js";
 import type { AgentFacts } from "./facts.js";
 import type { HistorySpec } from "./history.js";
 import type { Isolation } from "./isolation.js";
@@ -23,15 +18,10 @@ export const AGENT_IDS = [
 	"opencode",
 	"claude-code",
 	"codex",
-	"gemini",
 	"cursor",
 	"antigravity",
 	"copilot",
-	"kiro",
 	"grok",
-	"qwen",
-	"goose",
-	"deepagents",
 	"local",
 ] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
@@ -137,8 +127,6 @@ export interface AgentDescriptor {
 	modelVia: "acp" | "unsupported";
 	/** ACP `authenticate` methods, first match wins; absent, the agent signs itself in (#1235). */
 	authenticate?: readonly AuthenticateMethod[];
-	/** Text in a refused `session/new` that means signed out, where the agent words it in its own terms. */
-	signedOutText?: RegExp;
 	/** Its handshake answers signed out: credentials are checked at the first prompt turn. */
 	signInAtFirstTurn?: boolean;
 	/** The host env var naming the model the agent runs when the host sets none. */
@@ -186,15 +174,10 @@ export const AGENT_ROWS = [
 	opencode,
 	claudeCode,
 	codex,
-	gemini,
 	cursor,
 	antigravity,
 	copilot,
-	kiro,
 	grok,
-	qwen,
-	goose,
-	deepagents,
 	local,
 ] as const satisfies readonly AgentDescriptor[];
 

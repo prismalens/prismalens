@@ -608,7 +608,7 @@ describe("provider stop docks and controls (#1101)", () => {
 		const onSwitchAgent = vi.fn();
 		const switchChoices = {
 			models: [{ id: "claude-3-5-haiku", label: "Claude 3.5 Haiku" }],
-			agents: [{ id: "gemini", label: "Gemini CLI" }],
+			agents: [{ id: "copilot", label: "GitHub Copilot" }],
 		};
 		const limit: ThreadLimit = {
 			since: "2026-11-11T15:00:00.000Z",
@@ -667,11 +667,11 @@ describe("provider stop docks and controls (#1101)", () => {
 		const agentItem = document.querySelector(
 			'[data-testid="limit-dock-switch-agent"]',
 		) as HTMLElement;
-		expect(agentItem?.textContent).toBe("Gemini CLI");
+		expect(agentItem?.textContent).toBe("GitHub Copilot");
 		await act(async () => {
 			agentItem.click();
 		});
-		expect(onSwitchAgent).toHaveBeenCalledWith("gemini");
+		expect(onSwitchAgent).toHaveBeenCalledWith("copilot");
 	});
 });
 

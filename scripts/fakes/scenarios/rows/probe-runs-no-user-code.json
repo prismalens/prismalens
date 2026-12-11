@@ -7,13 +7,11 @@
 	"markers": {
 		"claude-code": ["mcp-project", "mcp-user", "project-hook", "user-hook"],
 		"codex": ["mcp-plugin", "mcp-project", "mcp-user"],
-		"opencode": ["mcp-project", "mcp-user", "plugin"],
-		"gemini": ["mcp-project", "mcp-user"]
+		"opencode": ["mcp-project", "mcp-user", "plugin"]
 	},
 	"na": {
 		"cursor": "no documented switch: a background pass never starts it",
 		"antigravity": "no documented switch: a background pass never starts it",
-		"deepagents": "no documented switch: a background pass never starts it",
 		"local": "no documented switch: a background pass never starts it"
 	},
 	"fixtures": []

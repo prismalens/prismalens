@@ -13,15 +13,13 @@
 			"project-hook",
 			"user-hook",
 			"user-prompt-hook"
-		],
-		"gemini": ["mcp-project", "mcp-user"]
+		]
 	},
 	"na": {
 		"codex": "Codex 0.171.0 starts the user's, the repo's and plugins' MCP servers at a turn although CODEX_CONFIG turns them off",
 		"opencode": "OpenCode 1.19.6 loads the user's plugins at a turn although OPENCODE_PURE is set",
 		"cursor": "no clean profile",
 		"antigravity": "no clean profile",
-		"deepagents": "no clean profile",
 		"local": "no clean profile"
 	},
 	"fixtures": []

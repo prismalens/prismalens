@@ -34,13 +34,13 @@ function harnessRow(id: string, label: string, installed: boolean) {
 }
 
 const NOTHING_HARNESSES = [
-	harnessRow("deepagents", "deepagents", false),
+	harnessRow("opencode", "OpenCode", false),
 	harnessRow("claude-code", "Claude Code", false),
 	harnessRow("codex", "Codex", false),
 ];
 
 const RUNNABLE_HARNESSES = [
-	harnessRow("deepagents", "deepagents", true),
+	harnessRow("opencode", "OpenCode", true),
 	harnessRow("claude-code", "Claude Code", true),
 	harnessRow("codex", "Codex", false),
 ];
@@ -81,7 +81,7 @@ async function serveRunnableLlmAndHarnesses(page: Page) {
 				harnesses: RUNNABLE_HARNESSES,
 				selection: {
 					runnable: true,
-					harness: "deepagents",
+					harness: "opencode",
 					pinned: false,
 					pinnedBy: null,
 					blockedReason: null,

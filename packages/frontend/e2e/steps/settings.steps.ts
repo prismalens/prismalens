@@ -526,7 +526,7 @@ const groupRows = async (page: Page, tile: string) =>
 const SONNET = "anthropic/claude-sonnet-5-5";
 
 Given(
-	"OpenCode, Claude Code and Codex are installed and deepagents is not",
+	"OpenCode, Claude Code and Codex are installed and Grok Build is not",
 	async ({ page, agents, $test }) => {
 		await pickerScene(page, agents);
 		const { harnesses } = (await (
@@ -535,11 +535,12 @@ Given(
 			harnesses: { id: string; installed: boolean }[];
 		};
 		const on = Object.fromEntries(harnesses.map((h) => [h.id, h.installed]));
-		$test.skip(on.deepagents === true, "deepagents is on this machine's PATH");
-		expect([on.opencode, on["claude-code"], on.codex]).toEqual([
+		$test.skip(on.grok === true, "Grok Build is on this machine's PATH");
+		expect([on.opencode, on["claude-code"], on.codex, on.grok]).toEqual([
 			true,
 			true,
 			true,
+			false,
 		]);
 	},
 );
@@ -549,7 +550,7 @@ When("I open the picker in Settings, Models", async ({ page }) => {
 });
 
 Then(
-	"the rail has Starred, a tile per installed agent and Add agent, and none for deepagents",
+	"the rail has Starred, a tile per installed agent and Add agent, and none for Grok Build",
 	async ({ page }) => {
 		// An agent that cannot run has no tile (#907); Add agent sits apart at the rail's foot.
 		const names = await page

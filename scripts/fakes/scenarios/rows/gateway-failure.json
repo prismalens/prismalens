@@ -4,12 +4,6 @@
 	"title": "A PrismaLens tool's failure tells the agent what to do next, and the agent recovers",
 	"run": {},
 	"expect": "gateway",
-	"agents": {
-		"gemini": {
-			"expect": "report",
-			"why": "gemini checks the arguments against the input schema itself, so a bad call never reaches PrismaLens"
-		}
-	},
 	"gateway": {
 		"calls": [
 			{

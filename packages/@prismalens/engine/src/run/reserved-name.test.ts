@@ -61,13 +61,6 @@ describe("userServerByOurName (#1101)", () => {
 		expect(userServerByOurName("codex", env, cwd, fs)).toBe(path);
 	});
 
-	it("finds a prismalens server in the project's Gemini settings.json", () => {
-		const path = resolve(cwd, ".gemini", "settings.json");
-		expect(
-			userServerByOurName("gemini", env, cwd, memoryFs({ [path]: ours })),
-		).toBe(path);
-	});
-
 	it("finds a prismalens server under OpenCode's mcp key", () => {
 		const path = resolve(cwd, "opencode.json");
 		const fs = memoryFs({

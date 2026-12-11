@@ -104,13 +104,13 @@ describe("parseReset", () => {
 		expect(parseReset("Try again at Jan 1st, 2027 12:05 AM.", now)).toEqual(new Date(2027, 0, 1, 0, 5, 0));
 	});
 
-	it("reads Gemini's retry of five minutes or more", () => {
-		expect(parseReset("Please retry in 3600s.", now, "gemini")).toEqual(new Date(now.getTime() + 3_600_000));
-		expect(parseReset("Please retry in 10m", now, "gemini")).toEqual(new Date(now.getTime() + 600_000));
+	it("reads a Gemini CLI retry of five minutes or more on the local agent", () => {
+		expect(parseReset("Please retry in 3600s.", now, "local")).toEqual(new Date(now.getTime() + 3_600_000));
+		expect(parseReset("Please retry in 10m", now, "local")).toEqual(new Date(now.getTime() + 600_000));
 	});
 
 	it("names no time for a short retry or for nothing", () => {
-		expect(parseReset("Please retry in 20s.", now, "gemini")).toBeNull();
+		expect(parseReset("Please retry in 20s.", now, "local")).toBeNull();
 		expect(parseReset("You're out of extra usage", now)).toBeNull();
 		expect(parseReset("try again at 13:99 PM", now)).toBeNull();
 	});

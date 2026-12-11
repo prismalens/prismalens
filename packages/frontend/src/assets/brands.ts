@@ -44,19 +44,12 @@ export const BRANDS: readonly Brand[] = [
 		source: PRESS_KIT,
 	},
 	lobe("codex", "codex-color"),
-	lobe("gemini", "geminicli-color"),
 	{
 		id: "opencode",
 		files: { light: "opencode-light", dark: "opencode-dark" },
 		source:
 			"https://opencode.ai/brand/files/opencode-logo-transparent-light.svg",
 		min: { width: 16, height: 20 },
-	},
-	{
-		id: "deepagents",
-		files: { light: "deepagents", dark: "deepagents" },
-		source:
-			"https://github.com/langchain-ai/deepagents/blob/main/.github/images/logo-dark.svg",
 	},
 	{
 		id: "anthropic",

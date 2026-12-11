@@ -1,9 +1,0 @@
-{
-	"cli": {
-		"package": "@google/gemini-cli",
-		"version": "0.72.1",
-		"channel": "npm",
-		"bin": "gemini"
-	},
-	"tier": 2
-}

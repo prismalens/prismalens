@@ -153,12 +153,13 @@ test("check fetches a GitHub blob as its raw file", async () => {
 	]);
 });
 
-test("the shipped registry answers for Qwen Code's own sign-in", async () => {
-	const lines = termsLines(await loadAgents(), "qwen");
-	assert.deepEqual(lines.slice(0, 4), [
-		"qwen",
-		"  login (Qwen account): interactive-only",
-		'    "Modifying, copying, leasing, selling, distributing, or manipulating our Service; using bots to access the Service." https://qwen.ai/termsservice (read 2026-11-26)',
+test("the shipped registry answers for Claude Code's Coding Plan key", async () => {
+	const lines = termsLines(await loadAgents(), "claude-code");
+	assert.deepEqual(lines.slice(0, 5), [
+		"claude-code",
+		"  login (Claude account): allowed",
+		'    "Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code as described under *Can customers offer Claude Code in their products?* above." https://code.claude.com/docs/en/legal-and-compliance (read 2026-11-26)',
+		'    against: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK." https://code.claude.com/docs/en/agent-sdk/overview (read 2026-11-26)',
 		"  coding-plan (Alibaba Coding Plan key (sk-sp-)): interactive-only",
 	]);
 });

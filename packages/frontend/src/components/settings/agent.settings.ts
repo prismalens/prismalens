@@ -9,7 +9,7 @@ export const agentAgents = define.setting({
 	anchor: "harness-registry",
 	label: "Agents",
 	sentence: "The coding agents on this computer; add one or check it.",
-	also: "claude code codex opencode gemini install sign in",
+	also: "claude code codex opencode cursor install sign in",
 });
 
 export const agentSubAgentDepthAndConcurrency = define.setting({
