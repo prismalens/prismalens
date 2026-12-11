@@ -9,7 +9,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
 import { prisma } from "@prismalens/database";
-import express, { type RequestHandler } from "express";
+import express, { type ErrorRequestHandler, type RequestHandler } from "express";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as clock from "../core/clock.js";
 import {
@@ -232,6 +232,42 @@ describe("reportSlowSql", () => {
 			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-statement: WITH RECURSIVE c\(n\) AS \(SELECT 1 UNION ALL SELECT n \+ 1 FROM c WHERE n < 1000000\) SELECT count\(\*\) AS total FROM c$/,
 		);
 		expect(Number(match?.[1])).toBeGreaterThanOrEqual(100);
+	});
+
+	it("preserves a request statement's error and reports its SQL and run time once when it exceeds the threshold", async () => {
+		stopSql = reportSlowSql((l) => sqlLines.push(l), 100);
+		const sql =
+			"WITH RECURSIVE c(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM c WHERE n < 3000000) " +
+			"SELECT sum(CASE WHEN n = 3000000 THEN 9223372036854775807 ELSE n END) FROM c";
+		let rejection: unknown;
+		const router = express.Router();
+		router.get("/slow-failed-statement", async (_req, res) => {
+			await prisma.$queryRawUnsafe(sql);
+			res.sendStatus(200);
+		});
+		const onError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+			rejection = error;
+			res.sendStatus(500);
+		};
+		router.use(onError);
+		const port = await serve(router);
+
+		expect(await get(port, "/api/slow-failed-statement")).toBe(
+			"Internal Server Error",
+		);
+		expect(rejection).toMatchObject({
+			code: "P2010",
+			meta: {
+				driverAdapterError: { cause: { originalMessage: "integer overflow" } },
+			},
+		});
+
+		expect(sqlLines).toHaveLength(1);
+		const match = sqlLines[0]?.match(
+			/^Slow SQLite statement: ran (\d+)ms after waiting \d+ms behind 0 calls, for GET \/api\/slow-failed-statement: (.+)$/,
+		);
+		expect(Number(match?.[1])).toBeGreaterThanOrEqual(100);
+		expect(match?.[2]).toBe(sql);
 	});
 });
 
