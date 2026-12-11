@@ -1443,6 +1443,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	}, 120_000);
 	// ----- r9: the rerun of a first message that the provider refuses again is cut again -----
 
+	/** The row's error for a refusal before any tool ran: the message goes again, or it is skipped. */
+	const refusedNoTool = (harness: string | null) =>
+		`Not resumed: ${HARNESS_REGISTRY[harness as HarnessId].label}'s model provider refused the message ("Provider refused request (400): bad message"). Resume sends it again, or carry on without it.`;
+
 	/** Resume of a first-message cut, the rerun refused again: what the row says once it settles. */
 	async function secondRefusal(id: string, cut: { cutTurnId: string | null }, firstPrompts: () => string[]) {
 		expect((await resume(id, cut.cutTurnId)).status).toBe(200);
@@ -1464,7 +1468,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(again.cutCause).toBe("provider");
 		expect(again.cutTurnId).toEqual(expect.any(String));
 		expect(again.cutTurnId).not.toBe(cut.cutTurnId);
-		expect(again.error).toMatch(/^Not resumed: .+'s model provider refused to go on/);
+		expect(again.error).toBe(refusedNoTool(again.harness));
 		expect((await resume(id, again.cutTurnId)).status).toBe(200);
 		await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first message to go a third time", 40_000);
 	}, 120_000);
@@ -1489,7 +1493,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			expect(again.cutCause).toBe("provider");
 			expect(again.cutTurnId).toEqual(expect.any(String));
 			expect(again.cutTurnId).not.toBe(cut.cutTurnId);
-			expect(again.error).toMatch(/^Not resumed: .+'s model provider refused to go on/);
+			expect(again.error).toBe(refusedNoTool(again.harness));
 			expect((await resume(run.id, again.cutTurnId)).status).toBe(200);
 			await eventually(async () => agentPrompts(), (p) => p.length === 3, "the first prompt to go a third time", 40_000);
 		} finally {
