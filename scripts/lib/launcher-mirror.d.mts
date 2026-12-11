@@ -24,3 +24,13 @@ export function warmLauncher(
 	installDir: string,
 	version: string,
 ): Promise<string>;
+
+/** One cmd.exe command line with every part quoted. */
+export function cmdLine(parts: string[]): string;
+
+/** How to start the launcher: a quoted shell line for a Windows .cmd shim, direct elsewhere. */
+export function launcherCommand(
+	bin: string,
+	args: string[],
+	win?: boolean,
+): { command: string; args: string[]; shell: boolean };

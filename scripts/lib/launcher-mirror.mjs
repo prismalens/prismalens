@@ -410,6 +410,25 @@ export function prepareLauncher({ tgz, archive: source, work, releases }) {
 	return { root, baseUrl: pathToFileURL(root).href, launchers, archives };
 }
 
+/**
+ * One cmd.exe command line from a program and its arguments. Every part is quoted, so a space or a
+ * shell character such as `&` in a path stays part of it; a .cmd shim reads each with `%~1`.
+ * @param {string[]} parts
+ */
+export const cmdLine = (parts) => parts.map((a) => `"${a}"`).join(" ");
+
+/**
+ * How to start the `pl` launcher. On Windows it is a .cmd shim that only a shell starts, and a shell takes
+ * one string (`cmdLine`); elsewhere it runs directly.
+ * @param {string} bin
+ * @param {string[]} args
+ * @param {boolean} [win]
+ */
+export function launcherCommand(bin, args, win = WIN) {
+	if (!win) return { command: bin, args, shell: false };
+	return { command: cmdLine([bin, ...args]), args: [], shell: true };
+}
+
 /** The launcher command that unpacks its runtime: `pl --version` answers without installing (#1444). */
 export const WARM_ARGS = Object.freeze(["--help"]);
 
@@ -463,9 +482,14 @@ if (
 	}
 	const app = await warmLauncher(
 		(args) => {
-			const r = spawnSync(bin, args, {
+			const {
+				command,
+				args: rest,
+				shell,
+			} = launcherCommand(bin, args, WIN && /\.cmd$/i.test(bin));
+			const r = spawnSync(command, rest, {
 				encoding: "utf8",
-				shell: WIN && /\.cmd$/i.test(bin),
+				shell,
 				timeout: 600_000,
 			});
 			return {
