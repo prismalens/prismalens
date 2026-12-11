@@ -91,18 +91,19 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 		setSkipping(false);
 	};
 	const cutTurn = inv?.cut?.turnId;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: leaving the thread, or its cut changing, drops a skip still waiting and its error.
-	useEffect(
-		() => () => {
+	// A skip is offered for one thread's one cut: leaving either drops it and its error.
+	const skipScope = useRef("");
+	useEffect(() => {
+		skipScope.current = `${threadId}:${cutTurn}`;
+		return () => {
 			if (skipTimer.current) clearTimeout(skipTimer.current);
 			skipTimer.current = null;
 			skipToast.current?.dismiss();
 			skipToast.current = null;
 			setSkipping(false);
 			setResumeError(null);
-		},
-		[threadId, cutTurn],
-	);
+		};
+	}, [threadId, cutTurn]);
 	const limit = !live && threadId ? inv?.session?.limit : undefined;
 	const agent = harnesses.find((h) => h.id === inv?.harness);
 	const choices: SwitchChoices = {
