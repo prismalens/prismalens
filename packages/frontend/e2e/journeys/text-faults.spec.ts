@@ -1,107 +1,100 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
+// Areas (#1419): @area:design
 
-import { type Browser, chromium, type Page } from "@playwright/test";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-} from "vitest";
-import { countFaults, ratchetBreaks, textFaults } from "./journeys/text-faults";
+// biome-ignore lint/style/noRestrictedImports: These tests use setContent and create no app data.
+import { expect, type Page, test } from "@playwright/test";
+import { countFaults, ratchetBreaks, textFaults } from "./text-faults";
 
-describe("text faults in Chromium", () => {
-	let browser: Browser;
-	let page: Page;
-	beforeAll(async () => {
-		browser = await chromium.launch();
-	});
-	beforeEach(async () => {
-		page = await (await browser.newContext()).newPage();
-	});
-	afterEach(async () => {
-		await page.context().close();
-	});
-	afterAll(async () => {
-		await browser.close();
-	});
-	const check = async (html: string) => {
-		await page.setContent(html);
-		return page.evaluate(textFaults);
-	};
+async function check(page: Page, html: string) {
+	await page.setContent(html);
+	return page.evaluate(textFaults);
+}
+
+test.describe("text faults in Chromium", () => {
 	const text = "a very long piece of text";
-	it("reports horizontal cuts with the outside-in path", async () => {
+	test("reports horizontal cuts with the outside-in path", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<section data-gallery-state="gallery"><div data-kit-state="stage"><div data-testid="box" style="width:30px;overflow:hidden;white-space:nowrap">${text}</div></div></section>`,
 			),
 		).toEqual([{ kind: "cut-x", where: "gallery>stage>box|div", text }]);
 	});
-	it("reports vertical cuts", async () => {
-		expect(
-			await check(`<div style="height:10px;overflow:hidden">${text}</div>`),
-		).toEqual([{ kind: "cut-y", where: "page|div", text }]);
-	});
-	it("reports ellipsis without full text", async () => {
+	test("reports vertical cuts", async ({ page }) => {
 		expect(
 			await check(
+				page,
+				`<div style="height:10px;overflow:hidden">${text}</div>`,
+			),
+		).toEqual([{ kind: "cut-y", where: "page|div", text }]);
+	});
+	test("reports ellipsis without full text", async ({ page }) => {
+		expect(
+			await check(
+				page,
 				`<div style="width:30px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${text}</div>`,
 			),
 		).toEqual([{ kind: "cut-x", where: "page|div", text }]);
 	});
-	it("allows a full-text box", async () => {
+	test("allows a full-text box", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div data-full-text style="width:30px;overflow:hidden;white-space:nowrap">${text}</div>`,
 			),
 		).toEqual([]);
 	});
-	it("allows a clamp only inside data-clamp", async () => {
+	test("allows a clamp only inside data-clamp", async ({ page }) => {
 		const box = `<div style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;width:50px;overflow:hidden">${text}</div>`;
-		expect(await check(`<section data-clamp>${box}</section>`)).toEqual([]);
-		expect(await check(box)).toEqual([
+		expect(await check(page, `<section data-clamp>${box}</section>`)).toEqual(
+			[],
+		);
+		expect(await check(page, box)).toEqual([
 			{ kind: "cut-y", where: "page|div", text },
 		]);
 	});
-	it("allows text reached by horizontal scrolling", async () => {
+	test("allows text reached by horizontal scrolling", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div style="width:30px;overflow-x:auto;white-space:nowrap">${text}</div>`,
 			),
 		).toEqual([]);
 	});
-	it("ignores hidden text", async () => {
+	test("ignores hidden text", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div style="display:none;width:30px;overflow:hidden;white-space:nowrap">${text}</div>`,
 			),
 		).toEqual([]);
 	});
-	it("ignores transparent text with layout", async () => {
+	test("ignores transparent text with layout", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div style="opacity:0;width:30px;overflow:hidden;white-space:nowrap">${text}</div>`,
 			),
 		).toEqual([]);
 	});
-	it("ignores a one-pixel screen-reader box", async () => {
+	test("ignores a one-pixel screen-reader box", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div style="width:1px;height:1px;overflow:hidden;white-space:nowrap">${text}</div>`,
 			),
 		).toEqual([]);
 	});
-	it("deduplicates identical runs", async () => {
+	test("deduplicates identical runs", async ({ page }) => {
 		expect(
 			await check(
+				page,
 				`<div style="width:30px;overflow:hidden;white-space:nowrap"><span>${text}</span><span>${text}</span></div>`,
 			),
 		).toEqual([{ kind: "cut-x", where: "page|div", text }]);
 	});
-	it("measures a second page in the same context", async () => {
+	test("measures a second page in the same context", async ({ page }) => {
 		const other = await page.context().newPage();
 		await other.setContent(
 			`<div style="width:30px;overflow:hidden;white-space:nowrap">${text}</div>`,
@@ -112,8 +105,8 @@ describe("text faults in Chromium", () => {
 	});
 });
 
-describe("fault ratchet", () => {
-	it("counts runs by checkpoint, kind and location without text", () => {
+test.describe("fault ratchet", () => {
+	test("counts runs by checkpoint, kind and location without text", () => {
 		expect(
 			countFaults("open", [
 				{ kind: "cut-x", where: "page|div", text: "one" },
@@ -122,10 +115,10 @@ describe("fault ratchet", () => {
 			]),
 		).toEqual({ "open|cut-x|page|div": 2, "open|cut-y|page|div": 1 });
 	});
-	it("accepts equal counts", () => {
+	test("accepts equal counts", () => {
 		expect(ratchetBreaks({ a: 2 }, { a: 2 })).toEqual({ over: [], under: [] });
 	});
-	it("sorts over and under counts including missing keys", () => {
+	test("sorts over and under counts including missing keys", () => {
 		expect(ratchetBreaks({ z: 2, b: 3, c: 1 }, { a: 1, b: 1, c: 2 })).toEqual({
 			over: ["b: 3 (allowed 1)", "z: 2 (allowed 0)"],
 			under: ["a: 0 (allowed 1)", "c: 1 (allowed 2)"],
