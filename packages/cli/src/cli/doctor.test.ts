@@ -18,6 +18,18 @@ import {
 	summary,
 } from "./doctor.js";
 
+// A fake `pl` read through `exists` alone has no contents; installsCheck treats such a copy as foreign.
+// The shim text names prismalens, as a real npm shim does (node_modules/prismalens).
+const shims = new Map<string, string>();
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	const readFileSync = ((path: string, ...rest: unknown[]) =>
+		shims.get(path) ?? (fs.readFileSync as (...a: unknown[]) => unknown)(path, ...rest)) as typeof fs.readFileSync;
+	return { ...fs, default: { ...fs, readFileSync }, readFileSync };
+});
+const SHIM = '#!/bin/sh\nexec node "$basedir/node_modules/prismalens/bin/pl.js" "$@"\n';
+afterEach(() => shims.clear());
+
 describe("doctor — agents are the app's, never the doctor's (#907)", () => {
 	it("passes with no agent anywhere, and points at Settings → Agent", () => {
 		const verdict = summary([
@@ -155,6 +167,7 @@ describe("doctor — webhook URL", () => {
 
 describe("doctor — WSL Windows install hint", () => {
 	it("adds a hint when a pl on PATH lives under /mnt/<drive>/ in WSL", () => {
+		shims.set("/mnt/c/Users/sumit/AppData/Roaming/npm/pl", SHIM);
 		const check = checkInstalls(
 			"/mnt/c/Users/sumit/AppData/Roaming/npm",
 			"linux",
@@ -168,6 +181,7 @@ describe("doctor — WSL Windows install hint", () => {
 	});
 
 	it("reads a Windows PATH by Windows rules whatever the host (#776 review)", () => {
+		shims.set("C:\\npm\\pl.cmd", SHIM);
 		const check = checkInstalls(
 			"C:\\npm;D:\\bin",
 			"win32",
@@ -178,6 +192,7 @@ describe("doctor — WSL Windows install hint", () => {
 	});
 
 	it("omits the hint when not running in WSL", () => {
+		shims.set("/mnt/c/Users/sumit/AppData/Roaming/npm/pl", SHIM);
 		const check = checkInstalls(
 			"/mnt/c/Users/sumit/AppData/Roaming/npm",
 			"linux",
