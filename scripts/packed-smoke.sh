@@ -112,7 +112,9 @@ BIN="$SCRATCH/node_modules/.bin"
 
 echo "==> --version matches the packed package.json, through the archive the launcher unpacked"
 EXPECTED=$(node -p "require('$SCRATCH/node_modules/prismalens/package.json').version")
-GOT=$("$BIN/prismalens" --version) || fail "the launcher's first run failed"
+# `--version` answers without installing, so `--help` is the run that unpacks the runtime.
+"$BIN/prismalens" --help >/dev/null || fail "the launcher's first run failed"
+GOT=$("$BIN/prismalens" --version) || fail "--version failed"
 [ "$GOT" = "$EXPECTED" ] || fail "--version printed '$GOT', package.json says '$EXPECTED'"
 echo "    $GOT"
 
