@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-10T00:00:00Z",
+	"updatedAt": "2026-12-11T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -482,6 +482,12 @@
 				{
 					"id": "opencode/gpt-6.2-sol",
 					"name": "GPT-6.2 Sol",
+					"status": "current",
+					"maker": "openai"
+				},
+				{
+					"id": "opencode/gpt-6.3-astra",
+					"name": "GPT-6.3 Astra",
 					"status": "current",
 					"maker": "openai"
 				},
@@ -1190,6 +1196,12 @@
 					"maker": "openai"
 				},
 				{
+					"id": "gpt-6.3-astra",
+					"name": "GPT-6.3 Astra",
+					"status": "current",
+					"maker": "openai"
+				},
+				{
 					"id": "gpt-daybreak-blue-latest",
 					"name": "Daybreak Blue",
 					"status": "legacy",
@@ -1198,12 +1210,6 @@
 				{
 					"id": "gpt-daybreak-red-latest",
 					"name": "Daybreak Red",
-					"status": "legacy",
-					"maker": "openai"
-				},
-				{
-					"id": "o3-pro",
-					"name": "o3-pro",
 					"status": "legacy",
 					"maker": "openai"
 				}
