@@ -56,18 +56,25 @@ describe("withCodexAppServer (#1180)", () => {
 			const dir = mkdtempSync(join(tmpdir(), "pl-codex-term-"));
 			dirs.push(dir);
 			const pidFile = join(dir, "pid");
+			const started = Date.now();
+			// Work ends only after `initialize` is answered, so the fake already ignores SIGTERM;
+			// a budget alone can end before node starts it, and SIGTERM then kills it unwritten.
 			const out = await withCodexAppServer(
 				{
 					command: process.execPath,
 					args: [FAKE],
 					cwd: dir,
-					env: { PATH: process.env.PATH ?? "", FAKE_CODEX_IGNORE_TERM: "1", FAKE_CODEX_HOLD: "x/held", FAKE_CODEX_PID: pidFile },
+					env: { PATH: process.env.PATH ?? "", FAKE_CODEX_IGNORE_TERM: "1", FAKE_CODEX_PID: pidFile },
 				},
 				[],
-				200,
-				(call) => call("x/held", {}),
+				5_000,
+				async () => null,
 			);
-			expect([out, alive(Number(readFileSync(pidFile, "utf8")))]).toEqual([null, false]);
+			expect([out, alive(Number(readFileSync(pidFile, "utf8"))), Date.now() - started >= 2_000]).toEqual([
+				null,
+				false,
+				true,
+			]);
 		},
 		10_000,
 	);
