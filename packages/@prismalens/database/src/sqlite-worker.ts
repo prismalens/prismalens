@@ -82,7 +82,7 @@ async function execute(
 					argTypes: [],
 				});
 				await adapter.executeRaw({
-					sql: "PRAGMA synchronous = FULL",
+					sql: "PRAGMA synchronous = NORMAL",
 					args: [],
 					argTypes: [],
 				});
