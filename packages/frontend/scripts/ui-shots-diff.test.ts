@@ -25,15 +25,24 @@ function shot(dir: string, name: string, width: number, height: number, value: n
 it("reports identical, changed, resized, added and removed shots and writes their artifacts", () => {
  const {base, head, out} = setup();
  shot(base, "same.png", 2, 2, 0); shot(head, "same.png", 2, 2, 0);
- shot(base, "change.png", 2, 2, 0); shot(head, "change.png", 2, 2, 255);
+ shot(base, "change.png", 2, 2, 0); shot(head, "change.png", 2, 2, 0);
+ const changed = PNG.sync.read(readFileSync(join(head, "change.png")));
+ changed.data.set([255, 255, 255, 255], 0);
+ writeFileSync(join(head, "change.png"), PNG.sync.write(changed));
  shot(base, "resize.png", 2, 2, 0); shot(head, "resize.png", 3, 2, 0);
  shot(head, "added.png", 2, 2, 0); shot(base, "removed.png", 2, 2, 0);
  const result = diffShots(base, head, out);
- expect(result).toEqual({unavailable:false, unchanged:1, changed:["change.png (4 px)"], resized:["resize.png (2x2 \u2192 3x2)"], added:["added.png"], removed:["removed.png"]});
- const expected = "## UI shots\n\n4 changed, 1 unchanged.\n\n### Changed\n- change.png (4 px)\n\n### Resized\n- resize.png (2x2 \u2192 3x2)\n\n### Added\n- added.png\n\n### Removed\n- removed.png\n";
+ expect(result).toEqual({unavailable:false, unchanged:1, changed:["change.png (1 px)"], resized:["resize.png (2x2 \u2192 3x2)"], added:["added.png"], removed:["removed.png"]});
+ const expected = "## UI shots\n\n4 changed, 1 unchanged.\n\n### Changed\n- change.png (1 px)\n\n### Resized\n- resize.png (2x2 \u2192 3x2)\n\n### Added\n- added.png\n\n### Removed\n- removed.png\n";
  expect(summary(result)).toBe(expected);
  expect(readFileSync(join(out,"summary.md"), "utf8")).toBe(expected);
  expect(readdirSync(out).sort()).toEqual(["added.png", "change.diff.png", "change.png", "resize.png", "summary.md"]);
+ const diff = PNG.sync.read(readFileSync(join(out, "change.diff.png")));
+ expect([diff.width, diff.height]).toEqual([2, 2]);
+ expect(Array.from(diff.data.subarray(0, 4))).toEqual([255, 0, 0, 255]);
+ expect(Array.from(diff.data.subarray(4, 8))).not.toEqual([255, 0, 0, 255]);
+ expect(Array.from(diff.data.subarray(8, 12))).not.toEqual([255, 0, 0, 255]);
+ expect(Array.from(diff.data.subarray(12, 16))).not.toEqual([255, 0, 0, 255]);
  expect(readFileSync(join(out,"change.png"))).toEqual(readFileSync(join(head,"change.png")));
  expect(readFileSync(join(out,"resize.png"))).toEqual(readFileSync(join(head,"resize.png")));
  expect(readFileSync(join(out,"added.png"))).toEqual(readFileSync(join(head,"added.png")));
