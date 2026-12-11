@@ -177,13 +177,13 @@ describe("Registry search under Add agent's tiles (#911)", () => {
 			"opencode-v2",
 			"deepagents",
 			"github-copilot-cli",
-			"kiro",
 			"grok-build",
 			"qwen-code",
 			"goose",
 		];
 		expect(ids.filter((id) => tiles.includes(id))).toEqual([]);
 		expect(ids).toContain("amp-acp");
+		expect(searchRegistry("kiro").map((e) => e.id)).toEqual(["kiro"]);
 		expect(searchRegistry("codex").map((e) => e.id)).not.toContain("codex-acp");
 	});
 });

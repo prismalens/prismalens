@@ -5,7 +5,12 @@
 	"kinds": "src/kinds",
 	"out": "src",
 	"workspace": "../../../registry.workspace.json",
-	"ledger": { "file": "stored-ids.tsv", "kind": "provider", "field": "stored" },
+	"ledger": {
+		"file": "stored-ids.tsv",
+		"kind": "provider",
+		"field": "stored",
+		"retired": ["agent.kiro"]
+	},
 	"label": "registry-approved",
 	"protected": [
 		"packages/@prismalens/providers/src/kinds/",

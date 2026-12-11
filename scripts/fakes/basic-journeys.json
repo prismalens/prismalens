@@ -287,42 +287,6 @@
 				"reject": "reject-once"
 			}
 		},
-		"kiro": {
-			"version": {
-				"binary": "3.0.0",
-				"companion": null,
-				"source": "agent-host agents/kiro.ts, the version its comment names"
-			},
-			"loadSession": false,
-			"loadSessionSource": "agent-host agents/kiro.ts facts.loadSession (probe)",
-			"modeVia": "none",
-			"modes": [],
-			"currentMode": null,
-			"supervisedMode": null,
-			"modesSource": "agent-host agents/kiro.ts: no modes, the host answers each ask by level",
-			"permission": {
-				"dialect": "acp-synthetic-v1",
-				"verified": "synthetic",
-				"source": null,
-				"note": "Kiro CLI is closed source and no capture is kept.",
-				"options": [
-					{
-						"optionId": "allow-once",
-						"name": "Allow once",
-						"kind": "allow_once"
-					},
-					{
-						"optionId": "allow-always",
-						"name": "Always allow",
-						"kind": "allow_always"
-					},
-					{ "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
-				],
-				"once": "allow-once",
-				"always": "allow-always",
-				"reject": "reject-once"
-			}
-		},
 		"grok": {
 			"version": {
 				"binary": "1.0.93",

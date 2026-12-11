@@ -84,12 +84,6 @@ describe("levels", () => {
 				auto: [null, null, "none"],
 				"full-access": [null, null, "none"],
 			},
-			kiro: {
-				supervised: [null, null, "none"],
-				"auto-edits": [null, null, "none"],
-				auto: [null, null, "none"],
-				"full-access": [null, null, "none"],
-			},
 			grok: {
 				supervised: [null, null, "none"],
 				"auto-edits": [null, null, "none"],
@@ -268,7 +262,6 @@ describe("agent facts (#1101)", () => {
 			"cursor",
 			"antigravity",
 			"copilot",
-			"kiro",
 			"grok",
 			"qwen",
 			"goose",

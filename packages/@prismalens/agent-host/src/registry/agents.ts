@@ -10,7 +10,6 @@ import { deepagents } from "./agents/deepagents.js";
 import { gemini } from "./agents/gemini.js";
 import { goose } from "./agents/goose.js";
 import { grok } from "./agents/grok.js";
-import { kiro } from "./agents/kiro.js";
 import { local } from "./agents/local.js";
 import { opencode } from "./agents/opencode.js";
 import { qwen } from "./agents/qwen.js";
@@ -27,7 +26,6 @@ export const AGENT_IDS = [
 	"cursor",
 	"antigravity",
 	"copilot",
-	"kiro",
 	"grok",
 	"qwen",
 	"goose",
@@ -190,7 +188,6 @@ export const AGENT_ROWS = [
 	cursor,
 	antigravity,
 	copilot,
-	kiro,
 	grok,
 	qwen,
 	goose,

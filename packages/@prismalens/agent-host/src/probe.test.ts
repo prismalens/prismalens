@@ -274,7 +274,7 @@ describe("probeAgent on a row that names authenticate methods (#1235)", () => {
 
 	it("reads goose's missing provider as signed out, and the same refusal from another agent as a failed start (#1236)", async () => {
 		const goose = await gate({ GATE: "goose" }, undefined, "goose");
-		const other = await gate({ GATE: "goose" }, undefined, "kiro");
+		const other = await gate({ GATE: "goose" }, undefined, "copilot");
 		expect([goose.r.outcome, goose.r.authRequired, goose.r.detail, other.r.outcome]).toEqual([
 			"sign-in-needed",
 			true,
