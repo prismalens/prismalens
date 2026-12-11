@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	copyFileSync,
@@ -16,10 +16,12 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { packLauncher, publishPacked } from "../pack-launcher.mjs";
 import { archiveName, TARGETS } from "../release-complete.mjs";
-import {
+import * as launcherMirror from "./launcher-mirror.mjs";
+
+const {
 	archiveFile,
 	archiveVersion,
 	assertPinnedArchive,
@@ -33,7 +35,7 @@ import {
 	publishToMirror,
 	retagArchive,
 	runtimeAppDir,
-} from "./launcher-mirror.mjs";
+} = launcherMirror;
 
 const work = mkdtempSync(join(tmpdir(), "pl-mirror-test-"));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -99,6 +101,120 @@ test("the runtime of a version is found by its app's package.json, and only one 
 	}
 	assert.equal(runtimeAppDir(dir, "0.5.6"), join(dir, "0.5.6-x", "app"));
 	assert.throws(() => runtimeAppDir(dir, "0.5.5"), /0 runtimes of 0\.5\.5/);
+});
+
+test("warmLauncher runs --help once with fresh args and returns the app it unpacked", async () => {
+	const installDir = join(work, "warm");
+	const app = join(installDir, "npm", "0.5.6-x", "app");
+	const calls = [];
+	const result = await launcherMirror.warmLauncher(
+		(args) => {
+			calls.push(args);
+			mkdirSync(app, { recursive: true });
+			writeFileSync(join(app, "package.json"), '{"version":"0.5.6"}');
+			return { code: 0, out: "" };
+		},
+		installDir,
+		"0.5.6",
+	);
+	assert.deepEqual(calls, [["--help"]]);
+	assert.notEqual(calls[0], launcherMirror.WARM_ARGS);
+	assert.equal(result, app);
+});
+
+test("warmLauncher rejects a failed run with its exit code and output", async () => {
+	await assert.rejects(
+		async () =>
+			launcherMirror.warmLauncher(
+				() => ({ code: 3, out: "boom" }),
+				join(work, "warm-failed"),
+				"0.5.6",
+			),
+		{ message: "the launcher's first run exited 3: boom" },
+	);
+});
+
+test("warmLauncher rejects a successful run that unpacks no runtime", async () => {
+	const installDir = join(work, "warm-missing");
+	await assert.rejects(
+		async () =>
+			launcherMirror.warmLauncher(
+				() => ({ code: 0, out: "" }),
+				installDir,
+				"0.5.6",
+			),
+		{ message: `0 runtimes of 0.5.6 under ${join(installDir, "npm")}: none` },
+	);
+});
+
+test("warmLauncher accepts stdout from execFileSync as a successful run", async () => {
+	const installDir = join(work, "warm-stdout");
+	const app = join(installDir, "npm", "0.5.6-x", "app");
+	const result = await launcherMirror.warmLauncher(
+		() => {
+			mkdirSync(app, { recursive: true });
+			writeFileSync(join(app, "package.json"), '{"version":"0.5.6"}');
+			return "launcher help";
+		},
+		installDir,
+		"0.5.6",
+	);
+	assert.equal(result, app);
+});
+
+test("WARM_ARGS is a frozen array containing only --help", () => {
+	assert.deepEqual(launcherMirror.WARM_ARGS, ["--help"]);
+	assert.equal(Object.isFrozen(launcherMirror.WARM_ARGS), true);
+});
+
+test("the warm CLI runs pl --help, prints the unpacked app, and exits 1 if pl fails", () => {
+	const dir = join(work, "warm-cli");
+	mkdirSync(dir);
+	const installDir = join(dir, "cache");
+	const app = join(installDir, "npm", "0.5.6-x", "app");
+	const fixture = join(dir, "fake-pl.mjs");
+	writeFileSync(
+		fixture,
+		`#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+assert.deepEqual(process.argv.slice(2), ["--help"]);
+if (process.env.FAKE_PL_EXIT === "3") {
+	console.error("boom");
+	process.exit(3);
+}
+mkdirSync(${JSON.stringify(app)}, { recursive: true });
+writeFileSync(${JSON.stringify(join(app, "package.json"))}, '{"version":"0.5.6"}');
+`,
+		{ mode: 0o755 },
+	);
+	const bin = process.platform === "win32" ? ".\\fake-pl.cmd" : "./fake-pl.mjs";
+	if (process.platform === "win32") {
+		writeFileSync(
+			join(dir, "fake-pl.cmd"),
+			`@echo off\r\n"${process.execPath}" "%~dp0fake-pl.mjs" %*\r\n`,
+		);
+	}
+	const cli = fileURLToPath(new URL("./launcher-mirror.mjs", import.meta.url));
+	const args = [cli, "warm", bin, installDir, "0.5.6"];
+	const run = (exit) =>
+		spawnSync(process.execPath, args, {
+			cwd: dir,
+			encoding: "utf8",
+			env: { ...process.env, FAKE_PL_EXIT: exit },
+		});
+
+	const success = run("0");
+	assert.equal(success.status, 0, success.error?.message ?? success.stderr);
+	assert.equal(success.stdout, `${app}\n`);
+
+	const failure = run("3");
+	assert.equal(failure.status, 1, failure.error?.message ?? failure.stderr);
+	assert.equal(failure.stdout, "");
+	assert.match(
+		failure.stderr,
+		/^Error: the launcher's first run exited 3: boom\r?$/m,
+	);
 });
 
 const served =
