@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { devHome, sourceCheckout } from "@prismalens/config";
 import { describe, expect, it } from "vitest";
 import { resolveDesktopHome } from "./home.js";
@@ -23,23 +23,36 @@ describe("resolveDesktopHome", () => {
 		).toEqual({ home: set, profile: join(set, "desktop") });
 	});
 
+	it("leaves the equals-form profile switch to Electron and preserves PRISMALENS_HOME", () => {
+		expect(
+			resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+				join(homedir(), "app"),
+				`--user-data-dir=${join(homedir(), "chosen")}`,
+			]),
+		).toEqual({ home: set, profile: null });
+	});
+
+	it("resolves the two-argument profile path and preserves PRISMALENS_HOME", () => {
+		expect(
+			resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+				join(homedir(), "app"),
+				"--user-data-dir",
+				"chosen profile",
+			]),
+		).toEqual({ home: set, profile: resolve("chosen profile") });
+	});
+
 	it.each([
-		{ form: "equals", args: [`--user-data-dir=${join(homedir(), "chosen")}`] },
-		{
-			form: "two-argument",
-			args: ["--user-data-dir", join(homedir(), "chosen")],
-		},
-	])(
-		"honors the $form profile switch and preserves PRISMALENS_HOME",
-		({ args }) => {
-			expect(
-				resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
-					join(homedir(), "app"),
-					...args,
-				]),
-			).toEqual({ home: set, profile: null });
-		},
-	);
+		{ form: "at the end of argv", args: ["--user-data-dir"] },
+		{ form: "before another flag", args: ["--user-data-dir", "--no-sandbox"] },
+	])("uses the default home profile with a bare switch $form", ({ args }) => {
+		expect(
+			resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+				join(homedir(), "app"),
+				...args,
+			]),
+		).toEqual({ home: set, profile: join(set, "desktop") });
+	});
 
 	it.each(["--no-sandbox", "--user-data-directory=x"])(
 		"derives the profile from PRISMALENS_HOME when argv contains %s",
