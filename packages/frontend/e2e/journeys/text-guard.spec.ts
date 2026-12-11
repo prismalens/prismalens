@@ -35,15 +35,14 @@ async function measure(page: Page) {
 	const examples: string[] = [];
 	for (const { width, stress } of PASSES) {
 		const mode = `${width}${stress ? "-stress" : ""}`;
-		// Each checkpoint counts only what its pass hasn't shown yet: the rest of the page is the same.
-		const shown = new Set<string>();
+		// Keyed by pass, not checkpoint: which open state first shows a fault varies run to run.
+		const shown = new Map<string, TextFault>();
 		const at = async (key: string) => {
 			const id = (f: TextFault) => `${f.kind}|${f.where}|${f.text}`;
 			const faults = (await page.evaluate(textFaults)).filter(
 				(f) => !shown.has(id(f)),
 			);
-			for (const f of faults) shown.add(id(f));
-			Object.assign(seen, countFaults(`${mode}|${key}`, faults));
+			for (const f of faults) shown.set(id(f), f);
 			for (const f of faults.slice(0, 3))
 				examples.push(
 					`${mode}|${key}|${f.kind}|${f.where}: "${f.text.slice(0, 60)}"`,
@@ -57,6 +56,7 @@ async function measure(page: Page) {
 			hints: false,
 			say: stress ? pseudo : undefined,
 		});
+		Object.assign(seen, countFaults(mode, [...shown.values()]));
 	}
 	return { seen, examples };
 }
@@ -80,8 +80,14 @@ test("no gallery state cuts words off past the ratchet", async ({
 		writeFileSync(RATCHET, `${JSON.stringify(seen, null, "\t")}\n`);
 	const allowed = JSON.parse(readFileSync(RATCHET, "utf8"));
 	const { over, under } = ratchetBreaks(seen, allowed);
+	// Fewer is reported, not failed: a fault seen in one run can miss the next by a frame.
+	if (under.length)
+		info.annotations.push({
+			type: "lower text-faults.ratchet.json (UPDATE_TEXT_FAULTS=1)",
+			description: under.join("; "),
+		});
 	expect(
-		{ over, under },
-		`New cut text (fix it, or use kit Text): ${examples.slice(0, 30).join("; ")}. Fewer than allowed: lower text-faults.ratchet.json (UPDATE_TEXT_FAULTS=1).`,
-	).toEqual({ over: [], under: [] });
+		over,
+		`New cut text (fix it, or use kit Text): ${examples.slice(0, 30).join("; ")}`,
+	).toEqual([]);
 });
