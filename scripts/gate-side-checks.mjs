@@ -1402,15 +1402,21 @@ async function main() {
 		preload: writePreload(),
 	};
 	// The first run unpacks the runtime; no check's readiness clock should pay for it.
+	// `--version` answers without installing, so `--help` is the run that unpacks.
 	const warm = await runPl(
-		["--version"],
+		["--help"],
 		{ ...CLEAN_ENV, ...ctx.launcherEnv },
 		ctx.cli,
 		600_000,
 	);
+	const printed = await runPl(
+		["--version"],
+		{ ...CLEAN_ENV, ...ctx.launcherEnv },
+		ctx.cli,
+	);
 	assert(
-		warm.code === 0 && warm.out.trim().endsWith(version),
-		`the launcher's first run: ${warm.code} ${warm.out.slice(-800)}`,
+		warm.code === 0 && printed.code === 0 && printed.out.trim() === version,
+		`the launcher's first run: ${warm.code} ${warm.out.slice(-800)}; --version: ${printed.out}`,
 	);
 	for (const [name, fn] of CHECKS) {
 		if (!runnable.includes(name)) continue;

@@ -737,10 +737,10 @@ export async function runJourney(platform) {
 		const bin = win
 			? join(prefix, "prismalens.cmd")
 			: join(prefix, "bin", "prismalens");
-		// The launcher downloads its runtime on this first run.
+		// The launcher downloads its runtime on this first run; `--version` alone never installs.
 		ok(
-			exec(npmEnv, bin, ["--version"], { timeout: LONG_MS }),
-			"prismalens --version",
+			exec(npmEnv, bin, ["--help"], { timeout: LONG_MS }),
+			"prismalens --help",
 		);
 		const server = platform.serve(
 			bin,

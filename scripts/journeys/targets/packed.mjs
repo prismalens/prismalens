@@ -315,9 +315,9 @@ export async function openPackedTarget(config, log = console.log) {
 			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
-		const printed = runLauncher(bin, ["--version"], {
-			timeout: 600_000,
-		}).trim();
+		// `--version` answers without installing, so `--help` is the run that unpacks.
+		runLauncher(bin, ["--help"], { timeout: 600_000 });
+		const printed = runLauncher(bin, ["--version"]).trim();
 		if (printed !== version)
 			throw new Error(
 				`the launcher's first run printed ${printed}, not ${version}`,
