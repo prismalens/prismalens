@@ -32,6 +32,14 @@ describe("resolveDesktopHome", () => {
 		).toEqual({ home: set, profile: null });
 	});
 
+	it("uses the PRISMALENS_HOME profile when the equals-form profile switch is empty", () => {
+		expect(
+			resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
+				"--user-data-dir=",
+			]),
+		).toEqual({ home: set, profile: join(set, "desktop") });
+	});
+
 	it("resolves the two-argument profile path and preserves PRISMALENS_HOME", () => {
 		expect(
 			resolveDesktopHome({ PRISMALENS_HOME: set }, process.platform, true, [
