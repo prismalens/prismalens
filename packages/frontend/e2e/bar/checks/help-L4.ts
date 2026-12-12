@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import type { Ctx, Result } from "../bar";
 
 /** Shared helpers for bar check categories 8, 9, 10 (#1101). */
@@ -56,7 +57,7 @@ export async function waitForAsk(
 export async function cancelThreads(page: Page, ids: string[]): Promise<void> {
 	for (const id of ids)
 		await page.request
-			.post(`/api/investigations/${id}/cancel`, { data: {} })
+			.post(`/api${threadPath(id)}/cancel`, { data: {} })
 			.catch(() => undefined);
 }
 

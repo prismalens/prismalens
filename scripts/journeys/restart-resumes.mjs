@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
+import { threadPath } from "../lib/thread-paths.mjs";
 import {
 	deliver,
 	ended,
@@ -81,7 +82,7 @@ export const restartResumes = {
 			"the run to reach its first tool result",
 			target.runTimeoutMs,
 		);
-		const working = await target.api(`/investigations/${id}`);
+		const working = await target.api(`${threadPath(id)}`);
 		assert.ok(working.acpSessionId, "the working run has no agent session id");
 		assert.ok(
 			!ended(working),
@@ -92,7 +93,7 @@ export const restartResumes = {
 		await target.restart();
 		ctx.log("OK   PrismaLens stopped and started again");
 
-		const cut = await target.api(`/investigations/${id}`);
+		const cut = await target.api(`${threadPath(id)}`);
 		assert.equal(cut.status, "pending");
 		// The events the run had when it was cut. A target that cannot hold recovery may have replayed
 		// into them already, so the replay check reads the whole stream.
@@ -107,7 +108,7 @@ export const restartResumes = {
 
 		await target.skipRecoveryDelay?.(id);
 		const done = await eventually(
-			() => target.api(`/investigations/${id}`),
+			() => target.api(`${threadPath(id)}`),
 			ended,
 			"the resumed run to end",
 			target.runTimeoutMs,

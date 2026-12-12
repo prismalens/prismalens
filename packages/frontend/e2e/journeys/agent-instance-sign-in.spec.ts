@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
@@ -275,7 +276,7 @@ test("OpenCode 1.19.6 answers in an isolated instance, creates instance data and
 	await expect
 		.poll(
 			async () => {
-				const thread = await page.request.get(`/api/investigations/${id}`);
+				const thread = await page.request.get(`/api${threadPath(String(id))}`);
 				if (!thread.ok())
 					throw new Error(`Reading thread returned ${thread.status()}`);
 				return thread.json();

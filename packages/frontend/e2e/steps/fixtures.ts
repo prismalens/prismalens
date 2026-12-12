@@ -3,6 +3,10 @@
 
 import { readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import { test as base, createBdd } from "playwright-bdd";
 import {
 	installFakeAgent,
@@ -58,7 +62,7 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 			const ids: string[] = [];
 			for (const status of ["running", "pending"]) {
 				const res = await page.request
-					.get(`/api/investigations?status=${status}&limit=100`)
+					.get(`/api${THREAD_RECORDS_PATH}?status=${status}&limit=100`)
 					.catch(() => null);
 				if (!res?.ok()) continue;
 				const { data } = (await res.json()) as { data: { id: string }[] };
@@ -67,9 +71,7 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 			return ids;
 		};
 		for (const id of await live())
-			await page.request
-				.post(`/api/investigations/${id}/cancel`)
-				.catch(() => null);
+			await page.request.post(`/api${threadPath(id)}/cancel`).catch(() => null);
 		// A cancelled run still writes as it stops; its rows go only once it has.
 		for (let i = 0; i < 30 && (await live()).length > 0; i++)
 			await page.waitForTimeout(500);

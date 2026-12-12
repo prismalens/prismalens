@@ -21,6 +21,7 @@ import {
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { ACTIVE, connect, events, sleep } from "../fakes/conditions/lib.mjs";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { ROOT } from "./lib.mjs";
 
 const AGENTS = ["claude-code", "codex"];
@@ -200,14 +201,14 @@ export async function main(argv) {
 				const { asks } = await api("/threads/asks");
 				for (const { ask, ended } of asks)
 					if (!ended && ask.threadId === id && ask.kind === "permission") {
-						await api(`/investigations/${id}/asks/${ask.askId}`, {
+						await api(`${threadPath(id)}/asks/${ask.askId}`, {
 							method: "POST",
 							body: { askId: ask.askId, decision: "approve" },
 							ok: [404, 409],
 						});
 						approved++;
 					}
-				run = await api(`/investigations/${id}`);
+				run = await api(`${threadPath(id)}`);
 				if (!ACTIVE.includes(run.status)) return;
 				await sleep(2000);
 			}
@@ -312,7 +313,7 @@ export async function main(argv) {
  * @param {string} id @param {string} agentId @param {() => Promise<void>} settle
  */
 async function rewindCase(api, id, agentId, settle) {
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text: FOLDED },
 	});
@@ -369,7 +370,7 @@ async function rewindCase(api, id, agentId, settle) {
 	const opened = tail.find((e) => e.kind === "session_opened");
 	const input = tail.find((e) => e.kind === "turn_input");
 	const body = input
-		? await api(`/investigations/${id}/turn-inputs/${input.inputId}`, {
+		? await api(`${threadPath(id)}/turn-inputs/${input.inputId}`, {
 				ok: [404],
 			})
 		: null;

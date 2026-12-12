@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	forgetPanelWidth,
@@ -112,7 +113,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 	await serveEventsHistory(page, INVESTIGATION_ID, readEvent(reads));
 	const content = "export const gateway = {\n  timeoutMs: 800,\n};\n";
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${INVESTIGATION_ID}/blob`,
+		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/blob`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -131,7 +132,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${INVESTIGATION_ID}/diff`,
+		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/diff`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -153,7 +154,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${INVESTIGATION_ID}/tree`,
+		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/tree`,
 		(route) =>
 			route.fulfill({
 				status: 200,

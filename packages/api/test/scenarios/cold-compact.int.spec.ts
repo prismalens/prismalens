@@ -7,6 +7,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 30_000 }); // slowest test 9951 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -30,9 +31,9 @@ type Thread = Investigation & {
 	session: { cache: string; contextTokens?: number; compaction: string; compactCommand?: string; lastActivityAt: string };
 };
 
-const thread = (id: string) => pl.api<Thread>(`/investigations/${id}`);
+const thread = (id: string) => pl.api<Thread>(`${threadPath(id)}`);
 const events = async (id: string) =>
-	(await pl.api<{ events: Event[] }>(`/investigations/${id}/events?limit=200`)).events;
+	(await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
 const idle = (i: Investigation) => !["pending", "running"].includes(i.status);
 
 describe("A long-idle session picks up cheaply (#1024)", () => {
@@ -60,7 +61,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 	}, 60_000);
 
 	it("When the user chooses Compact, then send, Then the boundary shows the counts before and after, then the message", async () => {
-		const sent = await pl.api<{ state: string }>(`/investigations/${id}/messages`, {
+		const sent = await pl.api<{ state: string }>(`${threadPath(id)}/messages`, {
 			method: "POST",
 			body: { text: "Still slow?", compact: true },
 		});
@@ -79,7 +80,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 	}, 60_000);
 
 	it("When the user compacts on its own, Then only the compaction runs, with the instructions", async () => {
-		await pl.api(`/investigations/${id}/compact`, { method: "POST", body: { instructions: "keep the index finding" } });
+		await pl.api(`${threadPath(id)}/compact`, { method: "POST", body: { instructions: "keep the index finding" } });
 		await eventually(() => pl.investigation(id), (i) => i.status === "completed", "the compaction", 30_000);
 		const all = await events(id);
 		const last = all.filter((e) => e.kind === "compaction").at(-2);
@@ -89,7 +90,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 
 	it("When the user chooses Start fresh with a summary, Then a new session starts in the same workspace, seeded from the record", async () => {
 		const before = (await thread(id)).acpSessionId;
-		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: "Take a fresh look.", fresh: true } });
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: "Take a fresh look.", fresh: true } });
 		await eventually(() => pl.investigation(id), idle, "the fresh session's answer", 30_000);
 		const message = (await events(id)).filter((e) => e.kind === "operator_message").at(-1) as
 			| { text: string; via?: { handoff?: { carried: string } } }

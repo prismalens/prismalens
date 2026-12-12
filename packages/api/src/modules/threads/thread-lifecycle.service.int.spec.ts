@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { TreeIo } from "../thread-tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4209 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -648,7 +649,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect(rowAfterSettle.teardownAt).not.toBeNull();
 
 		// Send message in window through the real API
-		const msgRes = await pl.fetchAs("POST", `/investigations/${msgThreadId}/messages`, {
+		const msgRes = await pl.fetchAs("POST", `${threadPath(msgThreadId)}/messages`, {
 			text: "Hello I am back",
 		});
 		expect(msgRes.status).toBe(202);

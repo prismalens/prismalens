@@ -10,6 +10,7 @@
  * commit cursor and reconnects without a reload; a cached window renders first.
  */
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { createStore, del, get, set } from "idb-keyval";
 import {
 	useCallback,
@@ -366,7 +367,7 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 			if (stopped) return;
 			setConnection(attempt === 0 ? "connecting" : "reconnecting");
 			const es = new EventSource(
-				`/api/investigations/${id}/stream?v=2&after=${store.gen}.${store.through}`,
+				`/api${threadPath(id)}/stream?v=2&after=${store.gen}.${store.through}`,
 			);
 			source = es;
 			// A silent link never errors the source; its missing beats do (#1101 category 12).

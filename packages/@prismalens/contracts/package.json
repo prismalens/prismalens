@@ -21,6 +21,10 @@
 			"types": "./dist/contracts/index.d.ts",
 			"import": "./dist/contracts/index.js"
 		},
+		"./thread-paths": {
+			"types": "./dist/thread-paths.d.ts",
+			"import": "./dist/thread-paths.js"
+		},
 		"./contract.min.json": "./dist/contract.min.json"
 	},
 	"scripts": {

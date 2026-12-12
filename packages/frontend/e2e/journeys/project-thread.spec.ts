@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	deliverLive,
@@ -79,7 +80,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		updatedAt: new Date().toISOString(),
 	});
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -88,7 +89,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/status`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/status`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -97,7 +98,7 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/events`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/events`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -207,8 +208,7 @@ test.describe("#1020 — a project thread", () => {
 		// Approve.
 		let answered: Record<string, unknown> | null = null;
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${THREAD_ID}/asks/${ASK_ID}`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/asks/${ASK_ID}`,
 			async (route) => {
 				answered = route.request().postDataJSON() as Record<string, unknown>;
 				await route.fulfill({
@@ -237,7 +237,7 @@ test.describe("#1020 — a project thread", () => {
 
 		// Stop.
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}/cancel`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/cancel`,
 			async (route) => {
 				state.status = "cancelled";
 				await route.fulfill({
@@ -257,7 +257,7 @@ test.describe("#1020 — a project thread", () => {
 		// Resume: the follow-up goes to the same run, so the same workspace.
 		let resumed: Record<string, unknown> | null = null;
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}/messages`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/messages`,
 			async (route) => {
 				resumed = route.request().postDataJSON() as Record<string, unknown>;
 				state.status = "running";

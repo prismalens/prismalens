@@ -5,6 +5,7 @@
 import { resolveTheme } from "@pierre/diffs";
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { DIFF_THEMES } from "../../src/components/thread/diff/diff-themes";
 import { test } from "../steps/fixtures";
 import { sidewaysFaults } from "../steps/product";
@@ -174,7 +175,7 @@ async function setupPage(
 	]);
 
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${INVESTIGATION_ID}/blob`,
+		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/blob`,
 		async (route) => {
 			await route.fulfill({
 				status: 200,

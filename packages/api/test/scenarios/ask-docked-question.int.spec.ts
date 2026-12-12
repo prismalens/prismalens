@@ -8,6 +8,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 35_000 }); // slowest test 11461 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -26,7 +27,7 @@ afterAll(async () => {
 
 async function events(runId: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(
-		`/investigations/${runId}/events?limit=200`,
+		`${threadPath(runId)}/events?limit=200`,
 	);
 	return page.events;
 }
@@ -106,7 +107,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		});
 
 		const answered = await pl.api<{ outcome: string }>(
-			`/investigations/${run.id}/asks/${question?.askId}`,
+			`${threadPath(run.id)}/asks/${question?.askId}`,
 			{
 				method: "POST",
 				body: {
@@ -119,7 +120,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		);
 		expect(answered).toEqual({ outcome: "answered" });
 		await expect(
-			pl.api(`/investigations/${run.id}/asks/${question?.askId}`, {
+			pl.api(`${threadPath(run.id)}/asks/${question?.askId}`, {
 				method: "POST",
 				body: { answer: { kind: "decline" } },
 			}),
@@ -127,7 +128,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 
 		const input = await openAsk(run.id, "input");
 		expect(input?.input?.schema.required).toEqual(["hours"]);
-		await pl.api(`/investigations/${run.id}/asks/${input?.askId}`, {
+		await pl.api(`${threadPath(run.id)}/asks/${input?.askId}`, {
 			method: "POST",
 			body: { answer: { kind: "input", values: { hours: 6, includeDeploys: true } } },
 		});
@@ -223,7 +224,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		);
 		if (ask?.kind !== "permission_ask") throw new Error("no ask");
 		const out = await pl.api<{ outcome: string }>(
-			`/investigations/${run.id}/asks/${ask.askId}`,
+			`${threadPath(run.id)}/asks/${ask.askId}`,
 			{
 				method: "POST",
 				body: {

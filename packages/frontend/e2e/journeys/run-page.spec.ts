@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	hideQueryDevtools,
@@ -400,8 +401,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 	}) => {
 		// 1. Finished run with report; the seeded row has no workspace, so the handoff preview is served.
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/handoff`,
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/handoff`,
 			(route) =>
 				route.fulfill({
 					status: 200,
@@ -452,8 +452,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 
 		const sent: Record<string, unknown>[] = [];
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/messages`,
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/messages`,
 			async (route) => {
 				sent.push(route.request().postDataJSON() as Record<string, unknown>);
 				await route.fulfill({

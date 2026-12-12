@@ -11,6 +11,7 @@ import {
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6666 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -67,7 +68,7 @@ const live = (s: string) => ["pending", "running", "queued"].includes(s);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(
-		`/investigations/${id}/events?limit=200`,
+		`${threadPath(id)}/events?limit=200`,
 	);
 	return page.events;
 }
@@ -135,7 +136,7 @@ describe("A thread a person started has no turn clock (#1334)", () => {
 		await pass(16);
 		expect(await status(id)).toBe("running");
 
-		await pl.api(`/investigations/${id}/cancel`, { method: "POST" });
+		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		const stopped = await until(
 			() => pl.investigation(id),
 			(i) => !live(i.status),
@@ -167,7 +168,7 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 		await pass(11);
 		expect(kinds(await eventsOf(id), "permission_answer")).toEqual([]);
 
-		const answered = await pl.api<{ outcome: string }>(`/investigations/${id}/asks/${ask.askId}`, {
+		const answered = await pl.api<{ outcome: string }>(`${threadPath(id)}/asks/${ask.askId}`, {
 			method: "POST",
 			body: { decision: "approve" },
 		});
@@ -197,7 +198,7 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 		await pass(11);
 		expect(await status(id)).toBe("running");
 
-		await pl.api(`/investigations/${id}/cancel`, { method: "POST" });
+		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		const stopped = await until(
 			() => pl.investigation(id),
 			(i) => !live(i.status),

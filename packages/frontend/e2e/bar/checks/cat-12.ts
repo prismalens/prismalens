@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect } from "@playwright/test";
+import { threadPath as threadRecordPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, verdict } from "../bar";
 import {
 	firstVisibleRow,
@@ -23,9 +24,9 @@ export default defineChecks([
 			const eventsRequests: string[] = [];
 			page.on("request", (r) => {
 				const u = new URL(r.url());
-				if (u.pathname === `/api/investigations/${id}/window`)
+				if (u.pathname === `/api${threadRecordPath(id)}/window`)
 					windowRequests.push(u.search);
-				if (u.pathname === `/api/investigations/${id}/events`)
+				if (u.pathname === `/api${threadRecordPath(id)}/events`)
 					eventsRequests.push(u.search);
 			});
 
@@ -51,7 +52,7 @@ export default defineChecks([
 			const linked: string[] = [];
 			page.on("request", (r) => {
 				const u = new URL(r.url());
-				if (u.pathname === `/api/investigations/${id}/window`)
+				if (u.pathname === `/api${threadRecordPath(id)}/window`)
 					linked.push(u.search);
 			});
 
@@ -125,7 +126,7 @@ export default defineChecks([
 			);
 			const prepended = page.waitForResponse(
 				(r) =>
-					r.url().includes(`/api/investigations/${id}/window/page`) &&
+					r.url().includes(`/api${threadRecordPath(id)}/window/page`) &&
 					r.url().includes("before="),
 				{ timeout: 40_000 },
 			);
@@ -251,7 +252,7 @@ export default defineChecks([
 			const cursors: string[] = [];
 			page.on("request", (r) => {
 				const u = new URL(r.url());
-				if (u.pathname === `/api/investigations/${id}/stream`)
+				if (u.pathname === `/api${threadRecordPath(id)}/stream`)
 					cursors.push(u.searchParams.get("after") ?? "");
 			});
 			const live = await liveStreamOnce(page, id, "Resumed message gap.");

@@ -17,6 +17,7 @@ import { Dispatcher, type JobRunner, type RunOutcome } from "./dispatcher.js";
 import { EVENT_BUS, type EventBus } from "./event-bus.js";
 import { type ClaimedJob, type JobDelegate, PrismaJobStore } from "./job-store.js";
 import { runDirFor } from "./investigation-run.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 7_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -417,7 +418,7 @@ describe("runs at once (#1334 L10)", () => {
 		await l.queue(["live-codex"], "codex");
 		await l.dispatcher.tick();
 
-		await pl.api(`/investigations/${thread}/messages`, { method: "POST", body: { text: "still there?", mode: "queue" } });
+		await pl.api(`${threadPath(thread)}/messages`, { method: "POST", body: { text: "still there?", mode: "queue" } });
 		const job = await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: thread } });
 		const payload = JSON.parse(job.payload) as { harness?: string; resume?: { to?: { harness?: string } } };
 		expect([payload.harness, payload.resume?.to?.harness]).toEqual([undefined, "codex"]);

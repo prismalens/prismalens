@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 28_000 }); // slowest test 9289 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -41,7 +42,7 @@ let before: { head: string; stash: string; status: string };
 const live = (s: string) => ["pending", "running", "queued"].includes(s);
 const settled = (id: string) =>
 	eventually(
-		() => pl.api<{ status: string }>(`/investigations/${id}`),
+		() => pl.api<{ status: string }>(`${threadPath(id)}`),
 		(i) => !live(i.status),
 		`run ${id} to finish`,
 		RUN_END_MS,
@@ -167,12 +168,12 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 			branch: "main",
 			dirty: { staged: 0, unstaged: 1, untracked: 1 },
 		});
-		const events = JSON.stringify(await pl.api(`/investigations/${threadId}/events`));
+		const events = JSON.stringify(await pl.api(`${threadPath(threadId)}/events`));
 		expect(events).toContain("workspace_borrowed");
 		expect(events).not.toContain("draft");
 
 		const changes = await pl.api<{ repos: Array<{ files: Array<{ path: string }> }> }>(
-			`/investigations/${threadId}/changes`,
+			`${threadPath(threadId)}/changes`,
 		);
 		const paths = changes.repos.flatMap((r) => r.files.map((f) => f.path));
 		expect(paths).toEqual(expect.arrayContaining(["pl-in-place.txt", "src/app.txt"]));
@@ -196,7 +197,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 	}, SLOW_RUN_TEST_MS);
 
 	it("When the person sends a follow-up, Then it reopens in the same checkout", async () => {
-		const sent = await pl.api<{ state: string }>(`/investigations/${threadId}/messages`, {
+		const sent = await pl.api<{ state: string }>(`${threadPath(threadId)}/messages`, {
 			method: "POST",
 			body: { text: "Add one more note", workIn: "checkout" },
 		});
@@ -208,7 +209,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 	}, SLOW_RUN_TEST_MS);
 
 	it("A follow-up asking for a worktree is refused: the thread never moves", async () => {
-		const message = await refusal(`/investigations/${threadId}/messages`, {
+		const message = await refusal(`${threadPath(threadId)}/messages`, {
 			text: "now in a worktree",
 			workIn: "worktree",
 		});
@@ -219,7 +220,7 @@ describe("A thread works in the user's own checkout (#1024)", () => {
 	it("When the checkout has moved, Then a follow-up is refused with the reason", async () => {
 		renameSync(checkout, `${checkout}-moved`);
 		try {
-			const message = await refusal(`/investigations/${threadId}/messages`, {
+			const message = await refusal(`${threadPath(threadId)}/messages`, {
 				text: "still there?",
 			});
 			expect(message).toContain("409");

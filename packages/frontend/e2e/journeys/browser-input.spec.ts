@@ -3,6 +3,7 @@
 // Areas (#1419): @area:thread/panel/browser
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 
@@ -102,15 +103,15 @@ async function serve(page: Page, frame: string) {
 		body: JSON.stringify(body),
 	});
 	await page.route(
-		(u) => u.pathname === `/api/investigations/${ID}`,
+		(u) => u.pathname === `/api${threadPath(ID)}`,
 		(r) => r.fulfill(json(row)),
 	);
 	await page.route(
-		(u) => u.pathname === `/api/investigations/${ID}/status`,
+		(u) => u.pathname === `/api${threadPath(ID)}/status`,
 		(r) => r.fulfill(json({ investigation: row, job: null })),
 	);
 	await page.route(
-		(u) => u.pathname === `/api/investigations/${ID}/events`,
+		(u) => u.pathname === `/api${threadPath(ID)}/events`,
 		(r) => r.fulfill(json({ events, nextCursor: null })),
 	);
 	let owner: "agent" | "human" = "agent";

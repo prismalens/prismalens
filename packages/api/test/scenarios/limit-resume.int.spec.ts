@@ -7,6 +7,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 118_000 }); // slowest test 39055 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -51,11 +52,11 @@ async function runOf(session: string, name = "BooksSlow"): Promise<Investigation
 }
 
 async function events(id: string): Promise<Event[]> {
-	return (await pl.api<{ events: Event[] }>(`/investigations/${id}/events?limit=200`)).events;
+	return (await pl.api<{ events: Event[] }>(`${threadPath(id)}/events?limit=200`)).events;
 }
 
 async function session(id: string): Promise<Session> {
-	return (await pl.api<{ session: Session }>(`/investigations/${id}`)).session;
+	return (await pl.api<{ session: Session }>(`${threadPath(id)}`)).session;
 }
 
 describe("A usage limit becomes a scheduled resume (#1024)", () => {
@@ -100,9 +101,9 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
 		expect(done.status).toBe("completed");
 		const asked = "DISTINCT-7421: which deploy dropped the books index?";
-		await pl.api(`/investigations/${done.id}/messages`, { method: "POST", body: { text: asked, compact: true } });
+		await pl.api(`${threadPath(done.id)}/messages`, { method: "POST", body: { text: asked, compact: true } });
 		await eventually(
-			() => pl.api<{ session: Session }>(`/investigations/${done.id}`),
+			() => pl.api<{ session: Session }>(`${threadPath(done.id)}`),
 			(t) => !!t.session.limit?.nextAttemptAt,
 			"the follow-up to hit the limit",
 			30_000,
@@ -178,7 +179,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		const limited = await runOf("limit-no-time");
 		const first = await session(limited.id);
 		expect(first.limit).toMatchObject({ resetsAt: null, attempts: 1, autoResume: true });
-		await pl.api(`/investigations/${limited.id}/auto-resume`, { method: "PUT", body: { on: false } });
+		await pl.api(`${threadPath(limited.id)}/auto-resume`, { method: "PUT", body: { on: false } });
 		const at = Date.parse(first.limit?.nextAttemptAt as string);
 		const sessions = await pl.sessions();
 		await sessions.process(new Date(at + 60_000));
@@ -186,7 +187,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		expect((await session(limited.id)).limit).toMatchObject({ autoResume: false });
 		expect((await session(limited.id)).limit?.nextAttemptAt).toBeUndefined();
 
-		await pl.api(`/investigations/${limited.id}/auto-resume`, {
+		await pl.api(`${threadPath(limited.id)}/auto-resume`, {
 			method: "PUT",
 			body: { on: true, message: "Then check the cache hit rate." },
 		});

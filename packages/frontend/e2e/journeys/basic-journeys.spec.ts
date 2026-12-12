@@ -25,6 +25,7 @@ import type {
 	PullRequest,
 	ThreadAsks,
 } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import {
 	TITLE as HOSTED_TITLE,
 	NUMBER,
@@ -124,7 +125,7 @@ async function runOf(
 	page: Page,
 	id: string,
 ): Promise<InvestigationWithRelations> {
-	const res = await page.request.get(`/api/investigations/${id}`, {
+	const res = await page.request.get(`/api${threadPath(id)}`, {
 		maxRetries: 2,
 		timeout: 25_000,
 	});
@@ -147,10 +148,10 @@ function rowWrap(page: Page, id: string) {
 }
 
 async function storedReplyCount(page: Page, id: string, message: string) {
-	const res = await page.request.get(
-		`/api/investigations/${id}/events?limit=200`,
-		{ maxRetries: 2, timeout: 25_000 },
-	);
+	const res = await page.request.get(`/api${threadPath(id)}/events?limit=200`, {
+		maxRetries: 2,
+		timeout: 25_000,
+	});
 	expect(res.status(), await res.text()).toBe(200);
 	const { events }: InvestigationEventsPage = await res.json();
 	return events.filter(
@@ -226,7 +227,7 @@ async function answer(
 	const response = page.waitForResponse(
 		(res) =>
 			res.request().method() === "POST" &&
-			new URL(res.url()).pathname === `/api/investigations/${id}/asks/${askId}`,
+			new URL(res.url()).pathname === `/api${threadPath(id)}/asks/${askId}`,
 	);
 	await button.click();
 	const res = await response;
@@ -389,8 +390,7 @@ for (const agentId of HARNESS_IDS) {
 					const accepted = page.waitForResponse(
 						(res) =>
 							res.request().method() === "POST" &&
-							new URL(res.url()).pathname ===
-								`/api/investigations/${id}/messages`,
+							new URL(res.url()).pathname === `/api${threadPath(id)}/messages`,
 					);
 					await send(page, "Continue the journey");
 					const res = await accepted;

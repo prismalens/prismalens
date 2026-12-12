@@ -3,6 +3,10 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	fireIncident,
@@ -27,7 +31,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
 		(url) =>
 			url.pathname.startsWith("/api/incidents") ||
-			url.pathname.startsWith("/api/investigations"),
+			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`),
 		async (route) => {
 			if (route.request().method() !== "GET") return route.fallback();
 			const res = await route.fetch();
@@ -73,7 +77,7 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 	await page.route("**/api/investigations/*/resume", async (route) => {
 		resumed.push(new URL(route.request().url()).pathname);
 		bodies.push(route.request().postDataJSON());
-		const own = await page.request.get(`/api/investigations/${run.id}`);
+		const own = await page.request.get(`/api${threadPath(run.id)}`);
 		await route.fulfill({ status: 200, json: await own.json() });
 	});
 	await page.route(`**/api/incidents/${made.id}/investigate`, (route) =>

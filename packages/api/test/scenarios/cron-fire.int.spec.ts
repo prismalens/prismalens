@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1121 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -77,7 +78,7 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 
 		// Thread resumed with the prompt text and completes
 		await eventually(
-			() => pl.api<{ status: string }>(`/investigations/${thread.id}`),
+			() => pl.api<{ status: string }>(`${threadPath(thread.id)}`),
 			(i) => i.status === "completed",
 			"the resumed cron turn to finish",
 			30_000,

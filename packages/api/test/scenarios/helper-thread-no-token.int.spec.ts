@@ -3,6 +3,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 320 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -28,7 +29,7 @@ async function readStream(
 	let text = "";
 	let status = 0;
 	try {
-		const res = await pl.fetchRaw(`/investigations/${id}/stream`, stop.signal);
+		const res = await pl.fetchRaw(`${threadPath(id)}/stream`, stop.signal);
 		status = res.status;
 		if (!res.ok || !res.body) return { status, text, done: false };
 		const reader = res.body.getReader();
@@ -58,7 +59,7 @@ beforeAll(async () => {
 	runId = started.investigationId;
 	streamed = await readStream(runId, 30_000);
 	await eventually(
-		() => pl.api<{ status: string }>(`/investigations/${runId}`),
+		() => pl.api<{ status: string }>(`${threadPath(runId)}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the helper's run to finish",
 		30_000,
@@ -71,12 +72,12 @@ afterAll(async () => {
 describe("A helper thread started from the empty Alerts page (#1020, OBJ-001)", () => {
 	it("Given a paired device reading the thread, Then its messages carry the page's placeholders and never the webhook token", async () => {
 		expect(token.length).toBeGreaterThan(8);
-		const replay = JSON.stringify(await pl.api(`/investigations/${runId}/events`));
+		const replay = JSON.stringify(await pl.api(`${threadPath(runId)}/events`));
 		expect(replay).toContain("How do I send alerts here?");
 		expect(replay).toContain("under Copy URL, and the token under Copy token");
 		expect(replay).toContain("<webhook-token>");
 		expect(replay).not.toContain(token);
-		const run = JSON.stringify(await pl.api(`/investigations/${runId}`));
+		const run = JSON.stringify(await pl.api(`${threadPath(runId)}`));
 		expect(run).not.toContain(token);
 		const feed = JSON.stringify(await pl.api("/threads/feed?limit=100"));
 		expect(feed).toContain(runId);
@@ -91,7 +92,7 @@ describe("A helper thread started from the empty Alerts page (#1020, OBJ-001)", 
 	});
 
 	it("Then the export has nothing to give, and no token in its answer", async () => {
-		const res = await pl.fetchRaw(`/investigations/${runId}/report.md`);
+		const res = await pl.fetchRaw(`${threadPath(runId)}/report.md`);
 		expect(res.status).toBe(404);
 		expect(await res.text()).not.toContain(token);
 	});

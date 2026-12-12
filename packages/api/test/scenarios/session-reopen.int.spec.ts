@@ -7,6 +7,7 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setFakeOpenError } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -37,11 +38,11 @@ interface OpenEntry {
 }
 
 async function runDetail(id: string): Promise<RunDetail> {
-	return pl.api<RunDetail>(`/investigations/${id}`);
+	return pl.api<RunDetail>(`${threadPath(id)}`);
 }
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	return (await pl.api<{ events: CanonicalEvent[] }>(`/investigations/${id}/events?limit=200`)).events;
+	return (await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
 }
 
 function readOpens(): OpenEntry[] {
@@ -92,7 +93,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			const opensBefore = readOpens().length;
 
 			setFakeOpenError(err, pl.fakeState);
-			await pl.api(`/investigations/${initial.id}/messages`, {
+			await pl.api(`${threadPath(initial.id)}/messages`, {
 				method: "POST",
 				body: { text: "PL-RECALL check" },
 			});
@@ -133,8 +134,8 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 			setFakeOpenError(null, pl.fakeState);
 			const turnId = refused.cut?.turnId;
 			const [resA, resB] = await Promise.all([
-				pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId }),
-				pl.fetchAs("POST", `/investigations/${initial.id}/resume`, { turnId }),
+				pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId }),
+				pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId }),
 			]);
 			expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 409]);
 
@@ -163,7 +164,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 		const opensBefore = readOpens().length;
 
 		setFakeOpenError({ code: -32603, message: "invalid x-api-key" }, pl.fakeState);
-		await pl.api(`/investigations/${initial.id}/messages`, {
+		await pl.api(`${threadPath(initial.id)}/messages`, {
 			method: "POST",
 			body: { text: "PL-RECALL check" },
 		});
@@ -203,7 +204,7 @@ describe("L3-04 session reopen refusals (#1334)", () => {
 		const opensBefore = readOpens().length;
 
 		setFakeOpenError({ code: -32002, message: "Resource not found" }, pl.fakeState);
-		await pl.api(`/investigations/${initial.id}/messages`, {
+		await pl.api(`${threadPath(initial.id)}/messages`, {
 			method: "POST",
 			body: { text: "PL-RECALL check" },
 		});

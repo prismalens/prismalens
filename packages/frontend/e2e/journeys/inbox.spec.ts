@@ -3,6 +3,7 @@
 // Areas (#1419): @area:home
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { fingerprintOf } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { test } from "../steps/fixtures";
 import {
@@ -143,7 +144,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 			(r) => r.status === "running",
 			"running",
 		);
-		await page.request.post(`/api/investigations/${halt.id}/cancel`);
+		await page.request.post(`/api${threadPath(halt.id)}/cancel`);
 		await waitForRun(
 			page,
 			stoppedInc.id,

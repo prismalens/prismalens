@@ -15,6 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { arg, connect, sleep, startThread } from "./lib.mjs";
 import { writeStamp } from "./stamp.mjs";
 
@@ -87,7 +88,7 @@ async function main() {
 		throw new Error(
 			"The fake never started its process; pass the fakes' --state-dir.",
 		);
-	const run = await api(`/investigations/${id}`);
+	const run = await api(`${threadPath(id)}`);
 	const worktree = run.workspace?.cwd ?? null;
 	const before = await api(`/threads/${id}/settle-preview`);
 	const processBefore = alive(pid);

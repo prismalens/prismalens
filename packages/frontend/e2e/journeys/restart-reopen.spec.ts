@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { waitForAsk } from "../bar/checks/help-L4";
 import { test } from "../steps/fixtures";
@@ -57,9 +58,7 @@ interface Event {
 }
 
 async function eventsOf(page: Page, id: string): Promise<Event[]> {
-	const res = await page.request.get(
-		`/api/investigations/${id}/events?limit=200`,
-	);
+	const res = await page.request.get(`/api${threadPath(id)}/events?limit=200`);
 	expect(res.status(), await res.text()).toBe(200);
 	return ((await res.json()) as { events: Event[] }).events;
 }
@@ -107,7 +106,7 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 		.poll(
 			async () => {
 				const run = (await (
-					await page.request.get(`/api/investigations/${id}`)
+					await page.request.get(`/api${threadPath(id)}`)
 				).json()) as { status: string; error: string | null };
 				return { status: run.status, error: run.error };
 			},
@@ -168,9 +167,7 @@ interface Row {
 }
 
 async function rowsOf(page: Page, id: string): Promise<Row[]> {
-	const res = await page.request.get(
-		`/api/investigations/${id}/events?limit=200`,
-	);
+	const res = await page.request.get(`/api${threadPath(id)}/events?limit=200`);
 	expect(res.status(), await res.text()).toBe(200);
 	return ((await res.json()) as { events: Row[] }).events;
 }
@@ -238,14 +235,14 @@ test("a crash between output and commit leaves the committed prefix and Interrup
 		page.on("response", (r) => {
 			if (
 				r.request().method() === "POST" &&
-				r.url().endsWith(`/api/investigations/${id}/resume`)
+				r.url().endsWith(`/api${threadPath(id)}/resume`)
 			)
 				posts.push(r.status());
 		});
 		await resume.dblclick();
 		await expect.poll(() => posts, { timeout: 15_000 }).toContain(200);
 		// A stale tab still holding the old turn id is refused as well.
-		const stale = await page.request.post(`/api/investigations/${id}/resume`, {
+		const stale = await page.request.post(`/api${threadPath(id)}/resume`, {
 			data: { turnId },
 		});
 		expect(stale.status()).toBe(409);
@@ -253,7 +250,7 @@ test("a crash between output and commit leaves the committed prefix and Interrup
 		await expect
 			.poll(
 				async () =>
-					(await page.request.get(`/api/investigations/${id}`))
+					(await page.request.get(`/api${threadPath(id)}`))
 						.json()
 						.then((r: { status: string }) => r.status),
 				{
@@ -297,7 +294,7 @@ test("an ask a crash cut is closed once as restarted; after Resume the agent ask
 		);
 		expect(closes.map((e) => e.outcome)).toEqual(["restarted"]);
 		const approve = (askId: string) =>
-			page.request.post(`/api/investigations/${id}/asks/${askId}`, {
+			page.request.post(`/api${threadPath(id)}/asks/${askId}`, {
 				data: {
 					answer: { kind: "permission", decision: "approve", scope: "once" },
 				},
@@ -305,10 +302,9 @@ test("an ask a crash cut is closed once as restarted; after Resume the agent ask
 		expect((await approve(oldAsk)).status()).toBe(409);
 
 		const { turnId } = (await statusOf(page, id)) ?? {};
-		const resumed = await page.request.post(
-			`/api/investigations/${id}/resume`,
-			{ data: { turnId } },
-		);
+		const resumed = await page.request.post(`/api${threadPath(id)}/resume`, {
+			data: { turnId },
+		});
 		expect(resumed.status(), await resumed.text()).toBe(200);
 
 		let fresh = "";
@@ -329,7 +325,7 @@ test("an ask a crash cut is closed once as restarted; after Resume the agent ask
 		await expect
 			.poll(
 				async () =>
-					(await page.request.get(`/api/investigations/${id}`))
+					(await page.request.get(`/api${threadPath(id)}`))
 						.json()
 						.then((r: { status: string }) => r.status),
 				{
@@ -339,7 +335,7 @@ test("an ask a crash cut is closed once as restarted; after Resume the agent ask
 			)
 			.toBe("completed");
 		const { acpSessionId } = (await (
-			await page.request.get(`/api/investigations/${id}`)
+			await page.request.get(`/api${threadPath(id)}`)
 		).json()) as { acpSessionId: string };
 		const effects = fakeEffects(
 			join(process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "", "fake-agent-state"),

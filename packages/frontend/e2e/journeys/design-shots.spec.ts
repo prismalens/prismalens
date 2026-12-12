@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	acknowledge,
@@ -109,7 +110,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		"the run to stop",
 	);
 	expect(
-		(await page.request.post(`/api/investigations/${halt.id}/cancel`)).ok(),
+		(await page.request.post(`/api${threadPath(halt.id)}/cancel`)).ok(),
 	).toBe(true);
 	await waitForRun(
 		page,

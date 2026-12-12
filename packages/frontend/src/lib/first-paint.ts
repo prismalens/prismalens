@@ -7,6 +7,8 @@
  * client takes those responses by URL, and every other call waits until the page has painted
  * its first content: on a 400 ms link a dozen calls at once queue behind each other and the code.
  */
+import { threadPath } from "@prismalens/contracts/thread-paths";
+
 export interface FirstPaintPage {
 	name: string;
 	/** The landing path and query; `$1` in a call is its first group. */
@@ -25,13 +27,15 @@ export interface FirstPaintPage {
 
 /** Every signed-in page draws the device check and the sidebar's thread list. */
 const SHELL_CALLS = ["/api/operator/whoami", "/api/threads/feed?cursor=0"];
+/** One thread's record routes, with `$1` for its id. */
+const THREAD_API = `/api${threadPath("$1")}`;
 const THREAD_CALLS = [
 	...SHELL_CALLS,
-	"/api/investigations/$1",
-	"/api/investigations/$1/window?fold=true&$item",
+	THREAD_API,
+	`${THREAD_API}/window?fold=true&$item`,
 ];
 /** The transcript's own pages and turns: what the reader scrolls to never waits behind held calls. */
-const THREAD_SOON = ["/api/investigations/$1/window/*"];
+const THREAD_SOON = [`${THREAD_API}/window/*`];
 /** The signed-in routes' guard asks it before any page draws, so it is never held (#1239). */
 const GUARD_CALLS = ["/api/projects/import/available"];
 /** The model picker's agents and default: it reads "…" until they land. */
@@ -40,7 +44,7 @@ const PICKER_CALLS = ["/api/settings/harnesses", "/api/settings/harness"];
 const THREAD_NEXT = [
 	"/api/threads/$1/context",
 	"/api/threads/$1/pull-requests",
-	"/api/investigations/$1/status",
+	`${THREAD_API}/status`,
 	...PICKER_CALLS,
 ];
 
@@ -60,12 +64,9 @@ export const FIRST_PAINT: readonly FirstPaintPage[] = [
 	{
 		name: "diff",
 		path: /^\/threads\/([0-9a-f-]{36})\?(?:.*&)?panel=changes(?:&.*)?$/,
-		calls: [
-			...THREAD_CALLS,
-			"/api/investigations/$1/changes?scope=all&patch=none",
-		],
+		calls: [...THREAD_CALLS, `${THREAD_API}/changes?scope=all&patch=none`],
 		// The open file's patch is the pane's content: it never queues behind held calls (#1130).
-		soon: ["/api/investigations/$1/changes/patch?*", ...THREAD_SOON],
+		soon: [`${THREAD_API}/changes/patch?*`, ...THREAD_SOON],
 		next: THREAD_NEXT,
 	},
 	{

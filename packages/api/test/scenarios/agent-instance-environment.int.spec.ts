@@ -7,6 +7,7 @@ import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { AgentInstance, HarnessesResponse, HarnessProbeResult } from "@prismalens/contracts";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 90_000 });
 const pl = new ScenarioApp();
@@ -30,8 +31,8 @@ it("two isolated instances of one agent launch with their own config home", asyn
 		const detail = await eventually(() => pl.api<{ ticks: Array<{ outcome: string; run: { id: string; status: string } | null }> }>(`/schedules/${schedule.id}`), (d) => d.ticks.some((t) => t.outcome === "run_now" && t.run?.status === "completed"), "environment run", 30_000);
 		const started = detail.ticks.find((t) => t.outcome === "run_now")?.run;
 		if (!started) throw new Error("environment run missing");
-		const events = await pl.api<{ events: unknown[] }>(`/investigations/${started.id}/events?limit=200`);
-		const run = await pl.api<{ report?: { fidelity?: { agentInstance?: string } } }>(`/investigations/${started.id}`);
+		const events = await pl.api<{ events: unknown[] }>(`${threadPath(started.id)}/events?limit=200`);
+		const run = await pl.api<{ report?: { fidelity?: { agentInstance?: string } } }>(`${threadPath(started.id)}`);
 		return { events: JSON.stringify(events), instance: run.report?.fidelity?.agentInstance };
 	}
 	const first = await run(a.id);
@@ -57,7 +58,7 @@ it("run defaults use the selected instance's configuration", async () => {
 	expect((await dispatch.resolveHarness({ harness: "claude-code" })).accessLevel).toBe("full-access");
 	expect((await dispatch.resolveHarness({ harness: "claude-code", agentInstance: instance.id })).accessLevel).toBe("supervised");
 	const run = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Explicit access", harness: "claude-code", agentInstance: instance.id, accessLevel: "auto-edits" } });
-	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`/investigations/${run.investigationId}`), (r) => r.status === "completed", "explicit access", 20_000);
+	const detail = await eventually(() => pl.api<{ status: string; accessLevel: string }>(`${threadPath(run.investigationId)}`), (r) => r.status === "completed", "explicit access", 20_000);
 	expect(detail.accessLevel).toBe("auto-edits");
 });
 
