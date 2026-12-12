@@ -208,7 +208,7 @@ for (const read of reads) {
 	});
 }
 
-test("loading delivery renders an empty loading wrapper @behaviour:read#loading", async ({
+test("loading delivery keeps the inbox busy until the read settles @behaviour:read#loading", async ({
 	page,
 }) => {
 	const requests = await intercept(page, { hold: "lastDelivery" });
@@ -216,11 +216,23 @@ test("loading delivery renders an empty loading wrapper @behaviour:read#loading"
 		await page.goto("/incidents");
 		await expectOtherReads(requests.succeeded, "lastDelivery");
 		await expect.poll(() => requests.held.slice()).toEqual(["lastDelivery"]);
-		await expect(setupRead(page)).toHaveAttribute("data-state", "loading");
-		await expect(setupRead(page)).toBeEmpty();
+		await expect(page.getByTestId("inbox")).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+		await expect(setupRead(page)).toHaveCount(0);
+		await expect(noSource(page)).toHaveCount(0);
 	} finally {
 		requests.release();
 	}
+	await expect
+		.poll(() => requests.succeeded.includes("lastDelivery"))
+		.toBe(true);
+	await expect(page.getByTestId("inbox")).not.toHaveAttribute(
+		"aria-busy",
+		"true",
+	);
+	await expect(setupRead(page)).toHaveAttribute("data-state", "empty");
 });
 
 test("a true empty shows the add source link @behaviour:read#true-empty", async ({
