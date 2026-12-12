@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -55,6 +55,7 @@ function runCli(
 		}
 		env[k] = v;
 	}
+	env.CONSOLA_LEVEL = "3";
 	env.HOME = userHome;
 	env.USERPROFILE = userHome;
 	env.APPDATA = join(scratch, "appdata");
@@ -91,7 +92,7 @@ describe("HOME0: CLI bin precedence and refusals (§2, §3, §9.2)", () => {
 		writeFileSync(file, "untouched");
 		const result = runCli(["doctor", "--home", file]);
 		expect(result.status).toBe(1);
-		expect(`${result.stdout}${result.stderr}`).toContain(`Home: ${file} is a file, not a folder. Choose a folder with --home or PRISMALENS_HOME.`);
+		expect(`${result.stdout}${result.stderr}`).toContain(`${file} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`);
 		expect(readFileSync(file, "utf8")).toBe("untouched");
 	}, 15_000);
 
@@ -414,6 +415,7 @@ describe("HOME0: CLI bin review fixes (PR #1422)", () => {
 			const selected = `${victim}\\`;
 			for (const home of [victim, selected]) {
 				mkdirSync(home);
+				writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "b819e824-17da-4a70-9f93-cc4bc1e8073d", port: 6473, createdBy: "test", createdAt: "2026-01-01T00:00:00.000Z" }));
 				writeFileSync(join(home, "prismalens.db"), `db-of-${home}\n`);
 				writeFileSync(join(home, "keep.txt"), `marker-of-${home}\n`);
 			}
@@ -425,6 +427,7 @@ describe("HOME0: CLI bin review fixes (PR #1422)", () => {
 			expect(existsSync(selected)).toBe(false);
 			expect(snapshot(victim)).toEqual(before);
 			expect(Object.keys(before).sort()).toEqual([
+				"home.json",
 				"keep.txt",
 				"prismalens.db",
 			]);
@@ -456,4 +459,69 @@ describe("HOME0: CLI bin review fixes (PR #1422)", () => {
 		},
 		15_000,
 	);
+});
+
+
+describe("0.5 home at the CLI bin", () => {
+	const legacyMessage = (home: string) => `${home} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with "pl reset --set-aside" (renames it to ${home}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.`;
+	it.each(["doctor", "up"])("%s refuses a 0.5 home without changing its bytes", (command) => {
+		const home = mkdtempSync(join(scratch, "legacy-"));
+		writeFileSync(join(home, "prismalens.db"), Buffer.from([0, 1, 255]));
+		writeFileSync(join(home, "instance.json"), "old instance\n");
+		const before = snapshot(home);
+		const r = runCli([command, "--home", home]);
+		expect(r.status).toBe(1);
+		expect(r.stderr.trim()).toBe(`[error] ${legacyMessage(home)}`);
+		expect(snapshot(home)).toEqual(before);
+	}, 15_000);
+	it("set-aside moves every byte to the UTC-dated name", () => {
+		const home = mkdtempSync(join(scratch, "move-"));
+		mkdirSync(join(home, "nested"));
+		writeFileSync(join(home, "prismalens.db"), Buffer.from([0, 1, 255]));
+		writeFileSync(join(home, "nested", "data"), "preserved\n");
+		const before = snapshot(home);
+		const day = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+		const target = `${home}-0.5-${day}`;
+		const r = runCli(["reset", "--set-aside", "--home", home]);
+		expect(r.status).toBe(0);
+		expect(`${r.stdout}${r.stderr}`.trim()).toContain(`Moved ${home} to ${target}. The next \`pl up\` starts a new home.`);
+		expect(existsSync(home)).toBe(false);
+		expect(snapshot(target)).toEqual(before);
+	}, 15_000);
+	it("set-aside refuses a live 0.5 lock and keeps the home unchanged", () => {
+		const home = mkdtempSync(join(scratch, "live-"));
+		const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { windowsHide: true });
+		try {
+			if (child.pid === undefined) throw new Error("Could not start lock owner");
+			writeFileSync(join(home, "prismalens.lock"), JSON.stringify({ pid: child.pid, port: 6473, startedAt: new Date().toISOString() }));
+			const before = snapshot(home);
+			const r = runCli(["reset", "--set-aside", "--home", home]);
+			expect(r.status).toBe(1);
+			expect(r.stderr.trim()).toBe(`[error] PrismaLens 0.5 is running on ${home} (pid ${child.pid}); quit PrismaLens 0.5 first. Nothing was changed.`);
+			expect(snapshot(home)).toEqual(before);
+		} finally { child.kill(); }
+	}, 15_000);
+	it("set-aside refuses an existing destination and keeps both homes unchanged", () => {
+		const home = mkdtempSync(join(scratch, "collision-"));
+		writeFileSync(join(home, "prismalens.db"), "legacy");
+		const target = `${home}-0.5-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`;
+		mkdirSync(target);
+		writeFileSync(join(target, "keep"), "destination");
+		const before = snapshot(home);
+		const targetBefore = snapshot(target);
+		const r = runCli(["reset", "--set-aside", "--home", home]);
+		expect(r.status).toBe(1);
+		expect(r.stderr.trim()).toBe(`[error] ${target} already exists; move or rename it first. Nothing was changed.`);
+		expect(snapshot(home)).toEqual(before);
+		expect(snapshot(target)).toEqual(targetBefore);
+	}, 15_000);
+	it("set-aside refuses a non-0.5 home without changing it", () => {
+		const home = mkdtempSync(join(scratch, "current-"));
+		writeFileSync(join(home, "home.json"), '{"format":1}');
+		const before = snapshot(home);
+		const r = runCli(["reset", "--set-aside", "--home", home]);
+		expect(r.status).toBe(1);
+		expect(r.stderr.trim()).toBe(`[error] ${home} doesn't hold a PrismaLens 0.5 workspace; --set-aside only moves one of those. Nothing was changed.`);
+		expect(snapshot(home)).toEqual(before);
+	}, 15_000);
 });

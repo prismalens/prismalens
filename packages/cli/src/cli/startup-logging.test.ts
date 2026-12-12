@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -16,6 +17,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openHome } from "@prismalens/config";
 import { hasIpv6 } from "./up-console.js";
 
 // The API entrypoint `pl up` imports and the desktop app spawns; turbo builds it
@@ -287,7 +289,9 @@ describe("API startup that fails", { timeout: BOOT_MS + 30_000 }, () => {
 	it("a workspace another live process holds exits 1 with the refusal in the log file", async () => {
 		const workspace = mkdtempSync(join(tmpdir(), "pl-startup-log-"));
 		roots.push(workspace);
-		const lock = join(workspace, "prismalens.lock");
+		openHome(workspace);
+		mkdirSync(join(workspace, "run"));
+		const lock = join(workspace, "run", "prismalens.lock");
 		// This test process is the live owner the refusal must name.
 		writeFileSync(
 			lock,
