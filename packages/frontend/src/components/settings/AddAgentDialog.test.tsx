@@ -230,6 +230,7 @@ describe("Add agent tiles (#907)", () => {
 		expect(panel?.classList.contains("flex-col")).toBe(true);
 		expect(panel?.classList.contains("overflow-hidden")).toBe(true);
 		expect(body?.contains(q("step-list"))).toBe(false);
+		expect(body?.contains(q("add-agent-tile-codex"))).toBe(true);
 		expect(body).not.toBeNull();
 		expect(next).not.toBeNull();
 		expect(body?.contains(next)).toBe(false);

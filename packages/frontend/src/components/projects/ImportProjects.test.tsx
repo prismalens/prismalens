@@ -196,6 +196,27 @@ describe("ImportProjects commit (#1239 (e) Done when 4)", () => {
 		expect(name?.textContent).toBe("old");
 		expect(name?.getAttribute("data-behaviour")).toBe("text-fit");
 	});
+	it("shows the full candidate name in a hint when it overflows", async () => {
+		render();
+		const name = container.querySelector<HTMLElement>(
+			'[data-testid="import-row"] [id$="-name"]',
+		);
+		if (!name) throw new Error("Candidate name is missing");
+		Object.defineProperties(name, {
+			scrollWidth: { value: 200 },
+			clientWidth: { value: 20 },
+		});
+		await act(async () => {
+			name.dispatchEvent(
+				new PointerEvent("pointermove", {
+					bubbles: true,
+					pointerType: "mouse",
+				}),
+			);
+			await new Promise((resolve) => setTimeout(resolve, 450));
+		});
+		expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("old");
+	});
 	it("lists every pre-checked row and labels the commit Add 3 projects", () => {
 		render();
 		expect(

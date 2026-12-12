@@ -67,6 +67,9 @@ describe("ContextControl", () => {
 			(span) => span.textContent === "Keep",
 		);
 		expect(button()?.textContent).toBe("Keep1k");
+		expect(button()?.getAttribute("aria-label")).toBeNull();
+		expect(button()?.getAttribute("aria-labelledby")).toBeNull();
+		expect(button()?.classList.contains("max-sm:bg-surface-3")).toBe(false);
 		expect(word?.classList.contains("max-sm:sr-only")).toBe(true);
 		expect(word?.getAttribute("aria-hidden")).toBeNull();
 	});
@@ -115,6 +118,9 @@ describe("ContextControl", () => {
 			),
 		);
 		expect(button()?.textContent).toBe("Compact1k");
+		expect(button()?.getAttribute("aria-label")).toBeNull();
+		expect(button()?.getAttribute("aria-labelledby")).toBeNull();
+		expect(button()?.classList.contains("max-sm:bg-surface-3")).toBe(true);
 		await act(async () => {
 			button()?.dispatchEvent(
 				new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),

@@ -5,7 +5,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DIALOG_WIDTH } from "@/components/ui/dialog";
+import {
+	DIALOG_WIDTH,
+	Dialog,
+	DialogContent,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { AddProjectDialog } from "./AddProjectDialog";
 
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
@@ -83,4 +88,90 @@ describe("the Add project dialog's layout", () => {
 			),
 		).toEqual(["h2", "body", "div", "button"]);
 	});
+});
+
+describe("dialog submit shortcuts", () => {
+	it("keeps a nested dialog's shortcut from submitting its parent", async () => {
+		const submit = vi.fn((e: React.FormEvent) => e.preventDefault());
+		await act(async () =>
+			root.render(
+				<Dialog open>
+					<DialogContent>
+						<DialogTitle>Outer</DialogTitle>
+						<form onSubmit={submit}>
+							<input data-testid="outer-input" />
+							<button type="submit">Save</button>
+						</form>
+						<Dialog open>
+							<DialogContent>
+								<DialogTitle>Inner</DialogTitle>
+								<input data-testid="inner-input" />
+							</DialogContent>
+						</Dialog>
+					</DialogContent>
+				</Dialog>,
+			),
+		);
+		const press = async (id: string) =>
+			act(async () => {
+				document.querySelector(`[data-testid="${id}"]`)?.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Enter",
+						ctrlKey: true,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			});
+		await press("inner-input");
+		expect(submit).not.toHaveBeenCalled();
+		await press("outer-input");
+		expect(submit).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([{ isComposing: true }, { keyCode: 229 }])(
+		"does not submit a project while composing (%s), but submits on ordinary Mod+Enter",
+		async (composition) => {
+			const choose = vi.fn();
+			await act(async () =>
+				root.render(
+					<AddProjectDialog open onOpenChange={vi.fn()} onChoose={choose} />,
+				),
+			);
+			const input = document.querySelector<HTMLInputElement>(
+				'[data-testid="add-project-source"]',
+			);
+			if (!input) throw new Error("Project source input is missing");
+			await act(async () => {
+				Object.getOwnPropertyDescriptor(
+					HTMLInputElement.prototype,
+					"value",
+				)?.set?.call(input, "/work/project");
+				input.dispatchEvent(new Event("input", { bubbles: true }));
+			});
+			await act(async () =>
+				input.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Enter",
+						ctrlKey: true,
+						bubbles: true,
+						cancelable: true,
+						...composition,
+					}),
+				),
+			);
+			expect(choose).not.toHaveBeenCalled();
+			await act(async () =>
+				input.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "Enter",
+						ctrlKey: true,
+						bubbles: true,
+						cancelable: true,
+					}),
+				),
+			);
+			expect(choose).toHaveBeenCalledExactlyOnceWith("/work/project");
+		},
+	);
 });
