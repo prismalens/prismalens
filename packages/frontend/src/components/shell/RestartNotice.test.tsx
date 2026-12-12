@@ -53,13 +53,14 @@ vi.mock("@tanstack/react-router", () => ({
 	}: {
 		children: React.ReactNode;
 		onClick?: () => void;
-		params?: unknown;
+		params?: { id: string };
 		search?: { investigation?: string };
 		to?: string;
 	}) => (
 		<a
 			href={`/run/${rest.search?.investigation}`}
 			data-to={rest.to}
+			data-id={rest.params?.id}
 			onClick={onClick}
 			data-testid={(rest as Record<string, string>)["data-testid"]}
 		>
@@ -130,6 +131,7 @@ describe("the startup notice (#981)", () => {
 		await mount();
 		const open = container.querySelector('[data-testid="restart-notice-open"]');
 		expect(open?.getAttribute("data-to")).toBe("/threads/$id");
+		expect(open?.getAttribute("data-id")).toBe("run-7");
 		expect(open?.textContent).toBe("Open Nightly checkout check");
 	});
 
