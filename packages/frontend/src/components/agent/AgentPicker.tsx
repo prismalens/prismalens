@@ -129,9 +129,7 @@ function agentRows(
 			provider: providerOf(agent.id, m),
 			...(entry?.status === "legacy" ? { legacy: true } : {}),
 			// A free tier that trains on what it is sent says so on its row.
-			...(entry?.status === "training"
-				? { warn: "Trains on your prompts" }
-				: {}),
+			...(entry?.training ? { warn: "Trains on your prompts" } : {}),
 			...extra,
 		};
 	};
