@@ -7,6 +7,7 @@ import { useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { settingOf } from "@/components/kit/registry";
+import { Text } from "@/components/kit/Text";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Mono } from "@/components/shared/Mono";
 import { Pool } from "@/components/shared/Row";
@@ -155,8 +156,8 @@ function updateLabel(about: About): string {
 export function CommandLine({ command }: { command: string }) {
 	return (
 		<div className="flex min-w-0 items-center gap-2">
-			<code className="min-w-0 flex-1 truncate rounded-control bg-well-in-pool px-2.5 py-1 font-mono text-meta text-text-1">
-				{command}
+			<code className="flex min-w-0 flex-1 rounded-control bg-well-in-pool px-2.5 py-1 font-mono text-meta text-text-1">
+				<Text overflow="truncate">{command}</Text>
 			</code>
 			<CopyButton value={command} />
 		</div>

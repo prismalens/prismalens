@@ -89,6 +89,14 @@ const FIXED: readonly Shortcut[] = [
 		fixed: true,
 	},
 	{
+		id: "dialog-submit",
+		label: "Submit the open dialog",
+		group: "App",
+		keys: "Mod+Enter",
+		fixed: true,
+		inField: true,
+	},
+	{
 		id: "newline",
 		label: "New line",
 		group: "Message box",

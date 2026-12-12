@@ -143,7 +143,10 @@ export function ContextControl({
 					autoAt={choice.size ? choice.autoAt : null}
 					className="size-3.5 shrink-0"
 				/>
-				<span className="font-medium">{CONTEXT_MODES[mode].word}</span>
+				{/* On a phone the ring alone, like Effort and Permission, so the footer row isn't clipped (#1020). */}
+				<span className="font-medium max-sm:sr-only">
+					{CONTEXT_MODES[mode].word}
+				</span>
 				<span className="text-text-3 tabular-nums max-sm:hidden">
 					{tokenCount(choice.used)}
 				</span>

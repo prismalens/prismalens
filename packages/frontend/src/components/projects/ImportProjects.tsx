@@ -18,6 +18,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { Text } from "@/components/kit/Text";
 import { Time } from "@/components/kit/Time";
 import { Hint } from "@/components/shared/Hint";
 import { PathTail } from "@/components/shared/PathTail";
@@ -563,18 +564,21 @@ function Row({
 					) : (
 						<FolderGit2 aria-hidden className="size-3.5 shrink-0 text-text-3" />
 					)}
-					<span id={`${id}-name`} className="truncate">
+					<Text id={`${id}-name`} overflow="truncate">
 						{c.name}
-					</span>
+					</Text>
 				</span>
 				<span className="flex min-w-0 gap-2 text-meta text-text-3">
 					<span id={`${id}-path`} className="flex min-w-0 flex-1">
 						<PathTail path={c.shownPath} className="min-w-0 flex-1 font-mono" />
 					</span>
 					{c.remote && (
-						<span className="hidden max-w-[45%] shrink truncate sm:inline">
+						<Text
+							overflow="truncate"
+							className="hidden max-w-[45%] shrink sm:inline"
+						>
 							{shortRemote(c.remote)}
-						</span>
+						</Text>
 					)}
 				</span>
 			</label>
@@ -765,9 +769,9 @@ export function ImportResults({
 								/>
 							)}
 							<span className="grid min-w-0 gap-0.5">
-								<span className="truncate text-body text-text-1">
+								<Text overflow="truncate" className="text-body text-text-1">
 									{c?.name ?? r.path}
-								</span>
+								</Text>
 								<span
 									className={cn(
 										"text-meta",

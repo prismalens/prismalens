@@ -11,10 +11,12 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Text } from "@/components/kit/Text";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { KindIcon } from "@/components/settings/source-words";
 import { PathTail } from "@/components/shared/PathTail";
 import { Loading, Problem } from "@/components/shared/State";
+import { Kbd } from "@/components/shell/RowAsk";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -41,6 +43,7 @@ import {
 	splitTyped,
 	typedKind,
 } from "@/lib/project-source";
+import { bindingOf, isMac, keyCaps } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { type HostChoice, HostRepoPicker, hostChoices } from "./HostRepoPicker";
 import { type ImportDone, ImportProjects } from "./ImportProjects";
@@ -300,7 +303,7 @@ export function AddProjectDialog({
 								</span>
 							)}
 							{host && !url && !pasting && !usesNative && (
-								<div className="grid gap-1.5 rounded-surface bg-surface-1 p-2">
+								<div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-surface bg-surface-1 p-2">
 									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 										<Button
 											type="button"
@@ -337,7 +340,9 @@ export function AddProjectDialog({
 													data-testid="add-project-recent"
 												>
 													<History className="size-3 shrink-0" aria-hidden />
-													<span className="truncate font-mono">{r}</span>
+													<Text overflow="truncate" className="font-mono">
+														{r}
+													</Text>
 												</button>
 											))}
 										</div>
@@ -370,7 +375,7 @@ export function AddProjectDialog({
 																className="size-4 shrink-0 text-text-3"
 																aria-hidden
 															/>
-															<span className="min-w-0 truncate">{e.name}</span>
+															<Text overflow="truncate">{e.name}</Text>
 														</button>
 													</li>
 												);
@@ -416,8 +421,12 @@ export function AddProjectDialog({
 							form="add-project-form"
 							disabled={!source || pending || (pasting && !isGitUrl(source))}
 							data-testid="add-project-submit"
+							aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
 						>
 							{submitLabel}
+							<Kbd>
+								{keyCaps(bindingOf("dialog-submit"))[0]?.join(" ") ?? ""}
+							</Kbd>
 						</Button>
 					)}
 				</div>

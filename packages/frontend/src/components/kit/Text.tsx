@@ -15,11 +15,14 @@ export function Text({
 	overflow,
 	className,
 	testId,
+	id,
 }: {
 	children: string;
 	overflow: "truncate" | "wrap";
 	className?: string;
 	testId?: string;
+	/** For a control that names itself by this text (aria-labelledby). */
+	id?: string;
 }) {
 	const el = useRef<HTMLSpanElement>(null);
 	if (overflow === "wrap")
@@ -28,6 +31,7 @@ export function Text({
 				className={cn("min-w-0 break-words", className)}
 				data-behaviour="text-fit"
 				data-testid={testId}
+				id={id}
 			>
 				{children}
 			</span>
@@ -48,6 +52,7 @@ export function Text({
 				data-behaviour="text-fit"
 				data-full-text=""
 				data-testid={testId}
+				id={id}
 			>
 				{children}
 			</span>
