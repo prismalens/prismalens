@@ -1,5 +1,22 @@
 # prismalens
 
+## [0.5.12](https://github.com/prismalens/prismalens/compare/v0.5.11...v0.5.12) (2026-12-10)
+
+
+### Bug Fixes
+
+* **api:** a restart closes every pending ask, question and secret included ([#1365](https://github.com/prismalens/prismalens/issues/1365)) ([#1404](https://github.com/prismalens/prismalens/issues/1404)) ([b8385fd](https://github.com/prismalens/prismalens/commit/b8385fdd41e98be7538517e9b96f734a52100090))
+* **api:** a tree message's receiver is asked to reopen once per pass ([#1395](https://github.com/prismalens/prismalens/issues/1395)) ([83c7dcc](https://github.com/prismalens/prismalens/commit/83c7dcc07281c1f6f6d51b23df554c999f7907c9))
+* **api:** fail only the thread-agent read in the deferred-claims spec ([#1385](https://github.com/prismalens/prismalens/issues/1385)) ([f92ad34](https://github.com/prismalens/prismalens/commit/f92ad34f432ac53c356b6b43ca390a69c7cb67e8))
+* **api:** previousGone names why an agent is not proven gone; Windows runs the restart suites and a crash-reopen journey nightly ([#1406](https://github.com/prismalens/prismalens/issues/1406)) ([a243ec9](https://github.com/prismalens/prismalens/commit/a243ec9b652b6c9c5d9e070bc7ecdd8ab539d66e))
+* **api:** restore the join import [#1400](https://github.com/prismalens/prismalens/issues/1400) dropped from dispatch.service.int.spec.ts ([#1413](https://github.com/prismalens/prismalens/issues/1413)) ([073a7b5](https://github.com/prismalens/prismalens/commit/073a7b5cbfa0d1b9e280bc2b759f4424116d43b3))
+* **api:** three intermittent api test failures traced to product races ([#1383](https://github.com/prismalens/prismalens/issues/1383)) ([7955d23](https://github.com/prismalens/prismalens/commit/7955d23894584298f5c1a8ae8cbc8b438d09b060))
+* **ci:** keep upstream ACP registry and audit drift off the release path ([#1380](https://github.com/prismalens/prismalens/issues/1380)) ([2f9dfc7](https://github.com/prismalens/prismalens/commit/2f9dfc799fcb2014da3ac5efe388675ac6a3fb29))
+* **frontend:** a quote sent before the composer's editor starts lands in it ([#1388](https://github.com/prismalens/prismalens/issues/1388)) ([db60b6c](https://github.com/prismalens/prismalens/commit/db60b6c97845c5a704437ab92623d36f58599bab))
+* keep browser resize and SQLite-backed requests responsive ([#1376](https://github.com/prismalens/prismalens/issues/1376)) ([ff4a3dc](https://github.com/prismalens/prismalens/commit/ff4a3dcf8bbbc73e2f0508bced4d3352379dc5c4))
+* make main's CI deterministic: CLI ready line, shutdown order, git fixture cert, Windows proof tree ([#1403](https://github.com/prismalens/prismalens/issues/1403)) ([d300c20](https://github.com/prismalens/prismalens/commit/d300c20d62b9a00fb5cabe8825dbe429ff65287f))
+* report update failures and identify install owners ([#1373](https://github.com/prismalens/prismalens/issues/1373)) ([029f7fb](https://github.com/prismalens/prismalens/commit/029f7fb8f8542f71279bc3e79a906e5b579e8c08))
+
 ## [0.5.11](https://github.com/prismalens/prismalens/compare/v0.5.10...v0.5.11) (2026-12-07)
 
 
