@@ -24,6 +24,7 @@ import type {
 	ProjectImportScan,
 } from "@prismalens/contracts";
 import * as clock from "../../../core/clock.js";
+import { WORKTREE_PREFIX } from "../../../core/harness/run-worktree.js";
 import {
 	type LocalContext,
 	parseMountinfo,
@@ -44,6 +45,8 @@ import {
 import type { ReaderInput, ReaderMessage } from "./reader-worker.js";
 
 export const SCAN_DEADLINE_MS = 5_000;
+/** The readers' share of the deadline; the rest probes the folders they found. */
+export const READER_SHARE = 0.6;
 export const VOLUME_TIMEOUT_MS = 3_000;
 export const LIST_MAX = 200;
 export const PRECHECK_MAX = 10;
@@ -74,7 +77,10 @@ export interface ScanDeps {
 	tmpdir: string;
 	dataDir: string;
 	agents: readonly ScanAgent[];
-	startReader: (agent: ScanAgent, gate: OpGate) => ReaderRun;
+	/** Folders PrismaLens makes run workspaces under; a `pl-<run>` folder there is a run, not a project. */
+	runRoots: () => string[];
+	/** `budgetMs`: after it the reader answers with what it found, so a big history still lists its newest. */
+	startReader: (agent: ScanAgent, gate: OpGate, budgetMs: number) => ReaderRun;
 	/** Windows: the volume list's stdout, or null when the call failed or timed out. */
 	listVolumes: () => Promise<string | null>;
 	/** Linux: `/proc/self/mountinfo`, or null. */
@@ -131,8 +137,11 @@ export class ProjectScanner {
 		const gate = new OpGate();
 		const P = d.platform === "win32" ? path.win32 : path.posix;
 		const ctxReady = localContext(d, gate, this.track, deadline);
+		const budget = Math.round(
+			(d.deadlineMs ?? SCAN_DEADLINE_MS) * READER_SHARE,
+		);
 		const runs = d.agents.map((agent) => {
-			const run = d.startReader(agent, gate);
+			const run = d.startReader(agent, gate, budget);
 			this.track(run.exited);
 			return { agent, run };
 		});
@@ -390,12 +399,31 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 	const under = [d.tmpdir, d.dataDir, ...(await agentRoots(d, P))].map((p) =>
 		fold(strip(p)),
 	);
+	// A run's own folder only, as configured and as the disk resolves it: a root may hold the user's repos too.
+	const runRoots = d.runRoots();
+	const resolvedRuns = await Promise.all(
+		runRoots.map((r) => d.io.realpath(r).catch(() => r)),
+	);
+	const runs = [...new Set([...runRoots, ...resolvedRuns])].map((p) =>
+		fold(strip(p)),
+	);
+	// `pl-<run id>`, a UUID: a repo the user named `pl-utils` there stays offered.
+	const runFolder = new RegExp(
+		`^${WORKTREE_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
+		"i",
+	);
 	return {
 		has: (p: string) => {
 			const f = fold(strip(p));
 			const resolved = P.resolve(p);
 			if (exact.has(f) || P.dirname(resolved) === resolved) return true;
-			return under.some((u) => f === u || f.startsWith(`${u}${P.sep}`));
+			if (under.some((u) => f === u || f.startsWith(`${u}${P.sep}`)))
+				return true;
+			return runs.some(
+				(r) =>
+					f.startsWith(`${r}${P.sep}`) &&
+					runFolder.test(f.slice(r.length + 1).split(P.sep)[0] ?? ""),
+			);
 		},
 	};
 }
@@ -412,8 +440,8 @@ async function agentRoots(d: ScanDeps, P: PlatformPath): Promise<string[]> {
 }
 
 /**
- * The last volume list that parsed in this process. A cold `Get-Volume` takes over 2 s and can miss
- * its 3 s budget under load; drives seldom change, so that answer beats falling back to `%SystemDrive%`.
+ * The last volume list that parsed in this process. The list can still miss its budget under load;
+ * drives seldom change, so that answer beats falling back to `%SystemDrive%`.
  */
 let lastFixedDrives: Set<string> | null = null;
 
@@ -458,13 +486,16 @@ export async function localContext(
 }
 
 /** The real reader: a worker thread per agent, stopped at the deadline. */
-export function workerReader(input: Omit<ReaderInput, "agent" | "gate">) {
-	return (agent: ScanAgent, gate: OpGate): ReaderRun => {
+export function workerReader(
+	input: Omit<ReaderInput, "agent" | "gate" | "budgetMs">,
+) {
+	return (agent: ScanAgent, gate: OpGate, budgetMs: number): ReaderRun => {
 		const worker = new Worker(workerUrl(), {
 			workerData: {
 				...input,
 				agent: agent.id as AgentId,
 				gate: gate.buffer,
+				budgetMs,
 			} satisfies ReaderInput,
 			...workerExecArgv(),
 		});

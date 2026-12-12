@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectImportAvailability } from "@prismalens/contracts";
+import type {
+	ProjectImportAvailability,
+	ProjectImportResult,
+	ProjectImportScan,
+} from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImportDone } from "@/components/projects/ImportProjects";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { orpc } from "@/lib/api/orpc-client";
 import {
 	afterFirstPaint,
@@ -16,13 +20,7 @@ import {
 } from "@/lib/first-paint";
 import type { FolderPick } from "@/lib/folder-picker";
 import type { ImportedAgent } from "@/lib/import-agent";
-import {
-	listedNames,
-	WELCOME_TITLE,
-	Welcome,
-	WelcomeAsk,
-	WelcomeFrame,
-} from "./Welcome";
+import { listedNames, WELCOME_TITLE, Welcome, WelcomeFrame } from "./Welcome";
 
 /** Every call the screen makes on its way out, in order. */
 const log: unknown[][] = [];
@@ -32,17 +30,12 @@ let folder: { desktop: boolean; available: boolean; pick: FolderPick };
 const picked: string[] = [];
 let addFails: string | null = null;
 let availability: ProjectImportAvailability | undefined;
-let importDone: ImportDone;
+let scanRows = 1;
+let failImport = false;
+let scanData: ProjectImportScan | undefined;
 let search: { next?: string; skip?: boolean };
-/** What leftFirstRun answers: this device already left first run. */
 let leftBefore = false;
-/** When set, leftFirstRun waits on this instead of answering. */
 let leftHeld: Promise<boolean> | null = null;
-/** The props Welcome last handed ImportProjects. */
-let importProps: {
-	doneAction?: { label: string; onClick: () => void };
-	onOpenRows?: (rows: number | null) => void;
-};
 
 vi.mock("@tanstack/react-router", () => ({
 	useSearch: () => search,
@@ -60,31 +53,6 @@ vi.mock("@/components/home/use-import-handoff", () => ({
 		draft: "draft-1",
 		setup: agents[0]?.agent ?? "none",
 	}),
-}));
-vi.mock("@/components/projects/ImportProjects", () => ({
-	ImportProjects: ({
-		onDone,
-		head,
-		doneAction,
-		onOpenRows,
-	}: {
-		onDone: (d: ImportDone) => void;
-		head: (start: () => void) => ReactNode;
-		doneAction?: { label: string; onClick: () => void };
-		onOpenRows?: (rows: number | null) => void;
-	}) => {
-		importProps = { doneAction, onOpenRows };
-		return (
-			<div>
-				{head(() => log.push(["scan"]))}
-				<button
-					type="button"
-					data-testid="fake-done"
-					onClick={() => onDone(importDone)}
-				/>
-			</div>
-		);
-	},
 }));
 vi.mock("@/lib/first-run", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/first-run")>()),
@@ -137,6 +105,55 @@ vi.mock("@/lib/api/hooks", () => ({
 	}),
 }));
 vi.mock("@/lib/api/hooks/use-project-import", () => ({
+	useScanImport: () => ({
+		data: scanData,
+		isPending: false,
+		isError: false,
+		error: null,
+		mutate: (
+			_: unknown,
+			options: { onSuccess: (data: ProjectImportScan) => void },
+		) => {
+			scanData = {
+				candidates: Array.from({ length: scanRows }, (_, i) => ({
+					path: `/project/${i}`,
+					shownPath: `/project/${i}`,
+					name: `Project ${i}`,
+					remote: null,
+					plain: true,
+					lastUsed: 5 - i,
+					agents: [{ agent: "codex" as const, lastUsed: 5 - i, sessions: 1 }],
+					checked: true,
+					alreadyAdded: false,
+				})),
+				agents: [],
+				dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+			};
+			options.onSuccess(scanData);
+		},
+	}),
+	useCommitImport: () => ({
+		isPending: false,
+		isError: false,
+		error: null,
+		mutate: (
+			{ paths }: { paths: string[] },
+			options: { onSuccess: (data: ProjectImportResult) => void },
+		) => {
+			options.onSuccess({
+				results: paths.map((path) =>
+					failImport
+						? {
+								path,
+								outcome: "failed" as const,
+								repositoryId: null,
+								reason: "Failed",
+							}
+						: { path, outcome: "added" as const, repositoryId: "repo-1" },
+				),
+			});
+		},
+	}),
 	useImportAvailability: () => ({ data: availability }),
 	useDismissImport: () => ({
 		isPending: false,
@@ -197,12 +214,9 @@ beforeEach(() => {
 	search = {};
 	leftBefore = false;
 	leftHeld = null;
-	importProps = {};
-	importDone = {
-		repositoryId: "repo-1",
-		agents: [{ agent: "codex", lastUsed: 5 }],
-		added: 1,
-	};
+	scanRows = 1;
+	failImport = false;
+	scanData = undefined;
 });
 
 afterEach(() => {
@@ -230,7 +244,9 @@ async function renderWelcome() {
 	await act(async () => {
 		root.render(
 			<QueryClientProvider client={queryClient}>
-				<Welcome />
+				<TooltipProvider>
+					<Welcome />
+				</TooltipProvider>
 			</QueryClientProvider>,
 		);
 		for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -255,45 +271,11 @@ describe("listedNames", () => {
 	});
 });
 
-describe("WelcomeAsk (#1239 (e) ask first)", () => {
-	it("names the agents and calls only the button pressed", () => {
-		const calls: string[] = [];
-		act(() =>
-			root.render(
-				<WelcomeAsk
-					names={listedNames(["Claude Code", "Codex", "GitHub Copilot"])}
-					onLook={() => calls.push("look")}
-					onChooseFolder={() => calls.push("folder")}
-				/>,
-			),
-		);
-		expect(container.querySelector("p")?.textContent).toBe(
-			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and GitHub Copilot) for the folders you work in. Nothing is sent anywhere.",
-		);
-		expect(calls).toEqual([]);
-		act(() => byId("import-look")?.click());
-		expect(calls).toEqual(["look"]);
-		act(() => byId("welcome-choose-folder")?.click());
-		expect(calls).toEqual(["look", "folder"]);
-	});
-
-	it("leaves the parenthesis out when no agent is named", () => {
-		act(() =>
-			root.render(
-				<WelcomeAsk names="" onLook={() => {}} onChooseFolder={() => {}} />,
-			),
-		);
-		expect(container.querySelector("p")?.textContent).toBe(
-			"PrismaLens can look in your coding agents' history on this computer for the folders you work in. Nothing is sent anywhere.",
-		);
-	});
-});
-
 describe("WelcomeFrame", () => {
 	it("titles the screen and disables Skip while skipping", () => {
 		act(() =>
 			root.render(
-				<WelcomeFrame onSkip={() => {}} skipping>
+				<WelcomeFrame names="" onSkip={() => {}} skipping>
 					<span data-testid="child" />
 				</WelcomeFrame>,
 			),
@@ -304,25 +286,32 @@ describe("WelcomeFrame", () => {
 		expect((byId("welcome-skip") as HTMLButtonElement).disabled).toBe(true);
 	});
 
-	it("labels the way out Skip, and Open PrismaLens once acted", () => {
-		const label = (acted: boolean) => {
-			act(() =>
-				root.render(
-					<WelcomeFrame onSkip={() => {}} acted={acted}>
-						<span />
-					</WelcomeFrame>,
-				),
-			);
-			return byId("welcome-skip")?.textContent;
-		};
-		expect([label(false), label(true)]).toEqual(["Skip", "Open PrismaLens"]);
+	it("shows the source with and without agent names", () => {
+		act(() =>
+			root.render(
+				<WelcomeFrame names="Codex" onSkip={() => {}}>
+					<span />
+				</WelcomeFrame>,
+			),
+		);
+		expect(byId("welcome-source")?.textContent).toBe(
+			"From Codex history \u00b7 Stays on this computer",
+		);
+		act(() =>
+			root.render(
+				<WelcomeFrame names="" onSkip={() => {}}>
+					<span />
+				</WelcomeFrame>,
+			),
+		);
+		expect(byId("welcome-source")?.textContent).toBe("Stays on this computer");
 	});
 
 	it("calls onSkip when Skip is pressed", () => {
 		let skipped = 0;
 		act(() =>
 			root.render(
-				<WelcomeFrame onSkip={() => skipped++}>
+				<WelcomeFrame names="" onSkip={() => skipped++}>
 					<span />
 				</WelcomeFrame>,
 			),
@@ -333,52 +322,45 @@ describe("WelcomeFrame", () => {
 });
 
 describe("Welcome: every way out records leaving, dismisses, then lands on /new", () => {
-	it("lists every agent importAvailable names in the ask, installed or not", async () => {
+	it("starts the project list without a click and names its sources", async () => {
 		await renderWelcome();
-		expect(byId("welcome")?.querySelector("p")?.textContent).toBe(
-			"PrismaLens can look in your coding agents' history on this computer (Claude Code, Codex and GitHub Copilot) for the folders you work in. Nothing is sent anywhere.",
+		expect(byId("import-row")?.textContent).toContain("Project 0");
+		expect(byId("import-look")).toBeNull();
+		expect(byId("welcome-source")?.textContent).toBe(
+			"From Claude Code, Codex and GitHub Copilot history \u00b7 Stays on this computer",
 		);
 	});
 
-	it("reads Skip with 2 open rows or none settled, and Open PrismaLens at 0 open rows", async () => {
+	it("shows Skip with open rows and only Open PrismaLens when empty", async () => {
 		await renderWelcome();
-		await press("import-look");
-		const seen = [null, 2, 0, 3].map((n) => {
-			act(() => importProps.onOpenRows?.(n));
-			return byId("welcome-skip")?.textContent;
-		});
-		expect(seen).toEqual(["Skip", "Skip", "Open PrismaLens", "Skip"]);
+		expect(byId("welcome-skip")?.textContent).toBe("Skip");
+		await act(async () => root.unmount());
+		root = createRoot(container);
+		scanRows = 0;
+		scanData = undefined;
+		await renderWelcome();
+		expect(byId("welcome-skip")).toBeNull();
+		expect(
+			[...container.querySelectorAll("button")].filter(
+				(b) => b.textContent === "Open PrismaLens",
+			),
+		).toHaveLength(1);
 	});
 
-	it("hands ImportProjects an Open PrismaLens done action that leaves for /new", async () => {
+	it("an all-failed import offers Open PrismaLens and leaves for /new", async () => {
+		failImport = true;
 		await renderWelcome();
-		expect(importProps.doneAction?.label).toBe("Open PrismaLens");
-		await act(async () => {
-			importProps.doneAction?.onClick();
-			for (let i = 0; i < 5; i++) await Promise.resolve();
-		});
+		expect(byId("import-row")?.textContent).toContain("Project 0");
+		await press("import-add");
+		expect(byId("import-result")?.dataset.outcome).toBe("failed");
+		expect(byId("welcome-skip")).toBeNull();
+		expect(byId("import-done")?.textContent).toBe("Open PrismaLens");
+		await press("import-done");
 		expect(log).toEqual([
 			["left"],
 			["dismiss", { dismissed: true }],
 			["navigate", { href: "/new", replace: true }],
 		]);
-	});
-
-	it("reads Skip on first sight and after Look, and Open PrismaLens when opened again", async () => {
-		await renderWelcome();
-		const first = byId("welcome-skip")?.textContent;
-		await press("import-look");
-		const afterLook = byId("welcome-skip")?.textContent;
-		act(() => root.unmount());
-		root = createRoot(container);
-		availability = { ...AVAILABLE, dismissed: true };
-		await renderWelcome();
-		expect([first, afterLook, byId("welcome-skip")?.textContent]).toEqual([
-			"Skip",
-			"Skip",
-			"Open PrismaLens",
-		]);
-		expect(log).toEqual([["scan"]]);
 	});
 
 	it("Skip dismisses, then opens plain /new", async () => {
@@ -414,7 +396,9 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<Welcome />
+					<TooltipProvider>
+						<Welcome />
+					</TooltipProvider>
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -429,7 +413,7 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 
 	it("a finished import of one project dismisses, then opens /new with its hand-off and no toast", async () => {
 		await renderWelcome();
-		await press("fake-done");
+		await press("import-add");
 		expect(log).toEqual([
 			["left"],
 			["dismiss", { dismissed: true }],
@@ -445,9 +429,9 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 	});
 
 	it("a finished import of 3 projects toasts Added 3 projects", async () => {
-		importDone = { ...importDone, added: 3 };
+		scanRows = 3;
 		await renderWelcome();
-		await press("fake-done");
+		await press("import-add");
 		expect(log).toEqual([
 			["toast", "Added 3 projects"],
 			["left"],
@@ -470,7 +454,7 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 			pick: { status: "picked", path: "/home/u/shop" },
 		};
 		await renderWelcome();
-		await press("welcome-choose-folder");
+		await press("import-choose-folder");
 		expect(log).toEqual([
 			["add", "/home/u/shop"],
 			["left"],
@@ -495,21 +479,21 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		};
 		addFails = "not a git repository";
 		await renderWelcome();
-		await press("welcome-choose-folder");
+		await press("import-choose-folder");
 		expect(log).toEqual([["add", "/home/u/notes"]]);
 		expect(flowProps()).toEqual(["/home/u/notes", "not a git repository"]);
 	});
 
 	it("a browser opens Add project empty, without picking", async () => {
 		await renderWelcome();
-		await press("welcome-choose-folder");
+		await press("import-choose-folder");
 		expect([picked, log, flowProps()]).toEqual([[], [], ["", ""]]);
 	});
 
 	it("a cancelled desktop pick changes nothing", async () => {
 		folder = { desktop: true, available: true, pick: { status: "cancelled" } };
 		await renderWelcome();
-		await press("welcome-choose-folder");
+		await press("import-choose-folder");
 		expect([picked, log, byId("add-flow")]).toEqual([
 			["requested", "cancelled"],
 			[],
@@ -546,7 +530,9 @@ describe("Welcome: the mount (#1239 (e))", () => {
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<Welcome />
+					<TooltipProvider>
+						<Welcome />
+					</TooltipProvider>
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();

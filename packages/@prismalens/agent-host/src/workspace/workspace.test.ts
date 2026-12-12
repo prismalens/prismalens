@@ -19,6 +19,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createWorkspace,
+	unblockedBranch,
 	gitEnv,
 	releaseWorkspace,
 	resolveWorkspacePolicy,
@@ -74,6 +75,16 @@ const create = (id: string, policy: WorkspacePolicy = POLICY, project = "p1") =>
 	createWorkspace({ ...owner, id, project, policy, source: { kind: "local", repo, commit } });
 
 describe("createWorkspace", () => {
+	it("falls back only when a proper branch prefix exists", async () => {
+		expect(await unblockedBranch("pl/fix-abc", async (ref) => ref === "refs/heads/pl")).toBe("pl-fix-abc");
+		expect(await unblockedBranch("pl/fix-abc", async () => false)).toBe("pl/fix-abc");
+	});
+
+	it("creates a named worktree branch when pl already exists", async () => {
+		sh(repo, "branch", "pl");
+		const ws = await create("blocked", { ...POLICY, branch: { kind: "named", name: "pl/fix-abc" } });
+		expect(sh(ws.dir, "branch", "--show-current")).toBe("pl-fix-abc");
+	});
 	it("adds and releases of one repository's worktrees running at once all succeed (#918)", async () => {
 		const old = ["o1", "o2", "o3", "o4"];
 		for (const id of old) await create(id);

@@ -86,6 +86,18 @@ export const settingsContract = {
 			})
 			.input(z.object({ mark: z.string().regex(/^[\w-]{1,64}$/) }))
 			.output(z.object({ written: z.literal(true) })),
+		/**
+		 * Open this install's workspace folder in the host's file manager. Host only.
+		 * POST /settings/about/open-folder
+		 */
+		openFolder: oc
+			.route({
+				method: "POST",
+				path: "/settings/about/open-folder",
+				summary: "Open the workspace folder in the file manager",
+				tags: ["settings"],
+			})
+			.output(z.object({ opened: z.boolean() })),
 	},
 
 	/** Check, install and the update preferences (#724, #1024 E). */

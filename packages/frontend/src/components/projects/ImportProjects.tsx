@@ -287,6 +287,7 @@ export function ImportProjects({
 					}
 					onContinue={() => finish(results)}
 					onChooseFolder={onChooseFolder}
+					doneAction={doneAction}
 				/>
 			) : (
 				<ImportList
@@ -697,6 +698,7 @@ export function ImportResults({
 	onRetry,
 	onContinue,
 	onChooseFolder,
+	doneAction,
 }: {
 	results: ProjectImportResult["results"];
 	byPath: Map<string, ImportCandidate>;
@@ -706,6 +708,8 @@ export function ImportResults({
 	onRetry: () => void;
 	onContinue: () => void;
 	onChooseFolder: () => void;
+	/** First run's way on, so a screen whose every row failed still leaves. */
+	doneAction?: DoneAction;
 }) {
 	const failed = results.filter((r) => r.outcome === "failed").length;
 	const anyDone = results.some((r) => r.outcome !== "failed");
@@ -800,14 +804,26 @@ export function ImportResults({
 						Continue
 					</Button>
 				) : (
-					<Button
-						type="button"
-						onClick={onChooseFolder}
-						data-testid="import-choose-folder"
-					>
-						<FolderOpen />
-						Choose a folder
-					</Button>
+					<>
+						{doneAction && (
+							<Button
+								type="button"
+								onClick={doneAction.onClick}
+								data-testid="import-done"
+							>
+								{doneAction.label}
+							</Button>
+						)}
+						<Button
+							type="button"
+							variant={doneAction ? "secondary" : "default"}
+							onClick={onChooseFolder}
+							data-testid="import-choose-folder"
+						>
+							<FolderOpen />
+							Choose a folder
+						</Button>
+					</>
 				)}
 			</div>
 		</div>

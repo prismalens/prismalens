@@ -5,19 +5,19 @@ import { describe, expect, it } from "vitest";
 import { projectSlug, runBranch } from "./run-worktree.js";
 
 describe("a run's branch name (#1020)", () => {
-	it("is prismalens/<project>-<run> on a project thread", () => {
+	it("is pl/<project>-<run> on a project thread", () => {
 		expect(runBranch("r1", { incidentId: null, project: "shop-monorepo" })).toBe(
-			"prismalens/shop-monorepo-r1",
+			"pl/shop-monorepo-r1",
 		);
 	});
 
 	it("keeps the incident's form on an incident run, and the bare run on any other", () => {
 		expect(runBranch("r1", { incidentId: "i1", project: "shop" })).toBe(
-			"prismalens/i1-r1",
+			"pl/i1-r1",
 		);
-		expect(runBranch("r1", { incidentId: null })).toBe("prismalens/r1");
+		expect(runBranch("r1", { incidentId: null })).toBe("pl/r1");
 		expect(runBranch("r1", { incidentId: null, project: "///" })).toBe(
-			"prismalens/r1",
+			"pl/r1",
 		);
 	});
 

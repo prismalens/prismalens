@@ -14,7 +14,7 @@ export interface Mount {
 
 export interface LocalContext {
 	platform: NodeJS.Platform;
-	/** Windows: drive letters `Get-Volume` lists as `Fixed`; null when the call failed. */
+	/** Windows: drive letters the volume call lists as `Fixed`; null when the call failed. */
 	fixedDrives: ReadonlySet<string> | null;
 	/** Windows: `%SystemDrive%`'s letter, always local, and the only local one when the volume list failed. */
 	systemDrive: string;
@@ -78,7 +78,7 @@ function classifyWindows(input: string, ctx: LocalContext): Locality {
 	const drive = /^([A-Za-z]):\\/.exec(p);
 	if (!drive?.[1]) return { local: false, why: "path-form" };
 	const letter = drive[1].toUpperCase();
-	// The system drive is local even when a volume list misses it (an empty or partial `Get-Volume`).
+	// The system drive is local even when a volume list misses it (an empty or partial answer).
 	return letter === ctx.systemDrive.toUpperCase() ||
 		ctx.fixedDrives?.has(letter)
 		? { local: true, path: p }
@@ -166,7 +166,7 @@ export function parseMountinfo(text: string): Mount[] | null {
 }
 
 /**
- * The `Get-Volume` call's JSON: the letters listed with `DriveType` `Fixed`. Null when the
+ * The volume call's JSON: the letters listed with `DriveType` `Fixed`. Null when the
  * output is anything else, so the caller falls back to the system drive alone.
  */
 export function parseVolumes(stdout: string): Set<string> | null {
@@ -190,6 +190,9 @@ export function parseVolumes(stdout: string): Set<string> | null {
 	return fixed;
 }
 
-/** The PowerShell call that lists local volumes only: a mapped share never appears in it. */
+/**
+ * Every drive letter with its .NET `DriveType`; a mapped share reads Network (4), never Fixed.
+ * `DriveInfo` answers in well under a second where a cold `Get-Volume` took over two (IMPORT1).
+ */
 export const VOLUME_COMMAND =
-	"ConvertTo-Json -Compress -InputObject @(Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter,DriveType)";
+	"ConvertTo-Json -Compress -InputObject @([System.IO.DriveInfo]::GetDrives() | ForEach-Object { @{ DriveLetter = $_.Name.Substring(0,1); DriveType = [int]$_.DriveType } })";

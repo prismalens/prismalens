@@ -102,15 +102,24 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 
 	it("generates newBranchName from title slug and run id prefix", async () => {
 		const branch = await newBranchName(mainRepo, RUN_A, "Fix Shopping Cart Dropoff");
-		expect(branch).toBe("prismalens/fix-shopping-cart-dropoff-111111");
+		expect(branch).toBe("pl/fix-shopping-cart-dropoff-111111");
+	});
+
+	it("suggests a hyphenated branch when pl already exists", async () => {
+		git(mainRepo, ["branch", "pl"]);
+		try {
+			expect(await newBranchName(mainRepo, RUN_A, "Fix Shopping Cart Dropoff")).toBe("pl-fix-shopping-cart-dropoff-111111");
+		} finally {
+			git(mainRepo, ["branch", "-D", "pl"]);
+		}
 	});
 
 	it("falls back to thread slug when title is null or empty", async () => {
 		const branchNull = await newBranchName(mainRepo, RUN_B, null);
-		expect(branchNull).toBe("prismalens/thread-666666");
+		expect(branchNull).toBe("pl/thread-666666");
 
 		const branchEmpty = await newBranchName(mainRepo, RUN_B, "   ");
-		expect(branchEmpty).toBe("prismalens/thread-666666");
+		expect(branchEmpty).toBe("pl/thread-666666");
 	});
 
 	it("returns null when check-ref-format fails or directory does not exist", async () => {
@@ -182,7 +191,7 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 
 		expect(ctx.machine.isOwner).toBe(true);
 		expect(ctx.machine.isHost).toBe(true);
-		expect(ctx.workspace?.suggestedBranch).toBe("prismalens/payment-timeout-111111");
+		expect(ctx.workspace?.suggestedBranch).toBe("pl/payment-timeout-111111");
 		expect(ctx.workspace?.repos[0].tip).toBe(headCommit);
 		expect(ctx.workspace?.repos[0].detached).toBe(true);
 		expect(ctx.workspace?.repos[0].pushable).toBe(true);

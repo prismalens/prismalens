@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { About } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AboutSettings } from "./AboutSettings";
+import { AboutSettings, resetCommand } from "./AboutSettings";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -17,13 +18,43 @@ vi.mock("@tanstack/react-router", () => ({
 		createElement("a", props, children),
 }));
 
+vi.mock("@/lib/api/orpc-client", async (original) => {
+	const actual = await original<typeof import("@/lib/api/orpc-client")>();
+	return {
+		...actual,
+		orpc: new Proxy(actual.orpc, {
+			get(target, key, receiver) {
+				if (key !== "settings") return Reflect.get(target, key, receiver);
+				return new Proxy(target.settings, {
+					get(settings, name, settingsReceiver) {
+						if (name !== "about")
+							return Reflect.get(settings, name, settingsReceiver);
+						return new Proxy(settings.about, {
+							get(about, prop, aboutReceiver) {
+								return prop === "openFolder"
+									? { call: async () => ({ opened: false }) }
+									: Reflect.get(about, prop, aboutReceiver);
+							},
+						});
+					},
+				});
+			},
+		}),
+	};
+});
+
 const about: { current: Record<string, unknown> } = { current: {} };
 const baseAbout = {
+	workspaceDir: "/data/workspace",
 	version: "0.5.2",
 	channel: "npm",
 	latestBackup: null,
 	update: { available: false, latest: null },
 };
+
+const owner = { current: true };
+const toast = vi.fn();
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
@@ -42,7 +73,7 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 }));
 
 vi.mock("@/hooks/use-operator", () => ({
-	useOperator: () => ({ managesPairing: true }),
+	useOperator: () => ({ managesPairing: owner.current }),
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
@@ -59,6 +90,8 @@ let root: Root;
 
 beforeEach(() => {
 	about.current = baseAbout;
+	owner.current = true;
+	toast.mockClear();
 	mutation.error = null;
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -379,5 +412,102 @@ describe("AboutSettings names the channel and the build", () => {
 		await act(async () => root.render(createElement(AboutSettings)));
 		expect(container.textContent).toContain("Waiting for the next stable");
 		expect(container.textContent).not.toContain("Up to date on stable");
+	});
+});
+
+describe("About workspace", () => {
+	it("quotes a Windows workspace with a dollar sign and apostrophe for PowerShell", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\a$HOME\\it's",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe("pl reset --home 'C:\\a$HOME\\it''s'");
+	});
+
+	it("quotes a Windows workspace with a backtick for PowerShell", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\work`dir",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe("pl reset --home 'C:\\work`dir'");
+	});
+
+	it("quotes the workspace home for Windows and POSIX reset commands", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\Users\\A B",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe('pl reset --home "C:\\Users\\A B"');
+		expect(
+			resetCommand({
+				workspaceDir: "/home/o'brien",
+				runtime: { platform: "linux" },
+			} as About),
+		).toBe("pl reset --home '/home/o'\\''brien'");
+	});
+
+	it("keeps folder ownership independent of the reset channel", async () => {
+		about.current = {
+			...baseAbout,
+			channel: "electron",
+			workspaceDir: "/data/workspace",
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]')?.textContent,
+		).toBe("Open folder");
+		expect(container.querySelector('[data-testid="about-reset"]')).toBeNull();
+		owner.current = false;
+		about.current = { ...baseAbout, workspaceDir: "/data/workspace" };
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]'),
+		).toBeNull();
+		expect(
+			container.querySelector('[data-testid="about-reset"]')?.textContent,
+		).toContain("pl reset --home '/data/workspace'");
+	});
+	it("shows the path and Start over for npm, but hides reset on electron and open on paired devices", async () => {
+		about.current = { ...baseAbout, workspaceDir: "/data/workspace" };
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-workspace"]')?.textContent,
+		).toContain("/data/workspace");
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]')?.textContent,
+		).toBe("Open folder");
+		expect(
+			container.querySelector('[data-testid="about-reset"]')?.textContent,
+		).toContain("Start over");
+		expect(
+			container.querySelector('[data-testid="about-reset"]')?.textContent,
+		).toContain("pl reset");
+		owner.current = false;
+		about.current = {
+			...baseAbout,
+			channel: "electron",
+			workspaceDir: "/data/workspace",
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]'),
+		).toBeNull();
+		expect(container.querySelector('[data-testid="about-reset"]')).toBeNull();
+	});
+
+	it("toasts when opening the workspace fails", async () => {
+		about.current = { ...baseAbout, workspaceDir: "/data/workspace" };
+		await act(async () => root.render(createElement(AboutSettings)));
+		await act(async () =>
+			(
+				container.querySelector(
+					'[data-testid="about-open-folder"]',
+				) as HTMLButtonElement
+			).click(),
+		);
+		expect(toast).toHaveBeenCalledWith({ title: "The folder did not open" });
 	});
 });

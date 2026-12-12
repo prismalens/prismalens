@@ -328,7 +328,7 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	expect(repo?.tip).not.toBe(repo?.head);
 	// The title as a short slug and six characters of the thread's id, at most 50 long.
 	expect(branch).toBe(
-		`prismalens/fix-the-slow-orders-query-${fixture.thread.slice(0, 6)}`,
+		`pl/fix-the-slow-orders-query-${fixture.thread.slice(0, 6)}`,
 	);
 	expect(branch.length).toBeLessThanOrEqual(50);
 	await openThread(page);

@@ -9,6 +9,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
+import { unblockedBranch } from "@prismalens/agent-host";
 import type {
 	CanonicalEvent,
 	RunWorkspace,
@@ -30,7 +31,7 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
-import { projectSlug } from "../../core/harness/run-worktree.js";
+import { ownBranch, projectSlug } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { workspaceGitState } from "../investigations/git-state.js";
@@ -94,7 +95,10 @@ export async function newBranchName(
 	const slug = projectSlug(title ?? "")
 		.slice(0, 32)
 		.replace(/-+$/, "");
-	const name = `prismalens/${slug || "thread"}-${id}`;
+	const name = await unblockedBranch(
+		ownBranch(`${slug || "thread"}-${id}`),
+		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
+	);
 	if (!SAFE_REF.test(name) || name.endsWith(".lock")) return null;
 	const ok = await probe(dir, ["check-ref-format", "--branch", name]);
 	return ok === name ? name : null;

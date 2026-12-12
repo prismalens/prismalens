@@ -37,6 +37,7 @@ import {
 	gitOk,
 	hasCommit,
 	linkedGitDir,
+	unblockedBranch,
 } from "./git.js";
 import {
 	commandFor,
@@ -47,7 +48,12 @@ import {
 	TEARDOWN_CAP_MS,
 } from "./hooks.js";
 
-export { type FetchCredential, gitChildEnv, gitEnv } from "./git.js";
+export {
+	type FetchCredential,
+	gitChildEnv,
+	gitEnv,
+	unblockedBranch,
+} from "./git.js";
 export {
 	commandFor,
 	type HookResult,
@@ -419,8 +425,11 @@ async function pointHead(
 ): Promise<void> {
 	const opts = { cwd: dir, env, ...(signal ? { signal } : {}) };
 	if (branch?.kind === "named") {
-		await git(["branch", "-f", branch.name, commit], opts);
-		await git(["symbolic-ref", "HEAD", `refs/heads/${branch.name}`], opts);
+		const name = await unblockedBranch(branch.name, (ref) =>
+			gitOk(["show-ref", "--verify", "--quiet", ref], opts),
+		);
+		await git(["branch", "-f", name, commit], opts);
+		await git(["symbolic-ref", "HEAD", `refs/heads/${name}`], opts);
 	} else {
 		await git(["update-ref", "--no-deref", "HEAD", commit], opts);
 	}
@@ -468,7 +477,15 @@ export async function createWorkspace(
 		if (source.kind === "local" && method === "worktree") {
 			const branchArgs =
 				policy.branch?.kind === "named"
-					? ["-B", policy.branch.name]
+					? [
+							"-B",
+							await unblockedBranch(policy.branch.name, (ref) =>
+								gitOk(["show-ref", "--verify", "--quiet", ref], {
+									cwd: source.repo,
+									env,
+								}),
+							),
+						]
 					: ["--detach"];
 			// --no-checkout then reset keeps the user's post-checkout hook from firing; the path is
 			// ours, so double force re-adds one a crash left registered, even locked (#918).

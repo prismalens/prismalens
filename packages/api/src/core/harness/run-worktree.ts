@@ -152,13 +152,18 @@ export function projectSlug(name: string): string {
 		.replace(/-+$/, "");
 }
 
+/** Every branch PrismaLens creates is `pl/<rest>`; branches made under the old prefix keep their names. */
+export function ownBranch(rest: string): string {
+	return `pl/${rest}`;
+}
+
 export function runBranch(
 	runId: string,
 	opts: { incidentId: string | null; project?: string | null },
 ): string {
-	if (opts.incidentId) return `prismalens/${opts.incidentId}-${runId}`;
+	if (opts.incidentId) return ownBranch(`${opts.incidentId}-${runId}`);
 	const slug = opts.project ? projectSlug(opts.project) : "";
-	return slug ? `prismalens/${slug}-${runId}` : `prismalens/${runId}`;
+	return ownBranch(slug ? `${slug}-${runId}` : runId);
 }
 
 export function unbindRun(runId: string): void {

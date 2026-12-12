@@ -4,6 +4,8 @@
 import { ORPCError } from "@orpc/nest";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "@prismalens/auth";
+import { getAppDataDir } from "@prismalens/config";
+import { launch } from "../../modules/run-workspaces/editors.js";
 import { Logger } from "@prismalens/logger";
 import { describe, expect, it, vi } from "vitest";
 import type { HarnessService } from "../harness/harness.service.js";
@@ -14,6 +16,11 @@ import type { HarnessRefreshService } from "../harness/harness-refresh.service.j
 import type { AgentSetupService } from "../harness/agent-setup.service.js";
 import type { DiagnosticsService } from "./diagnostics.service.js";
 import type { UpdateService } from "./update.service.js";
+
+vi.mock("../../modules/run-workspaces/editors.js", async (original) => ({
+	...(await original<typeof import("../../modules/run-workspaces/editors.js")>()),
+	launch: vi.fn(async () => true),
+}));
 
 type Handler = (args: { input: { confirmation: string }; context: unknown }) => Promise<unknown>;
 
@@ -359,5 +366,17 @@ describe("SettingsController log mark (#1372)", () => {
 		} finally {
 			info.mockRestore();
 		}
+	});
+});
+
+describe("About workspace folder", () => {
+	it("refuses paired devices and opens the server workspace for the owner", async () => {
+		const controller = new SettingsController({} as SettingsService, {} as HarnessService, telemetryStub(), {} as UpdateService, {} as DiagnosticsService, {} as HarnessRefreshService, {} as AgentSetupService);
+		const open = controller.about().openFolder;
+		await expect(call(open, undefined, { context: paired as never })).rejects.toMatchObject({ code: "FORBIDDEN", message: "This only works on the computer running PrismaLens." });
+		expect(launch).not.toHaveBeenCalled();
+		const localHost = { request: { ...host.request, socket: { remoteAddress: "127.0.0.1", localPort: 3000 }, headers: { host: "localhost:3000", origin: "http://localhost:3000" } } };
+		await expect(call(open, undefined, { context: localHost as never })).resolves.toEqual({ opened: true });
+		expect(launch).toHaveBeenCalledExactlyOnceWith(process.platform === "win32" ? "explorer.exe" : process.platform === "darwin" ? "open" : "xdg-open", [getAppDataDir()]);
 	});
 });

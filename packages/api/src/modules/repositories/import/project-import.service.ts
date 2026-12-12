@@ -12,6 +12,7 @@ import type {
 } from "@prismalens/contracts";
 import type { Repository } from "@prismalens/database";
 import * as clock from "../../../core/clock.js";
+import { worktreeRoots } from "../../../core/harness/run-worktree.js";
 import { PrismaService } from "../../../core/prisma/prisma.service.js";
 import { RepositoriesService } from "../repositories.service.js";
 import { OpGate } from "./gate.js";
@@ -83,6 +84,7 @@ export class ProjectImportService {
 			tmpdir: tmpdir(),
 			dataDir: getAppDataDir(),
 			agents: historyRows().map((r) => ({ id: r.id, name: r.label })),
+			runRoots: worktreeRoots,
 			startReader: workerReader({ env, home, platform: process.platform }),
 			listVolumes,
 			readMountinfo,

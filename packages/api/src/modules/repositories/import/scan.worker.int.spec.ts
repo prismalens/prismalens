@@ -42,6 +42,7 @@ describe("workerReader (#1239 (a))", () => {
 				{ id: "claude-code", name: "Claude Code" },
 				{ id: "codex", name: "Codex" },
 			],
+			runRoots: () => [],
 			startReader: workerReader({ env, home, platform: process.platform }),
 			listVolumes: async () => volumesFixedFor(root),
 			readMountinfo: async () => "22 1 8:1 / / rw - ext4 /dev/sda1 rw",

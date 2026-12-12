@@ -4,7 +4,7 @@
 import type { About, UpdateChannel } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { CopyButton } from "@/components/shared/CopyButton";
@@ -13,6 +13,7 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -20,8 +21,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useOperator } from "@/hooks/use-operator";
+import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
+import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -159,6 +163,68 @@ export function CommandLine({ command }: { command: string }) {
 	);
 }
 
+/**
+ * `pl reset` for the folder shown, quoted for the host's shell: a plain one resets the terminal's default.
+ * Windows double quotes work in cmd and PowerShell, except that PowerShell expands `$` and backticks in them.
+ */
+export function resetCommand(about: About): string {
+	const dir = about.workspaceDir;
+	const quoted =
+		about.runtime?.platform !== "win32"
+			? `'${dir.replace(/'/g, "'\\''")}'`
+			: /[$`]/.test(dir)
+				? `'${dir.replace(/'/g, "''")}'`
+				: `"${dir}"`;
+	return `pl reset --home ${quoted}`;
+}
+
+/** Where everything is kept, Open folder on the host, and the command that starts over. */
+function WorkspaceRow({ about }: { about: About }) {
+	const { managesPairing: owner } = useOperator();
+	const { toast } = useToast();
+	const open = () =>
+		void orpc.settings.about.openFolder
+			.call()
+			.then((r) =>
+				r.opened ? null : toast({ title: "The folder did not open" }),
+			)
+			.catch((e: unknown) =>
+				toast({
+					title: "The folder did not open",
+					description: getErrorMessage(e),
+				}),
+			);
+	return (
+		<>
+			<SettingRow
+				label="Workspace"
+				description={<Mono>{about.workspaceDir}</Mono>}
+				testId="about-workspace"
+			>
+				{owner && (
+					<Button
+						type="button"
+						variant="text"
+						onClick={open}
+						data-testid="about-open-folder"
+					>
+						<FolderOpen />
+						Open folder
+					</Button>
+				)}
+				<CopyButton value={about.workspaceDir} variant="text" />
+			</SettingRow>
+			{about.channel !== "electron" && (
+				<SettingRow
+					label="Start over"
+					below={<CommandLine command={resetCommand(about)} />}
+					testId="about-reset"
+				/>
+			)}
+		</>
+	);
+}
+
 export function AboutSettings() {
 	const { data: about, isError, refetch } = useAbout();
 	const { hash } = useLocation();
@@ -229,12 +295,7 @@ export function AboutSettings() {
 							<span>{about.ownerLabel ?? CHANNEL_LABEL[about.channel]}</span>
 						}
 					/>
-					<SettingRow
-						label="Workspace"
-						description={<Mono>{about.workspaceDir}</Mono>}
-					>
-						<CopyButton value={about.workspaceDir} variant="text" />
-					</SettingRow>
+					<WorkspaceRow about={about} />
 					{about.logsDir && (
 						<SettingRow
 							label="Logs"

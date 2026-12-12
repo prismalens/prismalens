@@ -127,6 +127,7 @@ beforeEach(async () => {
 			readFile: (p: string) => (ioCalls.push(p), nodeProbeIo.readFile(p)),
 			realpath: (p: string) => (ioCalls.push(p), nodeProbeIo.realpath(p)),
 		},
+		runRoots: () => [],
 		startReader: (agent: { id: string }) => {
 			const r = readers[agent.id];
 			if (typeof r === "function")
@@ -239,7 +240,7 @@ describe("host only (#1239 (d) 3)", () => {
 	])("refuses %s with FORBIDDEN HOST_ONLY on scan, commit and dismiss, changes no row, and reads available: false", async (_n, device) => {
 		const started = vi.fn();
 		const before = svc.deps.startReader;
-		svc.deps.startReader = (a, g) => (started(), before(a, g));
+		svc.deps.startReader = (a, g, budget) => (started(), before(a, g, budget));
 		const routes = new ProjectImportController(svc).projectImportRoutes();
 		const outcomes: unknown[] = [];
 		for (const [route, input] of [

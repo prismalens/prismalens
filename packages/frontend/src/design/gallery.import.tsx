@@ -18,7 +18,7 @@ import {
 	ImportResults,
 	ImportScanning,
 } from "@/components/projects/ImportProjects";
-import { WelcomeAsk, WelcomeFrame } from "@/components/welcome/Welcome";
+import { WelcomeFrame } from "@/components/welcome/Welcome";
 import type { GallerySection } from "./gallery";
 
 // Only agents with a history reader appear in a scan.
@@ -212,25 +212,14 @@ const byPath = new Map(SCAN.candidates.map((c) => [c.path, c]));
 const noop = () => {};
 const frame = (id: string, body: React.ReactNode) => (
 	<div className="bg-canvas px-4" data-testid={`gallery-${id}`}>
-		<WelcomeFrame onSkip={noop}>{body}</WelcomeFrame>
+		<WelcomeFrame names="Claude Code, Codex and OpenCode" onSkip={noop}>
+			{body}
+		</WelcomeFrame>
 	</div>
 );
 
-/** First run's one-time screen (#1239): the ask, the scan, the list, empty and mixed results. */
+/** First run's one-time screen (#1239): the scan, the list, empty and mixed results. */
 export const importGallery: GallerySection[] = [
-	{
-		id: "project-import-ask",
-		title: "First run's one-time screen, before anything is read",
-		render: () =>
-			frame(
-				"project-import-ask",
-				<WelcomeAsk
-					names="Claude Code, Codex and OpenCode"
-					onLook={noop}
-					onChooseFolder={noop}
-				/>,
-			),
-	},
 	{
 		id: "project-import-scanning",
 		title: "The scan running",

@@ -213,6 +213,21 @@ export async function gitOk(
 	}
 }
 
+/**
+ * `name`, or its dash form when a branch already holds one of its folders: Git cannot make
+ * `pl/x` beside a branch named `pl`. The user's branch is left as it is.
+ */
+export async function unblockedBranch(
+	name: string,
+	has: (ref: string) => Promise<boolean>,
+): Promise<string> {
+	const parts = name.split("/");
+	for (let i = 1; i < parts.length; i++)
+		if (await has(`refs/heads/${parts.slice(0, i).join("/")}`))
+			return parts.join("-");
+	return name;
+}
+
 /** The admin dir a linked worktree's `.git` file points at, or null. */
 export function linkedGitDir(dir: string): string | null {
 	try {

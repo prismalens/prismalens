@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
 /**
@@ -43,6 +43,7 @@ class Home {
 	readonly P;
 	readonly files = new Map<string, Entry>();
 	readonly dirs = new Set<string>();
+	readonly dirTimes = new Map<string, number>();
 	readonly dbs = new Map<string, string>();
 	readonly opened: string[] = [];
 	readonly heads: { path: string; maxBytes: number }[] = [];
@@ -59,8 +60,9 @@ class Home {
 		return this;
 	}
 
-	dir(p: string) {
+	dir(p: string, mtimeMs = NOW) {
 		this.dirs.add(this.key(p));
+		this.dirTimes.set(this.key(p), mtimeMs);
 		return this;
 	}
 
@@ -103,7 +105,7 @@ class Home {
 			this.opened.push(k);
 			const f = this.files.get(k);
 			if (f) return { mtimeMs: f.mtimeMs, isFile: true, isDirectory: false };
-			if (this.isDir(k)) return { mtimeMs: NOW, isFile: false, isDirectory: true };
+			if (this.isDir(k)) return { mtimeMs: this.dirTimes.get(k) ?? NOW, isFile: false, isDirectory: true };
 			return null;
 		},
 		readHead: (p, maxBytes) => {
@@ -421,18 +423,47 @@ describe("Claude buckets (#1239 (a) 4)", () => {
 	});
 });
 
-describe("Codex mtime order (#1239 (a) 5)", () => {
-	it("finds a session created 90 days ago and modified today behind 2,000 newer-created files, and drops the 2,001st newest", async () => {
+describe("history order", () => {
+	it("reads newest Codex rollout names before the 2000 file limit", async () => {
 		const h = new Home("linux");
-		h.file("/home/u/.codex/sessions/2026/09/03/rollout-old.jsonl", codexMeta("/w/resumed"), NOW);
-		for (let i = 0; i < 2000; i++)
-			h.file(`/home/u/.codex/sessions/2026/11/${String(1 + (i % 28)).padStart(2, "0")}/rollout-${i}.jsonl`, codexMeta("/w/other"), NOW - DAY - i);
-		h.file("/home/u/.codex/sessions/2026/12/02/rollout-stale.jsonl", codexMeta("/w/dropped"), NOW - 50 * DAY);
+		h.file("/home/u/.codex/sessions/2025/01/01/rollout-0000.jsonl", codexMeta("/w/old"), NOW - DAY);
+		for (let i = 1; i <= 2000; i++)
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta("/w/new"), NOW - DAY);
 		const got = (await reader("codex"))(h.deps({}, "/home/u"));
-		const byPath = Object.fromEntries(got.rows.map((r) => [r.path, r.lastUsed]));
-		expect(byPath["/w/resumed"]).toBe(NOW);
-		expect(byPath["/w/dropped"]).toBe(undefined);
-		expect(Object.keys(byPath).sort()).toEqual(["/w/other", "/w/resumed"]);
+		expect([...new Set(got.rows.map((r) => r.path))]).toEqual(["/w/new"]);
+		expect(h.heads).toHaveLength(2000);
+	});
+
+
+	it("interleaves archived rollouts with live names at the 2000 boundary", async () => {
+		const h = new Home("linux");
+		for (let i = 0; i < 2000; i++)
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta(`/w/live-${i}`), NOW - DAY);
+		h.file("/home/u/.codex/archived_sessions/rollout-9999.jsonl", codexMeta("/w/archive"), NOW - DAY);
+		const got = await (await reader("codex"))(h.deps({}, "/home/u"));
+		expect(got.rows).toHaveLength(2000);
+		expect(got.rows.map((r) => r.path)).toContain("/w/archive");
+		expect(got.rows.map((r) => r.path)).not.toContain("/w/live-0");
+	});
+
+	it("reads an older-named rollout resumed after the newest window", async () => {
+		const h = new Home("linux");
+		for (let i = 1; i <= 2000; i++)
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta("/w/new"), NOW - DAY);
+		h.file("/home/u/.codex/archived_sessions/rollout-0000.jsonl", codexMeta("/w/resumed"), NOW);
+		const got = await (await reader("codex"))(h.deps({}, "/home/u"));
+		expect(h.heads).toHaveLength(2001);
+		expect(got.rows.map((r) => r.path)).toContain("/w/resumed");
+	});
+
+	it("reads the Claude bucket with the newest mtime first", async () => {
+		const h = new Home("linux");
+		h.dir("/home/u/.claude/projects/old", NOW - DAY);
+		h.dir("/home/u/.claude/projects/new", NOW);
+		h.file("/home/u/.claude/projects/old/s.jsonl", line({ cwd: "/w/old" }), NOW - DAY);
+		h.file("/home/u/.claude/projects/new/s.jsonl", line({ cwd: "/w/new" }), NOW);
+		(await reader("claude-code"))(h.deps({}, "/home/u"));
+		expect(h.heads.map((v) => v.path)).toEqual(["/home/u/.claude/projects/new/s.jsonl", "/home/u/.claude/projects/old/s.jsonl"]);
 	});
 });
 
@@ -564,3 +595,4 @@ describe("each reader's own data folders (#1239)", () => {
 		});
 	});
 });
+

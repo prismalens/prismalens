@@ -127,6 +127,38 @@ describe("selection (#1239 (b) 1)", () => {
 	});
 });
 
+describe("reader budgets and run roots", () => {
+	it("passes the reader budget and retains its partial rows", async () => {
+		const d = new FakeDisk().dir("/w/project");
+		const deps = scanDeps(d, {}, { agents: F.scanAgents(["codex"]) });
+		let budget: number | undefined;
+		deps.startReader = (_agent, _gate, ms) => {
+			budget = ms;
+			return F.answered({ status: { state: "partial", reason: "deadline" }, rows: [row("/w/project", NOW)] });
+		};
+		const out = await new ProjectScanner(deps).scan(() => false);
+		expect(budget).toBe(3000);
+		expect(out.candidates.map((c) => c.path)).toEqual(["/w/project"]);
+		expect(out.agents).toEqual([{ agent: "codex", name: "Codex", state: "partial", reason: "deadline", found: 1, cutShort: false }]);
+	});
+
+	it("excludes run worktrees but offers sibling projects under the root", async () => {
+		const run = "/runs/custom/pl-12345678-1234-4abc-8abc-123456789abc";
+		const d = new FakeDisk().dir(run).dir("/runs/custom/my-repo");
+		const deps = scanDeps(d, { codex: found(row(run, NOW), row("/runs/custom/my-repo", NOW)) }, { runRoots: () => ["/runs/custom"] });
+		const out = await new ProjectScanner(deps).scan(() => false);
+		expect(out.candidates.map((c) => c.path)).toEqual(["/runs/custom/my-repo"]);
+	});
+
+	it("excludes run worktrees under the real path of a symlinked root", async () => {
+		const run = "/real/runs/pl-12345678-1234-4abc-8abc-123456789abc";
+		const d = new FakeDisk().dir(run).dir("/w/project").link("/linked", "/real/runs");
+		const deps = scanDeps(d, { codex: found(row(run, NOW), row("/w/project", NOW)) }, { runRoots: () => ["/linked"] });
+		const out = await new ProjectScanner(deps).scan(() => false);
+		expect(out.candidates.map((c) => c.path)).toEqual(["/w/project"]);
+	});
+});
+
 describe("worktrees that stay their own (#1239 (b) 2)", () => {
 	it("keeps a separate-git-dir checkout, bare-repo worktrees and a core.worktree common dir each at its own path", async () => {
 		const d = new FakeDisk();
