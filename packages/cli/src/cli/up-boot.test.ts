@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bootPackagedApi } from "./up.js";
 
 interface Gate {
@@ -26,6 +26,15 @@ function fakeApiEntry(): string {
 	return main;
 }
 const dirs: string[] = [];
+// The entry loads asynchronously; under CI load 50 ms is not enough for its gate to exist (UPBOOTFLAKE).
+const gate = () =>
+	vi.waitFor(
+		() => {
+			if (!gates.__bootGate) throw new Error("API entry not loaded");
+			return gates.__bootGate;
+		},
+		{ timeout: 4000 },
+	);
 afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 	delete gates.__bootGate;
@@ -37,18 +46,17 @@ describe("bootPackagedApi, the step before `pl up` probes readiness", () => {
 		const boot = bootPackagedApi(fakeApiEntry()).then(() => {
 			settled = true;
 		});
-		await new Promise((r) => setTimeout(r, 50));
+		const g = await gate();
 		expect(settled).toBe(false);
 
-		gates.__bootGate?.resolve();
+		g.resolve();
 		await boot;
 		expect(settled).toBe(true);
 	});
 
 	it("rejects with the API's startup error", async () => {
 		const boot = bootPackagedApi(fakeApiEntry());
-		await new Promise((r) => setTimeout(r, 50));
-		gates.__bootGate?.reject(new Error("bootstrap failed"));
+		(await gate()).reject(new Error("bootstrap failed"));
 		await expect(boot).rejects.toThrow("bootstrap failed");
 	});
 });
