@@ -416,6 +416,24 @@ describe("AboutSettings names the channel and the build", () => {
 });
 
 describe("About workspace", () => {
+	it("quotes a Windows workspace with a dollar sign and apostrophe for PowerShell", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\a$HOME\\it's",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe("pl reset --home 'C:\\a$HOME\\it''s'");
+	});
+
+	it("quotes a Windows workspace with a backtick for PowerShell", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\work`dir",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe("pl reset --home 'C:\\work`dir'");
+	});
+
 	it("quotes the workspace home for Windows and POSIX reset commands", () => {
 		expect(
 			resetCommand({
