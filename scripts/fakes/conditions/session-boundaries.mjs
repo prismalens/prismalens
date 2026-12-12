@@ -1267,7 +1267,7 @@ async function returnProofs() {
 }
 
 function dbSize() {
-	const db = join(workspace, "prismalens.db");
+	const db = join(workspace, "data", "prismalens.db");
 	return ["", "-wal"].reduce(
 		(n, s) => n + (existsSync(db + s) ? statSync(db + s).size : 0),
 		0,

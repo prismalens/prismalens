@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import {
 	Inject,
 	Injectable,
@@ -10,6 +9,7 @@ import {
 	type OnModuleInit,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
+import { homeTree } from "@prismalens/config";
 import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	isWorkflowTerminal,
@@ -431,7 +431,7 @@ async function worktreeVerdicts(row: {
 async function git(dir: string, args: string[]): Promise<string | null> {
 	try {
 		const { stdout } = await spawnGit(["-C", dir, ...args], {
-			cwd: tmpdir(),
+			cwd: homeTree.tmp(),
 			env: gitEnv({ source: "machine", coreSshCommand: null }),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});

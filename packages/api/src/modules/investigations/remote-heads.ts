@@ -6,8 +6,8 @@ import { readFile } from "node:fs/promises";
  * What the remote holds for a thread's branch, without a fetch (#1101 bar 15.1): the PR
  * poll's head read, or `git ls-remote` for a pushed branch with no watch. Kept per worktree.
  */
-import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { homeTree } from "@prismalens/config";
 import { PR_WATCH_EVERY_MS } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
@@ -121,7 +121,7 @@ export async function lsRemoteHead(dir: string): Promise<RemoteHead | null> {
 	const out = await spawnGit(
 		["-c", "protocol.ext.allow=never", "ls-remote", "--heads", "--", url, ref],
 		{
-			cwd: tmpdir(),
+			cwd: homeTree.tmp(),
 			timeoutMs: GIT_LS_REMOTE_TIMEOUT_MS,
 			env: gitEnv({ source: "machine" }),
 		},

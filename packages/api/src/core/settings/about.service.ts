@@ -9,13 +9,14 @@
 
 import { randomUUID } from "node:crypto";
 import { on } from "node:events";
-import { readdirSync } from "node:fs";
 import { release as osRelease, type as osType } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import {
 	appOwnerOf,
 	appUpgradeCommand,
+	BACKUPS_DIR,
+	backupsNewestFirst,
 	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	getAppDataDir,
@@ -57,16 +58,9 @@ export function resolveLogDir(
 	return env.PRISMALENS_LOG_FILE_LOCATION || join(workspaceDir, "logs");
 }
 
-/** The newest `prismalens.db.bak-*`; the names sort by the time they were made. */
+/** The newest backup in `data/backups`, by the time in its name. */
 export function latestBackup(workspaceDir: string): string | null {
-	try {
-		const backups = readdirSync(workspaceDir)
-			.filter((name) => name.startsWith("prismalens.db.bak-"))
-			.sort();
-		return backups.at(-1) ?? null;
-	} catch {
-		return null;
-	}
+	return backupsNewestFirst(join(workspaceDir, BACKUPS_DIR))[0]?.name ?? null;
 }
 
 async function checkWithDesktop(

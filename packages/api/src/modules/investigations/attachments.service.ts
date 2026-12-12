@@ -18,7 +18,7 @@ import {
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import {
 	ATTACHMENT_IMAGE_TYPES,
 	ATTACHMENT_MAX_BYTES,
@@ -34,7 +34,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TimelineService } from "../timeline/timeline.service.js";
 
 export function attachmentsDir(): string {
-	return join(getAppDataDir(), "attachments");
+	return homeTree.attachments();
 }
 
 /** Every stored file goes with a Danger zone reset. */

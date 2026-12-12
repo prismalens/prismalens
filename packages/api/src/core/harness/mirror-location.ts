@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import { gitEnv } from "./git-env.js";
 import { GIT_TIMEOUT_MS, spawnGit } from "./git-spawn.js";
 
@@ -20,7 +20,7 @@ let current: string | null = null;
 let past: string[] = [];
 
 export function defaultMirrorRoot(): string {
-	return resolve(getAppDataDir(), "repos");
+	return homeTree.repos();
 }
 
 function rootOf(location: string | null): string {

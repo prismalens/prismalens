@@ -591,8 +591,8 @@ try {
 	if ($installed -and (Test-OlderRelease $Version $installed)) {
 		Warn "$Version is older than the $installed installed."
 		Warn "A workspace $installed has migrated won't open in ${Version}: pl up stops with"
-		Warn "`"migrations this build does not ship`". To go back, restore the prismalens.db.bak-*"
-		Warn "file $installed left in your workspace before migrating."
+		Warn "`"migrations this build does not ship`". To go back, restore the backup"
+		Warn "$installed left in data/backups in your workspace before migrating."
 		if ($env:PRISMALENS_ALLOW_DOWNGRADE -ne "1") { Fail "Set PRISMALENS_ALLOW_DOWNGRADE=1 to install $Version anyway." }
 	}
 

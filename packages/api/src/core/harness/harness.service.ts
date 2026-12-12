@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
 	Injectable,
@@ -20,6 +20,7 @@ import {
 } from "@prismalens/agent-host";
 import {
 	type HarnessSelection,
+	homeTree,
 	isWindowsMountPath,
 	isWsl,
 	listHarnessStatus,
@@ -239,7 +240,7 @@ function cleanProfileStatus(
 	);
 	const reason =
 		use.unavailable?.(
-			isolationContext({ runDir: tmpdir(), env: defined, version }),
+			isolationContext({ runDir: homeTree.tmp(), env: defined, version }),
 		) ?? null;
 	return {
 		cleanProfile: {

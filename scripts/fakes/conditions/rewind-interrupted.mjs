@@ -90,7 +90,7 @@ async function main() {
 	}
 
 	// The crash: backup and target recorded, the file written, nothing settled.
-	const gitDir = join(workspace, "snapshots", id, "0.git");
+	const gitDir = join(workspace, "data", "snapshots", id, "0.git");
 	const scratch = join(workspace, `rewind-fixture-${process.pid}.index`);
 	const backup = snapshot(gitDir, cwd, scratch);
 	const app = join(cwd, "src", "app.txt");

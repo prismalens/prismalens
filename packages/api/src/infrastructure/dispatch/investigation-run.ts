@@ -22,7 +22,7 @@ import {
 	resolve,
 } from "node:path";
 import type { HookResult } from "@prismalens/agent-host";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import {
 	DEFAULT_ACCESS_LEVEL,
 	GATEWAY_RUN_FILE,
@@ -335,9 +335,14 @@ async function askOptions(
 	};
 }
 
-/** The run-scoped folder a too-big attachment is copied to; removed with the run's directory (#1024). */
+/** The run-scoped folder a too-big attachment is copied to (#1024); kept at teardown, with the transcript. */
 export function runAttachmentsDir(runId: string): string {
-	return join(runDirFor(runId), "attachments");
+	return join(dataRunDirFor(runId), "attachments");
+}
+
+/** The agent's side of the wire for a run, beside its attachments in `data/runs/<id>`. */
+export function runTranscriptFile(runId: string): string {
+	return join(dataRunDirFor(runId), "transcript.jsonl");
 }
 
 export interface JobContext {
@@ -520,6 +525,7 @@ async function runJobInternal(
 		const runId = data.investigationId;
 		const runDir = runDirFor(runId);
 		mkdirSync(runDir, { recursive: true });
+		mkdirSync(dataRunDirFor(runId), { recursive: true });
 		if (ports.preRun && telemetry) {
 			const preRun = await gatherPreRun(ports.preRun, runId, workspace, {
 				window,
@@ -626,6 +632,7 @@ async function runJobInternal(
 				...(await askOptions(ports, runId, harness)),
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(runId),
+				transcriptFile: runTranscriptFile(runId),
 				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
 				...(brief ? { brief } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
@@ -1223,6 +1230,7 @@ async function runFollowUp(
 			context.preRun = await reloadPreRun(ports.preRun, id, workspace);
 
 		mkdirSync(runDir, { recursive: true });
+		mkdirSync(dataRunDirFor(id), { recursive: true });
 		const base = createPrismaInvestigationStore(ports, {
 			investigationId: id,
 			incidentId: data.incidentId,
@@ -1421,6 +1429,7 @@ async function runFollowUp(
 				...(await askOptions(ports, id, harness)),
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(id),
+				transcriptFile: runTranscriptFile(id),
 				...(seed || sessionId || fork
 					? {
 							// A load the agent replaced with a fresh session records it as a handoff does (#942).
@@ -2323,7 +2332,7 @@ export async function sweepRunWorkspaces(
 	opts: Pick<SweepOptions, "isLive" | "isInterrupted"> = {},
 ): Promise<number> {
 	const swept = new Set(await sweepRunWorktrees(opts));
-	const runs = resolve(getAppDataDir(), "runs");
+	const runs = homeTree.stateRuns();
 	if (!existsSync(runs)) return swept.size;
 	for (const entry of readdirSync(runs, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
@@ -2351,9 +2360,18 @@ export async function sweepRunWorkspaces(
 	return swept.size;
 }
 
-/** `runs/<id>` for a job id, refusing an id that would resolve anywhere else (it is joined, then deleted from). */
+/** `state/runs/<id>` for a job id: the run's workspace, agent config and receipts. */
 export function runDirFor(investigationId: string): string {
-	const runs = resolve(getAppDataDir(), "runs");
+	return runFolder(homeTree.stateRuns(), investigationId);
+}
+
+/** `data/runs/<id>`: the transcript and attachment copies, kept as long as the thread. */
+export function dataRunDirFor(investigationId: string): string {
+	return runFolder(homeTree.dataRuns(), investigationId);
+}
+
+/** Refuses an id that would resolve outside `runs` (it is joined, then deleted from). */
+function runFolder(runs: string, investigationId: string): string {
 	const dir = resolve(runs, investigationId);
 	if (!/^[A-Za-z0-9_-]+$/.test(investigationId) || dirname(dir) !== runs)
 		throw new Error(

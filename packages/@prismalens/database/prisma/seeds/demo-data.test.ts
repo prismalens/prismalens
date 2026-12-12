@@ -28,7 +28,7 @@ describe("seedDemoData", () => {
 		process.env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION = "yes";
 		resetConfig();
 
-		const dbPath = join(tempDir, "prismalens.db");
+		const dbPath = join(tempDir, "data", "prismalens.db");
 		const dbUrl = `file:${dbPath}`;
 
 		const packageRoot = resolve(__dirname, "../..");

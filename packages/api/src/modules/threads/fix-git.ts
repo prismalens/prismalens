@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** The git probes a fix thread's preview and Start run in a project's folder (#1176 D4, D7), argv only. */
-import { tmpdir } from "node:os";
+import { homeTree } from "@prismalens/config";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
@@ -18,7 +18,7 @@ const local = () => gitEnv({ source: "machine", coreSshCommand: null });
 export async function hasCommit(folder: string, sha: string): Promise<boolean> {
 	try {
 		await spawnGit(["-C", folder, "cat-file", "-e", `${sha}^{commit}`], {
-			cwd: tmpdir(),
+			cwd: homeTree.tmp(),
 			env: local(),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});
@@ -33,7 +33,7 @@ export async function pushUrls(folder: string): Promise<string[]> {
 	try {
 		const { stdout } = await spawnGit(
 			["-C", folder, "remote", "get-url", "--push", "--all", "origin"],
-			{ cwd: tmpdir(), env: local(), timeoutMs: GIT_PROBE_TIMEOUT_MS },
+			{ cwd: homeTree.tmp(), env: local(), timeoutMs: GIT_PROBE_TIMEOUT_MS },
 		);
 		return stdout
 			.split(/\r?\n/)
@@ -48,7 +48,7 @@ export async function pushUrls(folder: string): Promise<string[]> {
 export async function checkRef(ref: string): Promise<boolean> {
 	try {
 		await spawnGit(["check-ref-format", "--branch", ref], {
-			cwd: tmpdir(),
+			cwd: homeTree.tmp(),
 			env: local(),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});
@@ -75,7 +75,7 @@ export async function fetchHead(
 				`refs/heads/${ref}`,
 			],
 			{
-				cwd: tmpdir(),
+				cwd: homeTree.tmp(),
 				env: await remoteGitEnv({ source: "machine" }),
 				timeoutMs: FETCH_TIMEOUT_MS,
 			},
@@ -94,7 +94,7 @@ export async function liveBranch(folder: string): Promise<string | null> {
 	try {
 		const { stdout } = await spawnGit(
 			["-C", folder, "symbolic-ref", "-q", "--short", "HEAD"],
-			{ cwd: tmpdir(), env: local(), timeoutMs: 3_000 },
+			{ cwd: homeTree.tmp(), env: local(), timeoutMs: 3_000 },
 		);
 		return stdout.trim() || null;
 	} catch {

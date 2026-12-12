@@ -10,8 +10,9 @@ import {
 	type Stats,
 	statSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { homeTree } from "@prismalens/config";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
@@ -129,7 +130,7 @@ async function globalExcludes(): Promise<string> {
 					"--get",
 					"core.excludesFile",
 				],
-				{ cwd: tmpdir(), env, timeoutMs: GIT_PROBE_TIMEOUT_MS },
+				{ cwd: homeTree.tmp(), env, timeoutMs: GIT_PROBE_TIMEOUT_MS },
 			)
 		).stdout.trim();
 	} catch (e) {

@@ -7,13 +7,9 @@
  * Can be customized via PRISMALENS_HOME environment variable.
  */
 
-import { join } from "node:path";
 import type { DatabaseConfig } from "../env/database.js";
-import { ensureAppDataDir } from "./app-data.js";
+import { homeTree } from "./home-tree.js";
 
 export function buildDatabaseUrl(_config: DatabaseConfig): string {
-	// The database is created inside the home, so the home is opened (home.json) first.
-	const appDataDir = ensureAppDataDir();
-	const dbPath = join(appDataDir, "prismalens.db");
-	return `file:${dbPath}`;
+	return `file:${homeTree.database()}`;
 }

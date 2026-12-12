@@ -3,7 +3,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homeTree } from "@prismalens/config";
 import { signalProcess } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 import { type GitEnvInput, gitEnv } from "./git-env.js";
@@ -214,7 +214,7 @@ function coreSshCommand(): Promise<string | null> {
 /** A read of the user's git config, outside any repository so a checkout's own config cannot steer it. */
 export function gitConfigRead(args: string[]): Promise<GitOutput> {
 	return spawnGit(args, {
-		cwd: tmpdir(),
+		cwd: homeTree.tmp(),
 		env: gitEnv({ source: "machine", coreSshCommand: null }),
 		timeoutMs: GIT_PROBE_TIMEOUT_MS,
 	});

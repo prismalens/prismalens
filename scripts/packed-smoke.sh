@@ -495,7 +495,7 @@ case "$RESET_OUT" in
 *"PrismaLens is running on this home"*) ;;
 *) fail "pl reset failed without the running-workspace refusal: $RESET_OUT" ;;
 esac
-[ -f "$UP_DIR/workspace/prismalens.db" ] || fail "pl reset refused but the database is gone"
+[ -f "$UP_DIR/workspace/data/prismalens.db" ] || fail "pl reset refused but the database is gone"
 echo "    refused: $(echo "$RESET_OUT" | tail -1)"
 
 echo "==> SIGTERM with a browser's change stream open exits within 5 s (walk f20)"

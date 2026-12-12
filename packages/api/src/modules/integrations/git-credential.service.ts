@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { tmpdir } from "node:os";
 import { Injectable, Logger } from "@nestjs/common";
+import { homeTree } from "@prismalens/config";
 /**
  * Which credential git uses for one repository, decided before git runs (#848): the pin, else the one saved token for the host, else an env token, else the
  * machine's own git, else public. An unpinned token that is refused falls through once.
@@ -588,7 +588,7 @@ export class GitCredentialService {
 		let answered = false;
 		try {
 			await spawnGit(["credential", "fill"], {
-				cwd: tmpdir(),
+				cwd: homeTree.tmp(),
 				env: gitEnv({ source: "machine", coreSshCommand: null }),
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 				...(signal ? { signal } : {}),

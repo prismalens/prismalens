@@ -2,13 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import "dotenv/config";
-import { join } from "node:path";
-import { getAppDataDir, getConfig } from "@prismalens/config";
+import { getConfig } from "@prismalens/config";
 import { defineConfig } from "prisma/config";
 
-// `prisma generate` reads no database: skip getConfig(), which creates the home's secret files.
+// `prisma generate` reads no database: no home is opened, and getConfig() would create its secrets.
 const url = process.argv.includes("generate")
-	? `file:${join(getAppDataDir(), "prismalens.db")}`
+	? "file:./generate-only.db"
 	: getConfig().PRISMALENS_DB_URL;
 
 export default defineConfig({

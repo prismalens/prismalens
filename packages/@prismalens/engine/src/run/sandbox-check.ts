@@ -12,9 +12,10 @@ import {
 	rmSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { killProcessTree } from "@prismalens/agent-host";
+import { homeTree } from "@prismalens/config";
 import {
 	type HarnessId,
 	runsInSandbox,
@@ -182,7 +183,7 @@ export async function probeCodexSandbox(
 			reason: "No codex binary found to check its sandbox with",
 		};
 	const timeoutMs = opts.timeoutMs ?? SANDBOX_PROBE_TIMEOUT_MS;
-	const dir = mkdtempSync(join(tmpdir(), "pl-sandbox-"));
+	const dir = mkdtempSync(join(homeTree.tmp(), "pl-sandbox-"));
 	const workspace = join(dir, "workspace");
 	const outside = join(dir, "outside");
 	mkdirSync(workspace);
