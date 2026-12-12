@@ -41,7 +41,7 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 	it("a job carries the thread's frozen subject", () => {
 		const job = InvestigationJobDataSchema.parse({
 			incidentId: null,
-			investigationId: "inv",
+			threadId: "inv",
 			thread: { subject: "project", repositoryId: REPO, serviceId: null, name: "shop", repos: [] },
 			kind: "chat",
 			chat: { text: "hi" },
