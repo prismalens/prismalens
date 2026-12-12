@@ -18,6 +18,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,6 +56,7 @@ const workspace = mkdtempSync(join(tmpdir(), "pl-desktop-smoke-"));
 // A CI runner's Chromium sandbox helper is not setuid; the smoke runs unsandboxed there.
 const args = process.platform === "linux" ? ["--no-sandbox"] : [];
 console.log(`launching ${bin} on ${workspace}`);
+rmSync(out, { force: true });
 const child = spawn(bin, args, {
 	env: {
 		...process.env,
