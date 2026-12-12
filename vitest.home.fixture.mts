@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { openHome } from "@prismalens/config";
 import { vi } from "vitest";
+import { openHome } from "./packages/@prismalens/config/src/utils/home-marker.js";
 
 export function openTestHome(dir: string) {
 	const previous = process.env.PRISMALENS_HOME;

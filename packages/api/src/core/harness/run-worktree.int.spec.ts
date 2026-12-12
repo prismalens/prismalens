@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Run workspaces under the user's settings (#925), on real git. */
-import { openTestHome } from "../../../test/home-fixture.js";
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Where a git URL is cloned once, and moving that folder (#925), on real git. */
-import { openTestHome } from "../../../test/home-fixture.js";
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,

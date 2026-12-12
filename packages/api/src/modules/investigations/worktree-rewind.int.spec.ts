@@ -5,7 +5,7 @@
  * Real-git tests for edit-and-rewind's file operations (#1193): rewind, undo, restore of an
  * interrupted operation, and the write-time checks, on a temp repo with turn snapshots.
  */
-import { openTestHome } from "../../../test/home-fixture.js";
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {

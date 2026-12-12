@@ -4,7 +4,7 @@
 /**
  * Real-git tests for worktree-snapshots (#1101 category 16).
  */
-import { openTestHome } from "../../../test/home-fixture.js";
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,

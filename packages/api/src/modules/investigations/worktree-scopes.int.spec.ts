@@ -4,7 +4,7 @@
 /**
  * Real-git tests for turn snapshots, diff scopes and revert (#1101 category 16).
  */
-import { openTestHome } from "../../../test/home-fixture.js";
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
