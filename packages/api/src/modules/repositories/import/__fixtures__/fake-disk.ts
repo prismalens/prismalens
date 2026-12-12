@@ -243,6 +243,7 @@ export const scanDepsFor =
 			tmpdir: win ? "C:\\Users\\u\\AppData\\Local\\Temp" : "/tmp",
 			dataDir: win ? "C:\\Users\\u\\.prismalens" : "/home/u/.prismalens",
 			agents,
+			runRoots: () => [],
 			startReader: (agent, gate) => {
 				const r = readers[agent.id] ?? {
 					status: { state: "not-installed" },

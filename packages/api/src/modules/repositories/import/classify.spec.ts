@@ -80,10 +80,10 @@ describe("parseVolumes (#1239 (b) 1, 8)", () => {
 		expect(parseVolumes("<html>")).toBe(null);
 	});
 
-	it("lists volumes with cmdlets only, so a mapped share never appears", () => {
-		expect(VOLUME_COMMAND).toBe(
-			"ConvertTo-Json -Compress -InputObject @(Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter,DriveType)",
-		);
+	it("classifies DriveInfo fixed drives as local", () => {
+		const fixed = parseVolumes(JSON.stringify([{ DriveLetter: "E", DriveType: 3 }]));
+		expect(classifyPath("E:\\work", windows(fixed))).toEqual({ local: true, path: "E:\\work" });
+		expect(VOLUME_COMMAND).toContain("System.IO.DriveInfo");
 	});
 
 	it.skip("parses the call's output on a Windows host with Constrained Language Mode enforced: needs a CLM-enforced Windows CI leg", () => {});

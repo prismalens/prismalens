@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
 /**
@@ -421,18 +421,28 @@ describe("Claude buckets (#1239 (a) 4)", () => {
 	});
 });
 
-describe("Codex mtime order (#1239 (a) 5)", () => {
-	it("finds a session created 90 days ago and modified today behind 2,000 newer-created files, and drops the 2,001st newest", async () => {
+describe("history order", () => {
+	it("reads newest Codex rollout names before the 2000 file limit", async () => {
 		const h = new Home("linux");
-		h.file("/home/u/.codex/sessions/2026/09/03/rollout-old.jsonl", codexMeta("/w/resumed"), NOW);
+		h.file("/home/u/.codex/sessions/2025/01/01/rollout-old.jsonl", codexMeta("/w/old"), NOW);
 		for (let i = 0; i < 2000; i++)
-			h.file(`/home/u/.codex/sessions/2026/11/${String(1 + (i % 28)).padStart(2, "0")}/rollout-${i}.jsonl`, codexMeta("/w/other"), NOW - DAY - i);
-		h.file("/home/u/.codex/sessions/2026/12/02/rollout-stale.jsonl", codexMeta("/w/dropped"), NOW - 50 * DAY);
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta("/w/new"), NOW - DAY);
 		const got = (await reader("codex"))(h.deps({}, "/home/u"));
-		const byPath = Object.fromEntries(got.rows.map((r) => [r.path, r.lastUsed]));
-		expect(byPath["/w/resumed"]).toBe(NOW);
-		expect(byPath["/w/dropped"]).toBe(undefined);
-		expect(Object.keys(byPath).sort()).toEqual(["/w/other", "/w/resumed"]);
+		expect([...new Set(got.rows.map((r) => r.path))]).toEqual(["/w/new"]);
+	});
+
+	it("reads the Claude bucket with the newest mtime first", async () => {
+		const h = new Home("linux");
+		h.file("/home/u/.claude/projects/old/s.jsonl", line({ cwd: "/w/old" }), NOW - DAY);
+		h.file("/home/u/.claude/projects/new/s.jsonl", line({ cwd: "/w/new" }), NOW);
+		const deps = h.deps({}, "/home/u");
+		const stat = deps.fs.stat;
+		deps.fs = { ...deps.fs, stat: (p) => {
+			const result = stat(p);
+			return result && p.endsWith("/old") ? { ...result, mtimeMs: NOW - DAY } : result;
+		} };
+		(await reader("claude-code"))(deps);
+		expect(h.heads.map((v) => v.path)).toEqual(["/home/u/.claude/projects/new/s.jsonl", "/home/u/.claude/projects/old/s.jsonl"]);
 	});
 });
 
@@ -564,3 +574,4 @@ describe("each reader's own data folders (#1239)", () => {
 		});
 	});
 });
+

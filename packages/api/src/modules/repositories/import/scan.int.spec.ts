@@ -127,6 +127,29 @@ describe("selection (#1239 (b) 1)", () => {
 	});
 });
 
+describe("reader budgets and run roots", () => {
+	it("passes the reader budget and retains its partial rows", async () => {
+		const d = new FakeDisk().dir("/w/project");
+		const deps = scanDeps(d, {}, { agents: F.scanAgents(["codex"]) });
+		let budget: number | undefined;
+		deps.startReader = (_agent, _gate, ms) => {
+			budget = ms;
+			return F.answered({ status: { state: "partial", reason: "deadline" }, rows: [row("/w/project", NOW)] });
+		};
+		const out = await new ProjectScanner(deps).scan(() => false);
+		expect(budget).toBe(3000);
+		expect(out.candidates.map((c) => c.path)).toEqual(["/w/project"]);
+		expect(out.agents).toEqual([{ agent: "codex", name: "Codex", state: "partial", reason: "deadline", found: 1, cutShort: false }]);
+	});
+
+	it("excludes candidates under custom run roots", async () => {
+		const d = new FakeDisk().dir("/runs/custom/a").dir("/w/project");
+		const deps = scanDeps(d, { codex: found(row("/runs/custom/a", NOW), row("/w/project", NOW)) }, { runRoots: () => ["/runs/custom"] });
+		const out = await new ProjectScanner(deps).scan(() => false);
+		expect(out.candidates.map((c) => c.path)).toEqual(["/w/project"]);
+	});
+});
+
 describe("worktrees that stay their own (#1239 (b) 2)", () => {
 	it("keeps a separate-git-dir checkout, bare-repo worktrees and a core.worktree common dir each at its own path", async () => {
 		const d = new FakeDisk();

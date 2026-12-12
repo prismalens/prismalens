@@ -277,7 +277,7 @@ describe("method, branch and copy-in", () => {
 		const { dest } = await run("r1", initRepo());
 		expect(existsSync(join(dest, ".git", "HEAD"))).toBe(true);
 		expect(readFileSync(join(dest, ".env"), "utf8")).toBe("SECRET=1");
-		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("prismalens/inc-r1");
+		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("pl/inc-r1");
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
 	});
@@ -376,7 +376,7 @@ describe("review round 1 (#925)", () => {
 
 	it("names a run with no incident (a scheduled check) after the run alone", async () => {
 		const bound = await bindRun("r12", { incidentId: null, serviceName: null });
-		expect(bound.branch).toBe("prismalens/r12");
+		expect(bound.branch).toBe("pl/r12");
 		unbindRun("r12");
 	});
 
