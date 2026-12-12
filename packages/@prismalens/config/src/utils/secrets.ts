@@ -36,8 +36,3 @@ export const SecretFiles: Readonly<Record<SecretEnvVar, string>> = {
 export function secretPath(home: string, envName: SecretEnvVar): string {
 	return join(home, "secrets", SecretFiles[envName]);
 }
-
-/** The earlier name, `<home>/PRISMALENS_X_FILE`, moved into {@link secretPath} on first read (#1375). */
-export function legacySecretPath(home: string, envName: SecretEnvVar): string {
-	return join(home, `${envName}${FILE_SUFFIX}`);
-}

@@ -86,11 +86,33 @@ export {
 	webhookTokenCheck,
 	workspaceCheck,
 } from "./utils/diagnostics.js";
+export type { HomeRefusalKind } from "./utils/home-errors.js";
+export {
+	DEFAULT_PORT,
+	damagedHomeMessage,
+	fileHomeMessage,
+	foreignHomeMessage,
+	HOME_FILE,
+	HOME_FORMAT,
+	type HomeMarker,
+	type HomeState,
+	inspectHome,
+	LEGACY_ENTRIES,
+	legacyHomeMessage,
+	newerHomeMessage,
+	openHome,
+	readHomeMarker,
+	resolvePort,
+	setAsideHome,
+	setAsideName,
+	setHomeCreator,
+} from "./utils/home-marker.js";
 export {
 	devHome,
 	type HomePaths,
 	HomePathsError,
 	type HomePathsOptions,
+	HomeRefusedError,
 	homePaths,
 	inside,
 	overlapMessage,
@@ -118,14 +140,6 @@ export {
 	upgradeCommand,
 } from "./utils/install-channel.js";
 export {
-	DEFAULT_PORT,
-	ensureInstanceFile,
-	INSTANCE_FILE,
-	type InstanceFile,
-	readInstanceFile,
-	resolvePort,
-} from "./utils/instance-file.js";
-export {
 	NODE_PATCH_FLOORS,
 	nodeVersionProblem,
 } from "./utils/node-version.js";
@@ -140,7 +154,6 @@ export type { SecretEnvVar } from "./utils/secrets.js";
 // Re-export secret constants
 export {
 	FILE_SUFFIX,
-	legacySecretPath,
 	SecretEnvVars,
 	SecretFiles,
 	secretPath,
@@ -212,6 +225,8 @@ export {
 	armForcedExitOnSecondSignal,
 	disarmForcedExit,
 	LAUNCHER_STOP_MESSAGE,
+	LEGACY_LOCK_FILE,
+	readLockFileState,
 	readWorkspaceLock,
 	readWorkspaceLockState,
 	releaseWorkspaceLock,

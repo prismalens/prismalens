@@ -87,7 +87,7 @@ child.on("exit", (code, signal) => {
 		console.error(`quit took ${Math.round(quitMs)}ms after the capture`);
 		process.exit(1);
 	}
-	const lock = join(workspace, "prismalens.lock");
+	const lock = join(workspace, "run", "prismalens.lock");
 	if (existsSync(lock)) {
 		console.error(`quit left ${lock} behind: ${readFileSync(lock, "utf8")}`);
 		process.exit(1);

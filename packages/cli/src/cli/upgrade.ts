@@ -640,7 +640,7 @@ export default defineCommand({
 					check: () =>
 						awaitTrial({
 							base: lockBase(service as { host?: string; port: number }),
-							instanceId: config.readInstanceFile(workspace)?.instanceId ?? "",
+							instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
 							version: trial.to,
 							deadlineMs: trialMs,
 							logPath: join(workspace, "logs", "service.log"),

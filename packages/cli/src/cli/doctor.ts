@@ -12,7 +12,7 @@ import {
 	installChannel,
 	installedService,
 	installsCheck,
-	readInstanceFile,
+	readHomeMarker,
 	runDiagnostics,
 	type VersionRun,
 	webhookTokenCheck,
@@ -99,14 +99,13 @@ export function checkGit(
 	return gitChecks(run, service, "this shell").map(toCheck);
 }
 
-/** What `pl up` would pick, without creating the instance file the doctor only reports on. */
+/** What `pl up` would pick, without creating the marker the doctor only reports on. */
 function workspacePort(): number {
-	const workspace = getAppDataDir();
 	try {
-		const instance = readInstanceFile(workspace);
-		if (instance) return instance.port;
+		const marker = readHomeMarker(getAppDataDir());
+		if (marker) return marker.port;
 	} catch {
-		// An invalid instance file fails `pl up` with its own message.
+		// A home `pl up` refuses fails it with its own message.
 	}
 	return DEFAULT_PORT;
 }

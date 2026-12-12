@@ -2,11 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import { resolve } from "node:path";
-import { HomePathsError, homePaths } from "@prismalens/config";
+import {
+	HomePathsError,
+	HomeRefusedError,
+	homePaths,
+} from "@prismalens/config";
 
+/** `legacy` is set when the home holds a 0.5 workspace the person may move aside. */
 export type DesktopHome =
 	| { home: string; profile: string | null }
-	| { refused: string };
+	| { refused: string; legacy: string | null };
 
 /**
  * The home this shell and the backend it spawns share, resolved once before `ready`.
@@ -31,7 +36,14 @@ export function resolveDesktopHome(
 		const chosen = next && !next.startsWith("-") ? resolve(next) : null;
 		return { home: roots.home, profile: chosen ?? roots.desktopProfile };
 	} catch (error) {
-		if (error instanceof HomePathsError) return { refused: error.message };
+		if (error instanceof HomePathsError)
+			return {
+				refused: error.message,
+				legacy:
+					error instanceof HomeRefusedError && error.kind === "legacy"
+						? error.home
+						: null,
+			};
 		throw error;
 	}
 }

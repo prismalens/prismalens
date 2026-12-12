@@ -818,7 +818,7 @@ async function restart() {
 	await ready(state.health, 600_000, pid);
 	// The lock still names the killed server, so `pl pair` saw no live owner: hand it on (#1133).
 	const lockFile = state.workspace
-		? join(state.workspace, "prismalens.lock")
+		? join(state.workspace, "run", "prismalens.lock")
 		: "";
 	if (lockFile && existsSync(lockFile)) {
 		const lock = JSON.parse(readFileSync(lockFile, "utf8"));

@@ -254,7 +254,7 @@ const install = defineCommand({
 		const port =
 			explicitPort !== undefined
 				? Number(rawPort)
-				: config.ensureInstanceFile(workspace).port;
+				: config.openHome(workspace).port;
 		const host =
 			(args.host ? String(args.host) : process.env.PRISMALENS_HOST) ||
 			undefined;
@@ -349,7 +349,7 @@ async function printOperatorLink(
 
 function safeInstanceId(config: Config, workspace: string): string {
 	try {
-		return config.readInstanceFile(workspace)?.instanceId ?? "";
+		return config.readHomeMarker(workspace)?.instanceId ?? "";
 	} catch {
 		return "";
 	}

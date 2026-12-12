@@ -117,6 +117,47 @@ export function launcherRoots(
 	return { home, installDir, npmDir: p.join(installDir, "npm") };
 }
 
+const LEGACY_ENTRIES = [
+	"prismalens.db",
+	"instance.json",
+	"prismalens.lock",
+	"PRISMALENS_ENCRYPTION_KEY_FILE",
+	"PRISMALENS_AUTH_SECRET_FILE",
+	"PRISMALENS_WEBHOOK_SECRET_FILE",
+	"PRISMALENS_VAPID_KEYS_FILE",
+];
+
+/**
+ * `inspectHome()` in @prismalens/config, read-only: why this version won't open `home`, or
+ * null for a fresh or format-1 home. A switch checks it before claiming a runtime.
+ */
+export function homeRefusal(home) {
+	let entries;
+	try {
+		if (!fs.statSync(home).isDirectory())
+			return `${home} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`;
+		entries = fs.readdirSync(home);
+	} catch (error) {
+		if (error.code === "ENOENT") return null;
+		return `${home} cannot be read: ${error.message}. Nothing was changed.`;
+	}
+	if (entries.includes("home.json")) {
+		let format;
+		try {
+			format = JSON.parse(
+				fs.readFileSync(path.join(home, "home.json"), "utf8"),
+			)?.format;
+		} catch {}
+		if (Number.isInteger(format) && format > 1)
+			return `This PrismaLens home at ${home} was made by a newer version (format ${format}); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.`;
+		return null;
+	}
+	if (entries.every((name) => /^home\.json\.\d+\.tmp$/.test(name))) return null;
+	if (entries.some((name) => LEGACY_ENTRIES.includes(name)))
+		return `${home} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with "pl reset --set-aside" (renames it to ${home}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.`;
+	return `${home} isn't empty and isn't a PrismaLens home; choose a new or empty folder. Nothing was changed.`;
+}
+
 /** `child` is `parent` or below it, by real path where one exists, case-folded on Windows. */
 function within(child, parent, platform) {
 	const p = platform === "win32" ? path.win32 : path.posix;
@@ -1365,6 +1406,8 @@ function option(argv, name) {
 /** `--launcher-switch stable|nightly|previous`: verify first, flip the pointer last. */
 async function switchTo(argv, ctx) {
 	const { root, target, own, net } = ctx;
+	const refusedHome = homeRefusal(ctx.home);
+	if (refusedHome) throw new LauncherError(refusedHome);
 	const kind = option(argv, "--launcher-switch");
 	const restore = argv.includes("--restore");
 	const pointer = readPointer(root, target);

@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { DEFAULT_PORT } from "../utils/instance-file.js";
+import { DEFAULT_PORT } from "../utils/home-marker.js";
 
 /**
  * Global configuration schema.
@@ -23,7 +23,7 @@ export const globalSchema = /* @__PURE__ */ lazySchema(() =>
 			.number()
 			.default(DEFAULT_PORT)
 			.describe(
-				"API server port. Overrides the workspace's port (instance.json) for one run.",
+				"API server port. Overrides the home's port (home.json) for one run.",
 			),
 		PRISMALENS_PROTOCOL: z
 			.enum(["http", "https"])

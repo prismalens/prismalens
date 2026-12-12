@@ -166,8 +166,14 @@ async function workspaceAt(dir) {
 	});
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(
-		join(dir, "instance.json"),
-		JSON.stringify({ instanceId: randomUUID(), port }),
+		join(dir, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: randomUUID(),
+			port,
+			createdBy: "install-ownership-proof",
+			createdAt: new Date().toISOString(),
+		}),
 	);
 	return dir;
 }

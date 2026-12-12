@@ -7,20 +7,20 @@ import { ConfigService } from "@nestjs/config";
 import { deviceCookieName } from "@prismalens/auth";
 import {
 	ensureAppDataDir,
-	ensureInstanceFile,
-	type InstanceFile,
+	type HomeMarker,
+	openHome,
 } from "@prismalens/config";
 import type { Request } from "express";
 
-/** This instance's id from `<workspace>/instance.json` (#763), and the names derived from it. */
+/** This instance's id from `<home>/home.json` (#763), and the names derived from it. */
 @Injectable()
 export class InstanceIdentity {
-	private instance?: InstanceFile;
+	private instance?: HomeMarker;
 
 	constructor(private readonly config: ConfigService) {}
 
 	get instanceId(): string {
-		this.instance ??= ensureInstanceFile(ensureAppDataDir());
+		this.instance ??= openHome(ensureAppDataDir());
 		return this.instance.instanceId;
 	}
 

@@ -16,12 +16,12 @@ import {
 	acquireWorkspaceLock,
 	armForcedExitOnSecondSignal,
 	ensureAppDataDir,
-	ensureInstanceFile,
 	getConfig,
 	LAUNCHER_STOP_MESSAGE,
 	requestStop,
 	resolvePort,
 	serviceOwnsWorkspace,
+	setHomeCreator,
 	updateOwner,
 	WorkspaceLockedError,
 } from "@prismalens/config";
@@ -52,6 +52,9 @@ import {
 } from "./shared/constants/routes.js";
 import { isEaddrinuseError } from "./shared/utils/listen-error.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
+
+// A home this process creates records this version, whichever writer opens it first.
+setHomeCreator(resolveServiceVersion());
 
 // Set service info for all loggers
 Logger.setServiceInfo({
@@ -107,8 +110,7 @@ async function bootstrap() {
 	// database. The port goes into the lock so a launcher that finds the
 	// workspace held can reach the owner instead of guessing; see the two known
 	// gaps documented on `acquireWorkspaceLock`.
-	// resolvePort skips the file when PRISMALENS_PORT is set; `pl pair` needs it (#763).
-	ensureInstanceFile(ensureAppDataDir());
+	// The marker is written first, even when PRISMALENS_PORT skips its port; `pl pair` reads its id (#763).
 	const port = resolvePort(process.env, ensureAppDataDir());
 	const host = getConfig().PRISMALENS_HOST;
 	try {

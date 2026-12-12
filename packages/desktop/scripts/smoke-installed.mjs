@@ -311,7 +311,7 @@ check(
 	`the app opened from its launcher and rendered ${basename(out)}`,
 );
 // The smoke capture quits the app; uninstall waits for its backend to let go.
-const lock = join(workspace, "prismalens.lock");
+const lock = join(workspace, "run", "prismalens.lock");
 for (let i = 0; i < 30 && existsSync(lock); i++) await wait(1000);
 check(!existsSync(lock), "the app quit and released its workspace");
 await wait(3000);
