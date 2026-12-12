@@ -217,10 +217,13 @@ it("returns failed when the feed override is invalid", async () => {
  Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
  vi.stubEnv("PRISMALENS_UPDATE_FEED", "not a URL");
  vi.resetModules();
+ const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
  try {
   const updates = await import("./updates.js");
   expect(await updates.checkUpdate("scoop", "stable")).toEqual({ kind: "failed" });
+  expect(warn).toHaveBeenCalledExactlyOnceWith("Desktop update check failed", new Error("invalid URL"));
  } finally {
+  warn.mockRestore();
   vi.unstubAllEnvs();
   vi.resetModules();
   if (resources) Object.defineProperty(process, "resourcesPath", resources);
