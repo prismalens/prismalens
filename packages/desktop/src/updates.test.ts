@@ -13,6 +13,7 @@ const release = vi.hoisted(() => ({
 	nightlyStarted: () => {},
 	finishNightly: Promise.resolve(),
 	checks: [] as string[],
+	feedCalls: [] as unknown[],
 	stableFails: false,
 	available: true,
 	waitForCheck: Promise.resolve(),
@@ -30,6 +31,8 @@ vi.mock("electron-updater", async () => {
 		channel = "latest";
 		version = "";
 		autoDownload = true;
+
+		setFeedURL(value: unknown) { release.feedCalls.push(value); }
 
 		async checkForUpdates() {
 			const channel = this.channel;
@@ -181,4 +184,24 @@ it.skipIf(process.platform === "darwin")("installs the stable artifact when Stab
 		if (resources) Object.defineProperty(process, "resourcesPath", resources);
 		else Reflect.deleteProperty(process, "resourcesPath");
 	}
+});
+
+
+it("uses the trimmed generic feed override for update checks", async () => {
+ const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+ Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+ vi.stubEnv("PRISMALENS_UPDATE_FEED", "  https://example.test/feed  ");
+ vi.resetModules();
+ release.feedCalls = [];
+ try {
+  const updates = await import("./updates.js");
+  expect(updates.UPDATE_FEED).toBe("https://example.test/feed");
+  await updates.checkUpdate("scoop", "stable");
+  expect(release.feedCalls).toEqual([{ provider: "generic", url: "https://example.test/feed" }]);
+ } finally {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+  if (resources) Object.defineProperty(process, "resourcesPath", resources);
+  else Reflect.deleteProperty(process, "resourcesPath");
+ }
 });

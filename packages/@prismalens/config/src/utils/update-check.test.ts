@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { openHome } from "./home-marker.js";
 import { pathToFileURL } from "node:url";
 import {
 	fetchLatestVersion,
@@ -22,6 +23,9 @@ function makeTmpDir(): string {
 		`prismalens-update-check-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 	);
 	mkdirSync(dir, { recursive: true });
+	openHome(dir);
+	mkdirSync(join(dir, "config"), { recursive: true });
+	mkdirSync(join(dir, "cache/update"), { recursive: true });
 	return dir;
 }
 
@@ -105,7 +109,7 @@ describe("readCache channel isolation", () => {
 		const dir = makeTmpDir();
 		try {
 			writeFileSync(
-				join(dir, "update-check.json"),
+				join(dir, "cache/update/check.json"),
 				JSON.stringify({
 					checkedAt: 1,
 					latest: "0.5.4-nightly.20261111.7",
@@ -122,7 +126,7 @@ describe("readCache channel isolation", () => {
 			});
 
 			writeFileSync(
-				join(dir, "update-check.json"),
+				join(dir, "cache/update/check.json"),
 				JSON.stringify({
 					checkedAt: 2,
 					latest: "0.5.3",
@@ -159,7 +163,7 @@ describe("refreshUpdateCache", () => {
 
 			await refreshUpdateCache(dir, fakeFetch, 1000, "nightly");
 
-			const raw = readFileSync(join(dir, "update-check.json"), "utf8");
+			const raw = readFileSync(join(dir, "cache/update/check.json"), "utf8");
 			expect(raw).toBe(
 				'{"checkedAt":1000,"latest":"0.5.4-nightly.20261111.7","channel":"nightly"}\n',
 			);

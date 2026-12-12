@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { openHome } from "./home-marker.js";
 import {
 	APP_OWNERS,
 	appOwnerOf,
@@ -31,6 +32,9 @@ function makeTmpDir(): string {
 		`prismalens-update-channel-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
 	);
 	mkdirSync(dir, { recursive: true });
+	openHome(dir);
+	mkdirSync(join(dir, "config"), { recursive: true });
+	mkdirSync(join(dir, "cache/update"), { recursive: true });
 	return dir;
 }
 
@@ -58,7 +62,7 @@ describe("readUpdateChannel", () => {
 		const dir = makeTmpDir();
 		try {
 			writeFileSync(
-				join(dir, "update-channel.json"),
+				join(dir, "config/channel.json"),
 				JSON.stringify({ channel: "nightly" }),
 				"utf8",
 			);
@@ -71,11 +75,11 @@ describe("readUpdateChannel", () => {
 	it("returns stable on corrupt file or invalid channel like beta", () => {
 		const dir = makeTmpDir();
 		try {
-			writeFileSync(join(dir, "update-channel.json"), "{not-json", "utf8");
+			writeFileSync(join(dir, "config/channel.json"), "{not-json", "utf8");
 			expect(readUpdateChannel(dir, {})).toBe("stable");
 
 			writeFileSync(
-				join(dir, "update-channel.json"),
+				join(dir, "config/channel.json"),
 				JSON.stringify({ channel: "beta" }),
 				"utf8",
 			);
@@ -89,7 +93,7 @@ describe("readUpdateChannel", () => {
 		const dir = makeTmpDir();
 		try {
 			writeFileSync(
-				join(dir, "update-channel.json"),
+				join(dir, "config/channel.json"),
 				JSON.stringify({ channel: "stable" }),
 				"utf8",
 			);
@@ -105,7 +109,7 @@ describe("readUpdateChannel", () => {
 		const dir = makeTmpDir();
 		try {
 			writeFileSync(
-				join(dir, "update-channel.json"),
+				join(dir, "config/channel.json"),
 				JSON.stringify({ channel: "nightly" }),
 				"utf8",
 			);
@@ -126,7 +130,7 @@ describe("writeUpdateChannel", () => {
 			expect(readUpdateChannel(dir, {})).toBe("nightly");
 
 			const fs = require("node:fs");
-			const content = fs.readFileSync(join(dir, "update-channel.json"), "utf8");
+			const content = fs.readFileSync(join(dir, "config/channel.json"), "utf8");
 			expect(content).toBe('{"channel":"nightly"}\n');
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -139,19 +143,19 @@ describe("writeUpdateChannel", () => {
 		try {
 			writeUpdateChannel(workspace, "nightly");
 			expect(
-				readFileSync(join(workspace, "update-channel.json"), "utf8"),
+				readFileSync(join(workspace, "config/channel.json"), "utf8"),
 			).toBe('{"channel":"nightly"}\n');
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
 
-	it("throws EEXIST when the workspace path is a file", () => {
+	it("rejects a workspace path that is a file", () => {
 		const root = mkdtempSync(join(tmpdir(), "pl-channel-file-"));
 		const file = join(root, "a-file");
 		writeFileSync(file, "x");
 		try {
-			expect(() => writeUpdateChannel(file, "nightly")).toThrow(/EEXIST/);
+			expect(() => writeUpdateChannel(file, "nightly")).toThrow(`${file} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

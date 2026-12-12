@@ -25,6 +25,8 @@ let restoreHome: () => void;
 beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-about-"));
 	restoreHome = openTestHome(workspace).restore;
+	mkdirSync(join(workspace, "config"), { recursive: true });
+	mkdirSync(join(workspace, "cache/update"), { recursive: true });
 });
 afterEach(() => {
 	restoreHome();
@@ -199,7 +201,7 @@ describe("AboutService update check results", () => {
 	});
 	it("uses the result of a check when the workspace can't write the cache", async () => {
 		const { mkdirSync } = await import("node:fs");
-		mkdirSync(join(workspace, "update-check.json"));
+		mkdirSync(join(workspace, "cache/update/check.json"));
 		const result = await about({}, github(true));
 		expect(result.update).toMatchObject({ check: "checked", available: true, latest: "99.0.0" });
 	});
@@ -228,7 +230,7 @@ describe("AboutService nightly by owner, and the channel it then follows (#1239)
 		"a spawned backend owned by %s with nightly saved reports block %s and the text for it: %s",
 		async (owner, block, text, current) => {
 			writeFileSync(
-				join(workspace, "update-channel.json"),
+				join(workspace, "config/channel.json"),
 				JSON.stringify({ channel: "nightly" }),
 			);
 			const a = await about(spawned(owner), github(false));
@@ -301,7 +303,7 @@ describe("AboutService refresh per channel", () => {
 		s.fetchImpl = fetchImpl;
 		s.now = () => 1_000_000;
 		const stable = s.get();
-		writeFileSync(join(workspace, "update-channel.json"), JSON.stringify({ channel: "nightly" }));
+		writeFileSync(join(workspace, "config/channel.json"), JSON.stringify({ channel: "nightly" }));
 		const nightly = s.get();
 		releaseStable();
 		expect((await stable).update.latest).toBe("99.0.0");
@@ -320,4 +322,10 @@ describe("latestBackup", () => {
 		writeFileSync(join(dir, "prismalens.20260101_a-20260201_b.2000.db"), "");
 		expect(latestBackup(workspace)).toBe("prismalens.20260101_a-20260201_b.2000.db");
 	});
+});
+
+it("reports the trimmed update feed and treats blank or absent values as unset", async () => {
+ expect((await about({ PRISMALENS_UPDATE_CHECK: "off", PRISMALENS_UPDATE_FEED: "  https://example.test/updates  " }, github(false))).update.feed).toBe("https://example.test/updates");
+ expect((await about({ PRISMALENS_UPDATE_CHECK: "off", PRISMALENS_UPDATE_FEED: "  " }, github(false))).update.feed).toBe(null);
+ expect((await about({ PRISMALENS_UPDATE_CHECK: "off" }, github(false))).update.feed).toBe(null);
 });
