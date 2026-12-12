@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { devHome, sourceCheckout } from "@prismalens/config";
-import { describe, expect, it } from "vitest";
-import { resolveDesktopHome } from "./home.js";
+import {
+	devHome,
+	HomeRefusedError,
+	inspectHome,
+	sourceCheckout,
+} from "@prismalens/config";
+import { describe, expect, it, vi } from "vitest";
+import { openDesktopHome, resolveDesktopHome } from "./home.js";
 
 const set = join(homedir(), "pl-elsewhere");
 
@@ -80,5 +86,80 @@ describe("resolveDesktopHome", () => {
 			home,
 			profile: join(home, "desktop"),
 		});
+	});
+});
+
+describe("openDesktopHome", () => {
+	it("returns a refused home unchanged without opening it", () => {
+		const input = { refused: "refused", legacy: null };
+		const open = vi.fn();
+		expect(openDesktopHome(input, open)).toBe(input);
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it("opens a resolved home and returns the input", () => {
+		const input = { home: set, profile: join(set, "desktop") };
+		const open = vi.fn();
+		expect(openDesktopHome(input, open)).toBe(input);
+		expect(open).toHaveBeenCalledExactlyOnceWith(set);
+	});
+
+	it.each([
+		{
+			error: new HomeRefusedError("legacy", set, "legacy home"),
+			refused: "legacy home",
+			legacy: set,
+		},
+		{
+			error: new HomeRefusedError("foreign", set, "foreign home"),
+			refused: "foreign home",
+			legacy: null,
+		},
+		{ error: new Error("write failed"), refused: "write failed", legacy: null },
+		{ error: "unexpected", refused: "unexpected", legacy: null },
+	])(
+		"reports $refused with legacy path $legacy",
+		({ error, refused, legacy }) => {
+			const input = { home: set, profile: null };
+			const open = vi.fn(() => {
+				throw error;
+			});
+			expect(openDesktopHome(input, open)).toEqual({ refused, legacy });
+			expect(open).toHaveBeenCalledExactlyOnceWith(set);
+		},
+	);
+
+	it("writes a format 1 marker before the desktop profile is created", () => {
+		const root = mkdtempSync(join(tmpdir(), "desktop-home-"));
+		try {
+			const home = join(root, "home");
+			const input = { home, profile: join(home, "desktop") };
+			expect(openDesktopHome(input)).toBe(input);
+			expect(
+				JSON.parse(readFileSync(join(home, "home.json"), "utf8")).format,
+			).toBe(1);
+			mkdirSync(input.profile);
+			expect(inspectHome(home).kind).toBe("open");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses an unmarked home containing only a desktop profile as foreign", () => {
+		const root = mkdtempSync(join(tmpdir(), "desktop-home-"));
+		try {
+			const home = join(root, "home");
+			mkdirSync(join(home, "desktop"), { recursive: true });
+			expect(inspectHome(home)).toEqual({
+				kind: "refused",
+				error: new HomeRefusedError(
+					"foreign",
+					home,
+					`${home} isn't empty and isn't a PrismaLens home; choose a new or empty folder. Nothing was changed.`,
+				),
+			});
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
