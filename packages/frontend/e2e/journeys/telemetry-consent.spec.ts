@@ -170,18 +170,36 @@ test.describe("Usage data consent", () => {
 		expect(counts).toEqual([0, 0, 0]);
 	});
 
-	test("the Settings switch is unchecked until chosen and sends one on choice when enabled", async ({
-		page,
-	}) => {
-		const puts = await serveTelemetry(page);
-		await page.goto("/settings?tab=telemetry");
-		const checkbox = page.getByTestId("telemetry-switch");
-		await expect(checkbox).toBeEnabled();
-		await expect(checkbox).not.toBeChecked();
-		await checkbox.click();
-		await expect.poll(() => puts).toEqual([{ choice: "on" }]);
-		await expect(checkbox).toBeChecked();
-	});
+	for (const [label, choice, checked] of [
+		["Don't share", "off", false],
+		["Share usage counts", "on", true],
+	] as const) {
+		test(`Settings ${label} sends one ${choice} choice and shows the ${checked ? "checked" : "unchecked"} switch`, async ({
+			page,
+		}) => {
+			const puts = await serveTelemetry(page);
+			await page.goto("/settings?tab=telemetry");
+			const share = page.getByRole("button", {
+				name: "Share usage counts",
+				exact: true,
+			});
+			const decline = page.getByRole("button", {
+				name: "Don't share",
+				exact: true,
+			});
+			const toggle = page.getByTestId("telemetry-switch");
+			await expect(share).toBeVisible();
+			await expect(decline).toBeVisible();
+			await expect(toggle).toHaveCount(0);
+			await page.getByRole("button", { name: label, exact: true }).click();
+			await expect(toggle).toBeVisible();
+			await expect(toggle).toHaveAttribute("role", "switch");
+			await expect(toggle).toHaveAccessibleName("Share usage counts");
+			await expect(toggle).toHaveAttribute("aria-checked", String(checked));
+			await expect(decline).toHaveCount(0);
+			expect(puts).toEqual([{ choice }]);
+		});
+	}
 
 	test("Settings Usage data shows the disclosure and recently sent payloads", async ({
 		page,
