@@ -44,6 +44,8 @@ import {
 import type { ReaderInput, ReaderMessage } from "./reader-worker.js";
 
 export const SCAN_DEADLINE_MS = 5_000;
+/** The readers' share of the deadline; the rest probes the folders they found. */
+export const READER_SHARE = 0.6;
 export const VOLUME_TIMEOUT_MS = 3_000;
 export const LIST_MAX = 200;
 export const PRECHECK_MAX = 10;
@@ -74,7 +76,10 @@ export interface ScanDeps {
 	tmpdir: string;
 	dataDir: string;
 	agents: readonly ScanAgent[];
-	startReader: (agent: ScanAgent, gate: OpGate) => ReaderRun;
+	/** Folders PrismaLens makes run workspaces under; a session there is a run, not a project. */
+	runRoots: () => string[];
+	/** `budgetMs`: after it the reader answers with what it found, so a big history still lists its newest. */
+	startReader: (agent: ScanAgent, gate: OpGate, budgetMs: number) => ReaderRun;
 	/** Windows: the volume list's stdout, or null when the call failed or timed out. */
 	listVolumes: () => Promise<string | null>;
 	/** Linux: `/proc/self/mountinfo`, or null. */
@@ -131,8 +136,11 @@ export class ProjectScanner {
 		const gate = new OpGate();
 		const P = d.platform === "win32" ? path.win32 : path.posix;
 		const ctxReady = localContext(d, gate, this.track, deadline);
+		const budget = Math.round(
+			(d.deadlineMs ?? SCAN_DEADLINE_MS) * READER_SHARE,
+		);
 		const runs = d.agents.map((agent) => {
-			const run = d.startReader(agent, gate);
+			const run = d.startReader(agent, gate, budget);
 			this.track(run.exited);
 			return { agent, run };
 		});
@@ -387,9 +395,12 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 		d.platform === "win32" || d.platform === "darwin" ? p.toLowerCase() : p;
 	const strip = (p: string) => P.resolve(p).replace(/[\\/]+$/, "") || P.sep;
 	const exact = new Set([strip(d.home)].map(fold));
-	const under = [d.tmpdir, d.dataDir, ...(await agentRoots(d, P))].map((p) =>
-		fold(strip(p)),
-	);
+	const under = [
+		d.tmpdir,
+		d.dataDir,
+		...d.runRoots(),
+		...(await agentRoots(d, P)),
+	].map((p) => fold(strip(p)));
 	return {
 		has: (p: string) => {
 			const f = fold(strip(p));
@@ -412,8 +423,8 @@ async function agentRoots(d: ScanDeps, P: PlatformPath): Promise<string[]> {
 }
 
 /**
- * The last volume list that parsed in this process. A cold `Get-Volume` takes over 2 s and can miss
- * its 3 s budget under load; drives seldom change, so that answer beats falling back to `%SystemDrive%`.
+ * The last volume list that parsed in this process. The list can still miss its budget under load;
+ * drives seldom change, so that answer beats falling back to `%SystemDrive%`.
  */
 let lastFixedDrives: Set<string> | null = null;
 
@@ -458,13 +469,16 @@ export async function localContext(
 }
 
 /** The real reader: a worker thread per agent, stopped at the deadline. */
-export function workerReader(input: Omit<ReaderInput, "agent" | "gate">) {
-	return (agent: ScanAgent, gate: OpGate): ReaderRun => {
+export function workerReader(
+	input: Omit<ReaderInput, "agent" | "gate" | "budgetMs">,
+) {
+	return (agent: ScanAgent, gate: OpGate, budgetMs: number): ReaderRun => {
 		const worker = new Worker(workerUrl(), {
 			workerData: {
 				...input,
 				agent: agent.id as AgentId,
 				gate: gate.buffer,
+				budgetMs,
 			} satisfies ReaderInput,
 			...workerExecArgv(),
 		});

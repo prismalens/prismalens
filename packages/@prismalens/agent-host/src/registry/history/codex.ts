@@ -14,8 +14,9 @@ const FIRST_LINE = 1024 * 1024;
 const ROLLOUT = /^rollout-.*\.jsonl(\.zst)?$/;
 
 /**
- * Codex: every rollout under `sessions/` and `archived_sessions/`, the 2,000 newest by mtime
- * (a resumed thread keeps its creation-date folder), each read to its first line only.
+ * Codex: rollouts under `sessions/` and `archived_sessions/`, walked newest first by name (date
+ * folders, then a timestamped file name), the first 2,000 read to their first line only. Reading
+ * as it walks keeps the newest when the reader's time runs out on a big history.
  */
 export const roots: HistoryRoots = (deps) => [
 	envOf(deps, "CODEX_HOME") ?? deps.join(deps.home, ".codex"),
@@ -23,32 +24,33 @@ export const roots: HistoryRoots = (deps) => [
 
 export const read: HistoryReader = (deps) =>
 	underRoot(deps, roots(deps), (r) => {
-		const files: { path: string; mtimeMs: number }[] = [];
-		for (const top of ["sessions", "archived_sessions"])
-			collect(deps, deps.join(r, top), files, 0);
-		files.sort((a, b) => b.mtimeMs - a.mtimeMs);
 		const rows: HistoryRow[] = [];
-		for (const f of files.slice(0, NEWEST)) {
-			const cwd = cwdOf(deps, f.path);
-			if (cwd) rows.push({ path: cwd, lastUsed: f.mtimeMs, sessions: 1 });
-		}
+		const left = { n: NEWEST };
+		for (const top of ["sessions", "archived_sessions"])
+			walk(deps, deps.join(r, top), rows, left, 0);
 		return rows;
 	});
 
-function collect(
+function walk(
 	deps: HistoryDeps,
 	dir: string,
-	out: { path: string; mtimeMs: number }[],
+	rows: HistoryRow[],
+	left: { n: number },
 	depth: number,
 ): void {
 	if (depth > 4) return;
-	for (const name of deps.fs.readdir(dir) ?? []) {
+	const names = (deps.fs.readdir(dir) ?? []).sort().reverse();
+	for (const name of names) {
+		if (left.n <= 0) return;
 		const path = deps.join(dir, name);
 		const stat = deps.fs.stat(path);
 		if (!stat) continue;
-		if (stat.isDirectory) collect(deps, path, out, depth + 1);
-		else if (stat.isFile && ROLLOUT.test(name))
-			out.push({ path, mtimeMs: stat.mtimeMs });
+		if (stat.isDirectory) walk(deps, path, rows, left, depth + 1);
+		else if (stat.isFile && ROLLOUT.test(name)) {
+			left.n--;
+			const cwd = cwdOf(deps, path);
+			if (cwd) rows.push({ path: cwd, lastUsed: stat.mtimeMs, sessions: 1 });
+		}
 	}
 }
 

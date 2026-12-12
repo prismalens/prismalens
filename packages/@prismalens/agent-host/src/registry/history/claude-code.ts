@@ -14,7 +14,7 @@ const HEAD = 64 * 1024;
 const PER_BUCKET = 5;
 
 /**
- * Claude Code: per bucket under `projects/`, the 5 newest transcripts, each read to its first
+ * Claude Code: per bucket under `projects/`, newest bucket first, the 5 newest transcripts, each read to its first
  * line with a `cwd` within 64 KiB. A bucket's name is a lossy encoding and is never decoded.
  */
 export const roots: HistoryRoots = (deps) => [
@@ -29,8 +29,14 @@ export const read: HistoryReader = (deps) =>
 function readProjects(deps: HistoryDeps, projects: string): HistoryResult {
 	const rows: HistoryRow[] = [];
 	let odd = false;
-	for (const bucket of deps.fs.readdir(projects) ?? []) {
-		const dir = deps.join(projects, bucket);
+	// Newest bucket first, so a reader cut short still has the projects in use now.
+	const buckets = (deps.fs.readdir(projects) ?? [])
+		.map((name) => {
+			const dir = deps.join(projects, name);
+			return { dir, mtimeMs: deps.fs.stat(dir)?.mtimeMs ?? 0 };
+		})
+		.sort((a, b) => b.mtimeMs - a.mtimeMs);
+	for (const { dir } of buckets) {
 		const names = deps.fs.readdir(dir);
 		if (!names) continue;
 		const transcripts = names

@@ -4,7 +4,7 @@
 import type { About, UpdateChannel } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { CopyButton } from "@/components/shared/CopyButton";
@@ -13,6 +13,7 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -20,8 +21,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useOperator } from "@/hooks/use-operator";
+import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
+import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -159,6 +163,59 @@ export function CommandLine({ command }: { command: string }) {
 	);
 }
 
+/** Where everything is kept: the path, Open folder on the host, and the command that starts over. */
+function WorkspaceRow({ about }: { about: About }) {
+	const { managesPairing: owner } = useOperator();
+	const { toast } = useToast();
+	const open = () =>
+		void orpc.settings.about.openFolder
+			.call()
+			.then((r) =>
+				r.opened ? null : toast({ title: "The folder did not open" }),
+			)
+			.catch((e: unknown) =>
+				toast({
+					title: "The folder did not open",
+					description: getErrorMessage(e),
+				}),
+			);
+	return (
+		<SettingRow
+			label="Workspace"
+			description={
+				<>
+					<Mono>{about.workspaceDir}</Mono> holds the database, secrets and logs
+				</>
+			}
+			below={
+				about.channel !== "electron" && (
+					<div className="grid gap-1">
+						<p className="text-meta text-text-2">
+							To start over, stop PrismaLens and run this; it names the folder
+							and asks first.
+						</p>
+						<CommandLine command="pl reset" />
+					</div>
+				)
+			}
+			testId="about-workspace"
+		>
+			{owner && (
+				<Button
+					type="button"
+					variant="text"
+					onClick={open}
+					data-testid="about-open-folder"
+				>
+					<FolderOpen />
+					Open folder
+				</Button>
+			)}
+			<CopyButton value={about.workspaceDir} variant="text" />
+		</SettingRow>
+	);
+}
+
 export function AboutSettings() {
 	const { data: about, isError, refetch } = useAbout();
 	const { hash } = useLocation();
@@ -229,12 +286,7 @@ export function AboutSettings() {
 							<span>{about.ownerLabel ?? CHANNEL_LABEL[about.channel]}</span>
 						}
 					/>
-					<SettingRow
-						label="Workspace"
-						description={<Mono>{about.workspaceDir}</Mono>}
-					>
-						<CopyButton value={about.workspaceDir} variant="text" />
-					</SettingRow>
+					<WorkspaceRow about={about} />
 					{about.logsDir && (
 						<SettingRow
 							label="Logs"

@@ -36,11 +36,26 @@ export interface ReaderInput {
 	home: string;
 	platform: string;
 	gate: SharedArrayBuffer;
+	/** From the worker's start; past it every read answers "missing" and the result is partial. */
+	budgetMs: number;
 }
 
 export type ReaderMessage = { ok: true; result: HistoryResult };
 
-function readerDeps(input: ReaderInput): HistoryDeps {
+/** The reader's time: once spent, every read answers as if the file were missing (IMPORT1). */
+class Budget {
+	private readonly stopAt: number;
+	cut = false;
+	constructor(ms: number) {
+		this.stopAt = performance.now() + ms;
+	}
+	spent(): boolean {
+		if (!this.cut && performance.now() >= this.stopAt) this.cut = true;
+		return this.cut;
+	}
+}
+
+function readerDeps(input: ReaderInput, budget: Budget): HistoryDeps {
 	const gate = new OpGate(input.gate);
 	const op = <T>(fn: () => T): T => {
 		gate.acquireSync();
@@ -73,6 +88,7 @@ function readerDeps(input: ReaderInput): HistoryDeps {
 		join,
 		fs: {
 			readdir: (path) => {
+				if (budget.spent()) return null;
 				try {
 					return op(() => readdirSync(path));
 				} catch {
@@ -80,6 +96,7 @@ function readerDeps(input: ReaderInput): HistoryDeps {
 				}
 			},
 			stat: (path) => {
+				if (budget.spent()) return null;
 				const s = op(() => statSync(path, { throwIfNoEntry: false }));
 				return s
 					? {
@@ -90,28 +107,32 @@ function readerDeps(input: ReaderInput): HistoryDeps {
 					: null;
 			},
 			readHead: (path, max) => {
+				if (budget.spent()) return { text: "", truncated: false };
 				const size = op(() => statSync(path).size);
 				return {
 					text: readBytes(path, max).toString("utf8"),
 					truncated: size > max,
 				};
 			},
-			firstLineZst: (path, max) => firstLineZst(readBytes(path, max), max),
+			firstLineZst: (path, max) =>
+				budget.spent() ? null : firstLineZst(readBytes(path, max), max),
 		},
 		sqlite: {
 			query: (path, sql) =>
-				op(() => {
-					const db = new DatabaseSync(path, { readOnly: true });
-					try {
-						return db.prepare(sql).all() as Record<string, unknown>[];
-					} catch (err) {
-						if (/no such (table|column)/i.test(String(err)))
-							throw new HistoryFormatError("schema");
-						throw err;
-					} finally {
-						db.close();
-					}
-				}),
+				budget.spent()
+					? []
+					: op(() => {
+							const db = new DatabaseSync(path, { readOnly: true });
+							try {
+								return db.prepare(sql).all() as Record<string, unknown>[];
+							} catch (err) {
+								if (/no such (table|column)/i.test(String(err)))
+									throw new HistoryFormatError("schema");
+								throw err;
+							} finally {
+								db.close();
+							}
+						}),
 		},
 	};
 }
@@ -145,12 +166,19 @@ export function firstLineZst(compressed: Buffer, max: number): string | null {
 async function main(): Promise<void> {
 	const input = workerData as ReaderInput;
 	const row = AGENT_REGISTRY[input.agent];
+	const budget = new Budget(input.budgetMs);
 	let result: HistoryResult;
 	try {
 		const read = row.history ? await loadHistoryReader(row.id) : undefined;
 		result = read
-			? read(readerDeps(input))
+			? read(readerDeps(input, budget))
 			: { status: { state: "none" }, rows: [] };
+		// What it read before the budget ran out stands; the line says it was cut.
+		if (budget.cut)
+			result = {
+				status: { state: "partial", reason: "deadline" },
+				rows: result.rows,
+			};
 	} catch (err) {
 		result = {
 			status:

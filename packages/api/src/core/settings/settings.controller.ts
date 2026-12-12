@@ -3,9 +3,11 @@
 
 import { Controller, UseGuards } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
+import { getAppDataDir } from "@prismalens/config";
 import type { HarnessId } from "@prismalens/config/harness";
 import { settingsContract } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
+import { editorCommand, launch } from "../../modules/run-workspaces/editors.js";
 import { requireHostOwner } from "../auth/host.js";
 import { isOwner, requireOwner } from "../auth/owner.js";
 import {
@@ -55,6 +57,21 @@ export class SettingsController {
 					Logger.mark(`Log mark ${input.mark}`);
 					await Logger.flush();
 					return { written: true as const };
+				},
+			),
+			openFolder: implement(settingsContract.about.openFolder).handler(
+				async ({ context }) => {
+					requireHostOwner(context.request);
+					// The server's own folder, never a path from the caller.
+					const [command, args] = editorCommand(
+						"system",
+						getAppDataDir(),
+						undefined,
+						{
+							platform: process.platform,
+						},
+					);
+					return { opened: await launch(command, args) };
 				},
 			),
 		};
