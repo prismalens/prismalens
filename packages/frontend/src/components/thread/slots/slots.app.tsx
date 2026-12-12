@@ -20,7 +20,6 @@ import {
 	DiskDock,
 	InterruptedDock,
 } from "@/components/thread/session/StopDocks";
-import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import {
 	useInvestigation,
@@ -191,22 +190,15 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 				if (!cut || skipTimer.current) return;
 				setSkipping(true);
 				// Setting a message aside starts a new session: it waits out an Undo first (#1334 L3-03).
+				// Undo lives only in the dock, which outlives a replaced toast: one action, one button.
 				skipToast.current = toast({
 					title: "Carrying on without the refused message",
 					duration: SKIP_UNDO_MS,
-					action: (
-						<ToastAction
-							altText="Keep the refused message"
-							onClick={cancelSkip}
-						>
-							Undo
-						</ToastAction>
-					),
 				});
 				skipTimer.current = setTimeout(() => {
 					skipTimer.current = null;
 					setSkipping(false);
-					// Sent: the toast, and with it Undo, goes even while hovered.
+					// Sent: the toast goes even while hovered.
 					skipToast.current?.dismiss();
 					skipToast.current = null;
 					resume.mutate(
