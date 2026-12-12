@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	mkdtempSync,
 	mkdirSync,
@@ -13,7 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
+import { ensureAppDataDir } from "./app-data.js";
+import { homePaths } from "./home-paths.js";
 import {
+	damagedHomeMessage,
+	legacyHomeMessage,
+	resolvePort,
 	inspectHome,
 	openHome,
 	readHomeMarker,
@@ -123,3 +128,104 @@ it.each([
 		expect(readFileSync(join(home, name), "utf8")).toBe(contents);
 	},
 );
+
+
+it("two creators paused before linking agree on one marker identity and port", async () => {
+	const home = join(scratch, "race");
+	const release = join(scratch, "release-creators");
+	const moduleUrl = new URL("./home-marker.ts", import.meta.url).href;
+	const program = `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const link = fs.linkSync;
+fs.linkSync = (...args) => {
+  process.send("staged");
+  while (!fs.existsSync(process.argv[2])) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  return link(...args);
+};
+syncBuiltinESMExports();
+const { openHome } = await import(${JSON.stringify(moduleUrl)});
+process.send(openHome(process.argv[1]));`;
+	const children = [0, 1].map(() => spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program, home, release], { stdio: ["ignore", "ignore", "pipe", "ipc"] }));
+	try {
+		await Promise.all(children.map((child) => new Promise<void>((resolve, reject) => {
+			child.once("error", reject);
+			child.once("exit", (code) => reject(new Error(`creator exited ${code}`)));
+			child.once("message", (message) => {
+				if (message !== "staged") { reject(new Error(`unexpected message: ${String(message)}`)); return; }
+				resolve();
+			});
+		})));
+		const markers = children.map((child) => new Promise<unknown>((resolve) => child.once("message", resolve)));
+		writeFileSync(release, "go");
+		const [first, second] = await Promise.all(markers);
+		expect(first).toEqual(second);
+		expect(first).toMatchObject({ instanceId: expect.stringMatching(/^[0-9a-f-]{36}$/i), port: 6473 });
+		expect(first).toEqual(readHomeMarker(home));
+		expect(readdirSync(home)).toEqual(["home.json"]);
+	} finally { children.forEach((child) => child.kill()); }
+}, 15000);
+
+it("a dead creator's staging file is fresh and is removed when the marker is created", () => {
+	const home = join(scratch, "dead-creator");
+	mkdirSync(home);
+	const child = spawnSync(process.execPath, ["-e", ""]);
+	expect(child.status).toBe(0);
+	const staging = join(home, `home.json.${child.pid}.tmp`);
+	writeFileSync(staging, "unfinished");
+	expect(inspectHome(home)).toEqual({ kind: "fresh" });
+	const marker = openHome(home);
+	expect(readHomeMarker(home)).toEqual(marker);
+	expect(readdirSync(home)).toEqual(["home.json"]);
+});
+
+it("homePaths refuses an unchanged legacy home unless inspection is disabled", () => {
+	const home = join(scratch, "paths-legacy");
+	mkdirSync(home);
+	const bytes = Buffer.from([0, 1, 255]);
+	writeFileSync(join(home, "prismalens.db"), bytes);
+	const env = { PRISMALENS_HOME: home };
+	expect(() => homePaths(env)).toThrow(legacyHomeMessage(home));
+	try { homePaths(env); throw new Error("expected refusal"); } catch (error) {
+		expect(error).toMatchObject({ name: "HomeRefusedError", kind: "legacy", home, message: legacyHomeMessage(home) });
+	}
+	expect(homePaths(env, process.platform, { inspect: false }).marker).toBe(join(home, "home.json"));
+	expect(readdirSync(home)).toEqual(["prismalens.db"]);
+	expect(readFileSync(join(home, "prismalens.db"))).toEqual(bytes);
+});
+
+it("ensureAppDataDir creates only a marker in a fresh home", () => {
+	const home = join(scratch, "ensure");
+	const previous = process.env.PRISMALENS_HOME;
+	process.env.PRISMALENS_HOME = home;
+	try {
+		expect(ensureAppDataDir()).toBe(home);
+		expect(readdirSync(home)).toEqual(["home.json"]);
+		expect(readHomeMarker(home)?.port).toBe(6473);
+	} finally {
+		if (previous === undefined) delete process.env.PRISMALENS_HOME;
+		else process.env.PRISMALENS_HOME = previous;
+	}
+});
+
+it.each([
+	["invalid JSON", "{", "is not JSON"],
+	["missing createdAt", JSON.stringify({ format: 1, instanceId: "01234567-89ab-4cde-8fab-0123456789ab", port: 6473, createdBy: "test" }), 'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}'],
+])("refuses a damaged marker with %s and its exact message", (name, contents, why) => {
+	const home = join(scratch, `damaged-${name}`);
+	mkdirSync(home);
+	writeFileSync(join(home, "home.json"), contents);
+	expect(inspectHome(home)).toMatchObject({ kind: "refused", error: { kind: "damaged", home, message: damagedHomeMessage(home, why) } });
+	expect(() => openHome(home)).toThrow(damagedHomeMessage(home, why));
+	expect(readFileSync(join(home, "home.json"), "utf8")).toBe(contents);
+});
+
+it("resolvePort uses a valid override and otherwise the marker port", () => {
+	const home = join(scratch, "port");
+	const marker = openHome(home);
+	writeFileSync(join(home, "home.json"), JSON.stringify({ ...marker, port: 8123 }));
+	expect(resolvePort({ PRISMALENS_PORT: "8080" }, home)).toBe(8080);
+	expect(readHomeMarker(home)?.port).toBe(8123);
+	expect(resolvePort({}, home)).toBe(8123);
+	expect(resolvePort({ PRISMALENS_PORT: "abc" }, home)).toBe(8123);
+	expect(resolvePort({ PRISMALENS_PORT: "65536" }, home)).toBe(8123);
+});

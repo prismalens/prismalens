@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	unlinkSync,
@@ -31,7 +32,11 @@ const deadPid = (): number => {
 	return child.pid as number;
 };
 
-const workspace = () => mkdtempSync(join(tmpdir(), "pl-lock-"));
+const workspace = () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-lock-"));
+	mkdirSync(join(dir, "run"));
+	return dir;
+};
 const take = (dir: string, port = 3001) => acquireWorkspaceLock(dir, { port });
 const lockIn = (dir: string) => join(dir, WORKSPACE_LOCK_FILE);
 

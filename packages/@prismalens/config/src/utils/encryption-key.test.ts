@@ -49,9 +49,9 @@ import {
 	getOrCreateWebhookSecret,
 	setSecretNotice,
 } from "./encryption-key.js";
+import { openHome } from "./home-marker.js";
 import {
 	FILE_SUFFIX,
-	legacySecretPath,
 	SecretEnvVars,
 	SecretFiles,
 	secretPath,
@@ -68,6 +68,7 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "pl-secrets-"));
 	process.env.PRISMALENS_HOME = home;
+	openHome(home);
 	for (const env of Object.values(SecretEnvVars)) {
 		delete process.env[env];
 		delete process.env[`${env}${FILE_SUFFIX}`];
@@ -92,11 +93,8 @@ describe("secret file names", () => {
 		});
 	});
 
-	it("secretPath is <home>/secrets/<file> and legacySecretPath is <home>/<ENV>_FILE", () => {
+	it("secretPath is <home>/secrets/<file> and the file suffix is _FILE", () => {
 		expect(secretPath(home, WEBHOOK)).toBe(join(home, "secrets", "webhook.secret"));
-		expect(legacySecretPath(home, WEBHOOK)).toBe(
-			join(home, "PRISMALENS_WEBHOOK_SECRET_FILE"),
-		);
 		expect(FILE_SUFFIX).toBe("_FILE");
 	});
 });
@@ -117,7 +115,7 @@ describe("getOrCreateSecret through the public getters", () => {
 		expect(calls).toHaveLength(1);
 	});
 
-	it("each secret is generated into its own file under secrets/ and nothing is written to the home root", () => {
+	it("each secret is generated into its own file under secrets/ alongside the home marker", () => {
 		const key = getOrCreateEncryptionKey();
 		const auth = getOrCreateAuthSecret();
 		expect(readFileSync(join(home, "secrets", "encryption.key"), "utf-8")).toBe(key);
@@ -126,7 +124,7 @@ describe("getOrCreateSecret through the public getters", () => {
 			"auth.secret",
 			"encryption.key",
 		]);
-		expect(readdirSync(home)).toEqual(["secrets"]);
+		expect(readdirSync(home).sort()).toEqual(["home.json", "secrets"]);
 	});
 
 	it.skipIf(POSIX_ONLY)(
@@ -196,24 +194,7 @@ describe("getOrCreateSecret through the public getters", () => {
 		expect(getOrCreateWebhookSecret()).toBe("stored");
 	});
 
-	it("a legacy <home>/PRISMALENS_WEBHOOK_SECRET_FILE moves to secrets/webhook.secret with its content, the legacy file is deleted and no notice fires", () => {
-		const calls: string[] = [];
-		setSecretNotice((_e, p) => calls.push(p));
-		writeFileSync(legacySecretPath(home, WEBHOOK), "legacy-value\n");
 
-		expect(getOrCreateWebhookSecret()).toBe("legacy-value");
-		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe("legacy-value");
-		expect(existsSync(legacySecretPath(home, WEBHOOK))).toBe(false);
-		expect(calls).toEqual([]);
-	});
-
-	it("when both exist, the secrets/ file wins and the legacy file is left alone", () => {
-		mkdirSync(join(home, "secrets"));
-		writeFileSync(secretPath(home, WEBHOOK), "new");
-		writeFileSync(legacySecretPath(home, WEBHOOK), "old");
-		expect(getOrCreateWebhookSecret()).toBe("new");
-		expect(readFileSync(legacySecretPath(home, WEBHOOK), "utf-8")).toBe("old");
-	});
 });
 
 describe("getOrCreateVapidKeys", () => {
@@ -240,17 +221,6 @@ describe("getOrCreateVapidKeys", () => {
 		expect(existsSync(join(home, "secrets"))).toBe(false);
 	});
 
-	it("migrates a legacy dotted PRISMALENS_VAPID_KEYS_FILE to vapid.json and deletes the legacy file", () => {
-		writeFileSync(legacySecretPath(home, VAPID), "LPUB.LPRIV\n");
-		expect(getOrCreateVapidKeys(() => PAIR)).toEqual({
-			publicKey: "LPUB",
-			privateKey: "LPRIV",
-		});
-		expect(readFileSync(secretPath(home, VAPID), "utf-8")).toBe(
-			'{"version":1,"publicKey":"LPUB","privateKey":"LPRIV"}',
-		);
-		expect(existsSync(legacySecretPath(home, VAPID))).toBe(false);
-	});
 
 	it("rejects a vapid value that is neither JSON version 1 nor <pub>.<priv>, naming the variable", () => {
 		process.env[VAPID] = "no-dot-here";
