@@ -7,7 +7,13 @@
  * Not shown: Electron itself honouring `setPath` (a packaged run, `smoke-native.mjs`).
  */
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -187,6 +193,8 @@ beforeEach(() => {
 	savedResources = (process as { resourcesPath?: string }).resourcesPath;
 	const base = process.env.PRISMALENS_TEST_ROOT ?? tmpdir();
 	scratch = realpathSync(mkdtempSync(path.join(base, "pl-main-home-")));
+	process.env.HOME = scratch;
+	process.env.USERPROFILE = scratch;
 	h.userDataDefault = path.join(scratch, "electron-default");
 	mkdirSync(h.userDataDefault, { recursive: true });
 	(process as { resourcesPath?: string }).resourcesPath = path.join(
@@ -220,7 +228,9 @@ afterEach(async () => {
 	rmSync(scratch, { recursive: true, force: true });
 }, LOAD_TIMEOUT);
 
-describe("the desktop shell and the PrismaLens home", { timeout: LOAD_TIMEOUT }, () => {
+describe("the desktop shell and the PrismaLens home", {
+	timeout: LOAD_TIMEOUT,
+}, () => {
 	it("with PRISMALENS_HOME set, sets userData to <H>/desktop before requesting the single-instance lock and before ready", async () => {
 		const home = path.join(scratch, "home");
 		process.env.PRISMALENS_HOME = home;
@@ -242,13 +252,17 @@ describe("the desktop shell and the PrismaLens home", { timeout: LOAD_TIMEOUT },
 
 		const [setPath, lock, ...rest] = events();
 		const expected = new RegExp(
-			`^setPath:userData:${escape(path.join(homedir(), ".prismalens-dev", `${path.basename(REPO)}-`))}[0-9a-f]{8}${escape(`${path.sep}desktop`)}$`,
+			`^setPath:userData:${escape(path.join(scratch, ".prismalens-dev", `${path.basename(REPO)}-`))}[0-9a-f]{8}${escape(`${path.sep}desktop`)}$`,
 		);
 		expect({ setPath, lock, rest }).toEqual({
 			setPath: expect.stringMatching(expected),
 			lock: "requestSingleInstanceLock",
 			rest: [],
 		});
+		const devHome = path.dirname(h.paths.get("userData") ?? "");
+		expect(
+			JSON.parse(readFileSync(path.join(devHome, "home.json"), "utf8")).format,
+		).toBe(1);
 	});
 
 	it("spawns the backend with PRISMALENS_HOME=<H> in its environment and --home <H>, never --workspace", async () => {
@@ -355,9 +369,10 @@ describe("the desktop shell and the PrismaLens home", { timeout: LOAD_TIMEOUT },
 		});
 		await new Promise((r) => setTimeout(r, 100));
 
-		expect(
-			events().filter((e) => !e.startsWith("setPath:")),
-		).toEqual([`showErrorBox:${TITLE}|${retired(value)}`, "quit"]);
+		expect(events().filter((e) => !e.startsWith("setPath:"))).toEqual([
+			`showErrorBox:${TITLE}|${retired(value)}`,
+			"quit",
+		]);
 	});
 });
 
