@@ -105,6 +105,15 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 		expect(branch).toBe("pl/fix-shopping-cart-dropoff-111111");
 	});
 
+	it("suggests a hyphenated branch when pl already exists", async () => {
+		git(mainRepo, ["branch", "pl"]);
+		try {
+			expect(await newBranchName(mainRepo, RUN_A, "Fix Shopping Cart Dropoff")).toBe("pl-fix-shopping-cart-dropoff-111111");
+		} finally {
+			git(mainRepo, ["branch", "-D", "pl"]);
+		}
+	});
+
 	it("falls back to thread slug when title is null or empty", async () => {
 		const branchNull = await newBranchName(mainRepo, RUN_B, null);
 		expect(branchNull).toBe("pl/thread-666666");

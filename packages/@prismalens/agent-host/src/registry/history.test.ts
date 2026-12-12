@@ -426,11 +426,34 @@ describe("Claude buckets (#1239 (a) 4)", () => {
 describe("history order", () => {
 	it("reads newest Codex rollout names before the 2000 file limit", async () => {
 		const h = new Home("linux");
-		h.file("/home/u/.codex/sessions/2025/01/01/rollout-old.jsonl", codexMeta("/w/old"), NOW);
-		for (let i = 0; i < 2000; i++)
+		h.file("/home/u/.codex/sessions/2025/01/01/rollout-0000.jsonl", codexMeta("/w/old"), NOW - DAY);
+		for (let i = 1; i <= 2000; i++)
 			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta("/w/new"), NOW - DAY);
 		const got = (await reader("codex"))(h.deps({}, "/home/u"));
 		expect([...new Set(got.rows.map((r) => r.path))]).toEqual(["/w/new"]);
+		expect(h.heads).toHaveLength(2000);
+	});
+
+
+	it("interleaves archived rollouts with live names at the 2000 boundary", async () => {
+		const h = new Home("linux");
+		for (let i = 0; i < 2000; i++)
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta(`/w/live-${i}`), NOW - DAY);
+		h.file("/home/u/.codex/archived_sessions/rollout-9999.jsonl", codexMeta("/w/archive"), NOW - DAY);
+		const got = await (await reader("codex"))(h.deps({}, "/home/u"));
+		expect(got.rows).toHaveLength(2000);
+		expect(got.rows.map((r) => r.path)).toContain("/w/archive");
+		expect(got.rows.map((r) => r.path)).not.toContain("/w/live-0");
+	});
+
+	it("reads an older-named rollout resumed after the newest window", async () => {
+		const h = new Home("linux");
+		for (let i = 1; i <= 2000; i++)
+			h.file(`/home/u/.codex/sessions/2026/12/01/rollout-${String(i).padStart(4, "0")}.jsonl`, codexMeta("/w/new"), NOW - DAY);
+		h.file("/home/u/.codex/archived_sessions/rollout-0000.jsonl", codexMeta("/w/resumed"), NOW);
+		const got = await (await reader("codex"))(h.deps({}, "/home/u"));
+		expect(h.heads).toHaveLength(2001);
+		expect(got.rows.map((r) => r.path)).toContain("/w/resumed");
 	});
 
 	it("reads the Claude bucket with the newest mtime first", async () => {

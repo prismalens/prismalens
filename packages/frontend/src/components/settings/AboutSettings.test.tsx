@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { About } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AboutSettings } from "./AboutSettings";
+import { AboutSettings, resetCommand } from "./AboutSettings";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -44,6 +45,7 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 
 const about: { current: Record<string, unknown> } = { current: {} };
 const baseAbout = {
+	workspaceDir: "/data/workspace",
 	version: "0.5.2",
 	channel: "npm",
 	latestBackup: null,
@@ -414,6 +416,42 @@ describe("AboutSettings names the channel and the build", () => {
 });
 
 describe("About workspace", () => {
+	it("quotes the workspace home for Windows and POSIX reset commands", () => {
+		expect(
+			resetCommand({
+				workspaceDir: "C:\\Users\\A B",
+				runtime: { platform: "win32" },
+			} as About),
+		).toBe('pl reset --home "C:\\Users\\A B"');
+		expect(
+			resetCommand({
+				workspaceDir: "/home/o'brien",
+				runtime: { platform: "linux" },
+			} as About),
+		).toBe("pl reset --home '/home/o'\\''brien'");
+	});
+
+	it("keeps folder ownership independent of the reset channel", async () => {
+		about.current = {
+			...baseAbout,
+			channel: "electron",
+			workspaceDir: "/data/workspace",
+		};
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]')?.textContent,
+		).toBe("Open folder");
+		expect(container.querySelector('[data-testid="about-reset"]')).toBeNull();
+		owner.current = false;
+		about.current = { ...baseAbout, workspaceDir: "/data/workspace" };
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(
+			container.querySelector('[data-testid="about-open-folder"]'),
+		).toBeNull();
+		expect(
+			container.querySelector('[data-testid="about-reset"]')?.textContent,
+		).toContain("pl reset --home '/data/workspace'");
+	});
 	it("shows the path and Start over for npm, but hides reset on electron and open on paired devices", async () => {
 		about.current = { ...baseAbout, workspaceDir: "/data/workspace" };
 		await act(async () => root.render(createElement(AboutSettings)));
