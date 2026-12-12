@@ -8,6 +8,7 @@ import { Surface } from "@/components/kit/Surface";
 import { useIncidentRowCtx } from "@/components/run/use-incident-row-ctx";
 import { Mono } from "@/components/shared/Mono";
 import { incidentServices } from "@/lib/service-lanes";
+import { threadLink } from "@/lib/thread-rows";
 import { readableTitle } from "@/lib/title";
 import { ago, workingOf } from "./inbox-model";
 
@@ -36,8 +37,11 @@ export function Working({
 				return (
 					<Surface key={i.id} id="incident.row" ctx={rowCtx(i)}>
 						<Link
-							to="/investigations/$id"
-							params={{ id: run.id }}
+							{...threadLink({
+								id: run.id,
+								incidentId: i.id,
+								scheduleId: null,
+							})}
 							className="flex h-9 min-w-0 items-center gap-4 rounded-surface px-4 whitespace-nowrap text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3"
 							data-testid="working-row"
 							data-incident={i.id}

@@ -595,7 +595,7 @@ function LeaveLink({
 			<Link
 				to="/incidents/$id/conversation"
 				params={{ id: incidentId }}
-				search={{ investigation: link.id }}
+				search={{ thread: link.id }}
 				className={cls}
 				data-testid="detail-link"
 			>

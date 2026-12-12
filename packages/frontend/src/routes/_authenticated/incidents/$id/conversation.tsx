@@ -23,7 +23,7 @@ export const Route = createFileRoute(
 	}),
 	// The record, the run and its history start beside the page's code, never awaited (#1130).
 	loader: ({ params, context, location }) => {
-		const run = (location.search as { investigation?: unknown }).investigation;
+		const run = (location.search as { thread?: unknown }).thread;
 		void prefetchRun(
 			context.queryClient,
 			params.id,

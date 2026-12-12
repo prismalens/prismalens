@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** POST /investigations/:id/messages (#743). Mocked service + dispatch. */
+/** POST /threads/:id/messages (#743). Mocked service + dispatch. */
 
 import { MutationThrottleGuard } from "../../core/throttle/mutation-throttle.guard.js";
 import type { ExecutionContext } from "@nestjs/common";
@@ -518,7 +518,7 @@ describe("InvestigationsController rate limit", () => {
 
 	it("never throttles reading a run", async () => {
 		const guard = await guardAllowingOne();
-		for (const path of ["/api/investigations/inv-1", "/api/investigations/inv-1/status", "/api/investigations/inv-1/events"]) {
+		for (const path of ["/api/threads/inv-1", "/api/threads/inv-1/status", "/api/threads/inv-1/events"]) {
 			for (let i = 0; i < 5; i++) {
 				await expect(guard.canActivate(contextFor("GET", path))).resolves.toBe(true);
 			}
@@ -527,7 +527,7 @@ describe("InvestigationsController rate limit", () => {
 
 	it("throttles starting and steering a run", async () => {
 		const guard = await guardAllowingOne();
-		for (const path of ["/api/investigations", "/api/investigations/inv-1/messages"]) {
+		for (const path of ["/api/thread-records", "/api/threads/inv-1/messages"]) {
 			await expect(guard.canActivate(contextFor("POST", path))).resolves.toBe(true);
 			await expect(guard.canActivate(contextFor("POST", path))).rejects.toBeInstanceOf(ThrottlerException);
 		}

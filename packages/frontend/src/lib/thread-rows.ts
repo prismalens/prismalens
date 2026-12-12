@@ -59,7 +59,7 @@ export type ThreadLink =
 	| {
 			to: "/incidents/$id/conversation";
 			params: { id: string };
-			search: { investigation: string };
+			search: { thread: string };
 	  }
 	| { to: "/threads/$id"; params: { id: string } };
 
@@ -70,7 +70,7 @@ export function threadLink(
 		return {
 			to: "/incidents/$id/conversation",
 			params: { id: t.incidentId },
-			search: { investigation: t.id },
+			search: { thread: t.id },
 		};
 	return { to: "/threads/$id", params: { id: t.id } };
 }

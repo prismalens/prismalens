@@ -32,6 +32,7 @@ import { investigationKeys } from "@/lib/api/hooks/use-investigations-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { incidentServices } from "@/lib/service-lanes";
+import { threadLink } from "@/lib/thread-rows";
 import { readableTitle } from "@/lib/title";
 import { cn } from "@/lib/utils";
 import {
@@ -439,7 +440,13 @@ function useRowActions(
 		closing: close.isPending,
 		open: (incident: IncidentWithRelations, runId?: string) =>
 			runId
-				? navigate({ to: "/investigations/$id", params: { id: runId } })
+				? navigate(
+						threadLink({
+							id: runId,
+							incidentId: incident.id,
+							scheduleId: null,
+						}),
+					)
 				: navigate({ to: "/incidents/$id", params: { id: incident.id } }),
 		investigate: (incident: IncidentWithRelations) => {
 			if (!isReady) {

@@ -189,7 +189,7 @@ export function IncidentHeader({
 			void navigate({
 				to: "/incidents/$id/conversation",
 				params: { id: incident.id },
-				search: { investigation: DRAFT },
+				search: { thread: DRAFT },
 			}),
 		resolve,
 		note: () => setNoteOpen(true),

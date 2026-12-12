@@ -106,10 +106,7 @@ test.describe("action admission", () => {
 		);
 		await held.ready;
 		const path = `/api/incidents/${made.id}/investigate`;
-		await visit(
-			page,
-			`/incidents/${made.id}/conversation?investigation=${run.id}`,
-		);
+		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		await page.getByTestId("incident-header").focus();
 		await page.getByTestId("header-more").click();
 		await page.getByTestId("menu-investigateAgain").click();
@@ -172,7 +169,7 @@ test.describe("action admission", () => {
 		await held.ready;
 		await visit(
 			page,
-			`/incidents/${first.id}/conversation?investigation=${firstRun.id}`,
+			`/incidents/${first.id}/conversation?thread=${firstRun.id}`,
 		);
 		await page.getByTestId("header-more").click();
 		await page.getByTestId("menu-investigateAgain").click();

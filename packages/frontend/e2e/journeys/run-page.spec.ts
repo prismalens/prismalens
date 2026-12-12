@@ -88,7 +88,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		await serveEventsHistory(page, INVESTIGATION_ID, makeToolStepEvents(3));
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}#step-2`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}#step-2`,
 		);
 		const step2 = page.locator('[data-testid="step"][data-step="2"]');
 		await expect(step2).toBeVisible({ timeout: 15_000 });
@@ -96,18 +96,18 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		await expect(step2.getByTestId("step-body")).toBeVisible();
 	});
 
-	test("#step-N deep link via /investigations/<id>#step-1", async ({
-		page,
-	}) => {
+	test("#step-1 deep link opens the selected step", async ({ page }) => {
 		await serveInvestigationAs(page, INVESTIGATION_ID, {
 			status: "completed",
 		});
 		await serveEventsHistory(page, INVESTIGATION_ID, makeToolStepEvents(3));
 
-		await page.goto(`/investigations/${INVESTIGATION_ID}/#step-1`);
+		await page.goto(
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}#step-1`,
+		);
 		await expect(page).toHaveURL(
 			new RegExp(
-				`/incidents/${INCIDENT_ID}/conversation\\?investigation=${INVESTIGATION_ID}#step-1$`,
+				`/incidents/${INCIDENT_ID}/conversation\\?thread=${INVESTIGATION_ID}#step-1$`,
 			),
 			{ timeout: 15_000 },
 		);
@@ -121,7 +121,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		page,
 	}) => {
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const more = page.getByTestId("header-more");
 		await expect(more).toBeVisible({ timeout: 15_000 });
@@ -196,7 +196,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 
 		const flag = page.getByTestId("details-flag");
@@ -248,7 +248,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await openDetailsFromMenu(page);
 		await expect(page.locator("#run-details")).toBeVisible({ timeout: 15_000 });
@@ -343,7 +343,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const modelChip = page.getByTestId("run-strip-tools");
 		await expect(modelChip).toBeVisible({ timeout: 15_000 });
@@ -355,7 +355,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		await serveAsRunning(page, INVESTIGATION_ID);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await expect(page.getByTestId("composer-stop")).toBeVisible({
 			timeout: 15_000,
@@ -376,17 +376,17 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		page,
 	}) => {
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const crumb = page.getByTestId("crumb-incident");
 		await expect(crumb).toBeVisible({ timeout: 15_000 });
 		await crumb.click();
 		await expect(page).toHaveURL(
-			new RegExp(`/incidents/${INCIDENT_ID}/conversation\\?investigation=`),
+			new RegExp(`/incidents/${INCIDENT_ID}/conversation\\?thread=`),
 		);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const back = page
 			.getByTestId("incident-header")
@@ -432,7 +432,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 			},
 		});
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		// Continuing is typing and sending (rulings 2, 3): no chip, the hint says where it goes.
 		await expect(page.getByTestId("composer-input")).toHaveAttribute(
@@ -496,7 +496,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const noSession = page.getByTestId("composer-no-session");
 		await expect(noSession).toBeVisible({ timeout: 15_000 });
@@ -505,12 +505,12 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 
 		await newRunBtn.click();
 		await expect(page).toHaveURL(
-			new RegExp(`/incidents/${INCIDENT_ID}/conversation\\?investigation=new$`),
+			new RegExp(`/incidents/${INCIDENT_ID}/conversation\\?thread=new$`),
 		);
 	});
 
-	test("?investigation=new: box centred (data-draft)", async ({ page }) => {
-		await page.goto(`/incidents/${INCIDENT_ID}/conversation?investigation=new`);
+	test("?thread=new: box centred (data-draft)", async ({ page }) => {
+		await page.goto(`/incidents/${INCIDENT_ID}/conversation?thread=new`);
 		const runPage = page.getByTestId("run-page");
 		await expect(runPage).toBeVisible({ timeout: 15_000 });
 		await expect(runPage).toHaveAttribute("data-draft", "");
@@ -526,7 +526,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await page.getByTestId("tools-expand").first().click();
 		// A flagged step stays in view, so the fold may split around step 5 once its flag loads (#1101).
@@ -557,7 +557,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await openDetailsFromMenu(page);
 		await expect(page.locator("#run-details")).toBeVisible({ timeout: 15_000 });
@@ -602,7 +602,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		});
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await openDetailsFromMenu(page);
 		await expect(page.locator("#run-details")).toBeVisible({ timeout: 15_000 });

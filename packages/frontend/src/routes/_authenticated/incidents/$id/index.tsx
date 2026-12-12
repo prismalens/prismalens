@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/incidents/$id/")({
 			throw redirect({
 				to: "/incidents/$id/conversation",
 				params: { id: params.id },
-				search: { investigation: opening.id },
+				search: { thread: opening.id },
 				replace: true,
 			});
 	},

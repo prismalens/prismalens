@@ -1106,7 +1106,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 			stopRequestedAt: null,
 			liveTurn: null,
 		});
-		// What GET /investigations/:id/status serves as `job.state`.
+		// What GET /threads/:id/status serves as `job.state`.
 		expect(await realDispatch().service.getJobStatus(row.id)).toMatchObject({ status: "cancelled" });
 	});
 

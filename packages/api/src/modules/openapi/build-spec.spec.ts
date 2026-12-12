@@ -20,7 +20,7 @@ describe("the OpenAPI document (#547, #1024)", () => {
 				"/settings/about",
 				"/drafts/{scope}",
 				"/references/search",
-				"/investigations/{id}/asks/{askId}",
+				"/threads/{id}/asks/{askId}",
 			]),
 		);
 	});

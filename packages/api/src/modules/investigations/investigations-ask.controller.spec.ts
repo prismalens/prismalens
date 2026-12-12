@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** POST /investigations/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
+/** POST /threads/:id/asks/:askId (#673 w21). Mocked service + dispatch. */
 
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ORPCError } from "@orpc/nest";

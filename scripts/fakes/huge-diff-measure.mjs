@@ -167,7 +167,7 @@ try {
 				),
 			);
 		const changesApi = (link?.transfers() ?? [])
-			.filter((t) => /\/api\/investigations\/[^/]+\/changes/.test(t.url))
+			.filter((t) => /\/api\/threads\/[^/]+\/changes/.test(t.url))
 			.map((t) => ({
 				url: t.url.replace(/^.*\/changes/, "changes").slice(0, 60),
 				bytes: t.bytes,

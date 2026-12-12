@@ -269,7 +269,7 @@ function YouAsked({ o }: { o: Overview }) {
 			<Link
 				to="/incidents/$id/conversation"
 				params={{ id: incident.id }}
-				search={{ investigation: ask.id }}
+				search={{ thread: ask.id }}
 				className="font-medium hover:text-accent"
 				dir="auto"
 				data-testid="you-asked-question"
@@ -283,7 +283,7 @@ function YouAsked({ o }: { o: Overview }) {
 					<Link
 						to="/incidents/$id/conversation"
 						params={{ id: incident.id }}
-						search={{ investigation: ask.id }}
+						search={{ thread: ask.id }}
 						className="text-accent hover:underline"
 					>
 						Open the conversation
@@ -300,7 +300,7 @@ function YouAsked({ o }: { o: Overview }) {
 				<Link
 					to="/incidents/$id/conversation"
 					params={{ id: incident.id }}
-					search={{ investigation: earlier.id }}
+					search={{ thread: earlier.id }}
 					className="truncate text-meta text-accent underline underline-offset-2"
 					data-testid="you-asked-earlier"
 				>

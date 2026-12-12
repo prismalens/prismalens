@@ -38,11 +38,9 @@ import { ThreadWindowService } from "./thread-window/thread-window.service.js";
  * `@Sse()` produced for a `{ data }` message (`data: <json>\n\n`), so clients are
  * unaffected.
  */
-// `api` is already the global prefix (main.ts `setGlobalPrefix`), so this must NOT
-// repeat it. It did, which mapped the route at `/api/api/investigations/:id/stream`
-// while the only client calls `/api/investigations/:id/stream` — the live stream has
-// been a 404 since the prefix was introduced. Verified against a running server.
-@Controller("investigations")
+// `api` is already the global prefix (main.ts `setGlobalPrefix`), so this must not
+// repeat it; clients build the URL with `threadPath()` from contracts' thread-paths.
+@Controller("threads")
 @UseGuards(ThrottlerGuard)
 export class InvestigationStreamController {
 	private readonly logger = new Logger(InvestigationStreamController.name);

@@ -857,9 +857,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		// A run moves the incident to its thread, where the report reads in the transcript (#1101).
 		await visit(page, `/incidents/${inc.id}`);
 		await expect(page).toHaveURL(
-			new RegExp(
-				`/incidents/${inc.id}/conversation\\?.*investigation=${run.id}`,
-			),
+			new RegExp(`/incidents/${inc.id}/conversation\\?.*thread=${run.id}`),
 		);
 		const report = page.getByTestId("transcript-report");
 		await expect(report.getByTestId("report-stop")).toBeVisible();

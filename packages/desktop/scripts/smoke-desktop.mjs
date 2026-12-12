@@ -18,10 +18,12 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -54,6 +56,7 @@ const workspace = mkdtempSync(join(tmpdir(), "pl-desktop-smoke-"));
 // A CI runner's Chromium sandbox helper is not setuid; the smoke runs unsandboxed there.
 const args = process.platform === "linux" ? ["--no-sandbox"] : [];
 console.log(`launching ${bin} on ${workspace}`);
+rmSync(out, { force: true });
 const child = spawn(bin, args, {
 	env: {
 		...process.env,
@@ -62,17 +65,31 @@ const child = spawn(bin, args, {
 		PRISMALENS_HOME: workspace,
 		PRISMALENS_DESKTOP_SMOKE: out,
 	},
-	stdio: "inherit",
+	stdio: ["inherit", "pipe", "inherit"],
+});
+child.stdout.pipe(process.stdout, { end: false });
+let trayPollBeforeCapture = false;
+const lines = createInterface({ input: child.stdout });
+lines.on("line", (line) => {
+	if (line === "tray poll: 200" && !existsSync(out)) {
+		trayPollBeforeCapture = true;
+	}
 });
 const timer = setTimeout(() => {
 	console.error(`no capture within ${TIMEOUT_MS / 1000}s; killing the app`);
 	child.kill("SIGKILL");
 }, TIMEOUT_MS);
-child.on("exit", (code, signal) => {
+child.on("close", (code, signal) => {
 	clearTimeout(timer);
 	if (!existsSync(out)) {
 		console.error(
 			`app exited (code=${code} signal=${signal}) without writing ${out}`,
+		);
+		process.exit(1);
+	}
+	if (!trayPollBeforeCapture) {
+		console.error(
+			'app stdout did not contain "tray poll: 200" before the capture',
 		);
 		process.exit(1);
 	}

@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 
-/** Body of `POST /investigations/{id}/subagents/{sessionId}/cancel`. */
+/** Body of `POST /threads/{id}/subagents/{sessionId}/cancel`. */
 export const CancelSubagentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
@@ -28,7 +28,7 @@ export type CancelSubagentResult = z.infer<typeof CancelSubagentResultSchema>;
 export const SECRET_ENV_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 export const SECRET_VALUE_MAX = 16 * 1024;
 
-/** Body of `POST /investigations/{id}/secrets/{requestId}`: write-only, host-only. */
+/** Body of `POST /threads/{id}/secrets/{requestId}`: write-only, host-only. */
 export const AnswerSecretSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
@@ -57,7 +57,7 @@ export const SubagentsOnStopSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type SubagentsOnStop = z.infer<typeof SubagentsOnStopSchema>;
 
-/** `GET /investigations/{id}/subagents/{sessionId}/events`: one sub-agent's stored steps (#1176 D16). */
+/** `GET /threads/{id}/subagents/{sessionId}/events`: one sub-agent's stored steps (#1176 D16). */
 export const SubagentEventsInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),

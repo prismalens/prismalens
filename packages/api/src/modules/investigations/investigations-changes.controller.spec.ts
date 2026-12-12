@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * GET /investigations/:id/changes reads the live diff of the workspace the
+ * GET /threads/:id/changes reads the live diff of the workspace the
  * server recorded for the run, never a path from the request (#1020).
  */
 import { Test, type TestingModule } from "@nestjs/testing";

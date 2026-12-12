@@ -33,7 +33,6 @@ import { Route as AuthenticatedThreadsNewRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAlertsIdIndexRouteImport } from './routes/_authenticated/alerts/$id/index'
 import { Route as AuthenticatedIncidentsIdIndexRouteImport } from './routes/_authenticated/incidents/$id/index'
 import { Route as AuthenticatedIncidentsIdConversationRouteImport } from './routes/_authenticated/incidents/$id/conversation'
-import { Route as AuthenticatedInvestigationsIdIndexRouteImport } from './routes/_authenticated/investigations/$id/index'
 import { Route as AuthenticatedServicesIdIndexRouteImport } from './routes/_authenticated/services/$id/index'
 import { Route as AuthenticatedSchedulesIdRunsRunIdRouteImport } from './routes/_authenticated/schedules/$id_.runs.$runId'
 
@@ -170,12 +169,6 @@ const AuthenticatedIncidentsIdConversationRoute =
     path: '/conversation',
     getParentRoute: () => AuthenticatedIncidentsIdRouteRoute,
   } as any)
-const AuthenticatedInvestigationsIdIndexRoute =
-  AuthenticatedInvestigationsIdIndexRouteImport.update({
-    id: '/investigations/$id/',
-    path: '/investigations/$id/',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedServicesIdIndexRoute =
   AuthenticatedServicesIdIndexRouteImport.update({
     id: '/services/$id/',
@@ -213,7 +206,6 @@ export interface FileRoutesByFullPath {
   '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/alerts/$id/': typeof AuthenticatedAlertsIdIndexRoute
   '/incidents/$id/': typeof AuthenticatedIncidentsIdIndexRoute
-  '/investigations/$id/': typeof AuthenticatedInvestigationsIdIndexRoute
   '/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -237,7 +229,6 @@ export interface FileRoutesByTo {
   '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/alerts/$id': typeof AuthenticatedAlertsIdIndexRoute
   '/incidents/$id': typeof AuthenticatedIncidentsIdIndexRoute
-  '/investigations/$id': typeof AuthenticatedInvestigationsIdIndexRoute
   '/services/$id': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -267,7 +258,6 @@ export interface FileRoutesById {
   '/_authenticated/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/_authenticated/alerts/$id/': typeof AuthenticatedAlertsIdIndexRoute
   '/_authenticated/incidents/$id/': typeof AuthenticatedIncidentsIdIndexRoute
-  '/_authenticated/investigations/$id/': typeof AuthenticatedInvestigationsIdIndexRoute
   '/_authenticated/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/_authenticated/schedules/$id_/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -297,7 +287,6 @@ export interface FileRouteTypes {
     | '/incidents/$id/conversation'
     | '/alerts/$id/'
     | '/incidents/$id/'
-    | '/investigations/$id/'
     | '/services/$id/'
     | '/schedules/$id/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
@@ -321,7 +310,6 @@ export interface FileRouteTypes {
     | '/incidents/$id/conversation'
     | '/alerts/$id'
     | '/incidents/$id'
-    | '/investigations/$id'
     | '/services/$id'
     | '/schedules/$id/runs/$runId'
   id:
@@ -350,7 +338,6 @@ export interface FileRouteTypes {
     | '/_authenticated/incidents/$id/conversation'
     | '/_authenticated/alerts/$id/'
     | '/_authenticated/incidents/$id/'
-    | '/_authenticated/investigations/$id/'
     | '/_authenticated/services/$id/'
     | '/_authenticated/schedules/$id_/runs/$runId'
   fileRoutesById: FileRoutesById
@@ -532,13 +519,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIncidentsIdConversationRouteImport
       parentRoute: typeof AuthenticatedIncidentsIdRouteRoute
     }
-    '/_authenticated/investigations/$id/': {
-      id: '/_authenticated/investigations/$id/'
-      path: '/investigations/$id'
-      fullPath: '/investigations/$id/'
-      preLoaderRoute: typeof AuthenticatedInvestigationsIdIndexRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/services/$id/': {
       id: '/_authenticated/services/$id/'
       path: '/services/$id'
@@ -634,7 +614,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSchedulesIndexRoute: typeof AuthenticatedSchedulesIndexRoute
   AuthenticatedServicesIndexRoute: typeof AuthenticatedServicesIndexRoute
   AuthenticatedThreadsIndexRoute: typeof AuthenticatedThreadsIndexRoute
-  AuthenticatedInvestigationsIdIndexRoute: typeof AuthenticatedInvestigationsIdIndexRoute
   AuthenticatedServicesIdIndexRoute: typeof AuthenticatedServicesIdIndexRoute
   AuthenticatedSchedulesIdRunsRunIdRoute: typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -654,8 +633,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSchedulesIndexRoute: AuthenticatedSchedulesIndexRoute,
   AuthenticatedServicesIndexRoute: AuthenticatedServicesIndexRoute,
   AuthenticatedThreadsIndexRoute: AuthenticatedThreadsIndexRoute,
-  AuthenticatedInvestigationsIdIndexRoute:
-    AuthenticatedInvestigationsIdIndexRoute,
   AuthenticatedServicesIdIndexRoute: AuthenticatedServicesIdIndexRoute,
   AuthenticatedSchedulesIdRunsRunIdRoute:
     AuthenticatedSchedulesIdRunsRunIdRoute,
@@ -674,12 +651,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

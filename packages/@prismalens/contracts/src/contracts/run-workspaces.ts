@@ -107,7 +107,7 @@ export const runWorkspacesContract = {
 	listForRun: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{runId}/workspaces",
+			path: "/threads/{runId}/workspaces",
 			summary: "The run's kept workspaces",
 			tags,
 		})
@@ -117,7 +117,7 @@ export const runWorkspacesContract = {
 	remove: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{runId}/workspaces/remove",
+			path: "/threads/{runId}/workspaces/remove",
 			summary: "Remove a kept workspace, changes and all. Host only",
 			tags,
 		})
@@ -127,7 +127,7 @@ export const runWorkspacesContract = {
 	open: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{runId}/workspaces/open",
+			path: "/threads/{runId}/workspaces/open",
 			summary:
 				"Open a kept workspace in this computer's file manager. Host only",
 			tags,

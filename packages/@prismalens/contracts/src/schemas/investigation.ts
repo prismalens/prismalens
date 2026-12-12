@@ -1211,7 +1211,7 @@ export const FollowUpKindSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type FollowUpKind = z.infer<typeof FollowUpKindSchema>;
 
-/** Body of `POST /investigations/{id}/messages`. */
+/** Body of `POST /threads/{id}/messages`. */
 export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Empty only with files; the route refuses a send with neither (`hasMessage`). */
@@ -1239,7 +1239,7 @@ export type SendInvestigationMessageInput = z.infer<
 	typeof SendInvestigationMessageSchema
 >;
 
-/** Body of `POST /investigations/{id}/compact` (#1024). */
+/** Body of `POST /threads/{id}/compact` (#1024). */
 export const CompactInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		instructions: z.string().trim().max(2000).optional(),
@@ -1250,7 +1250,7 @@ export type CompactInvestigationInput = z.infer<
 >;
 
 /**
- * Body of `POST /investigations/{id}/resume`: the cut turn this click continues (#1334 L3).
+ * Body of `POST /threads/{id}/resume`: the cut turn this click continues (#1334 L3).
  * `skip` sets a provider-refused turn aside and carries on without it (L3-03).
  */
 export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
@@ -1261,7 +1261,7 @@ export const ResumeCutSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ResumeCutInput = z.infer<typeof ResumeCutSchema>;
 
-/** Body of `PUT /investigations/{id}/auto-resume` (#1024): `message` only by the user's own action. */
+/** Body of `PUT /threads/{id}/auto-resume` (#1024): `message` only by the user's own action. */
 export const SetAutoResumeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		on: z.boolean(),
@@ -1276,7 +1276,7 @@ export const FollowUpRouteSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type FollowUpRoute = z.infer<typeof FollowUpRouteSchema>;
 
-/** Query of `GET /investigations/{id}/handoff`: the composer's chips for the follow-up. */
+/** Query of `GET /threads/{id}/handoff`: the composer's chips for the follow-up. */
 export const HandoffPreviewQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		harness: z.enum(HARNESS_IDS).optional(),
@@ -1310,7 +1310,7 @@ export const HandoffPreviewSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type HandoffPreview = z.infer<typeof HandoffPreviewSchema>;
 
-/** Body of `PATCH /investigations/{id}/messages/{messageId}`: a queued message's new text (#1024). */
+/** Body of `PATCH /threads/{id}/messages/{messageId}`: a queued message's new text (#1024). */
 export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messageId: z.string().uuid(),
@@ -1318,7 +1318,7 @@ export const EditQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** `DELETE /investigations/{id}/messages/{messageId}` (#1024). */
+/** `DELETE /threads/{id}/messages/{messageId}` (#1024). */
 export const WithdrawQueuedMessageSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		messageId: z.string().uuid(),

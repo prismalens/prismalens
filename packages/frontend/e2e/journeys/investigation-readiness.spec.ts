@@ -163,7 +163,7 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 		);
 
 		// On the conversation draft, the box is also disabled with the same reason
-		await page.goto(`/incidents/${id}/conversation?investigation=new`);
+		await page.goto(`/incidents/${id}/conversation?thread=new`);
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
 		await expect(page.getByTestId("composer-blocked")).toContainText(
 			PINNED_MISSING_REASON,
@@ -179,7 +179,7 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 		await expect(await boxInvestigateButton(page)).toBeEnabled({
 			timeout: 15_000,
 		});
-		await page.goto(`/incidents/${id}/conversation?investigation=new`);
+		await page.goto(`/incidents/${id}/conversation?thread=new`);
 		await expect(await boxInvestigateButton(page)).toBeEnabled({
 			timeout: 15_000,
 		});
@@ -241,7 +241,7 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 			},
 		);
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
-		await page.goto(`/incidents/${id}/conversation?investigation=new`);
+		await page.goto(`/incidents/${id}/conversation?thread=new`);
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
 		await settled(page);
 	});

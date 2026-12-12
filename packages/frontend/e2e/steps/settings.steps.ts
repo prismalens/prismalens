@@ -633,7 +633,7 @@ async function openDraft(
 			quiet: true,
 		},
 	);
-	await visit(page, `/incidents/${made.id}/conversation?investigation=new`);
+	await visit(page, `/incidents/${made.id}/conversation?thread=new`);
 	await expect(page.getByTestId("docked-composer")).toBeVisible();
 }
 

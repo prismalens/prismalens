@@ -8,7 +8,6 @@ export const incidents = define.area({
 	label: "Incidents: the queue, an incident's record and its investigations",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/incidents",
-		"packages/frontend/src/routes/_authenticated/investigations",
 		"packages/frontend/src/components/incidents",
 		"packages/frontend/src/components/ai",
 		"packages/api/src/modules/incidents",

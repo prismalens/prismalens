@@ -131,7 +131,7 @@ it("a follow-up without a harness refuses an unknown instance without changing t
 	const response = await pl.fetchAs("POST", `${threadPath(started.investigationId)}/messages`, { text: "Follow up", agentInstance: id });
 	expect(response.status).toBe(412);
 	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
-	expect(await pl.api(`/investigations/${started.investigationId}`)).toEqual(before);
+	expect(await pl.api(`/threads/${started.investigationId}`)).toEqual(before);
 	expect(existsSync(opens) ? readFileSync(opens, "utf8") : "").toBe(opened);
 });
 

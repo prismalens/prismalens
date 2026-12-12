@@ -98,7 +98,7 @@ export function LatestRunStrip({ o }: { o: Overview }) {
 				<Link
 					to="/incidents/$id/conversation"
 					params={{ id: incident.id }}
-					search={{ investigation: latest.id }}
+					search={{ thread: latest.id }}
 					className="min-w-0 truncate font-medium hover:underline md:shrink-0"
 					data-testid="latest-run-link"
 				>

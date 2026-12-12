@@ -63,7 +63,7 @@ export function useIncidentRowCtx() {
 				void navigate({
 					to: "/incidents/$id/conversation",
 					params: { id: incident.id },
-					search: { investigation: DRAFT },
+					search: { thread: DRAFT },
 				}),
 			resolve: own.resolve ?? page("resolve"),
 			note: page("note"),

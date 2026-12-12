@@ -6,7 +6,7 @@
 /**
  * Replay an investigation's durable canonical event record.
  *
- * `GET /investigations/:id/events` is seq-cursor paginated (default 100, max 200
+ * `GET /threads/:id/events` is seq-cursor paginated (default 100, max 200
  * per page) and never collapses to a single call for a longer investigation, so
  * this loops `nextCursor` to completion before resolving. The record only grows:
  * nothing refetches it whole after the first read; `catchUp` reads past the last

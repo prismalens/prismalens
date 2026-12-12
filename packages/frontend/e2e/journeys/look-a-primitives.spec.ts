@@ -302,7 +302,7 @@ test.describe("dialog height lock", () => {
 	}) => {
 		// A short dialog: the shortcut sheet now fills max-h 80dvh at any height, leaving no room to grow (#1154).
 		await page.goto(
-			"/incidents/b0111111-1111-4111-8111-111111111111/conversation?investigation=d0111111-1111-4111-8111-111111111111",
+			"/incidents/b0111111-1111-4111-8111-111111111111/conversation?thread=d0111111-1111-4111-8111-111111111111",
 		);
 		// The ⋯ remounts once the run loads; the details toggle marks that load.
 		await expect(page.getByTestId("panel-toggle")).toBeVisible();

@@ -18,7 +18,7 @@
  *   3. **Disconnects on lag.** When a subscriber overruns the bound it is sent a terminal
  *      `lag` frame and the response is ended. This is licensed, not a compromise: no
  *      consumer may require gap-free live delivery, and the complete record is the durable
- *      one — a lagging client resyncs from `GET /investigations/:id/events` and reconnects.
+ *      one — a lagging client resyncs from `GET /threads/:id/events` and reconnects.
  *
  * Dropping the SLOW CLIENT is the correct sacrifice. Slowing the run down to match it, or
  * buffering without limit, would let one stalled browser tab degrade every investigation

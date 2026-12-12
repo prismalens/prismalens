@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** POST /investigations/:id/resume on a scheduled run is the host's, as its other writes are (#979, #1334 L3). */
+/** POST /threads/:id/resume on a scheduled run is the host's, as its other writes are (#979, #1334 L3). */
 
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ACCESS_SCOPE } from "@prismalens/auth";

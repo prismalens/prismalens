@@ -13,7 +13,7 @@ export function threadLink(row: {
 	scheduleId: string | null;
 }): string {
 	if (row.incidentId)
-		return `/incidents/${row.incidentId}/conversation?investigation=${row.id}`;
+		return `/incidents/${row.incidentId}/conversation?thread=${row.id}`;
 	if (row.scheduleId) return `/schedules/${row.scheduleId}/runs/${row.id}`;
 	return `/threads/${row.id}`;
 }

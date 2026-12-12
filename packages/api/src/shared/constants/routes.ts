@@ -10,8 +10,20 @@
  * hardcoding the unprefixed contract path.
  */
 
+import type { NestApplicationOptions } from "@nestjs/common";
+
 /** Global prefix applied to every controller route (see `main.ts`). */
 export const API_GLOBAL_PREFIX = "api";
+
+/**
+ * Route ordering for every `NestFactory.create`: Express matches in registration order, so
+ * literal segments must register before `:id` (`/threads/feed` vs `/threads/:id`).
+ * Shadows stay unreported: after the sort every one left is a static route winning as meant.
+ */
+export const API_ROUTE_OPTIONS = {
+	routeResolutionStrategy: "specificity",
+	routeConflictPolicy: { duplicate: "error", shadow: "off" },
+} as const satisfies NestApplicationOptions;
 
 /**
  * Routes excluded from the global prefix.

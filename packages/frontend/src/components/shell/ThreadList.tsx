@@ -345,7 +345,7 @@ export function ThreadList() {
 	// Selected fields only: a thread page's own search (a diff file pick) must not redraw the list.
 	const pathname = useLocation({ select: (l) => l.pathname });
 	const investigation = useLocation({
-		select: (l) => (l.search as { investigation?: string }).investigation,
+		select: (l) => (l.search as { thread?: string }).thread,
 	});
 	const by = useLocation({
 		select: (l) => (l.search as { by?: string }).by,

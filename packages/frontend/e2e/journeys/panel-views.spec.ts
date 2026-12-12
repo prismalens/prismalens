@@ -19,7 +19,7 @@ import {
 const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 const HEAD = "a".repeat(40);
 const BASE = "c".repeat(40);
-const RUN_URL = `/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`;
+const RUN_URL = `/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`;
 
 const compare = {
 	repo: "repo",
@@ -366,14 +366,14 @@ test.describe("Panel views (#973)", () => {
 		});
 	}
 
-	test("an old run address keeps its tab and file through the redirect", async ({
+	test("a conversation link opens its selected tab and file", async ({
 		page,
 	}) => {
 		const file = encodeURIComponent("repo:src/payments/client.ts");
 		await setup(
 			page,
 			1440,
-			`/investigations/${INVESTIGATION_ID}?panel=files&file=${file}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}&panel=files&file=${file}`,
 		);
 		await expect(page).toHaveURL(/\/incidents\/[^/]+\/conversation\?/);
 		await expect(page).toHaveURL(/panel=files/);

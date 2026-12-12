@@ -94,10 +94,10 @@ export class ScenarioApp {
 		await runMigrations({ log: () => {} });
 		const { NestFactory } = await import("@nestjs/core");
 		const { AppModule } = await import("../../../src/app.module.js");
-		const { API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_EXCLUDE } = await import(
-			"../../../src/shared/constants/routes.js"
-		);
+		const { API_GLOBAL_PREFIX, API_GLOBAL_PREFIX_EXCLUDE, API_ROUTE_OPTIONS } =
+			await import("../../../src/shared/constants/routes.js");
 		const app = await NestFactory.create(AppModule, {
+			...API_ROUTE_OPTIONS,
 			bodyParser: false,
 			forceCloseConnections: true,
 			logger: ["error"],
@@ -342,9 +342,13 @@ export class ScenarioApp {
 	}
 
 	/** A GET as this paired device, answered raw: for a stream or an error body. */
-	async fetchRaw(path: string, signal?: AbortSignal): Promise<Response> {
+	async fetchRaw(
+		path: string,
+		signal?: AbortSignal,
+		headers?: Record<string, string>,
+	): Promise<Response> {
 		return fetch(`${this.url}/api${path}`, {
-			headers: { origin: this.url, cookie: this.cookie },
+			headers: { ...headers, origin: this.url, cookie: this.cookie },
 			...(signal ? { signal } : {}),
 		});
 	}

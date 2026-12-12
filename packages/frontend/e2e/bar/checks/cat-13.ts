@@ -82,7 +82,7 @@ export default defineChecks([
 			await expect(input).toBeVisible();
 
 			// A slow count says it is counting
-			await page.route("**/api/investigations/*/search*", async (route) => {
+			await page.route("**/api/threads/*/search*", async (route) => {
 				await new Promise((r) => setTimeout(r, 2500));
 				await route.continue().catch(() => undefined);
 			});
@@ -234,7 +234,7 @@ export default defineChecks([
 			}
 
 			// Failed search shows Retry
-			await page.route("**/api/investigations/*/search*", (route) =>
+			await page.route("**/api/threads/*/search*", (route) =>
 				route.abort("failed"),
 			);
 			await input.fill("trigger_failure_query");
@@ -246,7 +246,7 @@ export default defineChecks([
 				fails.push(`retry button text "${retryText}" does not contain "Retry"`);
 			}
 
-			await page.unroute("**/api/investigations/*/search*");
+			await page.unroute("**/api/threads/*/search*");
 			await retryBtn.click();
 			await expect(retryBtn).toHaveCount(0, { timeout: 15_000 });
 

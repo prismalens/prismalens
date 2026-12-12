@@ -52,7 +52,7 @@ afterAll(async () => {
 const blobUrl = (id: string, sha: string, path: string) =>
 	`${threadPath(id)}/blob?${new URLSearchParams({ sha, path })}`;
 
-describe("Evidence at its revision: GET /investigations/:id/blob", () => {
+describe("Evidence at its revision: GET /threads/:id/blob", () => {
 	it("Given a finished run on a folder repo, When the operator opens a file it read, Then the blob at the recorded commit comes back", async () => {
 		expect(head).toMatch(/^[0-9a-f]{40}$/);
 		const blob = await pl.api<{ state: string; content: string }>(blobUrl(runId, head, "README.md"));

@@ -256,7 +256,7 @@ export const AskAnswerSchema = /* @__PURE__ */ lazySchema(() =>
 export type AskAnswer = z.infer<typeof AskAnswerSchema>;
 
 /**
- * Body of `POST /investigations/{id}/asks/{askId}`: `answer`, or the legacy
+ * Body of `POST /threads/{id}/asks/{askId}`: `answer`, or the legacy
  * `{ decision, always? }` body, which still parses as a permission answer.
  */
 export const AnswerAskSchema = /* @__PURE__ */ lazySchema(() =>

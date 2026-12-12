@@ -326,7 +326,7 @@ export function threadUrl(t: MenuThread): string {
 	const path =
 		l.to === "/threads/$id"
 			? `/threads/${l.params.id}`
-			: `/incidents/${l.params.id}/conversation?investigation=${l.search.investigation}`;
+			: `/incidents/${l.params.id}/conversation?thread=${l.search.thread}`;
 	return `${window.location.origin}${path}`;
 }
 

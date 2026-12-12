@@ -184,7 +184,7 @@ export class InvestigationsController {
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	investigations(): Router<typeof investigationsContract, ORPCGlobalContext> {
 		return {
-			// POST /investigations - Create a new investigation
+			// POST /thread-records - Create a new investigation
 			create: implement(investigationsContract.create).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
@@ -201,7 +201,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations - List investigations with filtering
+			// GET /thread-records - List investigations with filtering
 			list: implement(investigationsContract.list).handler(
 				async ({ input }) => {
 					const { data, total } = await this.investigationsService.findAll({
@@ -224,7 +224,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id - Get a single investigation
+			// GET /threads/:id - Get a single investigation
 			get: implement(investigationsContract.get).handler(({ input, context }) =>
 				sharedRead(
 					"investigations.get",
@@ -234,7 +234,7 @@ export class InvestigationsController {
 				),
 			),
 
-			// GET /investigations/:id/status - Get investigation status with job info
+			// GET /threads/:id/status - Get investigation status with job info
 			getStatus: implement(investigationsContract.getStatus).handler(
 				async ({ input }) => {
 					const investigation = await this.investigationsService.findById(
@@ -265,7 +265,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/events - Durable canonical event record (replay)
+			// GET /threads/:id/events - Durable canonical event record (replay)
 			getEvents: implement(investigationsContract.getEvents).handler(
 				async ({ input }) => {
 					const investigation = await this.investigationsService.findById(
@@ -284,28 +284,28 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/window - A thread opened at a position in one round trip (#1101 cat 12)
+			// GET /threads/:id/window - A thread opened at a position in one round trip (#1101 cat 12)
 			openWindow: implement(investigationsContract.openWindow).handler(
 				({ input }) => this.windowed().window.open(input),
 			),
 
-			// GET /investigations/:id/window/page - A page before, after or around a position
+			// GET /threads/:id/window/page - A page before, after or around a position
 			windowPage: implement(investigationsContract.windowPage).handler(
 				({ input }) => this.windowed().window.readPage(input),
 			),
 
-			// GET /investigations/:id/window/index - The rail's light whole-thread index (#1101 cat 14)
+			// GET /threads/:id/window/index - The rail's light whole-thread index (#1101 cat 14)
 			windowIndex: implement(investigationsContract.windowIndex).handler(
 				({ input }) => this.windowed().window.readIndex(input.id),
 			),
 
-			// GET /investigations/:id/window/event - One event whole, when its page cut it
+			// GET /threads/:id/window/event - One event whole, when its page cut it
 			eventFull: implement(investigationsContract.eventFull).handler(
 				({ input }) =>
 					this.windowed().window.eventFull(input.id, input.gen, input.key),
 			),
 
-			// GET /investigations/:id/turn-inputs/:inputId - What one prompt sent the agent (#1166)
+			// GET /threads/:id/turn-inputs/:inputId - What one prompt sent the agent (#1166)
 			turnInput: implement(investigationsContract.turnInput).handler(
 				async ({ input }) => {
 					const found = await this.investigationsService.turnInput(
@@ -320,12 +320,12 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/search - Find across the whole thread, counted here (#1101 cat 13)
+			// GET /threads/:id/search - Find across the whole thread, counted here (#1101 cat 13)
 			searchEvents: implement(investigationsContract.searchEvents).handler(
 				({ input, signal }) => this.windowed().finder.search(input, signal),
 			),
 
-			// POST /investigations/:id/cancel - Request cancellation of a run.
+			// POST /threads/:id/cancel - Request cancellation of a run.
 			// Two terminal-write owners (CANCEL slice), by run state:
 			//   - RUNNING: publish on the run's EventBus cancel topic. The dispatch loop
 			//     that holds the claim forwards it to the run's child, which aborts, tears
@@ -525,11 +525,11 @@ export class InvestigationsController {
 				},
 			),
 
-			// POST /investigations/:id/messages - Operator message to a live run (#743).
+			// POST /threads/:id/messages - Operator message to a live run (#743).
 			// The run holder answers on the bus; a pending run may not be held yet, so
 			// retry like cancel before refusing. On a finished run it is a follow-up
 			// in the same agent session (#747).
-			// GET /investigations/:id/handoff - What a follow-up would carry, before it is sent.
+			// GET /threads/:id/handoff - What a follow-up would carry, before it is sent.
 			handoff: implement(investigationsContract.handoff).handler(
 				async ({ input }) => {
 					const inv = await this.investigationsService.findById(input.id);
@@ -612,7 +612,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// POST /investigations/:id/asks/:askId - Answer a permission, question or input ask (#673 w21, #1024).
+			// POST /threads/:id/asks/:askId - Answer a permission, question or input ask (#673 w21, #1024).
 			answerAsk: implement(investigationsContract.answerAsk).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
@@ -663,7 +663,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// POST /investigations/:id/subagents/:sessionId/cancel - Stop one sub-agent (#1025).
+			// POST /threads/:id/subagents/:sessionId/cancel - Stop one sub-agent (#1025).
 			cancelSubagent: implement(investigationsContract.cancelSubagent).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
@@ -696,7 +696,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/subagents/:sessionId/events - One sub-agent's stored steps (#1176 D16).
+			// GET /threads/:id/subagents/:sessionId/events - One sub-agent's stored steps (#1176 D16).
 			subagentEvents: implement(investigationsContract.subagentEvents).handler(
 				async ({ input }) => {
 					const investigation = await this.investigationsService.findById(
@@ -713,7 +713,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// POST /investigations/:id/secrets/:requestId - Write-only: the value is never answered back (#1024 spec B).
+			// POST /threads/:id/secrets/:requestId - Write-only: the value is never answered back (#1024 spec B).
 			answerSecret: implement(investigationsContract.answerSecret).handler(
 				async ({ input, context }) => {
 					const request = context?.request as Request | undefined;
@@ -735,7 +735,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// PATCH /investigations/:id/messages/:messageId - Edit a queued message (#1024).
+			// PATCH /threads/:id/messages/:messageId - Edit a queued message (#1024).
 			editMessage: implement(investigationsContract.editMessage).handler(
 				async ({ input, context, errors }) => {
 					requireOperate(context.request);
@@ -753,7 +753,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// DELETE /investigations/:id/messages/:messageId - Withdraw a queued message (#1024).
+			// DELETE /threads/:id/messages/:messageId - Withdraw a queued message (#1024).
 			withdrawMessage: implement(
 				investigationsContract.withdrawMessage,
 			).handler(async ({ input, context, errors }) => {
@@ -950,7 +950,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// PATCH /investigations/:id/status - Update status (Worker)
+			// PATCH /threads/:id/status - Update status (Worker)
 			updateStatus: implement(investigationsContract.updateStatus).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request);
@@ -977,7 +977,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/report.md - Report as Markdown (#606)
+			// GET /threads/:id/report.md - Report as Markdown (#606)
 			exportMarkdown: implement(investigationsContract.exportMarkdown).handler(
 				async ({ input }) => {
 					const investigation = await this.investigationsService.findById(
@@ -1016,7 +1016,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/blob - A file the run read, at its recorded commit
+			// GET /threads/:id/blob - A file the run read, at its recorded commit
 			getBlob: implement(investigationsContract.getBlob).handler(
 				async ({ input }) => {
 					const investigation = await this.investigationsService.findById(
@@ -1041,7 +1041,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /investigations/:id/tree - One directory at a recorded commit (#973)
+			// GET /threads/:id/tree - One directory at a recorded commit (#973)
 			getTree: implement(investigationsContract.getTree).handler(
 				async ({ input }) =>
 					this.runView(input.id, (ws) =>
@@ -1051,7 +1051,7 @@ export class InvestigationsController {
 					),
 			),
 
-			// GET /investigations/:id/diff - A commit pair recorded at run start (#973)
+			// GET /threads/:id/diff - A commit pair recorded at run start (#973)
 			getDiff: implement(investigationsContract.getDiff).handler(
 				async ({ input }) =>
 					this.runView(input.id, (ws) =>
@@ -1059,7 +1059,7 @@ export class InvestigationsController {
 					),
 			),
 
-			// GET /investigations/:id/changes - The live workspace against its start (#1020)
+			// GET /threads/:id/changes - The live workspace against its start (#1020)
 			getChanges: implement(investigationsContract.getChanges).handler(
 				async ({ input, context }) =>
 					this.runView(input.id, async (ws, row) => {
@@ -1087,14 +1087,14 @@ export class InvestigationsController {
 					}),
 			),
 
-			// GET /investigations/:id/changes/patch - One file's patch of a scoped diff (#1101)
+			// GET /threads/:id/changes/patch - One file's patch of a scoped diff (#1101)
 			getChangesPatch: implement(
 				investigationsContract.getChangesPatch,
 			).handler(async ({ input }) =>
 				this.runView(input.id, (ws) => readChangesPatch(ws, input.id, input)),
 			),
 
-			// GET /investigations/:id/changes/file - One file at a commit of the diff (#1101)
+			// GET /threads/:id/changes/file - One file at a commit of the diff (#1101)
 			getChangesFile: implement(investigationsContract.getChangesFile).handler(
 				async ({ input }) =>
 					this.runView(input.id, (ws) =>
@@ -1102,7 +1102,7 @@ export class InvestigationsController {
 					),
 			),
 
-			// POST /investigations/:id/changes/revert - Revert in the thread's own worktree (#1101)
+			// POST /threads/:id/changes/revert - Revert in the thread's own worktree (#1101)
 			revertChanges: implement(investigationsContract.revertChanges).handler(
 				async ({ input, context }) => {
 					requireOperate(context.request);
@@ -1116,7 +1116,7 @@ export class InvestigationsController {
 				},
 			),
 
-			// POST /investigations/:id/result - Write result (Worker)
+			// POST /threads/:id/result - Write result (Worker)
 			writeResult: implement(investigationsContract.writeResult).handler(
 				async ({ input, context }) => {
 					requireOwner(context.request);
