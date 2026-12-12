@@ -1265,10 +1265,7 @@ Then(
 );
 
 When("I start a run from the box", async ({ page }) => {
-	await visit(
-		page,
-		`/incidents/${inc(page).id}/conversation?investigation=new`,
-	);
+	await visit(page, `/incidents/${inc(page).id}/conversation?thread=new`);
 	await page
 		.getByTestId("composer-input")
 		.fill("fake-session:live check the pool");
@@ -1391,7 +1388,7 @@ async function reshapeRuns(
 	const seen = { live: live.id, cancels: [] as string[] };
 	liveIds.set(page, seen);
 	page.on("request", (r) => {
-		const m = /\/api\/investigations\/([^/]+)\/cancel$/.exec(
+		const m = /\/api\/threads\/([^/]+)\/cancel$/.exec(
 			new URL(r.url()).pathname,
 		);
 		if (m && r.method() === "POST") seen.cancels.push(m[1] as string);

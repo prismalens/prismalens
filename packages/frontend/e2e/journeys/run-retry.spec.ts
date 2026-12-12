@@ -33,7 +33,8 @@ async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
 		(url) =>
 			url.pathname.startsWith("/api/incidents") ||
-			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`),
+			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`) ||
+			url.pathname === `/api${threadPath(runId)}`,
 		async (route) => {
 			if (route.request().method() !== "GET") return route.fallback();
 			const res = await route.fetch();
@@ -84,10 +85,7 @@ test.describe("Run strip retry (#1020)", () => {
 			"the run to end failed",
 		);
 
-		await visit(
-			page,
-			`/incidents/${made.id}/conversation?investigation=${run.id}`,
-		);
+		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		await expect(page.getByTestId("run-page")).toBeVisible();
 
 		const retry = page.getByTestId("run-strip-retry");
@@ -97,8 +95,8 @@ test.describe("Run strip retry (#1020)", () => {
 		await retry.click();
 
 		// The new run opens in place of the failed one; the incident holds both.
-		await expect(page).toHaveURL(/investigation=(?!new)[0-9a-f-]{36}/);
-		await expect(page).not.toHaveURL(new RegExp(`investigation=${run.id}`));
+		await expect(page).toHaveURL(/thread=(?!new)[0-9a-f-]{36}/);
+		await expect(page).not.toHaveURL(new RegExp(`thread=${run.id}`));
 		await waitFor(
 			async () =>
 				(await detail(page, made.id)).investigations?.length === 2
@@ -135,10 +133,7 @@ test.describe("Run strip retry (#1020)", () => {
 		);
 		await readAsInterrupted(page, run.id);
 
-		await visit(
-			page,
-			`/incidents/${made.id}/conversation?investigation=${run.id}`,
-		);
+		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		await expect(page.getByTestId("run-page")).toBeVisible();
 		await expect(page.getByTestId("run-strip-resume")).toBeVisible();
 		await expect(page.getByTestId("run-strip-retry")).not.toBeVisible();
@@ -162,10 +157,7 @@ test.describe("Run strip retry (#1020)", () => {
 			"the run to be running",
 		);
 
-		await visit(
-			page,
-			`/incidents/${made.id}/conversation?investigation=${run.id}`,
-		);
+		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		await expect(page.getByTestId("run-page")).toBeVisible();
 		// Stop was moved from the run strip into the composer in #1101
 		await expect(page.getByTestId("composer-stop")).toBeVisible();
@@ -199,7 +191,7 @@ test.describe("Run strip retry (#1020)", () => {
 
 		await visit(
 			page,
-			`/incidents/${id}/conversation?investigation=${investigationId}`,
+			`/incidents/${id}/conversation?thread=${investigationId}`,
 		);
 		await expect(page.getByTestId("run-page")).toBeVisible();
 		await expect(page.getByTestId("run-strip-label")).toContainText("Blocked");

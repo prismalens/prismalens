@@ -46,10 +46,8 @@ import type { RunVerb } from "@/lib/run-verb";
 export const Route = createFileRoute("/_authenticated/incidents/$id")({
 	validateSearch: (
 		search: Record<string, unknown>,
-	): { investigation?: string; act?: PageAct } => ({
-		...(typeof search.investigation === "string"
-			? { investigation: search.investigation }
-			: {}),
+	): { thread?: string; act?: PageAct } => ({
+		...(typeof search.thread === "string" ? { thread: search.thread } : {}),
 		...(PAGE_ACTS.includes(search.act as PageAct)
 			? { act: search.act as PageAct }
 			: {}),
@@ -102,11 +100,11 @@ function IncidentLayout() {
 	const onConversation = pathname.endsWith("/conversation");
 	const newest = openRun(runs, false);
 	const draft =
-		search.investigation === DRAFT ||
-		(onConversation && !search.investigation && runs.length === 0);
+		search.thread === DRAFT ||
+		(onConversation && !search.thread && runs.length === 0);
 	const investigationId = draft
 		? null
-		: (search.investigation ?? started ?? newest?.id ?? null);
+		: (search.thread ?? started ?? newest?.id ?? null);
 	const run = useInvestigationRun(investigationId);
 
 	// Acknowledge, Resolve and Reopen each write a Timeline entry (#673 walk 4).
@@ -125,7 +123,7 @@ function IncidentLayout() {
 		navigate({
 			to: "/incidents/$id/conversation",
 			params: { id },
-			search: { investigation: runId },
+			search: { thread: runId },
 			replace: true,
 		});
 	};
@@ -209,7 +207,7 @@ function IncidentLayout() {
 			draft,
 			selectRun: (next: string) =>
 				navigate({
-					search: (prev) => ({ ...prev, investigation: next }),
+					search: (prev) => ({ ...prev, thread: next }),
 					replace: true,
 				}),
 			newRun: (prefill) => {
@@ -223,7 +221,7 @@ function IncidentLayout() {
 				navigate({
 					to: "/incidents/$id/conversation",
 					params: { id },
-					search: { investigation: DRAFT },
+					search: { thread: DRAFT },
 				});
 			},
 			draftChoice: draftOf.choice ?? {},

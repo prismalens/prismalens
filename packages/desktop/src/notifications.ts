@@ -144,8 +144,8 @@ export function runningCount(current: readonly InvestigationSummary[]): number {
 /** Where a run's notification opens: the run in its incident's conversation. */
 export function runPath(run: { id: string; incidentId?: string }): string {
 	return run.incidentId
-		? `/incidents/${run.incidentId}/conversation?investigation=${run.id}`
-		: `/investigations/${run.id}`;
+		? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
+		: `/threads/${run.id}`;
 }
 
 /** The part of an Electron Notification `holdUntilClicked` uses. */

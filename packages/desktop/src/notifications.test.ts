@@ -399,12 +399,12 @@ describe("notifications", () => {
 	describe("runPath", () => {
 		it("opens the run in its incident's conversation", () => {
 			expect(runPath({ id: "inv-1", incidentId: "inc-1" })).toBe(
-				"/incidents/inc-1/conversation?investigation=inv-1",
+				"/incidents/inc-1/conversation?thread=inv-1",
 			);
 		});
 
 		it("falls back to the run's own address, which finds its incident", () => {
-			expect(runPath({ id: "inv-1" })).toBe("/investigations/inv-1");
+			expect(runPath({ id: "inv-1" })).toBe("/threads/inv-1");
 		});
 	});
 

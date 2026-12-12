@@ -24,7 +24,7 @@ export function reportedRun(runs: RunRef[]): RunRef | null {
 	return reported.find((r) => r.rootCause) ?? reported[0] ?? null;
 }
 
-/** `?investigation=new`: the draft of a run not sent yet (#673). */
+/** `?thread=new`: the draft of a run not sent yet (#673). */
 export const DRAFT = "new";
 
 /**

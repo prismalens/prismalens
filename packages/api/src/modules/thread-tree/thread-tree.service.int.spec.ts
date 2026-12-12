@@ -779,8 +779,9 @@ describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
 	it("links each kind of thread where the app shows it, and rings each status", () => {
-		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/incidents/i/conversation?investigation=t");
+		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/incidents/i/conversation?thread=t");
 		expect(threadLink({ id: "t", incidentId: null, scheduleId: "s" })).toBe("/schedules/s/runs/t");
+		expect(threadLink({ id: "t", incidentId: null, scheduleId: null })).toBe("/threads/t");
 		expect(["pending", "running", "completed", "failed", "cancelled"].map((status) => nodeState({ status }))).toEqual([
 			"queued",
 			"running",

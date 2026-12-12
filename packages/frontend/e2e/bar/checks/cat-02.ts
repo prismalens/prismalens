@@ -104,7 +104,7 @@ export default defineChecks([
 				const unread = doneRows.nth(Math.max(unreadAt, 0));
 				const id = await unread.getAttribute("data-id");
 				await unread.click();
-				await expect(page).toHaveURL(/\/(threads|incidents|investigations)\//);
+				await expect(page).toHaveURL(/\/(threads|incidents)\//);
 				await page.waitForTimeout(3000);
 				// The read mark lands after the thread page settles, later on the slow link: look again before calling it undimmed.
 				let quiet = false;

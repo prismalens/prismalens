@@ -73,7 +73,7 @@ describe("thread rows (#1020)", () => {
 		expect(threadLink(row({ incidentId: "i1" }))).toEqual({
 			to: "/incidents/$id/conversation",
 			params: { id: "i1" },
-			search: { investigation: "t1" },
+			search: { thread: "t1" },
 		});
 		// A schedule's thread opens on the thread page; the schedule run route redirects there.
 		expect(threadLink(row({ scheduleId: "s1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });

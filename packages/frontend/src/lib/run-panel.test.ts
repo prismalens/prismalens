@@ -231,7 +231,7 @@ describe("panelSearch", () => {
 			panelSearch({
 				panel: "changes",
 				file: "repo:src/a.ts#L2-L3",
-				investigation: "x",
+				thread: "x",
 			}),
 		).toEqual({ panel: "changes", file: "repo:src/a.ts#L2-L3" });
 	});

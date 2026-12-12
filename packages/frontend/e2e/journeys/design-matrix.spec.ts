@@ -239,9 +239,7 @@ const shownFacts = (page: Page) =>
 					thread(
 						el
 							.closest("li, [role=listitem]")
-							?.querySelector(
-								"a[href*='/threads/'], a[href*='/investigations/'], a[href*='/incidents/']",
-							)
+							?.querySelector("a[href*='/threads/'], a[href*='/incidents/']")
 							?.getAttribute("href") ?? null,
 					) ??
 					thread(location.pathname) ??

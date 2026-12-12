@@ -1590,11 +1590,17 @@ function startPolling(): void {
 	let previous = new Map<string, InvestigationSummary["status"]>();
 	let asking = new Map<string, string>();
 	let first = true;
+	let status: number | undefined;
 	const tick = async () => {
 		try {
-			const res = await fetch(`${baseUrl}/api/investigations?limit=25`, {
+			const res = await fetch(`${baseUrl}/api/thread-records?limit=25`, {
 				headers: { authorization: `Bearer ${deviceToken}` },
 			});
+			// Said once per change: a poll that stops answering would otherwise leave the tray silent.
+			if (res.status !== status) {
+				status = res.status;
+				console.log(`tray poll: ${res.status}`);
+			}
 			if (!res.ok) return;
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;

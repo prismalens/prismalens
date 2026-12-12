@@ -34,11 +34,11 @@ const ID = /^[0-9a-f-]{36}$/i;
 /** The thread open on screen: its own page, or an incident's conversation with it (#1101 cat 4). */
 export function threadOnScreen(
 	pathname: string,
-	search?: { investigation?: unknown },
+	search?: { thread?: unknown },
 ): string | null {
 	const own = THREAD_PATH.exec(pathname)?.[1];
 	if (own) return own;
-	const inv = search?.investigation;
+	const inv = search?.thread;
 	return /^\/incidents\/[^/]+\/conversation\/?$/.test(pathname) &&
 		typeof inv === "string" &&
 		ID.test(inv)
@@ -106,7 +106,7 @@ export function AttentionRuntime() {
 		select: (s) =>
 			threadOnScreen(
 				s.location.pathname,
-				s.location.search as { investigation?: unknown },
+				s.location.search as { thread?: unknown },
 			),
 	});
 	usePresence(viewing);

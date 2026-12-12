@@ -5,9 +5,9 @@
 // `packages/@prismalens/contracts/src/thread-paths.ts`, which TypeScript callers import.
 
 /** The thread-record collection: `GET` lists, `POST` creates. */
-export const THREAD_RECORDS_PATH = "/investigations";
+export const THREAD_RECORDS_PATH = "/thread-records";
 
 /** One thread's record routes; callers append `/status`, `/events`, `/stream` and the rest. */
 export function threadPath(id) {
-	return `${THREAD_RECORDS_PATH}/${id}`;
+	return `/threads/${id}`;
 }

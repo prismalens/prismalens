@@ -100,12 +100,12 @@ const cutRun = (
 						{ id: "inc", number: 1, alerts: [{ externalId: fingerprint }] },
 					],
 				};
-			if (path === "/investigations?limit=100")
+			if (path === "/thread-records?limit=100")
 				return { data: [{ id: "run", incidentId: "inc" }] };
 			if (path === "/restart") return { resumed: [{ investigationId: "run" }] };
-			if (path.startsWith("/investigations/run/events"))
+			if (path.startsWith("/threads/run/events"))
 				return { events: events(), nextCursor: null };
-			if (path === "/investigations/run")
+			if (path === "/threads/run")
 				return {
 					status:
 						phase === "working"

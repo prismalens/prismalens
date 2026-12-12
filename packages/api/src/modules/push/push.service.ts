@@ -236,10 +236,14 @@ export class PushService
 			include: { incident: { select: { number: true, title: true } } },
 		});
 		const where = run ? await this.whereOf(run) : "A run that was deleted";
-		const runUrl = `/investigations/${row.investigationId}`;
-		const askUrl = row.askId
-			? `${runUrl}?ask=${encodeURIComponent(row.askId)}`
-			: runUrl;
+		// An incident's run opens in its conversation; any other thread on its own page, at the ask.
+		const runUrl = run?.incidentId
+			? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
+			: `/threads/${row.investigationId}`;
+		const askUrl =
+			row.askId && !run?.incidentId
+				? `${runUrl}?ask=${encodeURIComponent(row.askId)}`
+				: runUrl;
 		const asked =
 			row.askId && run
 				? (await this.askState(row.investigationId, row.askId)).title

@@ -861,7 +861,7 @@ export function RunPage() {
 				void navigate({
 					to: "/incidents/$id/conversation",
 					params: { id: incident.id },
-					search: { investigation: o.live.id },
+					search: { thread: o.live.id },
 				});
 		},
 	});

@@ -252,7 +252,7 @@ describe("useInvestigationStream", () => {
 
 		expect(MockEventSource.instances).toHaveLength(1);
 		const source = MockEventSource.instances[0];
-		expect(source.url).toBe("/api/investigations/inv-1/stream");
+		expect(source.url).toBe("/api/threads/inv-1/stream");
 		expect(latestHookState?.status).toBe("connecting");
 
 		// Deliver an agent_step event

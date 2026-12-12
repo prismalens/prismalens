@@ -214,7 +214,7 @@ Given(
 		await installApiSwitch(page);
 		// Pinned: a run the service started on intake must not be the one the strip follows.
 		await page.goto(
-			`/incidents/${made.id}/conversation?investigation=${investigationId}`,
+			`/incidents/${made.id}/conversation?thread=${investigationId}`,
 		);
 		await expect(page.getByTestId("run-strip")).toBeVisible({
 			timeout: 20_000,
@@ -418,7 +418,7 @@ Then(
 
 Given("a run is working", async ({ page, unique }) => {
 	const made = await triggered(page, unique);
-	await page.goto(`/incidents/${made.id}/conversation?investigation=new`);
+	await page.goto(`/incidents/${made.id}/conversation?thread=new`);
 	await page
 		.getByTestId("composer-input")
 		.fill(`fake-session:live ${made.title}`);

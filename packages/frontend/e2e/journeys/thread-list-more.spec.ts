@@ -366,7 +366,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		const at = (n: number) =>
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${id(n)}`;
+			`/incidents/${INCIDENT_ID}/conversation?thread=${id(n)}`;
 		// By last activity: the alert's run, the plain thread, then the incident's other run.
 		await expect(rows).toHaveCount(3);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
@@ -383,7 +383,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page.getByTestId("thread-unit")).toHaveCount(0);
 		await expect(page.getByTestId("thread-incident-chip")).toHaveCount(0);
 		await rows.nth(0).click();
-		await expect(page).toHaveURL(new RegExp(`investigation=${id(401)}`));
+		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
 	});
 
 	test("5. The sidebar's doors: Home, Search, Triggers, Projects, Settings at the foot, and Operations only once alerts exist; c opens Home with Incident on; Ctrl Shift O opens Home", async ({

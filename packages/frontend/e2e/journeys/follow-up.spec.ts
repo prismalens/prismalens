@@ -84,7 +84,7 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 		);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		const situation = page.getByTestId("situation-brief");
 		// The brief shows the alerts' sentence until the report loads; the one to keep is the report's.

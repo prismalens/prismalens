@@ -205,7 +205,7 @@ export default defineChecks([
 			const gate = new Promise<void>((r) => {
 				release = r;
 			});
-			await page.route("**/api/investigations/*/window*", async (route) => {
+			await page.route("**/api/threads/*/window*", async (route) => {
 				await gate;
 				serverFinished = true;
 				await route.continue();
@@ -344,7 +344,7 @@ export default defineChecks([
 			}
 
 			// 2. Failed page shows Retry in place
-			await page.route("**/api/investigations/*/window/page*", (route) =>
+			await page.route("**/api/threads/*/window/page*", (route) =>
 				route.abort("failed"),
 			);
 
@@ -372,7 +372,7 @@ export default defineChecks([
 				fails.push("failed page edge does not offer Retry button");
 			} else {
 				// Unroute and click Retry
-				await page.unroute("**/api/investigations/*/window/page*");
+				await page.unroute("**/api/threads/*/window/page*");
 				await retryBtn.click();
 				await expect(retryBtn).not.toBeVisible({ timeout: 20_000 });
 				await expect(

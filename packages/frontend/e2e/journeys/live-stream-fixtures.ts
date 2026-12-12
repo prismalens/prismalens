@@ -20,7 +20,7 @@ export const INVESTIGATION_ID = "d0111111-1111-4111-8111-111111111111";
 /** The demo seed's second investigation — for navigating between two of them. */
 export const SECOND_INVESTIGATION_ID = "d0222222-2222-4222-8222-222222222222";
 export const RUN_ID = "e0111111-1111-4111-8111-111111111111";
-export const DETAIL_URL = `/investigations/${INVESTIGATION_ID}`;
+export const DETAIL_URL = `/incidents/b0111111-1111-4111-8111-111111111111/conversation?thread=${INVESTIGATION_ID}`;
 
 interface StreamSourceDouble {
 	url: string;
@@ -46,7 +46,7 @@ declare global {
 /**
  * A route this file rewrites one field of, `route.fetch()`-then-`fulfill()`.
  * Dev mode double-invokes effects (React StrictMode), so `GET
- * /api/investigations/:id` can fire twice for one navigation; the browser
+ * /api/threads/:id` can fire twice for one navigation; the browser
  * cancels whichever one a newer request supersedes, and reading `.json()` on
  * that cancelled response throws `Response has been disposed` (observed
  * 2026-09-22 in the full suite, not always alone). That discarded
@@ -121,7 +121,7 @@ export async function serveAsRunning(
 }
 
 /**
- * Rewrite arbitrary fields of a real `GET /api/investigations/:id` response,
+ * Rewrite arbitrary fields of a real `GET /api/threads/:id` response,
  * the same one-field-rewrite technique `serveAsRunning` uses for `status`.
  * Lets a spec put an investigation into a terminal state (`failed`,
  * `cancelled`) that the seed data does not carry, without inventing a whole
@@ -140,7 +140,7 @@ export async function serveInvestigationAs(
 }
 
 /**
- * Fake the durable canonical event history (`GET /investigations/:id/events`)
+ * Fake the durable canonical event history (`GET /threads/:id/events`)
  * for an investigation whose events the seed never wrote — the demo seed
  * ships completed investigations with a report but no event rows, so the
  * conversation otherwise has nothing to show.
@@ -166,7 +166,7 @@ export async function serveEventsHistory(
 export const WINDOW_GEN = 1;
 
 /**
- * Serve a thread's transcript the way the thread page opens it, `GET /investigations/:id/window`,
+ * Serve a thread's transcript the way the thread page opens it, `GET /threads/:id/window`,
  * one page holding every event `events()` returns. The page opens its stream only after this.
  */
 export async function serveThreadWindow(

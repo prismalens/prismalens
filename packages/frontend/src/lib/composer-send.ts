@@ -106,7 +106,7 @@ export function messageContext(env: SendEnvelope) {
 	};
 }
 
-/** `messageContext` plus the cold dock's choices: what `POST /investigations/{id}/messages` takes. */
+/** `messageContext` plus the cold dock's choices: what `POST /threads/{id}/messages` takes. */
 export function messageFields(env: SendEnvelope) {
 	return {
 		...messageContext(env),

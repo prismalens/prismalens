@@ -27,7 +27,7 @@ test.skip(
 );
 
 const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
-const PAGE = `/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`;
+const PAGE = `/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`;
 const IDLE_MS = 10_000;
 const TRACE_S = Number(process.env.PRISMALENS_E2E_PERF_TRACE_S ?? 120);
 const T0 = Date.parse("2026-10-20T10:00:00Z");

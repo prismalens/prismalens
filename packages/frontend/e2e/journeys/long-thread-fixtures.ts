@@ -37,7 +37,7 @@ export async function liveStreamOnce(
 	id: string,
 	text: string,
 ): Promise<{ release: () => void }> {
-	await page.route(`**/api/investigations/${id}`, async (route) => {
+	await page.route(`**/api/threads/${id}`, async (route) => {
 		if (route.request().method() !== "GET") return route.fallback();
 		const res = await route.fetch();
 		const body = await res.json();
@@ -50,7 +50,7 @@ export async function liveStreamOnce(
 	const held = new Promise<void>((r) => {
 		release = r;
 	});
-	await page.route(`**/api/investigations/${id}/stream?**`, async (route) => {
+	await page.route(`**/api/threads/${id}/stream?**`, async (route) => {
 		await held;
 		const event = {
 			kind: "agent_step",

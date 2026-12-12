@@ -259,7 +259,7 @@ async function expectPooledPalette(
 	});
 	await setupPage(page, null, TS_FIXTURE);
 	await page.goto(
-		`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+		`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 	);
 	await page.getByTestId("tools-expand").first().click();
 	const step1 = page.locator('[data-testid="step"][data-step="1"]');
@@ -320,7 +320,7 @@ test.describe("Evidence file view resize (#874)", () => {
 		await setupPage(page);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 
 		await page.getByTestId("tools-expand").first().click();
@@ -374,7 +374,7 @@ test.describe("Evidence file view resize (#874)", () => {
 		await setupPage(page);
 
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 
 		await page.getByTestId("tools-expand").first().click();
@@ -426,7 +426,7 @@ test.describe("Evidence file view resize (#874)", () => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			await setupPage(page, CITING);
 			await page.goto(
-				`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+				`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 			);
 			await openPhoneDetails(page);
 		});
@@ -592,7 +592,7 @@ test.describe("Evidence file view resize (#874)", () => {
 				disconnected,
 			]);
 			await page.goto(
-				`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+				`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 			);
 			await expect(page.getByTestId("details-warn")).toBeVisible({
 				timeout: 15_000,
@@ -639,7 +639,7 @@ test.describe("Evidence file view resize (#874)", () => {
 			} as CanonicalEvent,
 		]);
 		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`,
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
 		);
 		await expect(page.getByTestId("details-flag")).toBeVisible({
 			timeout: 15_000,
