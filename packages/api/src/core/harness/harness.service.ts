@@ -11,7 +11,13 @@ import {
 	type OnApplicationBootstrap,
 	Optional,
 } from "@nestjs/common";
-import { isolationContext, type LaunchPolicy } from "@prismalens/agent-host";
+import {
+	hostNameReaches,
+	instanceSideEnv,
+	isolationContext,
+	type LaunchPolicy,
+	versionOf,
+} from "@prismalens/agent-host";
 import {
 	type HarnessSelection,
 	isWindowsMountPath,
@@ -26,6 +32,8 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	instanceNote,
+	instanceVersionRefusal,
 	isSafeGatewayUrl,
 	preferredModel,
 	providerSignedOutLine,
@@ -882,13 +890,34 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
-	/** One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws. */
+	/**
+	 * One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws,
+	 * and so does one on a version its isolation does not hold for. Its check runs through probeInputs.
+	 */
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
+		const row = HARNESS_REGISTRY[id];
 		const settings = await this.getSettings();
+		if (inst.id && inst.home && row.instanceCredentials?.versions) {
+			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
+			const live = await versionOf(
+				settings.binaryPaths?.[id] ?? row.binary,
+				5_000,
+				instanceSideEnv(
+					row,
+					inst.home,
+					prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
+					process.env,
+				),
+			);
+			const refusal = live
+				? instanceVersionRefusal(row, live)
+				: this.versionRefusal({ id: inst.id, harness: id });
+			if (refusal) throw new HarnessSettingsError(refusal);
+		}
 		return this.runtimeOf(inst, settings, await this.readEnv());
 	}
 
@@ -1784,7 +1813,22 @@ export class HarnessService implements OnApplicationBootstrap {
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
+			note: instanceNote(row, process.env, (name) =>
+				hostNameReaches(
+					prismalensLaunchPolicy({ strict: s.strictEnv === true }),
+					name,
+				),
+			),
+			versionRefusal: this.versionRefusal(i),
 		};
+	}
+
+	/** An instance is refused on a version its isolation was not checked for, from the newest check of its binary. */
+	private versionRefusal(i: { id: string; harness: HarnessId }): string | null {
+		const newest = [this.models.checked(i.id), this.models.checked(i.harness)]
+			.filter((c) => !!c?.version)
+			.sort((a, b) => Date.parse(b?.at ?? "") - Date.parse(a?.at ?? ""))[0];
+		return instanceVersionRefusal(HARNESS_REGISTRY[i.harness], newest?.version);
 	}
 }
 

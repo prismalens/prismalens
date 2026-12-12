@@ -7,6 +7,8 @@ export {
 	type FoundBinary,
 	type FoundChannel,
 	installChannelOf,
+	instanceNote,
+	instanceVersionRefusal,
 	signInCommand,
 	UPDATE_FALLBACK_LINE,
 	updateRoute,

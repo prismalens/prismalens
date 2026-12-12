@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { watch } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Logger } from "@nestjs/common";
 import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
+import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { HarnessSettingsError } from "./harness-settings-error.js";
 import { HarnessService } from "./harness.service.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 870 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -17,11 +24,239 @@ const credentials = new CredentialsService({
 		key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
 } as ConstructorParameters<typeof CredentialsService>[0]);
 const service = new HarnessService(prisma, undefined, undefined, credentials);
+const openCodeRefusal = "OpenCode 2.5.1 isolated instances need the tested 1.19 release.";
+const openCodePluginWarning = "Readiness check for opencode failed: OpenCode 2.5.1 has no switch for its plugins";
+const openCode1192PluginWarning = "Readiness check for opencode failed: OpenCode 1.19.2 has no switch for its plugins";
+
+async function openCodeInstance(label: string, version: string) {
+	const instance = await service.createInstance("opencode", label);
+	const bin = join(instance.home, "test-bin");
+	mkdirSync(bin, { recursive: true });
+	const install = (version: string) =>
+		installFakeAgent(bin, { binaries: ["opencode"], version });
+	const binaryPath = join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode");
+	install(version);
+	await service.updateSettings({
+		binaryPaths: { opencode: binaryPath },
+	});
+	const listed = async () =>
+		(await service.getStatus()).instances.find(({ id }) => id === instance.id);
+	return { instance, install, listed, bin, binaryPath };
+}
+
+function recordVersionProbe(bin: string, binaryPath: string) {
+	const recorder = join(bin, "record-version-probe.mjs");
+	copyFileSync(new URL("./__fixtures__/record-version-probe.mjs", import.meta.url), recorder);
+	const script = readFileSync(binaryPath, "utf8");
+	const entry = `"${process.execPath}" `;
+	if (!script.includes(entry)) throw new Error("Fake OpenCode entry point is missing");
+	writeFileSync(binaryPath, script.replace(entry, () => `${entry}--import "${pathToFileURL(recorder).href}" `));
+	return join(bin, "version-probe.json");
+}
 
 beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	await prisma.$connect();
 });
+
+it("refuses to create an isolated Copilot instance", async () => {
+	await expect(service.createInstance("copilot", "Work")).rejects.toThrow(
+		new HarnessSettingsError(
+			"GitHub Copilot has no isolated instances yet: only its own login runs here.",
+		),
+	);
+});
+
+it("runs an OpenCode instance's live version probe with its filtered environment and data folder", async () => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const { instance, bin, binaryPath } = await openCodeInstance("OpenCode version environment", "1.19.2");
+		await service.updateSettings({ strictEnv: false });
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning]]), 5_000);
+		const record = recordVersionProbe(bin, binaryPath);
+		vi.stubEnv("OPENCODE_AUTH_CONTENT", "host-auth");
+		vi.stubEnv("anthropic_api_key", "host-anthropic");
+		vi.stubEnv("PRISMALENS_X", "private");
+		vi.stubEnv("XDG_DATA_HOME", join(instance.home, "host-data"));
+		vi.stubEnv("GROQ_API_KEY", "host-groq");
+
+		expect(await service.runtimeFor("opencode", instance.id)).toMatchObject({ binaryPath });
+		expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({
+			version: "1.19.2",
+			env: { XDG_DATA_HOME: join(instance.home, "data"), GROQ_API_KEY: "host-groq" },
+		});
+	} finally {
+		vi.unstubAllEnvs();
+		warn.mockRestore();
+	}
+}, 15_000);
+
+it("returns the OpenCode binary it version-checked when settings change during the probe", async () => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const { instance, bin, binaryPath: checkedBinary } = await openCodeInstance("OpenCode version snapshot", "1.19.2");
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning]]), 5_000);
+
+		const replacementBin = join(instance.home, "replacement-bin");
+		mkdirSync(replacementBin);
+		installFakeAgent(replacementBin, { binaries: ["opencode"], version: "2.5.1" });
+		const replacementBinary = join(replacementBin, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		const record = recordVersionProbe(bin, checkedBinary);
+		const release = join(bin, "release-version");
+		writeFileSync(join(bin, "pause-version"), "");
+
+		const updateDuringProbe = async () => {
+			try {
+				for await (const _event of watch(bin, { signal: AbortSignal.timeout(4_000) })) {
+					if (existsSync(record)) return await service.updateSettings({ binaryPaths: { opencode: replacementBinary } });
+				}
+				throw new Error("OpenCode version probe did not reach the gate");
+			} finally {
+				writeFileSync(release, "");
+			}
+		};
+		const update = updateDuringProbe();
+		const [settings, runtime] = await Promise.all([update, service.runtimeFor("opencode", instance.id)]);
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning], [openCodePluginWarning]]), 5_000);
+		expect(settings.binaryPaths?.opencode).toBe(replacementBinary);
+		expect(JSON.parse(readFileSync(record, "utf8"))).toHaveProperty("version", "1.19.2");
+		expect(runtime.binaryPath).toBe(checkedBinary);
+		await expect(service.runtimeFor("opencode", instance.id)).rejects.toThrow(new HarnessSettingsError(openCodeRefusal));
+	} finally {
+		warn.mockRestore();
+	}
+}, 20_000);
+
+it("lists an OpenCode instance's note and version refusal, blocks runs and still allows checks", async () => {
+	const note = "Own saved logins. Your OpenCode config still applies.";
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const { instance, install, listed } = await openCodeInstance("OpenCode work", "2.5.1");
+		expect(instance).toMatchObject({ harness: "opencode", label: "OpenCode work" });
+		for (const name of Object.keys(process.env)) {
+			if (/_API_KEY$/i.test(name)) vi.stubEnv(name, undefined);
+		}
+		expect(await listed()).toMatchObject({ note, checked: null, versionRefusal: null });
+		expect(await service.check("opencode")).toMatchObject({ outcome: "answers-acp", version: "2.5.1" });
+		expect(await listed()).toMatchObject({ note, checked: null, versionRefusal: openCodeRefusal });
+
+		install("1.19.6");
+		expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
+			agentInstance: instance.id,
+			outcome: "answers-acp",
+			version: "1.19.6",
+		});
+		expect(await listed()).toMatchObject({ note, checked: { version: "1.19.6" }, versionRefusal: null });
+		expect(await service.runtimeFor("opencode", instance.id)).toMatchObject({ instanceHome: instance.home });
+
+		install("2.5.1");
+		expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
+			agentInstance: instance.id,
+			outcome: "answers-acp",
+			version: "2.5.1",
+		});
+		expect(await listed()).toMatchObject({ note, checked: { version: "2.5.1" }, versionRefusal: openCodeRefusal });
+		const failure = service.runtimeFor("opencode", instance.id);
+		await expect(failure).rejects.toBeInstanceOf(HarnessSettingsError);
+		await expect(failure).rejects.toHaveProperty("message", openCodeRefusal);
+		expect(warn.mock.calls).toEqual([[openCodePluginWarning]]);
+	} finally {
+		vi.unstubAllEnvs();
+		warn.mockRestore();
+	}
+}, 90_000);
+
+it("lists only host API keys that reach the OpenCode instance under each Settings environment floor", async () => {
+	const { listed } = await openCodeInstance("OpenCode environment", "1.19.7");
+	try {
+		for (const name of Object.keys(process.env)) {
+			if (/_API_KEY$/i.test(name)) vi.stubEnv(name, undefined);
+		}
+		vi.stubEnv("GROQ_API_KEY", "host");
+		vi.stubEnv("PRISMALENS_X_API_KEY", "private");
+		await service.updateSettings({ strictEnv: false });
+		const nonStrict = (await listed())?.note;
+		await service.updateSettings({ strictEnv: true });
+		const strict = (await listed())?.note;
+		expect([nonStrict, strict]).toEqual([
+			"Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+			"Own saved logins. Your OpenCode config still applies.",
+		]);
+	} finally {
+		vi.unstubAllEnvs();
+		await service.updateSettings({ strictEnv: false });
+	}
+}, 90_000);
+
+it("uses a newer external OpenCode check to refuse an instance until a newer supported instance check clears it", async () => {
+	const { instance, install, listed } = await openCodeInstance("OpenCode recency", "1.19.7");
+	expect(await service.ensureReady("opencode", null)).toEqual({ ready: true });
+	const start = clock.now() + 1_000;
+	vi.useFakeTimers({ toFake: ["Date"] });
+	try {
+		vi.setSystemTime(start);
+		expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
+			agentInstance: instance.id,
+			outcome: "answers-acp",
+			version: "1.19.7",
+		});
+		expect(await listed()).toMatchObject({
+			checked: { at: new Date(start).toISOString(), version: "1.19.7" },
+			versionRefusal: null,
+		});
+
+		vi.setSystemTime(start + 1_000);
+		install("2.5.1");
+		expect(await service.check("opencode")).toMatchObject({
+			outcome: "answers-acp",
+			version: "2.5.1",
+		});
+		const status = await service.getStatus();
+		expect(status.harnesses.find(({ id }) => id === "opencode")?.checked).toMatchObject({
+			at: new Date(start + 1_000).toISOString(),
+			version: "2.5.1",
+		});
+		const afterExternal = status.instances.find(({ id }) => id === instance.id);
+
+		vi.setSystemTime(start + 2_000);
+		install("1.19.8");
+		expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
+			agentInstance: instance.id,
+			outcome: "answers-acp",
+			version: "1.19.8",
+		});
+		const afterInstance = await listed();
+
+		expect([afterExternal, afterInstance]).toMatchObject([
+			{
+				checked: { at: new Date(start).toISOString(), version: "1.19.7" },
+				versionRefusal: openCodeRefusal,
+			},
+			{
+				checked: { at: new Date(start + 2_000).toISOString(), version: "1.19.8" },
+				versionRefusal: null,
+			},
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
+}, 90_000);
+
+it("refuses an in-place OpenCode upgrade even with a fresh supported instance check", async () => {
+	const { instance, install } = await openCodeInstance("OpenCode in-place upgrade", "1.19.7");
+	expect(await service.ensureReady("opencode", null)).toEqual({ ready: true });
+	expect(await service.check("opencode", { instance: instance.id })).toMatchObject({
+		agentInstance: instance.id,
+		outcome: "answers-acp",
+		version: "1.19.7",
+	});
+	install("2.5.1");
+
+	await expect(service.runtimeFor("opencode", instance.id)).rejects.toThrow(
+		new HarnessSettingsError(openCodeRefusal),
+	);
+}, 90_000);
+
 afterAll(async () => {
 	await prisma.$disconnect();
 });

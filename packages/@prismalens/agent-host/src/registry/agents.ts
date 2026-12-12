@@ -138,10 +138,11 @@ export interface AgentDescriptor {
 	/** The env var naming the agent's own config folder (#907). */
 	configDir?: { envKey: string; shownDefault: string };
 	/**
-	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it.
+	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it;
+	 * `dataDir` leaves config alone and only `instanceCredentials.dirs` point into it.
 	 * Absent, only the user's own external login runs.
 	 */
-	instanceHome?: "configDir";
+	instanceHome?: "configDir" | "dataDir";
 	/**
 	 * An isolated instance signs in on its own (#1398): `unset` never reaches it from the host, in
 	 * any letter case, and each `dirs` key is set to that folder under its home. `endpoint` is the
@@ -151,6 +152,12 @@ export interface AgentDescriptor {
 		unset: readonly string[];
 		dirs?: Readonly<Record<string, string>>;
 		endpoint?: string;
+		/** The card's line on what the instance keeps of the user's setup. */
+		note?: string;
+		/** Host names that still reach it after `unset`, listed on the card. */
+		reaching?: RegExp;
+		/** The versions the isolation is known to hold for; outside `range` the card shows `refusal` with `<v>` filled in, and a run is refused. */
+		versions?: { range: string; refusal: string };
 	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {

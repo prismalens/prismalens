@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentHostError } from "./errors.js";
 import {
+	AGENT_REGISTRY,
 	claudeCleanIsolation,
 	claudeProbeIsolation,
 	codexProbeIsolation,
@@ -28,6 +29,8 @@ import {
 } from "./registry/index.js";
 import {
 	GITHUB_TOKEN_VARS,
+	hostNameReaches,
+	instanceSideEnv,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
@@ -73,6 +76,52 @@ function plan(over: Partial<PlanLaunchInput> = {}) {
 		...over,
 	});
 }
+
+describe("hostNameReaches", () => {
+	it("applies both environment floors and refuses PrismaLens variables under either floor", () => {
+		const inherited: LaunchPolicy = {
+			...POLICY,
+			floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} },
+		};
+		const strict: LaunchPolicy = {
+			...POLICY,
+			floor: { mode: "allowlist", extraAllow: ["PRISMALENS_X_API_KEY"] },
+		};
+		expect(hostNameReaches(inherited, "GROQ_API_KEY")).toBe(true);
+		expect(hostNameReaches(inherited, "PRISMALENS_X_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "GROQ_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "PRISMALENS_X_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "PATH")).toBe(true);
+	});
+});
+
+describe("instanceSideEnv", () => {
+	it.each([
+		{
+			floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} },
+			expectedKeys: { GROQ_API_KEY: "host-groq" },
+		},
+		{
+			floor: { mode: "allowlist", extraAllow: ["anthropic_api_key", "OPENCODE_AUTH_CONTENT"] },
+			expectedKeys: {},
+		},
+	] satisfies { floor: LaunchPolicy["floor"]; expectedKeys: Record<string, string> }[])(
+		"applies the $floor.mode floor, clears credentials regardless of case and sets instance folders",
+		({ floor, expectedKeys }) => {
+			const home = join("instances", "work", "home");
+			expect(
+				instanceSideEnv(AGENT_REGISTRY.opencode, home, { ...POLICY, floor }, {
+					PATH: "/bin",
+					OPENCODE_AUTH_CONTENT: "host-auth",
+					anthropic_api_key: "host-anthropic",
+					PRISMALENS_X: "private",
+					XDG_DATA_HOME: "/host-data",
+					GROQ_API_KEY: "host-groq",
+				}),
+			).toEqual({ PATH: "/bin", XDG_DATA_HOME: join(home, "data"), ...expectedKeys });
+		},
+	);
+});
 
 describe("planLaunch env", () => {
 	it("keeps GEMINI_CLI_HOME for Gemini CLI on the local agent under the allowlist floor", () => {

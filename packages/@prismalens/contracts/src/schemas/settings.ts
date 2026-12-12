@@ -628,6 +628,10 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 			.object({ name: z.string(), url: z.string() })
 			.nullable()
 			.optional(),
+		/** What it keeps of the user's setup and which host keys still reach it; null when the agent says nothing. */
+		note: z.string().nullable().optional(),
+		/** Why it cannot run on the version last checked; null when it can. */
+		versionRefusal: z.string().nullable().optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;

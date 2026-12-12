@@ -67,7 +67,10 @@ export function agentCommand(
 		const head = opts.binaryPath ? `& ${psQuote(program)}` : psArg(program);
 		return `${clear}${prefix}${[head, ...args.map(psArg)].join(" ")}`;
 	}
-	const clear = unset.length ? `unset ${unset.join(" ")}; ` : "";
+	// POSIX names are case-sensitive, so every exported spelling of an unset name is cleared.
+	const clear = unset.length
+		? `for v in $(env | cut -d= -f1 | grep -ixE '${unset.join("|")}'); do unset "$v"; done; `
+		: "";
 	const prefix = set.map(([k, v]) => `${k}=${quote([v])} `).join("");
 	return `${clear}${prefix}${quote([program, ...args])}`;
 }
@@ -78,6 +81,44 @@ export function signInCommand(
 	opts: CommandOpts,
 ): string | null {
 	return row.signInArgs ? agentCommand(row, row.signInArgs, opts) : null;
+}
+
+type InstanceRow = Pick<HarnessDescriptor, "instanceCredentials">;
+
+/** An isolated instance's card line: what it keeps, then the host names that still reach it (#1398). */
+export function instanceNote(
+	row: InstanceRow,
+	hostEnv: Readonly<Record<string, string | undefined>>,
+	reaches: (name: string) => boolean = () => true,
+): string | null {
+	const cred = row.instanceCredentials;
+	if (!cred?.note) return null;
+	const unset = new Set(cred.unset.map((k) => k.toUpperCase()));
+	const reaching = cred.reaching;
+	const names = reaching
+		? [
+				...new Set(
+					Object.keys(hostEnv)
+						.filter((k) => hostEnv[k] && reaching.test(k) && reaches(k))
+						.map((k) => k.toUpperCase())
+						.filter((k) => !unset.has(k)),
+				),
+			].sort()
+		: [];
+	return names.length
+		? `${cred.note}, and these keys from your environment still reach it: ${names.join(", ")}.`
+		: `${cred.note}.`;
+}
+
+/** Why an isolated instance cannot run on `version`; null when it can, or the version is unknown. */
+export function instanceVersionRefusal(
+	row: InstanceRow,
+	version: string | null | undefined,
+): string | null {
+	const versions = row.instanceCredentials?.versions;
+	const v = version ? semver.coerce(version)?.version : undefined;
+	if (!versions || !v || semver.satisfies(v, versions.range)) return null;
+	return versions.refusal.replace("<v>", v);
 }
 
 /** How the agent's CLI was installed, read from where its binary lies; null when no known channel holds it. */
