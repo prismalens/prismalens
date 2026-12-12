@@ -191,7 +191,7 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 
 		expect(records.length).toBeLessThanOrEqual(6);
 		expect(info.filter((r) => !READY.test(r.msg)).map((r) => r.msg)).toEqual([
-			expect.stringMatching(/^Database migrated: \d+_init, /),
+			"Database migrated: 20261212000000_baseline_060",
 		]);
 		expect(cold.records.filter((r) => r.level < INFO)).toEqual([]);
 	});
