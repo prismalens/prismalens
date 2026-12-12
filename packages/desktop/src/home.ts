@@ -6,6 +6,7 @@ import {
 	HomePathsError,
 	HomeRefusedError,
 	homePaths,
+	openHome,
 } from "@prismalens/config";
 
 /** `legacy` is set when the home holds a 0.5 workspace the person may move aside. */
@@ -45,5 +46,28 @@ export function resolveDesktopHome(
 						: null,
 			};
 		throw error;
+	}
+}
+
+/**
+ * Writes the marker of a resolved home before Electron writes its profile under `H/desktop`;
+ * a home holding only that folder would read as foreign to the backend this shell spawns.
+ */
+export function openDesktopHome(
+	resolved: DesktopHome,
+	open: (home: string) => unknown = openHome,
+): DesktopHome {
+	if (!("home" in resolved)) return resolved;
+	try {
+		open(resolved.home);
+		return resolved;
+	} catch (error) {
+		return {
+			refused: error instanceof Error ? error.message : String(error),
+			legacy:
+				error instanceof HomeRefusedError && error.kind === "legacy"
+					? error.home
+					: null,
+		};
 	}
 }

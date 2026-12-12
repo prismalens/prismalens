@@ -77,7 +77,7 @@ import {
 	titleBarOverlay,
 } from "./chrome.js";
 import { firstRunPending, openWelcomeWindow } from "./first-run.js";
-import { resolveDesktopHome } from "./home.js";
+import { openDesktopHome, resolveDesktopHome } from "./home.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -177,11 +177,13 @@ const TITLE = "PrismaLens";
 
 // Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
 setHomeCreator(app.getVersion());
-const desktopHome = resolveDesktopHome(
-	process.env,
-	process.platform,
-	app.isPackaged,
-	process.argv,
+const desktopHome = openDesktopHome(
+	resolveDesktopHome(
+		process.env,
+		process.platform,
+		app.isPackaged,
+		process.argv,
+	),
 );
 if ("home" in desktopHome) {
 	if (desktopHome.profile) app.setPath("userData", desktopHome.profile);

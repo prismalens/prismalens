@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import "./home-creator.js";
 import * as fs from "node:fs";
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -21,7 +22,6 @@ import {
 	requestStop,
 	resolvePort,
 	serviceOwnsWorkspace,
-	setHomeCreator,
 	updateOwner,
 	WorkspaceLockedError,
 } from "@prismalens/config";
@@ -52,9 +52,6 @@ import {
 } from "./shared/constants/routes.js";
 import { isEaddrinuseError } from "./shared/utils/listen-error.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
-
-// A home this process creates records this version, whichever writer opens it first.
-setHomeCreator(resolveServiceVersion());
 
 // Set service info for all loggers
 Logger.setServiceInfo({
