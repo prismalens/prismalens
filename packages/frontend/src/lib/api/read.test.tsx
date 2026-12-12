@@ -56,7 +56,11 @@ describe("read adapter", () => {
 		await act(() => failed.retry());
 		expect(app.result.current.status).toBe("failed");
 		expect(queryFn).toHaveBeenCalledTimes(2);
-		await act(() => release());
+		await act(async () => {
+			release();
+			await held;
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
 		await vi.waitFor(() => expect(app.result.current.status).toBe("ready"));
 	});
 
