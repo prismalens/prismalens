@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,11 +13,8 @@ import { resolveServiceVersion } from "../src/shared/utils/service-version.js";
 vi.setConfig({ testTimeout: 45_000 });
 
 it("records the API version and format in a fresh home marker", async () => {
+	// `pnpm test` builds the API first (turbo.json, @prismalens/api#test), so dist is current.
 	const built = resolve("dist/src/main.js");
-	for (const source of ["src/main.ts", "src/home-creator.ts"]) {
-		if (!existsSync(built) || statSync(built).mtimeMs < statSync(resolve(source)).mtimeMs)
-			throw new Error(`API build is missing or older than ${source}; run pnpm --filter @prismalens/api build`);
-	}
 	const root = mkdtempSync(join(tmpdir(), "pl-home-creator-"));
 	const home = join(root, "home");
 	const server = createServer();

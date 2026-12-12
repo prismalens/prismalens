@@ -76,6 +76,11 @@
 		"@prismalens/database#typecheck": {
 			"dependsOn": ["^build", "db:generate"]
 		},
+		"@prismalens/api#test": {
+			"env": ["VITEST_TIMEOUT_BUDGET"],
+			"dependsOn": ["^build", "registry:gen", "build"],
+			"outputs": ["coverage/**", "*.xml"]
+		},
 		"@prismalens/database#test": {
 			"env": ["VITEST_TIMEOUT_BUDGET"],
 			"dependsOn": ["^build", "db:generate"],
