@@ -10,6 +10,7 @@
  * Everything here is pure so it is testable off Windows.
  */
 
+import { posix } from "node:path";
 import {
 	LEGACY_ENTRIES,
 	overlapMessage,
@@ -176,7 +177,7 @@ export function parseProbe(stdout: string): WslProbe {
 	};
 	// The marker is held to the same checks as the Windows side: a newer or damaged one refuses.
 	const marker = fields.has("instance")
-		? parseMarker(fields.get("home") ?? "", fields.get("instance") ?? "")
+		? parseMarker(fields.get("home") ?? "", fields.get("instance") ?? "", posix)
 		: null;
 	const instance = marker?.kind === "open" ? marker.marker : null;
 	const port = instance ? instance.port : null;

@@ -20,7 +20,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, parse, resolve } from "node:path";
+import path, { join, parse, resolve } from "node:path";
 import { HomeRefusedError } from "./home-errors.js";
 import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
 
@@ -71,8 +71,12 @@ export function fileHomeMessage(home: string): string {
 	return `${home} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`;
 }
 
-export function damagedHomeMessage(home: string, why: string): string {
-	return `${join(home, HOME_FILE)} ${why}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`;
+export function damagedHomeMessage(
+	home: string,
+	why: string,
+	p: typeof path.posix = path,
+): string {
+	return `${p.join(home, HOME_FILE)} ${why}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`;
 }
 
 export type HomeState =
@@ -90,12 +94,16 @@ function isPort(value: unknown): value is number {
 }
 
 /** Reads a `home.json` text as {@link inspectHome} does: open, or refused as newer or damaged. */
-export function parseMarker(home: string, raw: string): HomeState {
+export function parseMarker(
+	home: string,
+	raw: string,
+	p: typeof path.posix = path,
+): HomeState {
 	let parsed: Partial<HomeMarker> | null;
 	try {
 		parsed = JSON.parse(raw) as Partial<HomeMarker> | null;
 	} catch {
-		return refused("damaged", home, damagedHomeMessage(home, "is not JSON"));
+		return refused("damaged", home, damagedHomeMessage(home, "is not JSON", p));
 	}
 	const format = parsed?.format;
 	if (Number.isInteger(format) && Number(format) > HOME_FORMAT)
@@ -114,6 +122,7 @@ export function parseMarker(home: string, raw: string): HomeState {
 			damagedHomeMessage(
 				home,
 				`must hold {"format": ${HOME_FORMAT}, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}`,
+				p,
 			),
 		);
 	return {
