@@ -18,23 +18,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
+	RELEASE_05_INIT,
 } from "./runner.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
 /**
- * The one migration this repo ships, and the checksum a real
- * `prisma migrate deploy` recorded for it. Pinned so a change to the shipped
- * SQL is caught here rather than on a user's machine.
- *
- * Re-pinned once, at 0.5.0, when the pre-release lineage was squashed to this
- * single `init` (#337, 2026-09-11). Until 0.5.0 publishes, a schema change
- * regenerates `init` and re-pins this (#337, 2026-09-13). After the publish, a
- * diff here means an edited shipped migration: revert the SQL, never re-pin.
+ * The one migration this repo ships and the checksum it records, re-pinned at the 0.6.0 cut (#1468).
+ * Once history.json is frozen, a diff here means an edited shipped migration: revert the SQL, never re-pin.
  */
-const SHIPPED_INIT = "20260911192405_init";
+const SHIPPED_INIT = "20261212000000_baseline_060";
 const SHIPPED_INIT_CHECKSUM =
-	"6bb009a800b9a85e9790f62656c6bed31db069d35be56408361e2e23f62ec397";
+	"57ead51face09de9baf1c8d7a6af8567ab26ab9d50553ee2268d9a9674acfc74";
 
 /** Prisma's own `_prisma_migrations` DDL, as SQLite stores it in sqlite_master. */
 const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (
@@ -53,6 +48,8 @@ const ADD_COLOUR = "20260102000000_add_colour";
 const BROKEN = "20260103000000_broken";
 
 const FIXTURE_SQL: Record<string, string> = {
+	[RELEASE_05_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
+`,
 	[PRE_RELEASE_INIT]: `CREATE TABLE "legacy" ("id" TEXT NOT NULL PRIMARY KEY);
 `,
 	[BASE]: `-- CreateTable
@@ -353,24 +350,22 @@ describe("runMigrations — refuses incompatible histories", () => {
 		);
 	});
 
-	it("refuses a pre-0.5.0 database by name, before any checksum talk", async () => {
+	it.each([
+		[PRE_RELEASE_INIT, "0.5.0"],
+		[RELEASE_05_INIT, "0.6.0"],
+	])("refuses legacy ledger %s with the %s recovery message and leaves the database untouched", async (legacyInit, version) => {
 		const file = dbFile();
-		// A database whose lineage began with the pre-release init (#337, 2026-09-11).
-		await runMigrations({
-			databaseFile: file,
-			migrationsDir: lineage([PRE_RELEASE_INIT]),
-		});
-		const before = readLedger(file);
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([legacyInit]) });
+		const before = readFileSync(file);
 
 		await expect(
 			runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) }),
 		).rejects.toMatchObject({
 			name: "MigrationError",
 			code: "pre-release-database",
-			message: expect.stringContaining("before 0.5.0"),
+			message: `The database at ${file} was created by a PrismaLens version before ${version}, whose migration history was replaced at ${version}. Nothing was applied. Those versions are deprecated and their databases do not upgrade: move the file aside, or point PRISMALENS_HOME at a different directory to start fresh.`,
 		});
-
-		expect(readLedger(file)).toEqual(before);
+		expect(readFileSync(file)).toEqual(before);
 		expect(backupsIn(scratch)).toEqual([]);
 	});
 
