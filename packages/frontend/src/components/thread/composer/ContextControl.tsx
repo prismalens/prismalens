@@ -112,7 +112,8 @@ export function ContextControl({
 				className={cn(
 					"inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-accent",
 					alt ? "hover:bg-surface-3 hover:text-text-1" : "cursor-default",
-					on ? "text-text-1" : "text-text-2",
+					// Below sm the word is hidden, so the pressed fill is what shows Compact is on.
+					on ? "text-text-1 max-sm:bg-surface-3" : "text-text-2",
 				)}
 				onPointerDown={() => {
 					pressed.current = false;
@@ -143,7 +144,10 @@ export function ContextControl({
 					autoAt={choice.size ? choice.autoAt : null}
 					className="size-3.5 shrink-0"
 				/>
-				<span className="font-medium">{CONTEXT_MODES[mode].word}</span>
+				{/* On a phone the ring alone, like Effort and Permission, so the footer row isn't clipped (#1020). */}
+				<span className="font-medium max-sm:sr-only">
+					{CONTEXT_MODES[mode].word}
+				</span>
 				<span className="text-text-3 tabular-nums max-sm:hidden">
 					{tokenCount(choice.used)}
 				</span>

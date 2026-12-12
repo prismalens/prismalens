@@ -4,8 +4,9 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import * as React from "react";
-
+import { composing } from "@/components/kit/edges";
 import { useHeightLock } from "@/hooks/use-height-lock";
+import { matches } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 import { DIALOG_PANEL, DIALOG_WIDTH } from "./dialog";
@@ -40,26 +41,48 @@ const DialogContent = React.forwardRef<
 		/** Fit the content as it changes (the palette); other dialogs never shrink. */
 		fit?: boolean;
 	}
->(({ className, children, size = "md", fit = false, ...props }, ref) => {
-	const lockRef = useHeightLock(ref);
-	return (
-		<DialogPortal>
-			<DialogOverlay />
-			<DialogPrimitive.Content
-				ref={fit ? ref : lockRef}
-				data-float="dialog"
-				className={cn(DIALOG_PANEL, DIALOG_WIDTH[size], className)}
-				{...props}
-			>
-				{children}
-				<DialogPrimitive.Close className="absolute top-3 right-3 inline-flex size-7 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 disabled:pointer-events-none">
-					<X className="size-4" />
-					<span className="sr-only">Close</span>
-				</DialogPrimitive.Close>
-			</DialogPrimitive.Content>
-		</DialogPortal>
-	);
-});
+>(
+	(
+		{ className, children, size = "md", fit = false, onKeyDown, ...props },
+		ref,
+	) => {
+		const lockRef = useHeightLock(ref);
+		// Mod+Enter presses the dialog's enabled submit button, unless a field inside took the key.
+		const submit = (e: React.KeyboardEvent<HTMLDivElement>) => {
+			onKeyDown?.(e);
+			if (e.defaultPrevented || composing(e)) return;
+			// A nested dialog's keys bubble here through React's tree; they are its own.
+			const from = (e.target as Element).closest(
+				'[role="dialog"], [role="alertdialog"]',
+			);
+			if (from !== e.currentTarget || !matches(e, "dialog-submit")) return;
+			const button = e.currentTarget.querySelector<HTMLButtonElement>(
+				'button[type="submit"]:not(:disabled)',
+			);
+			if (!button) return;
+			e.preventDefault();
+			button.click();
+		};
+		return (
+			<DialogPortal>
+				<DialogOverlay />
+				<DialogPrimitive.Content
+					ref={fit ? ref : lockRef}
+					data-float="dialog"
+					className={cn(DIALOG_PANEL, DIALOG_WIDTH[size], className)}
+					onKeyDown={submit}
+					{...props}
+				>
+					{children}
+					<DialogPrimitive.Close className="absolute top-3 right-3 inline-flex size-7 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1 disabled:pointer-events-none">
+						<X className="size-4" />
+						<span className="sr-only">Close</span>
+					</DialogPrimitive.Close>
+				</DialogPrimitive.Content>
+			</DialogPortal>
+		);
+	},
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogTitle = React.forwardRef<

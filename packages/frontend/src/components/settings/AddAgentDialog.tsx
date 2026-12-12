@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { Text } from "@/components/kit/Text";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
 import { RunInTerminalSent } from "@/components/terminal/RunInTerminal";
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { CommandChip } from "@/components/ui/command-chip";
 import {
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -244,6 +246,7 @@ export function AddAgentDialog({
 			}}
 		>
 			<DialogContent
+				className="flex flex-col overflow-hidden"
 				data-testid="add-agent-dialog"
 				onCloseAutoFocus={(e) => {
 					if (sentToTerminal.current) e.preventDefault();
@@ -259,157 +262,164 @@ export function AddAgentDialog({
 						<StepList steps={STEPS} current={step} />
 					</DialogHeader>
 
-					{step === 0 && (
-						<div className="grid min-w-0 gap-3">
-							<div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-								{agents.map((h) => (
+					<DialogBody>
+						{step === 0 && (
+							<div className="grid min-w-0 gap-3">
+								<div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+									{agents.map((h) => (
+										<Tile
+											key={h.id}
+											on={picked === h.id}
+											onClick={() => pick(h.id as HarnessId, h)}
+											mark={<AgentMark id={h.id} className="size-5" />}
+											label={h.label}
+											state={tileState(h)}
+											testId={`add-agent-tile-${h.id}`}
+										/>
+									))}
 									<Tile
-										key={h.id}
-										on={picked === h.id}
-										onClick={() => pick(h.id as HarnessId, h)}
-										mark={<AgentMark id={h.id} className="size-5" />}
-										label={h.label}
-										state={tileState(h)}
-										testId={`add-agent-tile-${h.id}`}
+										on={local}
+										onClick={() => pick("local")}
+										mark={<AgentMark id="local" className="size-5" />}
+										label="Local ACP command"
+										state={settings?.localAgent ? "Set up" : ""}
+										testId="add-agent-tile-local"
 									/>
-								))}
-								<Tile
-									on={local}
-									onClick={() => pick("local")}
-									mark={<AgentMark id="local" className="size-5" />}
-									label="Local ACP command"
-									state={settings?.localAgent ? "Set up" : ""}
-									testId="add-agent-tile-local"
+								</div>
+								{local && (
+									<div className="grid gap-2">
+										<Input
+											value={command}
+											onChange={(e) => setCommand(e.target.value)}
+											placeholder="Command"
+											aria-label="Command"
+											readOnly={!canEdit}
+											className="font-mono"
+											data-testid="add-agent-command"
+										/>
+										<Input
+											value={args}
+											onChange={(e) => setArgs(e.target.value)}
+											placeholder="Arguments, e.g. --acp"
+											aria-label="Arguments"
+											readOnly={!canEdit}
+											className="font-mono"
+											data-testid="add-agent-args"
+										/>
+										<p className="text-meta text-text-3">
+											Any agent that speaks ACP on stdio, installed by you.
+											Arguments are passed as written; no shell runs them.
+										</p>
+									</div>
+								)}
+								<AcpRegistrySearch
+									host={runtime && { os: runtime.platform, arch: runtime.arch }}
+									onChoose={setRegistryPick}
 								/>
 							</div>
-							{local && (
-								<div className="grid gap-2">
-									<Input
-										value={command}
-										onChange={(e) => setCommand(e.target.value)}
-										placeholder="Command"
-										aria-label="Command"
-										readOnly={!canEdit}
-										className="font-mono"
-										data-testid="add-agent-command"
-									/>
-									<Input
-										value={args}
-										onChange={(e) => setArgs(e.target.value)}
-										placeholder="Arguments, e.g. --acp"
-										aria-label="Arguments"
-										readOnly={!canEdit}
-										className="font-mono"
-										data-testid="add-agent-args"
-									/>
-									<p className="text-meta text-text-3">
-										Any agent that speaks ACP on stdio, installed by you.
-										Arguments are passed as written; no shell runs them.
-									</p>
-								</div>
-							)}
-							<AcpRegistrySearch
-								host={runtime && { os: runtime.platform, arch: runtime.arch }}
-								onChoose={setRegistryPick}
-							/>
-						</div>
-					)}
+						)}
 
-					{step === 1 && agent && (
-						<div
-							className="grid min-w-0 gap-3 text-body"
-							data-testid="add-agent-signin"
-						>
-							{local ? (
-								<p data-testid="add-agent-verdict">
-									{agent.checked?.detail ?? "Not checked yet."}
-								</p>
-							) : !agent.installed ? (
-								<>
+						{step === 1 && agent && (
+							<div
+								className="grid min-w-0 gap-3 text-body"
+								data-testid="add-agent-signin"
+							>
+								{local ? (
 									<p data-testid="add-agent-verdict">
-										Not installed. Install it on this machine, or set its binary
-										path in the next step.
+										{agent.checked?.detail ?? "Not checked yet."}
 									</p>
-									<CommandChip
-										command={agent.install}
-										testId="add-agent-copy"
-									/>
-								</>
-							) : (
-								<>
-									<p data-testid="add-agent-verdict">
-										{tileState(agent)}
-										{verdictTail(agent)}
-									</p>
-									{loginCommand(agent.loginHint) ? (
-										<p className="text-text-2">
-											Sign in on this machine, then check again.
+								) : !agent.installed ? (
+									<>
+										<p data-testid="add-agent-verdict">
+											Not installed. Install it on this machine, or set its
+											binary path in the next step.
 										</p>
-									) : (
-										<p className="text-text-2 [&_code]:bg-transparent! [&_code]:p-0!">
-											<InlineCode text={agent.loginHint} />
+										<CommandChip
+											command={agent.install}
+											testId="add-agent-copy"
+										/>
+									</>
+								) : (
+									<>
+										<p data-testid="add-agent-verdict">
+											{tileState(agent)}
+											{verdictTail(agent)}
 										</p>
-									)}
-									<div className="flex items-center gap-2">
-										{signsInHere(agent) ? (
-											<SignInButton agent={agent} className="flex-1" />
+										{loginCommand(agent.loginHint) ? (
+											<p className="text-text-2">
+												Sign in on this machine, then check again.
+											</p>
 										) : (
-											loginCommand(agent.loginHint) && (
-												<CommandChip
-													command={loginCommand(agent.loginHint) ?? ""}
-													className="flex-1"
-													testId="add-agent-copy"
-												/>
-											)
+											<p className="text-text-2 [&_code]:bg-transparent! [&_code]:p-0!">
+												<InlineCode text={agent.loginHint} />
+											</p>
 										)}
-										<Button
-											variant="secondary"
-											size="sm"
-											disabled={check.isPending}
-											onClick={() =>
-												check.mutate({ id: agent.id as HarnessId })
-											}
-											data-testid="add-agent-check-again"
-										>
-											{check.isPending ? "Checking" : "Check again"}
-										</Button>
-									</div>
-								</>
-							)}
-							{!local && canEdit && (
-								<ApiKeyField
-									agent={agent}
-									value={apiKey}
-									onChange={setApiKey}
-									keyName={keyName}
-									onKeyName={setKeyName}
-								/>
-							)}
-						</div>
-					)}
+										<div className="flex items-center gap-2">
+											{signsInHere(agent) ? (
+												<SignInButton agent={agent} className="flex-1" />
+											) : (
+												loginCommand(agent.loginHint) && (
+													<CommandChip
+														command={loginCommand(agent.loginHint) ?? ""}
+														className="flex-1"
+														testId="add-agent-copy"
+													/>
+												)
+											)}
+											<Button
+												variant="secondary"
+												size="sm"
+												disabled={check.isPending}
+												onClick={() =>
+													check.mutate({ id: agent.id as HarnessId })
+												}
+												data-testid="add-agent-check-again"
+											>
+												{check.isPending ? "Checking" : "Check again"}
+											</Button>
+										</div>
+									</>
+								)}
+								{!local && canEdit && (
+									<ApiKeyField
+										agent={agent}
+										value={apiKey}
+										onChange={setApiKey}
+										keyName={keyName}
+										onKeyName={setKeyName}
+									/>
+								)}
+							</div>
+						)}
 
-					{step === 2 && picked && (
-						<div className="grid min-w-0 gap-4" data-testid="add-agent-config">
-							<RuntimeFields id={picked} />
-							<EnvironmentRows id={picked} />
-							{result && (
-								<p
-									className="text-body text-text-2"
-									data-testid="add-agent-result"
-								>
-									{result}
-								</p>
-							)}
-						</div>
-					)}
+						{step === 2 && picked && (
+							<div
+								className="grid min-w-0 gap-4"
+								data-testid="add-agent-config"
+							>
+								<RuntimeFields id={picked} />
+								<EnvironmentRows id={picked} />
+								{result && (
+									<p
+										className="text-body text-text-2"
+										data-testid="add-agent-result"
+									>
+										{result}
+									</p>
+								)}
+							</div>
+						)}
 
-					{error && (
-						<p className="text-meta text-danger" data-testid="add-agent-error">
-							{error}
-						</p>
-					)}
-
-					<DialogFooter>
+						{error && (
+							<p
+								className="text-meta text-danger"
+								data-testid="add-agent-error"
+							>
+								{error}
+							</p>
+						)}
+					</DialogBody>
+					<DialogFooter className="shrink-0">
 						{step === 0 ? (
 							<Button variant="secondary" onClick={close}>
 								Cancel
@@ -489,16 +499,17 @@ function Tile({
 		>
 			{mark}
 			<span className="grid min-w-0 gap-0.5">
-				<span className="truncate text-body font-medium text-text-1">
+				<Text overflow="truncate" className="text-body font-medium text-text-1">
 					{label}
-				</span>
+				</Text>
 				{state && (
-					<span
-						className="truncate text-meta text-text-2"
-						data-testid={`${testId}-state`}
+					<Text
+						overflow="truncate"
+						className="text-meta text-text-2"
+						testId={`${testId}-state`}
 					>
 						{state}
-					</span>
+					</Text>
 				)}
 			</span>
 		</button>
