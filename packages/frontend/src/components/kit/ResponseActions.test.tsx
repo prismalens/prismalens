@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@/lib/shortcuts";
 import { ResponseActions } from "./ResponseActions";
 
 vi.mock("@/components/shared/Hint", () => ({
@@ -63,9 +64,15 @@ describe("ResponseActions", () => {
 			expect(menu?.getAttribute("aria-label")).toBe("Message actions");
 			expect(
 				Array.from(menu?.querySelectorAll('[role="menuitem"]') ?? []).map(
-					(i) => i.textContent,
+					(i) => i.querySelector("span")?.textContent,
 				),
 			).toEqual(["Copy", "Copy as text", "Fork from here"]);
+			expect(
+				menu?.querySelector('[data-testid="menu-copy-keys"]')?.textContent,
+			).toBe("Y");
+			expect(
+				menu?.querySelector('[data-testid="menu-copyText-keys"]')?.textContent,
+			).toBe("Shift+Y");
 		},
 	);
 });
