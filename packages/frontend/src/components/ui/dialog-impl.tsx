@@ -4,7 +4,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import * as React from "react";
-
+import { composing } from "@/components/kit/edges";
 import { useHeightLock } from "@/hooks/use-height-lock";
 import { matches } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,12 @@ const DialogContent = React.forwardRef<
 		// Mod+Enter presses the dialog's enabled submit button, unless a field inside took the key.
 		const submit = (e: React.KeyboardEvent<HTMLDivElement>) => {
 			onKeyDown?.(e);
-			if (e.defaultPrevented || !matches(e, "dialog-submit")) return;
+			if (e.defaultPrevented || composing(e)) return;
+			// A nested dialog's keys bubble here through React's tree; they are its own.
+			const from = (e.target as Element).closest(
+				'[role="dialog"], [role="alertdialog"]',
+			);
+			if (from !== e.currentTarget || !matches(e, "dialog-submit")) return;
 			const button = e.currentTarget.querySelector<HTMLButtonElement>(
 				'button[type="submit"]:not(:disabled)',
 			);

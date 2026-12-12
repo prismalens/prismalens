@@ -112,7 +112,8 @@ export function ContextControl({
 				className={cn(
 					"inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-accent",
 					alt ? "hover:bg-surface-3 hover:text-text-1" : "cursor-default",
-					on ? "text-text-1" : "text-text-2",
+					// Below sm the word is hidden, so the pressed fill is what shows Compact is on.
+					on ? "text-text-1 max-sm:bg-surface-3" : "text-text-2",
 				)}
 				onPointerDown={() => {
 					pressed.current = false;
