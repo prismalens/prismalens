@@ -205,7 +205,7 @@ When(
 	async ({ page, unique }, text: string, button: string) => {
 		const made = await incidentByTitle(page, unique("BandAction"));
 		w(page).inc = { ...made, labels: {} };
-		await visit(page, `/incidents/${made.id}/conversation?investigation=new`);
+		await visit(page, `/incidents/${made.id}/conversation?thread=new`);
 		// The script name rides in the brief so the run holds for the Then.
 		await box(page).fill(`${text} fake-session:live`);
 		await expect(page.getByTestId("composer-mode")).toHaveText(button);
@@ -695,10 +695,7 @@ Given(
 );
 
 When("a run starts", async ({ page }) => {
-	await visit(
-		page,
-		`/incidents/${inc(page).id}/conversation?investigation=new`,
-	);
+	await visit(page, `/incidents/${inc(page).id}/conversation?thread=new`);
 	await (await investigateButton(page)).click();
 	await waitForRun(
 		page,
@@ -770,7 +767,7 @@ When(
 		await pick(page, "claude-code");
 		const made = await incidentByTitle(page, unique("BandAction"));
 		w(page).inc = { ...made, labels: {} };
-		await visit(page, `/incidents/${made.id}/conversation?investigation=new`);
+		await visit(page, `/incidents/${made.id}/conversation?thread=new`);
 		await box(page).fill("The panel at 14:02");
 		await chipNames(page, "Claude Code");
 		await pasteFile(page, PNG);
@@ -1139,7 +1136,7 @@ Given("the run is a chat that ended in an error", async ({ page }) => {
 	}, "the chat's error");
 	await visit(
 		page,
-		`/incidents/${inc(page).id}/conversation?investigation=${investigationId}`,
+		`/incidents/${inc(page).id}/conversation?thread=${investigationId}`,
 	);
 	await expect(page.getByTestId("run-page")).toBeVisible();
 });
@@ -1200,7 +1197,7 @@ When("another run on INC-1 starts working", async ({ page }) => {
 	});
 	await visit(
 		page,
-		`/incidents/${inc(page).id}/conversation?investigation=${stopped}`,
+		`/incidents/${inc(page).id}/conversation?thread=${stopped}`,
 	);
 });
 

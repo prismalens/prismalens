@@ -13,7 +13,7 @@ import {
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
 const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
-const RUN_URL = `/incidents/${INCIDENT_ID}/conversation?investigation=${INVESTIGATION_ID}`;
+const RUN_URL = `/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`;
 
 async function openRun(page: Page, width: number, height = 800) {
 	await forgetPanelWidth(page);

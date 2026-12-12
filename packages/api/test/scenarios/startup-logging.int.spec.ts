@@ -49,6 +49,7 @@ async function bootAndReadLog(level: "info" | "debug") {
 	await runMigrations({ log: () => {} });
 	const { NestFactory } = await import("@nestjs/core");
 	const { LoggerService } = await import("@prismalens/logger/nestjs");
+	const { API_ROUTE_OPTIONS } = await import("../../src/shared/constants/routes.js");
 	const { AppModule } = await import("../../src/app.module.js");
 	const { AlertPullService } = await import(
 		"../../src/modules/alerts/alert-pull.service.js"
@@ -56,6 +57,7 @@ async function bootAndReadLog(level: "info" | "debug") {
 	const pull = vi.spyOn(AlertPullService.prototype, "pull");
 
 	const app: INestApplication = await NestFactory.create(AppModule, {
+		...API_ROUTE_OPTIONS,
 		bufferLogs: true,
 		forceCloseConnections: true,
 	});

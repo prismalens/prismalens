@@ -209,9 +209,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		);
 		await expect(approvalRow.getByTestId("inbox-row-action")).toHaveCount(0);
 		await approvalRow.getByTestId("inbox-row-title").click();
-		await expect(page).toHaveURL(
-			new RegExp(`(investigations/|investigation=)${approvalRun.id}`),
-		);
+		await expect(page).toHaveURL(new RegExp(`thread=${approvalRun.id}`));
 
 		await visit(page, "/incidents");
 		const readyRow = await inboxRow(page, "ready", readyInc.title);

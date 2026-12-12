@@ -170,7 +170,7 @@ export async function retry(fn) {
 }
 
 /**
- * Polls `GET /investigations/:id` until `done(run)`; throws after `ms`.
+ * Polls `GET /threads/:id` until `done(run)`; throws after `ms`.
  * @param {(path: string) => Promise<any>} api
  * @param {string} id
  * @param {(run: any) => boolean} done

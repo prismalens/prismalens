@@ -74,7 +74,7 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 	await readAsInterrupted(page, run.id);
 	const resumed: string[] = [];
 	const bodies: unknown[] = [];
-	await page.route("**/api/investigations/*/resume", async (route) => {
+	await page.route("**/api/threads/*/resume", async (route) => {
 		resumed.push(new URL(route.request().url()).pathname);
 		bodies.push(route.request().postDataJSON());
 		const own = await page.request.get(`/api${threadPath(run.id)}`);
@@ -100,9 +100,7 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 		.filter({ hasText: readableTitle(made.title) });
 	await expect(row.getByTestId("inbox-row-action")).toHaveText("Resume");
 	await row.getByTestId("inbox-row-action").click();
-	await expect
-		.poll(() => resumed)
-		.toEqual([`/api/investigations/${run.id}/resume`]);
+	await expect.poll(() => resumed).toEqual([`/api/threads/${run.id}/resume`]);
 
 	await visit(page, `/incidents/${made.id}`);
 	await expect(page.getByTestId("run-strip-label")).toHaveText(
@@ -116,8 +114,8 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 	await expect
 		.poll(() => resumed)
 		.toEqual([
-			`/api/investigations/${run.id}/resume`,
-			`/api/investigations/${run.id}/resume`,
+			`/api/threads/${run.id}/resume`,
+			`/api/threads/${run.id}/resume`,
 		]);
 	expect(bodies).toEqual([{ turnId: CUT.turnId }, { turnId: CUT.turnId }]);
 	expect(started).toEqual([]);

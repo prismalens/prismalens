@@ -86,7 +86,7 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		// 4. Start the investigation from the draft's box on Conversation, with a
 		//    brief: the investigate call must accept an incident with zero alerts.
 		const incId = new URL(page.url()).pathname.split("/").pop();
-		await page.goto(`/incidents/${incId}/conversation?investigation=new`);
+		await page.goto(`/incidents/${incId}/conversation?thread=new`);
 		const investigate = page.waitForRequest(
 			(req) =>
 				/\/api\/incidents\/[^/]+\/investigate$/.test(req.url()) &&
@@ -104,10 +104,10 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		});
 
 		// 5. An investigation exists and the app stays on the incident, now
-		//    pointed at it — the Conversation URL carries `?investigation=<id>`
-		//    rather than navigating away to a separate /investigations/:id route.
+		//    pointed at it — the Conversation URL carries `?thread=<id>`
+		//    with the selected run ID.
 		await expect(page).toHaveURL(
-			/\/incidents\/[0-9a-f-]{36}\/conversation\?investigation=[0-9a-f-]{36}$/,
+			/\/incidents\/[0-9a-f-]{36}\/conversation\?thread=[0-9a-f-]{36}$/,
 			{ timeout: 20_000 },
 		);
 	});
@@ -146,7 +146,7 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		expect(created.ok()).toBeTruthy();
 		const incident: { id: string } = await created.json();
 
-		await page.goto(`/incidents/${incident.id}/conversation?investigation=new`);
+		await page.goto(`/incidents/${incident.id}/conversation?thread=new`);
 		await page.evaluate(() => {
 			document.cookie = "prismalens-theme=light; path=/; max-age=31536000";
 		});
@@ -267,7 +267,7 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		expect(created.ok()).toBeTruthy();
 		const incident: { id: string } = await created.json();
 
-		await page.goto(`/incidents/${incident.id}/conversation?investigation=new`);
+		await page.goto(`/incidents/${incident.id}/conversation?thread=new`);
 
 		// The draft is the one way to start a run (#673); it is blocked, and the
 		// gate's own words say why (#521). The overview composer is also blocked.

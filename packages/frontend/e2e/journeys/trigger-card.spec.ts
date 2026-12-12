@@ -30,10 +30,7 @@ test.describe("a thread the world started shows its trigger first (#1020)", () =
 			(r) => r.status === "completed",
 			"alert run",
 		);
-		await visit(
-			page,
-			`/incidents/${alerted.id}/conversation?investigation=${run.id}`,
-		);
+		await visit(page, `/incidents/${alerted.id}/conversation?thread=${run.id}`);
 		const card = page.getByTestId("trigger-card");
 		await expect(card).toHaveAttribute("data-kind", "alert");
 		await expect(card).toContainText("TriggerCardLatency");
@@ -69,7 +66,7 @@ test.describe("a thread the world started shows its trigger first (#1020)", () =
 		);
 		await visit(
 			page,
-			`/incidents/${incidentId}/conversation?investigation=${hookRun.id}`,
+			`/incidents/${incidentId}/conversation?thread=${hookRun.id}`,
 		);
 		await expect(card).toHaveAttribute("data-kind", "webhook");
 		await expect(card).toContainText("Started by a webhook");

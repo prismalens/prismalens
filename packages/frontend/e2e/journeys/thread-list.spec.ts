@@ -200,7 +200,7 @@ test.describe("#1020 — thread list and Home", () => {
 			.fill("Checkout returns 502 since noon\nSeen on every region");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(
-			new RegExp(`/incidents/[^/]+/conversation\\?investigation=${RUN_ID}`),
+			new RegExp(`/incidents/[^/]+/conversation\\?thread=${RUN_ID}`),
 		);
 		expect(investigated).toMatchObject({
 			brief: "Checkout returns 502 since noon\nSeen on every region",

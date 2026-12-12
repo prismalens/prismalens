@@ -128,10 +128,10 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		await settled(page);
 	});
 
-	test("an old investigation link lands on the conversation", async ({
-		page,
-	}) => {
-		await page.goto(`/investigations/${INVESTIGATION_ID}`);
+	test("an incident thread link opens its conversation", async ({ page }) => {
+		await page.goto(
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
+		);
 		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation/, {
 			timeout: 15_000,
 		});

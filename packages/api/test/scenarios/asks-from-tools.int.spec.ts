@@ -211,7 +211,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 				60_000,
 			);
 		const reply = { answer: { kind: "question", answers: { q1: { options: ["o1"] } } } };
-		expect((await pl.fetchAs("POST", `/investigations/${answered}/asks/${done?.askId}`, reply)).status).toBe(200);
+		expect((await pl.fetchAs("POST", `/threads/${answered}/asks/${done?.askId}`, reply)).status).toBe(200);
 		await eventually(() => heardBy(answered), (n) => n === 1, "the agent hears the answer", 60_000);
 		await eventually(
 			async () => (await pl.investigation(answered)).status,
@@ -234,8 +234,8 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		expect(closesOf(await events(asking), question?.askId)).toEqual(["restarted"]);
 		expect(closesOf(await events(vaulted), secret?.askId)).toEqual(["restarted"]);
 		expect(closesOf(await events(answered), done?.askId)).toEqual(["answered"]);
-		expect((await pl.fetchAs("POST", `/investigations/${asking}/asks/${question?.askId}`, reply)).status).toBe(409);
-		expect((await pl.fetchAs("POST", `/investigations/${vaulted}/secrets/${secret?.askId}`, { value: "tok-late" })).status).toBe(409);
+		expect((await pl.fetchAs("POST", `/threads/${asking}/asks/${question?.askId}`, reply)).status).toBe(409);
+		expect((await pl.fetchAs("POST", `/threads/${vaulted}/secrets/${secret?.askId}`, { value: "tok-late" })).status).toBe(409);
 		// Listed as ended, so the thread's row can say PrismaLens restarted; never answerable.
 		const listed = (await pl.api<{ asks: { ask: { askId: string }; ended?: boolean }[] }>("/threads/asks")).asks
 			.filter((a) => [question?.askId, secret?.askId, done?.askId].includes(a.ask.askId))

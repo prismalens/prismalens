@@ -257,7 +257,7 @@ describe("PushService", () => {
 		const words = await push.notification(payload.id);
 		expect(words.title).toBe("An ask is waiting");
 		expect(words.body).toContain(INCIDENT_TEXT);
-		expect(words.url).toBe(`/investigations/${inv.id}?ask=${askId}`);
+		expect(words.url).toBe(`/incidents/${inv.incidentId}/conversation?thread=${inv.id}`);
 	});
 
 	it("words an ask push for a run that was deleted, instead of a not-found", async () => {

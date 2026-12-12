@@ -366,7 +366,7 @@ test("B7: the incident conversation page has a visible panel toggle that opens t
 	page,
 }) => {
 	await page.goto(
-		`${sim.url}/incidents/${fixture.incident}/conversation?investigation=${fixture.incidentThread}`,
+		`${sim.url}/incidents/${fixture.incident}/conversation?thread=${fixture.incidentThread}`,
 	);
 	const toggle = page
 		.getByTestId("incident-header")
@@ -387,7 +387,7 @@ test("B8: at phone width the incident toggle and the open-with split stay reacha
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(
-		`${sim.url}/incidents/${fixture.incident}/conversation?investigation=${fixture.incidentThread}`,
+		`${sim.url}/incidents/${fixture.incident}/conversation?thread=${fixture.incidentThread}`,
 	);
 	await expect(
 		page.getByTestId("incident-header").getByTestId("panel-toggle"),

@@ -137,7 +137,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 			await visit(page, `/incidents/${done.id}`);
 			await expect(page.getByTestId("report-answer")).toBeVisible();
 			await shot(page, `report-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation?investigation=new`);
+			await visit(page, `/incidents/${done.id}/conversation?thread=new`);
 			await expect(page.getByTestId("run-page")).toHaveAttribute(
 				"data-draft",
 				"",
@@ -162,7 +162,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 			);
 			await expect(page.getByTestId("composer-mode")).toHaveCount(0);
 			await shot(page, `conversation-stopped-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation?investigation=new`);
+			await visit(page, `/incidents/${done.id}/conversation?thread=new`);
 			await expect(page.getByTestId("run-page")).toHaveAttribute(
 				"data-draft",
 				"",

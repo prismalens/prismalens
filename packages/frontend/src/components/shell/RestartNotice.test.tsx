@@ -129,7 +129,7 @@ describe("the startup notice (#981)", () => {
 		} as unknown as Partial<NonNullable<RestartSummary>>);
 		await mount();
 		const open = container.querySelector('[data-testid="restart-notice-open"]');
-		expect(open?.getAttribute("data-to")).toBe("/investigations/$id");
+		expect(open?.getAttribute("data-to")).toBe("/threads/$id");
 		expect(open?.textContent).toBe("Open Nightly checkout check");
 	});
 
