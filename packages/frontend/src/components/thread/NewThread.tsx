@@ -326,7 +326,7 @@ export function NewThread({
 		void navigate({
 			to: "/incidents/$id/conversation",
 			params: { id },
-			search: { investigation: started.investigationId },
+			search: { thread: started.investigationId },
 		});
 	};
 

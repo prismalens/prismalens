@@ -67,7 +67,7 @@ export function WhyCard({
 	const run = (id: string) => ({
 		to: "/incidents/$id/conversation" as const,
 		params: { id: incident.id },
-		search: { investigation: id },
+		search: { thread: id },
 	});
 	return (
 		<Card
@@ -289,7 +289,7 @@ function Finding({
 										to="/incidents/$id/conversation"
 										params={{ id: incident.id }}
 										search={{
-											investigation: runId,
+											thread: runId,
 											...(e.toolCallId ? { call: e.toolCallId } : {}),
 											...(citedFile(e.source, o.reportInvestigation?.workspace)
 												? { file: e.source }
@@ -350,7 +350,7 @@ function Finding({
 				<Link
 					to="/incidents/$id/conversation"
 					params={{ id: incident.id }}
-					search={{ investigation: runId }}
+					search={{ thread: runId }}
 					className="inline-flex min-h-6 items-center text-text-2 hover:underline"
 					data-testid="why-ruled-out"
 				>
@@ -360,7 +360,7 @@ function Finding({
 					<Link
 						to="/incidents/$id/conversation"
 						params={{ id: incident.id }}
-						search={{ investigation: runId }}
+						search={{ thread: runId }}
 						className="inline-flex min-h-6 min-w-0 items-center text-warn hover:underline"
 						title={report.coverage.notQueried.join(", ")}
 						data-testid="why-unchecked"

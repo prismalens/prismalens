@@ -1592,7 +1592,7 @@ function startPolling(): void {
 	let first = true;
 	const tick = async () => {
 		try {
-			const res = await fetch(`${baseUrl}/api/investigations?limit=25`, {
+			const res = await fetch(`${baseUrl}/api/thread-records?limit=25`, {
 				headers: { authorization: `Bearer ${deviceToken}` },
 			});
 			if (!res.ok) return;

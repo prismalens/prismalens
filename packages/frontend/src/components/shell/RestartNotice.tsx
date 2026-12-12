@@ -116,14 +116,14 @@ export function RestartNotice({
 				<Link
 					to="/incidents/$id/conversation"
 					params={{ id: view.open.incidentId }}
-					search={{ investigation: view.open.investigationId }}
+					search={{ thread: view.open.investigationId }}
 					onClick={dismiss}
 				>
 					{view.open.label}
 				</Link>
 			) : (
 				<Link
-					to="/investigations/$id"
+					to="/threads/$id"
 					params={{ id: view.open.investigationId }}
 					onClick={dismiss}
 				>

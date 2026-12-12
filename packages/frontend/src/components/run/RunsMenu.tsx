@@ -69,7 +69,7 @@ export function RunsMenu({
 							<Link
 								to="/incidents/$id/conversation"
 								params={{ id: incidentId }}
-								search={{ investigation: r.id }}
+								search={{ thread: r.id }}
 								aria-current={on ? "page" : undefined}
 								data-testid="runs-menu-item"
 								data-run={r.id}
@@ -93,7 +93,7 @@ export function RunsMenu({
 					<Link
 						to="/incidents/$id/conversation"
 						params={{ id: incidentId }}
-						search={{ investigation: DRAFT }}
+						search={{ thread: DRAFT }}
 						aria-current={current === DRAFT ? "page" : undefined}
 						data-testid="runs-menu-new"
 					>

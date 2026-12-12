@@ -53,6 +53,7 @@ import {
 import { scheduleWhen } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { stopRowWords } from "@/lib/provider-stop";
+import { threadLink } from "@/lib/thread-rows";
 import { infoReason, isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
@@ -331,7 +332,7 @@ function LatestNote({
 					: ""}
 				<div className="mt-2 flex flex-wrap gap-2">
 					<Button variant="secondary" asChild>
-						<Link to="/investigations/$id" params={{ id: tick.run.id }}>
+						<Link {...threadLink({ ...tick.run, scheduleId: null })}>
 							Open the run
 						</Link>
 					</Button>
@@ -458,7 +459,7 @@ function TickRow({
 						</Link>
 					) : (
 						<Link
-							to="/investigations/$id"
+							to="/threads/$id"
 							params={{ id: line.link.id }}
 							className="inline-flex min-h-8 items-center text-meta text-text-2 hover:text-text-1 max-sm:min-h-11"
 						>

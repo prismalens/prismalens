@@ -20,12 +20,12 @@ const StepParamSchema = /* @__PURE__ */ lazySchema(() =>
 export const fixesContract = {
 	/**
 	 * Every next step of a run's report in rank order, with applied and check state
-	 * GET /investigations/:id/fixes
+	 * GET /threads/:id/fixes
 	 */
 	forInvestigation: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/fixes",
+			path: "/threads/{id}/fixes",
 			summary: "A run's options with their applied and check state",
 			tags: ["investigations"],
 		})

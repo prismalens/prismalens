@@ -165,7 +165,7 @@ function RowText({
 			<Link
 				to="/incidents/$id/conversation"
 				params={{ id: incidentId }}
-				search={{ investigation: row.runId }}
+				search={{ thread: row.runId }}
 				className={cn(cls, "py-0.5 hover:text-accent")}
 				dir="auto"
 			>

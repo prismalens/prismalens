@@ -70,12 +70,12 @@ import {
 export const investigationsContract = {
 	/**
 	 * Create a new investigation
-	 * POST /investigations
+	 * POST /thread-records
 	 */
 	create: oc
 		.route({
 			method: "POST",
-			path: "/investigations",
+			path: "/thread-records",
 			summary: "Create a new investigation",
 			tags: ["investigations"],
 		})
@@ -84,12 +84,12 @@ export const investigationsContract = {
 
 	/**
 	 * List investigations with filtering
-	 * GET /investigations
+	 * GET /thread-records
 	 */
 	list: oc
 		.route({
 			method: "GET",
-			path: "/investigations",
+			path: "/thread-records",
 			summary: "List investigations with optional filtering",
 			tags: ["investigations"],
 		})
@@ -98,12 +98,12 @@ export const investigationsContract = {
 
 	/**
 	 * Get a single investigation by ID
-	 * GET /investigations/:id
+	 * GET /threads/:id
 	 */
 	get: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}",
+			path: "/threads/{id}",
 			summary: "Get investigation by ID",
 			tags: ["investigations"],
 		})
@@ -112,12 +112,12 @@ export const investigationsContract = {
 
 	/**
 	 * Get investigation status (includes job queue info)
-	 * GET /investigations/:id/status
+	 * GET /threads/:id/status
 	 */
 	getStatus: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/status",
+			path: "/threads/{id}/status",
 			summary: "Get investigation status with job queue info",
 			tags: ["investigations"],
 		})
@@ -127,7 +127,7 @@ export const investigationsContract = {
 	getEvents: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/events",
+			path: "/threads/{id}/events",
 			summary: "Get the durable canonical event record (replay/history)",
 			tags: ["investigations"],
 		})
@@ -138,7 +138,7 @@ export const investigationsContract = {
 	openWindow: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/window",
+			path: "/threads/{id}/window",
 			summary: "Open a thread's event record at a position",
 			tags: ["investigations"],
 		})
@@ -149,7 +149,7 @@ export const investigationsContract = {
 	windowPage: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/window/page",
+			path: "/threads/{id}/window/page",
 			summary: "Read a page of a thread's event record",
 			tags: ["investigations"],
 		})
@@ -160,7 +160,7 @@ export const investigationsContract = {
 	windowIndex: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/window/index",
+			path: "/threads/{id}/window/index",
 			summary: "Read a thread's light event index",
 			tags: ["investigations"],
 		})
@@ -171,7 +171,7 @@ export const investigationsContract = {
 	eventFull: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/window/event",
+			path: "/threads/{id}/window/event",
 			summary: "Read one event of a thread whole",
 			tags: ["investigations"],
 		})
@@ -182,7 +182,7 @@ export const investigationsContract = {
 	turnInput: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/turn-inputs/{inputId}",
+			path: "/threads/{id}/turn-inputs/{inputId}",
 			summary: "Read what one prompt sent the agent",
 			tags: ["investigations"],
 		})
@@ -194,7 +194,7 @@ export const investigationsContract = {
 	searchEvents: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/search",
+			path: "/threads/{id}/search",
 			summary: "Find text in a thread's event record",
 			tags: ["investigations"],
 		})
@@ -203,12 +203,12 @@ export const investigationsContract = {
 
 	/**
 	 * Cancel an investigation
-	 * POST /investigations/:id/cancel
+	 * POST /threads/:id/cancel
 	 */
 	cancel: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/cancel",
+			path: "/threads/{id}/cancel",
 			summary: "Cancel a running investigation",
 			tags: ["investigations"],
 		})
@@ -217,12 +217,12 @@ export const investigationsContract = {
 
 	/**
 	 * Send the operator's message to a live run (#743)
-	 * POST /investigations/:id/messages
+	 * POST /threads/:id/messages
 	 */
 	message: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/messages",
+			path: "/threads/{id}/messages",
 			summary: "Send a message to a running investigation",
 			tags: ["investigations"],
 			successStatus: 202,
@@ -238,12 +238,12 @@ export const investigationsContract = {
 
 	/**
 	 * Change a queued message's text before the agent claims it (#1024)
-	 * PATCH /investigations/:id/messages/:messageId
+	 * PATCH /threads/:id/messages/:messageId
 	 */
 	editMessage: oc
 		.route({
 			method: "PATCH",
-			path: "/investigations/{id}/messages/{messageId}",
+			path: "/threads/{id}/messages/{messageId}",
 			summary: "Edit a queued message before the agent reads it",
 			tags: ["investigations"],
 		})
@@ -258,12 +258,12 @@ export const investigationsContract = {
 
 	/**
 	 * Take back a queued message before the agent claims it (#1024)
-	 * DELETE /investigations/:id/messages/:messageId
+	 * DELETE /threads/:id/messages/:messageId
 	 */
 	withdrawMessage: oc
 		.route({
 			method: "DELETE",
-			path: "/investigations/{id}/messages/{messageId}",
+			path: "/threads/{id}/messages/{messageId}",
 			summary: "Withdraw a queued message before the agent reads it",
 			tags: ["investigations"],
 		})
@@ -278,12 +278,12 @@ export const investigationsContract = {
 
 	/**
 	 * What a finished run's follow-up would carry to the chosen agent, and whether it can take it
-	 * GET /investigations/:id/handoff
+	 * GET /threads/:id/handoff
 	 */
 	handoff: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/handoff",
+			path: "/threads/{id}/handoff",
 			summary:
 				"Preview a follow-up's route, carried context and recipient preflight",
 			tags: ["investigations"],
@@ -298,12 +298,12 @@ export const investigationsContract = {
 
 	/**
 	 * Approve or deny the agent's permission ask on a live run (#673 w21)
-	 * POST /investigations/:id/asks/:askId
+	 * POST /threads/:id/asks/:askId
 	 */
 	answerAsk: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/asks/{askId}",
+			path: "/threads/{id}/asks/{askId}",
 			summary: "Answer one of the run's asks: permission, question or input",
 			tags: ["investigations"],
 		})
@@ -322,12 +322,12 @@ export const investigationsContract = {
 	/**
 	 * Stop one sub-agent the agent started in its session (#1025). Host only, and
 	 * only when the agent granted that sub-agent's cancel.
-	 * POST /investigations/:id/subagents/:sessionId/cancel
+	 * POST /threads/:id/subagents/:sessionId/cancel
 	 */
 	cancelSubagent: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/subagents/{sessionId}/cancel",
+			path: "/threads/{id}/subagents/{sessionId}/cancel",
 			summary: "Stop one sub-agent, when its agent allows it",
 			tags: ["investigations"],
 		})
@@ -342,12 +342,12 @@ export const investigationsContract = {
 
 	/**
 	 * One sub-agent's steps from stored events, when the loaded window lacks them (#1176 D16)
-	 * GET /investigations/:id/subagents/:sessionId/events
+	 * GET /threads/:id/subagents/:sessionId/events
 	 */
 	subagentEvents: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/subagents/{sessionId}/events",
+			path: "/threads/{id}/subagents/{sessionId}/events",
 			summary: "Read one sub-agent's stored steps",
 			tags: ["investigations"],
 		})
@@ -362,12 +362,12 @@ export const investigationsContract = {
 	/**
 	 * Hand a run the secret it asked for (#1024 spec B). Write-only and host only:
 	 * nothing answers the value back, and no event, log or push carries it.
-	 * POST /investigations/:id/secrets/:requestId
+	 * POST /threads/:id/secrets/:requestId
 	 */
 	answerSecret: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/secrets/{requestId}",
+			path: "/threads/{id}/secrets/{requestId}",
 			summary: "Give a run the secret it asked for, write-only",
 			tags: ["investigations"],
 		})
@@ -380,12 +380,12 @@ export const investigationsContract = {
 
 	/**
 	 * Update investigation status (Worker)
-	 * PATCH /investigations/:id/status
+	 * PATCH /threads/:id/status
 	 */
 	updateStatus: oc
 		.route({
 			method: "PATCH",
-			path: "/investigations/{id}/status",
+			path: "/threads/{id}/status",
 			summary: "Update investigation status",
 			tags: ["investigations"],
 		})
@@ -394,12 +394,12 @@ export const investigationsContract = {
 
 	/**
 	 * Write investigation result (Worker)
-	 * POST /investigations/:id/result
+	 * POST /threads/:id/result
 	 */
 	writeResult: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/result",
+			path: "/threads/{id}/result",
 			summary: "Write investigation result",
 			tags: ["investigations"],
 		})
@@ -408,12 +408,12 @@ export const investigationsContract = {
 
 	/**
 	 * A completed investigation's report as Markdown
-	 * GET /investigations/:id/report.md
+	 * GET /threads/:id/report.md
 	 */
 	exportMarkdown: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/report.md",
+			path: "/threads/{id}/report.md",
 			summary: "Export the report as Markdown",
 			tags: ["investigations"],
 		})
@@ -422,12 +422,12 @@ export const investigationsContract = {
 
 	/**
 	 * A file the run read, at the commit it recorded: read-only, tracked blobs only
-	 * GET /investigations/:id/blob?sha=&path=
+	 * GET /threads/:id/blob?sha=&path=
 	 */
 	getBlob: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/blob",
+			path: "/threads/{id}/blob",
 			summary: "Read a file at the commit the run recorded",
 			tags: ["investigations"],
 		})
@@ -436,12 +436,12 @@ export const investigationsContract = {
 
 	/**
 	 * One directory of a commit the run recorded (#973)
-	 * GET /investigations/:id/tree?sha=&prefix=
+	 * GET /threads/:id/tree?sha=&prefix=
 	 */
 	getTree: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/tree",
+			path: "/threads/{id}/tree",
 			summary: "List one directory at a commit the run recorded",
 			tags: ["investigations"],
 		})
@@ -450,12 +450,12 @@ export const investigationsContract = {
 
 	/**
 	 * The diff of a commit pair the run recorded when it started (#973)
-	 * GET /investigations/:id/diff?pair=&path=
+	 * GET /threads/:id/diff?pair=&path=
 	 */
 	getDiff: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/diff",
+			path: "/threads/{id}/diff",
 			summary: "Diff a commit pair the run recorded",
 			tags: ["investigations"],
 		})
@@ -464,12 +464,12 @@ export const investigationsContract = {
 
 	/**
 	 * The run's live workspace against the commit it started at (#1020)
-	 * GET /investigations/:id/changes
+	 * GET /threads/:id/changes
 	 */
 	getChanges: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/changes",
+			path: "/threads/{id}/changes",
 			summary: "Diff a run's live workspace against the commit it started at",
 			tags: ["investigations"],
 		})
@@ -478,12 +478,12 @@ export const investigationsContract = {
 
 	/**
 	 * One file's text at a commit the Changes tab showed (#1101 category 16)
-	 * GET /investigations/:id/changes/file?repo=&commit=&path=
+	 * GET /threads/:id/changes/file?repo=&commit=&path=
 	 */
 	getChangesFile: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/changes/file",
+			path: "/threads/{id}/changes/file",
 			summary: "Read one file at a commit of the thread's diff",
 			tags: ["investigations"],
 		})
@@ -492,12 +492,12 @@ export const investigationsContract = {
 
 	/**
 	 * One file's patch between a scoped diff's two commits; immutable, so cached (#1101 category 16)
-	 * GET /investigations/:id/changes/patch?repo=&from=&to=&path=
+	 * GET /threads/:id/changes/patch?repo=&from=&to=&path=
 	 */
 	getChangesPatch: oc
 		.route({
 			method: "GET",
-			path: "/investigations/{id}/changes/patch",
+			path: "/threads/{id}/changes/patch",
 			summary: "Read one file's patch between two commits of the thread's diff",
 			tags: ["investigations"],
 		})
@@ -506,12 +506,12 @@ export const investigationsContract = {
 
 	/**
 	 * Revert a file, a hunk or a turn in the thread's own worktree, or undo a revert (#1101 category 16)
-	 * POST /investigations/:id/changes/revert
+	 * POST /threads/:id/changes/revert
 	 */
 	revertChanges: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/changes/revert",
+			path: "/threads/{id}/changes/revert",
 			summary: "Revert a file, hunk or turn in the thread's worktree",
 			tags: ["investigations"],
 		})
@@ -520,12 +520,12 @@ export const investigationsContract = {
 
 	/**
 	 * Continue the turn an interruption cut, once (#981, #1334 L3)
-	 * POST /investigations/:id/resume
+	 * POST /threads/:id/resume
 	 */
 	resume: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/resume",
+			path: "/threads/{id}/resume",
 			summary: "Continue the turn an interruption cut",
 			tags: ["investigations"],
 		})
@@ -540,12 +540,12 @@ export const investigationsContract = {
 
 	/**
 	 * Compact a finished thread's session with its agent's own command (#1024)
-	 * POST /investigations/:id/compact
+	 * POST /threads/:id/compact
 	 */
 	compact: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/compact",
+			path: "/threads/{id}/compact",
 			summary: "Compact a finished thread's session",
 			tags: ["investigations"],
 			successStatus: 202,
@@ -561,12 +561,12 @@ export const investigationsContract = {
 
 	/**
 	 * Turn the resume after a usage limit on or off for one thread (#1024)
-	 * PUT /investigations/:id/auto-resume
+	 * PUT /threads/:id/auto-resume
 	 */
 	setAutoResume: oc
 		.route({
 			method: "PUT",
-			path: "/investigations/{id}/auto-resume",
+			path: "/threads/{id}/auto-resume",
 			summary: "Resume this thread when its usage limit resets",
 			tags: ["investigations"],
 		})
@@ -576,12 +576,12 @@ export const investigationsContract = {
 	/**
 	 * Try a provider stop again now (#1101): a pending retry fires at once, and a
 	 * Blocked or given-up stop resumes its interrupted turn once.
-	 * POST /investigations/:id/retry-now
+	 * POST /threads/:id/retry-now
 	 */
 	retryNow: oc
 		.route({
 			method: "POST",
-			path: "/investigations/{id}/retry-now",
+			path: "/threads/{id}/retry-now",
 			summary: "Try the turn a provider stopped again now",
 			tags: ["investigations"],
 			successStatus: 202,

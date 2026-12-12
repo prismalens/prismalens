@@ -880,7 +880,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		);
 	}
 
-	/** `POST /investigations/{id}/compact`: the agent's own command, as a turn of its own. */
+	/** `POST /threads/{id}/compact`: the agent's own command, as a turn of its own. */
 	async compact(id: string, instructions?: string): Promise<boolean> {
 		const row = await this.thread(id);
 		if (!row || !isWorkflowTerminal(row.status))
@@ -911,7 +911,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		);
 	}
 
-	/** `PUT /investigations/{id}/auto-resume`: `message` is set only by the user's own click. */
+	/** `PUT /threads/{id}/auto-resume`: `message` is set only by the user's own click. */
 	async setAutoResume(
 		id: string,
 		on: boolean,

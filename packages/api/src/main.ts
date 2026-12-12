@@ -48,6 +48,7 @@ import { TerminalService } from "./modules/terminal/terminal.service.js";
 import {
 	API_GLOBAL_PREFIX,
 	API_GLOBAL_PREFIX_EXCLUDE,
+	API_ROUTE_OPTIONS,
 	WEBHOOK_RUNTIME_PATH_PREFIX,
 } from "./shared/constants/routes.js";
 import { isEaddrinuseError } from "./shared/utils/listen-error.js";
@@ -208,6 +209,7 @@ async function bootstrap() {
 		abortOnError: false,
 		// A browser holding an event stream open would otherwise keep close() waiting forever (walk f20).
 		forceCloseConnections: true,
+		...API_ROUTE_OPTIONS,
 	}).catch((error: unknown) =>
 		exitWithError(logger, `Startup failed: ${errorMessage(error)}`),
 	);
