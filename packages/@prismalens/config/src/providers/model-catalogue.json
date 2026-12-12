@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-11T00:00:00Z",
+	"updatedAt": "2026-12-12T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -923,7 +923,7 @@
 				{
 					"id": "opencode/seaglass-alpha-free",
 					"name": "Seaglass Alpha Free",
-					"status": "current",
+					"status": "legacy",
 					"training": true,
 					"maker": "opencode"
 				},
@@ -1081,30 +1081,6 @@
 		"codex": {
 			"models": [
 				{
-					"id": "gpt-5",
-					"name": "GPT-5",
-					"status": "legacy",
-					"maker": "openai"
-				},
-				{
-					"id": "gpt-5-mini",
-					"name": "GPT-5 Mini",
-					"status": "legacy",
-					"maker": "openai"
-				},
-				{
-					"id": "gpt-5-nano",
-					"name": "GPT-5 Nano",
-					"status": "legacy",
-					"maker": "openai"
-				},
-				{
-					"id": "gpt-5-pro",
-					"name": "GPT-5 Pro",
-					"status": "legacy",
-					"maker": "openai"
-				},
-				{
 					"id": "gpt-5.1",
 					"name": "GPT-5.1",
 					"status": "legacy",
@@ -1207,6 +1183,12 @@
 					"maker": "openai"
 				},
 				{
+					"id": "gpt-6-luna-healthcare",
+					"name": "GPT-6 Luna Healthcare",
+					"status": "current",
+					"maker": "openai"
+				},
+				{
 					"id": "gpt-6-sol",
 					"name": "GPT-6 Sol",
 					"status": "current",
@@ -1227,6 +1209,12 @@
 				{
 					"id": "gpt-6.1-terra",
 					"name": "GPT-6.1 Terra",
+					"status": "current",
+					"maker": "openai"
+				},
+				{
+					"id": "gpt-6.1-terra-healthcare",
+					"name": "GPT-6.1 Terra Healthcare",
 					"status": "current",
 					"maker": "openai"
 				},
@@ -1257,6 +1245,12 @@
 				{
 					"id": "gpt-6.3-astra",
 					"name": "GPT-6.3 Astra",
+					"status": "current",
+					"maker": "openai"
+				},
+				{
+					"id": "gpt-6.3-astra-healthcare",
+					"name": "GPT-6.3 Astra Healthcare",
 					"status": "current",
 					"maker": "openai"
 				},
