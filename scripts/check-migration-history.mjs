@@ -4,7 +4,7 @@
 
 // Installed databases record each migration's checksum, so once the base ref's history.json says
 // `frozen`, a migration that existed at the merge base may not be deleted, edited or renamed.
-//   node scripts/check-migration-history.mjs [baseRef]   (default: origin/main)
+//   node scripts/check-migration-history.mjs [baseRef]   (default: the PR's base in CI, else origin/main)
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,7 +60,11 @@ const tryGit = (args) => {
 };
 
 function main() {
-	const ref = process.argv[2] ?? "origin/main";
+	const ref =
+		process.argv[2] ??
+		(process.env.GITHUB_BASE_REF
+			? `origin/${process.env.GITHUB_BASE_REF}`
+			: "origin/main");
 	if (
 		tryGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) === null
 	) {
@@ -86,7 +90,10 @@ function main() {
 	const head = new Map(
 		[...base.keys()]
 			.filter((path) => existsSync(join(ROOT, path)))
-			.map((path) => [path, git(["hash-object", "--", path]).trim()]),
+			.map((path) => [
+				path,
+				git(["hash-object", "--no-filters", "--", path]).trim(),
+			]),
 	);
 	const bad = changedHistory(base, head);
 	for (const b of bad) console.error(`${b.path}: ${b.change} after the freeze`);

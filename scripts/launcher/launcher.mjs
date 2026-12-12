@@ -1368,7 +1368,13 @@ export async function migrationSkew(runtimeDir, dbFile) {
 	}
 }
 
+/** First migrations of the lineages cut at 0.5.0 and 0.6.0; a database holding one never upgrades (#1468). */
+const RETIRED_INITS = new Set(["20260803122809_init", "20260911192405_init"]);
+
 export function skewMessage(dbFile, want, skew, current) {
+	const stays = `Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}.`;
+	if (skew.some((name) => RETIRED_INITS.has(name)))
+		return `${dbFile} was created by a PrismaLens version whose migration history was replaced before ${want.version}; it does not upgrade. ${stays} To go to ${want.version} anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`;
 	return `${dbFile} records ${skew.length === 1 ? "a migration" : "migrations"} PrismaLens ${want.version} does not ship (${skew.join(", ")}). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}. To go to ${want.version} anyway, restore the backup in ${path.dirname(dbFile)}/backups made before those migrations, then switch again.`;
 }
 

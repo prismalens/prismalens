@@ -109,3 +109,57 @@ test("CLI permits a deleted unfrozen migration", (t) => {
 	);
 	assert.equal(result.stderr, "");
 });
+
+test("CLI defaults to the frozen GitHub base ref", (t) => {
+	const { root, migration } = repository(false);
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const git = (...args) =>
+		execFileSync("git", args, { cwd: root, stdio: "pipe" });
+	git("update-ref", "refs/remotes/origin/main", "HEAD");
+	writeFileSync(join(root, MARKER), '{"frozen":true}');
+	writeFileSync(join(root, migration), "SELECT 1;\n");
+	git("add", ".");
+	git("commit", "-qm", "freeze stack");
+	git("update-ref", "refs/remotes/origin/stack", "HEAD");
+	writeFileSync(join(root, migration), "SELECT 2;\n");
+	const result = spawnSync(
+		process.execPath,
+		[join(root, "scripts/check-migration-history.mjs")],
+		{
+			cwd: root,
+			encoding: "utf8",
+			env: { ...process.env, GITHUB_BASE_REF: "stack" },
+		},
+	);
+	assert.equal(result.status, 1);
+	assert.equal(
+		result.stderr.split("\n")[0].trim(),
+		`${migration}: edited after the freeze`,
+	);
+});
+
+test("CLI detects CRLF edits to frozen LF migrations despite Git normalization", (t) => {
+	const { root, migration } = repository(true);
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	writeFileSync(join(root, ".gitattributes"), "* text=auto eol=lf\n");
+	writeFileSync(join(root, migration), "SELECT 1;\n");
+	const run = () =>
+		spawnSync(
+			process.execPath,
+			[join(root, "scripts/check-migration-history.mjs"), "base"],
+			{ cwd: root, encoding: "utf8" },
+		);
+	const unchanged = run();
+	assert.equal(unchanged.status, 0);
+	assert.equal(
+		unchanged.stdout.trim(),
+		"migration-history: every migration on base is unchanged",
+	);
+	writeFileSync(join(root, migration), "SELECT 1;\r\n");
+	const edited = run();
+	assert.equal(edited.status, 1);
+	assert.equal(
+		edited.stderr.split("\n")[0].trim(),
+		`${migration}: edited after the freeze`,
+	);
+});
