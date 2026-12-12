@@ -185,6 +185,17 @@ const row = (
 });
 
 describe("ImportProjects commit (#1239 (e) Done when 4)", () => {
+	it("fits the candidate name while retaining the checkbox label", () => {
+		render();
+		const candidate = container.querySelector<HTMLElement>(
+			'[data-testid="import-row"]',
+		);
+		const checkbox = candidate?.querySelector('[role="checkbox"]');
+		const nameId = checkbox?.getAttribute("aria-labelledby")?.split(" ")[0];
+		const name = nameId ? document.getElementById(nameId) : null;
+		expect(name?.textContent).toBe("old");
+		expect(name?.getAttribute("data-behaviour")).toBe("text-fit");
+	});
 	it("lists every pre-checked row and labels the commit Add 3 projects", () => {
 		render();
 		expect(

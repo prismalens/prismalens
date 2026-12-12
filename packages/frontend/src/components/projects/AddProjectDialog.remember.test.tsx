@@ -118,6 +118,37 @@ async function addFolder(
 }
 
 describe("AddProjectDialog recents", () => {
+	it("submits from the source field with Mod+Enter", async () => {
+		const choose = vi.fn().mockResolvedValue(undefined);
+		await act(async () =>
+			root.render(
+				<AddProjectDialog open onOpenChange={vi.fn()} onChoose={choose} />,
+			),
+		);
+		const input = document.body.querySelector<HTMLInputElement>(
+			'[data-testid="add-project-source"]',
+		);
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, "/work/repo");
+			input?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+		const event = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+			ctrlKey: !mac,
+			metaKey: mac,
+		});
+		await act(async () => {
+			input?.dispatchEvent(event);
+		});
+		expect(event.defaultPrevented).toBe(true);
+		expect(choose).toHaveBeenCalledWith("/work/repo");
+	});
 	it("remembers the folder once the add resolves", async () => {
 		await addFolder(() => Promise.resolve());
 		expect(recentSources()).toEqual(["/work/repo"]);
@@ -139,6 +170,16 @@ describe("AddProjectDialog recents", () => {
 			body?.contains(document.body.querySelector("#add-project-form")),
 		).toBe(true);
 		expect(body?.contains(submit)).toBe(false);
-		expect(submit.textContent).toBe("Add");
+		expect(submit.firstChild?.textContent).toBe("Add");
+		const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+		expect(submit.getAttribute("aria-keyshortcuts")).toBe(
+			mac ? "Meta+Enter" : "Control+Enter",
+		);
+		expect(submit.querySelector("kbd")?.textContent).toBe(
+			mac ? "Cmd Enter" : "Ctrl Enter",
+		);
+		expect(submit.querySelector("kbd")?.getAttribute("aria-hidden")).toBe(
+			"true",
+		);
 	});
 });

@@ -52,6 +52,24 @@ describe("contextHint", () => {
 });
 
 describe("ContextControl", () => {
+	it("keeps the mode word accessible when visually hidden on phones", async () => {
+		await act(async () =>
+			root.render(
+				<ContextControl
+					choice={{ used: 1200, canCompact: true }}
+					compact={false}
+					onCompact={() => {}}
+					onBreakdown={() => {}}
+				/>,
+			),
+		);
+		const word = [...(button()?.querySelectorAll("span") ?? [])].find(
+			(span) => span.textContent === "Keep",
+		);
+		expect(button()?.textContent).toBe("Keep1k");
+		expect(word?.classList.contains("max-sm:sr-only")).toBe(true);
+		expect(word?.getAttribute("aria-hidden")).toBeNull();
+	});
 	it("a click toggles to Compact, and a long press opens the breakdown without toggling", async () => {
 		const onCompact = vi.fn();
 		const onBreakdown = vi.fn();

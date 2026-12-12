@@ -221,6 +221,19 @@ const render = async () => {
 };
 
 describe("Add agent tiles (#907)", () => {
+	it("keeps the footer outside the scrolling body", async () => {
+		await render();
+		const panel = q("add-agent-dialog");
+		const body = panel?.querySelector(".min-h-0.flex-1.overflow-y-auto");
+		const next = q("add-agent-next");
+		expect(panel?.classList.contains("flex")).toBe(true);
+		expect(panel?.classList.contains("flex-col")).toBe(true);
+		expect(panel?.classList.contains("overflow-hidden")).toBe(true);
+		expect(body?.contains(q("step-list"))).toBe(false);
+		expect(body).not.toBeNull();
+		expect(next).not.toBeNull();
+		expect(body?.contains(next)).toBe(false);
+	});
 	it("names each supported agent's state in a neutral word, plus Local ACP command", async () => {
 		await render();
 		expect(q("add-agent-tile-claude-code-state")?.textContent).toBe("Ready");
