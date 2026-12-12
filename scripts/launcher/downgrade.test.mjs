@@ -238,6 +238,16 @@ for (const [what, args] of [
 }
 
 function migrated(workspace, names) {
+	writeFileSync(
+		join(workspace, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "00000000-0000-4000-8000-000000000001",
+			port: 3000,
+			createdBy: "0.6.0",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+	);
 	const db = new DatabaseSync(join(workspace, "prismalens.db"));
 	db.exec(
 		'CREATE TABLE "_prisma_migrations" ("id" TEXT PRIMARY KEY, "checksum" TEXT, "finished_at" DATETIME, "migration_name" TEXT, "logs" TEXT, "rolled_back_at" DATETIME, "started_at" DATETIME, "applied_steps_count" INTEGER)',

@@ -178,6 +178,16 @@ test("a switch to a runtime older than the workspace database is refused before 
 	};
 	const workspace = join(dir, "ws");
 	mkdirSync(workspace);
+	writeFileSync(
+		join(workspace, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "00000000-0000-4000-8000-000000000001",
+			port: 3000,
+			createdBy: "0.6.0",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+	);
 	database(join(workspace, "prismalens.db"), [
 		"20260901000000_init",
 		"20261117000000_threads",
