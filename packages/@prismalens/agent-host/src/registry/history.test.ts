@@ -43,6 +43,7 @@ class Home {
 	readonly P;
 	readonly files = new Map<string, Entry>();
 	readonly dirs = new Set<string>();
+	readonly dirTimes = new Map<string, number>();
 	readonly dbs = new Map<string, string>();
 	readonly opened: string[] = [];
 	readonly heads: { path: string; maxBytes: number }[] = [];
@@ -59,8 +60,9 @@ class Home {
 		return this;
 	}
 
-	dir(p: string) {
+	dir(p: string, mtimeMs = NOW) {
 		this.dirs.add(this.key(p));
+		this.dirTimes.set(this.key(p), mtimeMs);
 		return this;
 	}
 
@@ -103,7 +105,7 @@ class Home {
 			this.opened.push(k);
 			const f = this.files.get(k);
 			if (f) return { mtimeMs: f.mtimeMs, isFile: true, isDirectory: false };
-			if (this.isDir(k)) return { mtimeMs: NOW, isFile: false, isDirectory: true };
+			if (this.isDir(k)) return { mtimeMs: this.dirTimes.get(k) ?? NOW, isFile: false, isDirectory: true };
 			return null;
 		},
 		readHead: (p, maxBytes) => {
@@ -433,15 +435,11 @@ describe("history order", () => {
 
 	it("reads the Claude bucket with the newest mtime first", async () => {
 		const h = new Home("linux");
+		h.dir("/home/u/.claude/projects/old", NOW - DAY);
+		h.dir("/home/u/.claude/projects/new", NOW);
 		h.file("/home/u/.claude/projects/old/s.jsonl", line({ cwd: "/w/old" }), NOW - DAY);
 		h.file("/home/u/.claude/projects/new/s.jsonl", line({ cwd: "/w/new" }), NOW);
-		const deps = h.deps({}, "/home/u");
-		const stat = deps.fs.stat;
-		deps.fs = { ...deps.fs, stat: (p) => {
-			const result = stat(p);
-			return result && p.endsWith("/old") ? { ...result, mtimeMs: NOW - DAY } : result;
-		} };
-		(await reader("claude-code"))(deps);
+		(await reader("claude-code"))(h.deps({}, "/home/u"));
 		expect(h.heads.map((v) => v.path)).toEqual(["/home/u/.claude/projects/new/s.jsonl", "/home/u/.claude/projects/old/s.jsonl"]);
 	});
 });
