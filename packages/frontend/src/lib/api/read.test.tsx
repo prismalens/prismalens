@@ -10,7 +10,7 @@ import { renderHookWithApp, renderWithApp } from "@/test/render";
 import { all, type Read, useRead } from "./read";
 
 describe("read adapter", () => {
-	it("reports a disabled query as disabled", async () => {
+	it("renders the disabled slot for a disabled query @behaviour:read#disabled", async () => {
 		const app = await renderHookWithApp(() =>
 			useRead(
 				"item",
@@ -22,6 +22,19 @@ describe("read adapter", () => {
 			),
 		);
 		expect(app.result.current).toEqual({ status: "disabled" });
+		const view = await renderWithApp(
+			<ReadView
+				read={app.result.current}
+				failed="Problem"
+				empty="No items"
+				disabled="Unavailable"
+			>
+				{() => "Items"}
+			</ReadView>,
+		);
+		const wrapper = view.container.querySelector('[data-behaviour="read"]');
+		expect(wrapper?.getAttribute("data-state")).toBe("disabled");
+		expect(wrapper?.textContent).toBe("Unavailable");
 	});
 
 	it("keeps a first failure visible while retry is in flight", async () => {
