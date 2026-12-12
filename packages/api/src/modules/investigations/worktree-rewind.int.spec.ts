@@ -5,6 +5,7 @@
  * Real-git tests for edit-and-rewind's file operations (#1193): rewind, undo, restore of an
  * interrupted operation, and the write-time checks, on a temp repo with turn snapshots.
  */
+import { openTestHome } from "../../../test/home-fixture.js";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -125,9 +126,11 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		return { op, r };
 	};
 
+	let restoreHome: () => void;
+
 	beforeEach(() => {
 		baseDir = mkdtempSync(join(tmpdir(), "pl-rewind-spec-"));
-		process.env.PRISMALENS_HOME = join(baseDir, "data");
+		restoreHome = openTestHome(join(baseDir, "data")).restore;
 		runId = "11111111-2222-4333-8444-666666666666";
 		loc = join(baseDir, "wt");
 		root = join(loc, `pl-${runId}`);
@@ -159,6 +162,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 	});
 
 	afterEach(() => {
+		restoreHome();
 		fsHooks.lstat = null;
 		rmSync(baseDir, { recursive: true, force: true });
 	});

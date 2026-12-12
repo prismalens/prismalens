@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -115,7 +116,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("no linked repo: an UNMAPPED scratch dir under the app-data dir, and it exists on disk", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const ports = fakePorts({ incidentRepos: vi.fn(async () => []) });
 			const ws = await resolveWorkspace(minimalData(), ports);
@@ -132,7 +133,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a linked repo: snapshotWith gets sourceKind/url/connectionId/defaultBranch and a dest in the run workspace location (#925), cwd is the snapshot path plus subPath, and the note names the commit", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => {
 				mkdirSync(join(dest, "services", "api"), { recursive: true });
@@ -180,7 +181,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a linked repo with no subPath: cwd is the snapshot path itself", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const ports = fakePorts({
 				incidentRepos: vi.fn(async () => [
@@ -219,7 +220,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a repo whose subPath is a junction to an outside dir throws escapes the snapshot and is skipped (#848)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-junction-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const repoDir = join(tmp, "worktrees", "pl-inv-1");
 			const outsideDir = join(tmp, "outside");
@@ -264,7 +265,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	it("rebuildWorkspace rejects when snapshot restores a link making cwd escape, and leaves missing dir uncreated (OBJ-001)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-esc-"));
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-outside-esc-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "runs", "inv-1");
 			const repoDir = join(runDir, "repo");
@@ -309,7 +310,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("rebuildWorkspace succeeds and cwd exists when linked is a real directory (OBJ-001 control)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-ctrl-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "runs", "inv-1");
 			const repoDir = join(runDir, "repo");
@@ -351,7 +352,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	describe("rebuildWorkspace creates no folder but the run's own unmapped/ (OBJ-020 #848)", () => {
 		function rebuild(cwd: (runDir: string) => string) {
 			const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-own-"));
-			vi.stubEnv("PRISMALENS_HOME", tmp);
+			openTestHome(tmp);
 			const runDir = join(tmp, "runs", "inv-1");
 			const ws: RunWorkspace = { layout: "unmapped", cwd: cwd(runDir), repos: [] };
 			return {
@@ -389,7 +390,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a multi-repository follow-up rebuild whose primary repo has a missing subPath rejects even though the recorded cwd exists (OBJ-023 #848)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-subpath-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "runs", "inv-1");
 			const reposDir = join(runDir, "repos");
@@ -442,7 +443,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a multi-repository follow-up rebuild whose SECONDARY repo has a missing subPath rejects although the primary's is there (OBJ-023 #848)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-subpath-2nd-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const reposDir = join(tmp, "runs", "inv-1", "repos");
 			mkdirSync(reposDir, { recursive: true });
@@ -487,7 +488,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	it("resolveWorkspace with subPath 'linked/missing' over a junction link skips the repo with code failed (OBJ-001)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-resolve-junction-"));
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-outside-res-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const repoDir = join(tmp, "worktrees", "pl-inv-1");
 			const linked = join(repoDir, "linked");
@@ -530,7 +531,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 	it("a linked repo with no connectionId: snapshotWith gets a null connectionId", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const snapshot = cloneAs(async () => ({
 				path: "/app-data/repos/github.com/acme/x",
@@ -581,7 +582,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("two services with different repos: repos/api and repos/worker, cwd is their parent, the note names both commits", async () => {
-			vi.stubEnv("PRISMALENS_HOME", appData);
+			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => {
 				if (dest.endsWith("worker")) mkdirSync(join(dest, "svc", "jobs"), { recursive: true });
 				return at(dest);
@@ -612,7 +613,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("a repo that cannot be copied is skipped and named in the note; a primary's failure leads the note (#848)", async () => {
-			vi.stubEnv("PRISMALENS_HOME", appData);
+			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => {
 				if (dest.endsWith("worker")) throw new Error("repository not found");
 				return at(dest);
@@ -648,7 +649,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("one repository linked by two services is cloned once with both service names", async () => {
-			vi.stubEnv("PRISMALENS_HOME", appData);
+			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => at(dest));
 			const ports = fakePorts({
 				incidentRepos: vi.fn(async () => [
@@ -666,7 +667,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("two repos with the same folder name: the second gets -2", async () => {
-			vi.stubEnv("PRISMALENS_HOME", appData);
+			openTestHome(appData);
 			const snapshot = cloneAs(async (_src: unknown, dest: string) => at(dest));
 			const ports = fakePorts({
 				incidentRepos: vi.fn(async () => [
@@ -682,7 +683,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("a repo whose folder name is a hidden agent config directory gets a safe name", async () => {
-			vi.stubEnv("PRISMALENS_HOME", appData);
+			openTestHome(appData);
 			const ports = fakePorts({
 				incidentRepos: vi.fn(async () => [
 					repo("https://github.com/acme/.gemini", "checkout"),
@@ -697,7 +698,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("the run records the workspace on the row and hands the prompt every repo", async () => {
-			vi.stubEnv("PRISMALENS_HOME", mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
+			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
 			const updateStatus = vi.fn(async () => true);
 			const ports = fakePorts({
 				updateStatus,
@@ -746,7 +747,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		});
 
 		it("keeps the harness's last usage_update on the row, and writes nothing for a harness that sends none", async () => {
-			vi.stubEnv("PRISMALENS_HOME", mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
+			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
 			const usage = (used: number) => ({ used, size: 400_000, at: "2026-10-20T09:00:00.000Z" });
 			const recordUsage = vi.fn(async () => {});
 			const ports = fakePorts({ recordUsage, snapshotWith: cloneAs(async (_src: unknown, dest: string) => at(dest)) });
@@ -779,7 +780,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 		it("T17b: a follow-up re-records the workspace with the credential the rebuild resolved", async () => {
 			const tmp = mkdtempSync(join(os.tmpdir(), "pl-followup-"));
-			vi.stubEnv("PRISMALENS_HOME", tmp);
+			openTestHome(tmp);
 			const runDir = join(tmp, "runs", "inv-followup");
 			mkdirSync(runDir, { recursive: true });
 			// A follow-up refuses when the harness binary is missing; CI has no opencode.
@@ -1259,7 +1260,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 
 	it("deletes runs/<id>/repo when the job ends and keeps the transcript", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-reap-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const runDir = join(tmp, "runs", "inv-reap");
 			mkdirSync(join(runDir, "repo"), { recursive: true });
@@ -1455,7 +1456,7 @@ describe("follow-up on a finished run (#747)", () => {
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-followup-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		const bin = join(tmp, "bin");
 		mkdirSync(bin);
 		writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });
@@ -2109,7 +2110,7 @@ describe("follow-up on a finished run (#747)", () => {
 	});
 
 	it("a multi-repo handoff puts the transcript where the agent starts, ignored by git, and the worktrees still release (#918)", async () => {
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		// This block puts a stub bin dir on PATH; git is the real one.
 		vi.stubEnv("PATH", SYSTEM_PATH);
 		const src = mkdtempSync(join(os.tmpdir(), "pl-handoff-src-"));
@@ -2597,7 +2598,7 @@ describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-prerun-run-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({
 			failureKind: null,
@@ -2949,7 +2950,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-toolsserver-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		const bin = join(tmp, "bin");
 		mkdirSync(bin);
 		writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });
@@ -3197,7 +3198,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			},
 		);
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-events-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			await runInvestigationJob(
 				{ id: "job-events", investigationId: "inv-1", attempts: 1 },
@@ -3234,7 +3235,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		vi.useFakeTimers();
 		try {
 			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-budget-"));
-			vi.stubEnv("PRISMALENS_HOME", tmpDir);
+			openTestHome(tmpDir);
 			const repoUrls = Array.from({ length: 8 }, (_, i) => `https://github.com/acme/repo-${i}`);
 			let abortedSignal: AbortSignal | undefined;
 
@@ -3284,7 +3285,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		vi.useFakeTimers();
 		try {
 			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-budget-log-"));
-			vi.stubEnv("PRISMALENS_HOME", tmpDir);
+			openTestHome(tmpDir);
 			const ports = fakePorts({
 				incidentRepos: vi.fn(async () => [makeRepo("https://github.com/acme/repo-0", "svc-0")]),
 				snapshotWith: vi.fn(
@@ -3328,7 +3329,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		writeFileSync(join(src, "a.txt"), "v1");
 		git(["add", "a.txt"]);
 		git(["-c", "user.email=t@t", "-c", "user.name=T", "commit", "-q", "-m", "init"]);
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		let open = () => {};
 		const gate = new Promise<void>((r) => {
 			open = r;
@@ -3374,7 +3375,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 	it("checkout cancel: a run signal already aborted starts no clone and ends cancelled at once (#848)", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-precancel-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			const snapshotWith = vi.fn(async () => new Promise<never>(() => {}));
 			const ports = fakePorts({
@@ -3397,7 +3398,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 	it("checkout guard: 40 repos -> 32 attempted, 8 skipped as guard", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-guard-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			const repoUrls = Array.from({ length: 40 }, (_, i) => `https://github.com/acme/repo-${i}`);
 			const snapshotWith = vi.fn(async (ref: any, dest: string) => {
@@ -3426,7 +3427,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 	it("checkout failure: primary-only failure has valid cwd, note, report line, and conductRun is called", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-primary-fail-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
@@ -3471,7 +3472,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 	it("checkout failure: all-checkouts failure has valid cwd, note, report line, and conductRun is called", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-all-fail-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
@@ -3520,7 +3521,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 	it("checkout failure: primary failure with a working secondary promotes secondary, has valid cwd, note, and conductRun called", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-sec-ok-"));
-		vi.stubEnv("PRISMALENS_HOME", tmpDir);
+		openTestHome(tmpDir);
 		try {
 			mocks.conductRun.mockReset();
 			mocks.conductRun.mockImplementation(async (opts: { cwd: string }) => {
@@ -3576,7 +3577,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		it(`deadline: non-settling ${portName} still lets conductRun start within its bound plus 1 s`, { timeout: 2000 }, async () => {
 			vi.useFakeTimers();
 			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-dl-"));
-			vi.stubEnv("PRISMALENS_HOME", tmpDir);
+			openTestHome(tmpDir);
 			try {
 				mocks.conductRun.mockReset();
 				mocks.conductRun.mockResolvedValue({
@@ -3646,7 +3647,7 @@ describe("a service check with no incident (#979)", () => {
 
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-check-run-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({ failureKind: null, report: { summary: "all quiet", rootCause: null, nextSteps: [] } });
 	});
@@ -3761,7 +3762,7 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-sched-run-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({ failureKind: null, report: { summary: "ok", rootCause: null, nextSteps: [] } });
 	});
@@ -3885,7 +3886,7 @@ describe("a project, service or no-subject thread (#1020)", () => {
 
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-thread-run-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		mocks.conductRun.mockReset();
 		mocks.conductRun.mockResolvedValue({ failureKind: null, report: null, error: null });
 	});
@@ -4165,7 +4166,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 		let tmp: string;
 		beforeEach(() => {
 			tmp = mkdtempSync(join(os.tmpdir(), "pl-clock-"));
-			vi.stubEnv("PRISMALENS_HOME", tmp);
+			openTestHome(tmp);
 			const bin = join(tmp, "bin");
 			mkdirSync(bin);
 			writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });

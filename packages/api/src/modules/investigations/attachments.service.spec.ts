@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +45,7 @@ describe("AttachmentsService (R4.3)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-attach-"));
-		vi.stubEnv("PRISMALENS_HOME", dir);
+		openTestHome(dir);
 		rows = [];
 		timeline.create.mockClear();
 	});

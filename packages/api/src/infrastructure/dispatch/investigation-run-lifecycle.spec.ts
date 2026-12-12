@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
@@ -203,7 +204,7 @@ describe("run CANCEL path", () => {
 	it("a shutdown abort before the harness starts writes no end either (#981 OBJ-002)", async () => {
 		mocks.conductRun.mockReset();
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const controller = new AbortController();
 			const updateStatus = vi.fn(async () => true);
@@ -282,7 +283,7 @@ describe("cancel during the snapshot (#605 edge 23)", () => {
 	it("an abort while cloning persists 'cancelled', never 'failed', and the harness never starts", async () => {
 		mocks.conductRun.mockReset();
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const controller = new AbortController();
 			const updateStatus = vi.fn(async () => true);
@@ -325,7 +326,7 @@ describe("#331 workspace record (in-process run)", () => {
 
 	it("a mapped service: the timeline names the directory, and says it was mapped", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		try {
 			const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
 			const snapshot = cloneAs(async (_src, dest) => {
@@ -613,7 +614,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-settle-"));
-		vi.stubEnv("PRISMALENS_HOME", tmp);
+		openTestHome(tmp);
 		const bin = join(tmp, "bin");
 		mkdirSync(bin);
 		writeFileSync(join(bin, "opencode"), "#!/bin/sh\n", { mode: 0o755 });

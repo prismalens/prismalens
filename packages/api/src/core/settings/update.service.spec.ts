@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,7 +25,7 @@ beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-update-"));
 	dataDir = join(workspace, "prismalens");
 	saved = { ...process.env };
-	process.env.PRISMALENS_HOME = workspace;
+	openTestHome(workspace);
 	// A fresh cache that already knows NEXT, so nothing asks GitHub.
 	writeFileSync(
 		join(workspace, "update-check.json"),

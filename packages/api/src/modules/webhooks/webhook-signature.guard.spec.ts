@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,7 +42,7 @@ describe("WebhookSignatureGuard secret drift (#605 edge 14)", () => {
 
 	beforeEach(() => {
 		workspace = mkdtempSync(join(tmpdir(), "pl-webhook-"));
-		vi.stubEnv("PRISMALENS_HOME", workspace);
+		openTestHome(workspace);
 		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 		error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
 	});

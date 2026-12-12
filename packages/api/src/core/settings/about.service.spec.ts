@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,15 +21,13 @@ function github(sumsAttached: boolean): typeof fetch {
 }
 
 let workspace: string;
-let before: string | undefined;
+let restoreHome: () => void;
 beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-about-"));
-	before = process.env.PRISMALENS_HOME;
-	process.env.PRISMALENS_HOME = workspace;
+	restoreHome = openTestHome(workspace).restore;
 });
 afterEach(() => {
-	if (before === undefined) delete process.env.PRISMALENS_HOME;
-	else process.env.PRISMALENS_HOME = before;
+	restoreHome();
 	rmSync(workspace, { recursive: true, force: true });
 });
 

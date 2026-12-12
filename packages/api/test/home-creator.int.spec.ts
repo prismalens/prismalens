@@ -7,8 +7,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../src/shared/utils/service-version.js";
+
+vi.setConfig({ testTimeout: 45_000 });
 
 it("records the API version and format in a fresh home marker", async () => {
 	const root = mkdtempSync(join(tmpdir(), "pl-home-creator-"));

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Where a git URL is cloned once, and moving that folder (#925), on real git. */
+import { openTestHome } from "../../../test/home-fixture.js";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -30,7 +31,7 @@ const git = (args: string[], cwd: string) =>
 	execFileSync("git", args, { cwd, env: GIT_ENV }).toString().trim();
 
 let tmp: string;
-let saved: string | undefined;
+let restoreHome: () => void;
 
 /** A file:// remote with one commit on main. */
 function remote(): string {
@@ -55,8 +56,7 @@ const snap = (url: string, dest: string, run: string) =>
 
 beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "pl-copies-"));
-	saved = process.env.PRISMALENS_HOME;
-	process.env.PRISMALENS_HOME = join(tmp, "app");
+	restoreHome = openTestHome(join(tmp, "app")).restore;
 	setMirrorLocations(null);
 	// Remove unless changed, so a released worktree lets go of its copy (the default keeps it).
 	setRunWorkspaceSource({
@@ -71,8 +71,7 @@ beforeEach(() => {
 afterEach(() => {
 	setRunWorkspaceSource(null);
 	setMirrorLocations(null);
-	if (saved === undefined) delete process.env.PRISMALENS_HOME;
-	else process.env.PRISMALENS_HOME = saved;
+	restoreHome();
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 });
 

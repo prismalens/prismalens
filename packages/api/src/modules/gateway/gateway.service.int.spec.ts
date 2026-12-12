@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../test/home-fixture.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -1982,8 +1983,8 @@ describe("read tools for the coding agent (#848)", () => {
 		let dir: string;
 		beforeEach(() => {
 			dir = mkdtempSync(join(tmpdir(), "pl-att-"));
+			openTestHome(dir);
 			mkdirSync(join(dir, "attachments"));
-			vi.stubEnv("PRISMALENS_HOME", dir);
 			writeFileSync(join(dir, "attachments", "att-1"), "ERROR pool exhausted\n");
 			writeFileSync(
 				join(dir, "attachments", "att-big"),
