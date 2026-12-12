@@ -23,6 +23,7 @@ import {
 	autoInstallBlockedBy,
 	effectiveUpdateChannel,
 	getAppDataDir,
+	homeFile,
 	installChannel,
 	installerArgv,
 	installerDataDir,
@@ -33,6 +34,7 @@ import {
 	RESTART_EXIT_CODE,
 	releaseNotesFor,
 	resolvePort,
+	UPDATE_PATHS,
 	underServiceManager,
 	updateCheckDisabledBy,
 	updateOwner,
@@ -41,6 +43,7 @@ import {
 } from "@prismalens/config";
 import type {
 	About,
+	QuitCheck,
 	UpdateAutoInstall,
 	UpdateInstallAvailability,
 	UpdateInstallStatus,
@@ -195,6 +198,15 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			create: { key: PREFS_KEY, value, type: "json", category: "general" },
 		});
 		return this.aboutFor(host);
+	}
+
+	/**
+	 * Drains admission first, so no turn can start between this answer and the backend's exit;
+	 * the desktop stops the backend right after asking.
+	 */
+	async quitCheck(): Promise<QuitCheck> {
+		this.admission?.drain();
+		return { decision: (await this.live()) ? "busy" : "idle" };
 	}
 
 	/** A run is live: one this loop holds, or a row still marked running. */
@@ -425,9 +437,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			platform: this.platform,
 			uid: process.getuid?.() ?? 0,
 		};
-		const cfgPath = join(workspaceDir, "update-handoff.json");
 		try {
-			writeFileSync(join(workspaceDir, RESULT_FILE), "{}\n");
+			const cfgPath = homeFile(workspaceDir, UPDATE_PATHS.handoff);
+			writeFileSync(homeFile(workspaceDir, RESULT_FILE), "{}\n");
 			writeFileSync(cfgPath, JSON.stringify(cfg));
 			const child = this.spawnImpl(
 				process.execPath,

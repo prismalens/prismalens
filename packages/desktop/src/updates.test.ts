@@ -13,6 +13,7 @@ const release = vi.hoisted(() => ({
 	nightlyStarted: () => {},
 	finishNightly: Promise.resolve(),
 	checks: [] as string[],
+	feedCalls: [] as unknown[],
 	stableFails: false,
 	available: true,
 	waitForCheck: Promise.resolve(),
@@ -30,6 +31,13 @@ vi.mock("electron-updater", async () => {
 		channel = "latest";
 		version = "";
 		autoDownload = true;
+		feed: unknown;
+
+		setFeedURL(value: unknown) {
+			if ((value as { url?: string }).url === "not a URL") throw new Error("invalid URL");
+			this.feed = value;
+			release.feedCalls.push(value);
+		}
 
 		async checkForUpdates() {
 			const channel = this.channel;
@@ -37,7 +45,7 @@ vi.mock("electron-updater", async () => {
 			await release.waitForCheck;
 			if (channel === "latest" && release.stableFails)
 				throw new Error("stable lookup unavailable");
-			this.version = channel === "nightly" ? release.nightly : release.stable;
+			this.version = (this.feed as { url?: string } | undefined)?.url === "https://example.test/feed" ? "9.8.7" : channel === "nightly" ? release.nightly : release.stable;
 			return {
 				isUpdateAvailable: release.available,
 				updateInfo: { version: this.version },
@@ -181,4 +189,44 @@ it.skipIf(process.platform === "darwin")("installs the stable artifact when Stab
 		if (resources) Object.defineProperty(process, "resourcesPath", resources);
 		else Reflect.deleteProperty(process, "resourcesPath");
 	}
+});
+
+
+it("uses the trimmed generic feed override for update checks", async () => {
+ const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+ Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+ vi.stubEnv("PRISMALENS_UPDATE_FEED", "  https://example.test/feed  ");
+ vi.resetModules();
+ release.feedCalls = [];
+ try {
+  const updates = await import("./updates.js");
+  expect(updates.UPDATE_FEED).toBe("https://example.test/feed");
+  expect(await updates.checkUpdate("scoop", "stable")).toMatchObject({ kind: "found", update: { version: "9.8.7" } });
+  expect(release.feedCalls).toEqual([{ provider: "generic", url: "https://example.test/feed" }]);
+ } finally {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+  if (resources) Object.defineProperty(process, "resourcesPath", resources);
+  else Reflect.deleteProperty(process, "resourcesPath");
+ }
+});
+
+
+it("returns failed when the feed override is invalid", async () => {
+ const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+ Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+ vi.stubEnv("PRISMALENS_UPDATE_FEED", "not a URL");
+ vi.resetModules();
+ const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+ try {
+  const updates = await import("./updates.js");
+  expect(await updates.checkUpdate("scoop", "stable")).toEqual({ kind: "failed" });
+  expect(warn).toHaveBeenCalledExactlyOnceWith("Desktop update check failed", new Error("invalid URL"));
+ } finally {
+  warn.mockRestore();
+  vi.unstubAllEnvs();
+  vi.resetModules();
+  if (resources) Object.defineProperty(process, "resourcesPath", resources);
+  else Reflect.deleteProperty(process, "resourcesPath");
+ }
 });

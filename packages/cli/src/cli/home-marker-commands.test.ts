@@ -50,5 +50,5 @@ it("upgrade refuses the installed service's legacy workspace before changing its
 	expect(h.log.error).toHaveBeenCalledWith(`${h.serviceHome} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with "pl reset --set-aside" (renames it to ${h.serviceHome}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.`);
 	expect(readdirSync(h.serviceHome)).toEqual(["prismalens.db"]);
 	expect(readFileSync(join(h.serviceHome, "prismalens.db"), "utf8")).toBe("legacy bytes");
-	expect(existsSync(join(h.serviceHome, "update-channel.json"))).toBe(false);
+	expect(existsSync(join(h.serviceHome, "config/channel.json"))).toBe(false);
 });

@@ -26,13 +26,16 @@ beforeEach(() => {
 	dataDir = join(workspace, "prismalens");
 	saved = { ...process.env };
 	openTestHome(workspace);
+	mkdirSync(join(workspace, "config"), { recursive: true });
+	mkdirSync(join(workspace, "cache/update"), { recursive: true });
+	mkdirSync(join(workspace, "state/update"), { recursive: true });
 	// A fresh cache that already knows NEXT, so nothing asks GitHub.
 	writeFileSync(
-		join(workspace, "update-check.json"),
+		join(workspace, "cache/update/check.json"),
 		JSON.stringify({ checkedAt: Date.now(), latest: NEXT }),
 	);
 	writeFileSync(
-		join(workspace, "release-notes.json"),
+		join(workspace, "cache/update/release-notes.json"),
 		JSON.stringify({ version: NEXT, notes: "## New", publishedAt: "2026-11-01T00:00:00Z", fetchedAt: Date.now() }),
 	);
 });
@@ -190,7 +193,7 @@ describe("UpdateService.install refusals", () => {
 		const discovery = pauseDiscovery(about);
 		const attempt = s.install(NEXT, true);
 		await discovery.checking;
-		writeFileSync(join(workspace, "update-channel.json"), '{"channel":"nightly"}\n');
+		writeFileSync(join(workspace, "config/channel.json"), '{"channel":"nightly"}\n');
 		discovery.resume();
 		await expect(attempt).rejects.toMatchObject({
 			code: "CONFLICT",
@@ -236,7 +239,7 @@ describe("UpdateService.install", () => {
 		expect(end.phase).toBe("restarting");
 		expect(admission.draining).toBe(true);
 		expect(handoff).toHaveBeenCalledOnce();
-		const cfg = JSON.parse(readFileSync(join(workspace, "update-handoff.json"), "utf8"));
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg).toMatchObject({ from: CURRENT, to: NEXT, mode: "terminal", pid: process.pid });
 		expect(cfg.upArgs).toContain("--no-open");
 		expect(cfg.healthUrl).toBe("http://127.0.0.1:3999/health");
@@ -276,7 +279,7 @@ describe("UpdateService.install", () => {
 	it("reports a handoff that failed after the old process exited", () => {
 		const { s } = service({});
 		writeFileSync(
-			join(workspace, "update-result.json"),
+			join(workspace, "state/update/result.json"),
 			JSON.stringify({ from: CURRENT, to: NEXT, result: "failed", reason: "it never answered", at: "x" }),
 		);
 		expect(s.getStatus()).toMatchObject({ phase: "failed", version: NEXT, error: "it never answered" });
@@ -309,11 +312,11 @@ describe("About with the update controls", () => {
 		expect(about.checkForUpdates).toBe(false);
 	});
 
-	it("writes update-channel.json on npm install when channel nightly requested and returns updated About from the nightly cache", async () => {
+	it("writes the channel preference on npm install when channel nightly requested and returns updated About from the nightly cache", async () => {
 		const { s } = service({ channel: "npm" });
 		// A fresh nightly answer, so the save never asks npm or GitHub; a fetch would throw.
 		writeFileSync(
-			join(workspace, "update-check.json"),
+			join(workspace, "cache/update/check.json"),
 			JSON.stringify({ checkedAt: Date.now(), latest: "99.0.0-nightly.20261111.1", channel: "nightly" }),
 		);
 		s.fetchImpl = (() => {
@@ -321,7 +324,7 @@ describe("About with the update controls", () => {
 		}) as unknown as typeof fetch;
 		const about = await s.setPrefs({ channel: "nightly" }, true);
 		const file = JSON.parse(
-			readFileSync(join(workspace, "update-channel.json"), "utf8"),
+			readFileSync(join(workspace, "config/channel.json"), "utf8"),
 		);
 		expect(file).toEqual({ channel: "nightly" });
 		expect(about.updateChannel?.current).toBe("nightly");
@@ -331,18 +334,18 @@ describe("About with the update controls", () => {
 
 	it("status names the in-app nightly switch once the channel is nightly", async () => {
 		const { s } = service({ channel: "npm" });
-		writeFileSync(join(workspace, "update-channel.json"), '{"channel":"nightly"}\n');
+		writeFileSync(join(workspace, "config/channel.json"), '{"channel":"nightly"}\n');
 		expect(s.getStatus().upgradeCommand).toBe("pl upgrade --channel nightly");
 	});
 
  it("saves nightly for the installer and uses the nightly archive from its update check", async () => {
   const nightly = "99.0.0-nightly.20261207.1";
   const { s, installer } = service({ spawn: fakeInstaller(0, undefined, nightly) });
-  writeFileSync(join(workspace, "update-check.json"), JSON.stringify({
+  writeFileSync(join(workspace, "cache/update/check.json"), JSON.stringify({
    checkedAt: Date.now(), latest: "99.0.0-nightly.20261207.1", channel: "nightly",
   }));
   const about = await s.setPrefs({ channel: "nightly" }, true);
-  expect(JSON.parse(readFileSync(join(workspace, "update-channel.json"), "utf8"))).toEqual({ channel: "nightly" });
+  expect(JSON.parse(readFileSync(join(workspace, "config/channel.json"), "utf8"))).toEqual({ channel: "nightly" });
   expect(about.updateChannel?.current).toBe("nightly");
   expect(about.update.latest).toBe("99.0.0-nightly.20261207.1");
   expect(about.update.available).toBe(true);
@@ -375,7 +378,7 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 		const { s } = spawned("native-nsis");
 		// A fresh nightly answer, so the save asks GitHub nothing.
 		writeFileSync(
-			join(workspace, "update-check.json"),
+			join(workspace, "cache/update/check.json"),
 			JSON.stringify({
 				checkedAt: Date.now(),
 				latest: "99.0.0-nightly.20991111.1",
@@ -387,7 +390,7 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 		}) as unknown as typeof fetch;
 		const about = await s.setPrefs({ channel: "nightly" }, true);
 		expect(
-			readFileSync(join(workspace, "update-channel.json"), "utf8"),
+			readFileSync(join(workspace, "config/channel.json"), "utf8"),
 		).toBe('{"channel":"nightly"}\n');
 		expect(about.updateChannel?.current).toBe("nightly");
 		expect(about.updateChannel?.nightlyBlockedBy).toBe(null);
@@ -405,7 +408,7 @@ describe("UpdateService in a backend the app spawned (#1239)", () => {
 					"PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
 			});
 			expect(() =>
-				readFileSync(join(workspace, "update-channel.json"), "utf8"),
+				readFileSync(join(workspace, "config/channel.json"), "utf8"),
 			).toThrow(/ENOENT/);
 		},
 	);
@@ -442,7 +445,7 @@ describe("autoInstallTick", () => {
 	it("checks for and installs an idle update without a browser or a cached release", async () => {
 		const { s, about, installer, settings } = service({});
 		settings.set("update.prefs", JSON.stringify({ autoInstall: "idle", checkForUpdates: true }));
-		writeFileSync(join(workspace, "update-check.json"), "{}");
+		writeFileSync(join(workspace, "cache/update/check.json"), "{}");
 		const fetchVersions = vi.fn<typeof fetch>(async (url) =>
 			String(url).endsWith("/SHA256SUMS")
 				? new Response(null, { status: 302 })
@@ -613,7 +616,7 @@ describe("UpdateService edges", () => {
 		s.platform = "linux";
 		await s.install(NEXT, true);
 		await settled(s);
-		const cfg = JSON.parse(readFileSync(join(workspace, "update-handoff.json"), "utf8"));
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe("systemd");
 		expect(restartExitCode()).toBe(75);
 	});
@@ -624,7 +627,7 @@ describe("UpdateService edges", () => {
 		s.platform = "linux";
 		await s.install(NEXT, true);
 		await settled(s);
-		const cfg = JSON.parse(readFileSync(join(workspace, "update-handoff.json"), "utf8"));
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe("terminal");
 		expect(restartExitCode()).toBe(0);
 	});
@@ -635,7 +638,7 @@ describe("UpdateService edges", () => {
 		const { s } = service({});
 		await s.install(NEXT, true);
 		await settled(s);
-		const cfg = JSON.parse(readFileSync(join(workspace, "update-handoff.json"), "utf8"));
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.binDir).toBe("/home/me/.local/bin");
 	});
 });
@@ -694,3 +697,10 @@ describe("UpdateService keeps the running runtime", () => {
 	});
 });
 
+
+it("drains admission and reports a live admitted run as busy", async () => {
+ const { s, admission } = service({});
+ vi.spyOn(admission, "running").mockReturnValue(1);
+ expect(await s.quitCheck()).toEqual({ decision: "busy" });
+ expect(s.getStatus().draining).toBe(true);
+});

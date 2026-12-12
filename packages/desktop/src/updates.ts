@@ -22,6 +22,9 @@ const github = {
 	repo: "prismalens",
 } as const;
 
+/** Read once at start: a generic feed in place of the baked one; manifests still verify against app-update.yml's key. */
+export const UPDATE_FEED = process.env.PRISMALENS_UPDATE_FEED?.trim() || null;
+
 export interface DownloadedUpdate {
 	restart: (onFailure?: (error: Error) => void) => void;
 	setInstallOnQuit: (enabled: boolean) => void;
@@ -87,7 +90,6 @@ async function check(
 				: process.platform === "darwin"
 					? autoUpdater
 					: new NsisUpdater());
-	if (!configured) updater.setFeedURL(github);
 	updater.autoDownload = false;
 	updater.autoRunAppAfterInstall = false;
 	updater.crossOriginHeaders = () => [];
@@ -100,6 +102,10 @@ async function check(
 		return updater.checkForUpdates();
 	};
 	try {
+		// Inside the try: an invalid PRISMALENS_UPDATE_FEED throws here and must read as a failed check.
+		if (UPDATE_FEED)
+			updater.setFeedURL({ provider: "generic", url: UPDATE_FEED });
+		else if (!configured) updater.setFeedURL(github);
 		let stableFailed = false;
 		const stable =
 			channel === "nightly" && !entry.packages?.nightly.desktop

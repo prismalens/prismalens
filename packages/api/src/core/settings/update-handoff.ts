@@ -26,11 +26,12 @@ import {
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	UPDATE_PATHS,
 } from "@prismalens/config";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 
-export const RESULT_FILE = "update-result.json";
+export const RESULT_FILE = UPDATE_PATHS.result;
 
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */

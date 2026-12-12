@@ -9,12 +9,12 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { homeFile, UPDATE_PATHS } from "./home-tree.js";
 import type { InstallChannel } from "./install-channel.js";
 import { isReleaseVersion } from "./version-order.js";
 import { resolveWindowsPowerShell } from "./windows-powershell.js";
 
 const RELEASES_API = "https://api.github.com/repos/prismalens/prismalens";
-const NOTES_FILE = "release-notes.json";
 const NOTES_TTL_MS = 24 * 60 * 60 * 1000;
 const NOTES_MAX = 20_000;
 const TIMEOUT_MS = 5_000;
@@ -45,7 +45,7 @@ export function sanitiseReleaseNotes(body: string): string {
 export function readReleaseNotes(workspaceDir: string): ReleaseNotes | null {
 	try {
 		const raw = JSON.parse(
-			readFileSync(join(workspaceDir, NOTES_FILE), "utf8"),
+			readFileSync(join(workspaceDir, UPDATE_PATHS.releaseNotes), "utf8"),
 		) as Partial<ReleaseNotes>;
 		if (typeof raw.version !== "string" || typeof raw.fetchedAt !== "number")
 			return null;
@@ -102,7 +102,7 @@ export async function releaseNotesFor(
 	}
 	try {
 		writeFileSync(
-			join(workspaceDir, NOTES_FILE),
+			homeFile(workspaceDir, UPDATE_PATHS.releaseNotes),
 			`${JSON.stringify(fresh)}\n`,
 			{ mode: 0o600 },
 		);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { openHome } from "@prismalens/config";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -33,6 +34,9 @@ const TAG_URL = "https://github.com/prismalens/prismalens/releases/tag/v0.5.1";
 let workspace: string;
 beforeEach(() => {
 	workspace = mkdtempSync(join(tmpdir(), "pl-update-"));
+	openHome(workspace);
+	mkdirSync(join(workspace, "config"), { recursive: true });
+	mkdirSync(join(workspace, "cache/update"), { recursive: true });
 });
 
 describe("isNewer", () => {
@@ -132,22 +136,23 @@ describe("the cache file", () => {
 		writeCache(workspace, { checkedAt: 123, latest: "0.5.1" });
 		expect(readCache(workspace)).toEqual({ checkedAt: 123, latest: "0.5.1" });
 		expect(
-			JSON.parse(readFileSync(join(workspace, "update-check.json"), "utf8")),
+			JSON.parse(readFileSync(join(workspace, "cache/update/check.json"), "utf8")),
 		).toEqual({ checkedAt: 123, latest: "0.5.1" });
 	});
 	it("is null when absent, corrupt or the wrong shape", () => {
 		expect(readCache(workspace)).toBe(null);
-		writeFileSync(join(workspace, "update-check.json"), "not json");
+		writeFileSync(join(workspace, "cache/update/check.json"), "not json");
 		expect(readCache(workspace)).toBe(null);
 		writeFileSync(
-			join(workspace, "update-check.json"),
+			join(workspace, "cache/update/check.json"),
 			JSON.stringify({ latest: "0.5.1" }),
 		);
 		expect(readCache(workspace)).toBe(null);
 	});
 	it("never throws on an unwritable directory", () => {
+		mkdirSync(join(workspace, "cache/update/check.json"));
 		expect(() =>
-			writeCache(join(workspace, "does", "not", "exist"), {
+			writeCache(workspace, {
 				checkedAt: 1,
 				latest: null,
 			}),
@@ -293,7 +298,7 @@ describe("updateNotice", () => {
 
 	it("shows the notice line for nightly when configured and cached", async () => {
 		writeFileSync(
-			join(workspace, "update-channel.json"),
+			join(workspace, "config/channel.json"),
 			JSON.stringify({ channel: "nightly" }),
 		);
 		writeCache(workspace, {

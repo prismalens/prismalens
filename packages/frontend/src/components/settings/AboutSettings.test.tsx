@@ -511,3 +511,22 @@ describe("About workspace", () => {
 		expect(toast).toHaveBeenCalledWith({ title: "The folder did not open" });
 	});
 });
+
+it("shows the configured update feed and hides it when unset", async () => {
+	about.current = {
+		...baseAbout,
+		update: { ...baseAbout.update, feed: "https://example.test/feed" },
+	};
+	await act(async () => root.render(createElement(AboutSettings)));
+	const row = container.querySelector('[data-testid="about-update-feed"]');
+	expect(row?.textContent).toContain("Update feed");
+	expect(
+		row?.querySelector("[aria-description]")?.getAttribute("aria-description"),
+	).toBe("PRISMALENS_UPDATE_FEED");
+	expect(row?.textContent).toContain("https://example.test/feed");
+	about.current = { ...baseAbout, update: { ...baseAbout.update, feed: null } };
+	await act(async () => root.render(createElement(AboutSettings)));
+	expect(container.querySelector('[data-testid="about-update-feed"]')).toBe(
+		null,
+	);
+});

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { openHome } from "@prismalens/config";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,8 @@ beforeEach(() => {
 	const runtimeRoot = join(root, "data", "runtime");
 	for (const v of ["0.5.1", "0.6.0", "0.5.10"]) mkdirSync(join(runtimeRoot, v, "bin"), { recursive: true });
 	mkdirSync(join(root, "bin"));
+	openHome(join(root, "ws"));
+	mkdirSync(join(root, "ws", "state", "update"), { recursive: true });
 	mkdirSync(join(root, "ws", "data", "backups"), { recursive: true });
 	writeFileSync(join(root, "bin", "pl"), `#!/bin/sh\nexec "${join(runtimeRoot, "0.6.0", "bin", "pl")}" "$@"\n`);
 	writeFileSync(join(root, "data", "receipt"), "version=0.6.0\nchannel=installer\n");
@@ -118,7 +121,7 @@ describe("runHandoff", () => {
 		const result = await runHandoff(cfg, { ...d, launch });
 		expect(result.result).toBe("failed");
 		expect(result.reason?.endsWith("; could not restart 0.5.1: spawn EPERM")).toBe(true);
-		const onDisk = JSON.parse(readFileSync(join(cfg.workspaceDir, "update-result.json"), "utf8"));
+		const onDisk = JSON.parse(readFileSync(join(cfg.workspaceDir, "state/update/result.json"), "utf8"));
 		expect(onDisk.result).toBe("failed");
 		expect(onDisk.reason).toBe(result.reason);
 	});

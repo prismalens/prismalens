@@ -343,7 +343,12 @@ async function switchChannels(line, stable, nightly, written) {
 		throw new Error(
 			`pl --version printed ${still} after refused downgrade from ${nightly} to ${stable}`,
 		);
-	const channelPath = join(line.env.HOME, ".prismalens", "update-channel.json");
+	const channelPath = join(
+		line.env.HOME,
+		".prismalens",
+		"config",
+		"channel.json",
+	);
 	const saved = JSON.parse(readFileSync(channelPath, "utf8"));
 	if (saved?.channel !== "stable")
 		throw new Error(

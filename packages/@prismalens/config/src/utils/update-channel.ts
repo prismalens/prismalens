@@ -3,12 +3,13 @@
 
 /**
  * Which release channel an install follows (#1024): stable (the default) or
- * nightly. Kept in the workspace, beside the update cache, because `pl upgrade`
+ * nightly. Kept in `H/config/channel.json` because `pl upgrade`
  * runs without the API and About writes it from the API.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { homeFile, UPDATE_PATHS } from "./home-tree.js";
 import {
 	APP_OWNERS,
 	installChannel,
@@ -24,8 +25,6 @@ import { isNewer, isNightlyVersion } from "./version-order.js";
 export const UPDATE_CHANNELS = ["stable", "nightly"] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
-const CHANNEL_FILE = "update-channel.json";
-
 export function isUpdateChannel(value: unknown): value is UpdateChannel {
 	return value === "stable" || value === "nightly";
 }
@@ -40,7 +39,7 @@ export function readUpdateChannel(
 	if (isUpdateChannel(fromEnv)) return fromEnv;
 	try {
 		const raw = JSON.parse(
-			readFileSync(join(workspaceDir, CHANNEL_FILE), "utf8"),
+			readFileSync(join(workspaceDir, UPDATE_PATHS.channel), "utf8"),
 		) as { channel?: unknown };
 		return isUpdateChannel(raw?.channel) ? raw.channel : fallback;
 	} catch {
@@ -49,16 +48,15 @@ export function readUpdateChannel(
 }
 
 /**
- * Creates the workspace when absent: `pl upgrade` can run before the first `pl up`.
+ * Opens the home when absent: `pl upgrade` can run before the first `pl up`.
  * Throws when the file can't be written: a setting the user chose must not be lost silently.
  */
 export function writeUpdateChannel(
 	workspaceDir: string,
 	channel: UpdateChannel,
 ): void {
-	mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
 	writeFileSync(
-		join(workspaceDir, CHANNEL_FILE),
+		homeFile(workspaceDir, UPDATE_PATHS.channel),
 		`${JSON.stringify({ channel })}\n`,
 		{ mode: 0o600 },
 	);

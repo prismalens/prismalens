@@ -968,6 +968,8 @@ export const AboutSchema = /* @__PURE__ */ lazySchema(() =>
 				.enum(["PRISMALENS_UPDATE_CHECK", "DO_NOT_TRACK"])
 				.nullable(),
 			releaseNotesUrl: z.string().nullable(),
+			/** `PRISMALENS_UPDATE_FEED`, the feed the desktop app reads in place of GitHub's, or null when unset. */
+			feed: z.string().nullable().optional(),
 			/** The release's own notes as sanitised Markdown, or null until fetched (#1024 E). */
 			notes: z.string().nullable().optional(),
 			publishedAt: z.string().nullable().optional(),
@@ -1055,6 +1057,12 @@ export const UpdateInstallStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type UpdateInstallStatus = z.infer<typeof UpdateInstallStatusSchema>;
+
+/** Whether the desktop may install a staged update as it quits: busy while a turn runs. */
+export const QuitCheckSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ decision: z.enum(["idle", "busy"]) }),
+);
+export type QuitCheck = z.infer<typeof QuitCheckSchema>;
 
 export const UpdatePrefsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

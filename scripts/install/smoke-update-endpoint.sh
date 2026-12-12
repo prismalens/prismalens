@@ -61,7 +61,8 @@ ws="$work/ws"
 mkdir -p "$ws"
 # A 0.6 home: a folder holding other files and no home.json is refused as not a PrismaLens home.
 printf '{"format":1,"instanceId":"00000000-0000-4000-8000-000000000001","port":%s,"createdBy":"%s","createdAt":"2026-01-01T00:00:00.000Z"}\n' "$port" "$new_version" >"$ws/home.json"
-printf '{"checkedAt":%s000,"latest":"%s"}\n' "$(date +%s)" "$next" >"$ws/update-check.json"
+mkdir -p "$ws/cache/update"
+printf '{"checkedAt":%s000,"latest":"%s"}\n' "$(date +%s)" "$next" >"$ws/cache/update/check.json"
 
 env -i HOME="$work/home" PATH="$clean_path" CI=true \
 	PRISMALENS_RELEASE_BASE_URL="file://$base" PRISMALENS_INSTALLER_SCRIPT="$installer" \
@@ -98,9 +99,9 @@ done
 ! kill -0 "$old_pid" 2>/dev/null || fail "the $new_version process is still running"
 # The handoff polls /health once a second too, so its record can land just after ours.
 i=0
-until grep -q '"result":"done"' "$ws/update-result.json" 2>/dev/null; do
+until grep -q '"result":"done"' "$ws/state/update/result.json" 2>/dev/null; do
 	i=$((i + 1))
-	[ $i -lt 30 ] || { cat "$ws/update-result.json" >&2 2>/dev/null || true; fail "the handoff recorded no success"; }
+	[ $i -lt 30 ] || { cat "$ws/state/update/result.json" >&2 2>/dev/null || true; fail "the handoff recorded no success"; }
 	sleep 1
 done
 [ "$(env -i PATH="$clean_path" "$bin/pl" --version)" = "$next" ] || fail "pl --version after the restart"

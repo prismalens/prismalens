@@ -5,6 +5,7 @@
 // each run passes `--check` or relies on the faked `spawnSync`.
 
 import {
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -57,6 +58,7 @@ const NIGHTLY = "0.5.7-nightly.20261127.37";
 beforeEach(() => {
 	h.workspace = mkdtempSync(join(tmpdir(), "pl-downgrade-"));
 	openTestHome(h.workspace);
+	mkdirSync(join(h.workspace, "config"), { recursive: true });
 	vi.clearAllMocks();
 	vi.stubEnv("PRISMALENS_ALLOW_DOWNGRADE", "");
 	vi.stubEnv("PRISMALENS_UPDATE_CHANNEL", "");
@@ -138,7 +140,7 @@ describe("pl upgrade offered an older version (#1239)", () => {
 
 describe("pl upgrade --channel stable on a nightly (#1239)", () => {
 	const current = "0.5.9-nightly.20261117.1";
-	const channelFile = () => join(h.workspace, "update-channel.json");
+	const channelFile = () => join(h.workspace, "config/channel.json");
 	// Without --check, so an upgrade that went ahead would reach spawnSync.
 	const switchToStable = (...args: string[]) => {
 		writeFileSync(channelFile(), '{"channel":"nightly"}\n');

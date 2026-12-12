@@ -213,6 +213,7 @@ export class AboutService {
 				checkedAt: cache ? new Date(cache.checkedAt).toISOString() : null,
 				disabledBy,
 				releaseNotesUrl: latest ? `${RELEASES_URL}/tag/v${latest}` : null,
+				feed: this.env.PRISMALENS_UPDATE_FEED?.trim() || null,
 			},
 			upgradeCommand:
 				channel === "electron"
