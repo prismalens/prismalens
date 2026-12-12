@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,10 +24,10 @@ beforeEach(() => {
 	const runtimeRoot = join(root, "data", "runtime");
 	for (const v of ["0.5.1", "0.6.0", "0.5.10"]) mkdirSync(join(runtimeRoot, v, "bin"), { recursive: true });
 	mkdirSync(join(root, "bin"));
-	mkdirSync(join(root, "ws"));
+	mkdirSync(join(root, "ws", "data", "backups"), { recursive: true });
 	writeFileSync(join(root, "bin", "pl"), `#!/bin/sh\nexec "${join(runtimeRoot, "0.6.0", "bin", "pl")}" "$@"\n`);
 	writeFileSync(join(root, "data", "receipt"), "version=0.6.0\nchannel=installer\n");
-	writeFileSync(join(root, "ws", "prismalens.db"), "migrated by 0.6.0");
+	writeFileSync(join(root, "ws", "data", "prismalens.db"), "migrated by 0.6.0");
 	cfg = {
 		pid: 42,
 		mode: "terminal",
@@ -81,13 +81,13 @@ describe("runHandoff", () => {
 	});
 
 	it("rolls back wrappers and the database and starts the previous version when the new one never answers", async () => {
-		writeFileSync(join(cfg.workspaceDir, "prismalens.db.bak-500"), "too old");
-		writeFileSync(join(cfg.workspaceDir, "prismalens.db.bak-2000"), "before 0.6.0");
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.500.db"), "too old");
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
 		const { d, launched } = deps(() => null);
 		const result = await runHandoff(cfg, d);
 		expect(result.result).toBe("failed");
-		expect(result.reason).toContain("prismalens.db.bak-2000");
-		expect(readFileSync(join(cfg.workspaceDir, "prismalens.db"), "utf8")).toBe("before 0.6.0");
+		expect(result.reason).toContain("prismalens.a-b.2000.db");
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("before 0.6.0");
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.5.1", "bin"));
 		expect(readFileSync(join(root, "data", "receipt"), "utf8")).toContain("version=0.5.1");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
@@ -160,6 +160,17 @@ describe("switchWrappers", () => {
 });
 
 describe("restoreBackup", () => {
+	it("restores the newest eligible backup and removes SQLite sidecars", () => {
+		const data = join(cfg.workspaceDir, "data");
+		writeFileSync(join(data, "backups", "prismalens.20260301_z-20260401_y.1000.db"), "older");
+		writeFileSync(join(data, "backups", "prismalens.20260101_a-20260201_b.2000.db"), "newer");
+		writeFileSync(join(data, "prismalens.db-wal"), "wal");
+		writeFileSync(join(data, "prismalens.db-shm"), "shm");
+		expect(restoreBackup(cfg.workspaceDir, 1000)).toBe("prismalens.20260101_a-20260201_b.2000.db");
+		expect(readFileSync(join(data, "prismalens.db"), "utf8")).toBe("newer");
+		expect(existsSync(join(data, "prismalens.db-wal"))).toBe(false);
+		expect(existsSync(join(data, "prismalens.db-shm"))).toBe(false);
+	});
 	it("restores nothing when no backup is newer than the install", () => {
 		expect(restoreBackup(cfg.workspaceDir, 1_000)).toBeNull();
 	});

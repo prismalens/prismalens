@@ -92,10 +92,10 @@ describe("SettingsService (#1066)", () => {
 			),
 		} as unknown as PrismaService;
 
-		mkdirSync(join(workspace, "attachments"));
+		mkdirSync(join(workspace, "data", "attachments"), { recursive: true });
 		const service = new SettingsService(prisma);
 		const result = await service.factoryReset();
-		expect(existsSync(join(workspace, "attachments"))).toBe(false);
+		expect(existsSync(join(workspace, "data", "attachments"))).toBe(false);
 		expect(result).toEqual({ success: true, message: "Factory reset complete" });
 		expect(fakeTx.recommendation.deleteMany).toHaveBeenCalled();
 		expect(fakeTx.prDelivery.deleteMany).toHaveBeenCalled();

@@ -29,19 +29,20 @@ import {
 
 const trial = { from: "0.5.1", to: "0.5.2", channel: "installer", startedAt: "t" };
 let ws: string;
-const read = (name: string) => readFileSync(join(ws, name), "utf8");
+const read = (name: string) => readFileSync(join(ws, "data", name), "utf8");
 
 beforeEach(() => {
 	ws = mkdtempSync(join(tmpdir(), "pl-trial-"));
-	writeFileSync(join(ws, "prismalens.db"), "old-db");
-	writeFileSync(join(ws, "prismalens.db-wal"), "old-wal");
+	mkdirSync(join(ws, "data"));
+	writeFileSync(join(ws, "data", "prismalens.db"), "old-db");
+	writeFileSync(join(ws, "data", "prismalens.db-wal"), "old-wal");
 });
 
 /** What a trial's migration leaves behind. */
 function migrate() {
-	writeFileSync(join(ws, "prismalens.db"), "new-db");
-	writeFileSync(join(ws, "prismalens.db-wal"), "new-wal");
-	writeFileSync(join(ws, "prismalens.db-shm"), "new-shm");
+	writeFileSync(join(ws, "data", "prismalens.db"), "new-db");
+	writeFileSync(join(ws, "data", "prismalens.db-wal"), "new-wal");
+	writeFileSync(join(ws, "data", "prismalens.db-shm"), "new-shm");
 }
 
 describe("settleTrial", () => {
@@ -87,7 +88,7 @@ describe("settleTrial", () => {
 		expect(calls).toEqual(["stop", "switch:old-db", "start"]);
 		expect(outcome).toMatchObject({ result: "rolled-back", restored: true, reason: "timed out" });
 		expect(read("prismalens.db-wal")).toBe("old-wal");
-		expect(existsSync(join(ws, "prismalens.db-shm"))).toBe(false);
+		expect(existsSync(join(ws, "data", "prismalens.db-shm"))).toBe(false);
 		expect(readOutcome(ws)).toMatchObject({ result: "rolled-back", restored: true });
 		expect(existsSync(join(ws, SNAPSHOT_DIR))).toBe(false);
 	});
@@ -168,11 +169,11 @@ describe("snapshot", () => {
 		migrate();
 		// A crash after the marker and the first file: the rest is still the trial's.
 		writeFileSync(join(ws, SNAPSHOT_DIR, "RESTORE"), "");
-		writeFileSync(join(ws, "prismalens.db"), "old-db");
+		writeFileSync(join(ws, "data", "prismalens.db"), "old-db");
 		expect(restorePending(ws)).toBe(true);
 		expect(completePendingRestore(ws)).toBe(true);
 		expect(read("prismalens.db-wal")).toBe("old-wal");
-		expect(existsSync(join(ws, "prismalens.db-shm"))).toBe(false);
+		expect(existsSync(join(ws, "data", "prismalens.db-shm"))).toBe(false);
 		expect(readTrial(ws)).toBe(null);
 		expect(readOutcome(ws)).toMatchObject({ result: "restored-only", restored: true });
 		expect(completePendingRestore(ws)).toBe(false);

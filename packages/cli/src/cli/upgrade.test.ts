@@ -470,13 +470,13 @@ exec "${target}" "$@"
 		ws = join(root, "ws");
 		data = join(root, "data");
 		bin = join(root, "bin");
-		mkdirSync(ws);
+		mkdirSync(join(ws, "data"), { recursive: true });
 		mkdirSync(join(data, "runtime", "0.5.6", "bin"), { recursive: true });
 		mkdirSync(bin);
 		writeFileSync(join(data, "runtime", "0.5.6", "bin", "pl"), "");
-		writeFileSync(join(ws, "prismalens.db"), "old-db");
+		writeFileSync(join(ws, "data", "prismalens.db"), "old-db");
 		takeSnapshot(ws, trialOn("installer"));
-		writeFileSync(join(ws, "prismalens.db"), "new-db");
+		writeFileSync(join(ws, "data", "prismalens.db"), "new-db");
 		for (const name of ["pl", "prismalens"]) {
 			writeFileSync(join(bin, name), wrapper(`${data}/runtime/0.5.7/bin/${name}`));
 		}
@@ -509,7 +509,7 @@ exec "${target}" "$@"
 	it("restores the database and CLI, and warns that the desktop app stayed newer when a trial fails after replacement", async () => {
 		const run = await settle();
 		expect(run.ok).toBe(false);
-		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("old-db");
 		expect(read(bin, "pl")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "pl")));
 		expect(read(bin, "prismalens")).toBe(wrapper(join(data, "runtime", "0.5.6", "bin", "prismalens")));
 		expect(read(data, "receipt")).toBe(receiptAt("0.5.6"));
@@ -525,7 +525,7 @@ exec "${target}" "$@"
 		rmSync(join(data, "runtime", "0.5.6"), { recursive: true });
 		const run = await settle();
 		expect(run.ok).toBe(false);
-		expect(read(ws, "prismalens.db")).toBe("old-db");
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("old-db");
 		expect(run.start).not.toHaveBeenCalled();
 		expect(run.errors).toEqual([
 			[
@@ -538,7 +538,7 @@ exec "${target}" "$@"
 	it("says nothing is restored yet and skips the downgrade note when stopping the failed trial fails", async () => {
 		const run = await settle({ stop: () => false });
 		expect(run.ok).toBe(false);
-		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("new-db");
 		expect(read(data, "receipt")).toBe(receiptAt("0.5.7"));
 		expect(run.start).not.toHaveBeenCalled();
 		expect(run.errors).toEqual([
@@ -557,7 +557,7 @@ exec "${target}" "$@"
 	it("returns true, keeps the migrated database and logs nothing for a healthy trial", async () => {
 		const run = await settle({ check: async () => ({ ok: true }) });
 		expect(run.ok).toBe(true);
-		expect(read(ws, "prismalens.db")).toBe("new-db");
+		expect(read(join(ws, "data"), "prismalens.db")).toBe("new-db");
 		expect(run.errors).toEqual([]);
 		expect(run.warnings).toEqual([]);
 	});

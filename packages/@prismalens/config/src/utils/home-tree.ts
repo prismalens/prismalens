@@ -6,7 +6,7 @@
  * `home.json` is always the first file in it; `scripts/check-home-joins.mjs` keeps writers here.
  */
 
-import { mkdirSync, readdirSync } from "node:fs";
+import { type Dirent, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ensureAppDataDir } from "./app-data.js";
 import { openHome } from "./home-marker.js";
@@ -57,20 +57,22 @@ export const homeTree = {
 	imageCache: (): string => at("cache", "images"),
 };
 
-/** The backups in `dir`, newest first by the `<ms>` in `prismalens.<from>-<to>.<ms>.db`. */
+/** The backup files in `dir`, newest first by the `<ms>` in `prismalens.<from>-<to>.<ms>.db`. */
 export function backupsNewestFirst(
 	dir: string,
 ): { name: string; at: number }[] {
-	let names: string[];
+	let entries: Dirent[];
 	try {
-		names = readdirSync(dir);
+		entries = readdirSync(dir, { withFileTypes: true });
 	} catch {
 		return [];
 	}
-	return names
-		.map((name) => ({
-			name,
-			at: Number(/^prismalens\..+\.(\d+)\.db$/.exec(name)?.[1]),
+	// Migration names hold neither "." nor "-", so each side of the pair is one run of other characters.
+	return entries
+		.filter((e) => e.isFile())
+		.map((e) => ({
+			name: e.name,
+			at: Number(/^prismalens\.[^.-]+-[^.-]+\.(\d+)\.db$/.exec(e.name)?.[1]),
 		}))
 		.filter((b) => Number.isFinite(b.at))
 		.sort((a, b) => b.at - a.at);

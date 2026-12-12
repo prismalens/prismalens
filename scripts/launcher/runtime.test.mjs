@@ -177,7 +177,7 @@ test("a switch to a runtime older than the workspace database is refused before 
 		PRISMALENS_RELEASE_BASE_URL: url,
 	};
 	const workspace = join(dir, "ws");
-	mkdirSync(workspace);
+	mkdirSync(join(workspace, "data"), { recursive: true });
 	writeFileSync(
 		join(workspace, "home.json"),
 		JSON.stringify({
@@ -188,7 +188,7 @@ test("a switch to a runtime older than the workspace database is refused before 
 			createdAt: "2026-01-01T00:00:00.000Z",
 		}),
 	);
-	database(join(workspace, "prismalens.db"), [
+	database(join(workspace, "data", "prismalens.db"), [
 		"20260901000000_init",
 		"20261117000000_threads",
 	]);
@@ -214,7 +214,7 @@ test("a switch to a runtime older than the workspace database is refused before 
 	assert.equal(down.status, 1);
 	assert.equal(
 		down.stderr.trim(),
-		`prismalens: ${join(workspace, "prismalens.db")} records a migration PrismaLens 0.5.6 does not ship (20261117000000_threads). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on nightly 0.5.7-nightly.20261117.3. To go to 0.5.6 anyway, restore the prismalens.db.bak-* file made before those migrations, then switch again.`,
+		`prismalens: ${join(workspace, "data", "prismalens.db")} records a migration PrismaLens 0.5.6 does not ship (20261117000000_threads). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on nightly 0.5.7-nightly.20261117.3. To go to 0.5.6 anyway, restore the backup in ${join(workspace, "data")}/backups made before those migrations, then switch again.`,
 	);
 	assert.equal(readPointer(cache, HOST).current.channel, "nightly");
 });

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,10 +105,11 @@ describe("AttachmentsService (R4.3)", () => {
 	});
 
 	it("keeps no row when the file cannot be written, and the same bytes upload once the disk is back", async () => {
-		writeFileSync(join(dir, "attachments"), "not a directory");
+		mkdirSync(join(dir, "data"), { recursive: true });
+		writeFileSync(join(dir, "data", "attachments"), "not a directory");
 		await expect(service().upload(INCIDENT, new File(["x"], "a.txt", { type: "text/plain" }))).rejects.toThrow();
 		expect(rows).toHaveLength(0);
-		rmSync(join(dir, "attachments"));
+		rmSync(join(dir, "data", "attachments"));
 		const made = await service().upload(INCIDENT, new File(["x"], "a.txt", { type: "text/plain" }));
 		const [job] = await service().forJob(INCIDENT, [made.id]);
 		expect(readFileSync(job?.path ?? "", "utf8")).toBe("x");
@@ -116,10 +117,10 @@ describe("AttachmentsService (R4.3)", () => {
 
 	it("writes the bytes again when the same upload finds its row without a file", async () => {
 		const made = await service().upload(INCIDENT, new File(["x"], "a.txt", { type: "text/plain" }));
-		rmSync(join(dir, "attachments", made.id));
+		rmSync(join(dir, "data", "attachments", made.id));
 		const again = await service().upload(INCIDENT, new File(["x"], "a.txt", { type: "text/plain" }));
 		expect(again.id).toBe(made.id);
-		expect(readFileSync(join(dir, "attachments", made.id), "utf8")).toBe("x");
+		expect(readFileSync(join(dir, "data", "attachments", made.id), "utf8")).toBe("x");
 	});
 
 	it("refuses an id that is not on the incident", async () => {

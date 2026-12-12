@@ -363,14 +363,14 @@ test("main() caches runtimes inside PRISMALENS_INSTALL_DIR/npm", async () => {
 	assert.equal(existsSync(join(install, "npm", `active-${host}.json`)), true);
 });
 
-test("pl --launcher-switch stable --home <h> checks <h>/prismalens.db for migration skew (§4, §9.3)", async () => {
+test("pl --launcher-switch stable --home <h> checks <h>/data/prismalens.db for migration skew (§4, §9.3)", async () => {
 	const dir = workdir();
 	const mirror = join(dir, "mirror");
 	const install = join(dir, "install");
 	const envHome = join(dir, "env-home");
 	const flagHome = join(dir, "flag-home");
 	mkdirSync(envHome, { recursive: true });
-	mkdirSync(flagHome, { recursive: true });
+	mkdirSync(join(flagHome, "data"), { recursive: true });
 	release(mirror, "0.6.0");
 	const bin = installLauncher(join(dir, "pkg"), "0.6.0");
 
@@ -384,7 +384,7 @@ test("pl --launcher-switch stable --home <h> checks <h>/prismalens.db for migrat
 			createdAt: "2026-01-01T00:00:00Z",
 		}),
 	);
-	const db = new DatabaseSync(join(flagHome, "prismalens.db"));
+	const db = new DatabaseSync(join(flagHome, "data", "prismalens.db"));
 	db.exec(
 		'CREATE TABLE "_prisma_migrations" ("id" TEXT PRIMARY KEY, "checksum" TEXT, "finished_at" DATETIME, "migration_name" TEXT, "logs" TEXT, "rolled_back_at" DATETIME, "started_at" DATETIME, "applied_steps_count" INTEGER)',
 	);
@@ -407,7 +407,10 @@ test("pl --launcher-switch stable --home <h> checks <h>/prismalens.db for migrat
 		r.stderr,
 		/records a migration PrismaLens 0\.6\.0 does not ship \(20261117000000_threads\)/,
 	);
-	assert.ok(r.stderr.includes(join(flagHome, "prismalens.db")), r.stderr);
+	assert.ok(
+		r.stderr.includes(join(flagHome, "data", "prismalens.db")),
+		r.stderr,
+	);
 	const host = `${process.platform}-${process.arch}`;
 	assert.equal(existsSync(join(install, "npm", `active-${host}.json`)), false);
 	rmSync(dir, { recursive: true, force: true });

@@ -130,7 +130,8 @@ function sha256OfFile(path: string): string {
 }
 
 function backupsIn(dir: string): string[] {
-	return readdirSync(dir).filter((f) => f.includes(".db.bak-"));
+	const backups = join(dir, "backups");
+	return existsSync(backups) ? readdirSync(backups) : [];
 }
 
 beforeEach(() => {
@@ -348,7 +349,7 @@ describe("runMigrations — refuses incompatible histories", () => {
 		expect(error).toBeInstanceOf(MigrationError);
 		expect(error.message).toBe(
 			`The database at ${file} was written by a newer PrismaLens: it records a migration this build does not ship (${ADD_COLOUR}). ` +
-				"Nothing was applied. Upgrade this copy the way you installed it (`pl upgrade` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_HOME at a different directory to start fresh.",
+				`Nothing was applied. Upgrade this copy the way you installed it (\`pl upgrade\` for a script install), restore the backup the newer version made in ${join(scratch, "backups")} before migrating, or point PRISMALENS_HOME at a different directory to start fresh.`,
 		);
 	});
 
@@ -553,7 +554,7 @@ describe("runMigrations — default database location", () => {
 		process.env.PRISMALENS_HOME = join(scratch, "workspace");
 		try {
 			expect(defaultDatabaseFile()).toBe(
-				join(scratch, "workspace", "prismalens.db"),
+				join(scratch, "workspace", "data", "prismalens.db"),
 			);
 
 			// No `databaseFile` passed: the default has to land inside the
@@ -563,7 +564,7 @@ describe("runMigrations — default database location", () => {
 			});
 
 			expect(result.databaseFile).toBe(
-				join(scratch, "workspace", "prismalens.db"),
+				join(scratch, "workspace", "data", "prismalens.db"),
 			);
 			expect(existsSync(result.databaseFile)).toBe(true);
 		} finally {
