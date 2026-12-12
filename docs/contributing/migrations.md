@@ -2,9 +2,11 @@
 
 Migration history is append-only (`AGENTS.md` → *Invariants*): never delete, edit, rename or squash a migration under `packages/@prismalens/database/prisma/sqlite/schema/`, and never tell anyone to delete `prismalens.db`. Installed databases record each migration's checksum, and the runner refuses an edited history rather than guess (#335).
 
+The history was cut to one migration twice, while no database had to upgrade: `init` at 0.5.0 (#337), `baseline_060` at 0.6.0 (#1468). Once `packages/@prismalens/database/prisma/sqlite/history.json` says `frozen` on the base branch, `scripts/check-migration-history.mjs` fails any change to an existing migration.
+
 ## The lifecycle
 
-The app migrates its own SQLite database at boot: `pl up` runs where there is no `pnpm`, `prisma` or schema source.
+The app migrates its own SQLite database at boot, where there is no `pnpm`, `prisma` or schema source.
 
 | Stage | Who | Where |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ It never partially applies; each refusal leaves the database as found.
 
 | `MigrationError.code` | What happened | What to do |
 | --- | --- | --- |
-| `pre-release-database` | created by a version before 0.5.0, whose lineage does not upgrade | move the file aside, or point `PRISMALENS_HOME` elsewhere |
+| `pre-release-database` | created by a version before 0.6.0, whose lineage does not upgrade | move the file aside, or point `PRISMALENS_HOME` elsewhere |
 | `version-skew` | the database records a migration this build does not ship: a newer PrismaLens wrote it | upgrade PrismaLens, or point `PRISMALENS_HOME` elsewhere |
 | `checksum-mismatch` | a shipped migration's SQL differs from what was applied: an edited history | restore the migration file; never delete the database |
 | `history-gap` | the recorded migrations are not an ordered prefix of the shipped ones | restore a validated backup |

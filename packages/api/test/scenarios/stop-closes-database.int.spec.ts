@@ -84,7 +84,7 @@ describe("Stopping PrismaLens closes its database last", () => {
 		try {
 			const last = file
 				.prepare(
-					"select event from investigation_events where investigationId = ? order by seq desc limit 1",
+					"select event from thread_events where threadId = ? order by seq desc limit 1",
 				)
 				.get(run.id);
 			expect(JSON.parse(String(last?.event))).toMatchObject({

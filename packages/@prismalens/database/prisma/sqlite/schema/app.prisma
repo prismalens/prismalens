@@ -245,7 +245,7 @@ model Incident {
 model Attachment {
   id              String   @id @default(uuid())
   incidentId      String? // null on a project, service or no-subject thread's file (#1020)
-  investigationId String? // the run whose message carried it, once one did
+  investigationId String? @map("threadId") // the run whose message carried it, once one did
   draftKey        String? // a thread's file before its run exists; the run claims it (#1020)
   name            String
   mimeType        String
@@ -385,14 +385,14 @@ model Investigation {
   @@index([repositoryId, createdAt])
   @@index([incidentId, createdAt])
   @@index([status])
-  @@map("investigations")
+  @@map("threads")
 }
 
 /// A time PrismaLens takes a thread up again (#1024): a usage limit's reset, idle
 /// compaction, or a wake an agent or a PR watch asked for. One pending row per (thread, kind).
 model ThreadWake {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   kind            String // limit | idle_compact | agent | pr_watch | pr_status | cron
   at              DateTime
   reason          String
@@ -412,7 +412,7 @@ model ThreadWake {
 /// Where the operator has read a thread to (#1101 category 3): the highest commit ordinal
 /// shown in a visible tab. It only advances; a rerun's new generation starts it over.
 model ThreadRead {
-  investigationId String   @id
+  investigationId String @map("threadId")   @id
   generation      Int
   ordinal         Int
   readAt          DateTime
@@ -424,7 +424,7 @@ model ThreadRead {
 
 /// The status the attention feed last saw on a thread, and the operator's follow choice (#1101 category 4).
 model ThreadAttention {
-  investigationId String   @id
+  investigationId String @map("threadId")   @id
   lastStatus      String?
   turnEndedAt     DateTime? // the run's completedAt it last saw: a new one is a turn that ended between scans
   follow          String? // watch | mute; null follows the defaults
@@ -438,7 +438,7 @@ model ThreadAttention {
 /// Something that happened to a thread (#1101 categories 3 and 4): Home's away view and the event list read these.
 model AttentionEvent {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   kind            String // needs_you | limited | blocked | failed | finished | started
   status          String? // the thread status it moved to
   detail          String? // the ask, the failure, the reset line or the trigger
@@ -461,7 +461,7 @@ model AttentionEvent {
 /// Only a URL on a configured repository is stored; state is read from its git host.
 model PullRequest {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   repositoryId    String? // the configured repository the URL matched
   host            String // github | gitlab | other
   repo            String // owner/repo, or GitLab's project path
@@ -493,7 +493,7 @@ model PullRequest {
 model CheckoutLease {
   canonicalPath   String        @id // the working tree's top level, as the disk names it
   generation      String        @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   takenAt         DateTime      @default(now())
 
   investigation   Investigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
@@ -509,9 +509,9 @@ model CheckoutLease {
 /// branchId-less terminal `report` event is stored under the "__report__" sentinel.
 model InvestigationEvent {
   id              String   @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   seq             Int // CanonicalEvent.seq (per-branch monotonic)
-  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261112100000_event_ordinal)
+  ordinal         Int      @default(0) // commit order, stamped by a trigger (migration 20261212000000_baseline_060)
   branchId        String // CanonicalEvent.branchId; "__report__" for the terminal report event
   event           String // JSON: the full CanonicalEvent
   foldedBy        String? // null = visible; a rewindId, or "undo:<rewindId>" (#1193)
@@ -523,13 +523,13 @@ model InvestigationEvent {
   @@index([investigationId, seq])
   @@index([investigationId, ordinal])
   @@index([investigationId, foldedBy])
-  @@map("investigation_events")
+  @@map("thread_events")
 }
 
 /// What PrismaLens sent the agent in one prompt, redacted (#1166); its `turn_input` event names it
 model TurnInput {
   id              String   @id
-  investigationId String
+  investigationId String @map("threadId")
   seq             Int // the turn_input event's seq
   attempt         Int
   parts           String // JSON TurnInputPart[]
@@ -549,7 +549,7 @@ model TurnInput {
 /// Recommendation for resolving an incident
 model Recommendation {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   title           String
   description     String?
   priority        String    @default("medium") // critical, high, medium, low
@@ -754,7 +754,7 @@ model Job {
   tenantId        String?
   kind            String @default("investigation")
   /// One live job per investigation — the dedupe key that replaced the queue's job id.
-  investigationId String @unique
+  investigationId String @map("threadId") @unique
   incidentId      String?
   payload         String // JSON: InvestigationJobData
   /// 1 critical … 4 low. Ordering only — NOT a fairness key.
@@ -865,7 +865,7 @@ model ScheduleTick {
   reason          String?
   missedCount     Int      @default(0)
   missedOverflow  Boolean  @default(false)
-  investigationId String?
+  investigationId String? @map("threadId")
   revision        Int
 
   schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
@@ -1004,7 +1004,7 @@ model TreeAllowance {
 /// whether the agent lets the host stop it. The steps stay in the event log.
 model SubagentSession {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   sessionId       String // the child's ACP session id
   parentSessionId String?
   title           String
@@ -1024,7 +1024,7 @@ model SubagentSession {
 /// Retired by #1179: rows moved to pr_subscriptions; read only by the first poll's cursor translation (D20).
 model PrWatch {
   prId            String
-  investigationId String
+  investigationId String @map("threadId")
   until           String // checks_done | review | merged
   expiresAt       DateTime
 
@@ -1056,7 +1056,7 @@ model PrPoll {
 /// Retired by #1179: rows moved to pr_subscriptions; read only by the first poll's cursor translation (D20).
 model PrFeed {
   prId            String    @id
-  investigationId String
+  investigationId String @map("threadId")
   auto            Boolean // the PR is on the thread's own branch
   state           String    @default("watching") // watching | waiting | disconnected | expired | stopped
   reason          String?
@@ -1077,7 +1077,7 @@ model PrFeed {
 /// A thread's subscription to one PR's events (#1179). One agent row per (thread, PR); user and auto apart.
 model PrSubscription {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   prId            String
   url             String // pull_requests.url: the poll's key
   createdBy       String // agent | user | auto
@@ -1110,7 +1110,7 @@ model PrSubscription {
 /// One event for one thread (#1179): recorded delivered once. `id` order is event order.
 model PrDelivery {
   id              Int       @id @default(autoincrement())
-  investigationId String
+  investigationId String @map("threadId")
   url             String
   dedupeKey       String
   kind            String // PrEventKind
@@ -1154,7 +1154,7 @@ model PrOwnWrite {
   id              Int       @id @default(autoincrement())
   writeKey        String    @unique // #1131: sha256 of thread, turn, target and text
   url             String
-  investigationId String?
+  investigationId String? @map("threadId")
   by              String // agent | person
   account         String // the host login it posts as
   source          String // issue_comment | review_comment | review | note
@@ -1170,7 +1170,7 @@ model PrOwnWrite {
 /// A recurring prompt an agent set on its own thread (#1024 surface F, `cron_create`).
 model CronJob {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   name            String
   schedule        String // five-field cron, host local time
   prompt          String
@@ -1193,7 +1193,7 @@ model CronJob {
 /// shown again, and reaches the run only as an environment variable.
 model SecretRequested {
   id              String    @id @default(uuid())
-  investigationId String
+  investigationId String @map("threadId")
   requestId       String    @unique // the ask's id
   name            String // the environment variable the agent is told
   valueEnc        String?

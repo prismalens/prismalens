@@ -64,7 +64,7 @@ overrides:
   shell-quote: ^1.11.0
   source-map-js: ^1.2.2
   mysql2: ^3.23.1
-  '@prisma/adapter-better-sqlite3>better-sqlite3': 13.0.3
+  '@prisma/adapter-better-sqlite3>better-sqlite3': 13.2.0
   seroval: ^1.8.0
 
 patchedDependencies:
@@ -280,7 +280,7 @@ importers:
         specifier: 0.5.0
         version: 0.5.0
       better-sqlite3:
-        specifier: ^13.2.0
+        specifier: 13.2.0
         version: 13.2.0
       dotenv:
         specifier: 'catalog:'
@@ -5120,10 +5120,6 @@ packages:
 
   better-result@2.10.0:
     resolution: {integrity: sha512-oQhh0y1qo2/ZKdAAEvHZAqKKiHOFU5k/bW96fE2ScgQOVkJRiHwB+nOS1SgFsYqRlxMDWvefXi9Q3px7QvgNDw==}
-
-  better-sqlite3@13.0.3:
-    resolution: {integrity: sha512-RbOBxmLBG8uvFUc15X9+9SFemKcQ0WBuISBVkpuiaUB2qblC8UWlHEjdWVoZ8AdhSwmoEgsiXKfopX0CQxaACQ==}
-    engines: {node: '>=22'}
 
   better-sqlite3@13.2.0:
     resolution: {integrity: sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==}
@@ -11116,7 +11112,7 @@ snapshots:
   '@prisma/adapter-better-sqlite3@7.10.1':
     dependencies:
       '@prisma/driver-adapter-utils': 7.10.1
-      better-sqlite3: 13.0.3
+      better-sqlite3: 13.2.0
 
   '@prisma/client-runtime-utils@7.10.1': {}
 
@@ -13653,10 +13649,6 @@ snapshots:
   baseline-browser-mapping@2.11.41: {}
 
   better-result@2.10.0: {}
-
-  better-sqlite3@13.0.3:
-    dependencies:
-      node-addon-api: 8.9.2
 
   better-sqlite3@13.2.0:
     dependencies:

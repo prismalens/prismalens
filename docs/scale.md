@@ -22,4 +22,4 @@ Only for PrismaLens's own logic, or where no library fits; the PR says which.
 
 ## Compatibility
 
-PrismaLens is alpha ([VERSIONING.md](../VERSIONING.md)): a 0.x release may change behaviour. Today a database created by 0.5.0 or later migrates forward on upgrade; an older one is refused (`pre-release-database`, [migrations.md](contributing/migrations.md)). Target: upgrades are supported from 0.6.0 onward, and nothing before it gets a shim; compatibility with an older install is not a reason to keep handwritten code.
+PrismaLens is alpha ([VERSIONING.md](../VERSIONING.md)): a 0.x release may change behaviour. A database created before 0.6.0 is refused (`pre-release-database`, [migrations.md](contributing/migrations.md)). Target: upgrades are supported from 0.6.0 onward, and nothing before it gets a shim; compatibility with an older install is not a reason to keep handwritten code.
