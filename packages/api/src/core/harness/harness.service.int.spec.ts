@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { watch } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Logger } from "@nestjs/common";
 import { agentCommand, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { resolveMigrationsDir, runMigrations } from "@prismalens/database/migrator";
@@ -24,6 +26,7 @@ const credentials = new CredentialsService({
 const service = new HarnessService(prisma, undefined, undefined, credentials);
 const openCodeRefusal = "OpenCode 2.5.1 isolated instances need the tested 1.19 release.";
 const openCodePluginWarning = "Readiness check for opencode failed: OpenCode 2.5.1 has no switch for its plugins";
+const openCode1192PluginWarning = "Readiness check for opencode failed: OpenCode 1.19.2 has no switch for its plugins";
 
 async function openCodeInstance(label: string, version: string) {
 	const instance = await service.createInstance("opencode", label);
@@ -31,13 +34,24 @@ async function openCodeInstance(label: string, version: string) {
 	mkdirSync(bin, { recursive: true });
 	const install = (version: string) =>
 		installFakeAgent(bin, { binaries: ["opencode"], version });
+	const binaryPath = join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode");
 	install(version);
 	await service.updateSettings({
-		binaryPaths: { opencode: join(bin, process.platform === "win32" ? "opencode.cmd" : "opencode") },
+		binaryPaths: { opencode: binaryPath },
 	});
 	const listed = async () =>
 		(await service.getStatus()).instances.find(({ id }) => id === instance.id);
-	return { instance, install, listed };
+	return { instance, install, listed, bin, binaryPath };
+}
+
+function recordVersionProbe(bin: string, binaryPath: string) {
+	const recorder = join(bin, "record-version-probe.mjs");
+	copyFileSync(new URL("./__fixtures__/record-version-probe.mjs", import.meta.url), recorder);
+	const script = readFileSync(binaryPath, "utf8");
+	const entry = `"${process.execPath}" `;
+	if (!script.includes(entry)) throw new Error("Fake OpenCode entry point is missing");
+	writeFileSync(binaryPath, script.replace(entry, () => `${entry}--import "${pathToFileURL(recorder).href}" `));
+	return join(bin, "version-probe.json");
 }
 
 beforeAll(async () => {
@@ -52,6 +66,66 @@ it("refuses to create an isolated Copilot instance", async () => {
 		),
 	);
 });
+
+it("runs an OpenCode instance's live version probe with its filtered environment and data folder", async () => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const { instance, bin, binaryPath } = await openCodeInstance("OpenCode version environment", "1.19.2");
+		await service.updateSettings({ strictEnv: false });
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning]]), 5_000);
+		const record = recordVersionProbe(bin, binaryPath);
+		vi.stubEnv("OPENCODE_AUTH_CONTENT", "host-auth");
+		vi.stubEnv("anthropic_api_key", "host-anthropic");
+		vi.stubEnv("PRISMALENS_X", "private");
+		vi.stubEnv("XDG_DATA_HOME", join(instance.home, "host-data"));
+		vi.stubEnv("GROQ_API_KEY", "host-groq");
+
+		expect(await service.runtimeFor("opencode", instance.id)).toMatchObject({ binaryPath });
+		expect(JSON.parse(readFileSync(record, "utf8"))).toEqual({
+			version: "1.19.2",
+			env: { XDG_DATA_HOME: join(instance.home, "data"), GROQ_API_KEY: "host-groq" },
+		});
+	} finally {
+		vi.unstubAllEnvs();
+		warn.mockRestore();
+	}
+}, 15_000);
+
+it("returns the OpenCode binary it version-checked when settings change during the probe", async () => {
+	const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+	try {
+		const { instance, bin, binaryPath: checkedBinary } = await openCodeInstance("OpenCode version snapshot", "1.19.2");
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning]]), 5_000);
+
+		const replacementBin = join(instance.home, "replacement-bin");
+		mkdirSync(replacementBin);
+		installFakeAgent(replacementBin, { binaries: ["opencode"], version: "2.5.1" });
+		const replacementBinary = join(replacementBin, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		const record = recordVersionProbe(bin, checkedBinary);
+		const release = join(bin, "release-version");
+		writeFileSync(join(bin, "pause-version"), "");
+
+		const updateDuringProbe = async () => {
+			try {
+				for await (const _event of watch(bin, { signal: AbortSignal.timeout(4_000) })) {
+					if (existsSync(record)) return await service.updateSettings({ binaryPaths: { opencode: replacementBinary } });
+				}
+				throw new Error("OpenCode version probe did not reach the gate");
+			} finally {
+				writeFileSync(release, "");
+			}
+		};
+		const update = updateDuringProbe();
+		const [settings, runtime] = await Promise.all([update, service.runtimeFor("opencode", instance.id)]);
+		await vi.waitFor(() => expect(warn.mock.calls).toEqual([[openCode1192PluginWarning], [openCodePluginWarning]]), 5_000);
+		expect(settings.binaryPaths?.opencode).toBe(replacementBinary);
+		expect(JSON.parse(readFileSync(record, "utf8"))).toHaveProperty("version", "1.19.2");
+		expect(runtime.binaryPath).toBe(checkedBinary);
+		await expect(service.runtimeFor("opencode", instance.id)).rejects.toThrow(new HarnessSettingsError(openCodeRefusal));
+	} finally {
+		warn.mockRestore();
+	}
+}, 20_000);
 
 it("lists an OpenCode instance's note and version refusal, blocks runs and still allows checks", async () => {
 	const note = "Own saved logins. Your OpenCode config still applies.";
