@@ -81,7 +81,7 @@ export class ThreadSearchService {
 		filter: Prisma.Sql | null,
 	): Promise<Row[]> {
 		return this.prisma.$queryRaw<Row[]>`
-			SELECT seq, "branchId", ordinal, event FROM investigation_events
+			SELECT seq, "branchId", ordinal, event FROM thread_events
 			WHERE "investigationId" = ${threadId} AND "foldedBy" IS NULL AND ordinal > ${lo} AND ordinal <= ${hi}
 			${filter ?? Prisma.empty}
 			ORDER BY ordinal`;
@@ -185,7 +185,7 @@ export class ThreadSearchService {
 			const threads = await this.prisma.$queryRaw<
 				{ id: string; title: string | null }[]
 			>`
-				SELECT id, title FROM investigations
+				SELECT id, title FROM threads
 				ORDER BY COALESCE("lastActivityAt", "createdAt") DESC, id
 				LIMIT ${THREAD_BATCH} OFFSET ${offset}`;
 			if (threads.length === 0) {

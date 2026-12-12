@@ -112,7 +112,7 @@ beforeAll(async () => {
 			Date.now(),
 		);
 		await raw.$executeRawUnsafe(
-			`INSERT INTO "investigations" ("id","incidentId","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?,?)`,
+			`INSERT INTO "threads" ("id","incidentId","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?,?)`,
 			id,
 			incidentId,
 			"pending",

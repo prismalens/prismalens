@@ -385,7 +385,7 @@ model Investigation {
   @@index([repositoryId, createdAt])
   @@index([incidentId, createdAt])
   @@index([status])
-  @@map("investigations")
+  @@map("threads")
 }
 
 /// A time PrismaLens takes a thread up again (#1024): a usage limit's reset, idle
@@ -523,7 +523,7 @@ model InvestigationEvent {
   @@index([investigationId, seq])
   @@index([investigationId, ordinal])
   @@index([investigationId, foldedBy])
-  @@map("investigation_events")
+  @@map("thread_events")
 }
 
 /// What PrismaLens sent the agent in one prompt, redacted (#1166); its `turn_input` event names it

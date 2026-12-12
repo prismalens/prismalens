@@ -864,7 +864,7 @@ export class ThreadsService {
 		const kind = q.kind ?? null;
 		const repositoryId = q.repositoryId ?? null;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-			SELECT i.id FROM investigations i
+			SELECT i.id FROM threads i
 			LEFT JOIN services s ON s.id = i.serviceId
 			LEFT JOIN repositories r ON r.id = i.repositoryId
 			LEFT JOIN incidents n ON n.id = i.incidentId
