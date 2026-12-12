@@ -328,12 +328,29 @@ describe("parseProbe lock kind by process start (#1356)", () => {
 
 
 describe("WSL marker refusal", () => {
-	it("refuses a newer marker even with a live lock", () => {
-		const probe = parseProbe(`home=/home/u/.prismalens\ninstance={"format":2}\nlock=${LOCK}\nalive=1\n`);
-		expect(probe).toMatchObject({ refused: "This PrismaLens home at /home/u/.prismalens was made by a newer version (format 2); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.", port: null, instanceId: null });
+	const home = "/home/u/.prismalens";
+	const input = (marker: string) => `pl=1\nhome=${home}\ninstance=${marker}\nlock=${LOCK}\nalive=1\n`;
+
+	it("refuses a newer marker despite a live lock", () => {
+		const probe = parseProbe(input('{"format":2}'));
+		const message = "This PrismaLens home at /home/u/.prismalens was made by a newer version (format 2); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.";
+		expect(probe.refused).toBe(message);
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "none", reason: "refused", message });
 	});
-	it("refuses a damaged marker", () => {
-		const probe = parseProbe('home=/home/u/.prismalens\ninstance={}\n');
-		expect(probe).toMatchObject({ refused: '/home/u/.prismalens/home.json must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.', port: null, instanceId: null });
+
+	it("refuses a damaged marker despite a live lock", () => {
+		const probe = parseProbe(input("{}"));
+		const message = '/home/u/.prismalens/home.json must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.';
+		expect(probe.refused).toBe(message);
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "none", reason: "refused", message });
+	});
+
+	it("attaches to the same live lock with a valid marker", () => {
+		const probe = parseProbe(input('{"format":1,"instanceId":"11111111-1111-4111-8111-111111111111","port":6480,"createdBy":"test","createdAt":"2026-01-01T00:00:00Z"}'));
+		expect(probe.refused).toBeNull();
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "attach", pid: 42, target: { protocol: "http", host: "localhost", port: 6480 } });
 	});
 });

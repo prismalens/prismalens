@@ -11,6 +11,8 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
+	writeFileSync,
 	realpathSync,
 	rmSync,
 } from "node:fs";
@@ -74,12 +76,19 @@ vi.mock("electron", () => {
 		once: (event: string, cb: () => void) => {
 			if (event === "ready") h.readyHandlers.push(cb);
 		},
+		relaunch: () => {
+			h.calls.push("relaunch");
+		},
 		quit: () => {
 			h.calls.push("quit");
 		},
 		getVersion: () => "0.0.0-test",
 	});
 	const dialog = fallback({
+		showMessageBox: async (options: { buttons: string[] }) => {
+			h.calls.push(`showMessageBox:${options.buttons.join("|")}`);
+			return { response: 0 };
+		},
 		showErrorBox: (title: string, content: string) => {
 			h.calls.push(`showErrorBox:${title}|${content}`);
 		},
@@ -231,6 +240,31 @@ afterEach(async () => {
 describe("the desktop shell and the PrismaLens home", {
 	timeout: LOAD_TIMEOUT,
 }, () => {
+	it("refuses to move a 0.5 home with an unreadable lock and quits without relaunching", async () => {
+		const home = path.join(scratch, "legacy");
+		const lock = path.join(home, "prismalens.lock");
+		mkdirSync(home);
+		writeFileSync(path.join(home, "prismalens.db"), "database");
+		writeFileSync(lock, "{broken");
+		process.env.PRISMALENS_HOME = home;
+
+		await loadShell();
+		await fireReady();
+		await vi.waitFor(() => expect(h.calls).toContain("quit"));
+
+		expect(named("showMessageBox:")).toEqual([
+			"showMessageBox:Move it aside and start fresh|Quit",
+		]);
+		expect(named("showErrorBox:")).toEqual([
+			`showErrorBox:${TITLE}|${lock} can't be read, so it's unknown whether PrismaLens 0.5 is running on ${home}; quit PrismaLens 0.5, delete that file, and try again. Nothing was changed.`,
+		]);
+		expect(readdirSync(home).sort()).toEqual(["prismalens.db", "prismalens.lock"]);
+		expect(readFileSync(path.join(home, "prismalens.db"), "utf8")).toBe("database");
+		expect(readFileSync(lock, "utf8")).toBe("{broken");
+		expect(readdirSync(scratch).filter((name) => name.startsWith("legacy-0.5-"))).toEqual([]);
+		expect(h.calls).not.toContain("relaunch");
+	});
+
 	it("with PRISMALENS_HOME set, sets userData to <H>/desktop before requesting the single-instance lock and before ready", async () => {
 		const home = path.join(scratch, "home");
 		process.env.PRISMALENS_HOME = home;
