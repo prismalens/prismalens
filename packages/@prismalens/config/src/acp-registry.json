@@ -73,7 +73,7 @@
 		"id": "codex-acp",
 		"name": "Codex",
 		"description": "ACP adapter for OpenAI's coding assistant",
-		"install": ["npx -y @agentclientprotocol/codex-acp@2.14.0"]
+		"install": ["npx -y @agentclientprotocol/codex-acp@2.14.1"]
 	},
 	{
 		"id": "cortex-code",
@@ -159,7 +159,7 @@
 		"id": "factory-droid",
 		"name": "Factory Droid",
 		"description": "Factory Droid - AI coding agent powered by Factory AI",
-		"install": ["npx -y droid@1.31.0 exec --output-format acp-daemon"]
+		"install": ["npx -y droid@1.33.0 exec --output-format acp-daemon"]
 	},
 	{
 		"id": "fast-agent",
@@ -177,7 +177,7 @@
 		"id": "github-copilot-cli",
 		"name": "GitHub Copilot",
 		"description": "GitHub's AI pair programmer",
-		"install": ["npx -y @github/copilot@1.0.124 --acp"]
+		"install": ["npx -y @github/copilot@1.0.125 --acp"]
 	},
 	{
 		"id": "gitlab-duo",
@@ -196,19 +196,19 @@
 		"id": "glm-acp-agent",
 		"name": "GLM Agent",
 		"description": "ACP agent powered by Zhipu AI's GLM Coding Plan models (glm-5.1, glm-5-turbo, glm-4.7, glm-4.5-air). Supports streaming, tool calls, mid-session model switching, image input via Z.AI Coding Plan Vision MCP, and session load/fork/resume with on-disk persistence.",
-		"install": ["npx -y glm-acp-agent@1.19.0"]
+		"install": ["npx -y glm-acp-agent@1.21.0"]
 	},
 	{
 		"id": "antigravity-acp",
 		"name": "Google Antigravity",
 		"description": "Google’s AI coding agent",
 		"install": [
-			"darwin-aarch64: https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-arm64.zip",
-			"darwin-x86_64: https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-x86_64.zip",
-			"linux-x86_64: https://dl.google.com/agy-extensions/releases/linux/agy-acp-server-1.5.2-linux-x86_64.zip",
-			"linux-aarch64: https://dl.google.com/agy-extensions/releases/linux/agy-acp-server-1.5.2-linux-arm64.zip",
-			"windows-x86_64: https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.5.2-windows-x86_64.zip",
-			"windows-aarch64: https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.5.2-windows-arm64.zip"
+			"darwin-aarch64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/darwin-arm/cli_mac_arm64.tar.gz",
+			"darwin-x86_64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/darwin-x64/cli_mac_x64.tar.gz",
+			"linux-x86_64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz",
+			"linux-aarch64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-arm/cli_linux_arm64.tar.gz",
+			"windows-x86_64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/windows-x64/cli_windows_x64.exe",
+			"windows-aarch64: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/windows-arm/cli_windows_arm64.exe"
 		]
 	},
 	{
@@ -229,7 +229,7 @@
 		"id": "grok-build",
 		"name": "Grok Build",
 		"description": "xAI's coding agent and CLI",
-		"install": ["npx -y @xai-official/grok@1.0.111 agent stdio"]
+		"install": ["npx -y @xai-official/grok@1.0.112 agent stdio"]
 	},
 	{
 		"id": "harn",
@@ -276,11 +276,11 @@
 		"name": "Kimchi",
 		"description": "Coding agent powered by multi-model orchestration",
 		"install": [
-			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.54.0/kimchi_darwin_arm64.tar.gz",
-			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.54.0/kimchi_darwin_amd64.tar.gz",
-			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.54.0/kimchi_linux_arm64.tar.gz",
-			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.54.0/kimchi_linux_amd64.tar.gz",
-			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.54.0/kimchi_windows_amd64.zip"
+			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_darwin_arm64.tar.gz",
+			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_darwin_amd64.tar.gz",
+			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_linux_arm64.tar.gz",
+			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_linux_amd64.tar.gz",
+			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_windows_amd64.zip"
 		]
 	},
 	{
@@ -397,14 +397,14 @@
 		"id": "qoder",
 		"name": "Qoder CLI",
 		"description": "AI coding assistant with agentic capabilities",
-		"install": ["npx -y @qoder-ai/qodercli@1.1.110 --acp"]
+		"install": ["npx -y @qoder-ai/qodercli@1.1.111 --acp"]
 	},
 	{
 		"id": "qwen-code",
 		"name": "Qwen Code",
 		"description": "Alibaba's Qwen coding assistant",
 		"install": [
-			"npx -y @qwen-code/qwen-code@0.29.9 --acp --experimental-skills"
+			"npx -y @qwen-code/qwen-code@0.29.10 --acp --experimental-skills"
 		]
 	},
 	{
