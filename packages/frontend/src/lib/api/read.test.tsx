@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { useQuery } from "@tanstack/react-query";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { Read as ReadView } from "@/components/kit/Read";
+import { renderHookWithApp, renderWithApp } from "@/test/render";
+import { all, type Read, useRead } from "./read";
+
+describe("read adapter", () => {
+	it("reports a disabled query as disabled", async () => {
+		const app = await renderHookWithApp(() =>
+			useRead(
+				"item",
+				useQuery({
+					queryKey: ["disabled"],
+					queryFn: async () => [],
+					enabled: false,
+				}),
+			),
+		);
+		expect(app.result.current).toEqual({ status: "disabled" });
+	});
+
+	it("keeps a first failure visible while retry is in flight", async () => {
+		let release: () => void = () => {};
+		const held = new Promise<string>((resolve) => {
+			release = () => resolve("ok");
+		});
+		const queryFn = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockReturnValueOnce(held);
+		const app = await renderHookWithApp(() =>
+			useRead("item", useQuery({ queryKey: ["retry"], queryFn, retry: false })),
+		);
+		await vi.waitFor(() => expect(app.result.current.status).toBe("failed"));
+		const failed = app.result.current;
+		if (failed.status !== "failed") throw new Error("expected failed");
+		expect(failed.failed).toEqual(["item"]);
+		await act(() => failed.retry());
+		expect(app.result.current.status).toBe("failed");
+		expect(queryFn).toHaveBeenCalledTimes(2);
+		await act(() => release());
+		await vi.waitFor(() => expect(app.result.current.status).toBe("ready"));
+	});
+
+	it("gives failures precedence and retries only failures in declaration order", () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		const ready = vi.fn();
+		const combined = all({
+			first: { status: "failed", failed: ["first"], retry: first },
+			pending: { status: "loading" },
+			second: { status: "failed", failed: ["second"], retry: second },
+			ready: {
+				status: "ready",
+				data: 1,
+				empty: false,
+				refetch: "ok",
+				failed: [],
+				retry: ready,
+			},
+		});
+		expect(combined.status).toBe("failed");
+		if (combined.status !== "failed") throw new Error("expected failed");
+		expect(combined.failed).toEqual(["first", "second"]);
+		combined.retry();
+		expect(first).toHaveBeenCalledTimes(1);
+		expect(second).toHaveBeenCalledTimes(1);
+		expect(ready).toHaveBeenCalledTimes(0);
+	});
+
+	it("gives loading precedence over disabled", () => {
+		expect(
+			all({ off: { status: "disabled" }, pending: { status: "loading" } }),
+		).toEqual({ status: "loading" });
+	});
+
+	it("reports keyed data, cached failures and retries only failed refetches", () => {
+		const stale = vi.fn();
+		const fresh = vi.fn();
+		const combined = all({
+			a: {
+				status: "ready",
+				data: [],
+				empty: true,
+				refetch: "failed",
+				failed: ["a"],
+				retry: stale,
+			},
+			b: {
+				status: "ready",
+				data: [1],
+				empty: false,
+				refetch: "ok",
+				failed: [],
+				retry: fresh,
+			},
+		});
+		expect(combined.status).toBe("ready");
+		if (combined.status !== "ready") throw new Error("expected ready");
+		expect(combined.data).toEqual({ a: [], b: [1] });
+		expect(combined.empty).toBe(false);
+		expect(combined.refetch).toBe("failed");
+		expect(combined.failed).toEqual(["a"]);
+		combined.retry();
+		expect(stale).toHaveBeenCalledTimes(1);
+		expect(fresh).toHaveBeenCalledTimes(0);
+	});
+});
+
+describe("Read view", () => {
+	it.each([
+		[{ status: "disabled" }, "disabled", "off"],
+		[{ status: "loading" }, "loading", "waiting"],
+		[{ status: "failed", failed: ["a"], retry: vi.fn() }, "failed", "Problem"],
+		[
+			{
+				status: "ready",
+				data: "value",
+				empty: true,
+				refetch: "ok",
+				failed: [],
+				retry: vi.fn(),
+			},
+			"empty",
+			"empty value",
+		],
+		[
+			{
+				status: "ready",
+				data: "value",
+				empty: true,
+				refetch: "failed",
+				failed: ["a"],
+				retry: vi.fn(),
+			},
+			"failed",
+			"Problem",
+		],
+		[
+			{
+				status: "ready",
+				data: "value",
+				empty: false,
+				refetch: "ok",
+				failed: [],
+				retry: vi.fn(),
+			},
+			"ready",
+			"content value",
+		],
+		[
+			{
+				status: "ready",
+				data: "value",
+				empty: false,
+				refetch: "failed",
+				failed: ["a"],
+				retry: vi.fn(),
+			},
+			"ready",
+			"content valueProblem",
+		],
+	] as const)("renders %s as %s", async (read, state, text) => {
+		const app = await renderWithApp(
+			<ReadView
+				read={read as Read<string>}
+				failed="Problem"
+				loading="waiting"
+				disabled="off"
+				empty={(data) => `empty ${data}`}
+			>
+				{(data) => `content ${data}`}
+			</ReadView>,
+		);
+		const wrapper = app.container.querySelector('[data-behaviour="read"]');
+		expect(wrapper?.getAttribute("data-state")).toBe(state);
+		expect(wrapper?.textContent?.replace("Retry", "")).toBe(text);
+		expect(wrapper?.getAttribute("data-failed")).toBe(
+			"failed" in read && read.failed.length ? read.failed.join(" ") : null,
+		);
+	});
+
+	it("retries a failed read through its Retry button", async () => {
+		const retry = vi.fn();
+		const app = await renderWithApp(
+			<ReadView
+				read={{ status: "failed", failed: ["a"], retry }}
+				failed="Problem"
+				empty="empty"
+			>
+				{() => "content"}
+			</ReadView>,
+		);
+		const button = app.container.querySelector("button");
+		expect(button?.textContent).toBe("Retry");
+		await act(() => button?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+	});
+});

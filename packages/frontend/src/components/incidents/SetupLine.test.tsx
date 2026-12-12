@@ -69,24 +69,37 @@ async function settle(app: RenderedApp, inFlight: number) {
 
 describe("SetupLine intake reads", () => {
 	it.each(READS)(
-		"renders nothing while the %s read is pending",
+		"renders an empty loading wrapper while the %s read is pending",
 		async (slow) => {
 			const { container } = await render(
 				(read) => (read === slow ? new Promise(() => {}) : empty(read)),
 				1,
 			);
-			expect(container.innerHTML).toBe("");
+			expect(
+				container
+					.querySelector('[data-behaviour="read"]')
+					?.getAttribute("data-state"),
+			).toBe("loading");
+			expect(container.textContent).toBe("");
 		},
 	);
 
 	it.each(READS)(
-		"renders nothing when the %s read failed with no data",
+		"renders a problem without an empty claim when the %s read failed with no data",
 		async (broken) => {
 			const { container } = await render((read) => {
 				if (read === broken) throw new Error("read failed");
 				return empty(read);
 			});
-			expect(container.innerHTML).toBe("");
+			expect(
+				container
+					.querySelector('[data-behaviour="read"]')
+					?.getAttribute("data-state"),
+			).toBe("failed");
+			expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+				"Setup progress did not load.",
+			);
+			expect(container.textContent).not.toContain("no alert source");
 		},
 	);
 
@@ -105,7 +118,7 @@ describe("SetupLine intake reads", () => {
 describe("useSetupProgress gates", () => {
 	// The Operations inbox's aria-busy gate reads `loaded`, so a failure must answer it.
 	it.each(READS)(
-		"reports loaded true and intakeKnown false when the %s read failed and the others succeeded",
+		"reports loaded true and a failed read when the %s read failed and the others succeeded",
 		async (broken) => {
 			const app = await renderHookWithApp(useSetupProgress, {
 				api: api((read) => {
@@ -115,7 +128,7 @@ describe("useSetupProgress gates", () => {
 			});
 			await settle(app, 0);
 			expect(app.result.current.loaded).toBe(true);
-			expect(app.result.current.intakeKnown).toBe(false);
+			expect(app.result.current.read.status).toBe("failed");
 		},
 	);
 });
