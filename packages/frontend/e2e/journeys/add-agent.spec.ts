@@ -78,8 +78,8 @@ function fixtures(): Status[] {
 	];
 }
 
-async function serve(page: Page) {
-	const harnesses = fixtures();
+async function serve(page: Page, extra: Status[] = []) {
+	const harnesses = [...fixtures(), ...extra];
 	const patches: Record<string, unknown>[] = [];
 	let settings: Record<string, unknown> = { harness: "auto" };
 	await page.route(
@@ -196,6 +196,37 @@ test.describe("Add agent (#907)", () => {
 		await page.getByTestId("add-agent-check-and-add").click();
 		await expect(page.getByTestId("add-agent-dialog")).toHaveCount(0);
 		await expect(registry.getByTestId("harness-row-codex")).toBeVisible();
+	});
+
+	test("Add agent keeps its footer in view while the local command body scrolls", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1024, height: 640 });
+		await serve(
+			page,
+			Array.from({ length: 8 }, (_, i) => ({
+				...fixtures()[0],
+				id: `agent-${i}`,
+				label: `Agent ${i}`,
+			})),
+		);
+		await openAddAgent(page);
+		await page.getByTestId("add-agent-tile-local").click();
+		const dialog = page.getByTestId("add-agent-dialog");
+		const next = dialog.getByTestId("add-agent-next");
+		const cancel = dialog.getByRole("button", { name: "Cancel" });
+		await expect(next).toBeInViewport({ ratio: 1 });
+		await expect(cancel).toBeInViewport({ ratio: 1 });
+		const body = dialog.locator(".overflow-y-auto");
+		expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+			true,
+		);
+		await body.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+		await expect(next).toBeInViewport({ ratio: 1 });
+		await expect(cancel).toBeInViewport({ ratio: 1 });
 	});
 
 	test("Add agent: Local ACP command parses arguments and saves localAgent", async ({
