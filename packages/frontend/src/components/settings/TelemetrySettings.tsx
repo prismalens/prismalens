@@ -42,6 +42,34 @@ export function useTelemetrySettings() {
 	return { query, update };
 }
 
+/** The two first answers, equal in weight, each one write; the Inbox row and Settings share them. */
+function ChoiceButtons({
+	update,
+}: {
+	update: ReturnType<typeof useTelemetrySettings>["update"];
+}) {
+	return (
+		<>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={update.isPending}
+				onClick={() => update.mutate({ choice: "on" })}
+			>
+				{settingOf("telemetry.usageData").label}
+			</Button>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={update.isPending}
+				onClick={() => update.mutate({ choice: "off" })}
+			>
+				Don't share
+			</Button>
+		</>
+	);
+}
+
 /**
  * The row above the Inbox until someone chooses; nothing is sent before "on".
  * The two answers weigh the same: neither is primary nor focused.
@@ -64,22 +92,7 @@ export function TelemetryConsent() {
 				{update.isError && (
 					<span className="mr-2 text-danger">Not saved. Try again.</span>
 				)}
-				<Button
-					size="sm"
-					variant="secondary"
-					disabled={update.isPending}
-					onClick={() => update.mutate({ choice: "on" })}
-				>
-					{settingOf("telemetry.usageData").label}
-				</Button>
-				<Button
-					size="sm"
-					variant="secondary"
-					disabled={update.isPending}
-					onClick={() => update.mutate({ choice: "off" })}
-				>
-					Don't share
-				</Button>
+				<ChoiceButtons update={update} />
 			</div>
 		</div>
 	);
@@ -121,22 +134,7 @@ export function TelemetrySettings() {
 						) : settings?.choice === null ? (
 							// Unanswered: either answer in one write, so declining never passes through on.
 							<div className="flex shrink-0 items-center gap-1">
-								<Button
-									size="sm"
-									variant="secondary"
-									disabled={update.isPending}
-									onClick={() => update.mutate({ choice: "on" })}
-								>
-									Share usage counts
-								</Button>
-								<Button
-									size="sm"
-									variant="secondary"
-									disabled={update.isPending}
-									onClick={() => update.mutate({ choice: "off" })}
-								>
-									Don't share
-								</Button>
+								<ChoiceButtons update={update} />
 							</div>
 						) : (
 							<Switch
