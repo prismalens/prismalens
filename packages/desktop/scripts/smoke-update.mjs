@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
@@ -263,6 +263,17 @@ try {
 		});
 	const key = join(temporary, "update-private-key.pem");
 	mkdirSync(workspace);
+	// The control files below land in the home first, so it needs its marker or the app refuses it.
+	writeFileSync(
+		join(workspace, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: randomUUID(),
+			port: 6473,
+			createdBy: "update-smoke",
+			createdAt: new Date().toISOString(),
+		}),
+	);
 	writeFileSync(pointer, control);
 	const cli = resolve(
 		dirname(createRequire(packageFile).resolve("electron-builder")),
