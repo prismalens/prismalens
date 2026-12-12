@@ -98,7 +98,7 @@ test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		data: { confirmation: "RESET" },
 	});
 	await page.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 
 	// No agent: the setup card in the Needs-you slot (Inbox-empty).

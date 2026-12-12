@@ -7,7 +7,7 @@ import { EnvironmentVariables } from "@prismalens/config";
 import { Public } from "../../core/auth/public.decorator.js";
 import * as clock from "../../core/clock.js";
 import {
-	type TelemetryNoticeState,
+	type TelemetryChoiceState,
 	TelemetryService,
 } from "../../core/telemetry/telemetry.service.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
@@ -20,11 +20,10 @@ interface HealthResponse {
 		api: boolean;
 	};
 	/**
-	 * Usage data (#673 w45): `notice` on the boot that shows the first-run
-	 * notice, or while nobody has seen it; `pl up` prints it then. Carries the
-	 * state of a preference, no identifier and no install id.
+	 * Usage data: `unset` until the user chooses, so `pl up` says how to choose.
+	 * Carries the state of a preference, no identifier and no install id.
 	 */
-	telemetry: TelemetryNoticeState;
+	telemetry: TelemetryChoiceState;
 }
 
 @Public()
@@ -38,8 +37,8 @@ export class HealthController {
 	@Get()
 	async health(): Promise<HealthResponse> {
 		const telemetry = await this.telemetry
-			.noticeState()
-			.catch((): TelemetryNoticeState => "off");
+			.choiceState()
+			.catch((): TelemetryChoiceState => "off");
 		return {
 			status: "ok",
 			timestamp: clock.date().toISOString(),

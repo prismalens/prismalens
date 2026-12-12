@@ -67,28 +67,26 @@ When('I open "booklogr-api" again and press Escape', async ({ page }) => {
 // --- Settings ----------------------------------------------------------------------
 
 /**
- * Usage data through a route double, as `telemetry-consent.spec.ts` does: a
- * real opt-in would post to PostHog from a test, and CI forces it off. The
- * double answers an opt-in the way the server does, with setup_completed.
+ * A real opt-in would post to PostHog, so the route double supplies the setup event.
  */
 async function serveTelemetry(page: Page) {
 	const state = {
 		enabled: false,
 		forcedOff: false,
-		noticed: true,
-		dismissed: true,
+		choice: "off" as "on" | "off",
 		recentlySent: [] as { payload: Record<string, unknown> }[],
 	};
 	await page.route("**/api/settings/telemetry", async (route) => {
 		if (route.request().method() === "PUT") {
-			const { enabled } = route.request().postDataJSON() as {
-				enabled: boolean;
+			const { choice } = route.request().postDataJSON() as {
+				choice: "on" | "off";
 			};
+			const enabled = choice === "on";
 			if (enabled && !state.enabled && state.recentlySent.length === 0)
 				state.recentlySent.unshift({
 					payload: { event: "setup_completed", distinct_id: "install-id" },
 				});
-			Object.assign(state, { enabled });
+			Object.assign(state, { choice, enabled });
 		}
 		await route.fulfill({
 			status: 200,

@@ -96,7 +96,7 @@ try {
 		timeout: 60_000,
 	});
 	await p0.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 	// Past first run's one-time screen (#1239); host-only, so sent from the page with its Origin.
 	await p0.evaluate(() =>

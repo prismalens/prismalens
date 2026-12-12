@@ -47,11 +47,11 @@ for (const stack of stacks) {
 			await page.goto(`/pair#${token}`);
 			await page.waitForURL(/\/(new|incidents|welcome)/);
 			// The usage strip sits above the board and lands after it, moving every
-			// card under a drag; telemetry-consent.spec serves its own flags (#673 w45).
-			const seen = await page.request.put("/api/settings/telemetry", {
-				data: { noticed: true, dismissed: true },
+			// card under a drag; telemetry-consent.spec serves its own choices.
+			const choice = await page.request.put("/api/settings/telemetry", {
+				data: { choice: "off" },
 			});
-			expect(seen.ok(), await seen.text()).toBe(true);
+			expect(choice.ok(), await choice.text()).toBe(true);
 			// Journeys start past first run's one-time screen; first-run.spec brings it back (#1239).
 			await setFirstRunDone(page, true, `http://localhost:${stack.apiPort}`);
 			await context.storageState({

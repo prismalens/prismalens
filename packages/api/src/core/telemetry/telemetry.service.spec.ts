@@ -35,11 +35,13 @@ function fakePrisma() {
 				async ({
 					where,
 					create,
+					update,
 				}: {
 					where: { key: string };
 					create: { value: string };
+					update: { value: string };
 				}) => {
-					rows.set(where.key, { value: create.value });
+					rows.set(where.key, { value: rows.has(where.key) ? update.value : create.value });
 				},
 			),
 		},
@@ -72,10 +74,14 @@ function setup(
 	const events = () => sent().map((e) => e.event);
 	const propsOf = (index: number) =>
 		sent()[index].properties as Record<string, unknown>;
-	/** A #602 row the owner answered yes to in Settings, then one boot: setup and install_active go out. */
+	/** Start send-path tests with a saved choice and the two install events. */
 	const optIn = async () => {
 		prisma.rows.set("TELEMETRY", {
-			value: JSON.stringify({ enabled: true, installId: "install-1" }),
+			value: JSON.stringify({
+				installId: "install-1",
+				choice: "on",
+				chosenAt: "2026-09-24T00:00:00.000Z",
+			}),
 		});
 		await service.checkInstallActive();
 	};
@@ -141,137 +147,211 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("TelemetryService: on after a notice (#673 w45)", () => {
-	it("a fresh install on a terminal shows the notice, and that boot sends nothing", async () => {
-		let now = new Date("2026-10-07T10:00:00.000Z");
-		const clock = () => now;
-		vi.stubEnv("PRISMALENS_NOTICE_TTY", "1");
-		const { service, boot, events } = setup(clock);
-		await service.onApplicationBootstrap();
-		expect(await service.noticeState()).toBe("notice");
-		expect(await service.getSettings()).toMatchObject({
-			enabled: true,
-			noticed: true,
-			dismissed: false,
-		});
-		await service.capture("service_added", { source: "git" });
+describe("Telemetry consent regressions", () => {
+	it("does not consume setup when opted out between marker and send", async () => {
+		const { service, prisma, events, stored } = setup();
+		prisma.rows.set("TELEMETRY", { value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }) });
+		const held = pauseNextUpsert(prisma);
+		const check = service.checkInstallActive();
+		await Promise.race([held.reached, check]);
+		const save = service.update({ choice: "off" });
+		held.release();
+		await Promise.all([check, save]);
 		expect(events()).toEqual([]);
-		service.onModuleDestroy();
+		expect(stored()).toMatchObject({ choice: "off" });
+		expect(stored()).not.toHaveProperty("setupReported");
+	});
 
-		// The next start sends: the notice was shown before it booted.
-		now = new Date("2026-10-07T11:00:00.000Z");
-		const next = boot();
-		await next.onApplicationBootstrap();
-		expect(await next.noticeState()).toBe("on");
+	it("reports a view after consent even if the same report was viewed before consent", async () => {
+		const { service, sent } = setup();
+		await service.captureReportViewed("inv-1");
+		expect(sent()).toEqual([]);
+		await service.update({ choice: "on" });
+		await service.captureReportViewed("inv-1");
+		await service.captureReportViewed("inv-1");
+		const views = sent().filter((event) => event.event === "report_viewed");
+		expect(views).toHaveLength(1);
+		expect(views[0]).toMatchObject({ event: "report_viewed", properties: { app_version: "0.0.1" } });
+		expect(JSON.stringify(views[0])).not.toContain("inv-1");
+	});
+
+	it("reports setup and activity when opting in without waiting for the hourly check", async () => {
+		const { service, events } = setup();
+		await service.update({ choice: "on" });
+		for (let i = 0; i < 50; i++) await Promise.resolve();
 		expect(events()).toEqual(["setup_completed", "install_active"]);
-		next.onModuleDestroy();
 	});
 
-	it("with no terminal, nothing is sent until the board shows the strip and the service restarts", async () => {
-		let now = new Date("2026-10-07T10:00:00.000Z");
-		const clock = () => now;
-		const { service, boot, events } = setup(clock);
+	it("returns the written off choice when a subsequent read fails", async () => {
+		const { service, prisma } = setup();
+		const write = prisma.setting.upsert.getMockImplementation();
+		if (!write) throw new Error("fakePrisma has no upsert");
+		prisma.setting.upsert.mockImplementationOnce(async (args) => {
+			await write(args);
+			prisma.setting.findUnique.mockRejectedValueOnce(new Error("read failed"));
+		});
+		await expect(service.update({ choice: "off" })).resolves.toEqual({ choice: "off", enabled: false, forcedOff: false, recentlySent: [] });
+	});
+
+	it("fakePrisma stores the update value when a row already exists", async () => {
+		const prisma = fakePrisma();
+		prisma.rows.set("TELEMETRY", { value: "old" });
+		await prisma.setting.upsert({ where: { key: "TELEMETRY" }, create: { value: "create" }, update: { value: "update" } });
+		expect(prisma.rows.get("TELEMETRY")).toEqual({ value: "update" });
+	});
+});
+
+describe("TelemetryService explicit consent", () => {
+	it("creates an unset row on first boot and sends nothing", async () => {
+		const { service, events, stored } = setup();
 		await service.onApplicationBootstrap();
-		expect(await service.noticeState()).toBe("notice");
-		expect(await service.getSettings()).toMatchObject({
-			enabled: true,
-			noticed: false,
-		});
 		service.onModuleDestroy();
-
-		// A restart with nobody having seen it still sends nothing.
-		now = new Date("2026-10-07T11:00:00.000Z");
-		const unseen = boot();
-		await unseen.onApplicationBootstrap();
-		expect(events()).toEqual([]);
-
-		// The board mounts the strip.
-		await unseen.update({ noticed: true });
-		expect(await unseen.noticeState()).toBe("on");
-		await unseen.checkInstallActive();
-		expect(events()).toEqual([]);
-		unseen.onModuleDestroy();
-
-		now = new Date("2026-10-07T12:00:00.000Z");
-		const restarted = boot();
-		await restarted.onApplicationBootstrap();
-		expect(events()).toEqual(["setup_completed", "install_active"]);
-		restarted.onModuleDestroy();
-	});
-
-	it("OK and Turn off both dismiss; Turn off also stops sending", async () => {
-		const { service, optIn, events, fetchImpl } = setup();
-		await optIn();
-		await service.update({ dismissed: true });
-		expect(await service.getSettings()).toMatchObject({
-			enabled: true,
-			dismissed: true,
-		});
-		await service.update({ enabled: false, dismissed: true });
-		expect(await service.getSettings()).toMatchObject({
-			enabled: false,
-			dismissed: true,
-		});
-		fetchImpl.mockClear();
 		await service.capture("service_added", { source: "git" });
+		await service.captureFirstWebhook("prometheus");
 		expect(events()).toEqual([]);
-		expect(await service.noticeState()).toBe("off");
+		expect(await service.isEnabled()).toBe(false);
+		expect(stored()).toEqual({
+			installId: expect.stringMatching(
+				/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+			),
+			choice: null,
+			chosenAt: null,
+		});
 	});
 
-	it("a #602 row the owner declined stays off and shows no strip", async () => {
-		const { prisma, service, events } = setup();
-		prisma.rows.set("TELEMETRY", {
-			value: JSON.stringify({ enabled: false, installId: "install-1" }),
-		});
-		vi.stubEnv("PRISMALENS_NOTICE_TTY", "1");
-		await service.onApplicationBootstrap();
-		expect(await service.getSettings()).toMatchObject({
-			enabled: false,
-			noticed: true,
-			dismissed: true,
-		});
-		expect(await service.noticeState()).toBe("off");
-		await service.capture("service_added", { source: "git" });
-		expect(events()).toEqual([]);
-		service.onModuleDestroy();
-	});
-
-	it("a #602 row the owner accepted stays on, with no new notice", async () => {
-		const { prisma, service, events } = setup();
-		prisma.rows.set("TELEMETRY", {
-			value: JSON.stringify({
+	it.each([
+		{
+			name: "an old notice row",
+			row: {
 				enabled: true,
 				installId: "install-1",
-				setupReported: true,
-			}),
-		});
-		vi.stubEnv("PRISMALENS_NOTICE_TTY", "1");
+				noticedAt: "2026-10-06T10:00:00.000Z",
+				dismissedAt: "2026-10-06T11:00:00.000Z",
+			},
+		},
+		{
+			name: "a #602 row",
+			row: { enabled: false, installId: "install-1" },
+		},
+		{
+			name: "an install-id-only row",
+			row: { installId: "install-1" },
+		},
+	])("reads $name as unset, leaves it untouched and sends nothing", async ({ row }) => {
+		const { prisma, service, events } = setup(() => new Date("2026-10-07T10:00:00.000Z"));
+		const original = JSON.stringify(row);
+		prisma.rows.set("TELEMETRY", { value: original });
 		await service.onApplicationBootstrap();
-		expect(await service.noticeState()).toBe("on");
-		expect(await service.getSettings()).toMatchObject({
-			enabled: true,
-			dismissed: true,
-		});
-		expect(events()).toEqual(["install_active"]);
 		service.onModuleDestroy();
+		await service.capture("service_added", { source: "git" });
+		await service.captureFirstWebhook("prometheus");
+		expect.soft(await service.getSettings()).toEqual({
+			choice: null,
+			enabled: false,
+			forcedOff: false,
+			recentlySent: [],
+		});
+		expect.soft(await service.isEnabled()).toBe(false);
+		expect.soft(events()).toEqual([]);
+		expect.soft(prisma.rows.get("TELEMETRY")?.value).toBe(original);
+		expect(prisma.setting.upsert).toHaveBeenCalledTimes(0);
+	});
+
+	it("stamps an on choice and sends a capture in the same process", async () => {
+		const chosenAt = "2026-10-07T10:00:00.000Z";
+		const { service, prisma, events, stored } = setup(() => new Date(chosenAt));
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({ installId: "install-1", choice: null, chosenAt: null }),
+		});
+		const saved = await service.update({ choice: "on" });
+		await service.capture("service_added", { source: "git" });
+
+		expect.soft(events().filter((event) => event === "service_added")).toEqual([
+			"service_added",
+		]);
+		expect.soft(saved).toMatchObject({ choice: "on", enabled: true, forcedOff: false });
+		expect.soft(await service.isEnabled()).toBe(true);
+		expect(stored()).toMatchObject({ installId: "install-1", choice: "on", chosenAt });
+	});
+
+	it("sends nothing for a capture queued before the off write completes or after it", async () => {
+		const { service, prisma, events, stored } = setup(() => new Date("2026-10-07T10:00:00.000Z"));
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }),
+		});
+		const held = pauseNextUpsert(prisma);
+		const save = service.update({ choice: "off" });
+		await Promise.race([held.reached, save]);
+		const queued = service.capture("service_added", { source: "git" });
+		held.release();
+		const [saved] = await Promise.all([save, queued]);
+		await service.capture("report_viewed", {});
+
+		expect(saved).toMatchObject({ choice: "off", enabled: false, forcedOff: false });
+		expect(stored()).toMatchObject({ choice: "off", chosenAt: "2026-10-07T10:00:00.000Z" });
+		expect(await service.isEnabled()).toBe(false);
+		expect(events()).toEqual([]);
 	});
 
 	it.each([
 		["PRISMALENS_TELEMETRY", "off"],
 		["DO_NOT_TRACK", "1"],
 		["CI", "true"],
-	])("%s=%s wins over the stored answer", async (name, value) => {
-		const { service, optIn, fetchImpl } = setup();
-		await optIn();
-		fetchImpl.mockClear();
+	])("%s=%s disables sending despite a saved on choice", async (name, value) => {
 		vi.stubEnv(name, value);
-		expect(await service.getSettings()).toMatchObject({
-			enabled: false,
-			forcedOff: true,
+		const { prisma, service, events } = setup();
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }),
 		});
-		expect(await service.noticeState()).toBe("off");
+		await service.checkInstallActive();
+		await service.captureFirstWebhook("prometheus");
 		await service.capture("service_added", { source: "git" });
-		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(await service.getSettings()).toEqual({
+			choice: "on", enabled: false, forcedOff: true, recentlySent: [],
+		});
+		expect(await service.isEnabled()).toBe(false);
+		expect(events()).toEqual([]);
+	});
+
+	it("ignores PRISMALENS_NOTICE_TTY on first boot and restart", async () => {
+		let now = new Date("2026-10-07T10:00:00.000Z");
+		const { service, boot, events, stored } = setup(() => now);
+		vi.stubEnv("PRISMALENS_NOTICE_TTY", "1");
+		await service.onApplicationBootstrap();
+		service.onModuleDestroy();
+		const beforeRestart = stored();
+		now = new Date("2026-10-07T11:00:00.000Z");
+		const next = boot();
+		await next.onApplicationBootstrap();
+		next.onModuleDestroy();
+		await next.capture("service_added", { source: "git" });
+
+		expect.soft(beforeRestart).toMatchObject({ choice: null, chosenAt: null });
+		expect.soft(stored()).toEqual(beforeRestart);
+		expect.soft(await next.isEnabled()).toBe(false);
+		expect(events()).toEqual([]);
+	});
+
+	it("keeps install id and milestone markers and drops old fields when saving a choice", async () => {
+		const chosenAt = "2026-10-07T10:00:00.000Z";
+		const { prisma, service, stored } = setup(() => new Date(chosenAt));
+		const persistent = {
+			installId: "install-1",
+			setupReported: true,
+			firstWebhookReported: true,
+			lastActiveDay: "2026-10-06",
+		};
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({
+				...persistent,
+				enabled: true,
+				noticedAt: "2026-10-06T10:00:00.000Z",
+				dismissedAt: "2026-10-06T11:00:00.000Z",
+			}),
+		});
+		await service.update({ choice: "off" });
+
+		expect(stored()).toEqual({ ...persistent, choice: "off", chosenAt });
 	});
 });
 
@@ -501,15 +581,13 @@ describe("TelemetryService (#602)", () => {
 		const lateSetup = setup(clockLate);
 		await lateSetup.optIn();
 		await lateSetup.service.capture("report_viewed", {});
-		for (const e of lateSetup.sent())
-			expect(e.timestamp).toBe("2026-09-25T00:00:00.000Z");
+		expect(lateSetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-25T00:00:00.000Z"));
 
 		const clockEarly = () => new Date("2026-09-26T00:01:00.000Z");
 		const earlySetup = setup(clockEarly);
 		await earlySetup.optIn();
 		await earlySetup.service.capture("report_viewed", {});
-		for (const e of earlySetup.sent())
-			expect(e.timestamp).toBe("2026-09-26T00:00:00.000Z");
+		expect(earlySetup.sent().map((event) => event.timestamp)).toEqual(Array(3).fill("2026-09-26T00:00:00.000Z"));
 	});
 
 	it("sends install_active at most once per UTC day when enabled and not forced off", async () => {
@@ -526,11 +604,10 @@ describe("TelemetryService (#602)", () => {
 		expect(sent()).toHaveLength(0);
 		service.onModuleDestroy();
 
-		// Turned on: bootstrap sends install_active
-		await service.update({ enabled: true });
-		fetchImpl.mockClear();
+		// Opt-in and bootstrap together send one install_active
+		await service.update({ choice: "on" });
 		await service.onApplicationBootstrap();
-		expect(active()).toHaveLength(1);
+		await vi.waitFor(() => expect(active()).toHaveLength(1));
 
 		// Calling bootstrap again the same UTC day sends nothing
 		await service.onApplicationBootstrap();
@@ -561,6 +638,33 @@ describe("TelemetryService (#602)", () => {
 		restarted.onModuleDestroy();
 	});
 
+	it("restores the previous active day and sends nothing when opting out during the marker write", async () => {
+		const { prisma, service, stored, events } = setup(
+			() => new Date("2026-09-26T12:00:00.000Z"),
+		);
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({
+				installId: "install-1",
+				choice: "on",
+				chosenAt: "2026-09-24T00:00:00.000Z",
+				setupReported: true,
+				lastActiveDay: "2026-09-25",
+			}),
+		});
+		const held = pauseNextUpsert(prisma);
+		const check = service.checkInstallActive();
+		await Promise.race([held.reached, check]);
+		expect(held.row()).toMatchObject({ lastActiveDay: "2026-09-26" });
+		const save = service.update({ choice: "off" });
+		held.release();
+		await Promise.all([check, save]);
+		expect(stored()).toMatchObject({
+			choice: "off",
+			lastActiveDay: "2026-09-25",
+		});
+		expect(events()).toEqual([]);
+	});
+
 	it("an opt-out saved while the daily marker's write is in flight stays off, and nothing is sent or listed (#1243)", async () => {
 		let now = new Date("2026-09-25T12:00:00.000Z");
 		const { prisma, service, optIn, fetchImpl, events, stored } = setup(
@@ -581,11 +685,11 @@ describe("TelemetryService (#602)", () => {
 		await Promise.race([held.reached, marker]);
 		// The held write is the day's marker, carrying consent as it was before the save.
 		expect(held.row()).toMatchObject({
-			enabled: true,
+			choice: "on",
 			lastActiveDay: "2026-09-26",
 		});
 
-		const saved = service.update({ enabled: false });
+		const saved = service.update({ choice: "off" });
 		// Let the save run as far as it can before the marker's write lands.
 		for (let i = 0; i < 50; i++) await Promise.resolve();
 		held.release();
@@ -593,7 +697,7 @@ describe("TelemetryService (#602)", () => {
 
 		expect(acknowledged.enabled).toBe(false);
 		expect(acknowledged.recentlySent).toEqual(listedBefore);
-		expect(stored()?.enabled).toBe(false);
+		expect(stored()?.choice).toBe("off");
 		expect(fetchImpl).not.toHaveBeenCalled();
 		const after = await service.getSettings();
 		expect(after.enabled).toBe(false);
@@ -602,7 +706,7 @@ describe("TelemetryService (#602)", () => {
 		// Still off on the next day's check.
 		now = new Date("2026-09-27T12:00:00.000Z");
 		await service.checkInstallActive();
-		expect(stored()?.enabled).toBe(false);
+		expect(stored()?.choice).toBe("off");
 		expect(fetchImpl).not.toHaveBeenCalled();
 		expect((await service.getSettings()).recentlySent).toEqual(listedBefore);
 	});

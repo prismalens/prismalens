@@ -48,7 +48,7 @@ import {
 	resolveConsoleMode,
 	resolveLogDir,
 	serviceHint,
-	TELEMETRY_NOTICE,
+	TELEMETRY_CHOICE,
 	waitForPort,
 	waitForReady,
 	watchPairings,
@@ -295,9 +295,6 @@ export default defineCommand({
 		};
 
 		// One process: the API runs each investigation in-process.
-		// The notice is printed only after the readiness probe below, so https never shows it.
-		if (process.stdout.isTTY && bind.protocol !== "https")
-			process.env.PRISMALENS_NOTICE_TTY = "1";
 		await bootPackagedApi(app.main);
 
 		// A self-signed cert would fail the probe's TLS check, so https is ready
@@ -331,9 +328,12 @@ export default defineCommand({
 			});
 			if (hint) consola.info(hint);
 			await printStartupLink(workspaceDir, url, args.open !== false);
-			// Never a prompt: the notice, once, on the boot that stamped it (#673 w45).
-			if ((await readTelemetryState(healthUrl(bind))) === "notice") {
-				consola.info(TELEMETRY_NOTICE);
+			// Never a prompt: until someone chooses, a terminal start says where to.
+			if (
+				process.stdout.isTTY &&
+				(await readTelemetryState(healthUrl(bind))) === "unset"
+			) {
+				consola.info(TELEMETRY_CHOICE);
 			}
 		} else {
 			consola.warn(

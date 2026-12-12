@@ -2,15 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import type {
-	TelemetryNoticeState,
+import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import {
+	type TelemetryChoiceState,
 	TelemetryService,
 } from "../../core/telemetry/telemetry.service.js";
 import { HealthController } from "./health.controller.js";
 
-const telemetry = (state: TelemetryNoticeState = "on"): TelemetryService =>
+const telemetry = (state: TelemetryChoiceState = "on"): TelemetryService =>
 	({
-		noticeState: vi.fn(async () => state),
+		choiceState: vi.fn(async () => state),
 	}) as unknown as TelemetryService;
 
 /**
@@ -43,24 +44,44 @@ describe("HealthController", () => {
 		expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
 	});
 
-	/**
-	 * `pl up` reads this to decide whether to print the first-run notice
-	 * (#673 w45). It is a preference, never an install id or anything that
-	 * identifies the machine.
-	 */
-	describe("the usage-data notice state", () => {
-		it.each(["notice", "on", "off"] as const)("passes %s through", async (state) => {
-			const controller = new HealthController(
-				undefined as never,
-				telemetry(state),
-			);
+	describe("the usage-data choice state", () => {
+		const healthWithChoice = (choice: "on" | "off" | null, env: NodeJS.ProcessEnv = {}) => {
+			const prisma = {
+				setting: {
+					findUnique: vi.fn(async () => ({
+						value: JSON.stringify({
+							installId: "install-1",
+							choice,
+							chosenAt: choice === null ? null : "2026-10-06T10:00:00.000Z",
+						}),
+					})),
+				},
+			} as unknown as PrismaService;
+			const service = new TelemetryService(prisma, vi.fn<typeof fetch>(), undefined, env);
+			return { service, controller: new HealthController(undefined as never, service) };
+		};
+
+		it.each([
+			{ choice: null, state: "unset" },
+			{ choice: "on", state: "on" },
+			{ choice: "off", state: "off" },
+		] as const)("reports $state for choice $choice", async ({ choice, state }) => {
+			const { controller } = healthWithChoice(choice);
 			expect((await controller.health()).telemetry).toBe(state);
+		});
+
+		it("reports off when the environment overrides a saved on choice", async () => {
+			const { controller, service } = healthWithChoice("on", { PRISMALENS_TELEMETRY: "off" });
+			expect({
+				health: (await controller.health()).telemetry,
+				choice: (await service.getSettings()).choice,
+			}).toEqual({ health: "off", choice: "on" });
 		});
 
 		it("carries no identifier", async () => {
 			const controller = new HealthController(
 				undefined as never,
-				telemetry("notice"),
+				telemetry("unset"),
 			);
 			const body = JSON.stringify(await controller.health());
 			expect(body).not.toMatch(/install/i);
@@ -69,7 +90,7 @@ describe("HealthController", () => {
 
 		it("still answers when the settings read fails", async () => {
 			const broken = {
-				noticeState: vi.fn(async () => {
+				choiceState: vi.fn(async () => {
 					throw new Error("database is locked");
 				}),
 			} as unknown as TelemetryService;

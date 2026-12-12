@@ -62,7 +62,7 @@ export async function resetWorkspace(page: Page): Promise<void> {
 	).json()) as { data: { id: string }[] };
 	for (const r of data) await page.request.delete(`/api/repositories/${r.id}`);
 	await page.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 }
 

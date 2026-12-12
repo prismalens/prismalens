@@ -880,16 +880,19 @@ export const TestMcpResultSchema = /* @__PURE__ */ lazySchema(() =>
 export type TestMcpResult = z.infer<typeof TestMcpResultSchema>;
 
 /**
- * Product telemetry, on after a notice (#673 w45). `noticed`: the notice was
- * displayed somewhere; `dismissed`: OK or Turn off was pressed on it.
- * `forcedOff` means PRISMALENS_TELEMETRY=off (`pl up --telemetry=off`) wins.
+ * Product telemetry is off until the user chooses (`choice` null). `enabled` is
+ * `choice === "on"` unless `forcedOff` (PRISMALENS_TELEMETRY=off, DO_NOT_TRACK, CI) wins.
  */
+export const TelemetryChoiceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["on", "off"]),
+);
+export type TelemetryChoice = z.infer<typeof TelemetryChoiceSchema>;
+
 export const TelemetrySettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		choice: TelemetryChoiceSchema.nullable(),
 		enabled: z.boolean(),
 		forcedOff: z.boolean(),
-		noticed: z.boolean(),
-		dismissed: z.boolean(),
 		recentlySent: z.array(
 			z.object({
 				payload: z.record(z.string(), z.unknown()),
@@ -1069,13 +1072,11 @@ export const InstallUpdateInputSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 export const UpdateTelemetrySettingsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		enabled: z.boolean().optional(),
-		/** The notice was displayed; sending starts on the next boot. */
-		noticed: z.literal(true).optional(),
-		/** OK or Turn off was pressed on the notice. */
-		dismissed: z.literal(true).optional(),
-	}),
+	z
+		.object({
+			choice: TelemetryChoiceSchema,
+		})
+		.strict(),
 );
 export type UpdateTelemetrySettings = z.infer<
 	typeof UpdateTelemetrySettingsSchema

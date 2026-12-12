@@ -456,7 +456,7 @@ test("design coverage matrix", async ({
 		data: { harness: "claude-code" },
 	});
 	await page.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 
 	// First run's one-time screen (#1239), brought back for its shot and put away for the rest.

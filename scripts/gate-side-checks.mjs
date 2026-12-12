@@ -7,10 +7,12 @@
  * in a second terminal. Each check gets its own throwaway HOME, workspace and
  * port, an agent-free PATH, and a minimal env (no keys or logins leak in).
  *
- *   telemetry  the first TTY `pl up` prints the usage-data notice and sends
- *              nothing; PRISMALENS_TELEMETRY=off, DO_NOT_TRACK=1, CI=1 and
- *              --telemetry=off each send nothing; the next plain start sends
- *              `install_active` (build, run_mode, UTC-midnight timestamp).
+ *   telemetry  a TTY `pl up` with no choice says how to choose and sends
+ *              nothing; after choosing on, PRISMALENS_TELEMETRY=off,
+ *              the opt-in itself sends `install_active` (build, run_mode,
+ *              UTC-midnight timestamp); PRISMALENS_TELEMETRY=off,
+ *              DO_NOT_TRACK=1, CI=1 and --telemetry=off each send nothing; the
+ *              next plain start the same day sends no second one.
  *   update     no line until the newer release's SHA256SUMS exists; then the
  *              next TTY start prints `Run: pl upgrade` without asking again;
  *              non-TTY, CI, DO_NOT_TRACK and PRISMALENS_UPDATE_CHECK=off hide it.
@@ -110,7 +112,7 @@ const AGENT_BINARIES = [
 	"gemini",
 	"cursor-agent",
 ];
-const NOTICE = /Usage data: PrismaLens counts feature use/;
+const NOTICE = /Usage counts are off until you choose/;
 const READY = /It works once, for 15 minutes|Once it is listening/;
 
 const WIN = process.platform === "win32";
@@ -571,6 +573,20 @@ function rawPost(address, port, host, path, body) {
 
 // ---------- checks ----------
 
+/** Answers the usage-data choice "on" through the owner's API, as the Inbox row would. */
+async function chooseOn(base, sb) {
+	const call = api(base, await pairOperator(sb, base));
+	const on = await call("/api/settings/telemetry", {
+		method: "PUT",
+		body: JSON.stringify({ choice: "on" }),
+	});
+	assert(
+		on.status === 200 && on.body?.choice === "on" && on.body?.enabled === true,
+		`PUT telemetry on: ${on.status} ${JSON.stringify(on.body).slice(0, 200)}`,
+	);
+	return call;
+}
+
 async function checkTelemetry() {
 	const sb = await sandbox("telemetry");
 	const env = { PRISMALENS_UPDATE_CHECK: "off" };
@@ -579,28 +595,11 @@ async function checkTelemetry() {
 
 	const first = up(sb, { tty: true, env });
 	await first.ready();
-	assert(NOTICE.test(first.out()), "first TTY start printed no usage notice");
+	assert(NOTICE.test(first.out()), "first TTY start did not say how to choose");
 	await sleep(2000);
 	assert(sent() === before, `first start sent ${sent() - before} event(s)`);
-	await first.stop();
-
-	const overrides = [
-		["PRISMALENS_TELEMETRY=off", { PRISMALENS_TELEMETRY: "off" }, []],
-		["DO_NOT_TRACK=1", { DO_NOT_TRACK: "1" }, []],
-		["CI=1", { CI: "1" }, []],
-		["--telemetry=off", {}, ["--telemetry", "off"]],
-	];
-	for (const [label, extra, args] of overrides) {
-		const p = up(sb, { tty: true, env: { ...env, ...extra }, args });
-		await p.ready();
-		await sleep(2000);
-		assert(sent() === before, `${label} start still sent an event`);
-		assert(!NOTICE.test(p.out()), `${label} start printed the notice again`);
-		await p.stop();
-	}
-
-	const next = up(sb, { tty: true, env });
-	await next.ready();
+	const call = await chooseOn(first.base, sb);
+	// Opting in reports the day's activity at once, not at the next boot.
 	let active;
 	for (let i = 0; i < 40 && !active; i++) {
 		active = ctx.stub.state.captures
@@ -608,7 +607,7 @@ async function checkTelemetry() {
 			.find((c) => c.event === "install_active");
 		if (!active) await sleep(250);
 	}
-	assert(active, "second plain start sent no install_active");
+	assert(active, "choosing on sent no install_active");
 	const p = active.properties ?? {};
 	assert(p.build === "release", `install_active build=${p.build}`);
 	assert(
@@ -620,8 +619,6 @@ async function checkTelemetry() {
 		/T00:00:00\.000Z$/.test(active.timestamp ?? ""),
 		`install_active timestamp=${active.timestamp}`,
 	);
-	assert(!NOTICE.test(next.out()), "second start printed the notice again");
-	const call = api(next.base, await pairOperator(sb, next.base));
 	const settings = await call("/api/settings/telemetry");
 	const recent = (settings.body?.recentlySent ?? []).map(
 		(e) => e.payload?.event,
@@ -630,8 +627,38 @@ async function checkTelemetry() {
 		recent.includes("install_active"),
 		`Recently sent lacks install_active: ${JSON.stringify(recent)}`,
 	);
+	await sleep(1000);
+	await first.stop();
+	const chosen = sent();
+
+	const overrides = [
+		["PRISMALENS_TELEMETRY=off", { PRISMALENS_TELEMETRY: "off" }, []],
+		["DO_NOT_TRACK=1", { DO_NOT_TRACK: "1" }, []],
+		["CI=1", { CI: "1" }, []],
+		["--telemetry=off", {}, ["--telemetry", "off"]],
+	];
+	for (const [label, extra, args] of overrides) {
+		const o = up(sb, { tty: true, env: { ...env, ...extra }, args });
+		await o.ready();
+		await sleep(2000);
+		assert(sent() === chosen, `${label} start still sent an event`);
+		assert(!NOTICE.test(o.out()), `${label} start printed the choice line`);
+		await o.stop();
+	}
+
+	const next = up(sb, { tty: true, env });
+	await next.ready();
+	await sleep(2000);
+	const again = ctx.stub.state.captures
+		.slice(chosen)
+		.filter((c) => c.event === "install_active").length;
+	assert(again === 0, `the same day's next start sent install_active again`);
+	assert(
+		!NOTICE.test(next.out()),
+		"a start after choosing printed the choice line",
+	);
 	await next.stop();
-	return `notice on 1st start, 0 sent; 4 overrides sent 0; next start sent install_active (build=release, run_mode=npm, internal- id, ts=${active.timestamp}); Recently sent shows it`;
+	return `choice line on 1st start, 0 sent; choosing on sent install_active (build=release, run_mode=npm, internal- id, ts=${active.timestamp}) and Recently sent shows it; 4 overrides sent 0; next start that day sent no second one`;
 }
 
 async function checkUpdate() {
@@ -1230,10 +1257,11 @@ async function checkOptOut() {
 		assert(r.status < 300, `PATCH /api/incidents closed ${r.status}`);
 	};
 
-	// The notice is shown first, so the service's own boots may send.
+	// Choose on first, so the service's own boots may send.
 	const first = up(sb, { tty: true, env });
 	await first.ready();
-	assert(NOTICE.test(first.out()), "first TTY start printed no usage notice");
+	assert(NOTICE.test(first.out()), "first TTY start did not say how to choose");
+	await chooseOn(first.base, sb);
 	await first.stop();
 
 	const service = isolateService({
@@ -1280,7 +1308,7 @@ async function checkOptOut() {
 
 		const off = await call("/api/settings/telemetry", {
 			method: "PUT",
-			body: JSON.stringify({ enabled: false }),
+			body: JSON.stringify({ choice: "off" }),
 		});
 		assert(
 			off.status === 200 && off.body?.enabled === false,

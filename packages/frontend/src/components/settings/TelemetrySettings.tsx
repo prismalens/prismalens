@@ -5,7 +5,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
@@ -14,6 +13,7 @@ import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Empty } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useOperator } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 
 /** The one line on the first-run strip and the Settings row (#673 w45), from the registry. */
@@ -42,48 +42,57 @@ export function useTelemetrySettings() {
 	return { query, update };
 }
 
+/** The two first answers, equal in weight, each one write; the Inbox row and Settings share them. */
+function ChoiceButtons({
+	update,
+}: {
+	update: ReturnType<typeof useTelemetrySettings>["update"];
+}) {
+	return (
+		<>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={update.isPending}
+				onClick={() => update.mutate({ choice: "on" })}
+			>
+				{settingOf("telemetry.usageData").label}
+			</Button>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={update.isPending}
+				onClick={() => update.mutate({ choice: "off" })}
+			>
+				Don't share
+			</Button>
+		</>
+	);
+}
+
 /**
- * The first-run strip above the board, until OK or Turn off (#673 w45);
- * showing it is what lets sending start.
+ * The row above the Inbox until someone chooses; nothing is sent before "on".
+ * The two answers weigh the same: neither is primary nor focused.
  */
 export function TelemetryConsent() {
 	const { query, update } = useTelemetrySettings();
+	// Only the owner may answer (the PUT is owner-only), so a paired device sees no prompt.
+	const { managesPairing: owner } = useOperator();
 	const data = query.data;
-	const show = !!data && data.enabled && !data.dismissed && !data.forcedOff;
-	const unnoticed = show && !data.noticed;
-	const { mutate } = update;
-	useEffect(() => {
-		if (unnoticed) mutate({ noticed: true });
-	}, [unnoticed, mutate]);
-	if (!show) return null;
+	if (!owner || !data || data.choice !== null || data.forcedOff) return null;
 	return (
 		<div
 			className="pool mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-body text-text-2"
 			data-testid="telemetry-consent"
 		>
 			<p className="min-w-0 flex-1 basis-64">
-				Usage counts are on. {telemetrySummary()}
+				Usage counts are off until you choose. {telemetrySummary()}
 			</p>
 			<div className="flex shrink-0 items-center gap-1">
 				{update.isError && (
 					<span className="mr-2 text-danger">Not saved. Try again.</span>
 				)}
-				<Button
-					size="sm"
-					variant="secondary"
-					disabled={update.isPending}
-					onClick={() => update.mutate({ dismissed: true })}
-				>
-					OK
-				</Button>
-				<Button
-					variant="text"
-					size="sm"
-					disabled={update.isPending}
-					onClick={() => update.mutate({ enabled: false, dismissed: true })}
-				>
-					Turn off
-				</Button>
+				<ChoiceButtons update={update} />
 			</div>
 		</div>
 	);
@@ -122,13 +131,18 @@ export function TelemetrySettings() {
 					>
 						{settings?.forcedOff ? (
 							<span className="text-meta text-text-3">Locked off</span>
+						) : settings?.choice === null ? (
+							// Unanswered: either answer in one write, so declining never passes through on.
+							<div className="flex shrink-0 items-center gap-1">
+								<ChoiceButtons update={update} />
+							</div>
 						) : (
 							<Switch
 								id="telemetry-enabled"
-								checked={settings?.enabled ?? true}
+								checked={settings?.enabled ?? false}
 								disabled={!settings || update.isPending}
 								onCheckedChange={(checked) =>
-									update.mutate({ enabled: checked })
+									update.mutate({ choice: checked ? "on" : "off" })
 								}
 								data-testid="telemetry-switch"
 							/>
