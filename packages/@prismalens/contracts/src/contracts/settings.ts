@@ -31,6 +31,7 @@ import {
 	HarnessSettingsSchema,
 	InstallUpdateInputSchema,
 	PersonSettingsSchema,
+	QuitCheckSchema,
 	ReportDeliverySettingsSchema,
 	ResetDataInputSchema,
 	ShortcutRemapsSchema,
@@ -140,6 +141,18 @@ export const settingsContract = {
 				tags: ["settings"],
 			})
 			.output(UpdateInstallStatusSchema),
+		/**
+		 * Drain admission, then answer whether a run is live. Host only; the desktop asks once as it quits.
+		 * POST /settings/update/quit-check
+		 */
+		quitCheck: oc
+			.route({
+				method: "POST",
+				path: "/settings/update/quit-check",
+				summary: "Stop new work and say whether a run is live",
+				tags: ["settings"],
+			})
+			.output(QuitCheckSchema),
 		/**
 		 * Check for updates, and what to do when one is ready. Host only.
 		 * PUT /settings/update

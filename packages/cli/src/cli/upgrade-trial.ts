@@ -23,8 +23,9 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { UPDATE_PATHS } from "@prismalens/config";
 import { instanceUrl } from "./instance-check.js";
 
 export const DB_FILES = [
@@ -34,10 +35,10 @@ export const DB_FILES = [
 ] as const;
 /** The database files sit in `H/data`; the snapshot keeps them flat. */
 const DB_DIR = "data";
-export const SNAPSHOT_DIR = "upgrade-snapshot";
+export const SNAPSHOT_DIR = UPDATE_PATHS.trial;
 const TRIAL_FILE = "trial.json";
 const RESTORE_MARKER = "RESTORE";
-export const OUTCOME_FILE = "upgrade-outcome.json";
+export const OUTCOME_FILE = UPDATE_PATHS.outcome;
 
 export interface Trial {
 	from: string;
@@ -169,8 +170,14 @@ export function completePendingRestore(workspace: string): boolean {
 
 /** Records the outcome, then drops the snapshot and any marker. */
 export function finish(workspace: string, outcome: Outcome): void {
-	durableWrite(workspace, OUTCOME_FILE, JSON.stringify(outcome));
+	writeOutcome(workspace, outcome);
 	rmSync(join(workspace, SNAPSHOT_DIR), { recursive: true, force: true });
+}
+
+function writeOutcome(workspace: string, outcome: Outcome): void {
+	const file = join(workspace, OUTCOME_FILE);
+	mkdirSync(dirname(file), { recursive: true });
+	durableWrite(dirname(file), basename(file), JSON.stringify(outcome));
 }
 
 export function readOutcome(workspace: string): Outcome | null {
@@ -343,7 +350,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 			reason: `${verdict.reason}; ${trial.to} couldn't be stopped, so nothing is restored yet and pl upgrade retries`,
 			at: at(),
 		};
-		durableWrite(workspace, OUTCOME_FILE, JSON.stringify(outcome));
+		writeOutcome(workspace, outcome);
 		return outcome;
 	}
 	restoreSnapshot(workspace);

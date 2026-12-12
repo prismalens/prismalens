@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { EnvironmentVariables } from "@prismalens/config";
 import { Public } from "../../core/auth/public.decorator.js";
 import * as clock from "../../core/clock.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	type TelemetryChoiceState,
 	TelemetryService,
@@ -32,6 +33,7 @@ export class HealthController {
 	constructor(
 		readonly _configService: ConfigService<EnvironmentVariables>,
 		private readonly telemetry: TelemetryService,
+		private readonly prisma: PrismaService,
 	) {}
 
 	@Get()
@@ -50,8 +52,15 @@ export class HealthController {
 		};
 	}
 
+	/** Ready once the database answers a read of its migration ledger; 503 otherwise. */
 	@Get("ready")
-	ready(): { ready: boolean } {
+	async ready(): Promise<{ ready: boolean }> {
+		try {
+			await this.prisma
+				.$queryRaw`SELECT count(*) AS n FROM "_prisma_migrations"`;
+		} catch {
+			throw new ServiceUnavailableException({ ready: false });
+		}
 		return { ready: true };
 	}
 

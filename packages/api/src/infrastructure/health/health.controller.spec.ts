@@ -25,6 +25,7 @@ describe("HealthController", () => {
 		const controller = new HealthController(
 			undefined as never,
 			telemetry(),
+			undefined as never,
 		);
 		const body = await controller.health();
 
@@ -37,6 +38,7 @@ describe("HealthController", () => {
 		const controller = new HealthController(
 			undefined as never,
 			telemetry(),
+			undefined as never,
 		);
 		const body = await controller.health();
 
@@ -58,7 +60,7 @@ describe("HealthController", () => {
 				},
 			} as unknown as PrismaService;
 			const service = new TelemetryService(prisma, vi.fn<typeof fetch>(), undefined, env);
-			return { service, controller: new HealthController(undefined as never, service) };
+			return { service, controller: new HealthController(undefined as never, service, undefined as never) };
 		};
 
 		it.each([
@@ -82,6 +84,7 @@ describe("HealthController", () => {
 			const controller = new HealthController(
 				undefined as never,
 				telemetry("unset"),
+				undefined as never,
 			);
 			const body = JSON.stringify(await controller.health());
 			expect(body).not.toMatch(/install/i);
@@ -97,6 +100,7 @@ describe("HealthController", () => {
 			const body = await new HealthController(
 				undefined as never,
 				broken,
+				undefined as never,
 			).health();
 			expect(body.status).toBe("ok");
 			expect(body.telemetry).toBe("off");

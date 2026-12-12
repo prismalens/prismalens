@@ -121,8 +121,9 @@ async function update(executable, directory, channel, from, to, previous) {
 			checkNightlyPromotion: !!previous,
 		}),
 	);
+	mkdirSync(join(workspace, "config"), { recursive: true });
 	writeFileSync(
-		join(workspace, "update-channel.json"),
+		join(workspace, "config", "channel.json"),
 		JSON.stringify({ channel }),
 	);
 	const env = {

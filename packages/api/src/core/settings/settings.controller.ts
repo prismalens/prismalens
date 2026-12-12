@@ -109,6 +109,15 @@ export class SettingsController {
 			status: implement(settingsContract.update.status).handler(() =>
 				this.updateService.getStatus(),
 			),
+			quitCheck: implement(settingsContract.update.quitCheck).handler(
+				async ({ context }) => {
+					requireOwner(
+						context.request,
+						"Only the owner's app can ask before quitting.",
+					);
+					return this.updateService.quitCheck();
+				},
+			),
 			prefs: implement(settingsContract.update.prefs).handler(
 				({ input, context }) =>
 					refusals(() =>

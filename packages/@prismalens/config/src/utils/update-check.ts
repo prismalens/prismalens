@@ -12,6 +12,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
+import { homeFile, UPDATE_PATHS } from "./home-tree.js";
 import type { UpdateChannel } from "./update-channel.js";
 import {
 	compareVersions,
@@ -33,7 +34,6 @@ const RELEASES_API_URL = `https://api.github.com/repos/prismalens/prismalens/rel
 const TIMEOUT_MS = 3_000;
 /** The release list is a body, not a HEAD: its budget covers reading it over a slow link. */
 const LIST_TIMEOUT_MS = 20_000;
-const CACHE_FILE = "update-check.json";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const DESKTOP_UPDATE_CHECK = "prismalens:desktop-update-check";
@@ -72,12 +72,8 @@ export function updateCheckDisabledBy(
 	return null;
 }
 
-function cachePath(workspaceDir: string, nightlyOnly: boolean): string {
-	return join(
-		workspaceDir,
-		nightlyOnly ? "update-check-nightly-package.json" : CACHE_FILE,
-	);
-}
+const cacheFile = (nightlyOnly: boolean): string =>
+	nightlyOnly ? UPDATE_PATHS.checkNightlyPackage : UPDATE_PATHS.check;
 
 /**
  * The cache, or null when it is absent, unreadable, not the shape above, or
@@ -90,7 +86,7 @@ export function readCache(
 ): UpdateCheckCache | null {
 	try {
 		const raw: unknown = JSON.parse(
-			readFileSync(cachePath(workspaceDir, nightlyOnly), "utf8"),
+			readFileSync(join(workspaceDir, cacheFile(nightlyOnly)), "utf8"),
 		);
 		if (typeof raw !== "object" || raw === null) return null;
 		const fields = raw as Record<string, unknown>;
@@ -125,7 +121,7 @@ export function writeCache(
 ): void {
 	try {
 		writeFileSync(
-			cachePath(workspaceDir, nightlyOnly),
+			homeFile(workspaceDir, cacheFile(nightlyOnly)),
 			`${JSON.stringify(cache)}\n`,
 			{
 				mode: 0o600,

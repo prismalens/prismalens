@@ -7,7 +7,7 @@
  */
 
 import { type Dirent, mkdirSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ensureAppDataDir } from "./app-data.js";
 import { openHome } from "./home-marker.js";
 
@@ -20,6 +20,25 @@ const browser = (kind: "web" | "desktop"): string => {
 /** Relative to a home given by path, for code that reads a home it doesn't open. */
 export const DATABASE_FILE = join("data", "prismalens.db");
 export const BACKUPS_DIR = join("data", "backups");
+/** Rows 9-10 of fslayout1 §4, relative to a home: the update code is handed the home's path. */
+export const UPDATE_PATHS = {
+	channel: join("config", "channel.json"),
+	check: join("cache", "update", "check.json"),
+	checkNightlyPackage: join("cache", "update", "check-nightly-package.json"),
+	releaseNotes: join("cache", "update", "release-notes.json"),
+	handoff: join("state", "update", "handoff.json"),
+	result: join("state", "update", "result.json"),
+	outcome: join("state", "update", "outcome.json"),
+	trial: join("state", "update", "trial"),
+} as const;
+
+/** `home/rel` for a writer handed the home's path: opens the home first, then creates `rel`'s folder. */
+export function homeFile(home: string, rel: string): string {
+	openHome(home);
+	const file = join(home, rel);
+	mkdirSync(dirname(file), { recursive: true });
+	return file;
+}
 
 export const homeTree = {
 	/** `H/data/prismalens.db`, with its `-wal` and `-shm` beside it; `H/data` is created, as SQLite won't. */

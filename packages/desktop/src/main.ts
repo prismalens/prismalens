@@ -108,6 +108,12 @@ import {
 	pickFolderAvailable,
 } from "./pick-folder.js";
 import {
+	askBackend,
+	createQuitGuard,
+	type QuitDecision,
+	settledDecision,
+} from "./quit-guard.js";
+import {
 	claimTerminalKeyInBackground,
 	fetchInstanceId,
 	OlderBackendError,
@@ -201,6 +207,15 @@ let terminalKey: string | undefined;
 const refusedClaims = new Map<string, number>();
 let ready = false;
 let quitting = false;
+/** One answer per quit from the owned backend: may a staged update install as the app quits. */
+const quitGuard = createQuitGuard(() => askBackend(baseUrl, deviceToken));
+
+/** A staged update installs on quit only when no turn runs and it is for the current channel. */
+function installOnQuit(decision: QuitDecision): void {
+	downloadedUpdate?.setInstallOnQuit(
+		decision === "idle" && downloadedUpdate.channel === updateChannel(),
+	);
+}
 let stopping = false;
 /** This launcher spawned the backend, rather than attaching to a `pl up`. */
 let owned = false;
@@ -1862,18 +1877,19 @@ if ("refused" in desktopHome) {
 	app.on("activate", () => openWindow());
 	app.on("before-quit", (event) => {
 		quitting = true;
-		downloadedUpdate?.setInstallOnQuit(
-			downloadedUpdate.channel === updateChannel(),
-		);
 		const running = child;
 		if (!running || running.exitCode !== null || running.signalCode !== null) {
+			installOnQuit(settledDecision(quitGuard, owned));
 			return;
 		}
-		// Hold the quit until the backend has exited, so it is never orphaned.
+		// Hold the quit until the backend has answered and exited, so it is never orphaned.
 		event.preventDefault();
 		if (stopping) return;
 		stopping = true;
-		running.once("exit", () => app.quit());
-		stopBackend(running);
+		void quitGuard.ask().then((decision) => {
+			installOnQuit(decision);
+			running.once("exit", () => app.quit());
+			stopBackend(running);
+		});
 	});
 }

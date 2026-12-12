@@ -410,6 +410,17 @@ export function AboutSettings() {
 					</SettingRow>
 					<UpdatesRow about={about} />
 					<ReleaseChannelRow about={about} />
+					{update.feed && (
+						<SettingRow
+							label="Update feed"
+							description="PRISMALENS_UPDATE_FEED"
+							testId="about-update-feed"
+						>
+							<span className="break-all font-mono text-body">
+								{update.feed}
+							</span>
+						</SettingRow>
+					)}
 				</Pool>
 				{!update.available && !updateCheckOff(about) && <CheckNowButton />}
 			</SettingGroup>

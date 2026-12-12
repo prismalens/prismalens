@@ -128,7 +128,9 @@ export {
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	homeFile,
 	homeTree,
+	UPDATE_PATHS,
 } from "./utils/home-tree.js";
 export {
 	appUpgradeCommand,
