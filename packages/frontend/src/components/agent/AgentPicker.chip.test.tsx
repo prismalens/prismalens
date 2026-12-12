@@ -64,6 +64,50 @@ vi.mock("@/lib/api/hooks", () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("ModelChip", () => {
+	it("warns on a legacy training model but not a current model without training", async () => {
+		const previous = opencode.models.entries;
+		opencode.models.entries = [
+			{ id: "old-model", name: "Old Model", status: "legacy", training: true },
+			{ id: "current-model", name: "Current Model", status: "current" },
+		];
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<ModelChip harness={opencode} model="old-model" onPick={vi.fn()} />
+					</TooltipProvider>,
+				),
+			);
+			await act(async () =>
+				(
+					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
+				).click(),
+			);
+			const rows = Array.from(
+				document.body.querySelectorAll("[data-testid=model-option]"),
+			);
+			const old = rows.find((row) => row.textContent?.includes("Old Model"));
+			const current = rows.find((row) =>
+				row.textContent?.includes("Current Model"),
+			);
+			expect(
+				old
+					?.querySelector('[aria-label="Trains on your prompts"]')
+					?.getAttribute("aria-label"),
+			).toBe("Trains on your prompts");
+			expect(current?.textContent).toBe("Current Model");
+			expect(
+				current?.querySelector('[aria-label="Trains on your prompts"]'),
+			).toBeNull();
+		} finally {
+			await act(async () => root.unmount());
+			opencode.models.entries = previous;
+			document.body.innerHTML = "";
+		}
+	});
 	it("shows the Google logo, not the OpenCode logo, for OpenCode on a google model", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);

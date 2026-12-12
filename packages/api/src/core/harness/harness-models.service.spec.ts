@@ -51,7 +51,7 @@ describe("HarnessModelsService (#639)", () => {
 		const models = service.modelsFor("opencode");
 		expect(models.source).toBe("harness");
 		// A model the snapshot lacks takes the provider its id routes through as its maker (#1101).
-		expect(models.entries).toEqual([{ id: "x/offered", name: "Offered", status: null, maker: "x" }]);
+		expect(models.entries).toEqual([{ id: "x/offered", name: "Offered", status: null, training: false, maker: "x" }]);
 		service.remember("opencode", []);
 		expect(service.modelsFor("opencode").source).toBe("catalogue");
 	});
@@ -73,10 +73,21 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.checked("opencode")).toBeNull();
 	});
 
-	it("marks the training tier the catalogue flags, never guessed from the id", () => {
-		service.remember("opencode", [
-			{ id: "opencode/deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash (free)" },
+	it("preserves legacy and training independently for catalogue and offered models", () => {
+		dropIn({ version: 1, updatedAt: "2999-01-01T00:00:00Z", harnesses: { opencode: { models: [
+			{ id: "x/old", name: "Old", status: "legacy", training: true },
+			{ id: "x/free", name: "Free", status: "current" },
+		] } } });
+		expect(service.modelsFor("opencode").entries).toEqual([
+			{ id: "x/old", name: "Old", status: "legacy", training: true, maker: null },
+			{ id: "x/free", name: "Free", status: "current", training: false, maker: null },
 		]);
-		expect(service.modelsFor("opencode").entries[0]?.status).toBe("training");
+		service.remember("opencode", [
+			{ id: "x/old", name: "Offered" }, { id: "x/free", name: "Free" },
+		]);
+		expect(service.modelsFor("opencode").entries).toEqual([
+			{ id: "x/old", name: "Offered", status: "legacy", training: true, maker: "x" },
+			{ id: "x/free", name: "Free", status: "current", training: false, maker: "x" },
+		]);
 	});
 });
