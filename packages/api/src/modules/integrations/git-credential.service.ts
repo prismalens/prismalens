@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger } from "@nestjs/common";
-import { homeTree } from "@prismalens/config";
 /**
  * Which credential git uses for one repository, decided before git runs (#848): the pin, else the one saved token for the host, else an env token, else the
  * machine's own git, else public. An unpinned token that is refused falls through once.
@@ -35,6 +34,7 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	gitConfigRead,
+	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -588,8 +588,9 @@ export class GitCredentialService {
 		let answered = false;
 		try {
 			await spawnGit(["credential", "fill"], {
-				cwd: homeTree.tmp(),
-				env: gitEnv({ source: "machine", coreSshCommand: null }),
+				...outsideRepository(
+					gitEnv({ source: "machine", coreSshCommand: null }),
+				),
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 				...(signal ? { signal } : {}),
 				input,

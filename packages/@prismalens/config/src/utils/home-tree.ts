@@ -43,10 +43,10 @@ export const homeTree = {
 	browserWeb: (): string => browser("web"),
 	/** `H/data/browser/desktop/<instanceId>`: reserved for the desktop's guest session. */
 	browserDesktop: (): string => browser("desktop"),
-	/** `H/tmp`, created: git probes run in it and ACP probes make their scratch in it. */
-	tmp: (): string => {
+	/** `H/tmp`: git probes run in it and ACP probes make their scratch in it; created unless `create` is false. */
+	tmp: (create = true): string => {
 		const dir = at("tmp");
-		mkdirSync(dir, { recursive: true });
+		if (create) mkdirSync(dir, { recursive: true });
 		return dir;
 	},
 	/** `H/repos`: bare mirrors of URL sources. */

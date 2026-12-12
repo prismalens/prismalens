@@ -3,6 +3,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { dirname } from "node:path";
 import { homeTree } from "@prismalens/config";
 import { signalProcess } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
@@ -211,11 +212,22 @@ function coreSshCommand(): Promise<string | null> {
 	return value;
 }
 
+/**
+ * Where a git probe of the user's own config runs: `H/tmp`, with discovery stopped at `H`,
+ * so a home inside a checkout never reads that checkout's config, helpers or includeIf rules.
+ */
+export function outsideRepository(env: Record<string, string>): {
+	cwd: string;
+	env: Record<string, string>;
+} {
+	const cwd = homeTree.tmp();
+	return { cwd, env: { ...env, GIT_CEILING_DIRECTORIES: dirname(cwd) } };
+}
+
 /** A read of the user's git config, outside any repository so a checkout's own config cannot steer it. */
 export function gitConfigRead(args: string[]): Promise<GitOutput> {
 	return spawnGit(args, {
-		cwd: homeTree.tmp(),
-		env: gitEnv({ source: "machine", coreSshCommand: null }),
+		...outsideRepository(gitEnv({ source: "machine", coreSshCommand: null })),
 		timeoutMs: GIT_PROBE_TIMEOUT_MS,
 	});
 }

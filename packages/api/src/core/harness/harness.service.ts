@@ -240,7 +240,7 @@ function cleanProfileStatus(
 	);
 	const reason =
 		use.unavailable?.(
-			isolationContext({ runDir: homeTree.tmp(), env: defined, version }),
+			isolationContext({ runDir: homeTree.tmp(false), env: defined, version }),
 		) ?? null;
 	return {
 		cleanProfile: {

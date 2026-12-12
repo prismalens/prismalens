@@ -12,12 +12,12 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { homeTree } from "@prismalens/config";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	gitConfigRead,
+	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { isCanonical } from "../../infrastructure/dispatch/folder-lock.js";
@@ -130,7 +130,7 @@ async function globalExcludes(): Promise<string> {
 					"--get",
 					"core.excludesFile",
 				],
-				{ cwd: homeTree.tmp(), env, timeoutMs: GIT_PROBE_TIMEOUT_MS },
+				{ ...outsideRepository(env), timeoutMs: GIT_PROBE_TIMEOUT_MS },
 			)
 		).stdout.trim();
 	} catch (e) {

@@ -17,20 +17,21 @@ const OWNERS = [
 	/^packages\/@prismalens\/logger\/src\/core\/logger\.ts$/,
 ];
 const HOME = String.raw`(?:\w+\.)?(?:getAppDataDir|ensureAppDataDir)\(\s*\)|homePaths\(\s*\)\.home`;
-/** `join(H, …)`, `path.resolve(H, …)`: a sub-path built on the home. */
+/** `join(H, …)`, `path.resolve(H, …)`: a sub-path built on the home, on one line or across several. */
 const RAW_JOIN = new RegExp(
 	String.raw`\b(?:\w+\.)?(?:join|resolve)\(\s*(?:${HOME})\s*,`,
+	"g",
 );
 
 /**
- * The 1-based lines of `source` that join a sub-path onto the home.
+ * The 1-based lines of `source` where a join of a sub-path onto the home starts.
  * @param {string} source
  * @returns {number[]}
  */
 export function rawHomeJoins(source) {
-	return source
-		.split("\n")
-		.flatMap((line, i) => (RAW_JOIN.test(line) ? [i + 1] : []));
+	return [...source.matchAll(RAW_JOIN)].map(
+		(m) => source.slice(0, m.index).split("\n").length,
+	);
 }
 
 function main() {

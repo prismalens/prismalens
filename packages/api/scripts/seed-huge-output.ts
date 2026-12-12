@@ -259,9 +259,9 @@ async function main(): Promise<void> {
 				},
 			});
 		const files: { name: string; bytes: number; sha256: string }[] = [];
-		mkdirSync(join(dir, "attachments"), { recursive: true });
+		mkdirSync(homeTree.attachments(), { recursive: true });
 		for (const f of built.files) {
-			const path = join(dir, "attachments", f.id);
+			const path = join(homeTree.attachments(), f.id);
 			writeFileSync(path, f.bytes);
 			await prisma.attachment.deleteMany({ where: { id: f.id } });
 			await prisma.attachment.create({

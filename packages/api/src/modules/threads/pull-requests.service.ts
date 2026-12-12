@@ -14,7 +14,6 @@ import { ORPCError } from "@orpc/nest";
  * workspace branch, or pasted; stored once per thread, and read from the git host
  * only while someone looks, with the credential the repository clones with.
  */
-import { homeTree } from "@prismalens/config";
 import type {
 	CanonicalEvent,
 	PrCheckFullLog,
@@ -56,6 +55,7 @@ import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
+	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -1395,8 +1395,9 @@ async function originOf(dir: string): Promise<string | null> {
 		const { stdout } = await spawnGit(
 			["-C", dir, "remote", "get-url", "origin"],
 			{
-				cwd: homeTree.tmp(),
-				env: gitEnv({ source: "machine", coreSshCommand: null }),
+				...outsideRepository(
+					gitEnv({ source: "machine", coreSshCommand: null }),
+				),
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 			},
 		);

@@ -7,13 +7,13 @@ import { readFile } from "node:fs/promises";
  * poll's head read, or `git ls-remote` for a pushed branch with no watch. Kept per worktree.
  */
 import { isAbsolute, join } from "node:path";
-import { homeTree } from "@prismalens/config";
 import { PR_WATCH_EVERY_MS } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_LS_REMOTE_TIMEOUT_MS,
 	GIT_PROBE_TIMEOUT_MS,
+	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { baseEnv } from "./worktree-changes.js";
@@ -121,9 +121,8 @@ export async function lsRemoteHead(dir: string): Promise<RemoteHead | null> {
 	const out = await spawnGit(
 		["-c", "protocol.ext.allow=never", "ls-remote", "--heads", "--", url, ref],
 		{
-			cwd: homeTree.tmp(),
+			...outsideRepository(gitEnv({ source: "machine" })),
 			timeoutMs: GIT_LS_REMOTE_TIMEOUT_MS,
-			env: gitEnv({ source: "machine" }),
 		},
 	);
 	const line = out.stdout

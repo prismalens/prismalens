@@ -110,6 +110,7 @@ async function ownBackendStopsGracefully() {
 
 async function newerDatabaseNamesTheMigration() {
 	const ws = workspace("nightly-migrated");
+	mkdirSync(join(ws, "data"));
 	const db = new DatabaseSync(join(ws, "data", "prismalens.db"));
 	db.exec(
 		'CREATE TABLE "_prisma_migrations" ("id" TEXT PRIMARY KEY, "checksum" TEXT NOT NULL, "finished_at" DATETIME, "migration_name" TEXT NOT NULL, "logs" TEXT, "rolled_back_at" DATETIME, "started_at" DATETIME NOT NULL DEFAULT current_timestamp, "applied_steps_count" INTEGER NOT NULL DEFAULT 0)',
