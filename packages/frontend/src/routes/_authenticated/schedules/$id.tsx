@@ -459,8 +459,11 @@ function TickRow({
 						</Link>
 					) : (
 						<Link
-							to="/threads/$id"
-							params={{ id: line.link.id }}
+							{...threadLink({
+								id: line.link.id,
+								incidentId: tick.run?.incidentId ?? null,
+								scheduleId: null,
+							})}
 							className="inline-flex min-h-8 items-center text-meta text-text-2 hover:text-text-1 max-sm:min-h-11"
 						>
 							{line.link.label}
