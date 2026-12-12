@@ -17,14 +17,15 @@ import { lazySchema } from "../lazy-schema.js";
 import bundled from "./model-catalogue.json" with { type: "json" };
 
 /**
- * `current`, `legacy`, or `training` for a tier that pays for itself with your
- * prompts (R4.2); any other word a newer file uses is kept as written.
+ * `status` is `current` or `legacy`. `training` marks a tier that pays for itself with
+ * your prompts (R4.2), whatever its status.
  */
 const ModelEntrySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().min(1),
 		name: z.string().min(1),
-		status: z.string().min(1),
+		status: z.enum(["current", "legacy"]),
+		training: z.boolean().optional(),
 		/** Its maker's models.dev id (`modelMaker`). */
 		maker: z.string().min(1).optional(),
 	}),

@@ -79,8 +79,8 @@ jobs:
             node scripts/agent-adapter-sdk.mjs
             npx --yes "$(node -p "require('./package.json').packageManager")" install --lockfile-only --ignore-scripts
           fi
-      # The source-read facts the move leaves to re-read, and each moved package's cancel, session and sub-agent hunks.
-      - name: The facts the PR body asks a person to re-read
+      # Moves verifiedAt on source-read facts whose packages changed no watched line; lists the rest and each moved package's watched hunks.
+      - name: Re-verify the unchanged facts and list the ones to re-read
         if: steps.pick.outputs.found == 'true'
         env:
           AGENT: ${{ inputs.agent }}

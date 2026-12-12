@@ -208,6 +208,7 @@ export class HarnessModelsService {
 					return {
 						...m,
 						status: note.known ? note.entry.status : null,
+						training: note.known && note.entry.training === true,
 						maker: modelMakerId(catalogue, id, m.id, vendor),
 					};
 				}),
@@ -219,6 +220,7 @@ export class HarnessModelsService {
 				id: m.id,
 				name: m.name,
 				status: m.status,
+				training: m.training === true,
 				maker: m.maker ?? vendor ?? null,
 			})),
 		};
