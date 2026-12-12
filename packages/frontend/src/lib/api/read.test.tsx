@@ -49,7 +49,9 @@ describe("read adapter", () => {
 		const app = await renderHookWithApp(() =>
 			useRead("item", useQuery({ queryKey: ["retry"], queryFn, retry: false })),
 		);
-		await vi.waitFor(() => expect(app.result.current.status).toBe("failed"));
+		await act(() =>
+			vi.waitFor(() => expect(app.result.current.status).toBe("failed")),
+		);
 		const failed = app.result.current;
 		if (failed.status !== "failed") throw new Error("expected failed");
 		expect(failed.failed).toEqual(["item"]);
@@ -61,7 +63,9 @@ describe("read adapter", () => {
 			await held;
 			await new Promise((resolve) => setTimeout(resolve, 0));
 		});
-		await vi.waitFor(() => expect(app.result.current.status).toBe("ready"));
+		await act(() =>
+			vi.waitFor(() => expect(app.result.current.status).toBe("ready")),
+		);
 	});
 
 	it("gives failures precedence and retries only failures in declaration order", () => {
