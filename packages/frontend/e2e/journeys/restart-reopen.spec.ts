@@ -91,6 +91,7 @@ test("a thread a crash cut off reopens its session once the old agent is gone, a
 		.toBe(true);
 	const receipt = join(
 		process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",
+		"state",
 		"runs",
 		id,
 		"harness.pid",
