@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { prisma } from "@prismalens/database";
 import { firstSlotAtOrAfter } from "../src/modules/schedules/recurrence.js";
 import { scheduledRunTitle } from "../src/modules/schedules/schedule-text.js";
@@ -189,7 +190,7 @@ async function projectThread(api: Api, workspace: string): Promise<string> {
 	);
 	for (let i = 0; i < 120; i++) {
 		const run = await api<{ status: string; workspace?: { cwd?: string } }>(
-			`/investigations/${id}`,
+			`${threadPath(id)}`,
 		);
 		if (!["pending", "running", "queued"].includes(run.status)) {
 			const cwd = run.workspace?.cwd;
@@ -586,7 +587,7 @@ async function incidentPrThread(api: Api): Promise<string> {
 		},
 	);
 	for (let i = 0; i < 120; i++) {
-		const run = await api<{ status: string }>(`/investigations/${id}`);
+		const run = await api<{ status: string }>(`${threadPath(id)}`);
 		if (!["pending", "running", "queued"].includes(run.status)) break;
 		await sleep(500);
 	}

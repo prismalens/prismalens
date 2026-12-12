@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultSpec, ownTextHash } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { prisma } from "@prismalens/database";
 import {
 	type Api,
@@ -241,7 +242,7 @@ async function waitUntil<T>(
 }
 
 async function status(id: string): Promise<string> {
-	return (await api(`/investigations/${id}`)).status as string;
+	return (await api(`${threadPath(id)}`)).status as string;
 }
 async function idle(id: string, ms = 180_000) {
 	await waitUntil(
@@ -342,7 +343,7 @@ async function newThread(
 }
 
 async function say(threadId: string, text: string, mode = "queue") {
-	await api(`/investigations/${threadId}/messages`, {
+	await api(`${threadPath(threadId)}/messages`, {
 		method: "POST",
 		body: { text, mode },
 	});
@@ -1730,7 +1731,7 @@ async function p12() {
 		},
 		90_000,
 	);
-	await api(`/investigations/${t.id}/cancel`, { method: "POST" });
+	await api(`${threadPath(t.id)}/cancel`, { method: "POST" });
 	await idle(t.id);
 	await poll(t.id);
 	const s = await waitUntil("run_stopped", async () => {

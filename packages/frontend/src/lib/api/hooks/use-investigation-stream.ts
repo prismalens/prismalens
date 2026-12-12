@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { useEffect, useRef, useState } from "react";
 import { agentStepMessage } from "@/lib/investigation-events";
 
@@ -80,9 +81,7 @@ export function useInvestigationStream(
 		// belongs to the investigation just navigated away from (#280).
 		setState({ ...INITIAL_STATE, status: "connecting" });
 
-		const source = new EventSource(
-			`/api/investigations/${investigationId}/stream`,
-		);
+		const source = new EventSource(`/api${threadPath(investigationId)}/stream`);
 		sourceRef.current = source;
 
 		source.onmessage = (e) => {
