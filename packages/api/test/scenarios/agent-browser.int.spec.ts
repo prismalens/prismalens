@@ -10,6 +10,7 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type LaunchFailure, launchEngine } from "../../src/modules/browser/browser-engine.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 20_000 }); // slowest test 6396 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -33,7 +34,7 @@ let base = "";
 let thread = "";
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	return (await pl.api<{ events: CanonicalEvent[] }>(`/investigations/${id}/events?limit=200`)).events;
+	return (await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
 }
 
 /** Everything the agent said in the thread, in order. */

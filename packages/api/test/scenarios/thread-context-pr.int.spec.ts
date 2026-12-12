@@ -14,6 +14,7 @@ import type {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hostFixture } from "../../src/modules/threads/__fixtures__/fake-host.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 9_000 }); // slowest test 2907 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -77,7 +78,7 @@ beforeAll(async () => {
 	});
 	thread = started.investigationId;
 	await eventually(
-		() => pl.api<{ status: string }>(`/investigations/${thread}`),
+		() => pl.api<{ status: string }>(`${threadPath(thread)}`),
 		(i) => !["pending", "running", "queued"].includes(i.status),
 		"the project thread to finish",
 		30_000,

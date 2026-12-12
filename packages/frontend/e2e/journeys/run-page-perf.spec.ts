@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	hideQueryDevtools,
@@ -254,11 +255,11 @@ test.describe("run page perf probe (#874)", () => {
 		page.on("request", (r) => {
 			const url = new URL(r.url());
 			if (
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/events` &&
+				url.pathname === `/api${threadPath(INVESTIGATION_ID)}/events` &&
 				!url.searchParams.get("cursor")
 			)
 				firstPages.push(url.search);
-			if (url.pathname === `/api/investigations/${INVESTIGATION_ID}`)
+			if (url.pathname === `/api${threadPath(INVESTIGATION_ID)}`)
 				rowReads.push(url.search);
 		});
 		await open(page, 250);

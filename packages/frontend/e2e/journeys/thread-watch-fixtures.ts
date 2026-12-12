@@ -3,6 +3,7 @@
 
 import type { Page } from "@playwright/test";
 import type { CanonicalEvent, WorktreeChanges } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import {
 	RUN_ID,
 	serveThreadContext,
@@ -242,15 +243,15 @@ export async function serveWatchThread(
 		body: JSON.stringify(body),
 	});
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${WATCH_THREAD_ID}`,
+		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}`,
 		(route) => route.fulfill(json(row())),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${WATCH_THREAD_ID}/status`,
+		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/status`,
 		(route) => route.fulfill(json({ investigation: row(), job: null })),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${WATCH_THREAD_ID}/events`,
+		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/events`,
 		(route) => route.fulfill(json({ events: state.events, nextCursor: null })),
 	);
 	await serveThreadWindow(page, WATCH_THREAD_ID, () => state.events);
@@ -269,12 +270,11 @@ export async function serveWatchThread(
 		],
 	}));
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${WATCH_THREAD_ID}/changes`,
+		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/changes`,
 		(route) => route.fulfill(json(state.changes)),
 	);
 	await page.route(
-		(url) =>
-			url.pathname === `/api/investigations/${WATCH_THREAD_ID}/workspaces`,
+		(url) => url.pathname === `/api${threadPath(WATCH_THREAD_ID)}/workspaces`,
 		(route) => route.fulfill(json({ workspaces: [], canEdit: false })),
 	);
 }

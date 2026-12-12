@@ -18,6 +18,7 @@ import {
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { connect, events, sleep, waitFor } from "../fakes/conditions/lib.mjs";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { ROOT } from "./lib.mjs";
 
 export const CASES = /** @type {const} */ (["h", "f"]);
@@ -316,7 +317,7 @@ async function caseH(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 			fails.push(`thread's repo is ${repo.url}, not ${target.url}`);
 		if (!samePath(commonDir, targetCommon))
 			fails.push(`worktree's git dir is ${commonDir}, not the target's`);
-		await call(`/investigations/${id}/cancel`, {
+		await call(`${threadPath(id)}/cancel`, {
 			method: "POST",
 			body: {},
 			ok: [404, 409],
@@ -379,7 +380,7 @@ async function answerAsk(
 	/** @type {string} */ askId,
 ) {
 	try {
-		const r = await call(`/investigations/${id}/asks/${askId}`, {
+		const r = await call(`${threadPath(id)}/asks/${askId}`, {
 			method: "POST",
 			body: { decision: "approve" },
 		});
@@ -507,7 +508,7 @@ async function caseF(/** @type {SimInfo} */ sim, /** @type {string} */ out) {
 		);
 		return { ...verdictF(observed), observed, evidence: ["f1-f-detail.json"] };
 	} finally {
-		await call(`/investigations/${id}/cancel`, {
+		await call(`${threadPath(id)}/cancel`, {
 			method: "POST",
 			body: {},
 			ok: [404, 409],

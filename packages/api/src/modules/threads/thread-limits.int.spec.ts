@@ -11,6 +11,7 @@ import { InvestigationsService } from "../investigations/investigations.service.
 import { UsageService } from "../usage/usage.service.js";
 import { lastPersonMessageAt } from "./person-clock.js";
 import { ThreadWatchesService } from "./thread-watches.service.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 15_000 }); // 3x the slowest, at least 5 s (#1154)
 
@@ -133,7 +134,7 @@ describe("when the person last wrote (#1334 L10)", () => {
 		const id = await thread({ lastPersonMessageAt: ago(30) });
 
 		const before = Date.now();
-		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: "still here", mode: "queue" } });
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: "still here", mode: "queue" } });
 		const after = Date.now();
 
 		const stamp = (await row(id)).lastPersonMessageAt!.getTime();

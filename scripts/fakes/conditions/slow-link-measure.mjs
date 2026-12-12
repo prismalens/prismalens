@@ -18,6 +18,7 @@ import {
 	SLOW_LINK,
 	slowLink,
 } from "../../../packages/frontend/e2e/journeys/slow-link.ts";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import {
 	census,
 	hideable,
@@ -217,7 +218,7 @@ async function runaway(base, title = "Census load") {
 		// A run that already ended answers 409; any other failure fails the probe, never a census.
 		stop: () =>
 			retry(() =>
-				api(`/investigations/${id}/cancel`, {
+				api(`${threadPath(id)}/cancel`, {
 					method: "POST",
 					body: {},
 					ok: [409],

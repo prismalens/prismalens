@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 const ID = "6d3af3a6-04c7-4c05-a689-9fc400329c9d";
 
@@ -18,7 +19,7 @@ describe("a thread landing's first paint (#1193)", () => {
 		const run = vi.fn(async () => "page");
 
 		void fp.afterFirstPaint(
-			`/api/investigations/${ID}/window/page?gen=0&before=run%3A51&fold=true`,
+			`/api${threadPath(ID)}/window/page?gen=0&before=run%3A51&fold=true`,
 			run,
 		);
 

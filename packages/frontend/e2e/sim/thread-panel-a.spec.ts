@@ -11,6 +11,7 @@ import {
 	request,
 	test,
 } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { readSim } from "../bar/bar";
 
 /**
@@ -141,13 +142,13 @@ async function sentText(id: string): Promise<string> {
 			nextCursor: number | null;
 		}>(
 			"GET",
-			`/investigations/${id}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
 		);
 		for (const e of page.events)
 			if (e.kind === "turn_input" && e.inputId) {
 				const input = await call<{
 					parts: { type: string; text?: string }[];
-				}>("GET", `/investigations/${id}/turn-inputs/${e.inputId}`);
+				}>("GET", `${threadPath(id)}/turn-inputs/${e.inputId}`);
 				for (const p of input.json?.parts ?? []) if (p.text) out.push(p.text);
 			}
 		cursor = page.nextCursor;
@@ -515,7 +516,7 @@ test.describe
 					async () => {
 						const inv = await ok<{ workspace?: { cwd?: string } | null }>(
 							"GET",
-							`/investigations/${fixChild}`,
+							`${threadPath(fixChild)}`,
 						);
 						cwd = inv.workspace?.cwd ?? "";
 						return cwd;
@@ -570,7 +571,7 @@ test.describe
 		test("A10 a changed place refuses a stale Start", async ({ page }) => {
 			const inv = await ok<{ workspace?: { cwd?: string } | null }>(
 				"GET",
-				`/investigations/${thread}`,
+				`${threadPath(thread)}`,
 			);
 			const cwd = inv.workspace?.cwd ?? "";
 			// The fixture leaves the worktree on the PR's branch; off it, the PR is not the thread's own.

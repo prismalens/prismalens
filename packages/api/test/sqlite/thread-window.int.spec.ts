@@ -13,6 +13,7 @@ import type {
 import type { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../scenarios/support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 285 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -179,7 +180,7 @@ afterAll(async () => {
 
 describe("The thread window on SQLite (#1101)", () => {
 	it("stamps one commit ordinal per row, and the index counts every event", async () => {
-		const index = await pl.api<ThreadIndex>(`/investigations/${thread}/window/index`);
+		const index = await pl.api<ThreadIndex>(`${threadPath(thread)}/window/index`);
 		expect(index).toMatchObject({
 			gen: 0,
 			revision: recorded.length,
@@ -196,7 +197,7 @@ describe("The thread window on SQLite (#1101)", () => {
 
 	it("opens at the tail with 12 whole turns, older turns folded, and the open state", async () => {
 		const open = await pl.api<OpenThread>(
-			`/investigations/${thread}/window?fold=true`,
+			`${threadPath(thread)}/window?fold=true`,
 		);
 		const page = open.page;
 		const turnKeys = open.index.turns.map((t) => t.key);
@@ -217,9 +218,9 @@ describe("The thread window on SQLite (#1101)", () => {
 	});
 
 	it("pages back from the window's start, with a late result beside its earlier call", async () => {
-		const open = await pl.api<OpenThread>(`/investigations/${thread}/window`);
+		const open = await pl.api<OpenThread>(`${threadPath(thread)}/window`);
 		const before = await pl.api<ThreadPage>(
-			`/investigations/${thread}/window/page?gen=0&before=${encodeURIComponent(open.page.lo ?? "")}`,
+			`${threadPath(thread)}/window/page?gen=0&before=${encodeURIComponent(open.page.lo ?? "")}`,
 		);
 		expect(before).toMatchObject({ lo: "main:0", hasBefore: false, hasAfter: true });
 		const keys = before.items.map((i) => i.key);
@@ -239,27 +240,27 @@ describe("The thread window on SQLite (#1101)", () => {
 	});
 
 	it("opens around an item by its seq alone, and pages after it", async () => {
-		const open = await pl.api<OpenThread>(`/investigations/${thread}/window?at=12`);
+		const open = await pl.api<OpenThread>(`${threadPath(thread)}/window?at=12`);
 		expect(open.landing).toBe("main:12");
 		expect(open.page.target).toBe("main:12");
 		expect(open.page.items.map((i) => i.key)).toContain("main:12");
 		const after = await pl.api<ThreadPage>(
-			`/investigations/${thread}/window/page?gen=0&after=${encodeURIComponent(open.page.hi ?? "")}`,
+			`${threadPath(thread)}/window/page?gen=0&after=${encodeURIComponent(open.page.hi ?? "")}`,
 		);
 		expect(after.hasAfter).toBe(false);
 		expect(after.hi).toBe(`main:${recorded.length - 1}`);
 	});
 
 	it("cuts a long output for the page and reads it whole on request", async () => {
-		const index = await pl.api<ThreadIndex>(`/investigations/${thread}/window/index`);
+		const index = await pl.api<ThreadIndex>(`${threadPath(thread)}/window/index`);
 		const turn5 = index.turns[4]?.key ?? "";
 		const page = await pl.api<ThreadPage>(
-			`/investigations/${thread}/window/page?gen=0&turn=${encodeURIComponent(turn5)}`,
+			`${threadPath(thread)}/window/page?gen=0&turn=${encodeURIComponent(turn5)}`,
 		);
 		const cut = page.items.find((i) => i.cut);
 		expect(cut?.cut).toEqual([{ path: "result.preview", bytes: 10_000 }]);
 		const full = await pl.api<z.infer<typeof EventFullSchema>>(
-			`/investigations/${thread}/window/event?gen=0&key=${encodeURIComponent(cut?.key ?? "")}`,
+			`${threadPath(thread)}/window/event?gen=0&key=${encodeURIComponent(cut?.key ?? "")}`,
 		);
 		expect(
 			full.event.kind === "tool_result" ? full.event.result.preview.length : 0,
@@ -268,14 +269,14 @@ describe("The thread window on SQLite (#1101)", () => {
 
 	it("refuses a page asked for at another generation", async () => {
 		await expect(
-			pl.api(`/investigations/${thread}/window/page?gen=7&before=main:5`),
+			pl.api(`${threadPath(thread)}/window/page?gen=7&before=main:5`),
 		).rejects.toThrow(/409/);
 	});
 
 	it("counts every hit on the server, by scope and case, Unicode folding included", async () => {
 		const search = (q: string, extra = "") =>
 			pl.api<SearchEvents>(
-				`/investigations/${thread}/search?q=${encodeURIComponent(q)}${extra}`,
+				`${threadPath(thread)}/search?q=${encodeURIComponent(q)}${extra}`,
 			);
 		const needle = await search("needle");
 		expect(needle).toMatchObject({ total: TURNS - 1, items: TURNS - 1, next: null });
@@ -307,7 +308,7 @@ describe("The thread window on SQLite (#1101)", () => {
 	});
 
 	it("extends a cached projection with rows committed after it", async () => {
-		const first = await pl.api<ThreadIndex>(`/investigations/${thread}/window/index`);
+		const first = await pl.api<ThreadIndex>(`${threadPath(thread)}/window/index`);
 		const seq = recorded.length + 100;
 		await insert(thread, [
 			{
@@ -318,7 +319,7 @@ describe("The thread window on SQLite (#1101)", () => {
 				delivered: true,
 			},
 		]);
-		const next = await pl.api<ThreadIndex>(`/investigations/${thread}/window/index`);
+		const next = await pl.api<ThreadIndex>(`${threadPath(thread)}/window/index`);
 		expect(next.revision).toBe(first.revision + 1);
 		expect(next.turns).toHaveLength(TURNS + 1);
 		expect(next.entries.at(-1)?.[0]).toBe(`main:${seq}`);
@@ -364,7 +365,7 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 	}, 60_000);
 
 	it("opens an empty thread with an empty page and no turns", async () => {
-		const open = await pl.api<OpenThread>(`/investigations/${empty}/window`);
+		const open = await pl.api<OpenThread>(`${threadPath(empty)}/window`);
 		expect(open.page).toMatchObject({
 			lo: null,
 			hi: null,
@@ -377,16 +378,16 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 
 	it("opens at the tail for an unknown item or position, and an unknown page anchor reads empty", async () => {
 		const unknown = await pl.api<OpenThread>(
-			`/investigations/${thread}/window?at=main:99999`,
+			`${threadPath(thread)}/window?at=main:99999`,
 		);
 		expect(unknown.landing).toBeNull();
 		const named = await pl.api<OpenThread>(
-			`/investigations/${thread}/window?position=unread`,
+			`${threadPath(thread)}/window?position=unread`,
 		);
 		expect(named.landing).toBeNull();
 		for (const side of ["before", "after", "around", "turn"]) {
 			const page = await pl.api<ThreadPage>(
-				`/investigations/${thread}/window/page?gen=0&${side}=main:99999`,
+				`${threadPath(thread)}/window/page?gen=0&${side}=main:99999`,
 			);
 			expect(page.items).toEqual([]);
 		}
@@ -394,28 +395,28 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 
 	it("reads no event whole for an unknown key or another generation", async () => {
 		await expect(
-			pl.api(`/investigations/${thread}/window/event?gen=0&key=main:99999`),
+			pl.api(`${threadPath(thread)}/window/event?gen=0&key=main:99999`),
 		).rejects.toThrow(/404/);
 		await expect(
-			pl.api(`/investigations/${thread}/window/event?gen=3&key=main:0`),
+			pl.api(`${threadPath(thread)}/window/event?gen=3&key=main:0`),
 		).rejects.toThrow(/409/);
 	});
 
 	it("cuts one oversized turn into windows that fit the byte budget, at the tail and around an item", async () => {
 		const { page: tail } = await pl.api<OpenThread>(
-			`/investigations/${big}/window`,
+			`${threadPath(big)}/window`,
 		);
 		expect(tail.hasBefore).toBe(true);
 		expect(JSON.stringify(tail.items).length).toBeLessThanOrEqual(192 * 1024);
 		expect(tail.hi).toBe(`main:${BIG}`);
 		const around = await pl.api<ThreadPage>(
-			`/investigations/${big}/window/page?gen=0&around=main:150`,
+			`${threadPath(big)}/window/page?gen=0&around=main:150`,
 		);
 		expect(around.target).toBe("main:150");
 		expect(around.items.map((i) => i.key)).toContain("main:150");
 		expect(around).toMatchObject({ hasBefore: true, hasAfter: true });
 		const turn = await pl.api<ThreadPage>(
-			`/investigations/${big}/window/page?gen=0&turn=main:0`,
+			`${threadPath(big)}/window/page?gen=0&turn=main:0`,
 		);
 		expect(turn.lo).toBe("main:0");
 		expect(turn.hasAfter).toBe(true);
@@ -423,12 +424,12 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 
 	it("scans every row for a query JSON escapes, answers a repeat from its cache, and holds a revision", async () => {
 		const q = encodeURIComponent('"everywhere"');
-		const first = await pl.api<SearchEvents>(`/investigations/${big}/search?q=${q}`);
+		const first = await pl.api<SearchEvents>(`${threadPath(big)}/search?q=${q}`);
 		expect(first).toMatchObject({ total: 1, items: 1, hits: [["main:0", 1]] });
-		const again = await pl.api<SearchEvents>(`/investigations/${big}/search?q=${q}`);
+		const again = await pl.api<SearchEvents>(`${threadPath(big)}/search?q=${q}`);
 		expect(again).toEqual(first);
 		const held = await pl.api<SearchEvents>(
-			`/investigations/${big}/search?q=row%2012&revision=50`,
+			`${threadPath(big)}/search?q=row%2012&revision=50`,
 		);
 		// Only rows up to ordinal 50 count: "row 12" matches row 12, and no row 120-129 yet.
 		expect(held).toMatchObject({ revision: 50, total: 1 });
@@ -483,7 +484,7 @@ describe("Rail marks for recorded provider stops on SQLite (#1101 categories 14 
 			},
 			{ kind: "run_interrupted", ...base(3), reason: "restart" },
 		]);
-		const index = await pl.api<ThreadIndex>(`/investigations/${id}/window/index`);
+		const index = await pl.api<ThreadIndex>(`${threadPath(id)}/window/index`);
 		expect(
 			index.entries.filter((e) => e[2]).map((e) => [e[0], e[2], e[5]]),
 		).toEqual([

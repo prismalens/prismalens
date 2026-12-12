@@ -96,6 +96,7 @@ import {
 } from "./lib/launcher-mirror.mjs";
 import { freePort, startLocalRegistry } from "./lib/local-registry.mjs";
 import { installWithRetry } from "./lib/npm-install-retry.mjs";
+import { THREAD_RECORDS_PATH, threadPath } from "./lib/thread-paths.mjs";
 
 // pnpm's npm_config_* would reach the npm we spawn as unknown-config warnings.
 const CLEAN_ENV = Object.fromEntries(
@@ -805,12 +806,12 @@ async function checkReset() {
 		const investigate = (id) =>
 			call(`/api/incidents/${id}/investigate`, { method: "POST", body: "{}" });
 		const settle = async (investigationId) => {
-			await call(`/api/investigations/${investigationId}/cancel`, {
+			await call(`/api${threadPath(investigationId)}/cancel`, {
 				method: "POST",
 				body: "{}",
 			});
 			for (let i = 0; i < 120; i++) {
-				const s = await call(`/api/investigations/${investigationId}`);
+				const s = await call(`/api${threadPath(investigationId)}`);
 				if (
 					!["queued", "running", "pending"].includes(
 						String(s.body?.status).toLowerCase(),
@@ -863,7 +864,9 @@ async function checkReset() {
 		const final = await reset();
 		assert(final.status === 200, `final reset ${final.status}`);
 		const incidents = rows((await call("/api/incidents")).body);
-		const investigations = rows((await call("/api/investigations")).body);
+		const investigations = rows(
+			(await call(`/api${THREAD_RECORDS_PATH}`)).body,
+		);
 		assert(
 			incidents.length === 0 && investigations.length === 0,
 			`not clean: ${incidents.length} incidents, ${investigations.length} investigations`,

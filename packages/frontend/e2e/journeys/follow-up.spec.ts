@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	deliver,
@@ -31,7 +32,7 @@ async function serveFollowUpState(
 	status: () => string,
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${INVESTIGATION_ID}`,
+		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}`,
 		async (route) => {
 			try {
 				const response = await route.fetch();
@@ -70,8 +71,7 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 		]);
 		let sent: Record<string, unknown> | null = null;
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/messages`,
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/messages`,
 			async (route) => {
 				sent = route.request().postDataJSON() as Record<string, unknown>;
 				status = "running";

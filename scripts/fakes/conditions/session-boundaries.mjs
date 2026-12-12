@@ -15,6 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { THREAD_RECORDS_PATH, threadPath } from "../../lib/thread-paths.mjs";
 import { setFakeCapability } from "../fake-acp-agent.mjs";
 import {
 	ACTIVE,
@@ -57,7 +58,7 @@ async function openingsAfter(
 	/** @type {number} */ from,
 ) {
 	for (let i = 0; i < 360; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		const opened = evs.filter((e) => e.kind === "session_opened");
 		if (opened.length > from && !ACTIVE.includes(run.status))
@@ -77,7 +78,7 @@ async function followUp(
 	text = "What changed since?",
 ) {
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text, mode: "queue", kind: "chat", ...body },
 	});
@@ -86,7 +87,7 @@ async function followUp(
 
 /** @param {string} id */
 async function body(id, /** @type {any} */ input) {
-	return api(`/investigations/${id}/turn-inputs/${input.inputId}`);
+	return api(`${threadPath(id)}/turn-inputs/${input.inputId}`);
 }
 
 function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
@@ -140,7 +141,9 @@ async function fire() {
 	const { incidentId } = await api(`/alerts/${alertIds[0]}`);
 	let id;
 	for (let i = 0; i < 10 && !id; i++) {
-		const list = await api(`/investigations?incidentId=${incidentId}&limit=5`);
+		const list = await api(
+			`${THREAD_RECORDS_PATH}?incidentId=${incidentId}&limit=5`,
+		);
 		id = list.data?.[0]?.id;
 		if (!id) await sleep(500);
 	}
@@ -236,7 +239,7 @@ async function alertCase() {
 	);
 
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/compact`, { method: "POST", body: {} });
+	await api(`${threadPath(id)}/compact`, { method: "POST", body: {} });
 	r = await openingsAfter(id, from);
 	o = r.opened[0];
 	const at = r.evs.indexOf(o);
@@ -297,7 +300,7 @@ async function alertCase() {
 		"start fresh: compaction summary stored",
 		summary?.phase === "completed" && !!summary.summary?.trim(),
 	);
-	const row = await api(`/investigations/${id}`);
+	const row = await api(`${threadPath(id)}`);
 	check(
 		"start fresh: session.compaction is summary",
 		row.session?.compaction === "summary",
@@ -338,7 +341,7 @@ async function agentSwitchCase() {
 	await ended(id);
 	await followUp(id, {}, "First follow-up");
 	await followUp(id, {}, "Second follow-up");
-	const before = await api(`/investigations/${id}`);
+	const before = await api(`${threadPath(id)}`);
 	await api("/settings/harness/check", {
 		method: "POST",
 		body: { id: "opencode" },
@@ -403,7 +406,7 @@ async function brokenLoadModelCase() {
 	check(
 		"broken load + model switch: the thread starts on an explicit other model",
 		start.opened[0]?.model === m0 &&
-			(await api(`/investigations/${id}`)).model === m0,
+			(await api(`${threadPath(id)}`)).model === m0,
 		{ opened: start.opened[0]?.model, target: model },
 	);
 	cap("brokenLoad", true);
@@ -421,7 +424,7 @@ async function brokenLoadModelCase() {
 	);
 	check(
 		"broken load + model switch: the thread stores the new model",
-		(await api(`/investigations/${id}`)).model === model,
+		(await api(`${threadPath(id)}`)).model === model,
 	);
 	r = await followUp(id, {}, "And after that?");
 	o = r.opened[0];
@@ -463,7 +466,7 @@ async function limitCase() {
 	const id = await startThread(api, "limit-mid-turn", "Limit then resume");
 	threads.add(id);
 	await ended(id);
-	await api(`/investigations/${id}/auto-resume`, {
+	await api(`${threadPath(id)}/auto-resume`, {
 		method: "PUT",
 		body: { on: true },
 	});
@@ -476,7 +479,7 @@ async function limitCase() {
 		"the limit's wake",
 	);
 	const from = await openedCount(id);
-	await api(`/investigations/${id}/retry-now`, { method: "POST", body: {} });
+	await api(`${threadPath(id)}/retry-now`, { method: "POST", body: {} });
 	const o = (await openingsAfter(id, from)).opened[0];
 	check("limit resume: cause limit", o.cause === "limit", o);
 }
@@ -523,9 +526,7 @@ async function snapshotCase() {
 	const first = (await events(api, id)).find(
 		(e) => e.kind === "turn_input" && e.attempt === 1,
 	);
-	const changes = await api(
-		`/investigations/${id}/changes?scope=all&patch=none`,
-	);
+	const changes = await api(`${threadPath(id)}/changes?scope=all&patch=none`);
 	const turns = (changes.repos ?? [])
 		.flatMap((r) => r.scoped?.turns ?? [])
 		.map((t) => t.seq);
@@ -584,7 +585,7 @@ async function restartCase() {
 			"the interrupted end",
 		);
 		const from = await openedCount(id);
-		await api(`/investigations/${id}/resume`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/resume`, { method: "POST", body: {} });
 		let o;
 		for (let i = 0; i < 120 && !o; i++) {
 			o = (await events(api, id)).filter((e) => e.kind === "session_opened")[
@@ -604,7 +605,7 @@ async function restartCase() {
 			`restart (${how}): its message carries the opening`,
 			m?.via?.session?.cause === "restart",
 		);
-		await api(`/investigations/${id}/cancel`, {
+		await api(`${threadPath(id)}/cancel`, {
 			method: "POST",
 			body: {},
 			ok: [404, 409],
@@ -722,13 +723,13 @@ async function sendAndEnd(
 	ms = 180_000,
 ) {
 	const before = (await events(api, id)).length;
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text, mode: "queue", kind: "chat", ...fields },
 	});
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		if (evs.length > before && !ACTIVE.includes(run.status))
 			return { evs: evs.slice(before), run };
@@ -738,7 +739,7 @@ async function sendAndEnd(
 }
 
 const seenOf = async (/** @type {string} */ id, harness = "opencode") =>
-	(await api(`/investigations/${id}`)).sessions?.find(
+	(await api(`${threadPath(id)}`)).sessions?.find(
 		(/** @type {any} */ s) => s.harness === harness,
 	);
 
@@ -761,7 +762,7 @@ async function leftOpenCode(/** @type {string} */ title, early0 = {}) {
 		});
 	}
 	await ended(id);
-	const first = await api(`/investigations/${id}`);
+	const first = await api(`${threadPath(id)}`);
 	if (first.harness !== "opencode")
 		throw new Error(`${title}: started on ${first.harness}, not OpenCode`);
 	const tag = Date.now().toString(36);
@@ -837,7 +838,7 @@ async function p1() {
 		const before = await seenOf(t.id);
 		cap("holdSetMode", true);
 		try {
-			await api(`/investigations/${t.id}/messages`, {
+			await api(`${threadPath(t.id)}/messages`, {
 				method: "POST",
 				body: {
 					text: "Back, then stopped",
@@ -853,7 +854,7 @@ async function p1() {
 				60_000,
 				"the return's reopen",
 			);
-			await api(`/investigations/${t.id}/cancel`, {
+			await api(`${threadPath(t.id)}/cancel`, {
 				method: "POST",
 				body: {},
 				ok: [404, 409],
@@ -894,7 +895,7 @@ async function p2() {
 				const t = await leftOpenCode(`P2 ${auto ? "auto" : "operator"}`);
 				cap("holdSetMode", true);
 				try {
-					await api(`/investigations/${t.id}/messages`, {
+					await api(`${threadPath(t.id)}/messages`, {
 						method: "POST",
 						body: {
 							text: "Back before the crash",
@@ -929,7 +930,7 @@ async function p2() {
 				for (let i = 0; ; i++) {
 					try {
 						({ api } = await connect(url));
-						await api(`/investigations/${t.id}`);
+						await api(`${threadPath(t.id)}`);
 						break;
 					} catch (e) {
 						if (i >= 30) throw e;
@@ -946,7 +947,7 @@ async function p2() {
 					);
 					// An interrupted follow-up is put back, not left to POST /resume (409): the
 					// operator's way back is sending it again (#1168).
-					await api(`/investigations/${t.id}/messages`, {
+					await api(`${threadPath(t.id)}/messages`, {
 						method: "POST",
 						body: {
 							text: "Back before the crash, again",
@@ -1057,9 +1058,7 @@ async function p3() {
 async function p4() {
 	await proof("P4 a send planned before the last switch", async () => {
 		const t = await leftOpenCode("P4 stale plan");
-		const preview = await api(
-			`/investigations/${t.id}/handoff?harness=opencode`,
-		);
+		const preview = await api(`${threadPath(t.id)}/handoff?harness=opencode`);
 		check(
 			"P4: the earlier preview said return",
 			preview.route === "return",
@@ -1128,9 +1127,9 @@ async function p6() {
 			model: "claude-sonnet-5-5",
 		});
 		const preview = await api(
-			`/investigations/${t.id}/handoff?harness=opencode&defaultModel=true`,
+			`${threadPath(t.id)}/handoff?harness=opencode&defaultModel=true`,
 		);
-		const named = (await api(`/investigations/${t.id}`)).sessions?.find(
+		const named = (await api(`${threadPath(t.id)}`)).sessions?.find(
 			(/** @type {any} */ s) => s.harness === "opencode",
 		);
 		check(
@@ -1189,7 +1188,7 @@ async function p7() {
 			cap("refuseEffort", false);
 		}
 		const from = await openedCount(id);
-		await api(`/investigations/${id}/compact`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/compact`, { method: "POST", body: {} });
 		const c = await openingsAfter(id, from);
 		check(
 			"P7: the compact ran on Claude Code's own session",
@@ -1224,7 +1223,7 @@ async function p8() {
 			model: "claude-opus-5-5",
 			effort: "high",
 		});
-		const row = await api(`/investigations/${t.id}`);
+		const row = await api(`${threadPath(t.id)}`);
 		check(
 			"P8: the return's row holds what OpenCode accepted",
 			back.o.how === "return" &&
@@ -1246,7 +1245,7 @@ async function p8() {
 				config.includes("effort=high"),
 			{ how: again.o.how, config },
 		);
-		const later = await api(`/investigations/${t.id}`);
+		const later = await api(`${threadPath(t.id)}`);
 		check(
 			"P8: and the thread still shows them",
 			later.model === "claude-opus-5-5" && later.effort === "high",

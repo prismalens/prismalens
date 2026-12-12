@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 30_000 });
 const pl = new ScenarioApp();
@@ -27,18 +28,18 @@ it("previews a handoff to another instance of the same agent", async () => {
 	const a = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Preview A" } });
 	const b = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Preview B" } });
 	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Check handoff", harness: "claude-code", agentInstance: a.id } });
-	await eventually(() => pl.api<{ status: string }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
-	const preview = await pl.api<{ route: string; harness: string; agentInstance: string }>(`/investigations/${started.investigationId}/handoff?harness=claude-code&agentInstance=${b.id}`);
+	await eventually(() => pl.api<{ status: string }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
+	const preview = await pl.api<{ route: string; harness: string; agentInstance: string }>(`${threadPath(started.investigationId)}/handoff?harness=claude-code&agentInstance=${b.id}`);
 	expect(preview).toMatchObject({ route: "handoff", harness: "claude-code", agentInstance: b.id });
 });
 
 it("refuses a follow-up naming an unknown instance without starting it", async () => {
 	const id = "clunknowninstance12345678";
 	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
-	await eventually(() => pl.api<{ status: string }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
+	await eventually(() => pl.api<{ status: string }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const before = existsSync(opens) ? readFileSync(opens, "utf8") : "";
-	const response = await pl.fetchAs("POST", `/investigations/${started.investigationId}/messages`, { text: "Follow up", harness: "claude-code", agentInstance: id });
+	const response = await pl.fetchAs("POST", `${threadPath(started.investigationId)}/messages`, { text: "Follow up", harness: "claude-code", agentInstance: id });
 	expect(response.status).toBe(412);
 	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
 	expect(existsSync(opens) ? readFileSync(opens, "utf8") : "").toBe(before);
@@ -50,7 +51,7 @@ it("each isolated instance resumes its own session after reboot", async () => {
 	const b = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "B" } });
 	async function start(instance: string) {
 		const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Remember PL-MARK-alpha fake-session:echo", harness: "claude-code", agentInstance: instance } });
-		const run = await eventually(() => pl.api<{ status: string; acpSessionId: string | null }>(`/investigations/${started.investigationId}`), (r) => r.status === "completed", "initial turn", 20_000);
+		const run = await eventually(() => pl.api<{ status: string; acpSessionId: string | null }>(`${threadPath(started.investigationId)}`), (r) => r.status === "completed", "initial turn", 20_000);
 		if (!run.acpSessionId) throw new Error("the initial turn did not save a session");
 		return { id: started.investigationId, session: run.acpSessionId };
 	}
@@ -62,8 +63,8 @@ it("each isolated instance resumes its own session after reboot", async () => {
 	const file = join(pl.fakeState, "opens.jsonl");
 	const before = readFileSync(file, "utf8").trim().split(/\r?\n/).length;
 	for (const run of [first, second]) {
-		await pl.api(`/investigations/${run.id}/messages`, { method: "POST", body: { text: "PL-RECALL check" } });
-		await eventually(() => pl.api<{ status: string; liveTurn?: string | null }>(`/investigations/${run.id}`), (r) => r.status === "completed" && r.liveTurn === null, "follow-up", 20_000);
+		await pl.api(`${threadPath(run.id)}/messages`, { method: "POST", body: { text: "PL-RECALL check" } });
+		await eventually(() => pl.api<{ status: string; liveTurn?: string | null }>(`${threadPath(run.id)}`), (r) => r.status === "completed" && r.liveTurn === null, "follow-up", 20_000);
 	}
 	const opened = readFileSync(file, "utf8").trim().split(/\r?\n/).slice(before).map((line) => JSON.parse(line) as { method: string; sessionId: string });
 	expect(opened.filter((entry) => entry.method === "session/load").map((entry) => entry.sessionId)).toEqual([first.session, second.session]);
@@ -114,7 +115,7 @@ it("a schedule keeps its instance when the default agent changes", async () => {
 	const prisma = await pl.prisma();
 	const investigation = await prisma.investigation.findUnique({ where: { id: run.id } });
 	expect(investigation?.agentInstance).toBe(instance.id);
-	const response = await pl.api<{ agentInstance?: string | null }>(`/investigations/${run.id}`);
+	const response = await pl.api<{ agentInstance?: string | null }>(`${threadPath(run.id)}`);
 	expect(response.agentInstance).toBe(instance.id);
 	const job = await prisma.job.findUnique({ where: { investigationId: run.id } });
 	if (!job) throw new Error("scheduled job missing");
@@ -124,10 +125,10 @@ it("a schedule keeps its instance when the default agent changes", async () => {
 it("a follow-up without a harness refuses an unknown instance without changing the thread", async () => {
 	const id = "clunknowninstance12345678";
 	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
-	const before = await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
+	const before = await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
-	const response = await pl.fetchAs("POST", `/investigations/${started.investigationId}/messages`, { text: "Follow up", agentInstance: id });
+	const response = await pl.fetchAs("POST", `${threadPath(started.investigationId)}/messages`, { text: "Follow up", agentInstance: id });
 	expect(response.status).toBe(412);
 	expect(await response.json()).toMatchObject({ code: "PRECONDITION_FAILED", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
 	expect(await pl.api(`/investigations/${started.investigationId}`)).toEqual(before);
@@ -137,11 +138,11 @@ it("a follow-up without a harness refuses an unknown instance without changing t
 it("a follow-up without a harness runs on the selected instance", async () => {
 	const instance = await pl.api<{ id: string; home: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Follow-up" } });
 	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
-	await eventually(() => pl.api<{ status: string }>(`/investigations/${started.investigationId}`), (run) => run.status === "completed", "initial turn", 20_000);
-	await pl.api(`/investigations/${started.investigationId}/messages`, { method: "POST", body: { text: "Check fake-session:instance-env", agentInstance: instance.id } });
-	const run = await eventually(() => pl.api<{ status: string; agentInstance: string | null; liveTurn: string | null }>(`/investigations/${started.investigationId}`), (r) => r.status === "completed" && r.liveTurn === null && r.agentInstance === instance.id, "follow-up", 20_000);
+	await eventually(() => pl.api<{ status: string }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
+	await pl.api(`${threadPath(started.investigationId)}/messages`, { method: "POST", body: { text: "Check fake-session:instance-env", agentInstance: instance.id } });
+	const run = await eventually(() => pl.api<{ status: string; agentInstance: string | null; liveTurn: string | null }>(`${threadPath(started.investigationId)}`), (r) => r.status === "completed" && r.liveTurn === null && r.agentInstance === instance.id, "follow-up", 20_000);
 	expect(run.agentInstance).toBe(instance.id);
-	const events = await pl.api<{ events: unknown[] }>(`/investigations/${started.investigationId}/events?limit=200`);
+	const events = await pl.api<{ events: unknown[] }>(`${threadPath(started.investigationId)}/events?limit=200`);
 	expect(JSON.stringify(events)).toContain(`INSTANCE_ENV=${instance.home.replaceAll("\\", "\\\\")}|:END`);
 });
 

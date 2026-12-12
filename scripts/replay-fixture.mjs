@@ -39,6 +39,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { reportCitedPaths } from "./lib/cited-paths.mjs";
+import { threadPath } from "./lib/thread-paths.mjs";
 
 const PORT = process.env.REPLAY_PORT ?? "3104";
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -260,8 +261,7 @@ async function main() {
 	);
 
 	const finished = await pollUntil(
-		async () =>
-			(await api(`/api/investigations/${started.investigationId}`)).body,
+		async () => (await api(`/api${threadPath(started.investigationId)}`)).body,
 		(b) => b && !["pending", "running"].includes((b.investigation ?? b).status),
 		RUN_TIMEOUT_MS,
 	);

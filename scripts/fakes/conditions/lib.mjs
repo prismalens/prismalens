@@ -6,6 +6,7 @@
 import { execSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { loadSession } from "../fake-acp-agent.mjs";
 
 /** @param {string} name */
@@ -136,7 +137,7 @@ export async function startThread(api, session, title, subject) {
 	} catch (e) {
 		// The thread runs already: stop it, so a caller's failure leaves no load behind.
 		await retry(() =>
-			api(`/investigations/${id}/cancel`, {
+			api(`${threadPath(id)}/cancel`, {
 				method: "POST",
 				body: {},
 				ok: [409],
@@ -177,7 +178,7 @@ export async function retry(fn) {
 export async function waitFor(api, id, done, ms = 60_000, what = "the run") {
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		if (done(run)) return run;
 		await sleep(500);
 	}
@@ -194,7 +195,7 @@ export async function events(api, id) {
 	let cursor = null;
 	do {
 		const out = await api(
-			`/investigations/${id}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
 		);
 		if (Array.isArray(out)) return out;
 		all.push(...(out.events ?? out.data ?? []));

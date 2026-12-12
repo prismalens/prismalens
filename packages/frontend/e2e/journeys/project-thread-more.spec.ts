@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	deliverLive,
@@ -77,7 +78,7 @@ async function serveThread(
 		updatedAt: new Date().toISOString(),
 	});
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${threadId}`,
+		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -86,7 +87,7 @@ async function serveThread(
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${threadId}/status`,
+		(url) => url.pathname === `/api${threadPath(threadId)}/status`,
 		(route) =>
 			route.fulfill({
 				status: 200,
@@ -95,7 +96,7 @@ async function serveThread(
 			}),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${threadId}/events`,
+		(url) => url.pathname === `/api${threadPath(threadId)}/events`,
 		(route) =>
 			route.fulfill({
 				status: 200,

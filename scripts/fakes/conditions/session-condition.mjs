@@ -9,6 +9,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { setFakeProtocolVersion } from "../fake-acp-agent.mjs";
 import {
 	ACTIVE,
@@ -68,11 +69,11 @@ const CONDITIONS = {
 		const t = Date.now();
 		await sleep(20_000);
 		const before = await events(api, id);
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const calls = before.filter((e) => e.kind === "tool_result").length;
 		// The simulator stops it, as the user would; the measure is what the thread showed before.
 		const stopAt = Date.now();
-		await api(`/investigations/${id}/cancel`, { method: "POST", body: {} });
+		await api(`${threadPath(id)}/cancel`, { method: "POST", body: {} });
 		const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		const stopMs = Date.now() - stopAt;
 		// Once the run ends its record is complete: every call the agent made has its row,
@@ -175,14 +176,14 @@ const CONDITIONS = {
 		const id = await startThread(api, "usage-telemetry", "Checkout 502s");
 		await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		for (const text of ["Check the replica too", "And the cache"]) {
-			await api(`/investigations/${id}/messages`, {
+			await api(`${threadPath(id)}/messages`, {
 				method: "POST",
 				body: { text },
 			});
 			await sleep(1000);
 			await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
 		}
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		const evs = await events(api, id);
 		const turnUsage = evs.filter((e) => e.kind === "turn_usage");
 		return {

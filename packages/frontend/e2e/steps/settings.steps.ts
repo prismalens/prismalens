@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { Given, Then, When } from "./fixtures";
 import { ensureService, fireIncident, QUIET, visit } from "./product";
@@ -867,7 +868,7 @@ Then(
 					).investigations;
 					if (!runs?.[0]) return null;
 					const inv = (await (
-						await page.request.get(`/api/investigations/${runs[0].id}`)
+						await page.request.get(`/api${threadPath(runs[0].id)}`)
 					).json()) as { harness?: string; model?: string; effort?: string };
 					return { harness: inv.harness, model: inv.model, effort: inv.effort };
 				},

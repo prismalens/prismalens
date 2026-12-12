@@ -8,6 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import {
 	connect,
 	sleep,
@@ -67,7 +68,7 @@ async function main() {
 		const phoneDraft = steered ? ((await input.textContent()) ?? "") : STEER;
 		const phoneCrashed = await crashed(phone);
 		const deskCrashed = await crashed(desk);
-		const stillRunning = (await api(`/investigations/${id}`)).status;
+		const stillRunning = (await api(`${threadPath(id)}`)).status;
 		mkdirSync(stampDir(), { recursive: true });
 		const shots = ["two-devices.desk.png", "two-devices.phone.png"];
 		await desk.screenshot({ path: join(stampDir(), shots[0] as string) });
@@ -101,7 +102,7 @@ async function main() {
 		});
 	} finally {
 		// The runaway turn never ends by itself; stop it however the walk went.
-		await api(`/investigations/${id}/cancel`, {
+		await api(`${threadPath(id)}/cancel`, {
 			method: "POST",
 			body: {},
 		}).catch(() => {});

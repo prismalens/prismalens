@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, notSetUp, verdict } from "../bar";
 import {
 	clearComposer,
@@ -32,7 +33,7 @@ async function firstAgentMessage(
 	threadId: string,
 ): Promise<{ key: string; seq: number; text: string } | null> {
 	const r = await page.request.get(
-		`/api/investigations/${threadId}/events?limit=200`,
+		`/api${threadPath(threadId)}/events?limit=200`,
 	);
 	if (!r.ok()) return null;
 	const body = (await r.json()) as {
@@ -50,7 +51,7 @@ async function pickerRow(page: Page, target: string) {
 	const row = dialog.locator(`[data-thread="${target}"]`);
 	await expect(dialog.getByTestId("quote-in-thread").first()).toBeVisible();
 	if ((await row.count()) > 0) return row;
-	const res = await page.request.get(`/api/investigations/${target}`);
+	const res = await page.request.get(`/api${threadPath(target)}`);
 	const title = res.ok()
 		? ((await res.json()) as { title?: string }).title
 		: undefined;
@@ -70,7 +71,7 @@ async function sendCitation(
 	from: string,
 	msg: { key: string; seq: number; text: string },
 ): Promise<boolean> {
-	const r = await page.request.post(`/api/investigations/${to}/messages`, {
+	const r = await page.request.post(`/api${threadPath(to)}/messages`, {
 		data: {
 			text: "What does the cited message mean here?",
 			quotes: [
@@ -724,7 +725,7 @@ export default defineChecks([
 			for (let i = 0; i < 30 && !parts.includes("CITED_MESSAGE"); i++) {
 				await page.waitForTimeout(2000);
 				const r = await page.request.get(
-					`/api/investigations/${to}/events?limit=200`,
+					`/api${threadPath(to)}/events?limit=200`,
 				);
 				const raw = r.ok() ? await r.text() : "";
 				const ids = Array.from(
@@ -733,7 +734,7 @@ export default defineChecks([
 				);
 				for (const id of ids.reverse()) {
 					const t = await page.request.get(
-						`/api/investigations/${to}/turn-inputs/${id}`,
+						`/api${threadPath(to)}/turn-inputs/${id}`,
 					);
 					if (t.ok()) parts = await t.text();
 					if (parts.includes("CITED_MESSAGE")) break;

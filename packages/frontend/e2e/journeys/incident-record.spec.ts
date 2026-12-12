@@ -3,6 +3,7 @@
 // Areas (#1419): @area:incidents
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { defaultAgent } from "./default-agent";
 import {
@@ -223,13 +224,12 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		);
 		// The run heard the cancel: the API answers with the still-running row.
 		const seeded = await page.request.get(
-			`/api/investigations/${INVESTIGATION_ID}`,
+			`/api${threadPath(INVESTIGATION_ID)}`,
 		);
 		const running = { ...(await seeded.json()), status: "running" };
 		let cancelled = 0;
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/cancel`,
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/cancel`,
 			async (route) => {
 				cancelled++;
 				await route.fulfill({
@@ -269,8 +269,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		const sent: Record<string, unknown>[] = [];
 		let answer: "queued" | "conflict" = "queued";
 		await page.route(
-			(url) =>
-				url.pathname === `/api/investigations/${INVESTIGATION_ID}/messages`,
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/messages`,
 			async (route) => {
 				sent.push(route.request().postDataJSON() as Record<string, unknown>);
 				if (answer === "conflict") {

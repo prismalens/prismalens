@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, notSetUp, verdict } from "../bar";
 import {
 	apiGet,
@@ -321,7 +322,7 @@ export default defineChecks([
 						}
 						if ((await markers(fx.id)).length)
 							fails.push("ask: the rewind ran before approval");
-						await apiPost(page, `/investigations/${by}/asks/${askId}`, {
+						await apiPost(page, `${threadPath(by)}/asks/${askId}`, {
 							askId,
 							decision: "approve",
 						});
@@ -355,7 +356,7 @@ export default defineChecks([
 				await idle(page, by);
 				if ((await markers(busy.id)).length)
 					fails.push("running: a running thread was rewound");
-				await apiPost(page, `/investigations/${busy.id}/cancel`, {}).catch(
+				await apiPost(page, `${threadPath(busy.id)}/cancel`, {}).catch(
 					() => undefined,
 				);
 				await idle(page, busy.id);
@@ -370,7 +371,7 @@ export default defineChecks([
 				else {
 					await sendMessage(page, stale.id, MESSAGE_3);
 					await idle(page, stale.id);
-					await apiPost(page, `/investigations/${asker}/asks/${askId}`, {
+					await apiPost(page, `${threadPath(asker)}/asks/${askId}`, {
 						askId,
 						decision: "approve",
 					});

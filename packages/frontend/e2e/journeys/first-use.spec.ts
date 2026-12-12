@@ -10,6 +10,7 @@
  * @reset-data: the first step factory-resets the stack, so it runs alone after the rest (playwright.config.ts).
  */
 import { expect } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { defaultAgent, escapeRegExp } from "./default-agent";
 import {
@@ -107,7 +108,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 			"The p99 rise follows d37d888, which dropped the index the book list query uses.",
 			{ timeout: 30_000 },
 		);
-		const run = await page.request.get(`/api/investigations/${threadId}`);
+		const run = await page.request.get(`/api${threadPath(String(threadId))}`);
 		expect((await run.json()).harness, "the run ran on the chip's agent").toBe(
 			agent.id,
 		);

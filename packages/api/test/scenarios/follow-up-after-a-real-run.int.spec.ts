@@ -7,6 +7,7 @@ import {
 	type FakeAlertmanager,
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9451 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -52,7 +53,7 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 		const [incident] = await pl.incidents();
 		const [run] = await pl.investigations(incident.id);
 
-		const sent = await pl.api<{ state: string }>(`/investigations/${run.id}/messages`, {
+		const sent = await pl.api<{ state: string }>(`${threadPath(run.id)}/messages`, {
 			method: "POST",
 			body: { text: "Was anything else deployed?" },
 		});
@@ -64,7 +65,7 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 			"the follow-up turn to finish",
 			30_000,
 		);
-		const events = await pl.api<unknown>(`/investigations/${run.id}/events`);
+		const events = await pl.api<unknown>(`${threadPath(run.id)}/events`);
 		expect(JSON.stringify(events)).toContain("On your question");
 	}, 60_000);
 });

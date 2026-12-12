@@ -9,6 +9,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { installFakeAgent, loadSession } from "./fake-acp-agent.mjs";
 
 const APP_V1 =
@@ -78,7 +79,7 @@ async function main() {
 	};
 	const idle = async (id, what, extra = () => true) => {
 		for (let i = 0; i < 120; i++) {
-			const run = await api(`/investigations/${id}`);
+			const run = await api(`${threadPath(id)}`);
 			if (!["pending", "running", "queued"].includes(run.status) && extra(run))
 				return run;
 			await sleep(500);
@@ -142,7 +143,7 @@ async function main() {
 	const cwd = first.workspace?.cwd;
 	if (!cwd) throw new Error("The thread has no worktree");
 	writeFileSync(join(cwd, "README.md"), "# shop\n\nEdited by hand.\n");
-	await api(`/investigations/${id}/messages`, {
+	await api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text: "Retries look low" },
 	});

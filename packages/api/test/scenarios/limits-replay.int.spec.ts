@@ -18,6 +18,7 @@ import {
 } from "../../src/modules/threads/code-hosts/__fixtures__/fake-code-host.js";
 import { Replay, type ReplayAction } from "./support/replay.js";
 import { ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 7_900_000 }); // 3x the slowest, 2,635 s on a busy Windows laptop (#1154)
 
@@ -126,7 +127,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		});
 		const threads = [id];
 		const say = async (text: string) => {
-			await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text, mode: "queue" } });
+			await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text, mode: "queue" } });
 		};
 		await replay.idle(threads);
 		await say("Keep it running");

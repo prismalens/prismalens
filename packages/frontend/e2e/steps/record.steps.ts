@@ -9,6 +9,7 @@
  */
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
@@ -630,9 +631,7 @@ Given(
 		// claude-agent-acp resumes (@prismalens/config harness.ts), so cancelling
 		// a real run here, rather than mocking the status, exercises the same
 		// resumable computation a reopened session relies on (#747).
-		const res = await page.request.post(
-			`/api/investigations/${running.id}/cancel`,
-		);
+		const res = await page.request.post(`/api${threadPath(running.id)}/cancel`);
 		expect(res.ok(), await res.text()).toBe(true);
 		await waitForRun(
 			page,

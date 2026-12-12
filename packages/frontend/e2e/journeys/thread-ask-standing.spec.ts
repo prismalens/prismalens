@@ -3,6 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { cancelThreads, waitForAsk } from "../bar/checks/help-L4";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
@@ -57,7 +58,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 			(r) =>
 				r.request().method() === "POST" &&
 				new URL(r.url()).pathname.startsWith(
-					`/api/investigations/${threadId}/asks/`,
+					`/api${threadPath(threadId)}/asks/`,
 				),
 		);
 		await page.getByTestId("ask-dock-always").click();
@@ -167,7 +168,7 @@ test.describe("a thread's own run waiting on a permission ask", () => {
 		const response = page.waitForResponse(
 			(r) =>
 				r.request().method() === "POST" &&
-				new URL(r.url()).pathname === `/api/investigations/${threadId}/cancel`,
+				new URL(r.url()).pathname === `/api${threadPath(threadId)}/cancel`,
 		);
 		await page.getByTestId("composer-stop").click();
 		const stopped = await response;

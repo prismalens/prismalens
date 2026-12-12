@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { fingerprintOf } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { test } from "../steps/fixtures";
 import {
@@ -203,7 +204,7 @@ test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		(r) => r.status === "running",
 		"to stop",
 	);
-	await page.request.post(`/api/investigations/${halt.id}/cancel`);
+	await page.request.post(`/api${threadPath(halt.id)}/cancel`);
 	await waitForRun(
 		page,
 		stopped.id,

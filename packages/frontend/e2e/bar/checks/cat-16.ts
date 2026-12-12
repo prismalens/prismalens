@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, notSetUp, verdict } from "../bar";
 import {
 	APP_TURN_1,
@@ -671,7 +672,7 @@ export default defineChecks([
 					return `the rewind answered ${r.state} ${r.reason ?? ""}`;
 				if (waitForReply) await idle(page, fx.id);
 				else
-					await apiPost(page, `/investigations/${fx.id}/cancel`, {}).catch(
+					await apiPost(page, `${threadPath(fx.id)}/cancel`, {}).catch(
 						() => undefined,
 					);
 				await idle(page, fx.id);
@@ -804,7 +805,7 @@ export default defineChecks([
 				else {
 					const body = await apiGet<{ parts: { text?: string }[] }>(
 						page,
-						`/investigations/${fx.id}/turn-inputs/${String(input.inputId)}`,
+						`${threadPath(fx.id)}/turn-inputs/${String(input.inputId)}`,
 					).catch(() => null);
 					const sent = (body?.parts ?? []).map((p) => p.text ?? "").join("\n");
 					if (sent.includes(MESSAGE_3))

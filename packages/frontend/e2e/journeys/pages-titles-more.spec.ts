@@ -33,6 +33,7 @@ const ownFolder = () => {
 	return dir;
 };
 
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 import { pickAction } from "./verb";
 
@@ -155,7 +156,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		);
 
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}`,
 			async (route) => {
 				await route.fulfill({
 					status: 200,
@@ -194,7 +195,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		);
 
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}/status`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/status`,
 			async (route) => {
 				await route.fulfill({
 					status: 200,
@@ -212,7 +213,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		);
 
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}/events`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/events`,
 			async (route) => {
 				await route.fulfill({
 					status: 200,
@@ -223,7 +224,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 		);
 
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${THREAD_ID}/window`,
+			(url) => url.pathname === `/api${threadPath(THREAD_ID)}/window`,
 			async (route) => {
 				await route.fulfill({
 					status: 200,

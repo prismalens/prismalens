@@ -12,6 +12,7 @@
 //   node scripts/fakes/failure-case.mjs api-key-rejected not-signed-in --url <base> --stamp login.expired
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { THREAD_RECORDS_PATH, threadPath } from "../lib/thread-paths.mjs";
 import {
 	ACTIVE,
 	connect,
@@ -242,7 +243,7 @@ async function loopCase(api) {
 		const { asks } = await api("/threads/asks");
 		for (const { ask, ended } of asks)
 			if (!ended && ask.kind === "permission")
-				await api(`/investigations/${ask.threadId}/asks/${ask.askId}`, {
+				await api(`${threadPath(ask.threadId)}/asks/${ask.askId}`, {
 					method: "POST",
 					body: { askId: ask.askId, decision: "approve" },
 					ok: [404, 409],
@@ -278,7 +279,9 @@ async function observe(api, url, name) {
 	const { incidentId } = await api(`/alerts/${alertId}`);
 	let id;
 	for (let i = 0; i < 10 && !id; i++) {
-		const list = await api(`/investigations?incidentId=${incidentId}&limit=5`);
+		const list = await api(
+			`${THREAD_RECORDS_PATH}?incidentId=${incidentId}&limit=5`,
+		);
 		id = list.data?.find((/** @type {{ status: string }} */ r) =>
 			ACTIVE.includes(r.status),
 		)?.id;

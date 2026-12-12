@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { RevertChangesResult, WorktreeChanges } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4199 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -25,14 +26,14 @@ let worktree = "";
 const live = (s: string) => ["pending", "running", "queued"].includes(s);
 const idle = (id: string, what: string) =>
 	eventually(
-		() => pl.api<{ status: string }>(`/investigations/${id}`),
+		() => pl.api<{ status: string }>(`${threadPath(id)}`),
 		(i) => !live(i.status),
 		what,
 		30_000,
 	);
 const scope = (s: string, turn?: number) =>
 	pl.api<WorktreeChanges>(
-		`/investigations/${threadId}/changes?scope=${s}${turn === undefined ? "" : `&turn=${turn}`}`,
+		`${threadPath(threadId)}/changes?scope=${s}${turn === undefined ? "" : `&turn=${turn}`}`,
 	);
 const files = (c: WorktreeChanges) => {
 	const r = c.repos[0];
@@ -66,16 +67,16 @@ beforeAll(async () => {
 	});
 	threadId = started.investigationId;
 	await idle(threadId, "the first turn to end");
-	const run = await pl.api<{ workspace: { cwd: string } }>(`/investigations/${threadId}`);
+	const run = await pl.api<{ workspace: { cwd: string } }>(`${threadPath(threadId)}`);
 	worktree = run.workspace.cwd;
 	// The user's own edit between the turns.
 	writeFileSync(join(worktree, "README.md"), "# shop\n\nEdited by hand.\n");
-	await pl.api(`/investigations/${threadId}/messages`, {
+	await pl.api(`${threadPath(threadId)}/messages`, {
 		method: "POST",
 		body: { text: "Retries look low" },
 	});
 	await eventually(
-		() => pl.api<{ status: string }>(`/investigations/${threadId}`),
+		() => pl.api<{ status: string }>(`${threadPath(threadId)}`),
 		(i) => !live(i.status) && readFileSync(join(worktree, "NOTES.md"), "utf8").length > 0,
 		"the second turn to end",
 		30_000,
@@ -114,7 +115,7 @@ describe("The thread's diff by scope (#1101 category 16)", () => {
 		if (r?.state !== "ok" || !r.scoped) throw new Error("no scoped diff");
 		const second = r.scoped.turns[1]?.seq as number;
 		const done = await pl.api<RevertChangesResult>(
-			`/investigations/${threadId}/changes/revert`,
+			`${threadPath(threadId)}/changes/revert`,
 			{
 				method: "POST",
 				body: {

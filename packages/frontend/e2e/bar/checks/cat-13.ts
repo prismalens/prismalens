@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect } from "@playwright/test";
+import { threadPath as threadRecordPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, verdict } from "../bar";
 
 /** #1101 category 13, Transcript find (Ctrl+F). */
@@ -210,7 +211,7 @@ export default defineChecks([
 			const wholeHistory: string[] = [];
 			page.on("request", (r) => {
 				const u = new URL(r.url());
-				if (u.pathname === `/api/investigations/${id}/events`)
+				if (u.pathname === `/api${threadRecordPath(id)}/events`)
 					wholeHistory.push(u.search);
 			});
 

@@ -3,6 +3,7 @@
 
 import { expect, type Page, type Route } from "@playwright/test";
 import { type CanonicalEvent, rowKey } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { trackRequests } from "./settled";
 
 /**
@@ -110,7 +111,7 @@ export async function serveAsRunning(
 	investigationId: string = INVESTIGATION_ID,
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${investigationId}`,
+		(url) => url.pathname === `/api${threadPath(investigationId)}`,
 		(route) =>
 			rewriteJsonResponse(page, route, (body) => ({
 				...body,
@@ -132,7 +133,7 @@ export async function serveInvestigationAs(
 	overrides: Record<string, unknown>,
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${investigationId}`,
+		(url) => url.pathname === `/api${threadPath(investigationId)}`,
 		(route) =>
 			rewriteJsonResponse(page, route, (body) => ({ ...body, ...overrides })),
 	);
@@ -150,7 +151,7 @@ export async function serveEventsHistory(
 	events: CanonicalEvent[],
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${investigationId}/events`,
+		(url) => url.pathname === `/api${threadPath(investigationId)}/events`,
 		async (route) => {
 			await route.fulfill({
 				status: 200,
@@ -174,7 +175,7 @@ export async function serveThreadWindow(
 	events: () => CanonicalEvent[],
 ): Promise<void> {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${threadId}/window`,
+		(url) => url.pathname === `/api${threadPath(threadId)}/window`,
 		(route) => {
 			const list = events();
 			// The stored row's key: the page sorts by it, so a made-up one reorders the thread.
@@ -286,7 +287,7 @@ export async function deliverLive(
 	threadId: string,
 	event: CanonicalEvent,
 ): Promise<void> {
-	const path = `/api/investigations/${threadId}/stream`;
+	const path = `/api${threadPath(threadId)}/stream`;
 	// The page opens its stream once the window is in; wait for that, not for a fixed time.
 	await expect
 		.poll(() =>
