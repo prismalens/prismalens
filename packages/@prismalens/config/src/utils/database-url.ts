@@ -9,10 +9,11 @@
 
 import { join } from "node:path";
 import type { DatabaseConfig } from "../env/database.js";
-import { getAppDataDir } from "./app-data.js";
+import { ensureAppDataDir } from "./app-data.js";
 
 export function buildDatabaseUrl(_config: DatabaseConfig): string {
-	const appDataDir = getAppDataDir();
+	// The database is created inside the home, so the home is opened (home.json) first.
+	const appDataDir = ensureAppDataDir();
 	const dbPath = join(appDataDir, "prismalens.db");
 	return `file:${dbPath}`;
 }

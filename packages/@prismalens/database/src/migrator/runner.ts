@@ -39,7 +39,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getAppDataDir } from "@prismalens/config";
+import { ensureAppDataDir } from "@prismalens/config";
 import Database from "better-sqlite3";
 import {
 	readShippedMigrations,
@@ -143,9 +143,9 @@ type SqliteDatabase = Database.Database;
 const sleep = (ms: number): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Default location of the app-data SQLite file. */
+/** Default location of the app-data SQLite file; opens the home (home.json) the file is created in. */
 export function defaultDatabaseFile(): string {
-	return join(getAppDataDir(), "prismalens.db");
+	return join(ensureAppDataDir(), "prismalens.db");
 }
 
 function migrationsTableExists(db: SqliteDatabase): boolean {
