@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ORPCError } from "@orpc/nest";
+import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "@prismalens/auth";
 import { Logger } from "@prismalens/logger";
 import { describe, expect, it, vi } from "vitest";
@@ -141,8 +142,8 @@ describe("SettingsController danger zone (#605 edge 28)", () => {
 	});
 });
 
-describe("SettingsController usage data (#673 w45)", () => {
-	it("passes the notice and the switch through to the service as sent", async () => {
+describe("SettingsController usage data", () => {
+	function setup() {
 		const telemetry = telemetryStub();
 		const controller = new SettingsController(
 			{} as SettingsService,
@@ -151,48 +152,49 @@ describe("SettingsController usage data (#673 w45)", () => {
 			{} as UpdateService,
 			{} as DiagnosticsService,
 			{} as HarnessRefreshService,
-		{} as AgentSetupService,
+			{} as AgentSetupService,
 		);
-		const update = (
-			controller.telemetry() as unknown as Record<
-				string,
-				{ "~orpc": { handler: (a: { input: unknown; context: unknown }) => Promise<unknown> } }
-			>
-		).update["~orpc"].handler;
-		await update({ input: { enabled: false, dismissed: true }, context: host });
-		expect(telemetry.update).toHaveBeenCalledWith({
-			enabled: false,
-			dismissed: true,
+		const update = (input: unknown, context: typeof host) =>
+			call(controller.telemetry().update, input as never, {
+				context: context as never,
+			});
+		return { telemetry, update };
+	}
+
+	it("refuses a paired device and passes the owner's choice through unchanged", async () => {
+		const { telemetry, update } = setup();
+		const input = { choice: "off" };
+		await expect(update(input, paired)).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Only the owner can change usage data.",
 		});
+		expect(telemetry.update).toHaveBeenCalledTimes(0);
+
+		await expect(update(input, host)).resolves.toEqual({
+			choice: "off", enabled: false, forcedOff: false, recentlySent: [],
+		});
+		expect(telemetry.update).toHaveBeenCalledExactlyOnceWith(input);
 	});
 
-	it("refuses update to a paired device and saves for the owner", async () => {
-		const telemetry = telemetryStub();
-		const controller = new SettingsController(
-			{} as SettingsService,
-			{} as HarnessService,
-			telemetry,
-			{} as UpdateService,
-			{} as DiagnosticsService,
-			{} as HarnessRefreshService,
-		{} as AgentSetupService,
+	it("requires a choice and rejects the obsolete fields and unknown keys", async () => {
+		const { telemetry, update } = setup();
+		const invalid = [
+			{},
+			{ choice: null },
+			{ choice: "later" },
+			{ choice: "off", enabled: false },
+			{ choice: "off", noticed: true },
+			{ choice: "off", dismissed: true },
+			{ choice: "off", unknown: true },
+		];
+		const outcomes = await Promise.allSettled(invalid.map((input) => update(input, host)));
+		expect(outcomes).toEqual(
+			invalid.map(() => ({
+				status: "rejected",
+				reason: expect.objectContaining({ code: "BAD_REQUEST" }),
+			})),
 		);
-		const update = (
-			controller.telemetry() as unknown as Record<
-				string,
-				{ "~orpc": { handler: (a: { input: unknown; context: unknown }) => Promise<unknown> } }
-			>
-		).update["~orpc"].handler;
-		await expect(async () =>
-			update({ input: { enabled: false, dismissed: true }, context: paired }),
-		).rejects.toMatchObject({ code: "FORBIDDEN" });
-		expect(telemetry.update).not.toHaveBeenCalled();
-
-		await update({ input: { enabled: false, dismissed: true }, context: host });
-		expect(telemetry.update).toHaveBeenCalledWith({
-			enabled: false,
-			dismissed: true,
-		});
+		expect(telemetry.update).toHaveBeenCalledTimes(0);
 	});
 });
 

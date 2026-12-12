@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as upConsole from "./up-console.js";
 import {
 	browserCommand,
 	hasIpv6,
@@ -31,7 +32,6 @@ import {
 	resolveConsoleMode,
 	resolveLogDir,
 	serviceHint,
-	TELEMETRY_NOTICE,
 	watchPairings,
 	WSL_POWERSHELL,
 	waitForReady,
@@ -164,43 +164,44 @@ describe("noAgentLine (#673 S7)", () => {
 	});
 });
 
-describe("readTelemetryState (#602, #673 w45)", () => {
+describe("readTelemetryState", () => {
 	const health = (body: unknown, status = 200) =>
 		(async () =>
 			new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
-	it("reads the notice state out of /health", async () => {
-		for (const state of ["notice", "on", "off"] as const) {
-			expect(
-				await readTelemetryState("http://localhost:3001/health", health({ telemetry: state })),
-			).toBe(state);
-		}
+	it("reads unset, on and off out of /health", async () => {
+		const states = ["on", "off", "unset"] as const;
+		const actual = await Promise.all(
+			states.map((telemetry) =>
+				readTelemetryState("http://localhost:3001/health", health({ telemetry })),
+			),
+		);
+		expect(actual).toEqual(states);
 	});
 
-	it("is null on an old API, a non-200, a bad body or a network failure", async () => {
-		expect(
-			await readTelemetryState("http://localhost:3001/health", health({ status: "ok" })),
-		).toBe(null);
-		expect(
-			await readTelemetryState("http://localhost:3001/health", health({ telemetry: "undecided" })),
-		).toBe(null);
-		expect(
-			await readTelemetryState("http://localhost:3001/health", health({}, 503)),
-		).toBe(null);
+	it("rejects the old notice value, a missing state, a non-200, junk and a network error", async () => {
 		const offline = (async () => {
 			throw new TypeError("fetch failed");
-		}) as unknown as typeof fetch;
-		expect(await readTelemetryState("http://localhost:3001/health", offline)).toBe(
-			null,
+		}) satisfies typeof fetch;
+		const failures = [
+			health({ telemetry: "notice" }),
+			health({ status: "ok" }),
+			health({ telemetry: "undecided" }),
+			health({ telemetry: "on" }, 201),
+			health({ telemetry: "on" }, 503),
+			async () => new Response("not JSON"),
+			offline,
+		];
+		const actual = await Promise.all(
+			failures.map((fetchImpl) => readTelemetryState("http://localhost:3001/health", fetchImpl)),
 		);
+		expect(actual).toEqual([null, null, null, null, null, null, null]);
 	});
 
-	it("names the off switches and never asks the terminal to decide", () => {
-		expect(TELEMETRY_NOTICE).toContain("Settings, Usage data");
-		expect(TELEMETRY_NOTICE).toContain("PRISMALENS_TELEMETRY=off");
-		expect(TELEMETRY_NOTICE).toContain("DO_NOT_TRACK=1");
-		expect(TELEMETRY_NOTICE).toContain("Nothing is sent before the next start");
-		expect(TELEMETRY_NOTICE).not.toMatch(/\[y\/n\]|\?$/);
+	it("directs the user to the Inbox and Settings with a link to the telemetry disclosure", () => {
+		expect(Reflect.get(upConsole, "TELEMETRY_CHOICE")).toBe(
+			"Usage counts are off until you choose: the row on the Inbox, or Settings \u2192 Usage data. https://docs.prismalens.io/trust#usage-telemetry",
+		);
 	});
 });
 

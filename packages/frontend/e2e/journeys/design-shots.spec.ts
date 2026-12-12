@@ -181,17 +181,16 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 	}
 });
 
-/** The usage strip shows until OK, so the first-run shots serve a fresh install's flags. */
+/** The usage row prompts for a choice on a fresh install. */
 async function freshTelemetry(page: Page) {
 	await page.route("**/api/settings/telemetry", (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: "application/json",
 			body: JSON.stringify({
-				enabled: true,
+				choice: null,
+				enabled: false,
 				forcedOff: false,
-				noticed: true,
-				dismissed: false,
 				recentlySent: [],
 			}),
 		}),
@@ -266,11 +265,11 @@ test("design shots D2", async ({
 	});
 	await waitForRun(page, live.id, (r) => r.status === "running", "live");
 	const service = await ensureService(page, LIVE);
-	// The board as the mockup draws it: acknowledged runs, the usage strip seen.
+	// The board as the mockup draws it: acknowledged runs and a saved usage choice.
 	await acknowledge(page, done.id);
 	await acknowledge(page, live.id);
 	await page.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 
 	await shots("board", "/incidents", "inbox");

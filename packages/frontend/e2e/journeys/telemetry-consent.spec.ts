@@ -4,136 +4,200 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { settled, trackRequests } from "./settled";
 
-/**
- * #673 w45 (reverses #602's opt-in): usage data is on by default, the board
- * shows a notice once, and showing it is recorded so sending can start on the
- * next boot. OK or Turn off dismisses it.
- *
- * The state lives in one settings row shared by the whole suite, so every case
- * is served through a route double; the component, the mutation and the
- * contract boundary are real. The PUTs are captured rather than stubbed blind,
- * so the spec proves what the strip actually sends.
- */
-interface Flags {
-	enabled: boolean;
-	forcedOff: boolean;
-	noticed: boolean;
-	dismissed: boolean;
+const TELEMETRY_PATH = "/api/settings/telemetry";
+type Choice = "on" | "off";
+interface TelemetryFixture {
+	choice?: Choice | null;
+	forcedOff?: boolean;
+	failWrite?: boolean;
+	recentlySent?: Array<{ payload: Record<string, unknown> }>;
 }
-type Put = Partial<Pick<Flags, "enabled" | "noticed" | "dismissed">>;
 
+// A real opt-in would post usage data from a browser test.
 async function serveTelemetry(
 	page: Page,
-	flags: Flags,
-	recentlySent: Array<{ payload: Record<string, unknown> }> = [],
-): Promise<{ puts: Put[] }> {
-	const puts: Put[] = [];
-	const state = { ...flags, recentlySent };
+	{
+		choice: initialChoice = null,
+		forcedOff = false,
+		failWrite = false,
+		recentlySent = [],
+	}: TelemetryFixture = {},
+) {
+	const puts: unknown[] = [];
+	let choice = initialChoice;
 	await page.route("**/api/settings/telemetry", async (route) => {
 		if (route.request().method() === "PUT") {
-			const body = route.request().postDataJSON() as Put;
+			const body = route.request().postDataJSON() as { choice?: unknown };
 			puts.push(body);
-			Object.assign(state, body);
-			await route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				body: JSON.stringify(state),
-			});
-			return;
+			if (failWrite) {
+				await route.fulfill({
+					status: 500,
+					json: { code: "INTERNAL_SERVER_ERROR", message: "Save failed" },
+				});
+				return;
+			}
+			if (body.choice !== "on" && body.choice !== "off") {
+				await route.fulfill({
+					status: 400,
+					json: {
+						code: "BAD_REQUEST",
+						message: "A usage data choice is required",
+					},
+				});
+				return;
+			}
+			choice = body.choice;
 		}
 		await route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify(state),
+			json: {
+				choice,
+				enabled: choice === "on" && !forcedOff,
+				forcedOff,
+				recentlySent,
+			},
 		});
 	});
-	return { puts };
+	return puts;
 }
 
-const FRESH: Flags = {
-	enabled: true,
-	forcedOff: false,
-	noticed: false,
-	dismissed: false,
-};
-
-test.describe("#673 w45: usage data on after a notice", () => {
-	test("the strip records that it was shown, and OK dismisses it", async ({
-		page,
-	}) => {
-		const { puts } = await serveTelemetry(page, FRESH);
-
-		await page.goto("/incidents");
-		const notice = page.getByTestId("telemetry-consent");
-		await expect(notice).toBeVisible({ timeout: 15_000 });
-		await expect(notice).toContainText("Usage counts are on");
-		await expect(notice).toContainText("never an alert, a repo or a report");
-		await expect.poll(() => puts).toEqual([{ noticed: true }]);
-
-		await notice.getByRole("button", { name: "OK", exact: true }).click();
-
-		await expect(notice).toHaveCount(0, { timeout: 15_000 });
-		expect(puts).toEqual([{ noticed: true }, { dismissed: true }]);
-	});
-
-	test("Turn off sends enabled:false and dismisses", async ({ page }) => {
-		const { puts } = await serveTelemetry(page, { ...FRESH, noticed: true });
-
-		await page.goto("/incidents");
-		const notice = page.getByTestId("telemetry-consent");
-		await expect(notice).toBeVisible({ timeout: 15_000 });
-		await notice.getByRole("button", { name: "Turn off" }).click();
-
-		await expect(notice).toHaveCount(0, { timeout: 15_000 });
-		expect(puts).toEqual([{ enabled: false, dismissed: true }]);
-	});
-
-	test("never shows once dismissed, when off, or when the env forces it off", async ({
-		page,
-	}) => {
-		const heading = page
+async function openInbox(page: Page) {
+	trackRequests(page);
+	const telemetry = page.waitForResponse(
+		(response) =>
+			new URL(response.url()).pathname === TELEMETRY_PATH &&
+			response.request().method() === "GET",
+	);
+	await page.goto("/incidents");
+	await (await telemetry).finished();
+	await expect(
+		page
 			.getByTestId("page-header")
-			.getByRole("heading", { name: "Operations", exact: true });
+			.getByRole("heading", { name: "Operations", exact: true }),
+	).toBeVisible();
+	return page.getByTestId("telemetry-consent");
+}
 
-		await page.unrouteAll();
-		await serveTelemetry(page, { ...FRESH, noticed: true, dismissed: true });
-		await page.goto("/incidents");
-		await expect(heading).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("telemetry-consent")).toHaveCount(0);
-
-		await page.unrouteAll();
-		await serveTelemetry(page, {
-			...FRESH,
-			enabled: false,
-			noticed: true,
-			dismissed: true,
-		});
-		await page.goto("/incidents");
-		await expect(heading).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("telemetry-consent")).toHaveCount(0);
-
-		await page.unrouteAll();
-		await serveTelemetry(page, { ...FRESH, enabled: false, forcedOff: true });
-		await page.goto("/incidents");
-		await expect(heading).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("telemetry-consent")).toHaveCount(0);
-	});
-
-	test("Settings → Usage data carries the full disclosure and the toggle", async ({
+test.describe("Usage data consent", () => {
+	test("an unset choice offers two equal, unfocused buttons in order", async ({
 		page,
 	}) => {
-		await serveTelemetry(page, { ...FRESH, noticed: true, dismissed: true }, [
-			{ payload: { event: "install_active", distinct_id: "install-1" } },
-		]);
+		await serveTelemetry(page);
+		const consent = await openInbox(page);
+		await expect(consent.locator("p")).toHaveText(
+			"Usage counts are off until you choose. Feature use under a random install id; never an alert, a repo or a report.",
+		);
+
+		const buttons = consent.getByRole("button");
+		await expect(buttons).toHaveText(["Share usage counts", "Don't share"]);
+		const share = buttons.nth(0);
+		const decline = buttons.nth(1);
+		const variant = await share.getAttribute("data-variant");
+		const size = await share.getAttribute("data-size");
+		expect(variant).toMatch(/^(secondary|text|outline|ghost|link)$/);
+		expect(size).toMatch(/^(default|xs|sm|lg)$/);
+		await expect(decline).toHaveAttribute("data-variant", variant ?? "");
+		await expect(decline).toHaveAttribute("data-size", size ?? "");
+		await expect(share).not.toBeFocused();
+		await expect(decline).not.toBeFocused();
+	});
+
+	test("rendering the consent row sends no PUT", async ({ page }) => {
+		const puts = await serveTelemetry(page);
+		const consent = await openInbox(page);
+		await expect(consent).toBeVisible();
+		await settled(page);
+		expect(puts).toEqual([]);
+	});
+
+	for (const [label, choice] of [
+		["Share usage counts", "on"],
+		["Don't share", "off"],
+	] as const) {
+		test(`${label} saves exactly one ${choice} choice and removes the row`, async ({
+			page,
+		}) => {
+			const puts = await serveTelemetry(page);
+			const consent = await openInbox(page);
+			const button = consent.getByRole("button", {
+				name: label,
+				exact: true,
+			});
+			await expect(button).toBeVisible();
+			await button.click();
+			await expect(consent).toHaveCount(0);
+			expect(puts).toEqual([{ choice }]);
+		});
+	}
+
+	test("a failed choice shows its error and leaves the row available", async ({
+		page,
+	}) => {
+		const puts = await serveTelemetry(page, { failWrite: true });
+		const consent = await openInbox(page);
+		const share = consent.getByRole("button", {
+			name: "Share usage counts",
+			exact: true,
+		});
+		await expect(share).toBeVisible();
+		await share.click();
+		await expect(
+			consent.getByText("Not saved. Try again.", { exact: true }),
+		).toBeVisible();
+		await expect(share).toBeEnabled();
+		expect(puts).toEqual([{ choice: "on" }]);
+	});
+
+	test("the row is absent with an on choice, an off choice or an environment lock", async ({
+		page,
+	}) => {
+		const cases: TelemetryFixture[] = [
+			{ choice: "on" },
+			{ choice: "off" },
+			{ choice: null, forcedOff: true },
+		];
+		const counts: number[] = [];
+		for (const fixture of cases) {
+			await page.unroute("**/api/settings/telemetry");
+			await serveTelemetry(page, fixture);
+			const consent = await openInbox(page);
+			await settled(page);
+			counts.push(
+				await test.step(JSON.stringify(fixture), () => consent.count()),
+			);
+		}
+		expect(counts).toEqual([0, 0, 0]);
+	});
+
+	test("the Settings switch is unchecked until chosen and sends one on choice when enabled", async ({
+		page,
+	}) => {
+		const puts = await serveTelemetry(page);
+		await page.goto("/settings?tab=telemetry");
+		const checkbox = page.getByTestId("telemetry-switch");
+		await expect(checkbox).toBeEnabled();
+		await expect(checkbox).not.toBeChecked();
+		await checkbox.click();
+		await expect.poll(() => puts).toEqual([{ choice: "on" }]);
+		await expect(checkbox).toBeChecked();
+	});
+
+	test("Settings Usage data shows the disclosure and recently sent payloads", async ({
+		page,
+	}) => {
+		await serveTelemetry(page, {
+			choice: "on",
+			recentlySent: [
+				{ payload: { event: "install_active", distinct_id: "install-1" } },
+			],
+		});
 
 		await page.goto("/settings?tab=telemetry");
 		const checkbox = page.getByRole("switch", {
 			name: "Share usage counts",
 		});
 		await expect(checkbox).toBeVisible({ timeout: 15_000 });
-		await page.getByRole("button", { name: "About usage data" }).click();
-		await expect(page.getByText("On unless you turn it off.")).toBeVisible();
 		// The disclosure is folded under the switch (settings.feature); open it.
 		await page.getByTestId("telemetry-disclosure").locator("summary").click();
 		// Exact, because "what is sent" also appears inside the "Never sent"

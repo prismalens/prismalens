@@ -188,7 +188,7 @@ async function signIn(browser, base, viewport) {
 		fetch("/api/settings/telemetry", {
 			method: "PUT",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ noticed: true, dismissed: true }),
+			body: JSON.stringify({ choice: "off" }),
 		}),
 	);
 	// Past first run's one-time screen, which every app route redirects to (#1239).

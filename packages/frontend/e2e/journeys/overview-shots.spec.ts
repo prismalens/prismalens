@@ -375,7 +375,7 @@ test("overview shots", async ({
 		data: { confirmation: "RESET" },
 	});
 	await page.request.put("/api/settings/telemetry", {
-		data: { noticed: true, dismissed: true },
+		data: { choice: "off" },
 	});
 	agents.install(["claude-agent-acp"], "claude");
 	await page.request.post("/api/settings/harness/check", {

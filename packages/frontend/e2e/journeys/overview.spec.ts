@@ -502,7 +502,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 			data: { confirmation: "RESET" },
 		});
 		await page.request.put("/api/settings/telemetry", {
-			data: { noticed: true, dismissed: true },
+			data: { choice: "off" },
 		});
 		agents.install(["claude-agent-acp"], "claude");
 		await page.request.post("/api/settings/harness/check", {

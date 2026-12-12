@@ -15,8 +15,7 @@ import type { TelemetryService } from "../../src/core/telemetry/telemetry.servic
 const SETTINGS = {
 	enabled: false,
 	forcedOff: false,
-	noticed: true,
-	dismissed: true,
+	choice: "off" as const,
 	recentlySent: [],
 };
 
@@ -29,7 +28,7 @@ export function telemetryStub(): TelemetryService {
 		isEnabled: vi.fn(async () => false),
 		getSettings: vi.fn(async () => ({ ...SETTINGS })),
 		update: vi.fn(async () => ({ ...SETTINGS })),
-		noticeState: vi.fn(async () => "off" as const),
+		choiceState: vi.fn(async () => "off" as const),
 		checkInstallActive: vi.fn(async () => undefined),
 		onApplicationBootstrap: vi.fn(async () => undefined),
 		onModuleDestroy: vi.fn(() => undefined),
