@@ -120,6 +120,23 @@ describe("Start git here (#1020)", () => {
 		expect(git("ls-files")).toBe("app.js");
 	});
 
+	it("ignores conditional global excludes for a checkout containing the app home", async () => {
+		const checkout = mkdtempSync(join(tmpdir(), "pl-ceiling-excludes-"));
+		try {
+			execFileSync("git", ["init", "-q", checkout]);
+			const marker = join(checkout, "marker-ignore");
+			writeFileSync(marker, "app.js\n");
+			writeFileSync(join(home, "conditional.gitconfig"), `[core]\n\texcludesFile = ${marker.replaceAll("\\", "/")}\n`);
+			globalConfig(`[includeIf "gitdir:${checkout.replaceAll("\\", "/")}/"]\n\tpath = ~/conditional.gitconfig\n`);
+			vi.stubEnv("PRISMALENS_HOME", join(checkout, "app-home"));
+			writeFileSync(join(folder, "app.js"), "1");
+			await startGit(folder);
+			expect(git("ls-tree", "-r", "--name-only", "HEAD")).toBe("app.js");
+		} finally {
+			rmSync(checkout, { recursive: true, force: true });
+		}
+	});
+
 	it("refuses, and makes no .git, when the global ignore file set cannot be read", async () => {
 		globalConfig("[core]\n\texcludesFile = ~/missing-ignore\n");
 		writeFileSync(join(folder, "credentials.env"), "TOKEN=x");

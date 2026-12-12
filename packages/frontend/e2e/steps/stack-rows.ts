@@ -22,7 +22,7 @@ export type RowMarks = Map<string, { rowid: number }>;
 function open(): DatabaseSync {
 	const workspace = process.env.PRISMALENS_E2E_WORKSPACE_DIR;
 	if (!workspace) throw new Error("PRISMALENS_E2E_WORKSPACE_DIR is not set");
-	const db = new DatabaseSync(join(workspace, "prismalens.db"));
+	const db = new DatabaseSync(join(workspace, "data", "prismalens.db"));
 	db.exec("PRAGMA busy_timeout = 15000; PRAGMA foreign_keys = ON;");
 	return db;
 }

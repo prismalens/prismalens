@@ -27,6 +27,7 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -208,7 +209,11 @@ async function bootAndStop(line) {
 
 /** The workspace's database, opened with node:sqlite so no version's native module is involved. */
 const withDatabase = (line, fn) => {
-	const db = new DatabaseSync(join(line.workspace, "prismalens.db"));
+	// A 0.6 home keeps it in data/; an older version's workspace at its top.
+	const file = ["data/prismalens.db", "prismalens.db"]
+		.map((f) => join(line.workspace, f))
+		.find((f) => existsSync(f));
+	const db = new DatabaseSync(file ?? join(line.workspace, "prismalens.db"));
 	try {
 		return fn(db);
 	} finally {

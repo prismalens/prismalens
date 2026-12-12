@@ -771,7 +771,7 @@ test("cr-1011: going back to an older previous stable is refused as a downgrade 
 	);
 	assert.ok(
 		back.stderr.includes(
-			"Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file",
+			"Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the backup in data/backups",
 		),
 		back.stderr,
 	);

@@ -11,7 +11,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
-import { ensureAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import { MigrationError, runMigrations } from "../src/migrator/index.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ function migrationsExist(): boolean {
 
 function sqliteDbPath(): string {
 	// The same home `pl up` resolves and opens: a source checkout's dev home unless PRISMALENS_HOME is set.
-	return join(ensureAppDataDir(), "prismalens.db");
+	return homeTree.database();
 }
 
 function seed(): void {

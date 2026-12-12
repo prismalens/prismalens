@@ -33,7 +33,7 @@ import {
 	type WorkspacePolicy,
 	workspaceInfo,
 } from "@prismalens/agent-host";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceOverride,
@@ -78,7 +78,7 @@ export function settingsFor(serviceId?: string | null): RunWorkspaceSettings {
 }
 
 export function defaultWorktreeRoot(): string {
-	return resolve(getAppDataDir(), "worktrees");
+	return homeTree.worktrees();
 }
 
 function rootOf(location: string | null): string {

@@ -18,8 +18,8 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { homeTree } from "@prismalens/config";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,
@@ -235,7 +235,7 @@ export async function upstreamCounts(
 
 /** A GIT_DIR of our own: alternates to the workspace's objects, our config, an empty index. */
 async function scratchRepo(objects: string, config: string): Promise<string> {
-	const gitDir = await mkdtemp(join(tmpdir(), "pl-changes-"));
+	const gitDir = await mkdtemp(join(homeTree.tmp(), "pl-changes-"));
 	made.add(gitDir);
 	mkdirSync(join(gitDir, "objects", "info"), { recursive: true });
 	mkdirSync(join(gitDir, "refs", "heads"), { recursive: true });

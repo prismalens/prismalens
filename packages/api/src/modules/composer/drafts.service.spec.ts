@@ -145,7 +145,7 @@ describe("DraftsService (#1024)", () => {
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-drafts-service-"));
 		openTestHome(dir);
-		mkdirSync(join(dir, "attachments"), { recursive: true });
+		mkdirSync(join(dir, "data", "attachments"), { recursive: true });
 	});
 
 	afterEach(() => {
@@ -455,8 +455,8 @@ describe("DraftsService (#1024)", () => {
 			{ id: claimedId, draftKey: KEY, investigationId: "inv-42", incidentId: null },
 		);
 
-		const unclaimedFile = join(dir, "attachments", unclaimedId);
-		const claimedFile = join(dir, "attachments", claimedId);
+		const unclaimedFile = join(dir, "data", "attachments", unclaimedId);
+		const claimedFile = join(dir, "data", "attachments", claimedId);
 		writeFileSync(unclaimedFile, Buffer.from("unclaimed bytes"));
 		writeFileSync(claimedFile, Buffer.from("claimed bytes"));
 		expect(existsSync(unclaimedFile)).toBe(true);
@@ -482,8 +482,8 @@ describe("DraftsService (#1024)", () => {
 			{ id: claimedId, draftKey: KEY, investigationId: "inv-99", incidentId: null },
 		);
 
-		const unclaimedFile = join(dir, "attachments", unclaimedId);
-		const claimedFile = join(dir, "attachments", claimedId);
+		const unclaimedFile = join(dir, "data", "attachments", unclaimedId);
+		const claimedFile = join(dir, "data", "attachments", claimedId);
 		writeFileSync(unclaimedFile, Buffer.from("unclaimed bytes"));
 		writeFileSync(claimedFile, Buffer.from("claimed bytes"));
 		expect(existsSync(unclaimedFile)).toBe(true);
@@ -532,10 +532,10 @@ describe("DraftsService (#1024)", () => {
 			{ id: oldClaimedId, draftKey: "key-orphan", investigationId: "inv-1", incidentId: null, createdAt: oldDate },
 		);
 
-		const oldUnlistedFile = join(dir, "attachments", oldUnlistedId);
-		const newUnlistedFile = join(dir, "attachments", newUnlistedId);
-		const oldListedFile = join(dir, "attachments", oldListedId);
-		const oldClaimedFile = join(dir, "attachments", oldClaimedId);
+		const oldUnlistedFile = join(dir, "data", "attachments", oldUnlistedId);
+		const newUnlistedFile = join(dir, "data", "attachments", newUnlistedId);
+		const oldListedFile = join(dir, "data", "attachments", oldListedId);
+		const oldClaimedFile = join(dir, "data", "attachments", oldClaimedId);
 
 		writeFileSync(oldUnlistedFile, Buffer.from("old unlisted"));
 		writeFileSync(newUnlistedFile, Buffer.from("new unlisted"));

@@ -811,8 +811,8 @@ installed=$(receipt_get version)
 if [ -n "$installed" ] && older "$version" "$installed"; then
 	warn "${version} is older than the ${installed} installed."
 	warn "A workspace ${installed} has migrated won't open in ${version}: pl up stops with"
-	warn "\"migrations this build does not ship\". To go back, restore the prismalens.db.bak-*"
-	warn "file ${installed} left in your workspace before migrating."
+	warn "\"migrations this build does not ship\". To go back, restore the backup"
+	warn "${installed} left in data/backups in your workspace before migrating."
 	[ "${PRISMALENS_ALLOW_DOWNGRADE:-}" = 1 ] || fail "Set PRISMALENS_ALLOW_DOWNGRADE=1 to install ${version} anyway."
 fi
 

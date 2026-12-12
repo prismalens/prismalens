@@ -955,7 +955,7 @@ export const AboutSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		build: z.string().nullable(),
 		workspaceDir: z.string(),
-		/** Newest `prismalens.db.bak-*` in the workspace, made before a migration. */
+		/** Newest `data/backups/prismalens.<from>-<to>.<ms>.db`, made before a migration. */
 		latestBackup: z.string().nullable(),
 		update: z.object({
 			check: z.enum(["disabled", "failed", "pending", "checked"]).optional(),

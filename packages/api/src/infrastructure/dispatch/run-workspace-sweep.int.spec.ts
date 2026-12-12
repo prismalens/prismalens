@@ -16,7 +16,7 @@ import {
 	setRunWorkspaceSource,
 	unbindRun,
 } from "../../core/harness/run-worktree.js";
-import { sweepRunWorkspaces } from "./investigation-run.js";
+import { releaseSettledWorkspace, settleRun, sweepRunWorkspaces } from "./investigation-run.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1827 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -47,12 +47,37 @@ describe("sweepRunWorkspaces (#743)", () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
+	it("keeps run data and leftovers through settlement, release and sweep", async () => {
+		const id = "retained-run";
+		const data = join(dir, "data", "runs", id);
+		const state = join(dir, "state", "runs", id);
+		mkdirSync(join(data, "attachments"), { recursive: true });
+		mkdirSync(join(state, "home"), { recursive: true });
+		mkdirSync(join(state, "config", "node_modules"), { recursive: true });
+		const transcript = Buffer.from([0, 1, 255]);
+		const attachment = Buffer.from([2, 3, 254]);
+		writeFileSync(join(data, "transcript.jsonl"), transcript);
+		writeFileSync(join(data, "attachments", "file"), attachment);
+		writeFileSync(join(state, "home", "x"), "home");
+		writeFileSync(join(state, "config", "node_modules", "x"), "module");
+		writeFileSync(join(state, "harness.left"), "leftovers");
+		await settleRun({ releaseLease: async () => {} }, id, false);
+		expect(readFileSync(join(state, "harness.left"), "utf8")).toBe("leftovers");
+		await releaseSettledWorkspace(id);
+		await sweepRunWorkspaces();
+		expect(readFileSync(join(data, "transcript.jsonl"))).toEqual(transcript);
+		expect(readFileSync(join(data, "attachments", "file"))).toEqual(attachment);
+		expect(existsSync(join(state, "home"))).toBe(false);
+		expect(existsSync(join(state, "config", "node_modules"))).toBe(false);
+		expect(readFileSync(join(state, "harness.left"), "utf8")).toBe("leftovers");
+	});
+
 	it("removes the clone and harness home a crashed run left, and keeps its transcript", async () => {
-		const crashed = join(dir, "runs", "run-a");
+		const crashed = join(dir, "state", "runs", "run-a");
 		mkdirSync(join(crashed, "repo", "src"), { recursive: true });
 		mkdirSync(join(crashed, "home"), { recursive: true });
 		writeFileSync(join(crashed, "transcript.jsonl"), "{}\n");
-		const clean = join(dir, "runs", "run-b");
+		const clean = join(dir, "state", "runs", "run-b");
 		mkdirSync(clean, { recursive: true });
 		writeFileSync(join(clean, "transcript.jsonl"), "{}\n");
 
@@ -64,7 +89,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 	});
 
 	it("sweeps the repos/ a crashed multi-repo run left (#747)", async () => {
-		const crashed = join(dir, "runs", "run-c");
+		const crashed = join(dir, "state", "runs", "run-c");
 		mkdirSync(join(crashed, "repos", "api"), { recursive: true });
 
 		expect(await sweepRunWorkspaces()).toBe(1);
@@ -72,7 +97,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 	});
 
 	it("sweeps the worktree dir a crashed run left, counting the run once (#918)", async () => {
-		mkdirSync(join(dir, "runs", "run-d", "home"), { recursive: true });
+		mkdirSync(join(dir, "state", "runs", "run-d", "home"), { recursive: true });
 		mkdirSync(join(dir, "worktrees", "pl-run-d", "api"), { recursive: true });
 		mkdirSync(join(dir, "worktrees", "not-ours"), { recursive: true });
 
@@ -82,7 +107,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 	});
 
 	it("removes the gateway run file holding a run's bearer, and keeps the rest of config (#848, OBJ-029)", async () => {
-		const config = join(dir, "runs", "run-d", "config");
+		const config = join(dir, "state", "runs", "run-d", "config");
 		mkdirSync(config, { recursive: true });
 		writeFileSync(join(config, GATEWAY_RUN_FILE), "{}");
 		writeFileSync(join(config, "other.json"), "{}");
@@ -95,7 +120,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 	it("a worktree entry that cannot be removed is logged and skipped; the other entries and runs/ are still swept (#918)", async () => {
 		mkdirSync(join(dir, "worktrees", "pl-run-stuck"), { recursive: true });
 		mkdirSync(join(dir, "worktrees", "pl-run-ok"), { recursive: true });
-		const config = join(dir, "runs", "run-e", "config");
+		const config = join(dir, "state", "runs", "run-e", "config");
 		mkdirSync(config, { recursive: true });
 		writeFileSync(join(config, GATEWAY_RUN_FILE), "{}");
 		stuck.name = "pl-run-stuck";
@@ -110,22 +135,22 @@ describe("sweepRunWorkspaces (#743)", () => {
 	});
 
 	it("leaves everything a run a restart interrupted left, until it is resumed (#981)", async () => {
-		const cut = join(dir, "runs", "run-cut");
+		const cut = join(dir, "state", "runs", "run-cut");
 		mkdirSync(join(cut, "repo", "src"), { recursive: true });
 		mkdirSync(join(cut, "home"), { recursive: true });
 		mkdirSync(join(dir, "worktrees", "pl-run-cut", "api"), { recursive: true });
-		mkdirSync(join(dir, "runs", "run-done", "home"), { recursive: true });
+		mkdirSync(join(dir, "state", "runs", "run-done", "home"), { recursive: true });
 
 		expect(await sweepRunWorkspaces({ isInterrupted: (id) => id === "run-cut" })).toBe(1);
 		expect(existsSync(join(cut, "repo", "src"))).toBe(true);
 		expect(existsSync(join(cut, "home"))).toBe(true);
 		expect(existsSync(join(dir, "worktrees", "pl-run-cut", "api"))).toBe(true);
-		expect(existsSync(join(dir, "runs", "run-done", "home"))).toBe(false);
+		expect(existsSync(join(dir, "state", "runs", "run-done", "home"))).toBe(false);
 	});
 
 	it("removes the run file of a run it keeps, interrupted or pending, since a crashed run never reached its end (#1180 §3.3)", async () => {
 		const files = ["run-cut", "run-pending"].map((id) => {
-			const config = join(dir, "runs", id, "config");
+			const config = join(dir, "state", "runs", id, "config");
 			mkdirSync(join(config, "skills"), { recursive: true });
 			writeFileSync(join(config, GATEWAY_RUN_FILE), "{}");
 			return config;
@@ -162,11 +187,11 @@ describe("sweepRunWorkspaces (#743)", () => {
 			const side = JSON.parse(readFileSync(`${dest}.workspace.json`, "utf8"));
 			const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
 			writeFileSync(`${dest}.workspace.json`, JSON.stringify({ ...side, keptAt: old }));
-			mkdirSync(join(dir, "runs", "run-next", "home"), { recursive: true });
+			mkdirSync(join(dir, "state", "runs", "run-next", "home"), { recursive: true });
 
 			expect(await sweepRunWorkspaces({ isLive: (id) => id === "run-next" })).toBe(0);
 			expect(existsSync(join(dest, "a.txt"))).toBe(true);
-			expect(existsSync(join(dir, "runs", "run-next", "home"))).toBe(true);
+			expect(existsSync(join(dir, "state", "runs", "run-next", "home"))).toBe(true);
 			// Once it is no longer pending, its own expiry applies.
 			expect(await sweepRunWorkspaces()).toBe(1);
 			expect(existsSync(dest)).toBe(false);

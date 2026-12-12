@@ -9,8 +9,8 @@
 // `--stamp` writes threads.many's stamp (`pnpm sim up` passes it).
 // Run it while the server is up: a boot treats a seeded running run as cut off by a restart.
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { homeTree } from "@prismalens/config";
 import type { PendingAsk } from "@prismalens/contracts";
 import { runMigrations } from "@prismalens/database/migrator";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
@@ -510,7 +510,7 @@ async function main(): Promise<void> {
 	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
 		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
-	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
+	await runMigrations({ databaseFile: homeTree.database() });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();
 	const ids = new Map(SPECS.map((s) => [s.key, seedId("thread-list", s.key)]));

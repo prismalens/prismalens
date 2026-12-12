@@ -1006,7 +1006,7 @@ function followUpState(
 }
 
 function transcriptPath(runId?: string): string {
-	return `runs/${runId ?? "<id>"}/transcript.jsonl`;
+	return `data/runs/${runId ?? "<id>"}/transcript.jsonl`;
 }
 
 /** A stopped run's standing line: when, and after how long (walk f26). */

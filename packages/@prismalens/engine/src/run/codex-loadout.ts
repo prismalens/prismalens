@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { mkdirSync, mkdtempSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
 	codexMcpOffArgs,
@@ -10,6 +10,7 @@ import {
 	type LaunchPolicy,
 	spawnAgent,
 } from "@prismalens/agent-host";
+import { homeTree } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { LoadedItem } from "@prismalens/contracts/schemas";
 /**
@@ -265,7 +266,7 @@ export async function readAgentLoadout(
 ): Promise<LoadedItem[] | null> {
 	if (HARNESS_REGISTRY[agent]?.loadoutReport !== "codex-app-server")
 		return null;
-	const runDir = mkdtempSync(join(tmpdir(), `pl-loadout-${Date.now()}-`));
+	const runDir = mkdtempSync(join(homeTree.tmp(), `pl-loadout-${Date.now()}-`));
 	const cwd = join(runDir, "workspace");
 	mkdirSync(cwd, { recursive: true });
 	try {

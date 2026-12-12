@@ -653,7 +653,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 				harness: "opencode",
 				model: null,
 				acpSessionId: "ses_abc",
-				workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "runs", "inv-1", "unmapped"), repos: [] }),
+				workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "state", "runs", "inv-1", "unmapped"), repos: [] }),
 			})),
 			...opts.ports,
 		});
@@ -868,7 +868,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 						harness: "opencode",
 						model: null,
 						acpSessionId: "ses_abc",
-						workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "runs", "inv-1", "unmapped"), repos: [] }),
+						workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "state", "runs", "inv-1", "unmapped"), repos: [] }),
 					};
 				}),
 			},
@@ -889,7 +889,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 					harness: "opencode",
 					model: null,
 					acpSessionId: "ses_abc",
-					workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "runs", "inv-1", "unmapped"), repos: [] }),
+					workspace: JSON.stringify({ layout: "unmapped", cwd: join(tmp, "state", "runs", "inv-1", "unmapped"), repos: [] }),
 					stopRequestedAt: new Date(),
 				})),
 			},

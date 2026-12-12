@@ -528,7 +528,7 @@ export default defineCommand({
 			}
 			if (downgrade)
 				consola.warn(
-					`Installing ${pinned}, older than the ${current} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${current} migrated the workspace, pl up refuses to start until you restore the prismalens.db.bak-* file in ${workspace} made before that migration.`,
+					`Installing ${pinned}, older than the ${current} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${current} migrated the workspace, pl up refuses to start until you restore the backup in ${join(workspace, "data", "backups")} made before that migration.`,
 				);
 			// Refused above without the network; the archives are checked only for a version that may install.
 			if (needsArchives && !(await releaseReady(pinned))) {

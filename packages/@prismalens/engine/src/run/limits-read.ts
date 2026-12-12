@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type {
 	AccountInfo,
@@ -17,6 +17,7 @@ import {
 	isolationContext,
 	type LaunchPolicy,
 } from "@prismalens/agent-host";
+import { homeTree } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type { LimitWindow } from "@prismalens/contracts";
 /**
@@ -107,7 +108,7 @@ export async function readAgentLimits(
 	deps: LimitReadDeps = {},
 ): Promise<LimitRead | null> {
 	if (!HARNESS_REGISTRY[agent]?.limitsBeforeRun) return null;
-	const runDir = mkdtempSync(join(tmpdir(), `pl-limits-${Date.now()}-`));
+	const runDir = mkdtempSync(join(homeTree.tmp(), `pl-limits-${Date.now()}-`));
 	const cwd = join(runDir, "workspace");
 	mkdirSync(cwd, { recursive: true });
 	try {

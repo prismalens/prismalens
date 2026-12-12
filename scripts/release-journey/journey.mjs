@@ -997,7 +997,7 @@ export async function runJourney(platform) {
 			app.ab("close");
 			await platform.quit(ctx);
 			const detail = await platform.uninstall(ctx);
-			if (!existsSync(join(dirs.workspace, "prismalens.db")))
+			if (!existsSync(join(dirs.workspace, "data", "prismalens.db")))
 				throw new Error("the workspace did not survive the uninstall");
 			return `${detail}; workspace kept`;
 		});

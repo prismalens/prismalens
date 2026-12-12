@@ -1984,14 +1984,14 @@ describe("read tools for the coding agent (#848)", () => {
 		beforeEach(() => {
 			dir = mkdtempSync(join(tmpdir(), "pl-att-"));
 			openTestHome(dir);
-			mkdirSync(join(dir, "attachments"));
-			writeFileSync(join(dir, "attachments", "att-1"), "ERROR pool exhausted\n");
+			mkdirSync(join(dir, "data", "attachments"), { recursive: true });
+			writeFileSync(join(dir, "data", "attachments", "att-1"), "ERROR pool exhausted\n");
 			writeFileSync(
-				join(dir, "attachments", "att-big"),
+				join(dir, "data", "attachments", "att-big"),
 				`${"x".repeat(32_000)}TAIL`,
 			);
-			writeFileSync(join(dir, "attachments", "att-2"), "not text");
-			writeFileSync(join(dir, "attachments", "att-other"), "someone else's");
+			writeFileSync(join(dir, "data", "attachments", "att-2"), "not text");
+			writeFileSync(join(dir, "data", "attachments", "att-other"), "someone else's");
 		});
 		afterEach(() => {
 			vi.unstubAllEnvs();
@@ -2052,7 +2052,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			writeFileSync(join(dir, "attachments", "att-own"), "own notes");
+			writeFileSync(join(dir, "data", "attachments", "att-own"), "own notes");
 			const none = { incident: null, serviceId: null, repositoryId: null };
 			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-own" });
 			expect(own.isError).toBe(false);
@@ -2094,7 +2094,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("cuts sooner when escaping makes the result longer than the text", async () => {
-			writeFileSync(join(dir, "attachments", "att-1"), "line\n".repeat(10_000));
+			writeFileSync(join(dir, "data", "attachments", "att-1"), "line\n".repeat(10_000));
 			const out = await use(mocks(), "pl_attachment_read", { id: "att-1" });
 			expect(out.value.truncated).toBe(true);
 			expect((out.value.text as string).length).toBeLessThan(32_000);
@@ -2102,7 +2102,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a row whose file is gone is not_found", async () => {
-			rmSync(join(dir, "attachments", "att-1"));
+			rmSync(join(dir, "data", "attachments", "att-1"));
 			const out = await use(mocks(), "pl_attachment_read", { id: "att-1" });
 			expect(out.value).toEqual(failure("not_found"));
 		});

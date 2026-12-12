@@ -16,7 +16,6 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
@@ -32,6 +31,7 @@ import {
 	probeAgent,
 	versionOf,
 } from "@prismalens/agent-host";
+import { homeTree } from "@prismalens/config";
 import {
 	HARNESS_REGISTRY,
 	type HarnessDescriptor,
@@ -229,7 +229,10 @@ export function removeRunDir(dir: string): void {
  * process's live folder shares `root`, so the age comes from the stamp in the name, never from the file
  * system's mtime: a clock running ahead of the file system would read that live folder as old.
  */
-export function sweepStaleRunDirs(root = tmpdir(), now = Date.now()): void {
+export function sweepStaleRunDirs(
+	root = homeTree.tmp(),
+	now = Date.now(),
+): void {
 	let names: string[];
 	try {
 		names = readdirSync(root);
@@ -374,7 +377,9 @@ export async function probeHarness(
 		swept = true;
 		sweepStaleRunDirs();
 	}
-	const runDir = mkdtempSync(join(tmpdir(), `${RUN_DIR_PREFIX}${Date.now()}-`));
+	const runDir = mkdtempSync(
+		join(homeTree.tmp(), `${RUN_DIR_PREFIX}${Date.now()}-`),
+	);
 	const cwd = join(runDir, "workspace");
 	mkdirSync(cwd, { recursive: true });
 	opts.seedWorkspace?.(cwd);

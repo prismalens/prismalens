@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { homeTree } from "@prismalens/config";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { runMigrations } from "@prismalens/database/migrator";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
@@ -228,7 +229,7 @@ async function main(): Promise<void> {
 		pick === "all" ? ["log", "paste", "binary"] : [pick as Kind];
 	if (!kinds.every((k) => k in HUGE))
 		throw new Error("Usage: seed-huge-output.ts [log|paste|binary|all]");
-	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
+	await runMigrations({ databaseFile: homeTree.database() });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();
 	for (const kind of kinds) {
@@ -258,9 +259,9 @@ async function main(): Promise<void> {
 				},
 			});
 		const files: { name: string; bytes: number; sha256: string }[] = [];
-		mkdirSync(join(dir, "attachments"), { recursive: true });
+		mkdirSync(homeTree.attachments(), { recursive: true });
 		for (const f of built.files) {
-			const path = join(dir, "attachments", f.id);
+			const path = join(homeTree.attachments(), f.id);
 			writeFileSync(path, f.bytes);
 			await prisma.attachment.deleteMany({ where: { id: f.id } });
 			await prisma.attachment.create({

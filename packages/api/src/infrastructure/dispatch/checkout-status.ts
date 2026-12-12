@@ -11,8 +11,8 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { homeTree } from "@prismalens/config";
 import { gitEnv } from "../../core/harness/git-env.js";
 
 /** Each read; the API's one thread never waits on git, and a hung git is killed here. */
@@ -92,7 +92,7 @@ export async function checkoutStatus(root: string): Promise<{
 			)
 				hasFilters = true;
 
-	const scratch = mkdtempSync(join(tmpdir(), "pl-status-"));
+	const scratch = mkdtempSync(join(homeTree.tmp(), "pl-status-"));
 	const close = () => rmSync(scratch, { recursive: true, force: true });
 	try {
 		mkdirSync(join(scratch, "objects", "info"), { recursive: true });

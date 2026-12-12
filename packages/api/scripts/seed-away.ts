@@ -9,7 +9,7 @@
 // Set AWAY_HOURS to change the length of the night (default 9). `--stamp` writes away.hours's
 // stamp (`pnpm sim up` passes it).
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { homeTree } from "@prismalens/config";
 import type { PendingAsk } from "@prismalens/contracts";
 import { runMigrations } from "@prismalens/database/migrator";
 import { writeStamp } from "../../../scripts/fakes/conditions/stamp.mjs";
@@ -220,7 +220,7 @@ async function main(): Promise<void> {
 	const dir = process.env.PRISMALENS_HOME;
 	if (!dir)
 		throw new Error("Set PRISMALENS_HOME to the dev workspace to seed.");
-	await runMigrations({ databaseFile: join(dir, "prismalens.db") });
+	await runMigrations({ databaseFile: homeTree.database() });
 	const { prisma } = await import("@prismalens/database");
 	const now = Date.now();
 	const left = new Date(now - HOURS * 60 * MIN);

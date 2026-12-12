@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
 import {
@@ -193,8 +193,10 @@ export interface RunInvestigationOptions {
 	cwd: string;
 	/** Several repos: where to start and what to add when the agent takes extra directories, else `cwd` holds them all (#918). */
 	roots?: { cwd: string; additional: string[] };
-	/** Per-run directory: harness config, data home, transcript. */
+	/** Per-run directory: harness config and data home; the transcript too unless `transcriptFile` names it. */
 	runDir: string;
+	/** Where the ACP transcript is appended; its folder is created. */
+	transcriptFile?: string;
 	/** Model id in the harness's own format; undefined means the harness default. */
 	model?: string;
 	/** Where `model` came from; recorded in the run's fidelity. */
@@ -1086,7 +1088,9 @@ async function* sessionRun(
 	const reservedBy = opts.gateway
 		? userServerByOurName(opts.harness, opts.hostEnv ?? process.env, opts.cwd)
 		: null;
-	const transcript = join(opts.runDir, "transcript.jsonl");
+	const transcript =
+		opts.transcriptFile ?? join(opts.runDir, "transcript.jsonl");
+	mkdirSync(dirname(transcript), { recursive: true });
 	// session/new carries the gateway bearer; the transcript never stores it (#848).
 	// Nor the GitHub token values the agent's env holds (#1020).
 	const hidden = requestedSecrets([

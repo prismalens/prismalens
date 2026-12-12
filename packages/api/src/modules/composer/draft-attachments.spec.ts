@@ -148,7 +148,7 @@ describe("composer draft attachments (#1024)", () => {
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-draft-attach-"));
 		openTestHome(dir);
-		mkdirSync(join(dir, "attachments"), { recursive: true });
+		mkdirSync(join(dir, "data", "attachments"), { recursive: true });
 	});
 
 	afterEach(() => {
@@ -317,7 +317,7 @@ describe("composer draft attachments (#1024)", () => {
 			incidentId: null,
 		});
 
-		writeFileSync(join(dir, "attachments", ATT_2), Buffer.from("pngbytes"));
+		writeFileSync(join(dir, "data", "attachments", ATT_2), Buffer.from("pngbytes"));
 
 		await drafts.put(
 			putDraft({

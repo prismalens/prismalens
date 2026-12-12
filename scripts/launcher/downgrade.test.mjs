@@ -57,7 +57,7 @@ test("downgradeRefusal refuses only an older version, without restore or PRISMAL
 	const at = (version, channel = "stable") => ({ version, channel });
 	const want = at("0.5.6");
 	const current = at(N3, "nightly");
-	const refusal = `stable 0.5.6 is older than the nightly ${N3} this copy runs, and a workspace ${N3} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file made before those migrations.`;
+	const refusal = `stable 0.5.6 is older than the nightly ${N3} this copy runs, and a workspace ${N3} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the backup in data/backups made before those migrations.`;
 	assert.equal(launcher.downgradeRefusal(want, current, { env: {} }), refusal);
 	assert.equal(
 		launcher.downgradeRefusal(want, current, {
@@ -248,7 +248,8 @@ function migrated(workspace, names) {
 			createdAt: "2026-01-01T00:00:00.000Z",
 		}),
 	);
-	const db = new DatabaseSync(join(workspace, "prismalens.db"));
+	mkdirSync(join(workspace, "data"), { recursive: true });
+	const db = new DatabaseSync(join(workspace, "data", "prismalens.db"));
 	db.exec(
 		'CREATE TABLE "_prisma_migrations" ("id" TEXT PRIMARY KEY, "checksum" TEXT, "finished_at" DATETIME, "migration_name" TEXT, "logs" TEXT, "rolled_back_at" DATETIME, "started_at" DATETIME, "applied_steps_count" INTEGER)',
 	);

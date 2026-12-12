@@ -9,7 +9,7 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import {
 	BROWSER_SETTINGS_DEFAULTS,
 	BROWSER_TABS_PER_HOST,
@@ -171,7 +171,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		private readonly prisma: PrismaService,
 		@Optional() @Inject(BROWSER_PROFILE_DIR) profileDir?: string,
 	) {
-		this.profileDir = profileDir ?? join(getAppDataDir(), "browser", "profile");
+		this.profileDir = profileDir ?? homeTree.browserWeb();
 	}
 
 	// Settings ---------------------------------------------------------------

@@ -395,7 +395,7 @@ describe("deriveTranscript", () => {
 			kind: "end",
 			tone: "failed",
 			text: "Failed: not logged in",
-			path: "runs/r1/transcript.jsonl",
+			path: "data/runs/r1/transcript.jsonl",
 		});
 	});
 

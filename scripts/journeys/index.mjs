@@ -67,7 +67,7 @@ async function explainStall(
 		}
 		// The agent's side of the wire: a model that never answered reads differently from a stuck pipeline.
 		const wire = target.workspace
-			? join(target.workspace, "runs", id, "transcript.jsonl")
+			? join(target.workspace, "data", "runs", id, "transcript.jsonl")
 			: "";
 		if (!wire || !existsSync(wire)) continue;
 		const lines = readFileSync(wire, "utf8").trimEnd().split("\n");

@@ -103,7 +103,7 @@ describe("pl upgrade offered an older version (#1239)", () => {
 		expect(h.log.error).not.toHaveBeenCalled();
 		expect(h.log.warn.mock.calls).toEqual([
 			[
-				`Installing 0.5.6, older than the ${NIGHTLY} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${NIGHTLY} migrated the workspace, pl up refuses to start until you restore the prismalens.db.bak-* file in ${h.workspace} made before that migration.`,
+				`Installing 0.5.6, older than the ${NIGHTLY} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${NIGHTLY} migrated the workspace, pl up refuses to start until you restore the backup in ${join(h.workspace, "data", "backups")} made before that migration.`,
 			],
 		]);
 		expect(h.releaseReady).toHaveBeenCalledWith("0.5.6");
