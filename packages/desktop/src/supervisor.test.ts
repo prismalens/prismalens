@@ -129,17 +129,17 @@ describe("supervisor", () => {
 
 	describe("portTakenDialog", () => {
 		it("names the port and what holds it, never an instance id (#673 w50)", () => {
-			const other = portTakenDialog({ port: 6473, byPrismaLens: false, freePort: null, instanceFile: "/w/instance.json" });
+			const other = portTakenDialog({ port: 6473, byPrismaLens: false, freePort: null, homeFile: "/w/home.json" });
 			expect(other.message).toBe("Port 6473 is in use by another program");
-			expect(other.detail).toContain("/w/instance.json");
+			expect(other.detail).toContain("/w/home.json");
 			expect(other.buttons).toEqual(["Quit"]);
-			const pl = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, instanceFile: "/w/instance.json" });
+			const pl = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, homeFile: "/w/home.json" });
 			expect(pl.message).toBe("Port 6473 is in use by another PrismaLens");
 			expect(pl.detail).not.toMatch(/instance [0-9a-f]{8}/);
 		});
 
 		it("offers to start on a free port this time (#673 w50)", () => {
-			const d = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, instanceFile: "/w/instance.json" });
+			const d = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, homeFile: "/w/home.json" });
 			expect(d.buttons).toEqual(["Start on port 6474", "Quit"]);
 			expect(d.freePort).toBe(6474);
 		});
@@ -147,12 +147,12 @@ describe("supervisor", () => {
 
 	describe("refusalIcon (#673 walk 4)", () => {
 		it("shows info for a port-taken dialog with an alternative free port (#673 walk 4)", () => {
-			const d = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, instanceFile: "/w/instance.json" });
+			const d = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, homeFile: "/w/home.json" });
 			expect(refusalIcon(d)).toBe("info");
 		});
 
 		it("shows error for a port-taken dialog when no free port is available (#673 walk 4)", () => {
-			const d = portTakenDialog({ port: 6473, byPrismaLens: false, freePort: null, instanceFile: "/w/instance.json" });
+			const d = portTakenDialog({ port: 6473, byPrismaLens: false, freePort: null, homeFile: "/w/home.json" });
 			expect(refusalIcon(d)).toBe("error");
 		});
 

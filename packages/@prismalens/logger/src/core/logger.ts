@@ -4,7 +4,12 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAppDataDir, getConfig } from "@prismalens/config";
+import {
+	ensureAppDataDir,
+	getAppDataDir,
+	getConfig,
+	inside,
+} from "@prismalens/config";
 import pino, { type Logger as PinoLogger } from "pino";
 import { prettyFactory } from "pino-pretty";
 import type { LoggerOptions, LogLevel, ServiceInfo } from "../index.js";
@@ -44,6 +49,8 @@ export function getRootPino(): PinoLogger {
 
 	const cfg = getConfig();
 	const loc = cfg.PRISMALENS_LOG_FILE_LOCATION ?? join(getAppDataDir(), "logs");
+	// A log folder in the home waits for the home's marker, the first thing written there.
+	if (inside(loc, getAppDataDir())) ensureAppDataDir();
 	const name = cfg.PRISMALENS_LOG_FILE_NAME;
 	const isQuiet = cfg.PRISMALENS_LOG_CONSOLE === "quiet";
 

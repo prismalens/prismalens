@@ -49,12 +49,14 @@ vi.mock("@prismalens/config", async (original) => ({
 	getAppDataDir: () => h.workspace,
 }));
 
+import { openTestHome } from "../../../../vitest.home.fixture.mjs";
 import upgrade from "./upgrade.js";
 
 const NIGHTLY = "0.5.7-nightly.20261127.37";
 
 beforeEach(() => {
 	h.workspace = mkdtempSync(join(tmpdir(), "pl-downgrade-"));
+	openTestHome(h.workspace);
 	vi.clearAllMocks();
 	vi.stubEnv("PRISMALENS_ALLOW_DOWNGRADE", "");
 	vi.stubEnv("PRISMALENS_UPDATE_CHANNEL", "");

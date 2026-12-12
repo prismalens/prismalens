@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pl-settle-")));
-process.env.PRISMALENS_HOME = join(root, "data");
+const { restore: restoreHome } = openTestHome(join(root, "data"));
 
 vi.mock("./harness-receipt.js", async (orig) => ({
 	...(await orig<typeof import("./harness-receipt.js")>()),
@@ -17,7 +18,10 @@ vi.mock("./harness-receipt.js", async (orig) => ({
 const { runDirFor, settleRun } = await import("./investigation-run.js");
 const { readReceipt, recordLeftovers, writeReceipt } = await import("./harness-receipt.js");
 
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+	restoreHome();
+	rmSync(root, { recursive: true, force: true });
+});
 
 describe("settleRun", () => {
 	it("settles, releases the lease, and clears the receipt without waiting on a pending leftovers listing", async () => {

@@ -137,7 +137,7 @@ async function stopOnce(how, label) {
 		`${label}: the launcher exited ${show("ExecMainStatus")}, not 143 (SIGTERM through the shutdown hooks)`,
 	);
 	check(
-		!existsSync(join(workspace, "prismalens.lock")),
+		!existsSync(join(workspace, "run", "prismalens.lock")),
 		`${label}: the workspace lock is still held`,
 	);
 	check(show("Result") === "success", `${label}: Result=${show("Result")}`);

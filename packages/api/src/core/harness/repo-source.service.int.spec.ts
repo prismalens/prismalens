@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
@@ -90,7 +91,7 @@ describe("repo-source.service", () => {
 
 	beforeEach(() => {
 		workspace = tmp("pl-workspace-");
-		vi.stubEnv("PRISMALENS_HOME", workspace);
+		openTestHome(workspace);
 		// Remove unless changed, so a released or swept clean worktree goes (the default keeps it).
 		setRunWorkspaceSource({
 			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),

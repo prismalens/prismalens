@@ -63,13 +63,14 @@
 import {
 	closeSync,
 	linkSync,
+	mkdirSync,
 	openSync,
 	readFileSync,
 	statSync,
 	unlinkSync,
 	writeSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	installOwnerEntry,
 	isUpdateOwner,
@@ -77,7 +78,8 @@ import {
 } from "./install-channel.js";
 import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
 
-export const WORKSPACE_LOCK_FILE = "prismalens.lock";
+/** The lock's path under the home: `H/run/prismalens.lock` (fslayout1 §2.5). */
+export const WORKSPACE_LOCK_FILE = join("run", "prismalens.lock");
 /**
  * What a launcher sends over the IPC channel to stop the backend it spawned.
  * Windows has no catchable stop signal (`kill` is TerminateProcess), so this is
@@ -198,7 +200,14 @@ function isAlive(pid: number): boolean {
 export function readWorkspaceLockState(
 	workspaceDir: string,
 ): WorkspaceLockState {
-	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
+	return readLockFileState(join(workspaceDir, WORKSPACE_LOCK_FILE));
+}
+
+/** The 0.5 layout's lock, at the top of the workspace: read only to keep `--set-aside` off a live 0.5. */
+export const LEGACY_LOCK_FILE = "prismalens.lock";
+
+/** Classify any lock file in this format without touching it. */
+export function readLockFileState(lockPath: string): WorkspaceLockState {
 	let raw: string;
 	let ageMs: number;
 	try {
@@ -407,6 +416,7 @@ export function acquireWorkspaceLock(
 	options: { port: number; host?: string; installOwner?: UpdateOwner },
 ): () => void {
 	const lockPath = join(workspaceDir, WORKSPACE_LOCK_FILE);
+	mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
 	const owner: WorkspaceLockOwner = {
 		pid: process.pid,
 		// The port this process is about to listen on. The lock is taken before

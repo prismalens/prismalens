@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -113,7 +114,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-attach-thread-"));
-		vi.stubEnv("PRISMALENS_HOME", dir);
+		openTestHome(dir);
 		rows = [];
 	});
 	afterEach(() => {

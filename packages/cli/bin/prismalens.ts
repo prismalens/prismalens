@@ -67,9 +67,14 @@ const asksHelp = ["--help", "-h", "--version", "-v"].some((a) =>
 	argv.includes(a),
 );
 if (argv.length > 0 && !asksHelp) {
-	const { homePaths, HomePathsError } = await import("@prismalens/config");
+	const { homePaths, HomePathsError, setHomeCreator } = await import(
+		"@prismalens/config"
+	);
+	setHomeCreator(cliVersion());
+	// Set-aside acts on the 0.5 workspace the inspection refuses; its own checks run in reset.
+	const settingAside = argv[0] === "reset" && argv.includes("--set-aside");
 	try {
-		homePaths();
+		homePaths(process.env, process.platform, { inspect: !settingAside });
 	} catch (error) {
 		if (!(error instanceof HomePathsError)) throw error;
 		consola.error(error.message);

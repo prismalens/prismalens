@@ -13,6 +13,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { HomePathsError } from "./home-errors.js";
+import { inspectHome } from "./home-marker.js";
 
 export const RETIRED_WORKSPACE_VAR = "PRISMALENS_WORKSPACE_DIR";
 
@@ -40,10 +42,7 @@ export function testRootMessage(
 		: `tests must run under the harness run root (PRISMALENS_TEST_ROOT unset); add vitest.home.global.mts to globalSetup and vitest.home.setup.mts to setupFiles in this project's Vitest config`;
 }
 
-/** A refusal of the chosen roots; nothing has been written when it is thrown. */
-export class HomePathsError extends Error {
-	override readonly name = "HomePathsError";
-}
+export { HomePathsError, HomeRefusedError } from "./home-errors.js";
 
 export interface HomePathsOptions {
 	/** False for a source checkout, which defaults to a dev home of its own. Detected when omitted. */
@@ -51,6 +50,8 @@ export interface HomePathsOptions {
 	/** The source checkout the dev home is named after. Detected when omitted. */
 	checkout?: string | null;
 	homedir?: string;
+	/** False only for `pl reset --set-aside`, which acts on a home the inspection refuses. */
+	inspect?: boolean;
 }
 
 export interface HomePaths {
@@ -62,7 +63,9 @@ export interface HomePaths {
 	npmDir: string;
 	/** PRISMALENS_LOG_FILE_LOCATION, else H/logs. */
 	logs: string;
-	/** `H/run`: files that live only while a process runs, such as the opener's one-time redirect page. */
+	/** `H/home.json`: the format marker, written first. */
+	marker: string;
+	/** `H/run`: files that live only while a process runs: the lock, the opener's redirect page. */
 	run: string;
 	/** Electron `userData` when it must not be the OS default (override set, or a source build); else null. */
 	desktopProfile: string | null;
@@ -111,15 +114,27 @@ export function homePaths(
 				);
 	if (inside(home, installDir, platform) || inside(installDir, home, platform))
 		throw new HomePathsError(overlapMessage(home, installDir));
+	if (options.inspect !== false && platform === process.platform)
+		inspected(home);
 	return {
 		home,
 		installDir,
 		npmDir: p.join(installDir, "npm"),
 		logs: env.PRISMALENS_LOG_FILE_LOCATION || p.join(home, "logs"),
+		marker: p.join(home, "home.json"),
 		run: p.join(home, "run"),
 		desktopProfile: set || !packed ? p.join(home, "desktop") : null,
 		agentInstance: (id) => p.join(home, "agents", "instances", id),
 	};
+}
+
+const opened = new Set<string>();
+/** The read-only inspection (fslayout1 §2.4) before anything uses the home; an opened home is not read again. */
+function inspected(home: string): void {
+	if (opened.has(home)) return;
+	const state = inspectHome(home);
+	if (state.kind === "refused") throw state.error;
+	if (state.kind === "open") opened.add(home);
 }
 
 function trimmed(value: string, p: typeof path.posix): string {

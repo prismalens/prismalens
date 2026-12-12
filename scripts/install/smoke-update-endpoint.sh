@@ -59,6 +59,8 @@ bin="$work/home/.local/bin"
 # The day-long update cache already knows the next version, so nothing asks GitHub.
 ws="$work/ws"
 mkdir -p "$ws"
+# A 0.6 home: a folder holding other files and no home.json is refused as not a PrismaLens home.
+printf '{"format":1,"instanceId":"00000000-0000-4000-8000-000000000001","port":%s,"createdBy":"%s","createdAt":"2026-01-01T00:00:00.000Z"}\n' "$port" "$new_version" >"$ws/home.json"
 printf '{"checkedAt":%s000,"latest":"%s"}\n' "$(date +%s)" "$next" >"$ws/update-check.json"
 
 env -i HOME="$work/home" PATH="$clean_path" CI=true \

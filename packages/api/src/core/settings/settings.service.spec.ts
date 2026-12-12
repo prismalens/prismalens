@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +26,7 @@ describe("SettingsService (#1066)", () => {
 	let workspace: string;
 	beforeEach(() => {
 		workspace = mkdtempSync(join(tmpdir(), "pl-reset-"));
-		vi.stubEnv("PRISMALENS_HOME", workspace);
+		openTestHome(workspace);
 	});
 	afterEach(() => {
 		removal.failPath = "";

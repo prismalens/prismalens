@@ -76,6 +76,7 @@ export default defineConfig({
 					exclude: ["**/*.int.spec.ts", "**/node_modules/**"],
 					setupFiles: [
 						"../../vitest.home.setup.mts",
+						"./vitest.home.setup.ts",
 						"./vitest.small.setup.ts",
 					],
 					// Without this a node:timers or node:timers/promises sleep stays real.
@@ -92,7 +93,7 @@ export default defineConfig({
 						"../../vitest.home.global.mts",
 						"./vitest.medium.global-setup.ts",
 					],
-					setupFiles: ["../../vitest.home.setup.mts"],
+					setupFiles: ["../../vitest.home.setup.mts", "./vitest.home.setup.ts"],
 				},
 			},
 		],

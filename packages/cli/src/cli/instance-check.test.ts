@@ -215,10 +215,10 @@ describe("pairRefusal", () => {
 			server.close();
 		}
 	});
-	it("refuses a workspace with no instance file", async () => {
+	it("refuses a home with no marker", async () => {
 		expect(
 			await pairRefusal({ lock, instanceId: null, address: null }),
-		).toMatch(/instance\.json/);
+		).toBe("This home has no home.json yet. Restart `pl up` with this version, then pair.");
 	});
 });
 

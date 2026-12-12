@@ -4,6 +4,7 @@
 /**
  * Real-git tests for turn snapshots, diff scopes and revert (#1101 category 16).
  */
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -68,9 +69,11 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			encoding: "utf8",
 		}).trim();
 
+	let restoreHome: () => void;
+
 	beforeEach(() => {
 		baseDir = mkdtempSync(join(tmpdir(), "pl-scopes-spec-"));
-		process.env.PRISMALENS_HOME = join(baseDir, "data");
+		restoreHome = openTestHome(join(baseDir, "data")).restore;
 		runId = "11111111-2222-4333-8444-555555555555";
 		loc = join(baseDir, "wt");
 		root = join(loc, `pl-${runId}`);
@@ -108,6 +111,7 @@ describe("worktree-scopes (#1101 category 16)", () => {
 	});
 
 	afterEach(() => {
+		restoreHome();
 		rmSync(baseDir, { recursive: true, force: true });
 	});
 

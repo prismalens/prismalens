@@ -10,9 +10,12 @@
  * Everything here is pure so it is testable off Windows.
  */
 
+import { posix } from "node:path";
 import {
+	LEGACY_ENTRIES,
 	overlapMessage,
 	type ProcessStart,
+	parseMarker,
 	relativeHomeMessage,
 	retiredWorkspaceMessage,
 	sameProcess,
@@ -117,8 +120,8 @@ export PATH
 
 /**
  * Reads the distro's home as `homePaths()` resolves it (PRISMALENS_HOME, else ~/.prismalens):
- * lock, owner liveness, port, `pl`, service unit. A retired variable or a home overlapping the
- * install folder is reported instead, without reading further.
+ * `home.json`, `run/prismalens.lock`, owner liveness, `pl`, service unit. A retired variable,
+ * a home overlapping the install folder or a 0.5 workspace is reported instead, without reading further.
  */
 export const PROBE_SCRIPT = `if [ -n "\${PRISMALENS_WORKSPACE_DIR:-}" ]; then echo "retired=$PRISMALENS_WORKSPACE_DIR"; exit 0; fi
 d="\${PRISMALENS_HOME:-$HOME/.prismalens}"
@@ -130,10 +133,14 @@ case "$rd/" in "$ri/"*) echo "overlap=$d|$i"; exit 0 ;; esac
 case "$ri/" in "$rd/"*) echo "overlap=$d|$i"; exit 0 ;; esac
 command -v pl >/dev/null 2>&1 && echo "pl=1"
 [ -f "$HOME/.config/systemd/user/prismalens.service" ] && echo "service=1"
-[ -f "$d/instance.json" ] && echo "instance=$(tr -d '\\n' < "$d/instance.json")"
-if [ -f "$d/prismalens.lock" ]; then
-  echo "lock=$(cat "$d/prismalens.lock")"
-  pid=$(sed -n 's/.*"pid":\\([0-9]*\\).*/\\1/p' "$d/prismalens.lock")
+if [ ! -f "$d/home.json" ]; then
+  for n in ${LEGACY_ENTRIES.join(" ")}; do [ -e "$d/$n" ] && { echo "legacy=$d"; exit 0; }; done
+fi
+echo "home=$d"
+[ -f "$d/home.json" ] && echo "instance=$(tr -d '\\n' < "$d/home.json")"
+if [ -f "$d/run/prismalens.lock" ]; then
+  echo "lock=$(cat "$d/run/prismalens.lock")"
+  pid=$(sed -n 's/.*"pid":\\([0-9]*\\).*/\\1/p' "$d/run/prismalens.lock")
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     echo "alive=1"
     t=$(sed 's/.*) //' "/proc/$pid/stat" 2>/dev/null | cut -d' ' -f20)
@@ -149,9 +156,9 @@ export interface WslProbe {
 	lock: WorkspaceLockState;
 	/** The workspace's own port; null before its first `pl up`. */
 	port: number | null;
-	/** The workspace's instance id, from the same `instance.json`. */
+	/** The home's instance id, from the same `home.json`. */
 	instanceId: string | null;
-	/** Why the distro's roots are refused (retired variable, overlapping roots), or null. */
+	/** Why the distro's home is refused (retired variable, overlapping roots, a 0.5 workspace), or null. */
 	refused: string | null;
 }
 
@@ -168,8 +175,12 @@ export function parseProbe(stdout: string): WslProbe {
 			return null;
 		}
 	};
-	const instance = json("instance");
-	const port = Number.isInteger(instance?.port) ? Number(instance?.port) : null;
+	// The marker is held to the same checks as the Windows side: a newer or damaged one refuses.
+	const marker = fields.has("instance")
+		? parseMarker(fields.get("home") ?? "", fields.get("instance") ?? "", posix)
+		: null;
+	const instance = marker?.kind === "open" ? marker.marker : null;
+	const port = instance ? instance.port : null;
 	const owner = json("lock");
 	const ticks = fields.get("pidticks");
 	const now: ProcessStart | null = ticks ? `ticks:${Number(ticks)}` : null;
@@ -202,6 +213,7 @@ export function parseProbe(stdout: string): WslProbe {
 	const overlap = fields.get("overlap")?.split("|");
 	const retired = fields.get("retired");
 	const relative = fields.get("relative");
+	const legacy = fields.get("legacy");
 	return {
 		refused:
 			retired !== undefined
@@ -210,16 +222,22 @@ export function parseProbe(stdout: string): WslProbe {
 					? relativeHomeMessage(relative)
 					: overlap
 						? overlapMessage(overlap[0] ?? "", overlap[1] ?? "")
-						: null,
+						: legacy !== undefined
+							? wslLegacyMessage(legacy)
+							: marker?.kind === "refused"
+								? marker.error.message
+								: null,
 		hasPl: fields.get("pl") === "1",
 		hasService: fields.get("service") === "1",
 		lock,
 		port,
-		instanceId:
-			typeof instance?.instanceId === "string" && instance.instanceId
-				? instance.instanceId
-				: null,
+		instanceId: instance ? instance.instanceId : null,
 	};
+}
+
+/** The distro runs PrismaLens 0.5, which this app never attaches to. */
+export function wslLegacyMessage(home: string): string {
+	return `This WSL distro runs PrismaLens 0.5 (${home}), which PrismaLens 0.6 doesn't attach to. Nothing was changed. In the distro, install PrismaLens 0.6 and run "pl reset --set-aside", or turn WSL off in Settings.`;
 }
 
 export type WslPlan =

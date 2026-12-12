@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * `pl reset` — delete the workspace (database, secrets, logs) after naming the
- * path and asking (#606). Refuses a directory that is not a PrismaLens
- * workspace, so a mistyped `--home` or `PRISMALENS_HOME=$HOME`
- * never becomes `rm -rf $HOME`.
+ * `pl reset` — delete the home (database, secrets, logs) after naming the path and asking
+ * (#606). Refuses a directory without `home.json`, so a mistyped `--home` or
+ * `PRISMALENS_HOME=$HOME` never becomes `rm -rf $HOME`. `--set-aside` only renames a
+ * 0.5 workspace, which 0.6.0 refuses to open (fslayout1 §2.4).
  */
 
 import { existsSync, rmSync } from "node:fs";
@@ -15,17 +15,17 @@ import { defineCommand } from "citty";
 import consola from "consola";
 import { HOME_FLAG } from "./home-flag.js";
 
-const WORKSPACE_MARKER = "prismalens.db";
+const WORKSPACE_MARKER = "home.json";
 
 /** Why this path must not be deleted, or null when it is a workspace. */
 export function refuseReason(dir: string, home = homedir()): string | null {
 	const abs = resolve(dir);
 	if (abs === parse(abs).root || abs === resolve(home)) {
-		return `${abs} is not a workspace directory`;
+		return `${abs} is not a PrismaLens home`;
 	}
 	if (!existsSync(abs)) return `${abs} does not exist; nothing to reset`;
 	if (!existsSync(resolve(abs, WORKSPACE_MARKER))) {
-		return `${abs} has no ${WORKSPACE_MARKER}, so it is not a PrismaLens workspace`;
+		return `${abs} has no ${WORKSPACE_MARKER}, so it is not a PrismaLens home`;
 	}
 	return null;
 }
@@ -34,7 +34,7 @@ export default defineCommand({
 	meta: {
 		name: "reset",
 		description:
-			"Delete the workspace: database, secrets and logs. Stop `pl up` first.",
+			"Delete the home: database, secrets and logs. Stop `pl up` first.",
 	},
 	args: {
 		home: HOME_FLAG,
@@ -42,11 +42,17 @@ export default defineCommand({
 			type: "boolean",
 			description: "Skip the confirmation prompt",
 		},
+		"set-aside": {
+			type: "boolean",
+			description:
+				"Rename a 0.5 workspace to <home>-0.5-<yyyymmdd> and change nothing else",
+		},
 	},
 	async run({ args }) {
-		const { getAppDataDir, acquireWorkspaceLock, readWorkspaceLockState } =
+		if (args["set-aside"]) return setAside();
+		const { homePaths, acquireWorkspaceLock, readWorkspaceLockState } =
 			await import("@prismalens/config");
-		const dir = resolve(getAppDataDir());
+		const dir = resolve(homePaths().home);
 		const reason = refuseReason(dir);
 		if (reason) {
 			consola.error(reason);
@@ -60,7 +66,7 @@ export default defineCommand({
 		const state = readWorkspaceLockState(dir);
 		if (state.kind === "held") {
 			consola.error(
-				`PrismaLens is running on this workspace (pid ${state.owner.pid}, port ${state.owner.port}). Stop it first.`,
+				`PrismaLens is running on this home (pid ${state.owner.pid}, port ${state.owner.port}). Stop it first.`,
 			);
 			process.exit(1);
 			return;
@@ -89,3 +95,17 @@ export default defineCommand({
 		consola.success(`Deleted ${dir}. The next \`pl up\` starts from setup.`);
 	},
 });
+
+async function setAside(): Promise<void> {
+	const { homePaths, setAsideHome } = await import("@prismalens/config");
+	const dir = homePaths(process.env, process.platform, { inspect: false }).home;
+	try {
+		const to = setAsideHome(dir);
+		consola.success(
+			`Moved ${dir} to ${to}. The next \`pl up\` starts a new home.`,
+		);
+	} catch (error) {
+		consola.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	}
+}

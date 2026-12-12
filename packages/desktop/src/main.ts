@@ -21,14 +21,16 @@ import {
 	type AppOwner,
 	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
-	ensureInstanceFile,
 	homePaths,
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
+	openHome,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
+	setAsideHome,
+	setHomeCreator,
 	type UpdateChannel,
 	updateActionFor,
 	updateCheckDisabledBy,
@@ -73,7 +75,7 @@ import {
 	titleBarOverlay,
 } from "./chrome.js";
 import { firstRunPending, openWelcomeWindow } from "./first-run.js";
-import { resolveDesktopHome } from "./home.js";
+import { openDesktopHome, resolveDesktopHome } from "./home.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -172,11 +174,14 @@ const POLL_MS = 15_000;
 const TITLE = "PrismaLens";
 
 // Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
-const desktopHome = resolveDesktopHome(
-	process.env,
-	process.platform,
-	app.isPackaged,
-	process.argv,
+setHomeCreator(app.getVersion());
+const desktopHome = openDesktopHome(
+	resolveDesktopHome(
+		process.env,
+		process.platform,
+		app.isPackaged,
+		process.argv,
+	),
 );
 if ("home" in desktopHome) {
 	if (desktopHome.profile) app.setPath("userData", desktopHome.profile);
@@ -514,7 +519,7 @@ async function boot(): Promise<void> {
 		lock: readWorkspaceLockState(dir),
 		service,
 		ownsWorkspace: serviceOwnsWorkspace(dir, service),
-		storedPort: ensureInstanceFile(dir).port,
+		storedPort: openHome(dir).port,
 		protocol: protocol(),
 	});
 	owned = plan.kind === "spawn";
@@ -551,7 +556,7 @@ async function spawnOwned(target: Target): Promise<void> {
 				port: target.port,
 				byPrismaLens: holderInstanceId !== null,
 				freePort,
-				instanceFile: join(workspaceDir(), "instance.json"),
+				homeFile: homePaths().marker,
 			}),
 		);
 	}
@@ -991,7 +996,7 @@ async function showStop(input: {
 			const target: Target = {
 				protocol: protocol(),
 				host: "127.0.0.1",
-				port: portOverride ?? ensureInstanceFile(workspaceDir()).port,
+				port: portOverride ?? openHome(workspaceDir()).port,
 			};
 			await spawnOwned(target);
 			await connect(target, {
@@ -1722,6 +1727,42 @@ function showSplash(): Splash {
 /** Opens the main window and runs `onFirstShow` once, when it first paints. */
 let onFirstShow: (() => void) | null = null;
 
+/** A home this version doesn't open; a 0.5 workspace may be moved aside, which only renames it. */
+async function refuseHome(home: {
+	refused: string;
+	legacy: string | null;
+}): Promise<void> {
+	if (!home.legacy) {
+		dialog.showErrorBox("PrismaLens could not start", home.refused);
+		app.quit();
+		return;
+	}
+	const { response } = await dialog.showMessageBox({
+		type: "warning",
+		title: TITLE,
+		message: "PrismaLens could not start",
+		detail: home.refused,
+		buttons: ["Move it aside and start fresh", "Quit"],
+		defaultId: 1,
+		cancelId: 1,
+		noLink: true,
+	});
+	if (response !== 0) {
+		app.quit();
+		return;
+	}
+	try {
+		setAsideHome(home.legacy);
+		app.relaunch();
+	} catch (error) {
+		dialog.showErrorBox(
+			"PrismaLens could not start",
+			error instanceof Error ? error.message : String(error),
+		);
+	}
+	app.quit();
+}
+
 function afterBoot(): void {
 	booted = true;
 	buildTray();
@@ -1731,10 +1772,7 @@ function afterBoot(): void {
 }
 
 if ("refused" in desktopHome) {
-	void app.whenReady().then(() => {
-		dialog.showErrorBox("PrismaLens could not start", desktopHome.refused);
-		app.quit();
-	});
+	void app.whenReady().then(() => refuseHome(desktopHome));
 } else if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {

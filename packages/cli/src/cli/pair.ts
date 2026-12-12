@@ -61,7 +61,7 @@ export default defineCommand({
 		},
 	},
 	async run({ args }) {
-		const { getAppDataDir, readInstanceFile, readWorkspaceLock } = await import(
+		const { getAppDataDir, readHomeMarker, readWorkspaceLock } = await import(
 			"@prismalens/config"
 		);
 		const workspaceDir = getAppDataDir();
@@ -101,7 +101,7 @@ export default defineCommand({
 		const refusal = await pairRefusal(
 			{
 				lock,
-				instanceId: readInstanceFile(workspaceDir)?.instanceId ?? null,
+				instanceId: readHomeMarker(workspaceDir)?.instanceId ?? null,
 				address: address ? origin : null,
 				served: Boolean(args.tailscale),
 			},
@@ -212,7 +212,7 @@ export async function pairRefusal(
 	} = {},
 ): Promise<string | null> {
 	if (!input.instanceId) {
-		return "This workspace has no instance.json yet. Restart `pl up` with this version, then pair.";
+		return "This home has no home.json yet. Restart `pl up` with this version, then pair.";
 	}
 	const base = lockBase(input.lock);
 	const local = await checkIdentity(

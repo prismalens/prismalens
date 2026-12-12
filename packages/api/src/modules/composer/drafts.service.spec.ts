@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -143,7 +144,7 @@ describe("DraftsService (#1024)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-drafts-service-"));
-		vi.stubEnv("PRISMALENS_HOME", dir);
+		openTestHome(dir);
 		mkdirSync(join(dir, "attachments"), { recursive: true });
 	});
 

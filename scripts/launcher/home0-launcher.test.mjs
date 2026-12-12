@@ -3,7 +3,13 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -368,6 +374,16 @@ test("pl --launcher-switch stable --home <h> checks <h>/prismalens.db for migrat
 	release(mirror, "0.6.0");
 	const bin = installLauncher(join(dir, "pkg"), "0.6.0");
 
+	writeFileSync(
+		join(flagHome, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "11111111-1111-4111-8111-111111111111",
+			port: 6473,
+			createdBy: "test",
+			createdAt: "2026-01-01T00:00:00Z",
+		}),
+	);
 	const db = new DatabaseSync(join(flagHome, "prismalens.db"));
 	db.exec(
 		'CREATE TABLE "_prisma_migrations" ("id" TEXT PRIMARY KEY, "checksum" TEXT, "finished_at" DATETIME, "migration_name" TEXT, "logs" TEXT, "rolled_back_at" DATETIME, "started_at" DATETIME, "applied_steps_count" INTEGER)',
@@ -395,4 +411,137 @@ test("pl --launcher-switch stable --home <h> checks <h>/prismalens.db for migrat
 	const host = `${process.platform}-${process.arch}`;
 	assert.equal(existsSync(join(install, "npm", `active-${host}.json`)), false);
 	rmSync(dir, { recursive: true, force: true });
+});
+
+test("homeRefusal matches the shared messages for fresh, staged, marked, newer, legacy, foreign and file homes", () => {
+	const dir = workdir();
+	const fresh = join(dir, "fresh");
+	const staged = join(dir, "staged");
+	const current = join(dir, "current");
+	const newer = join(dir, "newer");
+	const legacy = join(dir, "legacy");
+	const foreign = join(dir, "foreign");
+	const file = join(dir, "file");
+	for (const home of [staged, current, newer, legacy, foreign]) mkdirSync(home);
+	writeFileSync(join(staged, "home.json.123.tmp"), "staging");
+	writeFileSync(
+		join(current, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "11111111-1111-4111-8111-111111111111",
+			port: 6473,
+			createdBy: "test",
+			createdAt: "2026-01-01T00:00:00Z",
+		}),
+	);
+	writeFileSync(join(newer, "home.json"), JSON.stringify({ format: 2 }));
+	writeFileSync(join(legacy, "prismalens.db"), "legacy");
+	writeFileSync(join(foreign, "other"), "foreign");
+	writeFileSync(file, "file");
+	assert.equal(launcher.homeRefusal(fresh), null);
+	assert.equal(launcher.homeRefusal(staged), null);
+	assert.equal(launcher.homeRefusal(current), null);
+	assert.equal(
+		launcher.homeRefusal(newer),
+		MESSAGES.newer.replaceAll("{home}", newer).replace("{value}", "2"),
+	);
+	assert.equal(
+		launcher.homeRefusal(legacy),
+		MESSAGES.legacy.replaceAll("{home}", legacy),
+	);
+	assert.equal(
+		launcher.homeRefusal(foreign),
+		MESSAGES.foreign.replaceAll("{home}", foreign),
+	);
+	assert.equal(
+		launcher.homeRefusal(file),
+		MESSAGES.file.replaceAll("{home}", file),
+	);
+});
+
+test("launcher switch refuses a legacy home before claiming a runtime", async () => {
+	const dir = workdir();
+	const home = join(dir, "legacy");
+	const install = join(dir, "install");
+	mkdirSync(home);
+	writeFileSync(join(home, "prismalens.db"), "old bytes");
+	const bin = installLauncher(join(dir, "pkg"), "0.6.0");
+	const r = await runLauncher(
+		bin,
+		["--launcher-switch", "stable", "--home", home],
+		{ PRISMALENS_INSTALL_DIR: install },
+	);
+	assert.equal(r.status, 1);
+	assert.equal(
+		r.stderr.trim(),
+		`prismalens: ${MESSAGES.legacy.replaceAll("{home}", home)}`,
+	);
+	assert.equal(readFileSync(join(home, "prismalens.db"), "utf8"), "old bytes");
+	assert.equal(
+		existsSync(
+			join(install, "npm", `active-${process.platform}-${process.arch}.json`),
+		),
+		false,
+	);
+});
+
+for (const [name, contents, reason] of [
+	[
+		"empty",
+		"{}",
+		'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}',
+	],
+	[
+		"null",
+		"null",
+		'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}',
+	],
+	[
+		"partial",
+		'{"format":1}',
+		'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}',
+	],
+	["invalid", "{", "is not JSON"],
+]) {
+	test(`homeRefusal rejects ${name} marker with the exact message`, () => {
+		const home = join(workdir(), name);
+		mkdirSync(home);
+		writeFileSync(join(home, "home.json"), contents);
+		assert.equal(
+			launcher.homeRefusal(home),
+			`${join(home, "home.json")} ${reason}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`,
+		);
+	});
+}
+
+test("launcher switch refuses a damaged marker without changing the active pointer", async () => {
+	const dir = workdir();
+	const home = join(dir, "home");
+	const install = join(dir, "install");
+	const pointer = join(
+		install,
+		"npm",
+		`active-${process.platform}-${process.arch}.json`,
+	);
+	const mirror = join(dir, "mirror");
+	release(mirror, "0.6.0");
+	mkdirSync(home);
+	mkdirSync(join(install, "npm"), { recursive: true });
+	writeFileSync(join(home, "home.json"), "{}");
+	writeFileSync(pointer, "existing pointer");
+	const bin = installLauncher(join(dir, "pkg"), "0.6.0");
+	const r = await runLauncher(
+		bin,
+		["--launcher-switch", "stable", "--home", home],
+		{
+			PRISMALENS_INSTALL_DIR: install,
+			PRISMALENS_RELEASE_BASE_URL: pathToFileURL(mirror).href,
+		},
+	);
+	assert.equal(r.status, 1);
+	assert.equal(
+		r.stderr.trim(),
+		`prismalens: ${join(home, "home.json")} must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`,
+	);
+	assert.equal(readFileSync(pointer, "utf8"), "existing pointer");
 });

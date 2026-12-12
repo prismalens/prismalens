@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,11 @@ const freshLock = async () => {
 /** A start token of this platform's kind that no real process start equals. */
 const WRONG_TOKEN = process.platform === "linux" ? "ticks:1" : "ms:1";
 
-const workspace = () => mkdtempSync(join(tmpdir(), "pl-lock-spawn-"));
+const workspace = () => {
+	const dir = mkdtempSync(join(tmpdir(), "pl-lock-spawn-"));
+	mkdirSync(join(dir, "run"));
+	return dir;
+};
 const lockIn = (dir: string) => join(dir, WORKSPACE_LOCK_FILE);
 
 describe("a lock spawns no child process when its record carries no start token (#1356)", () => {

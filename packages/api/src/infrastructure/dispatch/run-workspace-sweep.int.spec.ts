@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,14 +36,14 @@ vi.mock("node:fs", async (importOriginal) => {
 
 describe("sweepRunWorkspaces (#743)", () => {
 	let dir: string;
-	const saved = process.env.PRISMALENS_HOME;
+	let restoreHome: () => void;
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-sweep-"));
-		process.env.PRISMALENS_HOME = dir;
+		restoreHome = openTestHome(dir).restore;
 	});
 	afterEach(() => {
-		process.env.PRISMALENS_HOME = saved;
+		restoreHome();
 		rmSync(dir, { recursive: true, force: true });
 	});
 

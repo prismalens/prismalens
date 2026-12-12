@@ -170,13 +170,13 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			const base = mkdtempSync(join(scratch, "wsl-home-"));
 			const user = join(base, "user");
 			const home = join(base, "custom-home");
-			mkdirSync(home, { recursive: true });
+			mkdirSync(join(home, "run"), { recursive: true });
 			writeFileSync(
-				join(home, "instance.json"),
-				JSON.stringify({ instanceId: "custom-id", port: 6490 }),
+				join(home, "home.json"),
+				JSON.stringify({ format: 1, instanceId: "11111111-1111-4111-8111-111111111111", port: 6490, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }),
 			);
 			writeFileSync(
-				join(home, "prismalens.lock"),
+				join(home, "run", "prismalens.lock"),
 				JSON.stringify({
 					pid: process.pid,
 					port: 6490,
@@ -192,7 +192,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			expect(r.status).toBe(0);
 			const probe = parseProbe(r.stdout);
 			expect(probe.port).toBe(6490);
-			expect(probe.instanceId).toBe("custom-id");
+			expect(probe.instanceId).toBe("11111111-1111-4111-8111-111111111111");
 			expect(planWslLaunch(probe)).toEqual({
 				kind: "attach",
 				pid: process.pid,
@@ -200,4 +200,45 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			});
 		},
 	);
+});
+
+
+const shellAvailable = process.platform !== "win32" && spawnSync("sh", ["-c", "exit 0"]).status === 0;
+describe("WSL probe reads 0.6 homes and refuses 0.5 homes", () => {
+	it.skipIf(!shellAvailable)("reads the default home and stored port 6480 (skipped when sh is unavailable or paths are not POSIX)", () => {
+		const base = mkdtempSync(join(scratch, "default-"));
+		const user = join(base, "user");
+		const home = join(user, ".prismalens");
+		mkdirSync(home, { recursive: true });
+		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "22222222-2222-4222-8222-222222222222", port: 6480, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }));
+		const r = runProbe({ HOME: user, XDG_DATA_HOME: join(base, "data") });
+		expect(r.status).toBe(0);
+		expect(parseProbe(r.stdout)).toMatchObject({ refused: null, port: 6480, instanceId: "22222222-2222-4222-8222-222222222222", lock: { kind: "free" } });
+	});
+	it.skipIf(!shellAvailable)("reads an overridden home and its live lock (skipped when sh is unavailable or paths are not POSIX)", () => {
+		const base = mkdtempSync(join(scratch, "override-"));
+		const home = join(base, "custom");
+		mkdirSync(join(home, "run"), { recursive: true });
+		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "11111111-1111-4111-8111-111111111111", port: 6480, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }));
+		const owner = { pid: process.pid, port: 6480, startedAt: "2026-10-01T00:00:00Z" };
+		writeFileSync(join(home, "run", "prismalens.lock"), JSON.stringify(owner));
+		const r = runProbe({ HOME: join(base, "user"), XDG_DATA_HOME: join(base, "data"), PRISMALENS_HOME: home });
+		expect(r.status).toBe(0);
+		const probe = parseProbe(r.stdout);
+		expect(probe).toMatchObject({ refused: null, port: 6480, instanceId: "11111111-1111-4111-8111-111111111111", lock: { kind: "held", owner } });
+		expect(planWslLaunch(probe)).toEqual({ kind: "attach", pid: process.pid, target: { protocol: "http", host: "localhost", port: 6480 } });
+	});
+	it.skipIf(!shellAvailable)("refuses a 0.5 home and never attaches (skipped when sh is unavailable or paths are not POSIX)", () => {
+		const base = mkdtempSync(join(scratch, "legacy-"));
+		const home = join(base, "old");
+		mkdirSync(home);
+		writeFileSync(join(home, "instance.json"), JSON.stringify({ instanceId: "old", port: 6480 }));
+		const r = runProbe({ HOME: join(base, "user"), XDG_DATA_HOME: join(base, "data"), PRISMALENS_HOME: home });
+		const message = `This WSL distro runs PrismaLens 0.5 (${home}), which PrismaLens 0.6 doesn't attach to. Nothing was changed. In the distro, install PrismaLens 0.6 and run "pl reset --set-aside", or turn WSL off in Settings.`;
+		expect(r.status).toBe(0);
+		expect(r.stdout).toBe(`legacy=${home}\n`);
+		const probe = parseProbe(r.stdout);
+		expect(probe).toMatchObject({ refused: message, port: null, instanceId: null, lock: { kind: "free" } });
+		expect(planWslLaunch(probe)).toEqual({ kind: "none", reason: "refused", message });
+	});
 });

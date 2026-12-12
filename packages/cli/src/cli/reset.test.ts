@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, parse } from "node:path";
+import { openHome } from "@prismalens/config";
 import consola from "consola";
 import { describe, expect, it, vi } from "vitest";
 import resetCommand, { refuseReason } from "./reset.js";
@@ -15,39 +16,39 @@ await import("@prismalens/config");
 describe("refuseReason", () => {
 	const base = mkdtempSync(join(tmpdir(), "pl-reset-"));
 
-	it("allows a directory holding prismalens.db", () => {
+	it("allows a directory holding home.json", () => {
 		const ws = join(base, "ws");
 		mkdirSync(ws);
-		writeFileSync(join(ws, "prismalens.db"), "");
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
 		expect(refuseReason(ws)).toBe(null);
 	});
 
-	it("refuses a directory without the database", () => {
+	it("refuses a directory without home.json", () => {
 		const other = join(base, "other");
 		mkdirSync(other);
-		expect(refuseReason(other)).toMatch(/not a PrismaLens workspace/);
+		expect(refuseReason(other)).toBe(`${other} has no home.json, so it is not a PrismaLens home`);
 	});
 
 	it("refuses a missing directory", () => {
 		expect(refuseReason(join(base, "gone"))).toMatch(/does not exist/);
 	});
 
-	it("refuses the home directory and the filesystem root, even with a database", () => {
+	it("refuses the home directory and the filesystem root, even with a marker", () => {
 		const home = join(base, "home");
 		mkdirSync(home);
-		writeFileSync(join(home, "prismalens.db"), "");
-		expect(refuseReason(home, home)).toMatch(/not a workspace directory/);
-		expect(refuseReason(parse(base).root, home)).toMatch(
-			/not a workspace directory/,
-		);
+		writeFileSync(join(home, "home.json"), "{}");
+		expect(refuseReason(home, home)).toBe(`${home} is not a PrismaLens home`);
+		expect(refuseReason(parse(base).root, home)).toBe(`${parse(base).root} is not a PrismaLens home`);
 	});
 
 	it("refuses when lock is held by a live pid, keeping directory intact", async () => {
 		const ws = join(base, "ws-live");
 		mkdirSync(ws);
-		writeFileSync(join(ws, "prismalens.db"), "");
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
 		writeFileSync(
-			join(ws, "prismalens.lock"),
+			join(ws, "run", "prismalens.lock"),
 			JSON.stringify({
 				pid: process.ppid,
 				port: 6473,
@@ -68,7 +69,7 @@ describe("refuseReason", () => {
 			expect(exitSpy).toHaveBeenCalledWith(1);
 			expect(errorSpy).toHaveBeenCalledWith(
 				expect.stringMatching(
-					/PrismaLens is running on this workspace \(pid \d+, port 6473\)\. Stop it first\./,
+					/PrismaLens is running on this home \(pid \d+, port 6473\)\. Stop it first\./,
 				),
 			);
 			expect(existsSync(ws)).toBe(true);
@@ -81,9 +82,10 @@ describe("refuseReason", () => {
 	it("proceeds when lock is stale", async () => {
 		const ws = join(base, "ws-stale");
 		mkdirSync(ws);
-		writeFileSync(join(ws, "prismalens.db"), "");
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
 		writeFileSync(
-			join(ws, "prismalens.lock"),
+			join(ws, "run", "prismalens.lock"),
 			JSON.stringify({
 				pid: 999999999,
 				port: 6473,
@@ -110,8 +112,9 @@ describe("refuseReason", () => {
 	it("refuses a lock it cannot read rather than deleting under it (#776 review)", async () => {
 		const ws = join(base, "ws-unreadable");
 		mkdirSync(ws);
-		writeFileSync(join(ws, "prismalens.db"), "");
-		writeFileSync(join(ws, "prismalens.lock"), "{not json");
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
+		writeFileSync(join(ws, "run", "prismalens.lock"), "{not json");
 		const exitSpy = vi
 			.spyOn(process, "exit")
 			.mockImplementation((() => undefined as never));
@@ -127,7 +130,7 @@ describe("refuseReason", () => {
 			expect(errorSpy).toHaveBeenCalledWith(
 				expect.stringMatching(/cannot be read yet/),
 			);
-			expect(existsSync(join(ws, "prismalens.db"))).toBe(true);
+			expect(existsSync(join(ws, "home.json"))).toBe(true);
 		} finally {
 			exitSpy.mockRestore();
 			errorSpy.mockRestore();
@@ -137,7 +140,8 @@ describe("refuseReason", () => {
 	it("holds the lock while it asks, so a pl up started meanwhile is refused", async () => {
 		const ws = join(base, "ws-held-by-reset");
 		mkdirSync(ws);
-		writeFileSync(join(ws, "prismalens.db"), "");
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
 		const { readWorkspaceLockState } = await import("@prismalens/config");
 		let seen: string | undefined;
 		const promptSpy = vi.spyOn(consola, "prompt").mockImplementation((async () => {
@@ -155,7 +159,7 @@ describe("refuseReason", () => {
 			});
 			expect(seen).toBe(String(process.pid));
 			expect(readWorkspaceLockState(ws).kind).toBe("free");
-			expect(existsSync(join(ws, "prismalens.db"))).toBe(true);
+			expect(existsSync(join(ws, "home.json"))).toBe(true);
 		} finally {
 			promptSpy.mockRestore();
 			infoSpy.mockRestore();

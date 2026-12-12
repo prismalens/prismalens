@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Run workspaces under the user's settings (#925), on real git. */
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -41,7 +42,7 @@ const git = (args: string[], cwd: string) =>
 	execFileSync("git", args, { cwd, env: GIT_ENV }).toString().trim();
 
 let tmp: string;
-let saved: string | undefined;
+let restoreHome: () => void;
 let global: RunWorkspaceSettings;
 let overrides: Map<string, RunWorkspaceOverride>;
 let recorded: WorkspaceRemoval[];
@@ -83,8 +84,7 @@ function sidecar(dir: string): Record<string, string> {
 
 beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "pl-ws-"));
-	saved = process.env.PRISMALENS_HOME;
-	process.env.PRISMALENS_HOME = join(tmp, "app");
+	restoreHome = openTestHome(join(tmp, "app")).restore;
 	// Most cases read Remove unless changed; the default has its own case.
 	global = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } };
 	overrides = new Map();
@@ -101,7 +101,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	setRunWorkspaceSource(null);
-	process.env.PRISMALENS_HOME = saved;
+	restoreHome();
 	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 });
 

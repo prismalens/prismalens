@@ -26,7 +26,7 @@ vi.mock("node:module", async (importOriginal) => {
 				const resolve = require.resolve;
 				require.resolve = Object.assign(
 					(id: string) => id === "@prismalens/api/package.json"
-						? join(process.env.PRISMALENS_HOME ?? "", "packaged-api", "package.json")
+						? join(process.env.PRISMALENS_HOME ?? "", "..", "packaged-api", "package.json")
 						: resolve(id),
 					{ paths: resolve.paths },
 				);
@@ -65,7 +65,7 @@ afterEach(() => {
 it("prints the choice line once after ready only for a terminal on HTTP with an unset choice", async () => {
 	const workspace = process.env.PRISMALENS_HOME;
 	if (!workspace) throw new Error("Test workspace is missing");
-	const api = join(workspace, "packaged-api");
+	const api = join(workspace, "..", "packaged-api");
 	const publicDir = join(api, "public");
 	mkdirSync(publicDir, { recursive: true });
 	writeFileSync(join(api, "package.json"), JSON.stringify({ main: "main.mjs" }));

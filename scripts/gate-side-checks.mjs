@@ -728,7 +728,7 @@ async function checkUpdate() {
 async function checkLock() {
 	const sb = await sandbox("lock");
 	const env = { PRISMALENS_TELEMETRY: "off", PRISMALENS_UPDATE_CHECK: "off" };
-	const lockFile = join(sb.workspace, "prismalens.lock");
+	const lockFile = join(sb.workspace, "run", "prismalens.lock");
 	const holder = up(sb, { env });
 	await holder.ready();
 	const holderPid = JSON.parse(readFileSync(lockFile, "utf8")).pid;

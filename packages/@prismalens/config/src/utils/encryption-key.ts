@@ -14,7 +14,6 @@ import { dirname, resolve } from "node:path";
 import { ensureAppDataDir, getAppDataDir } from "./app-data.js";
 import {
 	FILE_SUFFIX,
-	legacySecretPath,
 	type SecretEnvVar,
 	SecretEnvVars,
 	secretPath,
@@ -37,13 +36,11 @@ export function generateEncryptionKey(): string {
  * 1. The env var itself (e.g. PRISMALENS_AUTH_SECRET=...).
  * 2. `<ENV>_FILE`, a path the user chose (e.g. /run/secrets/auth); one that cannot be read
  *    fails by name rather than quietly generating a different secret.
- * 3. `<home>/secrets/<name>`, created 0600 on first run. A file under the earlier name,
- *    `<home>/PRISMALENS_X_FILE`, is moved there first (`upgrade` rewrites its content).
+ * 3. `<home>/secrets/<name>`, created 0600 on first run.
  */
 function getOrCreateSecret(
 	envName: SecretEnvVar,
 	generate: () => string = () => randomBytes(KEY_LENGTH).toString("hex"),
-	upgrade: (legacy: string) => string = (legacy) => legacy,
 ): string {
 	const direct = process.env[envName];
 	if (direct) return direct;
@@ -65,11 +62,7 @@ function getOrCreateSecret(
 
 	ensureAppDataDir();
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-	const legacy = legacySecretPath(home, envName);
-	const moved = existsSync(legacy)
-		? upgrade(readFileSync(legacy, "utf-8").trim())
-		: null;
-	const secret = moved ?? generate();
+	const secret = generate();
 	// Written whole to a temp file, then linked into place: a failed write leaves no
 	// empty secret behind, and a concurrent process that linked first wins for both.
 	const temp = `${path}.${process.pid}.tmp`;
@@ -83,8 +76,7 @@ function getOrCreateSecret(
 	} finally {
 		rmSync(temp, { force: true });
 	}
-	if (moved !== null) rmSync(legacy, { force: true });
-	else secretNotice(envName, path);
+	secretNotice(envName, path);
 	return secret;
 }
 
@@ -160,13 +152,8 @@ function parseVapid(raw: string): VapidKeys | null {
  * The caller supplies the generator so key making stays in the push library.
  */
 export function getOrCreateVapidKeys(generate: () => VapidKeys): VapidKeys {
-	const raw = getOrCreateSecret(
-		SecretEnvVars.VAPID_KEYS,
-		() => vapidFile(generate()),
-		(legacy) => {
-			const keys = parseVapid(legacy);
-			return keys ? vapidFile(keys) : legacy;
-		},
+	const raw = getOrCreateSecret(SecretEnvVars.VAPID_KEYS, () =>
+		vapidFile(generate()),
 	);
 	const keys = parseVapid(raw);
 	if (!keys)

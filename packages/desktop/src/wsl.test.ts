@@ -101,7 +101,7 @@ describe("wslShell", () => {
 
 describe("parseProbe and planWslLaunch", () => {
 	it("attaches to a live owner on localhost", () => {
-		const probe = parseProbe(`pl=1\ninstance={"instanceId":"x","port":6480}\nlock=${LOCK}\nalive=1\n`);
+		const probe = parseProbe(`pl=1\ninstance={"format":1,"instanceId":"11111111-1111-4111-8111-111111111111","port":6480,"createdBy":"test","createdAt":"2026-01-01T00:00:00Z"}\nlock=${LOCK}\nalive=1\n`);
 		expect(probe.lock.kind).toBe("held");
 		expect(planWslLaunch(probe)).toEqual({
 			kind: "attach",
@@ -111,7 +111,7 @@ describe("parseProbe and planWslLaunch", () => {
 	});
 
 	it("reports nothing running for a stale or free lock, and never starts anything there (walk u20)", () => {
-		const stale = parseProbe(`pl=1\nservice=1\ninstance={"port":6481}\nlock=${LOCK}\n`);
+		const stale = parseProbe(`pl=1\nservice=1\ninstance={"format":1,"instanceId":"11111111-1111-4111-8111-111111111111","port":6481,"createdBy":"test","createdAt":"2026-01-01T00:00:00Z"}\nlock=${LOCK}\n`);
 		expect(stale.lock.kind).toBe("stale");
 		expect(planWslLaunch(stale)).toEqual({ kind: "none", reason: "nothing-running" });
 		const free = parseProbe("pl=1\n");
@@ -165,8 +165,8 @@ describe("parseProbe and planWslLaunch", () => {
 	});
 
 	it("keeps the instance id, and offers the WSL copy when it holds the port (#673 w50)", () => {
-		expect(parseProbe(`pl=1\ninstance={"instanceId":"abc","port":6473}\n`)).toMatchObject({
-			instanceId: "abc",
+		expect(parseProbe(`pl=1\ninstance={"format":1,"instanceId":"11111111-1111-4111-8111-111111111111","port":6473,"createdBy":"test","createdAt":"2026-01-01T00:00:00Z"}\n`)).toMatchObject({
+			instanceId: "11111111-1111-4111-8111-111111111111",
 			port: 6473,
 		});
 		expect(parseProbe("pl=1\n").instanceId).toBeNull();
@@ -323,5 +323,34 @@ describe("parseProbe lock kind by process start (#1356)", () => {
 		expect(
 			parseProbe(`lock=${lockWith("ticks:5000")}\npidticks=5000\n`).lock,
 		).toEqual({ kind: "stale", owner });
+	});
+});
+
+
+describe("WSL marker refusal", () => {
+	const home = "/home/u/.prismalens";
+	const input = (marker: string) => `pl=1\nhome=${home}\ninstance=${marker}\nlock=${LOCK}\nalive=1\n`;
+
+	it("refuses a newer marker despite a live lock", () => {
+		const probe = parseProbe(input('{"format":2}'));
+		const message = "This PrismaLens home at /home/u/.prismalens was made by a newer version (format 2); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.";
+		expect(probe.refused).toBe(message);
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "none", reason: "refused", message });
+	});
+
+	it("refuses a damaged marker despite a live lock", () => {
+		const probe = parseProbe(input("{}"));
+		const message = '/home/u/.prismalens/home.json must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.';
+		expect(probe.refused).toBe(message);
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "none", reason: "refused", message });
+	});
+
+	it("attaches to the same live lock with a valid marker", () => {
+		const probe = parseProbe(input('{"format":1,"instanceId":"11111111-1111-4111-8111-111111111111","port":6480,"createdBy":"test","createdAt":"2026-01-01T00:00:00Z"}'));
+		expect(probe.refused).toBeNull();
+		expect(probe.lock.kind).toBe("held");
+		expect(planWslLaunch(probe)).toEqual({ kind: "attach", pid: 42, target: { protocol: "http", host: "localhost", port: 6480 } });
 	});
 });

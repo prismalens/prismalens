@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -146,7 +147,7 @@ describe("composer draft attachments (#1024)", () => {
 
 	beforeEach(() => {
 		dir = mkdtempSync(join(tmpdir(), "pl-draft-attach-"));
-		vi.stubEnv("PRISMALENS_HOME", dir);
+		openTestHome(dir);
 		mkdirSync(join(dir, "attachments"), { recursive: true });
 	});
 

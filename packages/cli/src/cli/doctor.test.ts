@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { openHome } from "@prismalens/config";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
@@ -168,7 +169,8 @@ describe("doctor — webhook token", () => {
 
 		// After creation: exists, hard is false, does NOT print the secret
 		const secretValue = "super_secret_webhook_token_value_42";
-		mkdirSync(join(tempDir, "secrets"));
+		openHome(tempDir);
+		mkdirSync(join(tempDir, "secrets"), { recursive: true });
 		writeFileSync(expectedFile, secretValue);
 
 		const checkAfter = checkWebhookToken();
@@ -345,14 +347,9 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 			process.env.PRISMALENS_HOME = homeFolder;
 			const onFolder = doctorChecks(git).find((c) => c.name === "Home");
 			process.env.PRISMALENS_HOME = homeFile;
-			const onFile = doctorChecks(git).find((c) => c.name === "Home");
+			const onFile = () => doctorChecks(git);
 			expect(onFolder).toEqual({ name: "Home", pass: true, detail: homeFolder, hard: true });
-			expect(onFile).toEqual({
-				name: "Home",
-				pass: false,
-				detail: `${homeFile} is a file, not a folder. Choose a folder with --home or PRISMALENS_HOME.`,
-				hard: true,
-			});
+			expect(onFile).toThrow(`${homeFile} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.`);
 		} finally {
 			if (original === undefined) {
 				delete process.env.PRISMALENS_HOME;

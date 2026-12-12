@@ -1,9 +1,13 @@
 {
-	"$comment": "How every copy resolves the home H and the install folder I (fslayout1 §2.1): homePaths() in @prismalens/config, the npm launcher, the WSL probe, install.sh and install.ps1. Paths are segments under a test root; the user's home is <root>/user, XDG_DATA_HOME <root>/data and LOCALAPPDATA <root>/local. install.sh and install.ps1 take no --home, so they print installerMessages where one is set, messages otherwise. In messages {home}, {install} and {value} stand for the paths and value the case names.",
+	"$comment": "How every copy resolves the home H and the install folder I (fslayout1 §2.1): homePaths() in @prismalens/config, the npm launcher, the WSL probe, install.sh and install.ps1. Paths are segments under a test root; the user's home is <root>/user, XDG_DATA_HOME <root>/data and LOCALAPPDATA <root>/local. install.sh and install.ps1 take no --home, so they print installerMessages where one is set, messages otherwise. In messages {home}, {install} and {value} stand for the paths and value the case names. legacy, newer and foreign are the read-only inspection's refusals (fslayout1 §2.4), held by homePaths() and the launcher's switch check.",
 	"messages": {
 		"retired": "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to {value}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; pass --home or set PRISMALENS_HOME only to choose a folder other than the default",
 		"relative": "PRISMALENS_HOME must be an absolute path, got \"{value}\"",
-		"overlap": "The home ({home}) and the install folder ({install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
+		"overlap": "The home ({home}) and the install folder ({install}) overlap; choose two separate folders with --home (or PRISMALENS_HOME) and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed.",
+		"legacy": "{home} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with \"pl reset --set-aside\" (renames it to {home}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.",
+		"newer": "This PrismaLens home at {home} was made by a newer version (format {value}); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.",
+		"file": "{home} is a file, not a folder; choose a folder with --home or PRISMALENS_HOME. Nothing was changed.",
+		"foreign": "{home} isn't empty and isn't a PrismaLens home; choose a new or empty folder. Nothing was changed."
 	},
 	"installerMessages": {
 		"retired": "PRISMALENS_WORKSPACE_DIR is retired in 0.6.0 and is set to {value}; unset it. 0.6.0 starts with a new home and does not open a 0.5.x workspace; set PRISMALENS_HOME only to choose a folder other than the default",

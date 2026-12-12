@@ -188,10 +188,10 @@ export function portTakenDialog(input: {
 	/** Whether the holder answered `/api/instance`, i.e. is another PrismaLens. */
 	byPrismaLens: boolean;
 	freePort: number | null;
-	instanceFile: string;
+	homeFile: string;
 }): StopDialog {
 	const holder = input.byPrismaLens ? "another PrismaLens" : "another program";
-	const forGood = `To move this workspace for good, change "port" in ${input.instanceFile}.`;
+	const forGood = `To move this workspace for good, change "port" in ${input.homeFile}.`;
 	return {
 		kind: "port-taken",
 		message: `Port ${input.port} is in use by ${holder}`,
