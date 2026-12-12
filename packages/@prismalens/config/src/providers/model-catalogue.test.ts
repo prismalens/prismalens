@@ -47,13 +47,16 @@ describe("model catalogue (#639)", () => {
 		expect(pickModelCatalogue("not json at all", base).catalogue).toBe(base);
 	});
 
-	it("tolerates fields and status words it does not know", () => {
+	it("rejects the obsolete training status", () => {
 		const parsed = parseModelCatalogue({
 			...newer,
-			futureField: true,
-			harnesses: { alpha: { models: [{ id: "alpha/x", name: "X", status: "preview", badge: "new" }] } },
+			harnesses: { alpha: { models: [{ id: "alpha/x", name: "X", status: "training" }] } },
 		});
-		expect("catalogue" in parsed && parsed.catalogue.harnesses.alpha.models[0].status).toBe("preview");
+		expect("error" in parsed).toBe(true);
+	});
+
+	it("the bundled deprecated free model retains its training warning", () => {
+		expect(BUNDLED_MODEL_CATALOGUE.harnesses.opencode.models.find((m) => m.id === "opencode/tinsel-alpha-free")).toMatchObject({ status: "legacy", training: true });
 	});
 
 	it("annotates, never rejects", () => {

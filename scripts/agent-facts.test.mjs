@@ -4,7 +4,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { diffSection, hunks, pinnedAt, stale } from "./agent-facts.mjs";
+import {
+	diffSection,
+	factsFile,
+	hunks,
+	isQuiet,
+	moveVerifiedAt,
+	pinnedAt,
+	sortStale,
+	stale,
+} from "./agent-facts.mjs";
 
 const fact = (via, cli, adapter) =>
 	via === "probe"
@@ -48,6 +57,70 @@ const pins = {
 	"opencode-ai": "0.60.0",
 };
 const adapters = { "@agentclientprotocol/claude-agent-acp": "0.100.0" };
+
+test("quiet moves classify real stale rows by their CLI and adapter packages", () => {
+	const rows = stale(registry, pins, adapters, staleFacts);
+	assert.deepEqual(rows[0].channel, { npm: "@anthropic-ai/claude-code" });
+	assert.equal(rows[0].adapterPackage, "@agentclientprotocol/claude-agent-acp");
+	const moves = [
+		{
+			package: "@agentclientprotocol/claude-agent-acp",
+			current: "0.99.0",
+			version: "0.100.0",
+		},
+	];
+	assert.deepEqual(sortStale(rows, moves, new Set([moves[0].package])), {
+		moved: rows,
+		held: [],
+	});
+	assert.deepEqual(sortStale(rows, moves, new Set()), {
+		moved: [],
+		held: rows,
+	});
+	assert.deepEqual(sortStale(rows, [], new Set()), { moved: [], held: rows });
+});
+
+test("quiet diffs exclude watched changes and incomplete comparisons", () => {
+	const watched = "@@ -1 +1 @@\n-old\n+cancel session";
+	assert.equal(isQuiet(null), false);
+	assert.equal(
+		isQuiet(Array.from({ length: 300 }, () => ({ filename: "src/a.ts" }))),
+		false,
+	);
+	assert.equal(isQuiet([{ filename: "src/a.ts", patch: watched }]), false);
+	assert.equal(
+		isQuiet([
+			{ filename: "tests/a.ts", patch: watched },
+			{ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" },
+		]),
+		true,
+	);
+});
+
+test("moving verified versions preserves nested fact values and rejects missing facts", () => {
+	const source =
+		'facts: { stop: { value: { nested: "}" }, verifiedAt: { cli: "1", adapter: null } }, other: true }';
+	assert.equal(
+		moveVerifiedAt(source, ["stop"], { cli: "2", adapter: "3" }),
+		'facts: { stop: { value: { nested: "}" }, verifiedAt: { cli: "2", adapter: "3" } }, other: true }',
+	);
+	assert.throws(
+		() => moveVerifiedAt(source, ["missing"], { cli: "2", adapter: null }),
+		{ message: "no verifiedAt for fact missing" },
+	);
+	assert.throws(
+		() =>
+			moveVerifiedAt("facts: { stop: { value: true } }", ["stop"], {
+				cli: "2",
+				adapter: null,
+			}),
+		{ message: "no verifiedAt for fact stop" },
+	);
+	assert.equal(
+		factsFile("opencode"),
+		"packages/@prismalens/agent-host/src/registry/agents/opencode.ts",
+	);
+});
 
 test("a row's facts are due on its CLI pin and, for an adapter row, its adapter pin", () => {
 	assert.deepEqual(
