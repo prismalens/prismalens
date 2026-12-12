@@ -1194,7 +1194,7 @@ export class DispatchService
 			const selection = ran
 				? null
 				: await this.harnessService.resolveSelection().catch(() => null);
-			await this.telemetry.capture("investigation_started", {
+			await this.telemetry.capture("run_started", {
 				harness: ran ?? (selection?.runnable ? selection.harness : null),
 				trigger: triggerFor(investigation?.triggerType, investigation?.kind),
 			});
@@ -1364,14 +1364,14 @@ export class DispatchService
 	): Promise<string | null> {
 		try {
 			const jobId = await this.store.enqueue({
-				investigationId: data.investigationId,
+				investigationId: data.threadId,
 				incidentId: data.incidentId,
 				payload: JSON.stringify(data),
 				priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
 			});
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
 			// be opened here: the buffer must exist before the run's first event.
-			this.streamRelay.attach(data.investigationId);
+			this.streamRelay.attach(data.threadId);
 			this.logger.log(
 				`Enqueued investigation job ${jobId} for incident ${data.incidentId}`,
 			);
@@ -1380,7 +1380,7 @@ export class DispatchService
 			return jobId;
 		} catch (error) {
 			this.logger.error(
-				`Failed to enqueue investigation ${data.investigationId}`,
+				`Failed to enqueue investigation ${data.threadId}`,
 				error,
 			);
 			return null;
@@ -1849,7 +1849,7 @@ export class DispatchService
 		};
 		const data: InvestigationJobData = {
 			incidentId: row.incidentId,
-			investigationId: id,
+			threadId: id,
 			// A person's message on an alert's or a schedule's thread: still no GitHub token (#1020 R41).
 			startedBy:
 				row.triggerType === "scheduled"

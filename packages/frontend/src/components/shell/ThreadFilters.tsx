@@ -29,7 +29,7 @@ import type { ThreadFeedInput } from "@/lib/api/hooks/use-threads-orpc";
 import { FILTER_STATES } from "@/lib/thread-filter";
 import { cn } from "@/lib/utils";
 
-type Kind = "chat" | "investigation";
+type Kind = "chat" | "report";
 type Since = "1d" | "7d" | "30d";
 const SINCE_MS: Record<Since, number> = {
 	"1d": 86_400_000,

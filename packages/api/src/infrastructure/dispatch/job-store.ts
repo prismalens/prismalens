@@ -203,7 +203,7 @@ export class PrismaJobStore implements JobStore {
 				status: { in: ["succeeded", "failed", "cancelled"] },
 			},
 			data: {
-				kind: input.kind ?? "investigation",
+				kind: input.kind ?? "thread-run",
 				incidentId: input.incidentId,
 				payload,
 				priority: input.priority,
@@ -227,7 +227,7 @@ export class PrismaJobStore implements JobStore {
 		}
 		const created = await this.jobs.create({
 			data: {
-				kind: input.kind ?? "investigation",
+				kind: input.kind ?? "thread-run",
 				investigationId: input.investigationId,
 				incidentId: input.incidentId,
 				payload,

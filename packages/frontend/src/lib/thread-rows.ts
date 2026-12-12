@@ -42,7 +42,7 @@ export function rowLine(t: ThreadRow): string | null {
 			? failureWords(t.error).what.replace(/\.$/, "")
 			: "Run failed";
 	if (t.status === "cancelled") return "Stopped by you";
-	if (t.kind === "investigation" && t.incidentId) {
+	if (t.kind === "report" && t.incidentId) {
 		const cause = t.rootCause?.trim();
 		return cause ? `Likely cause: ${cause}` : "No cause named";
 	}

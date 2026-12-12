@@ -28,7 +28,7 @@ export function statusUpdateDraft(
 		if (firing) lines.push(`${firing.text}.`);
 	}
 	const runs = (incident.investigations ?? []).filter(
-		(r) => (r.kind ?? "investigation") === "investigation",
+		(r) => (r.kind ?? "report") === "report",
 	);
 	const newest = (rows: typeof runs) =>
 		rows.reduce<(typeof runs)[number] | null>(

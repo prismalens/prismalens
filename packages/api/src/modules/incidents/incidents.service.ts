@@ -1185,7 +1185,7 @@ export class IncidentsService {
 		for (const row of candidates) {
 			const why = incidentAttention(
 				row.status,
-				latestRun(row, { kind: "investigation" })?.status,
+				latestRun(row, { kind: "report" })?.status,
 				{
 					reason: row.reopenReason,
 					at: row.reopenedAt,

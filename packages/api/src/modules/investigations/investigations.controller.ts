@@ -1311,9 +1311,7 @@ export class InvestigationsController {
 			subject: threadSubject(investigation),
 			status: investigation.status as WorkflowStatus,
 			kind:
-				investigation.kind === "chat"
-					? ("chat" as const)
-					: ("investigation" as const),
+				investigation.kind === "chat" ? ("chat" as const) : ("report" as const),
 			agentMode: investigation.agentMode ?? null,
 			accessLevel:
 				AccessLevelSchema.safeParse(investigation.accessLevel).data ?? null,

@@ -304,7 +304,7 @@ model Investigation {
   triggerReason String?
 
   // A run is a thread (#673): an investigation workflow, or a chat a message started
-  kind      String  @default("investigation") // investigation | chat
+  kind      String  @default("report") // report | chat
   agentMode String? // the agent's own ACP mode id PrismaLens set
   title     String? // investigation: the brief's first line; chat: the message's first 120 chars
   titleSetBy String? // agent | user; once user, the agent's thread_title leaves it (#1020)
@@ -752,7 +752,7 @@ model ReferenceUse {
 model Job {
   id              String @id @default(uuid())
   tenantId        String?
-  kind            String @default("investigation")
+  kind            String @default("thread-run")
   /// One live job per investigation — the dedupe key that replaced the queue's job id.
   investigationId String @map("threadId") @unique
   incidentId      String?

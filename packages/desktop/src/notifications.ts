@@ -24,7 +24,7 @@ export interface InvestigationSummary {
 	/** Set while the agent waits on an Approve or Deny (#673 w21). */
 	awaitingApprovalAt?: string | null;
 	/** What the thread owes: a chat an answer, an investigation a report (#1020). */
-	kind?: "chat" | "investigation";
+	kind?: "chat" | "report";
 }
 
 export const FINISHED: ReadonlySet<InvestigationStatus> = new Set([
@@ -37,7 +37,7 @@ export interface FinishedInvestigation {
 	summary: string | null;
 	status: "completed" | "failed";
 	incidentId?: string;
-	kind?: "chat" | "investigation";
+	kind?: "chat" | "report";
 }
 
 /**

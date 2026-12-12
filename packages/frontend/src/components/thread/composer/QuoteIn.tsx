@@ -82,8 +82,7 @@ export function QuotePicker({
 				{threads.length > 0 && (
 					<CommandGroup heading="Threads">
 						{threads.map((t) => {
-							const Icon =
-								t.kind === "investigation" ? FileText : MessageSquare;
+							const Icon = t.kind === "report" ? FileText : MessageSquare;
 							return (
 								<CommandItem
 									key={t.id}

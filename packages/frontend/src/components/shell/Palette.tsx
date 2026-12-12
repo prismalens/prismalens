@@ -234,7 +234,7 @@ export function Palette({
 				tab: "threads",
 				label: threadLabel(t),
 				sub: rowContext(t),
-				icon: t.kind === "investigation" ? FileText : MessageSquare,
+				icon: t.kind === "report" ? FileText : MessageSquare,
 				thread: t,
 				run: () => void navigate(threadLink(t)),
 				testId: "thread-search-result",

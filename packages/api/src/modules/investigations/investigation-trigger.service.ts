@@ -401,7 +401,7 @@ export class InvestigationTriggerService implements BeforeApplicationShutdown {
 			const asks = (await this.harnessService.getSettings()).alertAsks;
 			jobId = await this.dispatchService.addInvestigationJob({
 				incidentId: incident.id,
-				investigationId: investigation.id,
+				threadId: investigation.id,
 				...(choice ?? {}),
 				...(alertUse && selection.harness === alertUse.harness
 					? {

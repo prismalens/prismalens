@@ -385,7 +385,7 @@ export class SchedulesService
 					effort: s.effort,
 				}),
 				status: "pending",
-				kind: chat ? "chat" : "investigation",
+				kind: chat ? "chat" : "report",
 				title: scheduledRunTitle(
 					s.name,
 					at.slot,
@@ -405,7 +405,7 @@ export class SchedulesService
 		});
 		const data: InvestigationJobData = {
 			incidentId: null,
-			investigationId: run.id,
+			threadId: run.id,
 			scheduled,
 			...(chat
 				? { kind: "chat" as const, chat: { text: s.brief } }

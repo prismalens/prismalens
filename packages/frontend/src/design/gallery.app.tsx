@@ -407,7 +407,7 @@ export const appGallery: GallerySection[] = [
 							investigations: [
 								{
 									id: "fixture-run-41",
-									kind: "investigation",
+									kind: "report",
 									status: "completed",
 									rootCause: "Pool size capped at 10 after release 2.4.1",
 									createdAt: ago(30),

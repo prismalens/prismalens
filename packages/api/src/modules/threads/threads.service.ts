@@ -201,7 +201,7 @@ export function threadView(row: Investigation): InvestigationView {
 		repositoryId: row.repositoryId,
 		subject: threadSubject(row),
 		status: row.status as InvestigationView["status"],
-		kind: row.kind === "chat" ? "chat" : "investigation",
+		kind: row.kind === "chat" ? "chat" : "report",
 		title: row.title,
 		accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
 		harness: row.harness,
@@ -394,7 +394,7 @@ export class ThreadsService {
 				: [];
 			jobId = await this.dispatch.addInvestigationJob({
 				incidentId: null,
-				investigationId: investigation.id,
+				threadId: investigation.id,
 				thread,
 				kind: "chat",
 				...(connections.length

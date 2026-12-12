@@ -364,7 +364,7 @@ export default async function runInvestigationJob(
 		{
 			context: {
 				job_id: job.id,
-				investigation_id: unvalidated?.investigationId,
+				investigation_id: unvalidated?.threadId,
 				incident_id: unvalidated?.incidentId,
 			},
 		},
@@ -381,9 +381,7 @@ async function runJobInternal(
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	try {
 		const data = InvestigationJobDataSchema.parse(rawPayload);
-		logger.info(
-			`Processing job ${job.id} for investigation ${data.investigationId}`,
-		);
+		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
 		enrichContext({
 			context: {
 				alert_count: data.alerts?.length ?? 0,
@@ -394,7 +392,7 @@ async function runJobInternal(
 		try {
 			const current = await within(
 				ASSEMBLY_MS,
-				ports.findInvestigation(data.investigationId),
+				ports.findInvestigation(data.threadId),
 			);
 			if (current === LATE)
 				logger.warn(
@@ -402,7 +400,7 @@ async function runJobInternal(
 				);
 			else if (current?.status === "cancelled") {
 				logger.info(
-					`Job ${job.id} skipped — investigation ${data.investigationId} already cancelled`,
+					`Job ${job.id} skipped — investigation ${data.threadId} already cancelled`,
 				);
 				return cancelledResult(data);
 			}
@@ -414,7 +412,7 @@ async function runJobInternal(
 		}
 		if (job.attempts > 1) {
 			try {
-				await ports.clearEvents(data.investigationId);
+				await ports.clearEvents(data.threadId);
 			} catch (e) {
 				logger.error("Failed to clear stale durable events on retry", e);
 			}
@@ -428,10 +426,10 @@ async function runJobInternal(
 		});
 		const { selection, model, modelSource, effort, customModel } = resolved;
 		if (!selection.runnable) throw new Error(selection.reason);
-		ports.startedOn?.(data.investigationId, selection.harness);
+		ports.startedOn?.(data.threadId, selection.harness);
 		const instance = data.agentInstance ?? null;
 		const runtime = await ports.agentRuntime(selection.harness, instance);
-		const secrets = await secretOptions(ports, data.investigationId, runtime);
+		const secrets = await secretOptions(ports, data.threadId, runtime);
 		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const alert = data.alerts?.[0];
@@ -440,7 +438,7 @@ async function runJobInternal(
 			data.brief ??
 			(alert ? (alert.annotations.summary ?? alert.alertname) : undefined);
 		if (job.attempts <= 1 && !data.toolFree && firstText)
-			ports.nameThread?.(data.investigationId, selection.harness, firstText);
+			ports.nameThread?.(data.threadId, selection.harness, firstText);
 		// The run's own chip, else Settings and the agent's default as resolved (#673 w21).
 		const accessLevel =
 			data.accessLevel ?? resolved.accessLevel ?? DEFAULT_ACCESS_LEVEL;
@@ -513,16 +511,16 @@ async function runJobInternal(
 		// A rerun of a first job (#1334 L3) finds its first attempt's events: it counts on past them.
 		const afterSetup =
 			(await logBorrowed(
-				data.investigationId,
+				data.threadId,
 				io,
 				ports,
 				workspace.borrowed,
-				await logWorkspaceSetup(data.investigationId, io, ports),
-			)) ?? (await ports.lastEventSeq(data.investigationId)) + 1;
+				await logWorkspaceSetup(data.threadId, io, ports),
+			)) ?? (await ports.lastEventSeq(data.threadId)) + 1;
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
-		const runId = data.investigationId;
+		const runId = data.threadId;
 		const runDir = runDirFor(runId);
 		mkdirSync(runDir, { recursive: true });
 		mkdirSync(dataRunDirFor(runId), { recursive: true });
@@ -546,7 +544,7 @@ async function runJobInternal(
 			await io.emit(event);
 		};
 		const store = createPrismaInvestigationStore(ports, {
-			investigationId: data.investigationId,
+			investigationId: data.threadId,
 			incidentId: data.incidentId,
 			runId,
 			harness: selection.harness,
@@ -559,7 +557,7 @@ async function runJobInternal(
 			...(data.chat ? { chat: true } : {}),
 		});
 		const harness = selection.harness;
-		const kind: ThreadKind = data.chat ? "chat" : "investigation";
+		const kind: ThreadKind = data.chat ? "chat" : "report";
 		// A chat run's message is its whole first turn, with its own files (#673).
 		const brief = data.chat?.text ?? data.brief;
 		const attachments = data.chat ? data.chat.attachments : data.attachments;
@@ -683,7 +681,7 @@ async function runJobInternal(
 				await persistCancelled(
 					parsed.data,
 					ports,
-					parsed.data.chat ? "chat" : "investigation",
+					parsed.data.chat ? "chat" : "report",
 				);
 			} catch (e) {
 				logger.error("Failed to persist cancelled status", e);
@@ -692,7 +690,7 @@ async function runJobInternal(
 		}
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		logger.error(`Job failed: ${errorMessage}`, error);
-		const investigationId = unvalidated?.investigationId;
+		const investigationId = unvalidated?.threadId;
 		const incidentId = unvalidated?.incidentId;
 		if (investigationId) {
 			try {
@@ -708,7 +706,7 @@ async function runJobInternal(
 							persistCancelled(
 								parsed.data,
 								ports,
-								parsed.data.chat ? "chat" : "investigation",
+								parsed.data.chat ? "chat" : "report",
 							),
 						reject: async () => {},
 					});
@@ -733,14 +731,10 @@ async function runJobInternal(
 		// A full clone per run fills the disk; the workspace note keeps source and HEAD, the transcript stays (#637 N3).
 		// The harness's per-run home and the packages it installs under its config dir go too:
 		// 125 MB per OpenCode run in #337 run e (G18). The config files themselves stay.
-		if (unvalidated?.investigationId) {
-			ports.gateway?.revoke(unvalidated.investigationId);
+		if (unvalidated?.threadId) {
+			ports.gateway?.revoke(unvalidated.threadId);
 			// A run PrismaLens's own exit cut off keeps its workspace and pid for auto-resume (#981).
-			await settleRun(
-				ports,
-				unvalidated.investigationId,
-				isShutdown(io.signal),
-			);
+			await settleRun(ports, unvalidated.threadId, isShutdown(io.signal));
 		}
 	}
 }
@@ -1086,9 +1080,9 @@ async function runFollowUp(
 	const data = InvestigationJobDataSchema.parse(rawPayload);
 	const resume = data.resume as NonNullable<InvestigationJobData["resume"]>;
 	const continuing = resume.kind === "continue";
-	const id = data.investigationId;
+	const id = data.threadId;
 	const runDir = runDirFor(id);
-	let kind: ThreadKind = "investigation";
+	let kind: ThreadKind = "report";
 	let report: InvestigationReport | null = null;
 	let storeRefused: () => boolean = () => false;
 	// The prompt reached the agent; before that every end puts the standing back (X1, #804 OBJ-026).
@@ -1759,7 +1753,7 @@ async function runFollowUp(
 	return chatResult(data);
 }
 
-export type ThreadKind = "investigation" | "chat";
+export type ThreadKind = "report" | "chat";
 
 /**
  * How a follow-up that is not a `continue` ends the row: the settlement
@@ -1790,7 +1784,7 @@ export function followUpEnd(
 	};
 	if (kind === null) return { row: kept, timeline: null };
 	const said = sentence ?? "The agent stopped without saying why.";
-	if (kind === "investigation") {
+	if (kind === "report") {
 		if (outcome === "answered") return { row: kept, timeline: null };
 		return {
 			row: kept,
@@ -1856,7 +1850,7 @@ async function ownTheEnd(
 ): Promise<InvestigationResult | null> {
 	let row: Awaited<ReturnType<RunPorts["findInvestigation"]>>;
 	try {
-		row = await ports.findInvestigation(data.investigationId);
+		row = await ports.findInvestigation(data.threadId);
 	} catch (e) {
 		// Unconfirmed is not success: boot reconciliation settles the row (#804 OBJ-024).
 		logger.warn("Could not read the run's row back after its end", e);
@@ -2590,7 +2584,7 @@ export async function resolveWorkspace(
 	ports: RunPorts,
 	signal?: AbortSignal,
 ): Promise<Workspace> {
-	const runDir = runDirFor(data.investigationId);
+	const runDir = runDirFor(data.threadId);
 	let listed: IncidentRepo[] = [];
 	let unlisted: string | null = null;
 	if (data.scheduled) {
@@ -2612,7 +2606,7 @@ export async function resolveWorkspace(
 			logger.warn("Could not list the incident's repos", e);
 		}
 	}
-	const runId = data.investigationId;
+	const runId = data.threadId;
 	// A project has no service: its display name never selects a service's policy or deployments (#1020).
 	const deduped = dedupeRepos(listed).map((r) =>
 		onProject(data) ? { ...r, services: [] } : r,
@@ -3174,7 +3168,7 @@ async function recordWorkspace(
 			description: ws.note,
 			source: "ai_worker",
 			metadata: {
-				investigationId: data.investigationId,
+				investigationId: data.threadId,
 				cwd: ws.cwd,
 				mapped: ws.layout !== "unmapped",
 				...(ws.layout === "single" && only
@@ -3201,7 +3195,7 @@ async function persistCancelled(
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<boolean> {
 	const chat = kind === "chat";
-	const applied = await ports.updateStatus(data.investigationId, {
+	const applied = await ports.updateStatus(data.threadId, {
 		status: "cancelled",
 		error: chat ? "Chat stopped" : "Investigation cancelled",
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
@@ -3215,7 +3209,7 @@ async function persistCancelled(
 			? "You stopped the agent before it answered."
 			: "The investigation was cancelled before it completed.",
 		source: "ai_worker",
-		metadata: { investigationId: data.investigationId },
+		metadata: { investigationId: data.threadId },
 	});
 	return true;
 }
@@ -3228,7 +3222,7 @@ async function persistRejected(
 	why: string,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<void> {
-	const applied = await ports.updateStatus(data.investigationId, {
+	const applied = await ports.updateStatus(data.threadId, {
 		status: "failed",
 		error: why,
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
@@ -3240,7 +3234,7 @@ async function persistRejected(
 		title: kind === "chat" ? "Chat error" : "Investigation failed",
 		description: why,
 		source: "ai_worker",
-		metadata: { investigationId: data.investigationId, error: why },
+		metadata: { investigationId: data.threadId, error: why },
 	});
 }
 
@@ -3392,7 +3386,7 @@ function successResult(
 ): InvestigationResult {
 	return {
 		success: true,
-		investigationId: data.investigationId,
+		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {
 			rootCause: report.rootCause ?? undefined,
@@ -3406,7 +3400,7 @@ function successResult(
 function chatResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: true,
-		investigationId: data.investigationId,
+		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
 		recommendations: [],
@@ -3419,7 +3413,7 @@ function failureResult(
 ): InvestigationResult {
 	return {
 		success: false,
-		investigationId: data.investigationId,
+		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
 		recommendations: [],
@@ -3594,11 +3588,11 @@ async function restartFacts(
 
 /** PrismaLens's own exit cut the run off; nothing was written, boot settles it. */
 function interruptedResult(
-	data: Pick<InvestigationJobData, "investigationId" | "incidentId">,
+	data: Pick<InvestigationJobData, "threadId" | "incidentId">,
 ): InvestigationResult {
 	return {
 		success: false,
-		investigationId: data.investigationId,
+		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
 		recommendations: [],
@@ -3610,7 +3604,7 @@ function interruptedResult(
 function cancelledResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: false,
-		investigationId: data.investigationId,
+		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
 		recommendations: [],

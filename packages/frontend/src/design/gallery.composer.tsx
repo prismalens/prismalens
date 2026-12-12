@@ -565,7 +565,7 @@ export const composerGallery: GallerySection[] = [
 				<QuotePicker
 					threads={[
 						{ id: "t1", title: "Checkout p99 after deploy", kind: "chat" },
-						{ id: "t2", title: "Pool size review", kind: "investigation" },
+						{ id: "t2", title: "Pool size review", kind: "report" },
 						{ id: "t3", title: "Payments 502s", kind: "chat" },
 					]}
 					loading={false}

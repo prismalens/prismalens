@@ -120,7 +120,7 @@ const incidentRow = (i: IncidentWithRelations): ThreadRow =>
 				{
 					id: `run-${i.id}`,
 					incidentId: i.id,
-					kind: "investigation",
+					kind: "report",
 					status: "completed",
 					title: i.title,
 					triggerType: i.alertCount ? "alert" : "manual",

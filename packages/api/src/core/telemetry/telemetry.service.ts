@@ -41,10 +41,10 @@ import {
 } from "@prismalens/config";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
-	TelemetryChoice,
 	TelemetrySettings,
 	UpdateTelemetrySettings,
 } from "@prismalens/contracts";
+import { z } from "zod";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -185,11 +185,11 @@ export interface TelemetryEventProps {
 	integration_configured: { kind: IntegrationKind };
 	/** The first inbound alert only, ever. Cadence per alert is content. */
 	first_webhook_received: { provider: WebhookProvider };
-	investigation_started: {
+	run_started: {
 		harness: (typeof HARNESS_IDS)[number] | null;
 		trigger: InvestigationTrigger;
 	};
-	investigation_finished: {
+	run_finished: {
 		state: InvestigationState;
 		duration_bucket: DurationBucket;
 		error_class: ErrorClass;
@@ -301,17 +301,19 @@ export function classifyError(
 	return "other";
 }
 
-interface StoredTelemetry {
-	installId: string;
+/** The 0.6.0 row; any other shape reads as no row, so a fresh unanswered one replaces it. */
+const StoredTelemetrySchema = z.object({
+	installId: z.string().min(1),
 	/** Null until the user answers; null sends nothing. */
-	choice: TelemetryChoice | null;
-	chosenAt: string | null;
-	setupReported?: boolean;
+	choice: z.enum(["on", "off"]).nullable(),
+	chosenAt: z.string().nullable(),
+	setupReported: z.literal(true).optional(),
 	/** `first_webhook_received` is once per install, so it outlives the process. */
-	firstWebhookReported?: boolean;
+	firstWebhookReported: z.literal(true).optional(),
 	/** The UTC day `install_active` was last reported ("YYYY-MM-DD"). */
-	lastActiveDay?: string;
-}
+	lastActiveDay: z.string().optional(),
+});
+type StoredTelemetry = z.infer<typeof StoredTelemetrySchema>;
 
 /** What `/health` tells `pl up`: "unset" means nobody chose yet, so it says how to. */
 export type TelemetryChoiceState = "unset" | "on" | "off";
@@ -501,29 +503,9 @@ export class TelemetryService
 		});
 		if (!row) return null;
 		try {
-			const parsed = JSON.parse(row.value) as Record<string, unknown>;
-			if (typeof parsed.installId !== "string" || !parsed.installId)
-				return null;
-			// Rows from before the choice (notice-era or #602) read as unanswered, so off.
-			const choice =
-				parsed.choice === "on" || parsed.choice === "off"
-					? parsed.choice
-					: null;
-			return {
-				installId: parsed.installId,
-				choice,
-				chosenAt:
-					choice && typeof parsed.chosenAt === "string"
-						? parsed.chosenAt
-						: null,
-				...(parsed.setupReported === true && { setupReported: true }),
-				...(parsed.firstWebhookReported === true && {
-					firstWebhookReported: true,
-				}),
-				...(typeof parsed.lastActiveDay === "string" && {
-					lastActiveDay: parsed.lastActiveDay,
-				}),
-			};
+			return (
+				StoredTelemetrySchema.safeParse(JSON.parse(row.value)).data ?? null
+			);
 		} catch {
 			return null;
 		}
@@ -596,17 +578,13 @@ export class TelemetryService
 		options: { startedAt?: Date | null; error?: string | null } = {},
 	): Promise<void> {
 		const startedAt = options.startedAt?.getTime();
-		await this.onceAndSend(
-			`finished:${investigationId}`,
-			"investigation_finished",
-			{
-				state,
-				duration_bucket: durationBucket(
-					startedAt ? clock.now() - startedAt : Number.NaN,
-				),
-				error_class: classifyError(state, options.error),
-			},
-		);
+		await this.onceAndSend(`finished:${investigationId}`, "run_finished", {
+			state,
+			duration_bucket: durationBucket(
+				startedAt ? clock.now() - startedAt : Number.NaN,
+			),
+			error_class: classifyError(state, options.error),
+		});
 	}
 
 	/** Report a report being looked at once per investigation, not once per poll. */

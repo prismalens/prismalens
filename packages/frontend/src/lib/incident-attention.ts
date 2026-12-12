@@ -17,7 +17,7 @@ export function attentionFor(
 	incident: IncidentWithRelations,
 ): IncidentAttention | null {
 	// A failed chat stays in its thread; any run since a reopen answers it (#673).
-	const investigation = latestRun(incident, { kind: "investigation" });
+	const investigation = latestRun(incident, { kind: "report" });
 	return incidentAttention(
 		incident.status,
 		investigation?.status,

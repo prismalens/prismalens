@@ -110,7 +110,7 @@ function concluded(incident: IncidentWithRelations): {
 } {
 	const chat = isPlainChat(incident);
 	const runs = (incident.investigations ?? [])
-		.filter((r) => chat || (r.kind ?? "investigation") === "investigation")
+		.filter((r) => chat || (r.kind ?? "report") === "report")
 		.filter((r) => !isWorkflowLive(r.status))
 		.sort((a, b) => time(b.createdAt) - time(a.createdAt));
 	const [ended = null] = runs;
@@ -142,7 +142,7 @@ export function liveOf(incident: IncidentWithRelations): Run | null {
 function liveInvestigation(incident: IncidentWithRelations): Run | null {
 	return liveRun({
 		investigations: (incident.investigations ?? []).filter(
-			(r) => (r.kind ?? "investigation") === "investigation",
+			(r) => (r.kind ?? "report") === "report",
 		),
 	});
 }
@@ -384,7 +384,7 @@ export function actionsOf(
 	need: NeedKey,
 	firing: Firing,
 ): { primary: RowAction; secondary?: RowAction } {
-	const ran = !!latestRun(incident, { kind: "investigation" });
+	const ran = !!latestRun(incident, { kind: "report" });
 	switch (need) {
 		case "approval":
 			return {

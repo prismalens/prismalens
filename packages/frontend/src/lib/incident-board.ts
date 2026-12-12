@@ -252,7 +252,7 @@ export function incidentHeadline(incident: IncidentWithRelations): Headline {
 	// A live chat speaks; an ended one leaves the headline to the investigation (#673).
 	const run =
 		newest?.kind === "chat" && !isWorkflowLive(newest.status)
-			? (newestRun(incident, { kind: "investigation" }) ?? newest)
+			? (newestRun(incident, { kind: "report" }) ?? newest)
 			: newest;
 	// A run started after Resolve speaks for the incident again.
 	const endedAt = incident.closedAt ?? incident.resolvedAt;
