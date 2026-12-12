@@ -127,7 +127,7 @@ beforeAll(async () => {
 			`job-legacy-${form}`,
 			id,
 			incidentId,
-			JSON.stringify({ incidentId, investigationId: id, ...payload(id) }),
+			JSON.stringify({ incidentId, threadId: id, ...payload(id) }),
 			"pending",
 			Date.now(),
 		);
@@ -230,7 +230,7 @@ async function job(investigationId: string, incidentId: string, payload: Partial
 		data: {
 			investigationId,
 			incidentId,
-			payload: JSON.stringify({ incidentId, investigationId, ...payload }),
+			payload: JSON.stringify({ incidentId, threadId: investigationId, ...payload }),
 			status,
 		},
 	});
@@ -854,6 +854,18 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 
 		expect(await read(row.id)).toMatchObject({ status: "completed", completedAt, lastTurnOutcome: "answered" });
 		expect(await prisma.investigationEvent.count({ where: { investigationId: row.id } })).toBe(0);
+	});
+});
+
+describe("dispatch run telemetry", () => {
+	it("captures run_started once with the run's harness and trigger when it starts", async () => {
+		const { ports, telemetry } = realDispatch();
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "pending", harness: "opencode", triggerType: "manual" });
+
+		expect(await ports.updateStatus(row.id, { status: "running" })).toBe(true);
+		expect(telemetry.capture).toHaveBeenCalledTimes(1);
+		expect(telemetry.capture).toHaveBeenCalledWith("run_started", { harness: "opencode", trigger: "manual" });
 	});
 });
 
@@ -1651,7 +1663,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const row = await prisma.investigation.create({
 			data: { incidentId: null, scheduleId: "sch-a", triggerType: "scheduled", status: "running", liveTurn: "report", harness: "opencode", acpSessionId: "ses_1", workspace: JSON.stringify({ layout: "unmapped", cwd: "/x", repos: [] }) },
 		});
-		await prisma.job.create({ data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, investigationId: row.id }), status: "running" } });
+		await prisma.job.create({ data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, threadId: row.id }), status: "running" } });
 
 		const service = await boot();
 
@@ -2145,7 +2157,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 				incidentId: inc.id,
 				kind: SCHEDULED_KIND,
 				priority: 5,
-				payload: JSON.stringify({ incidentId: inc.id, investigationId: row.id, turn: { id: "turn-s", retries: 0 } }),
+				payload: JSON.stringify({ incidentId: inc.id, threadId: row.id, turn: { id: "turn-s", retries: 0 } }),
 				status: "failed",
 			},
 		});
@@ -2177,7 +2189,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "failed", error: "harness exited early (code=1 signal=null)" });
 		const claimedAt = new Date(Date.now() - 60_000);
-		const payload = JSON.stringify({ incidentId: inc.id, investigationId: row.id, turn: { id: "turn-x", retries: 0 } });
+		const payload = JSON.stringify({ incidentId: inc.id, threadId: row.id, turn: { id: "turn-x", retries: 0 } });
 		const j = await prisma.job.create({
 			data: { investigationId: row.id, incidentId: inc.id, payload, status: "failed", claimedAt },
 		});
@@ -2319,7 +2331,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			},
 		});
 		await prisma.job.create({
-			data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, investigationId: row.id }), status: "failed" },
+			data: { investigationId: row.id, incidentId: null, payload: JSON.stringify({ incidentId: null, threadId: row.id }), status: "failed" },
 		});
 		const { service } = recovering();
 
