@@ -165,6 +165,77 @@ it.each([
 	}
 });
 
+it("launches the scripted OpenCode ACP agent with instance data, inherited config and Groq key, and no host credentials", async () => {
+	const recorder = join(pl.workspace, "record-instance-env.cjs");
+	copyFileSync(new URL("./support/record-instance-env.cjs", import.meta.url), recorder);
+	const adapter = join(pl.workspace, "harness-bin", "opencode");
+	const shims = [adapter, adapter + ".cmd"].map((file) => ({
+		file,
+		script: readFileSync(file, "utf8"),
+	}));
+	const host = {
+		OPENCODE_AUTH_CONTENT: "host-auth",
+		opencode_db: "host-db",
+		Anthropic_Api_Key: "host-anthropic",
+		OPENAI_API_KEY: "host-openai",
+		GEMINI_API_KEY: "host-gemini",
+		GOOGLE_GENERATIVE_AI_API_KEY: "host-google-generative",
+		GOOGLE_API_KEY: "host-google",
+		OPENROUTER_API_KEY: "host-openrouter",
+		XDG_DATA_HOME: join(pl.workspace, "host-data"),
+		OPENCODE_CONFIG_DIR: join(pl.workspace, "host-opencode-config"),
+		XDG_CONFIG_HOME: join(pl.workspace, "host-config"),
+		GROQ_API_KEY: "host-groq",
+	};
+	const trace = join(pl.workspace, "instance-env.jsonl");
+	try {
+		for (const { file, script } of shims) {
+			const entry = '"' + process.execPath + '" ';
+			if (!script.includes(entry)) throw new Error("Fake OpenCode adapter entry point is missing");
+			writeFileSync(file, script.replace(entry, () => entry.trimEnd() + ' --require "' + recorder + '" '));
+		}
+		for (const [name, value] of Object.entries(host)) vi.stubEnv(name, value);
+		writeFileSync(trace, "");
+		await pl.api("/settings/harness", {
+			method: "PATCH",
+			body: { threadTitles: { enabled: false } },
+		});
+		const instance = await pl.api<AgentInstance>("/settings/agent-instances", {
+			method: "POST",
+			body: { harness: "opencode", label: "OpenCode environment" },
+		});
+		const started = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "none" },
+				text: "Check the OpenCode adapter environment",
+				harness: "opencode",
+				agentInstance: instance.id,
+			},
+		});
+		const run = await eventually(
+			() => pl.investigation(started.investigationId),
+			(result) => result.status === "completed",
+			"OpenCode credential test run",
+			20_000,
+		);
+		expect(run.status).toBe("completed");
+		const observed = Array.from(
+			new Set(readFileSync(trace, "utf8").trim().split("\n").filter(Boolean)),
+			(line) => JSON.parse(line),
+		);
+		expect(observed).toEqual([{
+			XDG_DATA_HOME: join(instance.home, "data"),
+			OPENCODE_CONFIG_DIR: host.OPENCODE_CONFIG_DIR,
+			XDG_CONFIG_HOME: host.XDG_CONFIG_HOME,
+			GROQ_API_KEY: host.GROQ_API_KEY,
+		}]);
+	} finally {
+		for (const { file, script } of shims) writeFileSync(file, script);
+		vi.unstubAllEnvs();
+	}
+});
+
 it("lists the Claude instance endpoint without user info, query or fragment", async () => {
 	vi.stubEnv("ANTHROPIC_BASE_URL", "https://user:secret@gateway.example/v1?key=abc#frag");
 	try {

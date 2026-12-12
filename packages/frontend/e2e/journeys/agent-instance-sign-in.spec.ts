@@ -3,7 +3,13 @@
 // Areas (#1419): @area:settings/agents @area:thread
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
@@ -211,4 +217,74 @@ test("An isolated run discards host API keys and auth tokens", async ({
 	} finally {
 		shell("claude auth logout", instance.home);
 	}
+});
+
+test("OpenCode 1.19.6 answers in an isolated instance, creates instance data and preserves host auth bytes", async ({
+	page,
+}) => {
+	const binary = process.env.PRISMALENS_E2E_LIVE_OPENCODE;
+	test.skip(
+		!binary,
+		"Set PRISMALENS_E2E_LIVE_OPENCODE to a scratch OpenCode 1.19.6 binary",
+	);
+	if (!binary) throw new Error("OpenCode binary is missing");
+	test.setTimeout(120_000);
+	expect(
+		Object.keys(process.env).filter((key) => /_API_KEY$/i.test(key)),
+	).toEqual([]);
+	expect(execFileSync(binary, ["--version"], { encoding: "utf8" }).trim()).toBe(
+		"1.19.6",
+	);
+	const dataHome = process.env.XDG_DATA_HOME;
+	if (!dataHome)
+		throw new Error("The live journey needs a scratch XDG_DATA_HOME");
+	const auth = join(dataHome, "opencode", "auth.json");
+	const model = "opencode/deepseek-v4.1-flash-free";
+	mkdirSync(join(dataHome, "opencode"), { recursive: true });
+	const original = Buffer.from("{}\n");
+	writeFileSync(auth, original, { flag: "wx" });
+
+	const setup = await page.request.patch("/api/settings/harness", {
+		data: {
+			harness: "opencode",
+			binaryPaths: { opencode: binary },
+			models: { opencode: model },
+			threadTitles: { enabled: false },
+		},
+	});
+	expect(setup.status(), await setup.text()).toBe(200);
+	await visit(page, "/settings?tab=agent&agent=opencode", "agent-instances");
+	const label = "OpenCode isolated";
+	await page.getByTestId("agent-instance-label").fill(label);
+	const created = page.waitForResponse(
+		(response) =>
+			response.url().endsWith("/api/settings/agent-instances") &&
+			response.request().method() === "POST",
+	);
+	await page.getByTestId("agent-instance-create").click();
+	const response = await created;
+	expect(response.status(), await response.text()).toBe(200);
+	const instance = (await response.json()) as Instance;
+	expect(instance.label).toBe(label);
+	await check(page, instance, "Ready");
+	await sendFromComposer(page, instance.id, "Reply with exactly ISOLATED_OK");
+	await expect(
+		page.getByTestId("transcript").getByText("ISOLATED_OK", { exact: true }),
+	).toBeVisible({ timeout: 60_000 });
+	const id = new URL(page.url()).pathname.split("/").at(-1);
+	await expect
+		.poll(
+			async () => {
+				const thread = await page.request.get(`/api/investigations/${id}`);
+				if (!thread.ok())
+					throw new Error(`Reading thread returned ${thread.status()}`);
+				return thread.json();
+			},
+			{ timeout: 30_000 },
+		)
+		.toMatchObject({ agentInstance: instance.id, model, status: "completed" });
+	expect(readFileSync(auth)).toEqual(original);
+	expect(statSync(join(instance.home, "data", "opencode")).isDirectory()).toBe(
+		true,
+	);
 });

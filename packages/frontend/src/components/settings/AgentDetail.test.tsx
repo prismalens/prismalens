@@ -1203,7 +1203,7 @@ describe("AgentDetail isolated instances (#1398)", () => {
 	const draw = (id: HarnessId) =>
 		act(async () => root.render(<AgentDetail id={id} />));
 
-	it("shows Instances for installed Claude Code and Codex, and hides it for uninstalled Codex and installed OpenCode", async () => {
+	it("shows Instances for installed Claude Code, Codex and OpenCode and hides it for uninstalled Codex", async () => {
 		const statuses = mockHarnesses.map((harness) => harness.installed);
 		try {
 			await draw("claude-code");
@@ -1220,7 +1220,37 @@ describe("AgentDetail isolated instances (#1398)", () => {
 			).toHaveLength(1);
 			mockHarnesses[2].installed = true;
 			await draw("opencode");
-			expect(query("agent-instances")).toBeNull();
+			expect(
+				container.querySelectorAll('[data-testid="agent-instances"]'),
+			).toHaveLength(1);
+		} finally {
+			mockHarnesses.forEach((harness, index) => {
+				harness.installed = statuses[index];
+			});
+		}
+	});
+
+	it("renders the OpenCode instance note and version refusal with their exact text", async () => {
+		const statuses = mockHarnesses.map((harness) => harness.installed);
+		try {
+			mockHarnesses[2].installed = true;
+			mockInstances = [
+				{
+					...base,
+					harness: "opencode",
+					note: "Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+					versionRefusal:
+						"OpenCode 2.5.1 isolated instances need the tested 1.19 release.",
+				},
+			];
+			await draw("opencode");
+			const row = get("agent-instance-work");
+			expect(query("agent-instance-note-work", row)?.textContent).toBe(
+				"Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+			);
+			expect(query("agent-instance-version-work", row)?.textContent).toBe(
+				"OpenCode 2.5.1 isolated instances need the tested 1.19 release.",
+			);
 		} finally {
 			mockHarnesses.forEach((harness, index) => {
 				harness.installed = statuses[index];

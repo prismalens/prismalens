@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
 	agentCommand,
 	installChannelOf,
+	instanceNote,
+	instanceVersionRefusal,
 	signInCommand,
 	updateRoute,
 	versionVsTested,
@@ -150,6 +152,51 @@ describe("agentCommand (#1180)", () => {
 
 	it("signInCommand is agentCommand over the row's sign-in args", () => {
 		expect(signInCommand(claude, { platform: "linux" })).toBe("claude auth login");
+	});
+});
+
+describe("OpenCode isolated instances (#1398)", () => {
+	const row = HARNESS_REGISTRY.opencode;
+
+	it.each(["login", "logout"])("stages isolated OpenCode auth %s on POSIX and Windows", (action) => {
+		const args = action === "login" ? row.signInArgs : row.signOutArgs;
+		if (!args) throw new Error(`OpenCode has no ${action} command`);
+		expect(agentCommand(row, args, { instanceHome: "/instance home", platform: "linux" })).toBe(
+			"unset OPENCODE_AUTH_CONTENT OPENCODE_DB ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY GOOGLE_GENERATIVE_AI_API_KEY GOOGLE_API_KEY OPENROUTER_API_KEY; " +
+				`XDG_DATA_HOME='/instance home/data' opencode auth ${action}`,
+		);
+		expect(agentCommand(row, args, { instanceHome: "C:\\instance home", platform: "win32" })).toBe(
+			"Remove-Item Env:OPENCODE_AUTH_CONTENT, Env:OPENCODE_DB, Env:ANTHROPIC_API_KEY, Env:OPENAI_API_KEY, Env:GEMINI_API_KEY, Env:GOOGLE_GENERATIVE_AI_API_KEY, Env:GOOGLE_API_KEY, Env:OPENROUTER_API_KEY -ErrorAction Ignore; " +
+				`$env:XDG_DATA_HOME='C:\\instance home\\data'; opencode auth ${action}`,
+		);
+	});
+
+	it("lists only reaching keys, in uppercase, sorted and without duplicates", () => {
+		expect(instanceNote(row, { HOME: "/host" })).toBe(
+			"Own saved logins. Your OpenCode config still applies.",
+		);
+		expect(instanceNote(row, { GROQ_API_KEY: "host", groq_api_key: "host", OPENAI_API_KEY: "cleared" })).toBe(
+			"Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: GROQ_API_KEY.",
+		);
+		expect(instanceNote(row, { Z_API_KEY: "z", a_api_key: "a" })).toBe(
+			"Own saved logins. Your OpenCode config still applies, and these keys from your environment still reach it: A_API_KEY, Z_API_KEY.",
+		);
+		expect(instanceNote(HARNESS_REGISTRY.codex, {})).toBeNull();
+	});
+
+	it.each([
+		["2.5.1", "OpenCode 2.5.1 isolated instances need the tested 1.19 release."],
+		["opencode 2.5.1", "OpenCode 2.5.1 isolated instances need the tested 1.19 release."],
+		["1.19.2", null],
+		["opencode 1.19.2", null],
+		[null, null],
+		["garbage", null],
+	] as const)("returns the OpenCode isolated instance version refusal for %s", (version, expected) => {
+		expect(instanceVersionRefusal(row, version)).toBe(expected);
+	});
+
+	it("returns no version refusal for Codex", () => {
+		expect(instanceVersionRefusal(HARNESS_REGISTRY.codex, "2.5.1")).toBeNull();
 	});
 });
 

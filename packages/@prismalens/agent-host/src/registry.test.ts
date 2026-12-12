@@ -332,6 +332,15 @@ describe("rewind facts (#1193)", () => {
 });
 
 describe("isolated instance credentials (#1398)", () => {
+	it("declares instance homes only for Claude Code and Codex config and OpenCode data", () => {
+		const homes = Object.fromEntries(
+			Object.entries(AGENT_REGISTRY)
+				.filter(([, row]) => row.instanceHome !== undefined)
+				.map(([id, row]) => [id, row.instanceHome]),
+		);
+		expect(homes).toEqual({ "claude-code": "configDir", codex: "configDir", opencode: "dataDir" });
+	});
+
 	it("Claude Code declares its inherited endpoint, clears API and OAuth overrides, and keeps Anthropic config under the instance home", () => {
 		const credentials = AGENT_REGISTRY["claude-code"].instanceCredentials;
 		expect(credentials?.unset).toContain("ANTHROPIC_API_KEY");
