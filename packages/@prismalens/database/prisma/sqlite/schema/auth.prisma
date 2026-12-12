@@ -165,7 +165,7 @@ model PushSubscription {
 model PushOutbox {
   id              String    @id @default(uuid())
   kind            String // finding_ready | run_failed | ask_waiting | ask_refused
-  investigationId String
+  investigationId String @map("threadId")
   askId           String?
   createdAt       DateTime  @default(now())
   deliveredAt     DateTime?

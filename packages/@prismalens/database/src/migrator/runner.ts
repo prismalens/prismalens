@@ -50,6 +50,13 @@ import {
 const MIGRATIONS_TABLE = "_prisma_migrations";
 /** First migration of the pre-0.5.0 lineage; its presence marks a pre-release database. */
 export const PRE_RELEASE_INIT = "20260803122809_init";
+/** First migration of the 0.5 lineage, cut to one baseline at 0.6.0 (#1468). */
+export const RELEASE_05_INIT = "20260911192405_init";
+/** Each retired lineage's first migration, and the version that replaced its history. */
+const RETIRED_LINEAGES: ReadonlyArray<{ init: string; replacedAt: string }> = [
+	{ init: PRE_RELEASE_INIT, replacedAt: "0.5.0" },
+	{ init: RELEASE_05_INIT, replacedAt: "0.6.0" },
+];
 
 /**
  * Verbatim copy of the columns Prisma's migration engine creates for SQLite,
@@ -78,7 +85,7 @@ const LOCK_RETRY_DELAY_MS = 250;
 
 /** Why a migration run refused to proceed. Stable strings — logged and asserted on. */
 export type MigrationErrorCode =
-	/** The database was created by a pre-0.5.0 build; its lineage was reset once, at 0.5.0. */
+	/** The database was created by a build whose lineage was since reset (at 0.5.0 and at 0.6.0). */
 	| "pre-release-database"
 	/** The database records migrations this build does not ship. */
 	| "version-skew"
@@ -189,15 +196,17 @@ function assertHistoryIsCompatible(
 
 	const settled = ledger.filter((row) => row.rolled_back_at === null);
 
-	// The lineage was squashed to one `init` at 0.5.0 (#337, 2026-09-11), when every
-	// earlier version was deprecated and no stranger's database existed. A pre-0.5.0
+	// The lineage was squashed at 0.5.0 (#337) and again at 0.6.0 (#1468). A retired
 	// ledger is recognisable by its first migration; refuse it by name so the
 	// operator hears what the file is, not a checksum.
-	if (settled.some((row) => row.migration_name === PRE_RELEASE_INIT)) {
+	const retired = RETIRED_LINEAGES.find(({ init }) =>
+		settled.some((row) => row.migration_name === init),
+	);
+	if (retired) {
 		throw new MigrationError(
 			"pre-release-database",
-			`The database at ${databaseFile} was created by a PrismaLens version before 0.5.0, whose ` +
-				`migration history was replaced at 0.5.0. Nothing was applied. Those pre-release versions are ` +
+			`The database at ${databaseFile} was created by a PrismaLens version before ${retired.replacedAt}, whose ` +
+				`migration history was replaced at ${retired.replacedAt}. Nothing was applied. Those versions are ` +
 				`deprecated and their databases do not upgrade: move the file aside, or point ` +
 				`PRISMALENS_HOME at a different directory to start fresh.`,
 		);

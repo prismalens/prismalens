@@ -47,6 +47,7 @@ import {
 	prune,
 	readPointer,
 	retryAfterMs,
+	skewMessage,
 	TARGETS,
 	tryLock,
 } from "./launcher.mjs";
@@ -1068,4 +1069,58 @@ test("a mirror that never answers is dropped after its idle timeout, not after t
 	assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`);
 	assert.equal(logs.length, 1);
 	assert.match(logs[0], /^couldn't reach 127\.0\.0\.1:\d+ /);
+});
+
+test("retired migration histories explain that the database cannot upgrade", () => {
+	const file = "workspace/data/prismalens.db";
+	const want = { version: "0.6.0" };
+	const current = { channel: "nightly", version: "0.5.7" };
+	assert.equal(
+		skewMessage(file, want, ["20260803122809_init"], current),
+		`${file} was created by a PrismaLens version whose migration history was replaced before 0.6.0; it does not upgrade. Nothing was changed: this copy stays on nightly 0.5.7. To go to 0.6.0 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+	);
+	assert.equal(
+		skewMessage(file, want, ["20260911192405_init"], undefined),
+		`${file} was created by a PrismaLens version whose migration history was replaced before 0.6.0; it does not upgrade. Nothing was changed: this copy stays on its current version. To go to 0.6.0 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+	);
+});
+
+test("a switch refuses a retired ledger without changing the pointer or database", async () => {
+	const { dir, bin, mirror, cache } = setup();
+	const { url } = release(mirror, "0.5.6", {
+		migrations: ["20261001000000_init"],
+	});
+	const env = {
+		PRISMALENS_INSTALL_DIR: dirname(cache),
+		PRISMALENS_RELEASE_BASE_URL: url,
+	};
+	assert.equal((await launch(bin, ["--exit", "0"], env)).status, 0);
+	const pointer = readPointer(cache, HOST);
+	const workspace = join(dir, "ws");
+	mkdirSync(join(workspace, "data"), { recursive: true });
+	writeFileSync(
+		join(workspace, "home.json"),
+		JSON.stringify({
+			format: 1,
+			instanceId: "00000000-0000-4000-8000-000000000001",
+			port: 3000,
+			createdBy: "0.5.0",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+	);
+	const file = join(workspace, "data", "prismalens.db");
+	database(file, ["20260911192405_init"]);
+	const before = readFileSync(file);
+	const result = await launch(
+		bin,
+		["--launcher-switch", "stable", "--home", workspace],
+		env,
+	);
+	assert.equal(result.status, 1);
+	assert.equal(
+		result.stderr.trim(),
+		`prismalens: ${file} was created by a PrismaLens version whose migration history was replaced before 0.5.6; it does not upgrade. Nothing was changed: this copy stays on stable 0.5.6. To go to 0.5.6 anyway, move the file aside or point PRISMALENS_HOME at a different directory, then switch again.`,
+	);
+	assert.deepEqual(readPointer(cache, HOST), pointer);
+	assert.deepEqual(readFileSync(file), before);
 });

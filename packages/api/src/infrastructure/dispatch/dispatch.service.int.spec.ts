@@ -112,7 +112,7 @@ beforeAll(async () => {
 			Date.now(),
 		);
 		await raw.$executeRawUnsafe(
-			`INSERT INTO "investigations" ("id","incidentId","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?,?)`,
+			`INSERT INTO "threads" ("id","incidentId","status","kind","harness","acpSessionId","workspace","updatedAt") VALUES (?,?,?,?,?,?,?,?)`,
 			id,
 			incidentId,
 			"pending",
@@ -123,7 +123,7 @@ beforeAll(async () => {
 			Date.now(),
 		);
 		await raw.$executeRawUnsafe(
-			`INSERT INTO "jobs" ("id","investigationId","incidentId","payload","status","updatedAt") VALUES (?,?,?,?,?,?)`,
+			`INSERT INTO "jobs" ("id","threadId","incidentId","payload","status","updatedAt") VALUES (?,?,?,?,?,?)`,
 			`job-legacy-${form}`,
 			id,
 			incidentId,
