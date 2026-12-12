@@ -66,12 +66,22 @@ export function pinnedAt(row, pins, adapters) {
 	};
 }
 
-/** Each row's facts not checked on its pins: `[{ id, facts: ["name (via, checked on …)"] }]`. */
+/** Each row's facts not checked on its pins: `[{ id, facts: ["name (via, checked on …)"], defs, channel, adapterPackage }]`. */
 export function stale(registry, pins, adapters, staleFacts) {
 	return Object.values(registry).flatMap((row) => {
 		const at = pinnedAt(row, pins, adapters);
 		const facts = at ? staleFacts(row.facts, at) : [];
-		return facts.length ? [{ id: row.id, facts, defs: row.facts }] : [];
+		return facts.length
+			? [
+					{
+						id: row.id,
+						facts,
+						defs: row.facts,
+						channel: row.channel,
+						adapterPackage: row.adapterPackage,
+					},
+				]
+			: [];
 	});
 }
 
