@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import { openHome } from "@prismalens/config";
 import { defineBddConfig } from "playwright-bdd";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
 import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
@@ -141,6 +142,8 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 	// own migrations at boot and starts genuinely empty — that IS the first-run
 	// journey, so seeding it would destroy the thing under test.
 	for (const stack of stacks) {
+		// The home is opened (home.json) before the harness puts its fake agent in it.
+		openHome(stack.workspaceDir);
 		mkdirSync(join(stack.workspaceDir, "harness-bin"), { recursive: true });
 		installFakeAgent(join(stack.workspaceDir, "harness-bin"), {
 			session: "success",
