@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
@@ -491,14 +491,18 @@ describe("git-spawn", () => {
 
 	it("git probes ignore the config of a checkout containing the home", async () => {
 		const root = mkdtempSync(join(tmpdir(), "pl-git-ceiling-"));
+		const machineHome = mkdtempSync(join(tmpdir(), "pl-git-machine-"));
 		try {
+			writeFileSync(join(machineHome, ".gitconfig"), "[user]\n\tname = machine-name\n");
 			execFileSync("git", ["init", root]);
 			execFileSync("git", ["config", "user.name", "checkout-local"], { cwd: root });
+			vi.stubEnv("HOME", machineHome);
 			vi.stubEnv("PRISMALENS_HOME", join(root, "home"));
-			await expect(gitConfigRead(["config", "--get", "user.name"])).rejects.toMatchObject({ exitCode: 1 });
+			expect((await gitConfigRead(["config", "--get", "user.name"])).stdout.trim()).toBe("machine-name");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(root, { recursive: true, force: true });
+			rmSync(machineHome, { recursive: true, force: true });
 		}
 	});
 

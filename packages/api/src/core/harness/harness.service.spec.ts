@@ -4,7 +4,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { homePaths } from "@prismalens/config";
+import { homePaths, openHome } from "@prismalens/config";
 import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
@@ -480,6 +480,22 @@ describe("HarnessService", () => {
 	});
 
 	describe("getStatus", () => {
+		it("returns all agent ids when the home tmp path is a file", async () => {
+			const home = mkdtempSync(join(tmpdir(), "harness-status-home-"));
+			try {
+				openHome(home);
+				writeFileSync(join(home, "tmp"), "occupied");
+				vi.stubEnv("PRISMALENS_HOME", home);
+				const status = await service().getStatus();
+				expect(status.harnesses.map((h) => h.id)).toEqual([
+					"opencode", "claude-code", "codex", "cursor", "antigravity", "copilot", "grok", "local",
+				]);
+			} finally {
+				vi.unstubAllEnvs();
+				rmSync(home, { recursive: true, force: true });
+			}
+		});
+
 		it("carries each installed agent's update, sign-out and account lines from AgentUpdatesService (#1180)", async () => {
 			process.env.PATH = pathWith("opencode");
 			const updates = {
