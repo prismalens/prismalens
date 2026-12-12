@@ -28,6 +28,7 @@ import {
 } from "./registry/index.js";
 import {
 	GITHUB_TOKEN_VARS,
+	hostNameReaches,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
@@ -73,6 +74,24 @@ function plan(over: Partial<PlanLaunchInput> = {}) {
 		...over,
 	});
 }
+
+describe("hostNameReaches", () => {
+	it("applies both environment floors and refuses PrismaLens variables under either floor", () => {
+		const inherited: LaunchPolicy = {
+			...POLICY,
+			floor: { mode: "inherit-minus-own-secrets", ownSecrets: {} },
+		};
+		const strict: LaunchPolicy = {
+			...POLICY,
+			floor: { mode: "allowlist", extraAllow: ["PRISMALENS_X_API_KEY"] },
+		};
+		expect(hostNameReaches(inherited, "GROQ_API_KEY")).toBe(true);
+		expect(hostNameReaches(inherited, "PRISMALENS_X_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "GROQ_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "PRISMALENS_X_API_KEY")).toBe(false);
+		expect(hostNameReaches(strict, "PATH")).toBe(true);
+	});
+});
 
 describe("planLaunch env", () => {
 	it("keeps GEMINI_CLI_HOME for Gemini CLI on the local agent under the allowlist floor", () => {

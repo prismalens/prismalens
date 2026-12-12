@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
 	agentCommand,
@@ -162,7 +163,7 @@ describe("OpenCode isolated instances (#1398)", () => {
 		const args = action === "login" ? row.signInArgs : row.signOutArgs;
 		if (!args) throw new Error(`OpenCode has no ${action} command`);
 		expect(agentCommand(row, args, { instanceHome: "/instance home", platform: "linux" })).toBe(
-			"unset OPENCODE_AUTH_CONTENT OPENCODE_DB ANTHROPIC_API_KEY OPENAI_API_KEY GEMINI_API_KEY GOOGLE_GENERATIVE_AI_API_KEY GOOGLE_API_KEY OPENROUTER_API_KEY; " +
+			"for v in $(env | cut -d= -f1 | grep -ixE 'OPENCODE_AUTH_CONTENT|OPENCODE_DB|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_GENERATIVE_AI_API_KEY|GOOGLE_API_KEY|OPENROUTER_API_KEY'); do unset \"$v\"; done; " +
 				`XDG_DATA_HOME='/instance home/data' opencode auth ${action}`,
 		);
 		expect(agentCommand(row, args, { instanceHome: "C:\\instance home", platform: "win32" })).toBe(
@@ -170,6 +171,27 @@ describe("OpenCode isolated instances (#1398)", () => {
 				`$env:XDG_DATA_HOME='C:\\instance home\\data'; opencode auth ${action}`,
 		);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"clears mixed-case auth variables and sets the instance data folder (requires POSIX sh, skipped on Windows)",
+		() => {
+			const instanceHome = "/instance home";
+			const readEnv =
+				"process.stdout.write(JSON.stringify([process.env.opencode_db, process.env.Anthropic_Api_Key, process.env.XDG_DATA_HOME]))";
+			const line = agentCommand(row, ["-e", readEnv], {
+				binaryPath: process.execPath,
+				instanceHome,
+				platform: process.platform,
+			});
+			if (!line) throw new Error("OpenCode has no staged command");
+			const output = execFileSync(
+				"sh",
+				["-c", `export opencode_db=x Anthropic_Api_Key=y; ${line}`],
+				{ encoding: "utf8" },
+			);
+			expect(JSON.parse(output)).toEqual([null, null, `${instanceHome}/data`]);
+		},
+	);
 
 	it("lists only reaching keys, in uppercase, sorted and without duplicates", () => {
 		expect(instanceNote(row, { HOME: "/host" })).toBe(
@@ -378,7 +400,7 @@ describe("isolated agent auth commands (#1398)", () => {
 				instanceHome: "/home/Work account",
 			}),
 		).toBe(
-			"unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN; CLAUDE_CONFIG_DIR='/home/Work account' ANTHROPIC_CONFIG_DIR='/home/Work account/anthropic' claude auth login",
+			"for v in $(env | cut -d= -f1 | grep -ixE 'ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN'); do unset \"$v\"; done; CLAUDE_CONFIG_DIR='/home/Work account' ANTHROPIC_CONFIG_DIR='/home/Work account/anthropic' claude auth login",
 		);
 		expect(agentCommand(claude, ["auth", "login"], opts)).toBe(
 			"CLAUDE_CONFIG_DIR=/external claude auth login",
@@ -396,6 +418,6 @@ describe("isolated agent auth commands (#1398)", () => {
 				platform: "linux",
 				instanceHome: "/home/Work account",
 			}),
-		).toBe("unset CODEX_API_KEY OPENAI_API_KEY; CODEX_HOME='/home/Work account' codex logout");
+		).toBe("for v in $(env | cut -d= -f1 | grep -ixE 'CODEX_API_KEY|OPENAI_API_KEY'); do unset \"$v\"; done; CODEX_HOME='/home/Work account' codex logout");
 	});
 });
