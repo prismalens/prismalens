@@ -13,6 +13,7 @@ import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Empty } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useOperator } from "@/hooks/use-operator";
 import { orpc } from "@/lib/api/orpc-client";
 
 /** The one line on the first-run strip and the Settings row (#673 w45), from the registry. */
@@ -47,8 +48,10 @@ export function useTelemetrySettings() {
  */
 export function TelemetryConsent() {
 	const { query, update } = useTelemetrySettings();
+	// Only the owner may answer (the PUT is owner-only), so a paired device sees no prompt.
+	const { managesPairing: owner } = useOperator();
 	const data = query.data;
-	if (!data || data.choice !== null || data.forcedOff) return null;
+	if (!owner || !data || data.choice !== null || data.forcedOff) return null;
 	return (
 		<div
 			className="pool mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-body text-text-2"
@@ -115,6 +118,26 @@ export function TelemetrySettings() {
 					>
 						{settings?.forcedOff ? (
 							<span className="text-meta text-text-3">Locked off</span>
+						) : settings?.choice === null ? (
+							// Unanswered: either answer in one write, so declining never passes through on.
+							<div className="flex shrink-0 items-center gap-1">
+								<Button
+									size="sm"
+									variant="secondary"
+									disabled={update.isPending}
+									onClick={() => update.mutate({ choice: "on" })}
+								>
+									Share
+								</Button>
+								<Button
+									size="sm"
+									variant="secondary"
+									disabled={update.isPending}
+									onClick={() => update.mutate({ choice: "off" })}
+								>
+									Don't share
+								</Button>
+							</div>
 						) : (
 							<Switch
 								id="telemetry-enabled"

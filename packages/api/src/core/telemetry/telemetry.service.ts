@@ -421,19 +421,22 @@ export class TelemetryService
 	async checkInstallActive(): Promise<void> {
 		try {
 			// Setup can finish before anyone chooses, so it is reported at the first send.
-			if (await this.mark((s) => !s.setupReported, { setupReported: true })) {
-				await this.capture("setup_completed", {});
-			}
+			await this.markAndSend(
+				(s) => !s.setupReported,
+				{ setupReported: true },
+				"setup_completed",
+				{},
+			);
 			// One clock read: a write that crosses midnight must stamp the day it marked.
 			const at = this.now();
 			const today = utcDayString(at);
-			if (
-				await this.mark((s) => s.lastActiveDay !== today, {
-					lastActiveDay: today,
-				})
-			) {
-				await this.capture("install_active", {}, at);
-			}
+			await this.markAndSend(
+				(s) => s.lastActiveDay !== today,
+				{ lastActiveDay: today },
+				"install_active",
+				{},
+				at,
+			);
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
@@ -445,17 +448,39 @@ export class TelemetryService
 		return run;
 	}
 
-	/** Writes only the marker fields, onto the row as it is now, while sending is allowed. */
-	private mark(
+	/**
+	 * Marks a once-only event and sends it in one queued step, so an opt-out
+	 * queued between them can never leave the marker set with nothing sent.
+	 */
+	private markAndSend<E extends TelemetryEvent>(
 		due: (stored: StoredTelemetry) => boolean,
 		marker: Partial<StoredTelemetry>,
-	): Promise<boolean> {
+		event: E,
+		props: TelemetryEventProps[E],
+		at?: Date,
+	): Promise<void> {
 		return this.serial(async () => {
 			const stored = await this.read();
-			if (!this.canSend(stored) || !due(stored)) return false;
+			if (!this.canSend(stored) || !due(stored)) return;
 			await this.write({ ...stored, ...marker });
-			return true;
+			await this.send(event, props, at);
 		});
+	}
+
+	/** Sends once per key, and only a send consent allows records the key. */
+	private async onceAndSend<E extends TelemetryEvent>(
+		key: string,
+		event: E,
+		props: TelemetryEventProps[E],
+	): Promise<void> {
+		try {
+			await this.serial(async () => {
+				if (!this.canSend(await this.read()) || !this.once(key)) return;
+				await this.send(event, props);
+			});
+		} catch (e) {
+			this.logger.debug(`telemetry skipped: ${String(e)}`);
+		}
 	}
 
 	private async read(): Promise<StoredTelemetry | null> {
@@ -530,7 +555,7 @@ export class TelemetryService
 	}
 
 	async update(patch: UpdateTelemetrySettings): Promise<TelemetrySettings> {
-		await this.serial(async () => {
+		const turnedOn = await this.serial(async () => {
 			const stored = await this.read();
 			await this.write({
 				...stored,
@@ -538,8 +563,18 @@ export class TelemetryService
 				choice: patch.choice,
 				chosenAt: this.now().toISOString(),
 			});
+			return patch.choice === "on" && stored?.choice !== "on";
 		});
-		return this.getSettings();
+		// Setup and today's activity go out with the opt-in, not at the next hourly check.
+		if (turnedOn) void this.checkInstallActive();
+		// The saved answer is the response; a failed read-back must not report a saved write as failed.
+		const forcedOff = telemetryForcedOff(this.env);
+		return {
+			choice: patch.choice,
+			enabled: patch.choice === "on" && !forcedOff,
+			forcedOff,
+			recentlySent: [...this.recentlySentBuffer],
+		};
 	}
 
 	/** Report a terminal state once per investigation. */
@@ -548,21 +583,23 @@ export class TelemetryService
 		state: InvestigationState,
 		options: { startedAt?: Date | null; error?: string | null } = {},
 	): Promise<void> {
-		if (!this.once(`finished:${investigationId}`)) return;
 		const startedAt = options.startedAt?.getTime();
-		await this.capture("investigation_finished", {
-			state,
-			duration_bucket: durationBucket(
-				startedAt ? clock.now() - startedAt : Number.NaN,
-			),
-			error_class: classifyError(state, options.error),
-		});
+		await this.onceAndSend(
+			`finished:${investigationId}`,
+			"investigation_finished",
+			{
+				state,
+				duration_bucket: durationBucket(
+					startedAt ? clock.now() - startedAt : Number.NaN,
+				),
+				error_class: classifyError(state, options.error),
+			},
+		);
 	}
 
 	/** Report a report being looked at once per investigation, not once per poll. */
 	async captureReportViewed(investigationId: string): Promise<void> {
-		if (!this.once(`viewed:${investigationId}`)) return;
-		await this.capture("report_viewed", {});
+		await this.onceAndSend(`viewed:${investigationId}`, "report_viewed", {});
 	}
 
 	/**
@@ -572,10 +609,12 @@ export class TelemetryService
 	 */
 	async captureFirstWebhook(provider: WebhookProvider): Promise<void> {
 		try {
-			const due = await this.mark((s) => !s.firstWebhookReported, {
-				firstWebhookReported: true,
-			});
-			if (due) await this.capture("first_webhook_received", { provider });
+			await this.markAndSend(
+				(s) => !s.firstWebhookReported,
+				{ firstWebhookReported: true },
+				"first_webhook_received",
+				{ provider },
+			);
 		} catch (e) {
 			this.logger.debug(`telemetry skipped: ${String(e)}`);
 		}
