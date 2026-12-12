@@ -163,13 +163,18 @@ export function CommandLine({ command }: { command: string }) {
 	);
 }
 
-/** `pl reset` for the folder shown, quoted for the host's shell: a plain one resets the terminal's default. */
+/**
+ * `pl reset` for the folder shown, quoted for the host's shell: a plain one resets the terminal's default.
+ * Windows double quotes work in cmd and PowerShell, except that PowerShell expands `$` and backticks in them.
+ */
 export function resetCommand(about: About): string {
 	const dir = about.workspaceDir;
 	const quoted =
-		about.runtime?.platform === "win32"
-			? `"${dir}"`
-			: `'${dir.replace(/'/g, "'\\''")}'`;
+		about.runtime?.platform !== "win32"
+			? `'${dir.replace(/'/g, "'\\''")}'`
+			: /[$`]/.test(dir)
+				? `'${dir.replace(/'/g, "''")}'`
+				: `"${dir}"`;
 	return `pl reset --home ${quoted}`;
 }
 
