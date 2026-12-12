@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import {
 	hostNameReaches,
+	instanceSideEnv,
 	isolationContext,
 	type LaunchPolicy,
 	versionOf,
@@ -899,17 +900,24 @@ export class HarnessService implements OnApplicationBootstrap {
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
-		if (inst.id && row.instanceCredentials?.versions) {
+		const settings = await this.getSettings();
+		if (inst.id && inst.home && row.instanceCredentials?.versions) {
 			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
 			const live = await versionOf(
-				(await this.getSettings()).binaryPaths?.[id] ?? row.binary,
+				settings.binaryPaths?.[id] ?? row.binary,
+				5_000,
+				instanceSideEnv(
+					row,
+					inst.home,
+					prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
+					process.env,
+				),
 			);
 			const refusal = live
 				? instanceVersionRefusal(row, live)
 				: this.versionRefusal({ id: inst.id, harness: id });
 			if (refusal) throw new HarnessSettingsError(refusal);
 		}
-		const settings = await this.getSettings();
 		return this.runtimeOf(inst, settings, await this.readEnv());
 	}
 

@@ -480,6 +480,23 @@ export function hostNameReaches(policy: LaunchPolicy, name: string): boolean {
 	return [...SAFE_ENV_ALLOWLIST, ...(floor.extraAllow ?? [])].includes(name);
 }
 
+/** The env an isolated instance's side process, such as `--version`, gets: what the policy lets through, no `unset` name, its `dirs` set (#1398). */
+export function instanceSideEnv(
+	row: Pick<AgentDescriptor, "instanceCredentials">,
+	home: string,
+	policy: LaunchPolicy,
+	hostEnv: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+	const foreign = refusal(row.instanceCredentials?.unset ?? []);
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(hostEnv))
+		if (value !== undefined && !foreign(key) && hostNameReaches(policy, key))
+			env[key] = value;
+	for (const [key, rel] of Object.entries(row.instanceCredentials?.dirs ?? {}))
+		env[key] = join(home, rel);
+	return env;
+}
+
 /** The row's JSON config files with the level's overlay merged into each. */
 function levelFiles(
 	files: Record<string, string>,
