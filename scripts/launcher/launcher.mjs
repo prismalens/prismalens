@@ -142,14 +142,40 @@ export function homeRefusal(home) {
 		return `${home} cannot be read: ${error.message}. Nothing was changed.`;
 	}
 	if (entries.includes("home.json")) {
-		let format;
+		const file = path.join(home, "home.json");
+		const damaged = (why) =>
+			`${file} ${why}; set PRISMALENS_HOME to another folder, or restore the file. Nothing was changed.`;
+		let raw;
 		try {
-			format = JSON.parse(
-				fs.readFileSync(path.join(home, "home.json"), "utf8"),
-			)?.format;
-		} catch {}
+			raw = fs.readFileSync(file, "utf8");
+		} catch (error) {
+			return damaged(`cannot be read (${error.code ?? error.message})`);
+		}
+		let m;
+		try {
+			m = JSON.parse(raw);
+		} catch {
+			return damaged("is not JSON");
+		}
+		const format = m?.format;
 		if (Number.isInteger(format) && format > 1)
 			return `This PrismaLens home at ${home} was made by a newer version (format ${format}); open it with that version or set PRISMALENS_HOME to another folder. Nothing was changed.`;
+		const port = m?.port;
+		if (
+			format !== 1 ||
+			typeof m.instanceId !== "string" ||
+			!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+				m.instanceId,
+			) ||
+			!Number.isInteger(port) ||
+			port < 1 ||
+			port > 65535 ||
+			typeof m.createdBy !== "string" ||
+			typeof m.createdAt !== "string"
+		)
+			return damaged(
+				'must hold {"format": 1, "instanceId": "<uuid>", "port": <1-65535>, "createdBy", "createdAt"}',
+			);
 		return null;
 	}
 	if (entries.every((name) => /^home\.json\.\d+\.tmp$/.test(name))) return null;

@@ -97,17 +97,8 @@ export default defineCommand({
 });
 
 async function setAside(): Promise<void> {
-	const { homePaths, LEGACY_LOCK_FILE, readLockFileState, setAsideHome } =
-		await import("@prismalens/config");
+	const { homePaths, setAsideHome } = await import("@prismalens/config");
 	const dir = homePaths(process.env, process.platform, { inspect: false }).home;
-	const lock = readLockFileState(resolve(dir, LEGACY_LOCK_FILE));
-	if (lock.kind === "held") {
-		consola.error(
-			`PrismaLens 0.5 is running on ${dir} (pid ${lock.owner.pid}); quit PrismaLens 0.5 first. Nothing was changed.`,
-		);
-		process.exit(1);
-		return;
-	}
 	try {
 		const to = setAsideHome(dir);
 		consola.success(

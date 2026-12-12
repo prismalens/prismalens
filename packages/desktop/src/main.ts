@@ -25,9 +25,7 @@ import {
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
-	LEGACY_LOCK_FILE,
 	openHome,
-	readLockFileState,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
@@ -1753,12 +1751,7 @@ async function refuseHome(home: {
 		app.quit();
 		return;
 	}
-	const lock = readLockFileState(join(home.legacy, LEGACY_LOCK_FILE));
 	try {
-		if (lock.kind === "held")
-			throw new Error(
-				`PrismaLens 0.5 is running on ${home.legacy} (pid ${lock.owner.pid}); quit PrismaLens 0.5 first. Nothing was changed.`,
-			);
 		setAsideHome(home.legacy);
 		app.relaunch();
 	} catch (error) {

@@ -251,10 +251,9 @@ const install = defineCommand({
 		const config = await loadConfig();
 		const { kind, unitPath, uid } = await manager(config);
 		const workspace = resolve(config.getAppDataDir());
-		const port =
-			explicitPort !== undefined
-				? Number(rawPort)
-				: config.openHome(workspace).port;
+		// Opened before the unit's log folder is made in it; an explicit port only overrides.
+		const stored = config.openHome(workspace).port;
+		const port = explicitPort !== undefined ? Number(rawPort) : stored;
 		const host =
 			(args.host ? String(args.host) : process.env.PRISMALENS_HOST) ||
 			undefined;

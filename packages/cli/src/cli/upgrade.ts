@@ -470,6 +470,13 @@ export default defineCommand({
 		// workspace is the one trialled and whose channel counts; `pl upgrade` takes no --home (#673 w54).
 		const service = config.installedService();
 		const workspace = service?.workspace ?? config.getAppDataDir();
+		// The service's home is checked like the CLI's own before anything is written in it.
+		try {
+			config.readHomeMarker(workspace);
+		} catch (error) {
+			consola.error(error instanceof Error ? error.message : String(error));
+			process.exit(1);
+		}
 
 		const owner = config.updateOwner();
 		const installedChannel = config.installedUpdateChannel(owner, current);

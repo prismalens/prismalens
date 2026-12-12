@@ -101,6 +101,7 @@ export {
 	legacyHomeMessage,
 	newerHomeMessage,
 	openHome,
+	parseMarker,
 	readHomeMarker,
 	resolvePort,
 	setAsideHome,

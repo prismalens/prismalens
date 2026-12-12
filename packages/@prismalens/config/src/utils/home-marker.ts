@@ -19,8 +19,10 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, parse, resolve } from "node:path";
 import { HomeRefusedError } from "./home-errors.js";
+import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
 
 export const HOME_FILE = "home.json";
 export const HOME_FORMAT = 1;
@@ -87,7 +89,8 @@ function isPort(value: unknown): value is number {
 	);
 }
 
-function parseMarker(home: string, raw: string): HomeState {
+/** Reads a `home.json` text as {@link inspectHome} does: open, or refused as newer or damaged. */
+export function parseMarker(home: string, raw: string): HomeState {
 	let parsed: Partial<HomeMarker> | null;
 	try {
 		parsed = JSON.parse(raw) as Partial<HomeMarker> | null;
@@ -249,10 +252,30 @@ export function setAsideName(home: string, now: Date = new Date()): string {
 }
 
 /**
- * Rename a refused 0.5 workspace to {@link setAsideName}, and nothing more. The caller checks
- * that no 0.5 process holds it. An existing destination is refused, never merged.
+ * Rename a refused 0.5 workspace to {@link setAsideName}, and nothing more. Refused: the user's
+ * home folder or a drive root, a 0.5 lock whose holder is alive or can't be told, and an
+ * existing destination (never merged).
  */
-export function setAsideHome(home: string, now: Date = new Date()): string {
+export function setAsideHome(
+	home: string,
+	now: Date = new Date(),
+	user: string = homedir(),
+): string {
+	const abs = resolve(home);
+	if (abs === parse(abs).root || abs === resolve(user))
+		throw new Error(
+			`${abs} is your home folder or a drive root, so PrismaLens won't move it; move its 0.5 files out yourself, or set PRISMALENS_HOME to another folder. Nothing was changed.`,
+		);
+	const lockPath = join(abs, LEGACY_LOCK_FILE);
+	const lock = readLockFileState(lockPath);
+	if (lock.kind === "held")
+		throw new Error(
+			`PrismaLens 0.5 is running on ${abs} (pid ${lock.owner.pid}); quit PrismaLens 0.5 first. Nothing was changed.`,
+		);
+	if (lock.kind === "undecidable" || lock.kind === "unreadable")
+		throw new Error(
+			`${lockPath} can't be read, so it's unknown whether PrismaLens 0.5 is running on ${abs}; quit PrismaLens 0.5, delete that file, and try again. Nothing was changed.`,
+		);
 	const state = inspectHome(home);
 	if (state.kind !== "refused" || state.error.kind !== "legacy")
 		throw new Error(
