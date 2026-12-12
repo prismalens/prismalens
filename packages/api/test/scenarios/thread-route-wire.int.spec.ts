@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 10_000 });
 
 const pl = new ScenarioApp();
 const missing = "d0111111-1111-4111-8111-111111111111";

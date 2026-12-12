@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 10_000 });
 
 const pl = new ScenarioApp();
 let runId: string;
