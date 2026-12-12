@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { reportCitedPaths } from "../lib/cited-paths.mjs";
+import { threadPath } from "../lib/thread-paths.mjs";
 import {
 	deliver,
 	ended,
@@ -88,7 +89,7 @@ async function investigatedAndResolved(target, ctx) {
 	ctx.log(`OK   investigation ${started.id} started on its own`);
 	const finished = await eventually(
 		async () => {
-			const body = await target.api(`/investigations/${started.id}`);
+			const body = await target.api(`${threadPath(started.id)}`);
 			return body.investigation ?? body;
 		},
 		ended,

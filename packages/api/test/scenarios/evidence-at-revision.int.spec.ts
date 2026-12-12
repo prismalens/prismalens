@@ -7,6 +7,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 921 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -35,7 +36,7 @@ beforeAll(async () => {
 		"the run the alert started",
 	);
 	const done = await eventually(
-		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`/investigations/${run.id}`),
+		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`${threadPath(run.id)}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to finish",
 		30_000,
@@ -49,7 +50,7 @@ afterAll(async () => {
 });
 
 const blobUrl = (id: string, sha: string, path: string) =>
-	`/investigations/${id}/blob?${new URLSearchParams({ sha, path })}`;
+	`${threadPath(id)}/blob?${new URLSearchParams({ sha, path })}`;
 
 describe("Evidence at its revision: GET /investigations/:id/blob", () => {
 	it("Given a finished run on a folder repo, When the operator opens a file it read, Then the blob at the recorded commit comes back", async () => {

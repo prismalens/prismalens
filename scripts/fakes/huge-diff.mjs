@@ -13,6 +13,7 @@ import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { threadPath } from "../lib/thread-paths.mjs";
 import { installFakeAgent, releaseRun } from "./fake-acp-agent.mjs";
 
 const TITLE = "Review the integration branch";
@@ -176,7 +177,7 @@ async function main() {
 	});
 	let cwd;
 	for (let i = 0; i < 240 && !cwd; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		cwd = run.status === "running" ? run.workspace?.cwd : undefined;
 		if (!cwd) await sleep(500);
 	}
@@ -187,7 +188,7 @@ async function main() {
 	wt("reset", "-q");
 	releaseRun(key, process.env.PRISMALENS_FAKES_STATE);
 	for (let i = 0; i < 240; i++) {
-		const run = await api(`/investigations/${id}`);
+		const run = await api(`${threadPath(id)}`);
 		if (!["pending", "running", "queued"].includes(run.status)) {
 			// Named last: a thread that has the title is one the head was applied to and the run released.
 			await api(`/threads/${id}/title`, {

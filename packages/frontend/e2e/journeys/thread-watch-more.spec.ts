@@ -4,6 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent, WorktreeChanges } from "@prismalens/contracts";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	hideQueryDevtools,
@@ -107,15 +108,15 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 		body: JSON.stringify(body),
 	});
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}`,
 		(route) => route.fulfill(json(row())),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/status`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/status`,
 		(route) => route.fulfill(json({ investigation: row(), job: null })),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/events`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/events`,
 		(route) => route.fulfill(json({ events: state.events, nextCursor: null })),
 	);
 	await serveThreadWindow(page, THREAD_ID, () => state.events);
@@ -136,11 +137,11 @@ async function serveThread(page: Page, state: ThreadState): Promise<void> {
 			: {}),
 	}));
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/changes`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/changes`,
 		(route) => route.fulfill(json(state.changes)),
 	);
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${THREAD_ID}/workspaces`,
+		(url) => url.pathname === `/api${threadPath(THREAD_ID)}/workspaces`,
 		(route) => route.fulfill(json({ workspaces: [], canEdit: false })),
 	);
 	if (state.repositoryId) {

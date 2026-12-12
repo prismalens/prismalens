@@ -11,6 +11,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 33_000 }); // slowest test 10684 ms on CI Linux; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -55,7 +56,7 @@ describe("Stopping PrismaLens closes its database last", () => {
 		await eventually(
 			() =>
 				pl.api<{ events: CanonicalEvent[] }>(
-					`/investigations/${run.id}/events?limit=200`,
+					`${threadPath(run.id)}/events?limit=200`,
 				),
 			(page) =>
 				page.events.some(

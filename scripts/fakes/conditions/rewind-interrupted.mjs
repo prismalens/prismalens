@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { loadSession } from "../fake-acp-agent.mjs";
 import { ACTIVE, arg, connect, events, startThread, waitFor } from "./lib.mjs";
 import { REPO_ROOT, writeStamp } from "./stamp.mjs";
@@ -82,7 +83,7 @@ async function main() {
 	if (!cwd || !repo) throw new Error("The thread has no worktree");
 	writeFileSync(join(cwd, "README.md"), "# shop\n\nEdited by hand.\n");
 	for (const text of ["Set the retries to 3", "Set the retries to 4"]) {
-		await api(`/investigations/${id}/messages`, {
+		await api(`${threadPath(id)}/messages`, {
 			method: "POST",
 			body: { text },
 		});

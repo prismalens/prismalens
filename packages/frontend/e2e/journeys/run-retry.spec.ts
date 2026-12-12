@@ -4,6 +4,10 @@
 
 import { expect, type Page } from "@playwright/test";
 import { isWorkflowTerminal } from "@prismalens/contracts";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	detail,
@@ -29,12 +33,17 @@ async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
 		(url) =>
 			url.pathname.startsWith("/api/incidents") ||
-			url.pathname.startsWith("/api/investigations"),
+			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`),
 		async (route) => {
 			if (route.request().method() !== "GET") return route.fallback();
 			const res = await route.fetch();
 			const body = await res.json().catch(() => null);
-			if (route.request().url().includes(`/api/investigations/${runId}`)) {
+			if (
+				route
+					.request()
+					.url()
+					.includes(`/api${threadPath(runId)}`)
+			) {
 				if (body) {
 					body.endReason = "interrupted";
 					body.error = "Not resumed: Resume after a restart is off.";
@@ -180,9 +189,7 @@ test.describe("Run strip retry (#1020)", () => {
 		};
 
 		await waitFor(async () => {
-			const r = await page.request.get(
-				`/api/investigations/${investigationId}`,
-			);
+			const r = await page.request.get(`/api${threadPath(investigationId)}`);
 			const run = (await r.json()) as {
 				status: string;
 				kind: string;

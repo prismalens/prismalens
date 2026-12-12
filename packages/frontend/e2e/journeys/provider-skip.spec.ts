@@ -3,6 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { visit, waitFor } from "../steps/product";
 
@@ -23,7 +24,7 @@ async function createCompletedThread(
 		investigationId: string;
 	};
 	await waitFor(async () => {
-		const r = await page.request.get(`/api/investigations/${investigationId}`);
+		const r = await page.request.get(`/api${threadPath(investigationId)}`);
 		const body = (await r.json()) as { status: string };
 		return body.status === "completed" ? body : undefined;
 	}, "initial thread to complete");
@@ -36,7 +37,7 @@ async function routeCutThread(
 	cause: "provider" | "restart",
 ) {
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${threadId}`,
+		(url) => url.pathname === `/api${threadPath(threadId)}`,
 		async (route) => {
 			if (route.request().method() !== "GET") return route.fallback();
 			const res = await route.fetch();
@@ -63,7 +64,7 @@ test.describe("L3-03: provider-refused skip choice and Undo (#1334)", () => {
 		const threadId = await createCompletedThread(page, unique);
 		const resumePosts: unknown[] = [];
 		await page.route(
-			(url) => url.pathname === `/api/investigations/${threadId}/resume`,
+			(url) => url.pathname === `/api${threadPath(threadId)}/resume`,
 			async (route) => {
 				resumePosts.push(route.request().postDataJSON());
 				await route.fulfill({
@@ -83,9 +84,7 @@ test.describe("L3-03: provider-refused skip choice and Undo (#1334)", () => {
 			dock.locator('button:not([data-testid="interrupted-dock-resume"])'),
 		).toHaveCount(0);
 
-		await page.unroute(
-			(url) => url.pathname === `/api/investigations/${threadId}`,
-		);
+		await page.unroute((url) => url.pathname === `/api${threadPath(threadId)}`);
 		await routeCutThread(page, threadId, "provider");
 		await visit(page, `/threads/${threadId}`);
 		await expect(dock).toBeVisible({ timeout: 15_000 });

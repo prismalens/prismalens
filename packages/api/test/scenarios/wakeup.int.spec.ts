@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type FakeAlertmanager, startFakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import type { ThreadLifecycleService } from "../../src/modules/threads/thread-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 53_000 }); // slowest test 17577 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -24,7 +25,7 @@ afterAll(async () => {
 });
 
 const events = async (id: string) =>
-	(await pl.api<{ events: CanonicalEvent[] }>(`/investigations/${id}/events?limit=200`)).events;
+	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
 
 describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 	it("Given pl_wakeup_schedule, When its time comes after the run ended, Then the thread resumes and the agent hears its own reason", async () => {
@@ -121,7 +122,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 		await eventually(async () => (await pl.investigation(run.id)).status, (s) => s === "completed", "the first turn ends", 60_000);
 		await pl.api(`/threads/${run.id}/settle`, { method: "POST", body: { settled: true } });
 		// The user reopens it with a message: new activity after the settle.
-		await pl.api(`/investigations/${run.id}/messages`, { method: "POST", body: { text: "Look again please", mode: "queue" } });
+		await pl.api(`${threadPath(run.id)}/messages`, { method: "POST", body: { text: "Look again please", mode: "queue" } });
 		await eventually(
 			async () => (await events(run.id)).some((e) => e.kind === "agent_step" && e.text.includes("Heard: Look again please")),
 			Boolean,

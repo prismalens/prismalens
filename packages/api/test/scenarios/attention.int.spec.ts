@@ -8,6 +8,7 @@ import type {
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 16_000 }); // slowest test 5298 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -23,7 +24,7 @@ let threadId: string;
 
 async function finished(id: string) {
 	await eventually(
-		() => pl.api<{ status: string }>(`/investigations/${id}`),
+		() => pl.api<{ status: string }>(`${threadPath(id)}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to end",
 		RUN_END_MS,
@@ -68,7 +69,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			method: "POST",
 			body: { threadId, visible: true },
 		});
-		await pl.api(`/investigations/${threadId}/messages`, {
+		await pl.api(`${threadPath(threadId)}/messages`, {
 			method: "POST",
 			body: { text: "fake-session:echo And the backoff?" },
 		});
@@ -91,7 +92,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 		const before = await pl.api<ThreadRead>(`/threads/${threadId}/read`);
 		expect(before).toEqual({ readAt: null, firstUnseen: null, newCount: 0 });
 		const page = await pl.api<{ events: Array<{ seq: number; branchId: string; kind: string }> }>(
-			`/investigations/${threadId}/events`,
+			`${threadPath(threadId)}/events`,
 		);
 		const last = page.events.at(-1);
 		const first = page.events[0];
@@ -129,7 +130,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 			"the first finish to be recorded",
 			RECORDED_MS,
 		);
-		await pl.api(`/investigations/${id}/messages`, {
+		await pl.api(`${threadPath(id)}/messages`, {
 			method: "POST",
 			body: { text: "fake-session:echo And the backoff?" },
 		});

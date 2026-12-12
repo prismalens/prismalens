@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ASKS_PORT } from "../../src/modules/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 56_000 }); // slowest test 18504 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -232,7 +233,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect(action?.state).toBe("pending");
 		// The caller's turn ends with the card still open.
 		await eventually(
-			() => pl.api<{ status: string }>(`/investigations/${asker}`),
+			() => pl.api<{ status: string }>(`${threadPath(asker)}`),
 			(i) => finished(i.status),
 			"the caller's turn to end",
 			60_000,
@@ -245,7 +246,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 			30_000,
 		);
 		expect(opened).toMatchObject({ ask: { requiresHost: true, source: { kind: "tool", tool: "pl_thread_start", requestId: "ask-cache" } } });
-		await pl.api(`/investigations/${asker}/asks/${action?.askId}`, {
+		await pl.api(`${threadPath(asker)}/asks/${action?.askId}`, {
 			method: "POST",
 			body: { askId: action?.askId, answer: { kind: "permission", decision: "approve" } },
 		});

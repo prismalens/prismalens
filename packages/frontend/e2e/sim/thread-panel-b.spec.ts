@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { THREAD_RECORDS_PATH } from "@prismalens/contracts/thread-paths";
 import { readSim } from "../bar/bar";
 
 /**
@@ -67,7 +68,7 @@ test.beforeAll(async ({ browser }) => {
 	const page = await browser.newPage();
 	const list = await api<{
 		data: { id: string; title: string | null; incidentId: string | null }[];
-	}>(page, "/investigations?limit=100");
+	}>(page, `${THREAD_RECORDS_PATH}?limit=100`);
 	const incidents = await api<{ data: { id: string; title: string }[] }>(
 		page,
 		"/incidents?limit=100",

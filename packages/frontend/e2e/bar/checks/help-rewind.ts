@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import {
 	setFakeAgentVersion,
 	setFakeCapability,
@@ -62,7 +63,7 @@ export interface Run {
 export async function idle(page: Page, id: string, ms = 90_000): Promise<Run> {
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		const run = await apiGet<Run>(page, `/investigations/${id}`);
+		const run = await apiGet<Run>(page, `${threadPath(id)}`);
 		if (!ACTIVE.includes(run.status)) return run;
 		await page.waitForTimeout(500);
 	}
@@ -76,7 +77,7 @@ export async function eventsOf(page: Page, id: string): Promise<Ev[]> {
 	do {
 		const out: { events: Ev[]; nextCursor?: number | null } = await apiGet(
 			page,
-			`/investigations/${id}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
 		);
 		all.push(...out.events);
 		cursor = out.nextCursor ?? null;
@@ -85,7 +86,7 @@ export async function eventsOf(page: Page, id: string): Promise<Ev[]> {
 }
 
 export async function sendMessage(page: Page, id: string, text: string) {
-	await apiPost(page, `/investigations/${id}/messages`, { text });
+	await apiPost(page, `${threadPath(id)}/messages`, { text });
 }
 
 /** The seq of the sent message with `text`. */
@@ -118,7 +119,7 @@ export async function rewindFixture(
 ): Promise<Fixture | string> {
 	const seed = await apiGet<Run>(
 		page,
-		`/investigations/${idOf(sim.thread("huge.diff", 1))}`,
+		`${threadPath(idOf(sim.thread("huge.diff", 1)))}`,
 	).catch(() => null);
 	if (!seed?.repositoryId) return "the diff-turns seed has no project";
 	const { investigationId: id } = await apiPost<{ investigationId: string }>(
@@ -209,7 +210,7 @@ export async function rewindVia(
 /** What a rewind must leave as it found it, when nothing ran. */
 export async function stateOf(page: Page, id: string, cwd: string) {
 	const events = await eventsOf(page, id);
-	const run = await apiGet<Run>(page, `/investigations/${id}`);
+	const run = await apiGet<Run>(page, `${threadPath(id)}`);
 	return JSON.stringify({
 		events: events.length,
 		last: events.at(-1)?.seq ?? null,

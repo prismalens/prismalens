@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	ensureService,
@@ -299,7 +300,7 @@ async function rewrite(
 	const applied = new Map<string, string>();
 	const report = richReport({}, []) as { nextSteps: Record<string, unknown>[] };
 	await page.route(
-		new RegExp(`/api/investigations/${runId}(\\?.*)?$`),
+		new RegExp(`/api${threadPath(runId)}(\\?.*)?$`),
 		async (route) => {
 			const res = await route.fetch();
 			const body = await res.json();
@@ -307,7 +308,7 @@ async function rewrite(
 			await route.fulfill({ response: res, json: body });
 		},
 	);
-	await page.route(new RegExp(`/api/investigations/${runId}/fixes`), (route) =>
+	await page.route(new RegExp(`/api${threadPath(runId)}/fixes`), (route) =>
 		route.fulfill({
 			json: {
 				investigationId: runId,

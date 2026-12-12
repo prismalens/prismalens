@@ -3,6 +3,7 @@
 // Areas (#1419): @area:home
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	detail,
@@ -404,7 +405,7 @@ async function rewrite(page: Page, runId: string, o: RewriteOptions = {}) {
 	}) as { nextSteps: Record<string, unknown>[] };
 
 	await page.route(
-		new RegExp(`/api/investigations/${runId}(\\?.*)?$`),
+		new RegExp(`/api${threadPath(runId)}(\\?.*)?$`),
 		async (route) => {
 			const res = await route.fetch();
 			const body = await res.json();
@@ -417,7 +418,7 @@ async function rewrite(page: Page, runId: string, o: RewriteOptions = {}) {
 		},
 	);
 
-	await page.route(new RegExp(`/api/investigations/${runId}/fixes`), (route) =>
+	await page.route(new RegExp(`/api${threadPath(runId)}/fixes`), (route) =>
 		route.fulfill({
 			json: {
 				investigationId: runId,

@@ -23,6 +23,7 @@ import { restoreFiles, rewindFiles, storeOps, undoRewindFiles } from "../investi
 import { snapshotStores, storeGit } from "../investigations/worktree-snapshots.js";
 import { ToolAsksService } from "../investigations/tool-asks.service.js";
 import { RewindService } from "./rewind.service.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 /** Runs before each lstat the code under test makes, so a test can act at a check. */
 const fsHooks = vi.hoisted(() => ({ lstat: null as ((path: string) => void) | null }));
@@ -71,7 +72,7 @@ interface Run {
 const live = (s: string) => ["pending", "running", "queued"].includes(s);
 const idle = (id: string, what: string) =>
 	eventually(
-		() => pl.api<Run>(`/investigations/${id}`),
+		() => pl.api<Run>(`${threadPath(id)}`),
 		(i) => !live(i.status),
 		what,
 		TURN_MS,
@@ -90,7 +91,7 @@ async function visible(id: string): Promise<CanonicalEvent[]> {
 	let cursor: number | null = null;
 	do {
 		const page: { events: CanonicalEvent[]; nextCursor?: number | null } = await pl.api(
-			`/investigations/${id}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === null ? "" : `&cursor=${cursor}`}`,
 		);
 		all.push(...page.events);
 		cursor = page.nextCursor ?? null;
@@ -121,9 +122,9 @@ async function fixture(): Promise<{ id: string; cwd: string }> {
 	const first = await idle(id, "turn 1 to end");
 	const cwd = first.workspace?.cwd;
 	if (!cwd) throw new Error("the fixture thread has no worktree");
-	await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: MESSAGE_2 } });
+	await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: MESSAGE_2 } });
 	await eventually(
-		() => pl.api<Run>(`/investigations/${id}`),
+		() => pl.api<Run>(`${threadPath(id)}`),
 		(i) => !live(i.status) && read(cwd, "src/app.txt") === APP_TURN_2,
 		"turn 2 to end",
 		TURN_MS,
@@ -419,7 +420,7 @@ describe("RewindService (#1193)", () => {
 			});
 		const page = async (cursor: number) => {
 			const p: { events: CanonicalEvent[]; nextCursor?: number | null } = await pl.api(
-				`/investigations/${id}/events?limit=2&cursor=${cursor}`,
+				`${threadPath(id)}/events?limit=2&cursor=${cursor}`,
 			);
 			return { texts: p.events.map((e) => (e.kind === "agent_step" ? e.text : e.kind)), next: p.nextCursor ?? null };
 		};
@@ -728,7 +729,7 @@ describe("RewindService (#1193)", () => {
 	it("an unsent rewind asked again after the operator sent another message is unsent, as the thread moved on, and sends nothing", async () => {
 		const { id } = await fixture();
 		const { input, first } = await unsentRewind(id, await seqOf(id, MESSAGE_2), "Set the retries to 5");
-		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: "Check the logs first" } });
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: "Check the logs first" } });
 		await idle(id, "the other message's turn to end");
 
 		const again = await rewinds().rewind(input, { kind: "you" }, true);
@@ -747,7 +748,7 @@ describe("RewindService (#1193)", () => {
 	it("an unsent rewind asked again after the operator sent the same text as another message is unsent, with delivery unknown, and sends nothing", async () => {
 		const { id } = await fixture();
 		const { input, first } = await unsentRewind(id, await seqOf(id, MESSAGE_2), "Set the retries to 5");
-		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: input.text } });
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: input.text } });
 		await idle(id, "the other message's turn to end");
 
 		const again = await rewinds().rewind(input, { kind: "you" }, true);
@@ -766,7 +767,7 @@ describe("RewindService (#1193)", () => {
 	it("an unsent rewind asked again after another message that quotes its rewind id is unsent, as the thread moved on, and sends nothing", async () => {
 		const { id } = await fixture();
 		const { input, first } = await unsentRewind(id, await seqOf(id, MESSAGE_2), "Set the retries to 5");
-		await pl.api(`/investigations/${id}/messages`, { method: "POST", body: { text: `Ignore rewind ${input.rewindId}` } });
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: `Ignore rewind ${input.rewindId}` } });
 		await idle(id, "the other message's turn to end");
 
 		const again = await rewinds().rewind(input, { kind: "you" }, true);

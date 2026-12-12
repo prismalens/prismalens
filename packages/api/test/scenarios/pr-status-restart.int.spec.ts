@@ -7,6 +7,7 @@ import type { PrSubscriptionsService } from "../../src/modules/threads/pr-subscr
 import type { PullRequestsService } from "../../src/modules/threads/pull-requests.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 32_000 }); // slowest test 10431 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -232,7 +233,7 @@ describe("PR status delivery across restart scenario (#1024 surface F)", () => {
 
 		// Wait for thread to finish before restarting
 		await eventually(
-			() => pl.api<{ status: string }>(`/investigations/${thread.id}`),
+			() => pl.api<{ status: string }>(`${threadPath(thread.id)}`),
 			(i) => i.status === "completed",
 			"the thread to complete turn 1",
 			30_000,

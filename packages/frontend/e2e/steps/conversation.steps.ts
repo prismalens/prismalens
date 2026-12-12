@@ -12,6 +12,10 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { defaultAgent, escapeRegExp } from "../journeys/default-agent";
 import { investigateButton } from "../journeys/verb";
@@ -122,7 +126,7 @@ async function runId(page: Page): Promise<string> {
 
 async function toolResults(page: Page): Promise<number> {
 	const res = await page.request.get(
-		`/api/investigations/${await runId(page)}/events?limit=200`,
+		`/api${threadPath(await runId(page))}/events?limit=200`,
 	);
 	const { events } = (await res.json()) as { events: { kind: string }[] };
 	return events.filter((e) => e.kind === "tool_result").length;
@@ -604,9 +608,7 @@ Given("INC-1's run finished with a report", async ({ page, release }) => {
 		(r) => r.status === "completed",
 		"the report",
 	);
-	const res = await page.request.get(
-		`/api/investigations/${await runId(page)}`,
-	);
+	const res = await page.request.get(`/api${threadPath(await runId(page))}`);
 	w(page).report = JSON.stringify(
 		((await res.json()) as { report: unknown }).report,
 	);
@@ -634,9 +636,7 @@ Then(
 				.getByTestId("transcript-prose")
 				.filter({ hasText: "On your question (Why the 14:02 deploy?)" }),
 		).toBeVisible();
-		const res = await page.request.get(
-			`/api/investigations/${await runId(page)}`,
-		);
+		const res = await page.request.get(`/api${threadPath(await runId(page))}`);
 		const now = JSON.stringify(
 			((await res.json()) as { report: unknown }).report,
 		);
@@ -656,7 +656,7 @@ Given(
 			"live",
 		);
 		const res = await page.request.post(
-			`/api/investigations/${await runId(page)}/cancel`,
+			`/api${threadPath(await runId(page))}/cancel`,
 		);
 		expect(res.ok(), await res.text()).toBe(true);
 		await waitForRun(
@@ -756,7 +756,7 @@ Then(
 			"Codex would not switch to gpt-9; it offered gpt-5.6",
 		);
 		const res = await page.request.get(
-			`/api/investigations/${await runId(page)}/events?limit=200`,
+			`/api${threadPath(await runId(page))}/events?limit=200`,
 		);
 		const { events } = (await res.json()) as { events: { kind: string }[] };
 		expect(events.some((e) => e.kind === "agent_step")).toBe(false);
@@ -1032,7 +1032,7 @@ const mapRuns = (
 Given("an answer to a question is running on it", async ({ page }) => {
 	const id = await runId(page);
 	const live = { status: "running", liveTurn: "answer", completedAt: null };
-	await reshape(page, `/api/investigations/${id}`, (b) => ({ ...b, ...live }));
+	await reshape(page, `/api${threadPath(id)}`, (b) => ({ ...b, ...live }));
 	await reshape(page, `/api/incidents/${inc(page).id}`, (b) =>
 		mapRuns(b, (r) => (r.id === id ? { ...r, ...live } : r)),
 	);
@@ -1096,9 +1096,7 @@ Then(
 );
 
 Then("the report is unchanged", async ({ page }) => {
-	const res = await page.request.get(
-		`/api/investigations/${await runId(page)}`,
-	);
+	const res = await page.request.get(`/api${threadPath(await runId(page))}`);
 	const now = JSON.stringify(
 		((await res.json()) as { report: unknown }).report,
 	);
@@ -1131,7 +1129,7 @@ Given("the run is a chat that ended in an error", async ({ page }) => {
 	const { investigationId } = (await res.json()) as { investigationId: string };
 	chats.set(page, investigationId);
 	await waitFor(async () => {
-		const r = await page.request.get(`/api/investigations/${investigationId}`);
+		const r = await page.request.get(`/api${threadPath(investigationId)}`);
 		const run = (await r.json()) as {
 			status: string;
 			kind: string;
@@ -1154,7 +1152,7 @@ When("the chat answers a message", async ({ page }) => {
 	await box(page).fill("Try again?");
 	await box(page).press("Enter");
 	await waitFor(async () => {
-		const r = await page.request.get(`/api/investigations/${id}`);
+		const r = await page.request.get(`/api${threadPath(id)}`);
 		const run = (await r.json()) as {
 			status: string;
 			lastTurnOutcome?: string | null;
@@ -1344,13 +1342,13 @@ Given(
 	'INC-2 has a run started on {string} at "Auto-accept edits"',
 	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
 		const oldRuns = await page.request
-			.get("/api/investigations?status=running&limit=100")
+			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
 			.catch(() => null);
 		if (oldRuns?.ok()) {
 			const { data } = (await oldRuns.json()) as { data: { id: string }[] };
 			for (const r of data) {
 				await page.request
-					.post(`/api/investigations/${r.id}/cancel`)
+					.post(`/api${threadPath(r.id)}/cancel`)
 					.catch(() => null);
 			}
 		}
@@ -1396,13 +1394,13 @@ Given(
 	/^(?:an alert starts a run on|an alert-started run on) "(.+)"$/,
 	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
 		const oldRuns = await page.request
-			.get("/api/investigations?status=running&limit=100")
+			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
 			.catch(() => null);
 		if (oldRuns?.ok()) {
 			const { data } = (await oldRuns.json()) as { data: { id: string }[] };
 			for (const r of data) {
 				await page.request
-					.post(`/api/investigations/${r.id}/cancel`)
+					.post(`/api${threadPath(r.id)}/cancel`)
 					.catch(() => null);
 			}
 		}
@@ -1422,13 +1420,13 @@ Given(
 	"INC-3 has a run started on {string}",
 	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
 		const oldRuns = await page.request
-			.get("/api/investigations?status=running&limit=100")
+			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
 			.catch(() => null);
 		if (oldRuns?.ok()) {
 			const { data } = (await oldRuns.json()) as { data: { id: string }[] };
 			for (const r of data) {
 				await page.request
-					.post(`/api/investigations/${r.id}/cancel`)
+					.post(`/api${threadPath(r.id)}/cancel`)
 					.catch(() => null);
 			}
 		}

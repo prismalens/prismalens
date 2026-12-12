@@ -3,6 +3,7 @@
 // Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
@@ -109,9 +110,8 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	const wholeHistory: string[] = [];
 	page.on("request", (r) => {
 		const url = new URL(r.url());
-		if (url.pathname === `/api/investigations/${id}/window`)
-			opens.push(url.search);
-		if (url.pathname === `/api/investigations/${id}/events`)
+		if (url.pathname === `/api${threadPath(id)}/window`) opens.push(url.search);
+		if (url.pathname === `/api${threadPath(id)}/events`)
 			wholeHistory.push(url.search);
 	});
 	// Only this thread's data rides Slow 3G: the code the steps use loads first. Late, its unbundled
@@ -172,7 +172,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	const scroller = page.getByTestId("transcript-scroller");
 	const prepended = page.waitForResponse(
 		(r) =>
-			r.url().includes(`/api/investigations/${id}/window/page`) &&
+			r.url().includes(`/api${threadPath(id)}/window/page`) &&
 			r.url().includes("before="),
 		{ timeout: 60_000 },
 	);
@@ -212,7 +212,7 @@ test("A 5,000-item thread over Slow 3G with one drop: windowed, paged, jumpable,
 	// 14.2: a jump into an unloaded region loads the page around it and lands there.
 	const around = page.waitForRequest(
 		(r) =>
-			r.url().includes(`/api/investigations/${id}/window/page`) &&
+			r.url().includes(`/api${threadPath(id)}/window/page`) &&
 			r.url().includes("around="),
 	);
 	// The list is the screen reader's way in: it sits off screen, so it is pressed, not clicked.
@@ -286,7 +286,7 @@ test("A live thread's dropped stream shows a reconnect line, and new messages be
 	const tailRequested = Promise.withResolvers<void>();
 	const releaseTail = Promise.withResolvers<void>();
 	await page.route(
-		(url) => url.pathname === `/api/investigations/${id}/window`,
+		(url) => url.pathname === `/api${threadPath(id)}/window`,
 		async (route) => {
 			tailRequested.resolve();
 			await releaseTail.promise;
@@ -338,7 +338,7 @@ test("Show source on a keyless quote of an unrendered row lands there and stays 
 	trackRequests(page);
 	let streamOpens = 0;
 	page.on("request", (r) => {
-		if (new URL(r.url()).pathname === `/api/investigations/${id}/stream`)
+		if (new URL(r.url()).pathname === `/api${threadPath(id)}/stream`)
 			streamOpens++;
 	});
 	// Every stream open answers one frame and ends, so the page flaps through reconnects until the test ends.

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { defineChecks, verdict } from "../bar";
 
 /** The hint opens on pointer movement after a delay, so hover and then nudge the pointer. */
@@ -186,7 +187,7 @@ export default defineChecks([
 			).toBeVisible({ timeout: 40_000 });
 
 			const compactRes = await page.request.post(
-				`/api/investigations/${runId}/compact`,
+				`/api${threadPath(runId)}/compact`,
 				{
 					data: { instructions: "keep the index finding" },
 				},
@@ -256,7 +257,7 @@ export default defineChecks([
 			).toBeVisible({ timeout: 40_000 });
 
 			// Follow up with compact: true will hit the limit in fake-session:limit-follow-up
-			await page.request.post(`/api/investigations/${failRunId}/messages`, {
+			await page.request.post(`/api${threadPath(failRunId)}/messages`, {
 				data: { text: "Still timing out?", compact: true },
 			});
 

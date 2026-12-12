@@ -8,6 +8,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	apiOriginOf,
@@ -1240,9 +1244,11 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 	// The states above leave runs live, and they fill the dispatch cap (3), so this run
 	// would queue until the poll gives up; stop them first.
 	for (const status of ["running", "pending"]) {
-		const { data } = await api(`/investigations?status=${status}&limit=100`);
+		const { data } = await api(
+			`${THREAD_RECORDS_PATH}?status=${status}&limit=100`,
+		);
 		for (const r of data as { id: string }[])
-			await page.request.post(`/api/investigations/${r.id}/cancel`);
+			await page.request.post(`/api${threadPath(r.id)}/cancel`);
 	}
 	const { settings } = await api("/settings/run-workspace");
 	await api("/settings/run-workspace", {
@@ -1262,7 +1268,7 @@ async function projectThreadWithCommits(page: Page, commits: number) {
 		await expect
 			.poll(
 				async () => {
-					const run = await api(`/investigations/${id}`);
+					const run = await api(`${threadPath(id)}`);
 					cwd = run.workspace?.cwd ?? "";
 					return ["pending", "running", "queued"].includes(run.status) || !cwd;
 				},

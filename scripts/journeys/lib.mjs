@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fingerprintOf } from "../fakes/fake-alertmanager.mjs";
 import { makeIntakeFixtureRepo } from "../lib/intake-fixture.mjs";
+import { THREAD_RECORDS_PATH, threadPath } from "../lib/thread-paths.mjs";
 
 /** @import { Target } from "./types.mjs" */
 
@@ -165,7 +166,7 @@ export async function eventsOf(target, id) {
 	const all = [];
 	for (let cursor; ; ) {
 		const page = await target.api(
-			`/investigations/${id}/events?limit=200${cursor === undefined ? "" : `&cursor=${cursor}`}`,
+			`${threadPath(id)}/events?limit=200${cursor === undefined ? "" : `&cursor=${cursor}`}`,
 		);
 		all.push(...page.events);
 		if (page.nextCursor == null || page.events.length === 0) return all;
@@ -184,7 +185,7 @@ export const ended = (/** @type {{ status: string }} */ run) =>
 export async function runStartedFor(target, incident) {
 	const runs = await eventually(
 		async () => {
-			const body = await target.api("/investigations?limit=100");
+			const body = await target.api(`${THREAD_RECORDS_PATH}?limit=100`);
 			return /** @type {Array<{ id: string, incidentId: string | null }>} */ (
 				body.data
 			).filter((r) => r.incidentId === incident.id);

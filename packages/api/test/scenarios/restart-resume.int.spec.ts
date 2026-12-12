@@ -14,6 +14,7 @@ import {
 	type Investigation,
 	ScenarioApp,
 } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 184_000 }); // slowest test 61277 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -43,7 +44,7 @@ interface Run extends Investigation {
 type OperatorMessage = Extract<CanonicalEvent, { kind: "operator_message" }>;
 
 const ended = <T extends Investigation>(r: T) => !["pending", "running"].includes(r.status);
-const run = (id: string) => pl.api<Run>(`/investigations/${id}`);
+const run = (id: string) => pl.api<Run>(`${threadPath(id)}`);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 	const all: CanonicalEvent[] = [];
@@ -52,7 +53,7 @@ async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 		const page = await pl.api<{
 			events: CanonicalEvent[];
 			nextCursor: number | null;
-		}>(`/investigations/${id}/events?limit=200${cursor === undefined ? "" : `&cursor=${cursor}`}`);
+		}>(`${threadPath(id)}/events?limit=200${cursor === undefined ? "" : `&cursor=${cursor}`}`);
 		all.push(...page.events);
 		cursor = page.nextCursor ?? undefined;
 	} while (cursor !== undefined);
@@ -134,7 +135,7 @@ const closesOf = (events: CanonicalEvent[], askId: string): string[] =>
 		e.kind === "permission_answer" && e.askId === askId ? [e.outcome] : [],
 	);
 const approve = (id: string, askId: string) =>
-	pl.fetchAs("POST", `/investigations/${id}/asks/${askId}`, {
+	pl.fetchAs("POST", `${threadPath(id)}/asks/${askId}`, {
 		decision: "approve",
 	});
 const openAsks = async (id: string): Promise<string[]> =>
@@ -301,7 +302,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 
 	it("Given a run the operator stopped, When PrismaLens restarts, Then it stays cancelled and nothing runs", async () => {
 		const id = await work("stopped", "live-resume");
-		await pl.api(`/investigations/${id}/cancel`, { method: "POST" });
+		await pl.api(`${threadPath(id)}/cancel`, { method: "POST" });
 		await eventually(() => run(id), (r) => r.status === "cancelled", "the run to cancel", STEP_MS);
 
 		await restart();
@@ -430,7 +431,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
 		expect(left.cut?.cause).toBe("restart");
 
-		await pl.api(`/investigations/${id}/resume`, {
+		await pl.api(`${threadPath(id)}/resume`, {
 			method: "POST",
 			body: { turnId: left.cut?.turnId },
 		});

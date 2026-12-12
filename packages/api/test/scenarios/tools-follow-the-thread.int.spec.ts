@@ -17,6 +17,7 @@ import { isFailure, servedTo } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { threadSubject } from "../../src/modules/investigations/run-scope.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1974 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -39,7 +40,7 @@ const finished = (s: string) => !["pending", "running", "queued"].includes(s);
 
 async function settled(id: string): Promise<void> {
 	await eventually(
-		() => pl.api<{ status: string }>(`/investigations/${id}`),
+		() => pl.api<{ status: string }>(`${threadPath(id)}`),
 		(i) => finished(i.status),
 		`run ${id} to finish`,
 		30_000,
@@ -162,7 +163,7 @@ runs.set("schedule", { id: check, other: s1.id });
 		});
 		if (!row) throw new Error(`thread ${source} holds no message to cite`);
 		const key = rowKey(row.branchId, row.seq);
-		await pl.api(`/investigations/${run.id}/messages`, {
+		await pl.api(`${threadPath(run.id)}/messages`, {
 			method: "POST",
 			body: {
 				text: "Does that message change the answer?",

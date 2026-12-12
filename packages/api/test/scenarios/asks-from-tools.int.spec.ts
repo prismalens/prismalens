@@ -10,6 +10,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 58_000 }); // slowest test 19068 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -31,7 +32,7 @@ afterAll(async () => {
 
 async function events(runId: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(
-		`/investigations/${runId}/events?limit=200`,
+		`${threadPath(runId)}/events?limit=200`,
 	);
 	return page.events;
 }
@@ -129,7 +130,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		expect(said).toContain('pl_ask_user said:');
 		expect(said).toContain('"status": "asked"');
 
-		await pl.api(`/investigations/${runId}/asks/${ask?.askId}`, {
+		await pl.api(`${threadPath(runId)}/asks/${ask?.askId}`, {
 			method: "POST",
 			body: { answer: { kind: "question", answers: { q1: { options: ["o2"], other: "and add a test" } } } },
 		});
@@ -153,7 +154,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		});
 		expect(JSON.stringify(ask)).not.toMatch(/value/i);
 		// A secret is never answered through the ordinary ask endpoint.
-		const wrong = await pl.fetchAs("POST", `/investigations/${runId}/asks/${ask?.askId}`, {
+		const wrong = await pl.fetchAs("POST", `${threadPath(runId)}/asks/${ask?.askId}`, {
 			answer: { kind: "input", values: { value: "x" } },
 		});
 		expect(wrong.status).toBe(400);
@@ -166,11 +167,11 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 
 		// Short, so a length floor would have let it through; the user typed it once.
 		const value = "tok-9q";
-		const given = await pl.fetchAs("POST", `/investigations/${runId}/secrets/${ask?.askId}`, { value });
+		const given = await pl.fetchAs("POST", `${threadPath(runId)}/secrets/${ask?.askId}`, { value });
 		expect(given.status).toBe(200);
 		expect(await given.text()).not.toContain(value);
 		expect(
-			(await pl.fetchAs("POST", `/investigations/${runId}/secrets/${ask?.askId}`, { value })).status,
+			(await pl.fetchAs("POST", `${threadPath(runId)}/secrets/${ask?.askId}`, { value })).status,
 		).toBe(409);
 
 		const all = await eventually(

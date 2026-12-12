@@ -14,6 +14,7 @@ import {
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 40_000 }); // slowest test 13286 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -63,7 +64,7 @@ async function fetchJson(path: string, body: unknown) {
 
 async function events(runId: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(
-		`/investigations/${runId}/events?limit=200`,
+		`${threadPath(runId)}/events?limit=200`,
 	);
 	return page.events;
 }
@@ -183,26 +184,26 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 			30_000,
 		);
 		const send = (text: string) =>
-			pl.api<{ messageId: string }>(`/investigations/${run.id}/messages`, {
+			pl.api<{ messageId: string }>(`${threadPath(run.id)}/messages`, {
 				method: "POST",
 				body: { text, mode: "queue" },
 			});
 		const first = await send("check the pool");
 		const second = await send("never mind");
 		expect(
-			await pl.api(`/investigations/${run.id}/messages/${first.messageId}`, {
+			await pl.api(`${threadPath(run.id)}/messages/${first.messageId}`, {
 				method: "PATCH",
 				body: { text: "check the pool size" },
 			}),
 		).toEqual({ state: "edited" });
 		expect(
-			await pl.api(`/investigations/${run.id}/messages/${second.messageId}`, {
+			await pl.api(`${threadPath(run.id)}/messages/${second.messageId}`, {
 				method: "DELETE",
 			}),
 		).toEqual({ state: "withdrawn" });
 		const ask = (await events(run.id)).find((e) => e.kind === "permission_ask");
 		if (ask?.kind !== "permission_ask") throw new Error("no ask");
-		await pl.api(`/investigations/${run.id}/asks/${ask.askId}`, {
+		await pl.api(`${threadPath(run.id)}/asks/${ask.askId}`, {
 			method: "POST",
 			body: { decision: "approve" },
 		});
@@ -226,7 +227,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 			),
 		).toBe(false);
 		await expect(
-			pl.api(`/investigations/${run.id}/messages/${first.messageId}`, {
+			pl.api(`${threadPath(run.id)}/messages/${first.messageId}`, {
 				method: "PATCH",
 				body: { text: "too late" },
 			}),
@@ -341,7 +342,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 		await pl.stop();
 		await pl.boot();
 		expect((await (await pl.asks()).get(askId))?.closed?.outcome).toBe("restarted");
-		const late = await pl.fetchAs("POST", `/investigations/${run.id}/asks/${askId}`, {
+		const late = await pl.fetchAs("POST", `${threadPath(run.id)}/asks/${askId}`, {
 			answer: { kind: "permission", decision: "approve" },
 		});
 		expect(late.status).toBe(409);

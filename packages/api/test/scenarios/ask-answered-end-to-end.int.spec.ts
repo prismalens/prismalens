@@ -12,6 +12,7 @@ import {
 	type Investigation,
 	ScenarioApp,
 } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 33_000 }); // slowest test 10915 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -60,7 +61,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		);
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => i.status === "completed",
 			"the run to complete without waiting for approval",
 			30_000,
@@ -99,7 +100,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		);
 
 		const waiting = await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -109,7 +110,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askEvent = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`/investigations/${run.id}/events`,
+					`${threadPath(run.id)}/events`,
 				);
 				return page.events.find((e) => e.kind === "permission_ask");
 			},
@@ -124,7 +125,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
-			`/investigations/${run.id}/asks/${askId}`,
+			`${threadPath(run.id)}/asks/${askId}`,
 			{
 				method: "POST",
 				body: { decision: "approve" },
@@ -133,7 +134,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "approved" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
 			"the run to complete with report and awaitingApprovalAt null",
 			30_000,
@@ -142,7 +143,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(done.awaitingApprovalAt).toBeNull();
 
 		await expect(
-			pl.api(`/investigations/${run.id}/asks/${askId}`, {
+			pl.api(`${threadPath(run.id)}/asks/${askId}`, {
 				method: "POST",
 				body: { decision: "approve" },
 			}),
@@ -179,7 +180,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		);
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -188,7 +189,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askEvent = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`/investigations/${run.id}/events`,
+					`${threadPath(run.id)}/events`,
 				);
 				return page.events.find((e) => e.kind === "permission_ask");
 			},
@@ -203,7 +204,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
-			`/investigations/${run.id}/asks/${askId}`,
+			`${threadPath(run.id)}/asks/${askId}`,
 			{
 				method: "POST",
 				body: { decision: "deny" },
@@ -212,7 +213,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "denied" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
 			"the run to complete with report and awaitingApprovalAt null",
 			30_000,
@@ -220,7 +221,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(done.report?.rootCause).toContain("d37d888");
 
 		const afterEvents = await pl.api<{ events: CanonicalEvent[] }>(
-			`/investigations/${run.id}/events`,
+			`${threadPath(run.id)}/events`,
 		);
 		const answerEvent = afterEvents.events.find(
 			(e) => e.kind === "permission_answer" && e.askId === askId,
@@ -257,7 +258,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		);
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => i.status === "completed",
 			"the run to complete without waiting for approval",
 			30_000,
@@ -267,7 +268,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(done.report?.rootCause).toContain("d37d888");
 
 		const eventsPage = await pl.api<{ events: CanonicalEvent[] }>(
-			`/investigations/${run.id}/events`,
+			`${threadPath(run.id)}/events`,
 		);
 		const answerEvent = eventsPage.events.find(
 			(e) => e.kind === "permission_answer",

@@ -10,6 +10,7 @@ import {
 	setFakeOpenError,
 } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 60_000 }); // two short fake turns and a reopen; 6x a 10 s run (#1154)
 
@@ -48,11 +49,11 @@ interface Open {
 	sessionId: string;
 }
 
-const thread = (id: string) => pl.api<Thread>(`/investigations/${id}`);
+const thread = (id: string) => pl.api<Thread>(`${threadPath(id)}`);
 const done = (i: Investigation) => !["pending", "running"].includes(i.status);
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
-	const page = await pl.api<{ events: CanonicalEvent[] }>(`/investigations/${id}/events?limit=200`);
+	const page = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`);
 	return page.events;
 }
 
@@ -93,7 +94,7 @@ async function turnOne(): Promise<{ id: string; original: string }> {
 }
 
 const recall = (id: string) =>
-	pl.api(`/investigations/${id}/messages`, {
+	pl.api(`${threadPath(id)}/messages`, {
 		method: "POST",
 		body: { text: "PL-RECALL which mark did I give you?" },
 	});
@@ -194,7 +195,7 @@ describe("Each reopen path carries turn 1 into the next turn (#1334 L3-02)", () 
 			expect(operatorTexts(await eventsOf(id)).filter((t) => t.includes("PL-RECALL"))).toHaveLength(0);
 
 			setFakeOpenError(null, pl.fakeState);
-			await pl.api(`/investigations/${id}/resume`, { method: "POST", body: { turnId } });
+			await pl.api(`${threadPath(id)}/resume`, { method: "POST", body: { turnId } });
 			const end = await eventually(() => thread(id), (t) => done(t) && !t.cut, "Resume", STEP_MS);
 			expect(end.status).toBe("completed");
 

@@ -13,6 +13,10 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { secretPath } from "@prismalens/config";
+import {
+	THREAD_RECORDS_PATH,
+	threadPath,
+} from "@prismalens/contracts/thread-paths";
 import { installFakeAgent } from "../../../../../scripts/fakes/fake-acp-agent.mjs";
 
 // Set at import, before anything reads the config: a spec that imports app code
@@ -428,7 +432,7 @@ export class ScenarioApp {
 
 	async investigations(incidentId: string): Promise<Investigation[]> {
 		const body = await this.api<{ data: Investigation[] }>(
-			"/investigations?limit=100",
+			`${THREAD_RECORDS_PATH}?limit=100`,
 		);
 		return body.data.filter((i) => i.incidentId === incidentId);
 	}
@@ -446,13 +450,11 @@ export class ScenarioApp {
 		await eventually(
 			async () => ({
 				session: (
-					await this.api<{ session: { limit?: unknown } }>(
-						`/investigations/${id}`,
-					)
+					await this.api<{ session: { limit?: unknown } }>(`${threadPath(id)}`)
 				).session,
 				events: (
 					await this.api<{ events: { kind: string }[] }>(
-						`/investigations/${id}/events?limit=200`,
+						`${threadPath(id)}/events?limit=200`,
 					)
 				).events,
 			}),
@@ -470,7 +472,7 @@ export class ScenarioApp {
 	async investigation(id: string): Promise<Investigation> {
 		const body = await this.api<
 			{ investigation?: Investigation } & Investigation
-		>(`/investigations/${id}`);
+		>(`${threadPath(id)}`);
 		return body.investigation ?? body;
 	}
 }

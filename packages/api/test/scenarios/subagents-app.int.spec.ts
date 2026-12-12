@@ -8,6 +8,7 @@ import {
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 45_000 }); // slowest test 14840 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -28,13 +29,13 @@ type Subagent = Extract<CanonicalEvent, { kind: "subagent" }>;
 
 async function events(runId: string): Promise<CanonicalEvent[]> {
 	const page = await pl.api<{ events: CanonicalEvent[] }>(
-		`/investigations/${runId}/events?limit=200`,
+		`${threadPath(runId)}/events?limit=200`,
 	);
 	return page.events;
 }
 
 const cancel = (runId: string, sessionId: string) =>
-	pl.fetchAs("POST", `/investigations/${runId}/subagents/${sessionId}/cancel`, {});
+	pl.fetchAs("POST", `${threadPath(runId)}/subagents/${sessionId}/cancel`, {});
 
 /** The run a person starts on a fresh alert, so its asks wait for them. */
 async function startRun(service: string, session: string): Promise<string> {
@@ -83,7 +84,7 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 			sessionId: "sub-deploys",
 			title: "Check deploys",
 		});
-		await pl.api(`/investigations/${runId}/asks/${ask.askId}`, {
+		await pl.api(`${threadPath(runId)}/asks/${ask.askId}`, {
 			method: "POST",
 			body: { answer: { kind: "permission", decision: "approve" } },
 		});

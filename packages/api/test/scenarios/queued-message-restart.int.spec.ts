@@ -12,6 +12,7 @@ import {
 	type Investigation,
 	ScenarioApp,
 } from "./support/scenario-app.js";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 46_000 }); // slowest test 15167 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -66,14 +67,14 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		);
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(`/investigations/${run.id}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
 		);
 
 		const queuedResponse = await pl.api<{ state: string; messageId: string }>(
-			`/investigations/${run.id}/messages`,
+			`${threadPath(run.id)}/messages`,
 			{
 				method: "POST",
 				body: { text: "Also check the pool size.", mode: "queue" },
@@ -89,7 +90,7 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`/investigations/${run.id}/events`,
+					`${threadPath(run.id)}/events`,
 				);
 				return page.events.find(
 					(e) =>
@@ -109,7 +110,7 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		const eventsAfterRestart = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`/investigations/${run.id}/events`,
+					`${threadPath(run.id)}/events`,
 				);
 				return page.events;
 			},
