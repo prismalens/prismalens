@@ -76,7 +76,7 @@ it("moves a legacy home byte-for-byte to its UTC dated name", () => {
 	const date = new Date("2026-01-02T23:59:00Z");
 	const destination = `${home}-0.5-20260102`;
 	expect(setAsideName(`${home}/`, date)).toBe(destination);
-	expect(setAsideHome(home, date)).toBe(destination);
+	expect(setAsideHome(home, date, join(scratch, "user"))).toBe(destination);
 	expect(readFileSync(join(destination, "prismalens.db"))).toEqual(
 		Buffer.from([0, 1, 255]),
 	);
@@ -228,4 +228,47 @@ it("resolvePort uses a valid override and otherwise the marker port", () => {
 	expect(resolvePort({}, home)).toBe(8123);
 	expect(resolvePort({ PRISMALENS_PORT: "abc" }, home)).toBe(8123);
 	expect(resolvePort({ PRISMALENS_PORT: "65536" }, home)).toBe(8123);
+});
+
+
+it("refuses to move the user's home and preserves its legacy entry", () => {
+	const home = join(scratch, "user-home");
+	mkdirSync(home);
+	writeFileSync(join(home, "instance.json"), "legacy");
+	expect(() => setAsideHome(home, undefined, home)).toThrow(`${home} is your home folder or a drive root, so PrismaLens won't move it; move its 0.5 files out yourself, or set PRISMALENS_HOME to another folder. Nothing was changed.`);
+	expect(readdirSync(home)).toEqual(["instance.json"]);
+	expect(readFileSync(join(home, "instance.json"), "utf8")).toBe("legacy");
+});
+
+it("refuses an unreadable legacy lock without moving the home", () => {
+	const home = join(scratch, "unreadable-lock");
+	mkdirSync(home);
+	const lock = join(home, "prismalens.lock");
+	writeFileSync(lock, "{");
+	expect(() => setAsideHome(home, undefined, join(scratch, "user"))).toThrow(`${lock} can't be read, so it's unknown whether PrismaLens 0.5 is running on ${home}; quit PrismaLens 0.5, delete that file, and try again. Nothing was changed.`);
+	expect(readdirSync(home)).toEqual(["prismalens.lock"]);
+	expect(readFileSync(lock, "utf8")).toBe("{");
+});
+
+it("refuses a live legacy lock without moving the home", () => {
+	const home = join(scratch, "held-lock");
+	mkdirSync(home);
+	const contents = JSON.stringify({ pid: process.pid, port: 6473, startedAt: "2026-01-01T00:00:00Z" });
+	writeFileSync(join(home, "prismalens.lock"), contents);
+	expect(() => setAsideHome(home, undefined, join(scratch, "user"))).toThrow(`PrismaLens 0.5 is running on ${home} (pid ${process.pid}); quit PrismaLens 0.5 first. Nothing was changed.`);
+	expect(readdirSync(home)).toEqual(["prismalens.lock"]);
+	expect(readFileSync(join(home, "prismalens.lock"), "utf8")).toBe(contents);
+});
+
+it("moves a legacy home with a stale lock", () => {
+	const home = join(scratch, "stale-lock");
+	mkdirSync(home);
+	const child = spawnSync(process.execPath, ["-e", ""]);
+	expect(child.status).toBe(0);
+	const contents = JSON.stringify({ pid: child.pid, port: 6473, startedAt: "2026-01-01T00:00:00Z" });
+	writeFileSync(join(home, "prismalens.lock"), contents);
+	const destination = `${home}-0.5-20260102`;
+	expect(setAsideHome(home, new Date("2026-01-02T00:00:00Z"), join(scratch, "user"))).toBe(destination);
+	expect(readFileSync(join(destination, "prismalens.lock"), "utf8")).toBe(contents);
+	expect(inspectHome(home)).toEqual({ kind: "fresh" });
 });

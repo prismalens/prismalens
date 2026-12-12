@@ -173,7 +173,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			mkdirSync(join(home, "run"), { recursive: true });
 			writeFileSync(
 				join(home, "home.json"),
-				JSON.stringify({ instanceId: "custom-id", port: 6490 }),
+				JSON.stringify({ format: 1, instanceId: "11111111-1111-4111-8111-111111111111", port: 6490, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }),
 			);
 			writeFileSync(
 				join(home, "run", "prismalens.lock"),
@@ -192,7 +192,7 @@ describe("HOME0: WSL PROBE_SCRIPT under sh on Linux (§3, §8)", () => {
 			expect(r.status).toBe(0);
 			const probe = parseProbe(r.stdout);
 			expect(probe.port).toBe(6490);
-			expect(probe.instanceId).toBe("custom-id");
+			expect(probe.instanceId).toBe("11111111-1111-4111-8111-111111111111");
 			expect(planWslLaunch(probe)).toEqual({
 				kind: "attach",
 				pid: process.pid,
@@ -210,22 +210,22 @@ describe("WSL probe reads 0.6 homes and refuses 0.5 homes", () => {
 		const user = join(base, "user");
 		const home = join(user, ".prismalens");
 		mkdirSync(home, { recursive: true });
-		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "default-id", port: 6480 }));
+		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "22222222-2222-4222-8222-222222222222", port: 6480, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }));
 		const r = runProbe({ HOME: user, XDG_DATA_HOME: join(base, "data") });
 		expect(r.status).toBe(0);
-		expect(parseProbe(r.stdout)).toMatchObject({ refused: null, port: 6480, instanceId: "default-id", lock: { kind: "free" } });
+		expect(parseProbe(r.stdout)).toMatchObject({ refused: null, port: 6480, instanceId: "22222222-2222-4222-8222-222222222222", lock: { kind: "free" } });
 	});
 	it.skipIf(!shellAvailable)("reads an overridden home and its live lock (skipped when sh is unavailable or paths are not POSIX)", () => {
 		const base = mkdtempSync(join(scratch, "override-"));
 		const home = join(base, "custom");
 		mkdirSync(join(home, "run"), { recursive: true });
-		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "custom-id", port: 6480 }));
+		writeFileSync(join(home, "home.json"), JSON.stringify({ format: 1, instanceId: "11111111-1111-4111-8111-111111111111", port: 6480, createdBy: "test", createdAt: "2026-01-01T00:00:00Z" }));
 		const owner = { pid: process.pid, port: 6480, startedAt: "2026-10-01T00:00:00Z" };
 		writeFileSync(join(home, "run", "prismalens.lock"), JSON.stringify(owner));
 		const r = runProbe({ HOME: join(base, "user"), XDG_DATA_HOME: join(base, "data"), PRISMALENS_HOME: home });
 		expect(r.status).toBe(0);
 		const probe = parseProbe(r.stdout);
-		expect(probe).toMatchObject({ refused: null, port: 6480, instanceId: "custom-id", lock: { kind: "held", owner } });
+		expect(probe).toMatchObject({ refused: null, port: 6480, instanceId: "11111111-1111-4111-8111-111111111111", lock: { kind: "held", owner } });
 		expect(planWslLaunch(probe)).toEqual({ kind: "attach", pid: process.pid, target: { protocol: "http", host: "localhost", port: 6480 } });
 	});
 	it.skipIf(!shellAvailable)("refuses a 0.5 home and never attaches (skipped when sh is unavailable or paths are not POSIX)", () => {

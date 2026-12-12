@@ -488,6 +488,16 @@ describe("0.5 home at the CLI bin", () => {
 		expect(existsSync(home)).toBe(false);
 		expect(snapshot(target)).toEqual(before);
 	}, 15_000);
+	it("set-aside refuses an unreadable 0.5 lock and preserves the home", () => {
+		const home = mkdtempSync(join(scratch, "unreadable-"));
+		const lock = join(home, "prismalens.lock");
+		writeFileSync(lock, "{");
+		const before = snapshot(home);
+		const r = runCli(["reset", "--set-aside", "--home", home]);
+		expect(r.status).toBe(1);
+		expect(r.stderr.trim()).toBe(`[error] ${lock} can't be read, so it's unknown whether PrismaLens 0.5 is running on ${home}; quit PrismaLens 0.5, delete that file, and try again. Nothing was changed.`);
+		expect(snapshot(home)).toEqual(before);
+	}, 15_000);
 	it("set-aside refuses a live 0.5 lock and keeps the home unchanged", () => {
 		const home = mkdtempSync(join(scratch, "live-"));
 		const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { windowsHide: true });

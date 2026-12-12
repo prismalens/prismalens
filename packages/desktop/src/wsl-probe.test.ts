@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROBE_SCRIPT, parseProbe, planWslLaunch } from "./wsl.js";
+import { PROBE_SCRIPT, parseProbe, planWslLaunch, wslLegacyMessage } from "./wsl.js";
 
 const LINUX = process.platform === "linux";
 const probe = (env: Record<string, string>) =>
@@ -23,6 +23,14 @@ describe.skipIf(!LINUX)(
 	"the WSL probe script, run by sh (a distro is Linux)",
 	() => {
 		const root = mkdtempSync(join(tmpdir(), "wsl-probe-"));
+
+		it("refuses a home containing only the legacy auth secret", () => {
+			const user = join(root, "secret-user");
+			const home = join(user, ".prismalens");
+			mkdirSync(home, { recursive: true });
+			writeFileSync(join(home, "PRISMALENS_AUTH_SECRET_FILE"), "secret");
+			expect(probe({ HOME: user })).toMatchObject({ refused: wslLegacyMessage(home), port: null, instanceId: null });
+		});
 
 		it("reads the default home's stored port and attaches to its held lock", () => {
 			const user = join(root, "default-user");
