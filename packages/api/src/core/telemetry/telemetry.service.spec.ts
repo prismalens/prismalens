@@ -259,15 +259,16 @@ describe("TelemetryService explicit consent", () => {
 
 	it("stamps an on choice and sends a capture in the same process", async () => {
 		const chosenAt = "2026-10-07T10:00:00.000Z";
-		const { service, prisma, events, stored, fetchImpl } = setup(() => new Date(chosenAt));
+		const { service, prisma, events, stored } = setup(() => new Date(chosenAt));
 		prisma.rows.set("TELEMETRY", {
 			value: JSON.stringify({ installId: "install-1", choice: null, chosenAt: null }),
 		});
 		const saved = await service.update({ choice: "on" });
-		fetchImpl.mockClear();
 		await service.capture("service_added", { source: "git" });
 
-		expect.soft(events()).toEqual(["service_added"]);
+		expect.soft(events().filter((event) => event === "service_added")).toEqual([
+			"service_added",
+		]);
 		expect.soft(saved).toMatchObject({ choice: "on", enabled: true, forcedOff: false });
 		expect.soft(await service.isEnabled()).toBe(true);
 		expect(stored()).toMatchObject({ installId: "install-1", choice: "on", chosenAt });
@@ -603,11 +604,10 @@ describe("TelemetryService (#602)", () => {
 		expect(sent()).toHaveLength(0);
 		service.onModuleDestroy();
 
-		// Turned on: bootstrap sends install_active
+		// Opt-in and bootstrap together send one install_active
 		await service.update({ choice: "on" });
-		fetchImpl.mockClear();
 		await service.onApplicationBootstrap();
-		expect(active()).toHaveLength(1);
+		await vi.waitFor(() => expect(active()).toHaveLength(1));
 
 		// Calling bootstrap again the same UTC day sends nothing
 		await service.onApplicationBootstrap();
@@ -636,6 +636,33 @@ describe("TelemetryService (#602)", () => {
 		// Clean up interval
 		service.onModuleDestroy();
 		restarted.onModuleDestroy();
+	});
+
+	it("restores the previous active day and sends nothing when opting out during the marker write", async () => {
+		const { prisma, service, stored, events } = setup(
+			() => new Date("2026-09-26T12:00:00.000Z"),
+		);
+		prisma.rows.set("TELEMETRY", {
+			value: JSON.stringify({
+				installId: "install-1",
+				choice: "on",
+				chosenAt: "2026-09-24T00:00:00.000Z",
+				setupReported: true,
+				lastActiveDay: "2026-09-25",
+			}),
+		});
+		const held = pauseNextUpsert(prisma);
+		const check = service.checkInstallActive();
+		await Promise.race([held.reached, check]);
+		expect(held.row()).toMatchObject({ lastActiveDay: "2026-09-26" });
+		const save = service.update({ choice: "off" });
+		held.release();
+		await Promise.all([check, save]);
+		expect(stored()).toMatchObject({
+			choice: "off",
+			lastActiveDay: "2026-09-25",
+		});
+		expect(events()).toEqual([]);
 	});
 
 	it("an opt-out saved while the daily marker's write is in flight stays off, and nothing is sent or listed (#1243)", async () => {
