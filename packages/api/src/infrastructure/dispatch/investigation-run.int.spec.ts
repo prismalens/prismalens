@@ -5,7 +5,7 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, type RunWorkspace } from "@prismalens/contracts";
 import { type conductRun, prismalensLaunchPolicy, withPreRunCoverage } from "@prismalens/engine";
@@ -938,7 +938,7 @@ describe("runInvestigationJob schema validation", () => {
 	// Follow-up 4, issue #302 / #537: the schema parse lives INSIDE the
 	// failure-persisting try/catch. A payload that carries usable identifiers but fails
 	// validation must still leave a terminal "failed" investigation row and a timeline
-	// entry — never a row dangling at "pending" because the parse threw past the handler.
+	// entry â€” never a row dangling at "pending" because the parse threw past the handler.
 	it("parse failure still persists a failed status and timeline entry from the raw identifiers", async () => {
 		const updateStatus = vi.fn(
 			async (
@@ -1163,7 +1163,7 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 /**
  * #628: the harness child never gets `process.env` verbatim. The
  * only env `conductRun` receives is the resolved harness's own provider keys,
- * never a `PRISMALENS_*` name — even one sitting right next to a real
+ * never a `PRISMALENS_*` name â€” even one sitting right next to a real
  * provider key in the parent process.
  */
 describe("harness child env (trust floor, #628)", () => {
@@ -1265,10 +1265,11 @@ describe("run snapshot reaping (#637 N3)", () => {
 			const runDir = join(tmp, "state", "runs", "inv-reap");
 			mkdirSync(join(runDir, "repo"), { recursive: true });
 			writeFileSync(join(runDir, "repo", "file.txt"), "x");
-			writeFileSync(join(runDir, "transcript.jsonl"), "{}\n");
 			mocks.conductRun.mockReset();
-			mocks.conductRun.mockResolvedValue({
-				report: { summary: "done", rootCause: null, nextSteps: [] },
+			mocks.conductRun.mockImplementation(async ({ transcriptFile }: { transcriptFile: string }) => {
+				mkdirSync(dirname(transcriptFile), { recursive: true });
+				writeFileSync(transcriptFile, "known transcript\n");
+				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
 			});
 
 			await runInvestigationJob(
@@ -1279,7 +1280,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 			);
 
 			expect(existsSync(join(runDir, "repo"))).toBe(false);
-			expect(existsSync(join(runDir, "transcript.jsonl"))).toBe(true);
+			expect(readFileSync(join(tmp, "data", "runs", "inv-reap", "transcript.jsonl"), "utf8")).toBe("known transcript\n");
 		} finally {
 			rmSync(tmp, { recursive: true, force: true });
 		}
@@ -2722,7 +2723,7 @@ describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
 		const { buildInvestigationPrompt } = await import("@prismalens/engine");
 		const prompt = buildInvestigationPrompt(opts.context as never);
 		expect(prompt).toContain("This snapshot was not saved, so a follow-up on this run will not have it.");
-		expect(prompt).toContain("<<<PRE_RUN_TELEMETRY — UNTRUSTED DATA.");
+		expect(prompt).toContain("<<<PRE_RUN_TELEMETRY â€” UNTRUSTED DATA.");
 	});
 
 	it("a good save with a failed copy gives ready with copy.failed, and every source line stays (#848)", async () => {

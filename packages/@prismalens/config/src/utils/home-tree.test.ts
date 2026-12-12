@@ -32,6 +32,8 @@ it("opens a fresh home and returns the data, state, cache and workspace paths", 
 		expect(homeTree.database()).toBe(join(home, "data", "prismalens.db"));
 		expect(existsSync(join(home, "home.json"))).toBe(true);
 		expect(statSync(join(home, "data")).isDirectory()).toBe(true);
+		expect(homeTree.tmp(false)).toBe(join(home, "tmp"));
+		expect(existsSync(join(home, "tmp"))).toBe(false);
 		expect(homeTree.tmp()).toBe(join(home, "tmp"));
 		expect(statSync(join(home, "tmp")).isDirectory()).toBe(true);
 		expect(homeTree.dataRuns("r1")).toBe(join(home, "data", "runs", "r1"));

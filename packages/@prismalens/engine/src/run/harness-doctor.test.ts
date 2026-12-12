@@ -41,6 +41,7 @@ for (const k of TMP_VARS) process.env[k] = ownTmp;
 const doctorDirs = () => readdirSync(ownTmp).filter((n) => n.startsWith("pl-doctor-"));
 
 afterEach(() => {
+	expect(readdirSync(homeTree.tmp()).filter((n) => n.startsWith("pl-doctor-"))).toEqual([]);
 	vi.unstubAllEnvs();
 	expect(doctorDirs()).toEqual([]);
 });

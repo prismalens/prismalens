@@ -20,6 +20,13 @@ test("flags joins and resolves with a raw home as their first argument", () => {
 	assert.deepEqual(rawHomeJoins(source), [1, 2, 3, 4]);
 });
 
+test("reports the starting line of a multiline home join", () => {
+	assert.deepEqual(
+		rawHomeJoins('a\nconst x = join(\n\tgetAppDataDir(),\n\t"x");'),
+		[2],
+	);
+});
+
 test("the repository uses homeTree for paths in the home", () => {
 	const script = join(
 		dirname(fileURLToPath(import.meta.url)),

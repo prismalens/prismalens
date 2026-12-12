@@ -122,7 +122,7 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 			});
 			expect(r.status).toBe(0);
 			expect(existsSync(join(expectedDevHome, "data", "prismalens.db"))).toBe(true);
-			expect(existsSync(join(userHome, ".prismalens", "prismalens.db"))).toBe(
+			expect(existsSync(join(userHome, ".prismalens", "data", "prismalens.db"))).toBe(
 				false,
 			);
 		},

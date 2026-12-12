@@ -937,9 +937,8 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		expect(badTurnRes).toEqual({ state: "refused", reason: "no-snapshot", paths: [], block: null });
 
 		const store = join(baseDir, "data", "data", "snapshots", runId, "0.git");
-		const refs = existsSync(store)
-			? git(["--git-dir", store, "for-each-ref", "refs/pl/revert"])
-			: "";
+		expect(existsSync(store)).toBe(true);
+		const refs = git(["--git-dir", store, "for-each-ref", "refs/pl/revert"]);
 		expect(refs).toBe("");
 	});
 
