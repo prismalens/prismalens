@@ -102,7 +102,10 @@ const resumeButton = () =>
 	container.querySelector<HTMLButtonElement>(
 		'[data-testid="interrupted-dock-resume"]',
 	);
-const undo = () => container.querySelector('[data-testid="toast-undo"]');
+const dockUndo = () =>
+	container.querySelector<HTMLButtonElement>(
+		'[data-testid="interrupted-dock-undo"]',
+	);
 const click = async (el: Element | null) => {
 	if (!el) throw new Error("element not in the DOM");
 	await act(async () => {
@@ -143,7 +146,14 @@ describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () =
 		expect(
 			container.querySelector('[data-testid="toast-title"]')?.textContent,
 		).toBe("Carrying on without the refused message");
-		expect(undo()?.textContent).toBe("Undo");
+		expect(container.querySelector('[data-testid="toast-undo"]')).toBeNull();
+		expect(dockUndo()?.textContent).toBe("Undo");
+		expect(dockUndo()?.title).toBe("Keep the refused message");
+		expect(
+			[...container.querySelectorAll("button")].filter(
+				(button) => button.textContent === "Undo",
+			),
+		).toHaveLength(1);
 		await tick(4_999);
 		expect(resume.mutate).not.toHaveBeenCalled();
 
@@ -174,12 +184,12 @@ describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () =
 
 	it("dismisses the toast when the 5 s timer fires, so Undo is no longer in the DOM once the request is sent", async () => {
 		await click(skipButton());
-		expect(undo()).not.toBeNull();
+		expect(dockUndo()).not.toBeNull();
 
 		await tick(5_000);
 
 		expect(resume.mutate).toHaveBeenCalledTimes(1);
-		expect(undo()).toBeNull();
+		expect(dockUndo()).toBeNull();
 		expect(container.querySelector('[data-testid="toast-title"]')).toBeNull();
 	});
 
@@ -188,7 +198,7 @@ describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () =
 		expect(skipButton()?.disabled).toBe(true);
 		await tick(3_000);
 
-		await click(undo());
+		await click(dockUndo());
 
 		expect(skipButton()?.disabled).toBe(false);
 		await tick(10_000);
@@ -211,10 +221,6 @@ describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () =
 	});
 });
 
-const dockUndo = () =>
-	container.querySelector<HTMLButtonElement>(
-		'[data-testid="interrupted-dock-undo"]',
-	);
 const alertText = () =>
 	container.querySelector('[role="alert"]')?.textContent ?? null;
 const openToastTitles = () =>
