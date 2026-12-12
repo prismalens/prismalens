@@ -26,8 +26,7 @@ export function Read<T>({
 	children: (data: T) => ReactNode;
 }) {
 	const problem =
-		read.status === "failed" ||
-		(read.status === "ready" && read.refetch === "failed") ? (
+		read.status !== "disabled" && read.failed.length > 0 ? (
 			<Problem text={failed} onRetry={read.retry} />
 		) : null;
 	const state =
@@ -44,7 +43,7 @@ export function Read<T>({
 			data-behaviour="read"
 			data-state={state}
 			data-failed={
-				read.status === "failed" || read.status === "ready"
+				read.status !== "disabled"
 					? read.failed.join(" ") || undefined
 					: undefined
 			}

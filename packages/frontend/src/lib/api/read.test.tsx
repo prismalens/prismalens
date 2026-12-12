@@ -69,12 +69,17 @@ describe("read adapter", () => {
 	});
 
 	it("gives failures precedence and retries only failures in declaration order", () => {
-		const first = vi.fn();
-		const second = vi.fn();
+		const order: string[] = [];
+		const first = vi.fn(() => {
+			order.push("first");
+		});
+		const second = vi.fn(() => {
+			order.push("second");
+		});
 		const ready = vi.fn();
 		const combined = all({
 			first: { status: "failed", failed: ["first"], retry: first },
-			pending: { status: "loading" },
+			pending: { status: "loading", failed: [], retry: vi.fn() },
 			second: { status: "failed", failed: ["second"], retry: second },
 			ready: {
 				status: "ready",
@@ -89,15 +94,52 @@ describe("read adapter", () => {
 		if (combined.status !== "failed") throw new Error("expected failed");
 		expect(combined.failed).toEqual(["first", "second"]);
 		combined.retry();
+		expect(order).toEqual(["first", "second"]);
 		expect(first).toHaveBeenCalledTimes(1);
 		expect(second).toHaveBeenCalledTimes(1);
 		expect(ready).toHaveBeenCalledTimes(0);
 	});
 
+	it("keeps cached refetch failures retryable while another read is loading", () => {
+		const stale = vi.fn();
+		const fresh = vi.fn();
+		const pending = vi.fn();
+		const combined = all({
+			cached: {
+				status: "ready",
+				data: 1,
+				empty: false,
+				refetch: "failed",
+				failed: ["cached"],
+				retry: stale,
+			},
+			fresh: {
+				status: "ready",
+				data: 2,
+				empty: false,
+				refetch: "ok",
+				failed: [],
+				retry: fresh,
+			},
+			pending: { status: "loading", failed: [], retry: pending },
+		});
+		expect(combined.status).toBe("loading");
+		if (combined.status !== "loading") throw new Error("expected loading");
+		expect(combined.failed).toEqual(["cached"]);
+		combined.retry();
+		expect(stale).toHaveBeenCalledTimes(1);
+		expect(fresh).toHaveBeenCalledTimes(0);
+		expect(pending).toHaveBeenCalledTimes(0);
+	});
+
 	it("gives loading precedence over disabled", () => {
-		expect(
-			all({ off: { status: "disabled" }, pending: { status: "loading" } }),
-		).toEqual({ status: "loading" });
+		const combined = all({
+			off: { status: "disabled" },
+			pending: { status: "loading", failed: [], retry: vi.fn() },
+		});
+		expect(combined.status).toBe("loading");
+		if (combined.status !== "loading") throw new Error("expected loading");
+		expect(combined.failed).toEqual([]);
 	});
 
 	it("reports keyed data, cached failures and retries only failed refetches", () => {
@@ -134,9 +176,43 @@ describe("read adapter", () => {
 });
 
 describe("Read view", () => {
+	it("shows the loading node and retryable problem for a cached failure while loading", async () => {
+		const retry = vi.fn();
+		const read = all({
+			cached: {
+				status: "ready",
+				data: 1,
+				empty: false,
+				refetch: "failed",
+				failed: ["cached"],
+				retry,
+			},
+			pending: { status: "loading", failed: [], retry: vi.fn() },
+		});
+		const app = await renderWithApp(
+			<ReadView
+				read={read}
+				failed="Problem"
+				loading={<span>Waiting</span>}
+				empty="empty"
+			>
+				{() => "content"}
+			</ReadView>,
+		);
+		const wrapper = app.container.querySelector('[data-behaviour="read"]');
+		expect(wrapper?.getAttribute("data-state")).toBe("loading");
+		expect(wrapper?.getAttribute("data-failed")).toBe("cached");
+		expect(wrapper?.textContent).toContain("Waiting");
+		const problem = wrapper?.querySelector('[data-testid="state-problem"]');
+		expect(problem?.textContent).toContain("Problem");
+		const button = problem?.querySelector("button");
+		expect(button?.textContent).toBe("Retry");
+		await act(() => button?.click());
+		expect(retry).toHaveBeenCalledTimes(1);
+	});
 	it.each([
 		[{ status: "disabled" }, "disabled", "off"],
-		[{ status: "loading" }, "loading", "waiting"],
+		[{ status: "loading", failed: [], retry: vi.fn() }, "loading", "waiting"],
 		[{ status: "failed", failed: ["a"], retry: vi.fn() }, "failed", "Problem"],
 		[
 			{

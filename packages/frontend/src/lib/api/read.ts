@@ -11,7 +11,7 @@ import { useMemo } from "react";
  */
 export type Read<T> =
 	| { status: "disabled" }
-	| { status: "loading" }
+	| { status: "loading"; failed: readonly string[]; retry: () => void }
 	| { status: "failed"; failed: readonly string[]; retry: () => void }
 	| {
 			status: "ready";
@@ -39,7 +39,9 @@ export function useRead<T>(
 		if (data === undefined && errorUpdateCount > 0)
 			return { status: "failed", failed: [name], retry };
 		if (status === "pending")
-			return { status: fetchStatus === "idle" ? "disabled" : "loading" };
+			return fetchStatus === "idle"
+				? { status: "disabled" }
+				: { status: "loading", failed: [], retry };
 		if (data === undefined) return { status: "failed", failed: [name], retry };
 		const failedRefetch = status === "error";
 		return {
@@ -64,17 +66,17 @@ export function all<R extends Record<string, Read<unknown>>>(
 ): Read<AllData<R>> {
 	const entries = Object.entries(reads);
 	const failing = entries.filter(
-		([, r]) =>
-			r.status !== "disabled" && r.status !== "loading" && r.failed.length > 0,
+		([, r]) => r.status !== "disabled" && r.failed.length > 0,
 	);
 	const retry = () => {
-		for (const [, r] of failing) if ("retry" in r) r.retry();
+		for (const [, r] of failing) if (r.status !== "disabled") r.retry();
 	};
 	const failed = failing.map(([name]) => name);
 	if (entries.some(([, r]) => r.status === "failed"))
 		return { status: "failed", failed, retry };
 	if (entries.some(([, r]) => r.status === "loading"))
-		return { status: "loading" };
+		// A cached read whose refetch failed still says so while another read loads.
+		return { status: "loading", failed, retry };
 	if (entries.some(([, r]) => r.status === "disabled"))
 		return { status: "disabled" };
 	const data = Object.fromEntries(

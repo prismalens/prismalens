@@ -37,7 +37,7 @@ export function Inbox({ filter, now }: { filter: string; now: number | null }) {
 			<InboxTiles
 				incidents={active.incidents}
 				now={now ?? 0}
-				agentReady={setup.steps.agent}
+				agentReady={!setup.needsAgent}
 				loading={loading}
 			/>
 			{loading ? (
