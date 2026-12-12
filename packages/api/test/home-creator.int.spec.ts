@@ -13,7 +13,7 @@ import { resolveServiceVersion } from "../src/shared/utils/service-version.js";
 vi.setConfig({ testTimeout: 45_000 });
 
 it("records the API version and format in a fresh home marker", async () => {
-	// `pnpm test` builds the API first (turbo.json, @prismalens/api#test), so dist is current.
+	// The api package's `test` script builds dist first, so this spawns the current build.
 	const built = resolve("dist/src/main.js");
 	const root = mkdtempSync(join(tmpdir(), "pl-home-creator-"));
 	const home = join(root, "home");
