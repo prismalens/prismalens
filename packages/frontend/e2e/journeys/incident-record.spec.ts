@@ -137,6 +137,34 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		});
 	});
 
+	test("the selected incident thread opens, and the former page is unknown", async ({
+		page,
+	}) => {
+		const events = eventFactory("root");
+		await serveEventsHistory(page, INVESTIGATION_ID, [
+			events.agentStep("scout", "Reading the selected incident thread"),
+			events.branchDone(),
+		]);
+		await page.goto(
+			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
+		);
+		await expect(
+			page.getByText("Reading the selected incident thread"),
+		).toBeVisible();
+		await page.goto(`/investigations/${INVESTIGATION_ID}`);
+		await expect(
+			page.getByRole("heading", { name: "Nothing here" }),
+		).toBeVisible();
+	});
+
+	test("a signed-out thread visit redirects to device pairing", async ({
+		page,
+	}) => {
+		await page.context().clearCookies();
+		await page.goto(`/threads/${INVESTIGATION_ID}`);
+		await expect(page).toHaveURL("/pair");
+	});
+
 	test("empty — an incident with no run", async ({ page }) => {
 		const id = await createIncident(page, `No investigation yet ${Date.now()}`);
 

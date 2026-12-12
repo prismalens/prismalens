@@ -260,6 +260,20 @@ describe("PushService", () => {
 		expect(words.url).toBe(`/incidents/${inv.incidentId}/conversation?thread=${inv.id}`);
 	});
 
+	it.each([
+		["finding_ready", null, ""],
+		["ask_waiting", "ask + next", "?ask=ask%20%2B%20next"],
+	])("links a plain run's %s push to its thread", async (kind, askId, suffix) => {
+		const push = new PushService(prisma);
+		const inv = await prisma.investigation.create({ data: { status: "running" } });
+		const row = await prisma.pushOutbox.create({
+			data: { kind, investigationId: inv.id, askId },
+		});
+		expect((await push.notification(row.id)).url).toBe(
+			`/threads/${inv.id}${suffix}`,
+		);
+	});
+
 	it("words an ask push for a run that was deleted, instead of a not-found", async () => {
 		const push = new PushService(prisma);
 		const row = await prisma.pushOutbox.create({
