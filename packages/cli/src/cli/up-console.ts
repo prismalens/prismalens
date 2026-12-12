@@ -167,21 +167,18 @@ export async function waitForPort(
 	return false;
 }
 
-/**
- * The usage-data state from `/health` (#673 w45), or null when it cannot be
- * read. `notice` means this boot showed the first-run notice: `pl up` prints it.
- */
+/** The usage-data state from `/health`, or null when it cannot be read; `unset` means nobody chose yet. */
 export async function readTelemetryState(
 	healthUrl: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<"notice" | "on" | "off" | null> {
+): Promise<"unset" | "on" | "off" | null> {
 	try {
 		const res = await fetchImpl(healthUrl, {
 			signal: AbortSignal.timeout(2_000),
 		});
 		if (res.status !== 200) return null;
 		const { telemetry } = (await res.json()) as { telemetry?: unknown };
-		return telemetry === "notice" || telemetry === "on" || telemetry === "off"
+		return telemetry === "unset" || telemetry === "on" || telemetry === "off"
 			? telemetry
 			: null;
 	} catch {
@@ -189,9 +186,9 @@ export async function readTelemetryState(
 	}
 }
 
-/** The first-run notice `pl up` prints on a terminal; nothing is sent before the next start. */
-export const TELEMETRY_NOTICE =
-	"Usage data: PrismaLens counts feature use under a random install id. Never an alert, code, a repo or a report. Turn it off in Settings, Usage data, or with PRISMALENS_TELEMETRY=off or DO_NOT_TRACK=1. Nothing is sent before the next start. https://docs.prismalens.io/trust#usage-telemetry";
+/** What `pl up` prints on a terminal until someone chooses; nothing is sent before then. */
+export const TELEMETRY_CHOICE =
+	"Usage counts are off until you choose: the row on the Inbox, or Settings → Usage data. https://docs.prismalens.io/trust#usage-telemetry";
 
 /** The app starts without a coding agent, but no run can start; say so at start, not at the first 412 (#673 S7). */
 export function noAgentLine(agents: { installed: boolean }[]): string | null {

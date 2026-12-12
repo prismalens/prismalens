@@ -5,7 +5,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
@@ -43,26 +42,20 @@ export function useTelemetrySettings() {
 }
 
 /**
- * The first-run strip above the board, until OK or Turn off (#673 w45);
- * showing it is what lets sending start.
+ * The row above the Inbox until someone chooses; nothing is sent before "on".
+ * The two answers weigh the same: neither is primary nor focused.
  */
 export function TelemetryConsent() {
 	const { query, update } = useTelemetrySettings();
 	const data = query.data;
-	const show = !!data && data.enabled && !data.dismissed && !data.forcedOff;
-	const unnoticed = show && !data.noticed;
-	const { mutate } = update;
-	useEffect(() => {
-		if (unnoticed) mutate({ noticed: true });
-	}, [unnoticed, mutate]);
-	if (!show) return null;
+	if (!data || data.choice !== null || data.forcedOff) return null;
 	return (
 		<div
 			className="pool mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 text-body text-text-2"
 			data-testid="telemetry-consent"
 		>
 			<p className="min-w-0 flex-1 basis-64">
-				Usage counts are on. {telemetrySummary()}
+				Usage counts are off until you choose. {telemetrySummary()}
 			</p>
 			<div className="flex shrink-0 items-center gap-1">
 				{update.isError && (
@@ -72,17 +65,17 @@ export function TelemetryConsent() {
 					size="sm"
 					variant="secondary"
 					disabled={update.isPending}
-					onClick={() => update.mutate({ dismissed: true })}
+					onClick={() => update.mutate({ choice: "on" })}
 				>
-					OK
+					{settingOf("telemetry.usageData").label}
 				</Button>
 				<Button
-					variant="text"
 					size="sm"
+					variant="secondary"
 					disabled={update.isPending}
-					onClick={() => update.mutate({ enabled: false, dismissed: true })}
+					onClick={() => update.mutate({ choice: "off" })}
 				>
-					Turn off
+					Don't share
 				</Button>
 			</div>
 		</div>
@@ -125,10 +118,10 @@ export function TelemetrySettings() {
 						) : (
 							<Switch
 								id="telemetry-enabled"
-								checked={settings?.enabled ?? true}
+								checked={settings?.enabled ?? false}
 								disabled={!settings || update.isPending}
 								onCheckedChange={(checked) =>
-									update.mutate({ enabled: checked })
+									update.mutate({ choice: checked ? "on" : "off" })
 								}
 								data-testid="telemetry-switch"
 							/>

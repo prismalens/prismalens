@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Product telemetry: on after a notice, off by setting or env (#673 w45). The
- * boot that shows the notice sends nothing (Homebrew's rule); the CLI never prompts.
+ * Product telemetry: off until the user chooses on (the Inbox row or Settings),
+ * and off by env whatever the choice. The CLI never prompts; `pl up` says how to choose.
  *
  * The rule that shapes everything below: **every property is an enum, a bucket
  * or a boolean.** There is no free-text property anywhere in the taxonomy, and
@@ -41,6 +41,7 @@ import {
 } from "@prismalens/config";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import type {
+	TelemetryChoice,
 	TelemetrySettings,
 	UpdateTelemetrySettings,
 } from "@prismalens/contracts";
@@ -301,21 +302,19 @@ export function classifyError(
 }
 
 interface StoredTelemetry {
-	enabled: boolean;
 	installId: string;
+	/** Null until the user answers; null sends nothing. */
+	choice: TelemetryChoice | null;
+	chosenAt: string | null;
 	setupReported?: boolean;
 	/** `first_webhook_received` is once per install, so it outlives the process. */
 	firstWebhookReported?: boolean;
 	/** The UTC day `install_active` was last reported ("YYYY-MM-DD"). */
 	lastActiveDay?: string;
-	/** When the notice was first displayed, by `pl up` on a terminal or by the board. */
-	noticedAt: string | null;
-	/** When OK or Turn off was pressed on the notice. */
-	dismissedAt: string | null;
 }
 
-/** What `/health` tells `pl up`: print the notice, or the state it is in. */
-export type TelemetryNoticeState = "notice" | "on" | "off";
+/** What `/health` tells `pl up`: "unset" means nobody chose yet, so it says how to. */
+export type TelemetryChoiceState = "unset" | "on" | "off";
 
 /** `DO_NOT_TRACK` counts as set for anything but empty, `0`, `false`, `off`. */
 function doNotTrack(env: NodeJS.ProcessEnv): boolean {
@@ -370,13 +369,9 @@ export class TelemetryService
 
 	private activeInterval?: NodeJS.Timeout;
 
-	/** Sending waits for a boot after the notice was shown, so this is fixed at start. */
-	private readonly bootedAt: number;
-	/** This boot stamped `noticedAt`: `/health` says "notice" and nothing is sent. */
-	private noticeThisBoot = false;
 	/**
 	 * Every read-modify-write of the row, and every send decision, runs here in
-	 * call order, so a marker write never restores a stale `enabled` and nothing
+	 * call order, so a marker write never restores a stale `choice` and nothing
 	 * is sent after an opt-out was saved (#1243).
 	 */
 	private queue: Promise<unknown> = Promise.resolve();
@@ -387,9 +382,7 @@ export class TelemetryService
 		private readonly now: () => Date = () => clock.date(),
 		private readonly env: NodeJS.ProcessEnv = process.env,
 		private readonly version: string = resolveServiceVersion(),
-	) {
-		this.bootedAt = this.now().getTime();
-	}
+	) {}
 
 	async onApplicationBootstrap(): Promise<void> {
 		await this.ensureRow().catch((e: unknown) =>
@@ -409,40 +402,25 @@ export class TelemetryService
 		}
 	}
 
-	/**
-	 * A fresh install gets a row that is on; `pl up` on a terminal passes
-	 * PRISMALENS_NOTICE_TTY=1 because it prints the notice this boot.
-	 */
+	/** A fresh install gets a row with no answer yet; an existing row is left as it is. */
 	private ensureRow(): Promise<void> {
-		return this.serial(() => this.ensureRowNow());
-	}
-
-	private async ensureRowNow(): Promise<void> {
-		const stored = await this.read();
-		// Forced off, `pl up` prints nothing, so nothing was shown.
-		const tty =
-			this.env.PRISMALENS_NOTICE_TTY === "1" && !telemetryForcedOff(this.env);
-		if (stored && (stored.noticedAt || !tty)) return;
-		await this.write({
-			enabled: true,
-			installId: randomUUID(),
-			...stored,
-			noticedAt: tty ? this.now().toISOString() : null,
-			dismissedAt: stored?.dismissedAt ?? null,
+		return this.serial(async () => {
+			if (await this.read()) return;
+			await this.write({
+				installId: randomUUID(),
+				choice: null,
+				chosenAt: null,
+			});
 		});
-		this.noticeThisBoot = tty;
 	}
 
-	/** On, not forced off, and the notice was shown before this process started. */
 	private canSend(stored: StoredTelemetry | null): stored is StoredTelemetry {
-		if (!stored?.enabled || !stored.noticedAt) return false;
-		if (telemetryForcedOff(this.env)) return false;
-		return this.bootedAt > Date.parse(stored.noticedAt);
+		return stored?.choice === "on" && !telemetryForcedOff(this.env);
 	}
 
 	async checkInstallActive(): Promise<void> {
 		try {
-			// Setup finished before the notice could be shown, so it is reported at the first send.
+			// Setup can finish before anyone chooses, so it is reported at the first send.
 			if (await this.mark((s) => !s.setupReported, { setupReported: true })) {
 				await this.capture("setup_completed", {});
 			}
@@ -486,14 +464,29 @@ export class TelemetryService
 		});
 		if (!row) return null;
 		try {
-			const parsed = JSON.parse(row.value) as Partial<StoredTelemetry>;
-			if (typeof parsed.enabled !== "boolean" || !parsed.installId) return null;
-			if (parsed.noticedAt === undefined) {
-				// A #602 row was answered in Settings: noticed and dismissed then, its answer kept.
-				const at = (row.updatedAt ?? new Date(0)).toISOString();
-				return { ...parsed, noticedAt: at, dismissedAt: at } as StoredTelemetry;
-			}
-			return { dismissedAt: null, ...parsed } as StoredTelemetry;
+			const parsed = JSON.parse(row.value) as Record<string, unknown>;
+			if (typeof parsed.installId !== "string" || !parsed.installId)
+				return null;
+			// Rows from before the choice (notice-era or #602) read as unanswered, so off.
+			const choice =
+				parsed.choice === "on" || parsed.choice === "off"
+					? parsed.choice
+					: null;
+			return {
+				installId: parsed.installId,
+				choice,
+				chosenAt:
+					choice && typeof parsed.chosenAt === "string"
+						? parsed.chosenAt
+						: null,
+				...(parsed.setupReported === true && { setupReported: true }),
+				...(parsed.firstWebhookReported === true && {
+					firstWebhookReported: true,
+				}),
+				...(typeof parsed.lastActiveDay === "string" && {
+					lastActiveDay: parsed.lastActiveDay,
+				}),
+			};
 		} catch {
 			return null;
 		}
@@ -520,34 +513,30 @@ export class TelemetryService
 	async getSettings(): Promise<TelemetrySettings> {
 		const stored = await this.read();
 		const forcedOff = telemetryForcedOff(this.env);
+		const choice = stored?.choice ?? null;
 		return {
-			enabled: !forcedOff && (stored?.enabled ?? true),
+			choice,
+			enabled: choice === "on" && !forcedOff,
 			forcedOff,
-			noticed: !!stored?.noticedAt,
-			dismissed: !!stored?.dismissedAt,
 			recentlySent: [...this.recentlySentBuffer],
 		};
 	}
 
-	/** `/health`'s word: "notice" on the boot that showed it, or while nobody has seen it. */
-	async noticeState(): Promise<TelemetryNoticeState> {
+	/** `/health`'s word for `pl up`; forced off always reads "off". */
+	async choiceState(): Promise<TelemetryChoiceState> {
 		const settings = await this.getSettings();
-		if (!settings.enabled) return "off";
-		return this.noticeThisBoot || !settings.noticed ? "notice" : "on";
+		if (settings.enabled) return "on";
+		return settings.choice === null && !settings.forcedOff ? "unset" : "off";
 	}
 
 	async update(patch: UpdateTelemetrySettings): Promise<TelemetrySettings> {
 		await this.serial(async () => {
 			const stored = await this.read();
-			const stamp = this.now().toISOString();
 			await this.write({
 				...stored,
-				enabled: patch.enabled ?? stored?.enabled ?? true,
 				installId: stored?.installId ?? randomUUID(),
-				noticedAt:
-					stored?.noticedAt ??
-					(patch.noticed || patch.dismissed ? stamp : null),
-				dismissedAt: stored?.dismissedAt ?? (patch.dismissed ? stamp : null),
+				choice: patch.choice,
+				chosenAt: this.now().toISOString(),
 			});
 		});
 		return this.getSettings();
