@@ -61,7 +61,7 @@ describe("InboxService (#1101)", () => {
 		return prisma.investigation.create({
 			data: {
 				status: "failed",
-				kind: "investigation",
+				kind: "report",
 				harness: "claude-code",
 				workspace: "{}",
 				...over,

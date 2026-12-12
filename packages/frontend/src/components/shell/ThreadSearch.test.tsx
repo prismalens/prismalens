@@ -18,7 +18,7 @@ const h = vi.hoisted(() => ({
 	alerts: [] as Array<Record<string, unknown>>,
 	threads: [
 		{ id: "t1", title: "Why the pool", kind: "chat" },
-		{ id: "t2", title: "Checkout down", kind: "investigation" },
+		{ id: "t2", title: "Checkout down", kind: "report" },
 	] as Array<{ id: string; title: string; kind: string }>,
 }));
 
@@ -415,14 +415,14 @@ describe("feedInput (#1020)", () => {
 		const at = Date.parse("2026-11-03T12:00:00Z");
 		expect(
 			feedInput({
-				kind: "investigation",
+				kind: "report",
 				section: "settled",
 				repositoryId: "r1",
 				since: "1d",
 				sinceAt: at,
 			}),
 		).toEqual({
-			kind: "investigation",
+			kind: "report",
 			section: "settled",
 			repositoryId: "r1",
 			since: new Date(at - 86_400_000),

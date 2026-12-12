@@ -234,11 +234,15 @@ describe("TelemetryService explicit consent", () => {
 			row: { enabled: false, installId: "install-1" },
 		},
 		{
+			name: "an on choice missing chosenAt",
+			row: { installId: "install-1", choice: "on" },
+		},
+		{
 			name: "an install-id-only row",
 			row: { installId: "install-1" },
 		},
-	])("reads $name as unset, leaves it untouched and sends nothing", async ({ row }) => {
-		const { prisma, service, events } = setup(() => new Date("2026-10-07T10:00:00.000Z"));
+	])("replaces $name with an unset row and sends nothing", async ({ row }) => {
+		const { prisma, service, events, stored } = setup(() => new Date("2026-10-07T10:00:00.000Z"));
 		const original = JSON.stringify(row);
 		prisma.rows.set("TELEMETRY", { value: original });
 		await service.onApplicationBootstrap();
@@ -253,8 +257,9 @@ describe("TelemetryService explicit consent", () => {
 		});
 		expect.soft(await service.isEnabled()).toBe(false);
 		expect.soft(events()).toEqual([]);
-		expect.soft(prisma.rows.get("TELEMETRY")?.value).toBe(original);
-		expect(prisma.setting.upsert).toHaveBeenCalledTimes(0);
+		expect(stored()).toEqual({ installId: expect.stringMatching(/^[0-9a-f-]{36}$/), choice: null, chosenAt: null });
+		expect(stored()?.installId).not.toBe(row.installId);
+		expect(prisma.setting.upsert).toHaveBeenCalledTimes(1);
 	});
 
 	it("stamps an on choice and sends a capture in the same process", async () => {
@@ -332,7 +337,7 @@ describe("TelemetryService explicit consent", () => {
 		expect(events()).toEqual([]);
 	});
 
-	it("keeps install id and milestone markers and drops old fields when saving a choice", async () => {
+	it("replaces an invalid row before saving a choice", async () => {
 		const chosenAt = "2026-10-07T10:00:00.000Z";
 		const { prisma, service, stored } = setup(() => new Date(chosenAt));
 		const persistent = {
@@ -351,7 +356,8 @@ describe("TelemetryService explicit consent", () => {
 		});
 		await service.update({ choice: "off" });
 
-		expect(stored()).toEqual({ ...persistent, choice: "off", chosenAt });
+		expect(stored()).toEqual({ installId: expect.stringMatching(/^[0-9a-f-]{36}$/), choice: "off", chosenAt });
+		expect(stored()?.installId).not.toBe(persistent.installId);
 	});
 });
 
@@ -360,7 +366,7 @@ describe("TelemetryService (#602)", () => {
 		const { service, optIn, sent, propsOf } = setup();
 		await optIn();
 		await service.checkInstallActive();
-		await service.capture("investigation_started", {
+		await service.capture("run_started", {
 			harness: "opencode",
 			trigger: "webhook",
 		});
@@ -369,7 +375,7 @@ describe("TelemetryService (#602)", () => {
 		expect(events.map((e) => e.event)).toEqual([
 			"setup_completed",
 			"install_active",
-			"investigation_started",
+			"run_started",
 		]);
 		expect(Object.keys(events[2]).sort()).toEqual([
 			"api_key",
@@ -438,7 +444,7 @@ describe("TelemetryService (#602)", () => {
 		await service.captureFinished("inv-1", "failed", { startedAt });
 		await service.captureFinished("inv-2", "completed", { startedAt });
 		const finished = sent().filter(
-			(e) => e.event === "investigation_finished",
+			(e) => e.event === "run_finished",
 		);
 		expect(finished).toHaveLength(2);
 		expect(propsOf(2)).toMatchObject({
@@ -789,8 +795,8 @@ describe("no event property is free text", () => {
 		service_added: { source: "local" },
 		integration_configured: { kind: "github" },
 		first_webhook_received: { provider: "prometheus" },
-		investigation_started: { harness: "claude-code", trigger: "manual" },
-		investigation_finished: {
+		run_started: { harness: "claude-code", trigger: "manual" },
+		run_finished: {
 			state: "failed",
 			duration_bucket: ">15m",
 			error_class: "timeout",
@@ -817,8 +823,8 @@ describe("no event property is free text", () => {
 				"incident_closed",
 				"install_active",
 				"integration_configured",
-				"investigation_finished",
-				"investigation_started",
+				"run_finished",
+				"run_started",
 				"report_exported",
 				"report_viewed",
 				"service_added",

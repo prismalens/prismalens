@@ -19,7 +19,7 @@ import {
 const ref = (over: Partial<RunRef>): RunRef => ({
 	id: "r",
 	status: "completed",
-	kind: "investigation",
+	kind: "report",
 	rootCause: null,
 	createdAt: "2026-10-10T01:05:00Z",
 	completedAt: "2026-10-10T01:07:16Z",

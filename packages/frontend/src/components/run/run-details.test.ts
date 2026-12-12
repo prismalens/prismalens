@@ -65,7 +65,7 @@ const inv = (over: Partial<InvestigationWithRelations>) =>
 		id: "inv",
 		incidentId: "inc",
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 		startedAt: null,
 		completedAt: null,
 		summary: null,

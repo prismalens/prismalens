@@ -54,7 +54,7 @@ it.each([
 	async ({ status, kind, label }) => {
 		const investigation = {
 			id: RUN,
-			kind: "investigation",
+			kind: "report",
 			status,
 			harness: "codex",
 			model: "gpt-4o",

@@ -227,7 +227,7 @@ describe("notifications", () => {
 				id: "inv-1",
 				summary: "High CPU usage across nodes",
 				status: "completed",
-				kind: "investigation",
+				kind: "report",
 			};
 			expect(notificationText(inv)).toEqual({
 				title: "Report ready",
@@ -240,7 +240,7 @@ describe("notifications", () => {
 				id: "inv-2",
 				summary: "OOM killer invoked on cluster",
 				status: "failed",
-				kind: "investigation",
+				kind: "report",
 			};
 			expect(notificationText(inv)).toEqual({
 				title: "Report failed",

@@ -61,7 +61,7 @@ describe("PushService", () => {
 	let investigations: InstanceType<typeof InvestigationsService>;
 	let deviceId: string;
 
-	async function run(status = "running", kind = "investigation") {
+	async function run(status = "running", kind = "report") {
 		const last = await prisma.incident.findFirst({ orderBy: { number: "desc" } });
 		const incident = await prisma.incident.create({
 			data: { number: (last?.number ?? 0) + 1, title: INCIDENT_TEXT },

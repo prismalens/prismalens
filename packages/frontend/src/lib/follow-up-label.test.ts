@@ -78,7 +78,7 @@ describe("follow-up label (#673 walk 4)", () => {
 			resumed: [{ name: "repo", head: "3b7e0d" }],
 		} as CanonicalEvent;
 		const items = deriveTranscript([event], {
-			run: { ...ended, kind: "investigation" },
+			run: { ...ended, kind: "report" },
 		});
 		const op = items.find((i) => i.kind === "operator");
 		expect(op).toMatchObject({ state: "resumed" });

@@ -325,7 +325,7 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		const incident = await prisma.incident.create({
 			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
 		});
-		const root = await thread({ incidentId: incident.id, kind: "investigation" });
+		const root = await thread({ incidentId: incident.id, kind: "report" });
 		const v = value(await start(root.id));
 		expect(starts[0]?.input.subject).toEqual({ kind: "service", serviceId: service.id });
 		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });

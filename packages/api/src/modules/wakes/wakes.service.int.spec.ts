@@ -93,7 +93,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 		return prisma.investigation.create({
 			data: {
 				status: "failed",
-				kind: "investigation",
+				kind: "report",
 				harness: "codex",
 				workspace: "{}",
 				error: RESET_TEXT,

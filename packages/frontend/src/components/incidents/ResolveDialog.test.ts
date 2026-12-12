@@ -112,7 +112,7 @@ describe("ResolveDialog cause length limit (#673 walk 4, QA-04)", () => {
 describe("reportAnswer: the standing finding (#673 w9-4)", () => {
 	const run = (id: string, over: Record<string, unknown>) => ({
 		id,
-		kind: "investigation",
+		kind: "report",
 		status: "completed",
 		hasReport: true,
 		rootCause: null,

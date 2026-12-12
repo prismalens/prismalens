@@ -242,7 +242,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 }
 
 const RUNS: Record<string, Opts["run"]> = {
-	live: { id: RUN_ID, status: "running", live: true, kind: "investigation" },
+	live: { id: RUN_ID, status: "running", live: true, kind: "report" },
 	stopping: { id: RUN_ID, status: "running", live: true, stopRequested: true },
 	completed: { id: RUN_ID, status: "completed", live: false, hasReport: true, continuable: true },
 	failed: { id: RUN_ID, status: "failed", live: false, error: "agent exited", completedAt: new Date(T0).toISOString() },

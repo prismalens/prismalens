@@ -106,7 +106,7 @@ const base = unitRow(
 			{
 				id: "r1",
 				incidentId: "i1",
-				kind: "investigation",
+				kind: "report",
 				status: "completed",
 				lastActivityAt: new Date().toISOString(),
 			} as unknown as FeedRow,

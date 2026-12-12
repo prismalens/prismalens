@@ -569,7 +569,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{
 					id: "inv-1",
 					status: "running",
-					kind: "investigation",
+					kind: "report",
 					accessLevel: "full-access",
 				},
 			],
@@ -1358,6 +1358,6 @@ describe("IncidentsController - runs as threads (#673)", () => {
 			hasReport: false,
 			startedAt: at.toISOString(),
 		});
-		expect(out.investigations?.[1]).toMatchObject({ kind: "investigation", title: null });
+		expect(out.investigations?.[1]).toMatchObject({ kind: "report", title: null });
 	});
 });

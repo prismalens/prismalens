@@ -377,7 +377,7 @@ describe("the strip's words after a restart (#981)", () => {
 	const inv = (over: Record<string, unknown> = {}) =>
 		({
 			id: RUN_ID,
-			kind: "investigation",
+			kind: "report",
 			status: "running",
 			error: null,
 			completedAt: null,
@@ -532,7 +532,7 @@ describe("a resumed run's strip leaves out the time PrismaLens was off (#1010 N5
 	it("reads the seconds it worked, not the restart gap", async () => {
 		const done = {
 			id: RUN_ID,
-			kind: "investigation",
+			kind: "report",
 			status: "completed",
 			error: null,
 			report: null,

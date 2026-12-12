@@ -68,7 +68,7 @@ const api = {
 it("offers Sign in before Resume on an interrupted (not failed) run with a sign_in cut", async () => {
 	const investigation = {
 		id: RUN,
-		kind: "investigation",
+		kind: "report",
 		status: "completed",
 		harness: "codex",
 		model: "gpt-4o",
@@ -118,7 +118,7 @@ it("offers Sign in before Resume on an interrupted (not failed) run with a sign_
 it("offers Sign in on a failed sign_in cut even when the error text has no sign-in words", async () => {
 	const investigation = {
 		id: RUN,
-		kind: "investigation",
+		kind: "report",
 		status: "failed",
 		endReason: "interrupted",
 		harness: "codex",

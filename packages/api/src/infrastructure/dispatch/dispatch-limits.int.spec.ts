@@ -44,6 +44,12 @@ beforeEach(async () => {
 	await prisma.setting.deleteMany();
 });
 
+it("stores report as the default thread kind", async () => {
+	const prisma = await pl.prisma();
+	const thread = await prisma.investigation.create({ data: {} });
+	expect((await prisma.investigation.findUniqueOrThrow({ where: { id: thread.id } })).kind).toBe("report");
+});
+
 interface Concurrency {
 	total?: number | null;
 	perAgent?: Record<string, number | null>;
@@ -92,13 +98,13 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 		beforeStart: async () => void (await opts.beforeStart?.()),
 		limits: () => dispatch.dispatchLimits(),
 	});
-	const add = async (name: string, harness?: string, kind = "investigation", priority = 3) => {
+	const add = async (name: string, harness?: string, kind = "thread-run", priority = 3) => {
 		await store.enqueue({
 			investigationId: name,
 			incidentId: null,
 			kind,
 			priority,
-			payload: JSON.stringify({ investigationId: name, incidentId: randomUUID(), ...(harness ? { harness } : {}) }),
+			payload: JSON.stringify({ threadId: name, incidentId: randomUUID(), ...(harness ? { harness } : {}) }),
 		});
 	};
 	const queue = async (names: string[], harness?: string, kind?: string) => {
@@ -113,7 +119,7 @@ async function loop(concurrency = 1, opts: { beforeStart?: () => Promise<unknown
 			incidentId: null,
 			priority: 3,
 			payload: JSON.stringify({
-				investigationId,
+				threadId: investigationId,
 				incidentId: null,
 				resume: {
 					text: "still there?",
@@ -150,15 +156,18 @@ async function alertRun(title: string) {
 	const prisma = await pl.prisma();
 	const incident = await pl.api<{ id: string }>("/incidents", { method: "POST", body: { title } });
 	await prisma.investigation.create({
-		data: { id, incidentId: incident.id, kind: "investigation", status: "pending", title },
+		data: { id, incidentId: incident.id, kind: "report", status: "pending", title },
 	});
 	await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
 		incidentId: incident.id,
-		investigationId: id,
+		threadId: id,
 		startedBy: "alert",
 	});
 	const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
-	expect((JSON.parse(job.payload) as { harness?: string }).harness).toBeUndefined();
+	const payload = JSON.parse(job.payload) as Record<string, unknown>;
+	expect(payload.harness).toBeUndefined();
+	expect(payload.threadId).toBe(id);
+	expect(payload).not.toHaveProperty("investigationId");
 	return id;
 }
 

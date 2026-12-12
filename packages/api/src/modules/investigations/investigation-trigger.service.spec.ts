@@ -417,7 +417,7 @@ describe("InvestigationTriggerService", () => {
 			expect(mockDispatchService.addInvestigationJob).toHaveBeenCalledWith(
 				expect.objectContaining({
 					incidentId: "inc-1",
-					investigationId: "inv-1",
+					threadId: "inv-1",
 					priority: "critical",
 					connectionIds: ["c1"],
 					alerts: [
@@ -465,7 +465,7 @@ describe("InvestigationTriggerService", () => {
 			expect(mockHarnessService.effectiveChoice).toHaveBeenCalledWith("codex", true);
 			expect(mockDispatchService.addInvestigationJob).toHaveBeenCalledWith(
 				expect.objectContaining({
-					investigationId: "inv-auto",
+					threadId: "inv-auto",
 					accessLevel: "auto",
 					unattended: true,
 					startedBy: "alert",
@@ -483,7 +483,7 @@ describe("InvestigationTriggerService", () => {
 			await service.triggerInvestigation(incident, decision);
 
 			expect(mockDispatchService.addInvestigationJob).toHaveBeenCalledWith(
-				expect.objectContaining({ investigationId: "inv-wait", unattended: false, waitForAsks: true, startedBy: "alert" }),
+				expect.objectContaining({ threadId: "inv-wait", unattended: false, waitForAsks: true, startedBy: "alert" }),
 			);
 		});
 

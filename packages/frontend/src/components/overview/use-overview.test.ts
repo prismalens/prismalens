@@ -13,7 +13,7 @@ const run = (
 ) =>
 	({
 		id,
-		kind: "investigation",
+		kind: "report",
 		status: "completed",
 		rootCause: null,
 		...over,

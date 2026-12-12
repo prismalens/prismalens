@@ -27,7 +27,7 @@ function run(p: Partial<Run>): Run {
 	return {
 		id: crypto.randomUUID(),
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 		rootCause: null,
 		createdAt: at(2),
 		completedAt: at(1.9),

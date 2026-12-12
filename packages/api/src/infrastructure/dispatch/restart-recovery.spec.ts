@@ -241,7 +241,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
 		const original: InvestigationJobData = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
@@ -269,7 +269,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 		};
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			resume: {
 				text: "why does the worker crash?",
@@ -299,7 +299,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 		};
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			chat: { text: "why does the worker crash?", attachments: [attachment], context },
 		};
@@ -313,7 +313,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 
 	it("does not set wake fields on report turn or when absent in original", () => {
 		const original: InvestigationJobData = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
@@ -331,7 +331,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 		expect(reportRecovered.resume?.delivers).toBeUndefined();
 
 		const noWake: InvestigationJobData = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
@@ -350,7 +350,7 @@ describe("recoveryPayload (#1179 D6)", () => {
 		rewind: NonNullable<InvestigationJobData["resume"]>["rewind"],
 		handoff: boolean,
 	): InvestigationJobData => ({
-		investigationId: "inv-1",
+		threadId: "inv-1",
 		incidentId: "inc-1",
 		resume: {
 			text: "EDITED question",

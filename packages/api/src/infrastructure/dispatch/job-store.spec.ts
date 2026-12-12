@@ -46,7 +46,7 @@ class FakeJobDelegate implements JobDelegate {
 		const id = `job-${++this.seq}`;
 		this.rows.push({
 			id,
-			kind: "investigation",
+			kind: "thread-run",
 			priority: 3,
 			status: "pending",
 			attempts: 0,
@@ -141,7 +141,7 @@ function job(n: number, overrides: Partial<EnqueueJobInput> = {}) {
 	return {
 		investigationId: `inv-${n}`,
 		incidentId: `inc-${n}`,
-		payload: JSON.stringify({ investigationId: `inv-${n}` }),
+		payload: JSON.stringify({ threadId: `inv-${n}` }),
 		priority: 3,
 		...overrides,
 	};
@@ -154,6 +154,11 @@ describe("PrismaJobStore", () => {
 	beforeEach(() => {
 		delegate = new FakeJobDelegate();
 		store = new PrismaJobStore(delegate);
+	});
+
+	it("stores thread-run as the default job kind", async () => {
+		await store.enqueue(job(1));
+		expect(delegate.rows[0]?.kind).toBe("thread-run");
 	});
 
 	describe("claim exclusivity", () => {
@@ -354,7 +359,7 @@ describe("PrismaJobStore", () => {
 			await store.complete(claimed?.id as string, "succeeded");
 			await store.enqueue(job(1, { incidentId: null }));
 			expect(await store.expireScheduledJob(stale?.id as string, at(2_000))).toBe(false);
-			expect(delegate.rows[0]).toMatchObject({ status: "pending", kind: "investigation", startBy: null });
+			expect(delegate.rows[0]).toMatchObject({ status: "pending", kind: "thread-run", startBy: null });
 		});
 
 		it("runs one scheduled job at a time without holding back other runs", async () => {

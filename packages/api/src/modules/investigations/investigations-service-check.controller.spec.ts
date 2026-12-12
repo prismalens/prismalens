@@ -26,7 +26,7 @@ function check(over: Record<string, unknown> = {}) {
 		serviceId: "svc-1",
 		scheduleId: "sch-1",
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 		startedAt: now,
 		completedAt: now,
 		summary: "All quiet.",

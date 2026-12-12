@@ -136,7 +136,7 @@ const makeRun = (id: string, createdAt: string): RunRef =>
 		createdAt,
 		incidentId: "inc-1",
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 	}) as unknown as RunRef;
 
 describe("newerRunOf", () => {

@@ -14,7 +14,7 @@ vi.mock("./investigation-run.js", () => ({
 function job(payload: unknown): ClaimedJob {
 	return {
 		id: "job-1",
-		kind: "investigation",
+		kind: "thread-run",
 		investigationId: "inv-1",
 		incidentId: "inc-1",
 		payload: JSON.stringify(payload),

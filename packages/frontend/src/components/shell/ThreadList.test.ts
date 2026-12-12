@@ -19,7 +19,7 @@ const run = (p: Partial<Run>) =>
 	({
 		id: crypto.randomUUID(),
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 		rootCause: null,
 		createdAt: at(1),
 		completedAt: at(2),
@@ -140,7 +140,7 @@ describe("feed rows (#1020)", () => {
 		expect(unitRow(unit([thread({ section: "active" })])).settled).toBe(false);
 	});
 	it("opens a schedule's run on its thread page", () => {
-		const t = thread({ scheduleId: "s1", kind: "investigation" });
+		const t = thread({ scheduleId: "s1", kind: "report" });
 		const row = unitRow(unit([t]));
 		expect(ORIGIN_WORD[row.origin]).toBe("Scheduled");
 		expect(row.link).toEqual({ to: "/threads/$id", params: { id: t.id } });
@@ -151,10 +151,10 @@ describe("feed rows (#1020)", () => {
 			alertCount: 1,
 			alerts: [alert("prometheus")],
 		});
-		const a = thread({ incidentId: inc.id, kind: "investigation" });
+		const a = thread({ incidentId: inc.id, kind: "report" });
 		const b = thread({
 			incidentId: inc.id,
-			kind: "investigation",
+			kind: "report",
 			status: "running",
 		});
 		const row = unitRow(unit([a, b], chipOf(inc, 7)), inc);
