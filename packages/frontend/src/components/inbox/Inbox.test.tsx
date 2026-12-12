@@ -93,9 +93,15 @@ async function render(
 	intake: (read: Read) => unknown,
 	inFlight: number,
 	open?: IncidentWithRelations[],
+	harnesses?: ApiMap["settings.harnesses.getHarnesses"],
 ) {
 	const app = await renderWithApp(<Inbox filter="" now={NOW} />, {
-		api: api(intake, open),
+		api: {
+			...api(intake, open),
+			...(harnesses === undefined
+				? {}
+				: { "settings.harnesses.getHarnesses": harnesses }),
+		},
 		// The app's staleTime, so only a read with no data is asked again on a new mount.
 		queryClient: new QueryClient({
 			defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
@@ -131,6 +137,29 @@ const tiles = (root: Element | null) =>
 	);
 
 describe("Inbox intake reads", () => {
+	it("shows normal tiles when the agents read fails", async () => {
+		const { find, container } = await render(empty, 0, [], () => {
+			throw new Error("agents failed");
+		});
+		expect(container.textContent).not.toContain("Not set up");
+		expect(tiles(find("inbox-tiles"))).toEqual([
+			["Getting worse", "All quiet", "Nothing is firing"],
+			["Alerts", "Nothing firing", "No alert has cleared yet"],
+			["Services", "None yet", "Add the services your alerts come from"],
+		]);
+	});
+
+	it("shows the agent setup tile when the agents read answers with no ready agent", async () => {
+		const { find } = await render(empty, 0, [], {
+			selection: { harness: null },
+			harnesses: [],
+		});
+		expect(tiles(find("inbox-tiles"))).toContainEqual([
+			"Agent",
+			"Not set up",
+			"Investigations wait until one is",
+		]);
+	});
 	it.each(READS)(
 		"renders its tiles and empty text, not loading, when the %s read failed and the others succeeded",
 		async (broken) => {

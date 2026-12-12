@@ -2,31 +2,49 @@
 // Copyright 2026 Sumit Patel
 
 import { Link } from "@tanstack/react-router";
+import { Read } from "@/components/kit/Read";
 import { useConnections, useHarnesses, useSetupStatus } from "@/lib/api/hooks";
-import {
-	maskToken,
-	useLastDelivery,
-	useWebhookToken,
-	webhookUrl,
-} from "@/lib/api/hooks/use-webhooks-orpc";
+import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
+import { all, type DataOf, useRead } from "@/lib/api/read";
+
+function useSetupReads() {
+	const reads = {
+		setup: useRead("setup", useSetupStatus()),
+		harnesses: useRead("harnesses", useHarnesses()),
+		lastDelivery: useRead("lastDelivery", useLastDelivery()),
+		alertmanager: useRead(
+			"alertmanager",
+			useConnections({ templateId: "alertmanager" }),
+		),
+		prometheus: useRead(
+			"prometheus",
+			useConnections({ templateId: "prometheus" }),
+		),
+	};
+	// "No alert source" is the claim, so it needs all three intake reads fresh.
+	const read = all(
+		reads,
+		(d) =>
+			!d.lastDelivery &&
+			d.alertmanager.length === 0 &&
+			d.prometheus.length === 0,
+	);
+	return { reads, read };
+}
+
+type SetupData = DataOf<ReturnType<typeof useSetupReads>["read"]>;
 
 /**
  * The four steps between a fresh install and a useful run (study-v3 §3.1,
  * adversarial v2 finding 18). Steps 1 and 2 are two ways to the same thing,
  * so either one being done counts both.
  */
-export function useSetupProgress() {
-	const { data: setup } = useSetupStatus();
-	const deliveryRead = useLastDelivery();
-	const alertmanagerRead = useConnections({ templateId: "alertmanager" });
-	const prometheusRead = useConnections({ templateId: "prometheus" });
-	const delivery = deliveryRead.data;
-	const alertmanager = alertmanagerRead.data;
-	const prometheus = prometheusRead.data;
-	const { data: harnesses } = useHarnesses();
-	const delivered = !!delivery;
-	const pulling = (alertmanager?.length ?? 0) + (prometheus?.length ?? 0) > 0;
+function progress(d: Partial<SetupData>) {
+	const delivered = !!d.lastDelivery;
+	const pulling =
+		(d.alertmanager?.length ?? 0) + (d.prometheus?.length ?? 0) > 0;
 	const alertsIn = delivered || pulling;
+	const harnesses = d.harnesses;
 	const agent = harnesses?.harnesses.find(
 		(h) => h.id === harnesses.selection.harness && h.installed,
 	);
@@ -36,22 +54,9 @@ export function useSetupProgress() {
 		webhook: delivered,
 		pull: pulling,
 		agent: ready,
-		code: !!setup?.steps.codeLocation,
+		code: !!d.setup?.steps.codeLocation,
 	};
 	return {
-		// Every read answered once, a failure included; a retry of a failed read must not
-		// unset it, or the inbox and this line remount each other forever.
-		loaded:
-			!!setup &&
-			!!harnesses &&
-			deliveryRead.isFetched &&
-			alertmanagerRead.isFetched &&
-			prometheusRead.isFetched,
-		// "No alert source" is a claim, so it needs all three intake reads to have succeeded.
-		intakeKnown:
-			deliveryRead.isSuccess &&
-			alertmanagerRead.isSuccess &&
-			prometheusRead.isSuccess,
 		steps,
 		agent,
 		harnesses: harnesses?.harnesses ?? [],
@@ -60,13 +65,47 @@ export function useSetupProgress() {
 	};
 }
 
+export function useSetupProgress() {
+	const { reads, read } = useSetupReads();
+	// Each answered read counts on its own, so a failed intake read still lets the agent step show.
+	const p = progress(
+		Object.fromEntries(
+			Object.entries(reads).flatMap(([name, r]) =>
+				r.status === "ready" ? [[name, r.data]] : [],
+			),
+		) as Partial<SetupData>,
+	);
+	return {
+		read,
+		// A failed read stays failed while it retries, so this never flips back and the
+		// inbox and this line never remount each other.
+		loaded: read.status !== "loading" && read.status !== "disabled",
+		/** Known to need an agent: the agents read answered and none is ready. */
+		needsAgent: reads.harnesses.status === "ready" && !p.steps.agent,
+		...p,
+	};
+}
+
 /**
  * Above the columns until all four steps are done (study-v3 §3.1): how many,
  * what the first missing one costs, and the link that does it.
  */
 export function SetupLine() {
-	const p = useSetupProgress();
-	if (!p.loaded || !p.intakeKnown || p.done === 4) return null;
+	const { read } = useSetupProgress();
+	return (
+		<Read
+			read={read}
+			failed="Setup progress did not load."
+			loading={null}
+			empty={(d) => <Steps p={progress(d)} />}
+		>
+			{(d) => <Steps p={progress(d)} />}
+		</Read>
+	);
+}
+
+function Steps({ p }: { p: ReturnType<typeof progress> }) {
+	if (p.done === 4) return null;
 	const left =
 		(p.steps.agent ? 0 : 1) + (p.alertsIn ? 0 : 1) + (p.steps.code ? 0 : 1);
 	const [why, action] = !p.steps.agent

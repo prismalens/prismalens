@@ -436,6 +436,15 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/registry/l13-read-data.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/lib/api/**",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/registry/l6-key-listener.grit",
 			"includes": [
 				"packages/frontend/src/**",

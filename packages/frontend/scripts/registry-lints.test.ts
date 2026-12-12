@@ -141,7 +141,8 @@ function messagesByFile(output: string): Map<string, string[]> {
 			current &&
 			(message.startsWith("[L10]") ||
 				message.startsWith("[L11]") ||
-				message.startsWith("[L12]"))
+				message.startsWith("[L12]") ||
+				message.startsWith("[L13]"))
 		) {
 			grouped.get(current)?.push(message);
 		}
@@ -203,4 +204,42 @@ describe("L10, L11 and L12", () => {
 			removeFixtures();
 		},
 	);
+});
+
+const L13 = "[L13] A read hook's data taken without its state. Fix: wrap the query in useRead (lib/api/read.ts) and render through <Read>, so loading and failed never show as empty; a real fallback carries a biome-ignore with its reason.";
+
+describe("L13 read data", () => {
+	afterAll(removeFixtures);
+	it("reports hook data destructuring and nullish data fallbacks, but excludes documented fallbacks, non-hooks, API files and tests", { timeout: 60_000 }, () => {
+		removeFixtures();
+		mkdirSync(fixtureDir, { recursive: true });
+		const apiFile = join(src, "lib/api/lint-fixture-l13.ts");
+		const fire = `const { data } = useThing();
+const { data: x, isPending } = useOther(1);
+const { nested: { data: y } } = useNested();
+const a = q.data ?? [];
+const b = data ?? [];
+`;
+		const quiet = `const { isPending } = useThing();
+const a = other?.x ?? 0;
+const { data } = notAHook();
+// biome-ignore lint/plugin/l13-read-data: deliberate fallback
+const b = q.data ?? [];
+`;
+		writeFileSync(join(fixtureDir, "l13-fire.ts"), fire);
+		writeFileSync(join(fixtureDir, "l13-quiet.ts"), quiet);
+		writeFileSync(join(fixtureDir, "l13.test.ts"), fire);
+		writeFileSync(apiFile, fire);
+		try {
+			const result = spawnSync("pnpm", ["exec", "biome", "lint", "--max-diagnostics=100", "packages/frontend/src/lint-fixture-kit1/l13-fire.ts", "packages/frontend/src/lint-fixture-kit1/l13-quiet.ts", "packages/frontend/src/lint-fixture-kit1/l13.test.ts", "packages/frontend/src/lib/api/lint-fixture-l13.ts"], { cwd: repoRoot, encoding: "utf8", shell: true });
+			const grouped = messagesByFile(`${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+			expect(counts(linesFor(grouped, "l13-fire.ts"))).toEqual({ [L13]: 5 });
+			expect(linesFor(grouped, "l13-quiet.ts")).toEqual([]);
+			expect(linesFor(grouped, "l13.test.ts")).toEqual([]);
+			expect(linesFor(grouped, "lib/api/lint-fixture-l13.ts")).toEqual([]);
+		} finally {
+			rmSync(apiFile, { force: true });
+			removeFixtures();
+		}
+	});
 });

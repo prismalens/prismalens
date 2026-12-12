@@ -37,7 +37,7 @@ export function Inbox({ filter, now }: { filter: string; now: number | null }) {
 			<InboxTiles
 				incidents={active.incidents}
 				now={now ?? 0}
-				agentReady={setup.steps.agent}
+				agentReady={!setup.needsAgent}
 				loading={loading}
 			/>
 			{loading ? (
@@ -55,7 +55,7 @@ export function Inbox({ filter, now }: { filter: string; now: number | null }) {
 					text="The inbox did not load."
 					onRetry={() => active.refetch()}
 				/>
-			) : !setup.steps.agent ? (
+			) : setup.needsAgent ? (
 				<section className="flex flex-col gap-2" aria-label="Needs you">
 					<h2 className="text-title">To look at</h2>
 					<SetupCard done={setup.done} />
@@ -76,7 +76,7 @@ export function Inbox({ filter, now }: { filter: string; now: number | null }) {
 					)}
 				</>
 			)}
-			{!loading && setup.steps.agent && (
+			{!loading && !setup.needsAgent && (
 				<Working
 					incidents={active.incidents.filter((i) => matches(i, filter))}
 					now={now ?? 0}
