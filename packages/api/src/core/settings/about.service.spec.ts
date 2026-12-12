@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DESKTOP_UPDATE_CHECK } from "@prismalens/config";
@@ -312,10 +312,12 @@ describe("AboutService refresh per channel", () => {
 });
 
 describe("latestBackup", () => {
-	it("is the newest prismalens.db.bak-*, or null", () => {
+	it("returns the newest backup by timestamp, or null", () => {
 		expect(latestBackup(workspace)).toBe(null);
-		writeFileSync(join(workspace, "prismalens.db.bak-1788220800000"), "");
-		writeFileSync(join(workspace, "prismalens.db.bak-1789862400000"), "");
-		expect(latestBackup(workspace)).toBe("prismalens.db.bak-1789862400000");
+		const dir = join(workspace, "data", "backups");
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "prismalens.20260301_z-20260401_y.1000.db"), "");
+		writeFileSync(join(dir, "prismalens.20260101_a-20260201_b.2000.db"), "");
+		expect(latestBackup(workspace)).toBe("prismalens.20260101_a-20260201_b.2000.db");
 	});
 });

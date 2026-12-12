@@ -256,7 +256,7 @@ export function AboutSettings() {
 				description={
 					<>
 						A database backup is made before each migration; restore it in place
-						of <Mono>prismalens.db</Mono> to go back a version.
+						of <Mono>data/prismalens.db</Mono> to go back a version.
 					</>
 				}
 			>

@@ -5,7 +5,7 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, type RunWorkspace } from "@prismalens/contracts";
 import { type conductRun, prismalensLaunchPolicy, withPreRunCoverage } from "@prismalens/engine";
@@ -122,7 +122,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			const ws = await resolveWorkspace(minimalData(), ports);
 
 			expect(ws.layout).toBe("unmapped");
-			expect(ws.cwd).toBe(join(tmp, "runs", "inv-1", "unmapped"));
+			expect(ws.cwd).toBe(join(tmp, "state", "runs", "inv-1", "unmapped"));
 			expect(existsSync(ws.cwd)).toBe(true);
 			expect(ws.note).toContain("no repository linked");
 		} finally {
@@ -267,7 +267,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-outside-esc-"));
 		openTestHome(tmp);
 		try {
-			const runDir = join(tmp, "runs", "inv-1");
+			const runDir = join(tmp, "state", "runs", "inv-1");
 			const repoDir = join(runDir, "repo");
 			const linked = join(repoDir, "linked");
 			const cwd = join(linked, "missing");
@@ -312,7 +312,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-ctrl-"));
 		openTestHome(tmp);
 		try {
-			const runDir = join(tmp, "runs", "inv-1");
+			const runDir = join(tmp, "state", "runs", "inv-1");
 			const repoDir = join(runDir, "repo");
 			const linked = join(repoDir, "linked");
 			const cwd = join(linked, "missing");
@@ -353,7 +353,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		function rebuild(cwd: (runDir: string) => string) {
 			const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-own-"));
 			openTestHome(tmp);
-			const runDir = join(tmp, "runs", "inv-1");
+			const runDir = join(tmp, "state", "runs", "inv-1");
 			const ws: RunWorkspace = { layout: "unmapped", cwd: cwd(runDir), repos: [] };
 			return {
 				runDir,
@@ -392,7 +392,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-subpath-"));
 		openTestHome(tmp);
 		try {
-			const runDir = join(tmp, "runs", "inv-1");
+			const runDir = join(tmp, "state", "runs", "inv-1");
 			const reposDir = join(runDir, "repos");
 			mkdirSync(reposDir, { recursive: true });
 			const primaryDir = join(reposDir, "primary");
@@ -445,7 +445,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-rebuild-subpath-2nd-"));
 		openTestHome(tmp);
 		try {
-			const reposDir = join(tmp, "runs", "inv-1", "repos");
+			const reposDir = join(tmp, "state", "runs", "inv-1", "repos");
 			mkdirSync(reposDir, { recursive: true });
 			const primaryDir = join(reposDir, "primary");
 			const repo = (name: string, dir: string, subPath: string) => ({
@@ -781,7 +781,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		it("T17b: a follow-up re-records the workspace with the credential the rebuild resolved", async () => {
 			const tmp = mkdtempSync(join(os.tmpdir(), "pl-followup-"));
 			openTestHome(tmp);
-			const runDir = join(tmp, "runs", "inv-followup");
+			const runDir = join(tmp, "state", "runs", "inv-followup");
 			mkdirSync(runDir, { recursive: true });
 			// A follow-up refuses when the harness binary is missing; CI has no opencode.
 			const bin = join(tmp, "bin");
@@ -1262,13 +1262,14 @@ describe("run snapshot reaping (#637 N3)", () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-reap-"));
 		openTestHome(tmp);
 		try {
-			const runDir = join(tmp, "runs", "inv-reap");
+			const runDir = join(tmp, "state", "runs", "inv-reap");
 			mkdirSync(join(runDir, "repo"), { recursive: true });
 			writeFileSync(join(runDir, "repo", "file.txt"), "x");
-			writeFileSync(join(runDir, "transcript.jsonl"), "{}\n");
 			mocks.conductRun.mockReset();
-			mocks.conductRun.mockResolvedValue({
-				report: { summary: "done", rootCause: null, nextSteps: [] },
+			mocks.conductRun.mockImplementation(async ({ transcriptFile }: { transcriptFile: string }) => {
+				mkdirSync(dirname(transcriptFile), { recursive: true });
+				writeFileSync(transcriptFile, "known transcript\n");
+				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
 			});
 
 			await runInvestigationJob(
@@ -1279,7 +1280,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 			);
 
 			expect(existsSync(join(runDir, "repo"))).toBe(false);
-			expect(existsSync(join(runDir, "transcript.jsonl"))).toBe(true);
+			expect(readFileSync(join(tmp, "data", "runs", "inv-reap", "transcript.jsonl"), "utf8")).toBe("known transcript\n");
 		} finally {
 			rmSync(tmp, { recursive: true, force: true });
 		}
@@ -1294,7 +1295,7 @@ describe("runDirFor (#643 review)", () => {
 	it("keeps a run directory directly under runs/ and refuses an id that escapes it", () => {
 		const home = process.env.PRISMALENS_HOME as string;
 		expect(runDirFor("0b3c2f1e-1111-4222-8333-444455556666")).toBe(
-			resolve(home, "runs", "0b3c2f1e-1111-4222-8333-444455556666"),
+			resolve(home, "state", "runs", "0b3c2f1e-1111-4222-8333-444455556666"),
 		);
 		for (const bad of ["../../etc", "a/b", "..", "", "staging/../other-id"]) {
 			expect(() => runDirFor(bad), bad).toThrow(/Invalid investigation id/);
@@ -2726,7 +2727,7 @@ describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
 	});
 
 	it("a good save with a failed copy gives ready with copy.failed, and every source line stays (#848)", async () => {
-		const cwd = join(tmp, "runs", "inv-copy-fail", "unmapped");
+		const cwd = join(tmp, "state", "runs", "inv-copy-fail", "unmapped");
 		mkdirSync(cwd, { recursive: true });
 		writeFileSync(join(cwd, ".prismalens"), "not a directory");
 
@@ -2997,7 +2998,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 	});
 
 	it("toolsServer: a follow-up of a run named prismalens-reused1234 serves as prismalens and writes that in its rebuilt workspace (#1101)", async () => {
-		const runDir = join(tmp, "runs", "inv-followup");
+		const runDir = join(tmp, "state", "runs", "inv-followup");
 		mkdirSync(runDir, { recursive: true });
 		const lease = vi.fn(async (_id: string, serverName: string) => ({ serverName }) as never);
 		const followUpStatus = vi.fn(async () => {});
@@ -3078,7 +3079,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 	});
 
 	it("toolsServer: a follow-up of a legacy run with no toolsServer leases a fresh name", async () => {
-		const runDir = join(tmp, "runs", "inv-legacy");
+		const runDir = join(tmp, "state", "runs", "inv-legacy");
 		mkdirSync(runDir, { recursive: true });
 		const lease = vi.fn(async (_id: string, serverName: string) => ({ serverName }) as never);
 		const followUpStatus = vi.fn(async () => {});

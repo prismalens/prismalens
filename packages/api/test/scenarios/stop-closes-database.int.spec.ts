@@ -69,7 +69,7 @@ describe("Stopping PrismaLens closes its database last", () => {
 
 		await pl.stop();
 		// A write after the close reopens SQLite and recreates its WAL; watch past the run's settle.
-		const wal = join(pl.workspace, "data", "prismalens.db-wal");
+		const wal = join(pl.workspace, "data", "data", "prismalens.db-wal");
 		const seen: boolean[] = [];
 		for (let i = 0; i < 10; i++) {
 			seen.push(existsSync(wal));
@@ -78,7 +78,7 @@ describe("Stopping PrismaLens closes its database last", () => {
 		expect(seen).toEqual(Array(10).fill(false));
 
 		// Read from the file after the sampling, so this read cannot be what the sampling saw.
-		const file = new DatabaseSync(join(pl.workspace, "data", "prismalens.db"), {
+		const file = new DatabaseSync(join(pl.workspace, "data", "data", "prismalens.db"), {
 			readOnly: true,
 		});
 		try {

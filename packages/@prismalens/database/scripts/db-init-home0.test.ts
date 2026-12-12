@@ -121,8 +121,8 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 				USERPROFILE: userHome,
 			});
 			expect(r.status).toBe(0);
-			expect(existsSync(join(expectedDevHome, "prismalens.db"))).toBe(true);
-			expect(existsSync(join(userHome, ".prismalens", "prismalens.db"))).toBe(
+			expect(existsSync(join(expectedDevHome, "data", "prismalens.db"))).toBe(true);
+			expect(existsSync(join(userHome, ".prismalens", "data", "prismalens.db"))).toBe(
 				false,
 			);
 		},
@@ -130,12 +130,12 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 	);
 
 	it(
-		"writes prismalens.db to H/prismalens.db when PRISMALENS_HOME is set",
+		"writes prismalens.db to H/data/prismalens.db when PRISMALENS_HOME is set",
 		() => {
 			const explicitHome = join(scratch, "explicit-db-home");
 			const r = runDbInit({ PRISMALENS_HOME: explicitHome });
 			expect(r.status).toBe(0);
-			expect(existsSync(join(explicitHome, "prismalens.db"))).toBe(true);
+			expect(existsSync(join(explicitHome, "data", "prismalens.db"))).toBe(true);
 		},
 		30_000,
 	);
@@ -150,7 +150,7 @@ describe("HOME0: pnpm db:init home resolution and refusals (§3, §9.6)", () => 
 			try {
 				const r = runDbInit({ DOTENV_CONFIG_PATH: hostileEnv });
 				expect(r.status).toBe(0);
-				expect(existsSync(join(hostileHome, "prismalens.db"))).toBe(true);
+				expect(existsSync(join(hostileHome, "data", "prismalens.db"))).toBe(true);
 			} finally {
 				rmSync(outside, { recursive: true, force: true });
 			}

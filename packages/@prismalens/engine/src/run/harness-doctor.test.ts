@@ -12,6 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { homeTree } from "@prismalens/config";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,7 @@ for (const k of TMP_VARS) process.env[k] = ownTmp;
 const doctorDirs = () => readdirSync(ownTmp).filter((n) => n.startsWith("pl-doctor-"));
 
 afterEach(() => {
+	expect(readdirSync(homeTree.tmp()).filter((n) => n.startsWith("pl-doctor-"))).toEqual([]);
 	vi.unstubAllEnvs();
 	expect(doctorDirs()).toEqual([]);
 });
@@ -348,8 +350,8 @@ describe("probeHarness", () => {
 					...descriptor("ok"),
 					// Runs while the probe's folder exists: sweep it with the clock the probe stamped it by.
 					acpEnv: () => {
-						sweepStaleRunDirs(ownTmp, Date.now());
-						during = doctorDirs();
+						sweepStaleRunDirs(homeTree.tmp(), Date.now());
+						during = readdirSync(homeTree.tmp()).filter((n) => n.startsWith("pl-doctor-"));
 						return { FAKE_ACP_MODE: "ok" };
 					},
 				},

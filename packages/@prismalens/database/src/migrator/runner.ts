@@ -39,7 +39,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ensureAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import Database from "better-sqlite3";
 import {
 	readShippedMigrations,
@@ -145,7 +145,7 @@ const sleep = (ms: number): Promise<void> =>
 
 /** Default location of the app-data SQLite file; opens the home (home.json) the file is created in. */
 export function defaultDatabaseFile(): string {
-	return join(ensureAppDataDir(), "prismalens.db");
+	return homeTree.database();
 }
 
 function migrationsTableExists(db: SqliteDatabase): boolean {
@@ -183,7 +183,7 @@ function assertHistoryIsCompatible(
 			"incomplete-migration",
 			`The database at ${databaseFile} has migrations that were started but never finished: ` +
 				`${incomplete.map((r) => r.migration_name).join(", ")}. ` +
-				`Nothing was applied. Restore the most recent ${databaseFile}.bak-* file, or resolve the migration with the Prisma CLI.`,
+				`Nothing was applied. Restore the newest backup in ${backupsDir(databaseFile)}, or resolve the migration with the Prisma CLI.`,
 		);
 	}
 
@@ -212,7 +212,7 @@ function assertHistoryIsCompatible(
 			"version-skew",
 			`The database at ${databaseFile} was written by a newer PrismaLens: it records ` +
 				`${unknown.length === 1 ? "a migration" : "migrations"} this build does not ship (${unknown.join(", ")}). ` +
-				`Nothing was applied. Upgrade this copy the way you installed it (\`pl upgrade\` for a script install), restore the prismalens.db.bak-* file the newer version made before migrating, or point PRISMALENS_HOME at a different directory to start fresh.`,
+				`Nothing was applied. Upgrade this copy the way you installed it (\`pl upgrade\` for a script install), restore the backup the newer version made in ${backupsDir(databaseFile)} before migrating, or point PRISMALENS_HOME at a different directory to start fresh.`,
 		);
 	}
 
@@ -272,9 +272,14 @@ function assertHistoryIsCompatible(
 			`The migrations recorded in ${databaseFile} are not an ordered prefix of the migrations this build ships: ` +
 				`recorded [${appliedNames.join(", ")}], expected [${expectedPrefix.join(", ")}]. ` +
 				`Nothing was applied. A gap or a duplicate row means the history was edited outside this runner; ` +
-				`restore the most recent ${databaseFile}.bak-* file, or reconcile with the Prisma CLI.`,
+				`restore the newest backup in ${backupsDir(databaseFile)}, or reconcile with the Prisma CLI.`,
 		);
 	}
+}
+
+/** `backups/` beside the database: `H/data/backups` for the home's own. */
+export function backupsDir(databaseFile: string): string {
+	return join(dirname(databaseFile), "backups");
 }
 
 /**
@@ -287,8 +292,14 @@ function assertHistoryIsCompatible(
  * against. Readers are still admitted under a RESERVED lock, and no DDL has run
  * yet, so what this copies is the last committed state.
  */
-async function backupDatabase(databaseFile: string): Promise<string> {
-	const backupFile = `${databaseFile}.bak-${Date.now()}`;
+async function backupDatabase(
+	databaseFile: string,
+	from: string,
+	to: string,
+): Promise<string> {
+	const dir = backupsDir(databaseFile);
+	mkdirSync(dir, { recursive: true });
+	const backupFile = join(dir, `prismalens.${from}-${to}.${Date.now()}.db`);
 	const source = new Database(databaseFile, { readonly: true });
 	try {
 		await source.backup(backupFile);
@@ -448,7 +459,11 @@ export async function runMigrations(
 						.get() !== undefined;
 				// Still nothing written by US at this point — the lock holds no data yet.
 				if (hadExistingData) {
-					backupFile = await backupDatabase(databaseFile);
+					backupFile = await backupDatabase(
+						databaseFile,
+						lockedAlreadyApplied.at(-1) ?? "empty",
+						lockedPending.at(-1)?.name ?? "empty",
+					);
 					log(`Backed up ${databaseFile} to ${backupFile} before migrating.`);
 				}
 

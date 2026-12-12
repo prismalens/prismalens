@@ -125,6 +125,12 @@ export {
 	testRootMessage,
 } from "./utils/home-paths.js";
 export {
+	BACKUPS_DIR,
+	backupsNewestFirst,
+	DATABASE_FILE,
+	homeTree,
+} from "./utils/home-tree.js";
+export {
 	appUpgradeCommand,
 	INSTALL_CHANNELS,
 	type InstallChannel,

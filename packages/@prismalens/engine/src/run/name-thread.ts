@@ -6,9 +6,9 @@
  * one tool-free prompt in its own short session on the thread's agent, closed at once.
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type LaunchPolicy, versionOf } from "@prismalens/agent-host";
+import { homeTree } from "@prismalens/config";
 import type { HarnessId } from "@prismalens/config/harness";
 import type { TurnUsage } from "@prismalens/contracts/schemas";
 import { flattenAcpContent } from "../adapter/acp-adapter.js";
@@ -61,7 +61,7 @@ export async function nameThread(
 			harness,
 			"its switches do not hold through a turn",
 		);
-	const runDir = mkdtempSync(join(tmpdir(), RUN_DIR_PREFIX));
+	const runDir = mkdtempSync(join(homeTree.tmp(), RUN_DIR_PREFIX));
 	const cwd = join(runDir, "workspace");
 	mkdirSync(cwd, { recursive: true });
 	opts.seedWorkspace?.(cwd);

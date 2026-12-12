@@ -936,10 +936,9 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		);
 		expect(badTurnRes).toEqual({ state: "refused", reason: "no-snapshot", paths: [], block: null });
 
-		const store = join(baseDir, "data", "snapshots", runId, "0.git");
-		const refs = existsSync(store)
-			? git(["--git-dir", store, "for-each-ref", "refs/pl/revert"])
-			: "";
+		const store = join(baseDir, "data", "data", "snapshots", runId, "0.git");
+		expect(existsSync(store)).toBe(true);
+		const refs = git(["--git-dir", store, "for-each-ref", "refs/pl/revert"]);
 		expect(refs).toBe("");
 	});
 
@@ -1504,7 +1503,7 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const initRepo = resInit.repos[0];
 		if (initRepo?.state !== "ok") throw new Error("not ok");
 		expect(initRepo.files).toEqual([]);
-		const diskFile = join(baseDir, "data", "snapshots", runId2, "0.git", "pl-between.json");
+		const diskFile = join(baseDir, "data", "data", "snapshots", runId2, "0.git", "pl-between.json");
 		const summary = JSON.parse(readFileSync(diskFile, "utf8")) as { key: string };
 		const diskFiles = [{ path: "cached.txt", status: "added", additions: 1, deletions: 0 }];
 		writeFileSync(diskFile, JSON.stringify({ key: summary.key, files: diskFiles }));

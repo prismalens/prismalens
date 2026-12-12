@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { tmpdir } from "node:os";
 import { Injectable, Logger } from "@nestjs/common";
 /**
  * Which credential git uses for one repository, decided before git runs (#848): the pin, else the one saved token for the host, else an env token, else the
@@ -35,6 +34,7 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	gitConfigRead,
+	outsideRepository,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -588,8 +588,9 @@ export class GitCredentialService {
 		let answered = false;
 		try {
 			await spawnGit(["credential", "fill"], {
-				cwd: tmpdir(),
-				env: gitEnv({ source: "machine", coreSshCommand: null }),
+				...outsideRepository(
+					gitEnv({ source: "machine", coreSshCommand: null }),
+				),
 				timeoutMs: GIT_PROBE_TIMEOUT_MS,
 				...(signal ? { signal } : {}),
 				input,

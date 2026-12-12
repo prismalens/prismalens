@@ -99,6 +99,15 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 }
 
 describe("runInvestigation over a fake ACP harness", () => {
+	it("writes ACP transcript lines to a new custom folder and leaves the run transcript absent", async () => {
+		const transcriptFile = join(tmp("transcript"), "new", "transcript.jsonl");
+		const { runDir } = await collect("ok", { transcriptFile });
+		const wire = readFileSync(transcriptFile, "utf8");
+		expect(wire).toContain("session/new");
+		expect(wire).toContain("session/prompt");
+		expect(existsSync(join(runDir, "transcript.jsonl"))).toBe(false);
+	});
+
 	it("offers the gateway in session/new but keeps its bearer out of the transcript (#848)", async () => {
 		const token = "run-bearer-0123456789abcdef";
 		const { runDir } = await collect("ok", {

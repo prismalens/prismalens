@@ -32,6 +32,8 @@ export const DB_FILES = [
 	"prismalens.db-wal",
 	"prismalens.db-shm",
 ] as const;
+/** The database files sit in `H/data`; the snapshot keeps them flat. */
+const DB_DIR = "data";
 export const SNAPSHOT_DIR = "upgrade-snapshot";
 const TRIAL_FILE = "trial.json";
 const RESTORE_MARKER = "RESTORE";
@@ -123,7 +125,7 @@ export function takeSnapshot(workspace: string, trial: Trial): Trial {
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
 	for (const name of DB_FILES) {
-		const src = join(workspace, name);
+		const src = join(workspace, DB_DIR, name);
 		if (existsSync(src)) durableCopy(src, dir, name);
 	}
 	// trial.json last: its presence means the snapshot is whole.
@@ -135,12 +137,14 @@ export function takeSnapshot(workspace: string, trial: Trial): Trial {
 export function restoreSnapshot(workspace: string): void {
 	const dir = join(workspace, SNAPSHOT_DIR);
 	durableWrite(dir, RESTORE_MARKER, "");
+	const dbDir = join(workspace, DB_DIR);
+	mkdirSync(dbDir, { recursive: true });
 	for (const name of DB_FILES) {
 		const saved = join(dir, name);
-		if (existsSync(saved)) durableCopy(saved, workspace, name);
-		else rmSync(join(workspace, name), { force: true });
+		if (existsSync(saved)) durableCopy(saved, dbDir, name);
+		else rmSync(join(dbDir, name), { force: true });
 	}
-	fsyncPath(workspace);
+	fsyncPath(dbDir);
 }
 
 export function restorePending(workspace: string): boolean {

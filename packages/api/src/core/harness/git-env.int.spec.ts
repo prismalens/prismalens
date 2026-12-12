@@ -2,7 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -485,6 +487,32 @@ describe("git-spawn", () => {
 				signal: controller.signal,
 			}),
 		).toThrow("user aborted");
+	});
+
+	it("git probes ignore the config of a checkout containing the home", async () => {
+		const root = mkdtempSync(join(tmpdir(), "pl-git-ceiling-"));
+		try {
+			execFileSync("git", ["init", root]);
+			execFileSync("git", ["config", "user.name", "checkout-local"], { cwd: root });
+			vi.stubEnv("PRISMALENS_HOME", join(root, "home"));
+			await expect(gitConfigRead(["config", "--get", "user.name"])).rejects.toMatchObject({ exitCode: 1 });
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("effectiveGitUrl ignores rewrites from a checkout containing the home", async () => {
+		const root = mkdtempSync(join(tmpdir(), "pl-git-ceiling-"));
+		try {
+			execFileSync("git", ["init", root]);
+			execFileSync("git", ["config", "url.https://wrong.example/.insteadOf", "test:"], { cwd: root });
+			vi.stubEnv("PRISMALENS_HOME", join(root, "home"));
+			await expect(effectiveGitUrl("test:repo")).resolves.toBe("test:repo");
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("gitConfigRead reads git config outside any repo", async () => {

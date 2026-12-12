@@ -71,7 +71,7 @@ export function downgradeRefusal(
 	if (!current || restore || env.PRISMALENS_ALLOW_DOWNGRADE === "1")
 		return null;
 	if (!older(want.version, current.version)) return null;
-	return `${want.channel} ${want.version} is older than the ${current.channel} ${current.version} this copy runs, and a workspace ${current.version} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the prismalens.db.bak-* file made before those migrations.`;
+	return `${want.channel} ${want.version} is older than the ${current.channel} ${current.version} this copy runs, and a workspace ${current.version} migrated may not open in it; nothing was changed. Set PRISMALENS_ALLOW_DOWNGRADE=1 to go back anyway, after restoring the backup in data/backups made before those migrations.`;
 }
 
 /**
@@ -1369,7 +1369,7 @@ export async function migrationSkew(runtimeDir, dbFile) {
 }
 
 export function skewMessage(dbFile, want, skew, current) {
-	return `${dbFile} records ${skew.length === 1 ? "a migration" : "migrations"} PrismaLens ${want.version} does not ship (${skew.join(", ")}). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}. To go to ${want.version} anyway, restore the prismalens.db.bak-* file made before those migrations, then switch again.`;
+	return `${dbFile} records ${skew.length === 1 ? "a migration" : "migrations"} PrismaLens ${want.version} does not ship (${skew.join(", ")}). Switching would leave pl up refusing to start ("migrations this build does not ship"). Nothing was changed: this copy stays on ${current ? `${current.channel} ${current.version}` : "its current version"}. To go to ${want.version} anyway, restore the backup in ${path.dirname(dbFile)}/backups made before those migrations, then switch again.`;
 }
 
 // --- commands ------------------------------------------------------------------------------
@@ -1503,7 +1503,7 @@ async function switchTo(argv, ctx) {
 		throw new LauncherError(
 			`the ${want.version} runtime changed while switching; run the switch again`,
 		);
-	const dbFile = path.join(ctx.home, "prismalens.db");
+	const dbFile = path.join(ctx.home, "data", "prismalens.db");
 	const skew = await migrationSkew(rt.dir, dbFile);
 	if (skew.length)
 		throw new LauncherError(skewMessage(dbFile, want, skew, pointer?.current));

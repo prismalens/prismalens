@@ -10,6 +10,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { DATABASE_FILE } from "@prismalens/config";
 import {
 	type CreatedPairingLink,
 	createPairingLink,
@@ -32,7 +33,7 @@ export async function createPairingLinkInWorkspace(
 	// `@prismalens/database` builds its client from the config at import time,
 	// so the workspace has to be chosen before the import, not after.
 	process.env.PRISMALENS_HOME = workspaceDir;
-	const dbPath = join(workspaceDir, "prismalens.db");
+	const dbPath = join(workspaceDir, DATABASE_FILE);
 	if (!existsSync(dbPath)) {
 		throw new WorkspaceError(
 			`No database at ${dbPath}. Run \`pl up\` once, then pair.`,

@@ -18,9 +18,9 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { getAppDataDir } from "@prismalens/config";
+import { homeTree } from "@prismalens/config";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,
@@ -66,11 +66,11 @@ export class SnapshotUnavailable extends Error {
 	}
 }
 
-/** `<appData>/snapshots/<runId>`, refusing an id that would resolve anywhere else. */
+/** `H/data/snapshots/<runId>`, refusing an id that would resolve anywhere else. */
 export function snapshotsDirFor(runId: string): string {
 	if (!/^[A-Za-z0-9_-]+$/.test(runId))
 		throw new Error(`Invalid run id for snapshots: ${runId}`);
-	return join(resolve(getAppDataDir(), "snapshots"), runId);
+	return join(homeTree.snapshots(), runId);
 }
 
 interface GitOpts {
@@ -591,7 +591,7 @@ export async function statesAt(
 }
 
 /** A throwaway index file, removed by `done`. */
-export async function scratchIndex(parent = tmpdir()): Promise<{
+export async function scratchIndex(parent = homeTree.tmp()): Promise<{
 	path: string;
 	done: () => Promise<void>;
 }> {
@@ -606,7 +606,7 @@ export async function scratchIndex(parent = tmpdir()): Promise<{
 export async function snapshotStores(): Promise<
 	{ runId: string; repoIndex: number; gitDir: string }[]
 > {
-	const root = resolve(getAppDataDir(), "snapshots");
+	const root = homeTree.snapshots();
 	const out: { runId: string; repoIndex: number; gitDir: string }[] = [];
 	const runs = await readdir(root).catch(() => [] as string[]);
 	for (const runId of runs) {

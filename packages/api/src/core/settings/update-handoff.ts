@@ -15,7 +15,6 @@ import {
 	copyFileSync,
 	existsSync,
 	openSync,
-	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -23,6 +22,11 @@ import {
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
+import {
+	BACKUPS_DIR,
+	backupsNewestFirst,
+	DATABASE_FILE,
+} from "@prismalens/config";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 
@@ -108,17 +112,12 @@ export function restoreBackup(
 	workspaceDir: string,
 	since: number,
 ): string | null {
-	const newest = readdirSync(workspaceDir)
-		.map((name) => ({
-			name,
-			at: Number(/^prismalens\.db\.bak-(\d+)$/.exec(name)?.[1]),
-		}))
-		.filter((b) => Number.isFinite(b.at) && b.at >= since)
-		.sort((a, b) => b.at - a.at)[0];
+	const dir = join(workspaceDir, BACKUPS_DIR);
+	const newest = backupsNewestFirst(dir).find((b) => b.at >= since);
 	if (!newest) return null;
-	const db = join(workspaceDir, "prismalens.db");
+	const db = join(workspaceDir, DATABASE_FILE);
 	for (const side of ["-wal", "-shm"]) rmSync(`${db}${side}`, { force: true });
-	copyFileSync(join(workspaceDir, newest.name), db);
+	copyFileSync(join(dir, newest.name), db);
 	return newest.name;
 }
 
