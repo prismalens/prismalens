@@ -466,6 +466,20 @@ function floorEnv(
 	return env;
 }
 
+/** Whether a host variable gets past the policy's floor and refusals, before the row's own keys (#1398). */
+export function hostNameReaches(policy: LaunchPolicy, name: string): boolean {
+	const floor = policy.floor ?? { mode: "allowlist" };
+	const own =
+		floor.mode === "inherit-minus-own-secrets" ? floor.ownSecrets : {};
+	const refused = refusal(
+		[...(policy.refuseEnvNames ?? []), ...(own.names ?? [])],
+		[...(policy.refuseEnvPrefixes ?? []), ...(own.prefixes ?? [])],
+	);
+	if (refused(name)) return false;
+	if (floor.mode === "inherit-minus-own-secrets") return true;
+	return [...SAFE_ENV_ALLOWLIST, ...(floor.extraAllow ?? [])].includes(name);
+}
+
 /** The row's JSON config files with the level's overlay merged into each. */
 function levelFiles(
 	files: Record<string, string>,

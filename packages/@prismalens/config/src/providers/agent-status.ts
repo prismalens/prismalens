@@ -67,7 +67,10 @@ export function agentCommand(
 		const head = opts.binaryPath ? `& ${psQuote(program)}` : psArg(program);
 		return `${clear}${prefix}${[head, ...args.map(psArg)].join(" ")}`;
 	}
-	const clear = unset.length ? `unset ${unset.join(" ")}; ` : "";
+	// POSIX names are case-sensitive, so every exported spelling of an unset name is cleared.
+	const clear = unset.length
+		? `for v in $(env | cut -d= -f1 | grep -ixE '${unset.join("|")}'); do unset "$v"; done; `
+		: "";
 	const prefix = set.map(([k, v]) => `${k}=${quote([v])} `).join("");
 	return `${clear}${prefix}${quote([program, ...args])}`;
 }
@@ -86,6 +89,7 @@ type InstanceRow = Pick<HarnessDescriptor, "instanceCredentials">;
 export function instanceNote(
 	row: InstanceRow,
 	hostEnv: Readonly<Record<string, string | undefined>>,
+	reaches: (name: string) => boolean = () => true,
 ): string | null {
 	const cred = row.instanceCredentials;
 	if (!cred?.note) return null;
@@ -95,7 +99,7 @@ export function instanceNote(
 		? [
 				...new Set(
 					Object.keys(hostEnv)
-						.filter((k) => hostEnv[k] && reaching.test(k))
+						.filter((k) => hostEnv[k] && reaching.test(k) && reaches(k))
 						.map((k) => k.toUpperCase())
 						.filter((k) => !unset.has(k)),
 				),

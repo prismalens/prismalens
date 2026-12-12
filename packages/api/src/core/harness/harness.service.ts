@@ -11,7 +11,12 @@ import {
 	type OnApplicationBootstrap,
 	Optional,
 } from "@nestjs/common";
-import { isolationContext, type LaunchPolicy } from "@prismalens/agent-host";
+import {
+	hostNameReaches,
+	isolationContext,
+	type LaunchPolicy,
+	versionOf,
+} from "@prismalens/agent-host";
 import {
 	type HarnessSelection,
 	isWindowsMountPath,
@@ -893,10 +898,17 @@ export class HarnessService implements OnApplicationBootstrap {
 		instance?: string | null,
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
-		const refusal = inst.id
-			? this.versionRefusal({ id: inst.id, harness: id })
-			: null;
-		if (refusal) throw new HarnessSettingsError(refusal);
+		const row = HARNESS_REGISTRY[id];
+		if (inst.id && row.instanceCredentials?.versions) {
+			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
+			const live = await versionOf(
+				(await this.getSettings()).binaryPaths?.[id] ?? row.binary,
+			);
+			const refusal = live
+				? instanceVersionRefusal(row, live)
+				: this.versionRefusal({ id: inst.id, harness: id });
+			if (refusal) throw new HarnessSettingsError(refusal);
+		}
 		const settings = await this.getSettings();
 		return this.runtimeOf(inst, settings, await this.readEnv());
 	}
@@ -1793,17 +1805,22 @@ export class HarnessService implements OnApplicationBootstrap {
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
-			note: instanceNote(row, process.env),
+			note: instanceNote(row, process.env, (name) =>
+				hostNameReaches(
+					prismalensLaunchPolicy({ strict: s.strictEnv === true }),
+					name,
+				),
+			),
 			versionRefusal: this.versionRefusal(i),
 		};
 	}
 
-	/** An instance is refused on a version its isolation was not checked for: its own last check, else its agent's. */
+	/** An instance is refused on a version its isolation was not checked for, from the newest check of its binary. */
 	private versionRefusal(i: { id: string; harness: HarnessId }): string | null {
-		const version =
-			this.models.checked(i.id)?.version ??
-			this.models.checked(i.harness)?.version;
-		return instanceVersionRefusal(HARNESS_REGISTRY[i.harness], version);
+		const newest = [this.models.checked(i.id), this.models.checked(i.harness)]
+			.filter((c) => !!c?.version)
+			.sort((a, b) => Date.parse(b?.at ?? "") - Date.parse(a?.at ?? ""))[0];
+		return instanceVersionRefusal(HARNESS_REGISTRY[i.harness], newest?.version);
 	}
 }
 
