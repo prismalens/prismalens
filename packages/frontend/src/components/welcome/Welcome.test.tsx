@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ProjectImportAvailability, ProjectImportScan, ProjectImportResult } from "@prismalens/contracts";
+import type {
+	ProjectImportAvailability,
+	ProjectImportResult,
+	ProjectImportScan,
+} from "@prismalens/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -102,26 +106,52 @@ vi.mock("@/lib/api/hooks", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-project-import", () => ({
 	useScanImport: () => ({
-		data: scanData, isPending: false, isError: false, error: null,
-		mutate: (_: unknown, options: { onSuccess: (data: ProjectImportScan) => void }) => {
+		data: scanData,
+		isPending: false,
+		isError: false,
+		error: null,
+		mutate: (
+			_: unknown,
+			options: { onSuccess: (data: ProjectImportScan) => void },
+		) => {
 			scanData = {
 				candidates: Array.from({ length: scanRows }, (_, i) => ({
-					path: `/project/${i}`, shownPath: `/project/${i}`, name: `Project ${i}`,
-					remote: null, plain: true, lastUsed: 5 - i,
+					path: `/project/${i}`,
+					shownPath: `/project/${i}`,
+					name: `Project ${i}`,
+					remote: null,
+					plain: true,
+					lastUsed: 5 - i,
 					agents: [{ agent: "codex" as const, lastUsed: 5 - i, sessions: 1 }],
-					checked: true, alreadyAdded: false,
+					checked: true,
+					alreadyAdded: false,
 				})),
-				agents: [], dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
+				agents: [],
+				dropped: { otherDrives: 0, notInTime: 0, overLimit: 0 },
 			};
 			options.onSuccess(scanData);
 		},
 	}),
 	useCommitImport: () => ({
-		isPending: false, isError: false, error: null,
-		mutate: ({ paths }: { paths: string[] }, options: { onSuccess: (data: ProjectImportResult) => void }) => {
-			options.onSuccess({ results: paths.map((path) => failImport
-				? { path, outcome: "failed" as const, repositoryId: null, reason: "Failed" }
-				: { path, outcome: "added" as const, repositoryId: "repo-1" }) });
+		isPending: false,
+		isError: false,
+		error: null,
+		mutate: (
+			{ paths }: { paths: string[] },
+			options: { onSuccess: (data: ProjectImportResult) => void },
+		) => {
+			options.onSuccess({
+				results: paths.map((path) =>
+					failImport
+						? {
+								path,
+								outcome: "failed" as const,
+								repositoryId: null,
+								reason: "Failed",
+							}
+						: { path, outcome: "added" as const, repositoryId: "repo-1" },
+				),
+			});
 		},
 	}),
 	useImportAvailability: () => ({ data: availability }),
@@ -214,7 +244,9 @@ async function renderWelcome() {
 	await act(async () => {
 		root.render(
 			<QueryClientProvider client={queryClient}>
-				<TooltipProvider><Welcome /></TooltipProvider>
+				<TooltipProvider>
+					<Welcome />
+				</TooltipProvider>
 			</QueryClientProvider>,
 		);
 		for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -308,7 +340,11 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		scanData = undefined;
 		await renderWelcome();
 		expect(byId("welcome-skip")).toBeNull();
-		expect([...container.querySelectorAll("button")].filter((b) => b.textContent === "Open PrismaLens")).toHaveLength(1);
+		expect(
+			[...container.querySelectorAll("button")].filter(
+				(b) => b.textContent === "Open PrismaLens",
+			),
+		).toHaveLength(1);
 	});
 
 	it("an all-failed import offers Open PrismaLens and leaves for /new", async () => {
@@ -321,7 +357,8 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		expect(byId("import-done")?.textContent).toBe("Open PrismaLens");
 		await press("import-done");
 		expect(log).toEqual([
-			["left"], ["dismiss", { dismissed: true }],
+			["left"],
+			["dismiss", { dismissed: true }],
 			["navigate", { href: "/new", replace: true }],
 		]);
 	});
@@ -359,7 +396,9 @@ describe("Welcome: every way out records leaving, dismisses, then lands on /new"
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<TooltipProvider><Welcome /></TooltipProvider>
+					<TooltipProvider>
+						<Welcome />
+					</TooltipProvider>
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -491,7 +530,9 @@ describe("Welcome: the mount (#1239 (e))", () => {
 		await act(async () => {
 			root.render(
 				<QueryClientProvider client={queryClient}>
-					<TooltipProvider><Welcome /></TooltipProvider>
+					<TooltipProvider>
+						<Welcome />
+					</TooltipProvider>
 				</QueryClientProvider>,
 			);
 			for (let i = 0; i < 5; i++) await Promise.resolve();
