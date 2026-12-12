@@ -6,6 +6,8 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -21,6 +23,7 @@ import {
 	readOutcome,
 	readTrial,
 	restorePending,
+	restoreSnapshot,
 	SNAPSHOT_DIR,
 	settleTrial,
 	switchInstallerRuntime,
@@ -157,6 +160,22 @@ describe("settleTrial", () => {
 });
 
 describe("snapshot", () => {
+	it("snapshots data database files flat and restores them after data is removed", () => {
+		const db = readFileSync(join(ws, "data", "prismalens.db"));
+		const wal = readFileSync(join(ws, "data", "prismalens.db-wal"));
+		takeSnapshot(ws, trial);
+		expect(readdirSync(join(ws, SNAPSHOT_DIR)).sort()).toEqual(["prismalens.db", "prismalens.db-wal", "trial.json"]);
+		expect(readFileSync(join(ws, SNAPSHOT_DIR, "prismalens.db"))).toEqual(db);
+		expect(readFileSync(join(ws, SNAPSHOT_DIR, "prismalens.db-wal"))).toEqual(wal);
+		rmSync(join(ws, "data"), { recursive: true });
+		restoreSnapshot(ws);
+		expect(readFileSync(join(ws, "data", "prismalens.db"))).toEqual(db);
+		expect(readFileSync(join(ws, "data", "prismalens.db-wal"))).toEqual(wal);
+		writeFileSync(join(ws, "data", "prismalens.db-shm"), "new-shm");
+		restoreSnapshot(ws);
+		expect(existsSync(join(ws, "data", "prismalens.db-shm"))).toBe(false);
+	});
+
 	it("keeps the first snapshot of an unfinished upgrade", () => {
 		takeSnapshot(ws, trial);
 		migrate();
