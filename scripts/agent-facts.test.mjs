@@ -80,6 +80,12 @@ test("quiet moves classify real stale rows by their CLI and adapter packages", (
 	assert.deepEqual(sortStale(rows, [], new Set()), { moved: [], held: rows });
 });
 
+test("patchless source files are unproven while patchless fixtures are skipped", () => {
+	assert.equal(isQuiet([{ filename: "test/fixtures/a.bin" }]), true);
+	assert.equal(isQuiet([{ filename: "src/logo.png" }]), false);
+	assert.equal(isQuiet([{ filename: "src/large.ts", patch: "" }]), false);
+});
+
 test("quiet diffs exclude watched changes and incomplete comparisons", () => {
 	const watched = "@@ -1 +1 @@\n-old\n+cancel session";
 	assert.equal(isQuiet(null), false);

@@ -136,13 +136,14 @@ export function moveVerifiedAt(source, names, at) {
 	return out;
 }
 
-/** True when a moved package's diff is complete and touches no watched line. */
+/** True when a moved package's diff is complete, every changed file's patch is present, and none touches a watched line. */
 export function isQuiet(files) {
 	return (
 		Array.isArray(files) &&
 		files.length < 300 &&
 		files.every(
-			(f) => SKIPPED.test(f.filename) || !f.patch || !hunks(f.patch).length,
+			// GitHub omits `patch` for binaries and oversized diffs: an unseen change is unproven.
+			(f) => SKIPPED.test(f.filename) || (!!f.patch && !hunks(f.patch).length),
 		)
 	);
 }

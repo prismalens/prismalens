@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-function syncFacts(pkg, patch) {
+function syncFacts(pkg, patch, files = [{ filename: "src/agent.ts", patch }]) {
 	const box = mkdtempSync(join(tmpdir(), "pl-facts-sync-"));
 	try {
 		const put = (path, text) => {
@@ -58,7 +58,7 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 		);
 		const preload = put(
 			"fetch.mjs",
-			`globalThis.fetch = async () => ({ ok: true, json: async () => ({ files: [{ filename: "src/agent.ts", patch: ${JSON.stringify(patch)} }] }) });`,
+			`globalThis.fetch = async () => ({ ok: true, json: async () => ({ files: ${JSON.stringify(files)} }) });`,
 		);
 		const body = put("body.md", "");
 		const result = spawnSync(
@@ -86,6 +86,18 @@ export const staleFacts = (facts, at) => Object.entries(facts).filter(([, f]) =>
 
 const factLine =
 	"- opencode: rewindVia (source, checked on cli 1.0.0), read in `source.ts`";
+
+test("sync holds a stale fact when a source file has no patch", () => {
+	const result = syncFacts("opencode-ai", undefined, [
+		{ filename: "src/logo.png" },
+	]);
+	assert.equal(result.fact, result.original);
+	assert.equal(
+		result.body.includes("the `agent facts not re-verified` check stays red"),
+		true,
+	);
+	assert.equal(result.body.includes(factLine), true);
+});
 
 test("sync moves a stale fact when the source comparison is quiet", () => {
 	const result = syncFacts("opencode-ai", "@@ -1 +1 @@\n-old\n+new");
