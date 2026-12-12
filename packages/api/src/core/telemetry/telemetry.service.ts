@@ -449,21 +449,33 @@ export class TelemetryService
 	}
 
 	/**
-	 * Marks a once-only event and sends it in one queued step, so an opt-out
-	 * queued between them can never leave the marker set with nothing sent.
+	 * Marks a once-only event, then sends it in the next queued step. An opt-out
+	 * queued between the two wins: the send is dropped and the marker undone (#1243).
 	 */
-	private markAndSend<E extends TelemetryEvent>(
+	private async markAndSend<E extends TelemetryEvent>(
 		due: (stored: StoredTelemetry) => boolean,
 		marker: Partial<StoredTelemetry>,
 		event: E,
 		props: TelemetryEventProps[E],
 		at?: Date,
 	): Promise<void> {
-		return this.serial(async () => {
+		const before = await this.serial(async () => {
 			const stored = await this.read();
-			if (!this.canSend(stored) || !due(stored)) return;
+			if (!this.canSend(stored) || !due(stored)) return null;
 			await this.write({ ...stored, ...marker });
-			await this.send(event, props, at);
+			return stored;
+		});
+		if (!before) return;
+		await this.serial(async () => {
+			const stored = await this.read();
+			if (!stored) return;
+			const undone: StoredTelemetry = { ...stored };
+			if (this.canSend(stored)) return this.send(event, props, at);
+			for (const key of Object.keys(marker) as (keyof StoredTelemetry)[]) {
+				if (key in before) Object.assign(undone, { [key]: before[key] });
+				else delete undone[key];
+			}
+			await this.write(undone);
 		});
 	}
 

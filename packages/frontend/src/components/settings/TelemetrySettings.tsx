@@ -127,7 +127,7 @@ export function TelemetrySettings() {
 									disabled={update.isPending}
 									onClick={() => update.mutate({ choice: "on" })}
 								>
-									Share
+									Share usage counts
 								</Button>
 								<Button
 									size="sm"
