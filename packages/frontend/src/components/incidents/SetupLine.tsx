@@ -7,42 +7,44 @@ import { useConnections, useHarnesses, useSetupStatus } from "@/lib/api/hooks";
 import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
 import { all, type DataOf, useRead } from "@/lib/api/read";
 
-function useSetupRead() {
-	return all(
-		{
-			setup: useRead("setup", useSetupStatus()),
-			harnesses: useRead("harnesses", useHarnesses()),
-			lastDelivery: useRead("lastDelivery", useLastDelivery()),
-			alertmanager: useRead(
-				"alertmanager",
-				useConnections({ templateId: "alertmanager" }),
-			),
-			prometheus: useRead(
-				"prometheus",
-				useConnections({ templateId: "prometheus" }),
-			),
-		},
-		// "No alert source" is the claim, so it needs all three intake reads fresh.
+function useSetupReads() {
+	const reads = {
+		setup: useRead("setup", useSetupStatus()),
+		harnesses: useRead("harnesses", useHarnesses()),
+		lastDelivery: useRead("lastDelivery", useLastDelivery()),
+		alertmanager: useRead(
+			"alertmanager",
+			useConnections({ templateId: "alertmanager" }),
+		),
+		prometheus: useRead(
+			"prometheus",
+			useConnections({ templateId: "prometheus" }),
+		),
+	};
+	// "No alert source" is the claim, so it needs all three intake reads fresh.
+	const read = all(
+		reads,
 		(d) =>
 			!d.lastDelivery &&
 			d.alertmanager.length === 0 &&
 			d.prometheus.length === 0,
 	);
+	return { reads, read };
 }
 
-type SetupData = DataOf<ReturnType<typeof useSetupRead>>;
+type SetupData = DataOf<ReturnType<typeof useSetupReads>["read"]>;
 
 /**
  * The four steps between a fresh install and a useful run (study-v3 §3.1,
  * adversarial v2 finding 18). Steps 1 and 2 are two ways to the same thing,
  * so either one being done counts both.
  */
-function progress(d: SetupData | undefined) {
-	const delivered = !!d?.lastDelivery;
+function progress(d: Partial<SetupData>) {
+	const delivered = !!d.lastDelivery;
 	const pulling =
-		(d?.alertmanager.length ?? 0) + (d?.prometheus.length ?? 0) > 0;
+		(d.alertmanager?.length ?? 0) + (d.prometheus?.length ?? 0) > 0;
 	const alertsIn = delivered || pulling;
-	const harnesses = d?.harnesses;
+	const harnesses = d.harnesses;
 	const agent = harnesses?.harnesses.find(
 		(h) => h.id === harnesses.selection.harness && h.installed,
 	);
@@ -52,7 +54,7 @@ function progress(d: SetupData | undefined) {
 		webhook: delivered,
 		pull: pulling,
 		agent: ready,
-		code: !!d?.setup.steps.codeLocation,
+		code: !!d.setup?.steps.codeLocation,
 	};
 	return {
 		steps,
@@ -64,15 +66,23 @@ function progress(d: SetupData | undefined) {
 }
 
 export function useSetupProgress() {
-	const read = useSetupRead();
+	const { reads, read } = useSetupReads();
+	// Each answered read counts on its own, so a failed intake read still lets the agent step show.
+	const p = progress(
+		Object.fromEntries(
+			Object.entries(reads).flatMap(([name, r]) =>
+				r.status === "ready" ? [[name, r.data]] : [],
+			),
+		) as Partial<SetupData>,
+	);
 	return {
 		read,
 		// A failed read stays failed while it retries, so this never flips back and the
 		// inbox and this line never remount each other.
 		loaded: read.status !== "loading" && read.status !== "disabled",
-		/** Known to need an agent: the reads answered and none is ready. */
-		needsAgent: read.status === "ready" && !progress(read.data).steps.agent,
-		...progress(read.status === "ready" ? read.data : undefined),
+		/** Known to need an agent: the agents read answered and none is ready. */
+		needsAgent: reads.harnesses.status === "ready" && !p.steps.agent,
+		...p,
 	};
 }
 
