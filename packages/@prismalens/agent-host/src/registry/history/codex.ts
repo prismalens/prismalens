@@ -14,43 +14,58 @@ const FIRST_LINE = 1024 * 1024;
 const ROLLOUT = /^rollout-.*\.jsonl(\.zst)?$/;
 
 /**
- * Codex: rollouts under `sessions/` and `archived_sessions/`, walked newest first by name (date
- * folders, then a timestamped file name), the first 2,000 read to their first line only. Reading
- * as it walks keeps the newest when the reader's time runs out on a big history.
+ * Codex: rollouts under `sessions/` and `archived_sessions/`, ranked together by name (each
+ * starts with its creation time) and read newest first, 2,000 of them, each to its first line.
+ * Then an older rollout resumed since is read too, up to 200, so a big history read in part
+ * still holds the projects in use now.
  */
 export const roots: HistoryRoots = (deps) => [
 	envOf(deps, "CODEX_HOME") ?? deps.join(deps.home, ".codex"),
 ];
 
+const RESUMED = 200;
+
 export const read: HistoryReader = (deps) =>
 	underRoot(deps, roots(deps), (r) => {
-		const rows: HistoryRow[] = [];
-		const left = { n: NEWEST };
+		const files: { path: string; name: string }[] = [];
 		for (const top of ["sessions", "archived_sessions"])
-			walk(deps, deps.join(r, top), rows, left, 0);
+			list(deps, deps.join(r, top), files, 0);
+		files.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
+		const rows: HistoryRow[] = [];
+		let oldest = Number.POSITIVE_INFINITY;
+		const readOne = (path: string, mtimeMs: number) => {
+			const cwd = cwdOf(deps, path);
+			if (cwd) rows.push({ path: cwd, lastUsed: mtimeMs, sessions: 1 });
+		};
+		for (const f of files.slice(0, NEWEST)) {
+			const stat = deps.fs.stat(f.path);
+			if (!stat?.isFile) continue;
+			oldest = Math.min(oldest, stat.mtimeMs);
+			readOne(f.path, stat.mtimeMs);
+		}
+		let resumed = 0;
+		for (const f of files.slice(NEWEST)) {
+			if (resumed >= RESUMED) break;
+			const stat = deps.fs.stat(f.path);
+			if (!stat?.isFile || stat.mtimeMs <= oldest) continue;
+			resumed++;
+			readOne(f.path, stat.mtimeMs);
+		}
 		return rows;
 	});
 
-function walk(
+/** Rollout files by name only: no stat, so ranking a big history stays cheap. */
+function list(
 	deps: HistoryDeps,
 	dir: string,
-	rows: HistoryRow[],
-	left: { n: number },
+	out: { path: string; name: string }[],
 	depth: number,
 ): void {
 	if (depth > 4) return;
-	const names = (deps.fs.readdir(dir) ?? []).sort().reverse();
-	for (const name of names) {
-		if (left.n <= 0) return;
+	for (const name of deps.fs.readdir(dir) ?? []) {
 		const path = deps.join(dir, name);
-		const stat = deps.fs.stat(path);
-		if (!stat) continue;
-		if (stat.isDirectory) walk(deps, path, rows, left, depth + 1);
-		else if (stat.isFile && ROLLOUT.test(name)) {
-			left.n--;
-			const cwd = cwdOf(deps, path);
-			if (cwd) rows.push({ path: cwd, lastUsed: stat.mtimeMs, sessions: 1 });
-		}
+		if (ROLLOUT.test(name)) out.push({ path, name });
+		else list(deps, path, out, depth + 1);
 	}
 }
 

@@ -24,6 +24,7 @@ import type {
 	ProjectImportScan,
 } from "@prismalens/contracts";
 import * as clock from "../../../core/clock.js";
+import { WORKTREE_PREFIX } from "../../../core/harness/run-worktree.js";
 import {
 	type LocalContext,
 	parseMountinfo,
@@ -76,7 +77,7 @@ export interface ScanDeps {
 	tmpdir: string;
 	dataDir: string;
 	agents: readonly ScanAgent[];
-	/** Folders PrismaLens makes run workspaces under; a session there is a run, not a project. */
+	/** Folders PrismaLens makes run workspaces under; a `pl-<run>` folder there is a run, not a project. */
 	runRoots: () => string[];
 	/** `budgetMs`: after it the reader answers with what it found, so a big history still lists its newest. */
 	startReader: (agent: ScanAgent, gate: OpGate, budgetMs: number) => ReaderRun;
@@ -395,18 +396,34 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 		d.platform === "win32" || d.platform === "darwin" ? p.toLowerCase() : p;
 	const strip = (p: string) => P.resolve(p).replace(/[\\/]+$/, "") || P.sep;
 	const exact = new Set([strip(d.home)].map(fold));
-	const under = [
-		d.tmpdir,
-		d.dataDir,
-		...d.runRoots(),
-		...(await agentRoots(d, P)),
-	].map((p) => fold(strip(p)));
+	const under = [d.tmpdir, d.dataDir, ...(await agentRoots(d, P))].map((p) =>
+		fold(strip(p)),
+	);
+	// A run's own folder only, as configured and as the disk resolves it: a root may hold the user's repos too.
+	const runRoots = d.runRoots();
+	const resolvedRuns = await Promise.all(
+		runRoots.map((r) => d.io.realpath(r).catch(() => r)),
+	);
+	const runs = [...new Set([...runRoots, ...resolvedRuns])].map((p) =>
+		fold(strip(p)),
+	);
+	// `pl-<run id>`, a UUID: a repo the user named `pl-utils` there stays offered.
+	const runFolder = new RegExp(
+		`^${WORKTREE_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
+		"i",
+	);
 	return {
 		has: (p: string) => {
 			const f = fold(strip(p));
 			const resolved = P.resolve(p);
 			if (exact.has(f) || P.dirname(resolved) === resolved) return true;
-			return under.some((u) => f === u || f.startsWith(`${u}${P.sep}`));
+			if (under.some((u) => f === u || f.startsWith(`${u}${P.sep}`)))
+				return true;
+			return runs.some(
+				(r) =>
+					f.startsWith(`${r}${P.sep}`) &&
+					runFolder.test(f.slice(r.length + 1).split(P.sep)[0] ?? ""),
+			);
 		},
 	};
 }

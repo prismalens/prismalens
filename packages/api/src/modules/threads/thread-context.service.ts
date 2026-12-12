@@ -9,6 +9,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
+import { unblockedBranch } from "@prismalens/agent-host";
 import type {
 	CanonicalEvent,
 	RunWorkspace,
@@ -94,7 +95,10 @@ export async function newBranchName(
 	const slug = projectSlug(title ?? "")
 		.slice(0, 32)
 		.replace(/-+$/, "");
-	const name = ownBranch(`${slug || "thread"}-${id}`);
+	const name = await unblockedBranch(
+		ownBranch(`${slug || "thread"}-${id}`),
+		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
+	);
 	if (!SAFE_REF.test(name) || name.endsWith(".lock")) return null;
 	const ok = await probe(dir, ["check-ref-format", "--branch", name]);
 	return ok === name ? name : null;

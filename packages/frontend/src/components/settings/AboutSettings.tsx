@@ -163,6 +163,16 @@ export function CommandLine({ command }: { command: string }) {
 	);
 }
 
+/** `pl reset` for the folder shown, quoted for the host's shell: a plain one resets the terminal's default. */
+export function resetCommand(about: About): string {
+	const dir = about.workspaceDir;
+	const quoted =
+		about.runtime?.platform === "win32"
+			? `"${dir}"`
+			: `'${dir.replace(/'/g, "'\\''")}'`;
+	return `pl reset --home ${quoted}`;
+}
+
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
@@ -202,7 +212,7 @@ function WorkspaceRow({ about }: { about: About }) {
 			{about.channel !== "electron" && (
 				<SettingRow
 					label="Start over"
-					below={<CommandLine command="pl reset" />}
+					below={<CommandLine command={resetCommand(about)} />}
 					testId="about-reset"
 				/>
 			)}
