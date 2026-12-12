@@ -91,10 +91,8 @@ export function WelcomeFrame({
 			<h1 id="welcome-title" className="text-display text-balance text-text-1">
 				{WELCOME_TITLE}
 			</h1>
-			<p className="text-body text-text-2">
-				From your coding agents' history on this computer
-				{names ? ` (${names})` : ""}: the folders you work in. Nothing is sent
-				anywhere.
+			<p className="text-meta text-text-2" data-testid="welcome-source">
+				{names ? `From ${names} history · ` : ""}Stays on this computer
 			</p>
 			{children}
 		</section>

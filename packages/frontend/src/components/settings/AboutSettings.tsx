@@ -163,7 +163,7 @@ export function CommandLine({ command }: { command: string }) {
 	);
 }
 
-/** Where everything is kept: the path, Open folder on the host, and the command that starts over. */
+/** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
 	const { toast } = useToast();
@@ -180,39 +180,33 @@ function WorkspaceRow({ about }: { about: About }) {
 				}),
 			);
 	return (
-		<SettingRow
-			label="Workspace"
-			description={
-				<>
-					<Mono>{about.workspaceDir}</Mono> holds the database, secrets and logs
-				</>
-			}
-			below={
-				about.channel !== "electron" && (
-					<div className="grid gap-1">
-						<p className="text-meta text-text-2">
-							To start over, stop PrismaLens and run this; it names the folder
-							and asks first.
-						</p>
-						<CommandLine command="pl reset" />
-					</div>
-				)
-			}
-			testId="about-workspace"
-		>
-			{owner && (
-				<Button
-					type="button"
-					variant="text"
-					onClick={open}
-					data-testid="about-open-folder"
-				>
-					<FolderOpen />
-					Open folder
-				</Button>
+		<>
+			<SettingRow
+				label="Workspace"
+				description={<Mono>{about.workspaceDir}</Mono>}
+				testId="about-workspace"
+			>
+				{owner && (
+					<Button
+						type="button"
+						variant="text"
+						onClick={open}
+						data-testid="about-open-folder"
+					>
+						<FolderOpen />
+						Open folder
+					</Button>
+				)}
+				<CopyButton value={about.workspaceDir} variant="text" />
+			</SettingRow>
+			{about.channel !== "electron" && (
+				<SettingRow
+					label="Start over"
+					below={<CommandLine command="pl reset" />}
+					testId="about-reset"
+				/>
 			)}
-			<CopyButton value={about.workspaceDir} variant="text" />
-		</SettingRow>
+		</>
 	);
 }
 
