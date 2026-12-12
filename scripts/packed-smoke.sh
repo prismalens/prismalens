@@ -492,7 +492,7 @@ RESET_EXIT=$?
 set -e
 [ "$RESET_EXIT" -ne 0 ] || fail "pl reset --yes deleted a running workspace: $RESET_OUT"
 case "$RESET_OUT" in
-*"PrismaLens is running on this workspace"*) ;;
+*"PrismaLens is running on this home"*) ;;
 *) fail "pl reset failed without the running-workspace refusal: $RESET_OUT" ;;
 esac
 [ -f "$UP_DIR/workspace/prismalens.db" ] || fail "pl reset refused but the database is gone"
