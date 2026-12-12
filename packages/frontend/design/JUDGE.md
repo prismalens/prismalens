@@ -14,15 +14,15 @@ Score each category 1 to 10. Evidence per score is the file and element plus a h
 
 1. **Hierarchy:** the one thing to do on each screen is obvious.
 2. **Consistency:** radius, type, icons, labels and names match across screens (H4).
-3. **Empty states:** calm, short, and say how to fill them (H8, H9, H10).
-4. **Density and restraint:** nothing that does not earn its place (H8).
+3. **Empty states:** calm, short, and one action fills them (H8).
+4. **Density and restraint:** nothing that does not earn its place, text included: no sentence where a label, count, icon or visible state carries it (H8).
 5. **Colour and contrast:** sparse, meaningful colour; measured contrast (H1, H8).
 6. **Navigation:** a stranger can tell where each thing lives; one place per thing (H2, H4, H6).
 7. **First-use clarity:** a stranger can do the first tasks; every action acknowledges at once and the next step is obvious (H1, H6, H9).
 8. **Operations fit:**
-   - 9: on returning to Home, without interaction, I know what happened while away, what needs me and why, and who or what started each thread; an alert's report is two clicks away with no jargon.
+   - 9: on returning to Home, without interaction, I know what happened while away, what needs me, and who or what started each thread; an alert's report is two clicks away with no jargon.
    - 7: all of that is findable through visible labels, but at least one item needs another view.
-   - 5: alerts link to their conversations, but nothing integrates what changed, what needs attention and why.
+   - 5: alerts link to their conversations, but nothing integrates what changed and what needs attention.
    - 3: events and chat live in separate places that do not refer to each other.
 
 Heuristics (cite the number): 1 Visibility of system status. 2 Match the real world. 3 User control and freedom. 4 Consistency and standards. 5 Error prevention. 6 Recognition rather than recall. 7 Flexibility and efficiency. 8 Aesthetic and minimalist design. 9 Help users recover from errors. 10 Help and documentation.
