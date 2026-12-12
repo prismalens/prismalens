@@ -57,6 +57,32 @@ export function settledDecision(
 	return guard.decision ?? (owned ? "busy" : "idle");
 }
 
+/** The owned backend as the quit sees it. */
+export interface QuitChild {
+	exitCode: number | null;
+	signalCode: NodeJS.Signals | null;
+	once(event: "exit", listener: () => void): unknown;
+}
+
+/**
+ * The held quit of a live owned backend: ask, set the install, then stop it and quit once it exits.
+ * A backend that exited while the check was pending has no exit event left, so it quits at once.
+ */
+export async function quitAfterBackend<C extends QuitChild>(
+	child: C,
+	guard: QuitGuard,
+	act: {
+		install(decision: QuitDecision): void;
+		quit(): void;
+		stop(child: C): void;
+	},
+): Promise<void> {
+	act.install(await guard.ask());
+	if (child.exitCode !== null || child.signalCode !== null) return act.quit();
+	child.once("exit", () => act.quit());
+	act.stop(child);
+}
+
 /** `POST /api/settings/update/quit-check` with the owner's token. */
 export async function askBackend(
 	baseUrl: string,

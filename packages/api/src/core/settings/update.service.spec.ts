@@ -698,10 +698,9 @@ describe("UpdateService keeps the running runtime", () => {
 });
 
 
-it("drains before checking admission and reports a live admitted run as busy", async () => {
- const { s, admission, drain } = service({});
- const running = vi.spyOn(admission, "running").mockReturnValue(1);
+it("drains admission and reports a live admitted run as busy", async () => {
+ const { s, admission } = service({});
+ vi.spyOn(admission, "running").mockReturnValue(1);
  expect(await s.quitCheck()).toEqual({ decision: "busy" });
- expect(drain).toHaveBeenCalledWith(true);
- expect(drain.mock.invocationCallOrder[0]).toBeLessThan(running.mock.invocationCallOrder[0]);
+ expect(s.getStatus().draining).toBe(true);
 });

@@ -150,8 +150,9 @@ describe("the cache file", () => {
 		expect(readCache(workspace)).toBe(null);
 	});
 	it("never throws on an unwritable directory", () => {
+		mkdirSync(join(workspace, "cache/update/check.json"));
 		expect(() =>
-			writeCache(join(workspace, "does", "not", "exist"), {
+			writeCache(workspace, {
 				checkedAt: 1,
 				latest: null,
 			}),

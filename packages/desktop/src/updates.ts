@@ -90,9 +90,6 @@ async function check(
 				: process.platform === "darwin"
 					? autoUpdater
 					: new NsisUpdater());
-	if (UPDATE_FEED)
-		updater.setFeedURL({ provider: "generic", url: UPDATE_FEED });
-	else if (!configured) updater.setFeedURL(github);
 	updater.autoDownload = false;
 	updater.autoRunAppAfterInstall = false;
 	updater.crossOriginHeaders = () => [];
@@ -105,6 +102,10 @@ async function check(
 		return updater.checkForUpdates();
 	};
 	try {
+		// Inside the try: an invalid PRISMALENS_UPDATE_FEED throws here and must read as a failed check.
+		if (UPDATE_FEED)
+			updater.setFeedURL({ provider: "generic", url: UPDATE_FEED });
+		else if (!configured) updater.setFeedURL(github);
 		let stableFailed = false;
 		const stable =
 			channel === "nightly" && !entry.packages?.nightly.desktop

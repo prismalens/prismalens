@@ -111,6 +111,7 @@ import {
 	askBackend,
 	createQuitGuard,
 	type QuitDecision,
+	quitAfterBackend,
 	settledDecision,
 } from "./quit-guard.js";
 import {
@@ -1886,10 +1887,10 @@ if ("refused" in desktopHome) {
 		event.preventDefault();
 		if (stopping) return;
 		stopping = true;
-		void quitGuard.ask().then((decision) => {
-			installOnQuit(decision);
-			running.once("exit", () => app.quit());
-			stopBackend(running);
+		void quitAfterBackend(running, quitGuard, {
+			install: installOnQuit,
+			quit: () => app.quit(),
+			stop: stopBackend,
 		});
 	});
 }
