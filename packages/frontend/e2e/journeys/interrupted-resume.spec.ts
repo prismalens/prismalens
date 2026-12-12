@@ -31,7 +31,8 @@ async function readAsInterrupted(page: Page, runId: string) {
 	await page.route(
 		(url) =>
 			url.pathname.startsWith("/api/incidents") ||
-			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`),
+			url.pathname.startsWith(`/api${THREAD_RECORDS_PATH}`) ||
+			url.pathname === `/api${threadPath(runId)}`,
 		async (route) => {
 			if (route.request().method() !== "GET") return route.fallback();
 			const res = await route.fetch();
