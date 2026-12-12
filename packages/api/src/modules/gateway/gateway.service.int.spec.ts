@@ -204,7 +204,7 @@ describe("gateway bearer (#848)", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "j1", investigationId: RUN_A, attempts: 1 },
-				{ investigationId: RUN_A } as never,
+				{ threadId: RUN_A } as never,
 				{
 					emit: () => {},
 					streamDone: () => {},

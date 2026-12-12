@@ -154,7 +154,7 @@ describe("IncidentsController - storm path alert serialization", () => {
 		expect(dispatchService.addInvestigationJob).toHaveBeenCalledWith(
 			expect.objectContaining({
 				incidentId: "123e4567-e89b-12d3-a456-426614174000",
-				investigationId: "inv-123",
+				threadId: "inv-123",
 				alerts: [
 					expect.objectContaining({
 						alertname: "Alert One",
