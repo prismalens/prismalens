@@ -35,11 +35,13 @@ function fakePrisma() {
 				async ({
 					where,
 					create,
+					update,
 				}: {
 					where: { key: string };
 					create: { value: string };
+					update: { value: string };
 				}) => {
-					rows.set(where.key, { value: create.value });
+					rows.set(where.key, { value: rows.has(where.key) ? update.value : create.value });
 				},
 			),
 		},
@@ -144,6 +146,60 @@ beforeEach(() => {
 	vi.stubEnv("PRISMALENS_NOTICE_TTY", "");
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("Telemetry consent regressions", () => {
+	it("does not consume setup when opted out between marker and send", async () => {
+		const { service, prisma, events, stored } = setup();
+		prisma.rows.set("TELEMETRY", { value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }) });
+		const held = pauseNextUpsert(prisma);
+		const check = service.checkInstallActive();
+		await Promise.race([held.reached, check]);
+		const save = service.update({ choice: "off" });
+		held.release();
+		await Promise.all([check, save]);
+		expect(events()).toEqual([]);
+		expect(stored()).toMatchObject({ choice: "off" });
+		expect(stored()).not.toHaveProperty("setupReported");
+	});
+
+	it("reports a view after consent even if the same report was viewed before consent", async () => {
+		const { service, sent } = setup();
+		await service.captureReportViewed("inv-1");
+		expect(sent()).toEqual([]);
+		await service.update({ choice: "on" });
+		await service.captureReportViewed("inv-1");
+		await service.captureReportViewed("inv-1");
+		const views = sent().filter((event) => event.event === "report_viewed");
+		expect(views).toHaveLength(1);
+		expect(views[0]).toMatchObject({ event: "report_viewed", properties: { app_version: "0.0.1" } });
+		expect(JSON.stringify(views[0])).not.toContain("inv-1");
+	});
+
+	it("reports setup and activity when opting in without waiting for the hourly check", async () => {
+		const { service, events } = setup();
+		await service.update({ choice: "on" });
+		for (let i = 0; i < 50; i++) await Promise.resolve();
+		expect(events()).toEqual(["setup_completed", "install_active"]);
+	});
+
+	it("returns the written off choice when a subsequent read fails", async () => {
+		const { service, prisma } = setup();
+		const write = prisma.setting.upsert.getMockImplementation();
+		if (!write) throw new Error("fakePrisma has no upsert");
+		prisma.setting.upsert.mockImplementationOnce(async (args) => {
+			await write(args);
+			prisma.setting.findUnique.mockRejectedValueOnce(new Error("read failed"));
+		});
+		await expect(service.update({ choice: "off" })).resolves.toEqual({ choice: "off", enabled: false, forcedOff: false, recentlySent: [] });
+	});
+
+	it("fakePrisma stores the update value when a row already exists", async () => {
+		const prisma = fakePrisma();
+		prisma.rows.set("TELEMETRY", { value: "old" });
+		await prisma.setting.upsert({ where: { key: "TELEMETRY" }, create: { value: "create" }, update: { value: "update" } });
+		expect(prisma.rows.get("TELEMETRY")).toEqual({ value: "update" });
+	});
+});
 
 describe("TelemetryService explicit consent", () => {
 	it("creates an unset row on first boot and sends nothing", async () => {
