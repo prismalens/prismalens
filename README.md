@@ -1,5 +1,10 @@
 # PrismaLens
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+  <img alt="Your coding agents, working side by side." src=".github/assets/banner-light.png" width="800">
+</picture>
+
 PrismaLens is an open-source app that runs the coding agents you already use,
 such as Claude Code, Codex, OpenCode and Cursor, on your machine. Each task
 is a thread: a new thread on a project works in its own git worktree, or in
