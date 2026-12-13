@@ -30,7 +30,12 @@ import { parseArgs } from "node:util";
 import { checkStaged } from "../admission-row.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
 import { fetchRelease } from "../install/legacy-home-from-release.mjs";
-import { newAlert, webhookBody } from "../journeys/lib.mjs";
+import {
+	incidentsFor,
+	newAlert,
+	runStartedFor,
+	webhookBody,
+} from "../journeys/lib.mjs";
 import { makeIntakeFixtureRepo } from "../lib/intake-fixture.mjs";
 
 export const CHECKS = [
@@ -46,6 +51,7 @@ const B_PORT = 6611;
 const LEGACY_PORT = 6622;
 const LEGACY = "0.5.11";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const squash = (text) => text.replace(/\s+/g, "");
 
 /** The row's two artifacts for `version`: the AppImage and the Linux x64 CLI archive. */
 export const connectArtifacts = (version) => [
@@ -320,14 +326,12 @@ async function main(a) {
 				body: JSON.stringify(webhookBody(alert, "firing")),
 			});
 			if (!res.ok) throw new Error(`the ${name} alert answered ${res.status}`);
-			return until(
-				async () =>
-					(await api("/thread-records?limit=100")).data.find((t) =>
-						JSON.stringify(t).includes(name),
-					),
-				`the ${name} thread`,
+			const incident = await until(
+				async () => (await incidentsFor({ api }, alert))[0],
+				`the ${name} incident`,
 				60_000,
 			);
+			return { ...(await runStartedFor({ api }, incident)), incident };
 		};
 
 		// The desktop: the candidate's AppImage on its own home, driven by smoke control.
@@ -449,8 +453,11 @@ async function main(a) {
 
 		await step("sse-reconnect", async () => {
 			const stream = () => control.call({ op: "stream" });
-			if ((await stream()) !== "up")
-				throw new Error("the live stream wasn't up before B stopped");
+			await until(
+				async () => (await stream()) === "up",
+				"the live stream to be up before B stops",
+				60_000,
+			);
 			killTree(b.pid);
 			await until(() => !alive(b.pid), "B to stop", 20_000);
 			const from = control.events().length;
@@ -468,10 +475,14 @@ async function main(a) {
 				60_000,
 			);
 			const second = await fire("ConnectProofSecond");
-			const title = (await api(`/threads/${second.id}`)).title;
-			if (!title) throw new Error("the second thread has no title");
+			// An alert's thread is listed under its incident's title (ThreadList.tsx).
+			const title = second.incident.title;
 			await until(
-				async () => String(await control.call({ op: "text" })).includes(title),
+				// The row wraps a long title mid-word, so both sides drop whitespace.
+				async () =>
+					squash(String(await control.call({ op: "text" }))).includes(
+						squash(title),
+					),
 				`"${title}" in the window`,
 				// Lists poll only while the stream is down, so with it up this is a stream hint.
 				30_000,
