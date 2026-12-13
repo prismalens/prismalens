@@ -3858,7 +3858,9 @@ test("rehearsal recorders have complementary real steps and artifact uploads, an
 			file,
 			job,
 			id,
-			record >= 0 && real?.if === `!${steps[record].if}`,
+			steps[record]?.if ===
+				`startsWith(needs.${file === "nightly.yml" ? "nightly-draft" : "draft"}.outputs.tag, 'rehearsal-')` &&
+				real?.if === `!${steps[record].if}`,
 			steps[record]?.run.includes("rehearsal-record.mjs record"),
 			steps[record + 1]?.with?.name === `rehearsal-${id}`,
 		];
@@ -3870,7 +3872,11 @@ test("rehearsal recorders have complementary real steps and artifact uploads, an
 	const { mirror, "mirror-rehearsal": rehearsal } =
 		workflow("release.yml").jobs;
 	assert.deepEqual(mirror.needs, rehearsal.needs);
-	assert.equal(mirror.if, `!${rehearsal.if}`);
+	assert.equal(
+		rehearsal.if,
+		"startsWith(needs.draft.outputs.tag, 'rehearsal-')",
+	);
+	assert.equal(mirror.if, "!startsWith(needs.draft.outputs.tag, 'rehearsal-')");
 	assert.deepEqual(
 		rehearsal.steps
 			.filter((s) => s.name?.startsWith("Rehearsal: record "))
@@ -3967,7 +3973,7 @@ test("rehearsal dispatches on any ref run admission and scheduled nights pass no
 		file: "nightly.yml",
 		event: "workflow_dispatch",
 		ref: "refs/heads/feature",
-		inputs: { rehearsal: true, ref: "other" },
+		inputs: { rehearsal: true },
 		vars: {},
 	});
 	assert.deepEqual(
@@ -3999,10 +4005,13 @@ test("a non-admitted candidate skips all public release and nightly jobs", () =>
 			release["publish-release"],
 			release.npm,
 			release["package-managers"],
+			release.mirror,
+			release["mirror-rehearsal"],
+			release["mirror-notes"],
 			night.publish,
 			night["nightly-package-managers"],
 		],
-		["skipped", "skipped", "skipped", "skipped", "skipped"],
+		Array(8).fill("skipped"),
 	);
 });
 
@@ -4098,5 +4107,139 @@ test("both dispatches expose rehearsal inputs and validate them before drafting"
 			(s) => s.name === "Draft the rehearsal release",
 		).if,
 		"inputs.rehearsal",
+	);
+});
+
+test("rehearsal validation precedes the first tag or release write in both draft jobs", () => {
+	const observed = [
+		["nightly.yml", "nightly-draft"],
+		["release.yml", "draft"],
+	].map(([file, job]) => {
+		const steps = workflow(file).jobs[job].steps;
+		const check = steps.findIndex((s) =>
+			(s.run ?? "").includes("rehearsal-record.mjs check"),
+		);
+		const write = steps.findIndex((s) =>
+			/gh release (create|edit|upload)|git (?:[^\n]* )?(?:push|tag)/.test(
+				s.run ?? "",
+			),
+		);
+		return [check >= 0, write >= 0, check < write];
+	});
+	assert.deepEqual(observed, [
+		[true, true, true],
+		[true, true, true],
+	]);
+});
+test("mirror recorder uploads use the exact files written by their recorders", () => {
+	const steps = workflow("release.yml").jobs["mirror-rehearsal"].steps;
+	assert.deepEqual(
+		["mirror", "mirror-notes"].map((id) => {
+			const index = steps.findIndex(
+				(s) => s.name === `Rehearsal: record ${id}`,
+			);
+			return [
+				(steps[index]?.run ?? "").includes(
+					`--out "$RUNNER_TEMP/rehearsal/${id}.json"`,
+				),
+				steps[index + 1]?.with?.path,
+			];
+		}),
+		[
+			[true, "${{ runner.temp }}/rehearsal/mirror.json"],
+			[true, "${{ runner.temp }}/rehearsal/mirror-notes.json"],
+		],
+	);
+});
+test("both admission callers pass their exact sums and fault expressions", () => {
+	assert.deepEqual(
+		["nightly.yml", "release.yml"].map((file) => {
+			const args = workflow(file).jobs["candidate-admission"].with;
+			return [args["sums-sha256"], args.fault];
+		}),
+		[
+			[
+				"${{ needs.nightly-sums.outputs.sums-sha256 }}",
+				"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
+			],
+			[
+				"${{ needs.sums.outputs.sums-sha256 }}",
+				"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
+			],
+		],
+	);
+});
+test("candidate admission stages shared inputs once and rows use read-only staged artifacts", () => {
+	const jobs = workflow("candidate-admission.yml").jobs;
+	const stage = jobs.stage ?? {};
+	const row = jobs.row;
+	const stageText = JSON.stringify(stage);
+	const rowText = JSON.stringify(row);
+	assert.deepEqual(
+		[stage.needs, stage.permissions, row.needs, row.permissions],
+		["plan", { contents: "write" }, ["plan", "stage"], { contents: "read" }],
+	);
+	assert.match(stageText, /gh release download/);
+	assert.match(stageText, /SHA256SUMS/);
+	assert.match(stageText, /artifacts/);
+	assert.match(stageText, /gh api/);
+	assert.equal(
+		stage.steps.some(
+			(s) =>
+				s.uses?.startsWith("actions/upload-artifact@") &&
+				s.with?.name === "admission-stage",
+		),
+		true,
+	);
+	assert.equal(
+		row.steps.some(
+			(s) =>
+				s.uses?.startsWith("actions/download-artifact@") &&
+				s.with?.name === "admission-stage",
+		),
+		true,
+	);
+	assert.doesNotMatch(rowText, /gh release download|gh api/);
+	assert.equal(
+		row.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"))?.with
+			?.overwrite,
+		true,
+	);
+});
+test("release-list API calls paginate and verdict reads notes successfully before editing", () => {
+	const jobs = workflow("candidate-admission.yml").jobs;
+	const runs = Object.values(jobs).flatMap((job) =>
+		(job.steps ?? []).map((step) => step.run ?? ""),
+	);
+	const calls = runs.flatMap((run) =>
+		run
+			.split(/\n/)
+			.filter((line) => /gh api .*\/releases/.test(line))
+			.map(
+				(line) =>
+					line + run.slice(run.indexOf(line) + line.length).split("\n")[1],
+			),
+	);
+	assert.equal(calls.length > 0, true);
+	assert.deepEqual(
+		calls.map((call) => call.includes("--paginate")),
+		calls.map(() => true),
+	);
+	const run =
+		jobs.verdict.steps
+			.map((s) => s.run ?? "")
+			.find((s) => s.includes("gh release view")) ?? "";
+	assert.match(run, /set -[a-z]*e/);
+	assert.equal(
+		run.indexOf("gh release view") < run.indexOf("gh release edit"),
+		true,
+	);
+	assert.doesNotMatch(
+		run.split("\n").find((line) => line.includes("gh release view")) ?? "",
+		/\|\| true/,
+	);
+	assert.doesNotMatch(
+		run.split("\n").find((line) => line.includes("gh release view")) ?? "",
+		/\|\s*grep/,
 	);
 });

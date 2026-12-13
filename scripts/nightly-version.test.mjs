@@ -264,3 +264,41 @@ test("writeVersion on temp package.json with tabs keeps other fields and writes 
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("rejects build metadata in the base at the function seam", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.6.0+ci.1",
+				date: "20261213",
+				run: 7,
+			}),
+		{ message: `the base version "0.6.0+ci.1" isn't a plain x.y.z` },
+	);
+});
+test("CLI rejects build metadata in the base", () => {
+	const cli = spawnSync(
+		process.execPath,
+		[
+			"scripts/nightly-version.mjs",
+			"--stable",
+			"0.5.11",
+			"--base",
+			"0.6.0+ci.1",
+			"--date",
+			"20261213",
+			"--run",
+			"7",
+		],
+		{ encoding: "utf8" },
+	);
+	assert.deepEqual(
+		[cli.status, cli.stdout, cli.stderr],
+		[
+			1,
+			"",
+			`nightly-version: the base version "0.6.0+ci.1" isn't a plain x.y.z\n`,
+		],
+	);
+});

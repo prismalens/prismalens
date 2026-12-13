@@ -198,7 +198,7 @@ test("job-only predecessors require a stable 0.6 release", async () => {
 	const { predecessor } = await api();
 	assert.equal(
 		predecessor({
-			owner: "npm",
+			owner: "homebrew",
 			channel: "nightly",
 			lineage: null,
 			published: [
@@ -210,7 +210,7 @@ test("job-only predecessors require a stable 0.6 release", async () => {
 	);
 	assert.deepEqual(
 		predecessor({
-			owner: "npm",
+			owner: "homebrew",
 			channel: "nightly",
 			lineage: null,
 			published: [{ tag: "v0.6.0", isPrerelease: false, assets: [] }],
@@ -292,14 +292,11 @@ test("precedence and lowest suffix select the reason while findings include all 
 		}),
 	);
 	assert.equal(v.reason, "first-support-invalid:native-deb/release");
-	assert.deepEqual(
-		new Set(v.findings),
-		new Set([
-			"first-support-invalid:native-deb/release",
-			"digest-mismatch:portable/linux",
-			"missing-row:installer/linux",
-		]),
-	);
+	assert.deepEqual(v.findings, [
+		"first-support-invalid:native-deb/release",
+		"digest-mismatch:portable/linux",
+		"missing-row:installer/linux",
+	]);
 	const ties = verdict(
 		input({
 			required: [
@@ -411,4 +408,66 @@ test("CLI plan emits matrix and verdict exits according to recomputed requiremen
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("enabled npm stages each platform artifact and disabled jobs add no package manager rows", async () => {
+	const { requiredRows } = await api();
+	const rows = requiredRows({
+		channel: "release",
+		version: "0.6.0",
+		enabled: ["npm", "package-managers"],
+	});
+	assert.deepEqual(
+		rows.filter((r) => r.owner === "npm").map((r) => [r.os, r.artifacts]),
+		[
+			["darwin", ["prismalens-0.6.0-darwin-arm64.tar.gz"]],
+			["linux", ["prismalens-0.6.0-linux-x64.tar.gz"]],
+			["win32", ["prismalens-0.6.0-win32-x64.zip"]],
+		],
+	);
+	assert.deepEqual(
+		requiredRows({ channel: "release", version: "0.6.0", enabled: [] }).filter(
+			(r) => ["npm", "homebrew", "scoop"].includes(r.owner),
+		),
+		[],
+	);
+});
+test("a release asset from 0.5.9 alone is not a predecessor", async () => {
+	const { predecessor } = await api();
+	assert.equal(
+		predecessor({
+			owner: "native-deb",
+			channel: "release",
+			lineage: null,
+			published: [
+				{
+					tag: "v0.5.9",
+					isPrerelease: false,
+					assets: ["prismalens-app_0.5.9_amd64-unsigned.deb"],
+				},
+			],
+		}),
+		null,
+	);
+});
+test("digest mismatch precedes missing row without a first-support error", async () => {
+	const { verdict } = await api();
+	assert.deepEqual(
+		verdict(
+			input({
+				required: [
+					required("installer", "linux"),
+					required("portable", "linux"),
+				],
+				results: [result("portable", "linux", { tag: "wrong" })],
+			}),
+		),
+		{
+			reason: "digest-mismatch:portable/linux",
+			findings: [
+				"digest-mismatch:portable/linux",
+				"missing-row:installer/linux",
+			],
+		},
+	);
 });
