@@ -40,6 +40,21 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "/report  Inspect latency " }, file] }] };
 			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Inspect latency " }, file] }] });
 		});
+		it("removes a typed command after a quote and leading whitespace", () => {
+			const quote = { type: "chip" as const, attrs: { chip: "quote" as const, quote: { source: { threadId: UUID, kind: "report" as const }, text: "quoted" }, cut: false } };
+			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [quote, { type: "text", text: " /report Inspect latency" }] }] };
+			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [quote, { type: "text", text: "Inspect latency" }] }] });
+		});
+		it("removes a typed command after leading whitespace across paragraphs", () => {
+			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "   " }] }, { type: "paragraph", content: [{ type: "text", text: "   /report Inspect" }] }] };
+			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "   " }] }, { type: "paragraph", content: [{ type: "text", text: "Inspect" }] }] });
+		});
+		it("leaves a command after a file or other text unchanged", () => {
+			const withFile: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [file, { type: "text", text: " /report Inspect" }] }] };
+			const withText = textDoc("hello /report Inspect");
+			expect(drop(withFile)).toEqual(withFile);
+			expect(drop(withText)).toEqual(withText);
+		});
 		it("leaves a different command and the longer reporter name unchanged", () => {
 			const other = textDoc("/review Inspect latency");
 			const longer = textDoc("/reporter Inspect latency");

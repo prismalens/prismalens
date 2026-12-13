@@ -259,6 +259,25 @@ describe("recoveryPayload (#1179 D6)", () => {
 		expect(delivered.resume?.context).toBeUndefined();
 	});
 
+	it("replays a pending brief equal to the continuation text through two recoveries", () => {
+		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		const original: InvestigationJobData = {
+			threadId: "inv-1", incidentId: null, kind: "report", brief: "PrismaLens restarted.",
+			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
+			attachments: [{ ...attachment, at: 5 }], briefContext: context,
+		};
+		const first = recoveryPayload(original, plan, "report", restart, false, false, true);
+		const second = recoveryPayload(first, plan, "report", restart, false, false, true);
+		expect(second.resume?.text).toBe("PrismaLens restarted.");
+		expect(second.resume?.attachments).toEqual([attachment]);
+		expect(second.resume?.context).toEqual(context);
+		const delivered = recoveryPayload(first, plan, "report", restart, false, false, false);
+		expect(delivered.resume?.text).toBe("PrismaLens restarted.");
+		expect(delivered.resume?.attachments).toBeUndefined();
+		expect(delivered.resume?.context).toBeUndefined();
+	});
+
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
 		const original: InvestigationJobData = {
 			threadId: "inv-1",

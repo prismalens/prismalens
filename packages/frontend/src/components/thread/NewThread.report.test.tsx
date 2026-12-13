@@ -175,3 +175,56 @@ it("sends a typed report with its arguments and quote", async () => {
 		draftScope: "new:home",
 	});
 });
+
+it("sends a typed report after a quote with its arguments and quote", async () => {
+	effective = unconfirmed;
+	await act(async () =>
+		root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
+	);
+	await settleEditor();
+	const box = container.querySelector<HTMLElement>(
+		'[data-testid="composer-input"]',
+	);
+	if (!box) throw new Error("missing composer input");
+	const quote = {
+		source: {
+			threadId: "11111111-1111-4111-8111-111111111111",
+			kind: "transcript" as const,
+		},
+		text: "the quoted slice",
+	};
+	await act(async () => {
+		getEditor(box).commands.setContent({
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [
+						{ type: "chip", attrs: { chip: "quote", quote, cut: false } },
+						{ type: "text", text: " /report Inspect latency" },
+					],
+				},
+			],
+		});
+	});
+	await act(async () =>
+		box.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+		),
+	);
+	await act(async () =>
+		box.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+		),
+	);
+	expect(startThread).toHaveBeenCalledOnce();
+	expect(startThread).toHaveBeenCalledWith({
+		subject: { kind: "none" },
+		text: "Inspect latency",
+		quotes: [quote],
+		kind: "report",
+		harness: "codex",
+		accessLevel: "supervised",
+		draftScope: "new:home",
+	});
+});
