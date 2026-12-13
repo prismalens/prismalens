@@ -4,7 +4,7 @@
 
 // One candidate admission row (#1468): install the candidate's exact staged bytes the way this
 // owner ships them, boot it, and check NM-01 (a real 0.5 home is refused untouched). Writes
-// row.json only when every check passes. docs/contributing/release-pipeline.md has the runbook.
+// row.json only when every check passes. docs/contributing/release-admission.md has the runbook.
 //   node scripts/admission-row.mjs run --row <row json> --channel <c> --tag <t> --version <v>
 //     --sums-sha256 <d> --stage <dir> --legacy-home <dir> [--launcher <tgz>] [--lineage <file>]
 //     [--published <file>] [--fault none|digest-mismatch] --out <row.json>

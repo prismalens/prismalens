@@ -21,6 +21,7 @@
 		"docs/contributing/registry.md": 560,
 		"docs/contributing/release-journey.md": 520,
 		"docs/contributing/release-pipeline.md": 1600,
+		"docs/contributing/release-admission.md": 420,
 		"docs/contributing/testing.md": 1000,
 		"docs/scale.md": 300,
 		"packages/@prismalens/agent-adapters/README.md": 60,

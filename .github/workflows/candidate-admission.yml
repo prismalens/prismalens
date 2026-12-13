@@ -1,7 +1,7 @@
 # Candidate admission (#1468): before a nightly or release goes public, every distributed install
 # owner installs the draft's exact bytes on each OS it ships to, boots them and refuses a real 0.5
 # home untouched (NM-01). The verdict recomputes what is required; it never reads the plan's output.
-# Runbook: docs/contributing/release-pipeline.md.
+# Runbook: docs/contributing/release-admission.md.
 name: Candidate admission
 
 on:
