@@ -43,7 +43,7 @@ function refuseBadInvestigationMetadata(
 	);
 	if (!parsed.success)
 		throw new ORPCError("BAD_REQUEST", {
-			message: `Investigation notes are at most ${SERVICE_NOTES_MAX} characters.`,
+			message: `Agent notes are at most ${SERVICE_NOTES_MAX} characters.`,
 		});
 }
 

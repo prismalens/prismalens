@@ -257,7 +257,10 @@ export class ThreadsService {
 			repositoryId: subject.kind === "project" ? subject.repositoryId : null,
 			serviceId: subject.kind === "service" ? subject.serviceId : null,
 		};
-		const helperPlace = subject.kind === "none" ? input.place : undefined;
+		const kind = input.kind ?? "chat";
+		// A report reads the subject, never a page helper's place.
+		const helperPlace =
+			subject.kind === "none" && kind === "chat" ? input.place : undefined;
 		let checkout: string | null = null;
 		if (ids.repositoryId) {
 			const found = await this.prisma.repository.findUnique({
@@ -326,7 +329,7 @@ export class ThreadsService {
 			...(helperPlace ? { helperPlace } : {}),
 			triggerType: "manual",
 			...(tree ? { triggerReason: actionReason(tree.actionId) } : {}),
-			kind: "chat",
+			kind,
 			title: inlinePlain(named).slice(0, 120),
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
@@ -396,18 +399,26 @@ export class ThreadsService {
 				incidentId: null,
 				threadId: investigation.id,
 				thread,
-				kind: "chat",
+				kind,
 				...(connections.length
 					? { connectionIds: connections.map((c) => c.connectionId) }
 					: {}),
 				...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 				...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 				...choice,
-				chat: {
-					text: input.text,
-					...(attachments.length ? { attachments } : {}),
-					...(context ? { context } : {}),
-				},
+				...(kind === "report"
+					? {
+							brief: input.text,
+							...(attachments.length ? { attachments } : {}),
+							...(context ? { briefContext: context } : {}),
+						}
+					: {
+							chat: {
+								text: input.text,
+								...(attachments.length ? { attachments } : {}),
+								...(context ? { context } : {}),
+							},
+						}),
 			});
 		} catch (e) {
 			// The run exists and holds its lease, but no job will ever take it up.

@@ -188,7 +188,7 @@ export class FixesService {
 		});
 		if (!inv)
 			throw new ORPCError("NOT_FOUND", {
-				message: `Investigation ${investigationId} not found`,
+				message: `Thread ${investigationId} not found`,
 			});
 		const report = safeParseJsonObject(inv.report) ?? {};
 		const raw = Array.isArray(report.nextSteps) ? report.nextSteps : [];

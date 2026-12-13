@@ -23,10 +23,19 @@ vi.mock("./Composer", () => ({
 	Composer: (props: {
 		onSend: (s: SendEnvelope) => Promise<unknown>;
 		scope: string;
+		slash?: { id: string; label: string; run: (args: string | null) => void }[];
+		placeholder?: string;
+		top?: React.ReactNode;
+		tools?: React.ReactNode;
 	}) => {
 		send = props.onSend;
 		scope = props.scope;
-		return <span data-testid="composer" />;
+		return (
+			<span data-testid="composer">
+				{props.top}
+				{props.tools}
+			</span>
+		);
 	},
 }));
 vi.mock("@/components/agent/AgentPicker", () => ({

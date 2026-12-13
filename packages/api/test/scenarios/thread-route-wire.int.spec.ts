@@ -30,7 +30,7 @@ describe("Thread route precedence", () => {
 		expect(res.status).toBe(404);
 		expect(await res.json()).toMatchObject({
 			code: "NOT_FOUND",
-			message: `Investigation ${missing} not found`,
+			message: `Thread ${missing} not found`,
 		});
 	});
 });

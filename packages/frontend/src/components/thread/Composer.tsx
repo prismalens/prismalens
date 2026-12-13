@@ -17,6 +17,7 @@ import {
 	DRAFT_TEXT_MAX_CHARS,
 	docParts,
 	docText,
+	dropCommand,
 	emptyDoc,
 	type HarnessStatus,
 	isEmptyDoc,
@@ -1318,7 +1319,9 @@ export function Composer({
 
 	/** An app command the box runs itself; true when it took the send. `args` null keeps the text. */
 	const runApp = (name: string, args: string | null): boolean => {
-		const setArgs = () => args !== null && setContent(textDoc(args), true);
+		// Typed with text: only the command leaves the box, so its quotes and files stay.
+		const setArgs = () =>
+			args !== null && setContent(dropCommand(docNow.current, name), true);
 		const local = slash?.find((c) => c.id === name);
 		if (local) {
 			setArgs();

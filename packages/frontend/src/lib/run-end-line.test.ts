@@ -7,7 +7,7 @@ import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 describe("end-line sentences (#673 w59, DESIGN §3)", () => {
 	it("a stopped reportless investigation offers both verbs when its session reopens", () => {
 		expect(endHint({ kind: "report", status: "cancelled", continuable: true })).toBe(
-			"Investigate to finish the report, or ask about what it found.",
+			"Continue to finish the report, or ask about what it found.",
 		);
 		expect(endHint({ kind: "report", status: "cancelled", continuable: false })).toBeNull();
 	});

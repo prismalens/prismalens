@@ -37,7 +37,7 @@ export function LLMWarningBanner({
 			)}
 		>
 			<span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-warn" />
-			<span className="font-medium text-warn">Investigations unavailable</span>
+			<span className="font-medium text-warn">Runs unavailable</span>
 			<span
 				className="min-w-0 flex-1 text-text-2"
 				data-testid="llm-warning-reason"

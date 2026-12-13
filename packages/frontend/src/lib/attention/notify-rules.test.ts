@@ -7,6 +7,7 @@ import {
 	decide,
 	eventWords,
 	notificationText,
+	threadName,
 	type TabFacts,
 } from "./notify-rules.js";
 
@@ -64,6 +65,12 @@ function makeTab(over: Partial<TabFacts> = {}): TabFacts {
 }
 
 describe("notify-rules (#1101 category 4)", () => {
+	it("names untitled report and chat threads", () => {
+		const base = { title: null, incident: null, startedBy: null };
+		expect(threadName({ ...base, kind: "report" })).toBe("Report");
+		expect(threadName({ ...base, kind: "chat" })).toBe("Chat");
+	});
+
 	describe("decide", () => {
 		it("notify false -> all false", () => {
 			const e = makeEvent({ notify: false });

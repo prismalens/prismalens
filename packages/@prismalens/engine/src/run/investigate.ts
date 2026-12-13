@@ -925,6 +925,16 @@ function withoutSharedDefs(line: string): string {
 	}
 }
 
+/** `turn` after its first step, which is what sends the prompt. */
+async function* resumed<T>(
+	turn: AsyncGenerator<T>,
+	first: IteratorResult<T>,
+): AsyncGenerator<T> {
+	if (first.done) return;
+	yield first.value;
+	yield* turn;
+}
+
 export async function* runInvestigation(
 	opts: RunInvestigationOptions,
 ): AsyncGenerator<CanonicalEvent> {
@@ -2069,12 +2079,21 @@ async function* sessionRun(
 				const late = await tripped();
 				if (late) return { error: late };
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
-				yield* recordInput(sent, attempt);
+				// The input line is written only after the prompt went out, so a report's recovery
+				// that sees it never drops an undelivered brief; a crash between may repeat it.
+				const input: CanonicalEvent[] = [];
+				for await (const e of recordInput(sent, attempt)) input.push(e);
 				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
 				const last = await tripped();
 				if (last) return { error: last };
 				watching = false;
-				const end = yield* consume(session.prompt(sent));
+				const turn = session.prompt(sent);
+				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
+				const first = await turn.next();
+				const unsent =
+					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (!unsent) for (const e of input) yield e;
+				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
@@ -2418,6 +2437,7 @@ async function* sessionRun(
 					undefined,
 					undefined,
 					opened(undefined),
+					opts.messageContext,
 				);
 			outcome = yield* turn(
 				promptParts(
@@ -2427,9 +2447,10 @@ async function* sessionRun(
 						level,
 					}) +
 						toolsLine +
-						// A service check's prompt already holds the brief (#979).
-						(brief && opts.context.mode !== "service-check"
-							? `\n\n${markPlaces(brief, opts.attachments)}`
+						// A schedule's check prompt already holds its brief (#979); a `/report` brief rides here.
+						((brief || opts.messageContext?.addendum) &&
+						!opts.context.check?.brief
+							? `\n\n${withAddendum(markPlaces(brief ?? "", opts.attachments), opts.messageContext).trim()}`
 							: "") +
 						(opts.promptSuffix ? `\n\n${opts.promptSuffix}` : ""),
 					opts.attachments,

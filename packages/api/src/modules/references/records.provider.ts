@@ -238,7 +238,7 @@ export class RecordsProvider implements ReferenceProvider {
 								kind: "thread",
 								id: r.id,
 								label: (
-									r.title || (r.kind === "chat" ? "Chat" : "Investigation")
+									r.title || (r.kind === "chat" ? "Chat" : "Report")
 								).slice(0, 200),
 							},
 							detail: r.status,

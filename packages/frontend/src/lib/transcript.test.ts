@@ -651,7 +651,7 @@ describe("an Ask on a stopped reportless investigation (#804 OBJ-028)", () => {
 		expect(order.indexOf("operator")).toBeGreaterThan(order.indexOf(texts[0] as string));
 		expect(order.at(-1)).toBe("The agent stopped: the agent crashed. Reply to try again.");
 		expect(items.at(-1)).toMatchObject({
-			hint: "Investigate to finish the report, or ask about what it found.",
+			hint: "Continue to finish the report, or ask about what it found.",
 		});
 	});
 

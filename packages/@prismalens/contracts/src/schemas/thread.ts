@@ -64,6 +64,8 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			draftKey: z.string().uuid().optional(),
 			/** A helper started from an empty page; only on a no-subject thread. */
 			place: HelperPlaceSchema.optional(),
+			/** `report` (`/report`) ends in a report; absent starts a chat. */
+			kind: z.enum(INVESTIGATION_KINDS).optional(),
 			...MessageContextShape,
 			/** Only on a local git project; absent takes the project's remembered choice (#1024). */
 			workIn: WorkInSchema.optional(),

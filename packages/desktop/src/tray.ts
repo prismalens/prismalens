@@ -31,9 +31,7 @@ export function serverLabel(view: ServerView): string {
 }
 
 export function runningLabel(count: number): string {
-	return count === 1
-		? "1 investigation running"
-		: `${count} investigations running`;
+	return count === 1 ? "1 thread running" : `${count} threads running`;
 }
 
 /** The tray's disabled status lines and its tooltip (#908). */

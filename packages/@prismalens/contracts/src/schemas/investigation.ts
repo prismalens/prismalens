@@ -2246,6 +2246,8 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 			check: z
 				.object({
 					brief: z.string().optional(),
+					/** Who asked: a person's `/report`, or a schedule when absent. */
+					by: z.enum(["schedule", "person"]).optional(),
 					/** The runbook path the schedule names, if any. */
 					runbook: z.string().nullable().optional(),
 					/** A project schedule's project name, in the service's place (#1020). */
@@ -2323,7 +2325,12 @@ export function correlatedAlertsContext(
 export function serviceCheckContext(
 	/** Null on a project's or a no-code schedule's check (#1020). */
 	service: ServiceContext | null,
-	check: { brief?: string; runbook?: string | null; project?: string },
+	check: {
+		brief?: string;
+		by?: "schedule" | "person";
+		runbook?: string | null;
+		project?: string;
+	},
 	extras: Omit<InvestigationContextExtras, "service"> & {
 		telemetry?: TelemetryEndpoints;
 	} = {},
@@ -2518,6 +2525,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		alerts: z.array(FiringAlertSchema).optional(),
 		/** The operator's brief for the agent (#743). */
 		brief: z.string().max(4000).optional(),
+		/** A `/report` start's message context: the quotes and pages its brief carries. */
+		briefContext: JobMessageContextSchema.optional(),
 		/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
 		unattended: z.boolean().optional(),
 		/**

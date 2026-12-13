@@ -24,7 +24,7 @@ export function endHint(run: EndLineRun): string | null {
 	if (run.kind === "chat" || run.hasReport) return null;
 	if (run.status === "cancelled")
 		return run.continuable
-			? "Investigate to finish the report, or ask about what it found."
+			? "Continue to finish the report, or ask about what it found."
 			: null;
 	if (run.status === "failed")
 		return run.continuable

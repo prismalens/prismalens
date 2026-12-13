@@ -157,7 +157,7 @@ describe("Inbox intake reads", () => {
 		expect(tiles(find("inbox-tiles"))).toContainEqual([
 			"Agent",
 			"Not set up",
-			"Investigations wait until one is",
+			"Runs wait until one is",
 		]);
 	});
 	it.each(READS)(

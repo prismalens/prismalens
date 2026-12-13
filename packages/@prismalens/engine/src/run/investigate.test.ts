@@ -26,6 +26,7 @@ import type {
 import { CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
+import { AcpSession } from "../runner/acp-client.js";
 import { conductRun } from "./conductor.js";
 import { FindingsLedger } from "./findings.js";
 import type { GatewayCall } from "./gateway.js";
@@ -99,6 +100,24 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 }
 
 describe("runInvestigation over a fake ACP harness", () => {
+
+	it("includes the reference addendum once for an attachment-only report", async () => {
+		const path = join(tmp("report-file"), "app.log");
+		writeFileSync(path, "latency");
+		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
+		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { alerts: [], mode: "service-check", check: { by: "person" } } });
+		const prompt = promptsSent(runDir)[0]?.map((block) => block.text ?? "").join("") ?? "";
+		expect(prompt.split("ADDENDUM-TEXT")).toHaveLength(2);
+	});
+
+	it("omits the addendum from the first prompt for a scheduled check with its own brief", async () => {
+		const { runDir } = await collect("ok", { brief: "", messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { alerts: [], mode: "service-check", check: { brief: "SCHEDULED-BRIEF", by: "schedule" } } });
+		const blocks = promptsSent(runDir)[0];
+		if (!blocks) throw new Error("no first prompt");
+		const prompt = blocks.map((block) => block.text ?? "").join("");
+		expect(prompt).not.toContain("ADDENDUM-TEXT");
+	});
+
 	it("writes ACP transcript lines to a new custom folder and leaves the run transcript absent", async () => {
 		const transcriptFile = join(tmp("transcript"), "new", "transcript.jsonl");
 		const { runDir } = await collect("ok", { transcriptFile });
@@ -2434,6 +2453,18 @@ describe("a service-check run (#979)", () => {
 		check: { brief: "Compare today's p99 with yesterday's.", runbook: null },
 	};
 
+	it("puts a person's brief and message context in the first prompt", async () => {
+		const { runDir } = await collect("ok", {
+			context: { ...check, check: { by: "person" } } as never,
+			brief: "Check the queue depth",
+			messageContext: { addendum: "Earlier evidence: pool exhausted" },
+		});
+		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
+		const prompt = wire.split("\n").find((line) => line.includes('"d":"out"') && line.includes("session/prompt"));
+		expect(prompt).toContain("Check the queue depth");
+		expect(prompt).toContain("Earlier evidence: pool exhausted");
+	});
+
 	it("puts the brief in the first prompt once: the check's prompt holds it already", async () => {
 		const { events, runDir } = await collect("ok", { context: check, brief: "Compare today's p99 with yesterday's." });
 
@@ -2806,6 +2837,85 @@ describe("in-turn provider retry (#1101)", () => {
 });
 
 describe("turn_input recording (#1166)", () => {
+	it("emits turn_input after the prompt generator starts", async () => {
+		let started = false;
+		const prompt = AcpSession.prototype.prompt;
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* (sent) {
+			started = true;
+			yield* prompt.call(this, sent);
+		});
+		try {
+			const observations: { kind: string; started: boolean }[] = [];
+			for await (const event of runInvestigation(opts("ok"))) {
+				if (event.kind === "turn_input") observations.push({ kind: event.kind, started });
+			}
+			expect(observations).toEqual([{ kind: "turn_input", started: true }]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("does not emit turn_input when the prompt is refused before sending", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			throw new Error("fake can't take images");
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+			expect(events.at(-1)).toMatchObject({ kind: "error", message: "fake can't take images" });
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("does not emit turn_input when the first prompt item is an unsent error", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			yield { kind: "error", message: "agent exited", unsent: true };
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("emits one turn_input when the first prompt item is a sent error", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			yield { kind: "error", message: "provider said no" };
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input").map((event) => event.kind)).toEqual([
+				"turn_input",
+			]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("does not emit turn_input or send a prompt when cancelled while storing the body", async () => {
+		const stop = new AbortController();
+		const { events, runDir } = await collect("ok", {
+			signal: stop.signal,
+			onTurnInput: async () => {
+				stop.abort();
+				await Promise.resolve();
+			},
+		});
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(promptsSent(runDir)).toEqual([]);
+		expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+	});
+
+	it("emits one turn_input before the agent response in a normal run", async () => {
+		const { events } = await collect("ok", { onTurnInput: async () => {} });
+		const relevant = events.filter((event) => event.kind === "turn_input" || event.kind === "agent_step");
+		expect(relevant.filter((event) => event.kind === "turn_input")).toHaveLength(1);
+		expect(relevant[0]?.kind).toBe("turn_input");
+		expect(relevant[1]?.kind).toBe("agent_step");
+	});
+
 	it("when opts.onTurnInput never resolves, the turn still sends its prompt after TURN_INPUT_MS and recorded is false", async () => {
 		vi.useFakeTimers();
 		try {

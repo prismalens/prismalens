@@ -20,9 +20,9 @@ describe("trayStatus (#908)", () => {
 		]);
 	});
 
-	it("adds running investigations on a line of their own", () => {
-		expect(trayStatus(owned, 1).lines).toEqual(["Server running on port 6473", "1 investigation running"]);
-		expect(trayStatus(owned, 3).tooltip).toBe("PrismaLens: Server running on port 6473, 3 investigations running");
+	it("adds running threads on a line of their own", () => {
+		expect(trayStatus(owned, 1).lines).toEqual(["Server running on port 6473", "1 thread running"]);
+		expect(trayStatus(owned, 3).tooltip).toBe("PrismaLens: Server running on port 6473, 3 threads running");
 	});
 
 	it("says the server stopped, and drops a stale count", () => {

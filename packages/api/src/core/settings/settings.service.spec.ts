@@ -148,7 +148,7 @@ describe("SettingsService (#1066)", () => {
 		} as unknown as PrismaService;
 		const service = new SettingsService(prisma);
 		const refusal =
-			"1 investigation(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
+			"1 run(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
 
 		await expect(service.resetData()).rejects.toThrow(refusal);
 		await expect(service.factoryReset()).rejects.toThrow(refusal);
@@ -180,7 +180,7 @@ describe("SettingsService (#1066)", () => {
 		} as unknown as ModuleRef;
 		const service = new SettingsService(prisma, moduleRef);
 		const refusal =
-			"2 investigation(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
+			"2 run(s) are queued or running. Cancel them, or wait for them to finish, then reset.";
 
 		await expect(service.resetData()).rejects.toThrow(refusal);
 		await expect(service.factoryReset()).rejects.toThrow(refusal);

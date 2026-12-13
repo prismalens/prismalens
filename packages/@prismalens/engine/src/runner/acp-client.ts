@@ -96,7 +96,14 @@ export type AcpStreamItem =
 			sync?: boolean;
 	  }
 	| { kind: "done"; stopReason: string; usage?: TurnUsage }
-	| { kind: "error"; message: string; failure?: RunFailure; refused?: true }
+	| {
+			kind: "error";
+			message: string;
+			failure?: RunFailure;
+			refused?: true;
+			/** The prompt was never sent: the agent had exited or the session was closed. */
+			unsent?: true;
+	  }
 	/** Something outside the agent changed (a message was queued): the turn's reader looks (#820). */
 	| { kind: "nudge" }
 	/** The run's gateway saw the agent call one of PrismaLens's tools (#848). */
@@ -1201,11 +1208,11 @@ export class AcpSession {
 				`${this.agent.name ?? this.config.command} can't take images`,
 			);
 		if (this.exitMessage) {
-			yield { kind: "error", message: this.exitMessage };
+			yield { kind: "error", message: this.exitMessage, unsent: true };
 			return;
 		}
 		if (this.closed) {
-			yield { kind: "error", message: "ACP session closed" };
+			yield { kind: "error", message: "ACP session closed", unsent: true };
 			return;
 		}
 		let turnDone = false;

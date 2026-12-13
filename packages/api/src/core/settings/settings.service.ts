@@ -12,7 +12,7 @@ import { RUNS_IN_FLIGHT, type RunsInFlight } from "../runs-in-flight.js";
 export class ActiveRunsError extends Error {
 	constructor(readonly count: number) {
 		super(
-			`${count} investigation(s) are queued or running. Cancel them, or wait for them to finish, then reset.`,
+			`${count} run(s) are queued or running. Cancel them, or wait for them to finish, then reset.`,
 		);
 		this.name = "ActiveRunsError";
 	}
@@ -34,7 +34,7 @@ async function liveRuns(db: LiveRunCounts): Promise<number> {
 export class ResetInProgressError extends Error {
 	constructor() {
 		super(
-			"A reset is in progress. Wait for it to finish, then start the investigation again.",
+			"A reset is in progress. Wait for it to finish, then start the run again.",
 		);
 		this.name = "ResetInProgressError";
 	}

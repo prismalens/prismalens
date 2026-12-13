@@ -155,7 +155,7 @@ export function HarnessSettings() {
 							className="text-body text-text-2"
 							data-testid="harness-none-available"
 						>
-							No agent can run. Add one to start investigations.
+							No agent can run. Add one to start threads.
 						</p>
 						{addAgent}
 					</div>

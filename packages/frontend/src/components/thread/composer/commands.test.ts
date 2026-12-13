@@ -19,6 +19,17 @@ const hit = (over: Partial<ReferenceHit>): ReferenceHit => ({
 });
 
 describe("menuResult (#1024)", () => {
+	it("drops an unoffered server report action and labels the offered page action /report", () => {
+		const data: ReferenceSearchResult = {
+			hits: [hit({ ref: { kind: "command", id: "report", label: "/report" } })],
+			truncated: false,
+			unavailable: [],
+		};
+		expect(menuResult(data, { trigger: "/", query: "" }, [])?.hits).toEqual([]);
+		const offered = menuResult(undefined, { trigger: "/", query: "" }, [{ id: "report", label: "Report" }]);
+		expect(offered?.hits.map((h) => h.ref.label)).toEqual(["/report"]);
+	});
+
 	it("lists the page's investigate action first, drops unoffered server app page actions, and keeps agent hits", () => {
 		const local: LocalCommand[] = [
 			{ id: "investigate", label: "Investigate", detail: "A run." },

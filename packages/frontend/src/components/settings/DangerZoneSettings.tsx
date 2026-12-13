@@ -73,7 +73,7 @@ export function DangerZoneSettings() {
 						<ul>
 							<li>All alerts</li>
 							<li>All incidents</li>
-							<li>All investigations</li>
+							<li>All threads</li>
 							<li>All recommendations</li>
 						</ul>
 						<p>Services, integrations and settings stay.</p>
@@ -125,7 +125,7 @@ export function DangerZoneSettings() {
 							This permanently deletes <strong>everything</strong>:
 						</p>
 						<ul>
-							<li>All alerts, incidents and investigations</li>
+							<li>All alerts, incidents and threads</li>
 							<li>All services, integrations and connections</li>
 							<li>All settings</li>
 						</ul>

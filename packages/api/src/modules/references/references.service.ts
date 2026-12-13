@@ -51,7 +51,7 @@ export const APP_COMMANDS: {
 	description: string;
 	needs?: "thread" | "compact";
 }[] = [
-	{ name: "investigate", description: "Ends in a report" },
+	{ name: "report", description: "Ends in a report" },
 	{ name: "ask", description: "Ends in an answer" },
 	{ name: "note", description: "A note, no run" },
 	{

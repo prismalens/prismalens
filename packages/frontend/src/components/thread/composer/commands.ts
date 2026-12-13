@@ -22,7 +22,7 @@ export function shortDetail(c: LocalCommand): string | undefined {
 }
 
 /** App commands only a page can run: the search lists them, the page's actions decide. */
-const PAGE_ACTIONS = new Set(["investigate", "ask", "note"]);
+const PAGE_ACTIONS = new Set(["report", "investigate", "ask", "note"]);
 
 /**
  * What the menu shows (#1024): the search's hits, and under `/` the page's own actions

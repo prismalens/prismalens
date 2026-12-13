@@ -408,6 +408,7 @@ export function recoveryPayload(
 	restart: RestartRecovery,
 	sawEvidence = false,
 	ownSession = false,
+	briefPending = false,
 ): InvestigationJobData {
 	const { resume: prev, ...rest } = original;
 	// An answer is asked again in the agent's own words; a report turn carries on, or with a
@@ -417,9 +418,12 @@ export function recoveryPayload(
 			? prev
 				? prev.text
 				: original.chat?.text
-			: prev?.restart && prev.text !== CONTINUE_TEXT
-				? prev.text
-				: undefined;
+			: // A `/report` stopped before its request reached the agent sends that request, every time.
+				briefPending
+				? original.brief
+				: prev?.restart && prev.text !== CONTINUE_TEXT
+					? prev.text
+					: undefined;
 	// The note quotes the message, so an inline file's place in it no longer holds.
 	const unplaced = (files: JobAttachment[]) =>
 		files.map(({ at: _at, ...f }) => f);
@@ -461,7 +465,17 @@ export function recoveryPayload(
 							: {}),
 					}
 				: {}),
-			...(question !== undefined && prev
+			...(turn === "report" && briefPending
+				? {
+						...(original.attachments?.length
+							? { attachments: unplaced(original.attachments) }
+							: {}),
+						...(original.briefContext
+							? { context: original.briefContext }
+							: {}),
+					}
+				: {}),
+			...(question !== undefined && prev && !(turn === "report" && briefPending)
 				? {
 						// The message whole: a fresh session has only this payload to read it from.
 						...(prev.attachments?.length
@@ -1826,11 +1840,13 @@ export class DispatchService
 		if (kind === "continue") {
 			if (row.kind === "chat")
 				throw new FollowUpRefused(
-					"A chat has no report to continue to. Ask, or start a new run to investigate.",
+					"A chat has no report to continue to. Ask, or start a report in a new thread.",
 				);
 			if (row.report !== null)
 				throw new FollowUpRefused(
-					"This run has its report. Investigate again starts a new run.",
+					row.incidentId
+						? "This run has its report. Investigate again starts a new run."
+						: "This run has its report. Start another report in a new thread.",
 				);
 			if (row.status !== "cancelled" && row.status !== "failed")
 				throw new FollowUpRefused(
@@ -2557,6 +2573,27 @@ export class DispatchService
 		return prompted > 0;
 	}
 
+	/** A `/report` whose request never reached the agent: no prompt was sent (`turn_input`), whatever the transcript holds. */
+	private async briefPending(
+		id: string,
+		original: InvestigationJobData,
+	): Promise<boolean> {
+		if (
+			original.kind !== "report" ||
+			!original.thread ||
+			(!original.brief?.trim() && !original.attachments?.length)
+		)
+			return false;
+		return (
+			(await this.prisma.investigationEvent.count({
+				where: {
+					investigationId: id,
+					event: { contains: '"kind":"turn_input"' },
+				},
+			})) === 0
+		);
+	}
+
 	private async hasToolResult(id: string): Promise<boolean> {
 		return (
 			(await this.prisma.investigationEvent.count({
@@ -2657,6 +2694,7 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 			await this.ownSession(id),
+			await this.briefPending(id, original),
 		);
 		const admitted = await this.rearm(
 			id,
@@ -3214,6 +3252,7 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 			await this.ownSession(id),
+			await this.briefPending(id, original),
 		);
 		// A later refused prompt goes again as it was sent; after a tool ran, a note carries on
 		// without it, since the prompt may have taken effect (#1334 OBJ-013).
