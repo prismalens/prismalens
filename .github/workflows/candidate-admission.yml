@@ -161,6 +161,7 @@ jobs:
       - if: runner.os == 'Linux' && matrix.owner != 'native-deb'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install, boot and NM-01
+        if: matrix.proof != 'connect'
         shell: bash
         env:
           SUMS_SHA256: ${{ inputs.sums-sha256 }}
@@ -174,6 +175,17 @@ jobs:
             --published "$RUNNER_TEMP/stage/published.json" --fault "$FAULT" --screenshots "$RUNNER_TEMP/screenshots" \
             --out "$RUNNER_TEMP/row/row.json" ${launcher:+--launcher "$launcher"}
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run --auto-servernum "$@"; else "$@"; fi
+      # The candidate's AppImage connected to a server from its CLI archive: scripts/proofs/connect.mjs.
+      - name: Connect to a server
+        if: matrix.proof == 'connect'
+        shell: bash
+        env:
+          SUMS_SHA256: ${{ inputs.sums-sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/row"
+          xvfb-run --auto-servernum node scripts/proofs/connect.mjs --stage "$RUNNER_TEMP/stage" --version "$VERSION" \
+            --tag "$TAG" --channel "$CHANNEL" --sums-sha256 "$SUMS_SHA256" --out "$RUNNER_TEMP/row/row.json"
       - id: name
         if: always()
         shell: bash
@@ -185,6 +197,7 @@ jobs:
           overwrite: true
           path: |
             ${{ runner.temp }}/row/row.json
+            ${{ runner.temp }}/row/connect-evidence.json
             ${{ runner.temp }}/screenshots/*.png
           if-no-files-found: ignore
           retention-days: 30

@@ -11,6 +11,7 @@
 
 import { createServer } from "node:net";
 import type { InstalledService, WorkspaceLockState } from "@prismalens/config";
+import { newerServerDialog, olderServerDialog } from "./connection.js";
 
 /** Where a backend answers. */
 export interface Target {
@@ -29,7 +30,7 @@ export type WaitedOn =
 	| { kind: "attach"; pid: number; lockPath: string }
 	| { kind: "service" }
 	| { kind: "spawn"; lockPath: string; logs: string }
-	| { kind: "wsl"; distro: string | null }
+	| { kind: "connection"; url: string }
 	| { kind: "dev" };
 
 /** The health timeout's error: the URL, the wait, what it waited on and how to recover. */
@@ -46,8 +47,8 @@ export function notReadyMessage(
 			return `${waited}. It waited on the PrismaLens service; check it with \`pl service status\`, or restart it with \`pl service restart\`.`;
 		case "spawn":
 			return `${waited}. It waited on the backend it started, which holds ${on.lockPath}; its log is in ${on.logs}.`;
-		case "wsl":
-			return `${waited}. It waited on PrismaLens in WSL${on.distro ? ` (${on.distro})` : ""}; run \`pl service status\` there.`;
+		case "connection":
+			return `${waited}. It waited on the server you connected to; check that \`pl up\` is running there.`;
 		case "dev":
 			return `${waited}. It waited on the dev server; start it with \`pnpm dev\`.`;
 	}
@@ -123,7 +124,7 @@ export interface StopDialog {
 		| "attached-gone"
 		| "older-backend"
 		| "port-taken"
-		| "port-taken-wsl";
+		| "connection-gone";
 	message: string;
 	detail: string;
 	buttons: string[];
@@ -131,7 +132,7 @@ export interface StopDialog {
 	freePort?: number;
 }
 
-/** A refusal that offers a way on (Start on port N, Use the one in WSL) is not an error (#673 walk 4). */
+/** A refusal that offers a way on (Start on port N) is not an error (#673 walk 4). */
 export function refusalIcon(d: StopDialog): "info" | "error" {
 	return d.buttons.length > 1 ? "info" : "error";
 }
@@ -143,7 +144,17 @@ export function stopDialog(input: {
 	owned: boolean;
 	code: number | null;
 	stderrTail: string[];
+	/** The origin of a server the window connected to. */
+	connection?: string | null;
 }): StopDialog {
+	if (input.connection) {
+		return {
+			kind: "connection-gone",
+			message: "PrismaLens stopped answering",
+			detail: `The server at ${new URL(input.connection).host} is no longer answering.`,
+			buttons: ["Retry", "Disconnect", "Quit"],
+		};
+	}
 	if (!input.owned) {
 		return {
 			kind: "attached-gone",
@@ -171,13 +182,33 @@ export function stopDialog(input: {
 	};
 }
 
-export const OLDER_BACKEND_DIALOG: StopDialog = {
-	kind: "older-backend",
-	message: "This PrismaLens is older than the app; update it.",
-	detail:
-		"It does not answer /api/instance, so the app cannot tell which workspace it is.",
-	buttons: ["Quit"],
-};
+/** A server older than 0.6, which this app doesn't connect to. */
+export function olderBackendDialog(
+	baseUrl: string,
+	version: string | null = null,
+): StopDialog {
+	const d = olderServerDialog(new URL(baseUrl).host, version);
+	return {
+		kind: "older-backend",
+		message: d.message,
+		detail: d.detail,
+		buttons: ["Quit"],
+	};
+}
+
+/** A server newer than this app. */
+export function newerBackendDialog(
+	baseUrl: string,
+	version: string,
+): StopDialog {
+	const d = newerServerDialog(new URL(baseUrl).host, version);
+	return {
+		kind: "older-backend",
+		message: d.message,
+		detail: d.detail,
+		buttons: ["Quit"],
+	};
+}
 
 /**
  * The workspace's port is held by something that is not this workspace's
@@ -191,7 +222,7 @@ export function portTakenDialog(input: {
 	homeFile: string;
 }): StopDialog {
 	const holder = input.byPrismaLens ? "another PrismaLens" : "another program";
-	const forGood = `To move this workspace for good, change "port" in ${input.homeFile}.`;
+	const forGood = `To move this workspace for good, change "port" in ${input.homeFile}.${input.byPrismaLens ? " To use that PrismaLens instead, run `pl pair --operator` where it runs and choose Connect to a server… from the tray." : ""}`;
 	return {
 		kind: "port-taken",
 		message: `Port ${input.port} is in use by ${holder}`,

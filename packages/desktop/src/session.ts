@@ -10,6 +10,8 @@
  * backend the launcher spawned and one it attached to.
  */
 
+import { SERVER_API_VERSION } from "@prismalens/config";
+
 const ACCESS_SCOPE = "admin:access";
 /** What the device list calls this window. */
 export const DEVICE_NAME = "Desktop app";
@@ -31,23 +33,51 @@ export function deviceTokenFrom(
 	return value ? decodeURIComponent(value) : null;
 }
 
-export class OlderBackendError extends Error {
-	constructor(baseUrl: string) {
-		super(`${baseUrl} has no /api/instance; it predates this app.`);
-		this.name = "OlderBackendError";
+/** A server older than this app: 0.5 or earlier, whose wire this app no longer speaks. */
+export class OlderServerError extends Error {
+	constructor(
+		readonly baseUrl: string,
+		readonly version: string | null,
+	) {
+		super(
+			`${baseUrl} runs PrismaLens ${version ?? "older than 0.6"}, which this app doesn't connect to`,
+		);
+		this.name = "OlderServerError";
 	}
 }
 
-/** Which instance answers at `baseUrl`. A 404 means a PrismaLens older than the app. */
+/** A server newer than this app. */
+export class NewerServerError extends Error {
+	constructor(
+		readonly baseUrl: string,
+		readonly version: string,
+	) {
+		super(
+			`${baseUrl} runs PrismaLens ${version}, which is newer than this app`,
+		);
+		this.name = "NewerServerError";
+	}
+}
+
+/** Which instance answers at `baseUrl`, refused unless it speaks this app's API version. */
 export async function fetchInstanceId(
 	baseUrl: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<string> {
 	const res = await fetchImpl(`${baseUrl}/api/instance`);
-	if (res.status === 404) throw new OlderBackendError(baseUrl);
+	if (res.status === 404) throw new OlderServerError(baseUrl, null);
 	if (!res.ok)
 		throw new Error(`${baseUrl}/api/instance answered ${res.status}`);
-	const body = (await res.json()) as { instanceId?: unknown };
+	const body = (await res.json()) as {
+		instanceId?: unknown;
+		version?: unknown;
+		apiVersion?: unknown;
+	};
+	const version = typeof body.version === "string" ? body.version : null;
+	const api = typeof body.apiVersion === "number" ? body.apiVersion : 0;
+	if (api < SERVER_API_VERSION) throw new OlderServerError(baseUrl, version);
+	if (api > SERVER_API_VERSION)
+		throw new NewerServerError(baseUrl, version ?? "unknown");
 	if (typeof body.instanceId !== "string" || !body.instanceId) {
 		throw new Error(`${baseUrl}/api/instance named no instance`);
 	}
@@ -95,7 +125,7 @@ export interface SessionDeps {
 export async function operatorToken(deps: SessionDeps): Promise<string> {
 	const fetchImpl = deps.fetchImpl ?? fetch;
 	for (const token of deps.candidates) {
-		if (await managesPairing(deps, token)) return token;
+		if (await hasOperatorScope(deps, token)) return token;
 	}
 	const link = parsePairingToken(await deps.pairOperator());
 	if (!link) throw new Error("`pl pair --operator` printed no link");
@@ -178,8 +208,9 @@ export async function claimTerminalKeyInBackground(deps: {
 	if (deps.isCurrent()) deps.onKey(key);
 }
 
-async function managesPairing(
-	deps: SessionDeps,
+/** Whether `token` holds the operator's scopes on `deps.baseUrl`. */
+export async function hasOperatorScope(
+	deps: Pick<SessionDeps, "baseUrl" | "fetchImpl">,
 	token: string,
 ): Promise<boolean> {
 	const fetchImpl = deps.fetchImpl ?? fetch;

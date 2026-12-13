@@ -11,6 +11,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import path, { join } from "node:path";
@@ -22,6 +23,7 @@ import {
 	DESKTOP_UPDATE_CHECK,
 	effectiveUpdateChannel,
 	homePaths,
+	inspectHome,
 	installedService,
 	installerDataDir,
 	isNightlyVersion,
@@ -74,6 +76,21 @@ import {
 	themeFromCookie,
 	titleBarOverlay,
 } from "./chrome.js";
+import {
+	cantConnectDialog,
+	checkServer,
+	confirmConnectDialog,
+	copyLinkDialog,
+	type Dialog,
+	newerServerDialog,
+	noOperatorScopeDialog,
+	olderServerDialog,
+	ownServerDialog,
+	parseConnectionFile,
+	parseConnectLink,
+	SIGN_IN_REFUSED,
+	unreachableDialog,
+} from "./connection.js";
 import { firstRunPending, openWelcomeWindow } from "./first-run.js";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
 import {
@@ -117,20 +134,28 @@ import {
 import {
 	claimTerminalKeyInBackground,
 	fetchInstanceId,
-	OlderBackendError,
+	hasOperatorScope,
+	NewerServerError,
+	OlderServerError,
 	operatorToken,
 	storedCandidates,
 	terminalKeyFor,
 } from "./session.js";
+import {
+	type SmokeCommand,
+	type SmokeControl,
+	startSmokeControl,
+} from "./smoke-control.js";
 import { type Splash, splashHtml, startWithSplash } from "./splash.js";
 import {
 	appendTail,
 	type BackendSpawn,
 	backendSpawn,
 	backendUrl,
+	newerBackendDialog,
 	nextFreePort,
 	notReadyMessage,
-	OLDER_BACKEND_DIALOG,
+	olderBackendDialog,
 	pairOperatorSpawn,
 	planLaunch,
 	portFree,
@@ -149,34 +174,13 @@ import {
 	type Update,
 	type UpdateCheck,
 } from "./updates.js";
-import {
-	missingPlChoice,
-	type NothingRunningChoice,
-	nothingRunningChoice,
-	parseDefaultDistro,
-	parseDistros,
-	parseProbe,
-	parseWslSettings,
-	planWslLaunch,
-	portTakenByWslDialog,
-	UNNAMED_DEFAULT,
-	type WslRun,
-	type WslSettings,
-	withCheck,
-	wslActive,
-	wslFailureReason,
-	wslMenuItems,
-	wslMissingPl,
-	wslNothingRunning,
-	wslPairOperator,
-	wslProbe,
-	wslUnusable,
-} from "./wsl.js";
 
 const READY_TIMEOUT_MS = 60_000;
 /** `pnpm dev:desktop`: window on the running Vite dev server instead of a packed backend. */
 const DEV_URL = process.env.PRISMALENS_DESKTOP_DEV_URL;
 const POLL_MS = 15_000;
+/** How long an attached or connected server may stay silent before the window says it's gone. */
+const GONE_GRACE_MS = 30_000;
 /** Every dialog's title; the default is the package name, `@prismalens/desktop` (#673 w50). */
 const TITLE = "PrismaLens";
 
@@ -328,10 +332,10 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 			app.getVersion(),
 		),
 	showSource: async (message) => {
-		await dialog.showMessageBox({ title: TITLE, message });
+		await showBox({ title: TITLE, message });
 	},
 	showCommand: async (command, offer) => {
-		const { response } = await dialog.showMessageBox({
+		const { response } = await showBox({
 			title: TITLE,
 			message: offer
 				? `PrismaLens ${offer.version} is out`
@@ -411,7 +415,7 @@ async function registerLauncher(): Promise<void> {
 			"move-to-applications-declined",
 		);
 		if (existsSync(asked) || !canMoveToApplications()) return;
-		const { response, checkboxChecked } = await dialog.showMessageBox({
+		const { response, checkboxChecked } = await showBox({
 			type: "question",
 			buttons: ["Move to Applications", "Not Now"],
 			defaultId: 0,
@@ -430,7 +434,7 @@ async function registerLauncher(): Promise<void> {
 				},
 			});
 			if (!moved && conflict)
-				await dialog.showMessageBox({
+				await showBox({
 					title: TITLE,
 					message: "PrismaLens is already in your Applications folder",
 					detail:
@@ -443,53 +447,84 @@ async function registerLauncher(): Promise<void> {
 	}
 }
 
-function wslSettingsPath(): string {
-	return join(app.getPath("userData"), "wsl.json");
+function connectionPath(): string {
+	return join(app.getPath("userData"), "connection.json");
 }
 
-function readWslSettings(): WslSettings {
+/** The saved server's origin; read once at boot, so a change takes effect on relaunch. */
+function readConnection(): string | null {
 	try {
-		return parseWslSettings(readFileSync(wslSettingsPath(), "utf8"));
+		return parseConnectionFile(readFileSync(connectionPath(), "utf8"));
 	} catch {
-		return parseWslSettings(null);
-	}
-}
-
-function storeWslSettings(next: WslSettings): void {
-	mkdirSync(app.getPath("userData"), { recursive: true });
-	writeFileSync(wslSettingsPath(), JSON.stringify(next));
-	wsl = next;
-}
-
-/** A switch takes effect on relaunch: one backend per app, never two at once. */
-function saveWslSettings(next: WslSettings): void {
-	storeWslSettings(next);
-	app.relaunch();
-	app.quit();
-}
-
-/** Run the probe's shell in `distro`: null when it starts, else why not (#908). */
-async function checkDistro(distro: string | null): Promise<string | null> {
-	try {
-		await runWsl(wslProbe(distro));
 		return null;
-	} catch (error) {
-		return wslFailureReason(failureOutput(error));
 	}
 }
 
-function failureOutput(error: unknown): string {
-	return error instanceof WslRunFailed
-		? `${error.message}
-${error.stdout}`
-		: String(error);
+/** Set once at boot: the origin of the server the window uses instead of this app's own. */
+let connection: string | null = null;
+/** Set when a proof drives the packaged app (PRISMALENS_DESKTOP_SMOKE_CONTROL). */
+let smokeControl: SmokeControl | null = null;
+
+/** Every dialog: under smoke control the proof answers it instead of a person. */
+async function showBox(
+	options: Electron.MessageBoxOptions,
+): Promise<
+	Pick<Electron.MessageBoxReturnValue, "response" | "checkboxChecked">
+> {
+	if (!smokeControl) return dialog.showMessageBox(options);
+	const response = await smokeControl.ask({
+		message: options.message,
+		detail: options.detail ?? "",
+		buttons: options.buttons ?? ["OK"],
+	});
+	return { response, checkboxChecked: false };
 }
 
-let wsl: WslSettings = { enabled: false, distro: null, unusable: {} };
-/** Set once at boot: the window attaches to a `pl` inside WSL, not to this app's packed copy. */
-let inWsl = false;
-let distros: string[] = [];
-let defaultDistro: string | null = null;
+/** What a proof may ask the packaged app to do; see smoke-control.ts. */
+async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
+	switch (command.op) {
+		case "connect":
+			return connectWithLink(command.link);
+		case "disconnect":
+			return disconnect();
+		case "click-notification": {
+			const n = shownNotifications[command.index];
+			if (!n) throw new Error(`no notification ${command.index}`);
+			n.emit("click");
+			return null;
+		}
+		case "url":
+			return window?.webContents.getURL() ?? null;
+		case "text":
+			return window
+				? window.webContents.executeJavaScript("document.body.innerText")
+				: null;
+		case "quit":
+			app.quit();
+			return null;
+		case "answer":
+			return null;
+	}
+}
+
+/** Notifications in the order shown, so a proof can click the nth. */
+const shownNotifications: Notification[] = [];
+
+function showNotification(
+	text: { title: string; body: string },
+	path: string,
+): void {
+	const n = new Notification(text);
+	n.on("click", () => openWindow(path));
+	holdUntilClicked(notifications, n);
+	smokeControl?.emit({
+		kind: "notification",
+		index: shownNotifications.push(n) - 1,
+		text: `${text.title}: ${text.body}`,
+		path: `${baseUrl}${path}`,
+	});
+	n.show();
+}
 
 function workspaceDir(): string {
 	if ("refused" in desktopHome) throw new Error(desktopHome.refused);
@@ -522,9 +557,8 @@ async function boot(): Promise<void> {
 		owned = false;
 		return connectTo(DEV_URL, { kind: "dev" });
 	}
-	wsl = readWslSettings();
-	inWsl = wslActive(process.platform, wsl);
-	if (inWsl) return bootWsl();
+	connection = readConnection();
+	if (connection) return bootConnection(connection);
 	const dir = workspaceDir();
 	backendMainPath = resolveBackendMain({
 		resourcesPath: process.resourcesPath,
@@ -557,16 +591,6 @@ async function spawnOwned(target: Target): Promise<void> {
 	if (!(await portFree(target.port))) {
 		const holderInstanceId = await portHolder(target);
 		const freePort = await nextFreePort(target.port);
-		if (holderInstanceId && (await heldByWsl(holderInstanceId))) {
-			throw new LaunchRefused({
-				kind: "port-taken-wsl",
-				...portTakenByWslDialog({
-					port: target.port,
-					distro: wsl.distro,
-					freePort,
-				}),
-			});
-		}
 		throw new LaunchRefused(
 			portTakenDialog({
 				port: target.port,
@@ -595,18 +619,6 @@ async function spawnOwned(target: Target): Promise<void> {
 			}),
 		),
 	);
-}
-
-/** Whether the port's holder is the chosen distro's PrismaLens; any probe failure says no. */
-async function heldByWsl(holderInstanceId: string): Promise<boolean> {
-	if (process.platform !== "win32" || inWsl) return false;
-	try {
-		// Mirrored networking puts the WSL pl on 127.0.0.1:6473 too (#673 w50).
-		const probe = parseProbe(await runWsl(wslProbe(wsl.distro)));
-		return probe.instanceId === holderInstanceId;
-	} catch {
-		return false;
-	}
 }
 
 /** Track an owned backend: its stderr tail, and a stop dialog when it exits. */
@@ -649,25 +661,31 @@ function adopt(backend: ChildProcess): void {
 	});
 }
 
-/**
- * Attach to the `pl` running in the chosen distro (#767, walk u20). Nothing
- * running there is a dialog, never a spawn: the app starts nothing in WSL.
- */
-async function bootWsl(): Promise<void> {
-	let output: string;
+/** The link a refused sign-in needs, from the clipboard, only when it is for this server. */
+class ConnectionNeedsLink extends Error {
+	constructor() {
+		super(SIGN_IN_REFUSED);
+	}
+}
+
+/** Use the server saved by Connect to a server…; never starts anything here. */
+async function bootConnection(url: string): Promise<void> {
+	owned = false;
 	try {
-		output = await runWsl(wslProbe(wsl.distro));
+		await connectTo(url, { kind: "connection", url });
 	} catch (error) {
-		const defaultName = wsl.distro ? null : (await listDistros()).defaultName;
-		const reason = wslFailureReason(failureOutput(error));
-		storeWslSettings(withCheck(wsl, wsl.distro ?? defaultName, reason));
-		const d = wslUnusable({
-			distro: wsl.distro,
-			defaultName,
-			reason,
-			atBoot: true,
-		});
-		const { response } = await dialog.showMessageBox({
+		if (error instanceof Leaving) throw error;
+		const host = new URL(url).host;
+		const reason =
+			error instanceof OlderServerError
+				? olderServerDialog(host, error.version).message
+				: error instanceof NewerServerError
+					? newerServerDialog(host, error.version).message
+					: error instanceof Error
+						? error.message
+						: String(error);
+		const d = cantConnectDialog(host, reason);
+		const { response } = await showBox({
 			title: TITLE,
 			type: "error",
 			message: d.message,
@@ -676,110 +694,117 @@ async function bootWsl(): Promise<void> {
 			defaultId: 0,
 			cancelId: d.buttons.length - 1,
 		});
-		return leaveOrRetry(missingPlChoice(wsl, response));
-	}
-	if (Object.keys(wsl.unusable).length > 0) {
-		const name = wsl.distro ?? (await listDistros()).defaultName;
-		storeWslSettings(withCheck(wsl, name, null));
-	}
-	const probe = parseProbe(output);
-	if (probe.refused) {
-		dialog.showErrorBox("PrismaLens could not start", probe.refused);
-		app.quit();
+		if (response === 0) return bootConnection(url);
+		if (response === 1) disconnect();
+		else app.quit();
 		throw new Leaving();
 	}
-	if (!probe.hasPl) {
-		const defaultName = wsl.distro ? null : (await listDistros()).defaultName;
-		const d = wslMissingPl(wsl.distro, defaultName);
-		const { response } = await dialog.showMessageBox({
-			title: TITLE,
-			type: "error",
-			message: d.message,
-			detail: d.detail,
-			buttons: d.buttons,
-			defaultId: 0,
-			cancelId: d.buttons.length - 1,
-		});
-		return leaveOrRetry(missingPlChoice(wsl, response));
-	}
-	const plan = planWslLaunch(probe);
-	if (plan.kind === "none") {
-		const d = wslNothingRunning(wsl.distro);
-		const { response } = await dialog.showMessageBox({
-			title: TITLE,
-			type: "warning",
-			message: d.message,
-			detail: d.detail,
-			buttons: d.buttons,
-			defaultId: 0,
-			cancelId: d.buttons.length - 1,
-		});
-		return leaveOrRetry(nothingRunningChoice(wsl, response));
-	}
-	owned = false;
-	await connect(plan.target, { kind: "wsl", distro: wsl.distro ?? null });
+	smokeControl?.emit({ kind: "connected", url });
 }
 
-async function leaveOrRetry(choice: NothingRunningChoice): Promise<void> {
-	if (choice.kind === "retry") return bootWsl();
-	if (choice.kind === "relaunch") saveWslSettings(choice.settings);
-	else app.quit();
-	throw new Leaving();
+/** The token a `pl pair --operator` link on the clipboard carries, for `origin` only. */
+async function clipboardLinkFor(origin: string): Promise<string> {
+	const link = parseConnectLink(await clipboard.readText());
+	if (!link || link.origin !== origin) throw new ConnectionNeedsLink();
+	return link.token;
 }
 
-/** wsl.exe prints its own errors to stdout; kept apart so a dialog never shows a script's output. */
-class WslRunFailed extends Error {
-	constructor(
-		message: string,
-		readonly stdout: string,
-	) {
-		super(message);
-	}
-}
-
-/** Run a short script in the distro and return its stdout. */
-function runWsl(plan: WslRun): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const proc = execFile(
-			plan.command,
-			plan.args,
-			{ env: plan.env, windowsHide: true, timeout: 60_000 },
-			(error, stdout, stderr) =>
-				error
-					? reject(
-							new WslRunFailed(`${error.message}\n${stderr}`.trim(), stdout),
-						)
-					: resolve(stdout),
-		);
-		proc.stdin?.on("error", () => {});
-		proc.stdin?.end(plan.script);
+/** Shows one of connection.ts's dialogs and resolves with the button index. */
+async function showDialog(
+	d: Dialog,
+	type: "info" | "error" | "question" = "info",
+) {
+	const { response } = await showBox({
+		title: TITLE,
+		type,
+		message: d.message,
+		detail: d.detail,
+		buttons: d.buttons,
+		defaultId: 0,
+		cancelId: d.buttons.length - 1,
 	});
+	return response;
 }
 
-function wslList(args: string[]): Promise<Buffer | null> {
-	return new Promise((resolve) => {
-		execFile(
-			"wsl.exe",
-			args,
-			{ encoding: "buffer", windowsHide: true, timeout: 10_000 },
-			(error, stdout) => resolve(error ? null : stdout),
-		);
+/** Connect to a server…: check the server, redeem the link, save it, relaunch on it. */
+async function connectWithLink(text: string): Promise<void> {
+	const link = parseConnectLink(text);
+	if (!link) {
+		await showDialog(copyLinkDialog());
+		return;
+	}
+	const host = new URL(link.origin).host;
+	if ((await showDialog(confirmConnectDialog(host), "question")) !== 0) return;
+	const check = await checkServer(link.origin, {
+		ownInstanceId: connection ? null : ownInstanceId(),
 	});
+	if (check.kind !== "ok") {
+		const d =
+			check.kind === "unreachable"
+				? unreachableDialog(host)
+				: check.kind === "older"
+					? olderServerDialog(host, check.version)
+					: check.kind === "newer"
+						? newerServerDialog(host, check.version)
+						: ownServerDialog();
+		await showDialog(d, "error");
+		return;
+	}
+	const cookieName = deviceCookieName(check.instanceId);
+	let token: string;
+	try {
+		token = await operatorToken({
+			baseUrl: link.origin,
+			cookieName,
+			candidates: [],
+			pairOperator: async () => link.token,
+			onTerminalKey: (key) => writeTerminalKey(check.instanceId, key),
+		});
+	} catch (error) {
+		await showDialog(
+			cantConnectDialog(
+				host,
+				error instanceof Error ? error.message : String(error),
+			),
+			"error",
+		);
+		return;
+	}
+	if (!(await hasOperatorScope({ baseUrl: link.origin }, token))) {
+		await showDialog(noOperatorScopeDialog(), "error");
+		return;
+	}
+	await session.defaultSession.cookies.set({
+		url: link.origin,
+		name: cookieName,
+		value: token,
+		path: "/",
+		httpOnly: true,
+		sameSite: "lax",
+		expirationDate: Date.now() / 1000 + 365 * 24 * 60 * 60,
+	});
+	writeIdentity(link.origin, check.instanceId);
+	mkdirSync(app.getPath("userData"), { recursive: true });
+	writeFileSync(connectionPath(), JSON.stringify({ url: link.origin }));
+	app.relaunch();
+	app.quit();
 }
 
-/** Every distro, and the one `wsl.exe` marks as its default. */
-async function listDistros(): Promise<{
-	names: string[];
-	defaultName: string | null;
-}> {
-	const [quiet, verbose] = await Promise.all([
-		wslList(["-l", "-q"]),
-		wslList(["-l", "-v"]),
-	]);
-	return {
-		names: quiet ? parseDistros(quiet) : [],
-		defaultName: verbose ? parseDefaultDistro(verbose) : null,
-	};
+/** Disconnect: forget the saved server and relaunch on this computer's own; the sign-in is kept. */
+function disconnect(): void {
+	rmSync(connectionPath(), { force: true });
+	app.relaunch();
+	app.quit();
+}
+
+/** This computer's own instance id, from its home, so a link for it is refused. */
+function ownInstanceId(): string | null {
+	try {
+		const state = inspectHome(workspaceDir());
+		return state.kind === "open" ? state.marker.instanceId : null;
+	} catch {
+		return null;
+	}
 }
 
 async function portHolder(target: Target): Promise<string | null> {
@@ -862,8 +887,8 @@ async function pairWindow(dir: string): Promise<void> {
 	const cookieName = deviceCookieName(instanceId);
 	const [stored] = await jar.get({ url: baseUrl, name: cookieName });
 	const pairOperator = (): Promise<string> =>
-		inWsl
-			? runWsl(wslPairOperator(wsl.distro))
+		connection
+			? clipboardLinkFor(connection)
 			: DEV_URL
 				? runForStdout({
 						command: "pnpm",
@@ -927,7 +952,10 @@ async function pairWindow(dir: string): Promise<void> {
 		instanceId,
 		baseUrl,
 		token,
-		pairOperator,
+		// A connected server's link is one-time and on the clipboard only once.
+		pairOperator: connection
+			? () => Promise.reject(new ConnectionNeedsLink())
+			: pairOperator,
 		refusedAt: refusedClaims,
 		isCurrent: () => token === deviceToken,
 		onKey: (key) => {
@@ -974,8 +1002,8 @@ async function showStop(input: {
 	stopShown = true;
 	ready = false;
 	refreshTray();
-	const d = stopDialog(input);
-	const { response } = await dialog.showMessageBox({
+	const d = stopDialog({ ...input, connection });
+	const { response } = await showBox({
 		title: TITLE,
 		type: d.kind === "attached-gone" ? "warning" : "error",
 		message: d.message,
@@ -985,6 +1013,7 @@ async function showStop(input: {
 		cancelId: d.buttons.length - 1,
 	});
 	stopShown = false;
+	if (d.kind === "connection-gone" && response === 1) return disconnect();
 	if (response !== 0) {
 		app.quit();
 		return;
@@ -995,8 +1024,8 @@ async function showStop(input: {
 		return;
 	}
 	try {
-		if (inWsl) {
-			await bootWsl();
+		if (connection) {
+			await bootConnection(connection);
 			if (!booted) {
 				afterBoot();
 				return;
@@ -1065,8 +1094,7 @@ function prepareRestart(found: Update, interactive = false): void {
 			refreshTray();
 		},
 		showFailure: interactive
-			? (message, detail) =>
-					void dialog.showMessageBox({ title: TITLE, message, detail })
+			? (message, detail) => void showBox({ title: TITLE, message, detail })
 			: undefined,
 	});
 }
@@ -1074,7 +1102,7 @@ function prepareRestart(found: Update, interactive = false): void {
 async function confirmUpdateRestart(): Promise<void> {
 	const prepared = downloadedUpdate;
 	if (!prepared || prepared.channel !== updateChannel()) return;
-	const { response } = await dialog.showMessageBox({
+	const { response } = await showBox({
 		title: TITLE,
 		message: `Install update ${prepared.version} and restart PrismaLens?`,
 		detail: "Running threads will be interrupted and resume after the restart.",
@@ -1089,14 +1117,13 @@ async function confirmUpdateRestart(): Promise<void> {
 	) {
 		prepared.restart((error) => {
 			console.warn("Desktop update install failed", error);
-			void dialog
-				.showMessageBox({
-					title: TITLE,
-					message: `Couldn't install PrismaLens ${prepared.version}`,
-					detail: "You can retry from the tray or download the release.",
-					buttons: ["Close", "Open release"],
-					cancelId: 0,
-				})
+			void showBox({
+				title: TITLE,
+				message: `Couldn't install PrismaLens ${prepared.version}`,
+				detail: "You can retry from the tray or download the release.",
+				buttons: ["Close", "Open release"],
+				cancelId: 0,
+			})
 				.then(({ response }) => {
 					if (response === 1) return shell.openExternal(prepared.url);
 				})
@@ -1191,11 +1218,13 @@ async function refuse(error: unknown): Promise<void> {
 	const d =
 		error instanceof LaunchRefused
 			? error.dialog
-			: error instanceof OlderBackendError
-				? OLDER_BACKEND_DIALOG
-				: null;
+			: error instanceof OlderServerError
+				? olderBackendDialog(error.baseUrl, error.version)
+				: error instanceof NewerServerError
+					? newerBackendDialog(error.baseUrl, error.version)
+					: null;
 	if (d) {
-		const { response } = await dialog.showMessageBox({
+		const { response } = await showBox({
 			title: TITLE,
 			type: refusalIcon(d),
 			message: d.message,
@@ -1203,10 +1232,6 @@ async function refuse(error: unknown): Promise<void> {
 			buttons: d.buttons,
 			cancelId: d.buttons.length - 1,
 		});
-		if (d.kind === "port-taken-wsl" && response === 0) {
-			saveWslSettings({ ...wsl, enabled: true });
-			return;
-		}
 		// "Start on port N" is the button just before Quit (#673 w50).
 		if (d.freePort && response === d.buttons.length - 2) {
 			return startOnPort(d.freePort);
@@ -1276,7 +1301,11 @@ function openWindow(path = "/"): void {
 		return;
 	}
 	// The smoke run proves the main window renders, so it never waits on first run.
-	if (firstRun === "unasked" && !process.env.PRISMALENS_DESKTOP_SMOKE) {
+	if (
+		firstRun === "unasked" &&
+		!process.env.PRISMALENS_DESKTOP_SMOKE &&
+		!smokeControl
+	) {
 		firstRun = "pending";
 		void firstRunPending(sessionFetch, baseUrl).then((owed) =>
 			owed ? openWelcome() : endFirstRun(path),
@@ -1354,6 +1383,9 @@ function openMain(path: string): void {
 		},
 	});
 	state.manage(window);
+	window.webContents.on("did-navigate", (_event, url) =>
+		smokeControl?.emit({ kind: "load", url }),
+	);
 	// A failed load or a dead renderer never paints; show the window anyway so
 	// the splash does not outlive the failure (#897).
 	let shown = false;
@@ -1447,71 +1479,19 @@ function applyTheme(next: Theme): void {
 		window.setTitleBarOverlay(titleBarOverlay(next));
 }
 
-/** Windows only: the WSL switch and its distro picker (#767). */
-function wslTrayItems(): MenuItemConstructorOptions[] {
-	if (process.platform !== "win32") return [];
-	const items = wslMenuItems(wsl, distros, defaultDistro);
+/** Connect to a server… or Disconnect: one saved server, on every OS; none in dev. */
+function connectionTrayItems(): MenuItemConstructorOptions[] {
+	if (DEV_URL) return [];
 	return [
 		{ type: "separator" },
-		{
-			label: items.toggle.label,
-			type: "checkbox",
-			checked: items.toggle.checked,
-			click: () =>
-				wsl.enabled
-					? saveWslSettings({ ...wsl, enabled: false })
-					: void chooseWsl({ ...wsl, enabled: true }),
-		},
-		{
-			label: "WSL distro",
-			submenu: items.distros.map((item) => ({
-				label: item.label,
-				type: "radio",
-				checked: item.checked,
-				click: () => {
-					const name = item.distro ?? defaultDistro;
-					const failed = (name ?? UNNAMED_DEFAULT) in wsl.unusable;
-					if (item.distro === wsl.distro && !failed) return;
-					void chooseWsl({ ...wsl, distro: item.distro ?? null });
+		connection
+			? { label: "Disconnect", click: () => disconnect() }
+			: {
+					label: "Connect to a server…",
+					click: () =>
+						void clipboard.readText().then((text) => connectWithLink(text)),
 				},
-			})),
-		},
 	];
-}
-
-let wslChoice = 0;
-
-/** A distro is checked before it is stored, so a bad pick never strands the next launch (#908). */
-async function chooseWsl(next: WslSettings): Promise<void> {
-	const name = next.distro ?? defaultDistro;
-	const choice = ++wslChoice;
-	const reason = await checkDistro(next.distro);
-	// A later pick superseded this one while its check ran; its result is stale.
-	if (choice !== wslChoice) return;
-	const checked = withCheck(next, name, reason);
-	if (!reason) {
-		if (checked.enabled) saveWslSettings(checked);
-		else {
-			storeWslSettings(checked);
-			refreshTray();
-		}
-		return;
-	}
-	storeWslSettings(withCheck(wsl, name, reason));
-	refreshTray();
-	const d = wslUnusable({
-		distro: next.distro,
-		defaultName: defaultDistro,
-		reason,
-		atBoot: false,
-	});
-	await dialog.showMessageBox({
-		title: TITLE,
-		type: "error",
-		message: d.message,
-		detail: d.detail,
-		buttons: d.buttons,
-	});
 }
 
 function buildTray(): void {
@@ -1524,7 +1504,7 @@ function buildTray(): void {
 				ready,
 				owned,
 				baseUrl,
-				wsl: inWsl ? { distro: wsl.distro ?? defaultDistro } : null,
+				connection,
 			},
 			running,
 		);
@@ -1568,7 +1548,7 @@ function buildTray(): void {
 						refresh();
 					},
 				},
-				...wslTrayItems(),
+				...connectionTrayItems(),
 				{ type: "separator" },
 				{ label: "Quit", click: () => app.quit() },
 			]),
@@ -1576,13 +1556,6 @@ function buildTray(): void {
 	};
 	refreshTray = refresh;
 	refresh();
-	if (process.platform === "win32") {
-		void listDistros().then((found) => {
-			distros = found.names;
-			defaultDistro = found.defaultName;
-			refresh();
-		});
-	}
 	tray.on("click", () => openWindow());
 }
 
@@ -1617,23 +1590,15 @@ function startPolling(): void {
 				status = res.status;
 				console.log(`tray poll: ${res.status}`);
 			}
+			smokeControl?.emit({ kind: "tick", status: res.status });
 			if (!res.ok) return;
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;
 			if (!first && Notification.isSupported()) {
-				for (const inv of newlyFinished(previous, current)) {
-					const text = notificationText(inv);
-					const n = new Notification(text);
-					n.on("click", () => openWindow(runPath(inv)));
-					holdUntilClicked(notifications, n);
-					n.show();
-				}
-				for (const ask of newlyAsking(asking, current)) {
-					const n = new Notification(askNotificationText(ask));
-					n.on("click", () => openWindow(runPath(ask)));
-					holdUntilClicked(notifications, n);
-					n.show();
-				}
+				for (const inv of newlyFinished(previous, current))
+					showNotification(notificationText(inv), runPath(inv));
+				for (const ask of newlyAsking(asking, current))
+					showNotification(askNotificationText(ask), runPath(ask));
 			}
 			previous = snapshot(current);
 			asking = askSnapshot(current);
@@ -1644,8 +1609,9 @@ function startPolling(): void {
 				refreshTray();
 			}
 		} catch {
+			smokeControl?.emit({ kind: "tick", status: null });
 			// A missed poll is retried; an attached backend that is gone is said so.
-			if (ready && !owned && !(await waitForHealth(baseUrl, 3_000))) {
+			if (ready && !owned && !(await waitForHealth(baseUrl, GONE_GRACE_MS))) {
 				void showStop({ owned: false, code: null, stderrTail: [] });
 			}
 		}
@@ -1684,7 +1650,7 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 						`Waiting for ${current.slice(0, current.indexOf("-"))} or later.`,
 					]
 				: ["PrismaLens is up to date", `You have ${current}.`];
-	await dialog.showMessageBox({ title: TITLE, message, detail });
+	await showBox({ title: TITLE, message, detail });
 }
 
 /** Daily: a notification once per new version, and a tray item to download it. */
@@ -1768,7 +1734,7 @@ async function refuseHome(home: {
 		app.quit();
 		return;
 	}
-	const { response } = await dialog.showMessageBox({
+	const { response } = await showBox({
 		type: "warning",
 		title: TITLE,
 		message: "PrismaLens could not start",
@@ -1800,6 +1766,7 @@ function afterBoot(): void {
 	openWindow();
 	startPolling();
 	startUpdateChecks();
+	smokeControl?.emit({ kind: "ready" });
 }
 
 if ("refused" in desktopHome) {
@@ -1824,7 +1791,7 @@ if ("refused" in desktopHome) {
 		return pickFolder(
 			{ showOpenDialog: (w, o) => dialog.showOpenDialog(w, o) },
 			from,
-			pickFolderAvailable(baseUrl, inWsl),
+			pickFolderAvailable(baseUrl, connection !== null),
 		);
 	});
 	ipcMain.on(THEME_CHANNEL, (event, value: unknown) => {
@@ -1844,6 +1811,8 @@ if ("refused" in desktopHome) {
 				await smokeNativeUpdate(readFileSync(smoke, "utf8"));
 				return;
 			}
+			const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;
+			if (control) smokeControl = startSmokeControl(control, runSmokeCommand);
 			// Taskbar grouping and notifications key on this; it matches the build's appId.
 			if (process.platform === "win32")
 				app.setAppUserModelId(APP_USER_MODEL_ID);
