@@ -408,6 +408,7 @@ export function recoveryPayload(
 	restart: RestartRecovery,
 	sawEvidence = false,
 	ownSession = false,
+	briefPending = false,
 ): InvestigationJobData {
 	const { resume: prev, ...rest } = original;
 	// An answer is asked again in the agent's own words; a report turn carries on, or with a
@@ -419,7 +420,10 @@ export function recoveryPayload(
 				: original.chat?.text
 			: prev?.restart && prev.text !== CONTINUE_TEXT
 				? prev.text
-				: undefined;
+				: // A `/report` stopped before its request reached the agent sends that request.
+					!prev && briefPending
+					? original.brief
+					: undefined;
 	// The note quotes the message, so an inline file's place in it no longer holds.
 	const unplaced = (files: JobAttachment[]) =>
 		files.map(({ at: _at, ...f }) => f);
@@ -458,6 +462,16 @@ export function recoveryPayload(
 							: {}),
 						...(original.chat.context
 							? { context: original.chat.context }
+							: {}),
+					}
+				: {}),
+			...(turn === "report" && !prev && briefPending
+				? {
+						...(original.attachments?.length
+							? { attachments: unplaced(original.attachments) }
+							: {}),
+						...(original.briefContext
+							? { context: original.briefContext }
 							: {}),
 					}
 				: {}),
@@ -2559,6 +2573,27 @@ export class DispatchService
 		return prompted > 0;
 	}
 
+	/** A `/report` whose request never reached the agent: no operator message is recorded yet. */
+	private async briefPending(
+		id: string,
+		original: InvestigationJobData,
+	): Promise<boolean> {
+		if (
+			original.kind !== "report" ||
+			!original.thread ||
+			!original.brief?.trim()
+		)
+			return false;
+		return (
+			(await this.prisma.investigationEvent.count({
+				where: {
+					investigationId: id,
+					event: { contains: '"kind":"operator_message"' },
+				},
+			})) === 0
+		);
+	}
+
 	private async hasToolResult(id: string): Promise<boolean> {
 		return (
 			(await this.prisma.investigationEvent.count({
@@ -2659,6 +2694,7 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 			await this.ownSession(id),
+			await this.briefPending(id, original),
 		);
 		const admitted = await this.rearm(
 			id,
@@ -3216,6 +3252,7 @@ export class DispatchService
 			},
 			await this.hasToolResult(id),
 			await this.ownSession(id),
+			await this.briefPending(id, original),
 		);
 		// A later refused prompt goes again as it was sent; after a tool ran, a note carries on
 		// without it, since the prompt may have taken effect (#1334 OBJ-013).

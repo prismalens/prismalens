@@ -139,6 +139,45 @@ const chipsOf = (doc: ComposerDoc): ChipAttrs[] =>
 		(p.content ?? []).flatMap((n) => (n.type === "chip" ? [n.attrs] : [])),
 	);
 
+/**
+ * The document without its leading `/name` command, as a chip or as typed text, and the
+ * space after it; every other text and chip stays where it was.
+ */
+export function dropCommand(doc: ComposerDoc, name: string): ComposerDoc {
+	const at = doc.content.findIndex((p) => (p.content ?? []).length > 0);
+	const para = doc.content[at];
+	const [first, ...rest] = para?.content ?? [];
+	if (!para || !first) return doc;
+	const token = `/${name}`;
+	const typed = (text: string) =>
+		text.startsWith(token) && !/\S/.test(text.charAt(token.length));
+	let inline: ComposerInline[];
+	if (
+		first.type === "chip" &&
+		first.attrs.chip === "command" &&
+		first.attrs.name === name
+	) {
+		const next = rest[0];
+		inline =
+			next?.type === "text"
+				? [
+						...(next.text.trimStart()
+							? [{ ...next, text: next.text.trimStart() }]
+							: []),
+						...rest.slice(1),
+					]
+				: rest;
+	} else if (first.type === "text" && typed(first.text)) {
+		const text = first.text.slice(token.length).trimStart();
+		inline = [...(text ? [{ ...first, text }] : []), ...rest];
+	} else return doc;
+	const content = doc.content.slice();
+	content[at] = inline.length
+		? { ...para, content: inline }
+		: { type: "paragraph" };
+	return { ...doc, content };
+}
+
 /** The document as one string, every chip in its readable form. */
 export function docText(doc: ComposerDoc): string {
 	return doc.content

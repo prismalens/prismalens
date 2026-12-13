@@ -2429,8 +2429,9 @@ async function* sessionRun(
 					}) +
 						toolsLine +
 						// A schedule's check prompt already holds its brief (#979); a `/report` brief rides here.
-						(brief && !opts.context.check?.brief
-							? `\n\n${withAddendum(markPlaces(brief, opts.attachments), opts.messageContext)}`
+						((brief || opts.messageContext?.addendum) &&
+						!opts.context.check?.brief
+							? `\n\n${withAddendum(markPlaces(brief ?? "", opts.attachments), opts.messageContext).trim()}`
 							: "") +
 						(opts.promptSuffix ? `\n\n${opts.promptSuffix}` : ""),
 					opts.attachments,

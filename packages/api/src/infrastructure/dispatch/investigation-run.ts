@@ -1214,9 +1214,10 @@ async function runFollowUp(
 			() => ports.resolveConnectors(serviceIdOf(incident, data)),
 			[],
 		);
+		// A follow-up's job carries no kind (admitHeld), so the thread's own row says report or chat.
 		const context = await assembleInvestigationContext(
 			incident,
-			data,
+			{ ...data, kind },
 			connectors,
 		);
 		const multi = workspaceContext(workspace);
