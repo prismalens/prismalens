@@ -115,7 +115,7 @@ vi.mock("./splash.js", async (original) => ({
 	startWithSplash: () => new Promise(() => {}),
 }));
 
-it("shows an OK-only error and saves no connection or relaunch when redemption fails", async () => {
+it("says the link may be used up and saves no connection or relaunch when redemption fails", async () => {
 	const scratch = mkdtempSync(path.join(tmpdir(), "pl-connect-"));
 	const previous = { ...process.env };
 	const resources = (process as { resourcesPath?: string }).resourcesPath;
@@ -150,7 +150,7 @@ it("shows an OK-only error and saves no connection or relaunch when redemption f
 		]);
 		expect(h.dialogs).toEqual([
 			{ title: "PrismaLens", type: "question", message: "Connect to example.test:3000?", detail: "PrismaLens restarts and uses the server there. This computer's own server stays off until you choose Disconnect.", buttons: ["Connect", "Cancel"], defaultId: 0, cancelId: 1 },
-			{ title: "PrismaLens", type: "error", message: "Can't connect to example.test:3000", detail: "Pairing the window failed: 401 This app saved nothing; if that server now lists a new device, remove it in its Settings → Devices.", buttons: ["OK"], defaultId: 0, cancelId: 0 },
+			{ title: "PrismaLens", type: "error", message: "Can't connect to example.test:3000", detail: "Pairing the window failed: 401 This app saved nothing, but the link may be used up: there, run `pl pair --operator` for a new one, and if that server now lists a new device, remove it in its Settings → Devices.", buttons: ["OK"], defaultId: 0, cancelId: 0 },
 		]);
 		expect(existsSync(path.join(scratch, "home", "desktop", "connection.json"))).toBe(false);
 		expect(h.calls).not.toContain("relaunch");
