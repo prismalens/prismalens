@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -73,45 +74,56 @@ test("checkSeed rejects a junction pointing inside the operator home", async (t)
 	});
 });
 
-function archiveFixture(args, record, empty = false, exits = false) {
+function archiveFixture(
+	args,
+	record,
+	empty = false,
+	exits = false,
+	wal = false,
+) {
 	const source = join(args.root, "archive-source");
-	const archive = join(args.root, "producer.tar.gz");
+	const archive = join(args.root, "producer.tar");
 	mkdirSync(source);
 	if (!empty) {
-		const bin = join(source, "prismalens-0.6.0-test", "bin");
+		const top = join(source, "prismalens-0.6.0-test");
+		const bin = join(top, "app", "dist", "bin");
 		mkdirSync(bin, { recursive: true });
 		writeFileSync(
-			join(bin, "pl"),
-			`#!${process.execPath}
-const fs = require("node:fs");
-const path = require("node:path");
-const http = require("node:http");
-const args = process.argv.slice(2);
-fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
+			join(bin, "prismalens.js"),
+			`import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+const argv = process.argv.slice(1);
+const args = argv.slice(1);
+const save = (stopped) => fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, stopped, install: process.env.PRISMALENS_INSTALL, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
+save(null);
 const home = args[args.indexOf("--home") + 1];
 for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secrets/encryption.key", "auth.secret", "webhook.secret", "logs/x.log"]) {
- const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "fixture");
+ const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "fixture:" + name);
 }
+if (${wal}) fs.writeFileSync(path.join(home, "data/prismalens.db-wal"), "pending");
 const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
 server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-process.on("SIGTERM", () => server.close(() => process.exit(0)));
+process.on("message", (message) => { if (message === "prismalens:stop") { save("message"); server.close(() => process.exit(0)); } });
+process.on("SIGTERM", () => { save("SIGTERM"); server.close(() => process.exit(0)); });
 `,
-			{ mode: 0o755 },
 		);
-		if (exits)
+		if (exits) writeFileSync(join(bin, "prismalens.js"), "process.exit(3);\n");
+		const runtime = join(
+			top,
+			"node",
+			process.platform === "win32" ? "node.exe" : "bin/node",
+		);
+		mkdirSync(dirname(runtime), { recursive: true });
+		if (process.platform === "win32") copyFileSync(process.execPath, runtime);
+		else
 			writeFileSync(
-				join(bin, "pl"),
-				`#!${process.execPath}
-process.exit(3);
-`,
+				runtime,
+				`#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`,
 				{ mode: 0o755 },
 			);
-		writeFileSync(
-			join(bin, "pl.cmd"),
-			`@echo off\r\n"${process.execPath}" "%~dp0pl" %*\r\n`,
-		);
 	} else writeFileSync(join(source, "empty"), "empty");
-	const tar = spawnSync("tar", ["-czf", "../producer.tar.gz", "."], {
+	const tar = spawnSync("tar", ["-cf", "../producer.tar", "."], {
 		cwd: source,
 		encoding: "utf8",
 	});
@@ -119,7 +131,7 @@ process.exit(3);
 	return archive;
 }
 
-function runSeed(root, archive, out) {
+function runSeed(root, archive, out, timeout = 60000) {
 	return spawnSync(
 		process.execPath,
 		[
@@ -135,7 +147,7 @@ function runSeed(root, archive, out) {
 		{
 			encoding: "utf8",
 			env: { ...process.env, PRISMALENS_TEST_ROOT: root },
-			timeout: 15000,
+			timeout,
 		},
 	);
 }
@@ -162,7 +174,10 @@ test("seed rejects an archive without a producer executable", (t) => {
 	const archive = archiveFixture(args, join(args.root, "started"), true);
 	const result = runSeed(args.root, archive, join(args.root, "out"));
 	assert.equal(result.status, 1);
-	assert.match(result.stderr, /the producer archive holds 0 bin\//);
+	assert.equal(
+		result.stderr.trim(),
+		"survival-fixture: the producer archive holds 0 app/dist/bin/prismalens.js, not one",
+	);
 });
 
 test("publish rejects a seed from a different producer version", (t) => {
@@ -320,16 +335,19 @@ test("seed exits promptly without a marker when the producer exits before readin
 	mkdirSync(root);
 	const out = join(root, "out");
 	const archive = archiveFixture(args, join(args.root, "started"), false, true);
-	const result = runSeed(root, archive, out);
+	const result = runSeed(root, archive, out, 15000);
 	assert.equal(result.signal, null);
 	assert.equal(result.status, 1);
-	assert.match(result.stderr, /up didn't answer \/health\/ready on [0-9]+/);
+	assert.match(
+		result.stderr.trim(),
+		/^survival-fixture: the producer's up didn't answer \/health\/ready on [0-9]+$/,
+	);
 	assert.equal(existsSync(join(out, "synthetic.json")), false);
 });
 
 test("seed runs the archived producer and copies only allowlisted files", (t) => {
 	const args = fixture(t);
-	const root = join(args.root, "run");
+	const root = join(args.root, "run with space");
 	mkdirSync(root);
 	const out = join(root, "out");
 	const record = join(args.root, "pl-record.json");
@@ -340,16 +358,22 @@ test("seed runs the archived producer and copies only allowlisted files", (t) =>
 	const dirs = producerDirs(root);
 	assert.equal(dirs.length, 1);
 	const producerDir = join(root, dirs[0]);
-	assert.deepEqual(recorded.args.slice(0, 3), [
+	assert.match(
+		recorded.argv[0],
+		/[\\/]app[\\/]dist[\\/]bin[\\/]prismalens\.js$/,
+	);
+	assert.deepEqual(recorded.argv.slice(1, 4), [
 		"up",
 		"--home",
 		join(producerDir, "home"),
 	]);
-	assert.notEqual(recorded.args[2], out);
-	assert.equal(relative(out, recorded.args[2]).startsWith(`..${sep}`), true);
-	assert.equal(recorded.args[3], "--port");
-	assert.match(recorded.args[4], /^[0-9]+$/);
-	assert.deepEqual(recorded.args.slice(5), ["--no-open"]);
+	assert.notEqual(recorded.argv[3], out);
+	assert.equal(relative(root, recorded.argv[3]).startsWith(`..${sep}`), false);
+	assert.equal(recorded.argv[4], "--port");
+	assert.match(recorded.argv[5], /^[0-9]+$/);
+	assert.deepEqual(recorded.argv.slice(6), ["--no-open"]);
+	assert.equal(recorded.install, "standalone");
+	assert.equal(recorded.stopped, "message");
 	assert.equal(recorded.log, join(producerDir, "logs"));
 	assert.equal(relative(out, recorded.log).startsWith(`..${sep}`), true);
 	const files = (dir, base = dir) =>
@@ -364,6 +388,18 @@ test("seed runs the archived producer and copies only allowlisted files", (t) =>
 		"home.json",
 		"synthetic.json",
 	]);
+	assert.deepEqual(
+		readFileSync(join(out, "config/app.json")),
+		Buffer.from("fixture:config/app.json"),
+	);
+	assert.deepEqual(
+		readFileSync(join(out, "data/prismalens.db")),
+		Buffer.from("fixture:data/prismalens.db"),
+	);
+	assert.deepEqual(
+		readFileSync(join(out, "home.json")),
+		Buffer.from("fixture:home.json"),
+	);
 	assert.deepEqual(
 		JSON.parse(readFileSync(join(out, "synthetic.json"), "utf8")),
 		{
@@ -386,6 +422,27 @@ test("seed runs the archived producer and copies only allowlisted files", (t) =>
 		},
 	);
 	assert.equal(check.status, 0, check.stderr);
+});
+
+test("seed rejects a non-empty database WAL without writing a marker", (t) => {
+	const args = fixture(t);
+	const root = join(args.root, "run");
+	mkdirSync(root);
+	const out = join(root, "out");
+	const archive = archiveFixture(
+		args,
+		join(args.root, "record"),
+		false,
+		false,
+		true,
+	);
+	const result = runSeed(root, archive, out);
+	assert.equal(result.status, 1);
+	assert.equal(
+		result.stderr.trim(),
+		"survival-fixture: the producer left data/prismalens.db-wal; its database isn't complete",
+	);
+	assert.equal(existsSync(join(out, "synthetic.json")), false);
 });
 
 test("publish requires an asset matching the seed digest and accepts a match on dry run", (t) => {
