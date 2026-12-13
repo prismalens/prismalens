@@ -43,6 +43,30 @@ export function requiredRows({
 	owners = OWNERS,
 	rows = payload(version, channel),
 }) {
+	return [...ownerRows({ enabled, owners, rows }), ...connectRows(rows)].sort(
+		byId,
+	);
+}
+
+/** The desktop AppImage connected to a CLI server (scripts/proofs/connect.mjs); owner-free. */
+function connectRows(rows) {
+	const named = (id) => rows.find((p) => p.row.id === id)?.name;
+	const artifacts = [named("appimage-linux-x64"), named("cli-linux-x64")];
+	if (!artifacts.every(Boolean)) return [];
+	return [
+		{
+			id: "connect/linux",
+			owner: null,
+			os: "linux",
+			arch: "x64",
+			runner: RUNNERS["linux-x64"],
+			artifacts,
+			proof: "connect",
+		},
+	];
+}
+
+function ownerRows({ enabled, owners, rows }) {
 	return owners
 		.flatMap((owner) =>
 			owner.admission.os.flatMap((os) => {
@@ -79,8 +103,7 @@ export function requiredRows({
 				});
 			}),
 		)
-		.filter(Boolean)
-		.sort(byId);
+		.filter(Boolean);
 }
 
 const inSeries = (v) =>
@@ -162,7 +185,7 @@ export function verdict({
 	for (const row of required)
 		if (!passed.some((r) => r.row === row.id))
 			findings.add(
-				`missing-row:${prior(row.owner) ? `update/${row.owner}` : row.id}`,
+				`missing-row:${row.owner && prior(row.owner) ? `update/${row.owner}` : row.id}`,
 			);
 	const rank = (f) => {
 		const at = f.indexOf(":");

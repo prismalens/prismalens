@@ -167,6 +167,7 @@ export {
 	SecretFiles,
 	secretPath,
 } from "./utils/secrets.js";
+export { SERVER_API_VERSION } from "./utils/server-api-version.js";
 export {
 	APP_OWNERS,
 	type AppOwner,

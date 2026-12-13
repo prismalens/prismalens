@@ -21,10 +21,13 @@ export interface PickFolderDeps {
 
 /**
  * A native pick names a folder on this computer, so it is offered only when the server
- * reads the same disk: loopback, and not a WSL server, whose paths differ.
+ * reads the same disk: loopback, and not a connected server, whose paths may differ.
  */
-export function pickFolderAvailable(baseUrl: string, inWsl: boolean): boolean {
-	if (inWsl || !baseUrl) return false;
+export function pickFolderAvailable(
+	baseUrl: string,
+	connected: boolean,
+): boolean {
+	if (connected || !baseUrl) return false;
 	try {
 		const host = new URL(baseUrl).hostname;
 		return host === "127.0.0.1" || host === "localhost" || host === "[::1]";

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { trayStatus } from "./tray.js";
 
-const owned = { ready: true, owned: true, baseUrl: "http://127.0.0.1:6473", wsl: null };
+const owned = { ready: true, owned: true, baseUrl: "http://127.0.0.1:6473", connection: null };
 
 describe("trayStatus (#908)", () => {
 	it("leads with the server, not the investigation count", () => {
@@ -15,11 +15,8 @@ describe("trayStatus (#908)", () => {
 		expect(trayStatus({ ...owned, owned: false, baseUrl: "http://127.0.0.1:6491" }, 0).lines).toEqual([
 			"Using the server on port 6491",
 		]);
-		expect(trayStatus({ ...owned, owned: false, wsl: { distro: "Ubuntu" } }, 0).lines).toEqual([
-			"Using the server in WSL (Ubuntu)",
-		]);
-		expect(trayStatus({ ...owned, owned: false, wsl: { distro: null } }, 0).lines).toEqual([
-			"Using the server in WSL (default distro)",
+		expect(trayStatus({ ...owned, owned: false, connection: "http://127.0.0.1:6611" }, 0).lines).toEqual([
+			"Using the server at 127.0.0.1:6611",
 		]);
 	});
 

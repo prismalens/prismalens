@@ -108,7 +108,7 @@ describe("GET /api/instance (#763)", () => {
 			"version",
 		]);
 		expect(result.instanceId).toBe(ID);
-		expect(result.apiVersion).toBe(1);
+		expect(result.apiVersion).toBe(2);
 		expect(typeof result.version).toBe("string");
 	});
 });

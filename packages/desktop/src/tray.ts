@@ -7,8 +7,8 @@ export interface ServerView {
 	/** This app spawned the backend, rather than attaching to a `pl up`. */
 	owned: boolean;
 	baseUrl: string;
-	/** Set when the window uses a `pl` inside WSL; the distro is null when unnamed. */
-	wsl: { distro: string | null } | null;
+	/** The origin of the server the window connected to, or null for this computer's own. */
+	connection: string | null;
 }
 
 function portOf(baseUrl: string): string {
@@ -23,8 +23,8 @@ function portOf(baseUrl: string): string {
 /** The server's state; investigations are counted on their own line. */
 export function serverLabel(view: ServerView): string {
 	if (!view.ready) return "Server stopped";
-	if (view.wsl)
-		return `Using the server in WSL (${view.wsl.distro ?? "default distro"})`;
+	if (view.connection)
+		return `Using the server at ${new URL(view.connection).host}`;
 	return view.owned
 		? `Server running on port ${portOf(view.baseUrl)}`
 		: `Using the server on port ${portOf(view.baseUrl)}`;

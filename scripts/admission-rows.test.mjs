@@ -18,6 +18,7 @@ const api = () => import("./admission-rows.mjs");
 const nightly = "0.6.0-nightly.20261213.7";
 const ids = (rows) => rows.map((r) => r.id);
 const nightlyIds = [
+	"connect/linux",
 	"installer/darwin",
 	"installer/darwin-x64",
 	"installer/linux",
@@ -32,6 +33,7 @@ const nightlyIds = [
 	"portable/win32",
 ];
 const releaseIds = [
+	"connect/linux",
 	"homebrew/darwin",
 	"installer/darwin",
 	"installer/darwin-x64",
@@ -117,7 +119,7 @@ test("nightly plan pins row ids, runners and installer artifacts", async () => {
 		"windows-latest",
 	);
 });
-test("release enabled jobs pin all seventeen rows", async () => {
+test("release enabled jobs pin all eighteen rows", async () => {
 	const { requiredRows } = await api();
 	assert.deepEqual(
 		ids(
@@ -370,10 +372,10 @@ test("CLI plan emits matrix and verdict exits according to recomputed requiremen
 		];
 		const missing = run(...args);
 		assert.equal(missing.status, 1, missing.stderr);
-		assert.equal(missing.stdout.trim(), "missing-row:installer/darwin");
+		assert.equal(missing.stdout.trim(), "missing-row:connect/linux");
 		assert.equal(
 			JSON.parse(readFileSync(out, "utf8")).reason,
-			"missing-row:installer/darwin",
+			"missing-row:connect/linux",
 		);
 		for (const row of parsed.rows) {
 			const sub = join(rowsDir, row.id.replace("/", "-"));
@@ -570,6 +572,7 @@ test("nightly CLI plan lists the exact row and runner pairs", () => {
 	assert.deepEqual(
 		JSON.parse(run.stdout).rows.map(({ id, runner }) => [id, runner]),
 		[
+			["connect/linux", "ubuntu-latest"],
 			["installer/darwin", "macos-latest"],
 			["installer/darwin-x64", "macos-15-intel"],
 			["installer/linux", "ubuntu-latest"],
@@ -585,7 +588,7 @@ test("nightly CLI plan lists the exact row and runner pairs", () => {
 		],
 	);
 });
-test("release CLI plan with npm and package managers has seventeen rows", () => {
+test("release CLI plan with npm and package managers has eighteen rows", () => {
 	const run = spawnSync(
 		process.execPath,
 		[
@@ -603,5 +606,82 @@ test("release CLI plan with npm and package managers has seventeen rows", () => 
 		{ encoding: "utf8" },
 	);
 	assert.equal(run.status, 0, run.stderr);
-	assert.equal(JSON.parse(run.stdout).rows.length, 17);
+	assert.equal(JSON.parse(run.stdout).rows.length, 18);
+});
+
+test("connect row uses the Linux AppImage and CLI artifacts", async () => {
+	const { requiredRows } = await api();
+	const rows = [
+		{
+			name: "desktop.AppImage",
+			row: { id: "appimage-linux-x64", os: "linux", arch: "x64" },
+		},
+		{
+			name: "cli.tar.gz",
+			row: { id: "cli-linux-x64", os: "linux", arch: "x64" },
+		},
+	];
+	assert.deepEqual(
+		requiredRows({ channel: "nightly", version: nightly, owners: [], rows }),
+		[
+			{
+				id: "connect/linux",
+				owner: null,
+				os: "linux",
+				arch: "x64",
+				runner: "ubuntu-latest",
+				artifacts: ["desktop.AppImage", "cli.tar.gz"],
+				proof: "connect",
+			},
+		],
+	);
+});
+test("missing connect row has no update prefix with a stable predecessor", async () => {
+	const { verdict } = await api();
+	const row = {
+		id: "connect/linux",
+		owner: null,
+		os: "linux",
+		arch: "x64",
+		runner: "ubuntu-latest",
+		artifacts: ["asset"],
+		proof: "connect",
+	};
+	assert.equal(
+		verdict(
+			input({
+				required: [row],
+				results: [],
+				published: [{ tag: "v0.6.0", isPrerelease: false, assets: [] }],
+			}),
+		).reason,
+		"missing-row:connect/linux",
+	);
+});
+test("connect row with a wrong digest is rejected", async () => {
+	const { verdict } = await api();
+	const row = {
+		id: "connect/linux",
+		owner: null,
+		os: "linux",
+		arch: "x64",
+		runner: "ubuntu-latest",
+		artifacts: ["asset"],
+		proof: "connect",
+	};
+	assert.equal(
+		verdict(
+			input({
+				required: [row],
+				results: [
+					result(null, "linux", {
+						row: "connect/linux",
+						mode: "fresh",
+						target: { sums: sha, assets: { asset: other } },
+					}),
+				],
+			}),
+		).reason,
+		"digest-mismatch:connect/linux",
+	);
 });

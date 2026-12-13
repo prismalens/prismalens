@@ -8,10 +8,10 @@ import { pickFolder, pickFolderAvailable } from "./pick-folder.js";
 const win = {} as BrowserWindow;
 
 describe("the native folder pick (#1020)", () => {
-	it("is offered only for a loopback server that is not in WSL", () => {
+	it("is offered only for a loopback server without a connection", () => {
 		expect(pickFolderAvailable("http://127.0.0.1:6473", false)).toBe(true);
 		expect(pickFolderAvailable("http://localhost:6473", false)).toBe(true);
-		expect(pickFolderAvailable("http://127.0.0.1:6473", true)).toBe(false);
+		expect(pickFolderAvailable("http://127.0.0.1:6611", true)).toBe(false);
 		expect(pickFolderAvailable("https://pl.example.com", false)).toBe(false);
 		expect(pickFolderAvailable("", false)).toBe(false);
 		expect(pickFolderAvailable("not a url", false)).toBe(false);

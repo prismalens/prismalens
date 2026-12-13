@@ -3,6 +3,7 @@
 
 import { Controller } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
+import { SERVER_API_VERSION } from "@prismalens/config";
 import { instanceContract } from "@prismalens/contracts";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { InstanceIdentity } from "./instance-identity.js";
@@ -20,7 +21,7 @@ export class InstanceController {
 			get: implement(instanceContract.get).handler(() => ({
 				instanceId: this.instance.instanceId,
 				version: resolveServiceVersion(),
-				apiVersion: 1 as const,
+				apiVersion: SERVER_API_VERSION,
 			})),
 		};
 	}

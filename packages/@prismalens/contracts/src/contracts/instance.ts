@@ -15,8 +15,8 @@ const InstanceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		instanceId: z.string().uuid(),
 		version: z.string(),
-		/** Bumped when this shape changes incompatibly. */
-		apiVersion: z.literal(1),
+		/** Bumped when the API wire changes incompatibly; 2 = the 0.6 route cut. */
+		apiVersion: z.literal(2),
 	}),
 );
 export type InstanceInfo = z.infer<typeof InstanceSchema>;

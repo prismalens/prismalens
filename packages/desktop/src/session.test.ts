@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	deviceTokenFrom,
 	fetchInstanceId,
-	OlderBackendError,
-	claimTerminalKey,
+		claimTerminalKey,
 	claimTerminalKeyInBackground,
 	operatorToken,
 	parsePairingToken,
@@ -224,13 +223,17 @@ describe("identity before credential", () => {
 		expect(JSON.stringify(fetchImpl.mock.calls)).not.toContain("Bearer old");
 	});
 
-	it("reads the instance id, and names a 404 as an older backend", async () => {
-		await expect(
-			fetchInstanceId(baseUrl, vi.fn(async () => response(200, { instanceId: id }))),
-		).resolves.toBe(id);
-		await expect(
-			fetchInstanceId(baseUrl, vi.fn(async () => response(404))),
-		).rejects.toBeInstanceOf(OlderBackendError);
+	it("rejects API version 1 with the server version", async () => {
+		await expect(fetchInstanceId(baseUrl, vi.fn(async () => response(200, { instanceId: id, apiVersion: 1, version: "0.5.11" })))).rejects.toMatchObject({ name: "OlderServerError", version: "0.5.11" });
+	});
+	it("rejects a 404 with no server version", async () => {
+		await expect(fetchInstanceId(baseUrl, vi.fn(async () => response(404)))).rejects.toMatchObject({ name: "OlderServerError", version: null });
+	});
+	it("rejects API version 3 with the server version", async () => {
+		await expect(fetchInstanceId(baseUrl, vi.fn(async () => response(200, { instanceId: id, apiVersion: 3, version: "0.7.0" })))).rejects.toMatchObject({ name: "NewerServerError", version: "0.7.0" });
+	});
+	it("returns the instance id for API version 2", async () => {
+		await expect(fetchInstanceId(baseUrl, vi.fn(async () => response(200, { instanceId: id, apiVersion: 2, version: "0.6.0" })))).resolves.toBe(id);
 	});
 });
 
