@@ -7,10 +7,24 @@ export type InstallCommand = (
 	channel?: "stable" | "nightly",
 ) => string;
 
+export type AdmissionOs = "linux" | "darwin" | "win32";
+
+/** What candidate admission installs and boots per OS before a channel goes public (#1468). */
+export interface InstallOwnerAdmission {
+	os: AdmissionOs[];
+	/** `scripts/release-artifacts.mjs` ROWS ids this owner installs. */
+	artifacts?: string[];
+	/** Publish jobs that make this owner's channel; required when one of them is enabled. */
+	jobs?: string[];
+}
+
 export interface InstallOwnerSpec {
 	kind: "installOwner";
 	id: string;
 	label: string;
+	/** Whether releases ship this owner, so admission must cover it. */
+	distributed: boolean;
+	admission?: InstallOwnerAdmission;
 	cli?: InstallCommand;
 	desktop?: InstallCommand | string | null;
 	nightly?: string;

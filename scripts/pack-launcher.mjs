@@ -4,7 +4,7 @@
 
 // Packs, checks and publishes the `prismalens` npm package: the launcher alone, stable only (#717).
 //   node scripts/pack-launcher.mjs [--out <dir>] [--version <v>] [--tag <dist-tag>]
-//     [--release-base <url>] [--pin] [--assets <dir>] [--publish | --publish-dry-run] [--tarball <launcher.tgz>]
+//     [--release-base <url>] [--pin] [--assets <dir>] [--publish | --publish-dry-run] [--tarball <launcher.tgz>] [--rehearsal]
 //   --pin: pin digests read from the public release. --assets: pin them from a folder of the
 //   release's archives and SHA256SUMS (a draft, downloaded) instead. --publish --tarball: publish
 //   the launcher packed earlier, once the public release has the digests it pins.
@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
 import { resolveBuildSha, resolvePublishTag } from "./pack-cli.mjs";
 import { readPublic, TARGETS } from "./release-complete.mjs";
 
@@ -130,9 +131,9 @@ export async function assertPublishable(manifest, base) {
  * The digests a launcher pins, read from a folder holding the release's archives and SHA256SUMS
  * (a draft release downloaded), refused unless every archive is there and matches its line.
  */
-export async function assertAssets(manifest, dir) {
+export async function assertAssets(manifest, dir, { rehearsal = false } = {}) {
 	const { channel, version } = manifest.prismalens.release;
-	if (channel !== "stable" || version.includes("-"))
+	if (!rehearsal && (channel !== "stable" || version.includes("-")))
 		throw new Error(
 			`npm carries stable launchers only; ${version} is a ${channel} version`,
 		);
@@ -206,6 +207,19 @@ export async function packLauncher(argv = []) {
 		const i = argv.indexOf(name);
 		return i === -1 ? undefined : argv[i + 1];
 	};
+	// A rehearsal draft's launcher is never published: publishPacked refuses its prerelease version.
+	const rehearsal = argv.includes("--rehearsal");
+	if (rehearsal) {
+		const conflicts = ["--tarball", "--publish", "--publish-dry-run", "--pin"];
+		if (conflicts.some((f) => argv.includes(f)) || !opt("--assets"))
+			throw new Error(
+				"--rehearsal packs a rehearsal draft's launcher from --assets only",
+			);
+		if (!isNightlyVersion(opt("--version") ?? ""))
+			throw new Error(
+				`--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not ${opt("--version") ?? "none"}`,
+			);
+	}
 	if (opt("--tarball")) {
 		if (!argv.includes("--publish") && !argv.includes("--publish-dry-run"))
 			throw new Error("--tarball is the launcher --publish sends to npm");
@@ -232,6 +246,7 @@ export async function packLauncher(argv = []) {
 		manifest.prismalens.release.sha256 = await assertAssets(
 			manifest,
 			opt("--assets"),
+			{ rehearsal },
 		);
 		assertPinned(manifest);
 	} else if (publish || argv.includes("--pin")) {

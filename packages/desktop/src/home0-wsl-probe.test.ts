@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -13,18 +13,29 @@ afterAll(() => {
 	rmSync(scratch, { recursive: true, force: true });
 });
 
+let probePath: string | undefined;
 function runProbe(env: Record<string, string | undefined>) {
+	if (!probePath) {
+		probePath = mkdtempSync(join(scratch, "bin-"));
+		for (const command of ["sh", "realpath", "tr", "cat", "sed", "cut"]) {
+			const result = spawnSync("sh", ["-c", `command -v ${command}`], { encoding: "utf8" });
+			if (result.status === 0) symlinkSync(result.stdout.trim(), join(probePath, command));
+			else if (command !== "realpath") throw new Error(`Missing probe command: ${command}`);
+		}
+	}
 	const clean: Record<string, string> = {};
 	for (const [k, v] of Object.entries(env)) {
 		if (v !== undefined) clean[k] = v;
 	}
-	return spawnSync("sh", ["-s"], {
+	const result = spawnSync("sh", ["-s"], {
 		input: PROBE_SCRIPT,
-		env: { PATH: process.env.PATH ?? "/usr/bin:/bin", ...clean },
+		env: { PATH: probePath, ...clean },
 		encoding: "utf8",
 		timeout: 10_000,
 		windowsHide: true,
 	});
+	if (result.error) throw result.error;
+	return result;
 }
 
 describe("HOME0: WSL probe parseProbe and planWslLaunch refusals (§3)", () => {

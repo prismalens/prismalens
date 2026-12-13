@@ -1750,10 +1750,19 @@ function showSplash(): Splash {
 let onFirstShow: (() => void) | null = null;
 
 /** A home this version doesn't open; a 0.5 workspace may be moved aside, which only renames it. */
+/** A refused home under the release smoke exits with this code instead of a dialog (#1468). */
+export const SMOKE_REFUSED_EXIT = 3;
+
 async function refuseHome(home: {
 	refused: string;
 	legacy: string | null;
 }): Promise<void> {
+	// A modal blocks a headless runner; admission reads stderr and the exit code (#1468).
+	if (process.env.PRISMALENS_DESKTOP_SMOKE) {
+		process.stderr.write(`${home.refused}\n`);
+		app.exit(SMOKE_REFUSED_EXIT);
+		return;
+	}
 	if (!home.legacy) {
 		dialog.showErrorBox("PrismaLens could not start", home.refused);
 		app.quit();

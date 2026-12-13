@@ -1,17 +1,17 @@
 # Workflows
 
-Each workflow file's header comment says what it is for and when it runs. This file adds what YAML cannot: what blocks a merge, what to keep true when editing a workflow, and what a workflow needs from the repository settings.
+Each workflow's header says what it does and when it runs. This file adds what YAML cannot: what blocks a merge, what to keep true when editing, and what workflows need from repository settings.
 
 ## The merge gate
 
-Ruleset `18441175` on `main` is the authority. Edit it with `gh api repos/prismalens/prismalens/rulesets/18441175`; no file in the tree declares it, so none can go stale. Requires:
+Ruleset `18441175` on `main` is the authority. Edit it with `gh api repos/prismalens/prismalens/rulesets/18441175`; no file declares it, so none goes stale. Requires:
 
 | Required check | Published by |
 | --- | --- |
 | `CI gate` | `ci.yml`, job `ci-gate` |
 | `Validate PR title (conventional commits)` | `pr-title.yml`, job `validate` |
 
-It also sets `required_review_thread_resolution: true`: an unresolved review thread blocks the merge button with no workflow in the path. Nothing else blocks a merge.
+It also sets `required_review_thread_resolution: true`: an unresolved review thread blocks merging with no workflow in the path. Nothing else blocks a merge.
 
 - `CI gate` fails unless every job it `needs` succeeded, and accepts a skipped job only where `scripts/ci-plan.mjs` says `false` for that job's tier. When red, it labels each failed job `failed`, `timed out`, `never started` or `cancelled mid-run` (`scripts/ci-gate-report.mjs`), and says when `gh run rerun --failed` is enough.
 - A red gate means the code is wrong, never that a free model was slow or refused (#884): no job spends a model call (#914).
@@ -83,3 +83,4 @@ No workflow in this repo holds `statuses: write` or `checks: write`; keep it tha
 | `CLAUDE_CODE_OAUTH_TOKEN` | `claude.yml`, `claude-code-review.yml`, `release-journey.yml` | none can run |
 | `REVIEW_TELEMETRY_URL`, `REVIEW_TELEMETRY_TOKEN` | the review stubs, `pr-state.yml`, `review-findings-sweep.yml`, `telemetry-health.yml` | review telemetry is not reported |
 | `RELEASE_ENABLED`, `NIGHTLY_ENABLED`, `NIGHTLY_PUBLISH` (variables) | `release.yml`, `nightly.yml` | the release, the nightly and its publication stay off |
+| `NIGHTLY_PACKAGE_MANAGERS` (variable) | `nightly.yml` | no nightly tap or bucket push |

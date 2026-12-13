@@ -16,9 +16,9 @@ Three packages publish to npm: `prismalens` (the CLI), `@prismalens/agent-adapte
    2. `build-standalone-cli.yml` and `build-desktop-app.yml`, called with the tag, attach the archives, SBOM, `install.sh`, `install.ps1` and desktop zips to the draft.
    3. The `sums` job writes one `SHA256SUMS` over every asset and one build-provenance attestation over it, then uploads `SHA256SUMS`.
    4. `launcher` packs the npm launcher once, pinned to the draft's digests (`scripts/pack-launcher.mjs --assets`).
-   5. `upgrade-chain` and `release-side-checks` (Linux, macOS, Windows) run the draft's archive for their OS with that launcher. A red proof leaves the release a draft, and neither `publish-release` nor `npm` runs.
+   5. `upgrade-chain` and `release-side-checks` (Linux, macOS, Windows) run the draft's archive for their OS with that launcher, and `candidate-admission` installs and boots the draft as each install owner ships it ([release-admission.md](release-admission.md)). A red proof or an unadmitted draft stays a draft.
    6. `publish-release` makes the release public, which makes it immutable.
-   7. `npm` publishes that same file (`pack-launcher.mjs --publish --tarball`), refusing unless the public release downloads anonymously and holds the digests it pins. It uses npm trusted publishing (OIDC) and `NPM_CONFIG_PROVENANCE=true`, so a publish without provenance fails. It runs after the release is public because the in-app update notice reads `releases/latest`.
+   7. `npm` publishes that same file (`pack-launcher.mjs --publish --tarball`), refusing unless the public release downloads anonymously and holds the digests it pins. It uses npm trusted publishing (OIDC) and `NPM_CONFIG_PROVENANCE=true`, so a publish without provenance fails.
    8. The Homebrew tap and Scoop bucket are updated from the published `SHA256SUMS`, failing when `PACKAGE_MANAGERS_TOKEN` is unset, then installed from on macOS and Windows runners.
    Steps 6 to 8's writes, and the nightly's `publish` and `nightly-package-managers`, run in the `publish` environment, checked at job start, re-runs included; admitting no branch holds them.
 3. Publishing the release with `RELEASE_PAT` also starts the registry-mode `cross-os-smoke` run against that version.

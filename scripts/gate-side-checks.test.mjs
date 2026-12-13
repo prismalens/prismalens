@@ -44,6 +44,33 @@ function runChecks(args, platform, env) {
 	);
 }
 
+test("nextPatch returns the next patch for a stable version", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { nextPatch } from "./scripts/gate-side-checks.mjs"; console.log(nextPatch("0.6.0"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "0.6.1");
+});
+test("nextPatch returns the next patch for a nightly version", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { nextPatch } from "./scripts/gate-side-checks.mjs"; console.log(nextPatch("0.6.0-nightly.20261213.9005"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "0.6.1");
+});
+
 test("--only rollback and optout are N/A on Windows and macOS: no SKIP, no FAIL, exit 0", () => {
 	for (const platform of ["win32", "darwin"]) {
 		for (const name of ["rollback", "optout"]) {

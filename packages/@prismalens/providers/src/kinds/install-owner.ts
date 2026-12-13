@@ -7,6 +7,13 @@ import { defineInstallOwner } from "../install-owner.ts";
 
 const text = z.string().min(1);
 
+type Admission = { artifacts?: unknown[]; jobs?: unknown[] } | undefined;
+const admissionOf = (row: object): Admission =>
+	"admission" in row ? (row.admission as Admission) : undefined;
+/** An admission no artifact or job selects is never required (scripts/admission-rows.mjs). */
+const selects = (admission: Admission) =>
+	!!(admission?.artifacts?.length || admission?.jobs?.length);
+
 export const installOwner = defineKind({
 	name: "installOwner",
 	suffix: ".install-owner.ts",
@@ -16,6 +23,14 @@ export const installOwner = defineKind({
 		kind: z.literal("installOwner"),
 		id: text,
 		label: text,
+		distributed: z.boolean(),
+		admission: z
+			.object({
+				os: z.array(z.enum(["linux", "darwin", "win32"])).min(1),
+				artifacts: z.array(text).optional(),
+				jobs: z.array(text).optional(),
+			})
+			.optional(),
 		cli: z.function().optional(),
 		desktop: z.union([text, z.function(), z.null()]).optional(),
 		nightly: text.optional(),
@@ -34,7 +49,7 @@ export const installOwner = defineKind({
 		dir: "src",
 		imports: ['import { defineInstallOwner } from "./install-owner.ts";'],
 		entry:
-			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", desktop: null });',
+			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", distributed: false, desktop: null });',
 		test: false,
 	},
 	guards: [
@@ -46,6 +61,22 @@ export const installOwner = defineKind({
 					"cli" in row || "desktop" in row
 						? []
 						: [`${row.id} has no update action`],
+				),
+		),
+		guard(
+			"distributed",
+			"Set distributed, and give admission exactly when it is true.",
+			(context) =>
+				Array.from(context.live("installOwner").values()).flatMap((row) =>
+					!("distributed" in row)
+						? [`${row.id} has no distributed field`]
+						: row.distributed && !admissionOf(row)
+							? [`${row.id} is distributed but declares no admission`]
+							: !row.distributed && "admission" in row
+								? [`${row.id} is not distributed but declares admission`]
+								: row.distributed && !selects(admissionOf(row))
+									? [`${row.id} declares admission with no artifacts or jobs`]
+									: [],
 				),
 		),
 	],

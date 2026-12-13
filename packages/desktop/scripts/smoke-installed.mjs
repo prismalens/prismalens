@@ -32,6 +32,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { versionArgs } from "./build-app.mjs";
 
 const [zipArg, outArg] = process.argv.slice(2);
 if (!zipArg || !outArg)
@@ -242,6 +243,8 @@ if (win) {
 		});
 } else if (mac) {
 	const plist = join(launcher, "Contents", "Info.plist");
+	// macOS bundle versions are numeric, so a nightly's app carries only its x.y.z.
+	const macBundleVersion = versionArgs(version, "darwin")[0].split("=")[1];
 	check(
 		execFileSync("/usr/libexec/PlistBuddy", [
 			"-c",
@@ -249,8 +252,8 @@ if (win) {
 			plist,
 		])
 			.toString()
-			.trim() === version,
-		`the app in ~/Applications is ${version}`,
+			.trim() === macBundleVersion,
+		`the app in ~/Applications is ${macBundleVersion}`,
 	);
 	let quarantined = true;
 	try {
