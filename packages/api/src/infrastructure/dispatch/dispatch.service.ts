@@ -2581,7 +2581,7 @@ export class DispatchService
 		if (
 			original.kind !== "report" ||
 			!original.thread ||
-			!original.brief?.trim()
+			(!original.brief?.trim() && !original.attachments?.length)
 		)
 			return false;
 		return (

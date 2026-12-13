@@ -2069,10 +2069,14 @@ async function* sessionRun(
 				const late = await tripped();
 				if (late) return { error: late };
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
-				yield* recordInput(sent, attempt);
+				// The input line is written only once nothing stops the prompt going in, so its
+				// presence means the agent was sent it (a report's recovery reads that).
+				const input: CanonicalEvent[] = [];
+				for await (const e of recordInput(sent, attempt)) input.push(e);
 				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
 				const last = await tripped();
 				if (last) return { error: last };
+				for (const e of input) yield e;
 				watching = false;
 				const end = yield* consume(session.prompt(sent));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
