@@ -925,14 +925,13 @@ function withoutSharedDefs(line: string): string {
 	}
 }
 
-/** `turn` with its first step already requested: pulling it is what sends the prompt. */
+/** `turn` after its first step, which is what sends the prompt. */
 async function* resumed<T>(
 	turn: AsyncGenerator<T>,
-	first: Promise<IteratorResult<T>>,
+	first: IteratorResult<T>,
 ): AsyncGenerator<T> {
-	const step = await first;
-	if (step.done) return;
-	yield step.value;
+	if (first.done) return;
+	yield first.value;
 	yield* turn;
 }
 
@@ -2089,8 +2088,8 @@ async function* sessionRun(
 				if (last) return { error: last };
 				watching = false;
 				const turn = session.prompt(sent);
-				const first = turn.next();
-				first.catch(() => {});
+				// A prompt refused before it is sent (an unread image) throws here, before the line.
+				const first = await turn.next();
 				for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
