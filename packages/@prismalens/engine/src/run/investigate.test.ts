@@ -2868,6 +2868,32 @@ describe("turn_input recording (#1166)", () => {
 		}
 	});
 
+	it("does not emit turn_input when the first prompt item is an unsent error", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			yield { kind: "error", message: "agent exited", unsent: true };
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("emits one turn_input when the first prompt item is a sent error", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			yield { kind: "error", message: "provider said no" };
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input").map((event) => event.kind)).toEqual([
+				"turn_input",
+			]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it("does not emit turn_input or send a prompt when cancelled while storing the body", async () => {
 		const stop = new AbortController();
 		const { events, runDir } = await collect("ok", {

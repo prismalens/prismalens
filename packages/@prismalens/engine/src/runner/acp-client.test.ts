@@ -972,6 +972,17 @@ describe("AcpSession setMode (#778)", () => {
 	}
 	const tick = () => new Promise((r) => setTimeout(r, 10));
 
+	it("marks a prompt after the harness exits as unsent", async () => {
+		const { child } = modalChild({ sessionId: "s1" });
+		const session = sessionOver(child);
+		await session.open();
+		child.emit("close", 1, null);
+		const items: AcpStreamItem[] = [];
+		for await (const item of session.prompt("go")) items.push(item);
+		expect(items).toEqual([{ kind: "error", message: "harness exited early (code=1 signal=null)", unsent: true }]);
+		await session.close();
+	});
+
 	it("Given the harness switches mode itself, When the old mode is asked for again, Then set_mode is sent", async () => {
 		const { child, sent, notify } = modalChild({
 			sessionId: "s1",
@@ -1660,7 +1671,7 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		await vi.waitFor(() => expect(alive(seen.pid)).toBe(false), { timeout: 10_000, interval: 10 });
 		const after: AcpStreamItem[] = [];
 		for await (const item of session.prompt("again")) after.push(item);
-		expect(after).toEqual([{ kind: "error", message: "ACP session closed" }]);
+		expect(after).toEqual([{ kind: "error", message: "ACP session closed", unsent: true }]);
 	}, 15_000);
 
 	it("cancel() alone arms no grace: a turn the agent ignores stays open, and the session stays open (steer's send now)", async () => {
