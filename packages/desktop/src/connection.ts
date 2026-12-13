@@ -144,7 +144,7 @@ export const SIGN_IN_REFUSED =
 export const connectFailedDialog = (host: string, reason: string): Dialog =>
 	dialog(
 		`Can't connect to ${host}`,
-		`${reason} This app saved nothing; if that server now lists a new device, remove it in its Settings → Devices.`,
+		`${reason} This app saved nothing, but the link may be used up: there, run \`pl pair --operator\` for a new one, and if that server now lists a new device, remove it in its Settings → Devices.`,
 	);
 
 export const cantConnectDialog = (host: string, reason: string): Dialog =>
