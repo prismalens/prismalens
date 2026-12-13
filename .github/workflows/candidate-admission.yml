@@ -125,7 +125,7 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '[.[] | {tag: .tag_name, isPrerelease: .prerelease, isDraft: .draft, assets: [.assets[].name]}]' > "$RUNNER_TEMP/published.json"
-      - name: 0.5.11 home fixture
+      - name: Restore the 0.5.11 home fixture
         id: legacy-home
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
