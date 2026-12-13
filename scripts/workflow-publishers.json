@@ -249,11 +249,6 @@
 				"env": null
 			},
 			{
-				"run": "set -euo pipefail\nprev=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))][0].tagName // empty')\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
-				"cwd": ".",
-				"env": null
-			},
-			{
 				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
 				"with": null,
 				"env": null
@@ -272,20 +267,38 @@
 				"env": null
 			},
 			{
-				"run": "set -euo pipefail\ndate=$(gh api \"repos/$REPO/actions/runs/$RUN_ID\" --jq .created_at | cut -c1-10 | tr -d -)\nbase=$(jq -r '.packages[\".\"][\"release-as\"] // empty' release-please-config.json)\nversion=$(node scripts/nightly-version.mjs --stable \"$(jq -r '.\".\"' .release-please-manifest.json)\" \\\n  ${base:+--base \"$base\"} --date \"$date\" --run \"$RUN_NUMBER\" ${ABOVE:+--above \"$ABOVE\"} --write packages/cli/package.json)\necho \"version=$version\" >> \"$GITHUB_OUTPUT\"\necho \"Nightly $version from $SHA\" >> \"$GITHUB_STEP_SUMMARY\"",
+				"run": "set -eu\nexists=false\n[ -z \"$VERSION\" ] || ! gh api \"repos/$REPO/git/refs/tags/v$VERSION\" >/dev/null 2>&1 || exists=true\nnode scripts/rehearsal-record.mjs check --rehearsal \"$REHEARSAL\" --tag \"$TAG\" --version \"$VERSION\" \\\n  --fault \"${FAULT:-none}\" --publish \"$PUBLISH\" --ref \"$REF\" --tag-exists \"$exists\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ inputs.tag }}",
+					"VERSION": "${{ inputs.version }}",
+					"FAULT": "${{ inputs.rehearsal-fault }}",
+					"PUBLISH": "${{ inputs.publish == true }}",
+					"REF": "${{ inputs.ref }}"
+				}
+			},
+			{
+				"run": "set -euo pipefail\nif [ \"$REHEARSAL\" = true ]; then echo \"new=true\" >> \"$GITHUB_OUTPUT\"; exit 0; fi\nprev=$(gh release list -R \"$REPO\" --limit 100 --json tagName,isPrerelease,isDraft \\\n  --jq '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | contains(\"-nightly.\")))][0].tagName // empty')\necho \"prev=$prev\" >> \"$GITHUB_OUTPUT\"\nif [ -n \"$prev\" ]; then\n  prev_sha=$(gh api \"repos/$REPO/commits/$prev\" --jq .sha)\n  if [ \"$prev_sha\" = \"$SHA\" ]; then\n    echo \"::notice::$prev already is $SHA; nothing to publish\"\n    echo \"new=false\" >> \"$GITHUB_OUTPUT\"\n    exit 0\n  fi\n  git merge-base --is-ancestor \"$prev_sha\" \"$SHA\" || { echo \"::error::$SHA is not ahead of $prev ($prev_sha)\"; exit 1; }\nfi\n# Nightlies live on GitHub only (#717): the newest published one orders the next version.\necho \"above=${prev#v}\" >> \"$GITHUB_OUTPUT\"\necho \"new=true\" >> \"$GITHUB_OUTPUT\"",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "set -euo pipefail\nif [ \"$REHEARSAL\" = true ]; then echo \"version=$INPUT_VERSION\" >> \"$GITHUB_OUTPUT\"; exit 0; fi\ndate=$(gh api \"repos/$REPO/actions/runs/$RUN_ID\" --jq .created_at | cut -c1-10 | tr -d -)\nbase=$(jq -r '.packages[\".\"][\"release-as\"] // empty' release-please-config.json)\nversion=$(node scripts/nightly-version.mjs --stable \"$(jq -r '.\".\"' .release-please-manifest.json)\" \\\n  ${base:+--base \"$base\"} --date \"$date\" --run \"$RUN_NUMBER\" ${ABOVE:+--above \"$ABOVE\"} --write packages/cli/package.json)\necho \"version=$version\" >> \"$GITHUB_OUTPUT\"\necho \"Nightly $version from $SHA\" >> \"$GITHUB_STEP_SUMMARY\"",
 				"cwd": ".",
 				"env": {
 					"RUN_ID": "${{ github.run_id }}",
 					"RUN_NUMBER": "${{ github.run_number }}",
-					"ABOVE": "${{ steps.since.outputs.above }}"
+					"ABOVE": "${{ steps.since.outputs.above }}",
+					"INPUT_VERSION": "${{ inputs.version }}"
 				}
 			},
 			{
-				"run": "set -eu\nif [ \"$(gh release view \"v$VERSION\" -R \"$REPO\" --json isDraft --jq .isDraft 2>/dev/null)\" = false ]; then\n  echo \"::notice::v$VERSION is already published\"\n  exit 0\nfi\ngh api \"repos/$REPO/git/refs/tags/v$VERSION\" >/dev/null 2>&1 ||\n  gh api \"repos/$REPO/git/refs\" -f ref=\"refs/tags/v$VERSION\" -f sha=\"$SHA\" >/dev/null\nif ! gh release view \"v$VERSION\" -R \"$REPO\" >/dev/null 2>&1; then\n  {\n    echo \"A build of main at $SHA, published because that night's proofs passed. It may migrate a workspace past the last stable release.\"\n    echo\n    echo \"Install the stable release (\\`npm install -g prismalens\\`), then switch with \\`pl upgrade --channel nightly\\`.\"\n    [ -z \"$PREV\" ] || { echo; echo \"Changes since $PREV: https://github.com/$REPO/compare/$PREV...$SHA\"; }\n  } > \"$RUNNER_TEMP/notes.md\"\n  gh release create \"v$VERSION\" -R \"$REPO\" --draft --prerelease --latest=false --verify-tag \\\n    --title \"Nightly $VERSION\" --notes-file \"$RUNNER_TEMP/notes.md\"\nfi\necho \"build=true\" >> \"$GITHUB_OUTPUT\"",
+				"run": "set -eu\nTAG=\"v$VERSION\"\n[ \"$REHEARSAL\" != true ] || TAG=\"$REHEARSAL_TAG\"\necho \"tag=$TAG\" >> \"$GITHUB_OUTPUT\"\nif [ \"$(gh release view \"$TAG\" -R \"$REPO\" --json isDraft --jq .isDraft 2>/dev/null)\" = false ]; then\n  echo \"::notice::$TAG is already published\"\n  exit 0\nfi\ngh api \"repos/$REPO/git/refs/tags/$TAG\" >/dev/null 2>&1 ||\n  gh api \"repos/$REPO/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" >/dev/null\nif ! gh release view \"$TAG\" -R \"$REPO\" >/dev/null 2>&1; then\n  {\n    echo \"A build of main at $SHA, published because that night's proofs passed. It may migrate a workspace past the last stable release.\"\n    echo\n    echo \"Install the stable release (\\`npm install -g prismalens\\`), then switch with \\`pl upgrade --channel nightly\\`.\"\n    [ -z \"$PREV\" ] || { echo; echo \"Changes since $PREV: https://github.com/$REPO/compare/$PREV...$SHA\"; }\n  } > \"$RUNNER_TEMP/notes.md\"\n  gh release create \"$TAG\" -R \"$REPO\" --draft --prerelease --latest=false --verify-tag \\\n    --title \"Nightly $VERSION\" --notes-file \"$RUNNER_TEMP/notes.md\"\nfi\necho \"build=true\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
 					"VERSION": "${{ steps.version.outputs.version }}",
-					"PREV": "${{ steps.since.outputs.prev }}"
+					"PREV": "${{ steps.since.outputs.prev }}",
+					"REHEARSAL_TAG": "${{ inputs.tag }}"
 				}
 			}
 		]
@@ -296,7 +309,7 @@
 		"call": {
 			"uses": "./.github/workflows/build-standalone-cli.yml",
 			"with": {
-				"release-tag": "v${{ needs.nightly-draft.outputs.version }}",
+				"release-tag": "${{ needs.nightly-draft.outputs.tag }}",
 				"version": "${{ needs.nightly-draft.outputs.version }}"
 			},
 			"secrets": null,
@@ -395,7 +408,7 @@
 				"run": "set -eu\n# Through the API, not a pattern download: a stray attachment must be seen (#1239).\ngh release view \"$TAG\" --json assets --jq '.assets[].name' --repo \"$GITHUB_REPOSITORY\" | LC_ALL=C sort > \"$RUNNER_TEMP/live-names.txt\"\nnode scripts/release-artifacts.mjs attached \"$VERSION\" \"$CHANNEL\" | LC_ALL=C sort > \"$RUNNER_TEMP/expected-names.txt\"\ndiff \"$RUNNER_TEMP/expected-names.txt\" \"$RUNNER_TEMP/live-names.txt\" || { echo \"::error::the draft's assets are not exactly the $CHANNEL set (< expected, > attached)\"; exit 1; }\nrm -rf \"$RUNNER_TEMP/inventory\" && mkdir -p \"$RUNNER_TEMP/inventory\"\ngh release download \"$TAG\" -D \"$RUNNER_TEMP/inventory\" --repo \"$GITHUB_REPOSITORY\"\nnode scripts/release-complete.mjs --full --dir \"$RUNNER_TEMP/inventory\" \"$VERSION\" --channel \"$CHANNEL\"\nactual=$(sha256sum \"$RUNNER_TEMP/inventory/SHA256SUMS\" | cut -d' ' -f1)\n[ \"$actual\" = \"$SUMS_SHA256\" ] || { echo \"::error::SHA256SUMS on the draft is $actual, not the attested $SUMS_SHA256\"; exit 1; }",
 				"cwd": ".",
 				"env": {
-					"TAG": "v${{ needs.nightly-draft.outputs.version }}",
+					"TAG": "${{ needs.nightly-draft.outputs.tag }}",
 					"GITHUB_REPOSITORY": "${{ github.repository }}",
 					"CHANNEL": "nightly",
 					"SUMS_SHA256": "${{ needs.nightly-sums.outputs.sums-sha256 }}"
@@ -407,6 +420,24 @@
 				"env": null
 			},
 			{
+				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"gh release edit $TAG --draft=false --prerelease --latest=false\"\nnode scripts/rehearsal-record.mjs record --step promote --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/promote.json\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ needs.nightly-draft.outputs.tag }}",
+					"SUMS": "${{ needs.nightly-sums.outputs.sums-sha256 }}",
+					"ADMISSION": "${{ needs.candidate-admission.outputs.sha256 }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "rehearsal-promote",
+					"path": "${{ runner.temp }}/rehearsal/promote.json",
+					"retention-days": 30
+				},
+				"env": null
+			},
+			{
 				"run": "node scripts/release-complete.mjs --full --public \"v$VERSION\" \"$VERSION\" --channel nightly",
 				"cwd": ".",
 				"env": {
@@ -414,8 +445,44 @@
 				}
 			},
 			{
+				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"release-complete --full --public $TAG\"\nnode scripts/rehearsal-record.mjs record --step public-check --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/public-check.json\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ needs.nightly-draft.outputs.tag }}",
+					"SUMS": "${{ needs.nightly-sums.outputs.sums-sha256 }}",
+					"ADMISSION": "${{ needs.candidate-admission.outputs.sha256 }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "rehearsal-public-check",
+					"path": "${{ runner.temp }}/rehearsal/public-check.json",
+					"retention-days": 30
+				},
+				"env": null
+			},
+			{
 				"run": "node scripts/prune-nightlies.mjs --keep 10",
 				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"prune-nightlies --keep 10: $(node scripts/prune-nightlies.mjs --keep 10 --dry-run | tr '\\n' ';')\"\nnode scripts/rehearsal-record.mjs record --step prune --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/prune.json\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ needs.nightly-draft.outputs.tag }}",
+					"SUMS": "${{ needs.nightly-sums.outputs.sums-sha256 }}",
+					"ADMISSION": "${{ needs.candidate-admission.outputs.sha256 }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "rehearsal-prune",
+					"path": "${{ runner.temp }}/rehearsal/prune.json",
+					"retention-days": 30
+				},
 				"env": null
 			}
 		]
@@ -542,7 +609,8 @@
 		"call": {
 			"uses": "./.github/workflows/build-standalone-cli.yml",
 			"with": {
-				"release-tag": "${{ needs.draft.outputs.tag }}"
+				"release-tag": "${{ needs.draft.outputs.tag }}",
+				"version": "${{ inputs.rehearsal && needs.draft.outputs.version || '' }}"
 			},
 			"secrets": null,
 			"permissions": {
@@ -557,7 +625,8 @@
 		"call": {
 			"uses": "./.github/workflows/build-desktop-app.yml",
 			"with": {
-				"release-tag": "${{ needs.draft.outputs.tag }}"
+				"release-tag": "${{ needs.draft.outputs.tag }}",
+				"version": "${{ inputs.rehearsal && needs.draft.outputs.version || '' }}"
 			},
 			"secrets": {
 				"ELECTRON_BUILDER_UPDATE_SIGN_KEY": "${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}"
@@ -666,6 +735,34 @@
 		"call": null,
 		"steps": [
 			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"path": ".rehearsal-tools",
+					"persist-credentials": false
+				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": {
+					"package_json_file": ".rehearsal-tools/package.json"
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".rehearsal-tools/.nvmrc"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo",
+				"cwd": ".rehearsal-tools",
+				"env": null
+			},
+			{
 				"run": "set -eu\ntest -n \"$SUMS_SHA256\" || { echo \"missing sums sha256 output\"; exit 1; }\nmkdir -p \"$RUNNER_TEMP/verify-sums\"\ngh release download \"$TAG\" -p SHA256SUMS -D \"$RUNNER_TEMP/verify-sums\" --clobber --repo \"$GITHUB_REPOSITORY\"\nactual=$(sha256sum \"$RUNNER_TEMP/verify-sums/SHA256SUMS\" | cut -d' ' -f1)\n[ \"$actual\" = \"$SUMS_SHA256\" ] || { echo \"SHA256SUMS changed after sums job: $actual != $SUMS_SHA256\"; exit 1; }\ngh release view \"$TAG\" --json assets --jq '.assets[] | \"\\(.digest // \"\")  \\(.name)\"' --repo \"$GITHUB_REPOSITORY\" > \"$RUNNER_TEMP/verify-sums/live-digests.txt\"\nwhile IFS=' ' read -r hash name; do\n  [ -n \"$hash\" ] || continue\n  name=\"${name#\\*}\"\n  grep -Fqx \"sha256:$hash  $name\" \"$RUNNER_TEMP/verify-sums/live-digests.txt\" || {\n    echo \"live draft asset digest mismatch for $name (expected sha256:$hash)\"\n    exit 1\n  }\ndone < \"$RUNNER_TEMP/verify-sums/SHA256SUMS\"\ngrep -Fqx \"sha256:$SUMS_SHA256  SHA256SUMS\" \"$RUNNER_TEMP/verify-sums/live-digests.txt\" || {\n  echo \"live draft SHA256SUMS digest mismatch (expected sha256:$SUMS_SHA256)\"\n  exit 1\n}\nexpected_count=$(grep -c '[^[:space:]]' \"$RUNNER_TEMP/verify-sums/SHA256SUMS\")\nlive_count=$(wc -l < \"$RUNNER_TEMP/verify-sums/live-digests.txt\" | tr -d ' ')\n[ \"$live_count\" -eq \"$((expected_count + 1))\" ] || {\n  echo \"unexpected extra or missing assets on live draft ($live_count != $((expected_count + 1)))\"\n  exit 1\n}",
 				"cwd": ".",
 				"env": {
@@ -690,6 +787,26 @@
 					"TAG": "${{ needs.draft.outputs.tag }}",
 					"LATEST": "${{ steps.latest.outputs.latest }}"
 				}
+			},
+			{
+				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"gh release edit $TAG --draft=false --latest=$LATEST\"\nnode .rehearsal-tools/scripts/rehearsal-record.mjs record --step promote --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/promote.json\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}",
+					"SUMS": "${{ needs.sums.outputs.sums-sha256 }}",
+					"ADMISSION": "${{ needs.candidate-admission.outputs.sha256 }}",
+					"LATEST": "${{ steps.latest.outputs.latest }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "rehearsal-promote",
+					"path": "${{ runner.temp }}/rehearsal/promote.json",
+					"retention-days": 30
+				},
+				"env": null
 			}
 		]
 	},
@@ -786,6 +903,53 @@
 					"NPM_CONFIG_PROVENANCE": "true",
 					"GH_TOKEN": ""
 				}
+			},
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"path": ".rehearsal-tools",
+					"persist-credentials": false
+				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": {
+					"package_json_file": ".rehearsal-tools/package.json"
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".rehearsal-tools/.nvmrc"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo",
+				"cwd": ".rehearsal-tools",
+				"env": null
+			},
+			{
+				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"pack-launcher --publish --tarball $(ls launcher/prismalens-*.tgz) (prismalens@$VERSION)\"\nnode .rehearsal-tools/scripts/rehearsal-record.mjs record --step npm-publish --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/npm-publish.json\"",
+				"cwd": ".",
+				"env": {
+					"TAG": "${{ needs.draft.outputs.tag }}",
+					"VERSION": "${{ needs.draft.outputs.version }}",
+					"SUMS": "${{ needs.sums.outputs.sums-sha256 }}",
+					"ADMISSION": "${{ needs.candidate-admission.outputs.sha256 }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "rehearsal-npm-publish",
+					"path": "${{ runner.temp }}/rehearsal/npm-publish.json",
+					"retention-days": 30
+				},
+				"env": null
 			}
 		]
 	},
@@ -1180,7 +1344,7 @@
 				"run": "for stage in $STAGES; do\n  case \"$stage\" in failure | cancelled) PUBLISH=$stage; break ;; esac\ndone\necho \"result=$PUBLISH\" >> \"$GITHUB_OUTPUT\"",
 				"cwd": ".",
 				"env": {
-					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }} ${{ needs.nightly-package-managers.result }}",
+					"STAGES": "${{ needs.nightly-draft.result }} ${{ needs.nightly-standalone.result }} ${{ needs.nightly-desktop.result }} ${{ needs.nightly-sums.result }} ${{ needs.candidate-admission.result }} ${{ needs.nightly-package-managers.result }}",
 					"PUBLISH": "${{ needs.publish.result }}"
 				}
 			},
@@ -1225,7 +1389,7 @@
 		"call": {
 			"uses": "./.github/workflows/build-desktop-app.yml",
 			"with": {
-				"release-tag": "v${{ needs.nightly-draft.outputs.version }}",
+				"release-tag": "${{ needs.nightly-draft.outputs.tag }}",
 				"version": "${{ needs.nightly-draft.outputs.version }}",
 				"channel": "nightly"
 			},
@@ -1263,5 +1427,171 @@
 				"env": null
 			}
 		]
+	},
+	{
+		"file": "candidate-admission.yml",
+		"job": "verdict",
+		"call": null,
+		"steps": [
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"persist-credentials": false
+				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": null,
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".nvmrc",
+					"cache": "pnpm"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+				"with": {
+					"pattern": "admission-row-*",
+					"path": "rows"
+				},
+				"env": null
+			},
+			{
+				"run": "set -eu\nmkdir -p rows \"$RUNNER_TEMP/sums\"\ngh release download \"$TAG\" -p SHA256SUMS -D \"$RUNNER_TEMP/sums\" --clobber --repo \"$GITHUB_REPOSITORY\"\ngh api \"repos/$GITHUB_REPOSITORY/releases?per_page=100\" \\\n  --jq '[.[] | {tag: .tag_name, isPrerelease: .prerelease, isDraft: .draft, assets: [.assets[].name]}]' > \"$RUNNER_TEMP/published.json\"\nargs=\"\"\nfor job in $ENABLED; do args=\"$args --enabled $job\"; done\nstatus=0\n# shellcheck disable=SC2086\nreason=$(node scripts/admission-rows.mjs verdict --channel \"$CHANNEL\" --version \"$VERSION\" --tag \"$TAG\" \\\n  --sums-sha256 \"$SUMS_SHA256\" --sums \"$RUNNER_TEMP/sums/SHA256SUMS\" --rows rows \\\n  --published \"$RUNNER_TEMP/published.json\" --out admission.json $args) || status=$?\n[ -s admission.json ] || { echo \"::error::the verdict wrote no admission.json\"; exit 1; }\ndigest=$(sha256sum admission.json | cut -d' ' -f1)\n{ echo \"reason=$reason\"; echo \"sha256=$digest\"; } >> \"$GITHUB_OUTPUT\"\nline=\"Admission: $reason, sha256:$digest, $RUN_URL\"\necho \"$line\" >> \"$GITHUB_STEP_SUMMARY\"\njq -r '.findings[]' admission.json | sed 's/^/- /' >> \"$GITHUB_STEP_SUMMARY\"\n# The verdict joins the draft's notes, so the release page says what admitted it.\ngh release view \"$TAG\" --json body --jq .body --repo \"$GITHUB_REPOSITORY\" | grep -v '^Admission: ' > \"$RUNNER_TEMP/notes.md\" || true\nprintf '\\n%s\\n' \"$line\" >> \"$RUNNER_TEMP/notes.md\"\ngh release edit \"$TAG\" --notes-file \"$RUNNER_TEMP/notes.md\" --repo \"$GITHUB_REPOSITORY\"\n[ \"$status\" -eq 0 ] || { echo \"::error::$line\"; exit \"$status\"; }",
+				"cwd": ".",
+				"env": {
+					"SUMS_SHA256": "${{ inputs.sums-sha256 }}",
+					"ENABLED": "${{ inputs.enabled }}",
+					"RUN_URL": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+				}
+			},
+			{
+				"uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+				"with": {
+					"name": "candidate-admission",
+					"path": "admission.json",
+					"if-no-files-found": "ignore",
+					"retention-days": 90
+				},
+				"env": null
+			}
+		]
+	},
+	{
+		"file": "nightly.yml",
+		"job": "candidate-admission",
+		"call": {
+			"uses": "./.github/workflows/candidate-admission.yml",
+			"with": {
+				"channel": "nightly",
+				"tag": "${{ needs.nightly-draft.outputs.tag }}",
+				"version": "${{ needs.nightly-draft.outputs.version }}",
+				"sums-sha256": "${{ needs.nightly-sums.outputs.sums-sha256 }}",
+				"enabled": "${{ vars.NIGHTLY_PACKAGE_MANAGERS == 'true' && 'nightly-package-managers' || '' }}",
+				"fault": "${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}"
+			},
+			"secrets": null,
+			"permissions": {
+				"contents": "write"
+			}
+		},
+		"steps": []
+	},
+	{
+		"file": "release.yml",
+		"job": "draft",
+		"call": null,
+		"steps": [
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "${{ github.sha }}",
+					"persist-credentials": false
+				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": null,
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".nvmrc",
+					"cache": "pnpm"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "set -eu\nexists=false\n[ -z \"$VERSION\" ] || ! gh api \"repos/$GITHUB_REPOSITORY/git/refs/tags/v$VERSION\" >/dev/null 2>&1 || exists=true\nnode scripts/rehearsal-record.mjs check --rehearsal \"$REHEARSAL\" --tag \"$TAG\" --version \"$VERSION\" \\\n  --fault \"${FAULT:-none}\" --publish \"$DRY_RUN\" --ref \"\" --tag-exists \"$exists\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"REHEARSAL": "${{ inputs.rehearsal == true }}",
+					"TAG": "${{ inputs.rehearsal && inputs.tag || '' }}",
+					"VERSION": "${{ inputs.version }}",
+					"FAULT": "${{ inputs.rehearsal-fault }}",
+					"DRY_RUN": "${{ inputs.dry-run == true }}"
+				}
+			},
+			{
+				"run": "set -eu\ngh api \"repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG\" >/dev/null 2>&1 ||\n  gh api \"repos/$GITHUB_REPOSITORY/git/refs\" -f ref=\"refs/tags/$TAG\" -f sha=\"$SHA\" >/dev/null\ngh release view \"$TAG\" --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1 ||\n  gh release create \"$TAG\" --repo \"$GITHUB_REPOSITORY\" --draft --prerelease --latest=false --verify-tag \\\n    --title \"Rehearsal $VERSION\" --notes \"A release rehearsal of $SHA (#1468); never published.\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ inputs.tag }}",
+					"VERSION": "${{ inputs.version }}",
+					"SHA": "${{ github.sha }}"
+				}
+			},
+			{
+				"run": "if [ -n \"$REHEARSAL_VERSION\" ]; then\n  { echo \"tag=$TAG\"; echo \"version=$REHEARSAL_VERSION\"; echo \"latest=false\"; } >> \"$GITHUB_OUTPUT\"\n  exit 0\nfi\ndraft=$(gh release view \"$TAG\" --json isDraft --jq .isDraft --repo \"$GITHUB_REPOSITORY\")\nif [ \"$DRY_RUN\" != \"true\" ] && [ \"$draft\" != \"true\" ]; then echo \"::error::$TAG is not a draft release\"; exit 1; fi\nversion=\"${TAG#v}\"\ncurrent=$(gh api \"repos/$GITHUB_REPOSITORY/releases/latest\" --jq .tag_name 2>/dev/null || true)\ncase \"$current\" in v[0-9]*) ;; *) current=\"\" ;; esac\nnewest=$(printf '%s\\n%s\\n' \"${current#v}\" \"$version\" | sort -V | tail -1)\nlatest=$([ \"$newest\" = \"$version\" ] && echo true || echo false)\necho \"$TAG: version $version, current latest ${current:-none}, becomes latest: $latest\"\n{ echo \"tag=$TAG\"; echo \"version=$version\"; echo \"latest=$latest\"; } >> \"$GITHUB_OUTPUT\"",
+				"cwd": ".",
+				"env": {
+					"GH_TOKEN": "${{ github.token }}",
+					"TAG": "${{ inputs.tag || needs.release-please.outputs.tag }}",
+					"DRY_RUN": "${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}",
+					"REHEARSAL_VERSION": "${{ inputs.rehearsal && inputs.version || '' }}"
+				}
+			}
+		]
+	},
+	{
+		"file": "release.yml",
+		"job": "candidate-admission",
+		"call": {
+			"uses": "./.github/workflows/candidate-admission.yml",
+			"with": {
+				"channel": "release",
+				"tag": "${{ needs.draft.outputs.tag }}",
+				"version": "${{ needs.draft.outputs.version }}",
+				"sums-sha256": "${{ needs.sums.outputs.sums-sha256 }}",
+				"enabled": "npm package-managers",
+				"fault": "${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
+				"launcher-artifact": "release-launcher"
+			},
+			"secrets": null,
+			"permissions": {
+				"contents": "write"
+			}
+		},
+		"steps": []
 	}
 ]

@@ -13,6 +13,23 @@ on:
         type: boolean
         required: false
         default: false
+      # A rehearsal (#1468) drafts `tag` (rehearsal-*) at the dispatched commit and runs the whole release;
+      # every public write only records what it would have done.
+      rehearsal:
+        description: "Rehearse the release on a rehearsal-* tag"
+        type: boolean
+        required: false
+        default: false
+      version:
+        description: "Rehearsal only: the prerelease version to build"
+        type: string
+        required: false
+      rehearsal-fault:
+        description: "Rehearsal only: a fault admission must refuse"
+        type: choice
+        options: [none, missing-row, digest-mismatch]
+        required: false
+        default: none
 permissions:
   contents: read
 concurrency: release-${{ github.ref }}
@@ -53,9 +70,9 @@ jobs:
     needs: release-please
     if: >-
       (vars.RELEASE_ENABLED == 'true' && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.dry-run)
+      (github.event_name == 'workflow_dispatch' && (inputs.dry-run || inputs.rehearsal))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     outputs:
@@ -63,12 +80,56 @@ jobs:
       version: ${{ steps.r.outputs.version }}
       latest: ${{ steps.r.outputs.latest }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+      # Before anything is written: a rehearsal's inputs are well formed, and a real run carries none.
+      - name: Check the rehearsal inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.rehearsal == true }}
+          TAG: ${{ inputs.rehearsal && inputs.tag || '' }}
+          VERSION: ${{ inputs.version }}
+          FAULT: ${{ inputs.rehearsal-fault }}
+          DRY_RUN: ${{ inputs.dry-run == true }}
+        run: |
+          set -eu
+          exists=false
+          [ -z "$VERSION" ] || ! gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/v$VERSION" >/dev/null 2>&1 || exists=true
+          node scripts/rehearsal-record.mjs check --rehearsal "$REHEARSAL" --tag "$TAG" --version "$VERSION" \
+            --fault "${FAULT:-none}" --publish "$DRY_RUN" --ref "" --tag-exists "$exists"
+      - name: Draft the rehearsal release
+        if: inputs.rehearsal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 ||
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --verify-tag \
+              --title "Rehearsal $VERSION" --notes "A release rehearsal of $SHA (#1468); never published."
       - id: r
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+          REHEARSAL_VERSION: ${{ inputs.rehearsal && inputs.version || '' }}
         run: |
+          if [ -n "$REHEARSAL_VERSION" ]; then
+            { echo "tag=$TAG"; echo "version=$REHEARSAL_VERSION"; echo "latest=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           draft=$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")
           if [ "$DRY_RUN" != "true" ] && [ "$draft" != "true" ]; then echo "::error::$TAG is not a draft release"; exit 1; fi
           version="${TAG#v}"
@@ -85,6 +146,7 @@ jobs:
     uses: ./.github/workflows/build-standalone-cli.yml
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
+      version: ${{ inputs.rehearsal && needs.draft.outputs.version || '' }}
     permissions:
       contents: write
 
@@ -96,6 +158,7 @@ jobs:
       ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY }}
     with:
       release-tag: ${{ needs.draft.outputs.tag }}
+      version: ${{ inputs.rehearsal && needs.draft.outputs.version || '' }}
     permissions:
       contents: write
 
@@ -469,7 +532,8 @@ jobs:
 
   # After publishing, so an R2 outage never holds a release: until the mirror has it, clients fall back to GitHub.
   mirror:
-    needs: [draft, publish-release]
+    needs: [draft, sums, candidate-admission, publish-release]
+    if: '!startsWith(needs.draft.outputs.tag, ''rehearsal-'')'
     uses: ./.github/workflows/mirror-release.yml
     with:
       tag: ${{ needs.draft.outputs.tag }}
@@ -477,10 +541,75 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
+  # A rehearsal's mirror and mirror-notes: what they would have uploaded and edited.
+  mirror-rehearsal:
+    name: "Rehearsal: record the mirror"
+    needs: [draft, sums, candidate-admission, publish-release]
+    if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .rehearsal-tools
+          persist-credentials: false
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: .rehearsal-tools/package.json
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .rehearsal-tools/.nvmrc
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        working-directory: .rehearsal-tools
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+      - name: "Rehearsal: record mirror"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS: ${{ needs.sums.outputs.sums-sha256 }}
+          ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          would="mirror-release $TAG to downloads.prismalens.io"
+          node .rehearsal-tools/scripts/rehearsal-record.mjs record --step mirror --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
+            --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/mirror.json"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-mirror
+          path: ${{ runner.temp }}/rehearsal/mirror.json
+          retention-days: 30
+      - name: "Rehearsal: record mirror-notes"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS: ${{ needs.sums.outputs.sums-sha256 }}
+          ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          would="release-notes --check-mirror for $TAG"
+          node .rehearsal-tools/scripts/rehearsal-record.mjs record --step mirror-notes --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
+            --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/mirror-notes.json"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-mirror-notes
+          path: ${{ runner.temp }}/rehearsal/mirror-notes.json
+          retention-days: 30
+
   # Once the R2 mirror succeeds, switch the Install table links to downloads.prismalens.io.
   mirror-notes:
     name: Point release notes at the R2 mirror
     needs: [draft, publish-release, mirror]
+    if: '!startsWith(needs.draft.outputs.tag, ''rehearsal-'')'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -548,11 +677,28 @@ jobs:
             exit 1
           fi
 
+  # Every distributed install owner installs and boots the draft's exact bytes first (#1468).
+  candidate-admission:
+    name: Candidate admission
+    needs: [draft, sums, launcher]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
+    uses: ./.github/workflows/candidate-admission.yml
+    permissions:
+      contents: write
+    with:
+      channel: release
+      tag: ${{ needs.draft.outputs.tag }}
+      version: ${{ needs.draft.outputs.version }}
+      sums-sha256: ${{ needs.sums.outputs.sums-sha256 }}
+      enabled: npm package-managers
+      fault: ${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}
+      launcher-artifact: release-launcher
+
   # The release publishes once its proofs pass: npm's launcher downloads from it, and a draft's assets are not public (#717).
   publish-release:
     name: Publish the release
-    needs: [draft, sums, inventory, upgrade-chain, release-side-checks, windows-draft-install]
-    if: github.event_name != 'workflow_dispatch' || !inputs.dry-run
+    needs: [draft, sums, inventory, upgrade-chain, release-side-checks, windows-draft-install, candidate-admission]
+    if: (github.event_name != 'workflow_dispatch' || !inputs.dry-run) && needs.candidate-admission.outputs.reason == 'admitted'
     # The `publish` environment is the live hold on every public write: parked, it admits no branch,
     # so this job, npm and package-managers never start, even on a re-run (RELEASING.md).
     environment: publish
@@ -568,6 +714,23 @@ jobs:
     outputs:
       latest: ${{ steps.latest.outputs.latest }}
     steps:
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .rehearsal-tools
+          persist-credentials: false
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: .rehearsal-tools/package.json
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .rehearsal-tools/.nvmrc
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        working-directory: .rehearsal-tools
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
       - name: Verify draft assets still match attested SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
@@ -612,15 +775,37 @@ jobs:
           echo "$VERSION: current latest ${current:-none}, becomes latest: $latest"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
       # A PAT, so `release: published` starts cross-os-smoke; GITHUB_TOKEN events start nothing.
-      - env:
+      - if: '!startsWith(needs.draft.outputs.tag, ''rehearsal-'')'
+        env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT || github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
           LATEST: ${{ steps.latest.outputs.latest }}
         run: gh release edit "$TAG" --draft=false "--latest=$LATEST" --repo "$GITHUB_REPOSITORY"
+      - name: "Rehearsal: record promote"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS: ${{ needs.sums.outputs.sums-sha256 }}
+          ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
+          LATEST: ${{ steps.latest.outputs.latest }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          would="gh release edit $TAG --draft=false --latest=$LATEST"
+          node .rehearsal-tools/scripts/rehearsal-record.mjs record --step promote --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
+            --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/promote.json"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-promote
+          path: ${{ runner.temp }}/rehearsal/promote.json
+          retention-days: 30
 
   npm:
     name: Publish to npm
-    needs: [draft, publish-release, launcher, upgrade-chain, release-side-checks]
+    needs: [draft, sums, candidate-admission, publish-release, launcher, upgrade-chain, release-side-checks]
+    if: needs.candidate-admission.outputs.reason == 'admitted'
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -657,7 +842,7 @@ jobs:
       # The launcher the proofs ran, published as packed: pack-launcher refuses unless the public release
       # holds the digests it pins. An older version finished after a newer one must not take npm's
       # `latest`; provenance is required, so a publish that cannot make it fails closed (#906).
-      - if: steps.npm.outputs.published != 'true'
+      - if: steps.npm.outputs.published != 'true' && !startsWith(needs.draft.outputs.tag, 'rehearsal-')
         env:
           TARBALL: launcher/prismalens-${{ needs.draft.outputs.version }}.tgz
           LATEST: ${{ needs.publish-release.outputs.latest }}
@@ -671,6 +856,42 @@ jobs:
           tag=previous
           if [ "$LATEST" = true ] && [ "$newest" = "$VERSION" ]; then tag=latest; fi
           node scripts/pack-launcher.mjs --publish --tarball "$TARBALL" --tag "$tag"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .rehearsal-tools
+          persist-credentials: false
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: .rehearsal-tools/package.json
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .rehearsal-tools/.nvmrc
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        working-directory: .rehearsal-tools
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+      - name: "Rehearsal: record npm-publish"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS: ${{ needs.sums.outputs.sums-sha256 }}
+          ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          would="pack-launcher --publish --tarball $(ls launcher/prismalens-*.tgz) (prismalens@$VERSION)"
+          node .rehearsal-tools/scripts/rehearsal-record.mjs record --step npm-publish --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
+            --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/npm-publish.json"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-npm-publish
+          path: ${{ runner.temp }}/rehearsal/npm-publish.json
+          retention-days: 30
 
   package-managers:
     name: Update the Homebrew tap and Scoop bucket
@@ -678,8 +899,8 @@ jobs:
       group: package-managers
       cancel-in-progress: false
       queue: max
-    needs: [draft, publish-release]
-    if: needs.publish-release.outputs.latest == 'true'
+    needs: [draft, sums, candidate-admission, publish-release]
+    if: needs.publish-release.outputs.latest == 'true' && needs.candidate-admission.outputs.reason == 'admitted'
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -689,6 +910,7 @@ jobs:
           ref: ${{ needs.draft.outputs.tag }}
 
       - name: Write and push the formula and manifest
+        if: '!startsWith(needs.draft.outputs.tag, ''rehearsal-'')'
         env:
           GH_TOKEN: ${{ github.token }}
           PM_TOKEN: ${{ secrets.PACKAGE_MANAGERS_TOKEN }}
@@ -722,13 +944,59 @@ jobs:
           # The CLI, and the desktop app's own packages: a cask, and a Scoop manifest with a Start menu shortcut.
           publish prismalens/homebrew-tap "$m/Formula/prismalens.rb" Formula/prismalens.rb "$m/Casks/prismalens-app.rb" Casks/prismalens-app.rb
           publish prismalens/scoop-bucket "$m/bucket/prismalens.json" bucket/prismalens.json "$m/bucket/prismalens-app.json" bucket/prismalens-app.json
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .rehearsal-tools
+          persist-credentials: false
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: .rehearsal-tools/package.json
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .rehearsal-tools/.nvmrc
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        working-directory: .rehearsal-tools
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter prismalens-monorepo
+      - name: "Rehearsal: build the manifests the push would write"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          set -eu
+          gh release download "$TAG" --pattern SHA256SUMS --dir "$RUNNER_TEMP" --repo "$GITHUB_REPOSITORY"
+          node scripts/install/package-manifests.mjs --version "$VERSION" --sums "$RUNNER_TEMP/SHA256SUMS" --out "$RUNNER_TEMP/manifests"
+      - name: "Rehearsal: record managers-push"
+        if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          SUMS: ${{ needs.sums.outputs.sums-sha256 }}
+          ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/rehearsal"
+          would="push homebrew-tap and scoop-bucket: $(cd "$RUNNER_TEMP/manifests" && find . -type f | sort | tr '\n' ' ')"
+          node .rehearsal-tools/scripts/rehearsal-record.mjs record --step managers-push --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
+            --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/managers-push.json"
+      - if: startsWith(needs.draft.outputs.tag, 'rehearsal-')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-managers-push
+          path: ${{ runner.temp }}/rehearsal/managers-push.json
+          retention-days: 30
 
   # The real tap and bucket, as a user meets them (#920). The standalone workflow smokes a
   # formula and manifest built beside the archives; only this installs what was pushed.
   verify-install:
     name: Install from the real ${{ matrix.manager }}
     needs: [draft, publish-release, package-managers]
-    if: needs.publish-release.outputs.latest == 'true'
+    if: needs.publish-release.outputs.latest == 'true' && !startsWith(needs.draft.outputs.tag, 'rehearsal-')
     strategy:
       fail-fast: false
       matrix:
