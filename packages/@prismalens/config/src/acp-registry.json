@@ -153,7 +153,7 @@
 		"id": "dirac",
 		"name": "Dirac",
 		"description": "Reduces API costs by more than 50%, produces better and faster work. Uses Hash anchored parallel edits, AST manipulation and a whole lot of neat optimizations. Fully Open Source.",
-		"install": ["npx -y dirac-cli@0.6.6 --acp"]
+		"install": ["npx -y dirac-cli@0.6.7 --acp"]
 	},
 	{
 		"id": "factory-droid",
@@ -276,11 +276,11 @@
 		"name": "Kimchi",
 		"description": "Coding agent powered by multi-model orchestration",
 		"install": [
-			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_darwin_arm64.tar.gz",
-			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_darwin_amd64.tar.gz",
-			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_linux_arm64.tar.gz",
-			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_linux_amd64.tar.gz",
-			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.58.2/kimchi_windows_amd64.zip"
+			"darwin-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.59.0/kimchi_darwin_arm64.tar.gz",
+			"darwin-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.59.0/kimchi_darwin_amd64.tar.gz",
+			"linux-aarch64: https://github.com/getkimchi/kimchi/releases/download/v1.59.0/kimchi_linux_arm64.tar.gz",
+			"linux-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.59.0/kimchi_linux_amd64.tar.gz",
+			"windows-x86_64: https://github.com/getkimchi/kimchi/releases/download/v1.59.0/kimchi_windows_amd64.zip"
 		]
 	},
 	{
@@ -412,13 +412,13 @@
 		"name": "siGit Code",
 		"description": "Local-first coding agent. Runs entirely on your machine with optional on-device LLM inference via Onde.",
 		"install": [
-			"npx -y @smbcloud/sigit@1.7.11",
-			"darwin-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-macos-arm64.tar.gz",
-			"darwin-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-macos-amd64.tar.gz",
-			"linux-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-linux-arm64",
-			"linux-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-linux-amd64",
-			"windows-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-win-arm64.exe",
-			"windows-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.11/sigit-win-amd64.exe"
+			"npx -y @smbcloud/sigit@1.7.12",
+			"darwin-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-macos-arm64.tar.gz",
+			"darwin-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-macos-amd64.tar.gz",
+			"linux-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-linux-arm64",
+			"linux-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-linux-amd64",
+			"windows-aarch64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-win-arm64.exe",
+			"windows-x86_64: https://github.com/getsigit/sigit/releases/download/v1.7.12/sigit-win-amd64.exe"
 		]
 	},
 	{
