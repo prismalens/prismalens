@@ -82,6 +82,9 @@ vi.mock("electron", () => {
 		quit: () => {
 			h.calls.push("quit");
 		},
+		exit: (code: number) => {
+			h.calls.push(`exit:${code}`);
+		},
 		getVersion: () => "0.0.0-test",
 	});
 	const dialog = fallback({
@@ -241,6 +244,7 @@ describe("the desktop shell and the PrismaLens home", {
 	timeout: LOAD_TIMEOUT,
 }, () => {
 	it("refuses to move a 0.5 home with an unreadable lock and quits without relaunching", async () => {
+		delete process.env.PRISMALENS_DESKTOP_SMOKE;
 		const home = path.join(scratch, "legacy");
 		const lock = path.join(home, "prismalens.lock");
 		mkdirSync(home);
@@ -264,6 +268,46 @@ describe("the desktop shell and the PrismaLens home", {
 		expect(readdirSync(scratch).filter((name) => name.startsWith("legacy-0.5-"))).toEqual([]);
 		expect(h.calls).not.toContain("relaunch");
 	});
+
+	it.each(["legacy", "foreign"] as const)(
+		"reports a refused %s home to stderr and exits in smoke mode without changing it",
+		async (kind) => {
+			const home = path.join(scratch, kind);
+			mkdirSync(home);
+			const files = kind === "legacy"
+				? { "prismalens.db": "database", "prismalens.lock": "{broken" }
+				: { "notes.txt": "personal data" };
+			for (const [name, contents] of Object.entries(files)) {
+				writeFileSync(path.join(home, name), contents);
+			}
+			process.env.PRISMALENS_HOME = home;
+			const message = kind === "legacy"
+				? `${home} holds a PrismaLens 0.5 workspace, which 0.6.0 doesn't open. Nothing was changed. To start fresh, move it aside with "pl reset --set-aside" (renames it to ${home}-0.5-<yyyymmdd>), or set PRISMALENS_HOME to another folder. To keep using it, install PrismaLens 0.5 again.`
+				: `${home} isn't empty and isn't a PrismaLens home; choose a new or empty folder. Nothing was changed.`;
+			const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+			try {
+				await loadShell();
+				await fireReady();
+				await vi.waitFor(() => expect(h.calls.some((call) => call === "quit" || call.startsWith("exit:"))).toBe(true));
+
+				expect({
+					dialogs: [...named("showMessageBox:"), ...named("showErrorBox:")],
+					exits: named("exit:"),
+					relaunch: h.calls.includes("relaunch"),
+					quit: h.calls.includes("quit"),
+					stderr: stderr.mock.calls.map((call) => call[0]),
+					entries: readdirSync(home).sort(),
+					contents: Object.fromEntries(Object.keys(files).map((name) => [name, readFileSync(path.join(home, name), "utf8")])),
+					siblings: readdirSync(scratch).filter((name) => name.startsWith(`${kind}-0.5-`)),
+				}).toEqual({
+					dialogs: [], exits: ["exit:3"], relaunch: false, quit: false,
+					stderr: [`${message}\n`], entries: Object.keys(files).sort(), contents: files, siblings: [],
+				});
+			} finally {
+				stderr.mockRestore();
+			}
+		},
+	);
 
 	it("with PRISMALENS_HOME set, sets userData to <H>/desktop before requesting the single-instance lock and before ready", async () => {
 		const home = path.join(scratch, "home");
@@ -356,6 +400,7 @@ describe("the desktop shell and the PrismaLens home", {
 	});
 
 	it("with the retired PRISMALENS_WORKSPACE_DIR set, shows the R1 error box after ready, then quits, and never requests the lock or spawns", async () => {
+		delete process.env.PRISMALENS_DESKTOP_SMOKE;
 		const value = path.join(scratch, "old-workspace");
 		process.env.PRISMALENS_WORKSPACE_DIR = value;
 		unguarded();
@@ -383,6 +428,7 @@ describe("the desktop shell and the PrismaLens home", {
 	});
 
 	it("with the retired PRISMALENS_WORKSPACE_DIR set beside PRISMALENS_HOME, still shows the R1 error box after ready, then quits, and never requests the lock or spawns", async () => {
+		delete process.env.PRISMALENS_DESKTOP_SMOKE;
 		const value = path.join(scratch, "old-workspace");
 		process.env.PRISMALENS_WORKSPACE_DIR = value;
 		process.env.PRISMALENS_HOME = path.join(scratch, "home");
@@ -407,6 +453,30 @@ describe("the desktop shell and the PrismaLens home", {
 			`showErrorBox:${TITLE}|${retired(value)}`,
 			"quit",
 		]);
+	});
+
+	it("in smoke mode, refuses the retired workspace variable on stderr and exits without a dialog or spawn", async () => {
+		const value = path.join(scratch, "old-workspace");
+		process.env.PRISMALENS_WORKSPACE_DIR = value;
+		const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			await loadShell();
+			await fireReady();
+			await vi.waitFor(() => expect(h.calls).toContain("exit:3"));
+
+			expect({
+				dialogs: [...named("showMessageBox:"), ...named("showErrorBox:")],
+				exits: named("exit:"),
+				quit: h.calls.includes("quit"),
+				spawn: h.spawned,
+				stderr: stderr.mock.calls.map((call) => call[0]),
+			}).toEqual({
+				dialogs: [], exits: ["exit:3"], quit: false, spawn: null,
+				stderr: [`${retired(value)}\n`],
+			});
+		} finally {
+			stderr.mockRestore();
+		}
 	});
 });
 
