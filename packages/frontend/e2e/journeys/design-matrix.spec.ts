@@ -13,6 +13,7 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import {
 	apiOriginOf,
 	asHostBrowser,
@@ -405,6 +406,7 @@ test("design coverage matrix", async ({
 				const t0 = Date.now();
 				await visit(page, path, frame).catch(() => visit(page, path, frame));
 				const firstContentMs = Date.now() - t0;
+				if (path === "/_design") await galleryComplete(page);
 				await ready(page);
 				if (frame === "thread-page") await boxLoaded(page);
 				await page.waitForTimeout(400);
@@ -1330,6 +1332,7 @@ test("design kit states", async ({ page }) => {
 		]) {
 			await page.setViewportSize({ width: size.w, height: size.h });
 			await visit(page, "/_design", "design-gallery");
+			await galleryComplete(page);
 			const states = page.locator("[data-kit-state]");
 			await expect(states.first()).toBeVisible();
 			const sfx = `${size.w}-${t}`;
