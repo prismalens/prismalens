@@ -977,13 +977,19 @@ function simulate({
 	enabled = "true",
 	vars = { RELEASE_ENABLED: enabled },
 	ends = {},
+	reason = "admitted",
 }) {
 	const { jobs } = workflow(file);
 	const results = {};
 	const outputs = {
 		"release-please": { created: event === "push" ? "true" : "", pr: "" },
 		"publish-release": { latest: "true" },
-		"nightly-draft": { build: "true" },
+		"nightly-draft": {
+			build: "true",
+			tag: inputs.rehearsal ? "rehearsal-test" : "v1",
+		},
+		draft: { tag: inputs.rehearsal ? "rehearsal-test" : "v1" },
+		"candidate-admission": { reason },
 	};
 	const run = (id) => {
 		if (results[id]) return results[id];
@@ -998,7 +1004,7 @@ function simulate({
 			STATUS_FUNCTION.test(written) ? written : `success() && (${written})`
 		)
 			.replace(/needs\.([\w-]+)/g, 'needs["$1"]')
-			.replace(/inputs\.dry-run/g, 'inputs["dry-run"]')
+			.replace(/inputs\.([\w]+-[\w-]+)/g, 'inputs["$1"]')
 			.replace(/!=/g, "!==")
 			.replace(/(?<![!=])==(?!=)/g, "===");
 		const yes = new Function(
@@ -1010,6 +1016,7 @@ function simulate({
 			"success",
 			"cancelled",
 			"failure",
+			"startsWith",
 			`return Boolean(${expression});`,
 		)(
 			needs,
@@ -1020,6 +1027,7 @@ function simulate({
 			() => succeeded,
 			() => false,
 			() => !succeeded,
+			(value, prefix) => String(value ?? "").startsWith(prefix),
 		);
 		results[id] = yes ? (ends[id] ?? "success") : "skipped";
 		return results[id];
@@ -1034,6 +1042,7 @@ const ran = (results) =>
 		.sort();
 
 const EVERY_RELEASE_JOB = [
+	"candidate-admission",
 	"desktop",
 	"draft",
 	"inventory",
@@ -1054,7 +1063,13 @@ const EVERY_RELEASE_JOB = [
 
 test("the dispatch takes a required tag and a boolean dry-run that is off by default", () => {
 	const { inputs } = workflow("release.yml").on.workflow_dispatch;
-	assert.deepEqual(Object.keys(inputs), ["tag", "dry-run"]);
+	assert.deepEqual(Object.keys(inputs), [
+		"tag",
+		"dry-run",
+		"rehearsal",
+		"version",
+		"rehearsal-fault",
+	]);
 	assert.equal(inputs.tag.required, true);
 	assert.deepEqual(
 		[inputs["dry-run"].type, inputs["dry-run"].required],
@@ -1083,9 +1098,14 @@ test("a dry run runs the Windows gate and nothing that builds, publishes or edit
 	]);
 	const { jobs } = workflow("release.yml");
 	const mutations = ran(results).flatMap((id) =>
-		runs(jobs[id]).filter((r) =>
-			/gh release (create|edit|upload|delete)|--publish|git push/.test(r),
-		),
+		(jobs[id].steps ?? [])
+			.filter((step) => !step.if || !step.if.includes("inputs.rehearsal"))
+			.map((step) => step.run ?? "")
+			.filter((r) =>
+				/gh release (create|edit|upload|delete)|pack-launcher\.mjs --publish|git push/.test(
+					r,
+				),
+			),
 	);
 	assert.deepEqual(mutations, []);
 });
@@ -1151,7 +1171,11 @@ const nightly = (event, { publish, inputs = {}, ref } = {}) =>
 			event,
 			ref,
 			inputs,
-			vars: { NIGHTLY_ENABLED: "true", NIGHTLY_PUBLISH: publish },
+			vars: {
+				NIGHTLY_ENABLED: "true",
+				NIGHTLY_PUBLISH: publish,
+				NIGHTLY_PACKAGE_MANAGERS: "true",
+			},
 		}),
 	);
 
@@ -1165,6 +1189,7 @@ const NIGHT_PROOFS = [
 	"windows-journeys",
 ];
 const NIGHT_PUBLICATION = [
+	"candidate-admission",
 	"nightly-desktop",
 	"nightly-draft",
 	"nightly-package-managers",
@@ -1263,6 +1288,7 @@ test("a failed Windows gate leaves publish-release, mirror, mirror-notes, npm, p
 		[
 			"mirror",
 			"mirror-notes",
+			"mirror-rehearsal",
 			"npm",
 			"package-managers",
 			"publish-release",
@@ -1302,6 +1328,7 @@ test("the Windows gate is a bounded windows-latest job after sums whose steps ca
 		"upgrade-chain",
 		"release-side-checks",
 		"windows-draft-install",
+		"candidate-admission",
 	]);
 	assert.deepEqual(
 		[gate, ...gate.steps].filter((s) => "continue-on-error" in s),
@@ -2496,21 +2523,30 @@ esac`);
 	};
 }
 
-test("publish-release verifies the draft before it reads `latest` or publishes, and no step can be skipped or forgiven", () => {
+test("publish-release verifies the draft before it reads latest or promotes, and neither verification nor latest can be skipped or forgiven", () => {
 	const { steps } = workflow("release.yml").jobs["publish-release"];
+	const verify = steps.findIndex(
+		(s) => s.name === "Verify draft assets still match attested SHA256SUMS",
+	);
+	const latest = steps.findIndex((s) => s.id === "latest");
+	const promote = steps.findIndex((s) =>
+		(s.run ?? "").startsWith('gh release edit "$TAG" --draft=false'),
+	);
 	assert.deepEqual(
-		steps.map((s) => s.name ?? s.id ?? s.run),
+		[verify >= 0, verify < latest, latest < promote],
+		[true, true, true],
+	);
+	assert.deepEqual(
 		[
-			"Verify draft assets still match attested SHA256SUMS",
-			"Is this the newest release now",
-			'gh release edit "$TAG" --draft=false "--latest=$LATEST" --repo "$GITHUB_REPOSITORY"',
+			steps[verify].if,
+			steps[latest].if,
+			steps[verify]["continue-on-error"],
+			steps[latest]["continue-on-error"],
+			steps[promote]["continue-on-error"],
 		],
+		[undefined, undefined, undefined, undefined, undefined],
 	);
-	assert.deepEqual(
-		steps.filter((s) => "if" in s || "continue-on-error" in s),
-		[],
-	);
-	assert.deepEqual(steps[0].env, {
+	assert.deepEqual(steps[verify].env, {
 		GH_TOKEN: "${{ github.token }}",
 		TAG: "${{ needs.draft.outputs.tag }}",
 		SUMS_SHA256: "${{ needs.sums.outputs.sums-sha256 }}",
@@ -2659,7 +2695,9 @@ test("a failed inventory leaves publish-release and everything after it skipped,
 });
 
 test("publish-release still verifies the live SHA256SUMS digest against the sums job's attested output before anything else", () => {
-	const first = workflow("release.yml").jobs["publish-release"].steps[0];
+	const first = workflow("release.yml").jobs["publish-release"].steps.find(
+		(s) => s.name === "Verify draft assets still match attested SHA256SUMS",
+	);
 	assert.deepEqual(
 		[first.name, first.env.SUMS_SHA256],
 		[
@@ -2881,14 +2919,17 @@ test("sums writes the manifest, then SHA256SUMS over it, checks the whole set ex
 
 test("nightly-sums runs the same exact check on the nightly channel before it uploads the manifest and SHA256SUMS, in that order", () => {
 	const { steps } = workflow("nightly.yml").jobs["nightly-sums"];
-	assert.deepEqual(steps.map((s) => s.name).filter(Boolean), [
-		"Download the payload",
-		"Write release-artifacts.json",
-		"Write SHA256SUMS",
-		"Every payload file is attached and in SHA256SUMS",
-		"Upload release-artifacts.json, then SHA256SUMS",
-		"Note the unlinked installers",
-	]);
+	assert.deepEqual(
+		steps.map((s) => s.name).filter((n) => n && !n.startsWith("Rehearsal:")),
+		[
+			"Download the payload",
+			"Write release-artifacts.json",
+			"Write SHA256SUMS",
+			"Every payload file is attached and in SHA256SUMS",
+			"Upload release-artifacts.json, then SHA256SUMS",
+			"Note the unlinked installers",
+		],
+	);
 	assert.equal(
 		stepOf(
 			"nightly.yml",
@@ -2915,12 +2956,12 @@ test("the nightly builds the desktop stage on the nightly channel with its versi
 		[
 			"./.github/workflows/build-desktop-app.yml",
 			{
-				"release-tag": "v${{ needs.nightly-draft.outputs.version }}",
+				"release-tag": "${{ needs.nightly-draft.outputs.tag }}",
 				version: "${{ needs.nightly-draft.outputs.version }}",
 				channel: "nightly",
 			},
 			["nightly-draft", "nightly-standalone", "nightly-desktop"],
-			["nightly-draft", "nightly-sums"],
+			["nightly-draft", "nightly-sums", "candidate-admission"],
 			true,
 			true,
 		],
@@ -2929,12 +2970,17 @@ test("the nightly builds the desktop stage on the nightly channel with its versi
 
 test("the nightly publishes only after the inventory step and checks it as a stranger after, in that order", () => {
 	const { steps } = workflow("nightly.yml").jobs.publish;
-	assert.deepEqual(steps.map((s) => s.name).filter(Boolean), [
-		INVENTORY,
-		"Publish the prerelease",
-		"The published prerelease is complete to a stranger",
-		"Keep the newest 10 nightly prereleases",
-	]);
+	assert.deepEqual(
+		steps
+			.map((s) => s.name)
+			.filter((name) => name && !name.startsWith("Rehearsal:")),
+		[
+			INVENTORY,
+			"Publish the prerelease",
+			"The published prerelease is complete to a stranger",
+			"Keep the newest 10 nightly prereleases",
+		],
+	);
 	assert.equal(
 		stepOf(
 			"nightly.yml",
@@ -3754,5 +3800,303 @@ test("the desktop build restores @electron/get's default cache, which electron-b
 					"::error::pnpm-lock.yaml names no electron or electron-builder version",
 			},
 		],
+	);
+});
+
+const WRITE_JOBS = {
+	"nightly.yml": ["publish", "nightly-package-managers"],
+	"release.yml": [
+		"publish-release",
+		"npm",
+		"package-managers",
+		"mirror",
+		"mirror-rehearsal",
+	],
+};
+
+test("rehearsal recorders have complementary real steps and artifact uploads, and mirror jobs have complementary conditions", () => {
+	const cases = [
+		["nightly.yml", "publish", "promote", "Publish the prerelease"],
+		[
+			"nightly.yml",
+			"publish",
+			"public-check",
+			"The published prerelease is complete to a stranger",
+		],
+		[
+			"nightly.yml",
+			"publish",
+			"prune",
+			"Keep the newest 10 nightly prereleases",
+		],
+		[
+			"nightly.yml",
+			"nightly-package-managers",
+			"managers-push",
+			"Publish nightly manifests from the verified release checksums",
+		],
+		["release.yml", "publish-release", "promote", null],
+		["release.yml", "npm", "npm-publish", null],
+		[
+			"release.yml",
+			"package-managers",
+			"managers-push",
+			"Write and push the formula and manifest",
+		],
+	];
+	const pairs = cases.map(([file, job, id, name]) => {
+		const steps = workflow(file).jobs[job].steps;
+		const record = steps.findIndex((s) => s.name === `Rehearsal: record ${id}`);
+		const real = name
+			? steps.find((s) => s.name === name)
+			: steps.find((s) =>
+					id === "promote"
+						? (s.run ?? "").startsWith('gh release edit "$TAG" --draft=false')
+						: (s.run ?? "").includes("pack-launcher.mjs --publish"),
+				);
+		return [
+			file,
+			job,
+			id,
+			record >= 0 && real?.if === `!${steps[record].if}`,
+			steps[record]?.run.includes("rehearsal-record.mjs record"),
+			steps[record + 1]?.with?.name === `rehearsal-${id}`,
+		];
+	});
+	assert.deepEqual(
+		pairs,
+		cases.map(([file, job, id]) => [file, job, id, true, true, true]),
+	);
+	const { mirror, "mirror-rehearsal": rehearsal } =
+		workflow("release.yml").jobs;
+	assert.deepEqual(mirror.needs, rehearsal.needs);
+	assert.equal(mirror.if, `!${rehearsal.if}`);
+	assert.deepEqual(
+		rehearsal.steps
+			.filter((s) => s.name?.startsWith("Rehearsal: record "))
+			.map((s) => s.name),
+		["Rehearsal: record mirror", "Rehearsal: record mirror-notes"],
+	);
+});
+
+test("all publication jobs require candidate admission directly or through publish-release", () => {
+	const observed = Object.entries(WRITE_JOBS).flatMap(([file, ids]) => {
+		const jobs = workflow(file).jobs;
+		return ids.map((id) => [
+			file,
+			id,
+			jobs[id].needs.includes("candidate-admission"),
+			(jobs[id].if ?? "").includes(
+				"needs.candidate-admission.outputs.reason == 'admitted'",
+			) ||
+				((jobs[id].needs ?? []).includes("publish-release") &&
+					jobs["publish-release"].if.includes(
+						"needs.candidate-admission.outputs.reason == 'admitted'",
+					)),
+		]);
+	});
+	assert.deepEqual(
+		observed,
+		Object.entries(WRITE_JOBS).flatMap(([file, ids]) =>
+			ids.map((id) => [file, id, true, true]),
+		),
+	);
+});
+
+test("publication write steps are guarded for real tags or explicitly listed rehearsal artifacts", () => {
+	const exceptions = new Set([
+		"nightly.yml:publish:rehearsal-promote",
+		"nightly.yml:publish:rehearsal-public-check",
+		"nightly.yml:publish:rehearsal-prune",
+		"nightly.yml:nightly-package-managers:rehearsal-managers-push",
+		"release.yml:publish-release:rehearsal-promote",
+		"release.yml:npm:rehearsal-npm-publish",
+		"release.yml:package-managers:rehearsal-managers-push",
+		"release.yml:mirror-rehearsal:rehearsal-mirror",
+		"release.yml:mirror-rehearsal:rehearsal-mirror-notes",
+	]);
+	const bad = Object.entries(WRITE_JOBS).flatMap(([file, ids]) =>
+		ids.flatMap((id) =>
+			(workflow(file).jobs[id].steps ?? [])
+				.filter(
+					(s) =>
+						/gh release (edit|upload)|--publish|git(?: -C [^\s]+)? push|upload-artifact|mirror-release/.test(
+							`${s.run ?? ""} ${s.uses ?? ""}`,
+						) &&
+						!s.name?.startsWith("Rehearsal: record ") &&
+						!(s.if ?? "").includes("!startsWith(") &&
+						!exceptions.has(`${file}:${id}:${s.with?.name}`),
+				)
+				.map((s) => `${file}:${id}:${s.name ?? s.uses ?? s.run}`),
+		),
+	);
+	assert.deepEqual(bad, []);
+});
+
+test("admission verdict does not reference needs.plan", () => {
+	const verdict = workflow("candidate-admission.yml").jobs.verdict;
+	assert.doesNotMatch(JSON.stringify(verdict), /needs\.plan/);
+	const changed = structuredClone(verdict);
+	changed.env.PLAN = "${{ needs.plan.outputs.matrix }}";
+	assert.throws(
+		() => assert.doesNotMatch(JSON.stringify(changed), /needs\.plan/),
+		{ code: "ERR_ASSERTION" },
+	);
+});
+
+test("nightly and release call candidate admission with the same keys", () => {
+	const keys = (file) =>
+		Object.keys(workflow(file).jobs["candidate-admission"].with).sort();
+	assert.deepEqual(keys("nightly.yml"), keys("release.yml"));
+});
+
+test("nightly admission and package managers use the same package manager variable", () => {
+	const jobs = workflow("nightly.yml").jobs;
+	assert.equal(
+		jobs["candidate-admission"].with.enabled,
+		"${{ vars.NIGHTLY_PACKAGE_MANAGERS == 'true' && 'nightly-package-managers' || '' }}",
+	);
+	assert.match(
+		jobs["nightly-package-managers"].if,
+		/vars\.NIGHTLY_PACKAGE_MANAGERS == 'true'/,
+	);
+});
+
+test("rehearsal dispatches on any ref run admission and scheduled nights pass no rehearsal fault", () => {
+	const results = simulate({
+		file: "nightly.yml",
+		event: "workflow_dispatch",
+		ref: "refs/heads/feature",
+		inputs: { rehearsal: true, ref: "other" },
+		vars: {},
+	});
+	assert.deepEqual(
+		[results["nightly-draft"], results["candidate-admission"]],
+		["success", "success"],
+	);
+	const fault = workflow("nightly.yml").jobs["candidate-admission"].with.fault;
+	assert.equal(
+		fault,
+		"${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
+	);
+	assert.equal((false && "digest-mismatch") || "none", "none");
+});
+
+test("a non-admitted candidate skips all public release and nightly jobs", () => {
+	const release = simulate({ event: "push", reason: "missing-row" });
+	const night = simulate({
+		file: "nightly.yml",
+		event: "schedule",
+		reason: "digest-mismatch",
+		vars: {
+			NIGHTLY_ENABLED: "true",
+			NIGHTLY_PUBLISH: "true",
+			NIGHTLY_PACKAGE_MANAGERS: "true",
+		},
+	});
+	assert.deepEqual(
+		[
+			release["publish-release"],
+			release.npm,
+			release["package-managers"],
+			night.publish,
+			night["nightly-package-managers"],
+		],
+		["skipped", "skipped", "skipped", "skipped", "skipped"],
+	);
+});
+
+test("candidate admission calls carry the channel, draft tag, checksums and rehearsal fault", () => {
+	const nightly = workflow("nightly.yml").jobs;
+	const release = workflow("release.yml").jobs;
+	assert.deepEqual(
+		[
+			nightly["candidate-admission"].needs,
+			release["candidate-admission"].needs,
+		],
+		[
+			["nightly-draft", "nightly-sums"],
+			["draft", "sums", "launcher"],
+		],
+	);
+	assert.deepEqual(
+		[nightly["candidate-admission"].uses, release["candidate-admission"].uses],
+		[
+			"./.github/workflows/candidate-admission.yml",
+			"./.github/workflows/candidate-admission.yml",
+		],
+	);
+	assert.deepEqual(
+		[
+			nightly["candidate-admission"].with.channel,
+			nightly["candidate-admission"].with.tag,
+			release["candidate-admission"].with.channel,
+			release["candidate-admission"].with.enabled,
+			release["candidate-admission"].with["launcher-artifact"],
+			release["candidate-admission"].if,
+		],
+		[
+			"nightly",
+			"${{ needs.nightly-draft.outputs.tag }}",
+			"release",
+			"npm package-managers",
+			"release-launcher",
+			"github.event_name != 'workflow_dispatch' || !inputs.dry-run",
+		],
+	);
+	assert.deepEqual(
+		[
+			nightly.report.needs.includes("candidate-admission"),
+			nightly.report.steps
+				.find((s) => s.id === "publication")
+				.env.STAGES.includes("needs.candidate-admission.result"),
+		],
+		[true, true],
+	);
+});
+
+test("both dispatches expose rehearsal inputs and validate them before drafting", () => {
+	const night = workflow("nightly.yml");
+	const release = workflow("release.yml");
+	const shape = (inputs) => [
+		inputs.rehearsal.type,
+		inputs.rehearsal.default,
+		inputs.version.type,
+		inputs["rehearsal-fault"].type,
+		inputs["rehearsal-fault"].default,
+		inputs["rehearsal-fault"].options,
+	];
+	assert.deepEqual(
+		[
+			shape(night.on.workflow_dispatch.inputs),
+			shape(release.on.workflow_dispatch.inputs),
+		],
+		Array(2).fill([
+			"boolean",
+			false,
+			"string",
+			"choice",
+			"none",
+			["none", "missing-row", "digest-mismatch"],
+		]),
+	);
+	assert.equal(night.on.workflow_dispatch.inputs.tag.type, "string");
+	assert.match(
+		night.jobs["nightly-draft"].steps.find(
+			(s) => s.name === "Check the rehearsal inputs",
+		).run,
+		/rehearsal-record\.mjs check/,
+	);
+	assert.match(
+		release.jobs.draft.steps.find(
+			(s) => s.name === "Check the rehearsal inputs",
+		).run,
+		/rehearsal-record\.mjs check/,
+	);
+	assert.equal(
+		release.jobs.draft.steps.find(
+			(s) => s.name === "Draft the rehearsal release",
+		).if,
+		"inputs.rehearsal",
 	);
 });
