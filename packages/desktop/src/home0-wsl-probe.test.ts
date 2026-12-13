@@ -17,7 +17,7 @@ let probePath: string | undefined;
 function runProbe(env: Record<string, string | undefined>) {
 	if (!probePath) {
 		probePath = mkdtempSync(join(scratch, "bin-"));
-		for (const command of ["realpath", "tr", "cat", "sed", "cut"]) {
+		for (const command of ["sh", "realpath", "tr", "cat", "sed", "cut"]) {
 			const result = spawnSync("sh", ["-c", `command -v ${command}`], { encoding: "utf8" });
 			if (result.status === 0) symlinkSync(result.stdout.trim(), join(probePath, command));
 			else if (command !== "realpath") throw new Error(`Missing probe command: ${command}`);
@@ -27,13 +27,15 @@ function runProbe(env: Record<string, string | undefined>) {
 	for (const [k, v] of Object.entries(env)) {
 		if (v !== undefined) clean[k] = v;
 	}
-	return spawnSync("sh", ["-s"], {
+	const result = spawnSync("sh", ["-s"], {
 		input: PROBE_SCRIPT,
 		env: { PATH: probePath, ...clean },
 		encoding: "utf8",
 		timeout: 10_000,
 		windowsHide: true,
 	});
+	if (result.error) throw result.error;
+	return result;
 }
 
 describe("HOME0: WSL probe parseProbe and planWslLaunch refusals (§3)", () => {
