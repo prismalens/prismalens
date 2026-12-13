@@ -4206,6 +4206,83 @@ test("candidate admission stages shared inputs once and rows use read-only stage
 		true,
 	);
 });
+function admissionNotes(notes, viewStatus = 0) {
+	const box = ghSandbox(`
+printf '<%s>' "$@" >> "$CALLS"
+printf '\\n' >> "$CALLS"
+case "$1 $2" in
+  'release view') printf '%s' "$NOTES"; exit "$VIEW_STATUS" ;;
+  'release edit') cat "$5" > "$EDITED" ;;
+esac
+`);
+	const bin = join(box.dir, "bin");
+	writeFileSync(
+		join(bin, "node"),
+		'#!/usr/bin/env bash\nprintf "{}\\n" > admission.json\nprintf "%s\\n" "$REASON"\n',
+	);
+	writeFileSync(join(bin, "jq"), "#!/usr/bin/env bash\nexit 0\n");
+	chmodSync(join(bin, "node"), 0o755);
+	chmodSync(join(bin, "jq"), 0o755);
+	const env = {
+		TAG: "v1.2.3",
+		CHANNEL: "release",
+		VERSION: "1.2.3",
+		ENABLED: "",
+		SUMS_SHA256: "sums",
+		RUN_URL: "https://example.test/actions/runs/42",
+		REASON: "admitted",
+		NOTES: notes,
+		VIEW_STATUS: String(viewStatus),
+		CALLS: join(box.dir, "calls"),
+		EDITED: join(box.dir, "edited"),
+		GITHUB_OUTPUT: join(box.dir, "output"),
+		GITHUB_STEP_SUMMARY: join(box.dir, "summary"),
+		STEP_STUBS: bin,
+	};
+	const step = workflow("candidate-admission.yml").jobs.verdict.steps.find(
+		(s) => s.id === "verdict",
+	);
+	const result = box.run(
+		{ run: `PATH="$(cd "$STEP_STUBS" && pwd):$PATH"\n${step.run}` },
+		env,
+	);
+	const edited = existsSync(env.EDITED)
+		? readFileSync(env.EDITED, "utf8")
+		: null;
+	const expected = `Admission: ${env.REASON}, sha256:${createHash("sha256").update("{}\n").digest("hex")}, ${env.RUN_URL}`;
+	return {
+		result,
+		calls: box.log("calls"),
+		edited,
+		expected,
+		sums: `${box.dir.replaceAll("\\", "/")}/runner/sums`,
+	};
+}
+
+test("a failed release notes read exits nonzero without editing the release", () => {
+	const { result, calls, sums } = admissionNotes("partial notes", 1);
+	assert.equal(result.status, 1);
+	assert.deepEqual(calls, [
+		`<release><download><v1.2.3><-p><SHA256SUMS><-D><${sums}><--clobber><--repo><prismalens/prismalens>`,
+		"<api><--paginate><repos/prismalens/prismalens/releases?per_page=100><--jq><.[] | {tag: .tag_name, isPrerelease: .prerelease, isDraft: .draft, assets: [.assets[].name]}>",
+		"<release><view><v1.2.3><--json><body><--jq><.body><--repo><prismalens/prismalens>",
+	]);
+});
+
+test("an admission-only note is replaced with the new admission line", () => {
+	const { result, edited, expected } = admissionNotes("Admission: old");
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(edited, `${expected}\n`);
+});
+
+test("an admission line between notes is replaced after the remaining notes", () => {
+	const { result, edited, expected } = admissionNotes(
+		"line one\nAdmission: old\nline two",
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(edited, `line one\nline two\n${expected}\n`);
+});
+
 test("release-list API calls paginate and verdict reads notes successfully before editing", () => {
 	const jobs = workflow("candidate-admission.yml").jobs;
 	const runs = Object.values(jobs).flatMap((job) =>
