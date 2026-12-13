@@ -208,7 +208,12 @@ async function install(ctx) {
 		return { kind: "cli", pl };
 	};
 	if (owner === "installer") {
-		const base = { ...env, PRISMALENS_NO_MODIFY_PATH: "1", NO_COLOR: "1" };
+		const base = {
+			...env,
+			PRISMALENS_DESKTOP: "0",
+			PRISMALENS_NO_MODIFY_PATH: "1",
+			NO_COLOR: "1",
+		};
 		const fresh = {
 			...base,
 			PRISMALENS_RELEASE_BASE_URL: pathToFileURL(stage).href,
