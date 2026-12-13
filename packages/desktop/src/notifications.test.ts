@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Ask,
 	type FinishedInvestigation,
@@ -13,6 +13,7 @@ import {
 	holdUntilClicked,
 	newlyAsking,
 	newlyFinished,
+	oneAtATime,
 	notificationText,
 	reveal,
 	runningCount,
@@ -21,6 +22,30 @@ import {
 } from "./notifications.js";
 
 describe("notifications", () => {
+	describe("oneAtATime", () => {
+		it("skips calls while pending and runs again after resolution", async () => {
+			let resolve!: () => void;
+			const pending = new Promise<void>((done) => { resolve = done; });
+			const run = vi.fn(() => pending);
+			const poll = oneAtATime(run);
+			const first = poll();
+			await poll();
+			expect(run).toHaveBeenCalledTimes(1);
+			resolve();
+			await first;
+			await poll();
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+
+		it("runs again after rejection", async () => {
+			const run = vi.fn().mockRejectedValueOnce(new Error("poll failed")).mockResolvedValueOnce(undefined);
+			const poll = oneAtATime(run);
+			await expect(poll()).rejects.toThrow("poll failed");
+			expect(run).toHaveBeenCalledTimes(1);
+			await poll();
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+	});
 	describe("runningCount", () => {
 		it("counts pending and running, not finished or cancelled", () => {
 			const at = (status: InvestigationStatus, id: string): InvestigationSummary => ({ id, summary: null, status });
@@ -89,7 +114,7 @@ describe("notifications", () => {
 			expect(newlyFinished(previous, current)).toEqual([]);
 		});
 
-		it("does not announce an investigation first seen already completed", () => {
+		it("announces finished threads when the last poll was empty", () => {
 			const previous = new Map<string, InvestigationStatus>();
 			const current: InvestigationSummary[] = [
 				{
@@ -102,6 +127,29 @@ describe("notifications", () => {
 					summary: "Historical failed investigation",
 					status: "failed",
 				},
+			];
+			expect(newlyFinished(previous, current)).toEqual([
+				{ id: "inv-4a", summary: "Historical completed investigation", status: "completed", incidentId: undefined },
+				{ id: "inv-4b", summary: "Historical failed investigation", status: "failed", incidentId: undefined },
+			]);
+		});
+
+		it("announces a finished thread created since the last poll", () => {
+			const previous = new Map<string, InvestigationStatus>([["inv-old", "completed"]]);
+			const current: InvestigationSummary[] = [
+				{ id: "inv-new", summary: "New investigation", status: "completed" },
+				{ id: "inv-old", summary: "Old investigation", status: "completed" },
+			];
+			expect(newlyFinished(previous, current)).toEqual([
+				{ id: "inv-new", summary: "New investigation", status: "completed", incidentId: undefined },
+			]);
+		});
+
+		it("does not announce older history sliding into the poll window", () => {
+			const previous = new Map<string, InvestigationStatus>([["inv-top", "running"]]);
+			const current: InvestigationSummary[] = [
+				{ id: "inv-top", summary: "Running investigation", status: "running" },
+				{ id: "inv-slid", summary: "Older investigation", status: "completed" },
 			];
 			expect(newlyFinished(previous, current)).toEqual([]);
 		});

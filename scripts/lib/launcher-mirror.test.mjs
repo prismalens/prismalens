@@ -574,7 +574,10 @@ test("a release's archive retagged to a nightly keeps its bytes under the nightl
 	assert.equal(archiveVersion(retagged), nightly);
 	const out = mkdtempSync(join(work, "retag-out-"));
 	execFileSync(tarBin, ["-xf", retagged], { cwd: out });
-	const top = `prismalens-${nightly}-${ownTarget()}`;
+	const top =
+		process.platform === "win32"
+			? "pl"
+			: `prismalens-${nightly}-${ownTarget()}`;
 	assert.deepEqual(readdirSync(out), [top]);
 	assert.equal(
 		JSON.parse(readFileSync(join(out, top, "app", "package.json"), "utf8"))
@@ -613,4 +616,81 @@ test("npm publishes the packed launcher only while the public release holds the 
 				"the public release no longer holds the archives the launcher pins: darwin-x64",
 		},
 	);
+});
+
+const zipTar = process.platform === "win32" ? tarBin : "bsdtar";
+const zipTarAvailable =
+	spawnSync(zipTar, ["--version"], { encoding: "utf8" }).status === 0;
+
+function windowsNightlyArchive(name) {
+	const dir = join(work, name);
+	const fixture = join(dir, "fixture");
+	mkdirSync(join(fixture, "pl", "app"), { recursive: true });
+	writeFileSync(
+		join(fixture, "pl", "app", "package.json"),
+		JSON.stringify({ version: "0.6.0-nightly.20261213.9005" }),
+	);
+	const archive = join(
+		dir,
+		"prismalens-0.6.0-nightly.20261213.9005-win32-x64.zip",
+	);
+	execFileSync(zipTar, ["-a", "-cf", archive, "pl"], { cwd: fixture });
+	return { archive, dir };
+}
+
+test("a Windows nightly retagged to stable has the stable root and version", {
+	skip: !zipTarAvailable && "requires bsdtar to create zip archives",
+}, () => {
+	const { archive, dir } = windowsNightlyArchive("win-nightly-stable");
+	const result = retagArchive(archive, "0.6.1", dir);
+	assert.equal(basename(result), "prismalens-0.6.1-win32-x64.zip");
+	const out = join(dir, "out");
+	mkdirSync(out);
+	execFileSync(zipTar, ["-xf", result], { cwd: out });
+	assert.deepEqual(readdirSync(out), ["prismalens-0.6.1-win32-x64"]);
+	assert.equal(
+		JSON.parse(
+			readFileSync(
+				join(out, "prismalens-0.6.1-win32-x64", "app", "package.json"),
+				"utf8",
+			),
+		).version,
+		"0.6.1",
+	);
+});
+
+test("a Windows nightly retagged to another nightly keeps the pl root and updates the version", {
+	skip: !zipTarAvailable && "requires bsdtar to create zip archives",
+}, () => {
+	const { archive, dir } = windowsNightlyArchive("win-nightly-nightly");
+	const result = retagArchive(archive, "0.6.0-nightly.20261214.1", dir);
+	assert.equal(
+		basename(result),
+		"prismalens-0.6.0-nightly.20261214.1-win32-x64.zip",
+	);
+	const out = join(dir, "out");
+	mkdirSync(out);
+	execFileSync(zipTar, ["-xf", result], { cwd: out });
+	assert.deepEqual(readdirSync(out), ["pl"]);
+	assert.equal(
+		JSON.parse(readFileSync(join(out, "pl", "app", "package.json"), "utf8"))
+			.version,
+		"0.6.0-nightly.20261214.1",
+	);
+});
+
+test("a Windows nightly fake archive has the pl root", {
+	skip: process.platform !== "win32" && "requires Windows",
+}, () => {
+	const dir = join(work, "win-fake-nightly");
+	mkdirSync(dir);
+	const archive = fakeArchive({
+		version: "0.6.0-nightly.20261213.9005",
+		app: "",
+		outDir: dir,
+	});
+	const out = join(dir, "out");
+	mkdirSync(out);
+	execFileSync(tarBin, ["-xf", archive], { cwd: out });
+	assert.deepEqual(readdirSync(out), ["pl"]);
 });

@@ -70,6 +70,94 @@ test("nextPatch returns the next patch for a nightly version", () => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stdout.trim(), "0.6.1");
 });
+test("stable versions expect release telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "release");
+});
+test("nightly versions expect dev telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0-nightly.20261213.9005"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "dev");
+});
+test("release candidates expect dev telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0-rc.1"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "dev");
+});
+
+test("install_active accepts stable release telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			`
+		import { checkInstallActive } from "./scripts/gate-side-checks.mjs";
+		checkInstallActive({ distinct_id: "internal-123", timestamp: "2026-12-13T00:00:00.000Z", properties: { build: "release", run_mode: "npm" } }, "0.6.0");
+	`,
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("install_active accepts nightly dev telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			`
+		import { checkInstallActive } from "./scripts/gate-side-checks.mjs";
+		checkInstallActive({ distinct_id: "internal-123", timestamp: "2026-12-13T00:00:00.000Z", properties: { build: "dev", run_mode: "npm" } }, "0.6.0-nightly.20261213.9020");
+	`,
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+});
+
+test("install_active rejects release telemetry for a nightly", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			`
+		import assert from "node:assert/strict";
+		import { checkInstallActive } from "./scripts/gate-side-checks.mjs";
+		assert.throws(() => checkInstallActive({ distinct_id: "internal-123", timestamp: "2026-12-13T00:00:00.000Z", properties: { build: "release", run_mode: "npm" } }, "0.6.0-nightly.20261213.9020"), { name: "Error", message: "install_active build=release, not dev" });
+	`,
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+});
 
 test("--only rollback and optout are N/A on Windows and macOS: no SKIP, no FAIL, exit 0", () => {
 	for (const platform of ["win32", "darwin"]) {
