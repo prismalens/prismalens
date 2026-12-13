@@ -6,6 +6,7 @@
 // Tests nightlyVersion and writeVersion in scripts/nightly-version.mjs.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +67,165 @@ test("throws on invalid stable, date, or run arguments", () => {
 	assert.throws(
 		() => nightlyVersion({ stable: "0.5.3", date: "20261111", run: "0" }),
 		/the run number "0" isn't a positive integer/,
+	);
+});
+
+test("uses the explicit base for the nightly version", () => {
+	assert.equal(
+		nightlyVersion({
+			stable: "0.5.11",
+			base: "0.6.0",
+			date: "20261213",
+			run: 7,
+		}),
+		"0.6.0-nightly.20261213.7",
+	);
+});
+
+test("rejects a prerelease base", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.6.0-rc.1",
+				date: "20261213",
+				run: 7,
+			}),
+		{ message: `the base version "0.6.0-rc.1" isn't a plain x.y.z` },
+	);
+});
+
+test("rejects a malformed base", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.6",
+				date: "20261213",
+				run: 7,
+			}),
+		{ message: `the base version "0.6" isn't a plain x.y.z` },
+	);
+});
+
+test("rejects a base below stable", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.5.0",
+				date: "20261213",
+				run: 7,
+			}),
+		{ message: "the base 0.5.0 isn't above the stable 0.5.11" },
+	);
+});
+
+test("rejects a base equal to stable", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.5.11",
+				date: "20261213",
+				run: 7,
+			}),
+		{ message: "the base 0.5.11 isn't above the stable 0.5.11" },
+	);
+});
+
+test("rejects an explicit-base nightly below the published nightly", () => {
+	assert.throws(
+		() =>
+			nightlyVersion({
+				stable: "0.5.11",
+				base: "0.6.0",
+				date: "20261213",
+				run: 7,
+				above: "0.6.0-nightly.20261214.1",
+			}),
+		{
+			message:
+				"0.6.0-nightly.20261213.7 is below the published nightly 0.6.0-nightly.20261214.1",
+		},
+	);
+});
+
+test("allows an explicit-base nightly equal to the published nightly", () => {
+	assert.equal(
+		nightlyVersion({
+			stable: "0.5.11",
+			base: "0.6.0",
+			date: "20261213",
+			run: 7,
+			above: "0.6.0-nightly.20261213.7",
+		}),
+		"0.6.0-nightly.20261213.7",
+	);
+});
+
+test("allows an explicit-base nightly above an older release line", () => {
+	assert.equal(
+		nightlyVersion({
+			stable: "0.5.11",
+			base: "0.6.0",
+			date: "20261213",
+			run: 7,
+			above: "0.5.12-nightly.20261212.3",
+		}),
+		"0.6.0-nightly.20261213.7",
+	);
+});
+
+test("a null base preserves the next-patch behavior", () => {
+	assert.equal(
+		nightlyVersion({ stable: "0.5.11", base: null, date: "20261213", run: 7 }),
+		"0.5.12-nightly.20261213.7",
+	);
+});
+
+test("CLI prints the explicit-base nightly", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/nightly-version.mjs",
+			"--stable",
+			"0.5.11",
+			"--base",
+			"0.6.0",
+			"--date",
+			"20261213",
+			"--run",
+			"7",
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(result.status, 0);
+	assert.equal(result.stdout, "0.6.0-nightly.20261213.7\n");
+	assert.equal(result.stderr, "");
+});
+
+test("CLI reports a base below stable", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/nightly-version.mjs",
+			"--stable",
+			"0.5.11",
+			"--base",
+			"0.5.0",
+			"--date",
+			"20261213",
+			"--run",
+			"7",
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(result.status, 1);
+	assert.equal(result.stdout, "");
+	assert.equal(
+		result.stderr,
+		"nightly-version: the base 0.5.0 isn't above the stable 0.5.11\n",
 	);
 });
 
