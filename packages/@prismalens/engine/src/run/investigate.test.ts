@@ -109,6 +109,14 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(prompt.split("ADDENDUM-TEXT")).toHaveLength(2);
 	});
 
+	it("omits the addendum from the first prompt for a scheduled check with its own brief", async () => {
+		const { runDir } = await collect("ok", { brief: "", messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { alerts: [], mode: "service-check", check: { brief: "SCHEDULED-BRIEF", by: "schedule" } } });
+		const blocks = promptsSent(runDir)[0];
+		if (!blocks) throw new Error("no first prompt");
+		const prompt = blocks.map((block) => block.text ?? "").join("");
+		expect(prompt).not.toContain("ADDENDUM-TEXT");
+	});
+
 	it("writes ACP transcript lines to a new custom folder and leaves the run transcript absent", async () => {
 		const transcriptFile = join(tmp("transcript"), "new", "transcript.jsonl");
 		const { runDir } = await collect("ok", { transcriptFile });

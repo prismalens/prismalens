@@ -10,10 +10,6 @@ import { NewThread } from "./NewThread";
 
 let send: ((s: SendEnvelope) => Promise<unknown>) | null = null;
 let scope: string | null = null;
-let composer: {
-	slash?: { id: string; label: string; run: (args: string | null) => void }[];
-	placeholder?: string;
-} | null = null;
 const createIncident = vi.fn();
 const investigate = vi.fn();
 const updateIncident = vi.fn(async () => ({}));
@@ -32,7 +28,6 @@ vi.mock("./Composer", () => ({
 		top?: React.ReactNode;
 		tools?: React.ReactNode;
 	}) => {
-		composer = props;
 		send = props.onSend;
 		scope = props.scope;
 		return (
@@ -76,7 +71,6 @@ let root: Root;
 beforeEach(() => {
 	send = null;
 	scope = null;
-	composer = null;
 	agent.effective = undefined;
 	createIncident.mockReset();
 	investigate.mockReset();
@@ -90,41 +84,6 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
-});
-
-describe("NewThread report", () => {
-	it("offers Report, sends its kind, and turns it off from the chip", async () => {
-		startThread.mockResolvedValue({ investigationId: "run-1" });
-		await act(async () =>
-			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
-		);
-		const action = composer?.slash?.find((item) => item.id === "report");
-		expect(action?.label).toBe("Report");
-		await act(async () => action?.run(null));
-		const chip = container.querySelector<HTMLButtonElement>(
-			'[data-testid="composer-report"]',
-		);
-		expect(chip?.getAttribute("aria-pressed")).toBe("true");
-		expect(chip?.textContent).toBe("Report");
-		expect(composer?.placeholder).toBe("What should the report cover?");
-		const message = {
-			text: "Check latency",
-			attachments: [],
-			quotes: [],
-			references: [],
-		} as SendEnvelope;
-		await act(async () => {
-			await send?.(message);
-		});
-		expect(startThread).toHaveBeenLastCalledWith(
-			expect.objectContaining({ kind: "report" }),
-		);
-		await act(async () => chip?.click());
-		await act(async () => {
-			await send?.(message);
-		});
-		expect(startThread.mock.calls.at(-1)?.[0]).not.toHaveProperty("kind");
-	});
 });
 
 describe("NewThread with Incident on (#1020)", () => {

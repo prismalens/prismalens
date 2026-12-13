@@ -395,7 +395,7 @@ describe("the one composer (#1020)", () => {
 			),
 		);
 		expect(report).toHaveBeenCalledOnce();
-		expect(getText(box)).toContain("Inspect latency");
+		expect(getText(box)).toBe("Inspect latency > the quoted slice");
 		expect(
 			docParts(getJSON(box) as unknown as Parameters<typeof docParts>[0])
 				.quotes,

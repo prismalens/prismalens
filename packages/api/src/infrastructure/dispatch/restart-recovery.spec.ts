@@ -248,13 +248,12 @@ describe("recoveryPayload (#1179 D6)", () => {
 			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
 			attachments: [{ ...attachment, at: 5 }], briefContext: context,
 		};
-		const recover = recoveryPayload as unknown as (original: InvestigationJobData, plan: { route: "load"; harness: "codex" }, turn: "report", restart: RestartRecovery, sawEvidence: boolean, ownSession: boolean, briefPending: boolean) => InvestigationJobData;
-		const recovered = recover(original, plan, "report", restart, false, false, true);
+		const recovered = recoveryPayload(original, plan, "report", restart, false, false, true);
 		expect(recovered.resume?.text).toBe("Inspect latency");
 		expect(recovered.resume?.attachments).toEqual([attachment]);
 		expect(recovered.resume?.context).toEqual(context);
 		expect(recovered.resume?.kind).toBe("continue");
-		const delivered = recover(original, plan, "report", restart, false, false, false);
+		const delivered = recoveryPayload(original, plan, "report", restart, false, false, false);
 		expect(delivered.resume?.text).toBe("PrismaLens restarted.");
 		expect(delivered.resume?.attachments).toBeUndefined();
 		expect(delivered.resume?.context).toBeUndefined();
