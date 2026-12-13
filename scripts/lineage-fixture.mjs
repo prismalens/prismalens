@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+// The lineage fixture (plan-v5 §3.7, #1468): a candidate's installers plus a synthetic seed home,
+// kept on a `lineage-fixture-<version>` release that nightly prune never matches, so later
+// survival rows can seed from the exact producer. A seed is made by that producer in a harness run
+// root, never copied from a real home, and holds only the writer inventory's allowlist.
+//   node scripts/lineage-fixture.mjs seed --pl <pl> --producer-sha256 <hex> --version <v> --out <dir>
+//   node scripts/lineage-fixture.mjs check --seed <dir>
+//   node scripts/lineage-fixture.mjs publish --seed <dir> --assets <dir> --version <v> [--dry-run]
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { join, matchesGlob, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+export const INVENTORY = join(here, "lineage", "writer-inventory.json");
+const MARKER = "synthetic.json";
+
+export const fixtureTag = (version) => `lineage-fixture-${version}`;
+export const seedName = (version) => `lineage-seed-${version}.tar.gz`;
+
+export function matchesAllow(rel, allow) {
+	return allow.some((glob) => matchesGlob(rel, glob));
+}
+
+const inside = (child, parent) => {
+	const r = relative(resolve(parent), resolve(child));
+	return r === "" || (!r.startsWith("..") && !r.startsWith(sep) && r !== "..");
+};
+
+function walk(dir, base = dir) {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+		const full = join(dir, e.name);
+		if (e.isDirectory()) return walk(full, base);
+		return e.isFile() ? [relative(base, full).split(sep).join("/")] : [];
+	});
+}
+
+/** Refuses anything but a harness seed of allowlisted files; returns its producer and files. */
+export function checkSeed({ dir, home, defaultHome, inventory }) {
+	const marker = join(dir, MARKER);
+	if (!existsSync(marker))
+		throw new Error(`${dir} has no synthetic.json, so it isn't a harness seed`);
+	let m;
+	try {
+		m = JSON.parse(readFileSync(marker, "utf8"));
+	} catch {
+		m = null;
+	}
+	if (
+		m?.schema !== 1 ||
+		typeof m.producer?.version !== "string" ||
+		!m.producer.version ||
+		!/^[0-9a-f]{64}$/.test(m.producer?.sha256 ?? "")
+	)
+		throw new Error(
+			`${marker} isn't a harness marker (schema 1 with producer.version and producer.sha256)`,
+		);
+	for (const real of [home, defaultHome].filter(Boolean))
+		if (inside(dir, real))
+			throw new Error(
+				`${dir} is inside ${real}; a seed is made in a harness run root, never a real home`,
+			);
+	const files = walk(dir).sort();
+	const outside = files.filter((f) => !matchesAllow(f, inventory.allow));
+	if (outside.length)
+		throw new Error(
+			`${dir} holds files outside the writer inventory's allowlist: ${outside.join(", ")}`,
+		);
+	return { producer: m.producer, files };
+}
+
+const sha256 = (file) =>
+	createHash("sha256").update(readFileSync(file)).digest("hex");
+
+function freePort() {
+	return new Promise((ok, fail) => {
+		const s = createServer();
+		s.once("error", fail);
+		s.listen(0, "127.0.0.1", () => {
+			const { port } = s.address();
+			s.close(() => ok(port));
+		});
+	});
+}
+
+async function ready(port, child, ms = 120_000) {
+	const until = Date.now() + ms;
+	while (Date.now() < until && child.exitCode === null) {
+		try {
+			const r = await fetch(`http://127.0.0.1:${port}/health/ready`, {
+				signal: AbortSignal.timeout(2_000),
+			});
+			if (r.status === 200) return true;
+		} catch {}
+		await new Promise((r) => setTimeout(r, 500));
+	}
+	return false;
+}
+
+/** Boots the exact producer on a fresh home inside the run root, stops it, and marks the seed. */
+async function seed({ pl, producerSha256, version, out }) {
+	const root = process.env.PRISMALENS_TEST_ROOT;
+	if (!root || !inside(out, root))
+		throw new Error(
+			`--out must be inside PRISMALENS_TEST_ROOT (${root ?? "unset"}); run this under scripts/run-root.mjs`,
+		);
+	mkdirSync(out, { recursive: true });
+	const port = await freePort();
+	const child = spawn(
+		pl,
+		["up", "--home", out, "--port", String(port), "--no-open"],
+		{
+			env: {
+				...process.env,
+				PRISMALENS_TELEMETRY: "off",
+				PRISMALENS_UPDATE_CHECK: "off",
+			},
+			stdio: "inherit",
+		},
+	);
+	const ok = await ready(port, child);
+	child.kill("SIGTERM");
+	await new Promise((r) => child.once("exit", r));
+	if (!ok) throw new Error(`${pl} up didn't answer /health/ready on ${port}`);
+	writeFileSync(
+		join(out, MARKER),
+		`${JSON.stringify({ schema: 1, producer: { version, sha256: producerSha256 } }, null, "\t")}\n`,
+	);
+}
+
+function check(dir) {
+	return checkSeed({
+		dir: resolve(dir),
+		home: homedir(),
+		defaultHome: join(homedir(), ".prismalens"),
+		inventory: JSON.parse(readFileSync(INVENTORY, "utf8")),
+	});
+}
+
+/** Packs the checked seed beside the exact installers, writes SHA256SUMS, and creates the fixture release. */
+function publish({ seed: dir, assets, version, dryRun }) {
+	const { files } = check(dir);
+	const tarball = join(assets, seedName(version));
+	const tar = spawnSync("tar", ["-czf", tarball, "-C", dir, ...files], {
+		stdio: "inherit",
+	});
+	if (tar.status !== 0) throw new Error(`tar exited ${tar.status}`);
+	const names = readdirSync(assets)
+		.filter((n) => n !== "SHA256SUMS")
+		.sort();
+	writeFileSync(
+		join(assets, "SHA256SUMS"),
+		names.map((n) => `${sha256(join(assets, n))}  ${n}\n`).join(""),
+	);
+	const args = [
+		"release",
+		"create",
+		fixtureTag(version),
+		"--prerelease",
+		"--title",
+		`Lineage fixture ${version}`,
+		"--notes",
+		`The ${version} installers and a synthetic seed home its exact bytes wrote (plan-v5 §3.7).`,
+		...[...names, "SHA256SUMS"].map((n) => join(assets, n)),
+	];
+	if (dryRun) return console.log(`gh ${args.join(" ")}`);
+	const gh = spawnSync("gh", args, { stdio: "inherit" });
+	if (gh.status !== 0) throw new Error(`gh release create exited ${gh.status}`);
+}
+
+async function main([command, ...argv]) {
+	const { values: a } = parseArgs({
+		args: argv,
+		options: {
+			seed: { type: "string" },
+			assets: { type: "string" },
+			version: { type: "string" },
+			pl: { type: "string" },
+			"producer-sha256": { type: "string" },
+			out: { type: "string" },
+			"dry-run": { type: "boolean", default: false },
+		},
+	});
+	if (command === "check") return console.log(check(a.seed).files.join("\n"));
+	if (command === "seed")
+		return seed({
+			pl: a.pl,
+			producerSha256: a["producer-sha256"],
+			version: a.version,
+			out: resolve(a.out),
+		});
+	if (command === "publish")
+		return publish({
+			seed: a.seed,
+			assets: resolve(a.assets),
+			version: a.version,
+			dryRun: a["dry-run"],
+		});
+	throw new Error("usage: lineage-fixture.mjs seed|check|publish ...");
+}
+
+if (
+	process.argv[1] &&
+	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+	main(process.argv.slice(2)).catch((e) => {
+		console.error(`lineage-fixture: ${e.message}`);
+		process.exit(1);
+	});
