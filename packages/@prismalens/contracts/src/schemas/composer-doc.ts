@@ -144,38 +144,49 @@ const chipsOf = (doc: ComposerDoc): ChipAttrs[] =>
  * space after it; every other text and chip stays where it was.
  */
 export function dropCommand(doc: ComposerDoc, name: string): ComposerDoc {
-	const at = doc.content.findIndex((p) => (p.content ?? []).length > 0);
-	const para = doc.content[at];
-	const [first, ...rest] = para?.content ?? [];
-	if (!para || !first) return doc;
 	const token = `/${name}`;
-	const typed = (text: string) =>
-		text.startsWith(token) && !/\S/.test(text.charAt(token.length));
-	let inline: ComposerInline[];
-	if (
-		first.type === "chip" &&
-		first.attrs.chip === "command" &&
-		first.attrs.name === name
-	) {
-		const next = rest[0];
-		inline =
-			next?.type === "text"
-				? [
-						...(next.text.trimStart()
-							? [{ ...next, text: next.text.trimStart() }]
-							: []),
-						...rest.slice(1),
-					]
-				: rest;
-	} else if (first.type === "text" && typed(first.text)) {
-		const text = first.text.slice(token.length).trimStart();
-		inline = [...(text ? [{ ...first, text }] : []), ...rest];
-	} else return doc;
-	const content = doc.content.slice();
-	content[at] = inline.length
-		? { ...para, content: inline }
-		: { type: "paragraph" };
-	return { ...doc, content };
+	// As the command is recognised: quotes and blank space before it don't count (docParts).
+	for (const [at, para] of doc.content.entries()) {
+		const inline = para.content ?? [];
+		for (const [i, n] of inline.entries()) {
+			if (n.type === "chip" && n.attrs.chip === "quote") continue;
+			if (n.type === "text" && !n.text.trim()) continue;
+			let kept: ComposerInline[];
+			if (
+				n.type === "chip" &&
+				n.attrs.chip === "command" &&
+				n.attrs.name === name
+			) {
+				const next = inline[i + 1];
+				const tail =
+					next?.type === "text"
+						? [
+								...(next.text.trimStart()
+									? [{ ...next, text: next.text.trimStart() }]
+									: []),
+								...inline.slice(i + 2),
+							]
+						: inline.slice(i + 1);
+				kept = [...inline.slice(0, i), ...tail];
+			} else if (n.type === "text") {
+				const text = n.text.trimStart();
+				if (!text.startsWith(token) || /\S/.test(text.charAt(token.length)))
+					return doc;
+				const rest = text.slice(token.length).trimStart();
+				kept = [
+					...inline.slice(0, i),
+					...(rest ? [{ ...n, text: rest }] : []),
+					...inline.slice(i + 1),
+				];
+			} else return doc;
+			const content = doc.content.slice();
+			content[at] = kept.length
+				? { ...para, content: kept }
+				: { type: "paragraph" };
+			return { ...doc, content };
+		}
+	}
+	return doc;
 }
 
 /** The document as one string, every chip in its readable form. */

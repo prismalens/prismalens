@@ -418,11 +418,11 @@ export function recoveryPayload(
 			? prev
 				? prev.text
 				: original.chat?.text
-			: prev?.restart && prev.text !== CONTINUE_TEXT
-				? prev.text
-				: // A `/report` stopped before its request reached the agent sends that request.
-					!prev && briefPending
-					? original.brief
+			: // A `/report` stopped before its request reached the agent sends that request, every time.
+				briefPending
+				? original.brief
+				: prev?.restart && prev.text !== CONTINUE_TEXT
+					? prev.text
 					: undefined;
 	// The note quotes the message, so an inline file's place in it no longer holds.
 	const unplaced = (files: JobAttachment[]) =>
@@ -465,7 +465,7 @@ export function recoveryPayload(
 							: {}),
 					}
 				: {}),
-			...(turn === "report" && !prev && briefPending
+			...(turn === "report" && briefPending
 				? {
 						...(original.attachments?.length
 							? { attachments: unplaced(original.attachments) }
@@ -475,7 +475,7 @@ export function recoveryPayload(
 							: {}),
 					}
 				: {}),
-			...(question !== undefined && prev
+			...(question !== undefined && prev && !(turn === "report" && briefPending)
 				? {
 						// The message whole: a fresh session has only this payload to read it from.
 						...(prev.attachments?.length
