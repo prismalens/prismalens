@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -11,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 
 const version = "0.6.0-nightly.20261213.1";
@@ -72,32 +73,88 @@ test("checkSeed rejects a junction pointing inside the operator home", async (t)
 	});
 });
 
-test("seed refuses an existing output before starting the producer", (t) => {
-	const args = fixture(t);
-	const archive = join(args.root, "archive");
-	writeFileSync(archive, "archive");
-	const result = spawnSync(
+function archiveFixture(args, record, empty = false) {
+	const source = join(args.root, "archive-source");
+	const archive = join(args.root, "producer.tar.gz");
+	mkdirSync(source);
+	if (!empty) {
+		const bin = join(source, "prismalens-0.6.0-test", "bin");
+		mkdirSync(bin, { recursive: true });
+		writeFileSync(
+			join(bin, "pl"),
+			`#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const args = process.argv.slice(2);
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
+const home = args[args.indexOf("--home") + 1];
+for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secrets/encryption.key", "auth.secret", "webhook.secret", "logs/x.log"]) {
+ const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "fixture");
+}
+const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
+server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
+process.on("SIGTERM", () => server.close(() => process.exit(0)));
+`,
+			{ mode: 0o755 },
+		);
+		writeFileSync(
+			join(bin, "pl.cmd"),
+			`@echo off\r\n"${process.execPath}" "%~dp0pl" %*\r\n`,
+		);
+	} else writeFileSync(join(source, "empty"), "empty");
+	const tar = spawnSync("tar", ["-czf", "../producer.tar.gz", "."], {
+		cwd: source,
+		encoding: "utf8",
+	});
+	assert.equal(tar.status, 0, tar.stderr);
+	return archive;
+}
+
+function runSeed(root, archive, out) {
+	return spawnSync(
 		process.execPath,
 		[
 			"scripts/survival-fixture.mjs",
 			"seed",
-			"--pl",
-			"does-not-exist",
 			"--producer",
 			archive,
 			"--version",
 			"0.6.0",
 			"--out",
-			args.dir,
+			out,
 		],
 		{
 			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_TEST_ROOT: args.root },
-			timeout: 5000,
+			env: { ...process.env, PRISMALENS_TEST_ROOT: root },
+			timeout: 15000,
 		},
 	);
+}
+
+function producerDirs(root) {
+	return readdirSync(root).filter((name) =>
+		name.startsWith("survival-producer-"),
+	);
+}
+
+test("seed refuses an existing output before unpacking or starting the producer", (t) => {
+	const args = fixture(t);
+	const started = join(args.root, "started");
+	const archive = archiveFixture(args, started);
+	const result = runSeed(args.root, archive, args.dir);
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /EEXIST/);
+	assert.equal(existsSync(started), false);
+	assert.deepEqual(producerDirs(args.root), []);
+});
+
+test("seed rejects an archive without a producer executable", (t) => {
+	const args = fixture(t);
+	const archive = archiveFixture(args, join(args.root, "started"), true);
+	const result = runSeed(args.root, archive, join(args.root, "out"));
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /the producer archive holds 0 bin\//);
 });
 
 test("publish rejects a seed from a different producer version", (t) => {
@@ -232,109 +289,120 @@ test("seedName names the compressed seed", async () => {
 	);
 });
 
-test("seed refuses a junction escape before creating output or starting pl", (t) => {
+test("seed refuses a junction escape before creating output or unpacking the producer", (t) => {
 	const args = fixture(t);
 	const root = join(args.root, "run");
 	const outside = join(args.root, "outside");
 	const started = join(args.root, "started");
-	const pl = join(
-		args.root,
-		process.platform === "win32" ? "fake.cmd" : "fake",
-	);
-	const archive = join(args.root, "archive");
+	const archive = archiveFixture(args, started);
 	mkdirSync(root);
 	mkdirSync(outside);
 	symlinkSync(outside, join(root, "link"), "junction");
-	writeFileSync(archive, "archive");
-	writeFileSync(
-		pl,
-		process.platform === "win32"
-			? `@echo started > "${started}"`
-			: `#!/bin/sh\necho started > "${started}"\n`,
-		{ mode: 0o755 },
-	);
-	const result = spawnSync(
-		process.execPath,
-		[
-			"scripts/survival-fixture.mjs",
-			"seed",
-			"--pl",
-			pl,
-			"--producer",
-			archive,
-			"--version",
-			"0.6.0",
-			"--out",
-			join(root, "link", "new-seed"),
-		],
-		{
-			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_TEST_ROOT: root },
-			timeout: 5000,
-		},
-	);
+	const result = runSeed(root, archive, join(root, "link", "new-seed"));
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /--out must be inside PRISMALENS_TEST_ROOT/);
 	assert.equal(existsSync(join(outside, "new-seed")), false);
 	assert.equal(existsSync(started), false);
+	assert.deepEqual(producerDirs(root), []);
 });
 
-test("seed keeps logs outside its output and writes only synthetic.json", {
-	skip:
-		process.platform === "win32"
-			? "spawn without a shell cannot execute a .cmd fake pl"
-			: false,
-}, (t) => {
+test("seed runs the archived producer and copies only allowlisted files", (t) => {
 	const args = fixture(t);
-	const out = join(args.root, "seed-logs");
-	const archive = join(args.root, "archive");
+	const root = join(args.root, "run");
+	mkdirSync(root);
+	const out = join(root, "out");
 	const record = join(args.root, "pl-record.json");
-	const pl = join(args.root, "fake-pl");
-	writeFileSync(archive, "archive");
-	writeFileSync(
-		pl,
-		`#!${process.execPath}
-const fs = require("node:fs");
-const http = require("node:http");
-const args = process.argv.slice(2);
-fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ log: process.env.PRISMALENS_LOG_FILE_LOCATION, args }));
-const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
-server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-process.on("SIGTERM", () => server.close(() => process.exit(0)));
-`,
-		{ mode: 0o755 },
-	);
-	const result = spawnSync(
-		process.execPath,
-		[
-			"scripts/survival-fixture.mjs",
-			"seed",
-			"--pl",
-			pl,
-			"--producer",
-			archive,
-			"--version",
-			"0.6.0",
-			"--out",
-			out,
-		],
-		{
-			encoding: "utf8",
-			env: { ...process.env, PRISMALENS_TEST_ROOT: args.root },
-			timeout: 10000,
-		},
-	);
+	const archive = archiveFixture(args, record);
+	const result = runSeed(root, archive, out);
 	assert.equal(result.status, 0, result.stderr);
 	const recorded = JSON.parse(readFileSync(record, "utf8"));
-	assert.deepEqual(recorded.args.slice(0, 3), ["up", "--home", out]);
-	assert.deepEqual(recorded.args.slice(3, 4), ["--port"]);
+	const dirs = producerDirs(root);
+	assert.equal(dirs.length, 1);
+	const producerDir = join(root, dirs[0]);
+	assert.deepEqual(recorded.args.slice(0, 3), [
+		"up",
+		"--home",
+		join(producerDir, "home"),
+	]);
+	assert.notEqual(recorded.args[2], out);
+	assert.equal(relative(out, recorded.args[2]).startsWith(`..${sep}`), true);
+	assert.equal(recorded.args[3], "--port");
 	assert.match(recorded.args[4], /^[0-9]+$/);
 	assert.deepEqual(recorded.args.slice(5), ["--no-open"]);
-	assert.notEqual(recorded.log, out);
-	const rel = relative(out, recorded.log);
-	assert.equal(
-		rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel),
-		true,
+	assert.equal(recorded.log, join(producerDir, "logs"));
+	assert.equal(relative(out, recorded.log).startsWith(`..${sep}`), true);
+	const files = (dir, base = dir) =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+			entry.isDirectory()
+				? files(join(dir, entry.name), base)
+				: [relative(base, join(dir, entry.name)).split(sep).join("/")],
+		);
+	assert.deepEqual(files(out).sort(), [
+		"config/app.json",
+		"data/prismalens.db",
+		"home.json",
+		"synthetic.json",
+	]);
+	assert.deepEqual(
+		JSON.parse(readFileSync(join(out, "synthetic.json"), "utf8")),
+		{
+			schema: 1,
+			producer: {
+				version: "0.6.0",
+				sha256: createHash("sha256")
+					.update(readFileSync(archive))
+					.digest("hex"),
+			},
+		},
 	);
-	assert.deepEqual(readdirSync(out), ["synthetic.json"]);
+	const check = spawnSync(
+		process.execPath,
+		["scripts/survival-fixture.mjs", "check", "--seed", out],
+		{
+			encoding: "utf8",
+			timeout: 5000,
+			env: { ...process.env, HOME: args.home, USERPROFILE: args.home },
+		},
+	);
+	assert.equal(check.status, 0, check.stderr);
+});
+
+test("publish requires an asset matching the seed digest and accepts a match on dry run", (t) => {
+	const args = fixture(t);
+	const assets = join(args.root, "assets");
+	mkdirSync(assets);
+	const bytes = "producer bytes";
+	const digest = createHash("sha256").update(bytes).digest("hex");
+	marker(args.dir, { schema: 1, producer: { version, sha256: digest } });
+	const asset = join(assets, "cli.tar.gz");
+	writeFileSync(asset, "other bytes");
+	const publish = () =>
+		spawnSync(
+			process.execPath,
+			[
+				"scripts/survival-fixture.mjs",
+				"publish",
+				"--seed",
+				args.dir,
+				"--assets",
+				assets,
+				"--version",
+				version,
+				"--dry-run",
+			],
+			{
+				encoding: "utf8",
+				timeout: 5000,
+				env: { ...process.env, HOME: args.home, USERPROFILE: args.home },
+			},
+		);
+	const rejected = publish();
+	assert.equal(rejected.status, 1);
+	assert.equal(
+		rejected.stderr.trim(),
+		`survival-fixture: no file in ${assets} has the seed's producer digest ${digest}`,
+	);
+	writeFileSync(asset, bytes);
+	const accepted = publish();
+	assert.equal(accepted.status, 0, accepted.stderr);
 });

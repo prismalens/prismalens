@@ -33,7 +33,7 @@ describe("checkServer", () => {
 });
 
 describe("connection dialogs", () => {
- it("shows a failed connection without changing anything", () => expect(connectFailedDialog(host, "reason")).toEqual({ title: "PrismaLens", message: "Can't connect to 127.0.0.1:6611", detail: "reason Nothing was changed.", buttons: ["OK"] }));
+ it("explains what a failed connection saved and how to remove a new device", () => expect(connectFailedDialog(host, "reason")).toEqual({ title: "PrismaLens", message: "Can't connect to 127.0.0.1:6611", detail: "reason This app saved nothing; if that server now lists a new device, remove it in its Settings → Devices.", buttons: ["OK"] }));
  it("shows D1", () => expect(copyLinkDialog()).toEqual({ title: "PrismaLens", message: "Copy a pairing link first", detail: "Where PrismaLens runs (a WSL distro, a VM or another computer), run `pl pair --operator` and copy the link it prints. Then choose Connect to a server… again. For another computer, add --tailscale or --address so the link carries an address this computer can reach.", buttons: ["OK"] }));
  it("shows D2", () => expect(confirmConnectDialog(host)).toEqual({ title: "PrismaLens", message: "Connect to 127.0.0.1:6611?", detail: "PrismaLens restarts and uses the server there. This computer's own server stays off until you choose Disconnect.", buttons: ["Connect", "Cancel"] }));
  it("shows D3", () => expect(unreachableDialog(host)).toEqual({ title: "PrismaLens", message: "Nothing answered at 127.0.0.1:6611", detail: "Check that `pl up` is running there. Another computer also needs `pl up --tailscale-serve` or `--lan` so it can be reached.", buttons: ["OK"] }));
