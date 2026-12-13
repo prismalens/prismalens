@@ -323,7 +323,11 @@ export default defineConfig({
 					],
 					grepInvert: [QUARANTINE, RESETS],
 					dependencies: ["pair"],
-					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
+					use: {
+						...devices["Desktop Chrome"],
+						trace: { mode: "retain-on-failure", screenshots: false },
+						storageState: PAIRED_STATE,
+					},
 				},
 				{
 					name: "chromium-reset",
@@ -360,7 +364,11 @@ export default defineConfig({
 					testDir: journeysDir,
 					grepInvert: [QUARANTINE, RESETS],
 					dependencies: ["pair"],
-					use: { ...devices["Desktop Chrome"], storageState: PAIRED_STATE },
+					use: {
+						...devices["Desktop Chrome"],
+						trace: { mode: "retain-on-failure", screenshots: false },
+						storageState: PAIRED_STATE,
+					},
 				},
 				{
 					name: "journeys-reset",
