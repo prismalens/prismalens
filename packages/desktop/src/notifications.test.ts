@@ -89,7 +89,7 @@ describe("notifications", () => {
 			expect(newlyFinished(previous, current)).toEqual([]);
 		});
 
-		it("does not announce an investigation first seen already completed", () => {
+		it("announces finished threads when the last poll was empty", () => {
 			const previous = new Map<string, InvestigationStatus>();
 			const current: InvestigationSummary[] = [
 				{
@@ -102,6 +102,29 @@ describe("notifications", () => {
 					summary: "Historical failed investigation",
 					status: "failed",
 				},
+			];
+			expect(newlyFinished(previous, current)).toEqual([
+				{ id: "inv-4a", summary: "Historical completed investigation", status: "completed", incidentId: undefined },
+				{ id: "inv-4b", summary: "Historical failed investigation", status: "failed", incidentId: undefined },
+			]);
+		});
+
+		it("announces a finished thread created since the last poll", () => {
+			const previous = new Map<string, InvestigationStatus>([["inv-old", "completed"]]);
+			const current: InvestigationSummary[] = [
+				{ id: "inv-new", summary: "New investigation", status: "completed" },
+				{ id: "inv-old", summary: "Old investigation", status: "completed" },
+			];
+			expect(newlyFinished(previous, current)).toEqual([
+				{ id: "inv-new", summary: "New investigation", status: "completed", incidentId: undefined },
+			]);
+		});
+
+		it("does not announce older history sliding into the poll window", () => {
+			const previous = new Map<string, InvestigationStatus>([["inv-top", "running"]]);
+			const current: InvestigationSummary[] = [
+				{ id: "inv-top", summary: "Running investigation", status: "running" },
+				{ id: "inv-slid", summary: "Older investigation", status: "completed" },
 			];
 			expect(newlyFinished(previous, current)).toEqual([]);
 		});
