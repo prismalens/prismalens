@@ -352,7 +352,7 @@ export function ServiceFormDialog({
 							</div>
 
 							<Field
-								label="Investigation notes"
+								label="Agent notes"
 								htmlFor="service-investigation-notes"
 								hint="What the agent should know first about this service: dashboards, usual causes, what not to touch."
 							>

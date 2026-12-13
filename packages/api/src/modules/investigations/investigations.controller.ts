@@ -174,7 +174,7 @@ export class InvestigationsController {
 		const run = await this.investigationsService.findById(id);
 		if (!run)
 			throw new ORPCError("NOT_FOUND", {
-				message: `Investigation ${id} not found`,
+				message: `Thread ${id} not found`,
 			});
 		scheduledRunHostOnly(run, request);
 		return run;
@@ -244,7 +244,7 @@ export class InvestigationsController {
 
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 
@@ -273,7 +273,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					return this.investigationsService.getEvents(
@@ -363,7 +363,7 @@ export class InvestigationsController {
 					);
 					if (!investigation)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					return this.serializeInvestigation(investigation);
 				},
@@ -375,7 +375,7 @@ export class InvestigationsController {
 					const found = await this.investigationsService.findById(input.id);
 					if (!found)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const admitted = await this.sessions
@@ -399,7 +399,7 @@ export class InvestigationsController {
 					const found = await this.investigationsService.findById(input.id);
 					if (!found)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					await this.sessions.setAutoResume(input.id, input.on, input.message);
@@ -413,7 +413,7 @@ export class InvestigationsController {
 					const found = await this.investigationsService.findById(input.id);
 					if (!found)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					scheduledRunHostOnly(found, context?.request as Request | undefined);
 					const fired = await this.sessions
@@ -443,7 +443,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					// Reject cancel for a run that already reached a terminal state — there
@@ -535,7 +535,7 @@ export class InvestigationsController {
 					const inv = await this.investigationsService.findById(input.id);
 					if (!inv)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					if (!TERMINAL_STATUSES.has(inv.status))
 						throw new ORPCError("CONFLICT", {
@@ -704,7 +704,7 @@ export class InvestigationsController {
 					);
 					if (!investigation)
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					return this.investigationsService.subagentEvents(
 						input.id,
@@ -779,7 +779,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					scheduledRunHostOnly(
@@ -959,7 +959,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					scheduledRunHostOnly(
@@ -1024,7 +1024,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					try {
@@ -1125,7 +1125,7 @@ export class InvestigationsController {
 					);
 					if (!investigation) {
 						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} not found`,
+							message: `Thread ${input.id} not found`,
 						});
 					}
 					scheduledRunHostOnly(
@@ -1217,7 +1217,7 @@ export class InvestigationsController {
 		const investigation = await this.investigationsService.findById(id);
 		if (!investigation)
 			throw new ORPCError("NOT_FOUND", {
-				message: `Investigation ${id} not found`,
+				message: `Thread ${id} not found`,
 			});
 		try {
 			return await read(
@@ -1273,7 +1273,7 @@ export class InvestigationsController {
 		const now = await this.investigationsService.findById(id);
 		if (!now)
 			throw new ORPCError("NOT_FOUND", {
-				message: `Investigation ${id} not found`,
+				message: `Thread ${id} not found`,
 			});
 		return {
 			...this.serializeInvestigation(now),
@@ -1362,7 +1362,7 @@ export class InvestigationsController {
 		const investigation = await this.investigationsService.findById(id);
 		if (!investigation) {
 			throw new ORPCError("NOT_FOUND", {
-				message: `Investigation ${id} not found`,
+				message: `Thread ${id} not found`,
 			});
 		}
 		// The report page polls this route, so the event is deduplicated per

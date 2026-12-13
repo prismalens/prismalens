@@ -2418,6 +2418,7 @@ async function* sessionRun(
 					undefined,
 					undefined,
 					opened(undefined),
+					opts.messageContext,
 				);
 			outcome = yield* turn(
 				promptParts(
@@ -2427,9 +2428,9 @@ async function* sessionRun(
 						level,
 					}) +
 						toolsLine +
-						// A service check's prompt already holds the brief (#979).
-						(brief && opts.context.mode !== "service-check"
-							? `\n\n${markPlaces(brief, opts.attachments)}`
+						// A schedule's check prompt already holds its brief (#979); a `/report` brief rides here.
+						(brief && !opts.context.check?.brief
+							? `\n\n${withAddendum(markPlaces(brief, opts.attachments), opts.messageContext)}`
 							: "") +
 						(opts.promptSuffix ? `\n\n${opts.promptSuffix}` : ""),
 					opts.attachments,

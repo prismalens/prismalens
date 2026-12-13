@@ -376,6 +376,11 @@ ${p.standing}`,
 }
 
 /** The schedule's brief and runbook in the alert block's place (#979). */
+/** A person's `/report` is a requested check; a schedule's, a scheduled one. */
+function checkHeading(context: InvestigationContext): string {
+	return context.check?.by === "person" ? "REQUESTED CHECK" : "SCHEDULED CHECK";
+}
+
 function renderCheck(context: InvestigationContext): string {
 	const c = context.check;
 	const brief = c?.brief?.trim();
@@ -390,7 +395,7 @@ function renderCheck(context: InvestigationContext): string {
 					`Project: ${sanitizeUntrustedLine(c.project)}`,
 				)}`
 			: "";
-	return `SCHEDULED CHECK${about}${
+	return `${checkHeading(context)}${about}${
 		c?.runbook
 			? `
   Runbook: ${sanitizeUntrustedLine(c.runbook)}`
@@ -478,7 +483,7 @@ function promptPieces(
 		.join("\n");
 
 	const role = check
-		? `You are an on-call Site Reliability Engineer running a SCHEDULED CHECK${s?.name ? ` of the service ${s.name}` : context.check?.project ? " of the project named below" : ""}. No alert fired: the operator asked for this look. Report what the evidence shows, a problem you can name or none; a clean check is a valid result.`
+		? `You are an on-call Site Reliability Engineer running a ${checkHeading(context)}${s?.name ? ` of the service ${s.name}` : context.check?.project ? " of the project named below" : ""}. No alert fired: the operator asked for this look. Report what the evidence shows, a problem you can name or none; a clean check is a valid result.`
 		: "You are an on-call Site Reliability Engineer running a LIVE investigation of a firing production alert. Your job is to find the ROOT CAUSE — the specific code path, configuration, dependency, or resource that produced this alert — not merely the symptom.";
 	const opening =
 		check || !primary

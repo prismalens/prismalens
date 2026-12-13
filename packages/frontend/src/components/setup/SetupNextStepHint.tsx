@@ -34,11 +34,11 @@ export function SetupNextStepHint({
 
 	if (!steps.aiProvider) {
 		hint = {
-			message: "No coding agent can run yet, so investigations cannot start.",
+			message: "No coding agent can run yet, so threads cannot start.",
 			actions: (
 				<Button variant="secondary" size="sm" asChild>
 					<Link to="/settings" search={{ tab: "agent" }}>
-						Investigation agent settings
+						Agent settings
 					</Link>
 				</Button>
 			),
@@ -46,7 +46,7 @@ export function SetupNextStepHint({
 	} else if (!steps.codeLocation) {
 		hint = {
 			message:
-				"No service names its code yet. Edit a service and set Repository to a folder or git URL, or investigations run unmapped.",
+				"No service names its code yet. Edit a service and set Repository to a folder or git URL, or threads on it run without code.",
 			actions: (
 				<Button variant="secondary" size="sm" asChild>
 					<Link to="/services">Services</Link>

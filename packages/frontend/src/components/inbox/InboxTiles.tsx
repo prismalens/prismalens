@@ -129,7 +129,7 @@ export function InboxTiles({
 					key: "agent",
 					label: "Agent",
 					value: "Not set up",
-					sub: "Investigations wait until one is",
+					sub: "Runs wait until one is",
 					mark: ["agentReady", "signIn"],
 					link: { to: "/settings", search: { tab: "agent" } },
 				},

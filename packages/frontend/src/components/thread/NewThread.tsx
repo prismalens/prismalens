@@ -10,6 +10,7 @@ import type {
 	ThreadStartSubject,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { FileText } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	defaultAccessOf,
@@ -17,6 +18,7 @@ import {
 } from "@/components/agent/AgentPicker";
 import { composerGate } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
+import { CHIP } from "@/components/agent/chip";
 import { InstancePicker } from "@/components/agent/InstancePicker";
 import {
 	defaultWorkspace,
@@ -45,6 +47,7 @@ import {
 } from "@/lib/composer-send";
 import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
+import { cn } from "@/lib/utils";
 import { CarryLine } from "./CarryLine";
 import { Composer, type SlashCommand } from "./Composer";
 import { takeNewThreadSeed } from "./composer/quote";
@@ -144,6 +147,10 @@ export function NewThread({
 	const threadSettings = useThreadSettings();
 	// "Ask in a new thread" and `/new` hand over a quote, a linked thread and the agent (#1024).
 	const [seed] = useState(() => takeNewThreadSeed(draft));
+	// `/report`: this send starts a thread that ends in a report, not a chat.
+	const [report, setReport] = useState(false);
+	const offersReport = !incident && !seed?.forkOf && !place;
+	const reporting = report && offersReport;
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
 	// A pick belongs to the project it was made on: another project starts from its own default,
@@ -357,6 +364,7 @@ export function NewThread({
 				text,
 				...messageContext(env),
 				...(place ? { place } : {}),
+				...(reporting ? { kind: "report" as const } : {}),
 				...(offersWorkspace && sentWorkspace
 					? {
 							...workspaceFields(sentWorkspace),
@@ -398,7 +406,10 @@ export function NewThread({
 			scope={newThreadScope(scopeSubject ?? subject, draft)}
 			seed={seed}
 			placeholder={
-				placeholder ?? (incident ? "What's wrong?" : "Ask or describe a change")
+				reporting
+					? "What should the report cover?"
+					: (placeholder ??
+						(incident ? "What's wrong?" : "Ask or describe a change"))
 			}
 			choice={{ harness, model, effort, accessLevel, agentMode }}
 			onChoice={(next) =>
@@ -438,6 +449,7 @@ export function NewThread({
 			autoFocus={autoFocus}
 			top={
 				seed?.forkOf ||
+				reporting ||
 				offersWorkspace ||
 				runBaseFailed ||
 				reserveWorkspace ||
@@ -445,6 +457,18 @@ export function NewThread({
 					<>
 						{seed?.forkOf && <CarryLine threadId={seed.forkOf.id} />}
 						{top}
+						{reporting && (
+							<button
+								type="button"
+								aria-pressed="true"
+								onClick={() => setReport(false)}
+								className={cn(CHIP, "gap-1.5 bg-surface-3 text-text-1")}
+								data-testid="composer-report"
+							>
+								<FileText aria-hidden className="size-3.5" />
+								Report
+							</button>
+						)}
 						{/* A fork keeps its parent's sign-in, so it offers no choice. */}
 						{!seed?.forkOf && (
 							<InstancePicker
@@ -493,6 +517,16 @@ export function NewThread({
 			tools={tools}
 			slash={[
 				...(slash ?? []),
+				...(offersReport
+					? [
+							{
+								id: "report",
+								label: "Report",
+								detail: "Ends in a report",
+								run: () => setReport(true),
+							},
+						]
+					: []),
 				// Repeat lives in `/`, not beside Send: Home's first screen stays light (#1101).
 				...(onRepeat && !incident
 					? [

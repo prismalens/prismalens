@@ -185,7 +185,7 @@ export function threadName(
 	if (t.incident?.number) return `Incident #${t.incident.number}`;
 	if (t.startedBy?.title?.trim())
 		return `${MARKS.startedBy.words.agent} ${t.startedBy.title.trim()}`;
-	return t.kind === "chat" ? "Chat" : "Investigation";
+	return t.kind === "chat" ? "Chat" : "Report";
 }
 
 export function notificationText(

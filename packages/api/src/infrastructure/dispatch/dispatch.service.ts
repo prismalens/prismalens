@@ -1826,11 +1826,13 @@ export class DispatchService
 		if (kind === "continue") {
 			if (row.kind === "chat")
 				throw new FollowUpRefused(
-					"A chat has no report to continue to. Ask, or start a new run to investigate.",
+					"A chat has no report to continue to. Ask, or start a report in a new thread.",
 				);
 			if (row.report !== null)
 				throw new FollowUpRefused(
-					"This run has its report. Investigate again starts a new run.",
+					row.incidentId
+						? "This run has its report. Investigate again starts a new run."
+						: "This run has its report. Start another report in a new thread.",
 				);
 			if (row.status !== "cancelled" && row.status !== "failed")
 				throw new FollowUpRefused(

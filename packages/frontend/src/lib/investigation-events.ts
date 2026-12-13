@@ -346,7 +346,7 @@ export const EVENT_VIEWS = {
 		row: (event) => ({
 			key: at(event),
 			icon: "activity",
-			message: `Investigation ${event.reason}`,
+			message: `Run ${event.reason}`,
 		}),
 	},
 	error: {

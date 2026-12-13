@@ -631,7 +631,9 @@ async function runJobInternal(
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
-				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
+				...((data.chat?.context ?? data.briefContext)
+					? { messageContext: data.chat?.context ?? data.briefContext }
+					: {}),
 				...(brief ? { brief } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
@@ -3249,6 +3251,21 @@ async function assembleInvestigationContext(
 		const telemetry = telemetryEndpointsFrom(connectors, (m) => logger.warn(m));
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
+		// `/report`: a person's check of the subject, on the schedule's alert-free path.
+		if (data.kind === "report")
+			return serviceCheckContext(
+				data.thread.subject === "service" && name ? { name } : null,
+				{
+					by: "person",
+					...(data.thread.subject === "project" && name
+						? { project: name }
+						: {}),
+				},
+				{
+					...(telemetry ? { telemetry } : {}),
+					...(contextPack ? { contextPack } : {}),
+				},
+			);
 		return threadChatContext(
 			{
 				subject: data.thread.subject,
