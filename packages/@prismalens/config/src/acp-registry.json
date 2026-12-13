@@ -67,7 +67,7 @@
 		"id": "codebuddy-code",
 		"name": "Codebuddy Code",
 		"description": "Tencent Cloud's official intelligent coding tool",
-		"install": ["npx -y @tencent-ai/codebuddy-code@2.191.0 --acp"]
+		"install": ["npx -y @tencent-ai/codebuddy-code@2.191.1 --acp"]
 	},
 	{
 		"id": "codex-acp",
@@ -342,7 +342,7 @@
 		"id": "nova",
 		"name": "Nova",
 		"description": "Nova by Compass AI - a fully-fledged software engineer at your command",
-		"install": ["npx -y @compass-ai/nova@1.1.70 acp"]
+		"install": ["npx -y @compass-ai/nova@1.1.71 acp"]
 	},
 	{
 		"id": "opencode",
