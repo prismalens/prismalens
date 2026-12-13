@@ -567,7 +567,7 @@ test("an allowed step with changed inputs or env is refused: checkout from anoth
 	}
 });
 
-const rehearsalVersion = "0.6.0-rehearsal.1";
+const rehearsalVersion = "0.6.0-nightly.20261213.9005";
 function rehearsalAssets(name) {
 	const dir = join(work, name);
 	mkdirSync(dir, { recursive: true });
@@ -659,13 +659,34 @@ test("rehearsal refuses a stable version", async () => {
 			"0.6.0",
 			"--rehearsal",
 		]),
-		{ message: "--rehearsal needs a prerelease --version, not 0.6.0" },
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not 0.6.0",
+		},
+	);
+});
+test("rehearsal refuses a rehearsal-suffixed version", async () => {
+	await assert.rejects(
+		packLauncher([
+			"--assets",
+			join(work, "unused"),
+			"--version",
+			"0.6.0-rehearsal.1",
+			"--rehearsal",
+		]),
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not 0.6.0-rehearsal.1",
+		},
 	);
 });
 test("rehearsal refuses a missing version", async () => {
 	await assert.rejects(
 		packLauncher(["--assets", join(work, "unused"), "--rehearsal"]),
-		{ message: "--rehearsal needs a prerelease --version, not none" },
+		{
+			message:
+				"--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not none",
+		},
 	);
 });
 test("rehearsal refuses publish dry run", async () => {

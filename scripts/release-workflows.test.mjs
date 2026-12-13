@@ -4110,26 +4110,42 @@ test("both dispatches expose rehearsal inputs and validate them before drafting"
 	);
 });
 
+function rehearsalWriteOrder(steps) {
+	const check = steps.findIndex((s) =>
+		(s.run ?? "").includes("rehearsal-record.mjs check"),
+	);
+	const write = steps.findIndex((s) =>
+		/gh release (create|edit|upload)|git (?:[^\n]* )?(?:push|tag)|gh api [^\n]*git\/refs[^\n]*-f ref=/.test(
+			s.run ?? "",
+		),
+	);
+	return [check >= 0, write >= 0, check < write];
+}
 test("rehearsal validation precedes the first tag or release write in both draft jobs", () => {
 	const observed = [
 		["nightly.yml", "nightly-draft"],
 		["release.yml", "draft"],
-	].map(([file, job]) => {
-		const steps = workflow(file).jobs[job].steps;
-		const check = steps.findIndex((s) =>
-			(s.run ?? "").includes("rehearsal-record.mjs check"),
-		);
-		const write = steps.findIndex((s) =>
-			/gh release (create|edit|upload)|git (?:[^\n]* )?(?:push|tag)/.test(
-				s.run ?? "",
-			),
-		);
-		return [check >= 0, write >= 0, check < write];
-	});
+	].map(([file, job]) => rehearsalWriteOrder(workflow(file).jobs[job].steps));
 	assert.deepEqual(observed, [
 		[true, true, true],
 		[true, true, true],
 	]);
+});
+test("rehearsal write ordering detects an API tag created before validation", () => {
+	const steps = [...workflow("nightly.yml").jobs["nightly-draft"].steps];
+	const tagIndex = steps.findIndex((s) => (s.run ?? "").includes("/git/refs"));
+	assert.notEqual(tagIndex, -1);
+	const [tagStep] = steps.splice(tagIndex, 1);
+	const checkIndex = steps.findIndex((s) =>
+		(s.run ?? "").includes("rehearsal-record.mjs check"),
+	);
+	assert.notEqual(checkIndex, -1);
+	steps.splice(checkIndex, 0, tagStep);
+	assert.deepEqual(rehearsalWriteOrder(steps), [true, true, false]);
+	assert.throws(
+		() => assert.deepEqual(rehearsalWriteOrder(steps), [true, true, true]),
+		{ code: "ERR_ASSERTION" },
+	);
 });
 test("mirror recorder uploads use the exact files written by their recorders", () => {
 	const steps = workflow("release.yml").jobs["mirror-rehearsal"].steps;

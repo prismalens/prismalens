@@ -9,7 +9,7 @@ import { checkInputs, record } from "./rehearsal-record.mjs";
 const base = {
 	rehearsal: true,
 	tag: "rehearsal-R0.1",
-	version: "0.6.0-rc.1",
+	version: "0.6.0-nightly.20261213.9005",
 	fault: "none",
 	publish: false,
 	ref: "",
@@ -42,15 +42,15 @@ test("rehearsal rules reject inputs in the specified order", () => {
 	);
 	throws(
 		() => checkInputs({ ...base, version: "0.6.0", tagExists: true }),
-		'the rehearsal version "0.6.0" isn\'t a semver prerelease',
+		'the rehearsal version "0.6.0" isn\'t a nightly version (x.y.z-nightly.<yyyymmdd>.<run>)',
 	);
 	throws(
 		() => checkInputs({ ...base, version: "01.2.3-rc", tagExists: true }),
-		'the rehearsal version "01.2.3-rc" isn\'t a semver prerelease',
+		'the rehearsal version "01.2.3-rc" isn\'t a nightly version (x.y.z-nightly.<yyyymmdd>.<run>)',
 	);
 	throws(
 		() => checkInputs({ ...base, tagExists: true, publish: true }),
-		"v0.6.0-rc.1 already exists",
+		"v0.6.0-nightly.20261213.9005 already exists",
 	);
 	throws(
 		() => checkInputs({ ...base, publish: true, ref: "main" }),
@@ -65,18 +65,39 @@ test("rehearsal rules reject inputs in the specified order", () => {
 		'unknown rehearsal fault "bad"',
 	);
 });
+test("checkInputs rejects a rehearsal-suffixed version", () => {
+	throws(
+		() => checkInputs({ ...base, version: "0.6.0-rehearsal.1" }),
+		'the rehearsal version "0.6.0-rehearsal.1" isn\'t a nightly version (x.y.z-nightly.<yyyymmdd>.<run>)',
+	);
+});
+test("checkInputs rejects nightly versions with build metadata", () => {
+	throws(
+		() => checkInputs({ ...base, version: "0.6.0-nightly.20261213.9001+ci.1" }),
+		'the rehearsal version "0.6.0-nightly.20261213.9001+ci.1" isn\'t a nightly version (x.y.z-nightly.<yyyymmdd>.<run>)',
+	);
+});
+test("checkInputs accepts a nightly rehearsal version", () => {
+	assert.equal(
+		checkInputs({ ...base, version: "0.6.0-nightly.20261213.9005" }),
+		"rehearsal",
+	);
+});
 test("real runs reject each rehearsal-only input", () => {
 	const real = { ...base, rehearsal: false, tag: "", version: "", fault: "" };
 	const message = "tag, version and rehearsal-fault are for rehearsals only";
 	throws(() => checkInputs({ ...real, tag: "rehearsal-a" }), message);
-	throws(() => checkInputs({ ...real, version: "0.6.0-rc.1" }), message);
+	throws(
+		() => checkInputs({ ...real, version: "0.6.0-nightly.20261213.9005" }),
+		message,
+	);
 	throws(() => checkInputs({ ...real, fault: "missing-row" }), message);
 });
 test("record returns exactly the supplied fields and refuses a real tag", () => {
 	const fields = {
 		step: "promote",
 		tag: "rehearsal-1",
-		version: "0.6.0-rc.1",
+		version: "0.6.0-nightly.20261213.9005",
 		sums: "abc",
 		admission: "def",
 		would: "publish",
@@ -99,7 +120,7 @@ test("check CLI prints its mode and reports errors with exit 1", () => {
 		"--tag",
 		"rehearsal-1",
 		"--version",
-		"0.6.0-rc.1",
+		"0.6.0-nightly.20261213.9005",
 		"--fault",
 		"none",
 		"--publish",
@@ -120,7 +141,7 @@ test("check CLI prints its mode and reports errors with exit 1", () => {
 		"--tag",
 		"bad",
 		"--version",
-		"0.6.0-rc.1",
+		"0.6.0-nightly.20261213.9005",
 		"--fault",
 		"none",
 		"--publish",
@@ -147,7 +168,7 @@ test("record CLI writes the record with an ISO timestamp and refuses real tags",
 		"--tag",
 		"rehearsal-1",
 		"--version",
-		"0.6.0-rc.1",
+		"0.6.0-nightly.20261213.9005",
 		"--sums",
 		"abc",
 		"--admission",
@@ -166,7 +187,7 @@ test("record CLI writes the record with an ISO timestamp and refuses real tags",
 		schema: 1,
 		step: "promote",
 		tag: "rehearsal-1",
-		version: "0.6.0-rc.1",
+		version: "0.6.0-nightly.20261213.9005",
 		sums: "abc",
 		admission: "def",
 		would: "publish",
