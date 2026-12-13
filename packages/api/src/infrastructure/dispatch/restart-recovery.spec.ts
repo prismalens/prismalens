@@ -239,6 +239,27 @@ describe("recoveryPayload (#1179 D6)", () => {
 		by: "auto",
 	};
 
+
+	it("replays an undelivered report brief with its unplaced attachments and context", () => {
+		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		const original: InvestigationJobData = {
+			threadId: "inv-1", incidentId: null, kind: "report", brief: "Inspect latency",
+			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
+			attachments: [{ ...attachment, at: 5 }], briefContext: context,
+		};
+		const recover = recoveryPayload as unknown as (original: InvestigationJobData, plan: { route: "load"; harness: "codex" }, turn: "report", restart: RestartRecovery, sawEvidence: boolean, ownSession: boolean, briefPending: boolean) => InvestigationJobData;
+		const recovered = recover(original, plan, "report", restart, false, false, true);
+		expect(recovered.resume?.text).toBe("Inspect latency");
+		expect(recovered.resume?.attachments).toEqual([attachment]);
+		expect(recovered.resume?.context).toEqual(context);
+		expect(recovered.resume?.kind).toBe("continue");
+		const delivered = recover(original, plan, "report", restart, false, false, false);
+		expect(delivered.resume?.text).toBe("PrismaLens restarted.");
+		expect(delivered.resume?.attachments).toBeUndefined();
+		expect(delivered.resume?.context).toBeUndefined();
+	});
+
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
 		const original: InvestigationJobData = {
 			threadId: "inv-1",

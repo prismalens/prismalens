@@ -1555,6 +1555,27 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.context).toMatchObject({ mode: "service-check", alerts: [] });
 	});
 
+
+	it("keeps a report thread's service-check framing on continuation", async () => {
+		const dir = join(tmp, "worktrees", "pl-inv-1");
+		const ports = followUpPorts({
+			findInvestigation: vi.fn(async () => ({ id: "inv-1", status: "pending", kind: "report", harness: "opencode", model: "opencode/some-model", acpSessionId: "ses_abc", workspace: recorded(dir) })),
+		});
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+			await run.store.create();
+			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+		});
+		const job: InvestigationJobData = {
+			...data, incidentId: null,
+			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
+			resume: { ...data.resume!, kind: "continue", handoff: true },
+		};
+		const result = await runInvestigationJob({ id: "job-report", investigationId: "inv-1", attempts: 1 }, job, io(), ports);
+		expect(result.success).toBe(true);
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: unknown }];
+		expect(opts.context).toMatchObject({ mode: "service-check", check: { by: "person" } });
+	});
+
 	it("a recovery after a restart stays unattended, and sends PrismaLens's own message about the gap (#981)", async () => {
 		const restartAlerts = vi.fn(async () => ({
 			catchUp: "done" as const,

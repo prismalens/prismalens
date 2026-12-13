@@ -99,6 +99,16 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 }
 
 describe("runInvestigation over a fake ACP harness", () => {
+
+	it("includes the reference addendum once for an attachment-only report", async () => {
+		const path = join(tmp("report-file"), "app.log");
+		writeFileSync(path, "latency");
+		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
+		const { runDir } = await collect("ok", { brief: "", attachments: [attachment], messageContext: { addendum: "ADDENDUM-TEXT", quotes: [] }, context: { alerts: [], mode: "service-check", check: { by: "person" } } });
+		const prompt = promptsSent(runDir)[0]?.map((block) => block.text ?? "").join("") ?? "";
+		expect(prompt.split("ADDENDUM-TEXT")).toHaveLength(2);
+	});
+
 	it("writes ACP transcript lines to a new custom folder and leaves the run transcript absent", async () => {
 		const transcriptFile = join(tmp("transcript"), "new", "transcript.jsonl");
 		const { runDir } = await collect("ok", { transcriptFile });

@@ -364,6 +364,44 @@ describe("the one composer (#1020)", () => {
 		expect(getText(inputEl1 as HTMLElement)).toBe("check the pool\n");
 	});
 
+	it("runs the typed report action while retaining the quote and arguments", async () => {
+		const report = vi.fn();
+		const quote: Quote = {
+			source: {
+				threadId: "11111111-1111-4111-8111-111111111111",
+				kind: "transcript",
+			},
+			text: "the quoted slice",
+		};
+		await render({ slash: [{ id: "report", label: "Report", run: report }] });
+		const box = q("composer-input") as HTMLElement;
+		await act(async () => {
+			getEditor(box).commands.setContent({
+				type: "doc",
+				content: [
+					{
+						type: "paragraph",
+						content: [
+							{ type: "text", text: "/report Inspect latency " },
+							{ type: "chip", attrs: { chip: "quote", quote, cut: false } },
+						],
+					},
+				],
+			});
+		});
+		await act(async () =>
+			box.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			),
+		);
+		expect(report).toHaveBeenCalledOnce();
+		expect(getText(box)).toContain("Inspect latency");
+		expect(
+			docParts(getJSON(box) as unknown as Parameters<typeof docParts>[0])
+				.quotes,
+		).toEqual([quote]);
+	});
+
 	it("a restored draft keeps the quote the box opened with", async () => {
 		mockServerDraft = {
 			scope: "new:home",

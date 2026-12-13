@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
+import * as composerDoc from "./composer-doc.js";
 import {
 	chipText,
 	docParts,
@@ -26,6 +27,27 @@ import {
 const UUID = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 describe("composer-doc schemas and utilities (#1101)", () => {
+
+	describe("dropCommand", () => {
+		const drop = (doc: ComposerDoc) => (composerDoc as unknown as { dropCommand: (doc: ComposerDoc, name: string) => ComposerDoc }).dropCommand(doc, "report");
+		const file = { type: "chip" as const, attrs: { chip: "file" as const, key: "file-1", name: "worker.log", type: "text/plain", size: 7, pasted: null, refusal: null } };
+		const command = { type: "chip" as const, attrs: { chip: "command" as const, name: "report", source: "app" as const, group: "", inputHint: null } };
+		it("removes a command chip and following whitespace while retaining text and file", () => {
+			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [command, { type: "text", text: "  Inspect latency " }, file] }] };
+			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Inspect latency " }, file] }] });
+		});
+		it("removes typed command and following whitespace while retaining the file", () => {
+			const doc: ComposerDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "/report  Inspect latency " }, file] }] };
+			expect(drop(doc)).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Inspect latency " }, file] }] });
+		});
+		it("leaves a different command and the longer reporter name unchanged", () => {
+			const other = textDoc("/review Inspect latency");
+			const longer = textDoc("/reporter Inspect latency");
+			expect(drop(other)).toEqual(other);
+			expect(drop(longer)).toEqual(longer);
+		});
+	});
+
 	describe("chipText", () => {
 		it("chipText for ref with # kinds (pull_request, issue, thread, incident)", () => {
 			const pr: ChipAttrs = {
