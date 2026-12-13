@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { test } from "node:test";
 
 const version = "0.6.0-nightly.20261213.1";
@@ -227,4 +230,111 @@ test("seedName names the compressed seed", async () => {
 		seedName(version),
 		"survival-seed-0.6.0-nightly.20261213.1.tar.gz",
 	);
+});
+
+test("seed refuses a junction escape before creating output or starting pl", (t) => {
+	const args = fixture(t);
+	const root = join(args.root, "run");
+	const outside = join(args.root, "outside");
+	const started = join(args.root, "started");
+	const pl = join(
+		args.root,
+		process.platform === "win32" ? "fake.cmd" : "fake",
+	);
+	const archive = join(args.root, "archive");
+	mkdirSync(root);
+	mkdirSync(outside);
+	symlinkSync(outside, join(root, "link"), "junction");
+	writeFileSync(archive, "archive");
+	writeFileSync(
+		pl,
+		process.platform === "win32"
+			? `@echo started > "${started}"`
+			: `#!/bin/sh\necho started > "${started}"\n`,
+		{ mode: 0o755 },
+	);
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/survival-fixture.mjs",
+			"seed",
+			"--pl",
+			pl,
+			"--producer",
+			archive,
+			"--version",
+			"0.6.0",
+			"--out",
+			join(root, "link", "new-seed"),
+		],
+		{
+			encoding: "utf8",
+			env: { ...process.env, PRISMALENS_TEST_ROOT: root },
+			timeout: 5000,
+		},
+	);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /--out must be inside PRISMALENS_TEST_ROOT/);
+	assert.equal(existsSync(join(outside, "new-seed")), false);
+	assert.equal(existsSync(started), false);
+});
+
+test("seed keeps logs outside its output and writes only synthetic.json", {
+	skip:
+		process.platform === "win32"
+			? "spawn without a shell cannot execute a .cmd fake pl"
+			: false,
+}, (t) => {
+	const args = fixture(t);
+	const out = join(args.root, "seed-logs");
+	const archive = join(args.root, "archive");
+	const record = join(args.root, "pl-record.json");
+	const pl = join(args.root, "fake-pl");
+	writeFileSync(archive, "archive");
+	writeFileSync(
+		pl,
+		`#!${process.execPath}
+const fs = require("node:fs");
+const http = require("node:http");
+const args = process.argv.slice(2);
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ log: process.env.PRISMALENS_LOG_FILE_LOCATION, args }));
+const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
+server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
+process.on("SIGTERM", () => server.close(() => process.exit(0)));
+`,
+		{ mode: 0o755 },
+	);
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/survival-fixture.mjs",
+			"seed",
+			"--pl",
+			pl,
+			"--producer",
+			archive,
+			"--version",
+			"0.6.0",
+			"--out",
+			out,
+		],
+		{
+			encoding: "utf8",
+			env: { ...process.env, PRISMALENS_TEST_ROOT: args.root },
+			timeout: 10000,
+		},
+	);
+	assert.equal(result.status, 0, result.stderr);
+	const recorded = JSON.parse(readFileSync(record, "utf8"));
+	assert.deepEqual(recorded.args.slice(0, 3), ["up", "--home", out]);
+	assert.deepEqual(recorded.args.slice(3, 4), ["--port"]);
+	assert.match(recorded.args[4], /^[0-9]+$/);
+	assert.deepEqual(recorded.args.slice(5), ["--no-open"]);
+	assert.notEqual(recorded.log, out);
+	const rel = relative(out, recorded.log);
+	assert.equal(
+		rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel),
+		true,
+	);
+	assert.deepEqual(readdirSync(out), ["synthetic.json"]);
 });
