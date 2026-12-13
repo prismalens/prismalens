@@ -377,7 +377,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		});
 		await page.reload();
 		await expect(page.getByTestId("harness-none-available")).toHaveText(
-			"No agent can run. Add one to start investigations.",
+			"No agent can run. Add one to start threads.",
 		);
 		await expect(registry.locator('[data-testid^="harness-row-"]')).toHaveCount(
 			0,

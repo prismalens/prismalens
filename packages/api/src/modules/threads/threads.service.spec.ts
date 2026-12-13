@@ -62,6 +62,7 @@ describe("ThreadsService (#1020)", () => {
 			updateMany: ReturnType<typeof vi.fn>;
 		};
 	};
+	let compose: ReturnType<typeof vi.fn>;
 	let investigations: { startOrGet: ReturnType<typeof vi.fn> };
 	let dispatch: {
 		threadRunOf: ReturnType<typeof vi.fn>;
@@ -94,12 +95,13 @@ describe("ThreadsService (#1020)", () => {
 			attachments as never,
 			integrations as never,
 			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
+			{ compose, cite: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
 			lifecycle as never,
 		);
 
 	beforeEach(() => {
+		compose = vi.fn(async () => undefined);
 		lifecycle = {
 			block: vi.fn(async (id: string) => [id]),
 			descendants: vi.fn(async () => []),
@@ -155,6 +157,23 @@ describe("ThreadsService (#1020)", () => {
 		integrations = {
 			getIntegrationsForService: vi.fn(async () => [{ connectionId: "c1" }]),
 		};
+	});
+
+	it("starts a project report and queues its brief without a chat", async () => {
+		await service().start({ subject: { kind: "project", repositoryId: REPO }, text: "Inspect latency", kind: "report" } as never);
+		expect(investigations.startOrGet).toHaveBeenCalledWith(expect.objectContaining({ kind: "report" }));
+		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
+		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", thread });
+		expect(job).not.toHaveProperty("chat");
+	});
+
+	it("queues a report with its message context as briefContext and no chat", async () => {
+		const context = { references: [{ kind: "file", id: "src/db.ts", label: "db.ts" }], addendum: "See db.ts" };
+		compose.mockResolvedValue(context);
+		await service().start({ subject: { kind: "none" }, text: "Inspect latency", kind: "report", references: context.references } as never);
+		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
+		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", briefContext: context });
+		expect(job).not.toHaveProperty("chat");
 	});
 
 	it("starts a project chat with no incident, its own run, the project's code and the draft's files", async () => {

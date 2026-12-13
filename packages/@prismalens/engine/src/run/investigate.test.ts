@@ -2434,6 +2434,18 @@ describe("a service-check run (#979)", () => {
 		check: { brief: "Compare today's p99 with yesterday's.", runbook: null },
 	};
 
+	it("puts a person's brief and message context in the first prompt", async () => {
+		const { runDir } = await collect("ok", {
+			context: { ...check, check: { by: "person" } } as never,
+			brief: "Check the queue depth",
+			messageContext: { addendum: "Earlier evidence: pool exhausted" },
+		});
+		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
+		const prompt = wire.split("\n").find((line) => line.includes('"d":"out"') && line.includes("session/prompt"));
+		expect(prompt).toContain("Check the queue depth");
+		expect(prompt).toContain("Earlier evidence: pool exhausted");
+	});
+
 	it("puts the brief in the first prompt once: the check's prompt holds it already", async () => {
 		const { events, runDir } = await collect("ok", { context: check, brief: "Compare today's p99 with yesterday's." });
 

@@ -223,6 +223,7 @@ test.describe("#1020 — thread list and Home", () => {
 		const incident = page.getByTestId("composer-incident");
 		await expect(incident).toHaveCount(0);
 		await input.fill("/");
+		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await input.fill("");
 
@@ -235,6 +236,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(incident).toHaveAttribute("aria-pressed", "false");
 
 		await input.fill("/");
+		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
 		await expect(page.getByTestId("composer-slash-investigate")).toBeVisible();
 		await page.getByTestId("composer-slash-investigate").click();
 		await expect(incident).toHaveAttribute("aria-pressed", "true");

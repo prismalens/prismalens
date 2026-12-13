@@ -663,6 +663,12 @@ describe("a service-check prompt (#979)", () => {
 		},
 	};
 
+	it("names a person's check REQUESTED CHECK", () => {
+		const prompt = buildInvestigationPrompt({ ...check, check: { ...check.check, by: "person" } } as InvestigationContext, { level: "supervised" });
+		expect(prompt).toContain("REQUESTED CHECK");
+		expect(prompt).not.toContain("SCHEDULED CHECK");
+	});
+
 	it("names a scheduled check of the service, with the brief and the runbook, and no alert", () => {
 		const prompt = buildInvestigationPrompt(check, { level: "supervised" });
 		expect(prompt).toContain("SCHEDULED CHECK");

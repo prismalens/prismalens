@@ -54,7 +54,7 @@ describe("`/` commands (#1024)", () => {
 		const { hits } = await svc.search({ q: "", trigger: "/", threadId: RUN, limit: 50 });
 		expect(rows(hits).sort()).toEqual(
 			[
-				"Commands /investigate",
+				"Commands /report",
 				"Commands /ask",
 				"Commands /note",
 				"Commands /compact",
@@ -92,7 +92,7 @@ describe("`/` commands (#1024)", () => {
 			["Codex commands", "/init", "Create an AGENTS.md file (from the last run)"],
 		]);
 		expect(hits.filter((h) => h.source === "app").map((h) => h.ref.label).sort()).toEqual(
-			["/ask", "/effort", "/investigate", "/model", "/note"].sort(),
+			["/ask", "/effort", "/report", "/model", "/note"].sort(),
 		);
 	});
 });
