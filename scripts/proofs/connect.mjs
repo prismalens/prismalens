@@ -20,7 +20,6 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
@@ -351,16 +350,14 @@ async function main(a) {
 			desktopPids.add(child.pid);
 			return child;
 		};
+		// PRISMALENS_HOME makes the profile H/desktop (packages/desktop/src/home.ts).
 		const connectionFile = () => {
-			const found = [];
-			const walk = (d) => {
-				for (const e of readdirSync(d, { withFileTypes: true })) {
-					if (e.isDirectory()) walk(join(d, e.name));
-					else if (e.name === "connection.json") found.push(join(d, e.name));
-				}
-			};
-			walk(base.XDG_CONFIG_HOME);
-			return found[0] ? readFileSync(found[0], "utf8") : null;
+			const file = join(
+				desktopEnv.PRISMALENS_HOME,
+				"desktop",
+				"connection.json",
+			);
+			return existsSync(file) ? readFileSync(file, "utf8") : null;
 		};
 		const step = async (name, fn) => {
 			try {
