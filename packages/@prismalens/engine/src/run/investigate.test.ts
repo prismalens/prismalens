@@ -26,6 +26,7 @@ import type {
 import { CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
+import { AcpSession } from "../runner/acp-client.js";
 import { conductRun } from "./conductor.js";
 import { FindingsLedger } from "./findings.js";
 import type { GatewayCall } from "./gateway.js";
@@ -2836,6 +2837,24 @@ describe("in-turn provider retry (#1101)", () => {
 });
 
 describe("turn_input recording (#1166)", () => {
+	it("emits turn_input after the prompt generator starts", async () => {
+		let started = false;
+		const prompt = AcpSession.prototype.prompt;
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* (sent) {
+			started = true;
+			yield* prompt.call(this, sent);
+		});
+		try {
+			const observations: { kind: string; started: boolean }[] = [];
+			for await (const event of runInvestigation(opts("ok"))) {
+				if (event.kind === "turn_input") observations.push({ kind: event.kind, started });
+			}
+			expect(observations).toEqual([{ kind: "turn_input", started: true }]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it("does not emit turn_input or send a prompt when cancelled while storing the body", async () => {
 		const stop = new AbortController();
 		const { events, runDir } = await collect("ok", {
