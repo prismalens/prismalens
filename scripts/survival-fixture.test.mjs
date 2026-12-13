@@ -73,7 +73,7 @@ test("checkSeed rejects a junction pointing inside the operator home", async (t)
 	});
 });
 
-function archiveFixture(args, record, empty = false) {
+function archiveFixture(args, record, empty = false, exits = false) {
 	const source = join(args.root, "archive-source");
 	const archive = join(args.root, "producer.tar.gz");
 	mkdirSync(source);
@@ -98,6 +98,14 @@ process.on("SIGTERM", () => server.close(() => process.exit(0)));
 `,
 			{ mode: 0o755 },
 		);
+		if (exits)
+			writeFileSync(
+				join(bin, "pl"),
+				`#!${process.execPath}
+process.exit(3);
+`,
+				{ mode: 0o755 },
+			);
 		writeFileSync(
 			join(bin, "pl.cmd"),
 			`@echo off\r\n"${process.execPath}" "%~dp0pl" %*\r\n`,
@@ -304,6 +312,19 @@ test("seed refuses a junction escape before creating output or unpacking the pro
 	assert.equal(existsSync(join(outside, "new-seed")), false);
 	assert.equal(existsSync(started), false);
 	assert.deepEqual(producerDirs(root), []);
+});
+
+test("seed exits promptly without a marker when the producer exits before readiness", (t) => {
+	const args = fixture(t);
+	const root = join(args.root, "run");
+	mkdirSync(root);
+	const out = join(root, "out");
+	const archive = archiveFixture(args, join(args.root, "started"), false, true);
+	const result = runSeed(root, archive, out);
+	assert.equal(result.signal, null);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /up didn't answer \/health\/ready on [0-9]+/);
+	assert.equal(existsSync(join(out, "synthetic.json")), false);
 });
 
 test("seed runs the archived producer and copies only allowlisted files", (t) => {
