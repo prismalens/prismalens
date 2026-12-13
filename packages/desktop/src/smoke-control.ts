@@ -34,6 +34,7 @@ export type SmokeCommand =
 	| { id: number; op: "click-notification"; index: number }
 	| { id: number; op: "url" }
 	| { id: number; op: "text" }
+	| { id: number; op: "stream" }
 	| { id: number; op: "quit" };
 
 export function eventLine(event: SmokeEvent, at: number, pid: number): string {
@@ -56,6 +57,7 @@ function asCommand(v: unknown): SmokeCommand | null {
 		case "disconnect":
 		case "url":
 		case "text":
+		case "stream":
 		case "quit":
 			return c as SmokeCommand;
 		default:
@@ -117,9 +119,19 @@ export function startSmokeControl(
 		for (const command of readCommands(read(), after)) {
 			after = command.id;
 			if (command.op === "answer") {
-				answers.get(command.dialog)?.(command.index);
+				const answer = answers.get(command.dialog);
 				answers.delete(command.dialog);
-				emit({ kind: "result", id: command.id, ok: true, value: null });
+				answer?.(command.index);
+				emit(
+					answer
+						? { kind: "result", id: command.id, ok: true, value: null }
+						: {
+								kind: "result",
+								id: command.id,
+								ok: false,
+								error: `no open dialog ${command.dialog}`,
+							},
+				);
 				continue;
 			}
 			run(command).then(

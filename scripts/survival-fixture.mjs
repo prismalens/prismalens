@@ -6,7 +6,7 @@
 // kept on a `survival-fixture-<version>` release that nightly prune never matches, so later
 // survival rows can seed from the exact producer. A seed is made by that producer in a harness run
 // root, never copied from a real home, and holds only the writer inventory's allowlist.
-//   node scripts/survival-fixture.mjs seed --pl <pl> --producer-sha256 <hex> --version <v> --out <dir>
+//   node scripts/survival-fixture.mjs seed --pl <pl> --producer <cli archive> --version <v> --out <dir>
 //   node scripts/survival-fixture.mjs check --seed <dir>
 //   node scripts/survival-fixture.mjs publish --seed <dir> --assets <dir> --version <v> [--dry-run]
 import { spawn, spawnSync } from "node:child_process";
@@ -16,11 +16,12 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join, matchesGlob, relative, resolve, sep } from "node:path";
+import { dirname, join, matchesGlob, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -35,16 +36,28 @@ export function matchesAllow(rel, allow) {
 	return allow.some((glob) => matchesGlob(rel, glob));
 }
 
+/** The real path of `p`, or of its nearest existing ancestor joined with the rest. */
+function canonical(p) {
+	const abs = resolve(p);
+	if (existsSync(abs)) return realpathSync(abs);
+	const parent = dirname(abs);
+	return parent === abs ? abs : join(canonical(parent), relative(parent, abs));
+}
+
 const inside = (child, parent) => {
-	const r = relative(resolve(parent), resolve(child));
+	const r = relative(canonical(parent), canonical(child));
 	return r === "" || (!r.startsWith("..") && !r.startsWith(sep) && r !== "..");
 };
 
 function walk(dir, base = dir) {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
 		const full = join(dir, e.name);
+		const rel = relative(base, full).split(sep).join("/");
 		if (e.isDirectory()) return walk(full, base);
-		return e.isFile() ? [relative(base, full).split(sep).join("/")] : [];
+		if (e.isFile()) return [rel];
+		throw new Error(
+			`${rel} is a link or special file; a seed holds plain files only`,
+		);
 	});
 }
 
@@ -111,13 +124,17 @@ async function ready(port, child, ms = 120_000) {
 }
 
 /** Boots the exact producer on a fresh home inside the run root, stops it, and marks the seed. */
-async function seed({ pl, producerSha256, version, out }) {
+async function seed({ pl, producer, version, out }) {
 	const root = process.env.PRISMALENS_TEST_ROOT;
 	if (!root || !inside(out, root))
 		throw new Error(
 			`--out must be inside PRISMALENS_TEST_ROOT (${root ?? "unset"}); run this under scripts/run-root.mjs`,
 		);
-	mkdirSync(out, { recursive: true });
+	// The marker names the archive `pl` was unpacked from, by its own digest.
+	const producerSha256 = sha256(producer);
+	mkdirSync(dirname(out), { recursive: true });
+	// A fresh home only: an existing folder may hold another run's writes.
+	mkdirSync(out);
 	const port = await freePort();
 	const child = spawn(
 		pl,
@@ -127,13 +144,18 @@ async function seed({ pl, producerSha256, version, out }) {
 				...process.env,
 				PRISMALENS_TELEMETRY: "off",
 				PRISMALENS_UPDATE_CHECK: "off",
+				PRISMALENS_LOG_FILE_LOCATION: join(root, "seed-logs"),
 			},
 			stdio: "inherit",
 		},
 	);
-	const ok = await ready(port, child);
+	const exited = new Promise((ok, fail) => {
+		child.once("exit", ok);
+		child.once("error", fail);
+	});
+	const ok = await Promise.race([ready(port, child), exited.then(() => false)]);
 	child.kill("SIGTERM");
-	await new Promise((r) => child.once("exit", r));
+	await exited;
 	if (!ok) throw new Error(`${pl} up didn't answer /health/ready on ${port}`);
 	writeFileSync(
 		join(out, MARKER),
@@ -152,7 +174,11 @@ function check(dir) {
 
 /** Packs the checked seed beside the exact installers, writes SHA256SUMS, and creates the fixture release. */
 function publish({ seed: dir, assets, version, dryRun }) {
-	const { files } = check(dir);
+	const { files, producer } = check(dir);
+	if (producer.version !== version)
+		throw new Error(
+			`the seed was written by ${producer.version}, not ${version}; publish it under its producer's version`,
+		);
 	const tarball = join(assets, seedName(version));
 	const tar = spawnSync("tar", ["-czf", tarball, "-C", dir, ...files], {
 		stdio: "inherit",
@@ -189,7 +215,7 @@ async function main([command, ...argv]) {
 			assets: { type: "string" },
 			version: { type: "string" },
 			pl: { type: "string" },
-			"producer-sha256": { type: "string" },
+			producer: { type: "string" },
 			out: { type: "string" },
 			"dry-run": { type: "boolean", default: false },
 		},
@@ -198,7 +224,7 @@ async function main([command, ...argv]) {
 	if (command === "seed")
 		return seed({
 			pl: a.pl,
-			producerSha256: a["producer-sha256"],
+			producer: resolve(a.producer),
 			version: a.version,
 			out: resolve(a.out),
 		});

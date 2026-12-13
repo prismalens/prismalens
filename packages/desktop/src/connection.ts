@@ -25,16 +25,20 @@ const dialog = (message: string, detail: string, buttons = ["OK"]): Dialog => ({
 
 const LINK = /^(https?:\/\/[^/\s#?]+)\/pair#([A-Za-z0-9_-]+)$/;
 
-/** The origin and one-time token of a pairing link, or null for anything else. */
+/** The origin, one-time token and canonical text of a pairing link, or null for anything else. */
 export function parseConnectLink(
 	text: string,
-): { origin: string; token: string } | null {
+): { origin: string; token: string; link: string } | null {
 	const m = LINK.exec(text.trim());
 	if (!m?.[1] || !m[2]) return null;
 	try {
 		const url = new URL(m[1]);
 		if (url.pathname !== "/" || url.username || url.password) return null;
-		return { origin: url.origin, token: m[2] };
+		return {
+			origin: url.origin,
+			token: m[2],
+			link: `${url.origin}/pair#${m[2]}`,
+		};
 	} catch {
 		return null;
 	}
@@ -73,6 +77,7 @@ export async function checkServer(
 	} catch {
 		return { kind: "unreachable" };
 	}
+	if (!body || typeof body !== "object") return { kind: "unreachable" };
 	const version = typeof body.version === "string" ? body.version : null;
 	const api = typeof body.apiVersion === "number" ? body.apiVersion : 0;
 	if (api < SERVER_API_VERSION) return { kind: "older", version };
@@ -134,6 +139,10 @@ export const ownServerDialog = (): Dialog =>
 /** The sign-in a connected server no longer accepts: D7's third reason. */
 export const SIGN_IN_REFUSED =
 	"This app's sign-in there is no longer accepted. There, run `pl pair --operator` and copy the link, then Retry.";
+
+/** A Connect to a server… that failed after its checks: nothing was saved, so only OK. */
+export const connectFailedDialog = (host: string, reason: string): Dialog =>
+	dialog(`Can't connect to ${host}`, `${reason} Nothing was changed.`);
 
 export const cantConnectDialog = (host: string, reason: string): Dialog =>
 	dialog(`Can't connect to ${host}`, reason, ["Retry", "Disconnect", "Quit"]);

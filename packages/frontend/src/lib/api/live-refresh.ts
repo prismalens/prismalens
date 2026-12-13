@@ -29,6 +29,9 @@ interface StreamStatus {
 let status: StreamStatus = { connected: false, lostAt: Date.now() };
 const listeners = new Set<() => void>();
 export function setConnected(next: boolean) {
+	// The packaged desktop's proof reads it to tell the stream from list polling.
+	if (typeof document !== "undefined")
+		document.documentElement.dataset.liveStream = next ? "up" : "down";
 	if (status.connected === next) return;
 	status = {
 		connected: next,

@@ -222,7 +222,7 @@ export function portTakenDialog(input: {
 	homeFile: string;
 }): StopDialog {
 	const holder = input.byPrismaLens ? "another PrismaLens" : "another program";
-	const forGood = `To move this workspace for good, change "port" in ${input.homeFile}.${input.byPrismaLens ? " To use that PrismaLens instead, run `pl pair --operator` where it runs and choose Connect to a server… from the tray." : ""}`;
+	const forGood = `To move this workspace for good, change "port" in ${input.homeFile}.${input.byPrismaLens && input.freePort ? ` To use that PrismaLens instead, start this one on the free port, then choose Connect to a server… from the tray with a link from \`pl pair --operator\` where that one runs.` : ""}`;
 	return {
 		kind: "port-taken",
 		message: `Port ${input.port} is in use by ${holder}`,

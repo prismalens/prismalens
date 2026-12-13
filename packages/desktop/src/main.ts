@@ -80,6 +80,7 @@ import {
 	cantConnectDialog,
 	checkServer,
 	confirmConnectDialog,
+	connectFailedDialog,
 	copyLinkDialog,
 	type Dialog,
 	newerServerDialog,
@@ -499,6 +500,12 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 			return window
 				? window.webContents.executeJavaScript("document.body.innerText")
 				: null;
+		case "stream":
+			return window
+				? window.webContents.executeJavaScript(
+						"document.documentElement.dataset.liveStream ?? null",
+					)
+				: null;
 		case "quit":
 			app.quit();
 			return null;
@@ -706,7 +713,7 @@ async function bootConnection(url: string): Promise<void> {
 async function clipboardLinkFor(origin: string): Promise<string> {
 	const link = parseConnectLink(await clipboard.readText());
 	if (!link || link.origin !== origin) throw new ConnectionNeedsLink();
-	return link.token;
+	return link.link;
 }
 
 /** Shows one of connection.ts's dialogs and resolves with the button index. */
@@ -757,12 +764,12 @@ async function connectWithLink(text: string): Promise<void> {
 			baseUrl: link.origin,
 			cookieName,
 			candidates: [],
-			pairOperator: async () => link.token,
+			pairOperator: async () => link.link,
 			onTerminalKey: (key) => writeTerminalKey(check.instanceId, key),
 		});
 	} catch (error) {
 		await showDialog(
-			cantConnectDialog(
+			connectFailedDialog(
 				host,
 				error instanceof Error ? error.message : String(error),
 			),

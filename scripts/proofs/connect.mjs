@@ -190,20 +190,27 @@ async function main(a) {
 	const version = a.version;
 	const [appImageName, cliName] = connectArtifacts(version);
 	const dir = join(a.stage, `v${version}`);
-	const { assets } = checkStaged({
-		dir,
-		sumsText: readFileSync(join(dir, "SHA256SUMS"), "utf8"),
-		sumsSha256: a["sums-sha256"],
-		files: [appImageName, cliName],
-	});
-	const root = mkdtempSync(join(tmpdir(), "connect-proof-"));
-	const home = join(root, "home");
-	mkdirSync(home);
 	const evidence = {
 		checks: Object.fromEntries(CHECKS.map((c) => [c, "not-run"])),
 		notes: [],
 	};
 	const evidencePath = join(dirname(a.out), "connect-evidence.json");
+	let assets;
+	try {
+		({ assets } = checkStaged({
+			dir,
+			sumsText: readFileSync(join(dir, "SHA256SUMS"), "utf8"),
+			sumsSha256: a["sums-sha256"],
+			files: [appImageName, cliName],
+		}));
+	} catch (error) {
+		evidence.notes.push(`staging: ${error.message}`);
+		writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
+		throw error;
+	}
+	const root = mkdtempSync(join(tmpdir(), "connect-proof-"));
+	const home = join(root, "home");
+	mkdirSync(home);
 	const servers = [];
 	const desktopPids = new Set();
 	const base = {
@@ -444,18 +451,33 @@ async function main(a) {
 		});
 
 		await step("sse-reconnect", async () => {
+			const stream = () => control.call({ op: "stream" });
+			if ((await stream()) !== "up")
+				throw new Error("the live stream wasn't up before B stopped");
 			killTree(b.pid);
 			await until(() => !alive(b.pid), "B to stop", 20_000);
 			const from = control.events().length;
+			// Seen down, then up again: the title below then comes from the stream, not list polling.
+			await until(
+				async () => (await stream()) === "down",
+				"the stream to drop",
+				30_000,
+			);
 			b = startB();
 			await ready(B_PORT, 120_000);
+			await until(
+				async () => (await stream()) === "up",
+				"the stream to reconnect",
+				60_000,
+			);
 			const second = await fire("ConnectProofSecond");
 			const title = (await api(`/threads/${second.id}`)).title;
 			if (!title) throw new Error("the second thread has no title");
 			await until(
 				async () => String(await control.call({ op: "text" })).includes(title),
 				`"${title}" in the window`,
-				60_000,
+				// Lists poll only while the stream is down, so with it up this is a stream hint.
+				30_000,
 			);
 			const interrupted = control
 				.events()
