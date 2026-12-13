@@ -1,0 +1,16 @@
+{
+	"$comment": "The 0.6 candidates' writer inventory (plan-v5 §3.7, #1468). allow: home-relative files a published seed may hold; secrets, agent state, logs, repositories and browser profiles never qualify. candidates: one entry per candidate a later survival row seeds from, appended by its PR.",
+	"schema": 1,
+	"allow": [
+		"synthetic.json",
+		"home.json",
+		"data/prismalens.db",
+		"data/attachments/**",
+		"data/runs/**",
+		"data/snapshots/**",
+		"config/*.json",
+		"state/runs/**",
+		"state/update/**"
+	],
+	"candidates": []
+}

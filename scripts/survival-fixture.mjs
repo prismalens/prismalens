@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// The lineage fixture (plan-v5 §3.7, #1468): a candidate's installers plus a synthetic seed home,
-// kept on a `lineage-fixture-<version>` release that nightly prune never matches, so later
+// The survival fixture (plan-v5 §3.7, #1468): a candidate's installers plus a synthetic seed home,
+// kept on a `survival-fixture-<version>` release that nightly prune never matches, so later
 // survival rows can seed from the exact producer. A seed is made by that producer in a harness run
 // root, never copied from a real home, and holds only the writer inventory's allowlist.
-//   node scripts/lineage-fixture.mjs seed --pl <pl> --producer-sha256 <hex> --version <v> --out <dir>
-//   node scripts/lineage-fixture.mjs check --seed <dir>
-//   node scripts/lineage-fixture.mjs publish --seed <dir> --assets <dir> --version <v> [--dry-run]
+//   node scripts/survival-fixture.mjs seed --pl <pl> --producer-sha256 <hex> --version <v> --out <dir>
+//   node scripts/survival-fixture.mjs check --seed <dir>
+//   node scripts/survival-fixture.mjs publish --seed <dir> --assets <dir> --version <v> [--dry-run]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -25,11 +25,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-export const INVENTORY = join(here, "lineage", "writer-inventory.json");
+export const INVENTORY = join(here, "survival", "writer-inventory.json");
 const MARKER = "synthetic.json";
 
-export const fixtureTag = (version) => `lineage-fixture-${version}`;
-export const seedName = (version) => `lineage-seed-${version}.tar.gz`;
+export const fixtureTag = (version) => `survival-fixture-${version}`;
+export const seedName = (version) => `survival-seed-${version}.tar.gz`;
 
 export function matchesAllow(rel, allow) {
 	return allow.some((glob) => matchesGlob(rel, glob));
@@ -171,7 +171,7 @@ function publish({ seed: dir, assets, version, dryRun }) {
 		fixtureTag(version),
 		"--prerelease",
 		"--title",
-		`Lineage fixture ${version}`,
+		`Survival fixture ${version}`,
 		"--notes",
 		`The ${version} installers and a synthetic seed home its exact bytes wrote (plan-v5 §3.7).`,
 		...[...names, "SHA256SUMS"].map((n) => join(assets, n)),
@@ -209,7 +209,7 @@ async function main([command, ...argv]) {
 			version: a.version,
 			dryRun: a["dry-run"],
 		});
-	throw new Error("usage: lineage-fixture.mjs seed|check|publish ...");
+	throw new Error("usage: survival-fixture.mjs seed|check|publish ...");
 }
 
 if (
@@ -217,6 +217,6 @@ if (
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
 	main(process.argv.slice(2)).catch((e) => {
-		console.error(`lineage-fixture: ${e.message}`);
+		console.error(`survival-fixture: ${e.message}`);
 		process.exit(1);
 	});

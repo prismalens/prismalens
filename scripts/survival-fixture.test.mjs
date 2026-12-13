@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ const inventory = {
 };
 
 function fixture(t) {
-	const root = mkdtempSync(join(tmpdir(), "lineage-fixture-test-"));
+	const root = mkdtempSync(join(tmpdir(), "survival-fixture-test-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const dir = join(root, "seed");
 	mkdirSync(dir);
@@ -35,7 +35,7 @@ function marker(dir, value = { schema: 1, producer }) {
 	write(dir, "synthetic.json", JSON.stringify(value));
 }
 
-const load = () => import("./lineage-fixture.mjs");
+const load = () => import("./survival-fixture.mjs");
 
 test("matchesAllow matches config/** and rejects an unlisted secret", async () => {
 	const { matchesAllow } = await load();
@@ -123,7 +123,7 @@ test("checkSeed returns the producer and sorted files for a valid seed", async (
 test("fixtureTag names the fixture outside the nightly prune pattern", async () => {
 	const { fixtureTag } = await load();
 	const tag = fixtureTag(version);
-	assert.equal(tag, "lineage-fixture-0.6.0-nightly.20261213.1");
+	assert.equal(tag, "survival-fixture-0.6.0-nightly.20261213.1");
 	assert.equal(/^v(\d+\.\d+\.\d+-nightly\.\d+\.\d+)$/.test(tag), false);
 });
 
@@ -131,6 +131,6 @@ test("seedName names the compressed seed", async () => {
 	const { seedName } = await load();
 	assert.equal(
 		seedName(version),
-		"lineage-seed-0.6.0-nightly.20261213.1.tar.gz",
+		"survival-seed-0.6.0-nightly.20261213.1.tar.gz",
 	);
 });
