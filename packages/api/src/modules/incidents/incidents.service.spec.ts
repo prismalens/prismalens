@@ -810,7 +810,7 @@ describe("IncidentsService", () => {
 
 			expect(data[0]?.investigations).toEqual([
 				expect.objectContaining({ id: "chat", kind: "chat", title: "Is the pool full?", hasReport: false }),
-				expect.objectContaining({ id: "inv", kind: "report", hasReport: true }),
+				expect.objectContaining({ id: "inv", kind: "report", title: null, hasReport: true }),
 			]);
 		});
 
