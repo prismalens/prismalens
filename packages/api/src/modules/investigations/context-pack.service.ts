@@ -322,7 +322,7 @@ export class ContextPackService {
 				createdAt: true,
 				alerts: { select: { title: true, labels: true, serviceId: true } },
 				investigations: {
-					where: { status: "completed", kind: "investigation" },
+					where: { status: "completed", kind: "report" },
 					orderBy: { completedAt: "desc" },
 					take: 1,
 					select: { rootCause: true, summary: true },

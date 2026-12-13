@@ -29,7 +29,7 @@ const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
  */
 const SHIPPED_INIT = "20261212000000_baseline_060";
 const SHIPPED_INIT_CHECKSUM =
-	"57ead51face09de9baf1c8d7a6af8567ab26ab9d50553ee2268d9a9674acfc74";
+	"fcc6962eb82b4fe0171012952b7c3a6efc3968e0b2f32515b1ba7744baa8a241";
 
 /** Prisma's own `_prisma_migrations` DDL, as SQLite stores it in sqlite_master. */
 const PRISMA_LEDGER_DDL = `CREATE TABLE "_prisma_migrations" (

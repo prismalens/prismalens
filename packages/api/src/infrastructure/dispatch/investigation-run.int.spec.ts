@@ -111,7 +111,7 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 
 describe("resolveWorkspace (per-investigation harness cwd)", () => {
 	function minimalData(overrides: Partial<InvestigationJobData> = {}): InvestigationJobData {
-		return { investigationId: "inv-1", incidentId: "inc-1", ...overrides };
+		return { threadId: "inv-1", incidentId: "inc-1", ...overrides };
 	}
 
 	it("no linked repo: an UNMAPPED scratch dir under the app-data dir, and it exists on disk", async () => {
@@ -846,7 +846,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			await runInvestigationJob(
 				{ id: "job-followup", investigationId: "inv-followup", attempts: 1 },
 				{
-					investigationId: "inv-followup",
+					threadId: "inv-followup",
 					incidentId: "inc-followup",
 					resume: {
 						text: "how about the rebuilt credential?",
@@ -910,7 +910,7 @@ describe("runInvestigationJob schema validation", () => {
 	it("malformed job payload -> throws, not silent degradation", async () => {
 		const job = { id: "job-malformed", investigationId: "inv-malformed", attempts: 1 };
 		const malformedData = {
-			// Missing required incidentId and investigationId
+			// Missing required incidentId and threadId
 			priority: "invalid-priority",
 		};
 
@@ -927,7 +927,7 @@ describe("runInvestigationJob schema validation", () => {
 	it("missing or absent alerts remains valid per schema", async () => {
 		const validJobWithoutAlerts = {
 			incidentId: "inc-123",
-			investigationId: "inv-123",
+			threadId: "inv-123",
 		};
 		const { InvestigationJobDataSchema } = await import("@prismalens/contracts");
 		expect(() =>
@@ -956,7 +956,7 @@ describe("runInvestigationJob schema validation", () => {
 
 		const job = { id: "job-parse-fail", investigationId: "inv-parse-fail", attempts: 1 };
 		const malformedDataWithIds = {
-			investigationId: "inv-parse-fail",
+			threadId: "inv-parse-fail",
 			incidentId: "inc-parse-fail",
 			priority: "invalid-priority",
 		};
@@ -1003,7 +1003,7 @@ describe("runInvestigationJob schema validation", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
-				{ investigationId: "inv-1", incidentId: "inc-1" },
+				{ threadId: "inv-1", incidentId: "inc-1" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			),
@@ -1035,7 +1035,7 @@ describe("runInvestigationJob schema validation", () => {
 		const run = (ports: RunPorts, data: Partial<InvestigationJobData>) =>
 			runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
-				{ investigationId: "inv-1", incidentId: "inc-1", ...data },
+				{ threadId: "inv-1", incidentId: "inc-1", ...data },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -1096,7 +1096,7 @@ describe("assembled investigation context (Date-typed incident fields)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-no-alerts", investigationId: "inv-no-alerts", attempts: 1 },
-			{ investigationId: "inv-no-alerts", incidentId: "inc-no-alerts" },
+			{ threadId: "inv-no-alerts", incidentId: "inc-no-alerts" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1120,7 +1120,7 @@ describe("the agent's own mode (#673 w21)", () => {
 			ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), ...(resolved ? { accessLevel: resolved } : {}) }));
 			await runInvestigationJob(
 				{ id: "job-mode", investigationId: "inv-mode", attempts: 1 },
-				{ investigationId: "inv-mode", incidentId: "inc-mode", ...job },
+				{ threadId: "inv-mode", incidentId: "inc-mode", ...job },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -1149,7 +1149,7 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 		ports.resolveHarness = vi.fn(async () => ({ ...(await resolve()), effort: "high" }));
 		await runInvestigationJob(
 			{ id: "job-choice", investigationId: "inv-choice", attempts: 1 },
-			{ investigationId: "inv-choice", incidentId: "inc-choice", harness: "opencode", model: null, effort: "high" },
+			{ threadId: "inv-choice", incidentId: "inc-choice", harness: "opencode", model: null, effort: "high" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1185,7 +1185,7 @@ describe("harness child env (trust floor, #628)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-env", investigationId: "inv-env", attempts: 1 },
-			{ investigationId: "inv-env", incidentId: "inc-env" },
+			{ threadId: "inv-env", incidentId: "inc-env" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1205,7 +1205,7 @@ describe("harness child env (trust floor, #628)", () => {
 			});
 			await runInvestigationJob(
 				{ id: "job-gh", investigationId: "inv-gh", attempts: 1 },
-				{ investigationId: "inv-gh", incidentId: "inc-gh", ...job },
+				{ threadId: "inv-gh", incidentId: "inc-gh", ...job },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -1242,7 +1242,7 @@ describe("harness child env (trust floor, #628)", () => {
 		});
 		await runInvestigationJob(
 			{ id: "job-rt", investigationId: "inv-rt", attempts: 1 },
-			{ investigationId: "inv-rt", incidentId: "inc-rt" },
+			{ threadId: "inv-rt", incidentId: "inc-rt" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1274,7 +1274,7 @@ describe("run snapshot reaping (#637 N3)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-reap", investigationId: "inv-reap", attempts: 1 },
-				{ investigationId: "inv-reap", incidentId: "inc-reap" },
+				{ threadId: "inv-reap", incidentId: "inc-reap" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				fakePorts(),
 			);
@@ -1335,7 +1335,7 @@ describe("connector resolution into investigation telemetry (#633)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-telemetry", investigationId: "inv-telemetry", attempts: 1 },
-			{ investigationId: "inv-telemetry", incidentId: "inc-telemetry" },
+			{ threadId: "inv-telemetry", incidentId: "inc-telemetry" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1371,7 +1371,7 @@ describe("connector resolution into investigation telemetry (#633)", () => {
 
 		const result = await runInvestigationJob(
 			{ id: "job-err", investigationId: "inv-err", attempts: 1 },
-			{ investigationId: "inv-err", incidentId: "inc-err" },
+			{ threadId: "inv-err", incidentId: "inc-err" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1408,7 +1408,7 @@ describe("context pack reaches the run (#633)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-pack", investigationId: "inv-pack", attempts: 1 },
-			{ investigationId: "inv-pack", incidentId: "inc-pack" },
+			{ threadId: "inv-pack", incidentId: "inc-pack" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1434,7 +1434,7 @@ describe("context pack reaches the run (#633)", () => {
 
 		const result = await runInvestigationJob(
 			{ id: "job-pack-err", investigationId: "inv-pack-err", attempts: 1 },
-			{ investigationId: "inv-pack-err", incidentId: "inc-pack-err" },
+			{ threadId: "inv-pack-err", incidentId: "inc-pack-err" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -1472,7 +1472,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 	const restore = { status: "completed" as const, completedAt: "2026-09-30T10:00:00.000Z", error: null };
 	const data: InvestigationJobData = {
-		investigationId: "inv-1",
+		threadId: "inv-1",
 		incidentId: "inc-1",
 		resume: { text: "why the pool?", mode: "queue", restore },
 	};
@@ -1958,7 +1958,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-good-first", investigationId: "inv-good", attempts: 1 },
-			{ investigationId: "inv-good", incidentId: "inc-1" },
+			{ threadId: "inv-good", incidentId: "inc-1" },
 			io(),
 			firstPorts,
 		);
@@ -2576,7 +2576,7 @@ describe("a chat run (#673)", () => {
 		const result = await runInvestigationJob(
 			{ id: "job-chat", investigationId: "inv-chat", attempts: 1 },
 			{
-				investigationId: "inv-chat",
+				threadId: "inv-chat",
 				incidentId: "inc-chat",
 				brief: "never sent",
 				kind: "chat",
@@ -2611,7 +2611,7 @@ describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const job = (id: string) => [{ id: `job-${id}`, investigationId: id, attempts: 1 }, { investigationId: id, incidentId: "inc-1" }] as const;
+	const job = (id: string) => [{ id: `job-${id}`, investigationId: id, attempts: 1 }, { threadId: id, incidentId: "inc-1" }] as const;
 
 	it("starts the run with a skipped source named in its context, stores the snapshot, and copies it into the cwd", async () => {
 		const save = vi.fn(async (_id: string, _text: string) => {});
@@ -2986,7 +2986,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		});
 		await runInvestigationJob(
 			{ id: "job-ts-1", investigationId: "inv-ts-1", attempts: 1 },
-			{ investigationId: "inv-ts-1", incidentId: "inc-1" },
+			{ threadId: "inv-ts-1", incidentId: "inc-1" },
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
@@ -3060,7 +3060,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		await runInvestigationJob(
 			{ id: "job-followup", investigationId: "inv-followup", attempts: 1 },
 			{
-				investigationId: "inv-followup",
+				threadId: "inv-followup",
 				incidentId: "inc-followup",
 				resume: {
 					text: "continue",
@@ -3140,7 +3140,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		await runInvestigationJob(
 			{ id: "job-legacy", investigationId: "inv-legacy", attempts: 1 },
 			{
-				investigationId: "inv-legacy",
+				threadId: "inv-legacy",
 				incidentId: "inc-legacy",
 				resume: {
 					text: "continue",
@@ -3203,7 +3203,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 		try {
 			await runInvestigationJob(
 				{ id: "job-events", investigationId: "inv-1", attempts: 1 },
-				{ investigationId: "inv-1", incidentId: "inc-1" },
+				{ threadId: "inv-1", incidentId: "inc-1" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3220,7 +3220,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 
 describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 	function minimalData(overrides: Partial<InvestigationJobData> = {}): InvestigationJobData {
-		return { investigationId: "inv-1", incidentId: "inc-1", ...overrides };
+		return { threadId: "inv-1", incidentId: "inc-1", ...overrides };
 	}
 
 	const makeRepo = (url: string, serviceName: string, subPath: string | null = null): IncidentRepo => ({
@@ -3452,7 +3452,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-1", investigationId: "inv-pf", attempts: 1 },
-				{ investigationId: "inv-pf", incidentId: "inc-1" },
+				{ threadId: "inv-pf", incidentId: "inc-1" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3500,7 +3500,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-2", investigationId: "inv-af", attempts: 1 },
-				{ investigationId: "inv-af", incidentId: "inc-1" },
+				{ threadId: "inv-af", incidentId: "inc-1" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3555,7 +3555,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			await runInvestigationJob(
 				{ id: "job-3", investigationId: "inv-sec", attempts: 1 },
-				{ investigationId: "inv-sec", incidentId: "inc-1" },
+				{ threadId: "inv-sec", incidentId: "inc-1" },
 				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 				ports,
 			);
@@ -3590,7 +3590,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 				const jobPromise = runInvestigationJob(
 					{ id: `job-${portName}`, investigationId: "inv-dl", attempts: 1 },
-					{ investigationId: "inv-dl", incidentId: "inc-1" },
+					{ threadId: "inv-dl", incidentId: "inc-1" },
 					{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 					ports,
 				);
@@ -3629,7 +3629,7 @@ describe("a service check with no incident (#979)", () => {
 		],
 	};
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
-		investigationId: "inv-check",
+		threadId: "inv-check",
 		incidentId: null,
 		scheduled,
 		brief: "Look at p99 for the last day.",
@@ -3750,7 +3750,7 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 	};
 	const onNothing = { ...onProject, scheduleId: "sch-n", subject: "none" as const, repositoryId: null, projectName: null, repos: [] };
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
-		investigationId: "inv-sched",
+		threadId: "inv-sched",
 		incidentId: null,
 		scheduled: onProject,
 		brief: "Run the tests and say what broke.",
@@ -3876,7 +3876,7 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		],
 	};
 	const data = (over: Partial<InvestigationJobData> = {}): InvestigationJobData => ({
-		investigationId: "inv-thread",
+		threadId: "inv-thread",
 		incidentId: null,
 		thread,
 		kind: "chat",
@@ -4057,7 +4057,7 @@ describe("a project, service or no-subject thread (#1020)", () => {
 				return { path: dest, head: "abc123def456789", branch: "main" as const };
 			}),
 		});
-		const refused = await resolveWorkspace(data({ thread: sub as never, investigationId: "inv-thread2" }), linked);
+		const refused = await resolveWorkspace(data({ thread: sub as never, threadId: "inv-thread2" }), linked);
 		expect(refused.layout).toBe("unmapped");
 		expect(refused.note).toContain("goes through a link");
 		rmSync(outside, { recursive: true, force: true });
@@ -4087,23 +4087,23 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 
 	describe("turnLimitMsOf", () => {
 		it("is null for a thread a person started, whatever the setting", () => {
-			const data: InvestigationJobData = { investigationId: "i", incidentId: "c", startedBy: "person" };
+			const data: InvestigationJobData = { threadId: "i", incidentId: "c", startedBy: "person" };
 			expect(turnLimitMsOf(data, {})).toBeNull();
 			expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 30 * 60_000 })).toBeNull();
-			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c" }, {})).toBeNull();
+			expect(turnLimitMsOf({ threadId: "i", incidentId: "c" }, {})).toBeNull();
 		});
 
 		it("is the Unattended turn limit for an alert's and a schedule's run, 15 minutes when the setting is absent", () => {
 			for (const startedBy of ["alert", "schedule"] as const) {
-				const data: InvestigationJobData = { investigationId: "i", incidentId: "c", startedBy };
+				const data: InvestigationJobData = { threadId: "i", incidentId: "c", startedBy };
 				expect(turnLimitMsOf(data, {})).toBe(900_000);
 				expect(turnLimitMsOf(data, { unattendedTurnLimitMs: 5 * 60_000 })).toBe(300_000);
 			}
 		});
 
 		it("reads a job from before startedBy by its unattended flag, and a Wait for me alert run keeps its limit", () => {
-			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c", unattended: true }, {})).toBe(900_000);
-			expect(turnLimitMsOf({ investigationId: "i", incidentId: "c", startedBy: "alert", unattended: false }, {})).toBe(900_000);
+			expect(turnLimitMsOf({ threadId: "i", incidentId: "c", unattended: true }, {})).toBe(900_000);
+			expect(turnLimitMsOf({ threadId: "i", incidentId: "c", startedBy: "alert", unattended: false }, {})).toBe(900_000);
 		});
 	});
 
@@ -4121,7 +4121,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			});
 			await runInvestigationJob(
 				{ id: "job-clock", investigationId: "inv-clock", attempts: 1 },
-				{ investigationId: "inv-clock", incidentId: "inc-clock", ...job },
+				{ threadId: "inv-clock", incidentId: "inc-clock", ...job },
 				io(),
 				ports,
 			);
@@ -4208,7 +4208,7 @@ describe("an alert's or a schedule's turn keeps a clock; a person's thread has n
 			});
 			await runInvestigationJob(
 				{ id: "job-clock-f", investigationId: "inv-1", attempts: 1 },
-				{ investigationId: "inv-1", incidentId: "inc-1", resume, ...job },
+				{ threadId: "inv-1", incidentId: "inc-1", resume, ...job },
 				io(),
 				ports,
 			);

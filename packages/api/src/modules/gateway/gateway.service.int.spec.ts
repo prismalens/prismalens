@@ -204,7 +204,7 @@ describe("gateway bearer (#848)", () => {
 		await expect(
 			runInvestigationJob(
 				{ id: "j1", investigationId: RUN_A, attempts: 1 },
-				{ investigationId: RUN_A } as never,
+				{ threadId: RUN_A } as never,
 				{
 					emit: () => {},
 					streamDone: () => {},
@@ -1012,7 +1012,7 @@ describe("read tools for the coding agent (#848)", () => {
 	};
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
-		kind: "investigation",
+		kind: "report",
 		status: "completed",
 		startedAt: new Date("2026-10-20T10:00:00Z"),
 		completedAt: new Date("2026-10-20T10:09:00Z"),
@@ -1402,7 +1402,7 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: FINISHED,
 					link: `/threads/${FINISHED}`,
-					kind: "investigation",
+					kind: "report",
 					status: "completed",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: "2026-10-20T10:09:00.000Z",
@@ -1413,7 +1413,7 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: LIVE,
 					link: `/threads/${LIVE}`,
-					kind: "investigation",
+					kind: "report",
 					status: "running",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: null,
@@ -1479,7 +1479,7 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				id: FINISHED,
-				kind: "investigation",
+				kind: "report",
 				status: "completed",
 				summary: report.summary,
 				rootCause: report.rootCause,

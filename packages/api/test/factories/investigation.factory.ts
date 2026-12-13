@@ -73,7 +73,7 @@ export class InvestigationFactory {
 			error: null,
 			triggerType: null,
 			triggerReason: null,
-			kind: "investigation",
+			kind: "report",
 			agentMode: null,
 			accessLevel: null,
 			title: null,

@@ -358,7 +358,7 @@ export function isRunStateLive(state: RunState): boolean {
 }
 
 /** A run is a thread (#673): the alert workflow, or a chat a person's message started. */
-export const INVESTIGATION_KINDS = ["investigation", "chat"] as const;
+export const INVESTIGATION_KINDS = ["report", "chat"] as const;
 export type InvestigationKind = (typeof INVESTIGATION_KINDS)[number];
 
 /** What a live turn owes (#673 w59): a report, or an answer. */
@@ -404,7 +404,7 @@ export function continuableRun(row: {
 }): boolean {
 	return (
 		row.sessionKept &&
-		(row.kind ?? "investigation") === "investigation" &&
+		(row.kind ?? "report") === "report" &&
 		(row.status === "cancelled" || row.status === "failed") &&
 		!row.hasReport
 	);
@@ -454,7 +454,7 @@ export function latestRun<
 ): R | null {
 	let newest: R | null = null;
 	for (const run of incident.investigations ?? []) {
-		if (opts.kind && (run.kind ?? "investigation") !== opts.kind) continue;
+		if (opts.kind && (run.kind ?? "report") !== opts.kind) continue;
 		if (!newest || time(run.createdAt) > time(newest.createdAt)) newest = run;
 	}
 	return newest;

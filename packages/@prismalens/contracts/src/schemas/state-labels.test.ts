@@ -84,7 +84,7 @@ describe("runStateLabel covers every kind × state (#673 w59)", () => {
 	};
 
 	it.each(Object.entries(table))("%s reads %j", (state, [inv, chat]) => {
-		expect(runStateLabel("investigation", state as RunState)).toBe(inv);
+		expect(runStateLabel("report", state as RunState)).toBe(inv);
 		expect(runStateLabel("chat", state as RunState)).toBe(chat);
 	});
 

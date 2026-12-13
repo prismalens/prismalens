@@ -50,7 +50,7 @@ const working = {
 		{
 			id: "run-working",
 			status: "running",
-			kind: "investigation",
+			kind: "report",
 			rootCause: null,
 			createdAt: new Date(NOW - 6 * 60_000).toISOString(),
 			startedAt: new Date(NOW - 5 * 60_000).toISOString(),

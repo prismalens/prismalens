@@ -54,7 +54,7 @@ const run = (extra: Partial<RunRef>): RunRef =>
 	({
 		id: "r1",
 		status: "completed",
-		kind: "investigation",
+		kind: "report",
 		hasReport: true,
 		rootCause: "Sorting in Python",
 		createdAt: "2026-10-11T01:05:00Z",

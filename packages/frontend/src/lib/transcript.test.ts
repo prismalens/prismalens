@@ -628,7 +628,7 @@ describe("an Ask on a stopped reportless investigation (#804 OBJ-028)", () => {
 	const stopped = {
 		status: "cancelled",
 		live: false,
-		kind: "investigation",
+		kind: "report",
 		startedAt: at(0),
 		completedAt: at(28),
 		continuable: true,

@@ -307,7 +307,7 @@ describe("RunRunbooks on a detail (#848 case 24)", () => {
 describe("WhyCard with each PreRunDetail state", () => {
 	const latest = {
 		id: "run-2",
-		kind: "investigation",
+		kind: "report",
 		status: "running",
 		createdAt: "2026-10-13T00:00:00Z",
 	};
@@ -372,7 +372,7 @@ describe("WhyCard with each PreRunDetail state", () => {
 	it("never shows a newer run's coverage under an older report that has none", () => {
 		const old = {
 			id: "run-1",
-			kind: "investigation",
+			kind: "report",
 			status: "completed",
 			createdAt: "2026-10-12T00:00:00Z",
 			completedAt: "2026-10-12T00:10:00Z",

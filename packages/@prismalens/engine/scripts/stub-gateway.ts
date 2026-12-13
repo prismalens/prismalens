@@ -149,7 +149,7 @@ export async function startStubGateway(
 				threads: [
 					{
 						id: STUB_THREAD,
-						kind: "investigation",
+						kind: "report",
 						status: "completed",
 						startedAt: "2026-01-01T00:00:00.000Z",
 						finishedAt: "2026-01-01T00:05:00.000Z",
@@ -163,7 +163,7 @@ export async function startStubGateway(
 				threadId === STUB_THREAD
 					? {
 							id: STUB_THREAD,
-							kind: "investigation",
+							kind: "report",
 							status: "completed",
 							report: {
 								summary: STUB_FACTS.threadSummary,

@@ -365,7 +365,7 @@ describe("messages on a live row (#673 w59, T15, OBJ-004)", () => {
 				context: { request: operateRequest },
 			}),
 		);
-	const live = (liveTurn: string | null, kind = "investigation") => ({
+	const live = (liveTurn: string | null, kind = "report") => ({
 		...investigation("inv-1", "running"),
 		kind,
 		liveTurn,

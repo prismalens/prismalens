@@ -165,7 +165,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const inc = incident();
 		const ask = run({
 			status: "running",
-			kind: "investigation",
+			kind: "report",
 			incidentId: inc.id,
 			incident: inc,
 			awaitingApprovalAt: new Date("2026-11-10T11:30:00Z"),
@@ -252,7 +252,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 
 	it("pages an incident's threads as one unit", async () => {
 		const inc = incident();
-		const a = run({ incidentId: inc.id, incident: inc, kind: "investigation" });
+		const a = run({ incidentId: inc.id, incident: inc, kind: "report" });
 		const b = run({ incidentId: inc.id, incident: inc });
 		const c = run({ createdAt: new Date("2026-11-10T10:00:00Z") });
 		feedRows = [a, c, b];
@@ -300,11 +300,11 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		);
 		expect(recent.units.map((u) => u.threads[0]?.id)).toEqual([fresh.id]);
 
-		await service().feed(query({ search: "INC-7", kind: "investigation" }), NOW);
+		await service().feed(query({ search: "INC-7", kind: "report" }), NOW);
 		const where = prisma.investigation.findMany.mock.calls
 			.map((c) => c[0]?.where)
-			.find((w) => w?.kind === "investigation");
-		expect(where.kind).toBe("investigation");
+			.find((w) => w?.kind === "report");
+		expect(where.kind).toBe("report");
 		expect(where.OR).toContainEqual({ title: { contains: "INC-7" } });
 		expect(where.OR).toContainEqual({
 			incident: {

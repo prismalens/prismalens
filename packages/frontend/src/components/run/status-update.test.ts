@@ -17,7 +17,7 @@ const base = {
 	investigations: [],
 } as unknown as IncidentWithRelations;
 const run = (over: Record<string, unknown>) => ({
-	kind: "investigation",
+	kind: "report",
 	status: "completed",
 	rootCause: null,
 	createdAt: "2026-10-11T10:05:00Z",

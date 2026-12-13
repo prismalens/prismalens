@@ -557,7 +557,7 @@ async function main(): Promise<void> {
 		await prisma.investigation.create({
 			data: {
 				id: id(s.key),
-				kind: incidentId ? "investigation" : "chat",
+				kind: incidentId ? "report" : "chat",
 				...(incidentId ? { incidentId, rootCause: s.say } : {}),
 				status,
 				title: s.title,

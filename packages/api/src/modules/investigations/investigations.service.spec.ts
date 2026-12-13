@@ -10,7 +10,7 @@ import type { TimelineService } from "../timeline/timeline.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { InvestigationsService, preRunDetailOf } from "./investigations.service.js";
 
-function serviceWith(kind = "investigation", stopRequestedAt: Date | null = null) {
+function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 	// The guarded write honours the WHERE the way SQLite would (#673 w59).
 	const refuses = (where: { stopRequestedAt?: null }) =>
 		"stopRequestedAt" in where && stopRequestedAt !== null;
@@ -76,7 +76,7 @@ describe("writeResultWithRelations", () => {
 
 describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () => {
 	it("the status write skips once stopRequestedAt is set and says so", async () => {
-		const { service, prisma, tx } = serviceWith("investigation", new Date());
+		const { service, prisma, tx } = serviceWith("report", new Date());
 		const findUnique = vi.mocked(prisma.investigation.findUnique);
 		findUnique.mockClear();
 
@@ -98,7 +98,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 
 	it("a cancelled write is never refused by the stop guard", async () => {
-		const { service, prisma } = serviceWith("investigation", new Date());
+		const { service, prisma } = serviceWith("report", new Date());
 
 		await service.updateStatusInternal("inv-1", "cancelled", undefined, "Investigation cancelled");
 
@@ -109,7 +109,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 
 	it("the result write skips: no recommendations, no timeline entry, no overlay, and null back", async () => {
-		const { service, tx, overlay } = serviceWith("investigation", new Date());
+		const { service, tx, overlay } = serviceWith("report", new Date());
 
 		const written = await service.writeResultWithRelations("inv-1", {
 			incidentId: "inc-1",

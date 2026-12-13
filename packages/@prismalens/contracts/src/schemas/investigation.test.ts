@@ -478,7 +478,7 @@ describe("follow-up on a finished run (#747)", () => {
 	it("parses a job payload with resume", () => {
 		const parsed = InvestigationJobDataSchema.parse({
 			incidentId: "i",
-			investigationId: "v",
+			threadId: "v",
 			resume: {
 				text: "why the pool?",
 				mode: "now",
@@ -518,7 +518,7 @@ describe("a run's own chips (#673 w52)", () => {
 		expect(
 			InvestigationJobDataSchema.parse({
 				incidentId: "i",
-				investigationId: "v",
+				threadId: "v",
 				...choice,
 			}),
 		).toMatchObject(choice);

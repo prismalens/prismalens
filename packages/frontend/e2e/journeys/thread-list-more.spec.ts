@@ -248,7 +248,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			threadRow({
 				id: id(302),
 				title: "Beta investigation on repo two",
-				kind: "investigation",
+				kind: "report",
 				status: "failed",
 				lastActivityAt: ago(60 * MIN),
 			}),

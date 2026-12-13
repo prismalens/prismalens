@@ -892,7 +892,7 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		subject: ThreadSubjectKindSchema.optional(),
 		status: WorkflowStatusSchema,
 		/** A run is a thread (#673): the alert workflow, or a chat a message started. */
-		kind: InvestigationKindSchema.optional().default("investigation"),
+		kind: InvestigationKindSchema.optional().default("report"),
 		/** The agent's own mode id PrismaLens set; null when it set none. */
 		agentMode: z.string().nullable().optional(),
 		/** The permission level the run asked for (#673 w21); null on a run from before. */
@@ -2503,7 +2503,7 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		scheduled: ScheduledRunSchema.optional(),
 		/** Set on a project, service or no-subject thread (#1020). */
 		thread: ThreadRunSchema.optional(),
-		investigationId: z.string(),
+		threadId: z.string(),
 		/** This turn's id; `retries` counts in-place retries before its prompt; `from` names the cut turn a Resume continues (#1334 L3). */
 		turn: z
 			.object({

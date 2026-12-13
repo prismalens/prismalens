@@ -28,7 +28,7 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => ({
 
 const latest = {
 	id: "run-2",
-	kind: "investigation",
+	kind: "report",
 	status: "running",
 	createdAt: "2026-10-13T00:00:00Z",
 };

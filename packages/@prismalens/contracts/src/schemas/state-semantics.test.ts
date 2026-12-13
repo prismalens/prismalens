@@ -222,7 +222,7 @@ describe("latestRun (#673: runs as threads)", () => {
 	const incident = {
 		investigations: [
 			{ id: "chat-new", kind: "chat", createdAt: "2026-10-07T12:00:00Z" },
-			{ id: "inv", kind: "investigation", createdAt: "2026-10-07T10:00:00Z" },
+			{ id: "inv", kind: "report", createdAt: "2026-10-07T10:00:00Z" },
 			{ id: "legacy", createdAt: "2026-10-07T09:00:00Z" },
 		],
 	};
@@ -232,11 +232,11 @@ describe("latestRun (#673: runs as threads)", () => {
 	});
 
 	it("filters by kind, and a row without one is an investigation", () => {
-		expect(latestRun(incident, { kind: "investigation" })?.id).toBe("inv");
+		expect(latestRun(incident, { kind: "report" })?.id).toBe("inv");
 		expect(
 			latestRun(
 				{ investigations: [incident.investigations[2]] },
-				{ kind: "investigation" },
+				{ kind: "report" },
 			)?.id,
 		).toBe("legacy");
 		expect(latestRun({ investigations: [] }, { kind: "chat" })).toBeNull();
@@ -314,7 +314,7 @@ describe("awaitingApproval (#673 w21)", () => {
 });
 
 describe("continuableRun: kind, status, session, report (#673 w59, OBJ-012)", () => {
-	const base = { kind: "investigation", status: "cancelled", hasReport: false, sessionKept: true };
+	const base = { kind: "report", status: "cancelled", hasReport: false, sessionKept: true };
 
 	it("admits a reportless stopped or failed investigation whose session was kept", () => {
 		expect(continuableRun(base)).toBe(true);
@@ -335,9 +335,9 @@ describe("continuableRun: kind, status, session, report (#673 w59, OBJ-012)", ()
 
 describe("effectiveLiveTurn (#673 w59, OBJ-021)", () => {
 	it("reads the column, else the kind", () => {
-		expect(effectiveLiveTurn({ kind: "investigation", liveTurn: "answer" })).toBe("answer");
+		expect(effectiveLiveTurn({ kind: "report", liveTurn: "answer" })).toBe("answer");
 		expect(effectiveLiveTurn({ kind: "chat", liveTurn: null })).toBe("answer");
-		expect(effectiveLiveTurn({ kind: "investigation", liveTurn: null })).toBe("report");
+		expect(effectiveLiveTurn({ kind: "report", liveTurn: null })).toBe("report");
 		expect(effectiveLiveTurn({})).toBe("report");
 	});
 });

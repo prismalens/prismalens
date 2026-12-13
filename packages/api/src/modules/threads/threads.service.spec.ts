@@ -181,7 +181,7 @@ describe("ThreadsService (#1020)", () => {
 		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
 		expect(job).toMatchObject({
 			incidentId: null,
-			investigationId: RUN,
+			threadId: RUN,
 			thread,
 			kind: "chat",
 			harness: "claude-code",
@@ -535,14 +535,14 @@ describe("ThreadsService (#1020)", () => {
 		const view = threadView(
 			row({
 				accessLevel: "bogus",
-				kind: "investigation",
+				kind: "report",
 				startedAt: new Date("2026-11-03T00:01:00Z"),
 				completedAt: new Date("2026-11-03T00:02:00Z"),
 				awaitingApprovalAt: new Date("2026-11-03T00:01:30Z"),
 			}) as never,
 		);
 		expect(view.accessLevel).toBeNull();
-		expect(view.kind).toBe("investigation");
+		expect(view.kind).toBe("report");
 		expect(view.completedAt).toBe("2026-11-03T00:02:00.000Z");
 		expect(view.awaitingApprovalAt).toBe("2026-11-03T00:01:30.000Z");
 	});

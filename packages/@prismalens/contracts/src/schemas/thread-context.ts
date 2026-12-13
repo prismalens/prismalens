@@ -63,7 +63,7 @@ const ContextRepoSchema = /* @__PURE__ */ lazySchema(() =>
 export const ThreadLineageRunSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
-		kind: z.enum(["investigation", "chat"]),
+		kind: z.enum(["report", "chat"]),
 		harness: z.string().nullable(),
 		model: z.string().nullable(),
 		status: z.string(),

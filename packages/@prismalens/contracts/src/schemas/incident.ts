@@ -155,7 +155,7 @@ const InvestigationRefSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string().uuid(),
 		status: z.string(),
 		/** A run is a thread (#673); the run tabs read these without a second route. */
-		kind: z.enum(INVESTIGATION_KINDS).optional().default("investigation"),
+		kind: z.enum(INVESTIGATION_KINDS).optional().default("report"),
 		agentMode: z.string().nullable().optional(),
 		accessLevel: AccessLevelSchema.nullable().optional(),
 		title: z.string().nullable().optional(),

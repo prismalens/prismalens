@@ -97,7 +97,7 @@ class StubStore implements JobStore {
 function job(n: number, over: { kind?: string; harness?: string } = {}): JobFields {
 	return {
 		id: `job-${n}`,
-		kind: over.kind ?? "investigation",
+		kind: over.kind ?? "thread-run",
 		investigationId: `inv-${n}`,
 		incidentId: `inc-${n}`,
 		payload: JSON.stringify({

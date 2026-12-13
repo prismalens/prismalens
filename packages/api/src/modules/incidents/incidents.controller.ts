@@ -527,7 +527,7 @@ export class IncidentsController {
 			);
 		return this.dispatchService.addInvestigationJob({
 			incidentId: incident.id,
-			investigationId,
+			threadId: investigationId,
 			priority: this.mapPriorityToJobPriority(incident.priority),
 			context: {
 				title: incident.title,
@@ -702,7 +702,7 @@ export class IncidentsController {
 			serialized.investigations = incident.investigations.map((i: any) => ({
 				id: i.id,
 				status: i.status,
-				kind: i.kind === "chat" ? "chat" : "investigation",
+				kind: i.kind === "chat" ? "chat" : "report",
 				agentMode: i.agentMode ?? null,
 				accessLevel: AccessLevelSchema.safeParse(i.accessLevel).data ?? null,
 				title: i.title ?? null,

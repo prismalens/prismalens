@@ -58,7 +58,7 @@ const repo = {
 const job = (over: Partial<InvestigationJobData> = {}): InvestigationJobData =>
 	({
 		incidentId: null,
-		investigationId: "11111111-1111-4111-8111-111111111111",
+		threadId: "11111111-1111-4111-8111-111111111111",
 		startedBy: "person",
 		thread: {
 			subject: "project",

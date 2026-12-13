@@ -197,7 +197,7 @@ CREATE TABLE "threads" (
     "updatedAt" DATETIME NOT NULL,
     "triggerType" TEXT,
     "triggerReason" TEXT,
-    "kind" TEXT NOT NULL DEFAULT 'investigation',
+    "kind" TEXT NOT NULL DEFAULT 'report',
     "agentMode" TEXT,
     "title" TEXT,
     "titleSetBy" TEXT,
@@ -463,7 +463,7 @@ CREATE TABLE "reference_uses" (
 CREATE TABLE "jobs" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "tenantId" TEXT,
-    "kind" TEXT NOT NULL DEFAULT 'investigation',
+    "kind" TEXT NOT NULL DEFAULT 'thread-run',
     "threadId" TEXT NOT NULL,
     "incidentId" TEXT,
     "payload" TEXT NOT NULL,

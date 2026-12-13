@@ -127,7 +127,7 @@ export class SettingsController {
 		};
 	}
 
-	/** Usage telemetry, on after a notice (#673 w45) */
+	/** Usage telemetry, off until the user chooses (#1459) */
 	@Implement(settingsContract.telemetry)
 	telemetry() {
 		return {

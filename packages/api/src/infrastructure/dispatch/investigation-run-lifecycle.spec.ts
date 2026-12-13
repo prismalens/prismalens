@@ -60,7 +60,7 @@ function makeJob(investigationId: string, attempts = 1) {
 
 function makeData(investigationId: string, incidentId: string) {
 	return {
-		investigationId,
+		threadId: investigationId,
 		incidentId,
 		alerts: [],
 		priority: "normal" as const,
@@ -632,7 +632,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	type Outcome = "answered" | "stopped" | "error";
 	/** One follow-up through the real run, its agent ending as `outcome`. */
 	async function followUp(
-		kind: "investigation" | "chat",
+		kind: "report" | "chat",
 		restore: (typeof R)[keyof typeof R],
 		outcome: Outcome,
 		opts: {
@@ -684,7 +684,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			},
 		);
 		const data = {
-			investigationId: "inv-1",
+			threadId: "inv-1",
 			incidentId: "inc-1",
 			resume: { text: "why?", mode: "queue" as const, restore, ...(opts.continuing ? { kind: "continue" as const } : {}) },
 		};
@@ -701,12 +701,12 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	// Follow-ups that are not a `continue`: one settleFollowUp write each, exactly these columns.
 	it.each([
-		["I1", "investigation", R.completed, "answered", { ...kept(R.completed), lastTurnOutcome: "answered" }, []],
-		["I2", "investigation", R.completed, "stopped", { ...kept(R.completed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
-		["I3", "investigation", R.completed, "error", { ...kept(R.completed), lastTurnOutcome: "error" }, ["Investigation error"]],
-		["I4", "investigation", R.cancelled, "answered", { ...kept(R.cancelled), lastTurnOutcome: "answered" }, []],
-		["I5 stopped", "investigation", R.failed, "stopped", { ...kept(R.failed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
-		["I5 error", "investigation", R.cancelled, "error", { ...kept(R.cancelled), lastTurnOutcome: "error" }, ["Investigation error"]],
+		["I1", "report", R.completed, "answered", { ...kept(R.completed), lastTurnOutcome: "answered" }, []],
+		["I2", "report", R.completed, "stopped", { ...kept(R.completed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
+		["I3", "report", R.completed, "error", { ...kept(R.completed), lastTurnOutcome: "error" }, ["Investigation error"]],
+		["I4", "report", R.cancelled, "answered", { ...kept(R.cancelled), lastTurnOutcome: "answered" }, []],
+		["I5 stopped", "report", R.failed, "stopped", { ...kept(R.failed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
+		["I5 error", "report", R.cancelled, "error", { ...kept(R.cancelled), lastTurnOutcome: "error" }, ["Investigation error"]],
 		["C1", "chat", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }, ["Chat ended"]],
 		["C2", "chat", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }, ["Chat stopped"]],
 		["C3", "chat", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }, ["Chat error"]],
@@ -720,7 +720,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("I6: a continue that reports writes the report once, completed now, answered", async () => {
-		const { ports, result } = await followUp("investigation", R.cancelled, "answered", { continuing: true });
+		const { ports, result } = await followUp("report", R.cancelled, "answered", { continuing: true });
 
 		expect(result.success).toBe(true);
 		expect(vi.mocked(ports.writeResult).mock.calls).toEqual([
@@ -741,7 +741,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("I7: a continue that is stopped ends cancelled, stopped", async () => {
-		const { ports, result } = await followUp("investigation", R.failed, "stopped", { continuing: true });
+		const { ports, result } = await followUp("report", R.failed, "stopped", { continuing: true });
 
 		expect(result.errorType).toBe("cancelled");
 		expect(vi.mocked(ports.updateStatus).mock.calls.at(-1)).toEqual([
@@ -753,7 +753,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("I8: a continue that errors ends failed with the sentence, error", async () => {
-		const { ports } = await followUp("investigation", R.cancelled, "error", { continuing: true });
+		const { ports } = await followUp("report", R.cancelled, "error", { continuing: true });
 
 		expect(vi.mocked(ports.updateStatus).mock.calls.at(-1)).toEqual([
 			"inv-1",
@@ -764,7 +764,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it("a continue that throws after its agent heard it never leaves the row live: the run ends it failed", async () => {
-		const { ports, result } = await followUp("investigation", R.cancelled, "error", {
+		const { ports, result } = await followUp("report", R.cancelled, "error", {
 			continuing: true,
 			throwsAfterDelivery: true,
 		});
@@ -776,8 +776,8 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	});
 
 	it.each([
-		["an investigation Ask", "investigation", false],
-		["a continue", "investigation", true],
+		["an investigation Ask", "report", false],
+		["a continue", "report", true],
 		["a chat's Ask", "chat", false],
 	] as const)(
 		"X1 at the real boundary: %s whose session/load fails after the row went live puts the standing back (#804 OBJ-026)",
@@ -797,7 +797,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		["an Ask", false],
 		["a continue", true],
 	])("X1: %s whose agent never ran puts the standing back, error, and says so in the conversation", async (_name, continuing) => {
-		const { ports } = await followUp("investigation", R.cancelled, "error", { continuing, neverRan: true });
+		const { ports } = await followUp("report", R.cancelled, "error", { continuing, neverRan: true });
 
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 			["inv-1", { ...kept(R.cancelled), lastTurnOutcome: "error" }, { stopped: false }],
@@ -813,7 +813,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			if (calls++ === 0) throw new Error("SQLITE_BUSY");
 			return true;
 		});
-		const { ports, result } = await followUp("investigation", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp("report", R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(settleFollowUp).toHaveBeenCalledTimes(2);
 		expect(result.success).toBe(true);
@@ -825,7 +825,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: { lastTurnOutcome: string }, _o: { stopped: boolean }): Promise<boolean> => {
 			throw new Error("SQLITE_BUSY");
 		});
-		const { ports, result } = await followUp("investigation", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp("report", R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(result.success).toBe(false);
 		expect(result.error).toMatch(/^terminal write rejected/);
@@ -846,7 +846,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			return true;
 		});
 		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const { result } = await followUp("investigation", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
+		const { result } = await followUp("report", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
 
 		expect(result).toMatchObject({ success: false, error: "the agent crashed" });
 		expect(settleFollowUp).toHaveBeenCalledTimes(3);
@@ -856,7 +856,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	it("a row that cannot be read back after a refused end is not success (#804 OBJ-024)", async () => {
 		let reads = 0;
-		const { result } = await followUp("investigation", R.completed, "answered", {
+		const { result } = await followUp("report", R.completed, "answered", {
 			ports: {
 				settleFollowUp: vi.fn(async () => false),
 				findInvestigation: vi.fn(async () => {
@@ -864,7 +864,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 					return {
 						id: "inv-1",
 						status: "running",
-						kind: "investigation",
+						kind: "report",
 						harness: "opencode",
 						model: null,
 						acpSessionId: "ses_abc",
@@ -879,13 +879,13 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	it("a follow-up end refused because Stop was asked for is settled as stopped instead", async () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: unknown, o: { stopped: boolean }) => o.stopped);
-		const { ports, result } = await followUp("investigation", R.completed, "answered", {
+		const { ports, result } = await followUp("report", R.completed, "answered", {
 			ports: {
 				settleFollowUp,
 				findInvestigation: vi.fn(async () => ({
 					id: "inv-1",
 					status: "running",
-					kind: "investigation",
+					kind: "report",
 					harness: "opencode",
 					model: null,
 					acpSessionId: "ses_abc",
@@ -906,7 +906,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	it.each(["answered", "stopped", "error"] as const)(
 		"Ask on a stopped reportless investigation ending %s: standing stays cancelled, lastTurnOutcome truthful, events dropped (T9)",
 		async (outcome) => {
-			const ended = followUp("investigation", R.cancelled, outcome, {
+			const ended = followUp("report", R.cancelled, outcome, {
 				ports: { appendEvents: vi.fn(async () => { throw new Error("database is locked"); }) },
 			});
 			// Each end of the run retries the dropped batch after 250, 1 000 and 3 000 ms before it gives up.

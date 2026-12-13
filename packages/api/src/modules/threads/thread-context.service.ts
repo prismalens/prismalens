@@ -388,7 +388,7 @@ export class ThreadContextService {
 		});
 		return rows.map((r) => ({
 			id: r.id,
-			kind: r.kind === "chat" ? "chat" : "investigation",
+			kind: r.kind === "chat" ? "chat" : "report",
 			harness: r.harness,
 			model: r.model,
 			status: r.status,
