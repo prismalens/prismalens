@@ -16,6 +16,14 @@ export const installOwner = defineKind({
 		kind: z.literal("installOwner"),
 		id: text,
 		label: text,
+		distributed: z.boolean(),
+		admission: z
+			.object({
+				os: z.array(z.enum(["linux", "darwin", "win32"])).min(1),
+				artifacts: z.array(text).optional(),
+				jobs: z.array(text).optional(),
+			})
+			.optional(),
 		cli: z.function().optional(),
 		desktop: z.union([text, z.function(), z.null()]).optional(),
 		nightly: text.optional(),
@@ -34,7 +42,7 @@ export const installOwner = defineKind({
 		dir: "src",
 		imports: ['import { defineInstallOwner } from "./install-owner.ts";'],
 		entry:
-			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", desktop: null });',
+			'export const {{name}} = defineInstallOwner({ kind: "installOwner", id: "{{id}}", label: "{{label}}", distributed: false, desktop: null });',
 		test: false,
 	},
 	guards: [
@@ -46,6 +54,20 @@ export const installOwner = defineKind({
 					"cli" in row || "desktop" in row
 						? []
 						: [`${row.id} has no update action`],
+				),
+		),
+		guard(
+			"distributed",
+			"Set distributed, and give admission exactly when it is true.",
+			(context) =>
+				Array.from(context.live("installOwner").values()).flatMap((row) =>
+					!("distributed" in row)
+						? [`${row.id} has no distributed field`]
+						: row.distributed && !("admission" in row)
+							? [`${row.id} is distributed but declares no admission`]
+							: !row.distributed && "admission" in row
+								? [`${row.id} is not distributed but declares admission`]
+								: [],
 				),
 		),
 	],

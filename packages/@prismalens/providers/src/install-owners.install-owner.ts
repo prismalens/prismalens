@@ -18,6 +18,8 @@ export const npm = defineInstallOwner({
 	kind: "installOwner",
 	id: "npm",
 	label: "npm",
+	distributed: true,
+	admission: { os: ["linux", "darwin", "win32"], jobs: ["npm"] },
 	cli: (_platform, version, channel) =>
 		channel === "nightly"
 			? `pl upgrade --channel nightly${version ? ` --version ${version}` : ""}`
@@ -28,6 +30,17 @@ export const installer = defineInstallOwner({
 	kind: "installOwner",
 	id: "installer",
 	label: "the install script",
+	distributed: true,
+	admission: {
+		os: ["linux", "darwin", "win32"],
+		artifacts: [
+			"cli-linux-x64",
+			"cli-darwin-arm64",
+			"cli-win32-x64",
+			"install-sh",
+			"install-ps1",
+		],
+	},
 	cli: installScript,
 	desktop: installScript,
 });
@@ -41,6 +54,11 @@ export const homebrew = defineInstallOwner({
 	kind: "installOwner",
 	id: "homebrew",
 	label: "Homebrew",
+	distributed: true,
+	admission: {
+		os: ["darwin"],
+		jobs: ["package-managers", "nightly-package-managers"],
+	},
 	packages: brewPackages,
 	cli: (_platform, _version, channel = "stable") =>
 		`brew upgrade ${brewPackages[channel].cli}`,
@@ -57,6 +75,11 @@ export const scoop = defineInstallOwner({
 	kind: "installOwner",
 	id: "scoop",
 	label: "Scoop",
+	distributed: true,
+	admission: {
+		os: ["win32"],
+		jobs: ["package-managers", "nightly-package-managers"],
+	},
 	packages: scoopPackages,
 	cli: (_platform, version, channel = "stable") =>
 		version
@@ -70,6 +93,8 @@ export const nsis = defineInstallOwner({
 	kind: "installOwner",
 	id: "native-nsis",
 	label: "Windows desktop installer",
+	distributed: true,
+	admission: { os: ["win32"], artifacts: ["nsis-win-x64"] },
 	desktop: "Download the desktop installer",
 	stamp: "nsis",
 	format: "exe",
@@ -80,6 +105,8 @@ export const dmg = defineInstallOwner({
 	kind: "installOwner",
 	id: "native-dmg",
 	label: "macOS disk image",
+	distributed: true,
+	admission: { os: ["darwin"], artifacts: ["dmg-mac-arm64"] },
 	desktop: "Download the desktop installer",
 	stamp: "dmg",
 	format: "dmg",
@@ -89,6 +116,8 @@ export const deb = defineInstallOwner({
 	kind: "installOwner",
 	id: "native-deb",
 	label: "Linux Debian package",
+	distributed: true,
+	admission: { os: ["linux"], artifacts: ["deb-linux-amd64"] },
 	desktop: "Download the desktop installer",
 	stamp: "deb",
 	format: "deb",
@@ -98,6 +127,8 @@ export const appImage = defineInstallOwner({
 	kind: "installOwner",
 	id: "native-appimage",
 	label: "Linux AppImage",
+	distributed: true,
+	admission: { os: ["linux"], artifacts: ["appimage-linux-x64"] },
 	desktop: "Download the AppImage",
 	stamp: "appimage",
 	format: "AppImage",
@@ -108,6 +139,11 @@ export const portable = defineInstallOwner({
 	kind: "installOwner",
 	id: "portable",
 	label: "portable ZIP",
+	distributed: true,
+	admission: {
+		os: ["linux", "darwin", "win32"],
+		artifacts: ["zip-linux-x64", "zip-darwin-arm64", "zip-win32-x64"],
+	},
 	desktop: "Download and unpack the portable ZIP",
 });
 
@@ -115,6 +151,7 @@ export const dev = defineInstallOwner({
 	kind: "installOwner",
 	id: "dev",
 	label: "development checkout",
+	distributed: false,
 	desktop: null,
 	nightly:
 		"Update and rebuild your source checkout to get a newer development build.",
@@ -124,6 +161,7 @@ export const unknown = defineInstallOwner({
 	kind: "installOwner",
 	id: "unknown",
 	label: "unknown desktop install",
+	distributed: false,
 	desktop: "Download the desktop app",
 	nightly:
 		"PrismaLens can't tell how this copy was installed, so it follows stable. To follow nightly, install the .exe, .dmg or .deb installer from the release page.",
