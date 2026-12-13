@@ -2573,7 +2573,7 @@ export class DispatchService
 		return prompted > 0;
 	}
 
-	/** A `/report` whose request never reached the agent: no operator message is recorded yet. */
+	/** A `/report` whose request never reached the agent: no prompt was sent (`turn_input`), whatever the transcript holds. */
 	private async briefPending(
 		id: string,
 		original: InvestigationJobData,
@@ -2588,7 +2588,7 @@ export class DispatchService
 			(await this.prisma.investigationEvent.count({
 				where: {
 					investigationId: id,
-					event: { contains: '"kind":"operator_message"' },
+					event: { contains: '"kind":"turn_input"' },
 				},
 			})) === 0
 		);
