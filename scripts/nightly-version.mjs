@@ -23,7 +23,7 @@ export function nightlyVersion({
 	if (!semver.valid(stable) || semver.prerelease(stable))
 		throw new Error(`the stable version "${stable}" isn't a plain x.y.z`);
 	if (base !== null) {
-		if (!semver.valid(base) || semver.prerelease(base))
+		if (semver.valid(base) !== base || semver.prerelease(base))
 			throw new Error(`the base version "${base}" isn't a plain x.y.z`);
 		if (!semver.gt(base, stable))
 			throw new Error(`the base ${base} isn't above the stable ${stable}`);

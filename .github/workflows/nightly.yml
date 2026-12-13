@@ -152,7 +152,11 @@ jobs:
         run: |
           set -eu
           exists=false
-          [ -z "$VERSION" ] || ! gh api "repos/$REPO/git/refs/tags/v$VERSION" >/dev/null 2>&1 || exists=true
+          # Only a 404 means absent: any other failed lookup stops the run before anything is written.
+          if [ -n "$VERSION" ]; then
+            if gh api "repos/$REPO/git/ref/tags/v$VERSION" >/dev/null 2>"$RUNNER_TEMP/ref.err"; then exists=true
+            else grep -q "HTTP 404" "$RUNNER_TEMP/ref.err" || { cat "$RUNNER_TEMP/ref.err"; exit 1; }; fi
+          fi
           node scripts/rehearsal-record.mjs check --rehearsal "$REHEARSAL" --tag "$TAG" --version "$VERSION" \
             --fault "${FAULT:-none}" --publish "$PUBLISH" --ref "$REF" --tag-exists "$exists"
 
@@ -214,8 +218,13 @@ jobs:
             echo "::notice::$TAG is already published"
             exit 0
           fi
-          gh api "repos/$REPO/git/refs/tags/$TAG" >/dev/null 2>&1 ||
+          # A rehearsal tag reused from another commit would build that commit, not this one.
+          if sha=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha 2>"$RUNNER_TEMP/tag.err"); then
+            [ "$sha" = "$SHA" ] || { echo "::error::$TAG points to $sha, not $SHA"; exit 1; }
+          else
+            grep -q "HTTP 404" "$RUNNER_TEMP/tag.err" || { cat "$RUNNER_TEMP/tag.err"; exit 1; }
             gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+          fi
           if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             {
               echo "A build of main at $SHA, published because that night's proofs passed. It may migrate a workspace past the last stable release."
@@ -426,9 +435,13 @@ jobs:
           SUMS: ${{ needs.nightly-sums.outputs.sums-sha256 }}
           ADMISSION: ${{ needs.candidate-admission.outputs.sha256 }}
         run: |
-          set -eu
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rehearsal"
-          would="prune-nightlies --keep 10: $(node scripts/prune-nightlies.mjs --keep 10 --dry-run | tr '\n' ';')"
+          # As if this candidate were public: the plan a real promotion would leave behind.
+          gh release list -R "$GITHUB_REPOSITORY" --limit 200 --json tagName,isPrerelease,isDraft |
+            jq --arg t "v$VERSION" '[{tagName: $t, isPrerelease: true, isDraft: false}] + .' > "$RUNNER_TEMP/releases.json"
+          plan=$(node scripts/prune-nightlies.mjs --keep 10 --dry-run --releases "$RUNNER_TEMP/releases.json")
+          would="prune-nightlies --keep 10: $(printf '%s' "$plan" | tr '\n' ';')"
           node scripts/rehearsal-record.mjs record --step prune --tag "$TAG" --version "$VERSION" --sums "$SUMS" \
             --admission "$ADMISSION" --would "$would" --out "$RUNNER_TEMP/rehearsal/prune.json"
       - if: startsWith(needs.nightly-draft.outputs.tag, 'rehearsal-')

@@ -49,10 +49,11 @@ export function requiredRows({
 							(p.row.os === os || p.row.os === null),
 					)
 					.map((p) => p.name);
-				const byJob = owner.admission.jobs?.some((job) =>
-					enabled.includes(job),
-				);
-				return artifacts.length || byJob
+				// An owner a publish job makes is required when that job runs; its artifacts are what it stages.
+				const required = owner.admission.jobs?.length
+					? owner.admission.jobs.some((job) => enabled.includes(job))
+					: artifacts.length > 0;
+				return required
 					? {
 							id: `${owner.id}/${os}`,
 							owner: owner.id,

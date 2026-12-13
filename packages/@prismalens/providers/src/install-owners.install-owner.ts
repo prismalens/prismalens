@@ -19,7 +19,11 @@ export const npm = defineInstallOwner({
 	id: "npm",
 	label: "npm",
 	distributed: true,
-	admission: { os: ["linux", "darwin", "win32"], jobs: ["npm"] },
+	admission: {
+		os: ["linux", "darwin", "win32"],
+		artifacts: ["cli-linux-x64", "cli-darwin-arm64", "cli-win32-x64"],
+		jobs: ["npm"],
+	},
 	cli: (_platform, version, channel) =>
 		channel === "nightly"
 			? `pl upgrade --channel nightly${version ? ` --version ${version}` : ""}`

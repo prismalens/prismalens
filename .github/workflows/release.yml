@@ -102,7 +102,11 @@ jobs:
         run: |
           set -eu
           exists=false
-          [ -z "$VERSION" ] || ! gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/v$VERSION" >/dev/null 2>&1 || exists=true
+          # Only a 404 means absent: any other failed lookup stops the run before anything is written.
+          if [ -n "$VERSION" ]; then
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>"$RUNNER_TEMP/ref.err"; then exists=true
+            else grep -q "HTTP 404" "$RUNNER_TEMP/ref.err" || { cat "$RUNNER_TEMP/ref.err"; exit 1; }; fi
+          fi
           node scripts/rehearsal-record.mjs check --rehearsal "$REHEARSAL" --tag "$TAG" --version "$VERSION" \
             --fault "${FAULT:-none}" --publish "$DRY_RUN" --ref "" --tag-exists "$exists"
       - name: Draft the rehearsal release
@@ -114,8 +118,13 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -eu
-          gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 ||
+          # A rehearsal tag reused from another commit would build that commit, not this one.
+          if sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>"$RUNNER_TEMP/tag.err"); then
+            [ "$sha" = "$SHA" ] || { echo "::error::$TAG points to $sha, not $SHA"; exit 1; }
+          else
+            grep -q "HTTP 404" "$RUNNER_TEMP/tag.err" || { cat "$RUNNER_TEMP/tag.err"; exit 1; }
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+          fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease --latest=false --verify-tag \
               --title "Rehearsal $VERSION" --notes "A release rehearsal of $SHA (#1468); never published."

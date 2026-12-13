@@ -22,6 +22,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -336,47 +337,67 @@ async function install(ctx) {
 }
 
 /** Runs `file`, gathering output, until it exits or `ms` passes; resolves { code, stdout, stderr }. */
+/**
+ * Runs `file` until it exits or `ms` passes; resolves { code, stdout, stderr, timedOut }. On a
+ * timeout the whole tree is killed and the wait for its pipes to close is bounded.
+ */
 function launch(file, args, env, ms) {
 	return new Promise((resolve) => {
 		const cmd = win && file.endsWith(".cmd");
 		const child = spawn(
 			cmd ? "cmd.exe" : file,
 			cmd ? ["/d", "/c", file, ...args] : args,
-			{
-				env,
-				stdio: ["ignore", "pipe", "pipe"],
-			},
+			{ env, stdio: ["ignore", "pipe", "pipe"], detached: !win },
 		);
 		let stdout = "";
 		let stderr = "";
+		let done = false;
+		let timedOut = false;
+		const finish = (result) => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			resolve({ stdout, stderr, timedOut, ...result });
+		};
 		child.stdout.on("data", (d) => {
 			stdout += d;
 		});
 		child.stderr.on("data", (d) => {
 			stderr += d;
 		});
-		const timer = setTimeout(() => child.kill("SIGKILL"), ms);
-		child.on("close", (code) => {
-			clearTimeout(timer);
-			resolve({ code, stdout, stderr, child });
-		});
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			resolve({
-				code: null,
-				stdout,
-				stderr: `${stderr}${error.message}`,
-				child,
-			});
+		const timer = setTimeout(() => {
+			timedOut = true;
+			stopTree(child.pid);
+			setTimeout(() => finish({ code: null }), 10_000);
+		}, ms);
+		child.on("close", (code) => finish({ code: timedOut ? null : code }));
+		child.on("error", (error) =>
+			finish({ code: null, stderr: `${stderr}${error.message}` }),
+		);
+	});
+}
+
+function freePort() {
+	return new Promise((ok, fail) => {
+		const server = createServer();
+		server.once("error", fail);
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address();
+			server.close(() => ok(port));
 		});
 	});
 }
 
-async function ready(port, ms) {
+/** Polls /health/ready on `port` while `child` lives; each probe is bounded by the deadline. */
+async function ready(port, ms, child) {
 	const deadline = Date.now() + ms;
 	while (Date.now() < deadline) {
+		if (child.exitCode !== null || child.signalCode !== null) return false;
 		try {
-			const res = await fetch(`http://127.0.0.1:${port}/health/ready`);
+			const left = Math.max(1, Math.min(5000, deadline - Date.now()));
+			const res = await fetch(`http://127.0.0.1:${port}/health/ready`, {
+				signal: AbortSignal.timeout(left),
+			});
 			if (res.status === 200) return true;
 		} catch {}
 		await wait(1000);
@@ -384,21 +405,37 @@ async function ready(port, ms) {
 	return false;
 }
 
-function killTree(pid) {
+const alive = (pid) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/** Kills the process tree under `pid`; throws if it is still alive afterwards. */
+function stopTree(pid) {
 	if (win) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"]);
 	else
 		try {
-			process.kill(-pid, "SIGTERM");
+			process.kill(-pid, "SIGKILL");
 		} catch {
-			process.kill(pid, "SIGTERM");
+			if (alive(pid)) process.kill(pid, "SIGKILL");
 		}
+}
+
+async function killTree(pid) {
+	stopTree(pid);
+	for (let i = 0; i < 20 && alive(pid); i++) await wait(500);
+	if (alive(pid)) throw new Error(`process ${pid} is still running after kill`);
 }
 
 /** CLI: `pl up` answers /health/ready 200 in time. Desktop: the release smoke renders and exits 0. */
 async function boot(app, ctx) {
 	const home = join(ctx.scratch, "boot-home");
 	if (app.kind === "cli") {
-		const port = 6480 + Math.floor(Math.random() * 400);
+		const port = await freePort();
 		const cmd = win && app.pl.endsWith(".cmd");
 		const child = spawn(
 			cmd ? "cmd.exe" : app.pl,
@@ -418,12 +455,14 @@ async function boot(app, ctx) {
 			},
 		);
 		try {
-			if (!(await ready(port, READY_MS)))
+			if (!(await ready(port, READY_MS, child)))
 				throw new Error(
-					`pl up didn't answer /health/ready 200 within ${READY_MS} ms`,
+					child.exitCode !== null
+						? `pl up exited ${child.exitCode} before it was ready`
+						: `pl up didn't answer /health/ready 200 within ${READY_MS} ms`,
 				);
 		} finally {
-			killTree(child.pid);
+			await killTree(child.pid);
 		}
 		return;
 	}
@@ -443,7 +482,7 @@ async function boot(app, ctx) {
 	process.stderr.write(r.stderr);
 	if (!(existsSync(png) && statSync(png).size > 10_000))
 		throw new Error(
-			`the desktop app rendered no smoke screenshot (exit ${r.code})`,
+			`the desktop app rendered no smoke screenshot (${r.timedOut ? `timed out after ${SMOKE_MS} ms` : `exit ${r.code}`})`,
 		);
 	if (r.code !== 0) throw new Error(`the desktop smoke exited ${r.code}`);
 	if (ctx.screenshots)
@@ -479,7 +518,7 @@ async function nm01(app, ctx) {
 	const lines = r.stderr.split(/\r?\n/).map((l) => l.trim());
 	if (r.code !== want.exit)
 		throw new Error(
-			`NM-01 exited ${r.code}, expected ${want.exit}:\n${r.stderr}`,
+			`NM-01 ${r.timedOut ? "timed out" : `exited ${r.code}`}, expected exit ${want.exit}:\n${r.stderr}`,
 		);
 	if (!lines.includes(want.stderr))
 		throw new Error(`NM-01 stderr lacks the 0.5 message:\n${r.stderr}`);
