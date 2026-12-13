@@ -673,7 +673,7 @@ async function checkTelemetry() {
 		"a start after choosing printed the choice line",
 	);
 	await next.stop();
-	return `choice line on 1st start, 0 sent; choosing on sent install_active (build=${p.build}, run_mode=npm, internal- id, ts=${active.timestamp}) and Recently sent shows it; 4 overrides sent 0; next start that day sent no second one`;
+	return `choice line on 1st start, 0 sent; choosing on sent install_active (build=${active.properties.build}, run_mode=npm, internal- id, ts=${active.timestamp}) and Recently sent shows it; 4 overrides sent 0; next start that day sent no second one`;
 }
 
 async function checkUpdate() {
