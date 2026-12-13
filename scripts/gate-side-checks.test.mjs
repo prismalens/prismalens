@@ -70,6 +70,45 @@ test("nextPatch returns the next patch for a nightly version", () => {
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(result.stdout.trim(), "0.6.1");
 });
+test("stable versions expect release telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "release");
+});
+test("nightly versions expect dev telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0-nightly.20261213.9005"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "dev");
+});
+test("release candidates expect dev telemetry", () => {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--input-type=module",
+			"-e",
+			'import { expectedBuild } from "./scripts/gate-side-checks.mjs"; console.log(expectedBuild("0.6.0-rc.1"));',
+		],
+		{ cwd: ROOT, encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(result.stdout.trim(), "dev");
+});
 
 test("--only rollback and optout are N/A on Windows and macOS: no SKIP, no FAIL, exit 0", () => {
 	for (const platform of ["win32", "darwin"]) {
