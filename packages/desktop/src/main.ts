@@ -113,6 +113,7 @@ import {
 	newlyAsking,
 	newlyFinished,
 	notificationText,
+	oneAtATime,
 	reveal,
 	runningCount,
 	runPath,
@@ -1623,8 +1624,10 @@ function startPolling(): void {
 			}
 		}
 	};
-	setInterval(tick, POLL_MS);
-	void tick();
+	// A poll that outlasts the interval holds the next: a late answer would roll `previous` back.
+	const once = oneAtATime(tick);
+	setInterval(once, POLL_MS);
+	void once();
 }
 
 const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;

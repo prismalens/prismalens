@@ -186,3 +186,17 @@ export function reveal(win: Revealable): void {
 	win.show();
 	win.focus();
 }
+
+/** `run`, skipped while its last call is still pending. */
+export function oneAtATime(run: () => Promise<void>): () => Promise<void> {
+	let pending = false;
+	return async () => {
+		if (pending) return;
+		pending = true;
+		try {
+			await run();
+		} finally {
+			pending = false;
+		}
+	};
+}

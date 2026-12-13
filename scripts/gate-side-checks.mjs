@@ -596,6 +596,22 @@ export function expectedBuild(version) {
 	return /^\d+\.\d+\.\d+$/.test(version) ? "release" : "dev";
 }
 
+/** The `install_active` an npm install of `version` sends on opting in; throws on the first mismatch. */
+export function checkInstallActive(active, version) {
+	const p = active.properties ?? {};
+	const want = expectedBuild(version);
+	assert(p.build === want, `install_active build=${p.build}, not ${want}`);
+	assert(
+		/^internal-/.test(active.distinct_id ?? ""),
+		`install_active distinct_id=${active.distinct_id}`,
+	);
+	assert(p.run_mode === "npm", `install_active run_mode=${p.run_mode}`);
+	assert(
+		/T00:00:00\.000Z$/.test(active.timestamp ?? ""),
+		`install_active timestamp=${active.timestamp}`,
+	);
+}
+
 async function checkTelemetry() {
 	const sb = await sandbox("telemetry");
 	const env = { PRISMALENS_UPDATE_CHECK: "off" };
@@ -617,18 +633,7 @@ async function checkTelemetry() {
 		if (!active) await sleep(250);
 	}
 	assert(active, "choosing on sent no install_active");
-	const p = active.properties ?? {};
-	const want = expectedBuild(ctx.version);
-	assert(p.build === want, `install_active build=${p.build}, not ${want}`);
-	assert(
-		/^internal-/.test(active.distinct_id ?? ""),
-		`install_active distinct_id=${active.distinct_id}`,
-	);
-	assert(p.run_mode === "npm", `install_active run_mode=${p.run_mode}`);
-	assert(
-		/T00:00:00\.000Z$/.test(active.timestamp ?? ""),
-		`install_active timestamp=${active.timestamp}`,
-	);
+	checkInstallActive(active, ctx.version);
 	const settings = await call("/api/settings/telemetry");
 	const recent = (settings.body?.recentlySent ?? []).map(
 		(e) => e.payload?.event,
