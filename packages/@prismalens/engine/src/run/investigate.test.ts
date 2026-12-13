@@ -2836,6 +2836,28 @@ describe("in-turn provider retry (#1101)", () => {
 });
 
 describe("turn_input recording (#1166)", () => {
+	it("does not emit turn_input or send a prompt when cancelled while storing the body", async () => {
+		const stop = new AbortController();
+		const { events, runDir } = await collect("ok", {
+			signal: stop.signal,
+			onTurnInput: async () => {
+				stop.abort();
+				await Promise.resolve();
+			},
+		});
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		expect(promptsSent(runDir)).toEqual([]);
+		expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+	});
+
+	it("emits one turn_input before the agent response in a normal run", async () => {
+		const { events } = await collect("ok", { onTurnInput: async () => {} });
+		const relevant = events.filter((event) => event.kind === "turn_input" || event.kind === "agent_step");
+		expect(relevant.filter((event) => event.kind === "turn_input")).toHaveLength(1);
+		expect(relevant[0]?.kind).toBe("turn_input");
+		expect(relevant[1]?.kind).toBe("agent_step");
+	});
+
 	it("when opts.onTurnInput never resolves, the turn still sends its prompt after TURN_INPUT_MS and recorded is false", async () => {
 		vi.useFakeTimers();
 		try {

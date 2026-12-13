@@ -1640,6 +1640,20 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(resume?.context).toEqual(context);
 	});
 
+	it("replays attachments and context for an undelivered attachment-only report", async () => {
+		const inc = await incident();
+		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
+		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
+		const context = { addendum: "Use the attached log.", quotes: [] };
+		await job(row.id, inc.id, { kind: "report", brief: "", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
+
+		await boot();
+
+		const resume = (await payloadOf(row.id)).resume;
+		expect(resume?.attachments).toEqual([attachment]);
+		expect(resume?.context).toEqual(context);
+	});
+
 	it("continues without attachments or context when the report prompt was recorded as sent", async () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
