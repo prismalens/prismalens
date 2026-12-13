@@ -140,9 +140,12 @@ export const ownServerDialog = (): Dialog =>
 export const SIGN_IN_REFUSED =
 	"This app's sign-in there is no longer accepted. There, run `pl pair --operator` and copy the link, then Retry.";
 
-/** A Connect to a server… that failed after its checks: nothing was saved, so only OK. */
+/** A Connect to a server… that failed after its checks: this app saved nothing, though the server may have redeemed the link. */
 export const connectFailedDialog = (host: string, reason: string): Dialog =>
-	dialog(`Can't connect to ${host}`, `${reason} Nothing was changed.`);
+	dialog(
+		`Can't connect to ${host}`,
+		`${reason} This app saved nothing; if that server now lists a new device, remove it in its Settings → Devices.`,
+	);
 
 export const cantConnectDialog = (host: string, reason: string): Dialog =>
 	dialog(`Can't connect to ${host}`, reason, ["Retry", "Disconnect", "Quit"]);

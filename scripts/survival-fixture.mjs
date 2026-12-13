@@ -6,12 +6,13 @@
 // kept on a `survival-fixture-<version>` release that nightly prune never matches, so later
 // survival rows can seed from the exact producer. A seed is made by that producer in a harness run
 // root, never copied from a real home, and holds only the writer inventory's allowlist.
-//   node scripts/survival-fixture.mjs seed --pl <pl> --producer <cli archive> --version <v> --out <dir>
+//   node scripts/survival-fixture.mjs seed --producer <cli archive> --version <v> --out <dir>
 //   node scripts/survival-fixture.mjs check --seed <dir>
 //   node scripts/survival-fixture.mjs publish --seed <dir> --assets <dir> --version <v> [--dry-run]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,7 +22,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, matchesGlob, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -124,32 +125,64 @@ async function ready(port, child, ms = 120_000) {
 	return false;
 }
 
-/** Boots the exact producer on a fresh home inside the run root, stops it, and marks the seed. */
-async function seed({ pl, producer, version, out }) {
+/**
+ * Runs tar in `cwd` with the archive path relative to it: Git Bash's GNU tar reads
+ * `C:\...` as a remote host, and Windows' bsdtar has no --force-local.
+ */
+function runTar([mode, archive, ...members], cwd) {
+	const rel = relative(cwd, archive).split(sep).join("/");
+	return spawnSync("tar", [mode, rel, ...members], { cwd, stdio: "inherit" });
+}
+
+/** The `pl` an unpacked CLI archive holds: `<top>/bin/pl` (`pl.cmd` on Windows). */
+function archivePl(dir) {
+	const name = process.platform === "win32" ? "pl.cmd" : "pl";
+	const found = readdirSync(dir, { withFileTypes: true })
+		.filter((e) => e.isDirectory())
+		.map((e) => join(dir, e.name, "bin", name))
+		.filter((f) => existsSync(f));
+	if (found.length !== 1)
+		throw new Error(
+			`the producer archive holds ${found.length} bin/${name}, not one`,
+		);
+	return found[0];
+}
+
+/**
+ * Unpacks the producer archive, boots its own `pl` on a scratch home in the run root, stops it,
+ * and copies only the inventory's allowlist into a fresh `out` with the marker naming that archive.
+ */
+async function seed({ producer, version, out }) {
 	const root = process.env.PRISMALENS_TEST_ROOT;
 	if (!root || !inside(out, root))
 		throw new Error(
 			`--out must be inside PRISMALENS_TEST_ROOT (${root ?? "unset"}); run this under scripts/run-root.mjs`,
 		);
-	// The marker names the archive `pl` was unpacked from, by its own digest.
-	const producerSha256 = sha256(producer);
 	mkdirSync(dirname(out), { recursive: true });
-	// A fresh home only: an existing folder may hold another run's writes.
+	// A fresh seed only: an existing folder may hold another run's writes.
 	mkdirSync(out);
-	// Made after `out`, so it is never inside the seed it would pollute.
-	const logs = mkdtempSync(join(tmpdir(), "survival-seed-logs-"));
+	const producerSha256 = sha256(producer);
+	const work = mkdtempSync(join(root, "survival-producer-"));
+	const unpacked = join(work, "cli");
+	mkdirSync(unpacked);
+	const tar = runTar(["-xf", producer], unpacked);
+	if (tar.status !== 0)
+		throw new Error(`unpacking ${producer}: tar exited ${tar.status}`);
+	const pl = archivePl(unpacked);
+	const home = join(work, "home");
 	const port = await freePort();
 	const child = spawn(
 		pl,
-		["up", "--home", out, "--port", String(port), "--no-open"],
+		["up", "--home", home, "--port", String(port), "--no-open"],
 		{
 			env: {
 				...process.env,
 				PRISMALENS_TELEMETRY: "off",
 				PRISMALENS_UPDATE_CHECK: "off",
-				PRISMALENS_LOG_FILE_LOCATION: logs,
+				PRISMALENS_LOG_FILE_LOCATION: join(work, "logs"),
 			},
 			stdio: "inherit",
+			shell: pl.endsWith(".cmd"),
 		},
 	);
 	const exited = new Promise((ok, fail) => {
@@ -160,6 +193,12 @@ async function seed({ pl, producer, version, out }) {
 	child.kill("SIGTERM");
 	await exited;
 	if (!ok) throw new Error(`${pl} up didn't answer /health/ready on ${port}`);
+	// Secrets, logs and anything else the producer wrote stay behind in the scratch home.
+	const { allow } = JSON.parse(readFileSync(INVENTORY, "utf8"));
+	for (const rel of walk(home).filter((f) => matchesAllow(f, allow))) {
+		mkdirSync(dirname(join(out, rel)), { recursive: true });
+		copyFileSync(join(home, rel), join(out, rel));
+	}
 	writeFileSync(
 		join(out, MARKER),
 		`${JSON.stringify({ schema: 1, producer: { version, sha256: producerSha256 } }, null, "\t")}\n`,
@@ -182,10 +221,16 @@ function publish({ seed: dir, assets, version, dryRun }) {
 		throw new Error(
 			`the seed was written by ${producer.version}, not ${version}; publish it under its producer's version`,
 		);
+	// The producer's own archive ships beside the seed, byte for byte.
+	const producerAsset = readdirSync(assets).find(
+		(n) => n !== "SHA256SUMS" && sha256(join(assets, n)) === producer.sha256,
+	);
+	if (!producerAsset)
+		throw new Error(
+			`no file in ${assets} has the seed's producer digest ${producer.sha256}`,
+		);
 	const tarball = join(assets, seedName(version));
-	const tar = spawnSync("tar", ["-czf", tarball, "-C", dir, ...files], {
-		stdio: "inherit",
-	});
+	const tar = runTar(["-czf", tarball, ...files], dir);
 	if (tar.status !== 0) throw new Error(`tar exited ${tar.status}`);
 	const names = readdirSync(assets)
 		.filter((n) => n !== "SHA256SUMS")
@@ -217,7 +262,6 @@ async function main([command, ...argv]) {
 			seed: { type: "string" },
 			assets: { type: "string" },
 			version: { type: "string" },
-			pl: { type: "string" },
 			producer: { type: "string" },
 			out: { type: "string" },
 			"dry-run": { type: "boolean", default: false },
@@ -226,7 +270,6 @@ async function main([command, ...argv]) {
 	if (command === "check") return console.log(check(a.seed).files.join("\n"));
 	if (command === "seed")
 		return seed({
-			pl: a.pl,
 			producer: resolve(a.producer),
 			version: a.version,
 			out: resolve(a.out),
