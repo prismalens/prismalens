@@ -39,10 +39,16 @@ export const installer = defineInstallOwner({
 		os: ["linux", "darwin", "win32"],
 		artifacts: [
 			"cli-linux-x64",
+			"cli-linux-arm64",
 			"cli-darwin-arm64",
+			"cli-darwin-x64",
 			"cli-win32-x64",
 			"install-sh",
 			"install-ps1",
+			// The app zips the install scripts fetch when they install the desktop app.
+			"zip-linux-x64",
+			"zip-darwin-arm64",
+			"zip-win32-x64",
 		],
 	},
 	cli: installScript,

@@ -18,10 +18,14 @@ import { parseSums } from "./admission-row.mjs";
 import { classify, payload } from "./release-artifacts.mjs";
 
 const RUNNERS = {
-	linux: "ubuntu-latest",
-	darwin: "macos-latest",
-	win32: "windows-latest",
+	"linux-x64": "ubuntu-latest",
+	"linux-arm64": "ubuntu-24.04-arm",
+	"darwin-arm64": "macos-latest",
+	"darwin-x64": "macos-15-intel",
+	"win32-x64": "windows-latest",
 };
+// A row on its OS's native arch keeps the bare `owner/os` id.
+const NATIVE = { linux: "x64", darwin: "arm64", win32: "x64" };
 const OWNERS = Object.values(registry).filter((owner) => owner.distributed);
 const PRECEDENCE = ["first-support-invalid", "digest-mismatch", "missing-row"];
 /** The row a missing-row rehearsal drops, and the one a digest-mismatch rehearsal corrupts. */
@@ -31,7 +35,7 @@ export const FAULTS = ["none", "missing-row", "digest-mismatch"];
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const ownerOf = (id, owners) => owners.find((owner) => owner.id === id);
 
-/** Every owner/OS row admission requires for this candidate, sorted by id. */
+/** Every owner/OS/arch row admission requires for this candidate, sorted by id. */
 export function requiredRows({
 	channel,
 	version,
@@ -41,27 +45,38 @@ export function requiredRows({
 }) {
 	return owners
 		.flatMap((owner) =>
-			owner.admission.os.map((os) => {
-				const artifacts = rows
-					.filter(
-						(p) =>
-							owner.admission.artifacts?.includes(p.row.id) &&
-							(p.row.os === os || p.row.os === null),
-					)
-					.map((p) => p.name);
-				// An owner a publish job makes is required when that job runs; its artifacts are what it stages.
-				const required = owner.admission.jobs?.length
-					? owner.admission.jobs.some((job) => enabled.includes(job))
-					: artifacts.length > 0;
-				return required
-					? {
-							id: `${owner.id}/${os}`,
-							owner: owner.id,
-							os,
-							runner: RUNNERS[os],
-							artifacts,
-						}
-					: null;
+			owner.admission.os.flatMap((os) => {
+				const matched = rows.filter(
+					(p) =>
+						owner.admission.artifacts?.includes(p.row.id) &&
+						(p.row.os === os || p.row.os === null),
+				);
+				const arches = [
+					...new Set(matched.map((p) => p.row.arch).filter(Boolean)),
+				];
+				return (arches.length ? arches : [NATIVE[os]]).map((arch) => {
+					const artifacts = matched
+						.filter((p) => p.row.arch === arch || p.row.arch == null)
+						.map((p) => p.name);
+					// An owner a publish job makes is required when that job runs; its artifacts are what it stages.
+					const required = owner.admission.jobs?.length
+						? owner.admission.jobs.some((job) => enabled.includes(job))
+						: artifacts.length > 0;
+					if (!required) return null;
+					const runner = RUNNERS[`${os}-${arch}`];
+					if (!runner) throw new Error(`no runner for ${os}-${arch}`);
+					return {
+						id:
+							arch === NATIVE[os]
+								? `${owner.id}/${os}`
+								: `${owner.id}/${os}-${arch}`,
+						owner: owner.id,
+						os,
+						arch,
+						runner,
+						artifacts,
+					};
+				});
 			}),
 		)
 		.filter(Boolean)

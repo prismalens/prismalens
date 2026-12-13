@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { inventory } from "./install/legacy-home-from-release.mjs";
@@ -191,9 +191,46 @@ const cliVersion = (pl, env) =>
 		{ env },
 	);
 
+/** The installer row installs the desktop app too when it stages an app zip, as `curl | sh` does. */
+export function installerDesktop(row) {
+	return row.artifacts.some((n) => /^PrismaLens-.+-unsigned\.zip$/.test(n));
+}
+
+/** Where the install scripts put the desktop app's executable. */
+export function installedDesktopExe(
+	platform,
+	{ home, xdgDataHome, localAppData, version },
+) {
+	if (platform === "win32")
+		return win32.join(
+			localAppData,
+			"prismalens",
+			"desktop",
+			version,
+			"PrismaLens.exe",
+		);
+	if (platform === "darwin")
+		return join(
+			home,
+			"Applications",
+			"PrismaLens.app",
+			"Contents",
+			"MacOS",
+			"PrismaLens",
+		);
+	return join(
+		xdgDataHome || join(home, ".local", "share"),
+		"prismalens",
+		"desktop",
+		"app",
+		"prismalens",
+	);
+}
+
 /**
  * Installs this owner's candidate and returns how to run it: `{ kind: "cli", pl }` or
- * `{ kind: "desktop", exe, env }`. installer, nsis and deb install 0.5 first, then upgrade.
+ * `{ kind: "desktop", exe, env }`, or both for an installer row that stages the app.
+ * installer, nsis and deb install 0.5 first, then upgrade.
  */
 async function install(ctx) {
 	const { owner, dir, stage, version, scratch, env } = ctx;
@@ -209,9 +246,25 @@ async function install(ctx) {
 		return { kind: "cli", pl };
 	};
 	if (owner === "installer") {
+		const desktop = installerDesktop(ctx.row);
+		const withDesktop = (cli) =>
+			desktop
+				? [
+						cli,
+						{
+							kind: "desktop",
+							exe: installedDesktopExe(process.platform, {
+								home: homedir(),
+								xdgDataHome: process.env.XDG_DATA_HOME,
+								localAppData: process.env.LOCALAPPDATA,
+								version,
+							}),
+						},
+					]
+				: [cli];
 		const base = {
 			...env,
-			PRISMALENS_DESKTOP: "0",
+			PRISMALENS_DESKTOP: desktop ? "1" : "0",
 			PRISMALENS_NO_MODIFY_PATH: "1",
 			NO_COLOR: "1",
 		};
@@ -227,14 +280,16 @@ async function install(ctx) {
 				`& '${join(dir, "install.ps1")}' -Version ${version} -NoModifyPath`,
 				fresh,
 			);
-			return checkVersion(
-				join(process.env.LOCALAPPDATA, "prismalens", "bin", "pl.cmd"),
+			return withDesktop(
+				checkVersion(
+					join(process.env.LOCALAPPDATA, "prismalens", "bin", "pl.cmd"),
+				),
 			);
 		}
 		const old = await legacyAsset("install.sh", scratch);
 		sh("sh", [old, "--version", LEGACY], { env: base });
 		sh("sh", [join(dir, "install.sh"), "--version", version], { env: fresh });
-		return checkVersion(join(homedir(), ".local", "bin", "pl"));
+		return withDesktop(checkVersion(join(homedir(), ".local", "bin", "pl")));
 	}
 	if (owner === "npm") {
 		if (!ctx.launcher) throw new Error("the npm row needs --launcher <tgz>");
@@ -336,7 +391,6 @@ async function install(ctx) {
 	throw new Error(`no admission recipe for owner ${owner}`);
 }
 
-/** Runs `file`, gathering output, until it exits or `ms` passes; resolves { code, stdout, stderr }. */
 /**
  * Runs `file` until it exits or `ms` passes; resolves { code, stdout, stderr, timedOut }. On a
  * timeout the whole tree is killed and the wait for its pipes to close is bounded.
@@ -433,7 +487,7 @@ async function killTree(pid) {
 
 /** CLI: `pl up` answers /health/ready 200 in time. Desktop: the release smoke renders and exits 0. */
 async function boot(app, ctx) {
-	const home = join(ctx.scratch, "boot-home");
+	const home = join(ctx.scratch, app.kind, "boot-home");
 	if (app.kind === "cli") {
 		const port = await freePort();
 		const cmd = win && app.pl.endsWith(".cmd");
@@ -491,7 +545,7 @@ async function boot(app, ctx) {
 
 /** NM-01: pointed at a copy of a real 0.5 home, the candidate refuses with the pinned message and changes no byte. */
 async function nm01(app, ctx) {
-	const home = join(ctx.scratch, "legacy-home");
+	const home = join(ctx.scratch, app.kind, "legacy-home");
 	cpSync(ctx.legacyHome, home, { recursive: true });
 	const before = inventory(home);
 	const want = nm01Expectation(app.kind, home);
@@ -509,7 +563,7 @@ async function nm01(app, ctx) {
 					{
 						...ctx.env,
 						...app.env,
-						PRISMALENS_DESKTOP_SMOKE: join(ctx.scratch, "nm01.png"),
+						PRISMALENS_DESKTOP_SMOKE: join(ctx.scratch, app.kind, "nm01.png"),
 						PRISMALENS_HOME: home,
 						PRISMALENS_TELEMETRY: "off",
 					},
@@ -573,10 +627,15 @@ async function run(a) {
 			return null;
 		}
 	};
-	const app = await step("install", () => install(ctx));
-	if (app) {
-		await step("boot", () => boot(app, ctx));
-		await step("nm01", () => nm01(app, ctx));
+	const installed = await step("install", () => install(ctx));
+	if (installed) {
+		const apps = [installed].flat();
+		await step("boot", async () => {
+			for (const app of apps) await boot(app, ctx);
+		});
+		await step("nm01", async () => {
+			for (const app of apps) await nm01(app, ctx);
+		});
 	}
 	// A digest-mismatch rehearsal reports the empty file's digest for its first asset (#1468).
 	const { FAULT_ROW } = await import("./admission-rows.mjs");

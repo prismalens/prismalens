@@ -320,7 +320,14 @@ jobs:
           TAG: ${{ needs.draft.outputs.tag }}
         run: gh release download "$TAG" -p 'prismalens-*' -p SHA256SUMS -D assets --repo "$GITHUB_REPOSITORY"
       - name: Pack the launcher pinned to those digests
-        run: node scripts/pack-launcher.mjs --assets assets --out launcher
+        env:
+          TAG: ${{ needs.draft.outputs.tag }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          case "$TAG" in
+          rehearsal-*) node scripts/pack-launcher.mjs --assets assets --out launcher --version "$VERSION" --rehearsal ;;
+          *) node scripts/pack-launcher.mjs --assets assets --out launcher ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-launcher
