@@ -83,9 +83,11 @@ test("stress localises the text-fit caption and the plain gallery preserves it",
 test("the stress gallery frame paints within the first-paint budget while its sections are still mounting", async ({
 	page,
 }) => {
-	// Fourfold CPU throttling approximates the CI runner (#1477).
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+	// Approximate CI speed locally; CI runs at its own speed (#1477).
+	if (!process.env.CI) {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+	}
 	await visit(page, "/_design?stress=1", "design-gallery");
 	const gallery = page.getByTestId("design-gallery");
 	await expect(gallery).toBeVisible(FIRST_PAINT);
