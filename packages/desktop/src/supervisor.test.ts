@@ -139,7 +139,12 @@ describe("supervisor", () => {
 			const pl = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, homeFile: "/w/home.json" });
 			expect(pl.message).toBe("Port 6473 is in use by another PrismaLens");
 			expect(pl.detail).not.toMatch(/instance [0-9a-f]{8}/);
-			expect(pl.detail).toBe('Start this workspace on port 6474 this time, or stop what is listening on 6473 and relaunch. To move this workspace for good, change "port" in /w/home.json. To use that PrismaLens instead, run `pl pair --operator` where it runs and choose Connect to a server… from the tray.');
+			expect(pl.detail).toBe('Start this workspace on port 6474 this time, or stop what is listening on 6473 and relaunch. To move this workspace for good, change "port" in /w/home.json. To use that PrismaLens instead, start this one on the free port, then choose Connect to a server… from the tray with a link from `pl pair --operator` where that one runs.');
+		});
+
+		it("omits connection instructions when no free port is available", () => {
+			const d = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: null, homeFile: "/w/home.json" });
+			expect(d.detail).not.toContain("To use that PrismaLens");
 		});
 
 		it("offers to start on a free port this time (#673 w50)", () => {

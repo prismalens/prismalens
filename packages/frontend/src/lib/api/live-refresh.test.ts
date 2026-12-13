@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
@@ -530,6 +531,13 @@ describe("a projects hint (#1335)", () => {
 });
 
 describe("hintComing", () => {
+	it("marks the document up when connected and down when disconnected", async () => {
+		const m = await import("./live-refresh");
+		m.setConnected(true);
+		expect(document.documentElement.dataset.liveStream).toBe("up");
+		m.setConnected(false);
+		expect(document.documentElement.dataset.liveStream).toBe("down");
+	});
 	it("is true before the stream's first connect and while it is up, and false once it drops", async () => {
 		vi.resetModules();
 		const m = await import("./live-refresh");

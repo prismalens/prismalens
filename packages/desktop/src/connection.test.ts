@@ -2,15 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it, vi } from "vitest";
-import { parseConnectLink, checkServer, copyLinkDialog, confirmConnectDialog, unreachableDialog, olderServerDialog, newerServerDialog, noOperatorScopeDialog, ownServerDialog, cantConnectDialog } from "./connection.js";
+import { parseConnectLink, checkServer, copyLinkDialog, confirmConnectDialog, unreachableDialog, olderServerDialog, newerServerDialog, noOperatorScopeDialog, ownServerDialog, cantConnectDialog, connectFailedDialog } from "./connection.js";
 
 const origin = "http://127.0.0.1:6611";
 const host = "127.0.0.1:6611";
 
 describe("parseConnectLink", () => {
  it("accepts trimmed HTTP and HTTPS links", () => {
-  expect(parseConnectLink("  http://127.0.0.1:6611/pair#abc_DEF-9  ")).toEqual({ origin, token: "abc_DEF-9" });
-  expect(parseConnectLink("https://example.com/pair#token")).toEqual({ origin: "https://example.com", token: "token" });
+  expect(parseConnectLink("  http://127.0.0.1:6611/pair#abc_DEF-9  ")).toEqual({ origin, token: "abc_DEF-9", link: "http://127.0.0.1:6611/pair#abc_DEF-9" });
+  expect(parseConnectLink("https://example.com/pair#token")).toEqual({ origin: "https://example.com", token: "token", link: "https://example.com/pair#token" });
  });
  it.each(["http://example.com/pair", "http://example.com/pair#bad!", "http://example.com/other#token", "ftp://example.com/pair#token", "plain text"])("rejects %s", (link) => {
   expect(parseConnectLink(link)).toBeNull();
@@ -18,6 +18,9 @@ describe("parseConnectLink", () => {
 });
 
 describe("checkServer", () => {
+ it.each([null, "x"])("reports JSON %s as unreachable", async (body) => {
+  await expect(checkServer(origin, { fetch: vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })), ownInstanceId: "own" })).resolves.toEqual({ kind: "unreachable" });
+ });
  const check = (status: number, body: object) => checkServer(origin, { fetch: vi.fn(async () => new Response(JSON.stringify(body), { status })), ownInstanceId: "own" });
  it("reports a network error", async () => {
   await expect(checkServer(origin, { fetch: vi.fn(async () => { throw new Error("offline"); }), ownInstanceId: "own" })).resolves.toEqual({ kind: "unreachable" });
@@ -30,6 +33,7 @@ describe("checkServer", () => {
 });
 
 describe("connection dialogs", () => {
+ it("shows a failed connection without changing anything", () => expect(connectFailedDialog(host, "reason")).toEqual({ title: "PrismaLens", message: "Can't connect to 127.0.0.1:6611", detail: "reason Nothing was changed.", buttons: ["OK"] }));
  it("shows D1", () => expect(copyLinkDialog()).toEqual({ title: "PrismaLens", message: "Copy a pairing link first", detail: "Where PrismaLens runs (a WSL distro, a VM or another computer), run `pl pair --operator` and copy the link it prints. Then choose Connect to a server… again. For another computer, add --tailscale or --address so the link carries an address this computer can reach.", buttons: ["OK"] }));
  it("shows D2", () => expect(confirmConnectDialog(host)).toEqual({ title: "PrismaLens", message: "Connect to 127.0.0.1:6611?", detail: "PrismaLens restarts and uses the server there. This computer's own server stays off until you choose Disconnect.", buttons: ["Connect", "Cancel"] }));
  it("shows D3", () => expect(unreachableDialog(host)).toEqual({ title: "PrismaLens", message: "Nothing answered at 127.0.0.1:6611", detail: "Check that `pl up` is running there. Another computer also needs `pl up --tailscale-serve` or `--lan` so it can be reached.", buttons: ["OK"] }));

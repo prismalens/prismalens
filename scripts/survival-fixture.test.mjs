@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -36,6 +43,93 @@ function marker(dir, value = { schema: 1, producer }) {
 }
 
 const load = () => import("./survival-fixture.mjs");
+
+test("checkSeed rejects a junction inside the seed", async (t) => {
+	const args = fixture(t);
+	marker(args.dir);
+	mkdirSync(args.home);
+	symlinkSync(args.home, join(args.dir, "link"), "junction");
+	const { checkSeed } = await load();
+	assert.throws(() => checkSeed(args), {
+		message: "link is a link or special file; a seed holds plain files only",
+	});
+});
+
+test("checkSeed rejects a junction pointing inside the operator home", async (t) => {
+	const args = fixture(t);
+	mkdirSync(args.home);
+	const target = join(args.home, "seed");
+	mkdirSync(target);
+	marker(target);
+	rmSync(args.dir, { recursive: true });
+	symlinkSync(target, args.dir, "junction");
+	const { checkSeed } = await load();
+	assert.throws(() => checkSeed(args), {
+		message: `${args.dir} is inside ${args.home}; a seed is made in a harness run root, never a real home`,
+	});
+});
+
+test("seed refuses an existing output before starting the producer", (t) => {
+	const args = fixture(t);
+	const archive = join(args.root, "archive");
+	writeFileSync(archive, "archive");
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/survival-fixture.mjs",
+			"seed",
+			"--pl",
+			"does-not-exist",
+			"--producer",
+			archive,
+			"--version",
+			"0.6.0",
+			"--out",
+			args.dir,
+		],
+		{
+			encoding: "utf8",
+			env: { ...process.env, PRISMALENS_TEST_ROOT: args.root },
+			timeout: 5000,
+		},
+	);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /EEXIST/);
+});
+
+test("publish rejects a seed from a different producer version", (t) => {
+	const args = fixture(t);
+	marker(args.dir, {
+		schema: 1,
+		producer: { version: "0.6.0-nightly.1.1", sha256: "a".repeat(64) },
+	});
+	const assets = join(args.root, "assets");
+	mkdirSync(assets);
+	const result = spawnSync(
+		process.execPath,
+		[
+			"scripts/survival-fixture.mjs",
+			"publish",
+			"--seed",
+			args.dir,
+			"--assets",
+			assets,
+			"--version",
+			"0.6.0-nightly.2.2",
+			"--dry-run",
+		],
+		{
+			encoding: "utf8",
+			timeout: 5000,
+			env: { ...process.env, HOME: args.home, USERPROFILE: args.home },
+		},
+	);
+	assert.equal(result.status, 1);
+	assert.match(
+		result.stderr,
+		/the seed was written by 0\.6\.0-nightly\.1\.1, not 0\.6\.0-nightly\.2\.2/,
+	);
+});
 
 test("matchesAllow matches config/** and rejects an unlisted secret", async () => {
 	const { matchesAllow } = await load();
