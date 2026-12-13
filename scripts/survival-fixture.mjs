@@ -19,6 +19,7 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -134,22 +135,31 @@ function runTar([mode, archive, ...members], cwd) {
 	return spawnSync("tar", [mode, rel, ...members], { cwd, stdio: "inherit" });
 }
 
-/** The `pl` an unpacked CLI archive holds: `<top>/bin/pl` (`pl.cmd` on Windows). */
-function archivePl(dir) {
-	const name = process.platform === "win32" ? "pl.cmd" : "pl";
-	const found = readdirSync(dir, { withFileTypes: true })
+/** What the CLI's bin/pl shim runs: `<top>/node/...` on `<top>/app/dist/bin/prismalens.js`. */
+function archiveEntry(dir) {
+	const tops = readdirSync(dir, { withFileTypes: true })
 		.filter((e) => e.isDirectory())
-		.map((e) => join(dir, e.name, "bin", name))
-		.filter((f) => existsSync(f));
-	if (found.length !== 1)
-		throw new Error(
-			`the producer archive holds ${found.length} bin/${name}, not one`,
+		.map((e) => join(dir, e.name))
+		.filter((top) =>
+			existsSync(join(top, "app", "dist", "bin", "prismalens.js")),
 		);
-	return found[0];
+	if (tops.length !== 1)
+		throw new Error(
+			`the producer archive holds ${tops.length} app/dist/bin/prismalens.js, not one`,
+		);
+	const node = ["bin/node", "node.exe", "bin/node.exe", "node"]
+		.map((rel) => join(tops[0], "node", rel))
+		.find((f) => existsSync(f));
+	if (!node) throw new Error("the producer archive holds no node/ runtime");
+	return { node, script: join(tops[0], "app", "dist", "bin", "prismalens.js") };
 }
 
+/** The launcher stop message (LAUNCHER_STOP_MESSAGE, #819): Windows has no catchable SIGTERM. */
+const STOP_MESSAGE = "prismalens:stop";
+const STOP_MS = 60_000;
+
 /**
- * Unpacks the producer archive, boots its own `pl` on a scratch home in the run root, stops it,
+ * Unpacks the producer archive, boots its own runtime on a scratch home in the run root, stops it,
  * and copies only the inventory's allowlist into a fresh `out` with the marker naming that archive.
  */
 async function seed({ producer, version, out }) {
@@ -168,21 +178,22 @@ async function seed({ producer, version, out }) {
 	const tar = runTar(["-xf", producer], unpacked);
 	if (tar.status !== 0)
 		throw new Error(`unpacking ${producer}: tar exited ${tar.status}`);
-	const pl = archivePl(unpacked);
+	const { node, script } = archiveEntry(unpacked);
 	const home = join(work, "home");
 	const port = await freePort();
+	// The archive's own node, not its pl shim: a shell in between would be what we stop.
 	const child = spawn(
-		pl,
-		["up", "--home", home, "--port", String(port), "--no-open"],
+		node,
+		[script, "up", "--home", home, "--port", String(port), "--no-open"],
 		{
 			env: {
 				...process.env,
+				PRISMALENS_INSTALL: "standalone",
 				PRISMALENS_TELEMETRY: "off",
 				PRISMALENS_UPDATE_CHECK: "off",
 				PRISMALENS_LOG_FILE_LOCATION: join(work, "logs"),
 			},
-			stdio: "inherit",
-			shell: pl.endsWith(".cmd"),
+			stdio: ["ignore", "inherit", "inherit", "ipc"],
 		},
 	);
 	const exited = new Promise((ok, fail) => {
@@ -190,9 +201,26 @@ async function seed({ producer, version, out }) {
 		child.once("error", fail);
 	});
 	const ok = await Promise.race([ready(port, child), exited.then(() => false)]);
-	child.kill("SIGTERM");
-	await exited;
-	if (!ok) throw new Error(`${pl} up didn't answer /health/ready on ${port}`);
+	if (child.exitCode === null && child.signalCode === null) {
+		child.send(STOP_MESSAGE);
+		const stopped = await Promise.race([
+			exited.then(() => true),
+			new Promise((r) => setTimeout(r, STOP_MS, false).unref()),
+		]);
+		if (!stopped) {
+			child.kill("SIGKILL");
+			await exited;
+			throw new Error(`the producer didn't stop within ${STOP_MS} ms`);
+		}
+	}
+	if (!ok)
+		throw new Error(`the producer's up didn't answer /health/ready on ${port}`);
+	// A clean shutdown checkpoints SQLite; a WAL left behind holds commits the db lacks.
+	const wal = join(home, "data", "prismalens.db-wal");
+	if (existsSync(wal) && statSync(wal).size > 0)
+		throw new Error(
+			"the producer left data/prismalens.db-wal; its database isn't complete",
+		);
 	// Secrets, logs and anything else the producer wrote stay behind in the scratch home.
 	const { allow } = JSON.parse(readFileSync(INVENTORY, "utf8"));
 	for (const rel of walk(home).filter((f) => matchesAllow(f, allow))) {
