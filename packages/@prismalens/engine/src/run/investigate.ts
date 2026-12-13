@@ -925,6 +925,17 @@ function withoutSharedDefs(line: string): string {
 	}
 }
 
+/** `turn` with its first step already requested: pulling it is what sends the prompt. */
+async function* resumed<T>(
+	turn: AsyncGenerator<T>,
+	first: Promise<IteratorResult<T>>,
+): AsyncGenerator<T> {
+	const step = await first;
+	if (step.done) return;
+	yield step.value;
+	yield* turn;
+}
+
 export async function* runInvestigation(
 	opts: RunInvestigationOptions,
 ): AsyncGenerator<CanonicalEvent> {
@@ -2069,16 +2080,19 @@ async function* sessionRun(
 				const late = await tripped();
 				if (late) return { error: late };
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
-				// The input line is written only once nothing stops the prompt going in, so its
-				// presence means the agent was sent it (a report's recovery reads that).
+				// The input line is written only after the prompt went out, so a report's recovery
+				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
 				for await (const e of recordInput(sent, attempt)) input.push(e);
 				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
 				const last = await tripped();
 				if (last) return { error: last };
-				for (const e of input) yield e;
 				watching = false;
-				const end = yield* consume(session.prompt(sent));
+				const turn = session.prompt(sent);
+				const first = turn.next();
+				first.catch(() => {});
+				for (const e of input) yield e;
+				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
 				if ("stop" in end && end.stop !== "cancelled") {
