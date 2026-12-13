@@ -41,19 +41,21 @@ export interface FinishedInvestigation {
 }
 
 /**
- * The investigations that were not finished at the last poll and are now.
- * An investigation first seen already finished is not announced: the app was
- * just opened, and that would replay history as news.
+ * The investigations that were not finished at the last poll and are now, with `current`
+ * newest first. One unseen at the last poll counts only above every one seen then: created
+ * since, so a thread finishing between two polls is still news, and older history is not.
  */
 export function newlyFinished(
 	previous: ReadonlyMap<string, InvestigationStatus>,
 	current: readonly InvestigationSummary[],
 ): FinishedInvestigation[] {
 	const out: FinishedInvestigation[] = [];
+	let created = true;
 	for (const inv of current) {
-		if (!FINISHED.has(inv.status)) continue;
 		const before = previous.get(inv.id);
-		if (before === undefined || FINISHED.has(before)) continue;
+		if (before !== undefined) created = false;
+		if (!FINISHED.has(inv.status)) continue;
+		if (before === undefined ? !created : FINISHED.has(before)) continue;
 		out.push({
 			id: inv.id,
 			summary: inv.summary,
