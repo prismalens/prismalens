@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { pseudo } from "../../src/design/pseudo-loc";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
 import { walkOpenStates } from "./gallery-walk";
 import {
@@ -50,6 +51,7 @@ async function measure(page: Page) {
 		};
 		await page.setViewportSize({ width, height: 900 });
 		await visit(page, `/_design${stress ? "?stress=1" : ""}`, "design-gallery");
+		await galleryComplete(page);
 		await at("load");
 		await walkOpenStates(page, (key) => at(key), {
 			wide: width >= 1280,

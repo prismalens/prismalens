@@ -12,7 +12,7 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Transcript } from "@/components/investigation/Transcript";
 import { RunStrip } from "@/components/run/RunStrip";
@@ -41,6 +41,7 @@ import { transcriptGallery } from "@/design/gallery.transcript";
 import { usageGallery } from "@/design/gallery.usage";
 import { pseudoLocalise } from "@/design/pseudo-loc";
 import type { TranscriptItem } from "@/lib/investigation-events";
+import { Yielding } from "@/lib/lazy";
 
 export const Route = createFileRoute("/_design")({
 	beforeLoad: () => {
@@ -180,125 +181,145 @@ function Gallery() {
 		if (new URLSearchParams(location.search).get("stress") !== "1") return;
 		return pseudoLocalise(document.body);
 	}, []);
+	const frame = useRef<HTMLDivElement>(null);
+	// Every state at once is ~67k nodes, past a first paint on CI: the frame paints, the
+	// sections follow in a background render, and `data-complete` marks them all in (#1477).
 	return (
-		<div className="h-full overflow-y-auto" data-testid="design-gallery">
+		<div
+			ref={frame}
+			className="h-full overflow-y-auto"
+			data-testid="design-gallery"
+		>
 			<div className="mx-auto flex max-w-[960px] flex-col gap-10 px-6 py-8">
 				<h1 className="text-display">States</h1>
+				<Yielding>
+					<Sections />
+					<Complete frame={frame} />
+				</Yielding>
+			</div>
+		</div>
+	);
+}
 
-				<Section title="Thread rows: sidebar, then the Threads page">
-					<div className="grid gap-6 md:grid-cols-2">
-						<div className="flex flex-col gap-px rounded-pool bg-surface-1 p-2">
-							{ROWS.map((r) => (
-								<ThreadRowView key={r.key} row={r} now={NOW} on={false} />
-							))}
-						</div>
-						<div className="flex flex-col gap-px">
-							{ROWS.map((r) => (
-								<ThreadRowView
-									key={r.key}
-									row={r}
-									now={NOW}
-									on={false}
-									detailed
-								/>
-							))}
-						</div>
+function Complete({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
+	useEffect(() => {
+		frame.current?.setAttribute("data-complete", "true");
+	}, [frame]);
+	return null;
+}
+
+function Sections() {
+	return (
+		<>
+			<Section title="Thread rows: sidebar, then the Threads page">
+				<div className="grid gap-6 md:grid-cols-2">
+					<div className="flex flex-col gap-px rounded-pool bg-surface-1 p-2">
+						{ROWS.map((r) => (
+							<ThreadRowView key={r.key} row={r} now={NOW} on={false} />
+						))}
 					</div>
-				</Section>
-
-				<Section title="What started a thread">
-					<ul className="flex flex-col gap-3">
-						<TriggerCard
-							incident={incident("CheckoutLatencyHigh", "prometheus")}
-						/>
-						<TriggerCard incident={incident("CI failed on main", "github")} />
-					</ul>
-				</Section>
-
-				<Section title="Run strip">
-					<div className="flex flex-col gap-2 rounded-pool bg-surface-1">
-						{(
-							[
-								[
-									"working",
-									"Run 1 investigating",
-									"Reading worker/consumer.py",
-								],
-								["done", "Run 1 concluded", "Likely cause found, 2m ago"],
-								["failed", "Run 1 failed", "The agent is not signed in."],
-							] as const
-						).map(([state, label, detail]) => (
-							<RunStrip
-								key={state}
-								state={state}
-								kind={state}
-								label={label}
-								detail={detail}
+					<div className="flex flex-col gap-px">
+						{ROWS.map((r) => (
+							<ThreadRowView
+								key={r.key}
+								row={r}
+								now={NOW}
+								on={false}
+								detailed
 							/>
 						))}
 					</div>
-				</Section>
+				</div>
+			</Section>
 
-				<Section title="Transcript: a folded tool group and the report card">
-					<div className="h-[420px] rounded-pool bg-canvas">
-						<Transcript
-							items={ITEMS}
-							incidentId={null}
-							agent="The agent"
-							report={{
-								title: "Run 1 concluded: likely cause",
-								summary: "The p99 rise follows d37d888.",
-								stop: null,
-								lasting: null,
-							}}
+			<Section title="What started a thread">
+				<ul className="flex flex-col gap-3">
+					<TriggerCard
+						incident={incident("CheckoutLatencyHigh", "prometheus")}
+					/>
+					<TriggerCard incident={incident("CI failed on main", "github")} />
+				</ul>
+			</Section>
+
+			<Section title="Run strip">
+				<div className="flex flex-col gap-2 rounded-pool bg-surface-1">
+					{(
+						[
+							["working", "Run 1 investigating", "Reading worker/consumer.py"],
+							["done", "Run 1 concluded", "Likely cause found, 2m ago"],
+							["failed", "Run 1 failed", "The agent is not signed in."],
+						] as const
+					).map(([state, label, detail]) => (
+						<RunStrip
+							key={state}
+							state={state}
+							kind={state}
+							label={label}
+							detail={detail}
 						/>
-					</div>
-				</Section>
+					))}
+				</div>
+			</Section>
 
-				<Section title="State words, the ring and agent marks">
-					<div className="flex flex-wrap items-center gap-4">
-						{(
-							[
-								"danger",
-								"warn",
-								"ok",
-								"live",
-								"accent",
-								"neutral",
-								"quiet",
-							] as const
-						).map((t) => (
-							<StateWord key={t} tone={t}>
-								{t}
-							</StateWord>
-						))}
-						<Ring />
-						{["claude-code", "codex", "opencode", "cursor", "unknown"].map(
-							(id) => (
-								<AgentMark key={id} id={id} className="size-5" />
-							),
-						)}
-					</div>
-				</Section>
+			<Section title="Transcript: a folded tool group and the report card">
+				<div className="h-[420px] rounded-pool bg-canvas">
+					<Transcript
+						items={ITEMS}
+						incidentId={null}
+						agent="The agent"
+						report={{
+							title: "Run 1 concluded: likely cause",
+							summary: "The p99 rise follows d37d888.",
+							stop: null,
+							lasting: null,
+						}}
+					/>
+				</div>
+			</Section>
 
-				<Section title="Empty, loading and failed">
-					<div className="grid gap-4 md:grid-cols-2">
-						<Empty text="No threads yet." />
-						<Loading rows={3} />
-						<Problem text="This run did not load." onRetry={() => undefined} />
-						<Blank title="Add your first service" testId="gallery-blank">
-							<p className="text-body text-text-2">One action fills this.</p>
-						</Blank>
-					</div>
-				</Section>
+			<Section title="State words, the ring and agent marks">
+				<div className="flex flex-wrap items-center gap-4">
+					{(
+						[
+							"danger",
+							"warn",
+							"ok",
+							"live",
+							"accent",
+							"neutral",
+							"quiet",
+						] as const
+					).map((t) => (
+						<StateWord key={t} tone={t}>
+							{t}
+						</StateWord>
+					))}
+					<Ring />
+					{["claude-code", "codex", "opencode", "cursor", "unknown"].map(
+						(id) => (
+							<AgentMark key={id} id={id} className="size-5" />
+						),
+					)}
+				</div>
+			</Section>
 
-				{LANE_SECTIONS.map((s) => (
-					<Section key={s.id} id={s.id} title={s.title}>
-						{s.render()}
-					</Section>
-				))}
-			</div>
-		</div>
+			<Section title="Empty, loading and failed">
+				<div className="grid gap-4 md:grid-cols-2">
+					<Empty text="No threads yet." />
+					<Loading rows={3} />
+					<Problem text="This run did not load." onRetry={() => undefined} />
+					<Blank title="Add your first service" testId="gallery-blank">
+						<p className="text-body text-text-2">One action fills this.</p>
+					</Blank>
+				</div>
+			</Section>
+
+			{LANE_SECTIONS.map((s) => (
+				<Section key={s.id} id={s.id} title={s.title}>
+					{s.render()}
+				</Section>
+			))}
+		</>
 	);
 }
 
