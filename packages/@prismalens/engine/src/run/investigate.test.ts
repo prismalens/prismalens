@@ -2855,6 +2855,19 @@ describe("turn_input recording (#1166)", () => {
 		}
 	});
 
+	it("does not emit turn_input when the prompt is refused before sending", async () => {
+		const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+			throw new Error("fake can't take images");
+		});
+		try {
+			const { events } = await collect("ok");
+			expect(events.filter((event) => event.kind === "turn_input")).toEqual([]);
+			expect(events.at(-1)).toMatchObject({ kind: "error", message: "fake can't take images" });
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	it("does not emit turn_input or send a prompt when cancelled while storing the body", async () => {
 		const stop = new AbortController();
 		const { events, runDir } = await collect("ok", {
