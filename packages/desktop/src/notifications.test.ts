@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type Ask,
 	type FinishedInvestigation,
@@ -13,6 +13,7 @@ import {
 	holdUntilClicked,
 	newlyAsking,
 	newlyFinished,
+	oneAtATime,
 	notificationText,
 	reveal,
 	runningCount,
@@ -21,6 +22,30 @@ import {
 } from "./notifications.js";
 
 describe("notifications", () => {
+	describe("oneAtATime", () => {
+		it("skips calls while pending and runs again after resolution", async () => {
+			let resolve!: () => void;
+			const pending = new Promise<void>((done) => { resolve = done; });
+			const run = vi.fn(() => pending);
+			const poll = oneAtATime(run);
+			const first = poll();
+			await poll();
+			expect(run).toHaveBeenCalledTimes(1);
+			resolve();
+			await first;
+			await poll();
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+
+		it("runs again after rejection", async () => {
+			const run = vi.fn().mockRejectedValueOnce(new Error("poll failed")).mockResolvedValueOnce(undefined);
+			const poll = oneAtATime(run);
+			await expect(poll()).rejects.toThrow("poll failed");
+			expect(run).toHaveBeenCalledTimes(1);
+			await poll();
+			expect(run).toHaveBeenCalledTimes(2);
+		});
+	});
 	describe("runningCount", () => {
 		it("counts pending and running, not finished or cancelled", () => {
 			const at = (status: InvestigationStatus, id: string): InvestigationSummary => ({ id, summary: null, status });
