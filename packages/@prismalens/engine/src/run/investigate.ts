@@ -2088,9 +2088,11 @@ async function* sessionRun(
 				if (last) return { error: last };
 				watching = false;
 				const turn = session.prompt(sent);
-				// A prompt refused before it is sent (an unread image) throws here, before the line.
+				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
 				const first = await turn.next();
-				for (const e of input) yield e;
+				const unsent =
+					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (!unsent) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
 				// prompt never went in. A compact carries no missed context (#1168, #1179).
