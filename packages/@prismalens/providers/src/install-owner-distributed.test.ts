@@ -19,11 +19,26 @@ describe("distributed install owner guard", () => {
   expect(check([
    { id: "absent" }, { id: "missing", distributed: true },
    { id: "unexpected", distributed: false, admission: { os: ["linux"] } },
-   { id: "yes", distributed: true, admission: { os: ["linux"] } },
+   { id: "yes", distributed: true, admission: { os: ["linux"], artifacts: ["cli-linux-x64"] } },
    { id: "no", distributed: false },
   ])).toEqual(["absent has no distributed field", "missing is distributed but declares no admission", "unexpected is not distributed but declares admission"]);
  });
- it("accepts the real registry", () => {
+ it("accepts the real registry", async () => {
+  expect(await Promise.all(Object.values(owners).map((owner) => installOwner.schema["~standard"].validate(owner)))).toEqual(Object.values(owners).map(() => expect.objectContaining({ value: expect.anything() })));
   expect(check(Object.values(owners))).toEqual([]);
  });
+ it("rejects an owner with no admitted operating systems", async () => {
+  expect(await installOwner.schema["~standard"].validate({ kind: "installOwner", id: "invalid", label: "Invalid", distributed: true, admission: { os: [] } })).toEqual(expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ message: expect.any(String) })]) }));
+ });
+});
+
+it("rejects undefined and empty admission while accepting artifact-only, job-only and development owners", () => {
+ expect(check([
+  { id: "undef", distributed: true, admission: undefined },
+  { id: "bare", distributed: true, admission: { os: ["linux"] } },
+  { id: "empty", distributed: true, admission: { os: ["linux"], artifacts: [], jobs: [] } },
+  { id: "artifact", distributed: true, admission: { os: ["linux"], artifacts: ["cli-linux-x64"] } },
+  { id: "job", distributed: true, admission: { os: ["linux"], jobs: ["npm"] } },
+  { id: "dev", distributed: false },
+ ])).toEqual(["undef is distributed but declares no admission", "bare declares admission with no artifacts or jobs", "empty declares admission with no artifacts or jobs"]);
 });
