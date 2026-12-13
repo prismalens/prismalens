@@ -104,7 +104,7 @@ for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secre
 if (${wal}) fs.writeFileSync(path.join(home, "data/prismalens.db-wal"), "pending");
 const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
 server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-process.on("message", (message) => { if (message === "prismalens:stop") { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); save("message"); server.close(() => process.exit(0)); } });
+process.on("message", (message) => { if (message === "prismalens:stop") { setTimeout(() => { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); save("message"); server.close(() => process.exit(0)); }, 500); } });
 process.on("SIGTERM", () => { save("SIGTERM"); server.close(() => process.exit(0)); });
 `,
 		);
