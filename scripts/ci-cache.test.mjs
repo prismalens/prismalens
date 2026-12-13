@@ -392,7 +392,7 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	assert.equal(win.if, jobs["macos-tests"].if);
 	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.ci");
 	assert.equal(win["timeout-minutes"], 60);
-	assert.equal(jobs["macos-tests"]["timeout-minutes"], 30);
+	assert.equal(jobs["macos-tests"]["timeout-minutes"], 45);
 	const install = win.steps.findIndex(
 		(st) => st.run === "pnpm install --frozen-lockfile",
 	);
