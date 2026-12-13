@@ -4,6 +4,8 @@
 
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
+import { visit } from "../steps/product";
 
 async function expectWrapped(
 	page: import("@playwright/test").Page,
@@ -35,7 +37,8 @@ test.describe("touch", () => {
 	test("@behaviour:text-fit#touch-wraps wraps truncated text on coarse pointers", async ({
 		page,
 	}) => {
-		await page.goto("/_design");
+		await visit(page, "/_design", "design-gallery");
+		await galleryComplete(page);
 		expect(
 			await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
 		).toBe(true);
@@ -46,6 +49,7 @@ test.describe("touch", () => {
 test("@behaviour:text-fit#wrap-breaks wraps an unbroken word without overflow", async ({
 	page,
 }) => {
-	await page.goto("/_design");
+	await visit(page, "/_design", "design-gallery");
+	await galleryComplete(page);
 	await expectWrapped(page, "text-fit-wrap");
 });

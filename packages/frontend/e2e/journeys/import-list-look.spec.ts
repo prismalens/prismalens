@@ -9,6 +9,7 @@
  */
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
 
 const list = (page: import("@playwright/test").Page) =>
@@ -19,6 +20,7 @@ test.describe("#1239 import list look", () => {
 		page,
 	}) => {
 		await visit(page, "/_design", "design-gallery");
+		await galleryComplete(page);
 		const afters = await list(page)
 			.getByTestId("import-notes")
 			.locator("li")
@@ -34,6 +36,7 @@ test.describe("#1239 import list look", () => {
 	}) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await visit(page, "/_design", "design-gallery");
+		await galleryComplete(page);
 		const box = list(page).getByRole("checkbox").first();
 		await box.scrollIntoViewIfNeeded();
 		const size = await box.evaluate((el) => {

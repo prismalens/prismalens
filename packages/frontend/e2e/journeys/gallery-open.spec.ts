@@ -5,7 +5,8 @@
 import { expect } from "@playwright/test";
 import { pseudo } from "../../src/design/pseudo-loc";
 import { test } from "../steps/fixtures";
-import { visit } from "../steps/product";
+import { galleryComplete } from "../steps/gallery";
+import { FIRST_PAINT, visit } from "../steps/product";
 import { walkOpenStates } from "./gallery-walk";
 import { type TextFault, textFaults } from "./text-faults";
 
@@ -14,6 +15,7 @@ test("measures menu items while open and excludes them after the walk", async ({
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await visit(page, "/_design", "design-gallery");
+	await galleryComplete(page);
 	const css =
 		'[data-testid="test-measured-menu"] [role=menuitem]{width:20px;overflow:hidden;white-space:nowrap;padding:0;gap:0} [data-testid="test-measured-menu"] [role=menuitem] svg{display:none} [data-testid="test-measured-menu"] [role=menuitem] span{flex:none;overflow:visible}';
 	let measured: TextFault[] = [];
@@ -67,11 +69,29 @@ test("stress localises the text-fit caption and the plain gallery preserves it",
 }) => {
 	const caption = "Text that doesn't fit: cut with a hint, or wrapped";
 	await visit(page, "/_design?stress=1", "design-gallery");
+	await galleryComplete(page);
 	await expect(page.locator('[data-kit-state="text-fit"]')).toContainText(
 		pseudo(caption),
 	);
 	await visit(page, "/_design", "design-gallery");
+	await galleryComplete(page);
 	await expect(page.locator('[data-kit-state="text-fit"]')).toContainText(
 		caption,
 	);
+});
+
+test("the stress gallery frame paints within the first-paint budget while its sections are still mounting", async ({
+	page,
+}) => {
+	// Approximate CI speed locally; CI runs at its own speed (#1477).
+	if (!process.env.CI) {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+	}
+	await visit(page, "/_design?stress=1", "design-gallery");
+	const gallery = page.getByTestId("design-gallery");
+	await expect(gallery).toBeVisible(FIRST_PAINT);
+	expect(await gallery.getAttribute("data-complete")).not.toBe("true");
+	await galleryComplete(page);
+	await expect(gallery).toHaveAttribute("data-complete", "true");
 });
