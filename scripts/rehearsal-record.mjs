@@ -11,7 +11,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import semver from "semver";
+import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
 
 export const REHEARSAL_TAG = /^rehearsal-[0-9A-Za-z][0-9A-Za-z.-]*$/;
 const FAULTS = ["none", "missing-row", "digest-mismatch"];
@@ -35,9 +35,9 @@ export function checkInputs({
 	}
 	if (!REHEARSAL_TAG.test(tag))
 		throw new Error(`the rehearsal tag "${tag}" doesn't match rehearsal-*`);
-	if (!semver.valid(version) || !semver.prerelease(version))
+	if (!isNightlyVersion(version))
 		throw new Error(
-			`the rehearsal version "${version}" isn't a semver prerelease`,
+			`the rehearsal version "${version}" isn't a nightly version (x.y.z-nightly.<yyyymmdd>.<run>)`,
 		);
 	if (tagExists) throw new Error(`v${version} already exists`);
 	if (publish) throw new Error("a rehearsal can't publish");

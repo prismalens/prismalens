@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
 import { resolveBuildSha, resolvePublishTag } from "./pack-cli.mjs";
 import { readPublic, TARGETS } from "./release-complete.mjs";
 
@@ -214,9 +215,9 @@ export async function packLauncher(argv = []) {
 			throw new Error(
 				"--rehearsal packs a rehearsal draft's launcher from --assets only",
 			);
-		if (!/^\d+\.\d+\.\d+-[0-9A-Za-z.-]+$/.test(opt("--version") ?? ""))
+		if (!isNightlyVersion(opt("--version") ?? ""))
 			throw new Error(
-				`--rehearsal needs a prerelease --version, not ${opt("--version") ?? "none"}`,
+				`--rehearsal needs a nightly --version (x.y.z-nightly.<yyyymmdd>.<run>), not ${opt("--version") ?? "none"}`,
 			);
 	}
 	if (opt("--tarball")) {

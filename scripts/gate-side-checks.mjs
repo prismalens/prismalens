@@ -982,10 +982,14 @@ async function startRegistry(sb) {
  * of each in a mirror of its own. With `broken`, the next archive's app prints its version and
  * refuses to start `up`, leaking a pairing token in its reason.
  */
+export function nextPatch(version) {
+	const [ma, mi, pa] = version.split("-")[0].split(".").map(Number);
+	return `${ma}.${mi}.${pa + 1}`;
+}
+
 function publishCopies(sb, npmEnv, { broken, token = "G".repeat(43) }) {
 	const current = ctx.version;
-	const [ma, mi, pa] = current.split(".").map(Number);
-	const next = `${ma}.${mi}.${pa + 1}`;
+	const next = nextPatch(current);
 	const refuseUp = `if (process.argv.includes("up")) {
 	console.log("Open: http://127.0.0.1:1/pair#${token}");
 	console.error("error: gate-side-checks fake ${next} refuses to start token=${token}");
@@ -1481,13 +1485,14 @@ function printResults() {
 		: 0;
 }
 
-main()
-	.then((code) => {
-		cleanup();
-		process.exit(code);
-	})
-	.catch((e) => {
-		console.error(`gate-side-checks: ${e?.stack ?? e}`);
-		cleanup();
-		process.exit(1);
-	});
+if (process.argv[1] === fileURLToPath(import.meta.url))
+	main()
+		.then((code) => {
+			cleanup();
+			process.exit(code);
+		})
+		.catch((e) => {
+			console.error(`gate-side-checks: ${e?.stack ?? e}`);
+			cleanup();
+			process.exit(1);
+		});

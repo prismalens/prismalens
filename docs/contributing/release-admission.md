@@ -16,7 +16,7 @@ A rehearsal runs the whole pipeline on a `rehearsal-*` tag from any branch:
 
 ```sh
 gh workflow run nightly.yml --ref <branch> -f rehearsal=true -f tag=rehearsal-<id> -f version=0.6.0-nightly.<date>.<n> -f rehearsal-fault=none
-gh workflow run release.yml --ref <branch> -f rehearsal=true -f tag=rehearsal-<id> -f version=0.6.0-rehearsal.<n>
+gh workflow run release.yml --ref <branch> -f rehearsal=true -f tag=rehearsal-<id> -f version=0.6.0-nightly.<yyyymmdd>.<run>
 ```
 
 `scripts/rehearsal-record.mjs check` refuses malformed inputs before anything is written. Each public write step is replaced by a recorder that uploads `rehearsal-<step>` with what it would have done; the recorder refuses any other tag. `rehearsal-fault=missing-row` drops `portable/linux` from the matrix, and `digest-mismatch` reports the empty file's digest for its first asset, so admission must refuse both.
