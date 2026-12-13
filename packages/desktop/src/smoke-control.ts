@@ -8,7 +8,7 @@
  * click notifications. Parsing is pure; the file loop is `startSmokeControl`.
  */
 
-import { appendFileSync, existsSync, readFileSync, watchFile } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type SmokeEvent =
@@ -146,7 +146,9 @@ export function startSmokeControl(
 			);
 		}
 	};
-	watchFile(commands, { interval: 200 }, poll);
+	// A timer, not fs.watchFile: its first stat is async, so a command appended before it
+	// lands becomes the baseline and never fires (seen on Linux CI, #1479).
+	setInterval(poll, 200).unref();
 	return {
 		emit,
 		ask: (d) => {
