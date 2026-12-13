@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { archiveRoot } from "../install/package-manifests.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WIN = process.platform === "win32";
@@ -129,8 +130,9 @@ export function retagArchive(archive, version, dir) {
 	const { version: from, target } = parseArchive(archive);
 	const stage = mkdtempSync(join(dir, "retag-archive-"));
 	extractArchive(archive, stage);
-	const top = `prismalens-${version}-${target}`;
-	renameSync(join(stage, `prismalens-${from}-${target}`), join(stage, top));
+	// A Windows nightly's root is `pl`, not prismalens-<v>-<target> (archiveRoot).
+	const top = archiveRoot(version, target);
+	renameSync(join(stage, archiveRoot(from, target)), join(stage, top));
 	const manifest = join(stage, top, "app", "package.json");
 	const pkg = JSON.parse(readFileSync(manifest, "utf8"));
 	pkg.version = version;
@@ -180,7 +182,7 @@ const SCHEMA = "node_modules/@prismalens/database/dist/prisma/sqlite/schema";
  * tarball, gives it that tarball's migrations, so only its own behaviour can fail it.
  */
 export function fakeArchive({ version, app, outDir, schemaFrom }) {
-	const top = `prismalens-${version}-${ownTarget()}`;
+	const top = archiveRoot(version, ownTarget());
 	const stage = mkdtempSync(join(outDir, "fake-"));
 	const bin = join(stage, top, "app", "dist", "bin");
 	mkdirSync(bin, { recursive: true });
@@ -195,7 +197,7 @@ export function fakeArchive({ version, app, outDir, schemaFrom }) {
 		let root = "package";
 		if (isArchive(schemaFrom)) {
 			const own = parseArchive(schemaFrom);
-			root = `prismalens-${own.version}-${own.target}/app`;
+			root = `${archiveRoot(own.version, own.target)}/app`;
 			extractArchive(schemaFrom, unpack, [`${root}/${SCHEMA}`]);
 		} else extractCopy(schemaFrom, unpack, [`${root}/${SCHEMA}`]);
 		cpSync(join(unpack, root, SCHEMA), join(stage, top, "app", SCHEMA), {
