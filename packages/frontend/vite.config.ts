@@ -89,12 +89,15 @@ export default defineConfig({
 	server: {
 		port: resolveDevPort(),
 		// An e2e worker's first gallery visit compiled its whole graph cold, past the 15 s
-		// first-paint wait (#1335); e2e stacks compile it at start instead.
+		// first-paint wait (#1335); e2e stacks compile it at start instead. Warmup skips dynamic
+		// imports, so the kit's lazy parts (MenuImpl, PopoverImpl, SurfaceMenus) are listed too (#1477).
 		warmup: process.env.PRISMALENS_VITE_CACHE_DIR
 			? {
 					clientFiles: [
 						"./src/routes/*design.tsx",
 						"./src/design/gallery*.tsx",
+						"./src/components/kit/*.tsx",
+						"!./src/components/kit/*.test.tsx",
 					],
 				}
 			: undefined,
