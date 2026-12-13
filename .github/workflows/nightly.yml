@@ -154,8 +154,9 @@ jobs:
         run: |
           set -euo pipefail
           date=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .created_at | cut -c1-10 | tr -d -)
+          base=$(jq -r '.packages["."]["release-as"] // empty' release-please-config.json)
           version=$(node scripts/nightly-version.mjs --stable "$(jq -r '."."' .release-please-manifest.json)" \
-            --date "$date" --run "$RUN_NUMBER" ${ABOVE:+--above "$ABOVE"} --write packages/cli/package.json)
+            ${base:+--base "$base"} --date "$date" --run "$RUN_NUMBER" ${ABOVE:+--above "$ABOVE"} --write packages/cli/package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Nightly $version from $SHA" >> "$GITHUB_STEP_SUMMARY"
 

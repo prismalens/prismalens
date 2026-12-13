@@ -10,6 +10,7 @@
 		".": {
 			"package-name": "prismalens",
 			"versioning": "always-bump-patch",
+			"release-as": "0.6.0",
 			"exclude-paths": ["docs", ".github", "packages/desktop"],
 			"extra-files": [
 				{
