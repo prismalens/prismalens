@@ -19,7 +19,9 @@ const nightly = "0.6.0-nightly.20261213.7";
 const ids = (rows) => rows.map((r) => r.id);
 const nightlyIds = [
 	"installer/darwin",
+	"installer/darwin-x64",
 	"installer/linux",
+	"installer/linux-arm64",
 	"installer/win32",
 	"native-appimage/linux",
 	"native-deb/linux",
@@ -32,7 +34,9 @@ const nightlyIds = [
 const releaseIds = [
 	"homebrew/darwin",
 	"installer/darwin",
+	"installer/darwin-x64",
 	"installer/linux",
+	"installer/linux-arm64",
 	"installer/win32",
 	"native-appimage/linux",
 	"native-deb/linux",
@@ -94,9 +98,11 @@ test("nightly plan pins row ids, runners and installer artifacts", async () => {
 			id: "installer/linux",
 			owner: "installer",
 			os: "linux",
+			arch: "x64",
 			runner: "ubuntu-latest",
 			artifacts: [
 				`prismalens-${nightly}-linux-x64.tar.gz`,
+				"PrismaLens-Linux-X64-unsigned.zip",
 				"install.sh",
 				"install.ps1",
 			],
@@ -111,7 +117,7 @@ test("nightly plan pins row ids, runners and installer artifacts", async () => {
 		"windows-latest",
 	);
 });
-test("release enabled jobs pin all fifteen rows", async () => {
+test("release enabled jobs pin all seventeen rows", async () => {
 	const { requiredRows } = await api();
 	assert.deepEqual(
 		ids(
@@ -470,4 +476,132 @@ test("digest mismatch precedes missing row without a first-support error", async
 			],
 		},
 	);
+});
+
+test("artifact arches create separate linux rows and share null-arch artifacts", async () => {
+	const { requiredRows } = await api();
+	const owners = [
+		{
+			id: "x",
+			admission: { os: ["linux"], artifacts: ["x64", "arm64", "script"] },
+		},
+	];
+	const rows = [
+		{ name: "x64.tar.gz", row: { id: "x64", os: "linux", arch: "x64" } },
+		{ name: "arm64.tar.gz", row: { id: "arm64", os: "linux", arch: "arm64" } },
+		{ name: "install.sh", row: { id: "script", os: null, arch: null } },
+	];
+	assert.deepEqual(
+		requiredRows({ channel: "nightly", version: nightly, owners, rows }),
+		[
+			{
+				id: "x/linux",
+				owner: "x",
+				os: "linux",
+				arch: "x64",
+				runner: "ubuntu-latest",
+				artifacts: ["x64.tar.gz", "install.sh"],
+			},
+			{
+				id: "x/linux-arm64",
+				owner: "x",
+				os: "linux",
+				arch: "arm64",
+				runner: "ubuntu-24.04-arm",
+				artifacts: ["arm64.tar.gz", "install.sh"],
+			},
+		],
+	);
+});
+test("an enabled job-only owner uses the native arch and id", async () => {
+	const { requiredRows } = await api();
+	assert.deepEqual(
+		requiredRows({
+			channel: "release",
+			version: "0.6.0",
+			enabled: ["job"],
+			owners: [
+				{
+					id: "x",
+					admission: { os: ["darwin"], jobs: ["job"], artifacts: [] },
+				},
+			],
+			rows: [],
+		}),
+		[
+			{
+				id: "x/darwin",
+				owner: "x",
+				os: "darwin",
+				arch: "arm64",
+				runner: "macos-latest",
+				artifacts: [],
+			},
+		],
+	);
+});
+test("an unsupported win32 arm64 runner is refused", async () => {
+	const { requiredRows } = await api();
+	assert.throws(
+		() =>
+			requiredRows({
+				channel: "release",
+				version: "0.6.0",
+				owners: [{ id: "x", admission: { os: ["win32"], artifacts: ["a"] } }],
+				rows: [{ name: "a", row: { id: "a", os: "win32", arch: "arm64" } }],
+			}),
+		{ message: "no runner for win32-arm64" },
+	);
+});
+test("nightly CLI plan lists the exact row and runner pairs", () => {
+	const run = spawnSync(
+		process.execPath,
+		[
+			resolve("scripts/admission-rows.mjs"),
+			"plan",
+			"--channel",
+			"nightly",
+			"--version",
+			"0.6.0-nightly.20261213.1",
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		JSON.parse(run.stdout).rows.map(({ id, runner }) => [id, runner]),
+		[
+			["installer/darwin", "macos-latest"],
+			["installer/darwin-x64", "macos-15-intel"],
+			["installer/linux", "ubuntu-latest"],
+			["installer/linux-arm64", "ubuntu-24.04-arm"],
+			["installer/win32", "windows-latest"],
+			["native-appimage/linux", "ubuntu-latest"],
+			["native-deb/linux", "ubuntu-latest"],
+			["native-dmg/darwin", "macos-latest"],
+			["native-nsis/win32", "windows-latest"],
+			["portable/darwin", "macos-latest"],
+			["portable/linux", "ubuntu-latest"],
+			["portable/win32", "windows-latest"],
+		],
+	);
+});
+test("release CLI plan with npm and package managers has seventeen rows", () => {
+	const run = spawnSync(
+		process.execPath,
+		[
+			resolve("scripts/admission-rows.mjs"),
+			"plan",
+			"--channel",
+			"release",
+			"--version",
+			"0.6.0",
+			"--enabled",
+			"npm",
+			"--enabled",
+			"package-managers",
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(JSON.parse(run.stdout).rows.length, 17);
 });

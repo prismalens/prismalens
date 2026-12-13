@@ -4243,3 +4243,19 @@ test("release-list API calls paginate and verdict reads notes successfully befor
 		/\|\s*grep/,
 	);
 });
+
+test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
+	const step = stepOf(
+		"release.yml",
+		"launcher",
+		"Pack the launcher pinned to those digests",
+	);
+	assert.deepEqual(
+		[step.env.TAG, step.env.VERSION, step.run.trim()],
+		[
+			"${{ needs.draft.outputs.tag }}",
+			"${{ needs.draft.outputs.version }}",
+			'case "$TAG" in\nrehearsal-*) node scripts/pack-launcher.mjs --assets assets --out launcher --version "$VERSION" --rehearsal ;;\n*) node scripts/pack-launcher.mjs --assets assets --out launcher ;;\nesac',
+		],
+	);
+});

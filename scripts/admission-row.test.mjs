@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { test } from "node:test";
 import {
 	checkStaged,
@@ -138,4 +138,77 @@ test("NM-01 expectations use the exact legacy CLI message", () => {
 		stderr: message,
 	});
 	throws(() => nm01Expectation("other", home), "unknown NM-01 kind other");
+});
+
+test("installer desktop detection distinguishes desktop zips from CLI archives", async () => {
+	const { installerDesktop } = await import("./admission-row.mjs");
+	assert.deepEqual(
+		[
+			installerDesktop({
+				artifacts: [
+					"prismalens-0.6.0-linux-x64.tar.gz",
+					"PrismaLens-Linux-X64-unsigned.zip",
+				],
+			}),
+			installerDesktop({
+				artifacts: [
+					"prismalens-0.6.0-darwin-arm64.tar.gz",
+					"PrismaLens-macOS-ARM64-unsigned.zip",
+				],
+			}),
+			installerDesktop({
+				artifacts: [
+					"prismalens-0.6.0-win32-x64.zip",
+					"PrismaLens-Windows-X64-unsigned.zip",
+				],
+			}),
+			installerDesktop({ artifacts: ["prismalens-0.6.0-win32-x64.zip"] }),
+			installerDesktop({ artifacts: [] }),
+		],
+		[true, true, true, false, false],
+	);
+});
+test("installed desktop executable paths follow each platform and XDG override", async () => {
+	const { installedDesktopExe } = await import("./admission-row.mjs");
+	const options = {
+		home: "/home/user",
+		xdgDataHome: "/data",
+		localAppData: String.raw`C:\Users\user\AppData\Local`,
+		version: "0.6.0",
+	};
+	assert.deepEqual(
+		[
+			installedDesktopExe("linux", options),
+			installedDesktopExe("linux", { ...options, xdgDataHome: "" }),
+			installedDesktopExe("darwin", options),
+			installedDesktopExe("win32", options),
+		],
+		[
+			join(options.xdgDataHome, "prismalens", "desktop", "app", "prismalens"),
+			join(
+				options.home,
+				".local",
+				"share",
+				"prismalens",
+				"desktop",
+				"app",
+				"prismalens",
+			),
+			join(
+				options.home,
+				"Applications",
+				"PrismaLens.app",
+				"Contents",
+				"MacOS",
+				"PrismaLens",
+			),
+			win32.join(
+				options.localAppData,
+				"prismalens",
+				"desktop",
+				options.version,
+				"PrismaLens.exe",
+			),
+		],
+	);
 });
