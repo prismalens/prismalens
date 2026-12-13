@@ -14,13 +14,14 @@ import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, matchesGlob, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -135,6 +136,8 @@ async function seed({ pl, producer, version, out }) {
 	mkdirSync(dirname(out), { recursive: true });
 	// A fresh home only: an existing folder may hold another run's writes.
 	mkdirSync(out);
+	// Made after `out`, so it is never inside the seed it would pollute.
+	const logs = mkdtempSync(join(tmpdir(), "survival-seed-logs-"));
 	const port = await freePort();
 	const child = spawn(
 		pl,
@@ -144,7 +147,7 @@ async function seed({ pl, producer, version, out }) {
 				...process.env,
 				PRISMALENS_TELEMETRY: "off",
 				PRISMALENS_UPDATE_CHECK: "off",
-				PRISMALENS_LOG_FILE_LOCATION: join(root, "seed-logs"),
+				PRISMALENS_LOG_FILE_LOCATION: logs,
 			},
 			stdio: "inherit",
 		},
