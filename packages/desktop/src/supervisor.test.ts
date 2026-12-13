@@ -11,7 +11,7 @@ import {
 	backendUrl,
 	nextFreePort,
 	notReadyMessage,
-	OLDER_BACKEND_DIALOG,
+	olderBackendDialog,
 	planLaunch,
 	portFree,
 	portTakenDialog,
@@ -20,7 +20,6 @@ import {
 	stopDialog,
 	withoutLogFields,
 } from "./supervisor.js";
-import { portTakenByWslDialog } from "./wsl.js";
 
 describe("supervisor", () => {
 	describe("planLaunch", () => {
@@ -110,6 +109,10 @@ describe("supervisor", () => {
 			expect(d.buttons).toEqual(["Start it here", "Quit"]);
 		});
 
+		it("offers retry, disconnect and quit when a connection is gone", () => {
+			expect(stopDialog({ owned: false, code: null, stderrTail: [], connection: "http://127.0.0.1:6611" })).toEqual({ kind: "connection-gone", message: "PrismaLens stopped answering", detail: "The server at 127.0.0.1:6611 is no longer answering.", buttons: ["Retry", "Disconnect", "Quit"] });
+		});
+
 		it("names a newer database and offers the download", () => {
 			const line = "Error: this database was written by a newer PrismaLens (0.6.0).";
 			const d = stopDialog({ owned: true, code: 1, stderrTail: ["boot", line] });
@@ -136,6 +139,7 @@ describe("supervisor", () => {
 			const pl = portTakenDialog({ port: 6473, byPrismaLens: true, freePort: 6474, homeFile: "/w/home.json" });
 			expect(pl.message).toBe("Port 6473 is in use by another PrismaLens");
 			expect(pl.detail).not.toMatch(/instance [0-9a-f]{8}/);
+			expect(pl.detail).toBe('Start this workspace on port 6474 this time, or stop what is listening on 6473 and relaunch. To move this workspace for good, change "port" in /w/home.json. To use that PrismaLens instead, run `pl pair --operator` where it runs and choose Connect to a server… from the tray.');
 		});
 
 		it("offers to start on a free port this time (#673 w50)", () => {
@@ -157,13 +161,9 @@ describe("supervisor", () => {
 		});
 
 		it("shows error for an older backend refusal (#673 walk 4)", () => {
-			expect(refusalIcon(OLDER_BACKEND_DIALOG)).toBe("error");
+			expect(refusalIcon(olderBackendDialog("http://127.0.0.1:6473"))).toBe("error");
 		});
 
-		it("shows info for a port-taken-wsl dialog (#673 walk 4)", () => {
-			const d = { kind: "port-taken-wsl" as const, ...portTakenByWslDialog({ port: 6473, distro: "Ubuntu", freePort: null }) };
-			expect(refusalIcon(d)).toBe("info");
-		});
 	});
 
 	describe("nextFreePort", () => {
@@ -380,16 +380,8 @@ describe("notReadyMessage (#1356)", () => {
 		);
 	});
 
-	it("names the WSL distro when there is one", () => {
-		expect(notReadyMessage(url, 30_600, { kind: "wsl", distro: "Ubuntu-24.04" })).toBe(
-			`${head} It waited on PrismaLens in WSL (Ubuntu-24.04); run \`pl service status\` there.`,
-		);
-	});
-
-	it("names WSL without a distro when the default distro is used", () => {
-		expect(notReadyMessage(url, 30_600, { kind: "wsl", distro: null })).toBe(
-			`${head} It waited on PrismaLens in WSL; run \`pl service status\` there.`,
-		);
+	it("explains a wait on the connected server", () => {
+		expect(notReadyMessage(url, 30_600, { kind: "connection", url })).toBe(`${head} It waited on the server you connected to; check that ` + "`pl up`" + ` is running there.`);
 	});
 
 	it("names the dev server and how to start it", () => {
