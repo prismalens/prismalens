@@ -318,6 +318,7 @@ jobs:
       sums-sha256: ${{ needs.nightly-sums.outputs.sums-sha256 }}
       enabled: ${{ vars.NIGHTLY_PACKAGE_MANAGERS == 'true' && 'nightly-package-managers' || '' }}
       fault: ${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}
+      launcher-artifact: ""
 
   # The `publish` environment is the live hold: parked, it admits no branch and this job never starts.
   # A rehearsal tag runs it too, and each public write below only records what it would have done.
@@ -367,7 +368,9 @@ jobs:
 
       - name: Publish the prerelease
         if: '!startsWith(needs.nightly-draft.outputs.tag, ''rehearsal-'')'
-        run: gh release edit "v$VERSION" -R "$REPO" --draft=false --prerelease --latest=false
+        env:
+          TAG: ${{ needs.nightly-draft.outputs.tag }}
+        run: gh release edit "$TAG" -R "$REPO" --draft=false --prerelease --latest=false
       - name: "Rehearsal: record promote"
         if: startsWith(needs.nightly-draft.outputs.tag, 'rehearsal-')
         env:
@@ -464,12 +467,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PM_TOKEN: ${{ secrets.PACKAGE_MANAGERS_TOKEN }}
+          TAG: ${{ needs.nightly-draft.outputs.tag }}
           VERSION: ${{ needs.nightly-draft.outputs.version }}
           SUMS_SHA256: ${{ needs.nightly-sums.outputs.sums-sha256 }}
         run: |
           set -eu
           [ -n "$PM_TOKEN" ] || { echo "::error::PACKAGE_MANAGERS_TOKEN is not set"; exit 1; }
-          gh release download "v$VERSION" --pattern SHA256SUMS --dir "$RUNNER_TEMP/package-managers" --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --pattern SHA256SUMS --dir "$RUNNER_TEMP/package-managers" --repo "$GITHUB_REPOSITORY"
           sums="$RUNNER_TEMP/package-managers/SHA256SUMS"
           actual=$(sha256sum "$sums" | cut -d' ' -f1)
           [ "$actual" = "$SUMS_SHA256" ] || { echo "::error::the published SHA256SUMS differs from the verified index"; exit 1; }

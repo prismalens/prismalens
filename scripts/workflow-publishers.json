@@ -415,9 +415,11 @@
 				}
 			},
 			{
-				"run": "gh release edit \"v$VERSION\" -R \"$REPO\" --draft=false --prerelease --latest=false",
+				"run": "gh release edit \"$TAG\" -R \"$REPO\" --draft=false --prerelease --latest=false",
 				"cwd": ".",
-				"env": null
+				"env": {
+					"TAG": "${{ needs.nightly-draft.outputs.tag }}"
+				}
 			},
 			{
 				"run": "set -eu\nmkdir -p \"$RUNNER_TEMP/rehearsal\"\nwould=\"gh release edit $TAG --draft=false --prerelease --latest=false\"\nnode scripts/rehearsal-record.mjs record --step promote --tag \"$TAG\" --version \"$VERSION\" --sums \"$SUMS\" \\\n  --admission \"$ADMISSION\" --would \"$would\" --out \"$RUNNER_TEMP/rehearsal/promote.json\"",
@@ -894,9 +896,10 @@
 				"env": null
 			},
 			{
-				"run": "# npm's own `latest`, read now: a newer version published meanwhile keeps it.\nnpm_latest=$(npm view prismalens@latest version 2>/dev/null || true)\nnewest=$(printf '%s\\n%s\\n' \"$npm_latest\" \"$VERSION\" | sort -V | tail -1)\ntag=previous\nif [ \"$LATEST\" = true ] && [ \"$newest\" = \"$VERSION\" ]; then tag=latest; fi\nnode scripts/pack-launcher.mjs --publish --tarball \"$TARBALL\" --tag \"$tag\"",
+				"run": "[ \"$PUBLISHED\" != true ] || exit 0\n# npm's own `latest`, read now: a newer version published meanwhile keeps it.\nnpm_latest=$(npm view prismalens@latest version 2>/dev/null || true)\nnewest=$(printf '%s\\n%s\\n' \"$npm_latest\" \"$VERSION\" | sort -V | tail -1)\ntag=previous\nif [ \"$LATEST\" = true ] && [ \"$newest\" = \"$VERSION\" ]; then tag=latest; fi\nnode scripts/pack-launcher.mjs --publish --tarball \"$TARBALL\" --tag \"$tag\"",
 				"cwd": ".",
 				"env": {
+					"PUBLISHED": "${{ steps.npm.outputs.published }}",
 					"TARBALL": "launcher/prismalens-${{ needs.draft.outputs.version }}.tgz",
 					"LATEST": "${{ needs.publish-release.outputs.latest }}",
 					"VERSION": "${{ needs.draft.outputs.version }}",
@@ -1499,7 +1502,8 @@
 				"version": "${{ needs.nightly-draft.outputs.version }}",
 				"sums-sha256": "${{ needs.nightly-sums.outputs.sums-sha256 }}",
 				"enabled": "${{ vars.NIGHTLY_PACKAGE_MANAGERS == 'true' && 'nightly-package-managers' || '' }}",
-				"fault": "${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}"
+				"fault": "${{ inputs.rehearsal && inputs.rehearsal-fault || 'none' }}",
+				"launcher-artifact": ""
 			},
 			"secrets": null,
 			"permissions": {

@@ -842,14 +842,16 @@ jobs:
       # The launcher the proofs ran, published as packed: pack-launcher refuses unless the public release
       # holds the digests it pins. An older version finished after a newer one must not take npm's
       # `latest`; provenance is required, so a publish that cannot make it fails closed (#906).
-      - if: steps.npm.outputs.published != 'true' && !startsWith(needs.draft.outputs.tag, 'rehearsal-')
+      - if: '!startsWith(needs.draft.outputs.tag, ''rehearsal-'')'
         env:
+          PUBLISHED: ${{ steps.npm.outputs.published }}
           TARBALL: launcher/prismalens-${{ needs.draft.outputs.version }}.tgz
           LATEST: ${{ needs.publish-release.outputs.latest }}
           VERSION: ${{ needs.draft.outputs.version }}
           NPM_CONFIG_PROVENANCE: "true"
           GH_TOKEN: ""
         run: |
+          [ "$PUBLISHED" != true ] || exit 0
           # npm's own `latest`, read now: a newer version published meanwhile keeps it.
           npm_latest=$(npm view prismalens@latest version 2>/dev/null || true)
           newest=$(printf '%s\n%s\n' "$npm_latest" "$VERSION" | sort -V | tail -1)
