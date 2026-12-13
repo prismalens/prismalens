@@ -7,6 +7,13 @@ import { defineInstallOwner } from "../install-owner.ts";
 
 const text = z.string().min(1);
 
+type Admission = { artifacts?: unknown[]; jobs?: unknown[] } | undefined;
+const admissionOf = (row: object): Admission =>
+	"admission" in row ? (row.admission as Admission) : undefined;
+/** An admission no artifact or job selects is never required (scripts/admission-rows.mjs). */
+const selects = (admission: Admission) =>
+	!!(admission?.artifacts?.length || admission?.jobs?.length);
+
 export const installOwner = defineKind({
 	name: "installOwner",
 	suffix: ".install-owner.ts",
@@ -63,11 +70,13 @@ export const installOwner = defineKind({
 				Array.from(context.live("installOwner").values()).flatMap((row) =>
 					!("distributed" in row)
 						? [`${row.id} has no distributed field`]
-						: row.distributed && !("admission" in row)
+						: row.distributed && !admissionOf(row)
 							? [`${row.id} is distributed but declares no admission`]
 							: !row.distributed && "admission" in row
 								? [`${row.id} is not distributed but declares admission`]
-								: [],
+								: row.distributed && !selects(admissionOf(row))
+									? [`${row.id} declares admission with no artifacts or jobs`]
+									: [],
 				),
 		),
 	],
