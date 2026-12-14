@@ -445,8 +445,6 @@ async function registerLauncher(): Promise<void> {
 			}
 		},
 	);
-	if (smokeControl)
-		console.log(`Launcher: ${stamp}, ${plan.kind}, ${executable}`);
 	await applyLauncherPlan(plan, launcherIo({ dialog, shell }, TITLE));
 	if (plan.kind === "offer-move") {
 		const asked = join(
@@ -589,6 +587,7 @@ function showNotification(
 	text: { title: string; body: string },
 	path: string,
 ): void {
+	if (!Notification.isSupported()) return;
 	const n = new Notification(text);
 	n.on("click", () => openWindow(path));
 	holdUntilClicked(notifications, n);
@@ -1714,7 +1713,7 @@ function startPolling(): void {
 			if (!res.ok) return;
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;
-			if (!first && Notification.isSupported()) {
+			if (!first) {
 				for (const inv of newlyFinished(previous, current))
 					showNotification(notificationText(inv), runPath(inv));
 				for (const ask of newlyAsking(asking, current))
