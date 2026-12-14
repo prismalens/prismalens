@@ -18,7 +18,12 @@
 import { z } from "zod";
 
 export * from "./agent-compat.js";
-export * from "./managed-agents.js";
+export {
+	type ComponentId,
+	type ManagedAgent,
+	type ManagedComponent,
+	managedComponents,
+} from "./providers/harness.js";
 
 import {
 	databaseSchema,

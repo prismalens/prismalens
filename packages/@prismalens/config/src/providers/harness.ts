@@ -28,7 +28,6 @@ import {
 	type TermsGate,
 	termsGate,
 } from "@prismalens/providers/agents";
-import type { ManagedAgent } from "../managed-agents.js";
 import CATALOGUE_SOURCES from "./catalogue-sources.json" with { type: "json" };
 import { modelProvider, providerName } from "./model-makers.js";
 
@@ -152,6 +151,34 @@ const LEVELS_MATCH: [AccessLevel, DescribedLevel] extends [
 void LEVELS_MATCH;
 
 const DESCRIBED = new Map(agents().map((a) => [a.launch, a]));
+
+type CliId = Exclude<AgentId, "local">;
+type ManagedFacts = NonNullable<AgentFacts["managed"]>;
+type AdapterId = NonNullable<ManagedFacts["adapter"]>;
+export type ComponentId = CliId | AdapterId;
+export type ManagedAgent = ManagedFacts & { cli: CliId };
+export type ManagedComponent = Omit<ManagedFacts, "channel"> & {
+	channel: ManagedFacts["channel"] | { kind: "adapters" };
+};
+
+export const managedComponents = Object.fromEntries(
+	[...DESCRIBED.values()].flatMap(
+		({ launch, facts }): [string, ManagedComponent][] => {
+			const managed = facts.managed;
+			if (!managed) return [];
+			const entries: [string, ManagedComponent][] = [[launch, managed]];
+			if (managed.adapter)
+				entries.push([
+					managed.adapter,
+					{
+						channel: { kind: "adapters" },
+						entry: `dist/adapters/${managed.adapter}.mjs`,
+					},
+				]);
+			return entries;
+		},
+	),
+) as Record<ComponentId, ManagedComponent>;
 
 /** An agent's facts from its descriptor; a launch row with none fails at load. */
 function productOf(id: HarnessId): ProductFacts & { lines: Lines } {

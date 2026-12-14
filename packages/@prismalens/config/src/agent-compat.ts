@@ -4,7 +4,7 @@
 import { satisfies, validRange } from "semver";
 import { z } from "zod";
 import bundled from "./agent-compat.json" with { type: "json" };
-import { type ComponentId, managedComponents } from "./managed-agents.js";
+import { type ComponentId, managedComponents } from "./providers/harness.js";
 
 const component = z.custom<ComponentId>(
 	(key) => typeof key === "string" && Object.hasOwn(managedComponents, key),
