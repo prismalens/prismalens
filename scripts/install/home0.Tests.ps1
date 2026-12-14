@@ -321,6 +321,25 @@ Describe "install.ps1 -Uninstall and -Purge" {
 		$output | Should -Not -Match "home is kept"
 	}
 
+	It "-Uninstall -Purge reports completed data removal and keeps the CLI when desktop removal fails" {
+		$f = New-InstalledFixture $work
+		$before = Get-Installed $f
+		$desktop = Join-Path $f.Install "desktop"
+		New-Item -ItemType Directory -Path $desktop | Out-Null
+		$held = [IO.File]::Open((Join-Path $desktop "locked"), "Create", "Write", "None")
+		try {
+			$run = Invoke-Home0Installer $work $f.Env "-Uninstall -Purge"
+			$run.ExitCode | Should -Not -Be 0
+			Get-Calls $f | Should -BeExactly @("reset --yes")
+			@($f.Home, $f.Profile, $f.Cache | Where-Object { Test-Path -LiteralPath $_ }) | Should -BeExactly @()
+			Get-Installed $f | Should -BeExactly $before
+			$run.Stderr | Should -Match ([regex]::Escape("The home, desktop profile and updater cache were already purged. The CLI and its receipt remain."))
+			$run.Stderr | Should -Not -Match "Nothing (else )?was removed"
+		} finally {
+			$held.Dispose()
+		}
+	}
+
 	It "-Purge without -Uninstall is refused, saying it needs -Uninstall, and changes nothing" {
 		$f = New-InstalledFixture $work
 		$before = Get-Installed $f

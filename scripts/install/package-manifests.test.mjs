@@ -112,9 +112,13 @@ test("the app's cask is prismalens-app: the arm64 zip, its hash, the app inside,
 	);
 });
 
-test("the stable cask's one zap stanza trashes exactly the home, the profile, the updater cache and the service agent", () => {
+test("the stable cask's zap unloads the server before trashing the home, profile, updater cache and agent", () => {
 	const rb = appCask({ version: "1.2.3", baseUrl: BASE, sums: APP_SUMS });
-	const stanzas = [...rb.matchAll(/^ *zap trash:\s*(\[[^\]]*\]|"[^"]*")/gm)];
+	const stanzas = [
+		...rb.matchAll(
+			/^ *zap launchctl: "io\.prismalens\.server",\s*trash:\s*(\[[^\]]*\])/gm,
+		),
+	];
 	assert.equal(stanzas.length, 1, rb);
 	assert.deepEqual(
 		[...stanzas[0][1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).sort(),

@@ -358,13 +358,18 @@ function Remove-OneItem([string]$Path) {
 
 # Removes the shortcut and the app this installer made, and nothing else.
 function Remove-Desktop {
-	if (Get-DesktopProcesses) { Fail "The PrismaLens app is running; quit it (tray icon, then Quit) and run this again. Nothing was removed." }
+	$purged = "The home, desktop profile and updater cache were already purged. The CLI and its receipt remain."
+	$status = if ($Purge) { $purged } else { "Nothing was removed." }
+	if (Get-DesktopProcesses) { Fail "The PrismaLens app is running; quit it (tray icon, then Quit) and run this again. $status" }
 	$hadApp = Test-Path -LiteralPath $desktopRoot
 	# Judged before the app goes: a shortcut is the installer's when its target carries the ID.
 	$ownShortcut = Test-Ours (Get-ShortcutTarget $shortcut)
 	if ($hadApp -and -not (Remove-Owned $desktopRoot)) {
-		if ($ownedLeft) { Fail "Couldn't remove all of the desktop app; what's left is in $ownedLeft. Nothing else was removed." }
-		Fail "Couldn't remove the desktop app in ${desktopRoot}: a file in it is open. Nothing was removed."
+		if ($ownedLeft) {
+			if (-not $Purge) { $status = "Nothing else was removed." }
+			Fail "Couldn't remove all of the desktop app; what's left is in $ownedLeft. $status"
+		}
+		Fail "Couldn't remove the desktop app in ${desktopRoot}: a file in it is open. $status"
 	}
 	if ($ownShortcut) {
 		Remove-Item -LiteralPath $shortcut -Force

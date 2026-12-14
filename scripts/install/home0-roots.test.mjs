@@ -565,9 +565,10 @@ for (const [name, options] of [
 		assert.deepEqual(f.uninstalled(), GONE);
 		assert.deepEqual(f.neighbors(), f.theirs);
 		const output = r.stdout + r.stderr;
-		for (const path of f.paths) {
-			assert.ok(output.includes(path), `${path} not printed:\n${output}`);
-		}
+		assert.deepEqual(
+			r.stderr.split(/\r?\n/).filter((line) => line.includes("Purging:")),
+			f.paths.map((path) => `  Purging: ${path}`),
+		);
 		assert.equal(output.includes("home is kept"), false, output);
 	});
 }

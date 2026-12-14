@@ -176,12 +176,13 @@ ${
 	nightly
 		? ""
 		: `
-  zap trash: [
-    "~/.prismalens",
-    "~/Library/Application Support/PrismaLens",
-    "~/Library/Caches/@prismalensdesktop-updater",
-    "~/Library/LaunchAgents/io.prismalens.server.plist",
-  ]
+  zap launchctl: "io.prismalens.server",
+      trash:     [
+        "~/.prismalens",
+        "~/Library/Application Support/PrismaLens",
+        "~/Library/Caches/@prismalensdesktop-updater",
+        "~/Library/LaunchAgents/io.prismalens.server.plist",
+      ]
 `
 }
 
