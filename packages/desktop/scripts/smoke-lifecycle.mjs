@@ -148,11 +148,8 @@ export function notificationProof({
 			);
 			checkShortcut("before the notification");
 			writeFileSync(marker("go"), "");
+			// Asserted last in verify(): a check that exits must not hide what was written.
 			await appeared(() => shown() === "balloon-show", shownMs);
-			check(
-				shown() === "balloon-show",
-				`notification-shown is balloon-show (${JSON.stringify(shown())})`,
-			);
 		},
 		verify() {
 			const during = changes(ready ?? baseline.files, tree(programs));
@@ -175,6 +172,10 @@ export function notificationProof({
 			check(
 				added.length === 0,
 				`no new COM LocalServer32 points at ${exePath} (${added.join(", ") || "none"})`,
+			);
+			check(
+				shown() === "balloon-show",
+				`notification-shown is balloon-show (${JSON.stringify(shown())})`,
 			);
 		},
 	};
