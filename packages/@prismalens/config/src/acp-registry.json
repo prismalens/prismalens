@@ -184,12 +184,12 @@
 		"name": "GitLab Duo",
 		"description": "Use the GitLab Duo CLI as a coding agent in your editor (experimental)",
 		"install": [
-			"darwin-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-darwin-arm64",
-			"darwin-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-darwin-x64-baseline",
-			"linux-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-linux-arm64",
-			"linux-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-linux-x64",
-			"windows-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-windows-arm64.exe",
-			"windows-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.9.0/duo-windows-x64-baseline.exe"
+			"darwin-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-darwin-arm64",
+			"darwin-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-darwin-x64-baseline",
+			"linux-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-linux-arm64",
+			"linux-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-linux-x64",
+			"windows-aarch64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-windows-arm64.exe",
+			"windows-x86_64: https://gitlab.com/api/v4/projects/46519181/packages/generic/duo-cli/10.10.0/duo-windows-x64-baseline.exe"
 		]
 	},
 	{
@@ -404,7 +404,7 @@
 		"name": "Qwen Code",
 		"description": "Alibaba's Qwen coding assistant",
 		"install": [
-			"npx -y @qwen-code/qwen-code@0.29.10 --acp --experimental-skills"
+			"npx -y @qwen-code/qwen-code@0.30.0 --acp --experimental-skills"
 		]
 	},
 	{
