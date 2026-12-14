@@ -198,6 +198,22 @@ describe("sweeping unused copies", () => {
 		await releaseWorktreesIn(ws);
 	});
 
+	it("removes an unreferenced copy under a team.git namespace and keeps the repositories it did not make there", async () => {
+		const nested = await copy("team.git/repo");
+		const namespace = join(tmp, "app", "repos", "git.test", "team.git");
+		expect(dirname(nested)).toBe(namespace);
+		const bare = join(namespace, "theirs.git");
+		const mirrored = join(namespace, "personal.git");
+		git(["init", "-q", "--bare", bare], tmp);
+		git(["clone", "-q", "--mirror", remote("personal"), mirrored], tmp);
+
+		await sweepUnusedMirrors(referencing());
+
+		expect(existsSync(nested)).toBe(false);
+		expect(existsSync(join(bare, "HEAD"))).toBe(true);
+		expect(existsSync(join(mirrored, "HEAD"))).toBe(true);
+	});
+
 	it("never deletes a repository it did not make", async () => {
 		const unused = await copy("unused");
 		const host = join(tmp, "app", "repos", "host");

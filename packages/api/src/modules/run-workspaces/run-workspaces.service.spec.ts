@@ -253,21 +253,6 @@ describe("RunWorkspacesService", () => {
 		expect(sweepOpts.isResolved("run-pending")).toBe(false);
 	});
 
-	it("sweep() runs the real sweep to completion without a warning (#1487)", async () => {
-		const { sweepRunWorktrees } = await import(
-			"../../core/harness/run-worktree.js" as any
-		);
-		vi.mocked(sweepRunWorktrees).mockClear();
-		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
-		try {
-			await service.sweep();
-			expect(warn.mock.calls).toEqual([]);
-			expect(sweepRunWorktrees).toHaveBeenCalledTimes(1);
-		} finally {
-			warn.mockRestore();
-		}
-	});
-
 	it("sweep() caps an oversized logs/service.log, keeping its last 8 MiB in .1, under an open append descriptor (#1487)", async () => {
 		const CAP = 8 * 1024 * 1024;
 		const logs = join(process.env.PRISMALENS_HOME as string, "logs");

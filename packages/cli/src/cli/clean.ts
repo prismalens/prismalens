@@ -8,9 +8,13 @@ import { HOME_FLAG } from "./home-flag.js";
 export async function reportOrphans(mode: "manual" | "inspect") {
 	const { cleanFromCli } = await import("@prismalens/api/clean");
 	const { bytes, skipped } = await cleanFromCli(mode);
+	const discard =
+		process.platform === "win32"
+			? "To discard it, run in PowerShell:"
+			: "To discard it:";
 	for (const { path, command } of skipped)
 		console.log(
-			`Kept ${path} with local changes or unpushed commits. To discard it: ${command}`,
+			`Kept ${path} with local changes or unpushed commits. ${discard} ${command}`,
 		);
 	return bytes;
 }

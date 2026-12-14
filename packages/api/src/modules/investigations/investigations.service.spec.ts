@@ -446,47 +446,69 @@ describe("delete (#1487)", () => {
 	function threadFolders(id: string) {
 		return [homeTree.dataRuns(id), join(homeTree.snapshots(), id)];
 	}
-	function deleting(ids: string[], transaction: () => Promise<unknown>) {
+	const present = (id: string) => threadFolders(id).map((folder) => existsSync(join(folder, "x")));
+	type Tables = { threads: Set<string>; deliveries: Set<string> };
+	type Write = (tables: Tables) => void;
+
+	/** Queries are lazy, as Prisma's are: only a committed transaction changes the tables. */
+	function deleting(ids: string[], commitFails = false) {
 		for (const folder of ids.flatMap(threadFolders)) {
 			mkdirSync(folder, { recursive: true });
 			writeFileSync(join(folder, "x"), "x");
 		}
+		const rows: Tables = { threads: new Set(ids), deliveries: new Set(ids) };
+		const filesAtCommit: boolean[][] = [];
 		const prisma = {
-			prDelivery: { deleteMany: vi.fn() },
-			investigation: { delete: vi.fn() },
-			$transaction: vi.fn(transaction),
+			prDelivery: {
+				deleteMany:
+					({ where }: { where: { investigationId: string } }): Write =>
+					(tables) => {
+						tables.deliveries.delete(where.investigationId);
+					},
+			},
+			investigation: {
+				delete:
+					({ where }: { where: { id: string } }): Write =>
+					(tables) => {
+						if (!tables.threads.delete(where.id)) throw new Error("Record to delete does not exist");
+					},
+			},
+			$transaction: async (writes: Write[]) => {
+				const draft = { threads: new Set(rows.threads), deliveries: new Set(rows.deliveries) };
+				for (const write of writes) write(draft);
+				filesAtCommit.push(...ids.map(present));
+				if (commitFails) throw new Error("database is locked");
+				Object.assign(rows, draft);
+			},
 		};
-		return new InvestigationsService(
+		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
 			{} as TimelineService,
 			{} as OverlayService,
 			{} as SettingsService,
 			{} as never,
 		);
+		return { service, rows, filesAtCommit };
 	}
-	const present = (id: string) => threadFolders(id).map((folder) => existsSync(join(folder, "x")));
+	const stored = (rows: Tables) => ({ threads: [...rows.threads], deliveries: [...rows.deliveries] });
 
-	it("removes the thread's run data and snapshots after the database delete, and no other thread's", async () => {
-		let duringDelete: boolean[] = [];
-		const service = deleting(["gone", "other"], async () => {
-			duringDelete = present("gone");
-			return [];
-		});
+	it("deletes the asked thread's rows and no other's, and removes its files only after the commit", async () => {
+		const { service, rows, filesAtCommit } = deleting(["gone", "other"]);
 
 		expect(await service.delete("gone")).toBe(true);
 
-		expect(duringDelete).toEqual([true, true]);
+		expect(stored(rows)).toEqual({ threads: ["other"], deliveries: ["other"] });
+		expect(filesAtCommit).toEqual([[true, true], [true, true]]);
 		expect(threadFolders("gone").map((folder) => existsSync(folder))).toEqual([false, false]);
 		expect(present("other")).toEqual([true, true]);
 	});
 
-	it("leaves the data when the database delete fails", async () => {
-		const service = deleting(["stays"], async () => {
-			throw new Error("database is locked");
-		});
+	it("keeps the rows and the files when the commit fails", async () => {
+		const { service, rows } = deleting(["stays"], true);
 
 		expect(await service.delete("stays")).toBe(false);
 
+		expect(stored(rows)).toEqual({ threads: ["stays"], deliveries: ["stays"] });
 		expect(present("stays")).toEqual([true, true]);
 	});
 });

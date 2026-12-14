@@ -17,6 +17,7 @@ import {
 	cleanHomeCaches,
 	cleanRunFiles,
 	type RunClass,
+	removeEntry,
 } from "./home-clean.js";
 import { openHome, readHomeMarker } from "./home-marker.js";
 
@@ -203,7 +204,7 @@ async function pruneBackups(home: string, mode: CleanMode): Promise<number> {
 		const path = join(backups, name);
 		const backup = entry(path);
 		if (!backup?.isFile()) continue;
-		if (mode !== "inspect") await unlink(path);
+		if (mode !== "inspect" && !(await removeEntry(path))) continue;
 		freed += backup.size;
 	}
 	return freed;

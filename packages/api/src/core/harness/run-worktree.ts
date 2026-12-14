@@ -597,9 +597,27 @@ export async function cleanOrphanWorktrees(
 			if (!entry.isDirectory() || !entry.name.startsWith(WORKTREE_PREFIX))
 				continue;
 			const id = entry.name.slice(WORKTREE_PREFIX.length);
+			const parent = join(root, entry.name);
+			const original = lstatSync(parent, {
+				throwIfNoEntry: false,
+				bigint: true,
+			});
+			if (!original?.isDirectory()) continue;
+			const stillOwned = () => {
+				const current = lstatSync(parent, {
+					throwIfNoEntry: false,
+					bigint: true,
+				});
+				return (
+					!!current?.isDirectory() &&
+					current.dev === original.dev &&
+					current.ino === original.ino &&
+					!runs.has(id)
+				);
+			};
 			if (!/^[A-Za-z0-9_-]+$/.test(id) || runs.has(id) || !(await missing(id)))
 				continue;
-			const parent = join(root, entry.name);
+			if (!stillOwned()) continue;
 			const paths = isWorkspace(parent)
 				? [parent]
 				: readdirSync(parent, { withFileTypes: true })
@@ -614,10 +632,10 @@ export async function cleanOrphanWorktrees(
 					)
 						continue;
 					const size = inspectOnly ? 0 : await folderBytes(path);
-					if (size === null || runs.has(id)) continue;
+					if (size === null || !stillOwned()) continue;
 					const result = await whileRemoving(
 						path,
-						removeOrphanWorktree(path, LOCK_PREFIX, inspectOnly),
+						removeOrphanWorktree(path, LOCK_PREFIX, inspectOnly, stillOwned),
 					);
 					if (!result) continue;
 					if (result.removed) bytes += size;

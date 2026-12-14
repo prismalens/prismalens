@@ -11,6 +11,7 @@ import {
 	realpathSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,7 @@ import {
 	unblockedBranch,
 	gitEnv,
 	releaseWorkspace,
+	removeOrphanWorktree,
 	resolveWorkspacePolicy,
 	runHook,
 	sweepWorkspaces,
@@ -493,5 +495,52 @@ describe("attempts and late releases (#918)", () => {
 		const byId = Object.fromEntries(recs.map((r) => [r.id, r]));
 		expect(byId.s1).toMatchObject({ removed: false, reason: "remove-failed" });
 		expect(byId.s2).toMatchObject({ removed: true });
+	}, 60_000);
+});
+
+describe("removeOrphanWorktree", () => {
+	it("keeps a worktree whose HEAD moved to an unpushed commit while its removal waited in the admin queue", async () => {
+		const remote = join(root, "remote.git");
+		sh(root, "init", "-q", "--bare", remote);
+		sh(repo, "remote", "add", "origin", remote);
+		sh(repo, "push", "-q", "origin", "main");
+		const orphan = await create("o1");
+		const at = (name: string) => join(root, name).replaceAll("\\", "/");
+		// The last check before the queue is `git status`, which runs this filter on a re-stamped file.
+		writeFileSync(join(repo, ".git", "info", "attributes"), "a.txt filter=mark\n");
+		sh(repo, "config", "filter.mark.clean", `touch '${at("checked")}'; cat`);
+		utimesSync(join(orphan.dir, "a.txt"), new Date(0), new Date(0));
+		// Holds the queue inside another workspace's `worktree add` until the checks have run, then commits.
+		writeFileSync(
+			join(repo, ".git", "hooks", "reference-transaction"),
+			[
+				"#!/bin/sh",
+				'[ "$1" = prepared ] || exit 0',
+				"grep -q refs/heads/gate || exit 0",
+				// Once: the checkout after the add updates the branch again.
+				`[ ! -f '${at("holding")}' ] || exit 0`,
+				`touch '${at("holding")}'`,
+				`i=0; while [ ! -f '${at("checked")}' ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done`,
+				`[ -f '${at("checked")}' ] || exit 1`,
+				"sleep 2",
+				"unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX",
+				`git -C '${orphan.dir.replaceAll("\\", "/")}' -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m unpushed`,
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+		const holder = create("o2", { ...POLICY, branch: { kind: "named", name: "gate" } });
+		for (let i = 0; i < 200 && !existsSync(join(root, "holding")); i++)
+			await new Promise((r) => setTimeout(r, 50));
+		expect(existsSync(join(root, "holding"))).toBe(true);
+
+		const result = await removeOrphanWorktree(orphan.dir, owner.lockPrefix, false);
+		await holder;
+
+		expect(existsSync(join(orphan.dir, "a.txt"))).toBe(true);
+		const head = sh(orphan.dir, "rev-parse", "HEAD");
+		expect(sh(orphan.dir, "log", "-1", "--format=%s")).toBe("unpushed");
+		expect(head).not.toBe(commit);
+		expect(result?.removed ?? false).toBe(false);
 	}, 60_000);
 });

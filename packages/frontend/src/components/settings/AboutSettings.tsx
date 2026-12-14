@@ -192,7 +192,11 @@ function StorageRow() {
 	const clean = useMutation({
 		meta: { notASave: true },
 		mutationFn: () => orpc.runWorkspaces.clean.call(),
-		onSuccess: () => client.invalidateQueries({ queryKey: options.queryKey }),
+		onSuccess: async () => {
+			const preview = { queryKey: options.queryKey };
+			await client.cancelQueries(preview);
+			await client.invalidateQueries(preview);
+		},
 	});
 	const status = clean.isPending
 		? "Clearing caches"

@@ -192,6 +192,32 @@ describe.each(["manual", "automatic"] as const)("%s clean: temp", (mode) => {
 	});
 });
 
+describe.each(["manual", "automatic"] as const)("%s clean: overlap", (mode) => {
+	it("lets two overlapping cleans of the same nested entries both finish and count each byte once", async () => {
+		const tops = [
+			join(home, "tmp", "old-dir"),
+			join(osTemp, "prismalens-old"),
+			...(mode === "manual" ? [join(home, "cache", "other")] : []),
+		];
+		const files: string[] = [];
+		const dirs: string[] = [];
+		for (const top of tops) {
+			for (let i = 0; i < 20; i++)
+				files.push(file(join(top, "a", "b", `f${i}`), 10));
+			dirs.push(join(top, "a", "b"), join(top, "a"), top);
+		}
+		age(30 * DAY, ...files, ...dirs);
+
+		const [first, second] = await Promise.all([
+			cleanHomeCaches(home, mode, NOW, osTemp),
+			cleanHomeCaches(home, mode, NOW, osTemp),
+		]);
+
+		expect(first + second).toBe(files.length * 10);
+		expect(present(...tops)).toEqual(tops.map(() => false));
+	});
+});
+
 describe("manual clean: cache", () => {
 	it("removes images and update files at once, whatever their age", async () => {
 		const [bin, json] = image("fresh", 59, 61, 0);

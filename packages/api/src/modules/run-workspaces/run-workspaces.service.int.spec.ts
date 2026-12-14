@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/** The service's sweep over the real workspace sweep, on real git. */
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Logger } from "@nestjs/common";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	addRunWorktree,
+	bindRun,
+	releaseWorktreesIn,
+	runWorktreeDir,
+	setRunWorkspaceSource,
+	unbindRun,
+} from "../../core/harness/run-worktree.js";
+import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { RunWorkspacesService } from "./run-workspaces.service.js";
+
+vi.setConfig({ testTimeout: 30_000 }); // real git; 3x the slowest expected case, at least 5 s (#1154)
+
+let tmp: string;
+let restoreHome: () => void;
+
+const git = (args: string[], cwd: string) =>
+	execFileSync("git", args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } })
+		.toString()
+		.trim();
+
+beforeEach(() => {
+	tmp = mkdtempSync(join(tmpdir(), "pl-sweep-"));
+	restoreHome = openTestHome(join(tmp, "app")).restore;
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	setRunWorkspaceSource(null);
+	restoreHome();
+	rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
+});
+
+describe("RunWorkspacesService.sweep", () => {
+	it("removes a resolved run's workspace, keeps a running one's, and warns of nothing (#1487)", async () => {
+		const prisma = {
+			setting: {
+				findMany: async () => [],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			service: { findUnique: async () => null },
+			repository: { findMany: async () => [] },
+			investigation: {
+				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) => {
+					if (where.status) return [{ id: "live" }];
+					// Both incidents are resolved, so only the running status keeps "live".
+					if (where.incident) return [{ id: "done" }, { id: "live" }];
+					return [];
+				},
+				findUnique: async ({ where }: { where: { id: string } }) => ({
+					id: where.id,
+					status: where.id === "live" ? "running" : "completed",
+					endReason: null,
+				}),
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		try {
+			const repo = join(tmp, "repo");
+			git(["init", "-q", "-b", "main", repo], tmp);
+			writeFileSync(join(repo, "a.txt"), "v1");
+			git(["add", "a.txt"], repo);
+			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
+			const head = git(["rev-parse", "HEAD"], repo);
+			for (const id of ["done", "live"]) {
+				await bindRun(id, { incidentId: "inc", serviceName: "svc" });
+				await addRunWorktree(repo, runWorktreeDir(id), head, id);
+				await releaseWorktreesIn(runWorktreeDir(id));
+				unbindRun(id);
+			}
+			const done = runWorktreeDir("done");
+			const live = runWorktreeDir("live");
+			expect([existsSync(done), existsSync(live)]).toEqual([true, true]);
+			const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+
+			await service.sweep();
+
+			expect(warn.mock.calls).toEqual([]);
+			expect([existsSync(done), existsSync(live)]).toEqual([false, true]);
+		} finally {
+			await service.onModuleDestroy();
+		}
+	});
+});

@@ -395,6 +395,20 @@ it("pl clean keeps user data and removes exactly the expired items, after pl doc
 		.find((line) => line?.includes(dirty));
 	expect(command, report).toContain(dirty);
 	expect(report).not.toContain(gone);
+	// Windows names the shell: the command's quoting is PowerShell's.
+	const hint =
+		process.platform === "win32"
+			? "To discard it, run in PowerShell: "
+			: "To discard it: ";
+	const kept = [
+		`Kept ${dirty} with local changes or unpushed commits. ${hint}${command}`,
+	];
+	const keptLines = (output: string) =>
+		output
+			.split(/\r?\n/)
+			.map((line) => line.replace(/^\W*(\[\w+\]\s*)?/, "").trimEnd())
+			.filter((line) => line.startsWith("Kept "));
+	expect(keptLines(report)).toEqual(kept);
 	// Doctor only reports: nothing seeded changed or went.
 	expect(inventory()).toMatchObject(before);
 	expect([registered(gone), registered(dirty)]).toEqual([true, true]);
@@ -402,6 +416,7 @@ it("pl clean keeps user data and removes exactly the expired items, after pl doc
 
 	const result = clean();
 	expect(result.status, result.stderr).toBe(0);
+	expect(keptLines(result.stdout)).toEqual(kept);
 	expect(
 		result.stdout
 			.split(/\r?\n/)

@@ -835,10 +835,42 @@ export function madeHere(dir: string, lockPrefix: string): boolean {
 	}
 }
 
+export const MIRROR_TIPS = "prismalens-upstream-tips";
+
+export function isManagedMirror(dir: string): boolean {
+	try {
+		const config = readFileSync(join(dir, "config"), "utf8");
+		return (
+			existsSync(join(dir, "HEAD")) &&
+			/^\s*mirror\s*=\s*true\s*$/m.test(config) &&
+			config.includes("never-push://prismalens")
+		);
+	} catch {
+		return false;
+	}
+}
+
+async function pushed(common: string, opts: Parameters<typeof git>[1]) {
+	const args = ["rev-list", "--max-count=1", "HEAD", "--not"];
+	if (!isManagedMirror(common))
+		return !(await git([...args, "--remotes"], opts)).trim();
+	const file = join(common, MIRROR_TIPS);
+	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+	const tips = readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean);
+	if (tips.some((tip) => !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(tip)))
+		return false;
+	for (let start = 0; start < tips.length; start += 256) {
+		const batch = tips.slice(start, start + 256);
+		if (!(await git([...args, ...batch], opts)).trim()) return true;
+	}
+	return false;
+}
+
 export async function removeOrphanWorktree(
 	dir: string,
 	lockPrefix: string,
 	inspectOnly: boolean,
+	stillOwned: () => boolean = () => true,
 ) {
 	const admin = linkedGitDir(dir);
 	const common = admin && commonDirOf(admin);
@@ -846,18 +878,22 @@ export async function removeOrphanWorktree(
 		return null;
 	const env = { ...gitEnv(process.env), GIT_OPTIONAL_LOCKS: "0" };
 	const opts = { cwd: dir, env };
-	const ahead = await git(
-		["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"],
-		opts,
-	);
-	if (ahead.trim() || (await isChanged(dir, env)))
-		return { removed: false, common };
-	if (inspectOnly) return { removed: false, clearable: true, common };
+	if (await isChanged(dir, env)) return { removed: false, common };
+	if (inspectOnly)
+		return { removed: false, clearable: await pushed(common, opts), common };
 	return oneAdminCallAtATime(common, async () => {
-		if (protectedBy(dir, lockPrefix) || !madeHere(dir, lockPrefix)) return null;
+		if (
+			!stillOwned() ||
+			protectedBy(dir, lockPrefix) ||
+			!madeHere(dir, lockPrefix)
+		)
+			return null;
+		if (!(await pushed(common, opts))) return { removed: false, common };
+		if (!stillOwned()) return null;
 		const source = { cwd: common, env };
 		if (existsSync(join(admin, "locked")))
 			await git(["worktree", "unlock", dir], source);
+		if (!stillOwned()) return null;
 		await git(["worktree", "remove", dir], source);
 		rmSync(sidecarPath(dir), { force: true });
 		await git(["worktree", "prune"], source);

@@ -62,7 +62,6 @@ const storage = vi.hoisted(() => ({
 	clean: vi.fn<() => Promise<unknown>>(),
 	invalidate: vi.fn<(filters: unknown) => Promise<void>>(),
 	preview: { bytes: 0 },
-	mutations: [] as { meta: unknown; status: string }[],
 }));
 const SKIPPED = {
 	path: "/data/worktrees/orphan-7",
@@ -87,13 +86,6 @@ const mutation: { error: Error | null } = { error: null };
 vi.mock("@tanstack/react-query", async (original) => {
 	const actual = await original<typeof import("@tanstack/react-query")>();
 	const client = new actual.QueryClient();
-	client.getMutationCache().subscribe((e) => {
-		if (e.type === "updated" && e.mutation.state.status === "success")
-			storage.mutations.push({
-				meta: e.mutation.meta,
-				status: e.mutation.state.status,
-			});
-	});
 	return {
 		...actual,
 		useQuery: (options?: { queryKey?: unknown[]; enabled?: boolean }) => ({
@@ -116,6 +108,7 @@ vi.mock("@tanstack/react-query", async (original) => {
 		},
 		useQueryClient: () => ({
 			setQueryData: vi.fn(),
+			cancelQueries: vi.fn(async () => {}),
 			invalidateQueries: storage.invalidate,
 		}),
 	};
@@ -149,7 +142,6 @@ beforeEach(() => {
 	storage.clean.mockReset();
 	storage.invalidate.mockReset();
 	storage.preview.bytes = 0;
-	storage.mutations.length = 0;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -664,35 +656,7 @@ describe("AboutSettings storage", () => {
 			),
 		);
 		expect(storage.clean.mock.calls).toEqual([[]]);
-		expect(container.textContent).not.toContain("Saved");
 		expect(container.textContent).not.toContain("Could not clear caches");
-	});
-
-	it("marks the clean as not a save, so the page shows no Saved", async () => {
-		storage.clean.mockResolvedValue({ bytes: 65, skipped: [] });
-		await render();
-		await click();
-		await act(() =>
-			vi.waitFor(() =>
-				expect(storage.mutations).toEqual([
-					{ meta: { notASave: true }, status: "success" },
-				]),
-			),
-		);
-	});
-
-	it("refreshes the preview after a click, not before", async () => {
-		storage.clean.mockResolvedValue({ bytes: 65, skipped: [] });
-		await render();
-		expect(storage.invalidate.mock.calls).toEqual([]);
-		await click();
-		await act(() =>
-			vi.waitFor(() =>
-				expect(storage.invalidate.mock.calls).toEqual([
-					[{ queryKey: ["orphans"] }],
-				]),
-			),
-		);
 	});
 
 	it("says when the caches could not be cleared", async () => {

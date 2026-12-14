@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
-import type { HookResult } from "@prismalens/agent-host";
+import { type HookResult, MIRROR_TIPS } from "@prismalens/agent-host";
 import { getAppDataDir } from "@prismalens/config";
 import {
 	type GitCredential,
@@ -336,18 +337,28 @@ export class RepoSourceService {
 			(src.credential ?? MACHINE_CREDENTIAL).envInput(src.source),
 		);
 		try {
+			let tips: string[];
 			if (existsSync(join(path, "HEAD"))) {
 				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
 					cwd: path,
 					env,
 					timeoutMs: GIT_TIMEOUT_MS,
 				});
+				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
+				tips = fetched
+					.split(/\r?\n/)
+					.map((line) => line.split("\t", 1)[0] ?? "");
 			} else {
 				mkdirSync(join(path, ".."), { recursive: true });
 				await spawnGit(
 					["clone", "--mirror", "--quiet", "--", src.source, path],
 					{ env, timeoutMs: GIT_TIMEOUT_MS },
 				);
+				const refs = await this.git(
+					["for-each-ref", "--format=%(objectname)", "refs/heads"],
+					path,
+				);
+				tips = refs.stdout.split(/\r?\n/);
 			}
 			// Run worktrees share this repo and its remote: a push from one, which on a mirror pushes
 			// every ref, fails here instead (#676, #925). The mirror itself only ever fetches.
@@ -355,6 +366,12 @@ export class RepoSourceService {
 				["config", "remote.origin.pushurl", "never-push://prismalens"],
 				{ cwd: path, env, timeoutMs: GIT_TIMEOUT_MS },
 			);
+			const target = join(path, MIRROR_TIPS);
+			const temp = `${target}.${randomUUID()}`;
+			await writeFile(temp, [...new Set(tips.filter(Boolean))].join("\n"), {
+				flag: "wx",
+			});
+			await rename(temp, target);
 		} catch (err) {
 			const failure = remoteFailure(err, src);
 			if (failure instanceof GitFailure && failure.stderr)

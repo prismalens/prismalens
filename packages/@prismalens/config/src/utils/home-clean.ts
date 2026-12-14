@@ -8,15 +8,47 @@ import { inside } from "./home-paths.js";
 const HOUR = 3_600_000;
 const IMAGE_LIMIT = 256 * 1024 * 1024;
 
+function missing(error: NodeJS.ErrnoException) {
+	if (error.code !== "ENOENT") throw error;
+	return undefined;
+}
+
 async function inspect(path: string) {
-	return lstat(path).catch((error: NodeJS.ErrnoException) => {
-		if (error.code !== "ENOENT") throw error;
-		return undefined;
-	});
+	return lstat(path).catch(missing);
+}
+
+async function entries(path: string) {
+	return (await readdir(path).catch(missing)) ?? [];
+}
+
+const removals = new Map<string, Promise<boolean>>();
+
+export async function removeEntry(path: string, directory = false) {
+	const pending = removals.get(path);
+	if (pending) {
+		await pending;
+		return false;
+	}
+	const work = removeOnce(path, directory).finally(() => removals.delete(path));
+	removals.set(path, work);
+	return work;
+}
+
+async function removeOnce(path: string, directory: boolean) {
+	try {
+		if (directory) await rmdir(path);
+		else await unlink(path);
+		return true;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === "ENOENT") return false;
+		if (code === "EPERM" && !(await inspect(path))) return false;
+		throw error;
+	}
 }
 
 async function children(dir: string): Promise<string[]> {
-	return (await inspect(dir))?.isDirectory() ? readdir(dir) : [];
+	return (await inspect(dir))?.isDirectory() ? entries(dir) : [];
 }
 
 export type CleanMode = "manual" | "automatic" | "inspect";
@@ -26,12 +58,12 @@ async function cleanTree(path: string, mode: CleanMode): Promise<number> {
 	if (!info) return 0;
 	if (info.isDirectory()) {
 		let bytes = 0;
-		for (const name of await readdir(path))
+		for (const name of await entries(path))
 			bytes += await cleanTree(join(path, name), mode);
-		if (mode !== "inspect") await rmdir(path);
+		if (mode !== "inspect") await removeEntry(path, true);
 		return bytes;
 	}
-	if (mode !== "inspect") await unlink(path);
+	if (mode !== "inspect" && !(await removeEntry(path))) return 0;
 	return info.isFile() && info.nlink === 1 ? info.size : 0;
 }
 

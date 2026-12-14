@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /** Old run worktrees no database row names are cleaned only when nothing would be lost (#1487), on real git. */
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -12,12 +13,15 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMirrorLocations } from "./mirror-location.js";
+import { mirrorPathFor, RepoSourceService } from "./repo-source.service.js";
 import { cleanOrphanWorktrees } from "./run-worktree.js";
 
 vi.setConfig({ testTimeout: 27_000 });
@@ -231,5 +235,142 @@ describe("cleanOrphanWorktrees", () => {
 
 		expect(result).toEqual({ bytes: 0, skipped: [] });
 		expectUntouched(dir);
+	});
+
+	it("skips a run folder that became a link to an outside folder while its row was looked up", async () => {
+		const outside = join(tmp, "outside");
+		mkdirSync(outside);
+		const child = worktree("swapped", outside, "repo-a");
+		age(child, 25);
+		const folder = join(root, "pl-swapped");
+		mkdirSync(folder);
+
+		const result = await cleanOrphanWorktrees(
+			[root],
+			async () => {
+				rmSync(folder, { recursive: true });
+				symlinkSync(outside, folder, "junction");
+				return true;
+			},
+			now,
+		);
+
+		expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+		expect(existsSync(child)).toBe(true);
+		expectUntouched(child);
+		expect(result).toEqual({ bytes: 0, skipped: [] });
+	});
+});
+
+describe("cleanOrphanWorktrees on a URL's managed mirror", () => {
+	const url = "https://git.test/remote.git";
+	let restoreHome: () => void;
+
+	beforeEach(() => {
+		// A short URL read from `tmp`, so the managed clone and fetch stay local.
+		const config = join(tmp, "gitconfig");
+		const base = `file://${tmp.replaceAll("\\", "/")}/`;
+		git(["config", "--file", config, `url.${base}.insteadOf`, "https://git.test/"], tmp);
+		vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+		restoreHome = openTestHome(join(tmp, "app")).restore;
+		setMirrorLocations(null);
+	});
+
+	afterEach(() => {
+		restoreHome();
+		vi.unstubAllEnvs();
+	});
+
+	const mirrorDir = () => mirrorPathFor(url, join(tmp, "app", "repos"));
+	const sync = () =>
+		new RepoSourceService().validate({ kind: "url", source: url, defaultBranch: "main" });
+	const recordedTips = () =>
+		readFileSync(join(mirrorDir(), "prismalens-upstream-tips"), "utf8")
+			.split(/\r?\n/)
+			.filter(Boolean);
+
+	function commit(dir: string, content: string): string {
+		writeFileSync(join(dir, "a.txt"), content);
+		git(["commit", "-q", "-am", content], dir);
+		return git(["rev-parse", "HEAD"], dir);
+	}
+
+	function mirrorWorktree(id: string, at: string): string {
+		const dir = join(root, `pl-${id}`);
+		git(["worktree", "add", "-q", "--detach", dir, at], mirrorDir());
+		git(["worktree", "lock", "--reason", `prismalens run ${id}`, dir], mirrorDir());
+		return dir;
+	}
+
+	const mirrorWorktrees = () =>
+		git(["worktree", "list", "--porcelain"], mirrorDir())
+			.split(/\r?\n/)
+			.filter((line) => line.startsWith("worktree ") && line.includes("/runs/pl-"))
+			.map((line) => line.slice("worktree ".length))
+			.sort();
+
+	const slashed = (dirs: string[]) => dirs.map((d) => d.replaceAll("\\", "/")).sort();
+
+	it("records the upstream tips after the managed clone and again after a refresh", async () => {
+		const first = git(["rev-parse", "HEAD"], repo);
+		expect((await sync()).head).toBe(first);
+		expect(recordedTips()).toEqual([first]);
+
+		const second = commit(repo, "v2");
+		git(["push", "-q", "origin", "main"], repo);
+
+		expect((await sync()).head).toBe(second);
+		expect(recordedTips()).toContain(second);
+	});
+
+	it("removes clean worktrees at a recorded tip or its ancestor, and keeps local-only commits, detached or branched", async () => {
+		await sync();
+		// Pushed together, so `between` is never a tip at any sync: only ancestry covers it.
+		const between = commit(repo, "v2");
+		const tip = commit(repo, "v3");
+		git(["push", "-q", "origin", "main"], repo);
+		expect((await sync()).head).toBe(tip);
+
+		const ancestor = mirrorWorktree("ancestor", between);
+		const current = mirrorWorktree("current", tip);
+		const detached = mirrorWorktree("detached", tip);
+		const branched = mirrorWorktree("branched", tip);
+		const detachedHead = commit(detached, "detached local");
+		git(["switch", "-q", "-c", "local-only"], branched);
+		const branchedHead = commit(branched, "branched local");
+		for (const dir of [ancestor, current, detached, branched]) age(dir, 25);
+		const expected = logicalBytes(ancestor) + logicalBytes(current);
+
+		const result = await cleanOrphanWorktrees([root], everyRowMissing, now);
+
+		expect([ancestor, current, detached, branched].map((d) => existsSync(d))).toEqual([
+			false,
+			false,
+			true,
+			true,
+		]);
+		expect(mirrorWorktrees()).toEqual(slashed([detached, branched]));
+		expect(result.bytes).toBe(expected);
+		expect(result.skipped.map((s) => s.path).sort()).toEqual([branched, detached]);
+		expect(git(["rev-parse", "HEAD"], detached)).toBe(detachedHead);
+		expect(git(["rev-parse", "refs/heads/local-only"], mirrorDir())).toBe(branchedHead);
+	});
+
+	it("lists a clean worktree as skipped, and keeps it, when no upstream tips were recorded", async () => {
+		const head = (await sync()).head;
+		// A copy cloned before tips were recorded has no such file.
+		rmSync(join(mirrorDir(), "prismalens-upstream-tips"), { force: true });
+		const dir = mirrorWorktree("unproven", head);
+		age(dir, 25);
+
+		const result = await cleanOrphanWorktrees([root], everyRowMissing, now);
+
+		expect(existsSync(dir)).toBe(true);
+		expect(mirrorWorktrees()).toEqual(slashed([dir]));
+		expect(result.bytes).toBe(0);
+		expect(result.skipped.map((s) => s.path)).toEqual([dir]);
+		expect(result.skipped[0]?.command).toMatch(/\bgit\b.*\bworktree remove\b/);
+		expect(result.skipped[0]?.command).toContain(dir);
+		expect(git(["rev-parse", "HEAD"], dir)).toBe(head);
 	});
 });

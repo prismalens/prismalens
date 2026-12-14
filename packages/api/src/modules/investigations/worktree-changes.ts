@@ -297,8 +297,8 @@ async function dropScratch(key: string): Promise<void> {
 	const s = scratches.get(key);
 	if (!s) return;
 	scratches.delete(key);
-	const dir = await s.gitDir.catch(() => null);
 	await s.turn.catch(() => {});
+	const dir = await s.gitDir.catch(() => null);
 	if (!dir) return;
 	made.delete(dir);
 	await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -335,9 +335,15 @@ async function withScratch<T>(
 	}
 	s.used = clock.now();
 	const mine = s;
-	const run = mine.turn.then(async () =>
-		use(await mine.gitDir, fresh, mine.memo),
-	);
+	const run = mine.turn.then(async () => {
+		const dir = await mine.gitDir;
+		if (fresh || (await lstat(dir).catch(() => null))?.isDirectory())
+			return use(dir, fresh, mine.memo);
+		made.delete(dir);
+		mine.gitDir = scratchRepo(objects, config);
+		mine.memo = {};
+		return use(await mine.gitDir, true, mine.memo);
+	});
 	mine.turn = run.catch(() => {});
 	try {
 		return await run;
