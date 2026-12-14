@@ -38,12 +38,29 @@ export type Artifact =
 	  };
 
 export async function npmOptions(registry?: string) {
-	const config: Record<string, string> = readNpmConfig();
+	const config: Record<string, string> = readNpmConfig(
+		process.env,
+		process.execPath,
+		process.cwd(),
+		true,
+	);
 	const net = networkSettings(process.env, () => config);
+	const selected = registry ?? config.registry ?? "https://registry.npmjs.org/";
+	const { host, pathname } = new URL(selected);
+	const scope = `//${host}${pathname.replace(/\/?$/, "/")}`;
+	const credentials = Object.fromEntries(
+		Object.entries(config).filter(([key]) => {
+			if (!key.startsWith("//")) return false;
+			return scope.startsWith(
+				key.slice(0, key.lastIndexOf(":")).replace(/\/?$/, "/"),
+			);
+		}),
+	);
 	return {
-		registry: registry ?? config.registry ?? "https://registry.npmjs.org/",
+		...credentials,
+		registry: selected,
 		proxy: net.HTTPS_PROXY,
-		noproxy: net.NO_PROXY,
+		noProxy: net.NO_PROXY,
 		ca: net.NODE_EXTRA_CA_CERTS
 			? await readFile(net.NODE_EXTRA_CA_CERTS, "utf8")
 			: undefined,

@@ -46,8 +46,7 @@ function envReplace(value, env) {
 	);
 }
 
-/** One npmrc's values for `NPM_KEYS`, parsed with npm's own ini and its value rules; {} when unreadable. */
-export function parseNpmrc(text, env = process.env) {
+export function parseNpmrc(text, env = process.env, auth = false) {
 	const out = {};
 	let parsed;
 	try {
@@ -55,7 +54,12 @@ export function parseNpmrc(text, env = process.env) {
 	} catch {
 		return out;
 	}
-	for (const key of NPM_KEYS) {
+	for (const key of Object.keys(parsed)) {
+		if (
+			!NPM_KEYS.includes(key) &&
+			!(auth && /^\/\/.+:(?:_authToken|_auth|username|_password)$/.test(key))
+		)
+			continue;
 		const raw = parsed[key];
 		if (
 			raw === undefined ||
@@ -87,19 +91,16 @@ function localPrefix(cwd) {
 	}
 }
 
-/**
- * npm's resolution for these keys, read from its files rather than `npm config get`, which
- * npm 11.19 refuses for proxy keys as protected: npm_config_* env, then the project, user and
- * global npmrc (https://docs.npmjs.com/cli/configuring-npm/npmrc).
- */
+/** npm 11.19 refuses `npm config get` for protected proxy keys. */
 export function readNpmConfig(
 	env = process.env,
 	execPath = process.execPath,
 	cwd = process.cwd(),
+	auth = false,
 ) {
 	const read = (file) => {
 		try {
-			return parseNpmrc(fs.readFileSync(file, "utf8"), env);
+			return parseNpmrc(fs.readFileSync(file, "utf8"), env, auth);
 		} catch {
 			return {};
 		}

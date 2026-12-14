@@ -3,7 +3,7 @@
 // What the vendor channels and the compatibility manifest offer, against a loopback server (#1398).
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { bundledAgentCompat } from "@prismalens/config/agent-compat";
 import { create } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentChannels } from "./agent-channels.js";
+import { npmOptions } from "./agent-artifact.js";
 import {
 	AgentInstallError,
 	AgentInstallService,
@@ -23,41 +24,80 @@ const here = { os: [process.platform], cpu: [process.arch] };
 const elsewhere = { ...here, os: [`!${process.platform}`] };
 let [home, origin, checks]: [string, string, boolean] = ["", "", true];
 let server: Server;
+/** The stubbed user's home, outside `home` so the install folder never overlaps it. */
+let user = "";
 /** Path to body; a number answers with that status. */
 const routes = new Map<string, unknown>();
 const requests: string[] = [];
+/** Each request's path and Authorization header, over every loopback server. */
+const auths: [string, string | undefined][] = [];
+const handle: RequestListener = (req, res) => {
+	const path = decodeURIComponent((req.url ?? "").split("?")[0] ?? "");
+	requests.push(path);
+	auths.push([path, req.headers.authorization]);
+	const body = routes.get(path) ?? 404;
+	res.statusCode = typeof body === "number" ? body : 200;
+	const raw = typeof body === "string" || Buffer.isBuffer(body);
+	res.end(raw ? body : JSON.stringify(body));
+};
+const listen = async (target: Server) => {
+	await new Promise<void>((done) => target.listen(0, "127.0.0.1", done));
+	return `http://127.0.0.1:${(target.address() as AddressInfo).port}`;
+};
 beforeEach(async () => {
 	home = await mkdtemp(join(tmpdir(), "agent-channels-"));
 	checks = true;
 	routes.clear();
 	requests.length = 0;
-	server = createServer((req, res) => {
-		const path = decodeURIComponent((req.url ?? "").split("?")[0] ?? "");
-		requests.push(path);
-		const body = routes.get(path) ?? 404;
-		res.statusCode = typeof body === "number" ? body : 200;
-		const raw = typeof body === "string" || Buffer.isBuffer(body);
-		res.end(raw ? body : JSON.stringify(body));
-	});
-	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	auths.length = 0;
+	server = createServer(handle);
+	origin = await listen(server);
 });
 
 afterEach(async () => {
 	vi.useRealTimers();
+	vi.unstubAllEnvs();
+	if (user) await rm(user, { recursive: true, force: true });
+	user = "";
 	server.closeAllConnections();
 	await new Promise((done) => server.close(done));
 	await rm(home, { recursive: true, force: true });
 });
 
-const channels = () =>
+const channels = (registry = `${origin}/`, documents = origin) =>
 	new AgentChannels({
 		home,
-		registry: `${origin}/`,
-		acpUrl: `${origin}/acp.json`,
-		compatUrl: `${origin}/compat.json`,
+		registry,
+		acpUrl: `${documents}/acp.json`,
+		compatUrl: `${documents}/compat.json`,
 		checksOn: () => checks,
 	});
+
+/** Makes `lines` the only npm user config, with fake tokens to expand. */
+async function userConfig(lines: string[]) {
+	user = await mkdtemp(join(tmpdir(), "agent-channels-user-"));
+	const file = join(user, ".npmrc");
+	await writeFile(file, `${lines.join("\n")}\n`);
+	vi.stubEnv("HOME", user);
+	vi.stubEnv("USERPROFILE", user);
+	vi.stubEnv("npm_config_userconfig", file);
+	vi.stubEnv("npm_config_globalconfig", join(user, "globalrc"));
+	vi.stubEnv("PL_FAKE_TOKEN", "fake-token");
+	vi.stubEnv("PL_FAKE_OTHER", "fake-other");
+}
+
+describe("npm user config", () => {
+	it("returns noProxy beside https-proxy and noproxy", async () => {
+		for (const key of ["NO_PROXY", "no_proxy", "npm_config_noproxy", "NPM_CONFIG_NOPROXY"]) vi.stubEnv(key, undefined);
+		await userConfig([
+			"https-proxy=http://127.0.0.1:9/",
+			"noproxy=registry.invalid,127.0.0.1",
+		]);
+		expect(await npmOptions()).toMatchObject({
+			noProxy: "registry.invalid,127.0.0.1",
+		});
+	});
+});
 
 const sri = (label: string) =>
 	`sha512-${Buffer.from(label.padEnd(64, ".").slice(0, 64)).toString("base64")}`;
@@ -259,7 +299,7 @@ describe("install from the npm channel", () => {
 	const primary = `opencode-${OS}-${process.arch}`;
 
 	/** An npm tarball, as `npm pack` lays it out. */
-	async function packed(name: string, body: string) {
+	async function packed(name: string, body: string, at = origin) {
 		const json = JSON.stringify({ name, version: "1.0.0", ...here });
 		const cwd = join(home, "packs", name);
 		await mkdir(join(cwd, "package", "bin"), { recursive: true });
@@ -270,12 +310,70 @@ describe("install from the npm channel", () => {
 		const bytes = await readFile(file);
 		const digest = createHash("sha512").update(bytes).digest("base64");
 		const dist = {
-			tarball: `${origin}/-/${name}.tgz`,
+			tarball: `${at}/-/${name}.tgz`,
 			integrity: `sha512-${digest}`,
 		};
-		routes.set(`/-/${name}.tgz`, bytes);
+		routes.set(`${new URL(at).pathname.replace(/\/$/, "")}/-/${name}.tgz`, bytes);
 		publish(name, "1.0.0", { "1.0.0": { ...here, dist } });
 	}
+
+	it.each([
+		["inside the registry path", true],
+		["on another host", false],
+	])("authenticates registry reads with a tarball %s", async (_, inside) => {
+		const other = createServer(handle);
+		const foreign = await listen(other);
+		try {
+			const registry = `${origin}/mirror/npm/`;
+			const at = inside ? `${origin}/mirror/npm` : foreign;
+			await userConfig([
+				`//${new URL(origin).host}/mirror/npm/:_authToken=\${PL_FAKE_TOKEN}`,
+				`//${new URL(origin).host}/other/:_authToken=\${PL_FAKE_OTHER}`,
+				"//unrelated.invalid/:_authToken=${PL_FAKE_OTHER}",
+			]);
+			await packed(primary, "build", at);
+			const optionalDependencies = { [primary]: "1.0.0" };
+			publish("opencode-ai", "1.0.0", { "1.0.0": { optionalDependencies } });
+			for (const name of ["opencode-ai", primary]) {
+				routes.set(`/mirror/npm/${name}`, routes.get(`/${name}`));
+				routes.delete(`/${name}`);
+			}
+			const subject = channels(registry, foreign);
+			const service = new AgentInstallService({
+				home,
+				channels: subject,
+				qualify: async () => {},
+			});
+			await subject.refresh();
+			await subject.newest("cursor");
+			await service.refresh();
+			await service.install("opencode", "1.0.0");
+
+			const sent = (path: string) => [
+				...new Set(auths.filter(([p]) => p === path).map(([, a]) => a)),
+			];
+			const tarball = `${inside ? "/mirror/npm" : ""}/-/${primary}.tgz`;
+			const bearer = "Bearer fake-token";
+			expect({
+				wrapper: sent("/mirror/npm/opencode-ai"),
+				platform: sent(`/mirror/npm/${primary}`),
+				tarball: sent(tarball),
+				acp: sent("/acp.json"),
+				compat: sent("/compat.json"),
+				unrelated: auths.filter(([, a]) => a && a !== bearer),
+			}).toEqual({
+				wrapper: [bearer],
+				platform: [bearer],
+				tarball: [inside ? bearer : undefined],
+				acp: [undefined],
+				compat: [undefined],
+				unrelated: [],
+			});
+		} finally {
+			other.closeAllConnections();
+			await new Promise((done) => other.close(done));
+		}
+	});
 
 	it("activates the -baseline package when the primary fails qualification", async () => {
 		const baseline = `${primary}-baseline`;

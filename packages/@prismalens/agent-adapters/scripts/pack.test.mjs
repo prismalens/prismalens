@@ -90,6 +90,12 @@ test("the packed tarball carries the bundles, the SDK flat, no native copy, and 
 		}),
 	);
 	assert.equal(manifest.private, undefined);
+	assert.deepEqual(
+		manifest.prismalens?.adapters,
+		Object.fromEntries(
+			Object.keys(bundled).map((name) => [name, bundled[name].version]),
+		),
+	);
 	assert.equal(manifest.devDependencies, undefined);
 	assert.deepEqual(Object.keys(manifest.dependencies), [SDK]);
 	assert.deepEqual(manifest.bundleDependencies, [SDK]);

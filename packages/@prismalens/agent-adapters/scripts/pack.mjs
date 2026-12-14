@@ -81,8 +81,14 @@ export function stageAdapters(staging) {
 	const licences = join(PKG_DIR, "dist", "adapters", "licenses");
 	if (!existsSync(join(PKG_DIR, "dist", "index.js")))
 		fail("dist/index.js is missing; build first");
-	if (!existsSync(join(PKG_DIR, "dist", "adapters", "bundled.json")))
+	const index = join(PKG_DIR, "dist", "adapters", "bundled.json");
+	if (!existsSync(index))
 		fail("dist/adapters/bundled.json is missing; build first");
+	const bundled = JSON.parse(readFileSync(index, "utf8"));
+	const adapters = Object.fromEntries(
+		Object.entries(bundled).map(([name, entry]) => [name, entry.version]),
+	);
+	manifest.prismalens = { ...manifest.prismalens, adapters };
 
 	mkdirSync(staging, { recursive: true });
 	cpSync(join(PKG_DIR, "dist"), join(staging, "dist"), {
