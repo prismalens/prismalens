@@ -8,17 +8,18 @@ import {
 	copyFile,
 	glob,
 	lstat,
+	mkdir,
 	readdir,
 	readFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, relative, resolve, win32 } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress } from "node:zlib";
 import type { ManagedComponent } from "@prismalens/config";
 import { networkSettings, readNpmConfig } from "@prismalens/config/npm-network";
-import extractZip from "extract-zip";
 import pacote from "pacote";
 import { extract } from "tar";
+import { openPromise, parseExtraFields } from "yauzl";
 
 export type Artifact =
 	| {
@@ -85,10 +86,86 @@ export class AgentInstallError extends Error {
 	}
 }
 
-export async function digest(file: string) {
-	const hash = createHash("sha256");
+async function fileHash(file: string, algorithm: "sha256" | "sha512") {
+	const hash = createHash(algorithm);
 	for await (const chunk of createReadStream(file)) hash.update(chunk);
-	return hash.digest("hex");
+	return hash.digest();
+}
+
+export async function digest(file: string) {
+	return (await fileHash(file, "sha256")).toString("hex");
+}
+
+function destination(dir: string, name: string) {
+	const path = resolve(dir, name);
+	const inside = relative(dir, path);
+	if (
+		!name ||
+		win32.isAbsolute(name) ||
+		/[\\:\0]/.test(name) ||
+		name.split("/").includes("..") ||
+		win32.isAbsolute(inside) ||
+		inside.split(/[\\/]/)[0] === ".."
+	)
+		throw new AgentInstallError("archive");
+	return path;
+}
+
+async function unpackTar(file: string, dir: string, npm: boolean) {
+	await extract({
+		file,
+		cwd: dir,
+		strict: true,
+		strip: npm ? 1 : 0,
+		onEntry(entry) {
+			if (entry.type !== "File" && entry.type !== "Directory")
+				throw new AgentInstallError("archive");
+			destination(dir, entry.path);
+			if (npm && !/^package(?:\/|$)/.test(entry.path))
+				throw new AgentInstallError("archive");
+		},
+	});
+}
+
+function unsafeZipType(type: number) {
+	return type !== 0 && type !== 0o100000 && type !== 0o040000;
+}
+
+function unsafeUnixField({ id, data }: { id: number; data: Buffer }) {
+	if (id === 0x000d) return data.length !== 12;
+	if (id === 0x756e)
+		return data.length !== 14 || unsafeZipType(data.readUInt16LE(4) & 0o170000);
+	return false;
+}
+
+async function unpackZip(file: string, dir: string, signal?: AbortSignal) {
+	const zip = await openPromise(file, { strictFileNames: true });
+	try {
+		for await (const entry of zip.eachEntry()) {
+			signal?.throwIfAborted();
+			const path = destination(dir, entry.fileName);
+			const type = (entry.externalFileAttributes >>> 16) & 0o170000;
+			const local = await zip.readLocalFileHeaderPromise(entry);
+			if (
+				unsafeZipType(type) ||
+				entry.extraFields.some(unsafeUnixField) ||
+				parseExtraFields(local.extraField).some(unsafeUnixField)
+			)
+				throw new AgentInstallError("archive");
+			if (entry.fileName.endsWith("/") || type === 0o040000) {
+				await mkdir(path, { recursive: true });
+				continue;
+			}
+			await mkdir(dirname(path), { recursive: true });
+			await pipeline(
+				await zip.openReadStreamPromise(entry),
+				createWriteStream(path, { flags: "wx" }),
+				{ signal },
+			);
+		}
+	} finally {
+		zip.close();
+	}
 }
 
 async function unpack(
@@ -98,6 +175,7 @@ async function unpack(
 	tmp: string,
 	signal?: AbortSignal,
 ) {
+	const file = join(tmp, "download.tgz");
 	if (artifact.kind === "npm") {
 		if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(artifact.integrity))
 			throw new AgentInstallError("integrity");
@@ -108,8 +186,8 @@ async function unpack(
 				integrity: artifact.integrity,
 				signal,
 			};
-			await pacote.extract(artifact.spec, dir, options);
-			return;
+			await pacote.tarball.file(artifact.spec, file, options);
+			return unpackTar(file, dir, true);
 		}
 	}
 	const url = new URL(artifact.kind === "npm" ? artifact.spec : artifact.url);
@@ -121,7 +199,6 @@ async function unpack(
 		)
 	)
 		throw new AgentInstallError("unavailable");
-	const file = join(tmp, "download.tgz");
 	const response = await fetch(url, { signal });
 	if (!response.ok || !response.body) {
 		await response.body?.cancel().catch(() => undefined);
@@ -129,11 +206,10 @@ async function unpack(
 	}
 	await pipeline(response.body, createWriteStream(file), { signal });
 	if (artifact.kind === "npm") {
-		await pacote.extract(file, dir, {
-			cache: tmp,
-			integrity: artifact.integrity,
-		});
-		return;
+		const hash = await fileHash(file, "sha512");
+		if (`sha512-${hash.toString("base64")}` !== artifact.integrity)
+			throw new AgentInstallError("integrity");
+		return unpackTar(file, dir, true);
 	}
 	if (
 		artifact.sha256 !== undefined &&
@@ -143,22 +219,9 @@ async function unpack(
 	if (artifact.format === "exe") {
 		await copyFile(file, join(dir, row.entry.replace("{exe}", ".exe")));
 	} else if (artifact.format === "zip") {
-		await extractZip(file, {
-			dir,
-			onEntry(entry) {
-				if (((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000)
-					throw new AgentInstallError("archive");
-			},
-		});
+		await unpackZip(file, dir, signal);
 	} else {
-		await extract({
-			file,
-			cwd: dir,
-			strict: true,
-			filter: (_name, entry) =>
-				"type" in entry &&
-				(entry.type === "File" || entry.type === "Directory"),
-		});
+		await unpackTar(file, dir, false);
 	}
 }
 
