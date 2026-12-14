@@ -189,7 +189,7 @@ export function planLauncher(
 			return { kind: "shortcut", path, operation: "replace", options };
 		if (!samePath(current.target, env.execPath, env.platform))
 			return { kind: "none", reason: `${path} opens ${current.target}` };
-		// The installers' shortcut has no AppUserModelID, which Windows notifications key on.
+		// Match the script's shortcut to the running window for taskbar grouping.
 		if (current.appUserModelId === APP_USER_MODEL_ID)
 			return { kind: "none", reason: "up to date" };
 		return { kind: "shortcut", path, operation: "update", options };

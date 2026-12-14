@@ -155,10 +155,74 @@ export interface Clickable {
 	once(event: "click", listener: () => void): unknown;
 }
 
-/**
- * Windows drops the click of a notification whose object was garbage collected (#831),
- * so each is held until clicked; past `cap`, the oldest is let go.
- */
+type Notice = { title: string; body: string };
+type Notify = (text: Notice, click: () => void) => void;
+
+export function createNotifier(
+	platform: NodeJS.Platform,
+	tray: Pick<Electron.Tray, "on" | "displayBalloon" | "removeBalloon">,
+	Notification: typeof Electron.Notification,
+): Notify {
+	if (platform !== "win32") {
+		const held = new Set<Electron.Notification>();
+		return (text, click) => {
+			if (!Notification.isSupported()) return;
+			const notice = new Notification(text);
+			notice.on("click", click);
+			holdUntilClicked(held, notice);
+			notice.show();
+		};
+	}
+
+	const queue: { text: Notice; click: () => void }[] = [];
+	let shown = false;
+	let timer: NodeJS.Timeout;
+	function advance() {
+		clearTimeout(timer);
+		shown = false;
+		queue.shift();
+		if (queue.length) queueMicrotask(display);
+	}
+	function display() {
+		const current = queue[0];
+		if (!current) return;
+		const { title, body } = current.text;
+		timer = setTimeout(() => {
+			console.warn(
+				"Windows did not show the tray notification within 10 seconds",
+			);
+			advance();
+			try {
+				tray.removeBalloon();
+			} catch (error) {
+				console.warn("Cannot remove tray notification", error);
+			}
+		}, 10_000);
+		try {
+			tray.displayBalloon({ title, content: body, iconType: "info" });
+		} catch (error) {
+			console.warn("Cannot show tray notification", error);
+			advance();
+		}
+	}
+	tray.on("balloon-show", () => {
+		clearTimeout(timer);
+		shown = true;
+	});
+	tray.on("balloon-click", () => {
+		if (!shown) return;
+		const current = queue[0];
+		advance();
+		current?.click();
+	});
+	tray.on("balloon-closed", () => {
+		if (shown) advance();
+	});
+	return (text, click) => {
+		if (queue.push({ text, click }) === 1) display();
+	};
+}
+
 export function holdUntilClicked<N extends Clickable>(
 	held: Set<N>,
 	n: N,
