@@ -26,6 +26,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { smokeLifecycle } from "./smoke-lifecycle.mjs";
 
 const [installerArg, outArg] = process.argv.slice(2);
 if (!installerArg || !outArg)
@@ -201,6 +202,7 @@ async function windows() {
 	await rendered((env) =>
 		spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
 	);
+	await smokeLifecycle(lnkTarget, workspace);
 	check(
 		existsSync(scriptLnk) === hadScriptLnk,
 		`the app added no ${scriptLnk}`,
@@ -301,6 +303,7 @@ async function mac() {
 			app,
 		]),
 	);
+	await smokeLifecycle(join(app, "Contents/MacOS/PrismaLens"), workspace);
 	rmSync(app, { recursive: true, force: true });
 	check(!existsSync(app), "the app is removed by deleting the bundle");
 }
@@ -377,6 +380,7 @@ async function linux() {
 			detached: true,
 		}),
 	);
+	await smokeLifecycle("/opt/PrismaLens/prismalens", workspace);
 	check(
 		existsSync(userEntry) === hadUserEntry,
 		`the app added no ${userEntry}`,
@@ -400,5 +404,7 @@ async function linux() {
 if (process.platform === "win32") await windows();
 else if (process.platform === "darwin") await mac();
 else await linux();
+for (const file of ["home.json", "desktop/window-state.json"])
+	check(existsSync(join(workspace, file)), `uninstall kept ${file}`);
 if (failed) process.exit(1);
 console.log(`native smoke passed: ${basename(installer)}`);

@@ -17,6 +17,7 @@ import {
 import path, { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import {
 	type AppOwner,
@@ -50,6 +51,7 @@ import {
 	Notification,
 	nativeImage,
 	nativeTheme,
+	screen,
 	session,
 	shell,
 	Tray,
@@ -93,7 +95,11 @@ import {
 	unreachableDialog,
 } from "./connection.js";
 import { downloadDmg } from "./dmg-update.js";
-import { firstRunPending, openWelcomeWindow } from "./first-run.js";
+import {
+	firstRunPending,
+	openWelcomeWindow,
+	skipFirstRun,
+} from "./first-run.js";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
 import {
 	APP_USER_MODEL_ID,
@@ -526,6 +532,36 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 		}
 		case "url":
 			return window?.webContents.getURL() ?? null;
+		case "window-state":
+			return {
+				profile: app.getPath("userData"),
+				backend: child?.pid,
+				tray: !!tray && !tray.isDestroyed(),
+				windows: BrowserWindow.getAllWindows().length,
+				visible: window?.isVisible() ?? false,
+				bounds: window?.getBounds() ?? null,
+			};
+		case "close-window":
+			window?.close();
+			return null;
+		case "open-settings":
+			if (await firstRunPending(sessionFetch, baseUrl)) {
+				if (!(await skipFirstRun(sessionFetch, baseUrl)))
+					throw new Error("Could not skip first run");
+			}
+			openWindow("/settings");
+			return null;
+		case "resize-window": {
+			if (!window) throw new Error("No main window");
+			const { workArea } = screen.getPrimaryDisplay();
+			window.setBounds({
+				x: workArea.x + 24,
+				y: workArea.y + 24,
+				width: Math.min(960, workArea.width - 48),
+				height: Math.min(640, workArea.height - 48),
+			});
+			return null;
+		}
 		case "text":
 			return window
 				? window.webContents.executeJavaScript("document.body.innerText")
@@ -1435,7 +1471,36 @@ function openMain(path: string): void {
 			preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
 		},
 	});
-	state.manage(window);
+	if (
+		process.platform === "win32" &&
+		state.x !== undefined &&
+		!state.isMaximized &&
+		!state.isFullScreen
+	) {
+		const win = window;
+		win.once("show", () => {
+			const initial = win.getBounds();
+			const track = () => {
+				if (win.isMinimized()) return;
+				const bounds = win.getBounds();
+				if (
+					!win.isMaximized() &&
+					!win.isFullScreen() &&
+					isDeepStrictEqual(bounds, initial)
+				)
+					return;
+				win.off("move", track);
+				win.off("resize", track);
+				win.off("maximize", track);
+				win.off("enter-full-screen", track);
+				state.manage(win);
+			};
+			win.on("move", track);
+			win.on("resize", track);
+			win.on("maximize", track);
+			win.on("enter-full-screen", track);
+		});
+	} else state.manage(window);
 	window.webContents.on("did-navigate", (_event, url) =>
 		smokeControl?.emit({ kind: "load", url }),
 	);
