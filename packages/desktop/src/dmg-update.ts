@@ -67,6 +67,11 @@ export async function downloadDmg(
 		await new Promise<void>((resolve, reject) => {
 			session.once("will-download", (_event, item) => {
 				item.setSavePath(partial);
+				item.on("updated", (_event, state) => {
+					if (state !== "interrupted") return;
+					reject(new Error("Disk image download interrupted."));
+					item.cancel();
+				});
 				item.once("done", (_event, state) => {
 					if (state === "completed") resolve();
 					else reject(new Error(`Disk image download ${state}.`));

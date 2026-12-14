@@ -28,7 +28,7 @@ const release = vi.hoisted(() => ({
 	manifest: (version: string, _channel: string): object => ({ version }),
 	downloads: [] as string[],
 	installArgs: [] as unknown[][],
-	downloader: undefined as { autoInstallOnAppQuit: boolean } | undefined,
+	quit: () => {},
 	cacheDir: undefined as string | undefined,
 	finishDownload: Promise.resolve(),
 	ready: "",
@@ -131,7 +131,7 @@ vi.mock("electron-updater", async () => {
 			if (release.active) return release.active;
 			const version = this.version;
 			release.downloads.push(version);
-			release.downloader = this;
+			release.quit = () => {};
 			const wait = version === release.nightly ? release.finishNightly : release.finishDownload;
 			const fileName = `PrismaLens-${version}.exe`;
 			const pending = join(release.cacheDir ?? "/fixture", "pending");
@@ -147,6 +147,13 @@ vi.mock("electron-updater", async () => {
 			release.active = wait.then(() => {
 				release.ready = version;
 				release.active = undefined;
+				this.emit("update-downloaded", { version });
+				// BaseUpdater 6.8 checks the flag both at registration and at quit.
+				if (this.autoInstallOnAppQuit) {
+					release.quit = () => {
+						if (this.autoInstallOnAppQuit) release.installed.push(version);
+					};
+				}
 				return [join(pending, fileName)];
 			});
 			if (version === release.nightly) release.nightlyStarted();
@@ -523,14 +530,18 @@ describe.skipIf(process.platform === "darwin")("signed update metadata", () => {
 		});
 	});
 
-	it("installs on quit only while enabled", async () => {
+	it.each([
+		{ state: "default", toggles: [], expected: [] },
+		{ state: "enabled", toggles: [true], expected: [release.stable] },
+		{ state: "disabled again", toggles: [true, false], expected: [] },
+	])("installs on quit only while enabled: $state", async ({ toggles, expected }) => {
+		release.installed = [];
 		const { download } = await install("stable");
 		if (!download) throw new Error("Expected downloaded update");
-		expect(release.downloader?.autoInstallOnAppQuit).toBe(false);
-		download.setInstallOnQuit(true);
-		expect(release.downloader?.autoInstallOnAppQuit).toBe(true);
-		download.setInstallOnQuit(false);
-		expect(release.downloader?.autoInstallOnAppQuit).toBe(false);
+		for (const enabled of toggles) download.setInstallOnQuit(enabled);
+		expect(release.installed).toEqual([]);
+		release.quit();
+		expect(release.installed).toEqual(expected);
 	});
 });
 

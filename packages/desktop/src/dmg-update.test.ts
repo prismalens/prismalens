@@ -2,11 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { verifyDmg } from "./dmg-update.js";
+import type { Session } from "electron";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { downloadDmg, verifyDmg } from "./dmg-update.js";
 
 // Several stream chunks long, so a check that reads only the first one fails.
 const image = Buffer.alloc(3 * 1024 * 1024 + 7, "dmg");
@@ -29,6 +31,30 @@ function downloaded(name: string, bytes: Buffer): string {
 	writeFileSync(path, bytes);
 	return path;
 }
+
+it("cancels an interrupted DMG and removes the partial file without waiting for done", async () => {
+	let partial = "";
+	const item = Object.assign(new EventEmitter(), {
+		cancel: vi.fn(),
+		setSavePath(path: string) {
+			partial = path;
+			writeFileSync(path, image.subarray(0, 64));
+		},
+	});
+	const session = Object.assign(new EventEmitter(), {
+		downloadURL() {
+			session.emit("will-download", {}, item);
+			item.emit("updated", {}, "progressing");
+			item.emit("updated", {}, "interrupted");
+		},
+	});
+	const offer = { ...published, name: "update.dmg", url: "https://example.test/update.dmg" };
+	await expect(downloadDmg(offer, root, { fromPartition: () => session as unknown as Session }))
+		.rejects.toEqual(new Error("Disk image download interrupted."));
+	expect(item.cancel).toHaveBeenCalledTimes(1);
+	expect(partial).toMatch(/update\.dmg\.part$/);
+	expect(existsSync(partial)).toBe(false);
+}, 2000);
 
 describe("verifyDmg", () => {
 	it("resolves for a file with the published SHA-512 and size", async () => {
