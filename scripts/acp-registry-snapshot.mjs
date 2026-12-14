@@ -4,7 +4,7 @@
 
 /**
  * Writes packages/@prismalens/config/src/acp-registry.json from the public ACP registry,
- * nightly into a rolling PR (agent-release-watch.yml): the app never fetches it and installs nothing (#848).
+ * nightly into a rolling PR (agent-release-watch.yml).
  * Source: the agentclientprotocol/registry repository, served aggregated from REGISTRY_URL.
  *
  *   node scripts/acp-registry-snapshot.mjs [--from <registry.json>]
@@ -139,6 +139,12 @@ export function snapshotOf(registry) {
 			name: a.name,
 			description: typeof a.description === "string" ? a.description : "",
 			install: installOf(a.distribution),
+			...(["cursor", "antigravity-acp"].includes(a.id) && a.distribution?.binary
+				? {
+						version: a.version,
+						distribution: { binary: a.distribution.binary },
+					}
+				: {}),
 		}))
 		.filter((a) => a.install.length > 0)
 		.sort(

@@ -1,12 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ChildProcess, SpawnOptions } from "node:child_process";
+import { ChildProcess, type SpawnOptions } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SpawnImpl, spawnProgram } from "./spawn-program.js";
+import { versionOf } from "./process.js";
+
+it("aborting a version probe sends SIGKILL and returns no version", async () => {
+	const kill = vi.spyOn(ChildProcess.prototype, "kill");
+	try {
+		const controller = new AbortController();
+		const version = versionOf(process.execPath, 5000, process.env, process.cwd(), controller.signal);
+		controller.abort();
+		expect(await version).toBeNull();
+		expect(kill.mock.calls).toEqual([[constants.signals.SIGKILL]]);
+		const child = kill.mock.contexts[0] as ChildProcess;
+		expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+	} finally {
+		kill.mockRestore();
+	}
+});
 
 const META_MESSAGE = "The command and the file it resolves to cannot contain ^ or % on Windows";
 

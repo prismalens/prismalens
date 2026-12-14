@@ -3,8 +3,13 @@
 
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { homePaths } from "@prismalens/config";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { PrismaModule } from "../prisma/prisma.module.js";
+import { PrismaService } from "../prisma/prisma.service.js";
+import { updateChecksOn } from "../settings/update.service.js";
+import { AgentChannels } from "./agent-channels.js";
+import { AgentInstallService, qualifyAgent } from "./agent-install.service.js";
 import { AgentInstanceService } from "./agent-instance.service.js";
 import { AgentSetupService } from "./agent-setup.service.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
@@ -17,6 +22,25 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 @Module({
 	imports: [PrismaModule, ConfigModule],
 	providers: [
+		{
+			provide: AgentChannels,
+			inject: [PrismaService],
+			useFactory: (prisma: PrismaService) =>
+				new AgentChannels({
+					home: homePaths().home,
+					checksOn: () => updateChecksOn(prisma, process.env),
+				}),
+		},
+		{
+			provide: AgentInstallService,
+			inject: [AgentChannels],
+			useFactory: (channels: AgentChannels) =>
+				new AgentInstallService({
+					home: homePaths().home,
+					channels,
+					qualify: qualifyAgent,
+				}),
+		},
 		AgentInstanceService,
 		AgentSetupService,
 		AgentUpdatesService,
@@ -28,6 +52,8 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 		ThreadNamerService,
 	],
 	exports: [
+		AgentChannels,
+		AgentInstallService,
 		AgentInstanceService,
 		AgentSetupService,
 		AgentUpdatesService,

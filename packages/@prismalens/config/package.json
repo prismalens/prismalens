@@ -13,6 +13,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./npm-network": {
+			"types": "./dist/npm-network.d.mts",
+			"import": "./dist/npm-network.mjs"
+		},
 		"./acp-registry": {
 			"types": "./dist/acp-registry.d.ts",
 			"import": "./dist/acp-registry.js"
@@ -65,6 +69,7 @@
 		"@prismalens/agent-adapters": "workspace:*",
 		"@prismalens/agent-host": "workspace:*",
 		"@prismalens/providers": "workspace:*",
+		"ini": "6.0.0",
 		"semver": "^7.8.6",
 		"shell-quote": "^1.12.0",
 		"zod": "catalog:"

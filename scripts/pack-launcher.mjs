@@ -33,6 +33,8 @@ export const BIN = "dist/bin/prismalens.js";
 const SOURCES = {
 	[BIN]: "prismalens.mjs",
 	"dist/bin/launcher.mjs": "launcher.mjs",
+	"dist/bin/npm-network.mjs":
+		"../../packages/@prismalens/config/src/npm-network.mjs",
 	"dist/bin/ini.cjs": "ini.cjs",
 };
 const DOCS = ["README.md", "LICENSE", "NOTICE"];

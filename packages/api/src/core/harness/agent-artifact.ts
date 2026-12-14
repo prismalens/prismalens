@@ -3,18 +3,70 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, glob, lstat, readdir } from "node:fs/promises";
+import {
+	chmod,
+	copyFile,
+	glob,
+	lstat,
+	readdir,
+	readFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress } from "node:zlib";
 import type { ManagedComponent } from "@prismalens/config";
+import { networkSettings, readNpmConfig } from "@prismalens/config/npm-network";
 import extractZip from "extract-zip";
 import pacote from "pacote";
 import { extract } from "tar";
 
 export type Artifact =
-	| { kind: "npm"; spec: string; integrity: string }
-	| { kind: "archive"; url: string; sha256?: string; format: "tar" | "zip" };
+	| {
+			kind: "npm";
+			spec: string;
+			integrity: string;
+			size?: number;
+			registry?: string;
+	  }
+	| {
+			kind: "archive";
+			url: string;
+			sha256?: string;
+			format: "tar" | "zip" | "exe";
+			cmd?: string;
+			args?: string[];
+	  };
+
+export async function npmOptions(registry?: string) {
+	const config: Record<string, string> = readNpmConfig(
+		process.env,
+		process.execPath,
+		process.cwd(),
+		true,
+	);
+	const net = networkSettings(process.env, () => config);
+	const selected = registry ?? config.registry ?? "https://registry.npmjs.org/";
+	const { host, pathname } = new URL(selected);
+	const scope = `//${host}${pathname.replace(/\/?$/, "/")}`;
+	const credentials = Object.fromEntries(
+		Object.entries(config).filter(([key]) => {
+			if (!key.startsWith("//")) return false;
+			return scope.startsWith(
+				key.slice(0, key.lastIndexOf(":")).replace(/\/?$/, "/"),
+			);
+		}),
+	);
+	return {
+		...credentials,
+		registry: selected,
+		proxy: net.HTTPS_PROXY,
+		noProxy: net.NO_PROXY,
+		ca: net.NODE_EXTRA_CA_CERTS
+			? await readFile(net.NODE_EXTRA_CA_CERTS, "utf8")
+			: undefined,
+		ignoreScripts: true,
+	};
+}
 
 export class AgentInstallError extends Error {
 	constructor(
@@ -41,10 +93,25 @@ export async function digest(file: string) {
 
 async function unpack(
 	artifact: Artifact,
+	row: ManagedComponent,
 	dir: string,
 	tmp: string,
 	signal?: AbortSignal,
 ) {
+	if (artifact.kind === "npm") {
+		if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(artifact.integrity))
+			throw new AgentInstallError("integrity");
+		if (!/^https?:/.test(artifact.spec)) {
+			const options = {
+				...(await npmOptions(artifact.registry)),
+				cache: tmp,
+				integrity: artifact.integrity,
+				signal,
+			};
+			await pacote.extract(artifact.spec, dir, options);
+			return;
+		}
+	}
 	const url = new URL(artifact.kind === "npm" ? artifact.spec : artifact.url);
 	if (
 		url.protocol !== "https:" &&
@@ -62,8 +129,6 @@ async function unpack(
 	}
 	await pipeline(response.body, createWriteStream(file), { signal });
 	if (artifact.kind === "npm") {
-		if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(artifact.integrity))
-			throw new AgentInstallError("integrity");
 		await pacote.extract(file, dir, {
 			cache: tmp,
 			integrity: artifact.integrity,
@@ -75,7 +140,9 @@ async function unpack(
 		(await digest(file)) !== artifact.sha256.toLowerCase()
 	)
 		throw new AgentInstallError("integrity");
-	if (artifact.format === "zip") {
+	if (artifact.format === "exe") {
+		await copyFile(file, join(dir, row.entry.replace("{exe}", ".exe")));
+	} else if (artifact.format === "zip") {
 		await extractZip(file, {
 			dir,
 			onEntry(entry) {
@@ -119,8 +186,20 @@ export async function stageArtifact(
 	signal?: AbortSignal,
 ) {
 	try {
-		await unpack(artifact, dir, tmp, signal);
-		let entry = await one(dir, row.entry, false);
+		await unpack(artifact, row, dir, tmp, signal);
+		const pattern =
+			artifact.kind === "archive" && artifact.format !== "exe" && artifact.cmd
+				? artifact.cmd.replaceAll("\\", "/").replace(/^\.\//, "")
+				: row.entry;
+		if (
+			artifact.kind === "archive" &&
+			artifact.cmd &&
+			!/^[\w.-]+(?:\/[\w.-]+)*$/.test(pattern.replace("{exe}", ""))
+		)
+			throw new AgentInstallError("archive");
+		if (pattern.split("/").includes(".."))
+			throw new AgentInstallError("archive");
+		let entry = await one(dir, pattern, false);
 		if (row.decompress === "br") {
 			const output = entry.slice(0, -3);
 			await pipeline(

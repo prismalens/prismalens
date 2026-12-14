@@ -68,12 +68,17 @@ export function versionOf(
 	bin: string,
 	timeoutMs = 5_000,
 	env?: NodeJS.ProcessEnv,
+	cwd?: string,
+	signal?: AbortSignal,
 ): Promise<string | null> {
 	return new Promise((resolve) => {
 		let out = "";
 		let child: ChildProcess;
 		try {
 			child = spawnProgram(bin, ["--version"], {
+				cwd,
+				signal,
+				killSignal: "SIGKILL",
 				stdio: ["ignore", "pipe", "ignore"],
 				...(env ? { env } : {}),
 			});
@@ -83,20 +88,28 @@ export function versionOf(
 		}
 		const timer = setTimeout(() => {
 			child.kill("SIGKILL");
-			resolve(null);
+			if (!signal?.aborted) resolve(null);
 		}, timeoutMs);
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {
 			out += chunk;
 		});
 		child.once("error", () => {
+			if (signal?.aborted && child.pid !== undefined) return;
+			clearTimeout(timer);
+			resolve(null);
+		});
+		child.once("exit", () => {
+			if (!signal?.aborted) return;
 			clearTimeout(timer);
 			resolve(null);
 		});
 		child.once("close", (code) => {
 			clearTimeout(timer);
 			resolve(
-				code === 0 ? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0] ?? null) : null,
+				code === 0 && !signal?.aborted
+					? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0] ?? null)
+					: null,
 			);
 		});
 	});

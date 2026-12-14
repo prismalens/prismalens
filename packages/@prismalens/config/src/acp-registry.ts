@@ -40,6 +40,10 @@ export function parseAcpRegistry(raw: unknown): AcpRegistryEntry[] {
 export const ACP_REGISTRY: readonly AcpRegistryEntry[] =
 	parseAcpRegistry(bundled);
 
+export const bundledDistributions = bundled.filter(
+	(entry) => "distribution" in entry,
+);
+
 const OS_KEY: Readonly<Record<string, string>> = {
 	win32: "windows",
 	darwin: "darwin",
@@ -49,6 +53,10 @@ const ARCH_KEY: Readonly<Record<string, string>> = {
 	x64: "x86_64",
 	arm64: "aarch64",
 };
+
+export function acpPlatform(os: string, arch: string) {
+	return `${OS_KEY[os] ?? os}-${ARCH_KEY[arch] ?? arch}`;
+}
 
 /**
  * The one install line for the host (Node's `process.platform` and `process.arch`): a package
@@ -61,7 +69,7 @@ export function installLineFor(
 ): { line: string } | { none: string } {
 	const command = entry.install.find((l) => /^(?:npx -y|uvx) /.test(l));
 	if (command) return { line: command };
-	const platform = `${OS_KEY[os] ?? os}-${ARCH_KEY[arch] ?? arch}`;
+	const platform = acpPlatform(os, arch);
 	const archive =
 		entry.install.find((l) => l.startsWith(`${platform}: `)) ??
 		entry.install.find((l) => l.startsWith(`${platform}-musl: `));

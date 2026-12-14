@@ -211,6 +211,9 @@ importers:
       '@prismalens/providers':
         specifier: workspace:*
         version: link:../providers
+      ini:
+        specifier: 6.0.0
+        version: 6.0.0
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -582,6 +585,9 @@ importers:
       ignore:
         specifier: 7.0.17
         version: 7.0.17
+      npm-install-checks:
+        specifier: 8.0.0
+        version: 8.0.0
       pacote:
         specifier: 21.5.3
         version: 21.5.3
