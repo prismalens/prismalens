@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { pruneInstalledUpdate } from "./pending-update.js";
 import { checkUpdate } from "./updates.js";
 
 const release = vi.hoisted(() => ({
 	nightly: "1.1.0-nightly.20261207.1",
 	stable: "1.0.1",
-	active: undefined as Promise<string[]> | undefined,
+	active: undefined as Promise<{ updateFile: string }> | undefined,
+	cacheDir: undefined as string | undefined,
+	finishDownload: Promise.resolve(),
 	ready: "",
 	installed: [] as string[],
 	nightlyStarted: () => {},
@@ -20,13 +32,19 @@ const release = vi.hoisted(() => ({
 	installError: undefined as Error | undefined,
 }));
 
-vi.mock("node:fs", async (importOriginal) => ({
-	...(await importOriginal<typeof import("node:fs")>()),
-	existsSync: (file: string) => file.endsWith("app-update.yml"),
-}));
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	return {
+		...fs,
+		existsSync: (file: string) =>
+			file.endsWith("app-update.yml") || fs.existsSync(file),
+	};
+});
 
 vi.mock("electron-updater", async () => {
 	const { EventEmitter } = await import("node:events");
+	const { mkdirSync, writeFileSync } = await import("node:fs");
+	const { join } = await import("node:path");
 	class Updater extends EventEmitter {
 		channel = "latest";
 		version = "";
@@ -56,11 +74,19 @@ vi.mock("electron-updater", async () => {
 		downloadUpdate() {
 			if (release.active) return release.active;
 			const version = this.version;
-			const wait = version === release.nightly ? release.finishNightly : Promise.resolve();
+			const wait = version === release.nightly ? release.finishNightly : release.finishDownload;
+			const fileName = `PrismaLens-${version}.exe`;
+			const pending = join(release.cacheDir ?? "/fixture", "pending");
+			// The cache holds its metadata before the download settles.
+			if (release.cacheDir) {
+				mkdirSync(pending, { recursive: true });
+				writeFileSync(join(pending, fileName), "installer");
+				writeFileSync(join(pending, "update-info.json"), JSON.stringify({ fileName, sha512: "fixture-sha512" }));
+			}
 			release.active = wait.then(() => {
 				release.ready = version;
 				release.active = undefined;
-				return [version];
+				return { updateFile: join(pending, fileName) };
 			});
 			if (version === release.nightly) release.nightlyStarted();
 			return release.active;
@@ -211,6 +237,48 @@ it("uses the trimmed generic feed override for update checks", async () => {
  }
 });
 
+
+it.skipIf(process.platform === "darwin")("records the pending version once a download succeeds, so launching that version prunes it", async () => {
+	const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+	Object.defineProperty(process, "resourcesPath", { configurable: true, value: "test-resources" });
+	const root = mkdtempSync(join(tmpdir(), "pl-updates-"));
+	const cacheDir = join(root, "@prismalensdesktop-updater");
+	const pending = join(cacheDir, "pending");
+	const receipt = join(pending, "prismalens-download.json");
+	vi.stubEnv("LOCALAPPDATA", root);
+	vi.stubEnv("XDG_CACHE_HOME", root);
+	vi.stubEnv("APPIMAGE", "/fixture/PrismaLens.AppImage");
+	let finish = () => {};
+	release.cacheDir = cacheDir;
+	release.finishDownload = new Promise<void>((resolve) => { finish = resolve; });
+	try {
+		const owner = process.platform === "win32" ? "native-nsis" : "native-appimage";
+		const offer = await checkUpdate(owner, "stable", true);
+		if (offer.kind !== "found") throw new Error("Expected update offer");
+		pruneInstalledUpdate(cacheDir, release.stable);
+		expect(statSync(pending).isDirectory()).toBe(true);
+		expect(existsSync(receipt)).toBe(false);
+		finish();
+		if (!(await offer.update.download)) throw new Error("Expected downloaded update");
+		expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({
+			fileName: `PrismaLens-${release.stable}.exe`,
+			sha512: "fixture-sha512",
+			version: release.stable,
+		});
+		pruneInstalledUpdate(cacheDir, "1.0.0");
+		expect(statSync(pending).isDirectory()).toBe(true);
+		pruneInstalledUpdate(cacheDir, release.stable);
+		expect(existsSync(pending)).toBe(false);
+	} finally {
+		finish();
+		release.cacheDir = undefined;
+		release.finishDownload = Promise.resolve();
+		vi.unstubAllEnvs();
+		rmSync(root, { recursive: true, force: true });
+		if (resources) Object.defineProperty(process, "resourcesPath", resources);
+		else Reflect.deleteProperty(process, "resourcesPath");
+	}
+});
 
 it("returns failed when the feed override is invalid", async () => {
  const resources = Object.getOwnPropertyDescriptor(process, "resourcesPath");

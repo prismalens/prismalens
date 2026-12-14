@@ -121,6 +121,7 @@ import {
 } from "./notifications.js";
 import { finishDownload, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
+import { pruneInstalledUpdate, updaterCache } from "./pending-update.js";
 import {
 	PICK_FOLDER_CHANNEL,
 	pickFolder,
@@ -1816,6 +1817,8 @@ if ("refused" in desktopHome) {
 	app
 		.whenReady()
 		.then(async () => {
+			if (appOwner() === "native-nsis" || appOwner() === "native-appimage")
+				pruneInstalledUpdate(updaterCache(), app.getVersion());
 			const smoke = join(process.resourcesPath, "update-smoke-control.txt");
 			if (existsSync(smoke)) {
 				await smokeNativeUpdate(readFileSync(smoke, "utf8"));

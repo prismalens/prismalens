@@ -112,6 +112,25 @@ test("the app's cask is prismalens-app: the arm64 zip, its hash, the app inside,
 	);
 });
 
+test("the stable cask's zap unloads the server before trashing the home, profile, updater cache and agent", () => {
+	const rb = appCask({ version: "1.2.3", baseUrl: BASE, sums: APP_SUMS });
+	const stanzas = [
+		...rb.matchAll(
+			/^ *zap launchctl: "io\.prismalens\.server",\s*trash:\s*(\[[^\]]*\])/gm,
+		),
+	];
+	assert.equal(stanzas.length, 1, rb);
+	assert.deepEqual(
+		[...stanzas[0][1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).sort(),
+		[
+			"~/.prismalens",
+			"~/Library/Application Support/PrismaLens",
+			"~/Library/Caches/@prismalensdesktop-updater",
+			"~/Library/LaunchAgents/io.prismalens.server.plist",
+		],
+	);
+});
+
 test("the app's Scoop manifest extracts win-unpacked and adds a Start menu shortcut", () => {
 	const manifest = JSON.parse(
 		scoopAppManifest({ version: "1.2.3", baseUrl: BASE, sums: APP_SUMS }),

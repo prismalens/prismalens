@@ -11,11 +11,13 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { desktopNames, payload } from "../../../scripts/release-artifacts.mjs";
 import { readAppStamp } from "../src/launcher.ts";
@@ -419,15 +421,56 @@ describe("installer.nsh", () => {
 		expect(remove).toContain(
 			'!include "${BUILD_RESOURCES_DIR}\\installed-files.nsh"',
 		);
-		expect(nsh).not.toMatch(/RMDir \/r/i);
+		expect(remove).not.toMatch(/RMDir\s+\/r/i);
 	});
 
-	it("deletes the cached installer and its empty folder on uninstall, never on an update", () => {
-		const un = macro("customUnInstall");
-		expect(un).toContain("${IfNot} ${isUpdated}");
-		expect(un).toContain('Delete "$LOCALAPPDATA\\${APP_INSTALLER_STORE_FILE}"');
-		expect(un).toContain('RMDir "$LOCALAPPDATA\\$R9"');
+	it("removes the updater cache folder recursively on a full uninstall, never on an update, and nothing else recursively", () => {
+		const recursive = (source) =>
+			source
+				.split("\n")
+				.map((line) => line.trim())
+				.filter((line) => /^RMDir\b.*\s\/r\b/i.test(line));
+		const only = ['RMDir /r "$LOCALAPPDATA\\@prismalensdesktop-updater"'];
+		const fullUninstall =
+			/\$\{IfNot\} \$\{isUpdated\}\n([\s\S]*?)\$\{EndIf\}/.exec(
+				macro("customUnInstall"),
+			);
+		expect(recursive(fullUninstall?.[1] ?? "")).toEqual(only);
+		expect(recursive(nsh)).toEqual(only);
 	});
+});
+
+// The name electron-updater caches under, derived by the pinned builder rather than guessed.
+describe("the updater cache folder", () => {
+	// Neither package exports its package.json, so it is read through the installed link.
+	const builder = () =>
+		realpathSync(
+			join(pkgDir, "node_modules", "electron-builder", "package.json"),
+		);
+	const derived = async () => {
+		const lib = createRequire(builder()).resolve("app-builder-lib");
+		const { AppInfo } = await import(
+			pathToFileURL(join(dirname(lib), "appInfo.js")).href
+		);
+		return new AppInfo({ metadata: pkg, config: pkg.build }, undefined)
+			.updaterCacheDirName;
+	};
+
+	it("is @prismalensdesktop-updater, as the pinned electron-builder derives it from package.json", async () => {
+		expect(JSON.parse(readFileSync(builder(), "utf8")).version).toBe(
+			pkg.devDependencies["electron-builder"],
+		);
+		expect(await derived()).toBe("@prismalensdesktop-updater");
+	});
+
+	it.each(["install.sh", "install.ps1"])(
+		"is the only updater cache %s names",
+		async (script) => {
+			const source = text("..", "..", "scripts", "install", script);
+			const named = source.match(/@?[\w-]*prismalens[\w-]*-updater\b/gi) ?? [];
+			expect([...new Set(named)]).toEqual([await derived()]);
+		},
+	);
 });
 
 describe("the deb's maintainer scripts", () => {

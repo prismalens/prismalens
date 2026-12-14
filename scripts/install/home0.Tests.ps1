@@ -223,3 +223,145 @@ Describe "HOME0: install.ps1 home and install dir roots, refusals, and preservat
 		$un.Stderr | Should -Match ([regex]::Escape("Your PrismaLens home is kept: $expectedHome"))
 	}
 }
+
+Describe "install.ps1 -Uninstall and -Purge" {
+	BeforeAll {
+		# An installed copy laid out by hand. Its pl accepts only `reset --yes`, needs the receipt and
+		# wrapper still in place, and removes only the fixture home. No path_added: the user PATH is untouched.
+		function New-InstalledFixture([string]$Work, [switch]$DefaultHome) {
+			$f = @{
+				Work = $Work
+				Install = Join-Path $Work "install"
+				Bin = Join-Path $Work "bin"
+				User = Join-Path $Work "user"
+				Roaming = Join-Path $Work "roaming"
+				Local = Join-Path $Work "local"
+			}
+			$f.Home = if ($DefaultHome) { Join-Path $f.User ".prismalens" } else { Join-Path $Work "custom-home" }
+			$f.Profile = Join-Path $f.Roaming "PrismaLens"
+			$f.Cache = Join-Path $f.Local "@prismalensdesktop-updater"
+			$f.Data = @($f.Home, $f.Profile, $f.Cache | ForEach-Object { Join-Path $_ "data" })
+			$f.Neighbors = @(
+				"$($f.Home)-neighbor\keep", "$($f.Roaming)\PrismaLens-neighbor\keep",
+				"$($f.Local)\@prismalensdesktop-updater-neighbor\keep", "$($f.Local)\prismalens-updater\keep",
+				"$($f.Roaming)\keep", "$($f.Local)\keep")
+			foreach ($file in $f.Data + $f.Neighbors) {
+				New-Item -ItemType Directory -Path (Split-Path $file) -Force | Out-Null
+				$text = if ($f.Data -contains $file) { "mine" } else { "theirs" }
+				Set-Content -LiteralPath $file -Encoding ASCII -Value $text
+			}
+			$runtimeBin = Join-Path $f.Install "runtime\$version\bin"
+			New-Item -ItemType Directory -Path $runtimeBin, $f.Bin -Force | Out-Null
+			$f.Calls = Join-Path $Work "calls.log"
+			$f.RuntimePl = Join-Path $runtimeBin "pl.cmd"
+			$f.Receipt = Join-Path $f.Install "receipt"
+			$f.Wrappers = @((Join-Path $f.Bin "pl.cmd"), (Join-Path $f.Bin "prismalens.cmd"))
+			Set-Content -LiteralPath $f.RuntimePl -Encoding ASCII -Value @(
+				"@echo off",
+				">>`"$($f.Calls)`" echo %*",
+				"if not `"%~1 %~2`"==`"reset --yes`" exit /b 9",
+				"if not `"%~3`"==`"`" exit /b 9",
+				"if not exist `"$($f.Receipt)`" exit /b 8",
+				"if not exist `"$($f.Wrappers[0])`" exit /b 8",
+				"set `"target=%PRISMALENS_HOME%`"",
+				"if not defined target set `"target=%USERPROFILE%\.prismalens`"",
+				"if /i not `"%target%`"==`"$($f.Home)`" exit /b 7",
+				"if `"%STUB_REFUSE%`"==`"1`" exit /b 1",
+				"rmdir /s /q `"%target%`""
+			)
+			foreach ($w in $f.Wrappers) {
+				Set-Content -LiteralPath $w -Encoding ASCII -Value "@echo off", "rem Added by the PrismaLens installer", "call `"$($f.RuntimePl)`" %*"
+			}
+			Set-Content -LiteralPath $f.Receipt -Encoding ASCII -Value "version=$version", "channel=installer", "target=win32-x64", "bin_dir=$($f.Bin)", "desktop=0", "desktop_app=", "desktop_app_id="
+			$f.Env = @{
+				USERPROFILE = $f.User
+				APPDATA = $f.Roaming
+				LOCALAPPDATA = $f.Local
+				PRISMALENS_INSTALL_DIR = $f.Install
+				PRISMALENS_RELEASE_BASE_URL = "file:///" + (Join-Path $Work "no-release").Replace('\', '/')
+			}
+			if (-not $DefaultHome) { $f.Env.PRISMALENS_HOME = $f.Home }
+			$f
+		}
+		function Get-Installed($f) { @($f.RuntimePl, $f.Receipt) + $f.Wrappers | ForEach-Object { Get-Content -LiteralPath $_ -Raw } }
+		function Get-Calls($f) { @(if (Test-Path -LiteralPath $f.Calls) { Get-Content -LiteralPath $f.Calls }) }
+	}
+
+	BeforeEach {
+		$work = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
+		New-Item -ItemType Directory -Path $work -Force | Out-Null
+	}
+
+	It "-Uninstall without -Purge removes the install, runs no reset and keeps H, E and the updater cache" {
+		$f = New-InstalledFixture $work
+		$run = Invoke-Home0Installer $work $f.Env "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		@(@($f.Install) + $f.Wrappers | Where-Object { Test-Path -LiteralPath $_ }) | Should -BeExactly @()
+		Get-Calls $f | Should -BeExactly @()
+		@($f.Data | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @("mine", "mine", "mine")
+		@($f.Neighbors | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @(, "theirs" * 6)
+		$run.Stderr | Should -Match ([regex]::Escape("Your PrismaLens home is kept: $($f.Home)"))
+	}
+
+	It "-Uninstall -Purge (<Name>) resets through the installed pl, then prints and removes H, E and the updater cache, leaving neighbors" -ForEach @(
+		@{ Name = "PRISMALENS_HOME set"; DefaultHome = $false },
+		@{ Name = "default home"; DefaultHome = $true }
+	) {
+		$f = New-InstalledFixture $work -DefaultHome:$DefaultHome
+		$run = Invoke-Home0Installer $work $f.Env "-Uninstall -Purge"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		Get-Calls $f | Should -BeExactly @("reset --yes")
+		@($f.Home, $f.Profile, $f.Cache | Where-Object { Test-Path -LiteralPath $_ }) | Should -BeExactly @()
+		@(@($f.Install) + $f.Wrappers | Where-Object { Test-Path -LiteralPath $_ }) | Should -BeExactly @()
+		@($f.Neighbors | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @(, "theirs" * 6)
+		$output = $run.Stderr + (Get-Content -LiteralPath (Join-Path $work "stdout.txt") -Raw)
+		foreach ($path in $f.Home, $f.Profile, $f.Cache) { $output | Should -Match ([regex]::Escape($path)) }
+		$output | Should -Not -Match "home is kept"
+	}
+
+	It "-Uninstall -Purge reports completed data removal and keeps the CLI when desktop removal fails" {
+		$f = New-InstalledFixture $work
+		$before = Get-Installed $f
+		$desktop = Join-Path $f.Install "desktop"
+		New-Item -ItemType Directory -Path $desktop | Out-Null
+		$held = [IO.File]::Open((Join-Path $desktop "locked"), "Create", "Write", "None")
+		try {
+			$run = Invoke-Home0Installer $work $f.Env "-Uninstall -Purge"
+			$run.ExitCode | Should -Not -Be 0
+			Get-Calls $f | Should -BeExactly @("reset --yes")
+			@($f.Home, $f.Profile, $f.Cache | Where-Object { Test-Path -LiteralPath $_ }) | Should -BeExactly @()
+			Get-Installed $f | Should -BeExactly $before
+			$run.Stderr | Should -Match ([regex]::Escape("The home, desktop profile and updater cache were already purged. The CLI and its receipt remain."))
+			$run.Stderr | Should -Not -Match "Nothing (else )?was removed"
+		} finally {
+			$held.Dispose()
+		}
+	}
+
+	It "-Purge without -Uninstall is refused, saying it needs -Uninstall, and changes nothing" {
+		$f = New-InstalledFixture $work
+		$before = Get-Installed $f
+		$run = Invoke-Home0Installer $work $f.Env "-Purge"
+
+		$run.ExitCode | Should -Not -Be 0
+		$run.Stderr | Should -Match '-Purge[^\r\n]*-Uninstall|-Uninstall[^\r\n]*-Purge'
+		Get-Calls $f | Should -BeExactly @()
+		Get-Installed $f | Should -BeExactly $before
+		@($f.Data | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @("mine", "mine", "mine")
+	}
+
+	It "-Uninstall -Purge stops when pl reset refuses: the install, H, E and the updater cache all stay" {
+		$f = New-InstalledFixture $work
+		$before = Get-Installed $f
+		$f.Env.STUB_REFUSE = "1"
+		$run = Invoke-Home0Installer $work $f.Env "-Uninstall -Purge"
+
+		$run.ExitCode | Should -Not -Be 0
+		Get-Calls $f | Should -BeExactly @("reset --yes")
+		Get-Installed $f | Should -BeExactly $before
+		@($f.Data | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @("mine", "mine", "mine")
+		@($f.Neighbors | ForEach-Object { Get-Content -LiteralPath $_ }) | Should -BeExactly @(, "theirs" * 6)
+	}
+}

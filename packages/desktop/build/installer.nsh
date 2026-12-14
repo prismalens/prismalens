@@ -24,9 +24,8 @@
 ; Keep the updater's cached installer during an in-place upgrade.
 !macro customUnInstall
   ${IfNot} ${isUpdated}
-    Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
-    StrCpy $R9 "${APP_INSTALLER_STORE_FILE}" -14
-    RMDir "$LOCALAPPDATA\$R9"
+    ; AppInfo.updaterCacheDirName for @prismalens/desktop, never a sliced installer path.
+    RMDir /r "$LOCALAPPDATA\@prismalensdesktop-updater"
   ${EndIf}
 !macroend
 
