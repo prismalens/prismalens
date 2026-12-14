@@ -24,6 +24,8 @@ import {
 	AgentInstallService,
 } from "./agent-install.service.js";
 
+vi.setConfig({ testTimeout: 5_000 });
+
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 interface Entry {
