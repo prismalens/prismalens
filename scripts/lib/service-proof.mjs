@@ -83,7 +83,11 @@ const {
 	XDG_RUNTIME_DIR: _runtime,
 	...cliScratch
 } = scratch;
-Object.assign(process.env, cliScratch, { PRISMALENS_HOME: workspace });
+// The CLI writes its unit where the manager searches; the scratch XDG root is the service's alone.
+Object.assign(process.env, cliScratch, {
+	XDG_CONFIG_HOME: join(homedir(), ".config"),
+	PRISMALENS_HOME: workspace,
+});
 const unitDir = join(homedir(), ".config", "systemd", "user");
 const dropInDir = join(unitDir, `${UNIT}.d`);
 const dropIn = join(dropInDir, "service-proof.conf");
