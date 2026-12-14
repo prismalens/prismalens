@@ -146,7 +146,10 @@ export function updateActionFor(
 	if (typeof action === "string")
 		return {
 			kind: "download",
-			label: action,
+			label:
+				owner === "native-deb" && version
+					? `Download prismalens-app_${version}_amd64-unsigned.deb, quit PrismaLens and open the file in your software installer`
+					: action,
 			url: `${RELEASES_URL}/${version ? `tag/v${version}` : "latest"}`,
 		};
 	return {

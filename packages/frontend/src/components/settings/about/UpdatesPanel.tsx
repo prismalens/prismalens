@@ -7,7 +7,9 @@ import {
 	type UpdateInstallStatus,
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { Ring } from "@/components/shared/Ring";
 import { SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { useThreadFeed } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { copyPending } from "@/lib/clipboard";
+import { desktopBridge } from "@/lib/desktop";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { Markdown, type MarkdownComponents } from "@/lib/markdown-render";
 import { CommandLine } from "../AboutSettings";
@@ -49,6 +52,147 @@ const NOTES: MarkdownComponents = {
 
 const aboutKey = () => orpc.settings.about.get.queryKey();
 
+export function useDesktopUpdate(about?: About) {
+	const client = useQueryClient();
+	const invoke =
+		about?.channel === "electron" ? desktopBridge()?.update : undefined;
+	const channel = about?.updateChannel?.current;
+	const queryKey = ["desktop-update", channel];
+	const action = useMutation({
+		mutationFn: async (command: "check" | "restart") =>
+			invoke?.(command) ?? null,
+		onSuccess(next) {
+			client.setQueryData(queryKey, next);
+			void client.invalidateQueries({ queryKey: aboutKey() });
+		},
+	});
+	const status = useQuery({
+		queryKey,
+		enabled: !!invoke,
+		queryFn: () => invoke?.("status") ?? null,
+		retry: false,
+		refetchInterval: ({ state }) => {
+			if (!state.data) return false;
+			return state.data.phase === "downloading" ||
+				state.data.phase === "checking" ||
+				action.isPending
+				? 1500
+				: 10_000;
+		},
+	});
+	const state = status.data;
+	if (!invoke || !state || !about || state.channel !== channel) return null;
+	const { update } = about;
+	const downloading = state.phase === "downloading";
+	const checking =
+		!downloading &&
+		(state.phase === "checking" ||
+			(action.isPending && action.variables === "check"));
+	const ready = state.phase === "ready";
+	const useCached = state.phase === "idle" && !state.version;
+	const failed =
+		status.isError ||
+		action.isError ||
+		state.phase === "failed" ||
+		(useCached && update.check === "failed");
+	const version =
+		state.version ?? (useCached && update.available ? update.latest : null);
+	const matches = version && version === update.latest;
+	const points = update.notes
+		?.split(/^#{1,6} Highlights\s*$/im)
+		.at(-1)
+		?.split(/^(?:#|Plus \d+ |Full changelog)/m)[0];
+	const highlights =
+		matches &&
+		points
+			?.split("\n")
+			.filter((line) => /^[-*+]\s+\S/.test(line))
+			.slice(0, 5)
+			.join("\n");
+	function label() {
+		if (checking) return "Checking for updates";
+		if (failed) {
+			if (ready) return "Couldn’t restart to update";
+			if (status.isError) return "Couldn’t read update status";
+			return state?.version ? "Download failed" : "Couldn’t check for updates";
+		}
+		if (downloading) return `Downloading PrismaLens ${version}`;
+		if (ready) return `PrismaLens ${version} is ready`;
+		if (version) return `PrismaLens ${version} is available`;
+		if (about?.updateChannel?.leavingNightly)
+			return "Waiting for the next stable";
+		return state?.phase === "current"
+			? `Up to date on ${channel}`
+			: "Check for updates";
+	}
+	return (
+		<SettingRow
+			label={
+				<span role="status" className="wrap-anywhere">
+					{label()}
+				</span>
+			}
+			testId="desktop-update"
+			description={<span>You have {about.version}</span>}
+			below={
+				<>
+					{failed && !checking && (
+						<p role="status" className="text-body text-text-2 wrap-anywhere">
+							{state.reason ?? "Check your connection and try again."}
+						</p>
+					)}
+					{ready && (
+						<p className="text-body text-text-2">
+							Restart now, or quit when no threads are running. Either installs
+							the update.
+						</p>
+					)}
+					{highlights && (
+						<div className="text-body text-text-2 wrap-anywhere [&_ul]:list-disc [&_ul]:pl-5">
+							<Markdown components={NOTES}>{highlights}</Markdown>
+						</div>
+					)}
+					{matches && update.releaseNotesUrl && (
+						<a
+							className="inline-flex min-h-6 items-center gap-1 text-body text-accent hover:underline"
+							href={update.releaseNotesUrl}
+							target="_blank"
+							rel="noreferrer"
+						>
+							Release notes <ExternalLink aria-hidden className="size-3" />
+						</a>
+					)}
+				</>
+			}
+		>
+			{checking || downloading ? (
+				<Ring />
+			) : (
+				<ActionButton
+					action="setting.updateDesktop"
+					ctx={{
+						link: "#desktop-update",
+						facts: {},
+						updateDesktop: () =>
+							action.mutateAsync(ready ? "restart" : "check"),
+					}}
+					size="sm"
+					variant="secondary"
+					disabled={action.isPending}
+				>
+					{ready
+						? "Restart to update"
+						: failed
+							? "Retry"
+							: version
+								? "Download update"
+								: "Check now"}
+				</ActionButton>
+			)}
+		</SettingRow>
+	);
+}
+
 /** About → Updates: Notify me, Install when idle, or Never check. Host only. */
 export function UpdatesRow({ about }: { about: About }) {
 	const queryClient = useQueryClient();
@@ -67,9 +211,11 @@ export function UpdatesRow({ about }: { about: About }) {
 					? "Only the computer running PrismaLens can change this."
 					: about.update.disabledBy
 						? `${about.update.disabledBy} turns the check off`
-						: idleBlocked
-							? `Install when idle: ${blockedWords(idleBlocked)}`
-							: "Installs never interrupt a run"
+						: about.channel === "electron"
+							? "Notify me checks for releases without downloading them."
+							: idleBlocked
+								? `Install when idle: ${blockedWords(idleBlocked)}`
+								: "Installs never interrupt a run"
 			}
 			testId="about-updates-row"
 		>

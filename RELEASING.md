@@ -58,8 +58,9 @@ A minor (`0.N.0`) happens only when a maintainer changes the `always-bump-patch`
 A major release is not decided. `1.0.0` is a deliberate stability promise, set out in [VERSIONING.md](VERSIONING.md).
 
 ## 6. Nightly
-- Each night whose proofs pass, `.github/workflows/nightly.yml` publishes main's head as `<next patch>-nightly.<YYYYMMDD>.<run number>` (`scripts/nightly-version.mjs`), ordered above the newest published nightly. It is drafted as a GitHub prerelease that is never marked latest, gets the five standalone archives and `SHA256SUMS`, then publishes. `scripts/release-complete.mjs --public` then downloads it with no token and hashes every archive. A night with no new commits publishes nothing, and a re-run computes the same version and publishes the draft it finds.
-- Nightlies are never on npm, which carries stable launchers only. `pl upgrade --channel nightly` switches an npm install to the newest nightly's archive, and `--channel stable` switches it back, refusing when the workspace database is newer than the target. The installers, Homebrew and Scoop stay on stable, and there is no nightly desktop build.
+- After proofs pass, `.github/workflows/nightly.yml` publishes new main commits as `<next patch>-nightly.<YYYYMMDD>.<run number>` (`scripts/nightly-version.mjs`). Reruns reuse the draft prerelease with desktop builds, standalone archives and `SHA256SUMS`. Never mark it latest. `scripts/release-complete.mjs --public` verifies anonymous downloads.
+- npm carries stable launchers. `pl upgrade --channel nightly` selects a nightly archive. Desktop and script installs can follow nightly; Homebrew and Scoop have separate nightly packages. Selecting Stable on a nightly waits for a newer stable release, not a downgrade.
+- For in-app updates use the Windows installer or Linux AppImage. In About, download and restart or quit while idle. On macOS, verify the disk image in the app and replace it in Finder. On Debian, download and install the new DEB. ZIP and package-manager installs follow their owner's instructions.
 - `scripts/prune-nightlies.mjs` keeps the newest 10 nightly prereleases. It never deletes a stable release, a draft or a tag a published npm launcher names; `--dry-run` prints what it would delete.
 
 Two repository variables switch it on, under Settings, Secrets and variables, Actions, Variables:

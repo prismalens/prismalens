@@ -126,7 +126,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
-import { finishDownload, openUpdateOffer } from "./offer.js";
+import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import { pruneInstalledUpdate, updaterCache } from "./pending-update.js";
 import {
@@ -181,6 +181,7 @@ import { trayStatus } from "./tray.js";
 import {
 	checkUpdate,
 	type DownloadedUpdate,
+	nativeInstallAvailable,
 	type Update,
 	type UpdateCheck,
 } from "./updates.js";
@@ -324,6 +325,7 @@ function updateChannel(): UpdateChannel {
 	);
 }
 
+let savingImage: { channel: UpdateChannel; version: string } | undefined;
 const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 	check: () => checkRelease(false),
 	channel: () => updateChannel(),
@@ -358,7 +360,8 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 		return response === 0;
 	},
 	copyCommand: (command) => clipboard.writeText(command),
-	downloadDmg: async (image) => {
+	downloadDmg: async (image, version) => {
+		if (savingImage) return;
 		const channel = updateChannel();
 		const { response } = await showBox({
 			title: TITLE,
@@ -367,7 +370,8 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 			buttons: ["Download", "Cancel"],
 			cancelId: 1,
 		});
-		if (response !== 0 || channel !== updateChannel()) return;
+		if (response !== 0 || channel !== updateChannel() || savingImage) return;
+		savingImage = { channel, version };
 		try {
 			const file = await downloadDmg(image, app.getPath("downloads"), session);
 			shell.showItemInFolder(file);
@@ -383,6 +387,8 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 				message: "Couldn’t download the update",
 				detail: String(error),
 			});
+		} finally {
+			savingImage = undefined;
 		}
 	},
 	openExternal: (url) => shell.openExternal(url),
@@ -1143,32 +1149,21 @@ async function checkRelease(download = true): Promise<UpdateCheck> {
 	return { kind: "failed" };
 }
 
-function prepareRestart(found: Update, interactive = false): void {
-	if (
-		downloadedUpdate?.version !== found.version ||
-		downloadedUpdate.channel !== found.channel
-	) {
+const updateSession = createUpdateSession({
+	channel: updateChannel,
+	check: () => checkUpdate(appOwner(), updateChannel(), true),
+	quitting: () => quitting,
+	publish(found) {
+		downloadedUpdate?.setInstallOnQuit(false);
 		downloadedUpdate = null;
+		offerIo.publish(found);
+	},
+	stage({ version, channel, url }, download) {
+		download.setInstallOnQuit(true);
+		downloadedUpdate = { ...download, version, channel, url };
 		refreshTray();
-	}
-	void finishDownload(found, {
-		isCurrent: () => !quitting && updateChannel() === found.channel,
-		publish: offerIo.publish,
-		stage: (download) => {
-			download.setInstallOnQuit(true);
-			downloadedUpdate = {
-				...download,
-				channel: found.channel,
-				version: found.version,
-				url: found.url,
-			};
-			refreshTray();
-		},
-		showFailure: interactive
-			? (message, detail) => void showBox({ title: TITLE, message, detail })
-			: undefined,
-	});
-}
+	},
+});
 
 async function confirmUpdateRestart(): Promise<void> {
 	const prepared = downloadedUpdate;
@@ -1177,12 +1172,12 @@ async function confirmUpdateRestart(): Promise<void> {
 		title: TITLE,
 		message: `Install update ${prepared.version} and restart PrismaLens?`,
 		detail:
-			"Running threads will be interrupted and resume after the restart." +
+			"Restarting interrupts running threads. They may need to be resumed manually." +
 			(process.platform === "win32"
 				? " The installer is unsigned. If SmartScreen appears, select More info → Run anyway if offered."
 				: ""),
-		buttons: ["Cancel", "Restart"],
-		defaultId: 1,
+		buttons: ["Cancel", "Install and restart"],
+		defaultId: 0,
 		cancelId: 0,
 	});
 	if (
@@ -1210,13 +1205,14 @@ async function confirmUpdateRestart(): Promise<void> {
 }
 
 async function smokeNativeUpdate(control: string): Promise<void> {
-	const { log, expected, journey, checkNightlyPromotion } = JSON.parse(
+	const { log, expected, journey, checkNightlyPromotion, about } = JSON.parse(
 		readFileSync(control, "utf8"),
 	) as {
 		log: string;
 		expected: string;
 		journey?: { ready: string; restart: string; finish: string };
 		checkNightlyPromotion?: boolean;
+		about?: "quit" | "restart";
 	};
 	process.env.PRISMALENS_HOME = path.dirname(control);
 	delete process.env.PRISMALENS_UPDATE_CHANNEL;
@@ -1265,6 +1261,78 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 		if (promotion.kind !== "found" || promotion.update.version !== expected)
 			return fail(`Nightly promotion returned ${JSON.stringify(promotion)}`);
 		report(`nightly check offered promoted stable ${expected}`);
+	}
+	if (about) {
+		await boot();
+		if (!owned) return fail("About requires the installed app's own backend");
+		smokeControl = {
+			emit() {},
+			async ask({ message, buttons }) {
+				if (
+					message !== `Install update ${expected} and restart PrismaLens?` ||
+					!isDeepStrictEqual(buttons, ["Cancel", "Install and restart"]) ||
+					about !== "restart"
+				) {
+					fail(`Unexpected update dialog: ${message}`);
+					return 0;
+				}
+				report(`confirmed restart ${expected}`);
+				return 1;
+			},
+		};
+		if (
+			(await firstRunPending(sessionFetch, baseUrl)) &&
+			!(await skipFirstRun(sessionFetch, baseUrl))
+		)
+			return fail("Could not skip first run before opening About");
+		openMain("/settings?tab=about");
+		if (!window) return fail("No About window");
+		const page = window.webContents;
+		const deadline = Date.now() + 120_000;
+		let requested = false;
+		let last = "";
+		while (Date.now() < deadline) {
+			await delay(250);
+			if (page.isLoadingMainFrame()) continue;
+			const row = await page.executeJavaScript(`(() => {
+				const row = document.querySelector('[data-testid="desktop-update"]');
+				const button = row?.querySelector('button:enabled');
+				return { text: row?.innerText ?? '', button: button?.innerText };
+			})()`);
+			last = row.text;
+			if (
+				!requested &&
+				(row.button === "Download update" || row.button === "Check now")
+			) {
+				requested = true;
+				await page.executeJavaScript(
+					`document.querySelector('[data-testid="desktop-update"] button:enabled').click()`,
+				);
+			} else if (
+				requested &&
+				row.button === "Restart to update" &&
+				last.includes(`PrismaLens ${expected} is ready`)
+			) {
+				const staged = downloadedUpdate;
+				if (staged?.version !== expected || staged.channel !== updateChannel())
+					return fail("Wrong staged release");
+				report(`offered ${expected} on ${staged.channel}`);
+				report(`downloaded ${expected}`);
+				report(
+					`About ${about} ${version} -> ${expected} on ${staged.channel} (${appOwner()})`,
+				);
+				if (about === "quit") {
+					app.once("quit", () => report(`${quitGuard.decision} quit`));
+					app.quit();
+				} else {
+					await page.executeJavaScript(
+						`document.querySelector('[data-testid="desktop-update"] button:enabled').click()`,
+					);
+				}
+				return;
+			} else if (row.button === "Retry") return fail(last);
+		}
+		return fail(`About update timed out: ${last}`);
 	}
 	const result = await checkRelease();
 	if (
@@ -1692,7 +1760,10 @@ function buildTray(): void {
 						? [
 								{
 									label: `Download PrismaLens ${update.version}…`,
-									click: () => void openUpdate(update),
+									click: () =>
+										nativeInstallAvailable(appOwner())
+											? void checkForUpdatesNow()
+											: void openUpdate(update),
 								},
 							]
 						: []),
@@ -1781,10 +1852,11 @@ const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** "Check for Updates…" (tray, macOS menu): always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
-	const result = await checkRelease();
+	const result = await updateSession.run(
+		(message, detail) => void showBox({ title: TITLE, message, detail }),
+	);
 	if (result.kind === "found") {
-		if (result.update.download) prepareRestart(result.update, true);
-		else void openUpdate(result.update, true);
+		if (!result.update.download) void openUpdate(result.update, true);
 		return;
 	}
 	await showNoUpdate(result);
@@ -1816,25 +1888,42 @@ function startUpdateChecks(): void {
 	if (!app.isPackaged || updateCheckDisabledBy(process.env)) return;
 	const current = app.getVersion();
 	const check = async () => {
-		const result = await checkRelease();
-		// A failed lookup keeps the last offer; only an answer replaces it.
-		if (result.kind === "failed") return;
-		const found = result.kind === "found" ? result.update : null;
 		const known = update;
-		// Replaced whole, so a channel switched since the last check drops that channel's offer.
-		update = found;
-		refreshTray();
-		if (found?.download) {
-			prepareRestart(found);
+		const result = await updateSession.scheduled(
+			async () => {
+				const response = await fetch(`${baseUrl}/api/settings/about`, {
+					headers: { authorization: `Bearer ${deviceToken}` },
+					signal: AbortSignal.timeout(30_000),
+				});
+				if (!response.ok)
+					throw new Error(`Update settings: ${response.status}`);
+				return response.json();
+			},
+			() => checkRelease(false),
+		);
+		if (result?.kind !== "found") return;
+		const found = result.update;
+		if (
+			!found.download &&
+			found.channel === updateChannel() &&
+			!downloadedUpdate
+		)
+			offerIo.publish(found);
+		if (
+			found.download ||
+			found.channel !== updateChannel() ||
+			found.version === known?.version
+		)
 			return;
-		}
-		if (!found || found.version === known?.version) return;
 		notify(
 			{
 				title: `PrismaLens ${found.version} is available`,
 				body: `You have ${current}. Click to download the new version.`,
 			},
-			() => void openUpdate(found),
+			() =>
+				nativeInstallAvailable(appOwner())
+					? openWindow("/settings?tab=about")
+					: void openUpdate(found),
 		);
 	};
 	setInterval(() => void check(), UPDATE_EVERY_MS);
@@ -1937,6 +2026,30 @@ if ("refused" in desktopHome) {
 			event.sender === window?.webContents &&
 			event.senderFrame?.origin === new URL(baseUrl).origin;
 		event.returnValue = own ? (terminalKey ?? null) : null;
+	});
+	ipcMain.handle("prismalens:update", async (event, action: unknown) => {
+		if (
+			!window ||
+			!trustedSender(event, window.webContents, baseUrl) ||
+			!owned ||
+			!app.isPackaged ||
+			quitting ||
+			updateCheckDisabledBy(process.env) ||
+			!pickFolderAvailable(baseUrl, connection !== null)
+		)
+			return null;
+		const diskImage = appOwner() === "native-dmg";
+		if (!diskImage && !nativeInstallAvailable(appOwner())) return null;
+		if (savingImage && savingImage.channel === updateChannel())
+			return { phase: "downloading", ...savingImage };
+		if (action === "check") {
+			const result = await updateSession.run();
+			if (diskImage && result.kind === "found")
+				await openUpdate(result.update, true);
+		} else if (action === "restart" && !diskImage) {
+			await confirmUpdateRestart();
+		} else if (action !== "status") return null;
+		return updateSession.status();
 	});
 	ipcMain.handle(PICK_FOLDER_CHANNEL, async (event) => {
 		// The main window, or first run's small window: either may add a folder.

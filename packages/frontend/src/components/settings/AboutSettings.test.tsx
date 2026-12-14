@@ -83,21 +83,38 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
+const queries = vi.hoisted(() => ({
+	clear: () => {},
+	refreshDesktop: async () => {},
+}));
+
 vi.mock("@tanstack/react-query", async (original) => {
 	const actual = await original<typeof import("@tanstack/react-query")>();
 	const client = new actual.QueryClient();
+	queries.clear = () => client.clear();
+	queries.refreshDesktop = () =>
+		client.refetchQueries({ queryKey: ["desktop-update"] });
+	const { useQuery: runQuery } = actual;
 	return {
 		...actual,
-		useQuery: (options?: { queryKey?: unknown[]; enabled?: boolean }) => ({
-			data:
-				options?.queryKey?.[0] !== "orphans"
-					? about.current
-					: options.enabled === false
-						? undefined
-						: { bytes: storage.preview.bytes, skipped: [SKIPPED] },
-			isError: false,
-			refetch: vi.fn(),
-		}),
+		useQuery: (options?: { queryKey?: unknown[]; enabled?: boolean }) => {
+			const head = options?.queryKey?.[0];
+			if (typeof head === "string" && head !== "orphans")
+				return runQuery(
+					options as Parameters<typeof actual.useQuery>[0],
+					client,
+				);
+			return {
+				data:
+					head !== "orphans"
+						? about.current
+						: options?.enabled === false
+							? undefined
+							: { bytes: storage.preview.bytes, skipped: [SKIPPED] },
+				isError: false,
+				refetch: vi.fn(),
+			};
+		},
 		// A real mutation, so pending, success and failure follow the call.
 		useMutation: (
 			options: Parameters<typeof actual.useMutation>[0],
@@ -107,7 +124,8 @@ vi.mock("@tanstack/react-query", async (original) => {
 			return isPrefs ? { ...real, error: mutation.error } : real;
 		},
 		useQueryClient: () => ({
-			setQueryData: vi.fn(),
+			setQueryData: (key: readonly unknown[], value: unknown) =>
+				client.setQueryData(key, value),
 			cancelQueries: vi.fn(async () => {}),
 			invalidateQueries: storage.invalidate,
 		}),
@@ -142,6 +160,7 @@ beforeEach(() => {
 	storage.clean.mockReset();
 	storage.invalidate.mockReset();
 	storage.preview.bytes = 0;
+	queries.clear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -274,11 +293,7 @@ describe("AboutSettings release channel", () => {
 			"Tested releases. Nightly gets a build of main each night its checks pass",
 		],
 		["nightly", "npm", "A build of main each night its checks pass"],
-		[
-			"nightly",
-			"electron",
-			"A build of main each night its checks pass. Check for Updates… in the tray or app menu opens this computer's installer download",
-		],
+		["nightly", "electron", "A build of main each night its checks pass"],
 	])(
 		"explains the %s channel on an unblocked %s copy in the hint",
 		async (current, installedWith, hint) => {
@@ -691,5 +706,213 @@ describe("AboutSettings storage", () => {
 		expect(container.textContent).not.toContain(SKIPPED.path);
 		expect(container.textContent).not.toContain(SKIPPED.command);
 		expect(storage.clean).toHaveBeenCalledTimes(0);
+	});
+});
+
+describe("AboutSettings desktop update", () => {
+	type DesktopState = {
+		phase: "idle" | "checking" | "downloading" | "ready" | "failed" | "current";
+		channel: "stable" | "nightly";
+		version?: string;
+		reason?: string;
+	};
+
+	const RELEASE =
+		"https://github.com/prismalens/prismalens/releases/tag/v0.6.0";
+	const HIGHLIGHTS = [
+		"Verified update feeds before downloading",
+		"Bounded service logs",
+		"Restored window bounds",
+		"Shared storage cleanup",
+		"Windows notifications keep shortcuts",
+		"Sixth highlight stays on the release page",
+	];
+	const NOTES = `## Highlights\n\n${HIGHLIGHTS.map((h) => `- ${h}`).join("\n")}\n`;
+
+	const desktopAbout = {
+		...baseAbout,
+		version: "0.5.11",
+		channel: "electron",
+		build: null,
+		updateAction: {
+			kind: "download",
+			label: "Download PrismaLens 0.6.0",
+			url: RELEASE,
+		},
+		update: {
+			check: "checked",
+			available: true,
+			latest: "0.6.0",
+			checkedAt: "2026-12-14T12:00:00.000Z",
+			disabledBy: null,
+			releaseNotesUrl: RELEASE,
+			notes: NOTES,
+			publishedAt: "2026-12-14T09:00:00.000Z",
+		},
+		updateChannel: {
+			current: "stable",
+			fromEnv: false,
+			nightlyBlockedBy: null,
+			leavingNightly: null,
+		},
+		upgradeCommand: "",
+		uninstallCommand: "",
+		runtime: { node: "24.14.0", os: "Windows", platform: "win32", arch: "x64" },
+	};
+
+	const update =
+		vi.fn<
+			(action: "status" | "check" | "restart") => Promise<DesktopState | null>
+		>();
+	const answer = (
+		status: DesktopState | null,
+		after: DesktopState | null = status,
+	) =>
+		update.mockImplementation(async (action) =>
+			action === "status" ? status : after,
+		);
+
+	beforeEach(() => {
+		update.mockReset();
+		about.current = desktopAbout;
+		vi.stubGlobal("prismalensDesktop", { update });
+	});
+
+	const render = () =>
+		act(async () => root.render(createElement(AboutSettings)));
+	const buttons = (label: string) =>
+		Array.from(container.querySelectorAll("button")).filter(
+			(b) => b.textContent?.trim() === label,
+		);
+	const shows = (text: string) =>
+		act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+	const press = async (label: string) => {
+		await act(() => vi.waitFor(() => expect(buttons(label)).toHaveLength(1)));
+		await act(async () => buttons(label)[0]?.click());
+	};
+	const shownHighlights = () =>
+		Array.from(container.querySelectorAll("li"), (e) =>
+			e.textContent?.trim(),
+		).filter((text) => HIGHLIGHTS.includes(text ?? ""));
+
+	it("asks for status on mount and Download update sends check, then shows the download", async () => {
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "downloading", channel: "stable", version: "0.6.0" },
+		);
+		await render();
+		await act(() =>
+			vi.waitFor(() => expect(buttons("Download update")).toHaveLength(1)),
+		);
+		expect(update.mock.calls).toEqual([["status"]]);
+		await press("Download update");
+		await shows("Downloading PrismaLens 0.6.0");
+		expect(update.mock.calls).toEqual([["status"], ["check"]]);
+		expect(buttons("Download update")).toHaveLength(0);
+	});
+
+	it("shows the version of a download already running on mount", async () => {
+		answer({ phase: "downloading", channel: "stable", version: "0.6.1" });
+		await render();
+		await shows("Downloading PrismaLens 0.6.1");
+		expect(update.mock.calls).toEqual([["status"]]);
+		expect(buttons("Download update")).toHaveLength(0);
+	});
+
+	it("Restart to update sends restart", async () => {
+		answer({ phase: "ready", channel: "stable", version: "0.6.0" });
+		await render();
+		await press("Restart to update");
+		expect(update.mock.calls).toEqual([["status"], ["restart"]]);
+	});
+
+	it("shows why the update failed and Retry sends check", async () => {
+		const reason = "The update feed signature is invalid.";
+		answer(
+			{ phase: "failed", channel: "stable", reason },
+			{ phase: "downloading", channel: "stable", version: "0.6.0" },
+		);
+		await render();
+		await shows(reason);
+		await press("Retry");
+		await shows("Downloading PrismaLens 0.6.0");
+		expect(update.mock.calls).toEqual([["status"], ["check"]]);
+		expect(container.textContent).not.toContain(reason);
+	});
+
+	it("shows a cached check failure only until the bridge finds a release", async () => {
+		about.current = {
+			...desktopAbout,
+			update: { ...desktopAbout.update, check: "failed", available: false },
+		};
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "idle", channel: "stable", version: "0.6.1" },
+		);
+		await render();
+		await press("Retry");
+		await shows("PrismaLens 0.6.1 is available");
+		expect(buttons("Retry")).toHaveLength(0);
+	});
+
+	it("ignores cached availability when the bridge reports current", async () => {
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "current", channel: "stable" },
+		);
+		await render();
+		await press("Download update");
+		await shows("Up to date on stable");
+		expect(buttons("Download update")).toHaveLength(0);
+		expect(shownHighlights()).toEqual([]);
+	});
+
+	it("clears a failed manual check when a scheduled status refresh reports current", async () => {
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "failed", channel: "stable", reason: "Offline" },
+		);
+		await render();
+		await press("Download update");
+		await shows("Offline");
+		answer({ phase: "current", channel: "stable" });
+		await act(queries.refreshDesktop);
+		await shows("Up to date on stable");
+		expect(buttons("Retry")).toHaveLength(0);
+		expect(container.textContent).not.toContain("Offline");
+	});
+
+	it("keeps the download link and offers no update button when unsupported", async () => {
+		answer(null);
+		await render();
+		await act(() =>
+			vi.waitFor(() => expect(update.mock.calls).toEqual([["status"]])),
+		);
+		const link = Array.from(container.querySelectorAll("a")).find(
+			(anchor) => anchor.textContent?.trim() === "Open download page",
+		);
+		expect(link?.getAttribute("href")).toBe(RELEASE);
+		expect(
+			["Download update", "Restart to update", "Retry"].filter(
+				(label) => buttons(label).length > 0,
+			),
+		).toEqual([]);
+	});
+
+	it("lists the first five of six release note bullets for the matching version", async () => {
+		answer({ phase: "ready", channel: "stable", version: "0.6.0" });
+		await render();
+		await shows("Restart to update");
+		expect(shownHighlights()).toEqual(HIGHLIGHTS.slice(0, 5));
+		expect(container.textContent).not.toContain(HIGHLIGHTS[5]);
+	});
+
+	it("shows no release note bullets when the downloaded version is not the notes' version", async () => {
+		answer({ phase: "ready", channel: "stable", version: "0.6.1" });
+		await render();
+		await shows("Restart to update");
+		expect(
+			HIGHLIGHTS.filter((h) => container.textContent?.includes(h)),
+		).toEqual([]);
 	});
 });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { BrushCleaning, Link2, RotateCcw } from "lucide-react";
+import { BrushCleaning, Download, Link2, RotateCcw } from "lucide-react";
 import {
 	defineAction,
 	defineObject,
@@ -15,8 +15,17 @@ export type SettingCtx = {
 	link: string;
 	facts: Facts<"changed" | "linkable">;
 } & (
-	| { reset: () => void; clearCaches?: never }
-	| { clearCaches: () => Promise<unknown>; reset?: never }
+	| { reset: () => void; clearCaches?: never; updateDesktop?: never }
+	| {
+			clearCaches: () => Promise<unknown>;
+			reset?: never;
+			updateDesktop?: never;
+	  }
+	| {
+			updateDesktop: () => Promise<unknown>;
+			reset?: never;
+			clearCaches?: never;
+	  }
 );
 
 /** The setting object: the context its actions run with and the states they test. */
@@ -39,6 +48,15 @@ export const settingClearCaches = defineAction({
 	placement: "form",
 	target: (ctx) => ctx.link,
 	run: (ctx) => ctx.clearCaches?.(),
+});
+
+export const settingUpdateDesktop = defineAction({
+	id: "setting.updateDesktop",
+	label: "Update desktop app",
+	icon: Download,
+	placement: "form",
+	target: (ctx) => ctx.link,
+	run: (ctx) => ctx.updateDesktop?.(),
 });
 
 export const settingCopyLink = defineAction({
