@@ -369,7 +369,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
-	const { harnesses, effective, axes } = useAgentChoice();
+	const { harnesses, instances, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -1796,14 +1796,42 @@ export function ThreadPage({ id }: { id: string }) {
 		plain(lastSaid.text).includes(plain(fullCause))
 			? null
 			: fullCause;
+	const lastError = failedTurn
+		? run.events.findLast((event) => event.kind === "error")
+		: undefined;
+	const refusal =
+		lastError?.kind === "error" && lastError.message === inv.error
+			? lastError.acpRefusal
+			: undefined;
+	const fidelity = inv.report?.fidelity;
+	const failure = {
+		agent:
+			harness && inv.agentInstance
+				? {
+						...harness,
+						checked:
+							instances.find((instance) => instance.id === inv.agentInstance)
+								?.checked ?? null,
+					}
+				: harness,
+		error: inv.error,
+		failedAt: inv.completedAt,
+		adapterPath: refusal?.adapterPath,
+		runVersion: refusal
+			? refusal.version
+			: fidelity?.harness === inv.harness
+				? fidelity?.harnessVersion
+				: undefined,
+		cause,
+	};
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
 		(blocked && inv.scheduleId ? (
-			<ScheduledFailedDock cause={cause} scheduleId={inv.scheduleId} />
+			<ScheduledFailedDock {...failure} scheduleId={inv.scheduleId} />
 		) : (
 			<FailedDock
-				cause={cause}
+				{...failure}
 				onRetry={blocked ? undefined : retry}
 				pending={retrying}
 				signIn={signInOf(inv.error, harness?.loginHint)}
@@ -1922,7 +1950,7 @@ export function ThreadPage({ id }: { id: string }) {
 								}}
 							/>
 						</RewindRowsProvider>
-					) : (
+					) : failedTurn ? null : (
 						<p className="px-5 pt-6 text-body text-text-3">
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>

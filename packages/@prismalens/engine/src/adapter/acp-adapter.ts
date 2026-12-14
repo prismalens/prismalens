@@ -782,7 +782,7 @@ export class AcpAdapter {
 		failure?: RunFailure,
 		reopen?: { kind: ReopenRefusalKind; said: string },
 		refused?: boolean,
-	): CanonicalEvent {
+	): Extract<CanonicalEvent, { kind: "error" }> {
 		return {
 			kind: "error",
 			...this.base(),
@@ -831,12 +831,7 @@ export class AcpAdapter {
 		return { kind: "agent_quota", ...this.base(), ...quota };
 	}
 
-	/** What the agent sent that this host does not know: a newer protocol, or an update kind (#1101). */
-	agentDrift(drift: {
-		protocol?: { agent: number; host: number };
-		update?: string;
-		text?: string;
-	}): CanonicalEvent {
+	agentDrift(drift: { update: string; text?: string }): CanonicalEvent {
 		return { kind: "agent_drift", ...this.base(), ...drift };
 	}
 

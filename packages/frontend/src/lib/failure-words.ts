@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessStatus, ThreadRow } from "@prismalens/contracts";
+import { agentFacts } from "./agent-facts";
 import { firstClause } from "./incident-board";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";
 
@@ -23,6 +25,56 @@ export interface FailureWords {
 export function failureSource(words: FailureWords): StopSource {
 	if (words.cause) return stopCause(words.cause).source;
 	return words.ours ? "prismalens" : "agent";
+}
+
+const ACP_REFUSAL =
+	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
+
+export function threadFailureLine({ error, harness }: ThreadRow): string {
+	if (!error?.trim()) return "Run failed";
+	if (ACP_REFUSAL.test(error))
+		return `${agentFacts(harness)?.label ?? "Agent"} version is incompatible`;
+	return failureWords(error).what.replace(/\.$/, "");
+}
+
+export function failedCheckLabel(checked: HarnessStatus["checked"]) {
+	return checked?.outcome === "failed-to-start" &&
+		ACP_REFUSAL.test(checked.detail)
+		? "Incompatible"
+		: "Not responding";
+}
+
+export function protocolRefusal(
+	agent: Pick<HarnessStatus, "id" | "label" | "tested">,
+	error: string | null | undefined,
+	version: string | null | undefined,
+	adapterPath?: string,
+) {
+	const match = error && ACP_REFUSAL.exec(error);
+	if (!match) return null;
+	const [, raw, received, expected] = match;
+	const name = agent.label;
+	const suffix = version ? ` ${version}` : "";
+	const adapter = agentFacts(agent.id)?.adapterPackage;
+	const location = adapterPath
+		? ` at ${adapterPath}${version ? ` (${version})` : ""}`
+		: suffix;
+	const speaker = adapter
+		? `${name}'s ACP adapter${location}`
+		: `${name}${suffix}`;
+	const source = received
+		? `${speaker} uses ${adapter ? "" : "ACP "}protocol ${received}`
+		: `${adapterPath ? speaker : name} returned no valid ACP protocol version`;
+	const what = `${source}; this PrismaLens supports ${expected}.`;
+	let next = "Update PrismaLens.";
+	if (adapter && adapterPath) {
+		next = "Update or remove that adapter to use the one PrismaLens ships.";
+	} else if (received && !adapter) {
+		if (Number(received) < Number(expected)) next = `Update ${name}.`;
+		else if (agent.tested?.version)
+			next = `Update PrismaLens, or install the ${name} version it was tested with (${agent.tested.version}).`;
+	}
+	return { raw, what, text: `${what} ${next}`, action: "Agent settings" };
 }
 
 const REFUSED_MODEL = /would not switch to (\S+?);|cannot take (\S+)$/;

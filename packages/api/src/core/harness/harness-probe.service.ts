@@ -90,6 +90,7 @@ export class HarnessProbeService {
 					outcome: result.outcome,
 					detail: result.detail,
 					version: result.version ?? null,
+					...(result.adapterPath ? { adapterPath: result.adapterPath } : {}),
 					companionVersion: result.companionVersion ?? null,
 					servedModel: result.servedModel ?? null,
 					...(result.fastModel ? { fastModel: result.fastModel } : {}),
@@ -99,7 +100,6 @@ export class HarnessProbeService {
 					images: result.images === true,
 					...(result.mcpHttp !== undefined ? { mcpHttp: result.mcpHttp } : {}),
 					sandbox: result.sandbox ?? null,
-					protocol: result.protocol ?? null,
 					account: result.account ?? null,
 					...(result.signInMethods
 						? { signInMethods: result.signInMethods }
@@ -117,6 +117,7 @@ export class HarnessProbeService {
 			detail: result.detail,
 			hard: result.hard,
 			version: result.version ?? null,
+			...(result.adapterPath ? { adapterPath: result.adapterPath } : {}),
 			companionVersion: result.companionVersion ?? null,
 			...(result.models?.length ? { models: result.models } : {}),
 			account: result.account ?? null,
@@ -132,7 +133,6 @@ export class HarnessProbeService {
 						efforts: result.efforts ?? null,
 						images: result.images === true,
 						sandbox: result.sandbox ?? null,
-						protocol: result.protocol ?? null,
 					}
 				: {}),
 		};

@@ -65,7 +65,12 @@ import {
 	useHarnessSettings,
 	useUpdateHarnessSettings,
 } from "@/lib/api/hooks";
-import { notSignedIn, signInNext } from "@/lib/failure-words";
+import {
+	failedCheckLabel,
+	notSignedIn,
+	protocolRefusal,
+	signInNext,
+} from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AgentInstances } from "./AgentInstances";
 import { AccountButtons, UpdateButton, useAgentCtx } from "./AgentLines";
@@ -123,7 +128,7 @@ export function agentState(h: HarnessStatus, model?: string | null): Word {
 	}
 	if (outcome === "sign-in-needed")
 		return { text: "Sign-in needed", tone: "warn" };
-	if (outcome) return { text: "Not responding", tone: "danger" };
+	if (outcome) return { text: failedCheckLabel(h.checked), tone: "danger" };
 	return { text: "Not checked yet", tone: "neutral" };
 }
 
@@ -181,6 +186,15 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 	const check = useCheckHarness();
 	if (isLoading) return <Loading rows={5} />;
 	const checked = agent?.checked;
+	const refusal =
+		agent && checked?.outcome === "failed-to-start"
+			? protocolRefusal(
+					agent,
+					checked.detail,
+					checked.version,
+					checked.adapterPath,
+				)
+			: null;
 	const rulesNote = agentFacts(id)?.permissionRulesNote;
 	const account = agent ? accountLine(agent) : null;
 	return (
@@ -238,14 +252,21 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 					</AgentSurface>
 					<div className="mb-6 flex flex-col gap-1 text-body text-text-2">
 						{checked && <CheckTimes agent={agent} />}
-						{checked && (
-							<p data-testid="agent-detail-check-line">
-								{checked.outcome !== "sign-in-needed"
-									? checked.detail
-									: checked.signInMethods?.length
-										? checked.signInMethods.join(", ")
-										: `${notSignedIn(agent.label).what} ${signInNext(agent, "Check")}`}
-							</p>
+						{refusal ? (
+							<>
+								<p data-testid="agent-detail-check-line">{refusal.text}</p>
+								<p className="text-text-3">{refusal.raw}</p>
+							</>
+						) : (
+							checked && (
+								<p data-testid="agent-detail-check-line">
+									{checked.outcome !== "sign-in-needed"
+										? checked.detail
+										: checked.signInMethods?.length
+											? checked.signInMethods.join(", ")
+											: `${notSignedIn(agent.label).what} ${signInNext(agent, "Check")}`}
+								</p>
+							)
 						)}
 						{account && (
 							<div
@@ -268,21 +289,6 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 									{checked.lastTry.detail} ·{" "}
 									{new Date(checked.lastTry.at).toLocaleString()}
 								</span>
-							</p>
-						)}
-						{checked?.protocol && (
-							<p
-								className="flex items-center gap-1.5"
-								data-testid="agent-detail-protocol"
-							>
-								<Mark
-									id="drift"
-									state="protocol"
-									word={`Protocol v${checked.protocol.agent}`}
-								/>
-								Speaks protocol v{checked.protocol.agent}; PrismaLens knows v
-								{checked.protocol.host}. Runs go on, and updates PrismaLens does
-								not know show in the thread as plain rows.
 							</p>
 						)}
 						{agent.installed ? (

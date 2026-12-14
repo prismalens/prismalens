@@ -12,7 +12,11 @@ import type {
 	ToolCallStatus,
 	ToolKind,
 } from "@agentclientprotocol/sdk/unstable";
-import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
+import { RequestError } from "@agentclientprotocol/sdk/unstable";
+import {
+	acpVersionError,
+	CLIENT_PROTOCOL_VERSION,
+} from "@prismalens/agent-host";
 import type {
 	Artifact,
 	AskWhy,
@@ -427,6 +431,15 @@ export class AcpRpcError extends Error {
 	}
 }
 
+export class AcpVersionRefused extends Error {
+	constructor(
+		message: string,
+		readonly version?: string,
+	) {
+		super(message);
+	}
+}
+
 export type AcpAgentInfo = Partial<
 	Pick<NonNullable<InitializeResponse["agentInfo"]>, "name" | "version">
 >;
@@ -678,8 +691,6 @@ export class AcpSession {
 	/** This turn's `tool_call` announcements by id, for an ask that carries only the id (#848, OBJ-011). */
 	private readonly toolCalls = new Map<string, Record<string, unknown>>();
 	agent: AcpAgentInfo = {};
-	/** The protocol version the agent answered `initialize` with; null before it answered. */
-	agentProtocolVersion: number | null = null;
 	authMethods: AcpAuthMethod[] = [];
 	/** What `session/new` offered in its `model` config option; empty when nothing. */
 	models: AcpOfferedModel[] = [];
@@ -821,7 +832,7 @@ export class AcpSession {
 		const init = (await this.request(
 			"initialize",
 			{
-				protocolVersion: PROTOCOL_VERSION,
+				protocolVersion: CLIENT_PROTOCOL_VERSION,
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
 					// ACP RFD "Session Compaction": the agent reports its compactions as `compaction_update` (#1024).
@@ -835,9 +846,16 @@ export class AcpSession {
 			},
 			config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 		)) as InitializeResponse | null;
+		const versionError = acpVersionError(init?.protocolVersion);
+		if (versionError) {
+			await this.close();
+			const version = init?.agentInfo?.version;
+			throw new AcpVersionRefused(
+				versionError,
+				typeof version === "string" ? version : undefined,
+			);
+		}
 		this.agent = (init?.agentInfo ?? {}) as AcpAgentInfo;
-		this.agentProtocolVersion =
-			typeof init?.protocolVersion === "number" ? init.protocolVersion : null;
 		this.authMethods = Array.isArray(init?.authMethods)
 			? (init.authMethods as AcpAuthMethod[])
 			: [];
@@ -1483,7 +1501,7 @@ export class AcpSession {
 		} catch {
 			return;
 		}
-		if (msg.id !== undefined && msg.method) {
+		if (msg.id !== undefined && typeof msg.method === "string") {
 			this.onServerRequest(msg);
 		} else if (msg.id !== undefined) {
 			// Updates after the load answer are live unless their id is history, even in the same stdout chunk.
@@ -1784,14 +1802,7 @@ export class AcpSession {
 			this.onElicitation(msg);
 			return;
 		}
-		if (method.startsWith("fs/")) {
-			this.send({
-				jsonrpc: "2.0",
-				id: msg.id,
-				error: { code: -32601, message: "fs capability not offered" },
-			});
-			return;
-		}
-		this.send({ jsonrpc: "2.0", id: msg.id, result: {} });
+		const { code, message } = RequestError.methodNotFound(method);
+		this.send({ jsonrpc: "2.0", id: msg.id, error: { code, message } });
 	}
 }

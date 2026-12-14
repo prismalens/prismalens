@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
 import {
 	AGENT_REGISTRY,
 	AgentHostError,
@@ -80,6 +79,7 @@ import {
 	AcpSession,
 	type AcpSessionConfig,
 	type AcpStreamItem,
+	AcpVersionRefused,
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
@@ -795,6 +795,7 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 	args: string[];
 	runEnv: HarnessRunEnv;
 	launch: HarnessLaunch;
+	adapterPath?: string;
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
 } {
@@ -864,6 +865,9 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 		args: plan.args,
 		runEnv: plan.runEnv,
 		launch,
+		...(descriptor.adapterPackage && !launch.shipped
+			? { adapterPath: launch.command }
+			: {}),
 		...(opts.cleanProfile && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
@@ -1089,6 +1093,7 @@ async function* sessionRun(
 		env,
 		args,
 		launch,
+		adapterPath,
 		sessionMeta: cleanMeta,
 	} = prepareRunEnv({
 		...opts,
@@ -1749,17 +1754,6 @@ async function* sessionRun(
 		}
 		if (opts.agentInstance)
 			fidelity = { ...fidelity, agentInstance: opts.agentInstance };
-		// A newer agent keeps running; the thread says so once (#1101 protocol.drift).
-		if (
-			session.agentProtocolVersion !== null &&
-			session.agentProtocolVersion !== PROTOCOL_VERSION
-		)
-			yield adapter.agentDrift({
-				protocol: {
-					agent: session.agentProtocolVersion,
-					host: PROTOCOL_VERSION,
-				},
-			});
 		// A chosen model goes over the session's own option and must come back as asked,
 		// a reopened session included (R4.2); an env-named one the harness read itself (walk f18).
 		const chosenModel =
@@ -2550,6 +2544,16 @@ async function* sessionRun(
 		);
 	} catch (err) {
 		yield* leftovers();
+		if (err instanceof AcpVersionRefused) {
+			yield {
+				...adapter.error(err.message),
+				acpRefusal: {
+					...(adapterPath ? { adapterPath } : {}),
+					...(err.version ? { version: err.version } : {}),
+				},
+			};
+			return;
+		}
 		yield err instanceof ReopenRefused
 			? adapter.error(err.message, reopenFailure(err.refusal, keyed), {
 					kind: err.refusal.kind,

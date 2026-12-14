@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { accessSync, constants as fsConstants, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { shippedAdapter } from "@prismalens/agent-adapters";
 import {
 	HARNESS_AUTO_ORDER,
@@ -137,6 +137,16 @@ export function harnessLaunch(
 	const onPath = probe.isOnPath ?? isOnPath;
 	const shipped =
 		probe.shippedAdapter ?? (probe.isOnPath ? () => null : shippedAdapter);
+	const pathLaunch = (): HarnessLaunch | null => {
+		if (!d.binary) return null;
+		let command = d.binary;
+		if (d.adapterPackage && !probe.isOnPath) {
+			const selected = resolveOnPath(d.binary);
+			if (!selected) return null;
+			command = resolve(selected);
+		} else if (!onPath(d.binary)) return null;
+		return { command, args: [], env: {}, shipped: false };
+	};
 	if (probe.binaryPath) {
 		const canRun = probe.isExecutable ?? ((p: string) => isExecutableFile(p));
 		if (!canRun(probe.binaryPath)) return null;
@@ -149,14 +159,11 @@ export function harnessLaunch(
 			};
 		// The path is the agent's CLI; the adapter that drives it is ours, else one on PATH.
 		const script = d.adapterPackage ? shipped(d.adapterPackage) : null;
-		if (script) return shippedLaunch(script);
-		if (d.binary && onPath(d.binary))
-			return { command: d.binary, args: [], env: {}, shipped: false };
-		return null;
+		return script ? shippedLaunch(script) : pathLaunch();
 	}
 	if (!d.binary) return null;
-	if (onPath(d.binary))
-		return { command: d.binary, args: [], env: {}, shipped: false };
+	const selected = pathLaunch();
+	if (selected) return selected;
 	if (!d.adapterPackage || !d.companionBinary || !onPath(d.companionBinary))
 		return null;
 	const script = shipped(d.adapterPackage);

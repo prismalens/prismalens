@@ -32,6 +32,7 @@ import {
 	sweepStaleRunDirs,
 	versionOf,
 } from "./harness-doctor.js";
+import { samePath, stubPathAdapter } from "./__fixtures__/path-adapter.js";
 
 // This file's own os.tmpdir(), so another file's check in flight can't show up in it.
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
@@ -597,5 +598,23 @@ describe("probeHarness isolation (#1180 R1)", () => {
 		});
 		expect(result.outcome).toBe("answers-acp");
 		expect(recorded(dir)).toMatchObject({ meta: null, env: { OPENCODE_PURE: null } });
+	});
+});
+
+describe("probeHarness of a refused adapter on PATH (#1489)", () => {
+	it.each([
+		["claude-code", "claude-agent-acp", "claude"],
+		["codex", "codex-acp", "codex"],
+	] as const)("%s reports the adapter file it started", async (id, bin, cli) => {
+		const { dir, adapter } = stubPathAdapter(bin, cli);
+		try {
+			const result = await probeHarness(id);
+			expect.soft(result.outcome).toBe("failed-to-start");
+			expect.soft(result.version).toBe("9.8.7");
+			expect(samePath(result.adapterPath)).toBe(samePath(adapter));
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		}
 	});
 });

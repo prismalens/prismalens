@@ -142,10 +142,6 @@ export const FAKE_AGENT_PATH: string;
 export function loadSession(nameOrPath: string): FakeSession;
 export function mcpReplyJson(body: string, contentType: string): string;
 export function releaseDir(stateDir?: string): string;
-export function setFakeProtocolVersion(
-	version: number | null,
-	stateDir?: string,
-): void;
 export function releaseRun(key: string, stateDir?: string): void;
 /** How the fakes answer `session/load` and `session/resume`: an error, no answer, or as usual (#1334 L3-04). */
 export function setFakeOpenError(

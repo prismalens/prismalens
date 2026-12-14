@@ -1455,6 +1455,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("error"),
 			...StreamBaseShape,
 			message: z.string(),
+			acpRefusal: z
+				.object({
+					adapterPath: z.string().optional(),
+					version: z.string().optional(),
+				})
+				.optional(),
 			/** The provider stop this error was classified as (#1101); absent for any other failure. */
 			failure: RunFailureSchema.optional(),
 			/** The agent refused to reopen the stored session, so no prompt went out (#1334 L3-04). */
@@ -1884,17 +1890,11 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			account: z.string().max(320).optional(),
 		}),
 		z.object({
-			/**
-			 * The agent sent what this host does not know (#1101 protocol.drift): a newer protocol
-			 * version, or an update kind; the run goes on and the thread shows it as a plain row.
-			 */
+			/** Unknown updates on a supported protocol stay visible without stopping the run. */
 			kind: z.literal("agent_drift"),
 			...StreamBaseShape,
-			protocol: z
-				.object({ agent: z.number().int(), host: z.number().int() })
-				.optional(),
 			/** The update kind the host does not know. */
-			update: z.string().max(100).optional(),
+			update: z.string().max(100),
 			/** Any words the unknown update carried. */
 			text: z.string().max(4000).optional(),
 		}),

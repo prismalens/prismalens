@@ -162,7 +162,6 @@ describe("HarnessRefreshService (#1180 §1.4)", () => {
 			efforts: null,
 			images: false,
 			sandbox: null,
-			protocol: null,
 			account: null,
 		});
 		const before = models.checked("cursor");

@@ -120,6 +120,23 @@ describe("statusReason (#1101 category 2)", () => {
 		).toBe("The agent's API key was rejected");
 		expect(reason(null)).toBe("Run failed");
 	});
+
+	it.each([
+		[
+			"Unsupported ACP protocol version 2; expected 1",
+			"Claude Code version is incompatible",
+		],
+		[
+			"Unsupported ACP protocol version 0; expected 1",
+			"Claude Code version is incompatible",
+		],
+		["harness exceeded its wall clock (1800 s)", "The run hit its time limit"],
+	])("a failed Claude Code row with '%s' reads '%s'", (error, words) => {
+		const thread = { harness: "claude-code", error } as ThreadRow;
+		expect(statusReason(thread, { status: "failed" }, 0, fixedClock)).toBe(
+			words,
+		);
+	});
 });
 
 

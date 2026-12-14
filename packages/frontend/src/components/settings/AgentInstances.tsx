@@ -15,6 +15,7 @@ import {
 	useCreateAgentInstance,
 	useHarnesses,
 } from "@/lib/api/hooks";
+import { failedCheckLabel } from "@/lib/failure-words";
 import type { AgentCtx } from "./agent.actions";
 import { StagedCommand } from "./StagedCommand";
 import { StatePill, type Word } from "./source-words";
@@ -25,7 +26,7 @@ export function instanceState(i: AgentInstance): Word {
 	if (outcome === "answers-acp") return { text: "Ready", tone: "ok" };
 	if (outcome === "sign-in-needed")
 		return { text: "Sign-in needed", tone: "warn" };
-	if (outcome) return { text: "Not responding", tone: "danger" };
+	if (outcome) return { text: failedCheckLabel(i.checked), tone: "danger" };
 	return { text: "Not checked yet", tone: "neutral" };
 }
 

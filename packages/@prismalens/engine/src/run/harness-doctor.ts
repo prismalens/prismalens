@@ -18,7 +18,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
 import {
 	AGENT_REGISTRY,
 	AgentHostError,
@@ -75,6 +74,7 @@ export interface HarnessProbeResult {
 	hard: false;
 	/** The version the agent reported in `initialize`; null when it reported none. */
 	version?: string | null;
+	adapterPath?: string;
 	/** `<companion> --version` for a row whose adapter drives a separate CLI (#818). */
 	companionVersion?: string | null;
 	/** The models the harness itself offered on `session/new`; absent when it did not answer. */
@@ -94,8 +94,6 @@ export interface HarnessProbeResult {
 	sandbox?: SandboxChecks;
 	/** The agent pushed its sign-in: true when it says signed out; absent when it pushed none (#831). */
 	signedOut?: boolean;
-	/** The agent answered a protocol version this host does not speak; runs go on (#1101 protocol.drift). */
-	protocol?: { agent: number; host: number } | null;
 	/** The account the agent reported as signed in (#1171). */
 	account?: ProbeAccount | null;
 	/** Its sign-in methods, by name, when it asked for one. */
@@ -442,6 +440,7 @@ export async function probeHarness(
 			return {
 				id: harness,
 				...classify(probed),
+				...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 				hard: false,
 				// `initialize` may have answered before `session/new` asked for a sign-in.
 				...(probed.agentInfo?.version
@@ -474,6 +473,7 @@ export async function probeHarness(
 			detail: answeredDetail(harness, agent, launch.shipped),
 			hard: false,
 			version: agent.version,
+			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
 			...(models.length ? { models } : {}),
 			servedModel: selectedModel(options),
@@ -492,12 +492,6 @@ export async function probeHarness(
 				? { signInMethods: probed.authMethods.map((m) => m.name || m.id) }
 				: {}),
 			...(probed.account ? { account: probed.account } : {}),
-			...(probed.protocolVersion !== null &&
-			probed.protocolVersion !== PROTOCOL_VERSION
-				? {
-						protocol: { agent: probed.protocolVersion, host: PROTOCOL_VERSION },
-					}
-				: {}),
 		};
 		const gate = descriptor.providerAuth;
 		if (gate)

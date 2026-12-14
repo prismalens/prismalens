@@ -64,12 +64,10 @@ const stop = { Node: StopNode };
 /** What the agent sent that this host does not know, as a plain row: never dropped, never blocking (#1101). */
 function DriftNode({ event }: TranscriptNodeProps) {
 	if (event.kind !== "agent_drift") return null;
-	const look = markLook("drift", event.protocol ? "protocol" : "update");
+	const look = markLook("drift", "update");
 	const Icon = look.icon;
-	const line = event.protocol
-		? `The agent speaks protocol v${event.protocol.agent}; PrismaLens knows v${event.protocol.host}. Updates it does not know show as rows like this.`
-		: `${event.update ?? "An update"}${event.text ? "" : ", not known to PrismaLens"}`;
-	const raw = event.text ? `${event.update ?? ""} ${event.text}`.trim() : line;
+	const line = `${event.update}, not known to PrismaLens`;
+	const raw = event.text ? `${event.update} ${event.text}`.trim() : line;
 	return (
 		<Surface id="drift.row" ctx={{ text: raw, facts: {} }}>
 			<div

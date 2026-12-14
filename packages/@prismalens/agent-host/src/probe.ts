@@ -23,6 +23,13 @@ import { methods as unstable } from "@agentclientprotocol/sdk/unstable";
 /** The ACP major this client speaks; an agent that answers another is held (#1082). */
 export const CLIENT_PROTOCOL_VERSION: number = PROTOCOL_VERSION;
 
+export function acpVersionError(version: unknown): string | null {
+	if (version === CLIENT_PROTOCOL_VERSION) return null;
+	return typeof version === "number" && Number.isSafeInteger(version)
+		? `Unsupported ACP protocol version ${version}; expected ${CLIENT_PROTOCOL_VERSION}`
+		: `Missing or malformed ACP protocol version; expected ${CLIENT_PROTOCOL_VERSION}`;
+}
+
 import { type AgentChild, killProcessTree, spawnAgent } from "./process.js";
 import {
 	ACCESS_LEVELS,
@@ -394,14 +401,17 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		);
 		if (init === "died" || init === "timeout")
 			return ended(init, "initialize", budgets.initialize);
+		result.agentInfo =
+			init?.agentInfo && typeof init.agentInfo.version === "string"
+				? {
+						name: init.agentInfo.name,
+						title: init.agentInfo.title ?? null,
+						version: init.agentInfo.version,
+					}
+				: null;
+		const detail = acpVersionError(init?.protocolVersion);
+		if (detail) return { ...result, detail };
 		result.raw.initialize = init;
-		result.agentInfo = init.agentInfo
-			? {
-					name: init.agentInfo.name,
-					title: init.agentInfo.title ?? null,
-					version: init.agentInfo.version,
-				}
-			: null;
 		result.protocolVersion = init.protocolVersion;
 		result.authMethods = methodsOf(init.authMethods);
 		if (signedOut(init))

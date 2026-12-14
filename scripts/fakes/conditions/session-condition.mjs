@@ -6,11 +6,9 @@
 // showed (#1101): agent.runaway, budget.cap, protocol.drift, usage.telemetry. The server
 // runs the fakes from `node scripts/fakes/failure-case.mjs --install <bin-dir>`.
 //   PRISMALENS_HOME=<ws> node scripts/fakes/conditions/session-condition.mjs agent.runaway --url http://127.0.0.1:3410
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { threadPath } from "../../lib/thread-paths.mjs";
-import { setFakeProtocolVersion } from "../fake-acp-agent.mjs";
 import {
 	ACTIVE,
 	arg,
@@ -29,17 +27,6 @@ const kinds = (/** @type {any[]} */ evs) =>
 			evs.filter((e) => e.kind === k).length,
 		]),
 	);
-
-/** The protocol version the host speaks, read from the ACP SDK the engine uses. */
-async function hostProtocolVersion() {
-	const req = createRequire(
-		join(REPO_ROOT, "packages/@prismalens/engine/package.json"),
-	);
-	const m = await import(
-		pathToFileURL(req.resolve("@agentclientprotocol/sdk/unstable")).href
-	);
-	return /** @type {number} */ (m.PROTOCOL_VERSION);
-}
 
 /** The Claude Code row of agent-host's agent facts, which the fake answers as. */
 async function agentFacts() {
@@ -132,45 +119,33 @@ const CONDITIONS = {
 		};
 	},
 	async "protocol.drift"({ api }) {
-		const host = await hostProtocolVersion();
 		const facts = await agentFacts();
-		const stateDir = arg("--state-dir") ?? process.env.PRISMALENS_FAKES_STATE;
-		setFakeProtocolVersion(host + 1, stateDir);
-		try {
-			const id = await startThread(api, "protocol-drift", "Checkout 502s");
-			const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
-			const evs = await events(api, id);
-			const said = evs
-				.filter((e) => e.kind === "agent_step")
-				.map((e) => e.text)
-				.join("");
-			return {
-				simulator: "fake.protocol-drift",
-				observed: {
-					hostProtocolVersion: host,
-					agentProtocolVersion: host + 1,
-					knownTextShown: said.includes("pool limit change"),
-					completed: end.status === "completed",
-					protocolNotice: evs.some(
-						(e) => e.kind === "agent_drift" && e.protocol?.agent === host + 1,
-					),
-					driftRows: evs.filter((e) => e.kind === "agent_drift" && e.update)
-						.length,
-				},
-				detail: {
-					threadId: id,
-					agentFacts: facts,
-					unknownUpdates: ["plan_graph_update", "session_heartbeat"],
-					unknownContent: ["hologram"],
-					unknownToolKind: "teleport",
-					status: end.status,
-					lastTurnOutcome: end.lastTurnOutcome ?? null,
-					events: kinds(evs),
-				},
-			};
-		} finally {
-			setFakeProtocolVersion(null, stateDir);
-		}
+		const id = await startThread(api, "protocol-drift", "Checkout 502s");
+		const end = await waitFor(api, id, (r) => !ACTIVE.includes(r.status));
+		const evs = await events(api, id);
+		const said = evs
+			.filter((e) => e.kind === "agent_step")
+			.map((e) => e.text)
+			.join("");
+		return {
+			simulator: "fake.protocol-drift",
+			observed: {
+				knownTextShown: said.includes("pool limit change"),
+				completed: end.status === "completed",
+				driftRows: evs.filter((e) => e.kind === "agent_drift" && e.update)
+					.length,
+			},
+			detail: {
+				threadId: id,
+				agentFacts: facts,
+				unknownUpdates: ["plan_graph_update", "session_heartbeat"],
+				unknownContent: ["hologram"],
+				unknownToolKind: "teleport",
+				status: end.status,
+				lastTurnOutcome: end.lastTurnOutcome ?? null,
+				events: kinds(evs),
+			},
+		};
 	},
 	async "usage.telemetry"({ api }) {
 		const id = await startThread(api, "usage-telemetry", "Checkout 502s");
@@ -210,7 +185,7 @@ async function main() {
 	const play = condition ? CONDITIONS[condition] : undefined;
 	if (!play) {
 		console.log(
-			`Usage: session-condition.mjs <${Object.keys(CONDITIONS).join("|")}> --url <base> [--state-dir <fake state>]`,
+			`Usage: session-condition.mjs <${Object.keys(CONDITIONS).join("|")}> --url <base>`,
 		);
 		process.exitCode = condition ? 1 : 0;
 		return;

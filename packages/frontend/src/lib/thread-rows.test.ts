@@ -69,6 +69,22 @@ describe("thread rows (#1020)", () => {
 		expect(rowLine(row())).toBeNull();
 	});
 
+	it.each([
+		[
+			"Unsupported ACP protocol version 2; expected 1",
+			"Claude Code version is incompatible",
+		],
+		[
+			"Unsupported ACP protocol version 0; expected 1",
+			"Claude Code version is incompatible",
+		],
+		["usage limit", "usage limit"],
+	])("a failed Claude Code row with '%s' reads '%s'", (error, words) => {
+		expect(
+			rowLine(row({ status: "failed", harness: "claude-code", error })),
+		).toBe(words);
+	});
+
 	it("links each subject to its own page", () => {
 		expect(threadLink(row({ incidentId: "i1" }))).toEqual({
 			to: "/incidents/$id/conversation",

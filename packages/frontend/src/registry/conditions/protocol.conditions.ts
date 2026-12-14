@@ -16,16 +16,15 @@ export const protocolDrift = define.condition({
 	simulator: "fake.protocol-drift",
 	profile: {
 		session: "protocol-drift",
-		versionAhead: 1,
 	},
 	stage: {
 		run: "node scripts/fakes/conditions/session-condition.mjs protocol.drift --url {url}",
-		live: "the thread Checkout 502s from an agent a protocol version ahead",
+		live: "the thread Checkout 502s from an agent sending unknown updates",
 	},
 	measure: [
 		{
 			state:
-				"an unknown agent version is a non-blocking notice on the agent and the thread; each unknown update kind is a plain row, never dropped",
+				"each unknown update kind on a supported protocol is a plain row, and the thread completes",
 		},
 	],
 	verdict: "both",

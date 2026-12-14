@@ -88,14 +88,6 @@ const SandboxChecksSchema = /* @__PURE__ */ lazySchema(() =>
 	z.record(z.string(), SandboxCheckSchema),
 );
 
-/** The protocol versions an agent and this host speak, when they differ (#1101 protocol.drift). */
-export const AgentProtocolDriftSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		agent: z.number().int(),
-		host: z.number().int(),
-	}),
-);
-
 /** One value of the agent's `thought_level` option, with its own name; `default` marks the agent's current one. */
 export const EffortLevelSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -267,6 +259,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				detail: z.string(),
 				/** The version the agent reported; null when it reported none (#818 w5-31). */
 				version: z.string().nullable().default(null),
+				adapterPath: z.string().optional(),
 				/** The agent CLI's own version behind a shipped adapter, from `--version` (#818). */
 				companionVersion: z.string().nullable().default(null),
 				/** The model it reported as current: the agent's own model row names this, never a PrismaLens choice. */
@@ -282,8 +275,6 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				/** ACP `mcpCapabilities.http`: it takes HTTP MCP servers (#1180 §3.3); absent on a check before. */
 				mcpHttp: z.boolean().optional(),
 				sandbox: SandboxChecksSchema.nullable().default(null),
-				/** The agent speaks a protocol version this host does not (#1101 protocol.drift). */
-				protocol: AgentProtocolDriftSchema.nullable().optional(),
 				account: AgentAccountSchema.nullable().optional(),
 				/** The agent's own sign-in methods, by name, when it asked for one. */
 				signInMethods: z.array(z.string()).optional(),
@@ -678,6 +669,7 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 		detail: z.string(),
 		hard: z.literal(false),
 		version: z.string().nullable().optional(),
+		adapterPath: z.string().optional(),
 		companionVersion: z.string().nullable().optional(),
 		/** The models the harness itself offers (ACP `configOptions`, category `model`); these win over the catalogue. */
 		models: z
@@ -696,7 +688,6 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 		images: z.boolean().optional(),
 		mcpHttp: z.boolean().optional(),
 		sandbox: SandboxChecksSchema.nullable().optional(),
-		protocol: AgentProtocolDriftSchema.nullable().optional(),
 		account: AgentAccountSchema.nullable().optional(),
 		signInMethods: z.array(z.string()).optional(),
 		providers: z.array(z.string()).nullable().optional(),

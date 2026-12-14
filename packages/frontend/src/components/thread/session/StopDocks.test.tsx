@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TerminalAvailability } from "@prismalens/contracts";
+import type {
+	HarnessStatus,
+	TerminalAvailability,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +33,23 @@ const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useRunScheduleNow: () => runNow,
 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => navigate,
+	Link: ({
+		children,
+		to,
+		search,
+		...rest
+	}: {
+		children: React.ReactNode;
+		to: string;
+		search?: Record<string, string>;
+	}) => (
+		<a href={`${to}?${new URLSearchParams(search).toString()}`} {...rest}>
+			{children}
+		</a>
+	),
+}));
 
 vi.mock("@/lib/api/live-refresh", async (importOriginal) => {
 	const actual =
@@ -383,6 +402,348 @@ describe("FailedDock", () => {
 		expect(
 			container.querySelector('[data-testid="failed-dock-detail"]'),
 		).toBeNull();
+	});
+});
+
+describe("FailedDock incompatible ACP protocol (#1489)", () => {
+	const FAILED_AT = "2026-11-20T10:00:00.000Z";
+	const agent: HarnessStatus = {
+		id: "claude-code",
+		label: "Claude Code",
+		binary: "claude",
+		installed: true,
+		runnable: false,
+		tested: { version: "0.8.0", date: "2026-11-01", companion: "4.0.0" },
+		install: "",
+		defaultModel: null,
+		localDefault: { permission: null },
+		modelVia: "acp",
+		loginHint: "",
+		envModel: null,
+		windowsOnlyPath: null,
+		cliBinary: "",
+		configDir: null,
+		providerKeys: [],
+		envVars: [],
+		models: { source: "harness", asOf: "", entries: [] },
+		checked: {
+			at: FAILED_AT,
+			outcome: "failed-to-start",
+			detail: "failed to start: Unsupported ACP protocol version 2; expected 1",
+			version: "7.7.7",
+			companionVersion: "4.5.6",
+			servedModel: null,
+			effort: null,
+			modes: null,
+			efforts: null,
+			images: false,
+			sandbox: null,
+		},
+	};
+	const codex: HarnessStatus = { ...agent, id: "codex", label: "Codex" };
+	const opencode: HarnessStatus = {
+		...agent,
+		id: "opencode",
+		label: "OpenCode",
+		tested: { version: "2.1.0", date: "2026-11-01" },
+		checked: agent.checked && { ...agent.checked, companionVersion: null },
+	};
+	const checkedAt = (
+		at: string,
+		outcome: "answers-acp" | "failed-to-start",
+	): HarnessStatus => ({
+		...agent,
+		checked: agent.checked && { ...agent.checked, at, outcome },
+	});
+	const draw = (
+		props: Partial<React.ComponentProps<typeof FailedDock>> & {
+			error: string;
+		},
+	) =>
+		act(async () =>
+			root.render(
+				<TooltipProvider>
+					<FailedDock cause={props.error} onRetry={vi.fn()} {...props} />
+				</TooltipProvider>,
+			),
+		);
+	const detail = () =>
+		container.querySelector('[data-testid="failed-dock-detail"]')?.textContent;
+	const settingsLink = () =>
+		Array.from(container.querySelectorAll("a")).find(
+			(a) => a.textContent === "Agent settings",
+		);
+	const retry = () =>
+		container.querySelector<HTMLButtonElement>(
+			'[data-testid="failed-dock-retry"]',
+		);
+	const unsupported = (n: number) =>
+		`Unsupported ACP protocol version ${n}; expected 1`;
+	const malformed = "Missing or malformed ACP protocol version; expected 1";
+
+	it.each([
+		{
+			name: "Claude Code's adapter, newer",
+			shown: agent,
+			error: unsupported(2),
+			runVersion: "0.9.0",
+			sentence:
+				"Claude Code's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "Claude Code's adapter, older",
+			shown: agent,
+			error: unsupported(0),
+			runVersion: "0.9.0",
+			sentence:
+				"Claude Code's ACP adapter 0.9.0 uses protocol 0; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "Codex's adapter",
+			shown: codex,
+			error: unsupported(2),
+			runVersion: "0.9.0",
+			sentence:
+				"Codex's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "native OpenCode, newer",
+			shown: opencode,
+			error: unsupported(2),
+			runVersion: "3.0.0",
+			sentence:
+				"OpenCode 3.0.0 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the OpenCode version it was tested with (2.1.0).",
+		},
+		{
+			name: "native OpenCode, older",
+			shown: opencode,
+			error: unsupported(0),
+			runVersion: "3.0.0",
+			sentence:
+				"OpenCode 3.0.0 uses ACP protocol 0; this PrismaLens supports 1. Update OpenCode.",
+		},
+		{
+			name: "a malformed version",
+			shown: agent,
+			error: malformed,
+			runVersion: "0.9.0",
+			sentence:
+				"Claude Code returned no valid ACP protocol version; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "a malformed version of a failed start",
+			shown: codex,
+			error: `failed to start: ${malformed}`,
+			runVersion: "0.9.0",
+			sentence:
+				"Codex returned no valid ACP protocol version; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "Claude Code's adapter, the run's version unrecorded",
+			shown: agent,
+			error: unsupported(2),
+			runVersion: undefined,
+			sentence:
+				"Claude Code's ACP adapter uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			name: "native OpenCode, the run's version unrecorded",
+			shown: opencode,
+			error: unsupported(0),
+			runVersion: undefined,
+			sentence:
+				"OpenCode uses ACP protocol 0; this PrismaLens supports 1. Update OpenCode.",
+		},
+	])(
+		"$name: says what to do from the run's version and links Agent settings",
+		async ({ shown, error, runVersion, sentence }) => {
+			await draw({ agent: shown, error, runVersion, failedAt: FAILED_AT });
+			expect.soft(detail()).toBe(sentence);
+			expect
+				.soft(settingsLink()?.getAttribute("href"))
+				.toBe(`/settings?tab=agent&agent=${shown.id}`);
+			expect(retry()).toBeNull();
+		},
+	);
+
+	it.each([
+		{
+			name: "an older success",
+			at: "2026-11-20T09:59:59.999Z",
+			outcome: "answers-acp" as const,
+			failedAt: FAILED_AT,
+		},
+		{
+			name: "a success at the failure's instant",
+			at: FAILED_AT,
+			outcome: "answers-acp" as const,
+			failedAt: FAILED_AT,
+		},
+		{
+			name: "a later check that failed",
+			at: "2026-11-20T10:00:00.001Z",
+			outcome: "failed-to-start" as const,
+			failedAt: FAILED_AT,
+		},
+		{
+			name: "a success with no failure time to compare",
+			at: "2026-11-20T10:00:00.001Z",
+			outcome: "answers-acp" as const,
+			failedAt: null,
+		},
+	])("$name keeps Agent settings", async ({ at, outcome, failedAt }) => {
+		await draw({
+			agent: checkedAt(at, outcome),
+			error: unsupported(2),
+			failedAt,
+		});
+		expect.soft(settingsLink()?.textContent).toBe("Agent settings");
+		expect(retry()).toBeNull();
+	});
+
+	it.each([unsupported(2), `failed to start: ${malformed}`])(
+		"a success checked after the failure restores Retry for %s",
+		async (error) => {
+			const onRetry = vi.fn();
+			await draw({
+				agent: checkedAt("2026-11-20T10:00:00.001Z", "answers-acp"),
+				error,
+				failedAt: FAILED_AT,
+				onRetry,
+			});
+			expect.soft(settingsLink()).toBe(undefined);
+			expect(retry()?.textContent).toBe("Retry");
+			await act(async () => retry()?.click());
+			expect(onRetry).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each([
+		{
+			name: "before",
+			at: "2026-11-20T09:59:59.999Z",
+			link: "Agent settings",
+			button: undefined,
+			title: undefined,
+			runs: [],
+		},
+		{
+			name: "after",
+			at: "2026-11-20T10:00:00.001Z",
+			link: undefined,
+			button: "Retry",
+			title: "Run the schedule again",
+			runs: [{ id: "sch-1" }],
+		},
+	])(
+		"a scheduled run with a success checked $name its failure offers the matching action",
+		async ({ at, link, button, title, runs }) => {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<ScheduledFailedDock
+							agent={checkedAt(at, "answers-acp")}
+							error={unsupported(2)}
+							cause={unsupported(2)}
+							failedAt={FAILED_AT}
+							runVersion="0.9.0"
+							scheduleId="sch-1"
+						/>
+					</TooltipProvider>,
+				),
+			);
+			expect.soft(settingsLink()?.textContent).toBe(link);
+			expect.soft(retry()?.textContent).toBe(button);
+			expect.soft(retry()?.title).toBe(title);
+			await act(async () => retry()?.click());
+			expect(runNow.mutate.mock.calls.map((c) => c[0])).toEqual(runs);
+		},
+	);
+
+	it("a scheduled run's refusal names the run's adapter version", async () => {
+		await act(async () =>
+			root.render(
+				<TooltipProvider>
+					<ScheduledFailedDock
+						agent={agent}
+						error={unsupported(2)}
+						failedAt={FAILED_AT}
+						runVersion="0.9.0"
+						scheduleId="sch-1"
+					/>
+				</TooltipProvider>,
+			),
+		);
+		expect(detail()).toBe(
+			"Claude Code's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		);
+	});
+
+	it.each([
+		{
+			name: "Claude Code",
+			shown: agent,
+			adapterPath: "/opt/adapters/claude-agent-acp",
+			runVersion: "0.9.0",
+			n: 2,
+			sentence:
+				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+		{
+			name: "Codex, version unrecorded",
+			shown: codex,
+			adapterPath: "/opt/adapters/codex-acp",
+			runVersion: undefined,
+			n: 0,
+			sentence:
+				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+	])(
+		"$name: a run on an adapter from PATH names the run's path, not the current check's",
+		async ({ shown, adapterPath, runVersion, n, sentence }) => {
+			const current = {
+				...shown,
+				checked: shown.checked && {
+					...shown.checked,
+					adapterPath: "/elsewhere/current-adapter",
+				},
+			};
+			await draw({
+				agent: current,
+				error: unsupported(n),
+				adapterPath,
+				runVersion,
+				failedAt: FAILED_AT,
+			});
+			expect.soft(detail()).toBe(sentence);
+			expect(settingsLink()?.textContent).toBe("Agent settings");
+		},
+	);
+
+	it("a run on the shipped adapter is not given the current check's PATH adapter", async () => {
+		await draw({
+			agent: {
+				...agent,
+				checked: agent.checked && {
+					...agent.checked,
+					adapterPath: "/elsewhere/current-adapter",
+				},
+			},
+			error: unsupported(2),
+			runVersion: "0.9.0",
+			failedAt: FAILED_AT,
+		});
+		expect(detail()).toBe(
+			"Claude Code's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		);
+	});
+
+	it("an unrelated failure of the same agent keeps its cause and Retry", async () => {
+		const onRetry = vi.fn();
+		await draw({ agent, error: "exit 137", onRetry });
+		expect(detail()).toBe("exit 137");
+		await act(async () => retry()?.click());
+		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 });
 

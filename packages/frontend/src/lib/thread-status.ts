@@ -20,7 +20,7 @@ import type { MarkState } from "@/components/kit/marks";
 import { relTime, spanWord } from "@/components/kit/rel-time";
 import { stopMode, stopRowWords } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
-import { failureWords } from "./failure-words";
+import { threadFailureLine } from "./failure-words";
 
 /**
  * A row's status: the server's, or, for a row from before it sent one, read from
@@ -135,10 +135,7 @@ export function statusReason(
 				return info.checks.number
 					? `Checks failing on PR #${info.checks.number}`
 					: "Checks failing on its PR";
-			// A row shows the failure in words, never the raw error (#1101).
-			return t.error?.trim()
-				? failureWords(t.error).what.replace(/\.$/, "")
-				: "Run failed";
+			return threadFailureLine(t);
 		case "interrupted":
 			return interruptedStatus(info.cause);
 		case "done":

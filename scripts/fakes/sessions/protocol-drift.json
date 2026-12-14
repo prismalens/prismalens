@@ -1,5 +1,5 @@
 {
-	"description": "An agent a protocol version ahead (#1101 protocol.drift): update kinds and content blocks the host has never seen, mixed with ones it knows. The version comes from setFakeProtocolVersion.",
+	"description": "An agent on ACP v1 (#1101 protocol.drift): update kinds and content blocks the host has never seen, mixed with ones it knows.",
 	"prompt": "Checkouts are failing with 502s since this morning. Can you find out why?",
 	"agent": {
 		"name": "claude-agent-acp",
@@ -8,7 +8,7 @@
 	"turns": [
 		[
 			{
-				"say": "Starting with the new protocol.\n"
+				"say": "Starting with updates you may not know.\n"
 			},
 			{
 				"update": {

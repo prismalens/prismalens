@@ -188,20 +188,6 @@ export function setFakeCapability(name, on, stateDir = DEFAULT_STATE_DIR) {
 }
 
 /**
- * The ACP protocol version the fakes installed with `stateDir` answer `initialize` with,
- * or null for v1; protocol.drift answers one the host does not know (#1101).
- * @param {number | null} version
- */
-export function setFakeProtocolVersion(version, stateDir = DEFAULT_STATE_DIR) {
-	const file = join(stateDir, "caps", "protocolVersion");
-	if (version === null) rmSync(file, { force: true });
-	else {
-		mkdirSync(join(stateDir, "caps"), { recursive: true });
-		writeFileSync(file, String(version));
-	}
-}
-
-/**
  * The version the fakes installed with `stateDir` report at initialize, or null for the
  * script's own: a rewind's fork is kept only on the adapter version it was checked on (#1193).
  * @param {string | null} version
@@ -1069,9 +1055,7 @@ function run() {
 					).clientCapabilities?.elicitation?.form
 				);
 				return reply({
-					protocolVersion: existsSync(join(CAPS_DIR, "protocolVersion"))
-						? Number(readFileSync(join(CAPS_DIR, "protocolVersion"), "utf8"))
-						: 1,
+					protocolVersion: 1,
 					// `brokenLoad` names the agent whose load PrismaLens knows is broken (#1166).
 					agentInfo: cap("brokenLoad")
 						? { name: "gemini-cli", version: "0-fake" }

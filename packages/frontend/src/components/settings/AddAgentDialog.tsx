@@ -37,6 +37,7 @@ import {
 	useHarnessSettings,
 	useUpdateHarnessSettings,
 } from "@/lib/api/hooks";
+import { failedCheckLabel } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AcpRegistrySearch } from "./AcpRegistrySearch";
 import {
@@ -68,7 +69,7 @@ export function tileState(h: HarnessStatus): string {
 	const outcome = h.checked?.outcome;
 	if (outcome === "sign-in-needed") return "Sign-in needed";
 	if (outcome === "no-answer" || outcome === "failed-to-start")
-		return "Not responding";
+		return failedCheckLabel(h.checked);
 	return "Ready";
 }
 
