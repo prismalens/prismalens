@@ -104,8 +104,8 @@ export async function agentDoctor(): Promise<string[]> {
 	const models = new HarnessModelsService();
 	const probe = new HarnessProbeService(models);
 	for (const id of HARNESS_IDS) {
-		if (id === "local" && !settings.localAgent) continue;
 		const row = HARNESS_REGISTRY[id];
+		if (!row.binary && !settings.localAgent) continue;
 		const pair = agentPair(id, settings);
 		const targets: (ResolvedInstance & { label: string })[] = [
 			{ key: id, harness: id, id: null, home: null, label: row.label },

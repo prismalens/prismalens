@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { Given, Then, When } from "./fixtures";
 import { ensureService, fireIncident, QUIET, visit } from "./product";
 
@@ -488,7 +489,7 @@ async function pickerScene(
 	agents: { install: (b: string[], s: string) => void },
 ) {
 	agents.install(["opencode"], "picker");
-	agents.install(["codex-acp", "codex"], "codex");
+	agents.install(["codex-acp", CODEX_COMPANION], "codex");
 	await check(page, "opencode");
 	await check(page, "codex");
 }
