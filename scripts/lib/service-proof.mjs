@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// `pl service` on a real systemd user manager, installed through the npm launcher (#732, #717):
-// the unit runs the launcher, verifies, follows a channel switch across restarts, and a SIGTERM
-// to the launcher alone or to the whole cgroup reaches the API exactly once and shuts it down clean.
+// `pl service` on real systemd, installed through the npm launcher (#732, #717): verify, channel
+// switch, one clean shutdown per SIGTERM, and service.log capped in place by a restart, the hourly
+// sweep and a failing loop (#1487).
 //   node scripts/lib/service-proof.mjs <dir-with-app-tarball>
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmdirSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -24,6 +27,12 @@ import {
 	prepareLauncher,
 	tarballVersion,
 } from "./launcher-mirror.mjs";
+import {
+	disposableUserRefusal,
+	logProof,
+	scratchRoots,
+	until,
+} from "./service-proof-log.mjs";
 import { stopsOnce } from "./service-stops.mjs";
 
 const UNIT = "prismalens.service";
@@ -34,6 +43,18 @@ const ok = (m) => console.log(`[service] OK   ${m}`);
 function check(cond, msg) {
 	if (!cond) throw new Error(msg);
 }
+
+const refused = disposableUserRefusal({
+	env: process.env,
+	uid: process.getuid?.(),
+	// lstat, so a dangling unit symlink counts too.
+	exists: (path) => Boolean(lstatSync(path, { throwIfNoEntry: false })),
+	systemctl: (...args) => {
+		const r = spawnSync("systemctl", ["--user", ...args], { encoding: "utf8" });
+		return { code: r.status, out: r.stdout ?? "" };
+	},
+});
+if (refused) throw new Error(`[service] refusing to run: ${refused}`);
 
 const dir = resolve(process.argv[2] ?? "");
 const tgzName = readdirSync(dir).find((f) =>
@@ -53,6 +74,20 @@ const prefix = join(work, "prefix");
 const workspace = join(work, "workspace");
 const launcherDir = join(work, "launcher-cache");
 const signals = join(work, "signals.log");
+const logPath = join(workspace, "logs", "service.log");
+const scratch = scratchRoots(work);
+// `pl` keeps the disposable account's HOME, where its manager finds the unit, and its bus.
+const {
+	HOME: _home,
+	USERPROFILE: _profile,
+	XDG_RUNTIME_DIR: _runtime,
+	...cliScratch
+} = scratch;
+Object.assign(process.env, cliScratch, { PRISMALENS_HOME: workspace });
+const unitDir = join(homedir(), ".config", "systemd", "user");
+const dropInDir = join(unitDir, `${UNIT}.d`);
+const dropIn = join(dropInDir, "service-proof.conf");
+const log = logProof({ work, logPath, ok });
 const preload = join(work, "signal-log.mjs");
 writeFileSync(
 	preload,
@@ -96,6 +131,91 @@ async function health() {
 		await sleep(500);
 	}
 	throw new Error(`no /health on ${PORT}: ${systemctl("status", UNIT).out}`);
+}
+
+/** The service's own environment: scratch roots and the test preloads, on this unit alone. */
+function writeDropIn(extra = {}) {
+	const vars = {
+		...scratch,
+		NODE_OPTIONS: `--import=${pathToFileURL(preload).href} ${log.nodeOption}`,
+		...extra,
+	};
+	mkdirSync(dropInDir, { recursive: true });
+	writeFileSync(
+		dropIn,
+		[
+			"[Service]",
+			...Object.entries(vars).map(
+				([key, value]) =>
+					`Environment=${JSON.stringify(`${key}=${value}`).replaceAll("%", "%%")}`,
+			),
+			"",
+		].join("\n"),
+	);
+}
+
+function removeDropIn() {
+	rmSync(dropIn, { force: true });
+	try {
+		rmdirSync(dropInDir);
+	} catch {}
+	systemctl("daemon-reload");
+}
+
+async function restartCaps() {
+	const before = show("MainPID");
+	const seeded = log.seed("systemctl restart");
+	systemctl("restart", UNIT);
+	await until("a new main pid", () => {
+		const pid = show("MainPID");
+		return pid !== "0" && pid !== before;
+	});
+	await health();
+	log.checkCapped("systemctl restart", seeded);
+}
+
+/** A failure before the app boots, restarted by systemd until its start limit stops it. */
+async function crashLoop() {
+	const missing = join(work, "no-spa");
+	const failure = `No SPA at ${missing}`;
+	writeDropIn({ PRISMALENS_STATIC_DIR: missing });
+	systemctl("daemon-reload");
+	// Also clears the start-limit count the restarts above used up.
+	systemctl("reset-failed", UNIT);
+	let seeded = log.seed("crash loop start");
+	const start = systemctl("start", UNIT);
+	check(start.code === 0, `systemctl start: ${start.out}`);
+
+	let capped = false;
+	let reseeded = false;
+	await until(
+		"the failing service to reach its start limit",
+		() => {
+			const restarts = Number(show("NRestarts"));
+			if (log.fits()) capped = true;
+			else check(!capped, "the crash loop grew service.log past the cap");
+			// A second oversize mid-loop: a restart, not only the first start, must cap it.
+			if (capped && !reseeded && restarts >= 1) {
+				log.checkCapped("first crash-loop start", seeded);
+				seeded = log.seed("mid loop");
+				reseeded = true;
+				capped = false;
+			}
+			return capped && reseeded && show("ActiveState") === "failed";
+		},
+		{ ms: 180_000, detail: () => systemctl("status", UNIT).out },
+	);
+	log.checkCapped("crash-loop restart", seeded);
+	check(
+		readFileSync(logPath, "utf8").includes(failure),
+		`service.log lost the latest failure "${failure}"`,
+	);
+	const restarts = Number(show("NRestarts"));
+	check(
+		restarts >= 4,
+		`systemd restarted the failing service ${restarts} times`,
+	);
+	ok(`${restarts} restarts stayed capped and kept "${failure}"`);
 }
 
 /** The API process the launcher started: the main pid's child running the archive's app. */
@@ -160,10 +280,7 @@ async function main() {
 		],
 		{ env, stdio: ["ignore", "ignore", "inherit"] },
 	);
-	systemctl(
-		"set-environment",
-		`NODE_OPTIONS=--import=${pathToFileURL(preload).href}`,
-	);
+	writeDropIn();
 	const inst = pl(
 		"service",
 		"install",
@@ -250,7 +367,11 @@ async function main() {
 		`pl upgrade --channel stable --version ${stable}: refused as a downgrade; the service stays on ${nightly}`,
 	);
 
+	await restartCaps();
+	await log.forcedSweep(() => show("MainPID"));
+
 	await stopOnce("cgroup", "systemctl stop (SIGTERM to the whole cgroup)");
+	await crashLoop();
 	const un = pl("service", "uninstall");
 	check(
 		un.code === 0 && !existsSync(unitPath),
@@ -269,10 +390,9 @@ main()
 		);
 	})
 	.finally(() => {
-		systemctl("unset-environment", "NODE_OPTIONS");
-		if (failed) {
-			pl("service", "uninstall");
-			console.error(`[service] kept ${work}`);
-		} else rmSync(work, { recursive: true, force: true });
+		if (failed) pl("service", "uninstall");
+		removeDropIn();
+		if (failed) console.error(`[service] kept ${work}`);
+		else rmSync(work, { recursive: true, force: true });
 		process.exit(failed ? 1 : 0);
 	});

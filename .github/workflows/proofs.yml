@@ -293,12 +293,23 @@ jobs:
 
       - name: Install, verify, switch channel, stop and uninstall the service
         run: |
-          set -eu
-          # A runner has no login session; lingering gives this user a systemd manager.
-          sudo loginctl enable-linger "$(id -un)"
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          set -euo pipefail
+          sudo useradd --create-home --shell /bin/bash plproof
+          sudo loginctl enable-linger plproof
+          proof=/home/plproof
+          sudo -u plproof mkdir "$proof/source" "$proof/tmp"
+          git archive HEAD | sudo -u plproof tar -x -C "$proof/source"
+          tar -cf - tarballs | sudo -u plproof tar -x -C "$proof/source"
+          sudo -Hu plproof env PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" \
+            USERPROFILE="$proof" XDG_RUNTIME_DIR="/run/user/$(id -u plproof)" Y4_SCRATCH_SERVICE_USER=1 \
+            bash -eu <<'PROOF'
+          cd "$HOME/source"
+          export TEMP="$HOME/tmp" TMP="$HOME/tmp" TMPDIR="$HOME/tmp"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+          export LOCALAPPDATA="$HOME/local" APPDATA="$HOME/app" PRISMALENS_HOME="$HOME/app-home" CODEX_HOME="$HOME/codex" TURBO_CONFIG_DIR_PATH="$HOME/turbo"
           for _ in $(seq 1 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
           node scripts/lib/service-proof.mjs tarballs
+          PROOF
 
   # launchd's counterpart of `packed-service`, on main and the nightly like `macos-tests` (#732).
   packed-service-launchd:

@@ -123,6 +123,7 @@ function proveSeeds(dir) {
 	return 0;
 }
 
+/** @param {string[]} argv */
 function main([command, dir, root]) {
 	if (!dir) {
 		console.error(
