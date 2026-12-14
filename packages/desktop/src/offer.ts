@@ -114,6 +114,23 @@ type SessionState = {
 	reason?: string;
 };
 
+type FailureReporter = (message: string, detail: string) => void;
+
+function metadataState(
+	channel: UpdateChannel,
+	result: UpdateCheck,
+): SessionState {
+	if (result.kind === "failed")
+		return {
+			phase: "failed",
+			channel,
+			reason: result.reason ?? "Could not check for updates.",
+		};
+	return result.kind === "none"
+		? { phase: "current", channel }
+		: { phase: "idle", channel, version: result.update.version };
+}
+
 export function createUpdateSession(
 	io: Pick<OfferIo, "check" | "channel" | "publish"> & {
 		stage: (offer: Update, download: DownloadedUpdate) => void;
@@ -121,19 +138,37 @@ export function createUpdateSession(
 	},
 ) {
 	let state: SessionState | undefined;
-	let active: Promise<UpdateCheck> | undefined;
+	let active:
+		| { request: Promise<UpdateCheck>; showFailure?: FailureReporter }
+		| undefined;
 	function status(): SessionState {
 		const channel = io.channel();
 		return state?.channel === channel ? state : { phase: "idle", channel };
 	}
-	function run(
-		showFailure?: (message: string, detail: string) => void,
-	): Promise<UpdateCheck> {
-		if (active && status().phase !== "idle") return active;
+	async function checkMetadata(check: OfferIo["check"]): Promise<UpdateCheck> {
+		const previous = state;
+		const { channel, phase, version } = status();
+		const result = await check();
+		if (
+			state === previous &&
+			channel === io.channel() &&
+			!io.quitting() &&
+			(phase === "idle" ||
+				phase === "current" ||
+				(phase === "failed" && !version))
+		)
+			state = metadataState(channel, result);
+		return result;
+	}
+	function run(showFailure?: FailureReporter): Promise<UpdateCheck> {
+		if (active && status().phase !== "idle") {
+			active.showFailure ??= showFailure;
+			return active.request;
+		}
 		const channel = io.channel();
 		state = { phase: "checking", channel };
 		const request = io.check().then((result) => {
-			if (active !== request) return result;
+			if (active?.request !== request) return result;
 			if (channel !== io.channel() || io.quitting()) {
 				state = active = undefined;
 				return result;
@@ -145,7 +180,7 @@ export function createUpdateSession(
 				io.publish(offer);
 				void finishDownload(offer, {
 					isCurrent: () => {
-						if (active !== request) return false;
+						if (active?.request !== request) return false;
 						active = undefined;
 						if (!io.quitting() && channel === io.channel()) return true;
 						state = undefined;
@@ -164,30 +199,22 @@ export function createUpdateSession(
 						};
 						io.publish(fallback);
 					},
-					showFailure,
+					showFailure: (message, detail) =>
+						operation.showFailure?.(message, detail),
 				});
 			} else {
 				active = undefined;
-				if (result.kind === "failed") {
-					state = {
-						phase: "failed",
-						channel,
-						reason: result.reason ?? "Could not check for updates.",
-					};
-				} else {
-					state = {
-						phase: result.kind === "none" ? "current" : "idle",
-						channel,
-					};
+				state = metadataState(channel, result);
+				if (result.kind !== "failed")
 					io.publish(result.kind === "none" ? null : result.update);
-				}
 			}
 			return result;
 		});
-		active = request;
+		const operation = { request, showFailure };
+		active = operation;
 		return request;
 	}
-	return { status, run };
+	return { status, run, checkMetadata };
 }
 
 export async function finishDownload(

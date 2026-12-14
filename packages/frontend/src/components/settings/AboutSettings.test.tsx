@@ -83,12 +83,17 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
-const queries = vi.hoisted(() => ({ clear: () => {} }));
+const queries = vi.hoisted(() => ({
+	clear: () => {},
+	refreshDesktop: async () => {},
+}));
 
 vi.mock("@tanstack/react-query", async (original) => {
 	const actual = await original<typeof import("@tanstack/react-query")>();
 	const client = new actual.QueryClient();
 	queries.clear = () => client.clear();
+	queries.refreshDesktop = () =>
+		client.refetchQueries({ queryKey: ["desktop-update"] });
 	const { useQuery: runQuery } = actual;
 	return {
 		...actual,
@@ -835,13 +840,58 @@ describe("AboutSettings desktop update", () => {
 		expect(container.textContent).not.toContain(reason);
 	});
 
+	it("shows a cached check failure only until the bridge finds a release", async () => {
+		about.current = {
+			...desktopAbout,
+			update: { ...desktopAbout.update, check: "failed", available: false },
+		};
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "idle", channel: "stable", version: "0.6.1" },
+		);
+		await render();
+		await press("Retry");
+		await shows("PrismaLens 0.6.1 is available");
+		expect(buttons("Retry")).toHaveLength(0);
+	});
+
+	it("ignores cached availability when the bridge reports current", async () => {
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "current", channel: "stable" },
+		);
+		await render();
+		await press("Download update");
+		await shows("Up to date on stable");
+		expect(buttons("Download update")).toHaveLength(0);
+		expect(shownHighlights()).toEqual([]);
+	});
+
+	it("clears a failed manual check when a scheduled status refresh reports current", async () => {
+		answer(
+			{ phase: "idle", channel: "stable" },
+			{ phase: "failed", channel: "stable", reason: "Offline" },
+		);
+		await render();
+		await press("Download update");
+		await shows("Offline");
+		answer({ phase: "current", channel: "stable" });
+		await act(queries.refreshDesktop);
+		await shows("Up to date on stable");
+		expect(buttons("Retry")).toHaveLength(0);
+		expect(container.textContent).not.toContain("Offline");
+	});
+
 	it("keeps the download link and offers no update button when unsupported", async () => {
 		answer(null);
 		await render();
 		await act(() =>
 			vi.waitFor(() => expect(update.mock.calls).toEqual([["status"]])),
 		);
-		expect(container.querySelector(`a[href="${RELEASE}"]`)).not.toBeNull();
+		const link = Array.from(container.querySelectorAll("a")).find(
+			(anchor) => anchor.textContent?.trim() === "Open download page",
+		);
+		expect(link?.getAttribute("href")).toBe(RELEASE);
 		expect(
 			["Download update", "Restart to update", "Retry"].filter(
 				(label) => buttons(label).length > 0,

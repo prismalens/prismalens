@@ -208,6 +208,45 @@ describe("createUpdateSession", () => {
 		expect(io.stage).toHaveBeenCalledTimes(1);
 	});
 
+	it("reports a failed scheduled download once when manual checks join it", async () => {
+		const { download, update } = pendingOffer();
+		const { io, session } = setup(async () => found(update));
+		const report = vi.fn();
+		await session.run();
+		await session.run(report);
+		await session.run(report);
+		download.resolve(null);
+		await settle();
+		expect(io.check).toHaveBeenCalledTimes(1);
+		expect(report.mock.calls).toEqual([
+			[
+				`Couldn't download PrismaLens ${N10.version}`,
+				"Try Check for Updates again or open the release from the tray.",
+			],
+		]);
+	});
+
+	it("replaces a failed check with the version found by Notify me", async () => {
+		const { session } = setup(async () => ({ kind: "failed", reason: "Offline" }));
+		await session.run();
+		expect(session.status().reason).toBe("Offline");
+		await session.checkMetadata(async () => found(N10));
+		expect(session.status()).toEqual({ phase: "idle", channel: "nightly", version: N10.version });
+	});
+
+	it("keeps a failed download when Notify me later finds no update", async () => {
+		const { download, update } = pendingOffer();
+		const { session } = setup(async () => found(update));
+		await session.run();
+		download.resolve(null);
+		await settle();
+		await session.checkMetadata(async () => ({ kind: "none" }));
+		expect(session.status()).toEqual({
+			phase: "failed", channel: "nightly", version: N10.version,
+			reason: `Could not download PrismaLens ${N10.version}.`,
+		});
+	});
+
 	it("reports current when there is no update", async () => {
 		const { io, session } = setup(async () => ({ kind: "none" }));
 		expect(await session.run()).toEqual({ kind: "none" });

@@ -89,12 +89,14 @@ export function useDesktopUpdate(about?: About) {
 		(state.phase === "checking" ||
 			(action.isPending && action.variables === "check"));
 	const ready = state.phase === "ready";
+	const useCached = state.phase === "idle" && !state.version;
 	const failed =
 		status.isError ||
 		action.isError ||
 		state.phase === "failed" ||
-		(state.phase === "idle" && update.check === "failed");
-	const version = state.version ?? (update.available ? update.latest : null);
+		(useCached && update.check === "failed");
+	const version =
+		state.version ?? (useCached && update.available ? update.latest : null);
 	const matches = version && version === update.latest;
 	const points = update.notes
 		?.split(/^#{1,6} Highlights\s*$/im)

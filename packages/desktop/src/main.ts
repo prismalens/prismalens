@@ -1903,7 +1903,10 @@ function startUpdateChecks(): void {
 					throw new Error(`Update settings: ${response.status}`);
 				return response.json();
 			},
-			(download) => (download ? updateSession.run() : checkRelease(false)),
+			(download) =>
+				download
+					? updateSession.run()
+					: updateSession.checkMetadata(() => checkRelease(false)),
 		);
 		if (result?.kind !== "found") return;
 		const found = result.update;
