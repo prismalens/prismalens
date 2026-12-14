@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	alive,
 	controller,
@@ -27,6 +28,49 @@ const APP_ID = "io.prismalens.desktop";
 
 /** Makes a smoke launch send one native notification once `notification-go` exists. */
 export const NOTIFICATION_ENV = { PRISMALENS_DESKTOP_SMOKE_BALLOON: "1" };
+
+const ICON_PNG = fileURLToPath(new URL("../build/icon.png", import.meta.url));
+// Mean channel difference (0-255) allowed for the .ico and HICON rescaling of the project icon.
+const ICON_TOLERANCE = 12;
+const ICON_DISTANCE = `
+Add-Type -AssemblyName System.Drawing
+function Get-IconDistance($a, $b) {
+	$small = foreach ($image in $a, $b) {
+		$s = New-Object Drawing.Bitmap 32, 32
+		$g = [Drawing.Graphics]::FromImage($s)
+		$g.Clear([Drawing.Color]::Gray)
+		$g.InterpolationMode = 'HighQualityBicubic'
+		$g.DrawImage($image, 0, 0, 32, 32)
+		$g.Dispose()
+		$s
+	}
+	$sum = 0
+	foreach ($y in 0..31) { foreach ($x in 0..31) {
+		$p = $small[0].GetPixel($x, $y); $q = $small[1].GetPixel($x, $y)
+		$sum += [Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B)
+	} }
+	$sum / 3072
+}
+`;
+// The taskbar draws the window's big icon, else its class icon.
+const WINDOW_ICON = `
+Add-Type -Namespace PL -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result); [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] public static extern IntPtr GetClassLongPtr(IntPtr h, int index);'
+$png = [Drawing.Image]::FromFile($env:PL_PNG)
+$exe = Get-IconDistance ([Drawing.Icon]::ExtractAssociatedIcon($env:PL_EXE).ToBitmap()) $png
+$main = $null
+for ($i = 0; $i -lt 20 -and -not $main; $i++) {
+	$main = Get-Process | Where-Object { $_.Path -eq $env:PL_EXE -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+	if (-not $main) { Start-Sleep -Milliseconds 500 }
+}
+$window = $null
+if ($main) {
+	$icon = [IntPtr]::Zero
+	[void][PL.User32]::SendMessageTimeout($main.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]::Zero, 2, 2000, [ref]$icon)
+	if ($icon -eq [IntPtr]::Zero) { $icon = [PL.User32]::GetClassLongPtr($main.MainWindowHandle, -14) }
+	if ($icon -ne [IntPtr]::Zero) { $window = Get-IconDistance ([Drawing.Icon]::FromHandle($icon).ToBitmap()) $png }
+}
+@{ exe = $exe; window = $window } | ConvertTo-Json -Compress
+`;
 
 function windowsProbe() {
 	const ps = (script, env) =>
@@ -49,6 +93,10 @@ function windowsProbe() {
 				ps(
 					"$r = 'HKCU:\\Software\\Classes\\CLSID'; $o = @(); if (Test-Path $r) { $o = @(Get-ChildItem $r | ForEach-Object { $s = Join-Path $_.PSPath 'LocalServer32'; if (Test-Path -LiteralPath $s) { @{ key = $_.PSChildName; command = [string](Get-Item -LiteralPath $s).GetValue('') } } }) }; ConvertTo-Json -Compress -InputObject $o",
 				),
+			),
+		icons: (exe) =>
+			JSON.parse(
+				ps(ICON_DISTANCE + WINDOW_ICON, { PL_EXE: exe, PL_PNG: ICON_PNG }),
 			),
 	};
 }
@@ -147,6 +195,15 @@ export function notificationProof({
 				`startup changed no other Start menu entry (${listed(early)})`,
 			);
 			checkShortcut("before the notification");
+			const far = probe.icons(canonical(exePath));
+			for (const [name, key] of [
+				["installed exe", "exe"],
+				["main window's taskbar", "window"],
+			])
+				check(
+					far[key] !== null && far[key] <= ICON_TOLERANCE,
+					`the ${name} icon matches build/icon.png (difference ${far[key]}, at most ${ICON_TOLERANCE})`,
+				);
 			writeFileSync(marker("go"), "");
 			// Asserted last in verify(): a check that exits must not hide what was written.
 			await appeared(() => shown() === "balloon-show", shownMs);

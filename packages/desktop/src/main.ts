@@ -115,7 +115,7 @@ import { appMenuTemplate } from "./menu.js";
 import {
 	askNotificationText,
 	askSnapshot,
-	holdUntilClicked,
+	createNotifier,
 	type InvestigationSummary,
 	newlyAsking,
 	newlyFinished,
@@ -213,7 +213,7 @@ let portOverride: number | null = null;
 
 let child: ChildProcess | null = null;
 let window: BrowserWindow | null = null;
-const notifications = new Set<Notification>();
+let notify: ReturnType<typeof createNotifier>;
 let tray: Tray | null = null;
 let baseUrl = "";
 /** The window's device token, also the Bearer the notification poll sends. */
@@ -527,7 +527,7 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 		case "click-notification": {
 			const n = shownNotifications[command.index];
 			if (!n) throw new Error(`no notification ${command.index}`);
-			n.emit("click");
+			n();
 			return null;
 		}
 		case "url":
@@ -581,23 +581,20 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 }
 
 /** Notifications in the order shown, so a proof can click the nth. */
-const shownNotifications: Notification[] = [];
+const shownNotifications: Array<() => void> = [];
 
 function showNotification(
 	text: { title: string; body: string },
 	path: string,
 ): void {
-	if (!Notification.isSupported()) return;
-	const n = new Notification(text);
-	n.on("click", () => openWindow(path));
-	holdUntilClicked(notifications, n);
+	const click = () => openWindow(path);
+	notify(text, click);
 	smokeControl?.emit({
 		kind: "notification",
-		index: shownNotifications.push(n) - 1,
+		index: shownNotifications.push(click) - 1,
 		text: `${text.title}: ${text.body}`,
 		path: `${baseUrl}${path}`,
 	});
-	n.show();
 }
 
 function workspaceDir(): string {
@@ -1642,6 +1639,7 @@ function buildTray(): void {
 	if (process.platform === "darwin") image.setTemplateImage(true);
 	const electronReady = app.isReady();
 	tray = new Tray(image);
+	notify = createNotifier(process.platform, tray, Notification);
 	tray.setToolTip("PrismaLens");
 	if (
 		process.platform === "win32" &&
@@ -1831,15 +1829,13 @@ function startUpdateChecks(): void {
 			return;
 		}
 		if (!found || found.version === known?.version) return;
-		if (Notification.isSupported()) {
-			const n = new Notification({
+		notify(
+			{
 				title: `PrismaLens ${found.version} is available`,
 				body: `You have ${current}. Click to download the new version.`,
-			});
-			n.on("click", () => void openUpdate(found));
-			holdUntilClicked(notifications, n);
-			n.show();
-		}
+			},
+			() => void openUpdate(found),
+		);
 	};
 	setInterval(() => void check(), UPDATE_EVERY_MS);
 	void check();
@@ -1975,7 +1971,7 @@ if ("refused" in desktopHome) {
 			}
 			const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;
 			if (control) smokeControl = startSmokeControl(control, runSmokeCommand);
-			// Taskbar grouping and notifications key on this; it matches the build's appId.
+			// Taskbar grouping uses the build's appId.
 			if (process.platform === "win32")
 				app.setAppUserModelId(APP_USER_MODEL_ID);
 			// Before the backend starts: a move to Applications relaunches the app.
