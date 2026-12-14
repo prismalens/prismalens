@@ -172,8 +172,8 @@ import {
 import {
 	type ClaimedJob,
 	type EnqueueJobInput,
+	FollowUpRefused,
 	type JobDelegate,
-	type JobStore,
 	PrismaJobStore,
 	SCHEDULED_KIND,
 } from "./job-store.js";
@@ -224,7 +224,7 @@ const AGENT_KINDS = [
 ] as const;
 
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
-export class FollowUpRefused extends Error {}
+export { FollowUpRefused };
 
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
@@ -527,7 +527,7 @@ export class DispatchService
 	implements OnModuleInit, BeforeApplicationShutdown
 {
 	private readonly logger = new Logger(DispatchService.name);
-	private readonly store: JobStore;
+	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private recoveryWake: ReturnType<typeof setTimeout> | undefined;
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
@@ -1940,6 +1940,7 @@ export class DispatchService
 					: {}),
 			},
 		};
+		await this.store.waitForFinish(id);
 		const admitted = await this.prisma
 			.$transaction(async (tx) => {
 				const other = sharesAdmission(row)
@@ -2816,6 +2817,7 @@ export class DispatchService
 			)?.repositoryId ?? null;
 		const checkout = await this.borrowedCheckout(id, repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
+		await this.store.waitForFinish(id);
 		return this.prisma.$transaction(async (tx) => {
 			const own = await tx.investigation.findUnique({
 				where: { id },

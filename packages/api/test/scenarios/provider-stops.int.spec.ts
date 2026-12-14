@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
+import { liveChanges } from "../../src/core/live/live-changes.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -951,6 +952,78 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const done = await eventually(() => row(id), (r) => ended(r) && r.cutTurnId === null, "the ordinary message to settle", 40_000);
 
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, cutCause: null, error: null });
+	}, 120_000);
+
+	it("a follow-up sent while the report's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed", async () => {
+		const { id, hold } = await heldReportRun("job-finishing");
+		const prisma = await pl.prisma();
+		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
+		const old = await jobRow();
+		const followUp = `PL-FOLLOWUP-job-finishing-${Date.now()}`;
+
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let held = false;
+		let armed = false;
+		let observedRunning = false;
+		const complete = PrismaJobStore.prototype.complete;
+		const terminal = vi.spyOn(PrismaJobStore.prototype, "complete").mockImplementation(async function (
+			this: PrismaJobStore,
+			...args: Parameters<PrismaJobStore["complete"]>
+		) {
+			if (args[0] === old.id && !held) {
+				held = true;
+				await gate;
+			}
+			return complete.apply(this, args);
+		});
+		const noteWrite = liveChanges.noteWrite.bind(liveChanges);
+		const reads = vi.spyOn(liveChanges, "noteWrite").mockImplementation((...args) => {
+			const [model, operation, query, result] = args;
+			if (
+				armed &&
+				model === "Job" &&
+				operation.startsWith("find") &&
+				(query as { where?: { investigationId?: string } }).where?.investigationId === id &&
+				(result as { status?: string } | null)?.status === "running"
+			) {
+				observedRunning = true;
+				release();
+			}
+			return noteWrite(...args);
+		});
+		try {
+			releaseRun(hold, pl.fakeState);
+			await eventually(
+				async () => ({ held, run: await row(id) }),
+				(r) => r.held && r.run.status === "completed" && r.run.liveTurn === null,
+				"the report to complete with its job's terminal write held",
+				40_000,
+			);
+			expect((await jobRow()).status).toBe("running");
+
+			armed = true;
+			const res = await pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: followUp });
+			expect({ status: res.status, body: await res.json() }).toEqual({ status: 202, body: { state: "resumed" } });
+			expect(observedRunning).toBe(true);
+
+			const done = await eventually(
+				async () => ({ run: await row(id), job: await jobRow() }),
+				(r) => r.job.status === "succeeded" && ended(r.run),
+				"the follow-up to end",
+				40_000,
+			);
+			expect(done.job.id).toBe(old.id);
+			expect(done.run).toMatchObject({ status: "completed", liveTurn: null, cutTurnId: null, cutCause: null, error: null });
+			expect(done.run.report).toEqual(expect.stringContaining("ix_books_owner_lower_title"));
+			expect(promptsWith(followUp).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
+		} finally {
+			release();
+			reads.mockRestore();
+			terminal.mockRestore();
+		}
 	}, 120_000);
 
 	it("skip: true on a thread's first prompt returns 409 with the exact message and sets nothing aside", async () => {

@@ -176,27 +176,27 @@ function toJobRecord(row: Record<string, unknown>): JobRecord {
 	};
 }
 
-/** The SQLite JobStore, over Prisma. */
+export class FollowUpRefused extends Error {}
+
 /** How long a follow-up waits for the job of a run that just ended to finish; Windows CI needed more than 5 s (#937). */
 const FINISHING_WAIT_MS = 30_000;
 
 export class PrismaJobStore implements JobStore {
 	constructor(private readonly jobs: JobDelegate) {}
 
-	async enqueue(input: EnqueueJobInput): Promise<string> {
-		const payload = withTurn(input.payload);
-		// A finished run keeps its row and investigationId is unique, so a follow-up
-		// re-arms that row; a live row still makes the create below throw (walk f22).
-		// The run's row turns terminal a moment before its job does: a follow-up sent
-		// in that moment waits for the job instead of failing (#1101 huge.diff).
+	async waitForFinish(investigationId: string): Promise<void> {
 		for (let waited = 0; waited < FINISHING_WAIT_MS; waited += 100) {
 			const live = await this.jobs.findUnique({
-				where: { investigationId: input.investigationId },
+				where: { investigationId },
 				select: { status: true },
 			});
-			if (live?.status !== "running") break;
+			if (live?.status !== "running") return;
 			await clock.sleep(100);
 		}
+	}
+
+	async enqueue(input: EnqueueJobInput): Promise<string> {
+		const payload = withTurn(input.payload);
 		const { count } = await this.jobs.updateMany({
 			where: {
 				investigationId: input.investigationId,
@@ -218,12 +218,15 @@ export class PrismaJobStore implements JobStore {
 				lastError: null,
 			},
 		});
-		if (count === 1) {
-			const row = await this.jobs.findUnique({
-				where: { investigationId: input.investigationId },
-				select: { id: true },
-			});
-			if (row) return String(row.id);
+		const row = await this.jobs.findUnique({
+			where: { investigationId: input.investigationId },
+			select: { id: true },
+		});
+		if (row) {
+			if (count === 1) return String(row.id);
+			throw new FollowUpRefused(
+				"The previous run is still finishing. Try again.",
+			);
 		}
 		const created = await this.jobs.create({
 			data: {
