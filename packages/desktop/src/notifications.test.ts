@@ -599,24 +599,33 @@ describe("notifications", () => {
 			});
 
 			it("removes a balloon not shown within 10 seconds and lets the next ones proceed, with no popup", async () => {
-				const { tray, touched, post, shown } = setup();
-				const a = post("a");
-				const b = post("b");
-				await vi.advanceTimersByTimeAsync(9_999);
-				expect(tray.removeBalloon).toHaveBeenCalledTimes(0);
-				expect(shown()).toEqual([balloon("a")]);
+				const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+				try {
+					const { tray, touched, post, shown } = setup();
+					const a = post("a");
+					const b = post("b");
+					await vi.advanceTimersByTimeAsync(9_999);
+					expect(tray.removeBalloon).toHaveBeenCalledTimes(0);
+					expect(shown()).toEqual([balloon("a")]);
 
-				await vi.advanceTimersByTimeAsync(1);
-				expect(tray.removeBalloon).toHaveBeenCalledTimes(1);
-				expect(shown()).toEqual([balloon("a"), balloon("b")]);
+					await vi.advanceTimersByTimeAsync(1);
+					expect(tray.removeBalloon).toHaveBeenCalledTimes(1);
+					expect(shown()).toEqual([balloon("a"), balloon("b")]);
 
-				// The second has its own 10 seconds, and the queue is usable afterwards.
-				await vi.advanceTimersByTimeAsync(10_000);
-				expect(tray.removeBalloon).toHaveBeenCalledTimes(2);
-				const c = post("c");
-				expect(shown()).toEqual([balloon("a"), balloon("b"), balloon("c")]);
-				expect([a, b, c].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
-				expect(touched).toEqual([]);
+					// The second has its own 10 seconds, and the queue is usable afterwards.
+					await vi.advanceTimersByTimeAsync(10_000);
+					expect(tray.removeBalloon).toHaveBeenCalledTimes(2);
+					const c = post("c");
+					expect(shown()).toEqual([balloon("a"), balloon("b"), balloon("c")]);
+					expect([a, b, c].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+					expect(touched).toEqual([]);
+					expect(warn.mock.calls).toEqual([
+						["Windows did not show the tray notification within 10 seconds"],
+						["Windows did not show the tray notification within 10 seconds"],
+					]);
+				} finally {
+					warn.mockRestore();
+				}
 			});
 
 			it("keeps a balloon that did show past 10 seconds", async () => {
