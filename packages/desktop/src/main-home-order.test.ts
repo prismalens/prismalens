@@ -86,6 +86,8 @@ vi.mock("electron", () => {
 			h.calls.push(`exit:${code}`);
 		},
 		getVersion: () => "0.0.0-test",
+		isReady: () => true,
+		getLoginItemSettings: () => ({ openAtLogin: false }),
 	});
 	const dialog = fallback({
 		showMessageBox: async (options: { buttons: string[] }) => {
@@ -108,13 +110,20 @@ vi.mock("electron", () => {
 		ipcMain: fallback({}),
 		clipboard: fallback({}),
 		Menu: fallback({}),
-		nativeImage: fallback({}),
+		nativeImage: fallback({ createFromPath: () => fallback({}) }),
 		nativeTheme: fallback({}),
 		session: fallback({}),
 		shell: fallback({}),
 		BrowserWindow: klass(),
 		Notification: klass(),
-		Tray: klass(),
+		Tray: class {
+			setToolTip(text: string) {
+				h.calls.push(`tooltip:${text}`);
+			}
+			setTitle = vi.fn();
+			setContextMenu = vi.fn();
+			on = vi.fn();
+		},
 	};
 });
 vi.mock("electron-context-menu", () => ({ default: vi.fn() }));
@@ -243,6 +252,31 @@ afterEach(async () => {
 describe("the desktop shell and the PrismaLens home", {
 	timeout: LOAD_TIMEOUT,
 }, () => {
+	it("shows Server stopped in the tray when Electron is ready without a backend", async () => {
+		process.env.PRISMALENS_HOME = path.join(scratch, "home");
+		h.packaged = false;
+		vi.doMock("./splash.js", () => ({
+			startWithSplash: ({ openMain }: { openMain: () => void }) => openMain(),
+		}));
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(new Response(null, { status: 503 })),
+		);
+		vi.stubGlobal("setInterval", vi.fn());
+		try {
+			await loadShell();
+			await fireReady();
+			await vi.waitFor(() => expect(named("tooltip:")).toHaveLength(2));
+			expect(named("tooltip:")).toEqual([
+				"tooltip:PrismaLens",
+				"tooltip:PrismaLens: Server stopped",
+			]);
+		} finally {
+			vi.unstubAllGlobals();
+			vi.doUnmock("./splash.js");
+		}
+	});
+
 	it("refuses to move a 0.5 home with an unreadable lock and quits without relaunching", async () => {
 		delete process.env.PRISMALENS_DESKTOP_SMOKE;
 		const home = path.join(scratch, "legacy");

@@ -35,6 +35,10 @@ export type SmokeCommand =
 	| { id: number; op: "url" }
 	| { id: number; op: "text" }
 	| { id: number; op: "stream" }
+	| {
+			id: number;
+			op: "window-state" | "close-window" | "resize-window" | "open-settings";
+	  }
 	| { id: number; op: "quit" };
 
 export function eventLine(event: SmokeEvent, at: number, pid: number): string {
@@ -58,6 +62,10 @@ function asCommand(v: unknown): SmokeCommand | null {
 		case "url":
 		case "text":
 		case "stream":
+		case "window-state":
+		case "close-window":
+		case "resize-window":
+		case "open-settings":
 		case "quit":
 			return c as SmokeCommand;
 		default:

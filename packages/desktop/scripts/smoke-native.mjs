@@ -25,8 +25,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { checkTraySmoke, smokeLifecycle } from "./smoke-lifecycle.mjs";
 
+requireDisposableWindowsRunner();
 const [installerArg, outArg] = process.argv.slice(2);
 if (!installerArg || !outArg)
 	throw new Error("usage: smoke-native.mjs <installer> <out.png>");
@@ -114,6 +117,21 @@ async function windows() {
 	const scriptLnk = join(programs, "PrismaLens.lnk");
 	const ownLnk = join(programs, "PrismaLens", "PrismaLens.lnk");
 	const hadScriptLnk = existsSync(scriptLnk);
+	const checkLauncher = (stage) => {
+		const present = existsSync(scriptLnk);
+		check(
+			present === hadScriptLnk,
+			`${stage}: ${scriptLnk} present before=${hadScriptLnk}, now=${present}`,
+		);
+		if (present && !hadScriptLnk) {
+			const target = powershell(
+				`(New-Object -ComObject WScript.Shell).CreateShortcut('${scriptLnk.replaceAll("'", "''")}').TargetPath`,
+			);
+			console.log(
+				`Unexpected shortcut created ${statSync(scriptLnk).birthtime.toISOString()} targets ${target}`,
+			);
+		}
+	};
 	refuseOver(
 		uninstallEntries("$_.DisplayName") !== "",
 		"PrismaLens (Apps & features)",
@@ -190,6 +208,7 @@ async function windows() {
 		`Apps & features lists ${version} (${uninstall[0]})`,
 	);
 	check(existsSync(ownLnk), `the package's shortcut is ${ownLnk}`);
+	checkLauncher("after install");
 	check(
 		!existsSync(join(homedir(), "Desktop", "PrismaLens.lnk")),
 		"no Desktop shortcut",
@@ -201,10 +220,10 @@ async function windows() {
 	await rendered((env) =>
 		spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
 	);
-	check(
-		existsSync(scriptLnk) === hadScriptLnk,
-		`the app added no ${scriptLnk}`,
-	);
+	checkTraySmoke({ check, workspace, exePath: lnkTarget });
+	checkLauncher("after first launch");
+	await smokeLifecycle(lnkTarget, workspace);
+	checkLauncher("after relaunches");
 
 	// The pinned v26 NSIS template caches every non-web installer, updater config or not.
 	const updateConfig = join(reg, "resources", "app-update.yml");
@@ -301,6 +320,7 @@ async function mac() {
 			app,
 		]),
 	);
+	await smokeLifecycle(join(app, "Contents/MacOS/PrismaLens"), workspace);
 	rmSync(app, { recursive: true, force: true });
 	check(!existsSync(app), "the app is removed by deleting the bundle");
 }
@@ -377,6 +397,7 @@ async function linux() {
 			detached: true,
 		}),
 	);
+	await smokeLifecycle("/opt/PrismaLens/prismalens", workspace);
 	check(
 		existsSync(userEntry) === hadUserEntry,
 		`the app added no ${userEntry}`,
@@ -400,5 +421,7 @@ async function linux() {
 if (process.platform === "win32") await windows();
 else if (process.platform === "darwin") await mac();
 else await linux();
+for (const file of ["home.json", "desktop/window-state.json"])
+	check(existsSync(join(workspace, file)), `uninstall kept ${file}`);
 if (failed) process.exit(1);
 console.log(`native smoke passed: ${basename(installer)}`);

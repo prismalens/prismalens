@@ -31,9 +31,12 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 import { versionArgs } from "./build-app.mjs";
+import { checkTraySmoke } from "./smoke-lifecycle.mjs";
 
+requireDisposableWindowsRunner();
 const [zipArg, outArg] = process.argv.slice(2);
 if (!zipArg || !outArg)
 	throw new Error("usage: smoke-installed.mjs <app.zip> <out.png>");
@@ -217,9 +220,11 @@ const smokeEnv = {
 	...(win ? {} : { XDG_DATA_HOME: join(home, ".local", "share") }),
 };
 let open;
+let winApp = "";
 let entryBefore = "";
 if (win) {
 	const app = join(scratch, "data", "desktop", version, "PrismaLens.exe");
+	winApp = app;
 	// realpath gives both the long form: a runner's TEMP is an 8.3 path (RUNNER~1).
 	const target = powershell(
 		`(New-Object -ComObject WScript.Shell).CreateShortcut('${launcher}').TargetPath`,
@@ -321,14 +326,15 @@ await wait(3000);
 
 // The app's own launcher check ran on that start: it adds the AppUserModelID Windows
 // notifications need to the installer's shortcut, and leaves the installer's entry as it is.
-if (win)
+if (win) {
+	checkTraySmoke({ check, workspace, exePath: winApp });
 	check(
 		powershell(
 			`$s = New-Object -ComObject Shell.Application; $f = $s.Namespace('${join(launcher, "..")}'); $f.ParseName('PrismaLens.lnk').ExtendedProperty('System.AppUserModel.ID')`,
 		) === "io.prismalens.desktop",
 		"the app gave its shortcut the AppUserModelID io.prismalens.desktop",
 	);
-else if (!mac)
+} else if (!mac)
 	check(
 		readFileSync(launcher, "utf8") === entryBefore,
 		"the app left the installer's desktop entry byte for byte",

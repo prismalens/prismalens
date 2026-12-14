@@ -37,6 +37,10 @@ describe("smoke control", () => {
   const commands = [{ id: 1, op: "connect", link: "link" }, { id: 2, op: "disconnect" }, { id: 3, op: "answer", dialog: 7, index: 1 }, { id: 4, op: "click-notification", index: 0 }, { id: 5, op: "url" }, { id: 6, op: "text" }, { id: 7, op: "quit" }];
   expect(readCommands(commands.map((command) => JSON.stringify(command)).join("\n"), 0)).toEqual(commands);
  });
+ it("accepts zero-argument window and settings ops", () => {
+  const commands = [{ id: 8, op: "window-state" }, { id: 9, op: "close-window" }, { id: 10, op: "resize-window" }, { id: 11, op: "open-settings" }];
+  expect(readCommands(commands.map((command) => JSON.stringify(command)).join("\n"), 0)).toEqual(commands);
+ });
  it.each(['not json', '{"id":1,"op":"connect"}', '{"id":1,"op":"answer","index":0}', '{"id":1,"op":"answer","dialog":7}', '{"id":1,"op":"click-notification"}', '{"id":1,"op":"unknown"}', '{"op":"quit"}'])("rejects malformed command %s with its line number", (line) => {
   expect(() => readCommands(`\n${line}\n`, 0)).toThrow(`smoke control: line 2 is not a command: ${line}`);
  });
