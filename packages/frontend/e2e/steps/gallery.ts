@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page } from "@playwright/test";
-import { visit } from "./product";
 
 // #1477: 24 seconds at 4x CPU needs headroom for slower CI runners.
 export const GALLERY_COMPLETE = { timeout: 60_000 };
@@ -19,7 +18,8 @@ export async function galleryComplete(page: Page) {
  * returns once focus has rested on one of them.
  */
 export async function openGallery(page: Page) {
-	await visit(page, "/_design", "design-gallery");
+	// No `visit`: its first-paint cutoff is shorter than the gallery needs (#1394).
+	await page.goto("/_design");
 	await galleryComplete(page);
 	await page.waitForFunction(() => {
 		const seen = globalThis as { __restsOn?: Element; __restsAt?: number };
