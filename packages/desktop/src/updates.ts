@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	type AppOwner,
 	installOwnerEntry,
@@ -15,6 +15,7 @@ import {
 	DebUpdater,
 	NsisUpdater,
 } from "electron-updater";
+import { rememberPendingUpdate, updaterCache } from "./pending-update.js";
 
 const github = {
 	provider: "github",
@@ -141,7 +142,10 @@ async function check(
 				...(generation !== null && {
 					download: updater
 						.downloadUpdate()
-						.then(() => {
+						.then(({ updateFile }) => {
+							const cache = updaterCache();
+							if (dirname(updateFile) === join(cache, "pending"))
+								rememberPendingUpdate(cache, version);
 							let restarting = false;
 							return {
 								restart: (onFailure?: (error: Error) => void) => {

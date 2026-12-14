@@ -385,3 +385,215 @@ for (const shape of ["R1", "equal", "H-in-I", "I-in-H"]) {
 		});
 	}
 }
+
+// An installed copy laid out by hand. Its pl accepts only `reset --yes`, needs the receipt and
+// wrapper still in place, and removes only the fixture home.
+function installedFixture({ os = "linux", defaults = false } = {}) {
+	const work = mkdtempSync(join(scratch, "purge-"));
+	const tools = makeTools(work, join(work, "mirror"), join(work, "curl.log"));
+	if (os === "darwin") {
+		writeFileSync(
+			join(tools, "uname"),
+			'#!/bin/sh\nif [ "$1" = -m ]; then echo arm64; else echo Darwin; fi\n',
+		);
+	}
+	const at = (...parts) => join(work, ...parts);
+	const sh = (...parts) => toShPath(at(...parts));
+	const userHome = ["user"];
+	const home = defaults ? ["user", ".prismalens"] : ["custom-home"];
+	const config =
+		os === "darwin"
+			? ["user", "Library", "Application Support"]
+			: defaults
+				? ["user", ".config"]
+				: ["xdg-config"];
+	const cacheRoot =
+		os === "darwin"
+			? ["user", "Library", "Caches"]
+			: defaults
+				? ["user", ".cache"]
+				: ["xdg-cache"];
+	const dirs = {
+		H: home,
+		E: [...config, "PrismaLens"],
+		cache: [...cacheRoot, "@prismalensdesktop-updater"],
+	};
+	const neighbors = [
+		[...home.slice(0, -1), `${home.at(-1)}-neighbor`, "keep"],
+		[...config, "PrismaLens-neighbor", "keep"],
+		[...cacheRoot, "@prismalensdesktop-updater-neighbor", "keep"],
+		[...cacheRoot, "prismalens-updater", "keep"],
+		[...config, "keep"],
+		[...cacheRoot, "keep"],
+	];
+	// On macOS the XDG variables name no app folder, so what sits under them stays.
+	if (os === "darwin") {
+		neighbors.push(
+			["xdg-config", "PrismaLens", "keep"],
+			["xdg-cache", "@prismalensdesktop-updater", "keep"],
+		);
+	}
+	const put = (parts, text) => {
+		mkdirSync(at(...parts.slice(0, -1)), { recursive: true });
+		writeFileSync(at(...parts), text);
+	};
+	for (const dir of Object.values(dirs)) put([...dir, "data"], "mine\n");
+	for (const file of neighbors) put(file, "theirs\n");
+
+	const marker = "# Added by the PrismaLens installer";
+	const runtimePl = ["install", "runtime", "0.6.0", "bin", "pl"];
+	const receipt = ["install", "receipt"];
+	const wrapper = ["bin", "pl"];
+	const rc = ["user", ".profile"];
+	const rcText = `# mine\n${marker}\nexport PATH="${sh("bin")}:$PATH"\n`;
+	put(
+		runtimePl,
+		`#!/bin/sh
+printf '%s\\n' "$*" >>'${sh("calls.log")}'
+[ "$#" -eq 2 ] && [ "$1" = reset ] && [ "$2" = --yes ] || exit 9
+[ -x '${sh(...runtimePl)}' ] && [ -f '${sh(...receipt)}' ] && [ -f '${sh(...wrapper)}' ] || exit 8
+target=\${PRISMALENS_HOME:-$HOME/.prismalens}
+[ "$target" = '${sh(...home)}' ] || exit 7
+[ "\${STUB_REFUSE:-}" != 1 ] || { echo 'reset refused' >&2; exit 1; }
+rm -rf "$target"
+`,
+	);
+	put(wrapper, `#!/bin/sh\n${marker}\nexec '${sh(...runtimePl)}' "$@"\n`);
+	put(
+		["bin", "prismalens"],
+		`#!/bin/sh\n${marker}\nexec '${sh(...runtimePl)}' "$@"\n`,
+	);
+	for (const file of [runtimePl, wrapper]) chmodSync(at(...file), 0o755);
+	put(rc, rcText);
+	put(
+		receipt,
+		`version=0.6.0\nchannel=installer\ntarget=${os}-x64\nbin_dir=${sh("bin")}\nrc=${sh(...rc)}\ndesktop=0\ndesktop_app=\ndesktop_app_id=\n`,
+	);
+
+	const env = {
+		HOME: sh(...userHome),
+		PRISMALENS_INSTALL_DIR: sh("install"),
+		PRISMALENS_INSTALL_BIN_DIR: sh("bin"),
+		...(defaults ? {} : { PRISMALENS_HOME: sh(...home) }),
+		...(os === "darwin" || !defaults
+			? { XDG_CONFIG_HOME: sh("xdg-config"), XDG_CACHE_HOME: sh("xdg-cache") }
+			: {}),
+	};
+	const installed = [runtimePl, receipt, wrapper, ["bin", "prismalens"], rc];
+	return {
+		// Git for Windows' sh puts its own uname first, so the fake one is prepended inside the shell.
+		run: (args, extra = {}) =>
+			spawnSync(
+				SH,
+				[
+					"-c",
+					'PATH="$0:$PATH"; exec sh "$@"',
+					toShPath(tools),
+					toShPath(INSTALLER),
+					...args,
+				],
+				{
+					env: {
+						PATH: "/usr/bin:/bin",
+						NO_COLOR: "1",
+						CI: "1",
+						...env,
+						...extra,
+					},
+					encoding: "utf8",
+					timeout: 30_000,
+					windowsHide: true,
+				},
+			),
+		paths: Object.values(dirs).map((dir) => sh(...dir)),
+		home: sh(...home),
+		present: () =>
+			Object.fromEntries(
+				Object.entries(dirs).map(([k, dir]) => [k, existsSync(at(...dir))]),
+			),
+		data: () =>
+			Object.values(dirs).map((dir) =>
+				readFileSync(at(...dir, "data"), "utf8"),
+			),
+		neighbors: () => neighbors.map((f) => readFileSync(at(...f), "utf8")),
+		theirs: neighbors.map(() => "theirs\n"),
+		installed: () => installed.map((f) => readFileSync(at(...f), "utf8")),
+		uninstalled: () => ({
+			install: existsSync(at("install")),
+			pl: existsSync(at(...wrapper)),
+			prismalens: existsSync(at("bin", "prismalens")),
+			rc: readFileSync(at(...rc), "utf8"),
+		}),
+		calls: () =>
+			existsSync(at("calls.log"))
+				? readFileSync(at("calls.log"), "utf8").trim().split("\n")
+				: [],
+	};
+}
+
+const GONE = { install: false, pl: false, prismalens: false, rc: "# mine\n" };
+
+test("install.sh --uninstall without --purge removes the install, runs no reset and keeps H, E and the updater cache", {
+	skip: shSkip,
+}, () => {
+	const f = installedFixture();
+	const r = f.run(["--uninstall"]);
+	assert.equal(r.status, 0, r.stderr);
+	assert.deepEqual(f.uninstalled(), GONE);
+	assert.deepEqual(f.calls(), []);
+	assert.deepEqual(f.data(), ["mine\n", "mine\n", "mine\n"]);
+	assert.deepEqual(f.neighbors(), f.theirs);
+	assert.ok(
+		r.stderr.includes(`Your PrismaLens home is kept: ${f.home}`),
+		r.stderr,
+	);
+});
+
+for (const [name, options] of [
+	["Linux with PRISMALENS_HOME and XDG folders set", {}],
+	["Linux default folders", { defaults: true }],
+	["macOS", { os: "darwin", defaults: true }],
+]) {
+	test(`install.sh --uninstall --purge on ${name} resets through the installed pl, then prints and removes H, E and the updater cache, leaving neighbors`, {
+		skip: shSkip,
+	}, () => {
+		const f = installedFixture(options);
+		const r = f.run(["--uninstall", "--purge"]);
+		assert.equal(r.status, 0, r.stderr);
+		assert.deepEqual(f.calls(), ["reset --yes"]);
+		assert.deepEqual(f.present(), { H: false, E: false, cache: false });
+		assert.deepEqual(f.uninstalled(), GONE);
+		assert.deepEqual(f.neighbors(), f.theirs);
+		const output = r.stdout + r.stderr;
+		for (const path of f.paths) {
+			assert.ok(output.includes(path), `${path} not printed:\n${output}`);
+		}
+		assert.equal(output.includes("home is kept"), false, output);
+	});
+}
+
+test("install.sh --purge without --uninstall is refused, saying it needs --uninstall, and changes nothing", {
+	skip: shSkip,
+}, () => {
+	const f = installedFixture();
+	const before = f.installed();
+	const r = f.run(["--purge"]);
+	assert.notEqual(r.status, 0, r.stderr);
+	assert.match(r.stderr, /--purge.*--uninstall|--uninstall.*--purge/);
+	assert.deepEqual(f.calls(), []);
+	assert.deepEqual(f.installed(), before);
+	assert.deepEqual(f.data(), ["mine\n", "mine\n", "mine\n"]);
+});
+
+test("install.sh --uninstall --purge stops when pl reset refuses: the install, H, E and the updater cache all stay", {
+	skip: shSkip,
+}, () => {
+	const f = installedFixture();
+	const before = f.installed();
+	const r = f.run(["--uninstall", "--purge"], { STUB_REFUSE: "1" });
+	assert.notEqual(r.status, 0, r.stderr);
+	assert.deepEqual(f.calls(), ["reset --yes"]);
+	assert.deepEqual(f.installed(), before);
+	assert.deepEqual(f.data(), ["mine\n", "mine\n", "mine\n"]);
+	assert.deepEqual(f.neighbors(), f.theirs);
+});

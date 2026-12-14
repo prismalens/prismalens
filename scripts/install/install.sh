@@ -44,6 +44,7 @@ apparmor_profile="${PRISMALENS_APPARMOR_PROFILE:-/etc/apparmor.d/prismalens}"
 nl='
 '
 action=install
+purge_data=false
 
 usage() {
 	cat <<'EOF'
@@ -62,6 +63,7 @@ Options:
                       AppArmor profile; the installer prints the command that adds it.
   --uninstall         Remove the runtime, the desktop app, the pl wrappers, the launcher
                       and the PATH line. Your PrismaLens home (~/.prismalens) is kept.
+  --purge             With --uninstall, also delete the home, desktop profile and updater cache.
   -h, --help          Show this.
 
 Environment:
@@ -89,6 +91,7 @@ while [ $# -gt 0 ]; do
 	--no-modify-path) modify_path=false; shift ;;
 	--no-desktop) want_desktop=0; shift ;;
 	--uninstall) action=uninstall; shift ;;
+	--purge) purge_data=true; shift ;;
 	-y | --yes) shift ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
@@ -714,6 +717,7 @@ case "$data_real/" in "$home_real/"*) overlap=1 ;; esac
 
 # --- uninstall --------------------------------------------------------------
 
+if $purge_data && [ "$action" != uninstall ]; then fail "--purge requires --uninstall"; fi
 if [ "$action" = uninstall ]; then
 	banner uninstaller
 	take_lock
@@ -723,11 +727,37 @@ if [ "$action" = uninstall ]; then
 	fi
 	installed_bin=$(receipt_get bin_dir)
 	dir="${installed_bin:-$bin_dir}"
+	if $purge_data; then
+		# Pinned electron-builder AppInfo.updaterCacheDirName for @prismalens/desktop.
+		cache_name='@prismalensdesktop-updater'
+		case "$(uname -s)" in
+		Darwin) profile_dir="$HOME/Library/Application Support/PrismaLens"; cache_dir="$HOME/Library/Caches/$cache_name" ;;
+		Linux) profile_dir="${XDG_CONFIG_HOME:-$HOME/.config}/PrismaLens"; cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/$cache_name" ;;
+		*) fail "Unknown desktop profile location for this platform" ;;
+		esac
+		[ "$(receipt_get channel)" = installer ] && [ -n "$installed_bin" ] && [ -x "$dir/pl" ] && [ ! -L "$dir/pl" ] && grep -Fxq "$marker" "$dir/pl" || fail "Purge requires this installer's receipt and pl wrapper."
+		for target in "$home_dir" "$profile_dir" "$cache_dir"; do
+			case "$target" in /*) ;; *) fail "Purge requires an absolute path: $target" ;; esac
+			[ ! -L "$target" ] || fail "Refusing to purge a link: $target"
+			printf '  Purging: %s\n' "$target" >&2
+		done
+		for target in "$profile_dir" "$cache_dir"; do
+			real=$(dir_path "$target" -P)
+			case "$data_real/" in "$real/"*) fail "Purge path overlaps the install: $target" ;; esac
+			case "$home_real/" in "$real/"*) fail "Purge path overlaps the home: $target" ;; esac
+		done
+	fi
 	# The background service runs this install's pl; remove it before pl goes (#732).
 	if [ -f "$dir/pl" ] && { [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/prismalens.service" ] || [ -f "$HOME/Library/LaunchAgents/io.prismalens.server.plist" ]; }; then
 		"$dir/pl" service uninstall >/dev/null 2>&1 && done_ "Removed the background service"
 	fi
-	remove_desktop || fail "Nothing else was removed."
+	if $purge_data; then
+		if [ -e "$home_dir" ]; then "$dir/pl" reset --yes || fail "Could not reset $home_dir"; fi
+		for target in "$profile_dir" "$cache_dir"; do
+			discard "$target" && [ ! -e "$target" ] || fail "Could not remove $target"
+		done
+	fi
+	remove_desktop || fail "Could not remove the desktop app."
 	for name in pl prismalens; do
 		if [ -f "$dir/$name" ] && grep -q "$marker" "$dir/$name"; then
 			rm -f "$dir/$name"
@@ -757,6 +787,7 @@ if [ "$action" = uninstall ]; then
 		fi
 	fi
 	[ -n "$installed_bin$rc" ] || [ -d "$data_root" ] || warn "Nothing installed by this installer was found."
+	$purge_data && exit 0
 	printf '\n  Your PrismaLens home is kept: %s\n  To delete it as well, run %spl reset%s first, or remove that folder.\n\n' \
 		"$home_dir" "$bold" "$r" >&2
 	exit 0

@@ -5,6 +5,7 @@ param(
 	[switch]$NoModifyPath,
 	[switch]$NoDesktop,
 	[switch]$Uninstall,
+	[switch]$Purge,
 	[switch]$Help
 )
 $ErrorActionPreference = "Stop"
@@ -51,6 +52,7 @@ Options:
                    Skipped by itself on Server Core and in CI.
   -Uninstall       Remove the runtime, the desktop app, the pl wrappers, the shortcut and
                    the PATH entry. Your PrismaLens home (%USERPROFILE%\.prismalens) is kept.
+  -Purge           With -Uninstall, also delete the home, desktop profile and updater cache.
   -Help            Show this.
 
 Environment:
@@ -497,6 +499,7 @@ if ((Test-Within $homeDir $dataRoot) -or (Test-Within $dataRoot $homeDir)) {
 	Fail "The home ($homeDir) and the install folder ($dataRoot) overlap; choose two separate folders with PRISMALENS_HOME and PRISMALENS_INSTALL_DIR, neither inside the other. Nothing was changed."
 }
 
+if ($Purge -and -not $Uninstall) { Fail "-Purge requires -Uninstall" }
 if ($Uninstall) {
 	Banner "uninstaller"
 	Lock-Install
@@ -504,7 +507,36 @@ if ($Uninstall) {
 	$ownId = $rec["desktop_app_id"]
 	if (Get-DesktopProcesses) { Fail "The PrismaLens app is running; quit it (tray icon, then Quit) and run this again. Nothing was removed." }
 	$dir = if ($rec["bin_dir"]) { $rec["bin_dir"] } else { $binDir }
-	# First, so an app Windows won't let go of leaves pl as it was.
+	if ($Purge) {
+		# Pinned electron-builder AppInfo.updaterCacheDirName for @prismalens/desktop.
+		$cacheName = "@prismalensdesktop-updater"
+		$wrapper = Join-Path $dir "pl.cmd"
+		if ($rec["channel"] -ne "installer" -or -not $rec["bin_dir"] -or
+			-not (Test-Path -LiteralPath $wrapper -PathType Leaf) -or
+			((Get-Item -LiteralPath $wrapper -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+			-not ((Get-Content -LiteralPath $wrapper) -contains $marker)) {
+			Fail "Purge requires this installer's receipt and pl wrapper."
+		}
+		$desktopData = @((Join-Path $env:APPDATA "PrismaLens"), (Join-Path $localAppData $cacheName))
+		foreach ($target in $desktopData) {
+			if (-not [IO.Path]::IsPathRooted($target) -or (Test-Within $dataRoot $target) -or (Test-Within $homeDir $target)) {
+				Fail "Invalid or overlapping purge path: $target"
+			}
+		}
+		foreach ($target in @($homeDir) + $desktopData) {
+			if ((Test-Path -LiteralPath $target) -and ((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+				Fail "Refusing to purge a link: $target"
+			}
+			[Console]::Error.WriteLine("  Purging: $target")
+		}
+		if (Test-Path -LiteralPath $homeDir) {
+			& $wrapper reset --yes
+			if ($LASTEXITCODE -ne 0) { Fail "Could not reset $homeDir" }
+		}
+		foreach ($target in $desktopData) {
+			if (-not (Remove-Owned $target) -or (Test-Path -LiteralPath $target)) { Fail "Could not remove $target" }
+		}
+	}
 	Remove-Desktop
 	foreach ($name in "pl.cmd", "prismalens.cmd") {
 		$f = Join-Path $dir $name
@@ -527,7 +559,9 @@ if ($Uninstall) {
 			Warn "$dataRoot was kept: a file in it is open, or an app in it couldn't be moved aside"
 		}
 	}
-	[Console]::Error.WriteLine("`n  Your PrismaLens home is kept: $homeDir`n  To delete it as well, run ${bold}pl reset${r} first, or remove that folder.`n")
+	if (-not $Purge) {
+		[Console]::Error.WriteLine("`n  Your PrismaLens home is kept: $homeDir`n  To delete it as well, run ${bold}pl reset${r} first, or remove that folder.`n")
+	}
 	Unlock-Install
 	return
 }

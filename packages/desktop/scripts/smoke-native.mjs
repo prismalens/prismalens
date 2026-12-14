@@ -118,6 +118,16 @@ async function windows() {
 		uninstallEntries("$_.DisplayName") !== "",
 		"PrismaLens (Apps & features)",
 	);
+	// electron-builder's AppInfo.updaterCacheDirName: the package name sanitized, plus "-updater".
+	const updaterCache = join(
+		process.env.LOCALAPPDATA,
+		"@prismalensdesktop-updater",
+	);
+	// The uninstall below removes it whole, so one that predates this run is left untouched.
+	if (existsSync(updaterCache))
+		throw new Error(
+			`${updaterCache} already exists; run the smoke on a disposable runner`,
+		);
 	const exeInfo = powershell(
 		`$v = (Get-Item '${installer}').VersionInfo; "$($v.ProductVersion)|$($v.FileVersion)|$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"`,
 	).split("|");
@@ -199,11 +209,7 @@ async function windows() {
 	// Electron-builder v27 only caches installers that ship updater configuration.
 	const updateConfig = join(reg, "resources", "app-update.yml");
 	const hasUpdater = existsSync(updateConfig);
-	const cache = join(
-		process.env.LOCALAPPDATA,
-		`${basename(reg).toLowerCase()}-updater`,
-		"installer.exe",
-	);
+	const cache = join(updaterCache, "installer.exe");
 	check(
 		existsSync(cache) === hasUpdater,
 		hasUpdater
@@ -216,12 +222,17 @@ async function windows() {
 	mkdirSync(appData, { recursive: true });
 	writeFileSync(sentinel, "kept");
 	writeFileSync(join(reg, "user-file.txt"), "mine");
+	// A downloaded, not yet installed update: seeded with or without an updater.
+	mkdirSync(join(updaterCache, "pending"), { recursive: true });
+	writeFileSync(join(updaterCache, "pending", "smoke-pending.exe"), "pending");
 	const exe = /^"([^"]+)"/.exec(uninstall[1])?.[1];
 	const removed = spawnSync(exe, ["/S", "/currentuser"], { stdio: "inherit" });
 	check(removed.status === 0, `silent uninstall exits 0 (${removed.status})`);
 	// The silent uninstaller returns at once and finishes in a copy of itself: wait on all it removes.
 	const leftovers = () =>
-		[join(reg, "PrismaLens.exe"), ownLnk, cache].filter((p) => existsSync(p));
+		[join(reg, "PrismaLens.exe"), ownLnk, updaterCache].filter((p) =>
+			existsSync(p),
+		);
 	for (let i = 0; i < 30 && leftovers().length; i++) await wait(1000);
 	check(!existsSync(join(reg, "PrismaLens.exe")), "uninstall removed the app");
 	check(
@@ -229,7 +240,10 @@ async function windows() {
 		"and kept a file the user put in its folder",
 	);
 	check(!existsSync(ownLnk), "and its shortcut");
-	check(!existsSync(cache), "and the cached installer");
+	check(
+		!existsSync(updaterCache),
+		"and the whole updater cache, the pending download included",
+	);
 	check(!existsSync(updateConfig), "and the updater configuration");
 	check(existsSync(sentinel), `and kept the app's data in ${appData}`);
 	rmSync(madeAppData ? appData : sentinel, { recursive: true, force: true });

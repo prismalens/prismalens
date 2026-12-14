@@ -172,7 +172,18 @@ export function appCask({ version, baseUrl, sums }) {
   depends_on arch: :arm64
 
   app "mac-arm64/PrismaLens.app"${nightly ? ', target: "PrismaLens Nightly.app"' : ""}
-${nightly ? "" : '\n  zap trash: "~/Library/Application Support/PrismaLens"\n'}
+${
+	nightly
+		? ""
+		: `
+  zap trash: [
+    "~/.prismalens",
+    "~/Library/Application Support/PrismaLens",
+    "~/Library/Caches/@prismalensdesktop-updater",
+    "~/Library/LaunchAgents/io.prismalens.server.plist",
+  ]
+`
+}
 
   caveats <<~EOS
     PrismaLens isn't notarized yet, so macOS blocks its first open.
