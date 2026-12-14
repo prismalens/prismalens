@@ -95,9 +95,13 @@ async function asking(service: string, session: string, { held = false } = {}) {
 	);
 	if (!run) throw new Error("no run");
 	if (!held) await statusIs(run.id, "completed");
+	return { runId: run.id, askId: await secretAskId(run.id) };
+}
+
+async function secretAskId(runId: string) {
 	const ask = await eventually(
 		async () =>
-			(await events(run.id))
+			(await events(runId))
 				.flatMap((e): PendingAsk[] => (e.kind === "ask_opened" ? [e.ask] : []))
 				.find((a) => a.kind === "secret"),
 		(found) => found !== undefined,
@@ -105,7 +109,7 @@ async function asking(service: string, session: string, { held = false } = {}) {
 		60_000,
 	);
 	if (!ask) throw new Error("no secret ask");
-	return { runId: run.id, askId: ask.askId };
+	return ask.askId;
 }
 
 /** What the fake consumer said of the variable, once it said it `times` times. */
@@ -139,8 +143,7 @@ const failure = (runId: string) =>
 	);
 
 /** The host answers, and the reopened session reads the file and holds its turn. */
-async function deliver(runId: string, askId: string) {
-	const value = `synthetic-secret-${randomUUID()}`;
+async function deliver(runId: string, askId: string, value = `synthetic-secret-${randomUUID()}`) {
 	const res = await pl.fetchAs("POST", `${threadPath(runId)}/secrets/${askId}`, { value });
 	expect(res.status).toBe(200);
 	const { path, sha256 } = await consumed(runId);
@@ -205,7 +208,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		expect(refused.status).toBe(403);
 		expect(secretFiles()).toEqual([]);
 
-		const { value, path } = await deliver(runId, askId);
+		const { value, path } = await deliver(runId, askId, "synthetic-recalled-token-1365");
 		expect(access(path)).toEqual(
 			process.platform === "win32" ? [userInfo().username.toLowerCase()] : 0o600,
 		);
@@ -220,6 +223,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		await pl.api(`${threadPath(runId)}/messages`, { method: "POST", body: { text: "BOOKS_KEY_FILE again" } });
 		expect((await consumed(runId, 2)).sha256).toBe("missing");
 		await finished(runId, 2);
+		expect(await said(runId)).toContain("Recalled: [redacted]");
 		expect(secretFiles()).toEqual([]);
 		await noLeak(runId, value);
 	});
@@ -252,6 +256,37 @@ describe("A secret delivered as a file (#1365)", () => {
 		await finished(runId);
 		expect(secretFiles()).toEqual([]);
 		await noLeak(runId, value);
+	});
+
+	it("retries the host's one file answer when another thread releases the busy folder", async () => {
+		const source = join(pl.workspace, "shared-folder");
+		mkdirSync(source);
+		const project = await pl.api<{ id: string; plain: boolean }>("/repositories/source", {
+			method: "POST", body: { source },
+		});
+		expect(project.plain).toBe(true);
+		const start = async (text: string) => (await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST", body: { subject: { kind: "project", repositoryId: project.id }, text },
+		})).investigationId;
+		const target = await start("fake-session:secret-file-ack Read books");
+		const askId = await secretAskId(target);
+		await statusIs(target, "completed");
+		const holder = await start("fake-session:secret-file-live hold-folder");
+		await secretAskId(holder);
+		const value = `synthetic-secret-${randomUUID()}`;
+		const response = await pl.fetchAs("POST", `${threadPath(target)}/secrets/${askId}`, { value });
+		expect(response.status).toBe(200);
+		expect((await pl.investigation(holder)).status).toBe("running");
+		expect(await said(target)).not.toContain("Consumed path=");
+		releaseRun("hold-folder", pl.fakeState);
+		await statusIs(holder, "completed");
+		const { path, sha256 } = await consumed(target);
+		expect(sha256).toBe(createHash("sha256").update(value).digest("hex"));
+		releaseRun("ACKED_KEY_FILE", pl.fakeState);
+		await finished(target);
+		expect((await said(target)).match(/Consumed path=/g)).toEqual(["Consumed path="]);
+		await gone(path);
+		await noLeak(target, value);
 	});
 
 	it("Given a turn holding the file, When the run is cancelled, Then the file is removed", async () => {

@@ -74,7 +74,10 @@ export function answerText(closed: ClosedAsk): string {
 
 @Injectable()
 export class ToolAsksService {
-	private readonly pendingFiles = new Set<string>();
+	private readonly pendingFiles = new Map<
+		string,
+		"waiting" | "admitting" | "blocked"
+	>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -86,24 +89,45 @@ export class ToolAsksService {
 
 	onModuleInit(): void {
 		this.dispatch.onRunSettled(async (id, result) => {
+			const blocked = [...this.pendingFiles].filter(
+				([thread, state]) => thread !== id && state === "blocked",
+			);
 			if (result.outcome === "succeeded") await this.resumeWithFiles(id);
 			else this.pendingFiles.delete(id);
+			for (const [thread] of blocked) await this.resumeWithFiles(thread);
 		});
 	}
 
 	private async resumeWithFiles(threadId: string): Promise<void> {
-		if (!this.pendingFiles.delete(threadId)) return;
+		const state = this.pendingFiles.get(threadId);
+		if (!state || state === "admitting") return;
+		this.pendingFiles.set(threadId, "admitting");
+		let admitted = false;
+		try {
+			admitted = await this.admitFiles(threadId);
+		} catch {
+			logger.warn("Could not resume the thread with its secret files.");
+		} finally {
+			if (this.pendingFiles.get(threadId) === "admitting") {
+				if (admitted) this.pendingFiles.delete(threadId);
+				else this.pendingFiles.set(threadId, "blocked");
+			}
+		}
+	}
+
+	private async admitFiles(threadId: string): Promise<boolean> {
 		const rows = await this.prisma.secretRequested.findMany({
 			where: {
 				investigationId: threadId,
 				fileDelivery: true,
+				consumedAt: null,
 				answeredAt: { not: null },
 			},
 			select: { name: true },
 		});
-		if (!rows.length) return;
+		if (!rows.length) return true;
 		const names = rows.map(({ name }) => `$${name}`).join(", ");
-		await this.dispatch.resumeInvestigation(
+		return this.dispatch.resumeInvestigation(
 			threadId,
 			`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
 			"queue",
@@ -195,12 +219,22 @@ export class ToolAsksService {
 			});
 			if (set.count !== 1) return false;
 			// The newest value for a name is the one the run gets.
+			const previous = {
+				investigationId: threadId,
+				name: row.name,
+				requestId: { not: requestId },
+			};
 			await tx.secretRequested.deleteMany({
+				where: { ...previous, fileDelivery: false },
+			});
+			await tx.secretRequested.updateMany({
 				where: {
-					investigationId: threadId,
-					name: row.name,
-					requestId: { not: requestId },
+					...previous,
+					fileDelivery: true,
+					consumedAt: null,
+					answeredAt: { not: null },
 				},
+				data: { consumedAt: clock.date() },
 			});
 			return true;
 		});
@@ -208,13 +242,11 @@ export class ToolAsksService {
 		await this.asks.close(requestId, "answered");
 		if (row.fileDelivery) {
 			// A queued message reuses the old process and cannot set its environment (#1365).
-			this.pendingFiles.add(threadId);
+			this.pendingFiles.set(threadId, "waiting");
 			const run = await this.investigations.findById(threadId);
 			if (!run) this.pendingFiles.delete(threadId);
 			else if (TERMINAL.has(run.status) && !run.liveTurn)
-				await this.resumeWithFiles(threadId).catch(() =>
-					logger.warn("Could not resume the thread with its secret files."),
-				);
+				await this.resumeWithFiles(threadId);
 			return;
 		}
 		await this.deliver(

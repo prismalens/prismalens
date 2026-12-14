@@ -1069,7 +1069,10 @@ describe("runInvestigationJob schema validation", () => {
 		it("judges Claude Code's key from the thread secret ahead of the key in Settings", async () => {
 			const refusal = CLAUDE_REFUSAL;
 			const updateStatus = vi.fn(async () => true);
-			const ports = claudePorts({ ANTHROPIC_API_KEY: "sk-live" }, updateStatus, vi.fn(async () => ({ ANTHROPIC_API_KEY: "sk-sp-given" })));
+			const ports = claudePorts({ ANTHROPIC_API_KEY: "sk-live" }, updateStatus, vi.fn(async () => ({
+				deliveries: { ANTHROPIC_API_KEY: "sk-sp-given" },
+				redactions: ["sk-sp-given"],
+			})));
 			await expect(run(ports, { unattended: true })).rejects.toThrow(refusal);
 			expect(updateStatus).toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed", error: refusal }));
 			expect(mocks.conductRun).not.toHaveBeenCalled();

@@ -292,6 +292,29 @@ export class AsksService implements AsksPort {
 			throw new AskInvalid(`This ask takes a ${ask.kind} answer.`);
 		if (await this.expireIfDue(row))
 			throw new AskConflict("This ask is no longer waiting.");
+		if (answer.kind === "question") {
+			const questions = ask.questions ?? [];
+			for (const id of Object.keys(answer.answers)) {
+				if (!questions.some((question) => question.id === id))
+					throw new AskInvalid("Unknown question.");
+			}
+			for (const question of questions) {
+				const reply = answer.answers[question.id];
+				const options = reply?.options ?? [];
+				const other = Boolean(reply?.other?.trim());
+				const count = options.length + Number(other);
+				if (
+					(question.required && !count) ||
+					(!question.multiSelect && count > 1) ||
+					(!question.allowOther && other) ||
+					new Set(options).size !== options.length ||
+					options.some(
+						(id) => !question.options.some((option) => option.id === id),
+					)
+				)
+					throw new AskInvalid("Choose a valid answer for each question.");
+			}
+		}
 		const outcome: AskClosedOutcome =
 			answer.kind === "decline"
 				? "declined"

@@ -1197,6 +1197,7 @@ model SecretRequested {
   requestId       String    @unique // the ask's id
   name            String // the environment variable the agent is told
   fileDelivery    Boolean   @default(false)
+  consumedAt      DateTime?
   valueEnc        String?
   createdAt       DateTime  @default(now())
   answeredAt      DateTime?

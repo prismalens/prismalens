@@ -132,7 +132,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 
 		await pl.api(`${threadPath(runId)}/asks/${ask?.askId}`, {
 			method: "POST",
-			body: { answer: { kind: "question", answers: { q1: { options: ["o2"], other: "and add a test" } } } },
+			body: { answer: { kind: "question", answers: { q1: { options: ["o2"] } } } },
 		});
 		const heard = await eventually(
 			async () => (await events(runId)).flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
@@ -140,7 +140,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 			"the agent hears the answer",
 			60_000,
 		);
-		expect(heard).toContain("Roll back d37d888, or restore the index by hand? → Restore the index; Other: and add a test");
+		expect(heard).toContain("Roll back d37d888, or restore the index by hand? → Restore the index");
 	}, 180_000);
 
 	it("Given pl_secret_request, When the user gives the value and the agent echoes it everywhere, Then the agent reads it from its env and no event, transcript, log or push holds it", async () => {

@@ -2109,17 +2109,15 @@ async function secretOptions(
 	files: TurnSecretFiles,
 ): Promise<Pick<RunInvestigationOptions, "env" | "secrets">> {
 	const given = await ports.requestedSecrets?.(runId);
-	if (!given || !Object.keys(given).length) return {};
+	if (!given?.redactions.length) return {};
 	const env = { ...runtime.env };
-	const secrets: string[] = [];
-	for (const [name, secret] of Object.entries(given)) {
-		secrets.push(typeof secret === "string" ? secret : secret.value);
+	for (const [name, secret] of Object.entries(given.deliveries)) {
 		env[name] =
 			typeof secret === "string"
 				? secret
 				: files.write(secret.requestId, secret.value);
 	}
-	return { env, secrets };
+	return { env, secrets: given.redactions };
 }
 
 function launchProbeOfRuntime(runtime: AgentRuntime): LaunchProbe {

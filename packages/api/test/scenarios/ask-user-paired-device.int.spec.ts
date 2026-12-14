@@ -11,8 +11,6 @@ import {
 	type FakeAlertmanager,
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
-// Types only: app code imported here would read the config before the scenario workspace is set.
-import type { ToolAsksService } from "../../src/modules/investigations/tool-asks.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -116,26 +114,14 @@ async function pendingFor(threadId: string): Promise<PendingAsk[]> {
 
 const PROMPT = `${"Which of these should happen next? ".repeat(30)}END-OF-PROMPT`;
 
-/** Opens the question through the service `pl_ask_user` calls. */
 async function ask(threadId: string): Promise<string> {
-	const tools = await import("../../src/modules/investigations/tool-asks.service.js");
-	const service = pl.resolve<ToolAsksService>(tools.ToolAsksService) as ToolAsksService;
-	const opened = await service.question(threadId, [
-		{
-			id: "q1",
-			prompt: PROMPT,
-			multiSelect: true,
-			allowOther: true,
-			required: true,
-			options: [
-				{ id: "o1", label: "Roll back" },
-				{ id: "o2", label: "Restore the index" },
-				{ id: "o3", label: "Add a test" },
-			],
-		},
-	]);
-	if ("error" in opened) throw new Error(opened.error);
-	return opened.askId;
+	const pending = await eventually(
+		async () => (await pendingFor(threadId)).find((item) => item.kind === "question"),
+		(item) => !!item,
+		"the agent's pl_ask_user call",
+	);
+	if (!pending) throw new Error("No question");
+	return pending.askId;
 }
 
 const reply = {
@@ -162,11 +148,12 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 
 		expect(PROMPT.length).toBeGreaterThan(500);
 		const pending = (await pendingFor(target)).find((a) => a.askId === askId);
+		releaseRun(hold, pl.fakeState);
 		expect.soft(pending?.requiresHost).toBe(false);
 		expect(pending?.title).toBe(PROMPT.slice(0, 500));
 		expect(pending?.questions?.[0]?.prompt).toBe(PROMPT);
+		expect(pending?.questions?.[0]?.multiSelect).toBe(true);
 
-		releaseRun(hold, pl.fakeState);
 		await completed(target);
 		// The event carries no turn id: its place between the turn's input and end is the link.
 		const turn = (await events(target)).filter((e) => ["turn_input", "ask_opened", "branch_done"].includes(e.kind));
@@ -202,6 +189,26 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 
 		expect((await pendingFor(decoy)).map((a) => a.askId)).toEqual(decoyBefore);
 		expect(await said(decoy)).not.toContain("Heard");
+	});
+
+	it("rejects malformed choices without settling the question and accepts an explicit decline", async () => {
+		const thread = await startThread("choices", "ask-user");
+		const askId = await ask(thread);
+		const path = `${threadPath(thread)}/asks/${askId}`;
+		const invalid = [
+			{}, { q1: { options: [] } }, { unknown: { options: ["o1"] } },
+			{ q1: { options: ["unknown"] } }, { q1: { options: ["o1", "o2"] } },
+			{ q1: { options: ["o1"], other: "extra" } },
+		];
+		const statuses: number[] = [];
+		for (const answers of invalid) {
+			const response = await asDevice(path, { answer: { kind: "question", answers } });
+			statuses.push(response.status);
+		}
+		expect(statuses).toEqual(invalid.map(() => 400));
+		expect((await pendingFor(thread)).map((item) => item.askId)).toEqual([askId]);
+		const decline = await asDevice(path, { answer: { kind: "decline" } });
+		expect(await decline.json()).toEqual({ outcome: "declined" });
 	});
 
 	it("Given a pending question, When a run's bearer answers, Then it is refused and the question still waits", async () => {

@@ -11,6 +11,24 @@
 					"output": "d37d888 Drop index"
 				}
 			},
+			{
+				"call": {
+					"tool": "pl_ask_user",
+					"arguments": {
+						"questions": [
+							{
+								"question": "Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? Which of these should happen next? END-OF-PROMPT",
+								"multiSelect": true,
+								"options": [
+									{ "label": "Roll back" },
+									{ "label": "Restore the index" },
+									{ "label": "Add a test" }
+								]
+							}
+						]
+					}
+				}
+			},
 			{ "waitForRelease": true },
 			{
 				"report": {

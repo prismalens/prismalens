@@ -778,19 +778,22 @@ export class DispatchService
 					where: { investigationId: runId, valueEnc: { not: null } },
 					orderBy: { answeredAt: "asc" },
 				});
-				const out: RequestedSecrets = {};
+				const out: RequestedSecrets = { redactions: [], deliveries: {} };
 				for (const row of rows) {
 					if (!row.valueEnc || !this.credentials) continue;
-					if (row.fileDelivery) {
-						const claimed = await this.prisma.secretRequested.deleteMany({
-							where: { id: row.id, investigationId: runId, fileDelivery: true },
-						});
-						if (!claimed.count) continue;
-					}
 					const value = this.credentials.decryptFromBase64<string>(
 						row.valueEnc,
 					);
-					out[row.name] = row.fileDelivery
+					out.redactions.push(value);
+					if (row.consumedAt) continue;
+					if (row.fileDelivery) {
+						const claimed = await this.prisma.secretRequested.updateMany({
+							where: { id: row.id, consumedAt: null },
+							data: { consumedAt: clock.date() },
+						});
+						if (!claimed.count) continue;
+					}
+					out.deliveries[row.name] = row.fileDelivery
 						? { requestId: row.requestId, value }
 						: value;
 				}

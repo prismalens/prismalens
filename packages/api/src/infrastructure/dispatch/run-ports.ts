@@ -70,10 +70,10 @@ export interface IncidentRepo {
 	at?: string;
 }
 
-export type RequestedSecrets = Record<
-	string,
-	string | { requestId: string; value: string }
->;
+export interface RequestedSecrets {
+	redactions: string[];
+	deliveries: Record<string, string | { requestId: string; value: string }>;
+}
 
 export interface RunPorts {
 	/** The run's agent has exited: its checkout lease goes (#1024). */

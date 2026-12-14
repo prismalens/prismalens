@@ -26,8 +26,6 @@ afterAll(async () => {
 type Updated = Schedule & { clearedGrants: { count: number; identities: AllowedAsk[] } };
 
 const NOTHING = { count: 0, identities: [] };
-/** A second grant no run of the fake session matches. */
-const OTHER: AllowedAsk = { kind: "execute", identity: "a".repeat(64) };
 
 const events = async (runId: string): Promise<CanonicalEvent[]> =>
 	(await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(runId)}/events?limit=200`)).events;
@@ -101,27 +99,37 @@ const askIdOf = async (runId: string): Promise<string> => {
 const answer = (runId: string, askId: string, body: object) =>
 	pl.api<{ outcome: string }>(`${threadPath(runId)}/asks/${askId}`, { method: "POST", body });
 
+const readSchedule = async (scheduleId: string) =>
+	(await pl.api<{ schedule: Schedule }>(`/schedules/${scheduleId}`)).schedule;
+
 const grantsOf = async (scheduleId: string): Promise<AllowedAsk[]> =>
-	(await pl.api<{ schedule: Schedule }>(`/schedules/${scheduleId}`)).schedule.alwaysAllow;
+	(await readSchedule(scheduleId)).alwaysAllow;
 
 /** One run answered with Always allow; returns the grant the schedule now holds. */
-async function grant(scheduleId: string): Promise<AllowedAsk> {
+async function grant(scheduleId: string, previous: AllowedAsk[] = []): Promise<AllowedAsk> {
 	const runId = await start(scheduleId);
 	expect(await firstAnswerOrAsk(runId)).toBe("asked");
 	await answer(runId, await askIdOf(runId), { decision: "approve", always: true });
 	await finished(runId);
 	const grants = await grantsOf(scheduleId);
-	expect(grants).toHaveLength(1);
-	const [held] = grants as [AllowedAsk];
+	expect(grants.slice(0, -1)).toEqual(previous);
+	const held = grants.at(-1);
+	if (!held) throw new Error("No grant after approval");
+	expect(previous).not.toContainEqual(held);
 	return held;
 }
 
-/** Adds a second grant beside the real one, so "clears all" and "exact" have something to differ on. */
-async function alsoHold(scheduleId: string, grants: AllowedAsk[]): Promise<void> {
-	await (await pl.prisma()).schedule.update({
-		where: { id: scheduleId },
-		data: { alwaysAllow: JSON.stringify(grants) },
+async function twoGrants(initial: Schedule, input: ScheduleInput) {
+	const held = await grant(initial.id);
+	const alternate = await update(initial, {
+		...input,
+		brief: "Check another path fake-session:ask-restart",
+		report: false,
 	});
+	const other = await grant(initial.id, [held]);
+	const schedule = await update(alternate, input);
+	expect(schedule.alwaysAllow).toEqual([held, other]);
+	return { schedule, held, other };
 }
 
 const update = (
@@ -145,9 +153,8 @@ async function nextRun(scheduleId: string): Promise<"asked" | "allowed" | "refus
 
 describe("Revoking a schedule's Always allow grants (#1365)", () => {
 	it("Given two grants, When one is revoked by kind and identity, Then it is reported, the other and the schedule stay, and the next run asks", async () => {
-		const { schedule, input } = await create("revoke-one");
-		const held = await grant(schedule.id);
-		await alsoHold(schedule.id, [held, OTHER]);
+		const { schedule: initial, input } = await create("revoke-one");
+		const { schedule, held, other } = await twoGrants(initial, input);
 
 		const updated = await update(schedule, input, held);
 
@@ -157,9 +164,9 @@ describe("Revoking a schedule's Always allow grants (#1365)", () => {
 			name: input.name,
 			enabled: true,
 			revision: schedule.revision + 1,
-			alwaysAllow: [OTHER],
+			alwaysAllow: [other],
 		});
-		expect(await grantsOf(schedule.id)).toEqual([OTHER]);
+		expect(await grantsOf(schedule.id)).toEqual([other]);
 		expect(await nextRun(schedule.id)).toBe("asked");
 	});
 
@@ -170,7 +177,7 @@ describe("Revoking a schedule's Always allow grants (#1365)", () => {
 		const wrongKind = await update(schedule, input, { kind: "execute", identity: held.identity });
 		expect(held.kind).not.toBe("execute");
 		expect(wrongKind.clearedGrants).toEqual(NOTHING);
-		const wrongIdentity = await update(wrongKind, input, { kind: held.kind, identity: OTHER.identity });
+		const wrongIdentity = await update(wrongKind, input, { kind: held.kind, identity: "a".repeat(64) });
 		expect(wrongIdentity.clearedGrants).toEqual(NOTHING);
 		const renamed = await update(wrongIdentity, { ...input, name: "revoke-miss renamed" });
 		expect(renamed.clearedGrants).toEqual(NOTHING);
@@ -215,16 +222,17 @@ describe("Revoking a schedule's Always allow grants (#1365)", () => {
 	it.each(moves)(
 		"Given two grants, When the schedule's $what changes, Then every grant is cleared and reported",
 		async ({ what, subject, change }) => {
-			const { schedule, input } = await create(`move-${what.replace(" ", "-")}`, subject);
-			const held = await grant(schedule.id);
-			await alsoHold(schedule.id, [held, OTHER]);
-			const changed = { ...input, ...(await change(input)) };
+			const { schedule: initial, input } = await create(`move-${what.replace(" ", "-")}`, subject);
+			const { schedule, held, other } = await twoGrants(initial, input);
+			const binding = await change(input);
+			const changed = { ...input, ...binding };
 
 			const updated = await update(schedule, changed);
 
-			expect(updated.clearedGrants).toEqual({ count: 2, identities: [held, OTHER] });
+			expect(updated).toMatchObject(binding);
+			expect(updated.clearedGrants).toEqual({ count: 2, identities: [held, other] });
 			expect(updated.alwaysAllow).toEqual([]);
-			expect(await grantsOf(schedule.id)).toEqual([]);
+			expect(await readSchedule(schedule.id)).toMatchObject({ ...binding, alwaysAllow: [] });
 		},
 	);
 
