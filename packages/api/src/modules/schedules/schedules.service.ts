@@ -14,6 +14,7 @@ import {
 import type { HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
+	type AllowedAsk,
 	AUTO_START_ACCESS_LEVEL,
 	type BuiltInJob,
 	type InvestigationJobData,
@@ -743,6 +744,7 @@ export class SchedulesService
 		edited: ScheduleInput,
 		deviceId: string | null,
 		now = clock.date(),
+		revoke?: AllowedAsk,
 	) {
 		return this.serial(async () => {
 			const r = this.validRecurrence(edited);
@@ -757,17 +759,31 @@ export class SchedulesService
 							agentInstance:
 								before.harness === edited.harness ? before.agentInstance : null,
 						};
+			const changed =
+				before.serviceId !== input.serviceId ||
+				before.repositoryId !== input.repositoryId ||
+				before.harness !== input.harness ||
+				before.agentInstance !== (input.agentInstance ?? null);
+			const grants = allowedAsks(before.alwaysAllow);
+			const identities = grants.filter(
+				(grant) =>
+					changed ||
+					(grant.kind === revoke?.kind && grant.identity === revoke.identity),
+			);
+			const kept = grants.filter((grant) => !identities.includes(grant));
+			const alwaysAllow = kept.length ? JSON.stringify(kept) : null;
 			const frozen = await this.saveable(
 				input,
 				id,
 				before.revision + 1,
-				before.alwaysAllow,
+				alwaysAllow,
 			);
 			const row = await this.prisma.$transaction(async (tx) => {
 				const { count } = await tx.schedule.updateMany({
-					where: { id, revision },
+					where: { id, revision, alwaysAllow: before.alwaysAllow },
 					data: {
 						...this.columns(input),
+						alwaysAllow,
 						bindingsHash: frozen.hash,
 						nextRunAt: nextSlots(r, now, 1)[0] ?? null,
 						revision: { increment: 1 },
@@ -791,7 +807,10 @@ export class SchedulesService
 				});
 				return tx.schedule.findUniqueOrThrow({ where: { id } });
 			});
-			return this.toDto(row);
+			return {
+				...(await this.toDto(row)),
+				clearedGrants: { count: identities.length, identities },
+			};
 		});
 	}
 

@@ -14,11 +14,15 @@ import {
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
 import {
 	DispatchService,
+	FollowUpRefused,
 	QUESTION_TIMEOUT_SETTING,
 } from "../../infrastructure/dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
 import {
+	ASK_USER,
 	AskConflict,
 	AskForbidden,
 	type ClosedAsk,
@@ -29,7 +33,6 @@ import { InvestigationsService } from "./investigations.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });
 
-export const ASK_USER = "pl_ask_user";
 export const SECRET_REQUEST = "pl_secret_request";
 const TERMINAL: ReadonlySet<string> = new Set([
 	"completed",
@@ -72,13 +75,14 @@ export function answerText(closed: ClosedAsk): string {
 	return `The user answered your question (pl_ask_user):\n${lines.join("\n")}`;
 }
 
-/**
- * The asks PrismaLens's own `pl_ask_user` and `pl_secret_request` tools open (#1024 spec B).
- * Each is a surface A tool ask; its answer reaches the agent as a message, and a
- * secret's value only as an environment variable when the session next opens.
- */
 @Injectable()
 export class ToolAsksService {
+	private settlementRevision = 0;
+	private readonly pendingFiles = new Map<
+		string,
+		"waiting" | "admitting" | "blocked"
+	>();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly asks: AsksService,
@@ -86,6 +90,65 @@ export class ToolAsksService {
 		private readonly investigations: InvestigationsService,
 		private readonly credentials: CredentialsService,
 	) {}
+
+	onModuleInit(): void {
+		this.dispatch.onRunSettled(async (id, result) => {
+			this.settlementRevision++;
+			const blocked = [...this.pendingFiles].filter(
+				([thread, state]) => thread !== id && state === "blocked",
+			);
+			if (result.outcome === "succeeded") await this.resumeWithFiles(id);
+			else this.pendingFiles.delete(id);
+			for (const [thread] of blocked) await this.resumeWithFiles(thread);
+		});
+	}
+
+	private async resumeWithFiles(threadId: string): Promise<void> {
+		const state = this.pendingFiles.get(threadId);
+		if (!state || state === "admitting") return;
+		this.pendingFiles.set(threadId, "admitting");
+		let revision: number;
+		do {
+			revision = this.settlementRevision;
+			const admitted = await this.admitFiles(threadId).catch(
+				(error: unknown) => {
+					if (
+						error instanceof FollowUpRefused &&
+						(error.message === FOLDER_BUSY || error.message === CHECKOUT_BUSY)
+					)
+						return false;
+					logger.warn("Could not resume the thread with its secret files.");
+					return false;
+				},
+			);
+			if (this.pendingFiles.get(threadId) !== "admitting") return;
+			if (admitted) {
+				this.pendingFiles.delete(threadId);
+				return;
+			}
+		} while (revision !== this.settlementRevision);
+		this.pendingFiles.set(threadId, "blocked");
+	}
+
+	private async admitFiles(threadId: string): Promise<boolean> {
+		const rows = await this.prisma.secretRequested.findMany({
+			where: {
+				investigationId: threadId,
+				fileDelivery: true,
+				consumedAt: null,
+				answeredAt: { not: null },
+			},
+			select: { name: true },
+		});
+		if (!rows.length) return true;
+		const names = rows.map(({ name }) => `$${name}`).join(", ");
+		return this.dispatch.resumeInvestigation(
+			threadId,
+			`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			"queue",
+			"chat",
+		);
+	}
 
 	/** Opens a question ask; it returns at once and the answer comes as a message. */
 	async question(
@@ -113,7 +176,7 @@ export class ToolAsksService {
 	/** Opens a secret ask: a name and a reason, never a value field. */
 	async secret(
 		runId: string,
-		input: { name: string; reason: string },
+		input: { name: string; reason: string; delivery?: "env" | "file" },
 	): Promise<{ requestId: string; name: string } | { error: string }> {
 		const refused = secretNameRefusal(input.name);
 		if (refused) return { error: refused };
@@ -122,7 +185,12 @@ export class ToolAsksService {
 		const timeout = await this.questionTimeout();
 		const requestId = randomUUID();
 		await this.prisma.secretRequested.create({
-			data: { investigationId: runId, requestId, name: input.name },
+			data: {
+				investigationId: runId,
+				requestId,
+				name: input.name,
+				fileDelivery: input.delivery === "file",
+			},
 		});
 		await this.asks.open(runId, {
 			askId: requestId,
@@ -166,18 +234,36 @@ export class ToolAsksService {
 			});
 			if (set.count !== 1) return false;
 			// The newest value for a name is the one the run gets.
+			const previous = {
+				investigationId: threadId,
+				name: row.name,
+				requestId: { not: requestId },
+			};
 			await tx.secretRequested.deleteMany({
+				where: { ...previous, fileDelivery: false },
+			});
+			await tx.secretRequested.updateMany({
 				where: {
-					investigationId: threadId,
-					name: row.name,
-					requestId: { not: requestId },
+					...previous,
+					fileDelivery: true,
+					consumedAt: null,
+					answeredAt: { not: null },
 				},
+				data: { consumedAt: clock.date() },
 			});
 			return true;
 		});
 		if (!won) throw new AskConflict("This request is no longer waiting.");
 		await this.asks.close(requestId, "answered");
-		// The value is kept: a delivery that fails leaves the user's answer standing.
+		if (row.fileDelivery) {
+			// A queued message reuses the old process and cannot set its environment (#1365).
+			this.pendingFiles.set(threadId, "waiting");
+			const run = await this.investigations.findById(threadId);
+			if (!run) this.pendingFiles.delete(threadId);
+			else if (TERMINAL.has(run.status) && !run.liveTurn)
+				await this.resumeWithFiles(threadId);
+			return;
+		}
 		await this.deliver(
 			threadId,
 			`The user gave the secret you asked for. It is in the environment variable ${row.name} from the next time this session opens; refer to it by that name and never print its value.`,

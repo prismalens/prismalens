@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openHome } from "@prismalens/config";
 import { hasIpv6 } from "./up-console.js";
@@ -188,10 +189,17 @@ describe("API startup on the real entrypoint, at the default level", { timeout: 
 	it("writes at most a handful of records, and every info one is the ready line or a migration summary", () => {
 		const records = startupLog(cold);
 		const info = records.filter((r) => r.level === INFO);
+		const schemaDir = fileURLToPath(
+			new URL("../../../@prismalens/database/prisma/sqlite/schema", import.meta.url),
+		);
+		const expectedMigrations = readdirSync(schemaDir, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && existsSync(join(schemaDir, entry.name, "migration.sql")))
+			.map((entry) => entry.name)
+			.sort();
 
 		expect(records.length).toBeLessThanOrEqual(6);
 		expect(info.filter((r) => !READY.test(r.msg)).map((r) => r.msg)).toEqual([
-			"Database migrated: 20261212000000_baseline_060",
+			`Database migrated: ${expectedMigrations.join(", ")}`,
 		]);
 		expect(cold.records.filter((r) => r.level < INFO)).toEqual([]);
 	});

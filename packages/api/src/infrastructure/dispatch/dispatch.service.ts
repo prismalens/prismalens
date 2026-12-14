@@ -186,7 +186,8 @@ import {
 	RESTART_ATTEMPT_CAP,
 	type RestartFacts,
 } from "./restart-recovery.js";
-import type { RunPorts } from "./run-ports.js";
+import type { RequestedSecrets, RunPorts } from "./run-ports.js";
+import { sweepSecretFiles } from "./secret-files.js";
 
 export type { InvestigationJobData };
 
@@ -777,12 +778,25 @@ export class DispatchService
 					where: { investigationId: runId, valueEnc: { not: null } },
 					orderBy: { answeredAt: "asc" },
 				});
-				const out: Record<string, string> = {};
-				for (const row of rows)
-					if (row.valueEnc && this.credentials)
-						out[row.name] = this.credentials.decryptFromBase64<string>(
-							row.valueEnc,
-						);
+				const out: RequestedSecrets = { redactions: [], deliveries: {} };
+				for (const row of rows) {
+					if (!row.valueEnc || !this.credentials) continue;
+					const value = this.credentials.decryptFromBase64<string>(
+						row.valueEnc,
+					);
+					out.redactions.push(value);
+					if (row.consumedAt) continue;
+					if (row.fileDelivery) {
+						const claimed = await this.prisma.secretRequested.updateMany({
+							where: { id: row.id, consumedAt: null },
+							data: { consumedAt: clock.date() },
+						});
+						if (!claimed.count) continue;
+					}
+					out.deliveries[row.name] = row.fileDelivery
+						? { requestId: row.requestId, value }
+						: value;
+				}
 				return out;
 			},
 			questionTimeoutMs: async () => {
@@ -1255,6 +1269,7 @@ export class DispatchService
 	}
 
 	async onModuleInit(): Promise<void> {
+		sweepSecretFiles();
 		for (const hook of this.bootHooks)
 			await hook().catch((e) =>
 				this.logger.warn(`A boot hook failed: ${(e as Error).message}`),

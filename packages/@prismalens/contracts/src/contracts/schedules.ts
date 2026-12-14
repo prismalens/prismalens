@@ -18,6 +18,7 @@ import {
 	SchedulePreviewSchema,
 	ScheduleSchema,
 	ScheduleTickSchema,
+	ScheduleUpdatedSchema,
 	ScheduleUpdateSchema,
 } from "../schemas/index.js";
 
@@ -70,7 +71,7 @@ export const schedulesContract = {
 			tags: ["schedules"],
 		})
 		.input(ScheduleUpdateSchema)
-		.output(ScheduleSchema),
+		.output(ScheduleUpdatedSchema),
 
 	setEnabled: oc
 		.route({

@@ -87,6 +87,7 @@ export {
 	webhookTokenCheck,
 	workspaceCheck,
 } from "./utils/diagnostics.js";
+export { SECRET_DIRECTORY_PREFIX } from "./utils/home-clean.js";
 export type { HomeRefusalKind } from "./utils/home-errors.js";
 export {
 	DEFAULT_PORT,

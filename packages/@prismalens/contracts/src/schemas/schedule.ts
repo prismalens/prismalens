@@ -243,6 +243,16 @@ export const ScheduleUpdateSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The revision the editor read; a stale one is refused rather than overwriting. */
 		revision: z.number().int(),
 		schedule: ScheduleInputSchema,
+		revoke: AllowedAskSchema.optional(),
+	}),
+);
+
+export const ScheduleUpdatedSchema = /* @__PURE__ */ lazySchema(() =>
+	ScheduleSchema.extend({
+		clearedGrants: z.object({
+			count: z.number().int().nonnegative(),
+			identities: z.array(AllowedAskSchema),
+		}),
 	}),
 );
 

@@ -91,7 +91,7 @@ export const PL_TOOL_DEFS = [
 		access: "ask",
 		title: "Ask the user for a secret",
 		describe: withRules(
-			"Ask the user for one credential you need, such as an API token. Use it when a task needs a secret you were not given. Name it as the environment variable you will read (capitals, digits and _) and say in `reason` what it is for. The user types it into PrismaLens, never into this conversation: you never see the value, and it is set as that environment variable the next time this session opens. After calling, end your turn; the thread continues with the variable set once the user gives it. Never print the variable's value.",
+			"Ask the user for one credential, such as an API token. Use it when a task needs a secret you were not given. Name the environment variable you will read (capitals, digits and _) and say in `reason` what it is for. The user types it into PrismaLens, never into this conversation. End your turn after calling. When the session opens again the variable holds the value by default. With delivery: 'file' it holds a private file path for one turn instead. Delete the file immediately after reading it. Never print the secret.",
 			"a question or a choice: use pl_ask_user.",
 		),
 	}),

@@ -74,6 +74,8 @@ export interface Step {
 	stderr?: string;
 	exit?: number;
 	waitForCancel?: boolean;
+	/** Removes the file the named env variable points at, as a consumer acknowledging it (#1365). */
+	unlinkEnvFile?: string;
 	/** Hold until `releaseRun(key)` names a key the first prompt contains. */
 	waitForRelease?: boolean;
 	stop?: string;

@@ -167,6 +167,7 @@ import {
 } from "./restart-recovery.js";
 import { isShutdown } from "./run-abort.js";
 import type { IncidentRepo, RunPorts, RunSubject } from "./run-ports.js";
+import { TurnSecretFiles } from "./secret-files.js";
 
 const logger = new Logger({ context: "InvestigationProcessor" });
 
@@ -379,6 +380,7 @@ async function runJobInternal(
 ): Promise<InvestigationResult> {
 	const unvalidated = rawPayload as Partial<InvestigationJobData> | undefined;
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
+	const files = new TurnSecretFiles();
 	try {
 		const data = InvestigationJobDataSchema.parse(rawPayload);
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
@@ -429,7 +431,7 @@ async function runJobInternal(
 		ports.startedOn?.(data.threadId, selection.harness);
 		const instance = data.agentInstance ?? null;
 		const runtime = await ports.agentRuntime(selection.harness, instance);
-		const secrets = await secretOptions(ports, data.threadId, runtime);
+		const secrets = await secretOptions(ports, data.threadId, runtime, files);
 		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const alert = data.alerts?.[0];
@@ -619,8 +621,16 @@ async function runJobInternal(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
-				onTurn: (phase, turnId, signal) =>
-					snapshotTurn(toRunWorkspace(workspace), runId, phase, turnId, signal),
+				onTurn: (phase, turnId, signal) => {
+					if (phase === "end") files.clear();
+					return snapshotTurn(
+						toRunWorkspace(workspace),
+						runId,
+						phase,
+						turnId,
+						signal,
+					);
+				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
@@ -730,6 +740,7 @@ async function runJobInternal(
 		}
 		throw error;
 	} finally {
+		files.clear();
 		// A full clone per run fills the disk; the workspace note keeps source and HEAD, the transcript stays (#637 N3).
 		// The harness's per-run home and the packages it installs under its config dir go too:
 		// 125 MB per OpenCode run in #337 run e (G18). The config files themselves stay.
@@ -1082,6 +1093,7 @@ async function runFollowUp(
 	const data = InvestigationJobDataSchema.parse(rawPayload);
 	const resume = data.resume as NonNullable<InvestigationJobData["resume"]>;
 	const continuing = resume.kind === "continue";
+	const files = new TurnSecretFiles();
 	const id = data.threadId;
 	const runDir = runDirFor(id);
 	let kind: ThreadKind = "report";
@@ -1152,7 +1164,7 @@ async function runFollowUp(
 				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
 			);
 		const runtime = await ports.agentRuntime(harness, instance);
-		const secrets = await secretOptions(ports, id, runtime);
+		const secrets = await secretOptions(ports, id, runtime, files);
 		// A follow-up is a person's message; an alert run, or any run a restart recovers, is its starter's.
 		refuseByTerms(
 			harness,
@@ -1415,8 +1427,16 @@ async function runFollowUp(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
-				onTurn: (phase, turnId, signal) =>
-					snapshotTurn(toRunWorkspace(workspace), id, phase, turnId, signal),
+				onTurn: (phase, turnId, signal) => {
+					if (phase === "end") files.clear();
+					return snapshotTurn(
+						toRunWorkspace(workspace),
+						id,
+						phase,
+						turnId,
+						signal,
+					);
+				},
 				onUsage: usage.onUsage,
 				signal: io.signal,
 				...(io.steer ? { steer: io.steer } : {}),
@@ -1670,6 +1690,7 @@ async function runFollowUp(
 			sentence: message,
 		};
 	} finally {
+		files.clear();
 		ports.gateway?.revoke(id);
 		await settleRun(ports, id, isShutdown(io.signal));
 	}
@@ -1968,10 +1989,6 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	};
 }
 
-/**
- * The secrets the user gave this thread (#1024 spec B): each in the agent's env under the
- * name it asked for, and in the run's redaction whatever its length.
- */
 /** What a prompt the agent answered tells the thread: the last event that agent has seen (#1168). */
 function deliveredPort(
 	ports: RunPorts,
@@ -2089,16 +2106,18 @@ async function secretOptions(
 	ports: RunPorts,
 	runId: string,
 	runtime: AgentRuntime,
+	files: TurnSecretFiles,
 ): Promise<Pick<RunInvestigationOptions, "env" | "secrets">> {
-	const given: Record<string, string> =
-		(await ports.requestedSecrets?.(runId).catch((e) => {
-			logger.warn("Could not read the thread's requested secrets", e);
-			return {};
-		})) ?? {};
-	const values = Object.values(given);
-	return values.length
-		? { env: { ...runtime.env, ...given }, secrets: values }
-		: {};
+	const given = await ports.requestedSecrets?.(runId);
+	if (!given?.redactions.length) return {};
+	const env = { ...runtime.env };
+	for (const [name, secret] of Object.entries(given.deliveries)) {
+		env[name] =
+			typeof secret === "string"
+				? secret
+				: files.write(secret.requestId, secret.value);
+	}
+	return { env, secrets: given.redactions };
 }
 
 function launchProbeOfRuntime(runtime: AgentRuntime): LaunchProbe {

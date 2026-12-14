@@ -93,20 +93,14 @@ export type PermissionPolicy = (
 	ctx: AskContext,
 ) => PermissionDecision | Promise<PermissionDecision>;
 
-/**
- * The option of `kind`, the once-only one first. An allow is once-only or nothing: a standing
- * `allow_always` widens past the one call that was approved (#1180).
- */
+/** Never turn a one-time answer or cancellation into a standing rule (#1365). */
 export function optionOf(
 	req: PermissionRequest,
 	kind: "allow" | "reject",
 ): PermissionOption | undefined {
-	const once = req.options.find((o) => o.kind === `${kind}_once`);
-	if (once || kind === "allow") return once;
-	return req.options.find((o) => o.kind?.startsWith(kind));
+	return req.options.find((o) => o.kind === `${kind}_once`);
 }
 
-/** A denial: the agent's own reject option when it offered one, else ACP's cancelled outcome. */
 /**
  * The abort reason when PrismaLens itself is closing, as opposed to the operator's Stop.
  * A run aborted with it writes no end, so boot can tell the cut from a stop (#981).
@@ -526,6 +520,22 @@ export function createAskChannel(
 			const entry = waiting.get(askId);
 			if (!entry || answer.kind !== "permission") return null;
 			const approve = answer.decision === "approve";
+			if (!approve && answer.scope === "always") {
+				const reject = entry.req.options.find(
+					(o) => o.kind === "reject_always",
+				);
+				if (!reject) return "invalid";
+				entry.settle({
+					allow: false,
+					optionId: reject.optionId,
+					outcome: "denied",
+					why: "you denied it",
+				});
+				return {
+					outcome: "denied",
+					...(answer.reason ? { reason: answer.reason } : {}),
+				};
+			}
 			const always = entry.req.options.find((o) => o.kind === "allow_always");
 			if (
 				approve &&

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { inside } from "./home-paths.js";
 
 const HOUR = 3_600_000;
+export const SECRET_DIRECTORY_PREFIX = "pl-secret-";
 const IMAGE_LIMIT = 256 * 1024 * 1024;
 
 function missing(error: NodeJS.ErrnoException) {
@@ -186,6 +187,7 @@ export async function cleanHomeCaches(
 	] as const) {
 		for (const name of await children(dir)) {
 			if (!name.startsWith(prefix)) continue;
+			if (!prefix && name.startsWith(SECRET_DIRECTORY_PREFIX)) continue;
 			const path = join(dir, name);
 			const info = await inspect(path);
 			if (!info || info.isSymbolicLink() || now - info.mtimeMs <= age) continue;

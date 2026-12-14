@@ -3,6 +3,9 @@
 
 import { ASK_REFUSAL, type PendingAsk } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
+import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { askQuestions, askTools } from "../gateway/tools/asks.js";
 import { answerText, secretNameRefusal, ToolAsksService } from "./tool-asks.service.js";
@@ -107,7 +110,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 	});
 
 	/** The service over fakes: a thread in `status`, asks that close when told, and a dispatch that records. */
-	function wired(status: string, send: "queued" | "conflict" | null = "queued") {
+	function wired(status: string, send: "queued" | "conflict" | null = "queued", fileDelivery = false) {
 		const closers = new Map<string, (c: unknown) => void>();
 		const asks = {
 			open: vi.fn(async () => ASK),
@@ -115,7 +118,10 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 			get: vi.fn(async () => ({ ask: question, closed: null })),
 			close: vi.fn(async () => null),
 		};
+		let settled: (id: string, result: { outcome: "succeeded" }) => Promise<void>;
 		const dispatch = {
+			onRunSettled: (listener: typeof settled) => { settled = listener; },
+			finish: (id: string) => settled(id, { outcome: "succeeded" }),
 			sendMessage: vi.fn(() => send),
 			resumeInvestigation: vi.fn(async () => true),
 		};
@@ -124,7 +130,8 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 			setting: { findUnique: vi.fn(async () => null) },
 			secretRequested: {
 				create: vi.fn(async () => ({})),
-				findUnique: vi.fn(async () => ({ investigationId: THREAD, requestId: ASK, name: "X_TOKEN" })),
+				findMany: vi.fn(async () => [{ name: "X_TOKEN" }]),
+				findUnique: vi.fn(async () => ({ investigationId: THREAD, requestId: ASK, name: "X_TOKEN", fileDelivery })),
 			},
 			$transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
 		};
@@ -165,6 +172,34 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		h.close((h.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "answered");
 		await settle();
 		expect(h.dispatch.resumeInvestigation).toHaveBeenCalled();
+	});
+
+	it("retries a file answer after a checkout becomes free and stops after admission", async () => {
+		const { svc, dispatch } = wired("completed", "queued", true);
+		svc.onModuleInit();
+		dispatch.resumeInvestigation.mockRejectedValueOnce(new FollowUpRefused(CHECKOUT_BUSY)).mockResolvedValueOnce(false);
+		await svc.answerSecret(THREAD, ASK, "synthetic", true);
+		await dispatch.finish("other");
+		await dispatch.finish(THREAD);
+		await dispatch.finish("other");
+		expect(dispatch.resumeInvestigation).toHaveBeenCalledTimes(3);
+		expect(dispatch.resumeInvestigation).toHaveBeenLastCalledWith(THREAD, expect.stringContaining("$X_TOKEN"), "queue", "chat");
+	});
+
+	it.each(["false", "throw"])("retries exactly once when the holder settles before admission returns %s", async (refusal) => {
+		const { svc, dispatch } = wired("completed", "queued", true);
+		svc.onModuleInit();
+		dispatch.resumeInvestigation.mockImplementationOnce(async () => {
+			await dispatch.finish("holder");
+			await dispatch.finish("other");
+			if (refusal === "throw") throw new FollowUpRefused(FOLDER_BUSY);
+			return false;
+		});
+		await svc.answerSecret(THREAD, ASK, "synthetic", true);
+		expect(dispatch.resumeInvestigation).toHaveBeenCalledTimes(2);
+		expect(dispatch.resumeInvestigation).toHaveBeenLastCalledWith(THREAD, expect.stringContaining("$X_TOKEN"), "queue", "chat");
+		await dispatch.finish(THREAD);
+		expect(dispatch.resumeInvestigation).toHaveBeenCalledTimes(2);
 	});
 
 	it("Given a gone run, Then neither tool opens an ask", async () => {

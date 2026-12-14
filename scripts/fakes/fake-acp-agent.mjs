@@ -442,6 +442,13 @@ function run() {
 				/\{\{env:([A-Z0-9_]+)\}\}/g,
 				(_, name) => process.env[name] ?? "",
 			)
+			// A consumer proves what a named file holds without printing it (#1365).
+			.replace(/\{\{sha256-file:([A-Z0-9_]+)\}\}/g, (_, name) => {
+				const path = process.env[name] ?? "";
+				return existsSync(path)
+					? createHash("sha256").update(readFileSync(path)).digest("hex")
+					: "missing";
+			})
 			.replaceAll("{{cwd}}", cwd)
 			.replaceAll(
 				"{{delay-ms}}",
@@ -695,6 +702,9 @@ function run() {
 				});
 				return "cancelled";
 			}
+			// The consumer acknowledges a secret file by removing it (#1365).
+			if (step.unlinkEnvFile)
+				rmSync(process.env[step.unlinkEnvFile] ?? "", { force: true });
 			// Holds the turn until a test drops a file named for this prompt (releaseRun).
 			if (step.waitForRelease) {
 				const released =

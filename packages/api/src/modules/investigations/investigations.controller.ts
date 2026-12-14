@@ -633,17 +633,27 @@ export class InvestigationsController {
 						throw new ORPCError("BAD_REQUEST", {
 							message: "Always allow is for a schedule's runs.",
 						});
-					if (
-						answer.kind === "permission" &&
-						answer.scope === "always" &&
-						answer.decision !== "approve"
-					)
-						throw new ORPCError("BAD_REQUEST", {
-							message: "Always allow requires approval.",
-						});
 					const host = isOwner(request);
 					const closed = await this.asks
-						.answer(input.id, input.askId, answer, { host, via: "device" })
+						.answer(
+							input.id,
+							input.askId,
+							rememberForSchedule && answer.kind === "permission"
+								? { ...answer, scope: "once" }
+								: answer,
+							{
+								host,
+								via: "device",
+								...(rememberForSchedule && run?.scheduleId
+									? {
+											schedule: {
+												id: run.scheduleId,
+												revision: run.scheduleRevision,
+											},
+										}
+									: {}),
+							},
+						)
 						.catch((e: unknown) => {
 							if (e instanceof AskForbidden)
 								throw new ORPCError("FORBIDDEN", { message: e.message });
@@ -651,14 +661,25 @@ export class InvestigationsController {
 								throw new ORPCError("BAD_REQUEST", { message: e.message });
 							if (e instanceof AskConflict)
 								throw new ORPCError("CONFLICT", {
-									message:
-										"This ask is no longer waiting: it was answered, timed out, or the run ended.",
+									message: rememberForSchedule
+										? e.message
+										: "This ask is no longer waiting: it was answered, timed out, or the run ended.",
 								});
 							throw e;
 						});
 					const outcome = closed.outcome as AnswerAskResult["outcome"];
-					if (rememberForSchedule && outcome === "approved")
-						await this.investigationsService.rememberAsk(input.id, input.askId);
+					if (
+						rememberForSchedule &&
+						outcome === "approved" &&
+						(await this.investigationsService.rememberAsk(
+							input.id,
+							input.askId,
+						)) === "stale"
+					)
+						throw new ORPCError("CONFLICT", {
+							message:
+								"Approved once. The schedule changed, so the grant was not saved.",
+						});
 					return { outcome };
 				},
 			),

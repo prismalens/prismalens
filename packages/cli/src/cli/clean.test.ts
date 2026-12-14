@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	existsSync,
 	lstatSync,
@@ -445,3 +445,21 @@ it("pl clean keeps user data and removes exactly the expired items, after pl doc
 	expect(discard.status, `${command}\n${discard.stderr}`).toBe(0);
 	expect([existsSync(dirty), registered(dirty)]).toEqual([false, false]);
 }, 150_000);
+
+it("pl clean reports a fresh temporary secret file path without printing its value or deleting it", () => {
+	const syntheticValue = "synthetic-secret-value-do-not-print";
+	const secretPath = put(
+		join(home, "tmp", `pl-secret-${randomUUID()}`, "value"),
+		syntheticValue,
+	);
+
+	const result = clean();
+	expect({ status: result.status, stderr: result.stderr }).toEqual({
+		status: 0,
+		stderr: "",
+	});
+	expect(result.stdout).toContain(`Temporary secret file: ${secretPath}`);
+	expect(`${result.stdout}\n${result.stderr}`).not.toContain(syntheticValue);
+	expect(existsSync(secretPath)).toBe(true);
+	expect(readFileSync(secretPath, "utf8")).toBe(syntheticValue);
+}, 60_000);

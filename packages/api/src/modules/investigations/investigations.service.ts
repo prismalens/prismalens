@@ -1147,10 +1147,10 @@ export class InvestigationsService {
 	async rememberAsk(
 		investigationId: string,
 		askId: string,
-	): Promise<"remembered" | "unknown"> {
+	): Promise<"remembered" | "unknown" | "stale"> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: investigationId },
-			select: { scheduleId: true },
+			select: { scheduleId: true, scheduleRevision: true },
 		});
 		const scheduleId = run?.scheduleId;
 		if (!scheduleId) return "unknown";
@@ -1165,18 +1165,18 @@ export class InvestigationsService {
 		});
 		if (!parsed.success) return "unknown";
 		const remembered = parsed.data;
-		await this.prisma.$transaction(async (tx) => {
+		return this.prisma.$transaction(async (tx) => {
 			const s = await tx.schedule.findUnique({
 				where: { id: scheduleId },
-				select: { alwaysAllow: true },
+				select: { alwaysAllow: true, revision: true },
 			});
-			if (s)
-				await tx.schedule.update({
-					where: { id: scheduleId },
-					data: { alwaysAllow: withAsk(s.alwaysAllow, remembered) },
-				});
+			if (!s || s.revision !== run.scheduleRevision) return "stale" as const;
+			await tx.schedule.update({
+				where: { id: scheduleId },
+				data: { alwaysAllow: withAsk(s.alwaysAllow, remembered) },
+			});
+			return "remembered" as const;
 		});
-		return "remembered";
 	}
 
 	/** Every stored event of a run, in order. */
