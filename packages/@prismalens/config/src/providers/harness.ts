@@ -136,6 +136,7 @@ type ProductFacts = Omit<AgentFacts, "lines"> & {
 export type AgentMarkFact = { letters: string };
 
 export interface HarnessDescriptor extends AgentDescriptor, ProductFacts {
+	managed?: ManagedAgent;
 	/** Each permission level on this agent, with its line (#673 w21 ruling 2026-10-10). */
 	access: Record<AccessLevel, HarnessAccess>;
 }
@@ -150,6 +151,34 @@ const LEVELS_MATCH: [AccessLevel, DescribedLevel] extends [
 void LEVELS_MATCH;
 
 const DESCRIBED = new Map(agents().map((a) => [a.launch, a]));
+
+type CliId = Exclude<AgentId, "local">;
+type ManagedFacts = NonNullable<AgentFacts["managed"]>;
+type AdapterId = NonNullable<ManagedFacts["adapter"]>;
+export type ComponentId = CliId | AdapterId;
+export type ManagedAgent = ManagedFacts & { cli: CliId };
+export type ManagedComponent = Omit<ManagedFacts, "channel"> & {
+	channel: ManagedFacts["channel"] | { kind: "adapters" };
+};
+
+export const managedComponents = Object.fromEntries(
+	[...DESCRIBED.values()].flatMap(
+		({ launch, facts }): [string, ManagedComponent][] => {
+			const managed = facts.managed;
+			if (!managed) return [];
+			const entries: [string, ManagedComponent][] = [[launch, managed]];
+			if (managed.adapter)
+				entries.push([
+					managed.adapter,
+					{
+						channel: { kind: "adapters" },
+						entry: `dist/adapters/${managed.adapter}.mjs`,
+					},
+				]);
+			return entries;
+		},
+	),
+) as Record<ComponentId, ManagedComponent>;
 
 /** An agent's facts from its descriptor; a launch row with none fails at load. */
 function productOf(id: HarnessId): ProductFacts & { lines: Lines } {
@@ -170,7 +199,7 @@ function productOf(id: HarnessId): ProductFacts & { lines: Lines } {
 export const HARNESS_REGISTRY: Record<HarnessId, HarnessDescriptor> =
 	Object.fromEntries(
 		HARNESS_IDS.map((id) => {
-			const { lines, ...facts } = productOf(id);
+			const { lines, managed, ...facts } = productOf(id);
 			const row = AGENT_REGISTRY[id];
 			const access = Object.fromEntries(
 				ACCESS_LEVELS.map((l) => [l, { ...row.levels[l], line: lines[l] }]),
@@ -180,7 +209,13 @@ export const HARNESS_REGISTRY: Record<HarnessId, HarnessDescriptor> =
 			)[id];
 			return [
 				id,
-				{ ...row, ...facts, ...(catalogue ? { catalogue } : {}), access },
+				{
+					...row,
+					...facts,
+					...(managed ? { managed: { ...managed, cli: id } } : {}),
+					...(catalogue ? { catalogue } : {}),
+					access,
+				},
 			];
 		}),
 	) as Record<HarnessId, HarnessDescriptor>;

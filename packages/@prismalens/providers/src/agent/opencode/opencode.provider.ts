@@ -66,6 +66,10 @@ export const opencode = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			channel: { kind: "npm", package: "opencode-ai", distTag: "latest" },
+			entry: "bin/opencode{exe}",
+		},
 		// Retention depends on the provider and model behind it, so nothing is known (#1024).
 		cacheTtlMinutes: null,
 		// A 15% reserve below the window by default (compaction.ts, #1101).

@@ -64,6 +64,12 @@ export const codex = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			adapter: "codex-acp",
+			channel: { kind: "npm", package: "@openai/codex", distTag: "latest" },
+			entry: "vendor/*/bin/codex{exe}",
+			pathDirs: ["vendor/*/codex-path"],
+		},
 		// codex-acp 2.5.0 advertises `compact`, taking no input; retention depends on the model and request (#1024).
 		cacheTtlMinutes: null,
 		// 90% of the window unless the model sets less (openai_models.rs, #1101).

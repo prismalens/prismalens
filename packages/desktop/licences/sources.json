@@ -1,4 +1,20 @@
 {
+	"@npmcli/agent": {
+		"version": "4.0.2",
+		"source": "https://github.com/npm/agent/blob/db7852869c74ceb8985d7c36b291a2e7a866741c/package.json"
+	},
+	"@sigstore/verify": {
+		"version": "3.1.1",
+		"source": "https://github.com/sigstore/sigstore-js/blob/c1dc7d4778a450787fc72b083f2490ad02b714c6/LICENSE"
+	},
+	"spdx-exceptions": {
+		"version": "2.5.0",
+		"source": "https://github.com/kemitchell/spdx-exceptions.json/blob/3aa64bec339abc6a3eca00c3436aaa7e154b8799/README.md#copyright-and-licensing"
+	},
+	"spdx-license-ids": {
+		"version": "3.0.24",
+		"source": "https://github.com/jslicense/spdx-license-ids/blob/dc0dd99cfb7b38c9159f3baa2804a4d3fd2632e1/README.md#license"
+	},
 	"svix": {
 		"version": "2.3.0",
 		"source": "https://github.com/svix/svix-webhooks/blob/v2.3.0/LICENSE"

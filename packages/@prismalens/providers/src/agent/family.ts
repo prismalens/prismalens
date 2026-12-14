@@ -110,6 +110,16 @@ export interface ConfigLayout {
 
 /** What PrismaLens alone says and pins about an agent (#916); its launch facts are agent-host's row. */
 export interface AgentFacts {
+	managed?: {
+		adapter?: "claude-agent-acp" | "codex-acp";
+		channel:
+			| { kind: "npm"; package: string; distTag: "latest" }
+			| { kind: "acp-registry"; id: string };
+		entry: string;
+		pathDirs?: string[];
+		decompress?: "br";
+		env?: Record<string, string>;
+	};
 	/** One line the readiness check shows when the binary is missing; it names `channel`'s command. */
 	install: string;
 	installUrl?: string;

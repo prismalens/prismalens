@@ -68,6 +68,10 @@ export const antigravity = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			channel: { kind: "acp-registry", id: "antigravity-acp" },
+			entry: "antigravity{exe}",
+		},
 		// No Antigravity source states a cache lifetime, an auto-compact point or a compact command.
 		cacheTtlMinutes: null,
 		autoCompactPercent: null,
