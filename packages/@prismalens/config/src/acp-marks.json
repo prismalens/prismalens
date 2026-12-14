@@ -1,9 +1,4 @@
 {
-	"agoragentic-acp": {
-		"letters": "AR",
-		"withheld": "MIT licence; no trademark or brand terms found.",
-		"terms": "https://github.com/rhein1/agoragentic-integrations"
-	},
 	"amp-acp": {
 		"letters": "AM",
 		"withheld": "No Amp brand terms found; the adapter is Apache-2.0.",
