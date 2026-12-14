@@ -566,19 +566,21 @@ describe("notifications", () => {
 
 			it("queues notices, and a click opens only the displayed one before the next shows", async () => {
 				const { post, emit, shown } = setup();
-				const a = post("a");
-				const b = post("b");
+				const a = post("a").mockImplementation(shown);
+				const b = post("b").mockImplementation(shown);
 				const c = post("c");
 				expect(shown()).toEqual([balloon("a")]);
 
 				await emit("balloon-show");
 				await emit("balloon-click");
 				expect([a, b, c].map((f) => f.mock.calls.length)).toEqual([1, 0, 0]);
+				expect(a).toHaveReturnedWith([balloon("a")]);
 				expect(shown()).toEqual([balloon("a"), balloon("b")]);
 
 				await emit("balloon-show");
 				await emit("balloon-click");
 				expect([a, b, c].map((f) => f.mock.calls.length)).toEqual([1, 1, 0]);
+				expect(b).toHaveReturnedWith([balloon("a"), balloon("b")]);
 				expect(shown()).toEqual([balloon("a"), balloon("b"), balloon("c")]);
 			});
 
