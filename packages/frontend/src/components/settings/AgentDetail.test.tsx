@@ -1443,14 +1443,14 @@ describe("AgentDetail isolated instances (#1398)", () => {
 });
 
 describe("AgentDetail incompatible ACP protocol (#1489)", () => {
+	const original = mockHarnesses.map((h) => ({ ...h }));
 	afterEach(() => {
-		mockHarnesses[0].checked = null;
-		mockHarnesses[0].tested = null;
+		for (const [i, h] of mockHarnesses.entries()) Object.assign(h, original[i]);
 	});
 
 	const failed = (
 		detail: string,
-		version: string,
+		version: string | null,
 		companionVersion: string | null = null,
 		outcome: "failed-to-start" | "no-answer" = "failed-to-start",
 	): HarnessStatus["checked"] => ({
@@ -1468,75 +1468,144 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 	});
 	const text = (id: string) =>
 		container.querySelector(`[data-testid="${id}"]`)?.textContent;
-	const draw = () =>
-		act(async () => root.render(<AgentDetail id="claude-code" />));
+	const show = async (
+		id: "claude-code" | "codex" | "opencode",
+		checked: HarnessStatus["checked"],
+		tested: HarnessStatus["tested"],
+	) => {
+		const harness = mockHarnesses.find((h) => h.id === id) as HarnessStatus;
+		Object.assign(harness, { installed: true, checked, tested });
+		await act(async () => root.render(<AgentDetail id={id} />));
+	};
+	const expectIncompatible = (raw: string, sentence: string) => {
+		expect.soft(text("agent-detail-state")).toBe("Incompatible");
+		expect.soft(text("agent-detail-check-line")).toBe(sentence);
+		const line = container.querySelector(
+			'[data-testid="agent-detail-check-line"]',
+		) as HTMLElement;
+		const beneath = Array.from(container.querySelectorAll("*")).filter(
+			(el) =>
+				el.textContent === raw &&
+				!line.contains(el) &&
+				line.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+		);
+		expect.soft(beneath.length).toBe(1);
+		expect(text("agent-detail-check")).toBe("Check");
+	};
+
+	const adapterTested = {
+		version: "0.8.0",
+		date: "2026-11-01",
+		companion: "4.0.0",
+	};
+	it.each([
+		{
+			id: "claude-code" as const,
+			n: 2,
+			companion: "4.5.6",
+			sentence:
+				"Claude Code's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			id: "claude-code" as const,
+			n: 0,
+			companion: null,
+			sentence:
+				"Claude Code's ACP adapter 0.9.0 uses protocol 0; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			id: "codex" as const,
+			n: 2,
+			companion: "4.5.6",
+			sentence:
+				"Codex's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		},
+		{
+			id: "codex" as const,
+			n: 0,
+			companion: null,
+			sentence:
+				"Codex's ACP adapter 0.9.0 uses protocol 0; this PrismaLens supports 1. Update PrismaLens.",
+		},
+	])(
+		"$id's bundled adapter on protocol $n (CLI $companion) names the adapter and its version",
+		async ({ id, n, companion, sentence }) => {
+			const raw = `Unsupported ACP protocol version ${n}; expected 1`;
+			await show(
+				id,
+				failed(`failed to start: ${raw}`, "0.9.0", companion),
+				adapterTested,
+			);
+			expectIncompatible(raw, sentence);
+		},
+	);
 
 	it.each([
 		{
-			name: "newer than supported",
 			n: 2,
-			version: "3.0.0",
-			companion: null,
-			tested: { version: "2.1.0", date: "2026-11-01" },
 			sentence:
-				"Claude Code 3.0.0 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (2.1.0).",
+				"OpenCode 3.0.0 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the OpenCode version it was tested with (2.1.0).",
 		},
 		{
-			name: "older than supported",
 			n: 0,
-			version: "1.0.0",
-			companion: null,
-			tested: { version: "2.1.0", date: "2026-11-01" },
 			sentence:
-				"Claude Code 1.0.0 uses ACP protocol 0; this PrismaLens supports 1. Update Claude Code.",
-		},
-		{
-			name: "behind an adapter, naming the agent CLI's versions",
-			n: 2,
-			version: "0.9.0",
-			companion: "4.5.6",
-			tested: { version: "0.8.0", date: "2026-11-01", companion: "4.0.0" },
-			sentence:
-				"Claude Code 4.5.6 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (4.0.0).",
+				"OpenCode 3.0.0 uses ACP protocol 0; this PrismaLens supports 1. Update OpenCode.",
 		},
 	])(
-		"a protocol $name reads Incompatible, with what to do, the raw error beneath and Check",
-		async ({ n, version, companion, tested, sentence }) => {
+		"native OpenCode on protocol $n says which side to update",
+		async ({ n, sentence }) => {
 			const raw = `Unsupported ACP protocol version ${n}; expected 1`;
-			mockHarnesses[0].tested = tested;
-			mockHarnesses[0].checked = failed(
-				`failed to start: ${raw}`,
-				version,
-				companion,
+			await show("opencode", failed(`failed to start: ${raw}`, "3.0.0"), {
+				version: "2.1.0",
+				date: "2026-11-01",
+			});
+			expectIncompatible(raw, sentence);
+		},
+	);
+
+	const malformed = "Missing or malformed ACP protocol version; expected 1";
+	it.each(
+		(
+			[
+				["claude-code", "Claude Code"],
+				["codex", "Codex"],
+				["opencode", "OpenCode"],
+			] as const
+		).flatMap(([id, label]) =>
+			["", "failed to start: "].map((prefix) => ({ id, label, prefix })),
+		),
+	)(
+		"$id's malformed version (prefix '$prefix') reads Incompatible",
+		async ({ id, label, prefix }) => {
+			await show(id, failed(`${prefix}${malformed}`, "3.0.0"), adapterTested);
+			expectIncompatible(
+				malformed,
+				`${label} returned no valid ACP protocol version; this PrismaLens supports 1. Update PrismaLens.`,
 			);
-			await draw();
-			expect.soft(text("agent-detail-state")).toBe("Incompatible");
-			expect.soft(text("agent-detail-check-line")).toBe(sentence);
-			const line = container.querySelector(
-				'[data-testid="agent-detail-check-line"]',
-			) as HTMLElement;
-			const beneath = Array.from(container.querySelectorAll("*")).filter(
-				(el) =>
-					el.textContent === raw &&
-					!line.contains(el) &&
-					line.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
-			);
-			expect.soft(beneath.length > 0).toBe(true);
-			expect(text("agent-detail-check")).toBe("Check");
 		},
 	);
 
 	it("a check that got no answer still reads Not responding, with its own detail", async () => {
-		mockHarnesses[0].checked = failed(
-			"initialize: no answer in 30s",
-			"3.0.0",
+		await show(
+			"claude-code",
+			failed("initialize: no answer in 30s", "3.0.0", null, "no-answer"),
 			null,
-			"no-answer",
 		);
-		await draw();
 		expect(text("agent-detail-state")).toBe("Not responding");
 		expect(text("agent-detail-check-line")).toBe(
 			"initialize: no answer in 30s",
+		);
+	});
+
+	it("another failed start keeps Not responding and its own detail", async () => {
+		await show(
+			"claude-code",
+			failed("failed to start: spawn claude ENOENT", "0.9.0"),
+			null,
+		);
+		expect(text("agent-detail-state")).toBe("Not responding");
+		expect(text("agent-detail-check-line")).toBe(
+			"failed to start: spawn claude ENOENT",
 		);
 	});
 });

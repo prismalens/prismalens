@@ -68,18 +68,18 @@ describe("AcpSession: the ACP protocol version is verified at initialize", () =>
 	});
 
 	it.each([
-		["missing", {}],
-		["null", { protocolVersion: null }],
-		["a string", { protocolVersion: "1" }],
-		["a non-numeric string", { protocolVersion: "latest" }],
-		["an object", { protocolVersion: { major: 1 } }],
-		["a fraction", { protocolVersion: 1.5 }],
-		["0", { protocolVersion: 0 }],
-		["2", { protocolVersion: 2 }],
-		["999", { protocolVersion: 999 }],
+		["missing", {}, "Missing or malformed ACP protocol version; expected 1"],
+		["null", { protocolVersion: null }, "Missing or malformed ACP protocol version; expected 1"],
+		["a string", { protocolVersion: "1" }, "Missing or malformed ACP protocol version; expected 1"],
+		["a non-numeric string", { protocolVersion: "latest" }, "Missing or malformed ACP protocol version; expected 1"],
+		["an object", { protocolVersion: { major: 1 } }, "Missing or malformed ACP protocol version; expected 1"],
+		["a fraction", { protocolVersion: 1.5 }, "Missing or malformed ACP protocol version; expected 1"],
+		["0", { protocolVersion: 0 }, "Unsupported ACP protocol version 0; expected 1"],
+		["2", { protocolVersion: 2 }, "Unsupported ACP protocol version 2; expected 1"],
+		["999", { protocolVersion: 999 }, "Unsupported ACP protocol version 999; expected 1"],
 	])(
 		"a version that is %s is refused by name, and nothing follows initialize",
-		async (_name, version) => {
+		async (_name, version, message) => {
 			const { session, sent } = agent(version);
 			const outcome = await session.open().then(
 				() => "opened",
@@ -87,7 +87,7 @@ describe("AcpSession: the ACP protocol version is verified at initialize", () =>
 			);
 			await session.close();
 			expect(methodsIn(sent)).toEqual(["initialize"]);
-			expect(outcome).toMatch(/ACP protocol version/i);
+			expect(outcome).toBe(message);
 		},
 	);
 });

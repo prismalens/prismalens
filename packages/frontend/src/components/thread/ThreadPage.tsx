@@ -369,7 +369,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const rewind = useRewind();
 	const rewindRows = useMemo(() => rewindRowsOf(run.events), [run.events]);
 	const win = run.window;
-	const { harnesses, effective, axes } = useAgentChoice();
+	const { harnesses, instances, effective, axes } = useAgentChoice();
 	const resume = useResumeInvestigation("inline");
 	const [resumeError, setResumeError] = useState<string | null>(null);
 	const [settling, setSettling] = useState(false);
@@ -1796,21 +1796,31 @@ export function ThreadPage({ id }: { id: string }) {
 		plain(lastSaid.text).includes(plain(fullCause))
 			? null
 			: fullCause;
+	const fidelity = inv.report?.fidelity;
+	const failure = {
+		agent:
+			harness && inv.agentInstance
+				? {
+						...harness,
+						checked:
+							instances.find((instance) => instance.id === inv.agentInstance)
+								?.checked ?? null,
+					}
+				: harness,
+		error: inv.error,
+		failedAt: inv.completedAt,
+		runVersion:
+			fidelity?.harness === inv.harness ? fidelity?.harnessVersion : undefined,
+		cause,
+	};
 	// A scheduled run with no workspace to go back to runs its schedule again.
 	const failedDock =
 		failedTurn &&
 		(blocked && inv.scheduleId ? (
-			<ScheduledFailedDock
-				agent={harness}
-				error={inv.error}
-				cause={cause}
-				scheduleId={inv.scheduleId}
-			/>
+			<ScheduledFailedDock {...failure} scheduleId={inv.scheduleId} />
 		) : (
 			<FailedDock
-				agent={harness}
-				error={inv.error}
-				cause={cause}
+				{...failure}
 				onRetry={blocked ? undefined : retry}
 				pending={retrying}
 				signIn={signInOf(inv.error, harness?.loginHint)}

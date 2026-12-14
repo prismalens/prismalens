@@ -28,7 +28,7 @@ export function failureSource(words: FailureWords): StopSource {
 }
 
 const ACP_REFUSAL =
-	/^(?:failed to start: )?(Unsupported ACP protocol version (-?\d+); expected (\d+))$/;
+	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
 
 export function threadFailureLine({ error, harness }: ThreadRow): string {
 	if (!error?.trim()) return "Run failed";
@@ -44,22 +44,30 @@ export function failedCheckLabel(checked: HarnessStatus["checked"]) {
 		: "Not responding";
 }
 
-export function protocolRefusal(agent: HarnessStatus, error?: string | null) {
+export function protocolRefusal(
+	agent: Pick<HarnessStatus, "id" | "label" | "tested">,
+	error: string | null | undefined,
+	version: string | null | undefined,
+) {
 	const match = error && ACP_REFUSAL.exec(error);
 	if (!match) return null;
 	const [, raw, received, expected] = match;
-	const cli = agent.checked?.companionVersion;
-	const version = cli || agent.checked?.version;
-	const tested = cli ? agent.tested?.companion : agent.tested?.version;
 	const name = agent.label;
-	const what = `${name}${version ? ` ${version}` : ""} uses ACP protocol ${received}; this PrismaLens supports ${expected}.`;
-	const next =
-		Number(received) < Number(expected)
-			? `Update ${name}.`
-			: tested
-				? `Update PrismaLens, or install the ${name} version it was tested with (${tested}).`
-				: "Update PrismaLens.";
-	return { raw, text: `${what} ${next}`, action: "Agent settings" };
+	const suffix = version ? ` ${version}` : "";
+	const adapter = agentFacts(agent.id)?.adapterPackage;
+	const source = !received
+		? `${name} returned no valid ACP protocol version`
+		: adapter
+			? `${name}'s ACP adapter${suffix} uses protocol ${received}`
+			: `${name}${suffix} uses ACP protocol ${received}`;
+	const what = `${source}; this PrismaLens supports ${expected}.`;
+	let next = "Update PrismaLens.";
+	if (received && !adapter) {
+		if (Number(received) < Number(expected)) next = `Update ${name}.`;
+		else if (agent.tested?.version)
+			next = `Update PrismaLens, or install the ${name} version it was tested with (${agent.tested.version}).`;
+	}
+	return { raw, what, text: `${what} ${next}`, action: "Agent settings" };
 }
 
 const REFUSED_MODEL = /would not switch to (\S+?);|cannot take (\S+)$/;

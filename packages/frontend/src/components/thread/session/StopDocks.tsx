@@ -202,26 +202,36 @@ export function ConnectionDock({ fixedAsOf }: { fixedAsOf?: number } = {}) {
 	);
 }
 
+interface FailedRun {
+	agent?: HarnessStatus;
+	error?: string | null;
+	failedAt?: string | null;
+	runVersion?: string;
+	cause?: string | null;
+}
+
 export function FailedDock({
 	agent,
 	error,
+	failedAt,
+	runVersion,
 	cause,
 	onRetry,
 	retryHint,
 	pending = false,
 	signIn,
-}: {
-	agent?: HarnessStatus;
-	error?: string | null;
-	/** One line; the agent's own words are left out when its last message says them. */
-	cause?: string | null;
+}: FailedRun & {
 	onRetry?: () => void;
 	retryHint?: string;
 	pending?: boolean;
 	/** A signed-out agent's sign-in command: Sign in opens the terminal to run it (#1101 cat 23). */
 	signIn?: string | null;
 }) {
-	const refusal = agent && protocolRefusal(agent, error);
+	const refusal = agent && protocolRefusal(agent, error, runVersion);
+	const recovered =
+		failedAt &&
+		agent?.checked?.outcome === "answers-acp" &&
+		Date.parse(agent.checked.at) > Date.parse(failedAt);
 	return (
 		<div className="contents">
 			<Strip
@@ -232,7 +242,9 @@ export function FailedDock({
 				title={refusal?.raw ?? cause ?? undefined}
 				detail={
 					refusal ? (
-						<span className="[overflow-wrap:anywhere]">{refusal.text}</span>
+						<span className="[overflow-wrap:anywhere]">
+							{recovered ? refusal.what : refusal.text}
+						</span>
 					) : cause ? (
 						<span className="line-clamp-1 [overflow-wrap:anywhere]">
 							{cause}
@@ -240,7 +252,7 @@ export function FailedDock({
 					) : null
 				}
 				actions={
-					refusal && agent ? (
+					refusal && agent && !recovered ? (
 						<Link
 							to="/settings"
 							search={{ tab: "agent", agent: agentFacts(agent.id)?.id }}
@@ -287,23 +299,16 @@ export function FailedDock({
  * opens the new run. Its own component, so only such a run loads the schedule hooks.
  */
 export function ScheduledFailedDock({
-	agent,
-	error,
-	cause,
 	scheduleId,
-}: {
-	agent?: HarnessStatus;
-	error?: string | null;
-	cause?: string | null;
+	...failure
+}: FailedRun & {
 	scheduleId: string;
 }) {
 	const navigate = useNavigate();
 	const run = useRunScheduleNow();
 	return (
 		<FailedDock
-			agent={agent}
-			error={error}
-			cause={cause}
+			{...failure}
 			retryHint="Run the schedule again"
 			pending={run.isPending}
 			onRetry={() =>
