@@ -3378,11 +3378,19 @@ test("the standalone build runs each installer smoke once, as a fresh install of
 	assert.doesNotMatch(windows.run, /-OldDir|-OldVersion/);
 });
 
-test("the desktop build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate", () => {
-	assert.deepEqual(
-		budgetCheckouts("build-desktop-app.yml"),
-		TAG_THEN_TOOLS_CHECKOUT,
-	);
+test("the desktop build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate, then the pinned alpha client under .alpha only after the gate on an untagged, non-signing-verification run", () => {
+	assert.deepEqual(budgetCheckouts("build-desktop-app.yml"), [
+		...TAG_THEN_TOOLS_CHECKOUT,
+		{
+			beforeGate: false,
+			if: "inputs.release-tag == '' && !inputs.verify-release-signing",
+			with: {
+				ref: "0090753eef32a90015e9eda6e992090ab7c0c94b",
+				path: ".alpha",
+				"persist-credentials": false,
+			},
+		},
+	]);
 });
 
 /** Runs a step's script in `cwd`, which stands in for the tag's checkout. */

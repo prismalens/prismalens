@@ -26,16 +26,21 @@
 	"dependencies": {
 		"@prismalens/auth": "workspace:*",
 		"@prismalens/config": "workspace:*",
+		"builder-util-runtime": "10.0.0-alpha.16",
 		"electron-context-menu": "5.1.0",
-		"electron-updater": "7.0.0-alpha.16",
-		"electron-window-state": "5.0.3"
+		"electron-updater": "6.8.12",
+		"electron-window-state": "5.0.3",
+		"yaml": "2.9.1"
 	},
 	"devDependencies": {
 		"@electron/asar": "4.3.4",
 		"@types/node": "catalog:",
+		"builder-util": "27.0.0-alpha.17",
 		"concurrently": "^10.1.0",
+		"dmg-builder": "26.18.1",
 		"electron": "45.6.1",
-		"electron-builder": "27.0.0-alpha.17",
+		"electron-builder": "26.18.1",
+		"electron-builder-squirrel-windows": "26.18.1",
 		"electronmon": "^2.0.4",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
@@ -48,36 +53,30 @@
 		},
 		"mac": {
 			"target": "dir",
-			"sign": {
-				"identity": "-",
-				"hardenedRuntime": false
-			},
-			"fileOptions": {
-				"extraResources": [
-					{
-						"from": "node_modules/electron/dist/LICENSE",
-						"to": "LICENSE.electron.txt"
-					},
-					{
-						"from": "node_modules/electron/dist/LICENSES.chromium.html",
-						"to": "LICENSES.chromium.html"
-					}
-				]
-			}
+			"identity": "-",
+			"hardenedRuntime": false,
+			"extraResources": [
+				{
+					"from": "node_modules/electron/dist/LICENSE",
+					"to": "LICENSE.electron.txt"
+				},
+				{
+					"from": "node_modules/electron/dist/LICENSES.chromium.html",
+					"to": "LICENSES.chromium.html"
+				}
+			]
 		},
 		"linux": {
 			"target": "dir",
 			"executableName": "prismalens",
 			"vendor": "PrismaLens",
 			"category": "Development",
-			"fileOptions": {
-				"extraResources": [
-					{
-						"from": "build/icon.png",
-						"to": "icon.png"
-					}
-				]
-			}
+			"extraResources": [
+				{
+					"from": "build/icon.png",
+					"to": "icon.png"
+				}
+			]
 		},
 		"win": {
 			"target": "dir",
@@ -102,26 +101,24 @@
 			"deleteAppDataOnUninstall": false,
 			"include": "build/installer.nsh"
 		},
-		"fileOptions": {
-			"files": [
-				"dist/**",
-				"assets/**",
-				"package.json"
-			],
-			"extraResources": [
-				{
-					"from": "resources/prismalens.asar",
-					"to": "prismalens.asar"
-				},
-				{
-					"from": "resources/prismalens.asar.unpacked",
-					"to": "prismalens.asar.unpacked"
-				},
-				{
-					"from": "build/app-owner.json",
-					"to": "app-owner.json"
-				}
-			]
-		}
+		"files": [
+			"dist/**",
+			"assets/**",
+			"package.json"
+		],
+		"extraResources": [
+			{
+				"from": "resources/prismalens.asar",
+				"to": "prismalens.asar"
+			},
+			{
+				"from": "resources/prismalens.asar.unpacked",
+				"to": "prismalens.asar.unpacked"
+			},
+			{
+				"from": "build/app-owner.json",
+				"to": "app-owner.json"
+			}
+		]
 	}
 }

@@ -92,6 +92,7 @@ import {
 	SIGN_IN_REFUSED,
 	unreachableDialog,
 } from "./connection.js";
+import { downloadDmg } from "./dmg-update.js";
 import { firstRunPending, openWelcomeWindow } from "./first-run.js";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
 import {
@@ -351,6 +352,33 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 		return response === 0;
 	},
 	copyCommand: (command) => clipboard.writeText(command),
+	downloadDmg: async (image) => {
+		const channel = updateChannel();
+		const { response } = await showBox({
+			title: TITLE,
+			message: "Download the PrismaLens update?",
+			detail: `PrismaLens will save ${image.name} in Downloads and check its checksum before showing it in Finder. You’ll replace the app yourself.`,
+			buttons: ["Download", "Cancel"],
+			cancelId: 1,
+		});
+		if (response !== 0 || channel !== updateChannel()) return;
+		try {
+			const file = await downloadDmg(image, app.getPath("downloads"), session);
+			shell.showItemInFolder(file);
+			await showBox({
+				title: TITLE,
+				message: "Disk image verified",
+				detail:
+					"Quit PrismaLens, open the disk image in Finder, drag PrismaLens to Applications and choose Replace. The app is not notarized. If macOS blocks the first open, go to System Settings → Privacy & Security and choose Open Anyway if offered.",
+			});
+		} catch (error) {
+			await showBox({
+				title: TITLE,
+				message: "Couldn’t download the update",
+				detail: String(error),
+			});
+		}
+	},
 	openExternal: (url) => shell.openExternal(url),
 };
 
@@ -1114,7 +1142,11 @@ async function confirmUpdateRestart(): Promise<void> {
 	const { response } = await showBox({
 		title: TITLE,
 		message: `Install update ${prepared.version} and restart PrismaLens?`,
-		detail: "Running threads will be interrupted and resume after the restart.",
+		detail:
+			"Running threads will be interrupted and resume after the restart." +
+			(process.platform === "win32"
+				? " The installer is unsigned. If SmartScreen appears, select More info → Run anyway if offered."
+				: ""),
 		buttons: ["Cancel", "Restart"],
 		defaultId: 1,
 		cancelId: 0,
@@ -1201,6 +1233,18 @@ async function smokeNativeUpdate(control: string): Promise<void> {
 		report(`nightly check offered promoted stable ${expected}`);
 	}
 	const result = await checkRelease();
+	if (
+		result.kind === "found" &&
+		result.update.version === expected &&
+		result.update.dmg
+	) {
+		const { dmg, channel } = result.update;
+		report(`offered ${expected} on ${channel}`);
+		const file = await downloadDmg(dmg, path.dirname(control), session);
+		app.once("quit", () => report(`verified ${file}`));
+		app.quit();
+		return;
+	}
 	if (
 		result.kind !== "found" ||
 		result.update.version !== expected ||
@@ -1653,7 +1697,8 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 		result.kind === "failed"
 			? [
 					"Couldn't check for updates",
-					"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
+					result.reason ??
+						"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
 				]
 			: waiting
 				? [

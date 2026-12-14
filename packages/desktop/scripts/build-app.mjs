@@ -26,7 +26,9 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { loadUpdateSigningKeys } from "builder-util";
 import { payload } from "../../../scripts/release-artifacts.mjs";
+import { signFeed, trustKeys } from "./update-signing.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const release = join(root, "release");
@@ -84,14 +86,21 @@ export function builderEnv(callerEnv = process.env) {
 	return env;
 }
 
-function electronBuilder(args) {
+function electronBuilder(args, keys = []) {
 	const entry = createRequire(join(root, "package.json")).resolve(
 		"electron-builder",
 	);
 	const cli = resolve(dirname(entry), "../cli.js");
+	const env = builderEnv();
+	delete env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
+	delete env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE;
+	if (keys.length) {
+		env.PRISMALENS_UPDATE_PUBLIC_KEYS = JSON.stringify(trustKeys(keys));
+		args.push("-c.beforePack=./scripts/update-signing.mjs");
+	}
 	execFileSync(process.execPath, [cli, ...args, "--publish", "never"], {
 		cwd: root,
-		env: builderEnv(),
+		env,
 		stdio: "inherit",
 	});
 }
@@ -221,12 +230,8 @@ function native(channel, out, appImage = false) {
 	const installers = () =>
 		readdirSync(release).filter((f) => f.endsWith(spec.ext));
 	for (const f of installers()) rmSync(join(release, f));
-	const key =
-		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY ||
-		process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE;
-	const updateTarget =
-		spec.kind === "dmg" ||
-		((spec.kind === "nsis" || spec.kind === "appimage") && key);
+	const keys = spec.kind === "deb" ? [] : loadUpdateSigningKeys();
+	const updateTarget = keys.length > 0;
 	const feed = process.env.PRISMALENS_DESKTOP_BUILD_UPDATE_FEED;
 	const channelName = channel === "nightly" ? "nightly" : "latest";
 	const metadata = `${channelName}${appImage ? "-linux" : spec.kind === "dmg" ? "-mac" : ""}.yml`;
@@ -245,10 +250,9 @@ function native(channel, out, appImage = false) {
 			);
 		if (spec.kind === "nsis")
 			args.push("-c.win.verifyUpdateCodeSignature=false");
-		if (!key) args.push("-c.updateManifest=false");
 		rmSync(join(release, metadata), { force: true });
 	}
-	electronBuilder(args);
+	electronBuilder(args, keys);
 	const made = installers();
 	if (made.length !== 1 || made[0] !== name)
 		throw new Error(
@@ -256,7 +260,11 @@ function native(channel, out, appImage = false) {
 		);
 	mkdirSync(out, { recursive: true });
 	copyFileSync(join(release, name), join(out, name));
-	if (updateTarget) copyFileSync(join(release, metadata), join(out, metadata));
+	if (updateTarget) {
+		const file = join(release, metadata);
+		writeFileSync(file, signFeed(readFileSync(file, "utf8"), keys));
+		copyFileSync(file, join(out, metadata));
+	}
 	console.log(`${name} (${statSync(join(out, name)).size} bytes)`);
 }
 

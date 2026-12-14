@@ -206,16 +206,10 @@ async function windows() {
 		`the app added no ${scriptLnk}`,
 	);
 
-	// Electron-builder v27 only caches installers that ship updater configuration.
+	// The pinned v26 NSIS template caches every non-web installer, updater config or not.
 	const updateConfig = join(reg, "resources", "app-update.yml");
-	const hasUpdater = existsSync(updateConfig);
 	const cache = join(updaterCache, "installer.exe");
-	check(
-		existsSync(cache) === hasUpdater,
-		hasUpdater
-			? `the installer cached itself at ${cache}`
-			: "the download-only installer skipped the updater cache",
-	);
+	check(existsSync(cache), `the installer cached itself at ${cache}`);
 	const appData = join(process.env.APPDATA, "PrismaLens");
 	const sentinel = join(appData, "smoke-sentinel");
 	const madeAppData = !existsSync(appData);
