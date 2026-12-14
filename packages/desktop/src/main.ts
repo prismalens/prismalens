@@ -445,6 +445,8 @@ async function registerLauncher(): Promise<void> {
 			}
 		},
 	);
+	if (smokeControl)
+		console.log(`Launcher: ${stamp}, ${plan.kind}, ${executable}`);
 	await applyLauncherPlan(plan, launcherIo({ dialog, shell }, TITLE));
 	if (plan.kind === "offer-move") {
 		const asked = join(

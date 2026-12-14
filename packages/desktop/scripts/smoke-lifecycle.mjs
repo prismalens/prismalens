@@ -134,6 +134,7 @@ export async function smokeLifecycle(executable, workspace) {
 		console.log(
 			`Close kept tray and backend ${first.backend}; duplicate reopened one window in ${first.child.pid}`,
 		);
+		await poll(first.child.pid, "tray poll after duplicate launch");
 		await quit(first);
 		const saved = stored();
 		if (process.platform === "win32")

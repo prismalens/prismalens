@@ -115,6 +115,21 @@ async function windows() {
 	const scriptLnk = join(programs, "PrismaLens.lnk");
 	const ownLnk = join(programs, "PrismaLens", "PrismaLens.lnk");
 	const hadScriptLnk = existsSync(scriptLnk);
+	const checkLauncher = (stage) => {
+		const present = existsSync(scriptLnk);
+		check(
+			present === hadScriptLnk,
+			`${stage}: ${scriptLnk} present before=${hadScriptLnk}, now=${present}`,
+		);
+		if (present && !hadScriptLnk) {
+			const target = powershell(
+				`(New-Object -ComObject WScript.Shell).CreateShortcut('${scriptLnk.replaceAll("'", "''")}').TargetPath`,
+			);
+			console.log(
+				`Unexpected shortcut created ${statSync(scriptLnk).birthtime.toISOString()} targets ${target}`,
+			);
+		}
+	};
 	refuseOver(
 		uninstallEntries("$_.DisplayName") !== "",
 		"PrismaLens (Apps & features)",
@@ -191,6 +206,7 @@ async function windows() {
 		`Apps & features lists ${version} (${uninstall[0]})`,
 	);
 	check(existsSync(ownLnk), `the package's shortcut is ${ownLnk}`);
+	checkLauncher("after install");
 	check(
 		!existsSync(join(homedir(), "Desktop", "PrismaLens.lnk")),
 		"no Desktop shortcut",
@@ -202,11 +218,9 @@ async function windows() {
 	await rendered((env) =>
 		spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
 	);
+	checkLauncher("after first launch");
 	await smokeLifecycle(lnkTarget, workspace);
-	check(
-		existsSync(scriptLnk) === hadScriptLnk,
-		`the app added no ${scriptLnk}`,
-	);
+	checkLauncher("after relaunches");
 
 	// The pinned v26 NSIS template caches every non-web installer, updater config or not.
 	const updateConfig = join(reg, "resources", "app-update.yml");
