@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import type { HarnessStatus, ThreadRow } from "@prismalens/contracts";
+import { agentFacts } from "./agent-facts";
 import { firstClause } from "./incident-board";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";
 
@@ -28,6 +29,13 @@ export function failureSource(words: FailureWords): StopSource {
 
 const ACP_REFUSAL =
 	/^(?:failed to start: )?(Unsupported ACP protocol version (-?\d+); expected (\d+))$/;
+
+export function threadFailureLine({ error, harness }: ThreadRow): string {
+	if (!error?.trim()) return "Run failed";
+	if (ACP_REFUSAL.test(error))
+		return `${agentFacts(harness)?.label ?? "Agent"} version is incompatible`;
+	return failureWords(error).what.replace(/\.$/, "");
+}
 
 export function failedCheckLabel(checked: HarnessStatus["checked"]) {
 	return checked?.outcome === "failed-to-start" &&
