@@ -70,6 +70,11 @@ export interface IncidentRepo {
 	at?: string;
 }
 
+export type RequestedSecrets = Record<
+	string,
+	string | { requestId: string; value: string }
+>;
+
 export interface RunPorts {
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;
@@ -223,7 +228,7 @@ export interface RunPorts {
 	/** How long a question from the agent waits (Settings → Agent); the default when absent (#1024). */
 	questionTimeoutMs?(): Promise<number | undefined>;
 	/** The secrets the user gave this thread through `pl_secret_request`, by variable name, decrypted (#1024 spec B). */
-	requestedSecrets?(runId: string): Promise<Record<string, string>>;
+	requestedSecrets?(runId: string): Promise<RequestedSecrets>;
 	/** The PrismaLens set as one run on `harness` in `cwd` receives it (#1180 §3.3). */
 	sharedSet?(
 		harness: HarnessId,

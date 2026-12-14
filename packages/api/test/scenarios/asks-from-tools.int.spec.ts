@@ -106,7 +106,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		const ask = await openAsk(runId, "question");
 		expect(ask).toMatchObject({
 			title: "Roll back d37d888, or restore the index by hand?",
-			requiresHost: true,
+			requiresHost: false,
 			source: { kind: "tool", tool: "pl_ask_user" },
 		});
 		expect(ask?.questions?.[0]).toMatchObject({

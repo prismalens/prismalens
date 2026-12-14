@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DATABASE_FILE, homePaths, readHomeMarker } from "@prismalens/config";
 import { z } from "zod";
+import { secretDirectories } from "./infrastructure/dispatch/secret-files.js";
 import {
 	cleanStorage,
 	LOCATIONS_KEY,
@@ -12,7 +13,18 @@ import {
 
 export async function cleanFromCli(mode: "manual" | "inspect") {
 	const { home } = homePaths();
-	if (!readHomeMarker(home)) return { bytes: 0, skipped: [] };
+	if (!readHomeMarker(home)) return { bytes: 0, skipped: [], secretFiles: [] };
+	const result = await cleanMarkedHome(home, mode);
+	const secretFiles =
+		mode === "manual"
+			? secretDirectories(join(home, "tmp"))
+					.map((directory) => join(directory, "value"))
+					.filter((path) => existsSync(path))
+			: [];
+	return { ...result, secretFiles };
+}
+
+async function cleanMarkedHome(home: string, mode: "manual" | "inspect") {
 	const database = join(home, DATABASE_FILE);
 	if (!existsSync(database)) return cleanStorage(home, mode, async () => null);
 	const { openReadOnlyDatabase } = await import(

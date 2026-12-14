@@ -1190,12 +1190,13 @@ model CronJob {
 }
 
 /// A secret a run asked the user for (#1024 spec B): the value is encrypted, never
-/// shown again, and reaches the run only as an environment variable.
+/// shown again, and reaches the run as an environment variable or a one-turn file.
 model SecretRequested {
   id              String    @id @default(uuid())
   investigationId String @map("threadId")
   requestId       String    @unique // the ask's id
   name            String // the environment variable the agent is told
+  fileDelivery    Boolean   @default(false)
   valueEnc        String?
   createdAt       DateTime  @default(now())
   answeredAt      DateTime?

@@ -1,0 +1,49 @@
+{
+	"description": "Holds its first turn after one tool call, so a question can be opened while the turn is live, then says what it hears next (#1365).",
+	"agent": { "name": "opencode", "version": "2.0.0-fake" },
+	"turns": [
+		[
+			{
+				"tool": {
+					"id": "toolu_01",
+					"title": "`git log --oneline -1`",
+					"rawInput": { "command": "git log --oneline -1" },
+					"output": "d37d888 Drop index"
+				}
+			},
+			{ "waitForRelease": true },
+			{
+				"report": {
+					"summary": "d37d888 dropped an index.",
+					"rootCause": "Commit d37d888 dropped the index the list query uses.",
+					"rootCauseCategory": "code",
+					"hypotheses": [
+						{
+							"statement": "d37d888 made the query scan",
+							"status": "supported",
+							"evidence": [
+								{
+									"observation": "d37d888 is the newest commit",
+									"source": "git log --oneline -1",
+									"direction": "supports",
+									"status": "verified",
+									"toolCallId": "toolu_01"
+								}
+							]
+						}
+					],
+					"ruledOut": [],
+					"coverage": { "queried": ["git log"], "notQueried": [] },
+					"nextSteps": [
+						{
+							"title": "Restore the index",
+							"detail": "Revert d37d888.",
+							"priority": "high"
+						}
+					]
+				}
+			}
+		]
+	],
+	"followUp": [{ "say": "Heard: {{prompt}}" }]
+}

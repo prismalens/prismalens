@@ -28,6 +28,7 @@ import {
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import {
+	ASK_USER,
 	type AskAnswerer,
 	AskConflict,
 	AskForbidden,
@@ -130,7 +131,10 @@ export class AsksService implements AsksPort {
 			askId,
 			threadId,
 			openedAt: clock.date().toISOString(),
-			requiresHost: input.requiresHost || input.source.kind === "tool",
+			requiresHost:
+				input.requiresHost ||
+				(input.source.kind === "tool" &&
+					(input.kind !== "question" || input.source.tool !== ASK_USER)),
 		});
 		const thread = await this.prisma.investigation.findUnique({
 			where: { id: threadId },
@@ -161,6 +165,16 @@ export class AsksService implements AsksPort {
 			);
 		// A run's bearer token never answers anything.
 		if (by.via === "run") throw new AskForbidden(ASK_REFUSAL.run);
+		if (by.schedule) {
+			const current = await this.prisma.schedule.findUnique({
+				where: { id: by.schedule.id },
+				select: { revision: true },
+			});
+			if (!current || current.revision !== by.schedule.revision)
+				throw new AskConflict(
+					"The schedule changed. Answer this request once instead.",
+				);
+		}
 		const result = this.dispatch.answerAsk(threadId, askId, answer);
 		if (result === "invalid")
 			throw new AskInvalid("That answer does not fit the ask; it still waits.");
@@ -268,9 +282,12 @@ export class AsksService implements AsksPort {
 		const ask = PendingAskSchema.parse(JSON.parse(row.ask));
 		if (ask.kind === "secret")
 			throw new AskInvalid("A secret is answered through its own endpoint.");
-		// A tool's ask always needs the host; a run's bearer never answers.
 		if (by.via === "run") throw new AskForbidden(ASK_REFUSAL.run);
-		if (!by.host) throw new AskForbidden(ASK_REFUSAL.toolAsk);
+		if (
+			!by.host &&
+			(ask.requiresHost || by.via !== "device" || ask.kind !== "question")
+		)
+			throw new AskForbidden(ASK_REFUSAL.toolAsk);
 		if (answer.kind !== "decline" && answer.kind !== ask.kind)
 			throw new AskInvalid(`This ask takes a ${ask.kind} answer.`);
 		if (await this.expireIfDue(row))

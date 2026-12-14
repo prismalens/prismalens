@@ -7,7 +7,10 @@ import { HOME_FLAG } from "./home-flag.js";
 
 export async function reportOrphans(mode: "manual" | "inspect") {
 	const { cleanFromCli } = await import("@prismalens/api/clean");
-	const { bytes, skipped } = await cleanFromCli(mode);
+	const { bytes, skipped, secretFiles } = await cleanFromCli(mode);
+	if (mode === "manual")
+		for (const path of secretFiles)
+			console.log(`Temporary secret file: ${path}`);
 	const discard =
 		process.platform === "win32"
 			? "To discard it, run in PowerShell:"

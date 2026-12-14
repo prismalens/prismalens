@@ -64,6 +64,8 @@ export class SchedulesController {
 							input.revision,
 							input.schedule,
 							device,
+							undefined,
+							input.revoke,
 						),
 					);
 				},

@@ -28,7 +28,7 @@ export interface AsksData {
 	): Promise<{ askId: string } | { error: string }>;
 	secret(
 		runId: string,
-		input: { name: string; reason: string },
+		input: { name: string; reason: string; delivery?: "env" | "file" },
 	): Promise<{ requestId: string; name: string } | { error: string }>;
 }
 
@@ -113,6 +113,7 @@ export function askTools(data: AsksData): HarnessTool[] {
 			serves: { ...ANYWHERE, attended: true, dock: true },
 			input: z.object({
 				name: z.string().trim().regex(SECRET_ENV_NAME),
+				delivery: z.enum(["env", "file"]).optional(),
 				reason: z.string().trim().min(1).max(500),
 			}),
 			run: async (input, ctx) => {
@@ -128,7 +129,10 @@ export function askTools(data: AsksData): HarnessTool[] {
 						requestId: r.requestId,
 						env: r.name,
 						status: "asked",
-						note: `End your turn. The value will be in $${r.name} when the session opens again.`,
+						note:
+							input.delivery === "file"
+								? `End your turn. When the session opens again, $${r.name} will point to a private file for one turn. Delete it immediately after reading it. Never print its contents.`
+								: `End your turn. The value will be in $${r.name} when the session opens again.`,
 					},
 				};
 			},

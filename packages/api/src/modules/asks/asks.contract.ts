@@ -13,6 +13,8 @@ export type OpenAsk = Omit<PendingAsk, "askId" | "threadId" | "openedAt"> & {
 	askId?: string;
 };
 
+export const ASK_USER = "pl_ask_user";
+
 export interface ClosedAsk {
 	ask: PendingAsk;
 	outcome: AskClosedOutcome;
@@ -24,6 +26,7 @@ export interface ClosedAsk {
 /** Who answers: the host's own session, a paired device, or a run's bearer token. */
 export interface AskAnswerer {
 	host: boolean;
+	schedule?: { id: string; revision: number | null };
 	via: "session" | "device" | "run" | "push";
 }
 

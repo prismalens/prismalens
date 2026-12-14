@@ -15,7 +15,10 @@ export function composerStubs(dispatch: unknown = {}): Provider[] {
 		{
 			provide: AsksService,
 			useValue: new AsksService(
-				{ toolAsk: { findUnique: async () => null } } as never,
+				{
+					toolAsk: { findUnique: async () => null },
+					schedule: { findUnique: async () => ({ revision: 1 }) },
+				} as never,
 				{ onBoot: () => {}, ...(dispatch as object) } as never,
 				{
 					allEvents: async () => [],

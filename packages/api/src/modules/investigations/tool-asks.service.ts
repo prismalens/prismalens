@@ -19,6 +19,7 @@ import {
 	QUESTION_TIMEOUT_SETTING,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
+	ASK_USER,
 	AskConflict,
 	AskForbidden,
 	type ClosedAsk,
@@ -29,7 +30,6 @@ import { InvestigationsService } from "./investigations.service.js";
 
 const logger = new Logger({ context: "ToolAsks" });
 
-export const ASK_USER = "pl_ask_user";
 export const SECRET_REQUEST = "pl_secret_request";
 const TERMINAL: ReadonlySet<string> = new Set([
 	"completed",
@@ -72,13 +72,10 @@ export function answerText(closed: ClosedAsk): string {
 	return `The user answered your question (pl_ask_user):\n${lines.join("\n")}`;
 }
 
-/**
- * The asks PrismaLens's own `pl_ask_user` and `pl_secret_request` tools open (#1024 spec B).
- * Each is a surface A tool ask; its answer reaches the agent as a message, and a
- * secret's value only as an environment variable when the session next opens.
- */
 @Injectable()
 export class ToolAsksService {
+	private readonly pendingFiles = new Set<string>();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly asks: AsksService,
@@ -86,6 +83,33 @@ export class ToolAsksService {
 		private readonly investigations: InvestigationsService,
 		private readonly credentials: CredentialsService,
 	) {}
+
+	onModuleInit(): void {
+		this.dispatch.onRunSettled(async (id, result) => {
+			if (result.outcome === "succeeded") await this.resumeWithFiles(id);
+			else this.pendingFiles.delete(id);
+		});
+	}
+
+	private async resumeWithFiles(threadId: string): Promise<void> {
+		if (!this.pendingFiles.delete(threadId)) return;
+		const rows = await this.prisma.secretRequested.findMany({
+			where: {
+				investigationId: threadId,
+				fileDelivery: true,
+				answeredAt: { not: null },
+			},
+			select: { name: true },
+		});
+		if (!rows.length) return;
+		const names = rows.map(({ name }) => `$${name}`).join(", ");
+		await this.dispatch.resumeInvestigation(
+			threadId,
+			`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			"queue",
+			"chat",
+		);
+	}
 
 	/** Opens a question ask; it returns at once and the answer comes as a message. */
 	async question(
@@ -113,7 +137,7 @@ export class ToolAsksService {
 	/** Opens a secret ask: a name and a reason, never a value field. */
 	async secret(
 		runId: string,
-		input: { name: string; reason: string },
+		input: { name: string; reason: string; delivery?: "env" | "file" },
 	): Promise<{ requestId: string; name: string } | { error: string }> {
 		const refused = secretNameRefusal(input.name);
 		if (refused) return { error: refused };
@@ -122,7 +146,12 @@ export class ToolAsksService {
 		const timeout = await this.questionTimeout();
 		const requestId = randomUUID();
 		await this.prisma.secretRequested.create({
-			data: { investigationId: runId, requestId, name: input.name },
+			data: {
+				investigationId: runId,
+				requestId,
+				name: input.name,
+				fileDelivery: input.delivery === "file",
+			},
 		});
 		await this.asks.open(runId, {
 			askId: requestId,
@@ -177,7 +206,17 @@ export class ToolAsksService {
 		});
 		if (!won) throw new AskConflict("This request is no longer waiting.");
 		await this.asks.close(requestId, "answered");
-		// The value is kept: a delivery that fails leaves the user's answer standing.
+		if (row.fileDelivery) {
+			// A queued message reuses the old process and cannot set its environment (#1365).
+			this.pendingFiles.add(threadId);
+			const run = await this.investigations.findById(threadId);
+			if (!run) this.pendingFiles.delete(threadId);
+			else if (TERMINAL.has(run.status) && !run.liveTurn)
+				await this.resumeWithFiles(threadId).catch(() =>
+					logger.warn("Could not resume the thread with its secret files."),
+				);
+			return;
+		}
 		await this.deliver(
 			threadId,
 			`The user gave the secret you asked for. It is in the environment variable ${row.name} from the next time this session opens; refer to it by that name and never print its value.`,

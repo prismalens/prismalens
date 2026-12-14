@@ -44,8 +44,7 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 					useValue: { forJob: vi.fn(async () => []) },
 				},
 				{ provide: HarnessService, useValue: { launchProbe: () => ({}) } },
-				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },
-			],
+				{ provide: SessionLifecycleService, useValue: { sessionOf: async () => undefined } },			],
 		})
 			.overrideGuard(MutationThrottleGuard)
 			.useValue({ canActivate: () => true })
@@ -110,7 +109,7 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 
 		it("only the host answers a schedule's or an alert's run, refused with the ask's own sentence; a paired device may answer its own thread's", async () => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
-			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", triggerType: "scheduled" });
+			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
 			await expect(call(ask, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: ASK_REFUSAL.startedByPrismaLens });
 			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "auto_critical" });
 			await expect(call(ask, false)).rejects.toMatchObject({ code: "FORBIDDEN", message: ASK_REFUSAL.startedByPrismaLens });
@@ -124,7 +123,7 @@ describe("InvestigationsController.answerAsk (#673 w21)", () => {
 			mockDispatchService.answerAsk.mockReturnValue({ outcome: "approved" });
 			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: null, triggerType: "manual" });
 			await expect(call({ ...ask, always: true }, true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", triggerType: "scheduled" });
+			mockInvestigationsService.findById.mockResolvedValue({ id: "inv-1", scheduleId: "sch-1", scheduleRevision: 1, triggerType: "scheduled" });
 			await expect(call({ ...ask, decision: "deny", always: true }, true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
 			expect(mockInvestigationsService.rememberAsk).not.toHaveBeenCalled();
 			await expect(call({ ...ask, always: true }, true)).resolves.toEqual({ outcome: "approved" });
