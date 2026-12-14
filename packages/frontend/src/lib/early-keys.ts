@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { composePage } from "@/lib/compose-pending";
-import { takesKeys } from "@/lib/takes-keys";
+import { APPLICATION_SELECTOR, takesKeys } from "@/lib/takes-keys";
 
 /**
  * The prerendered shell shows the page before React runs, so a shortcut pressed then
@@ -13,7 +13,7 @@ import { takesKeys } from "@/lib/takes-keys";
  */
 export const EARLY_KEYS_SCRIPT = `(function(){try{window.__plEarlyKeys=[];
 window.addEventListener('keydown',function(e){var k=window.__plEarlyKeys;if(!k||k.length>=64)return;
-var t=e.target,n=t&&t.tagName,mod=e.metaKey||e.ctrlKey||e.altKey;if(!mod&&(n==='INPUT'||n==='TEXTAREA'||n==='SELECT'||(t&&t.isContentEditable)||(t&&t.closest&&t.closest('[role=listbox],[role=menu],[data-list-row]'))))return;
+var t=e.target,n=t&&t.tagName,mod=e.metaKey||e.ctrlKey||e.altKey;if(!mod&&(n==='INPUT'||n==='TEXTAREA'||n==='SELECT'||(t&&t.isContentEditable)||(t&&t.closest&&t.closest('${APPLICATION_SELECTOR},[role=listbox],[role=menu],[data-list-row]'))))return;
 var r={k:e.key,t:Date.now(),p:location.pathname};if(mod){r.c=e.ctrlKey;r.m=e.metaKey;r.a=e.altKey;r.s=e.shiftKey;r.d=e.code;}k.push(r);},true);}catch(_){}})();`;
 
 /** Older keys are dropped; slow first loads still keep a key pressed as the page appeared. */

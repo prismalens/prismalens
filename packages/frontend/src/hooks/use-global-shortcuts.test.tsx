@@ -4,7 +4,15 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { useAppCommand } from "@/lib/app-commands";
 import { EARLY_KEYS_SCRIPT, takeEarlyKeys } from "@/lib/early-keys";
 import { useAppKeys, useGlobalShortcuts } from "./app-keys";
@@ -51,10 +59,22 @@ afterEach(async () => {
 	win.__plEarlyKeys = undefined;
 });
 
+function installEarlyKeys() {
+	const registrations = vi.spyOn(window, "addEventListener");
+	try {
+		new Function(EARLY_KEYS_SCRIPT)();
+		for (const [type, listener, options] of registrations.mock.calls) {
+			onTestFinished(() => window.removeEventListener(type, listener, options));
+		}
+	} finally {
+		registrations.mockRestore();
+	}
+}
+
 describe("keys pressed before the app is ready (#1020)", () => {
 	// A modified key is kept with its modifiers since the key listeners mount after first content.
 	it("the pre-paint script keeps keys and Ctrl K with its modifier, but not keys typed into a field", () => {
-		new Function(EARLY_KEYS_SCRIPT)();
+		installEarlyKeys();
 		document.body.dispatchEvent(
 			new KeyboardEvent("keydown", { key: "c", bubbles: true }),
 		);
@@ -137,7 +157,7 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
 	it("a letter typed into an open list before the shortcuts mounted stays the list's, never New incident (#1154)", async () => {
-		new Function(EARLY_KEYS_SCRIPT)();
+		installEarlyKeys();
 		const list = openList();
 		press(list.option, "c");
 		list.close();
@@ -146,7 +166,7 @@ describe("keys pressed before the app is ready (#1020)", () => {
 	});
 
 	it("a letter typed outside a list is dropped at replay when a list is open by then (#1154)", async () => {
-		new Function(EARLY_KEYS_SCRIPT)();
+		installEarlyKeys();
 		press(document.body, "c");
 		const list = openList();
 		await act(async () => root.render(createElement(Probe)));
@@ -155,19 +175,18 @@ describe("keys pressed before the app is ready (#1020)", () => {
 	});
 
 	it("keeps a letter pressed on the page but not one pressed on a focused list row (#1193 bar 1.8)", () => {
-		new Function(EARLY_KEYS_SCRIPT)();
+		installEarlyKeys();
 		const row = document.createElement("a");
 		row.setAttribute("data-list-row", "");
 		document.body.appendChild(row);
 		press(row, "j");
 		press(document.body, "q");
 		row.remove();
-		// Each test's script adds its own window listener, so a key repeats once per earlier run.
-		expect([...new Set(win.__plEarlyKeys?.map((k) => k.k))]).toEqual(["q"]);
+		expect(win.__plEarlyKeys?.map((key) => key.k)).toEqual(["q"]);
 	});
 
 	it("keeps a letter pressed on a focused control inside a surface", () => {
-		new Function(EARLY_KEYS_SCRIPT)();
+		installEarlyKeys();
 		const surface = document.createElement("div");
 		surface.setAttribute("data-surface", "files");
 		const button = document.createElement("button");
@@ -177,9 +196,40 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		expect(document.activeElement).toBe(button);
 		press(button, "c");
 		try {
-			expect([...new Set(takeEarlyKeys().map((k) => k.k))]).toEqual(["c"]);
+			expect(takeEarlyKeys().map((key) => key.k)).toEqual(["c"]);
 		} finally {
 			surface.remove();
+		}
+	});
+
+	it("leaves plain keys on an application surface or its child to it, keeping page typing and Ctrl K", () => {
+		const before = location.pathname;
+		window.history.pushState({}, "", "/threads/t1");
+		const surface = document.createElement("div");
+		surface.setAttribute("role", "application");
+		const received: string[] = [];
+		surface.addEventListener("keydown", (event) => received.push(event.key));
+		const child = document.createElement("div");
+		surface.appendChild(child);
+		document.body.appendChild(surface);
+		try {
+			installEarlyKeys();
+			press(surface, "a");
+			press(child, "b");
+			expect(received).toEqual(["a", "b"]);
+			press(document.body, "q");
+			child.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "k",
+					ctrlKey: true,
+					bubbles: true,
+				}),
+			);
+			const kept = takeEarlyKeys().map((e) => `${e.c ? "Ctrl+" : ""}${e.k}`);
+			expect(kept).toEqual(["q", "Ctrl+k"]);
+		} finally {
+			surface.remove();
+			window.history.pushState({}, "", before);
 		}
 	});
 
