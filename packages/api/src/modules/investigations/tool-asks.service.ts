@@ -14,10 +14,13 @@ import {
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
 import {
 	DispatchService,
+	FollowUpRefused,
 	QUESTION_TIMEOUT_SETTING,
 } from "../../infrastructure/dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
 import {
 	ASK_USER,
 	AskConflict,
@@ -107,10 +110,17 @@ export class ToolAsksService {
 		let revision: number;
 		do {
 			revision = this.settlementRevision;
-			const admitted = await this.admitFiles(threadId).catch(() => {
-				logger.warn("Could not resume the thread with its secret files.");
-				return false;
-			});
+			const admitted = await this.admitFiles(threadId).catch(
+				(error: unknown) => {
+					if (
+						error instanceof FollowUpRefused &&
+						(error.message === FOLDER_BUSY || error.message === CHECKOUT_BUSY)
+					)
+						return false;
+					logger.warn("Could not resume the thread with its secret files.");
+					return false;
+				},
+			);
 			if (this.pendingFiles.get(threadId) !== "admitting") return;
 			if (admitted) {
 				this.pendingFiles.delete(threadId);

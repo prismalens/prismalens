@@ -3,6 +3,9 @@
 
 import { ASK_REFUSAL, type PendingAsk } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { CHECKOUT_BUSY } from "../../infrastructure/dispatch/checkout-lease.js";
+import { FollowUpRefused } from "../../infrastructure/dispatch/dispatch.service.js";
+import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
 import { askQuestions, askTools } from "../gateway/tools/asks.js";
 import { answerText, secretNameRefusal, ToolAsksService } from "./tool-asks.service.js";
@@ -174,7 +177,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 	it("retries a file answer after a checkout becomes free and stops after admission", async () => {
 		const { svc, dispatch } = wired("completed", "queued", true);
 		svc.onModuleInit();
-		dispatch.resumeInvestigation.mockRejectedValueOnce(new Error("FOLDER_BUSY")).mockResolvedValueOnce(false);
+		dispatch.resumeInvestigation.mockRejectedValueOnce(new FollowUpRefused(CHECKOUT_BUSY)).mockResolvedValueOnce(false);
 		await svc.answerSecret(THREAD, ASK, "synthetic", true);
 		await dispatch.finish("other");
 		await dispatch.finish(THREAD);
@@ -189,7 +192,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		dispatch.resumeInvestigation.mockImplementationOnce(async () => {
 			await dispatch.finish("holder");
 			await dispatch.finish("other");
-			if (refusal === "throw") throw new Error("FOLDER_BUSY");
+			if (refusal === "throw") throw new FollowUpRefused(FOLDER_BUSY);
 			return false;
 		});
 		await svc.answerSecret(THREAD, ASK, "synthetic", true);
