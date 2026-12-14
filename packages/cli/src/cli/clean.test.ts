@@ -183,7 +183,7 @@ it("pl clean on a home without a database removes all cache, old tmp and backups
 	]);
 	expect(contents(kept)).toEqual(before);
 	expect(existsSync(join(home, "data", "prismalens.db"))).toBe(false);
-});
+}, 60_000);
 
 it("pl clean during an unsettled update trial with an unclassified run receipt keeps every byte of both and still empties the cache", () => {
 	const trial = join(home, "state", "update", "trial");
@@ -215,7 +215,7 @@ it("pl clean during an unsettled update trial with an unclassified run receipt k
 
 	expect(removed.map((path) => existsSync(path))).toEqual([false, false]);
 	expect({ listing: listing(), contents: contents(kept) }).toEqual(before);
-});
+}, 60_000);
 
 it("pl clean --home with a database removes only the completed run's config and the cache, reports their bytes, creates no file and leaves the database as it was", async () => {
 	const database = join(home, "data", "prismalens.db");

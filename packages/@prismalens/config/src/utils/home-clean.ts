@@ -16,17 +16,19 @@ async function children(dir: string): Promise<string[]> {
 	return (await inspect(dir))?.isDirectory() ? readdir(dir) : [];
 }
 
-async function removeTree(path: string): Promise<number> {
+export type CleanMode = "manual" | "automatic" | "inspect";
+
+async function cleanTree(path: string, mode: CleanMode): Promise<number> {
 	const info = await inspect(path);
 	if (!info) return 0;
 	if (info.isDirectory()) {
 		let bytes = 0;
 		for (const name of await readdir(path))
-			bytes += await removeTree(join(path, name));
-		await rmdir(path);
+			bytes += await cleanTree(join(path, name), mode);
+		if (mode !== "inspect") await rmdir(path);
 		return bytes;
 	}
-	await unlink(path);
+	if (mode !== "inspect") await unlink(path);
 	return info.isFile() && info.nlink === 1 ? info.size : 0;
 }
 
@@ -44,13 +46,13 @@ export async function deleteRunData(home: string, id: string): Promise<void> {
 	if (!validId.test(id) || !(await realFolder(data))) return;
 	for (const kind of ["runs", "snapshots"]) {
 		const root = join(data, kind);
-		if (await realFolder(root)) await removeTree(join(root, id));
+		if (await realFolder(root)) await cleanTree(join(root, id), "automatic");
 	}
 }
 
 export async function cleanRunFiles(
 	home: string,
-	mode: "manual" | "automatic",
+	mode: CleanMode,
 	now: number,
 	classify: (id: string) => Promise<RunClass>,
 ): Promise<number> {
@@ -87,9 +89,10 @@ export async function cleanRunFiles(
 		if (!disposable.length && !stale.length) continue;
 		const status = await classify(id);
 		if (status !== "settled" && status !== "missing") continue;
-		for (const name of disposable) freed += await removeTree(join(dir, name));
+		for (const name of disposable)
+			freed += await cleanTree(join(dir, name), mode);
 		if (status === "missing") {
-			for (const path of stale) freed += await removeTree(path);
+			for (const path of stale) freed += await cleanTree(path, mode);
 		}
 	}
 	return freed;
@@ -122,7 +125,7 @@ async function trimImages(dir: string, now: number): Promise<number> {
 		(left, right) => left.used - right.used,
 	)) {
 		if (total <= IMAGE_LIMIT && now - pair.used <= 7 * 24 * HOUR) break;
-		for (const path of pair.paths) freed += await removeTree(path);
+		for (const path of pair.paths) freed += await cleanTree(path, "automatic");
 		total -= pair.size;
 	}
 	return freed;
@@ -130,16 +133,16 @@ async function trimImages(dir: string, now: number): Promise<number> {
 
 export async function cleanHomeCaches(
 	home: string,
-	mode: "manual" | "automatic",
+	mode: CleanMode,
 	now: number,
 	osTemp: string,
 ): Promise<number> {
 	let freed = 0;
 	const cache = join(home, "cache");
 	if ((await inspect(cache))?.isDirectory()) {
-		if (mode === "manual") {
+		if (mode !== "automatic") {
 			for (const name of await children(cache))
-				freed += await removeTree(join(cache, name));
+				freed += await cleanTree(join(cache, name), mode);
 		} else freed += await trimImages(join(cache, "images"), now);
 	}
 	for (const [dir, prefix, age] of [
@@ -157,7 +160,7 @@ export async function cleanHomeCaches(
 				if (info.isDirectory() && (await inspect(join(path, "home.json"))))
 					continue;
 			}
-			freed += await removeTree(path);
+			freed += await cleanTree(path, mode);
 		}
 	}
 	return freed;

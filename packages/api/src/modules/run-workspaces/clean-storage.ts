@@ -26,14 +26,15 @@ export async function cleanStorage(
 		if (run.endReason === "interrupted") return "recoverable";
 		return isWorkflowTerminal(run.status) ? "settled" : "active";
 	};
-	const bytes = mode === "inspect" ? 0 : await cleanHome(home, mode, classify);
-	const roots = [homeTree.worktrees(), ...locations.map(rootOf)].filter(
+	const bytes = await cleanHome(home, mode, classify);
+	const roots = [homeTree.worktrees(home), ...locations.map(rootOf)].filter(
 		(root) => existsSync(root),
 	);
 	if (!roots.length) return { bytes, skipped: [] };
 	const orphans = await cleanOrphanWorktrees(
 		roots,
-		async (id) => !hasRunReceipt(id) && (await classify(id)) === "missing",
+		async (id) =>
+			!hasRunReceipt(id, home) && (await classify(id)) === "missing",
 		clock.now(),
 		mode === "inspect",
 	);

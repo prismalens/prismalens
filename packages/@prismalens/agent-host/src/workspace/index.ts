@@ -844,7 +844,7 @@ export async function removeOrphanWorktree(
 	const common = admin && commonDirOf(admin);
 	if (!common || !madeHere(dir, lockPrefix) || protectedBy(dir, lockPrefix))
 		return null;
-	const env = gitEnv(process.env);
+	const env = { ...gitEnv(process.env), GIT_OPTIONAL_LOCKS: "0" };
 	const opts = { cwd: dir, env };
 	const ahead = await git(
 		["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"],
@@ -852,7 +852,7 @@ export async function removeOrphanWorktree(
 	);
 	if (ahead.trim() || (await isChanged(dir, env)))
 		return { removed: false, common };
-	if (inspectOnly) return null;
+	if (inspectOnly) return { removed: false, clearable: true, common };
 	return oneAdminCallAtATime(common, async () => {
 		if (protectedBy(dir, lockPrefix) || !madeHere(dir, lockPrefix)) return null;
 		const source = { cwd: common, env };

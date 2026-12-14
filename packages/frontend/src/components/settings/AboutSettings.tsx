@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
+import { formatValue } from "@/components/overview/impact";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Mono } from "@/components/shared/Mono";
 import { Pool } from "@/components/shared/Row";
@@ -183,27 +184,47 @@ export function resetCommand(about: About): string {
 function StorageRow() {
 	const client = useQueryClient();
 	const options = orpc.runWorkspaces.orphans.queryOptions();
-	const orphans = useQuery(options);
+	const orphans = useQuery({
+		...options,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: false,
+	});
 	const clean = useMutation({
+		meta: { notASave: true },
 		mutationFn: () => orpc.runWorkspaces.clean.call(),
-		onSuccess: (result) => client.setQueryData(options.queryKey, result),
+		onSuccess: () => client.invalidateQueries({ queryKey: options.queryKey }),
 	});
 	const status = clean.isPending
 		? "Clearing caches"
 		: clean.isError
 			? "Could not clear caches"
 			: clean.data
-				? `Freed ${clean.data.bytes} bytes.`
-				: orphans.isPending
-					? "Checking worktrees"
-					: orphans.isError
-						? "Could not check worktrees"
-						: null;
+				? clean.data.bytes === 0
+					? "Nothing to clear."
+					: `Freed ${formatValue(clean.data.bytes, "bytes")}`
+				: null;
 	return (
 		<>
 			<SettingRow
-				label="Storage"
-				description="Remove caches, stale temporary files, excess backups and unused clean worktrees. Keep threads and local changes."
+				testId="setting-storage"
+				label={
+					<>
+						Storage
+						<p className="mt-0.5 text-meta font-normal text-text-2">
+							Remove caches, stale temporary files, excess backups and unused
+							clean worktrees. Keep threads and local changes.
+						</p>
+					</>
+				}
+				description={
+					<span>
+						{orphans.isPending
+							? "Checking storage"
+							: orphans.isError
+								? "Could not check storage"
+								: `Can be freed: ${formatValue(orphans.data.bytes, "bytes")}`}
+					</span>
+				}
 				below={
 					status && (
 						<p role="status" className="text-meta text-text-2">

@@ -439,8 +439,8 @@ export interface SweepOptions {
 	isInterrupted?: (runId: string) => boolean;
 }
 
-export function hasRunReceipt(id: string): boolean {
-	const dir = homeTree.stateRuns(id);
+export function hasRunReceipt(id: string, home?: string): boolean {
+	const dir = homeTree.stateRuns(id, home);
 	return (
 		existsSync(join(dir, "harness.pid")) ||
 		existsSync(join(dir, "harness.left"))
@@ -621,6 +621,7 @@ export async function cleanOrphanWorktrees(
 					);
 					if (!result) continue;
 					if (result.removed) bytes += size;
+					else if (result.clearable) bytes += (await folderBytes(path)) ?? 0;
 					else {
 						const command = agentCommand(
 							{ binary: "git" },

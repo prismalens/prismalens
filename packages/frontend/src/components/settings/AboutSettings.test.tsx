@@ -60,6 +60,9 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 
 const storage = vi.hoisted(() => ({
 	clean: vi.fn<() => Promise<unknown>>(),
+	invalidate: vi.fn<(filters: unknown) => Promise<void>>(),
+	preview: { bytes: 0 },
+	mutations: [] as { meta: unknown; status: string }[],
 }));
 const SKIPPED = {
 	path: "/data/worktrees/orphan-7",
@@ -84,6 +87,13 @@ const mutation: { error: Error | null } = { error: null };
 vi.mock("@tanstack/react-query", async (original) => {
 	const actual = await original<typeof import("@tanstack/react-query")>();
 	const client = new actual.QueryClient();
+	client.getMutationCache().subscribe((e) => {
+		if (e.type === "updated" && e.mutation.state.status === "success")
+			storage.mutations.push({
+				meta: e.mutation.meta,
+				status: e.mutation.state.status,
+			});
+	});
 	return {
 		...actual,
 		useQuery: (options?: { queryKey?: unknown[]; enabled?: boolean }) => ({
@@ -92,7 +102,7 @@ vi.mock("@tanstack/react-query", async (original) => {
 					? about.current
 					: options.enabled === false
 						? undefined
-						: { bytes: 0, skipped: [SKIPPED] },
+						: { bytes: storage.preview.bytes, skipped: [SKIPPED] },
 			isError: false,
 			refetch: vi.fn(),
 		}),
@@ -106,7 +116,7 @@ vi.mock("@tanstack/react-query", async (original) => {
 		},
 		useQueryClient: () => ({
 			setQueryData: vi.fn(),
-			invalidateQueries: vi.fn(),
+			invalidateQueries: storage.invalidate,
 		}),
 	};
 });
@@ -137,6 +147,9 @@ beforeEach(() => {
 	toast.mockClear();
 	mutation.error = null;
 	storage.clean.mockReset();
+	storage.invalidate.mockReset();
+	storage.preview.bytes = 0;
+	storage.mutations.length = 0;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -613,14 +626,73 @@ describe("AboutSettings storage", () => {
 		);
 	});
 
-	it("says how many bytes were freed", async () => {
-		storage.clean.mockResolvedValue({ bytes: 208, skipped: [] });
+	const storageRow = (): Element => {
+		const row = container.querySelector("#setting-storage");
+		if (!row) throw new Error("no Storage row");
+		return row;
+	};
+	const leafTexts = () =>
+		Array.from(storageRow().querySelectorAll("*"), (e) => e.textContent);
+
+	it("shows the dry run's size on open, before any click", async () => {
+		storage.preview.bytes = 1_200_000_000;
 		await render();
-		expect(container.textContent).not.toContain("Freed");
+		expect(leafTexts()).toContain("Can be freed: 1.2 GB");
+		expect(storage.clean).toHaveBeenCalledTimes(0);
+	});
+
+	it("shows what Clear caches removes and keeps as visible text", async () => {
+		await render();
+		expect(storageRow().textContent).toContain(
+			"Remove caches, stale temporary files, excess backups and unused clean worktrees. Keep threads and local changes.",
+		);
+	});
+
+	it.each([
+		[65, "Freed 65 B"],
+		[1_200_000_000, "Freed 1.2 GB"],
+		[0, "Nothing to clear."],
+	])("after cleaning %i bytes the status is %s", async (bytes, line) => {
+		storage.clean.mockResolvedValue({ bytes, skipped: [] });
+		await render();
 		await click();
-		await settles("Freed 208 bytes.");
+		await act(() =>
+			vi.waitFor(() =>
+				expect(storageRow().querySelector('[role="status"]')?.textContent).toBe(
+					line,
+				),
+			),
+		);
 		expect(storage.clean.mock.calls).toEqual([[]]);
+		expect(container.textContent).not.toContain("Saved");
 		expect(container.textContent).not.toContain("Could not clear caches");
+	});
+
+	it("marks the clean as not a save, so the page shows no Saved", async () => {
+		storage.clean.mockResolvedValue({ bytes: 65, skipped: [] });
+		await render();
+		await click();
+		await act(() =>
+			vi.waitFor(() =>
+				expect(storage.mutations).toEqual([
+					{ meta: { notASave: true }, status: "success" },
+				]),
+			),
+		);
+	});
+
+	it("refreshes the preview after a click, not before", async () => {
+		storage.clean.mockResolvedValue({ bytes: 65, skipped: [] });
+		await render();
+		expect(storage.invalidate.mock.calls).toEqual([]);
+		await click();
+		await act(() =>
+			vi.waitFor(() =>
+				expect(storage.invalidate.mock.calls).toEqual([
+					[{ queryKey: ["orphans"] }],
+				]),
+			),
+		);
 	});
 
 	it("says when the caches could not be cleared", async () => {
@@ -651,6 +723,7 @@ describe("AboutSettings storage", () => {
 			container.querySelector('[data-testid="about-clear-caches"]'),
 		).toBeNull();
 		expect(container.textContent).not.toContain("Clear caches");
+		expect(container.textContent).not.toContain("Can be freed");
 		expect(container.textContent).not.toContain(SKIPPED.path);
 		expect(container.textContent).not.toContain(SKIPPED.command);
 		expect(storage.clean).toHaveBeenCalledTimes(0);

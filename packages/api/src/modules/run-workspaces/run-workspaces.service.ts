@@ -8,7 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
-import { ensureAppDataDir } from "@prismalens/config";
+import { ensureAppDataDir, getAppDataDir } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
@@ -127,7 +127,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	async clean(mode: "automatic" | "manual" | "inspect") {
 		await this.ready();
 		return cleanStorage(
-			ensureAppDataDir(),
+			mode === "inspect" ? getAppDataDir() : ensureAppDataDir(),
 			mode,
 			async (id) => {
 				if (isRunBound(id)) return { status: "running", endReason: null };
