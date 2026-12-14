@@ -1619,7 +1619,7 @@ function buildTray(): void {
 	);
 	const image = nativeImage.createFromPath(iconPath);
 	if (process.platform === "darwin") image.setTemplateImage(true);
-	const ready = app.isReady();
+	const electronReady = app.isReady();
 	tray = new Tray(image);
 	tray.setToolTip("PrismaLens");
 	if (
@@ -1632,7 +1632,7 @@ function buildTray(): void {
 			join(workspaceDir(), "tray-smoke.json"),
 			JSON.stringify({
 				path: iconPath,
-				ready,
+				ready: electronReady,
 				created: !tray.isDestroyed(),
 				empty: image.isEmpty(),
 				size: image.getSize(),
