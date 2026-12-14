@@ -8,6 +8,10 @@
 	"types": "dist/index.d.ts",
 	"type": "module",
 	"exports": {
+		"./readonly": {
+			"types": "./dist/src/readonly.d.ts",
+			"import": "./dist/src/readonly.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"

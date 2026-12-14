@@ -20,6 +20,7 @@ import {
 import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
+import { reportOrphans } from "./clean.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
@@ -220,6 +221,11 @@ export default defineCommand({
 				if (check.pass) consola.success(line);
 				else if (check.hard) consola.error(line);
 				else consola.warn(line);
+			}
+			try {
+				await reportOrphans("inspect");
+			} catch (error) {
+				consola.warn(`Could not inspect orphan worktrees: ${error}`);
 			}
 			consola.log(AGENTS_LINE);
 			consola.log("");

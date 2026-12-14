@@ -1,0 +1,27 @@
+import { defineCommand } from "citty";
+import { assertKnownFlags } from "./flags.js";
+import { HOME_FLAG } from "./home-flag.js";
+
+export async function reportOrphans(mode: "manual" | "inspect") {
+	const { cleanFromCli } = await import("@prismalens/api/clean");
+	const { bytes, skipped } = await cleanFromCli(mode);
+	for (const { path, command } of skipped)
+		console.log(
+			`Kept ${path} with local changes or unpushed commits. To discard it: ${command}`,
+		);
+	return bytes;
+}
+
+export default defineCommand({
+	meta: {
+		name: "clean",
+		description:
+			"Clear caches, old temporary files and excess backups without prompting.",
+	},
+	args: { home: HOME_FLAG },
+	async run({ args, cmd }) {
+		assertKnownFlags(args, cmd);
+		const bytes = await reportOrphans("manual");
+		console.log(`Freed ${bytes} bytes.`);
+	},
+});

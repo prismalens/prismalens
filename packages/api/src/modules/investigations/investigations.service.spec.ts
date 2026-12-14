@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { homeTree } from "@prismalens/config";
 import { describe, expect, it, vi } from "vitest";
 import { PreRunDetailSchema, PreRunSummarySchema } from "@prismalens/contracts/schemas";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -436,5 +439,54 @@ describe("subagentEvents (#1176 D16)", () => {
 		const cappedRes = await service.subagentEvents(validRunId, sessionId);
 		expect(cappedRes.capped).toBe(true);
 		expect(cappedRes.events).toHaveLength(2000);
+	});
+});
+
+describe("delete (#1487)", () => {
+	function threadFolders(id: string) {
+		return [homeTree.dataRuns(id), join(homeTree.snapshots(), id)];
+	}
+	function deleting(ids: string[], transaction: () => Promise<unknown>) {
+		for (const folder of ids.flatMap(threadFolders)) {
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(join(folder, "x"), "x");
+		}
+		const prisma = {
+			prDelivery: { deleteMany: vi.fn() },
+			investigation: { delete: vi.fn() },
+			$transaction: vi.fn(transaction),
+		};
+		return new InvestigationsService(
+			prisma as unknown as PrismaService,
+			{} as TimelineService,
+			{} as OverlayService,
+			{} as SettingsService,
+			{} as never,
+		);
+	}
+	const present = (id: string) => threadFolders(id).map((folder) => existsSync(join(folder, "x")));
+
+	it("removes the thread's run data and snapshots after the database delete, and no other thread's", async () => {
+		let duringDelete: boolean[] = [];
+		const service = deleting(["gone", "other"], async () => {
+			duringDelete = present("gone");
+			return [];
+		});
+
+		expect(await service.delete("gone")).toBe(true);
+
+		expect(duringDelete).toEqual([true, true]);
+		expect(threadFolders("gone").map((folder) => existsSync(folder))).toEqual([false, false]);
+		expect(present("other")).toEqual([true, true]);
+	});
+
+	it("leaves the data when the database delete fails", async () => {
+		const service = deleting(["stays"], async () => {
+			throw new Error("database is locked");
+		});
+
+		expect(await service.delete("stays")).toBe(false);
+
+		expect(present("stays")).toEqual([true, true]);
 	});
 });

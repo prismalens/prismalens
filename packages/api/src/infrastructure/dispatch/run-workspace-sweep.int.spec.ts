@@ -106,7 +106,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 		expect(existsSync(join(dir, "worktrees", "not-ours"))).toBe(true);
 	});
 
-	it("removes the gateway run file holding a run's bearer, and keeps the rest of config (#848, OBJ-029)", async () => {
+	it("removes the gateway run file holding a run's bearer with the whole of config (#848, OBJ-029, #1487)", async () => {
 		const config = join(dir, "state", "runs", "run-d", "config");
 		mkdirSync(config, { recursive: true });
 		writeFileSync(join(config, GATEWAY_RUN_FILE), "{}");
@@ -114,7 +114,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 
 		expect(await sweepRunWorkspaces()).toBe(1);
 		expect(existsSync(join(config, GATEWAY_RUN_FILE))).toBe(false);
-		expect(existsSync(join(config, "other.json"))).toBe(true);
+		expect(existsSync(config)).toBe(false);
 	});
 
 	it("a worktree entry that cannot be removed is logged and skipped; the other entries and runs/ are still swept (#918)", async () => {
@@ -155,6 +155,8 @@ describe("sweepRunWorkspaces (#743)", () => {
 			writeFileSync(join(config, GATEWAY_RUN_FILE), "{}");
 			return config;
 		});
+		writeFileSync(join(files[0], "..", "harness.left"), "{}");
+		writeFileSync(join(files[1], "..", "harness.pid"), "{}");
 		await sweepRunWorkspaces({ isInterrupted: (id) => id === "run-cut", isLive: (id) => id === "run-pending" });
 		expect(files.map((c) => [existsSync(join(c, GATEWAY_RUN_FILE)), existsSync(join(c, "skills"))])).toEqual([
 			[false, true],
@@ -199,6 +201,64 @@ describe("sweepRunWorkspaces (#743)", () => {
 			setRunWorkspaceSource(null);
 		}
 	});
+
+	function writeAll(files: string[]) {
+		for (const file of files) {
+			mkdirSync(join(file, ".."), { recursive: true });
+			writeFileSync(file, "kept?");
+		}
+	}
+
+	it("settled teardown removes all of config and gh (#1487)", async () => {
+		const state = join(dir, "state", "runs", "settled-run");
+		writeAll([join(state, "config", "other.json"), join(state, "gh", "hosts.yml")]);
+
+		await releaseSettledWorkspace("settled-run");
+
+		expect({ config: existsSync(join(state, "config")), gh: existsSync(join(state, "gh")) }).toEqual({
+			config: false,
+			gh: false,
+		});
+	});
+
+	it("settled teardown keeps the run's data and snapshots when its worktree is gone (#1487)", async () => {
+		const files = [
+			join(dir, "data", "runs", "settled-run", "transcript.jsonl"),
+			join(dir, "data", "snapshots", "settled-run", "HEAD"),
+		];
+		writeAll(files);
+		expect(existsSync(join(dir, "worktrees", "pl-settled-run"))).toBe(false);
+
+		await releaseSettledWorkspace("settled-run");
+
+		expect(files.map((file) => existsSync(file) && readFileSync(file, "utf8"))).toEqual(["kept?", "kept?"]);
+	});
+
+	it.each(["harness.pid", "harness.left"])(
+		"the boot sweep leaves the whole state of a run still holding %s (#1487)",
+		async (receipt) => {
+			const state = join(dir, "state", "runs", "run-unclassified");
+			const files = [
+				receipt,
+				join("home", "x"),
+				join("repo", "x"),
+				join("repos", "api", "x"),
+				join("unmapped", "x"),
+				join("config", "other.json"),
+				join("config", "node_modules", "x"),
+				join("gh", "hosts.yml"),
+			];
+			for (const file of files) {
+				mkdirSync(join(state, file, ".."), { recursive: true });
+				writeFileSync(join(state, file), "{}");
+			}
+
+			const swept = await sweepRunWorkspaces();
+
+			expect(files.filter((file) => !existsSync(join(state, file)))).toEqual([]);
+			expect(swept).toBe(0);
+		},
+	);
 
 	it("does nothing before any run exists", async () => {
 		expect(await sweepRunWorkspaces()).toBe(0);

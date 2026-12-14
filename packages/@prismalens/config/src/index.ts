@@ -127,9 +127,12 @@ export {
 export {
 	BACKUPS_DIR,
 	backupsNewestFirst,
+	cleanHome,
 	DATABASE_FILE,
+	deleteRunData,
 	homeFile,
 	homeTree,
+	type RunClass,
 	retainHomeFiles,
 	SERVICE_LOG_CAP,
 	UPDATE_PATHS,

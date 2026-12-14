@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { About, UpdateChannel } from "@prismalens/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
 import { CopyButton } from "@/components/shared/CopyButton";
@@ -179,6 +180,70 @@ export function resetCommand(about: About): string {
 	return `pl reset --home ${quoted}`;
 }
 
+function StorageRow() {
+	const client = useQueryClient();
+	const options = orpc.runWorkspaces.orphans.queryOptions();
+	const orphans = useQuery(options);
+	const clean = useMutation({
+		mutationFn: () => orpc.runWorkspaces.clean.call(),
+		onSuccess: (result) => client.setQueryData(options.queryKey, result),
+	});
+	const status = clean.isPending
+		? "Clearing caches"
+		: clean.isError
+			? "Could not clear caches"
+			: clean.data
+				? `Freed ${clean.data.bytes} bytes.`
+				: orphans.isPending
+					? "Checking worktrees"
+					: orphans.isError
+						? "Could not check worktrees"
+						: null;
+	return (
+		<>
+			<SettingRow
+				label="Storage"
+				description="Remove caches, stale temporary files, excess backups and unused clean worktrees. Keep threads and local changes."
+				below={
+					status && (
+						<p role="status" className="text-meta text-text-2">
+							{status}
+						</p>
+					)
+				}
+			>
+				<ActionButton
+					action="setting.clearCaches"
+					ctx={{
+						link: "#setting-storage",
+						clearCaches: () => clean.mutateAsync(),
+						facts: {},
+					}}
+					variant="text"
+					data-testid="about-clear-caches"
+				>
+					Clear caches
+				</ActionButton>
+			</SettingRow>
+			{orphans.data?.skipped.map(({ path, command }) => (
+				<SettingRow
+					key={path}
+					label="Kept local changes"
+					description={<Mono>{path}</Mono>}
+					below={
+						<div className="grid min-w-0 gap-1">
+							<p className="text-meta text-text-2">
+								Discard this worktree and its changes:
+							</p>
+							<CommandLine command={command} />
+						</div>
+					}
+				/>
+			))}
+		</>
+	);
+}
+
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
@@ -215,6 +280,7 @@ function WorkspaceRow({ about }: { about: About }) {
 				)}
 				<CopyButton value={about.workspaceDir} variant="text" />
 			</SettingRow>
+			{owner && <StorageRow />}
 			{about.channel !== "electron" && (
 				<SettingRow
 					label="Start over"

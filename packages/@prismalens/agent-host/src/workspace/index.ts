@@ -835,6 +835,36 @@ export function madeHere(dir: string, lockPrefix: string): boolean {
 	}
 }
 
+export async function removeOrphanWorktree(
+	dir: string,
+	lockPrefix: string,
+	inspectOnly: boolean,
+) {
+	const admin = linkedGitDir(dir);
+	const common = admin && commonDirOf(admin);
+	if (!common || !madeHere(dir, lockPrefix) || protectedBy(dir, lockPrefix))
+		return null;
+	const env = gitEnv(process.env);
+	const opts = { cwd: dir, env };
+	const ahead = await git(
+		["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"],
+		opts,
+	);
+	if (ahead.trim() || (await isChanged(dir, env)))
+		return { removed: false, common };
+	if (inspectOnly) return null;
+	return oneAdminCallAtATime(common, async () => {
+		if (protectedBy(dir, lockPrefix) || !madeHere(dir, lockPrefix)) return null;
+		const source = { cwd: common, env };
+		if (existsSync(join(admin, "locked")))
+			await git(["worktree", "unlock", dir], source);
+		await git(["worktree", "remove", dir], source);
+		rmSync(sidecarPath(dir), { force: true });
+		await git(["worktree", "prune"], source);
+		return { removed: true, common };
+	});
+}
+
 function ownedEntries(owner: WorkspaceOwner): { id: string; dir: string }[] {
 	const root = resolve(owner.parentDir);
 	if (!existsSync(root)) return [];

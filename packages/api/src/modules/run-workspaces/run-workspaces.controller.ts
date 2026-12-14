@@ -43,6 +43,16 @@ export class RunWorkspacesController {
 	@Implement(runWorkspacesContract)
 	runWorkspaces() {
 		return {
+			clean: implement(runWorkspacesContract.clean).handler(({ context }) => {
+				requireOwner(context.request, RUN_WORKSPACES_OWNER_ONLY);
+				return this.service.clean("manual");
+			}),
+			orphans: implement(runWorkspacesContract.orphans).handler(
+				({ context }) => {
+					requireOwner(context.request, RUN_WORKSPACES_OWNER_ONLY);
+					return this.service.clean("inspect");
+				},
+			),
 			get: implement(runWorkspacesContract.get).handler(
 				async ({ context }) => ({
 					...(await this.service.getGlobal()),

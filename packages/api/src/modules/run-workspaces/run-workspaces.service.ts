@@ -8,7 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
-import { ensureAppDataDir, retainHomeFiles } from "@prismalens/config";
+import { ensureAppDataDir } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
@@ -32,7 +32,9 @@ import {
 	defaultMirrorRoot,
 	setMirrorLocations,
 	sweepOldMirrors,
+	sweepUnusedMirrors,
 } from "../../core/harness/mirror-location.js";
+import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
 import {
 	defaultWorktreeRoot,
 	isRunBound,
@@ -45,6 +47,7 @@ import {
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { alertStarted } from "../attention/alert-started.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
+import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
 import {
 	detectEditors,
@@ -56,7 +59,6 @@ import {
 const GLOBAL_KEY = "runWorkspace.global";
 const OVERRIDE_PREFIX = "runWorkspace.service.";
 const REMOVALS_KEY = "runWorkspace.removals";
-const LOCATIONS_KEY = "runWorkspace.locations";
 const COPIES_KEY = "runWorkspace.copies";
 const CopiesSchema = z.object({
 	location: z.string().nullable(),
@@ -122,9 +124,38 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		await this.writing;
 	}
 
+	async clean(mode: "automatic" | "manual" | "inspect") {
+		await this.ready();
+		return cleanStorage(
+			ensureAppDataDir(),
+			mode,
+			async (id) => {
+				if (isRunBound(id)) return { status: "running", endReason: null };
+				return this.prisma.investigation.findUnique({
+					where: { id },
+					select: { status: true, endReason: true },
+				});
+			},
+			[...this.locations],
+		);
+	}
+
 	retainFiles(): Promise<number> {
-		this.retaining ??= Promise.resolve()
-			.then(() => retainHomeFiles(ensureAppDataDir()))
+		this.retaining ??= this.clean("automatic")
+			.then(async (result) => {
+				await sweepUnusedMirrors(async () => {
+					const repositories = await this.prisma.repository.findMany({
+						where: { sourceKind: "url" },
+						select: { url: true },
+					});
+					return new Set(
+						repositories.map(({ url }) =>
+							mirrorPathFor(url, defaultMirrorRoot()),
+						),
+					);
+				});
+				return result.bytes;
+			})
 			.catch((error) => {
 				this.logger.warn(`Could not prune home files: ${error}`);
 				return 0;
@@ -196,6 +227,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				const resolvedIds = new Set(resolved.map((r) => r.id));
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
+					hasRun: async (id) =>
+						!!(await this.prisma.investigation.findUnique({
+							where: { id },
+							select: { id: true },
+						})),
 					isLive: (id) => liveIds.has(id),
 					isResolved: (id) => resolvedIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),

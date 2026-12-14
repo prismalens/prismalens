@@ -8,6 +8,11 @@
 	"type": "module",
 	"//main": "`pl up` imports this to boot the API in-process. nest build infers its output root from the widest common source dir, so this path moves if a file outside src/ enters the program — scripts/pack-cli.mjs asserts the file exists in the copied output rather than letting that become a runtime failure.",
 	"main": "dist/src/main.js",
+	"exports": {
+		".": "./dist/src/main.js",
+		"./package.json": "./package.json",
+		"./clean": "./dist/src/clean.js"
+	},
 	"scripts": {
 		"dev": "dotenv -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development nest start --watch --preserveWatchOutput",
 		"build": "nest build",

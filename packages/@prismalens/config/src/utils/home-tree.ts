@@ -6,11 +6,21 @@
  * `home.json` is always the first file in it; `scripts/check-home-joins.mjs` keeps writers here.
  */
 
+import { execFile } from "node:child_process";
 import { type Dirent, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { open, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ensureAppDataDir } from "./app-data.js";
+import { cleanHomeCaches, cleanRunFiles, type RunClass } from "./home-clean.js";
 import { openHome } from "./home-marker.js";
+
+export {
+	cleanHomeCaches,
+	cleanRunFiles,
+	deleteRunData,
+	type RunClass,
+} from "./home-clean.js";
 
 const at = (...parts: string[]): string => join(ensureAppDataDir(), ...parts);
 const browser = (kind: "web" | "desktop"): string => {
@@ -101,6 +111,20 @@ export function backupsNewestFirst(
 
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
+function excludeTransientFiles(home: string): void {
+	if (process.platform !== "darwin") return;
+	const dirs = ["cache", "tmp", "run"]
+		.map((name) => join(home, name))
+		.filter((dir) => entry(dir)?.isDirectory());
+	if (dirs.length)
+		execFile(
+			"/usr/bin/tmutil",
+			["addexclusion", ...dirs],
+			{ timeout: 5000 },
+			() => {},
+		);
+}
+
 async function capServiceLog(home: string): Promise<number> {
 	const logs = join(home, "logs");
 	if (!entry(logs)?.isDirectory()) return 0;
@@ -131,6 +155,22 @@ async function capServiceLog(home: string): Promise<number> {
 	} finally {
 		await file.close();
 	}
+}
+
+export async function cleanHome(
+	home: string,
+	mode: "manual" | "automatic",
+	classify: (id: string) => Promise<RunClass>,
+): Promise<number> {
+	openHome(home);
+	if (mode === "automatic") excludeTransientFiles(home);
+	const retained =
+		mode === "automatic"
+			? await retainHomeFiles(home)
+			: await pruneBackups(home);
+	const now = Date.now();
+	const caches = await cleanHomeCaches(home, mode, now, tmpdir());
+	return retained + caches + (await cleanRunFiles(home, mode, now, classify));
 }
 
 export async function retainHomeFiles(home: string): Promise<number> {

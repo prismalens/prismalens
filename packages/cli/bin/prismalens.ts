@@ -104,6 +104,7 @@ const main = defineCommand({
 		up: lazy("up"),
 		doctor: lazy("doctor"),
 		pair: lazy("pair"),
+		clean: lazy("clean"),
 		reset: lazy("reset"),
 		upgrade: lazy("upgrade"),
 		service: lazy("service"),

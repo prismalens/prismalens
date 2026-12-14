@@ -26,6 +26,7 @@ import {
 	protectedBy,
 	type RemovalRecord,
 	releaseWorkspace,
+	removeOrphanWorktree,
 	resumeWorkspace,
 	sweepWorkspaces,
 	type WorkspaceInfo,
@@ -34,6 +35,7 @@ import {
 	workspaceInfo,
 } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
+import { agentCommand } from "@prismalens/config/harness";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceOverride,
@@ -41,6 +43,7 @@ import {
 	resolveRunWorkspaceSettings,
 	type WorkspaceRemoval,
 } from "@prismalens/contracts";
+import { folderBytes } from "../../modules/run-workspaces/disk-usage.js";
 
 const logger = new Logger("RunWorktree");
 
@@ -81,7 +84,7 @@ export function defaultWorktreeRoot(): string {
 	return homeTree.worktrees();
 }
 
-function rootOf(location: string | null): string {
+export function rootOf(location: string | null): string {
 	if (!location) return defaultWorktreeRoot();
 	return resolve(location.replace(/^~(?=$|[\\/])/, homedir()));
 }
@@ -429,10 +432,19 @@ async function keptClone(dir: string): Promise<boolean> {
 }
 
 export interface SweepOptions {
+	hasRun?: (id: string) => Promise<boolean>;
 	isLive?: (runId: string) => boolean;
 	isResolved?: (runId: string) => boolean;
 	/** A restart cut the run off and it has not been resumed: its workspace waits for #981's resume. */
 	isInterrupted?: (runId: string) => boolean;
+}
+
+export function hasRunReceipt(id: string): boolean {
+	const dir = homeTree.stateRuns(id);
+	return (
+		existsSync(join(dir, "harness.pid")) ||
+		existsSync(join(dir, "harness.left"))
+	);
 }
 
 const untouchable = (opts: SweepOptions, runId: string) =>
@@ -472,19 +484,40 @@ let sweeping: Promise<unknown> = Promise.resolve();
 async function sweepAll(opts: SweepOptions): Promise<string[]> {
 	const gone: string[] = [];
 	for (const root of worktreeRoots()) {
-		if (!existsSync(root)) continue;
+		if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
+		const entries = readdirSync(root, { withFileTypes: true });
+		const known = new Set<string>();
+		if (opts.hasRun) {
+			for (const entry of entries) {
+				if (!entry.isDirectory() || !entry.name.startsWith(WORKTREE_PREFIX))
+					continue;
+				const id = entry.name.slice(WORKTREE_PREFIX.length);
+				if (
+					/^[A-Za-z0-9_-]+$/.test(id) &&
+					!hasRunReceipt(id) &&
+					(await opts.hasRun(id))
+				)
+					known.add(id);
+			}
+		}
+		const scoped = opts.hasRun
+			? {
+					...opts,
+					isLive: (id: string) => !known.has(id) || !!opts.isLive?.(id),
+				}
+			: opts;
 		// A multi-repo run's folder holds a workspace per repo; it goes once none is left in it.
-		for (const entry of readdirSync(root, { withFileTypes: true })) {
+		for (const entry of entries) {
 			const dir = join(root, entry.name);
 			const runId = entry.name.slice(WORKTREE_PREFIX.length);
 			if (
 				!entry.isDirectory() ||
 				!entry.name.startsWith(WORKTREE_PREFIX) ||
 				isWorkspace(dir) ||
-				untouchable(opts, runId)
+				untouchable(scoped, runId)
 			)
 				continue;
-			report(await sweepIn(dir, "", opts), true);
+			report(await sweepIn(dir, "", scoped), true);
 			if (readdirSync(dir).some((name) => mustStay(join(dir, name)))) continue;
 			try {
 				rmSync(dir, { recursive: true, force: true });
@@ -493,7 +526,7 @@ async function sweepAll(opts: SweepOptions): Promise<string[]> {
 				logger.warn(`Could not sweep the run folder ${dir}`, e);
 			}
 		}
-		const records = await sweepIn(root, WORKTREE_PREFIX, opts);
+		const records = await sweepIn(root, WORKTREE_PREFIX, scoped);
 		report(
 			records.filter((r) => isWorkspace(r.dir) || r.removed),
 			true,
@@ -548,6 +581,69 @@ function whileRemoving<T>(dir: string, work: Promise<T>): Promise<T> {
 /** A run bound in this process still works in its workspace. */
 export function isRunBound(runId: string): boolean {
 	return runs.has(runId);
+}
+
+export async function cleanOrphanWorktrees(
+	roots: string[],
+	missing: (id: string) => Promise<boolean>,
+	now: number,
+	inspectOnly = false,
+) {
+	const skipped: { path: string; command: string }[] = [];
+	let bytes = 0;
+	for (const root of new Set(roots)) {
+		if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) continue;
+		for (const entry of readdirSync(root, { withFileTypes: true })) {
+			if (!entry.isDirectory() || !entry.name.startsWith(WORKTREE_PREFIX))
+				continue;
+			const id = entry.name.slice(WORKTREE_PREFIX.length);
+			if (!/^[A-Za-z0-9_-]+$/.test(id) || runs.has(id) || !(await missing(id)))
+				continue;
+			const parent = join(root, entry.name);
+			const paths = isWorkspace(parent)
+				? [parent]
+				: readdirSync(parent, { withFileTypes: true })
+						.filter((child) => child.isDirectory())
+						.map((child) => join(parent, child.name));
+			for (const path of paths) {
+				try {
+					if (
+						now - lstatSync(path).mtimeMs <= 86_400_000 ||
+						!isLinkedWorktree(path) ||
+						!madeHere(path, LOCK_PREFIX)
+					)
+						continue;
+					const size = inspectOnly ? 0 : await folderBytes(path);
+					if (size === null || runs.has(id)) continue;
+					const result = await whileRemoving(
+						path,
+						removeOrphanWorktree(path, LOCK_PREFIX, inspectOnly),
+					);
+					if (!result) continue;
+					if (result.removed) bytes += size;
+					else {
+						const command = agentCommand(
+							{ binary: "git" },
+							[
+								"-C",
+								result.common,
+								"worktree",
+								"remove",
+								"--force",
+								"--force",
+								path,
+							],
+							{ platform: process.platform },
+						);
+						if (command) skipped.push({ path, command });
+					}
+				} catch (error) {
+					logger.warn(`Kept orphan worktree ${path}: ${error}`);
+				}
+			}
+		}
+	}
+	return { bytes, skipped };
 }
 
 /** The user's own Remove on the run page: changes and all; the other guards still hold. */
