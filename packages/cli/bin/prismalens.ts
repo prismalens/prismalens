@@ -97,7 +97,8 @@ const main = defineCommand({
 	meta: {
 		name: "prismalens",
 		version: cliVersion(),
-		description: "Run and check a PrismaLens install",
+		description:
+			"Run and check a PrismaLens install. The npm launcher requires Node.js 24.14.0 or later for proxy support. On first run it downloads the runtime (about 100 MB).",
 	},
 	subCommands: {
 		up: lazy("up"),

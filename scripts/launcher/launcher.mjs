@@ -1383,7 +1383,10 @@ export function skewMessage(dbFile, want, skew, current) {
 export function help(release, root, target) {
 	return `PrismaLens launcher ${release.version}
 
-pl from npm is a launcher. On first run it downloads PrismaLens ${release.version} for
+The npm launcher needs Node.js 24.14.0 or later for proxy downloads
+(http.setGlobalProxyFromEnv). pl doctor checks the bundled runtime separately.
+
+On first run it downloads PrismaLens ${release.version} (about 100 MB) for
 ${target} from ${new URL(MIRROR_BASE).host}, or from its GitHub release when that
 has no copy, checks it against the SHA256SUMS of its GitHub release,
 keeps it in ${root}, and runs it. Later runs start from that copy offline.

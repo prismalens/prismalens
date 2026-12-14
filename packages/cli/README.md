@@ -12,7 +12,10 @@ upgrading.
 
 ## Install
 
-Needs Node.js. Other ways, without Node, are on
+The npm launcher requires Node.js 24.14.0 or later for proxy support, even
+if you connect directly. On first run it downloads a verified runtime
+(about 100 MB). `pl doctor` checks that runtime's Node.js security patches
+separately. Other ways to install, without Node.js, are on
 [Install](https://docs.prismalens.io/install/).
 
 ```bash

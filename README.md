@@ -24,9 +24,13 @@ no account. Before you run it, read
 
 ```bash
 curl -fsSL https://prismalens.io/install.sh | sh   # macOS and Linux
-# or, with Node.js: npm install -g prismalens
+# or, with Node.js 24.14.0 or later: npm install -g prismalens
 pl up
 ```
+
+The npm launcher needs that Node.js version for proxy support. On first run
+it downloads the runtime (about 100 MB). `pl doctor` checks the bundled Node.js
+for security fixes separately.
 
 Then set up an agent in **Settings → Agents** and start a thread. Windows,
 Homebrew, Scoop and the desktop app are on
