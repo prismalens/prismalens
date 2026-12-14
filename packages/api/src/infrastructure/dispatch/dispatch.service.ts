@@ -2808,14 +2808,20 @@ export class DispatchService
 		runAt: Date,
 		from: "live" | { cut: string },
 	): Promise<boolean> {
-		const repositoryId =
-			(
-				await this.prisma.investigation.findUnique({
-					where: { id },
-					select: { repositoryId: true },
-				})
-			)?.repositoryId ?? null;
-		const checkout = await this.borrowedCheckout(id, repositoryId);
+		const eligible =
+			from === "live"
+				? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
+				: {
+						id,
+						cutTurnId: from.cut,
+						status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+					};
+		const current = await this.prisma.investigation.findUnique({
+			where: eligible,
+			select: { repositoryId: true },
+		});
+		if (!current) return false;
+		const checkout = await this.borrowedCheckout(id, current.repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
 		await this.store.waitForFinish(id);
 		return this.prisma.$transaction(async (tx) => {
@@ -2851,15 +2857,7 @@ export class DispatchService
 				}
 			}
 			const { count } = await tx.investigation.updateMany({
-				where:
-					from === "live"
-						? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
-						: // The cut turn, once: a double click or a stale tab matches nothing (#1334 L3).
-							{
-								id,
-								cutTurnId: from.cut,
-								status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
-							},
+				where: eligible,
 				data: {
 					status: "pending",
 					completedAt: null,

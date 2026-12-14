@@ -380,11 +380,34 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		});
 		expect(promptsWith(poison)).toHaveLength(1);
 
-		const [resA, resB] = await Promise.all([
-			pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId }),
-			pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId }),
-		]);
-		expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([200, 409]);
+		const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+		const dispatch = pl.resolve<DispatchService>(DispatchService)!;
+		const admit = dispatch.withAdmission.bind(dispatch);
+		let release!: () => void;
+		const start = new Promise<void>((resolve) => { release = resolve; });
+		let arrivals = 0;
+		const admission = vi.spyOn(dispatch, "withAdmission").mockImplementation(async (id, work) => {
+			if (id === initial.id) {
+				arrivals++;
+				if (arrivals === 1) await vi.waitUntil(() => arrivals >= 2, { timeout: 10_000 });
+				else if (arrivals === 2) await vi.waitUntil(() => arrivals >= 3, { timeout: 10_000 });
+				else if (arrivals === 3) await start;
+			}
+			return admit(id, work);
+		});
+		try {
+			const resume = () => pl.fetchAs("POST", `${threadPath(initial.id)}/resume`, { turnId: cut.cutTurnId });
+			const requests = Promise.all([resume(), resume()]);
+			await vi.waitUntil(() => arrivals === 3, { timeout: 10_000 });
+			const [one, two] = await requests;
+			const [won, lost] = one.status === 200 ? [one, two] : [two, one];
+			expect(won.status).toBe(200);
+			expect(lost.status).toBe(409);
+			expect(await lost.json()).toMatchObject({ message: ALREADY_RESUMING });
+		} finally {
+			release();
+			admission.mockRestore();
+		}
 
 		const again = await eventually(
 			() => row(initial.id),
