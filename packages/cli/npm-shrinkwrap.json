@@ -91,7 +91,7 @@
 				"shell-quote": "^1.12.0",
 				"smol-toml": "1.9.1",
 				"svix": "^2.11.2",
-				"tar": "7.5.24",
+				"tar": "8.0.2",
 				"unpdf": "3.0.0",
 				"web-push": "^4.0.0",
 				"which": "7.0.0",
@@ -3544,6 +3544,22 @@
 				"node": "^20.17.0 || >=22.9.0"
 			}
 		},
+		"node_modules/node-gyp/node_modules/tar": {
+			"version": "7.5.24",
+			"resolved": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
+			"integrity": "sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==",
+			"license": "BlueOak-1.0.0",
+			"dependencies": {
+				"@isaacs/fs-minipass": "^4.0.0",
+				"chownr": "^3.0.0",
+				"minipass": "^7.1.2",
+				"minizlib": "^3.1.0",
+				"yallist": "^5.0.0"
+			},
+			"engines": {
+				"node": ">=18"
+			}
+		},
 		"node_modules/node-gyp/node_modules/which": {
 			"version": "6.0.1",
 			"resolved": "https://registry.npmjs.org/which/-/which-6.0.1.tgz",
@@ -3825,6 +3841,22 @@
 			},
 			"engines": {
 				"node": "^20.17.0 || >=22.9.0"
+			}
+		},
+		"node_modules/pacote/node_modules/tar": {
+			"version": "7.5.24",
+			"resolved": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
+			"integrity": "sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==",
+			"license": "BlueOak-1.0.0",
+			"dependencies": {
+				"@isaacs/fs-minipass": "^4.0.0",
+				"chownr": "^3.0.0",
+				"minipass": "^7.1.2",
+				"minizlib": "^3.1.0",
+				"yallist": "^5.0.0"
+			},
+			"engines": {
+				"node": ">=18"
 			}
 		},
 		"node_modules/parseurl": {
@@ -4747,19 +4779,12 @@
 			}
 		},
 		"node_modules/tar": {
-			"version": "7.5.24",
-			"resolved": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
-			"integrity": "sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==",
+			"version": "8.0.2",
+			"resolved": "https://registry.npmjs.org/tar/-/tar-8.0.2.tgz",
+			"integrity": "sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==",
 			"license": "BlueOak-1.0.0",
-			"dependencies": {
-				"@isaacs/fs-minipass": "^4.0.0",
-				"chownr": "^3.0.0",
-				"minipass": "^7.1.2",
-				"minizlib": "^3.1.0",
-				"yallist": "^5.0.0"
-			},
 			"engines": {
-				"node": ">=18"
+				"node": ">=22"
 			}
 		},
 		"node_modules/thread-stream": {
