@@ -14,8 +14,10 @@ import { type ChildProcess, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
+	lstatSync,
 	openSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -26,6 +28,7 @@ import {
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	SERVICE_LOG_CAP,
 	UPDATE_PATHS,
 } from "@prismalens/config";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
@@ -178,6 +181,13 @@ export async function runHandoff(
 ): Promise<HandoffResult> {
 	const waitUntil = deps.now() + 60_000;
 	while (deps.alive(cfg.pid) && deps.now() < waitUntil) await deps.sleep(250);
+	try {
+		const log = lstatSync(cfg.logPath, { throwIfNoEntry: false });
+		if (log?.isFile() && log.size > SERVICE_LOG_CAP)
+			renameSync(cfg.logPath, `${cfg.logPath}.1`);
+	} catch (error) {
+		console.warn(`Could not rotate ${cfg.logPath}: ${errorText(error)}`);
+	}
 
 	let child: ReturnType<HandoffDeps["launch"]> | null = null;
 	let launchError: string | null = null;

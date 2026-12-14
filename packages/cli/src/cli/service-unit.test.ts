@@ -1,8 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { spawnSync } from "node:child_process";
+import {
+	appendFileSync,
+	closeSync,
+	existsSync,
+	linkSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { parseServiceUnit } from "@prismalens/config";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	activeProbe,
 	buildPlan,
@@ -235,5 +254,159 @@ describe("parseServiceUnit", () => {
 	it("undoes systemd's %% escape", () => {
 		const unit = renderSystemdUnit(buildPlan({ ...basics, workspace: "/w/100%" }));
 		expect(parseServiceUnit(unit, "/u")?.workspace).toBe("/w/100%");
+	});
+});
+
+const CAP = 8 * 1024 * 1024;
+
+/** An Exec line's argv as systemd builds it: quotes, `%%`, `$$` and `${}` expansion. */
+function systemdArgv(line: string): string[] {
+	const words = [...line.matchAll(/"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|(\S+)/g)].map(
+		(m) => (m[1] ?? m[2])?.replace(/\\(.)/g, "$1") ?? m[3],
+	);
+	const prefix = /^[-+!:@]*/.exec(words[0] ?? "")?.[0] ?? "";
+	if (words.length) words[0] = words[0].slice(prefix.length);
+	return words.map((word) => {
+		const specified = word.replace(/%%|%./g, (m) => (m === "%%" ? "%" : "<specifier>"));
+		if (prefix.includes(":")) return specified;
+		if (/^\$(?!\$)/.test(specified)) return "";
+		return specified.replace(/\$\$|\$\{[^}]*\}/g, (m) => (m === "$$" ? "$" : ""));
+	});
+}
+
+const preLines = (unit: string) =>
+	unit.split("\n").filter((l) => l.startsWith("ExecStartPre=")).map((l) => l.slice("ExecStartPre=".length));
+
+// The unit is Linux's: GNU stat. Git for Windows ships the same tools.
+const gitSh = join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "sh.exe");
+const SH =
+	process.platform === "linux" ? "/bin/sh" : process.platform === "win32" && existsSync(gitSh) ? gitSh : null;
+
+describe("service log prelude (#1487)", () => {
+	it("is one systemd ExecStartPre, ahead of ExecStart, that sizes with stat -c and keeps the append", () => {
+		const unit = renderSystemdUnit(plan);
+		const pre = preLines(unit);
+		expect(pre).toHaveLength(1);
+		expect(unit.indexOf("ExecStartPre=")).toBeLessThan(unit.indexOf("ExecStart="));
+		expect(pre[0]).toContain("stat -c %%s");
+		const argv = systemdArgv(pre[0]);
+		expect(argv.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+		expect(argv[2]).toContain("tail -c 8388608");
+		expect(argv[2]).not.toContain(plan.logPath);
+		expect(argv.slice(3)).toContain(plan.logPath);
+		expect(unit).toContain(`StandardOutput=append:${plan.logPath}`);
+		expect(unit).toContain(`StandardError=append:${plan.logPath}`);
+	});
+
+	it("runs ahead of PrismaLens in the launchd agent, with stat -f and the log path as an argument", () => {
+		const odd = buildPlan({ ...basics, workspace: "/w/a&b $(id)" });
+		const array = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(
+			renderLaunchdPlist(odd, "/Users/u"),
+		)?.[1];
+		const args = [...(array ?? "").matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) =>
+			m[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
+		);
+		expect(args.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+		expect(args[2]).toContain("stat -f %z");
+		expect(args[2]).toContain("tail -c 8388608");
+		expect(args[2]).not.toContain(odd.logPath);
+		expect(args.slice(3)).toContain(odd.logPath);
+		expect(args.slice(-odd.program.length)).toEqual(odd.program);
+	});
+
+	describe.skipIf(!SH)("run under sh (skipped: needs Linux, or Git for Windows' sh; macOS stat has no -c)", () => {
+		let root: string;
+		let log: string;
+		let argv: string[];
+		beforeEach(() => {
+			root = mkdtempSync(join(tmpdir(), "pl-prelude-"));
+			const workspace = join(root, "it's $(touch pwned) ${HOME} 100%").replaceAll("\\", "/");
+			mkdirSync(join(workspace, "logs"), { recursive: true });
+			const odd = buildPlan({ ...basics, workspace });
+			log = odd.logPath;
+			argv = systemdArgv(preLines(renderSystemdUnit(odd))[0] ?? "");
+		});
+		afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+		const start = () => {
+			expect(argv[0]).toBe("/bin/sh");
+			const run = spawnSync(SH as string, argv.slice(1), { cwd: root, encoding: "utf8", timeout: 20_000 });
+			expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 0, stderr: "" });
+		};
+
+		it("stays bounded through a crash loop and retains the last failure", () => {
+			const seed = Buffer.alloc(CAP + 4096, "s");
+			seed.write("oldest");
+			seed.write("seed end\n", seed.length - 9);
+			writeFileSync(log, seed);
+			const inode = statSync(log, { bigint: true }).ino;
+
+			start();
+			expect(statSync(log).size).toBe(0);
+			expect(statSync(log, { bigint: true }).ino).toBe(inode);
+			expect(readFileSync(`${log}.1`).equals(seed.subarray(4096))).toBe(true);
+
+			for (const n of [1, 2, 3]) {
+				appendFileSync(log, `crash ${n}\n`);
+				start();
+			}
+			expect(readFileSync(log, "utf8")).toBe("crash 1\ncrash 2\ncrash 3\n");
+
+			const flood = Buffer.concat([Buffer.alloc(CAP, "f"), Buffer.from("last failure\n")]);
+			appendFileSync(log, flood);
+			start();
+			expect(statSync(log).size).toBe(0);
+			expect(statSync(`${log}.1`).size).toBe(CAP);
+			expect(
+				readFileSync(`${log}.1`).equals(Buffer.concat([Buffer.from("crash 1\ncrash 2\ncrash 3\n"), flood]).subarray(-CAP)),
+			).toBe(true);
+			expect(existsSync(join(root, "pwned"))).toBe(false);
+		}, 60_000);
+
+		it("truncates in place under an open append descriptor", () => {
+			writeFileSync(log, Buffer.alloc(CAP + 1, "s"));
+			const fd = openSync(log, "a");
+			try {
+				start();
+				writeSync(fd, "after");
+			} finally {
+				closeSync(fd);
+			}
+			expect(readFileSync(log, "utf8")).toBe("after");
+		}, 30_000);
+
+		it("leaves a log of exactly 8 MiB alone", () => {
+			writeFileSync(log, Buffer.alloc(CAP, "s"));
+			start();
+			expect(statSync(log).size).toBe(CAP);
+			expect(existsSync(`${log}.1`)).toBe(false);
+		}, 30_000);
+
+		it("exits 0 without writing through a service.log.1 hardlinked to another file (#1487)", () => {
+			const outside = join(root, "outside.log");
+			writeFileSync(outside, "theirs");
+			linkSync(outside, `${log}.1`);
+			writeFileSync(log, Buffer.alloc(CAP + 1, "s"));
+			start();
+			expect(readFileSync(outside, "utf8")).toBe("theirs");
+		}, 30_000);
+
+		it("exits 0 without touching an oversized service.log behind a linked logs directory (#1487)", () => {
+			const outside = join(root, "outside");
+			mkdirSync(outside);
+			const content = Buffer.alloc(CAP + 1, "t");
+			writeFileSync(join(outside, "service.log"), content);
+			rmSync(dirname(log), { recursive: true });
+			symlinkSync(outside, dirname(log), "junction");
+			start();
+			expect(statSync(join(outside, "service.log")).size).toBe(CAP + 1);
+			expect(readFileSync(join(outside, "service.log")).equals(content)).toBe(true);
+			expect(readdirSync(outside)).toEqual(["service.log"]);
+		}, 30_000);
+
+		it("exits 0 on a first start, before there is a log", () => {
+			start();
+			expect(existsSync(`${log}.1`)).toBe(false);
+		}, 30_000);
 	});
 });
