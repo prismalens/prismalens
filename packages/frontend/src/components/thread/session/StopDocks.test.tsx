@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { TerminalAvailability } from "@prismalens/contracts";
+import type {
+	HarnessStatus,
+	TerminalAvailability,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +33,23 @@ const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useRunScheduleNow: () => runNow,
 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => navigate,
+	Link: ({
+		children,
+		to,
+		search,
+		...rest
+	}: {
+		children: React.ReactNode;
+		to: string;
+		search?: Record<string, string>;
+	}) => (
+		<a href={`${to}?${new URLSearchParams(search).toString()}`} {...rest}>
+			{children}
+		</a>
+	),
+}));
 
 vi.mock("@/lib/api/live-refresh", async (importOriginal) => {
 	const actual =
@@ -383,6 +402,126 @@ describe("FailedDock", () => {
 		expect(
 			container.querySelector('[data-testid="failed-dock-detail"]'),
 		).toBeNull();
+	});
+});
+
+describe("FailedDock incompatible ACP protocol (#1489)", () => {
+	const agent: HarnessStatus = {
+		id: "claude-code",
+		label: "Claude Code",
+		binary: "claude",
+		installed: true,
+		runnable: false,
+		tested: { version: "2.1.0", date: "2026-11-01" },
+		install: "",
+		defaultModel: null,
+		localDefault: { permission: null },
+		modelVia: "acp",
+		loginHint: "",
+		envModel: null,
+		windowsOnlyPath: null,
+		cliBinary: "",
+		configDir: null,
+		providerKeys: [],
+		envVars: [],
+		models: { source: "harness", asOf: "", entries: [] },
+		checked: {
+			at: "2026-11-20T10:00:00.000Z",
+			outcome: "failed-to-start",
+			detail: "failed to start: Unsupported ACP protocol version 2; expected 1",
+			version: "3.0.0",
+			companionVersion: null,
+			servedModel: null,
+			effort: null,
+			modes: null,
+			efforts: null,
+			images: false,
+			sandbox: null,
+		},
+	};
+	const draw = (error: string, shown: HarnessStatus, onRetry: () => void) =>
+		act(async () =>
+			root.render(
+				<TooltipProvider>
+					<FailedDock
+						agent={shown}
+						error={error}
+						cause={error}
+						onRetry={onRetry}
+					/>
+				</TooltipProvider>,
+			),
+		);
+
+	it.each([
+		{
+			name: "newer than supported",
+			n: 2,
+			shown: agent,
+			sentence:
+				"Claude Code 3.0.0 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (2.1.0).",
+		},
+		{
+			name: "older than supported",
+			n: 0,
+			shown: agent,
+			sentence:
+				"Claude Code 3.0.0 uses ACP protocol 0; this PrismaLens supports 1. Update Claude Code.",
+		},
+		{
+			name: "behind an adapter, naming the agent CLI's versions",
+			n: 2,
+			shown: {
+				...agent,
+				tested: { version: "0.8.0", date: "2026-11-01", companion: "4.0.0" },
+				checked: agent.checked && {
+					...agent.checked,
+					version: "0.9.0",
+					companionVersion: "4.5.6",
+				},
+			},
+			sentence:
+				"Claude Code 4.5.6 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (4.0.0).",
+		},
+	])(
+		"a protocol $name says what to do and links Agent settings instead of Retry",
+		async ({ n, shown, sentence }) => {
+			await draw(
+				`Unsupported ACP protocol version ${n}; expected 1`,
+				shown,
+				vi.fn(),
+			);
+			expect
+				.soft(
+					container.querySelector('[data-testid="failed-dock-detail"]')
+						?.textContent,
+				)
+				.toBe(sentence);
+			const link = Array.from(container.querySelectorAll("a")).find(
+				(a) => a.textContent === "Agent settings",
+			);
+			expect
+				.soft(link?.getAttribute("href"))
+				.toBe("/settings?tab=agent&agent=claude-code");
+			expect(
+				container.querySelector('[data-testid="failed-dock-retry"]'),
+			).toBeNull();
+		},
+	);
+
+	it("an unrelated failure of the same agent keeps its cause and Retry", async () => {
+		const onRetry = vi.fn();
+		await draw("exit 137", agent, onRetry);
+		expect(
+			container.querySelector('[data-testid="failed-dock-detail"]')
+				?.textContent,
+		).toBe("exit 137");
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="failed-dock-retry"]')
+				?.click(),
+		);
+		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 });
 

@@ -118,6 +118,17 @@ describe("probeAgent: the ACP protocol version is verified at initialize", () =>
 		expect(result.outcome).toBe("failed-to-start");
 		expect(result.authRequired).toBe(false);
 	});
+
+	it("an unsupported version keeps the agent's version, with no authenticate or session", async () => {
+		const { result, wire } = await probe({
+			protocolVersion: 2,
+			agentInfo: { name: "protocol-agent", version: "9.8.7" },
+			authMethods: listed,
+		});
+		expect(methodsIn(wire)).toEqual(["initialize"]);
+		expect(result.outcome).toBe("failed-to-start");
+		expect(result.agentInfo?.version).toBe("9.8.7");
+	});
 });
 
 describe("probeAgent: what the agent sends that the probe does not handle", () => {

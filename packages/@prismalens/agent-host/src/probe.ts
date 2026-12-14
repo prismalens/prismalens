@@ -401,16 +401,17 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		);
 		if (init === "died" || init === "timeout")
 			return ended(init, "initialize", budgets.initialize);
+		result.agentInfo =
+			init?.agentInfo && typeof init.agentInfo.version === "string"
+				? {
+						name: init.agentInfo.name,
+						title: init.agentInfo.title ?? null,
+						version: init.agentInfo.version,
+					}
+				: null;
 		const detail = acpVersionError(init?.protocolVersion);
 		if (detail) return { ...result, detail };
 		result.raw.initialize = init;
-		result.agentInfo = init.agentInfo
-			? {
-					name: init.agentInfo.name,
-					title: init.agentInfo.title ?? null,
-					version: init.agentInfo.version,
-				}
-			: null;
 		result.protocolVersion = init.protocolVersion;
 		result.authMethods = methodsOf(init.authMethods);
 		if (signedOut(init))

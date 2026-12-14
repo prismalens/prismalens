@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { InterruptCause } from "@prismalens/contracts";
+import type { HarnessStatus, InterruptCause } from "@prismalens/contracts";
 import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
 import { useNow } from "@/hooks/use-now";
+import { agentFacts } from "@/lib/agent-facts";
 import { useRunScheduleNow } from "@/lib/api/hooks/use-schedules-orpc";
 import {
 	reconnectAsOf,
@@ -16,7 +17,11 @@ import {
 	useStreamStatus,
 } from "@/lib/api/live-refresh";
 import { failureSentence } from "@/lib/failure-sentence";
-import { failureWords, signInCommand } from "@/lib/failure-words";
+import {
+	failureWords,
+	protocolRefusal,
+	signInCommand,
+} from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
 import { SignInButton } from "./SignInButton";
@@ -197,17 +202,17 @@ export function ConnectionDock({ fixedAsOf }: { fixedAsOf?: number } = {}) {
 	);
 }
 
-/**
- * A failed turn (#1101 sheet §10): the failure mark and its cause on one line,
- * and Retry. The transcript and the box say nothing more about it.
- */
 export function FailedDock({
+	agent,
+	error,
 	cause,
 	onRetry,
 	retryHint,
 	pending = false,
 	signIn,
 }: {
+	agent?: HarnessStatus;
+	error?: string | null;
 	/** One line; the agent's own words are left out when its last message says them. */
 	cause?: string | null;
 	onRetry?: () => void;
@@ -216,6 +221,7 @@ export function FailedDock({
 	/** A signed-out agent's sign-in command: Sign in opens the terminal to run it (#1101 cat 23). */
 	signIn?: string | null;
 }) {
+	const refusal = agent && protocolRefusal(agent, error);
 	return (
 		<div className="contents">
 			<Strip
@@ -223,41 +229,53 @@ export function FailedDock({
 				status="failed"
 				head="Failed"
 				label="Turn failed"
-				title={cause ?? undefined}
+				title={refusal?.raw ?? cause ?? undefined}
 				detail={
-					cause ? (
+					refusal ? (
+						<span className="[overflow-wrap:anywhere]">{refusal.text}</span>
+					) : cause ? (
 						<span className="line-clamp-1 [overflow-wrap:anywhere]">
 							{cause}
 						</span>
 					) : null
 				}
 				actions={
-					<>
-						{signIn && (
-							<SignInButton
-								command={signIn}
-								trigger={(onClick) => (
-									<StripAction
-										onClick={onClick}
-										title={`Run ${signIn}, then Retry`}
-										testId="failed-dock-sign-in"
-									>
-										Sign in
-									</StripAction>
-								)}
-							/>
-						)}
-						{onRetry && (
-							<StripAction
-								disabled={pending}
-								onClick={onRetry}
-								title={retryHint}
-								testId="failed-dock-retry"
-							>
-								Retry
-							</StripAction>
-						)}
-					</>
+					refusal && agent ? (
+						<Link
+							to="/settings"
+							search={{ tab: "agent", agent: agentFacts(agent.id)?.id }}
+							className="inline-flex min-h-6 items-center font-medium text-text-1 hover:text-accent"
+						>
+							{refusal.action}
+						</Link>
+					) : (
+						<>
+							{signIn && (
+								<SignInButton
+									command={signIn}
+									trigger={(onClick) => (
+										<StripAction
+											onClick={onClick}
+											title={`Run ${signIn}, then Retry`}
+											testId="failed-dock-sign-in"
+										>
+											Sign in
+										</StripAction>
+									)}
+								/>
+							)}
+							{onRetry && (
+								<StripAction
+									disabled={pending}
+									onClick={onRetry}
+									title={retryHint}
+									testId="failed-dock-retry"
+								>
+									Retry
+								</StripAction>
+							)}
+						</>
+					)
 				}
 			/>
 		</div>
@@ -269,9 +287,13 @@ export function FailedDock({
  * opens the new run. Its own component, so only such a run loads the schedule hooks.
  */
 export function ScheduledFailedDock({
+	agent,
+	error,
 	cause,
 	scheduleId,
 }: {
+	agent?: HarnessStatus;
+	error?: string | null;
 	cause?: string | null;
 	scheduleId: string;
 }) {
@@ -279,6 +301,8 @@ export function ScheduledFailedDock({
 	const run = useRunScheduleNow();
 	return (
 		<FailedDock
+			agent={agent}
+			error={error}
 			cause={cause}
 			retryHint="Run the schedule again"
 			pending={run.isPending}

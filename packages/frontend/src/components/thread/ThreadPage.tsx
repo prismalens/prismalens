@@ -1800,9 +1800,16 @@ export function ThreadPage({ id }: { id: string }) {
 	const failedDock =
 		failedTurn &&
 		(blocked && inv.scheduleId ? (
-			<ScheduledFailedDock cause={cause} scheduleId={inv.scheduleId} />
+			<ScheduledFailedDock
+				agent={harness}
+				error={inv.error}
+				cause={cause}
+				scheduleId={inv.scheduleId}
+			/>
 		) : (
 			<FailedDock
+				agent={harness}
+				error={inv.error}
 				cause={cause}
 				onRetry={blocked ? undefined : retry}
 				pending={retrying}
@@ -1922,7 +1929,7 @@ export function ThreadPage({ id }: { id: string }) {
 								}}
 							/>
 						</RewindRowsProvider>
-					) : (
+					) : failedTurn ? null : (
 						<p className="px-5 pt-6 text-body text-text-3">
 							{run.isActive ? "Starting the agent" : "Nothing yet"}
 						</p>

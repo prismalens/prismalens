@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessStatus } from "@prismalens/contracts";
 import { firstClause } from "./incident-board";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";
 
@@ -23,6 +24,34 @@ export interface FailureWords {
 export function failureSource(words: FailureWords): StopSource {
 	if (words.cause) return stopCause(words.cause).source;
 	return words.ours ? "prismalens" : "agent";
+}
+
+const ACP_REFUSAL =
+	/^(?:failed to start: )?(Unsupported ACP protocol version (-?\d+); expected (\d+))$/;
+
+export function failedCheckLabel(checked: HarnessStatus["checked"]) {
+	return checked?.outcome === "failed-to-start" &&
+		ACP_REFUSAL.test(checked.detail)
+		? "Incompatible"
+		: "Not responding";
+}
+
+export function protocolRefusal(agent: HarnessStatus, error?: string | null) {
+	const match = error && ACP_REFUSAL.exec(error);
+	if (!match) return null;
+	const [, raw, received, expected] = match;
+	const cli = agent.checked?.companionVersion;
+	const version = cli || agent.checked?.version;
+	const tested = cli ? agent.tested?.companion : agent.tested?.version;
+	const name = agent.label;
+	const what = `${name}${version ? ` ${version}` : ""} uses ACP protocol ${received}; this PrismaLens supports ${expected}.`;
+	const next =
+		Number(received) < Number(expected)
+			? `Update ${name}.`
+			: tested
+				? `Update PrismaLens, or install the ${name} version it was tested with (${tested}).`
+				: "Update PrismaLens.";
+	return { raw, text: `${what} ${next}`, action: "Agent settings" };
 }
 
 const REFUSED_MODEL = /would not switch to (\S+?);|cannot take (\S+)$/;

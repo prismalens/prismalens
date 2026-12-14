@@ -1441,3 +1441,102 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		expect([input.value, input.disabled]).toEqual(["", false]);
 	});
 });
+
+describe("AgentDetail incompatible ACP protocol (#1489)", () => {
+	afterEach(() => {
+		mockHarnesses[0].checked = null;
+		mockHarnesses[0].tested = null;
+	});
+
+	const failed = (
+		detail: string,
+		version: string,
+		companionVersion: string | null = null,
+		outcome: "failed-to-start" | "no-answer" = "failed-to-start",
+	): HarnessStatus["checked"] => ({
+		at: "2026-11-20T10:00:00.000Z",
+		outcome,
+		detail,
+		version,
+		companionVersion,
+		servedModel: null,
+		effort: null,
+		modes: null,
+		efforts: null,
+		images: false,
+		sandbox: null,
+	});
+	const text = (id: string) =>
+		container.querySelector(`[data-testid="${id}"]`)?.textContent;
+	const draw = () =>
+		act(async () => root.render(<AgentDetail id="claude-code" />));
+
+	it.each([
+		{
+			name: "newer than supported",
+			n: 2,
+			version: "3.0.0",
+			companion: null,
+			tested: { version: "2.1.0", date: "2026-11-01" },
+			sentence:
+				"Claude Code 3.0.0 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (2.1.0).",
+		},
+		{
+			name: "older than supported",
+			n: 0,
+			version: "1.0.0",
+			companion: null,
+			tested: { version: "2.1.0", date: "2026-11-01" },
+			sentence:
+				"Claude Code 1.0.0 uses ACP protocol 0; this PrismaLens supports 1. Update Claude Code.",
+		},
+		{
+			name: "behind an adapter, naming the agent CLI's versions",
+			n: 2,
+			version: "0.9.0",
+			companion: "4.5.6",
+			tested: { version: "0.8.0", date: "2026-11-01", companion: "4.0.0" },
+			sentence:
+				"Claude Code 4.5.6 uses ACP protocol 2; this PrismaLens supports 1. Update PrismaLens, or install the Claude Code version it was tested with (4.0.0).",
+		},
+	])(
+		"a protocol $name reads Incompatible, with what to do, the raw error beneath and Check",
+		async ({ n, version, companion, tested, sentence }) => {
+			const raw = `Unsupported ACP protocol version ${n}; expected 1`;
+			mockHarnesses[0].tested = tested;
+			mockHarnesses[0].checked = failed(
+				`failed to start: ${raw}`,
+				version,
+				companion,
+			);
+			await draw();
+			expect.soft(text("agent-detail-state")).toBe("Incompatible");
+			expect.soft(text("agent-detail-check-line")).toBe(sentence);
+			const line = container.querySelector(
+				'[data-testid="agent-detail-check-line"]',
+			) as HTMLElement;
+			const beneath = Array.from(container.querySelectorAll("*")).filter(
+				(el) =>
+					el.textContent === raw &&
+					!line.contains(el) &&
+					line.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+			);
+			expect.soft(beneath.length > 0).toBe(true);
+			expect(text("agent-detail-check")).toBe("Check");
+		},
+	);
+
+	it("a check that got no answer still reads Not responding, with its own detail", async () => {
+		mockHarnesses[0].checked = failed(
+			"initialize: no answer in 30s",
+			"3.0.0",
+			null,
+			"no-answer",
+		);
+		await draw();
+		expect(text("agent-detail-state")).toBe("Not responding");
+		expect(text("agent-detail-check-line")).toBe(
+			"initialize: no answer in 30s",
+		);
+	});
+});
