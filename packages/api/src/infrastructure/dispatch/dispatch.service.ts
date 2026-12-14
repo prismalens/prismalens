@@ -172,8 +172,8 @@ import {
 import {
 	type ClaimedJob,
 	type EnqueueJobInput,
+	FollowUpRefused,
 	type JobDelegate,
-	type JobStore,
 	PrismaJobStore,
 	SCHEDULED_KIND,
 } from "./job-store.js";
@@ -224,7 +224,7 @@ const AGENT_KINDS = [
 ] as const;
 
 /** A follow-up the run's state rules out; the controller answers CONFLICT with it. */
-export class FollowUpRefused extends Error {}
+export { FollowUpRefused };
 
 /** The thread's checkout is gone or moved (#1024): retrying never admits it, unlike a held lease. */
 export class CheckoutGone extends FollowUpRefused {}
@@ -527,7 +527,7 @@ export class DispatchService
 	implements OnModuleInit, BeforeApplicationShutdown
 {
 	private readonly logger = new Logger(DispatchService.name);
-	private readonly store: JobStore;
+	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
 	private recoveryWake: ReturnType<typeof setTimeout> | undefined;
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
@@ -1940,6 +1940,7 @@ export class DispatchService
 					: {}),
 			},
 		};
+		await this.store.waitForFinish(id);
 		const admitted = await this.prisma
 			.$transaction(async (tx) => {
 				const other = sharesAdmission(row)
@@ -2807,15 +2808,22 @@ export class DispatchService
 		runAt: Date,
 		from: "live" | { cut: string },
 	): Promise<boolean> {
-		const repositoryId =
-			(
-				await this.prisma.investigation.findUnique({
-					where: { id },
-					select: { repositoryId: true },
-				})
-			)?.repositoryId ?? null;
-		const checkout = await this.borrowedCheckout(id, repositoryId);
+		const eligible =
+			from === "live"
+				? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
+				: {
+						id,
+						cutTurnId: from.cut,
+						status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+					};
+		const current = await this.prisma.investigation.findUnique({
+			where: eligible,
+			select: { repositoryId: true },
+		});
+		if (!current) return false;
+		const checkout = await this.borrowedCheckout(id, current.repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
+		await this.store.waitForFinish(id);
 		return this.prisma.$transaction(async (tx) => {
 			const own = await tx.investigation.findUnique({
 				where: { id },
@@ -2849,15 +2857,7 @@ export class DispatchService
 				}
 			}
 			const { count } = await tx.investigation.updateMany({
-				where:
-					from === "live"
-						? { id, status: { in: [...LIVE_WORKFLOW_STATUSES] } }
-						: // The cut turn, once: a double click or a stale tab matches nothing (#1334 L3).
-							{
-								id,
-								cutTurnId: from.cut,
-								status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
-							},
+				where: eligible,
 				data: {
 					status: "pending",
 					completedAt: null,

@@ -15,9 +15,10 @@
  * hold because there is no second writer in flight.
  */
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type EnqueueJobInput,
+	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
 } from "./job-store.js";
@@ -297,12 +298,35 @@ describe("PrismaJobStore", () => {
 			},
 		);
 
-		it("still refuses a second job while the run's job is live", async () => {
-			await store.enqueue(job(1));
+		it.each(["pending", "running"] as const)(
+			"refuses a follow-up while the run's job is %s and leaves that job unchanged",
+			async (live) => {
+				await store.enqueue(job(1));
+				if (live === "running") await store.claim("owner-a", 1, at(0));
+				const before = structuredClone(delegate.rows);
+				expect(before.map((row) => row.status)).toEqual([live]);
 
-			await expect(store.enqueue(job(1))).rejects.toThrow(/Unique constraint/);
-			expect(delegate.rows).toHaveLength(1);
-		});
+				vi.useFakeTimers();
+				try {
+					const outcome = store
+						.enqueue(job(1, { payload: JSON.stringify({ followUp: "why?" }) }))
+						.then(
+							() => null,
+							(error: unknown) => error,
+						);
+					await vi.advanceTimersByTimeAsync(31_000);
+					const refused = await outcome;
+
+					expect(refused).toMatchObject({
+						message: "The previous run is still finishing. Try again.",
+					});
+					expect(refused).toBeInstanceOf(FollowUpRefused);
+					expect(delegate.rows).toEqual(before);
+				} finally {
+					vi.useRealTimers();
+				}
+			},
+		);
 	});
 
 	describe("failRunning", () => {
