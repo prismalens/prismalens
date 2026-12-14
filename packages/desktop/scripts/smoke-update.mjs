@@ -14,13 +14,14 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, delimiter, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { generateUpdateSigningKeypair } from "builder-util";
@@ -29,6 +30,7 @@ import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 
 requireDisposableWindowsRunner();
 
@@ -46,7 +48,7 @@ const extension = windows ? ".exe" : mac ? ".dmg" : ".AppImage";
 const verifyReleaseSigning = process.env.VERIFY_RELEASE_SIGNING === "true";
 const signingKey = process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 delete process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
-const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0"];
+const versions = ["1.0.0", "1.1.0-nightly.20261207.1", "1.1.0", "1.1.1"];
 const published = new Map();
 let safeToRemoveWorkspace = true;
 const server = createServer((request, response) => {
@@ -163,12 +165,69 @@ async function waitFor(what, read) {
 	throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function update(executable, directory, channel, from, to, previous) {
+const powershell = (command, extra) =>
+	execFileSync(
+		resolveWindowsPowerShell(),
+		["-NoProfile", "-NonInteractive", "-Command", command],
+		{ encoding: "utf8", env: { ...process.env, ...extra } },
+	).trim();
+
+// An AppImage's processes inherit APPIMAGE; on Windows they, or the installer, outlive the app we spawned.
+function stillRunning(executable) {
+	if (windows)
+		return (
+			powershell(
+				"Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:SMOKE_DIR + '\\', 'OrdinalIgnoreCase')) -or $_.CommandLine -like ('*--upd' + 'ated*')) } | ForEach-Object ProcessId",
+				// Process paths are long form; the runner's TEMP is an 8.3 short path.
+				{ SMOKE_DIR: realpathSync.native(dirname(executable)) },
+			) !== ""
+		);
+	return readdirSync("/proc").some((pid) => {
+		if (!/^\d+$/.test(pid)) return false;
+		try {
+			return readFileSync(`/proc/${pid}/environ`, "utf8")
+				.split("\0")
+				.includes(`APPIMAGE=${executable}`);
+		} catch (error) {
+			if (["ENOENT", "ESRCH", "EACCES", "EPERM"].includes(error.code))
+				return false;
+			throw error;
+		}
+	});
+}
+
+// False while the installer is still replacing the binary.
+function replaced(executable, to) {
+	try {
+		if (!windows)
+			return digest(executable) === digest(published.get(basename(executable)));
+		return powershell(
+			"$ErrorActionPreference = 'Stop'; [IO.File]::Open($env:SMOKE_EXE, 'Open', 'Read', 'None').Close(); [Diagnostics.FileVersionInfo]::GetVersionInfo($env:SMOKE_EXE).ProductVersion",
+			{ SMOKE_EXE: executable },
+		).startsWith(to);
+	} catch {
+		return false;
+	}
+}
+
+async function update(
+	executable,
+	directory,
+	channel,
+	from,
+	to,
+	previous,
+	about,
+) {
 	published.clear();
 	for (const release of previous ? [previous, directory] : [directory])
 		for (const name of readdirSync(release))
 			published.set(name, join(release, name));
-	const log = join(temporary, `${channel}.log`);
+	const log = join(temporary, `${from}-${to}.log`);
+	const owner = `native-${windows ? "nsis" : mac ? "dmg" : "appimage"}`;
+	const sentinel = join(workspace, "update-sentinel.txt");
+	const token = randomUUID();
+	writeFileSync(sentinel, token);
 	const journey =
 		!windows && !mac && channel === "nightly"
 			? {
@@ -184,6 +243,7 @@ async function update(executable, directory, channel, from, to, previous) {
 			expected: to,
 			journey,
 			checkNightlyPromotion: !!previous,
+			about,
 		}),
 	);
 	mkdirSync(join(workspace, "config"), { recursive: true });
@@ -218,6 +278,7 @@ async function update(executable, directory, channel, from, to, previous) {
 		if (log.includes("Error:")) throw new Error(log.trim());
 		return log.includes(entry);
 	};
+	const reported = (line) => logText().split(/\r?\n/).includes(line);
 	try {
 		await waitFor(`the ${channel} offer`, () =>
 			reached(`offered ${to} on ${channel}`),
@@ -301,20 +362,52 @@ async function update(executable, directory, channel, from, to, previous) {
 				() => reached(`installed ${to}`) && next.exitCode === 0,
 			);
 		}
+		if (about === "quit") {
+			await waitFor(
+				`the idle quit of ${from}`,
+				() => reached("idle quit") && app.exitCode !== null,
+			);
+			assert.equal(app.exitCode, 0);
+			assert.ok(reported("idle quit"), logText());
+			await waitFor(
+				`the installer to put ${to} in place`,
+				() => replaced(executable, to) && !stillRunning(executable),
+			);
+			// Quitting installs without relaunching; the next launch is ours.
+			assert.ok(!logText().includes(`running ${to}`), logText());
+			const next = spawn(executable, [], { env, stdio: "inherit" });
+			try {
+				await waitFor(
+					`${to} to start and quit`,
+					() => reached(`installed ${to}`) && next.exitCode !== null,
+				);
+				assert.equal(next.exitCode, 0);
+			} finally {
+				next.kill();
+			}
+		}
 		await waitFor(`the updated app to start at ${to}`, () =>
 			reached(`installed ${to}`),
 		);
-		assert.match(
-			logText(),
-			new RegExp(
-				`running ${from.replaceAll(".", "\\.")} \\(native-${windows ? "nsis" : mac ? "dmg" : "appimage"}\\)`,
-			),
-		);
+		if (!mac)
+			await waitFor(
+				`every ${to} process to exit`,
+				() => !stillRunning(executable),
+			);
+		assert.ok(reported(`running ${from} (${owner})`), logText());
+		assert.ok(reported(`running ${to} (${owner})`), logText());
+		assert.ok(reported(`installed ${to}`), logText());
+		if (about)
+			assert.ok(
+				reported(`About ${about} ${from} -> ${to} on ${channel} (${owner})`),
+				logText(),
+			);
 		if (!windows && !mac)
 			assert.equal(
 				digest(executable),
 				digest(published.get(basename(executable))),
 			);
+		assert.equal(readFileSync(sentinel, "utf8"), token);
 		console.log(`Verified ${from} → ${to} on ${channel} at ${executable}`);
 	} finally {
 		console.log(logText());
@@ -378,9 +471,14 @@ try {
 					PRISMALENS_DESKTOP_BUILD_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
 				}),
 	};
-	const [stable, nightly, nextStable] = (() => {
+	const [stable, nightly, nextStable, nextPatch] = (() => {
 		try {
-			const builds = verifyReleaseSigning ? versions.slice(0, 2) : versions;
+			// The About legs and their 1.1.1 build are for the in-place updaters.
+			const builds = verifyReleaseSigning
+				? versions.slice(0, 2)
+				: mac
+					? versions.slice(0, 3)
+					: versions;
 			return builds.map((version) => build(version, env));
 		} finally {
 			rmSync(key, { force: true });
@@ -412,7 +510,18 @@ try {
 			versions[1],
 			versions[2],
 			nightly,
+			mac ? undefined : "restart",
 		);
+		if (!mac)
+			await update(
+				executable,
+				nextPatch,
+				"stable",
+				versions[2],
+				versions[3],
+				undefined,
+				"quit",
+			);
 	}
 } finally {
 	server.close();

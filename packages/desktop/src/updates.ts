@@ -88,21 +88,26 @@ export function checkUpdate(
 	return pending;
 }
 
+export function nativeInstallAvailable(owner: AppOwner): boolean {
+	const target = installOwnerEntry(owner).selfUpdate;
+	return (
+		existsSync(join(process.resourcesPath, "app-update.yml")) &&
+		((target === "nsis" && process.platform === "win32") ||
+			(target === "appimage" &&
+				process.platform === "linux" &&
+				!!process.env.APPIMAGE))
+	);
+}
+
 async function check(
 	owner: AppOwner,
 	channel: UpdateChannel,
 	download: boolean,
 ): Promise<UpdateCheck> {
 	const entry = installOwnerEntry(owner);
-	const target = entry.selfUpdate;
 	const config = join(process.resourcesPath, "app-update.yml");
 	const configured = existsSync(config);
-	const canInstall =
-		configured &&
-		((target === "nsis" && process.platform === "win32") ||
-			(target === "appimage" &&
-				process.platform === "linux" &&
-				!!process.env.APPIMAGE));
+	const canInstall = nativeInstallAvailable(owner);
 	if (canInstall && download)
 		nativeUpdater ??=
 			process.platform === "linux" ? new AppImageUpdater() : new NsisUpdater();

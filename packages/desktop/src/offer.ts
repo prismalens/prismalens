@@ -60,7 +60,10 @@ export async function openUpdateOffer(
 		showCommand: (command: string, offer: Update | null) => Promise<boolean>;
 		copyCommand: (command: string) => void;
 		openExternal: (url: string) => Promise<void>;
-		downloadDmg?: (image: NonNullable<Update["dmg"]>) => Promise<void>;
+		downloadDmg?: (
+			image: NonNullable<Update["dmg"]>,
+			version: string,
+		) => Promise<void>;
 	},
 	after?: () => void,
 ): Promise<void> {
@@ -76,10 +79,115 @@ export async function openUpdateOffer(
 			}
 		} else if (fresh && fresh.channel !== io.channel())
 			await openUpdateOffer(fresh, false, io);
-		else if (fresh?.dmg && io.downloadDmg) await io.downloadDmg(fresh.dmg);
+		else if (fresh?.dmg && io.downloadDmg)
+			await io.downloadDmg(fresh.dmg, fresh.version);
 		else await io.openExternal(fresh?.url ?? action.url);
 	}
 	after?.();
+}
+
+export async function scheduledUpdate(
+	readAbout: () => Promise<unknown>,
+	check: (download: boolean) => Promise<UpdateCheck>,
+): Promise<UpdateCheck | null> {
+	const about = await readAbout().catch(() => null);
+	if (
+		!about ||
+		typeof about !== "object" ||
+		!("checkForUpdates" in about) ||
+		about.checkForUpdates !== true ||
+		!("update" in about) ||
+		!about.update ||
+		typeof about.update !== "object" ||
+		("disabledBy" in about.update && about.update.disabledBy) ||
+		!("check" in about.update) ||
+		about.update.check === "disabled"
+	)
+		return null;
+	return check("autoInstall" in about && about.autoInstall === "idle");
+}
+
+type SessionState = {
+	channel: UpdateChannel;
+	phase: "idle" | "checking" | "current" | "failed" | "downloading" | "ready";
+	version?: string;
+	reason?: string;
+};
+
+export function createUpdateSession(
+	io: Pick<OfferIo, "check" | "channel" | "publish"> & {
+		stage: (offer: Update, download: DownloadedUpdate) => void;
+		quitting: () => boolean;
+	},
+) {
+	let state: SessionState | undefined;
+	let active: Promise<UpdateCheck> | undefined;
+	function status(): SessionState {
+		const channel = io.channel();
+		return state?.channel === channel ? state : { phase: "idle", channel };
+	}
+	function run(
+		showFailure?: (message: string, detail: string) => void,
+	): Promise<UpdateCheck> {
+		if (active && status().phase !== "idle") return active;
+		const channel = io.channel();
+		state = { phase: "checking", channel };
+		const request = io.check().then((result) => {
+			if (active !== request) return result;
+			if (channel !== io.channel() || io.quitting()) {
+				state = active = undefined;
+				return result;
+			}
+			if (result.kind === "found" && result.update.download) {
+				const offer = result.update;
+				const { version } = offer;
+				state = { phase: "downloading", channel, version };
+				io.publish(offer);
+				void finishDownload(offer, {
+					isCurrent: () => {
+						if (active !== request) return false;
+						active = undefined;
+						if (!io.quitting() && channel === io.channel()) return true;
+						state = undefined;
+						return false;
+					},
+					stage(download) {
+						state = { phase: "ready", channel, version };
+						io.stage(offer, download);
+					},
+					publish(fallback) {
+						state = {
+							phase: "failed",
+							channel,
+							version,
+							reason: `Could not download PrismaLens ${version}.`,
+						};
+						io.publish(fallback);
+					},
+					showFailure,
+				});
+			} else {
+				active = undefined;
+				if (result.kind === "failed") {
+					state = {
+						phase: "failed",
+						channel,
+						reason: result.reason ?? "Could not check for updates.",
+					};
+				} else {
+					state = {
+						phase: result.kind === "none" ? "current" : "idle",
+						channel,
+					};
+					io.publish(result.kind === "none" ? null : result.update);
+				}
+			}
+			return result;
+		});
+		active = request;
+		return request;
+	}
+	return { status, run };
 }
 
 export async function finishDownload(

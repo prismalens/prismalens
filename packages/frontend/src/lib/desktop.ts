@@ -29,6 +29,12 @@ export interface DesktopBrowser {
 
 /** What the Electron preload exposes (`packages/desktop/src/preload.cts`); absent in a browser. */
 interface DesktopBridge {
+	update?: (action: "status" | "check" | "restart") => Promise<{
+		phase: "idle" | "checking" | "downloading" | "ready" | "failed" | "current";
+		channel: "stable" | "nightly";
+		version?: string;
+		reason?: string;
+	} | null>;
 	platform: string;
 	setTheme: (theme: "light" | "dark") => void;
 	/** Absent in a desktop build from before the panel's browser. */

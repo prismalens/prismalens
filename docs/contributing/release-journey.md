@@ -32,8 +32,8 @@ By hand, `macos.mjs` takes `--install dmg` or `script`, and `linux.mjs` takes `-
 5. Sets **Updates** to never check, then watches the import. The seeded remotes get no request, and the backend opens no off-machine connection, as far as each OS sees: connect and send calls under `strace` (Linux); sampled sockets with a remote end (macOS); sampled TCP only, no UDP (Windows).
 6. Starts a thread; the agent creates `PROOF.txt` with a known line. The diff must show in the thread, the file be in the thread's worktree, and the checkout stay at the same `HEAD`, clean.
 7. Closes the window (the app keeps running), ends the app, reopens it, and sends a follow-up that must append to the same worktree.
-8. Reads About: the version, channel **Stable**, and **Nightly** refused for an app install.
-9. Switches channel on an `npm install -g` copy, the one install that can: About must show **Nightly**, then **Stable**.
+8. Reads About's installed version and owner. Switches **Stable** to **Nightly** and back, checking each choice after reload without changing the installed version.
+9. Repeats the channel switch on an `npm install -g` copy.
 10. Uninstalls; the app and launcher go and the workspace stays.
 
 ## Not covered

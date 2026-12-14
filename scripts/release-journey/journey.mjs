@@ -684,39 +684,67 @@ export async function runJourney(platform) {
 		return `thread ${state.thread} (agent ${ran}, model ${flags.model})`;
 	}
 
-	/** About's rows: a row's words live in its aria-description. */
-	const aboutRows = async () => {
-		await app.go(`${APP_URL}/settings?tab=about`);
-		return until("About's rows", 60000, () => readRows(app));
-	};
+	/** A hinted row's words are in its aria-description; a value row's are in its text. */
 	const readRows = (page) => {
 		const rows = page.evaluate(
-			`Object.fromEntries([...document.querySelectorAll('[data-testid=setting-about], [data-testid=about-channel]')].map((e) => [e.innerText.split('\\n')[0], e.getAttribute('aria-description') ?? e.innerText]))`,
+			`Object.fromEntries([...document.querySelectorAll('[data-testid=setting-about], [data-testid=about-channel]')].map((e) => [e.innerText.split('\\n')[0], e.getAttribute('aria-description') ?? e.innerText.split('\\n').slice(1).join(' ').trim()]))`,
 		);
-		return rows.Channel && rows["Release channel"] ? rows : null;
+		const install = page.evaluate(
+			`document.querySelector('section[data-testid=about-install]')?.innerText ?? ''`,
+		);
+		rows.Version = install.match(/^Version\s+([^\s,]+)/m)?.[1];
+		rows["Installed with"] = install.match(/^Installed with\s*\n(.+)$/m)?.[1];
+		return rows.Channel &&
+			rows["Release channel"] &&
+			rows.Version &&
+			rows["Installed with"]
+			? rows
+			: null;
 	};
 
-	async function installedAbout() {
-		const rows = await aboutRows();
-		const text = app.snap();
-		save("about.txt", text);
-		app.ab("screenshot", join(out, "about.png"));
-		const shown = app.evaluate(
-			`document.querySelector('section[data-testid=about-install]')?.innerText.match(/^Version\\s+([^\\s,]+)/m)?.[1] ?? ''`,
-		);
-		if (shown !== ctx.version)
-			throw new Error(`About's Version reads "${shown}", not "${ctx.version}"`);
-		if (rows.Channel !== "Stable")
-			throw new Error(`About's Channel reads "${rows.Channel}", not "Stable"`);
-		const refusal = "Nightly builds run through npm's launcher";
-		if (!rows["Release channel"].startsWith(refusal))
-			throw new Error(
-				`the Release channel row reads "${rows["Release channel"]}"`,
-			);
-		return `version ${ctx.version}, Channel Stable, Installed with ${rows["Installed with"]}; Nightly is refused here: "${rows["Release channel"]}"`;
+	/** Stable, Nightly, then Stable through the UI, each read again after a reload. */
+	async function switchChannel(page, origin, shot) {
+		const read = async (channel) => {
+			await page.go(`${origin}/settings?tab=about`);
+			return until(`About showing ${channel}`, 60000, () => {
+				const rows = readRows(page);
+				return rows?.Channel === channel ? rows : null;
+			});
+		};
+		const choose = async (channel) => {
+			await page.press("combobox", "Release channel");
+			await page.click("option", channel);
+			await until(`${channel} saved`, 30000, () => {
+				return readRows(page)?.Channel === channel;
+			});
+		};
+		const before = await read("Stable");
+		await choose("Nightly");
+		const nightly = await read("Nightly");
+		page.ab("screenshot", join(out, shot));
+		await choose("Stable");
+		const after = await read("Stable");
+		for (const rows of [nightly, after])
+			if (rows.Version !== before.Version)
+				throw new Error(
+					`switching channel changed the installed version from "${before.Version}" to "${rows.Version}"`,
+				);
+		return before;
 	}
 
-	/** Only an npm install can switch channel, so the switch runs on one, beside the app. */
+	async function installedAbout() {
+		await app.go(`${APP_URL}/settings?tab=about`);
+		const rows = await until("About's rows", 60000, () => readRows(app));
+		save("about.txt", app.snap());
+		app.ab("screenshot", join(out, "about.png"));
+		if (rows.Version !== ctx.version)
+			throw new Error(
+				`About's Version reads "${rows.Version}", not "${ctx.version}"`,
+			);
+		await switchChannel(app, APP_URL, "about-installed-nightly.png");
+		return `version ${ctx.version}, Installed with ${rows["Installed with"]}: About read Stable, then Nightly after a reload, then Stable again; the version did not change`;
+	}
+
 	async function npmChannel() {
 		const npmEnv = {
 			...env,
@@ -770,27 +798,11 @@ export async function runJourney(platform) {
 					page.snap("-i").includes("What should we work on?"),
 				);
 			}
-			const about = `http://127.0.0.1:${NPM_PORT}/settings?tab=about`;
-			const read = async (channel) => {
-				await page.go(about);
-				return until(`About showing ${channel}`, 60000, () => {
-					const rows = readRows(page);
-					return rows?.Channel === channel ? rows : null;
-				});
-			};
-			const choose = async (channel) => {
-				await page.press("combobox", "Release channel");
-				await page.click("option", channel);
-				await until(`${channel} saved`, 30000, () => {
-					return readRows(page)?.Channel === channel;
-				});
-			};
-			const before = await read("Stable");
-			await choose("Nightly");
-			await read("Nightly");
-			page.ab("screenshot", join(out, "about-nightly.png"));
-			await choose("Stable");
-			await read("Stable");
+			const before = await switchChannel(
+				page,
+				`http://127.0.0.1:${NPM_PORT}`,
+				"about-nightly.png",
+			);
 			return `npm install -g (Installed with ${before["Installed with"]}): About read Stable, then Nightly after a reload, then Stable again`;
 		} finally {
 			page.ab("close");

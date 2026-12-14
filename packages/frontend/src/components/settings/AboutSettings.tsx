@@ -34,6 +34,7 @@ import {
 	CopyDiagnosticsRow,
 	UpdateAvailable,
 	UpdatesRow,
+	useDesktopUpdate,
 } from "./about/UpdatesPanel";
 import { DangerZoneSettings } from "./DangerZoneSettings";
 import { useAbout } from "./use-about";
@@ -72,9 +73,7 @@ function ReleaseChannelRow({ about }: { about: About }) {
 			: channel.fromEnv
 				? "PRISMALENS_UPDATE_CHANNEL sets it; unset it to choose here"
 				: channel.current === "nightly"
-					? about.channel === "electron"
-						? "A build of main each night its checks pass. Check for Updates… in the tray or app menu opens this computer's installer download"
-						: "A build of main each night its checks pass"
+					? "A build of main each night its checks pass"
 					: "Tested releases. Nightly gets a build of main each night its checks pass";
 	return (
 		<SettingRow
@@ -319,6 +318,9 @@ function WorkspaceRow({ about }: { about: About }) {
 
 export function AboutSettings() {
 	const { data: about, isError, refetch } = useAbout();
+	const desktopUpdate = useDesktopUpdate(
+		about && !updateCheckOff(about) ? about : undefined,
+	);
 	const { hash } = useLocation();
 	// The old Danger zone tab lands here (#848); the section mounts after About loads.
 	useEffect(() => {
@@ -431,74 +433,78 @@ export function AboutSettings() {
 				testId={settingOf("about.updates").anchor}
 			>
 				<Pool>
-					<SettingRow
-						label={updateLabel(about)}
-						description={
-							update.disabledBy ? (
-								<>
-									<Mono>{update.disabledBy}</Mono> is set; unset it to hear
-									about new releases
-								</>
-							) : about.updateAction?.kind === "source" ? (
-								about.updateAction.label
-							) : updateCheckOff(about) ? (
-								"Turn on update checks to hear about new releases."
-							) : update.available ? (
-								about.channel === "electron" ? (
-									`You have ${about.version}. ${about.updateInstruction ?? "Open the release notes for update options."}`
-								) : (
+					{desktopUpdate ?? (
+						<SettingRow
+							label={updateLabel(about)}
+							description={
+								update.disabledBy ? (
+									<>
+										<Mono>{update.disabledBy}</Mono> is set; unset it to hear
+										about new releases
+									</>
+								) : about.updateAction?.kind === "source" ? (
+									about.updateAction.label
+								) : updateCheckOff(about) ? (
+									"Turn on update checks to hear about new releases."
+								) : update.available ? (
 									`You have ${about.version}`
+								) : update.checkedAt ? (
+									`Checked ${formatDateTime(update.checkedAt)}; the request carries nothing about this install`
+								) : (
+									"PrismaLens asks GitHub once a day; the request carries nothing about this install"
 								)
-							) : update.checkedAt ? (
-								`Checked ${formatDateTime(update.checkedAt)}; the request carries nothing about this install`
-							) : (
-								"PrismaLens asks GitHub once a day; the request carries nothing about this install"
-							)
-						}
-						below={
-							updateCheckFailed(about) ? (
-								<p className="text-meta text-text-2">
-									Check your connection and try again.
-								</p>
-							) : update.check === "pending" ? (
-								<p className="text-meta text-text-2">
-									Check again when the downloads are ready.
-								</p>
-							) : update.available &&
-								about.channel === "electron" &&
-								about.updateAction?.kind === "command" ? (
-								<CommandLine command={about.updateAction.command} />
-							) : (
-								update.available &&
-								about.channel !== "electron" && (
-									<UpdateAvailable about={about} />
+							}
+							below={
+								updateCheckFailed(about) ? (
+									<p className="text-meta text-text-2">
+										Check your connection and try again.
+									</p>
+								) : update.check === "pending" ? (
+									<p className="text-meta text-text-2">
+										Check again when the downloads are ready.
+									</p>
+								) : update.available &&
+									about.channel === "electron" &&
+									about.updateAction?.kind === "download" ? (
+									<p className="text-body text-text-2 wrap-anywhere">
+										{about.updateInstruction ?? about.updateAction.label}
+									</p>
+								) : update.available &&
+									about.channel === "electron" &&
+									about.updateAction?.kind === "command" ? (
+									<CommandLine command={about.updateAction.command} />
+								) : (
+									update.available &&
+									about.channel !== "electron" && (
+										<UpdateAvailable about={about} />
+									)
 								)
-							)
-						}
-					>
-						{update.available && about.updateAction?.kind === "download" && (
-							<a
-								className="inline-flex items-center gap-1 text-body text-accent hover:underline"
-								href={about.updateAction.url}
-								target="_blank"
-								rel="noreferrer"
-							>
-								Open download page <ExternalLink className="size-3" />
-							</a>
-						)}
-						{update.available &&
-							update.releaseNotesUrl &&
-							about.updateAction?.kind !== "download" && (
+							}
+						>
+							{update.available && about.updateAction?.kind === "download" && (
 								<a
 									className="inline-flex items-center gap-1 text-body text-accent hover:underline"
-									href={update.releaseNotesUrl}
+									href={about.updateAction.url}
 									target="_blank"
 									rel="noreferrer"
 								>
-									Release notes <ExternalLink className="size-3" />
+									Open download page <ExternalLink className="size-3" />
 								</a>
 							)}
-					</SettingRow>
+							{update.available &&
+								update.releaseNotesUrl &&
+								about.updateAction?.kind !== "download" && (
+									<a
+										className="inline-flex items-center gap-1 text-body text-accent hover:underline"
+										href={update.releaseNotesUrl}
+										target="_blank"
+										rel="noreferrer"
+									>
+										Release notes <ExternalLink className="size-3" />
+									</a>
+								)}
+						</SettingRow>
+					)}
 					<UpdatesRow about={about} />
 					<ReleaseChannelRow about={about} />
 					{update.feed && (
@@ -513,7 +519,9 @@ export function AboutSettings() {
 						</SettingRow>
 					)}
 				</Pool>
-				{!update.available && !updateCheckOff(about) && <CheckNowButton />}
+				{!desktopUpdate && !update.available && !updateCheckOff(about) && (
+					<CheckNowButton />
+				)}
 			</SettingGroup>
 			<SettingGroup title="Help" testId="about-help">
 				<Pool>
