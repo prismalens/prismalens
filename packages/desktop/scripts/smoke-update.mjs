@@ -97,6 +97,7 @@ function build(version, env) {
 	writeFileSync(manifestPath, JSON.stringify(pkg, null, "\t"));
 	const out = join(temporary, version);
 	if (alpha && windows) node("dir");
+	else if (alpha) mkdirSync(join(cwd, "release"), { recursive: true });
 	const nightly = version.includes("-nightly.");
 	node(target, "--channel", nightly ? "nightly" : "release", "--out", out);
 	const manifest = `${nightly ? "nightly" : "latest"}${windows ? "" : mac ? "-mac" : "-linux"}.yml`;

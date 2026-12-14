@@ -403,9 +403,8 @@ jobs:
           path: upload/*
           retention-days: 7
 
-      - name: Check out the last alpha desktop client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.release-tag == '' && !inputs.verify-release-signing
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 0090753eef32a90015e9eda6e992090ab7c0c94b
           path: .alpha
