@@ -25,6 +25,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+
+requireDisposableWindowsRunner();
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const release = resolve(here, "../release");

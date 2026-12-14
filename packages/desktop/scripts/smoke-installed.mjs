@@ -31,10 +31,12 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 import { versionArgs } from "./build-app.mjs";
 import { checkTraySmoke } from "./smoke-lifecycle.mjs";
 
+requireDisposableWindowsRunner();
 const [zipArg, outArg] = process.argv.slice(2);
 if (!zipArg || !outArg)
 	throw new Error("usage: smoke-installed.mjs <app.zip> <out.png>");

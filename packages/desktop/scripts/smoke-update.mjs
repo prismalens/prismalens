@@ -28,6 +28,9 @@ import { verifyManifestSignatures } from "builder-util-runtime";
 import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+
+requireDisposableWindowsRunner();
 
 const desktop = fileURLToPath(new URL("../", import.meta.url));
 const packageFile = join(desktop, "package.json");

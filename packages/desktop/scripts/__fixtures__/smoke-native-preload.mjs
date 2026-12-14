@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Loaded with --import before smoke-native.mjs: fakes the OS and an existing install, and records
-// every copy, removal and process call. Nothing is run, copied or removed for real.
+// Loaded with --import before a smoke script: fakes the OS and an existing install, and records
+// every copy, removal, listen, package.json write and process call. None of those happens for real.
 import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import net from "node:net";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const platform = process.env.FAKE_PLATFORM;
 const record = process.env.FAKE_RECORD;
@@ -22,11 +25,30 @@ const stop = () => {
 
 Object.defineProperty(process, "platform", { value: platform });
 
-const { existsSync, readFileSync } = fs;
-fs.existsSync = (path) =>
-	path === "/Applications/PrismaLens.app"
+const { existsSync, readdirSync, readFileSync, statSync, writeFileSync } = fs;
+// An unpacked app, so smoke-desktop gets as far as launching it on a checkout with no release build.
+const release = fileURLToPath(new URL("../../release", import.meta.url));
+const unpacked = join(release, "win-unpacked");
+fs.readdirSync = (path, ...rest) =>
+	path === release ? ["win-unpacked"] : readdirSync(path, ...rest);
+fs.statSync = (path, ...rest) =>
+	path === unpacked ? { isDirectory: () => true } : statSync(path, ...rest);
+// smoke-update rewrites the desktop package.json and restores it: drop both writes.
+fs.writeFileSync = (path, ...rest) => {
+	if (basename(String(path)) === "package.json")
+		return note("writeFileSync", String(path));
+	return writeFileSync(path, ...rest);
+};
+net.Server.prototype.listen = () => {
+	note("listen");
+	stop();
+};
+fs.existsSync = (path) => {
+	if (path === join(unpacked, "PrismaLens.exe")) return true;
+	return path === "/Applications/PrismaLens.app"
 		? platform === "darwin"
 		: existsSync(path);
+};
 // The mounted dmg's stamp, so an unguarded macOS run reaches its copy.
 fs.readFileSync = (path, ...rest) =>
 	platform === "darwin" && /[\\/]mnt[\\/].*app-owner\.json$/.test(String(path))
@@ -73,6 +95,11 @@ childProcess.spawn = (cmd, args) => {
 	note("spawn", cmd, args);
 	stop();
 };
+for (const name of ["exec", "execSync", "execFile", "fork"])
+	childProcess[name] = (cmd) => {
+		note(name, cmd);
+		stop();
+	};
 
 save();
 syncBuiltinESMExports();

@@ -18,20 +18,31 @@ const preload = new URL(
 const scratch = mkdtempSync(join(tmpdir(), "smoke-guard-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-function runSmoke(platform, installerName, fake = {}) {
+// The hosted runner the Windows proofs require; a value of undefined leaves a variable unset.
+const hosted = {
+	GITHUB_ACTIONS: "true",
+	RUNNER_ENVIRONMENT: "github-hosted",
+};
+
+function runScript(file, argsIn, platform, fake = {}) {
 	const dir = mkdtempSync(join(scratch, `${platform}-`));
 	const record = join(dir, "calls.json");
 	const run = spawnSync(
 		process.execPath,
-		["--import", preload, script, join(dir, installerName), join(dir, "o.png")],
+		["--import", preload, file, ...argsIn(dir)],
 		{
 			cwd: dir,
 			encoding: "utf8",
 			timeout: 30_000,
 			env: {
 				...process.env,
+				...hosted,
+				VERIFY_RELEASE_SIGNING: undefined,
+				ELECTRON_BUILDER_UPDATE_SIGN_KEY: undefined,
 				FAKE_PLATFORM: platform,
 				FAKE_RECORD: record,
+				HOME: dir,
+				USERPROFILE: dir,
 				APPDATA: dir,
 				LOCALAPPDATA: dir,
 				XDG_DATA_HOME: dir,
@@ -51,6 +62,14 @@ function runSmoke(platform, installerName, fake = {}) {
 		},
 	};
 }
+
+const runSmoke = (platform, installerName, fake) =>
+	runScript(
+		script,
+		(dir) => [join(dir, installerName), join(dir, "o.png")],
+		platform,
+		fake,
+	);
 
 const smokeOverAnInstall = (platform, installerName) =>
 	runSmoke(platform, installerName).outcome;
@@ -129,6 +148,45 @@ describe("smoke-native.mjs on a Windows account with no Uninstall key", () => {
 					["/S", `/D=${join(dir, String(smokeDir), "foreign")}`],
 				],
 			],
+		});
+	});
+});
+
+// Scratch APPDATA does not move the Start menu, so only a disposable hosted runner may run these.
+const hostedOnly =
+	"Windows desktop proofs require a GitHub-hosted runner; scratch APPDATA does not isolate Start menu shortcuts";
+const proofs = [
+	["smoke-native.mjs", (dir) => [join(dir, "PrismaLens.exe"), "o.png"]],
+	["smoke-installed.mjs", (dir) => [join(dir, "PrismaLens.zip"), "o.png"]],
+	["smoke-update.mjs", () => []],
+	["smoke-desktop.mjs", (dir) => [join(dir, "o.png")]],
+];
+const elsewhere = [
+	["CI alone", {}],
+	["GitHub Actions with no runner environment", { GITHUB_ACTIONS: "true" }],
+	[
+		"a self-hosted runner",
+		{ GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" },
+	],
+	[
+		"a github-hosted runner environment outside GitHub Actions",
+		{ RUNNER_ENVIRONMENT: "github-hosted" },
+	],
+];
+
+describe.each(proofs)("%s on Windows", (name, args) => {
+	it.each(elsewhere)("refuses before any process call under %s", (_, env) => {
+		const file = fileURLToPath(new URL(name, import.meta.url));
+		const { outcome } = runScript(file, args, "win32", {
+			CI: "true",
+			GITHUB_ACTIONS: undefined,
+			RUNNER_ENVIRONMENT: undefined,
+			...env,
+		});
+		expect(outcome).toStrictEqual({
+			status: 1,
+			error: hostedOnly,
+			calls: [],
 		});
 	});
 });

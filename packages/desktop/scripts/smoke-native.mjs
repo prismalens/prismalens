@@ -25,9 +25,11 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 import { checkTraySmoke, smokeLifecycle } from "./smoke-lifecycle.mjs";
 
+requireDisposableWindowsRunner();
 const [installerArg, outArg] = process.argv.slice(2);
 if (!installerArg || !outArg)
 	throw new Error("usage: smoke-native.mjs <installer> <out.png>");

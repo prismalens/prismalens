@@ -11,6 +11,17 @@ import {
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
+export function requireDisposableWindowsRunner() {
+	if (
+		process.platform === "win32" &&
+		(process.env.GITHUB_ACTIONS !== "true" ||
+			process.env.RUNNER_ENVIRONMENT !== "github-hosted")
+	)
+		throw new Error(
+			"Windows desktop proofs require a GitHub-hosted runner; scratch APPDATA does not isolate Start menu shortcuts",
+		);
+}
+
 export const alive = (pid) => {
 	try {
 		process.kill(pid, 0);
