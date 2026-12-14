@@ -86,21 +86,43 @@ async function readState(dir: string): Promise<State | null> {
 	}
 }
 
+async function executable(path: string) {
+	const info = await lstat(path);
+	return (
+		info.isFile() && (process.platform === "win32" || (info.mode & 0o100) !== 0)
+	);
+}
+
+async function installedDirectory(root: string, parts: string[]) {
+	let dir = root;
+	if (!(await lstat(dir)).isDirectory()) return null;
+	for (const part of parts) {
+		dir = join(dir, part);
+		if (!(await lstat(dir)).isDirectory()) return null;
+	}
+	return dir;
+}
+
 async function verified(dir: string) {
 	try {
 		const parsed = marker.safeParse(
 			JSON.parse(await readFile(join(dir, ".complete"), "utf8")),
 		);
 		if (!parsed.success) return false;
-		let entry = dir;
-		for (const part of parsed.data.entry.split(/[\\/]/)) {
-			entry = join(entry, part);
-			if ((await lstat(entry)).isSymbolicLink()) return false;
+		const parts = parsed.data.entry.split(/[\\/]/);
+		const parent = await installedDirectory(dir, parts.slice(0, -1));
+		if (!parent) return false;
+		const entry = join(parent, parts[parts.length - 1]);
+		if (!(await executable(entry))) return false;
+		for (const path of parsed.data.pathDirs) {
+			const folder = await installedDirectory(dir, path.split(/[\\/]/));
+			if (!folder) return false;
+			for (const item of await readdir(folder, { withFileTypes: true })) {
+				if (item.isDirectory()) continue;
+				if (!(await executable(join(folder, item.name)))) return false;
+			}
 		}
-		return (
-			(await lstat(entry)).isFile() &&
-			(await digest(entry)) === parsed.data.entrySha256
-		);
+		return (await digest(entry)) === parsed.data.entrySha256;
 	} catch (error) {
 		if (absent(error) || error instanceof SyntaxError) return false;
 		throw error;

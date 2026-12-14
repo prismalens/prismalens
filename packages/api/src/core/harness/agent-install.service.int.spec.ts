@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import {
+	chmod,
 	mkdir,
 	mkdtemp,
 	readFile,
@@ -287,15 +288,29 @@ async function refuses(run: Promise<unknown>, code: string) {
 async function installedV1(svc: AgentInstallService) {
 	claudeArchive("1.0.0");
 	await svc.install("claude-code", "1.0.0");
-	return stateBytes("claude-code");
+	return snapshot(bin("claude-code"));
 }
-async function expectOnlyV1(before: string) {
-	expect(await stateBytes("claude-code")).toBe(before);
+async function expectOnlyV1(before: Record<string, string>) {
+	expect(await snapshot(bin("claude-code"))).toEqual(before);
 	expect(children(bin("claude-code"))).toEqual(["1.0.0", "state.json"]);
 	expect(leftovers()).toEqual([]);
 }
 
 describe("install", () => {
+	it("closes an unfinished 503 response and removes the download", async () => {
+		const closed = vi.fn();
+		server.removeAllListeners("request");
+		server.on("request", (_request, response) => {
+			response.on("close", closed);
+			response.writeHead(503);
+			response.write("partial");
+		});
+		claudeArchive("1.0.0");
+		await refuses(service().install("claude-code", "1.0.0"), "unavailable");
+		await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1));
+		expect(leftovers()).toEqual([]);
+	});
+
 	it.each(["tar", "zip"] as const)(
 		"puts a %s archive's entry in <version>/, records .complete and makes it active",
 		async (format) => {
@@ -697,8 +712,55 @@ describe("rollback, repair and remove", () => {
 
 		const before = await installedV1(svc);
 		await refuses(svc.rollback("claude-code"), "rollback");
-		expect(await stateBytes("claude-code")).toBe(before);
+		await expectOnlyV1(before);
 	});
+
+	async function installCodex(version: string) {
+		npm("codex", version, [
+			{ name: `vendor/triple/bin/codex${EXE}`, body: "codex" },
+			{ name: "vendor/triple/codex-path/helper", body: "helper" },
+		]);
+		await service().install("codex", version);
+	}
+
+	it("refuses rollback and repairs a file replacing an entry directory", async () => {
+		const svc = service();
+		await installCodex("1.0.0");
+		await installCodex("2.0.0");
+		for (const version of ["1.0.0", "2.0.0"]) {
+			const vendor = bin("codex", version, "vendor");
+			await rm(vendor, { recursive: true });
+			await writeFile(vendor, "damage");
+		}
+		await refuses(svc.rollback("codex"), "rollback");
+		await svc.repair("codex");
+		expect(await state("codex")).toEqual({ active: "2.0.0", previous: "1.0.0" });
+		const entry = bin("codex", "2.0.0", "vendor", "triple", "bin", `codex${EXE}`);
+		expect(await readFile(entry, "utf8")).toBe("codex");
+	});
+
+	it.skipIf(process.platform === "win32").each([
+		"bin/codex",
+		"codex-path/helper",
+	])(
+		"refuses rollback and repairs lost execute permissions on %s",
+		async (file) => {
+			const svc = service();
+			const path = (version: string) =>
+				bin("codex", version, "vendor", "triple", file);
+			await installCodex("1.0.0");
+			await installCodex("2.0.0");
+			await chmod(path("1.0.0"), 0o644);
+			await chmod(path("2.0.0"), 0o644);
+			await refuses(svc.rollback("codex"), "rollback");
+			await svc.repair("codex");
+			expect((await stat(path("2.0.0"))).mode & 0o777).toBe(0o755);
+			expect(await state("codex")).toEqual({
+				active: "2.0.0",
+				previous: "1.0.0",
+			});
+		},
+	);
 
 	it("repair reinstalls the active version when its entry changed, keeping previous", async () => {
 		const svc = service();
@@ -737,9 +799,11 @@ describe("rollback, repair and remove", () => {
 		await installedV1(svc);
 		npm("opencode", "1.19.6", [{ name: `bin/opencode${EXE}`, body: "o" }]);
 		await svc.install("opencode", "1.19.6");
+		const before = await snapshot(bin("opencode"));
 
 		await svc.remove("claude-code");
 
+		expect(await snapshot(bin("opencode"))).toEqual(before);
 		expect(existsSync(bin("claude-code"))).toBe(false);
 		expect(await state("opencode")).toEqual({
 			active: "1.19.6",

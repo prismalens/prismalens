@@ -56,8 +56,10 @@ async function unpack(
 		throw new AgentInstallError("unavailable");
 	const file = join(tmp, "download.tgz");
 	const response = await fetch(url, { signal });
-	if (!response.ok || !response.body)
+	if (!response.ok || !response.body) {
+		await response.body?.cancel().catch(() => undefined);
 		throw new AgentInstallError("unavailable");
+	}
 	await pipeline(response.body, createWriteStream(file), { signal });
 	if (artifact.kind === "npm") {
 		if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(artifact.integrity))
