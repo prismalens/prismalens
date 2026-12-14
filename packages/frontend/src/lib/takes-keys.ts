@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+export const APPLICATION_SELECTOR = "[role=application]";
+
 /**
  * The element takes the user's keys itself: a field, an editor, or an ARIA
  * `application` such as the Browser pane's page (#1411). Shortcuts and type to
@@ -15,6 +17,6 @@ export function takesKeys(target: EventTarget | Element | null): boolean {
 		tag === "TEXTAREA" ||
 		tag === "SELECT" ||
 		!!el.isContentEditable ||
-		!!el.closest?.("[role=application]")
+		!!el.closest?.(APPLICATION_SELECTOR)
 	);
 }

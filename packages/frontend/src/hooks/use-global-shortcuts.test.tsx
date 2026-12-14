@@ -183,6 +183,35 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		}
 	});
 
+	it("leaves plain keys on an application surface or its child to it, keeping page typing and Ctrl K", () => {
+		const before = location.pathname;
+		window.history.pushState({}, "", "/threads/t1");
+		const surface = document.createElement("div");
+		surface.setAttribute("role", "application");
+		const child = document.createElement("div");
+		surface.appendChild(child);
+		document.body.appendChild(surface);
+		try {
+			new Function(EARLY_KEYS_SCRIPT)();
+			press(surface, "a");
+			press(child, "b");
+			press(document.body, "q");
+			child.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "k",
+					ctrlKey: true,
+					bubbles: true,
+				}),
+			);
+			// Earlier tests' scripts still listen, so each key repeats.
+			const kept = takeEarlyKeys().map((e) => `${e.c ? "Ctrl+" : ""}${e.k}`);
+			expect([...new Set(kept)]).toEqual(["q", "Ctrl+k"]);
+		} finally {
+			surface.remove();
+			window.history.pushState({}, "", before);
+		}
+	});
+
 	it("keys pressed after mounting are handled once, not replayed", async () => {
 		await act(async () => root.render(createElement(Probe)));
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }));
