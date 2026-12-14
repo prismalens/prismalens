@@ -226,11 +226,19 @@ describe("createUpdateSession", () => {
 		]);
 	});
 
+	const notifyOnly = async () => ({
+		checkForUpdates: true,
+		autoInstall: "notify",
+		update: { check: "checked" },
+	});
+
 	it("replaces a failed check with the version found by Notify me", async () => {
 		const { session } = setup(async () => ({ kind: "failed", reason: "Offline" }));
 		await session.run();
 		expect(session.status().reason).toBe("Offline");
-		await session.checkMetadata(async () => found(N10));
+		const metadata = vi.fn(async () => found(N10));
+		expect(await session.scheduled(notifyOnly, metadata)).toEqual(found(N10));
+		expect(metadata).toHaveBeenCalledTimes(1);
 		expect(session.status()).toEqual({ phase: "idle", channel: "nightly", version: N10.version });
 	});
 
@@ -240,7 +248,7 @@ describe("createUpdateSession", () => {
 		await session.run();
 		download.resolve(null);
 		await settle();
-		await session.checkMetadata(async () => ({ kind: "none" }));
+		await session.scheduled(notifyOnly, async () => ({ kind: "none" }));
 		expect(session.status()).toEqual({
 			phase: "failed", channel: "nightly", version: N10.version,
 			reason: `Could not download PrismaLens ${N10.version}.`,

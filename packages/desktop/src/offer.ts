@@ -214,7 +214,15 @@ export function createUpdateSession(
 		active = operation;
 		return request;
 	}
-	return { status, run, checkMetadata };
+	function scheduled(
+		readAbout: () => Promise<unknown>,
+		metadata: OfferIo["check"],
+	) {
+		return scheduledUpdate(readAbout, (download) =>
+			download ? run() : checkMetadata(metadata),
+		);
+	}
+	return { status, run, scheduled };
 }
 
 export async function finishDownload(

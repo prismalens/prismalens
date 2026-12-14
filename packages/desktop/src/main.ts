@@ -126,11 +126,7 @@ import {
 	runPath,
 	snapshot,
 } from "./notifications.js";
-import {
-	createUpdateSession,
-	openUpdateOffer,
-	scheduledUpdate,
-} from "./offer.js";
+import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
 import { pruneInstalledUpdate, updaterCache } from "./pending-update.js";
 import {
@@ -1893,7 +1889,7 @@ function startUpdateChecks(): void {
 	const current = app.getVersion();
 	const check = async () => {
 		const known = update;
-		const result = await scheduledUpdate(
+		const result = await updateSession.scheduled(
 			async () => {
 				const response = await fetch(`${baseUrl}/api/settings/about`, {
 					headers: { authorization: `Bearer ${deviceToken}` },
@@ -1903,10 +1899,7 @@ function startUpdateChecks(): void {
 					throw new Error(`Update settings: ${response.status}`);
 				return response.json();
 			},
-			(download) =>
-				download
-					? updateSession.run()
-					: updateSession.checkMetadata(() => checkRelease(false)),
+			() => checkRelease(false),
 		);
 		if (result?.kind !== "found") return;
 		const found = result.update;
