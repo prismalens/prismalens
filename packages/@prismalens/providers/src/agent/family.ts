@@ -112,6 +112,7 @@ export interface ConfigLayout {
 export interface AgentFacts {
 	/** One line the readiness check shows when the binary is missing; it names `channel`'s command. */
 	install: string;
+	installUrl?: string;
 	/** Where `install` gets the agent's CLI from; the nightly probe installs from here (#1013). */
 	channel?: InstallChannel;
 	/** The vendor's next major, on its own package; the nightly probes its latest too (#1013). */

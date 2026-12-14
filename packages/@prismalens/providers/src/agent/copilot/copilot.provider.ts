@@ -89,6 +89,7 @@ export const copilot = defineAgent({
 		compactTakesFocus: false,
 		acpRegistryIds: ["github-copilot-cli"],
 		usageReports: [],
+		installUrl: "https://www.npmjs.com/package/@github/copilot",
 		install: "npm i -g @github/copilot (or winget install GitHub.Copilot)",
 		lines,
 		noLevelReason:

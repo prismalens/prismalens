@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus } from "@prismalens/contracts";
+import { type HarnessStatus, HarnessStatusSchema } from "@prismalens/contracts";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -308,6 +308,39 @@ describe("Add agent tiles (#907)", () => {
 			to: "/settings",
 			search: { tab: "agent", agent: "claude-code" },
 		});
+	});
+});
+
+describe("Add agent tiles read the agent's readiness (#1486)", () => {
+	it.each([
+		{
+			name: "an installed adapter whose companion is missing",
+			state: "missing",
+			missing: "codex",
+			last: checked("answers-acp", "answers ACP"),
+			word: "Not installed",
+		},
+		{
+			name: "an unchecked agent",
+			state: "unchecked",
+			missing: null,
+			last: null,
+			word: "Not checked yet",
+		},
+		{
+			name: "an agent whose login was not read",
+			state: "login-unread",
+			missing: null,
+			last: checked("answers-acp", "answers ACP"),
+			word: "Sign-in not checked",
+		},
+	] as const)("says $word for $name", ({ state, missing, last, word }) => {
+		const readiness = { ready: false, shared: false, state, missing };
+		const agent = HarnessStatusSchema.parse(
+			status({ installed: true, checked: last, readiness }),
+		);
+		expect(agent.readiness).toEqual(readiness);
+		expect(tileState(agent)).toBe(word);
 	});
 });
 

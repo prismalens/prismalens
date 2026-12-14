@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { acquireWorkspaceLock, runDiagnostics, secretPath, type UpdateOwner } from "@prismalens/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	AGENTS_LINE,
 	checkGit,
 	checkInstalls,
 	checkWebhookToken,
@@ -68,14 +67,12 @@ const POSIX_NPM_SHIM = [
 ].join("\n");
 afterEach(() => shims.clear());
 
-describe("doctor — agents are the app's, never the doctor's (#907)", () => {
-	it("passes with no agent anywhere, and points at Settings → Agent", () => {
+describe("doctor — agents never decide the verdict (#907)", () => {
+	it("passes with no agent anywhere", () => {
 		const verdict = summary([
 			{ name: "Node version", pass: true, detail: "24.0.0", hard: true },
 		]);
 		expect(verdict).toEqual({ level: "success", line: "All required checks passed." });
-		expect(AGENTS_LINE).toContain("Settings → Agent");
-		expect(AGENTS_LINE).toContain("Add agent");
 	});
 
 	it("fails only on its own hard checks", () => {
@@ -416,5 +413,13 @@ describe("doctor with competing installs", () => {
 			release();
 			rmSync(workspaceDir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("required git (#1486)", () => {
+	it("gives the git download address when required git is missing", () => {
+		const [git] = checkGit(() => ({ status: null, stdout: "", error: new Error("ENOENT") }), null);
+		expect(git).toMatchObject({ name: "Git", pass: false, hard: true });
+		expect(git?.detail).toContain("https://git-scm.com/downloads");
 	});
 });

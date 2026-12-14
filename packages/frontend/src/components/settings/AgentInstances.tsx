@@ -21,7 +21,23 @@ import { StagedCommand } from "./StagedCommand";
 import { StatePill, type Word } from "./source-words";
 
 /** An instance's one state word, from its own last check. */
-export function instanceState(i: AgentInstance): Word {
+export function instanceState(
+	i: Pick<AgentInstance, "readiness" | "checked">,
+): Word {
+	if (i.readiness?.state === "ready") return { text: "Ready", tone: "ok" };
+	if (i.readiness?.state === "unchecked")
+		return { text: "Not checked yet", tone: "neutral" };
+	if (i.readiness?.state === "failed")
+		return { text: failedCheckLabel(i.checked), tone: "danger" };
+	if (i.readiness?.state === "off") return { text: "Off", tone: "neutral" };
+	if (i.readiness?.state === "missing")
+		return { text: "Not installed", tone: "warn" };
+	if (i.readiness?.state === "incompatible")
+		return { text: "Incompatible", tone: "danger" };
+	if (i.readiness?.state === "login-unread")
+		return { text: "Sign-in not checked", tone: "neutral" };
+	if (i.readiness?.state === "sign-in-needed")
+		return { text: "Sign-in needed", tone: "warn" };
 	const outcome = i.checked?.outcome ?? null;
 	if (outcome === "answers-acp") return { text: "Ready", tone: "ok" };
 	if (outcome === "sign-in-needed")
@@ -78,7 +94,7 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 			check.mutateAsync({ id: i.harness as HarnessId, agentInstance: i.id }),
 	});
 	const state = instanceState(i);
-	const ready = i.checked?.outcome === "answers-acp";
+	const ready = i.readiness?.ready ?? i.checked?.outcome === "answers-acp";
 	return (
 		<SettingRow
 			label={i.label}

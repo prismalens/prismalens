@@ -81,6 +81,7 @@ export const cursor = defineAgent({
 		acpRegistryIds: ["cursor"],
 		usageReports: [],
 		// Its `acp` command is hidden and unversioned: the install it was written against (#1235).
+		installUrl: "https://cursor.com/docs/cli/installation",
 		install:
 			"curl https://cursor.com/install -fsS | bash (Windows: irm 'https://cursor.com/install?win32=true' | iex)",
 		lines,

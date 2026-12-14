@@ -101,7 +101,7 @@ process.env.PRISMALENS_E2E_TOOLS_PATH ??=
 const toolsPath = process.env.PRISMALENS_E2E_TOOLS_PATH;
 
 function stackEnv(stack: Stack): Record<string, string> {
-	// The fake ACP agent on PATH as `opencode` and `claude-agent-acp`: the server's
+	// The fake ACP agent on PATH as `opencode`, `claude-agent-acp` and `claude`: the server's
 	// harness gate passes and a run replays scripts/fakes/sessions/success.json
 	// (or the session a `fake-session:<name>` in the alert picks).
 	const harnessBinDir = join(stack.workspaceDir, "harness-bin");

@@ -686,7 +686,7 @@ Then(
 Given(
 	"Codex is picked with {string}",
 	async ({ page, agents, unique }, model: string) => {
-		agents.install(["codex-acp"], "codex");
+		agents.install(["codex-acp", "codex"], "codex");
 		await check(page, "codex");
 		await pick(page, "codex", model.toLowerCase());
 		const made = await incidentByTitle(page, unique("BandAction"));
@@ -799,7 +799,7 @@ Then(
 When(
 	"I pick an agent whose check recorded no image capability",
 	async ({ page, agents, unique }) => {
-		agents.install(["codex-acp"], "codex");
+		agents.install(["codex-acp", "codex"], "codex");
 		await check(page, "codex");
 		await pick(page, "codex");
 		const made = await incidentByTitle(page, unique("BandAction"));

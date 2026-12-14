@@ -109,7 +109,7 @@ export async function installUncheckedAgent(
 		`agent ${LATE_AGENT.id} was never checked on this stack`,
 	).toBeNull();
 	agents.hide();
-	agents.install([LATE_AGENT.binary], LATE_AGENT.session);
+	agents.install([LATE_AGENT.binary, "codex"], LATE_AGENT.session);
 	const row = await read();
 	expect(row?.installed, `agent ${LATE_AGENT.id} is on PATH`).toBe(true);
 	expect(

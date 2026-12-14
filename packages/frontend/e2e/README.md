@@ -40,7 +40,7 @@ Tags:
 ## The fakes
 
 - `scripts/fakes/fake-alertmanager.mjs`: `fire(alert)` lists an alert, `clear(fingerprint)` drops it, `restart()` empties the list, `post(webhookUrl, token)` sends one v4 group notification (listed alerts firing, cleared ones resolved).
-- `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode` and `claude-agent-acp`, it replays a session from `scripts/fakes/sessions/`. The default is `success`. Put `fake-session:<name>` in an alert's name or annotations to pick another for that run; a follow-up reopens the same session. The files in that directory are the catalogue.
+- `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode`, `claude-agent-acp` and `claude`, it replays `success` from `scripts/fakes/sessions/` by default. Put `fake-session:<name>` in an alert's name or annotations to pick another session for that run. A follow-up reopens the same session.
 
 ## Running
 

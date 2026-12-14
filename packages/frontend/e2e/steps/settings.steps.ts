@@ -488,7 +488,7 @@ async function pickerScene(
 	agents: { install: (b: string[], s: string) => void },
 ) {
 	agents.install(["opencode"], "picker");
-	agents.install(["codex-acp"], "codex");
+	agents.install(["codex-acp", "codex"], "codex");
 	await check(page, "opencode");
 	await check(page, "codex");
 }

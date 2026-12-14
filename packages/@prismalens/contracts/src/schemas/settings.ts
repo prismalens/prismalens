@@ -143,8 +143,31 @@ export const AgentAccountSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AgentAccount = z.infer<typeof AgentAccountSchema>;
 
+export const ACP_REFUSAL =
+	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
+
+const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		ready: z.boolean(),
+		shared: z.boolean(),
+		state: z.enum([
+			"ready",
+			"off",
+			"missing",
+			"unchecked",
+			"sign-in-needed",
+			"login-unread",
+			"failed",
+			"incompatible",
+		]),
+		missing: z.string().nullable(),
+	}),
+);
+export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
+
 export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		readiness: AgentReadinessSchema.optional(),
 		id: z.string(),
 		label: z.string(),
 		binary: z.string(),
@@ -606,6 +629,7 @@ export type UpdateHarnessSettings = z.infer<typeof UpdateHarnessSettingsSchema>;
  */
 export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		readiness: AgentReadinessSchema.optional(),
 		id: AgentInstanceIdSchema,
 		harness: z.enum(HARNESS_IDS),
 		label: z.string(),

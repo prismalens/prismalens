@@ -101,6 +101,7 @@ export interface ProbeInput {
 	budgets?: { initialize?: number; session?: number; authenticate?: number };
 	/** How long to wait after `session/new` for a sign-in the agent pushes on `_auth/status_update`. */
 	authStatusWaitMs?: number;
+	nonInteractive?: boolean;
 }
 
 export interface ProbeAccount {
@@ -418,7 +419,11 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 			return { ...result, outcome: "sign-in-needed", authRequired: true };
 
 		const method = authenticateMethod(AGENT_REGISTRY[input.agent], input.env);
-		if (method && sendsAuthenticate(method, init.authMethods)) {
+		if (
+			method &&
+			(!input.nonInteractive || method.env) &&
+			sendsAuthenticate(method, init.authMethods)
+		) {
 			const signedIn = await race(
 				connection.agent
 					.request(methods.agent.authenticate, { methodId: method.methodId })

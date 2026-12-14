@@ -76,6 +76,7 @@ export const grok = defineAgent({
 		compactTakesFocus: false,
 		acpRegistryIds: ["grok-build"],
 		usageReports: [],
+		installUrl: "https://x.ai/cli",
 		install: "npm i -g @xai-official/grok (or the installer at x.ai/cli)",
 		lines: noModeLines("Grok Build"),
 		loginHint: "`grok login`, or `XAI_API_KEY` in env",

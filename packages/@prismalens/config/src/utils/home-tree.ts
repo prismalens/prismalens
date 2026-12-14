@@ -59,6 +59,8 @@ export function homeFile(home: string, rel: string): string {
 }
 
 export const homeTree = {
+	runWarnings: (home = ensureAppDataDir()): string =>
+		join(home, "state", "leftover-warnings.count"),
 	/** `H/data/prismalens.db`, with its `-wal` and `-shm` beside it; `H/data` is created, as SQLite won't. */
 	database: (): string => {
 		mkdirSync(at("data"), { recursive: true });

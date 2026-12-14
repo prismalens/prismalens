@@ -351,6 +351,7 @@ export async function probeHarness(
 		budgets?: ProbeInput["budgets"];
 		sandbox?: typeof checkSandbox;
 		authWaitMs?: number;
+		nonInteractive?: boolean;
 		/** The agent's stored values from Settings (#907). */
 		env?: Record<string, string>;
 		/** An isolated instance's home; the host's credentials never reach it (#1398). */
@@ -427,6 +428,7 @@ export async function probeHarness(
 				: Promise.resolve(null);
 		const probed = await probeAgent({
 			agent: harness,
+			...(opts.nonInteractive ? { nonInteractive: true } : {}),
 			command: launch.command,
 			args,
 			cwd,
@@ -500,6 +502,7 @@ export async function probeHarness(
 				gate.args,
 				env,
 			);
+		if (opts.nonInteractive) return answered;
 		const modeIds = answered.modes?.map((m) => m.id) ?? [NO_MODE_KEY];
 		// A failed sandbox check must not lose an agent that answered ACP.
 		const sandbox = await (opts.sandbox ?? checkSandbox)(harness, modeIds, {

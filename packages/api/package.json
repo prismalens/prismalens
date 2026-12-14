@@ -11,7 +11,8 @@
 	"exports": {
 		".": "./dist/src/main.js",
 		"./package.json": "./package.json",
-		"./clean": "./dist/src/clean.js"
+		"./clean": "./dist/src/clean.js",
+		"./agent-doctor": "./dist/src/agent-doctor.js"
 	},
 	"scripts": {
 		"dev": "dotenv -e dev-defaults.env --no-expand -- cross-env NODE_ENV=development nest start --watch --preserveWatchOutput",
