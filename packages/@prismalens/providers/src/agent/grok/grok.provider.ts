@@ -68,6 +68,15 @@ export const grok = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			channel: {
+				kind: "npm",
+				package: "@xai-official/grok",
+				distTag: "latest",
+			},
+			entry: "bin/grok{exe}.br",
+			decompress: "br",
+		},
 		// No Grok Build source states a cache lifetime, an auto-compact point or a compact command.
 		cacheTtlMinutes: null,
 		autoCompactPercent: null,

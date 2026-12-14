@@ -72,6 +72,10 @@ export const cursor = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			channel: { kind: "acp-registry", id: "cursor" },
+			entry: "dist-package/cursor-agent{exe}",
+		},
 		// No Cursor source states a cache lifetime, an auto-compact point or a compact command.
 		cacheTtlMinutes: null,
 		autoCompactPercent: null,

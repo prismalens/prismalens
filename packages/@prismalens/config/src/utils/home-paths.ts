@@ -71,6 +71,7 @@ export interface HomePaths {
 	desktopProfile: string | null;
 	/** One isolated agent instance's home. */
 	agentInstance(id: string): string;
+	agentBin(component: string, version?: string): string;
 }
 
 const TEST_MARKERS = ["VITEST", "JEST_WORKER_ID"] as const;
@@ -125,6 +126,8 @@ export function homePaths(
 		run: p.join(home, "run"),
 		desktopProfile: set || !packed ? p.join(home, "desktop") : null,
 		agentInstance: (id) => p.join(home, "agents", "instances", id),
+		agentBin: (component, version) =>
+			p.join(home, "agents", "bin", component, version ?? ""),
 	};
 }
 

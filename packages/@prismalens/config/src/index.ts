@@ -16,6 +16,10 @@
  */
 
 import { z } from "zod";
+
+export * from "./agent-compat.js";
+export * from "./managed-agents.js";
+
 import {
 	databaseSchema,
 	deploymentSchema,

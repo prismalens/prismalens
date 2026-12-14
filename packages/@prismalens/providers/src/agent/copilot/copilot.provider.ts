@@ -81,6 +81,10 @@ export const copilot = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			channel: { kind: "npm", package: "@github/copilot", distTag: "latest" },
+			entry: "copilot{exe}",
+		},
 		// No Copilot source states a cache lifetime; it compacts at 0.8 of the window (`copilot help environment`).
 		cacheTtlMinutes: null,
 		autoCompactPercent: 80,

@@ -594,3 +594,57 @@ describe("homePaths().run is <home>/run", () => {
 		expect(res.run).toBe(`${res.home}/run`);
 	});
 });
+
+describe("homePaths().agentBin is <home>/agents/bin/<component>[/<version>]", () => {
+	it("follows PRISMALENS_HOME on posix with and without version", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "/data/pl-home",
+				PRISMALENS_INSTALL_DIR: "/data/pl-install",
+			},
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(res.agentBin("claude-code")).toBe(
+			"/data/pl-home/agents/bin/claude-code",
+		);
+		expect(res.agentBin("claude-code", "2.1.346")).toBe(
+			"/data/pl-home/agents/bin/claude-code/2.1.346",
+		);
+	});
+
+	it("follows PRISMALENS_HOME on win32 with backslashes and optional version", () => {
+		const res = config.homePaths(
+			{
+				PRISMALENS_HOME: "Z:\\pl-home",
+				PRISMALENS_INSTALL_DIR: "Y:\\pl-install",
+			},
+			"win32",
+			{ packed: true, homedir: "Y:\\Users\\tester" },
+		);
+		expect(res.agentBin("claude-code")).toBe(
+			"Z:\\pl-home\\agents\\bin\\claude-code",
+		);
+		expect(res.agentBin("claude-code", "2.1.346")).toBe(
+			"Z:\\pl-home\\agents\\bin\\claude-code\\2.1.346",
+		);
+	});
+
+	it("is under the packed default ~/.prismalens and dev home", () => {
+		const packed = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: true, homedir: "/home/tester" },
+		);
+		expect(packed.agentBin("codex", "0.172.0")).toBe(
+			"/home/tester/.prismalens/agents/bin/codex/0.172.0",
+		);
+
+		const dev = config.homePaths(
+			{ PRISMALENS_INSTALL_DIR: "/data/pl-install" },
+			"linux",
+			{ packed: false, checkout: "/src/repo-copy", homedir: "/home/tester" },
+		);
+		expect(dev.agentBin("codex")).toBe(`${dev.home}/agents/bin/codex`);
+	});
+});

@@ -28,6 +28,7 @@ import {
 	type TermsGate,
 	termsGate,
 } from "@prismalens/providers/agents";
+import type { ManagedAgent } from "../managed-agents.js";
 import CATALOGUE_SOURCES from "./catalogue-sources.json" with { type: "json" };
 import { modelProvider, providerName } from "./model-makers.js";
 
@@ -136,6 +137,7 @@ type ProductFacts = Omit<AgentFacts, "lines"> & {
 export type AgentMarkFact = { letters: string };
 
 export interface HarnessDescriptor extends AgentDescriptor, ProductFacts {
+	managed?: ManagedAgent;
 	/** Each permission level on this agent, with its line (#673 w21 ruling 2026-10-10). */
 	access: Record<AccessLevel, HarnessAccess>;
 }
@@ -170,7 +172,7 @@ function productOf(id: HarnessId): ProductFacts & { lines: Lines } {
 export const HARNESS_REGISTRY: Record<HarnessId, HarnessDescriptor> =
 	Object.fromEntries(
 		HARNESS_IDS.map((id) => {
-			const { lines, ...facts } = productOf(id);
+			const { lines, managed, ...facts } = productOf(id);
 			const row = AGENT_REGISTRY[id];
 			const access = Object.fromEntries(
 				ACCESS_LEVELS.map((l) => [l, { ...row.levels[l], line: lines[l] }]),
@@ -180,7 +182,13 @@ export const HARNESS_REGISTRY: Record<HarnessId, HarnessDescriptor> =
 			)[id];
 			return [
 				id,
-				{ ...row, ...facts, ...(catalogue ? { catalogue } : {}), access },
+				{
+					...row,
+					...facts,
+					...(managed ? { managed: { ...managed, cli: id } } : {}),
+					...(catalogue ? { catalogue } : {}),
+					access,
+				},
 			];
 		}),
 	) as Record<HarnessId, HarnessDescriptor>;

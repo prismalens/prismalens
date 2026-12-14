@@ -1,0 +1,988 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+// The installer of managed agent copies, against a loopback artifact server (#1398).
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	stat,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { brotliCompressSync, crc32, gzipSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	AgentInstallError,
+	AgentInstallService,
+} from "./agent-install.service.js";
+
+const EXE = process.platform === "win32" ? ".exe" : "";
+
+interface Entry {
+	name: string;
+	body?: string | Buffer;
+	/** A symbolic link to this target (tar only). */
+	link?: string;
+}
+
+function tarHeader(name: string, type: string, size: number, link = "") {
+	const h = Buffer.alloc(512);
+	const octal = (n: number, at: number, len: number) =>
+		h.write(`${n.toString(8).padStart(len - 1, "0")}\0`, at);
+	h.write(name, 0, 100);
+	octal(0o644, 100, 8);
+	octal(0, 108, 8);
+	octal(0, 116, 8);
+	octal(size, 124, 12);
+	octal(0, 136, 12);
+	h.fill(" ", 148, 156);
+	h.write(type, 156);
+	h.write(link, 157, 100);
+	h.write("ustar\x0000", 257);
+	octal(
+		h.reduce((sum, byte) => sum + byte, 0),
+		148,
+		7,
+	);
+	return h;
+}
+
+const padded = (body: Buffer) => [
+	body,
+	Buffer.alloc((512 - (body.length % 512)) % 512),
+];
+
+function tarball(entries: Entry[]): Buffer {
+	const blocks: Buffer[] = [];
+	for (const e of entries) {
+		const body = Buffer.from(e.body ?? "");
+		// Names past 100 bytes need the GNU long-name records, or they are cut.
+		for (const [type, value] of [
+			["L", e.name],
+			["K", e.link ?? ""],
+		] as const) {
+			if (Buffer.byteLength(value) <= 100) continue;
+			const long = Buffer.from(`${value}\0`);
+			blocks.push(
+				tarHeader("././@LongLink", type, long.length),
+				...padded(long),
+			);
+		}
+		blocks.push(
+			tarHeader(e.name, e.link ? "2" : "0", body.length, e.link),
+			...padded(body),
+		);
+	}
+	return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+/** A stored (uncompressed) zip, so hostile names go in exactly as written. */
+function zip(entries: Entry[]): Buffer {
+	const locals: Buffer[] = [];
+	const central: Buffer[] = [];
+	let offset = 0;
+	for (const e of entries) {
+		const name = Buffer.from(e.name);
+		const body = Buffer.from(e.body ?? "");
+		const local = Buffer.alloc(30);
+		local.writeUInt32LE(0x04034b50, 0);
+		local.writeUInt16LE(20, 4);
+		local.writeUInt32LE(crc32(body), 14);
+		local.writeUInt32LE(body.length, 18);
+		local.writeUInt32LE(body.length, 22);
+		local.writeUInt16LE(name.length, 26);
+		const dir = Buffer.alloc(46);
+		dir.writeUInt32LE(0x02014b50, 0);
+		dir.writeUInt16LE(0x0314, 4);
+		dir.writeUInt16LE(20, 6);
+		dir.writeUInt32LE(crc32(body), 16);
+		dir.writeUInt32LE(body.length, 20);
+		dir.writeUInt32LE(body.length, 24);
+		dir.writeUInt16LE(name.length, 28);
+		dir.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+		dir.writeUInt32LE(offset, 42);
+		locals.push(local, name, body);
+		central.push(dir, name);
+		offset += 30 + name.length + body.length;
+	}
+	const directory = Buffer.concat(central);
+	const end = Buffer.alloc(22);
+	end.writeUInt32LE(0x06054b50, 0);
+	end.writeUInt16LE(entries.length, 8);
+	end.writeUInt16LE(entries.length, 10);
+	end.writeUInt32LE(directory.length, 12);
+	end.writeUInt32LE(offset, 16);
+	return Buffer.concat([...locals, directory, end]);
+}
+
+const PACKERS = { tar: tarball, zip };
+const sha256 = (bytes: Buffer | string) =>
+	createHash("sha256").update(bytes).digest("hex");
+const sri = (bytes: Buffer) =>
+	`sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+
+type Artifact =
+	| { kind: "archive"; url: string; sha256?: string; format: "tar" | "zip" }
+	| { kind: "npm"; spec: string; integrity: string };
+
+interface Staged {
+	component: string;
+	version: string;
+	entry: string;
+	pathDirs: string[];
+	env: Record<string, string | undefined>;
+	signal?: AbortSignal;
+}
+
+let sandbox: string;
+let home: string;
+let server: Server;
+let origin: string;
+const files = new Map<string, Buffer>();
+/** Paths the server accepts and never finishes answering. */
+const stalled = new Map<string, () => void>();
+const artifacts = new Map<string, Artifact>();
+const resolve = vi.fn(async (component: string, version: string) => {
+	const found = artifacts.get(`${component}@${version}`);
+	if (!found) throw new Error(`no fixture for ${component}@${version}`);
+	return found;
+});
+const qualify = vi.fn<(staged: Staged) => Promise<void>>();
+
+beforeEach(async () => {
+	sandbox = realpathSync(await mkdtemp(join(tmpdir(), "agent-install-")));
+	// Deep enough that a `../` escape still lands inside the sandbox, where it is seen.
+	home = join(sandbox, "a", "b", "home");
+	await mkdir(home, { recursive: true });
+	files.clear();
+	stalled.clear();
+	artifacts.clear();
+	resolve.mockClear();
+	qualify.mockReset();
+	qualify.mockResolvedValue(undefined);
+	server = createServer((req, res) => {
+		const url = req.url ?? "";
+		const stall = stalled.get(url);
+		if (stall) {
+			res.writeHead(200, { "content-length": "1000000" });
+			res.write("partial");
+			stall();
+			return;
+		}
+		const body = files.get(url);
+		res.writeHead(body ? 200 : 404, { "content-length": body?.length ?? 0 });
+		res.end(body);
+	});
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(async () => {
+	server.closeAllConnections();
+	await new Promise((done) => server.close(done));
+	await rm(sandbox, { recursive: true, force: true });
+});
+
+const service = () => new AgentInstallService({ home, resolve, qualify });
+const bin = (component: string, ...rest: string[]) =>
+	join(home, "agents", "bin", component, ...rest);
+
+function archive(
+	component: string,
+	version: string,
+	format: "tar" | "zip",
+	entries: Entry[],
+	digest?: string | null,
+): void {
+	const bytes = PACKERS[format](entries);
+	const path = `/${component}-${version}.${format}`;
+	files.set(path, bytes);
+	artifacts.set(`${component}@${version}`, {
+		kind: "archive",
+		url: origin + path,
+		format,
+		...(digest === null ? {} : { sha256: digest ?? sha256(bytes) }),
+	});
+}
+
+/** An npm tarball; its members sit under `package/` as npm packs them. */
+function npm(
+	component: string,
+	version: string,
+	members: Entry[],
+	integrity?: string,
+): string {
+	const bytes = tarball(
+		[
+			{
+				name: "package.json",
+				body: JSON.stringify({ name: component, version }),
+			},
+			...members,
+		].map((m) => ({ ...m, name: `package/${m.name}` })),
+	);
+	const path = `/${component}-${version}.tgz`;
+	files.set(path, bytes);
+	const used = integrity ?? sri(bytes);
+	artifacts.set(`${component}@${version}`, {
+		kind: "npm",
+		spec: origin + path,
+		integrity: used,
+	});
+	return used;
+}
+
+const claude = (version: string) => [
+	{ name: `claude${EXE}`, body: `claude ${version}` },
+];
+const claudeArchive = (version: string) =>
+	archive("claude-code", version, "tar", claude(version));
+
+const state = async (component: string) => {
+	const raw = JSON.parse(
+		await readFile(bin(component, "state.json"), "utf8"),
+	) as { active: string; previous?: string | null };
+	return { active: raw.active, previous: raw.previous ?? null };
+};
+const stateBytes = (component: string) =>
+	readFile(bin(component, "state.json"), "utf8");
+const children = (dir: string) =>
+	existsSync(dir) ? readdirSync(dir).sort() : [];
+const leftovers = () =>
+	children(join(home, "tmp")).filter((n) => n.startsWith("agents-"));
+
+/** Every file under `dir` with its bytes; links are listed, never followed. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+	const out: Record<string, string> = {};
+	for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+		if (!e.isFile()) continue;
+		const path = join(e.parentPath, e.name);
+		out[relative(dir, path)] = (await readFile(path)).toString("base64");
+	}
+	return out;
+}
+
+const refusal = (run: Promise<unknown>): Promise<unknown> =>
+	run.then(
+		() => "resolved",
+		(error: unknown) => error,
+	);
+async function refuses(run: Promise<unknown>, code: string) {
+	const error = await refusal(run);
+	expect(error).toBeInstanceOf(AgentInstallError);
+	expect((error as AgentInstallError).code).toBe(code);
+}
+
+/** v1 installed, and what a failed v2 must leave exactly as it was. */
+async function installedV1(svc: AgentInstallService) {
+	claudeArchive("1.0.0");
+	await svc.install("claude-code", "1.0.0");
+	return stateBytes("claude-code");
+}
+async function expectOnlyV1(before: string) {
+	expect(await stateBytes("claude-code")).toBe(before);
+	expect(children(bin("claude-code"))).toEqual(["1.0.0", "state.json"]);
+	expect(leftovers()).toEqual([]);
+}
+
+describe("install", () => {
+	it.each(["tar", "zip"] as const)(
+		"puts a %s archive's entry in <version>/, records .complete and makes it active",
+		async (format) => {
+			archive("claude-code", "1.0.0", format, claude("1.0.0"));
+			await service().install("claude-code", "1.0.0");
+
+			expect(resolve.mock.calls).toEqual([["claude-code", "1.0.0"]]);
+			expect(
+				await readFile(bin("claude-code", "1.0.0", `claude${EXE}`), "utf8"),
+			).toBe("claude 1.0.0");
+			const complete = JSON.parse(
+				await readFile(bin("claude-code", "1.0.0", ".complete"), "utf8"),
+			);
+			expect(complete.entrySha256).toBe(sha256("claude 1.0.0"));
+			expect(complete.integrity ?? complete.sha256).toBe(
+				sha256(files.get(`/claude-code-1.0.0.${format}`) as Buffer),
+			);
+			expect(await state("claude-code")).toEqual({
+				active: "1.0.0",
+				previous: null,
+			});
+			expect(children(bin("claude-code"))).toEqual(["1.0.0", "state.json"]);
+		},
+	);
+
+	it("installs an archive whose channel gives no sha256, recording none", async () => {
+		archive("claude-code", "1.0.0", "tar", claude("1.0.0"), null);
+		await service().install("claude-code", "1.0.0");
+
+		const complete = JSON.parse(
+			await readFile(bin("claude-code", "1.0.0", ".complete"), "utf8"),
+		);
+		expect(complete.integrity ?? complete.sha256 ?? null).toBeNull();
+		expect(complete.entrySha256).toBe(sha256("claude 1.0.0"));
+	});
+
+	it("extracts an npm tarball without its package/ folder and records its integrity", async () => {
+		const integrity = npm("opencode", "1.19.6", [
+			{ name: `bin/opencode${EXE}`, body: "opencode" },
+		]);
+		await service().install("opencode", "1.19.6");
+
+		expect(
+			await readFile(
+				bin("opencode", "1.19.6", "bin", `opencode${EXE}`),
+				"utf8",
+			),
+		).toBe("opencode");
+		const complete = JSON.parse(
+			await readFile(bin("opencode", "1.19.6", ".complete"), "utf8"),
+		);
+		expect(complete.integrity).toBe(integrity);
+		expect(await state("opencode")).toEqual({
+			active: "1.19.6",
+			previous: null,
+		});
+	});
+
+	it("qualifies the staged copy before activating it, with the registry's entry and env", async () => {
+		claudeArchive("1.0.0");
+		let seen: Record<string, unknown> = {};
+		qualify.mockImplementation(async (s) => {
+			seen = {
+				component: s.component,
+				version: s.version,
+				staged: relative(bin("claude-code"), s.entry).startsWith(".staging-"),
+				body: await readFile(s.entry, "utf8"),
+				selfUpdate: s.env.DISABLE_UPDATES,
+				activated: existsSync(bin("claude-code", "state.json")),
+			};
+		});
+		await service().install("claude-code", "1.0.0");
+
+		expect(seen).toEqual({
+			component: "claude-code",
+			version: "1.0.0",
+			staged: true,
+			body: "claude 1.0.0",
+			selfUpdate: "1",
+			activated: false,
+		});
+	});
+
+	it("resolves codex's globbed entry and hands its codex-path folder to qualification", async () => {
+		npm("codex", "0.172.0", [
+			{ name: `vendor/triple/bin/codex${EXE}`, body: "codex" },
+			{ name: "vendor/triple/codex-path/helper", body: "helper" },
+		]);
+		let seen: { entry: string; pathDirs: string[] } | undefined;
+		qualify.mockImplementation(async (s) => {
+			const staging = dirname(dirname(dirname(dirname(s.entry))));
+			seen = {
+				entry: relative(staging, s.entry),
+				pathDirs: s.pathDirs.map((d) => relative(staging, d)),
+			};
+		});
+		await service().install("codex", "0.172.0");
+
+		expect(seen).toEqual({
+			entry: join("vendor", "triple", "bin", `codex${EXE}`),
+			pathDirs: [join("vendor", "triple", "codex-path")],
+		});
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"marks the entry and every file in pathDirs executable (POSIX modes only)",
+		async () => {
+			npm("codex", "0.172.0", [
+				{ name: "vendor/triple/bin/codex", body: "codex" },
+				{ name: "vendor/triple/codex-path/helper", body: "helper" },
+			]);
+			await service().install("codex", "0.172.0");
+
+			const mode = async (...p: string[]) =>
+				(await stat(bin("codex", "0.172.0", "vendor", "triple", ...p))).mode &
+				0o777;
+			expect(await mode("bin", "codex")).toBe(0o755);
+			expect(await mode("codex-path", "helper")).toBe(0o755);
+		},
+	);
+
+	it("brotli-decompresses grok's .br entry and qualifies the decompressed file", async () => {
+		npm("grok", "2.0.0", [
+			{ name: `bin/grok${EXE}.br`, body: brotliCompressSync("grok binary") },
+		]);
+		let qualified: { name: string; body: string } | undefined;
+		qualify.mockImplementation(async (s) => {
+			qualified = {
+				name: relative(dirname(dirname(s.entry)), s.entry),
+				body: await readFile(s.entry, "utf8"),
+			};
+		});
+		await service().install("grok", "2.0.0");
+
+		expect(qualified).toEqual({
+			name: join("bin", `grok${EXE}`),
+			body: "grok binary",
+		});
+		const entry = bin("grok", "2.0.0", "bin", `grok${EXE}`);
+		expect(await readFile(entry, "utf8")).toBe("grok binary");
+		const complete = JSON.parse(
+			await readFile(bin("grok", "2.0.0", ".complete"), "utf8"),
+		);
+		expect(complete.entrySha256).toBe(sha256("grok binary"));
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"leaves grok's decompressed entry executable (POSIX modes only)",
+		async () => {
+			npm("grok", "2.0.0", [
+				{ name: "bin/grok.br", body: brotliCompressSync("grok binary") },
+			]);
+			await service().install("grok", "2.0.0");
+
+			expect(
+				(await stat(bin("grok", "2.0.0", "bin", "grok"))).mode & 0o777,
+			).toBe(0o755);
+		},
+	);
+});
+
+describe("a refused install changes nothing", () => {
+	it("refuses an npm tarball that does not match its integrity, before qualifying", async () => {
+		const svc = service();
+		const before = await installedV1(svc);
+		npm("claude-code", "2.0.0", claude("2.0.0"), sri(Buffer.from("other")));
+		qualify.mockClear();
+
+		await refuses(svc.install("claude-code", "2.0.0"), "integrity");
+		expect(qualify).not.toHaveBeenCalled();
+		await expectOnlyV1(before);
+	});
+
+	it.each(["tar", "zip"] as const)(
+		"refuses a %s archive that does not match its sha256, before qualifying",
+		async (format) => {
+			const svc = service();
+			const before = await installedV1(svc);
+			archive("claude-code", "2.0.0", format, claude("2.0.0"), sha256("x"));
+			qualify.mockClear();
+
+			await refuses(svc.install("claude-code", "2.0.0"), "integrity");
+			expect(qualify).not.toHaveBeenCalled();
+			await expectOnlyV1(before);
+		},
+	);
+
+	it.each(["version", "qualification"] as const)(
+		"passes on qualification's '%s' refusal",
+		async (code) => {
+			const svc = service();
+			const before = await installedV1(svc);
+			claudeArchive("2.0.0");
+			qualify.mockRejectedValue(new AgentInstallError(code));
+
+			await refuses(svc.install("claude-code", "2.0.0"), code);
+			await expectOnlyV1(before);
+		},
+	);
+
+	it.each(["tar", "zip"] as const)(
+		"refuses bytes that are not a %s archive",
+		async (format) => {
+			const svc = service();
+			const before = await installedV1(svc);
+			const bytes = Buffer.alloc(2048, "not an archive ");
+			files.set("/junk", bytes);
+			artifacts.set("claude-code@2.0.0", {
+				kind: "archive",
+				url: `${origin}/junk`,
+				sha256: sha256(bytes),
+				format,
+			});
+
+			await refuses(svc.install("claude-code", "2.0.0"), "archive");
+			await expectOnlyV1(before);
+		},
+	);
+
+	it("refuses an archive without the registry's entry", async () => {
+		const svc = service();
+		const before = await installedV1(svc);
+		archive("claude-code", "2.0.0", "tar", [{ name: "README", body: "no" }]);
+
+		await refuses(svc.install("claude-code", "2.0.0"), "archive");
+		await expectOnlyV1(before);
+	});
+
+	it("refuses a package where the entry glob matches twice", async () => {
+		npm("codex", "0.172.0", [
+			{ name: `vendor/one/bin/codex${EXE}`, body: "one" },
+			{ name: `vendor/two/bin/codex${EXE}`, body: "two" },
+		]);
+
+		await refuses(service().install("codex", "0.172.0"), "archive");
+		expect(children(bin("codex"))).toEqual([]);
+	});
+});
+
+describe("hostile archives write nothing outside staging", () => {
+	const escapes = () =>
+		readdirSync(sandbox, { recursive: true, encoding: "utf8" }).filter((p) =>
+			p.includes("escaped"),
+		);
+	const names = () => [
+		"../escaped-sibling",
+		"../../../../../escaped-deep",
+		join(sandbox, "escaped-absolute").replaceAll("\\", "/"),
+	];
+
+	it.each([0, 1, 2])(
+		"a tar member with hostile name #%i (parent, deep parent, absolute)",
+		async (i) => {
+			archive("claude-code", "1.0.0", "tar", [
+				...claude("1.0.0"),
+				{ name: names()[i] as string, body: "bad" },
+			]);
+			const outcome = await service()
+				.install("claude-code", "1.0.0")
+				.then(
+					() => "installed",
+					(e: AgentInstallError) => e.code,
+				);
+
+			// Dropping the member and refusing the archive are both safe.
+			expect(["installed", "archive"]).toContain(outcome);
+			expect(escapes()).toEqual([]);
+		},
+	);
+
+	it("a tar member written through a symlink that points out of staging", async () => {
+		await mkdir(join(sandbox, "outside"));
+		archive("claude-code", "1.0.0", "tar", [
+			...claude("1.0.0"),
+			{ name: "out", link: join(sandbox, "outside") },
+			{ name: "out/escaped-link", body: "bad" },
+		]);
+		const outcome = await service()
+			.install("claude-code", "1.0.0")
+			.then(
+				() => "installed",
+				(e: AgentInstallError) => e.code,
+			);
+
+		expect(["installed", "archive"]).toContain(outcome);
+		expect(children(join(sandbox, "outside"))).toEqual([]);
+	});
+
+	it.each([0, 1])(
+		"refuses a zip-slip member with hostile name #%i",
+		async (i) => {
+			archive("claude-code", "1.0.0", "zip", [
+				...claude("1.0.0"),
+				{ name: names()[i] as string, body: "bad" },
+			]);
+
+			await refuses(service().install("claude-code", "1.0.0"), "archive");
+			expect(escapes()).toEqual([]);
+			expect(children(bin("claude-code"))).toEqual([]);
+		},
+	);
+});
+
+describe("cancellation", () => {
+	it("does not activate anything when the signal is already aborted", async () => {
+		const svc = service();
+		const before = await installedV1(svc);
+		claudeArchive("2.0.0");
+
+		await refuses(
+			svc.install("claude-code", "2.0.0", AbortSignal.abort()),
+			"cancelled",
+		);
+		await expectOnlyV1(before);
+	});
+
+	it.each(["archive", "npm"] as const)(
+		"stops a stalled %s download and cleans up",
+		async (kind) => {
+			const svc = service();
+			const before = await installedV1(svc);
+			const controller = new AbortController();
+			stalled.set("/slow.tgz", () => controller.abort());
+			artifacts.set(
+				"claude-code@2.0.0",
+				kind === "npm"
+					? {
+							kind,
+							spec: `${origin}/slow.tgz`,
+							integrity: sri(Buffer.from("never")),
+						}
+					: { kind, url: `${origin}/slow.tgz`, format: "tar" },
+			);
+
+			await refuses(
+				svc.install("claude-code", "2.0.0", controller.signal),
+				"cancelled",
+			);
+			await expectOnlyV1(before);
+		},
+	);
+
+	it("aborts qualification's signal and does not activate, even if it then passes", async () => {
+		const svc = service();
+		const before = await installedV1(svc);
+		claudeArchive("2.0.0");
+		const controller = new AbortController();
+		let aborted: boolean | undefined;
+		qualify.mockImplementation(async (s) => {
+			controller.abort();
+			aborted = s.signal?.aborted;
+		});
+
+		await refuses(
+			svc.install("claude-code", "2.0.0", controller.signal),
+			"cancelled",
+		);
+		expect(aborted).toBe(true);
+		await expectOnlyV1(before);
+	});
+});
+
+describe("rollback, repair and remove", () => {
+	async function three(svc: AgentInstallService) {
+		for (const v of ["1.0.0", "2.0.0", "3.0.0"]) {
+			claudeArchive(v);
+			await svc.install("claude-code", v);
+		}
+	}
+
+	it("keeps the active and previous versions only, and rollback swaps them", async () => {
+		const svc = service();
+		await three(svc);
+		expect(await state("claude-code")).toEqual({
+			active: "3.0.0",
+			previous: "2.0.0",
+		});
+		expect(children(bin("claude-code"))).toEqual([
+			"2.0.0",
+			"3.0.0",
+			"state.json",
+		]);
+
+		await svc.rollback("claude-code");
+		expect(await state("claude-code")).toEqual({
+			active: "2.0.0",
+			previous: "3.0.0",
+		});
+		expect(children(bin("claude-code"))).toEqual([
+			"2.0.0",
+			"3.0.0",
+			"state.json",
+		]);
+	});
+
+	it("refuses to roll back a component with no previous version", async () => {
+		const svc = service();
+		await refuses(svc.rollback("claude-code"), "rollback");
+
+		const before = await installedV1(svc);
+		await refuses(svc.rollback("claude-code"), "rollback");
+		expect(await stateBytes("claude-code")).toBe(before);
+	});
+
+	it("repair reinstalls the active version when its entry changed, keeping previous", async () => {
+		const svc = service();
+		await three(svc);
+		const entry = bin("claude-code", "3.0.0", `claude${EXE}`);
+		await writeFile(entry, "tampered");
+		resolve.mockClear();
+
+		await svc.repair("claude-code");
+
+		expect(resolve.mock.calls).toEqual([["claude-code", "3.0.0"]]);
+		expect(await readFile(entry, "utf8")).toBe("claude 3.0.0");
+		expect(await state("claude-code")).toEqual({
+			active: "3.0.0",
+			previous: "2.0.0",
+		});
+		expect(children(bin("claude-code"))).toEqual([
+			"2.0.0",
+			"3.0.0",
+			"state.json",
+		]);
+	});
+
+	it("repair downloads nothing when the entry still matches", async () => {
+		const svc = service();
+		await installedV1(svc);
+		resolve.mockClear();
+
+		await svc.repair("claude-code");
+
+		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it("remove deletes that component's copies and leaves the others", async () => {
+		const svc = service();
+		await installedV1(svc);
+		npm("opencode", "1.19.6", [{ name: `bin/opencode${EXE}`, body: "o" }]);
+		await svc.install("opencode", "1.19.6");
+
+		await svc.remove("claude-code");
+
+		expect(existsSync(bin("claude-code"))).toBe(false);
+		expect(await state("opencode")).toEqual({
+			active: "1.19.6",
+			previous: null,
+		});
+	});
+});
+
+describe("profiles", () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("install, update, a failed update, rollback, repair and remove leave instance homes and ~/.claude byte-identical", async () => {
+		const user = join(sandbox, "user");
+		vi.stubEnv("HOME", user);
+		vi.stubEnv("USERPROFILE", user);
+		const profiles = [
+			join(user, ".claude", ".credentials.json"),
+			join(user, ".codex", "auth.json"),
+			join(home, "agents", "instances", "one", "home", "auth.json"),
+		];
+		for (const path of profiles) {
+			await mkdir(dirname(path), { recursive: true });
+			await writeFile(path, `secret at ${path}`);
+		}
+		const kept = async () => ({
+			user: await snapshot(user),
+			instances: await snapshot(join(home, "agents", "instances")),
+		});
+		const before = await kept();
+		const svc = service();
+
+		await installedV1(svc);
+		claudeArchive("2.0.0");
+		await svc.install("claude-code", "2.0.0");
+		claudeArchive("3.0.0");
+		qualify.mockRejectedValueOnce(new AgentInstallError("version"));
+		await refuses(svc.install("claude-code", "3.0.0"), "version");
+		await svc.rollback("claude-code");
+		await writeFile(bin("claude-code", "1.0.0", `claude${EXE}`), "tampered");
+		await svc.repair("claude-code");
+		await svc.remove("claude-code");
+
+		expect(await kept()).toEqual(before);
+	});
+});
+
+/** Logical bytes of every file under a component's folder. */
+const logicalBytes = async (component: string) =>
+	Object.values(await snapshot(bin(component))).reduce(
+		(sum, body) => sum + Buffer.from(body, "base64").length,
+		0,
+	);
+
+describe("status", () => {
+	const absent = {
+		active: null,
+		previous: null,
+		newest: null,
+		phase: "idle",
+		sizeOnDisk: 0,
+	};
+
+	it("reports a component that was never installed as idle and empty", async () => {
+		expect((await service().status())["claude-code"]).toEqual(absent);
+	});
+
+	it("reports active, previous, a null newest without a channel, and the logical bytes held", async () => {
+		const svc = service();
+		await installedV1(svc);
+		claudeArchive("2.0.0");
+		await svc.install("claude-code", "2.0.0");
+
+		const status = await svc.status();
+
+		expect(status["claude-code"]).toEqual({
+			active: "2.0.0",
+			previous: "1.0.0",
+			newest: null,
+			phase: "idle",
+			sizeOnDisk: await logicalBytes("claude-code"),
+		});
+		expect(status.opencode).toEqual(absent);
+	});
+
+	it("reports downloading while the artifact is still arriving", async () => {
+		const svc = service();
+		await installedV1(svc);
+		const controller = new AbortController();
+		const arrived = new Promise<void>((done) => stalled.set("/slow.tar", done));
+		artifacts.set("claude-code@2.0.0", {
+			kind: "archive",
+			url: `${origin}/slow.tar`,
+			format: "tar",
+		});
+		const run = refusal(
+			svc.install("claude-code", "2.0.0", controller.signal),
+		);
+		await arrived;
+
+		const seen = (await svc.status())["claude-code"];
+		controller.abort();
+		await run;
+
+		expect([seen.phase, seen.active]).toEqual(["downloading", "1.0.0"]);
+	});
+
+	it("reports checking while the staged copy is being qualified", async () => {
+		const svc = service();
+		await installedV1(svc);
+		claudeArchive("2.0.0");
+		let seen: unknown[] = [];
+		qualify.mockImplementation(async () => {
+			const now = (await svc.status())["claude-code"];
+			seen = [now.phase, now.active];
+		});
+
+		await svc.install("claude-code", "2.0.0");
+
+		expect(seen).toEqual(["checking", "1.0.0"]);
+		expect((await svc.status())["claude-code"].phase).toBe("idle");
+	});
+
+	it("reports a failed install with its code, keeps the active version, and clears it on success", async () => {
+		const svc = service();
+		await installedV1(svc);
+		claudeArchive("2.0.0");
+		qualify.mockRejectedValueOnce(new AgentInstallError("version"));
+		await refuses(svc.install("claude-code", "2.0.0"), "version");
+
+		expect((await svc.status())["claude-code"]).toEqual({
+			active: "1.0.0",
+			previous: null,
+			newest: null,
+			phase: "failed",
+			error: "version",
+			sizeOnDisk: await logicalBytes("claude-code"),
+		});
+
+		await svc.install("claude-code", "2.0.0");
+		expect((await svc.status())["claude-code"]).toEqual({
+			active: "2.0.0",
+			previous: "1.0.0",
+			newest: null,
+			phase: "idle",
+			sizeOnDisk: await logicalBytes("claude-code"),
+		});
+	});
+});
+
+describe("sweep", () => {
+	async function folder(path: string, minutesOld: number) {
+		await mkdir(path, { recursive: true });
+		await writeFile(join(path, "part"), "left over");
+		const when = new Date(Date.now() - minutesOld * 60_000);
+		await utimes(join(path, "part"), when, when);
+		await utimes(path, when, when);
+	}
+
+	it("removes only agents-* and .staging-* folders older than an hour", async () => {
+		const svc = service();
+		await installedV1(svc);
+		const tmp = join(home, "tmp");
+		await folder(join(tmp, "agents-old"), 120);
+		await folder(join(tmp, "agents-young"), 50);
+		await folder(join(tmp, "unrelated-old"), 120);
+		await folder(bin("claude-code", ".staging-old"), 120);
+		await folder(bin("claude-code", ".staging-young"), 50);
+
+		await svc.sweep();
+
+		expect(children(tmp)).toEqual(["agents-young", "unrelated-old"]);
+		expect(children(bin("claude-code"))).toEqual([
+			".staging-young",
+			"1.0.0",
+			"state.json",
+		]);
+	});
+
+	it("retries pruning a version left behind, keeping active and previous however old", async () => {
+		const svc = service();
+		await installedV1(svc);
+		claudeArchive("2.0.0");
+		await svc.install("claude-code", "2.0.0");
+		await folder(bin("claude-code", "0.9.0"), 120);
+		const when = new Date(Date.now() - 120 * 60_000);
+		for (const v of ["1.0.0", "2.0.0"])
+			await utimes(bin("claude-code", v), when, when);
+		const before = await stateBytes("claude-code");
+
+		await svc.sweep();
+
+		expect(children(bin("claude-code"))).toEqual([
+			"1.0.0",
+			"2.0.0",
+			"state.json",
+		]);
+		expect(await stateBytes("claude-code")).toBe(before);
+	});
+});
+
+describe("a corrupt .complete", () => {
+	const marker = (version: string) => bin("claude-code", version, ".complete");
+
+	/** Points the marker's entry at a copy, with the same bytes, outside the version. */
+	async function escape(version: string) {
+		const outside = join(sandbox, "external");
+		await writeFile(outside, `claude ${version}`);
+		const complete = JSON.parse(await readFile(marker(version), "utf8"));
+		expect(complete.entry).toBe(`claude${EXE}`);
+		complete.entry = relative(bin("claude-code", version), outside).replaceAll(
+			"\\",
+			"/",
+		);
+		await writeFile(marker(version), JSON.stringify(complete));
+		return outside;
+	}
+
+	it("makes repair reinstall when the entry leaves the version, though the outside file's hash matches", async () => {
+		const svc = service();
+		await installedV1(svc);
+		const outside = await escape("1.0.0");
+		resolve.mockClear();
+
+		await svc.repair("claude-code");
+
+		expect(resolve.mock.calls).toEqual([["claude-code", "1.0.0"]]);
+		expect(JSON.parse(await readFile(marker("1.0.0"), "utf8")).entry).toBe(
+			`claude${EXE}`,
+		);
+		expect(await readFile(outside, "utf8")).toBe("claude 1.0.0");
+	});
+
+	it.each(["not JSON", "an entry outside the version"] as const)(
+		"refuses to roll back to a previous version whose marker has %s",
+		async (fault) => {
+			const svc = service();
+			await installedV1(svc);
+			claudeArchive("2.0.0");
+			await svc.install("claude-code", "2.0.0");
+			if (fault === "not JSON") await writeFile(marker("1.0.0"), "{not json");
+			else await escape("1.0.0");
+			const before = await stateBytes("claude-code");
+
+			await refuses(svc.rollback("claude-code"), "rollback");
+			expect(await stateBytes("claude-code")).toBe(before);
+		},
+	);
+});

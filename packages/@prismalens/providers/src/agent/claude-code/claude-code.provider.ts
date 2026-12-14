@@ -72,6 +72,16 @@ export const claudeCode = defineAgent({
 		],
 	},
 	facts: {
+		managed: {
+			adapter: "claude-agent-acp",
+			channel: {
+				kind: "npm",
+				package: "@anthropic-ai/claude-code",
+				distTag: "latest",
+			},
+			entry: "claude{exe}",
+			env: { DISABLE_UPDATES: "1" },
+		},
 		// claude-agent-acp 0.99.1 handles `/compact` but has no idle self-compaction, and states no cache
 		// lifetime; a later adapter compacts idle sessions before its one-hour cache expires (#1024).
 		cacheTtlMinutes: null,
