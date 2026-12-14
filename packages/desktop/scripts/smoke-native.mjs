@@ -26,6 +26,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { checkTraySmoke } from "./check-tray.mjs";
 import { smokeLifecycle } from "./smoke-lifecycle.mjs";
 
 const [installerArg, outArg] = process.argv.slice(2);
@@ -218,6 +219,7 @@ async function windows() {
 	await rendered((env) =>
 		spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
 	);
+	checkTraySmoke({ check, workspace, exePath: lnkTarget });
 	checkLauncher("after first launch");
 	await smokeLifecycle(lnkTarget, workspace);
 	checkLauncher("after relaunches");

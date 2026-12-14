@@ -1614,8 +1614,36 @@ function connectionTrayItems(): MenuItemConstructorOptions[] {
 }
 
 function buildTray(): void {
-	tray = new Tray(trayIcon());
+	const iconPath = asset(
+		process.platform === "darwin" ? "trayTemplate.png" : "tray.png",
+	);
+	const image = nativeImage.createFromPath(iconPath);
+	if (process.platform === "darwin") image.setTemplateImage(true);
+	const ready = app.isReady();
+	tray = new Tray(image);
 	tray.setToolTip("PrismaLens");
+	if (
+		process.platform === "win32" &&
+		process.env.PRISMALENS_DESKTOP_SMOKE &&
+		process.env.PRISMALENS_DESKTOP_SMOKE_LAUNCHER === "1" &&
+		process.env.PRISMALENS_HOME
+	) {
+		writeFileSync(
+			join(workspaceDir(), "tray-smoke.json"),
+			JSON.stringify({
+				path: iconPath,
+				ready,
+				created: !tray.isDestroyed(),
+				empty: image.isEmpty(),
+				size: image.getSize(),
+				assets: {
+					"tray.png": existsSync(iconPath),
+					"tray@2x.png": existsSync(asset("tray@2x.png")),
+				},
+				bounds: tray.getBounds(),
+			}),
+		);
+	}
 	const refresh = () => {
 		const login = app.getLoginItemSettings().openAtLogin;
 		const status = trayStatus(
@@ -1681,17 +1709,6 @@ function buildTray(): void {
 // `assets/` ships inside the app (build.files); electron-builder's `build/` does not (#745).
 function asset(name: string): string {
 	return fileURLToPath(new URL(`../assets/${name}`, import.meta.url));
-}
-
-function trayIcon() {
-	// macOS tints the one-colour template mark to the menu bar; elsewhere the
-	// coloured tile. Each loads its @2x sibling on HiDPI screens.
-	const mac = process.platform === "darwin";
-	const image = nativeImage.createFromPath(
-		asset(mac ? "trayTemplate.png" : "tray.png"),
-	);
-	if (mac) image.setTemplateImage(true);
-	return image;
 }
 
 function startPolling(): void {
