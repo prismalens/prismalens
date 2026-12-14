@@ -110,7 +110,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # electron-builder 27 downloads the Electron zip into @electron/get's default cache and its toolsets into
+      # electron-builder downloads the Electron zip into @electron/get's default cache and its toolsets into
       # ELECTRON_BUILDER_CACHE; electron_config_cache points Electron's postinstall at that same default (#1434).
       - name: Electron cache folders and key
         id: electron-cache
@@ -341,7 +341,7 @@ jobs:
           platform=$(node -p 'process.platform')
           expected=$(node scripts/release-artifacts.mjs desktop "$version" "$CHANNEL" "$platform")
           printf '%s\n' "$expected" > "$RUNNER_TEMP/desktop-$platform.txt"
-          if [ -n "$RELEASE_TAG" ] && [ "$RUNNER_OS" != macOS ] && grep -q '\.yml$' <<< "$expected" && [ -z "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then
+          if [ -n "$RELEASE_TAG" ] && grep -q '\.yml$' <<< "$expected" && [ -z "$ELECTRON_BUILDER_UPDATE_SIGN_KEY" ]; then
             echo "::error::Set the repository Actions secret ELECTRON_BUILDER_UPDATE_SIGN_KEY to the base64-encoded Ed25519 PKCS#8 private key."
             exit 1
           fi
@@ -403,8 +403,23 @@ jobs:
           path: upload/*
           retention-days: 7
 
+      - name: Check out the last alpha desktop client
+        if: inputs.release-tag == '' && !inputs.verify-release-signing
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0090753eef32a90015e9eda6e992090ab7c0c94b
+          path: .alpha
+          persist-credentials: false
+
+      - name: Compile the alpha desktop against its frozen dependencies
+        if: inputs.release-tag == '' && !inputs.verify-release-signing
+        working-directory: .alpha
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter='@prismalens/desktop...'
+
       - name: Prove signed native updates in both channel directions
-        if: inputs.release-tag == '' && runner.os != 'macOS'
+        if: inputs.release-tag == ''
         env:
           VERIFY_RELEASE_SIGNING: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing }}
           ELECTRON_BUILDER_UPDATE_SIGN_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.verify-release-signing && secrets.ELECTRON_BUILDER_UPDATE_SIGN_KEY || '' }}

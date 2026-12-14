@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 // The native packaging (#1239 (a)): the stamp each artifact carries, the version keys each OS reads,
-// the NSIS uninstaller's file list, the deb's maintainer and its maintainer scripts, and the
-// electron-builder settings the spec pins.
+// the NSIS uninstaller's file list, the deb's maintainer and its maintainer scripts, the
+// electron-builder settings the spec pins, and the update feed's signatures (#1487).
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
@@ -18,7 +19,13 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	canonicalizeForSigning,
+	computeUpdateManifestKeyId,
+	verifyManifestSignatures,
+} from "builder-util-runtime";
 import { describe, expect, it } from "vitest";
+import { parse, stringify } from "yaml";
 import { desktopNames, payload } from "../../../scripts/release-artifacts.mjs";
 import { readAppStamp } from "../src/launcher.ts";
 import {
@@ -32,6 +39,7 @@ import {
 	versionArgs,
 	writeStamp,
 } from "./build-app.mjs";
+import { signFeed } from "./update-signing.mjs";
 
 const pkgDir = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
@@ -61,7 +69,7 @@ describe("writeStamp", () => {
 	});
 
 	it("is packed through extraResources as resources/app-owner.json", () => {
-		expect(pkg.build.fileOptions.extraResources).toContainEqual({
+		expect(pkg.build.extraResources).toContainEqual({
 			from: "build/app-owner.json",
 			to: "app-owner.json",
 		});
@@ -367,10 +375,52 @@ describe("the electron-builder settings the spec pins", () => {
 
 	it("ad-hoc signs the macOS bundle without the hardened runtime and leaves the dmg image unsigned", () => {
 		expect([
-			pkg.build.mac.sign.identity,
-			pkg.build.mac.sign.hardenedRuntime,
+			pkg.build.mac.identity,
+			pkg.build.mac.hardenedRuntime,
+			pkg.build.mac.sign,
 			pkg.build.dmg,
-		]).toEqual(["-", false, { sign: false }]);
+		]).toEqual(["-", false, undefined, { sign: false }]);
+	});
+
+	it("packs exactly the listed files and extra resources, declared directly on build, mac and linux with no fileOptions", () => {
+		expect(pkg.build.files).toEqual(["dist/**", "assets/**", "package.json"]);
+		expect(pkg.build.extraResources).toEqual([
+			{ from: "resources/prismalens.asar", to: "prismalens.asar" },
+			{
+				from: "resources/prismalens.asar.unpacked",
+				to: "prismalens.asar.unpacked",
+			},
+			{ from: "build/app-owner.json", to: "app-owner.json" },
+		]);
+		expect(pkg.build.mac.extraResources).toEqual([
+			{
+				from: "node_modules/electron/dist/LICENSE",
+				to: "LICENSE.electron.txt",
+			},
+			{
+				from: "node_modules/electron/dist/LICENSES.chromium.html",
+				to: "LICENSES.chromium.html",
+			},
+		]);
+		expect(pkg.build.linux.extraResources).toEqual([
+			{ from: "build/icon.png", to: "icon.png" },
+		]);
+		expect(pkg.build.win.extraResources).toBeUndefined();
+		expect(JSON.stringify(pkg.build)).not.toMatch(/fileOptions/);
+	});
+
+	it("pins the stable electron-builder 26.18.1 and electron-updater 6.8.12, and installs that updater", () => {
+		expect([
+			pkg.devDependencies["electron-builder"],
+			pkg.dependencies["electron-updater"],
+		]).toEqual(["26.18.1", "6.8.12"]);
+		const updater = join(
+			pkgDir,
+			"node_modules",
+			"electron-updater",
+			"package.json",
+		);
+		expect(JSON.parse(readFileSync(updater, "utf8")).version).toBe("6.8.12");
 	});
 
 	it("names the deb prismalens-app, with its own maintainer scripts and AppArmor profile, vendor PrismaLens", () => {
@@ -607,6 +657,73 @@ describe("builderEnv", () => {
 		expect(caller).toEqual({
 			BUILD_NUMBER: "7",
 			npm_config_user_agent: "npm/10.9.0 node/v22 linux x64",
+		});
+	});
+});
+
+describe("signFeed", () => {
+	const feed = {
+		version: "0.6.0",
+		files: [{ url: "PrismaLens-Setup.exe", sha512: "c2hhNTEy", size: 123 }],
+		path: "PrismaLens-Setup.exe",
+		sha512: "c2hhNTEy",
+		releaseDate: "2026-12-14T00:00:00.000Z",
+	};
+	const signed = async (count) => {
+		const pairs = Array.from({ length: count }, () =>
+			generateKeyPairSync("ed25519"),
+		);
+		const out = await signFeed(
+			stringify(feed),
+			pairs.map((p) => p.privateKey),
+		);
+		return { pairs, info: parse(out) };
+	};
+	const expected = (key) =>
+		sign(null, Buffer.from(canonicalizeForSigning(feed)), key).toString(
+			"base64",
+		);
+
+	it("signs once per key, in key order, and keeps every other field of the feed", async () => {
+		const { pairs, info } = await signed(2);
+		const { signature, signatures, ...rest } = info;
+		expect(rest).toEqual(feed);
+		expect(signatures).toEqual(
+			pairs.map((p) => ({
+				keyId: computeUpdateManifestKeyId(p.publicKey),
+				signature: expected(p.privateKey),
+			})),
+		);
+		expect(signature).toBe(expected(pairs[0].privateKey));
+	});
+
+	it("is accepted by verifyManifestSignatures for a client trusting either key alone, and by none trusting another", async () => {
+		const { pairs, info } = await signed(2);
+		for (const { publicKey } of pairs)
+			expect(verifyManifestSignatures(info, [publicKey])).toEqual({
+				ok: true,
+				keyId: computeUpdateManifestKeyId(publicKey),
+			});
+		const other = generateKeyPairSync("ed25519").publicKey;
+		expect(verifyManifestSignatures(info, [other])).toEqual({ ok: false });
+		const tampered = {
+			...info,
+			files: [{ ...info.files[0], sha512: "b3RoZXI=" }],
+		};
+		expect(verifyManifestSignatures(tampered, [pairs[0].publicKey])).toEqual({
+			ok: false,
+		});
+	});
+
+	it("leaves a single signature field that a verifier ignoring the signatures list accepts with the first key only", async () => {
+		const { pairs, info } = await signed(2);
+		const { signatures: _, ...legacy } = info;
+		expect(verifyManifestSignatures(legacy, [pairs[0].publicKey])).toEqual({
+			ok: true,
+			keyId: computeUpdateManifestKeyId(pairs[0].publicKey),
+		});
+		expect(verifyManifestSignatures(legacy, [pairs[1].publicKey])).toEqual({
+			ok: false,
 		});
 	});
 });

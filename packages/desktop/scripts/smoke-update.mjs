@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
+	cpSync,
 	createReadStream,
 	existsSync,
 	mkdirSync,
@@ -18,11 +19,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { generateUpdateSigningKeypair } from "builder-util";
+import { verifyManifestSignatures } from "builder-util-runtime";
+import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
 
@@ -34,8 +37,9 @@ const workspace = join(temporary, "workspace");
 const control = join(workspace, "update-smoke.json");
 const pointer = join(temporary, "update-smoke-control.txt");
 const windows = process.platform === "win32";
-const target = windows ? "native" : "appimage";
-const extension = windows ? ".exe" : ".AppImage";
+const mac = process.platform === "darwin";
+const target = windows || mac ? "native" : "appimage";
+const extension = windows ? ".exe" : mac ? ".dmg" : ".AppImage";
 const verifyReleaseSigning = process.env.VERIFY_RELEASE_SIGNING === "true";
 const signingKey = process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
 delete process.env.ELECTRON_BUILDER_UPDATE_SIGN_KEY;
@@ -56,34 +60,91 @@ const server = createServer((request, response) => {
 	else createReadStream(file).pipe(response);
 });
 
-function node(args, env = process.env) {
-	execFileSync(process.execPath, args, { cwd: desktop, stdio: "inherit", env });
-}
-
 function build(version, env) {
-	const pkg = JSON.parse(original);
+	const alpha = !verifyReleaseSigning && version === versions[0];
+	const cwd = alpha
+		? resolve(desktop, "../../.alpha/packages/desktop")
+		: desktop;
+	const manifestPath = join(cwd, "package.json");
+	const pkg = JSON.parse(alpha ? readFileSync(manifestPath, "utf8") : original);
+	const node = (...args) =>
+		execFileSync(process.execPath, ["scripts/build-app.mjs", ...args], {
+			cwd,
+			stdio: "inherit",
+			env,
+		});
+	if (alpha) {
+		assert.equal(pkg.dependencies["electron-updater"], "7.0.0-alpha.16");
+		assert.equal(pkg.devDependencies["electron-builder"], "27.0.0-alpha.17");
+		cpSync(join(desktop, "resources"), join(cwd, "resources"), {
+			recursive: true,
+		});
+		if (mac) {
+			pkg.main = "dist/alpha-dmg.mjs";
+			copyFileSync(join(desktop, "scripts/alpha-dmg.mjs"), join(cwd, pkg.main));
+			copyFileSync(
+				join(desktop, "dist/dmg-update.js"),
+				join(cwd, "dist/dmg-update.js"),
+			);
+		}
+	}
 	pkg.version = version;
-	pkg.build.fileOptions.extraResources.push({
+	const resources = (alpha ? pkg.build.fileOptions : pkg.build).extraResources;
+	resources.push({
 		from: pointer,
 		to: "update-smoke-control.txt",
 	});
-	writeFileSync(packageFile, JSON.stringify(pkg, null, "\t"));
+	writeFileSync(manifestPath, JSON.stringify(pkg, null, "\t"));
 	const out = join(temporary, version);
-	const script = join(desktop, "scripts", "build-app.mjs");
-	node(
-		[
-			script,
-			target,
-			"--channel",
-			version.includes("-nightly.") ? "nightly" : "release",
-			"--out",
-			out,
-		],
-		env,
+	if (alpha && windows) node("dir");
+	const nightly = version.includes("-nightly.");
+	node(target, "--channel", nightly ? "nightly" : "release", "--out", out);
+	const manifest = `${nightly ? "nightly" : "latest"}${windows ? "" : mac ? "-mac" : "-linux"}.yml`;
+	const info = parse(readFileSync(join(out, manifest), "utf8"));
+	const folder = windows
+		? "win-unpacked/resources"
+		: mac
+			? "mac-arm64/PrismaLens.app/Contents/Resources"
+			: "linux-unpacked/resources";
+	const config = parse(
+		readFileSync(join(cwd, "release", folder, "app-update.yml"), "utf8"),
 	);
-	const manifest = `${version.includes("-nightly.") ? "nightly" : "latest"}${windows ? "" : "-linux"}.yml`;
-	assert.match(readFileSync(join(out, manifest), "utf8"), /^signature: \S+/m);
+	const keys = alpha
+		? [config.updateManifestPublicKey].flat()
+		: config.updateManifestPublicKeys;
+	assert.equal(verifyManifestSignatures(info, keys).ok, true);
+	assert.equal(info.version, version);
+	const name = readdirSync(out).find((file) => file.endsWith(extension));
+	const artifact = info.files.find((file) => file.url === name);
+	assert.equal(artifact.size, statSync(join(out, name)).size);
+	assert.equal(
+		artifact.sha512,
+		createHash("sha512")
+			.update(readFileSync(join(out, name)))
+			.digest("base64"),
+	);
 	return out;
+}
+
+function replaceMacApp(image) {
+	const app = join(temporary, "PrismaLens.app");
+	const mount = mkdtempSync(join(temporary, "mnt-"));
+	execFileSync("hdiutil", [
+		"attach",
+		"-readonly",
+		"-nobrowse",
+		"-mountpoint",
+		mount,
+		image,
+	]);
+	try {
+		rmSync(app, { recursive: true, force: true });
+		execFileSync("ditto", [join(mount, "PrismaLens.app"), app]);
+		execFileSync("codesign", ["--verify", "--deep", "--strict", app]);
+	} finally {
+		execFileSync("hdiutil", ["detach", mount]);
+	}
+	return join(app, "Contents/MacOS/PrismaLens");
 }
 
 const digest = (file) =>
@@ -105,7 +166,7 @@ async function update(executable, directory, channel, from, to, previous) {
 			published.set(name, join(release, name));
 	const log = join(temporary, `${channel}.log`);
 	const journey =
-		!windows && channel === "nightly"
+		!windows && !mac && channel === "nightly"
 			? {
 					ready: join(temporary, "backend.json"),
 					restart: join(temporary, "restart"),
@@ -128,6 +189,9 @@ async function update(executable, directory, channel, from, to, previous) {
 	);
 	const env = {
 		...process.env,
+		...(mac && {
+			PRISMALENS_UPDATE_FEED: `http://127.0.0.1:${server.address().port}`,
+		}),
 		APPIMAGE_EXTRACT_AND_RUN: "1",
 	};
 	if (journey) {
@@ -216,16 +280,33 @@ async function update(executable, directory, channel, from, to, previous) {
 			);
 			writeFileSync(journey.finish, "");
 		}
+		if (mac) {
+			await waitFor(
+				"checked disk image and quit",
+				() => reached("verified ") && app.exitCode === 0,
+			);
+			const file = logText().match(/^verified (.+)$/m)?.[1];
+			assert.ok(file?.startsWith(`${workspace}/PrismaLens-`));
+			assert.equal(digest(file), digest(published.get(basename(file))));
+			console.log(
+				"Simulating the user's approved Finder replacement in the disposable directory",
+			);
+			const next = spawn(replaceMacApp(file), [], { env, stdio: "inherit" });
+			await waitFor(
+				"replacement to quit",
+				() => reached(`installed ${to}`) && next.exitCode === 0,
+			);
+		}
 		await waitFor(`the updated app to start at ${to}`, () =>
 			reached(`installed ${to}`),
 		);
 		assert.match(
 			logText(),
 			new RegExp(
-				`running ${from.replaceAll(".", "\\.")} \\(native-${windows ? "nsis" : "appimage"}\\)`,
+				`running ${from.replaceAll(".", "\\.")} \\(native-${windows ? "nsis" : mac ? "dmg" : "appimage"}\\)`,
 			),
 		);
-		if (!windows)
+		if (!windows && !mac)
 			assert.equal(
 				digest(executable),
 				digest(published.get(basename(executable))),
@@ -276,15 +357,13 @@ try {
 		}),
 	);
 	writeFileSync(pointer, control);
-	const cli = resolve(
-		dirname(createRequire(packageFile).resolve("electron-builder")),
-		"../cli.js",
-	);
 	if (verifyReleaseSigning) {
 		assert.ok(windows, "Release signing proof requires Windows");
 		assert.ok(signingKey, "Missing ELECTRON_BUILDER_UPDATE_SIGN_KEY");
 	} else {
-		node([cli, "create-update-key", "--out", key]);
+		writeFileSync(key, generateUpdateSigningKeypair().privateKeyPem, {
+			mode: 0o600,
+		});
 	}
 	const env = {
 		...process.env,
@@ -298,23 +377,7 @@ try {
 	const [stable, nightly, nextStable] = (() => {
 		try {
 			const builds = verifyReleaseSigning ? versions.slice(0, 2) : versions;
-			return builds.map((version) => {
-				if (verifyReleaseSigning) {
-					// The next build replaces the installer that the old manifest refers to.
-					for (const name of ["latest.yml", "nightly.yml"])
-						rmSync(join(desktop, "release", name), { force: true });
-				}
-				const out = build(version, env);
-				if (verifyReleaseSigning)
-					node([
-						cli,
-						"verify",
-						"release",
-						"-c.win.sign=false",
-						"-c.win.verifyUpdateCodeSignature=false",
-					]);
-				return out;
-			});
+			return builds.map((version) => build(version, env));
 		} finally {
 			rmSync(key, { force: true });
 		}
@@ -331,7 +394,8 @@ try {
 				stdio: "inherit",
 			});
 			executable = join(installed, "PrismaLens.exe");
-		} else {
+		} else if (mac) executable = replaceMacApp(join(stable, filename));
+		else {
 			executable = join(temporary, filename);
 			copyFileSync(join(stable, filename), executable);
 			chmodSync(executable, 0o755);

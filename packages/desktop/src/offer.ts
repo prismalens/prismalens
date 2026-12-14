@@ -60,6 +60,7 @@ export async function openUpdateOffer(
 		showCommand: (command: string, offer: Update | null) => Promise<boolean>;
 		copyCommand: (command: string) => void;
 		openExternal: (url: string) => Promise<void>;
+		downloadDmg?: (image: NonNullable<Update["dmg"]>) => Promise<void>;
 	},
 	after?: () => void,
 ): Promise<void> {
@@ -75,6 +76,7 @@ export async function openUpdateOffer(
 			}
 		} else if (fresh && fresh.channel !== io.channel())
 			await openUpdateOffer(fresh, false, io);
+		else if (fresh?.dmg && io.downloadDmg) await io.downloadDmg(fresh.dmg);
 		else await io.openExternal(fresh?.url ?? action.url);
 	}
 	after?.();

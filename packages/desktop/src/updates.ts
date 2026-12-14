@@ -1,7 +1,7 @@
 ﻿// SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	type AppOwner,
@@ -10,12 +10,15 @@ import {
 	type UpdateChannel,
 } from "@prismalens/config";
 import {
-	AppImageUpdater,
-	autoUpdater,
-	DebUpdater,
-	NsisUpdater,
-} from "electron-updater";
+	type UpdateInfo,
+	verifyManifestSignatures,
+} from "builder-util-runtime";
+import electronUpdater from "electron-updater";
+import { parse } from "yaml";
+import { type DiskImage, diskImage } from "./dmg-update.js";
 import { rememberPendingUpdate, updaterCache } from "./pending-update.js";
+
+const { AppImageUpdater, DebUpdater, NsisUpdater } = electronUpdater;
 
 const github = {
 	provider: "github",
@@ -35,17 +38,37 @@ export type Update = {
 	version: string;
 	channel: UpdateChannel;
 	url: string;
+	dmg?: DiskImage;
 	download?: Promise<DownloadedUpdate | null>;
 };
 
 export type UpdateCheck =
 	| { kind: "found"; update: Update }
 	| { kind: "none" }
-	| { kind: "failed" };
+	| { kind: "failed"; reason?: string };
+
+function signatureError(info: UpdateInfo, config: string): string | null {
+	if (!info.signature && !info.signatures?.length)
+		return "Missing update signature.";
+	try {
+		const { updateManifestPublicKeys } = parse(readFileSync(config, "utf8"));
+		if (
+			Array.isArray(updateManifestPublicKeys) &&
+			verifyManifestSignatures(info, updateManifestPublicKeys).ok
+		)
+			return null;
+	} catch (error) {
+		console.warn("Could not verify update metadata", error);
+	}
+	return "Invalid update signature.";
+}
 
 let checkTail: Promise<unknown> = Promise.resolve();
 let installTail: Promise<unknown> = Promise.resolve();
-let nativeUpdater: NsisUpdater | AppImageUpdater | undefined;
+let nativeUpdater:
+	| electronUpdater.NsisUpdater
+	| electronUpdater.AppImageUpdater
+	| undefined;
 let downloadGeneration = 0;
 export function checkUpdate(
 	owner: AppOwner,
@@ -72,7 +95,8 @@ async function check(
 ): Promise<UpdateCheck> {
 	const entry = installOwnerEntry(owner);
 	const target = entry.selfUpdate;
-	const configured = existsSync(join(process.resourcesPath, "app-update.yml"));
+	const config = join(process.resourcesPath, "app-update.yml");
+	const configured = existsSync(config);
 	const canInstall =
 		configured &&
 		((target === "nsis" && process.platform === "win32") ||
@@ -89,11 +113,10 @@ async function check(
 			: process.platform === "linux"
 				? new DebUpdater()
 				: process.platform === "darwin"
-					? autoUpdater
+					? electronUpdater.autoUpdater
 					: new NsisUpdater());
 	updater.autoDownload = false;
 	updater.autoRunAppAfterInstall = false;
-	updater.crossOriginHeaders = () => [];
 	updater.disableDifferentialDownload = updater instanceof NsisUpdater;
 	const discover = (selected: UpdateChannel) => {
 		updater.allowPrerelease = selected === "nightly";
@@ -131,18 +154,41 @@ async function check(
 			return { kind: "failed" };
 		const { version } = result.updateInfo;
 		if (!result.isUpdateAvailable) return { kind: "none" };
+		if (canInstall || owner === "native-dmg") {
+			const reason = signatureError(result.updateInfo, config);
+			if (reason) return { kind: "failed", reason };
+		}
+		const dmg =
+			owner === "native-dmg" ? diskImage(result.updateInfo, UPDATE_FEED) : null;
+		if (owner === "native-dmg" && !dmg)
+			return {
+				kind: "failed",
+				reason: "No matching disk image in the signed update.",
+			};
 		const generation = canInstall && download ? ++downloadGeneration : null;
-		if (generation !== null) updater.autoInstallEvent = "manual";
+		// v6 registers its quit handler synchronously after update-downloaded, then checks the flag again at quit.
+		const registerQuit = () => {
+			updater.autoInstallOnAppQuit = true;
+		};
+		if (generation !== null) {
+			updater.autoInstallOnAppQuit = false;
+			updater.once("update-downloaded", registerQuit);
+		}
 		return {
 			kind: "found",
 			update: {
 				version,
 				channel,
+				...(dmg && { dmg }),
 				url: `https://github.com/${github.owner}/${github.repo}/releases/tag/v${version}`,
 				...(generation !== null && {
 					download: updater
 						.downloadUpdate()
-						.then(({ updateFile }) => {
+						.finally(() => {
+							updater.removeListener("update-downloaded", registerQuit);
+							updater.autoInstallOnAppQuit = false;
+						})
+						.then(([updateFile]) => {
 							const cache = updaterCache();
 							if (dirname(updateFile) === join(cache, "pending"))
 								rememberPendingUpdate(cache, version);
@@ -156,14 +202,11 @@ async function check(
 										if (generation === downloadGeneration) onFailure?.(error);
 									};
 									updater.once("error", failed);
-									updater.quitAndInstall({
-										isSilent: true,
-										isForceRunAfter: true,
-									});
+									updater.quitAndInstall(true, true);
 								},
 								setInstallOnQuit: (enabled: boolean) => {
 									if (generation === downloadGeneration)
-										updater.autoInstallEvent = enabled ? "onQuit" : "manual";
+										updater.autoInstallOnAppQuit = enabled;
 								},
 							};
 						})
