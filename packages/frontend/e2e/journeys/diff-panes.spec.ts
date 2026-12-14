@@ -353,7 +353,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await serve(page);
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=changes&path=shop:src/app.txt`);
-		// A comment reaches only a box whose editor is up; before that it is dropped with a toast.
+		await page.getByLabel("Reply", { exact: true }).click();
 		await expect(page.getByTestId("composer-input")).toBeVisible();
 		const patch = page.getByTestId("diff-patch");
 		// The highlighted line, not the plain stand-in that covers it until the highlighter is up.
