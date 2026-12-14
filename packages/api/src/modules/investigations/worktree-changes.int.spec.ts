@@ -20,7 +20,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { homeTree } from "@prismalens/config";
 import type { RunWorkspace } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
@@ -606,6 +607,20 @@ describe("readWorktreeChanges (#1020)", () => {
 		expect(repo2.files[0]?.path).toBe("src/retry.ts");
 		expect(repo2.additions).toBe(2);
 		expect(repo2.deletions).toBe(1);
+	});
+
+	it("reads the same changes at the first try after its kept scratch folder was swept", async () => {
+		write(run, { "src/retry.ts": "export const retries = 5;\n", "new.txt": "created\n" });
+		fsHooks.envs = [];
+		const first = await changes();
+		const scratch = fsHooks.envs.map((env) => env.GIT_DIR).find(Boolean) as string;
+		expect([dirname(scratch), basename(scratch).slice(0, 11)]).toEqual([
+			homeTree.tmp(),
+			"pl-changes-",
+		]);
+		rmSync(scratch, { recursive: true });
+
+		await expect(changes()).resolves.toEqual(first);
 	});
 
 	// The repo's config is cached by file stamp, so a change to either file must show (#1197 review).

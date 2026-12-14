@@ -128,7 +128,6 @@ import {
 } from "../../modules/investigations/follow-up-route.js";
 import { compareFor } from "../../modules/investigations/run-views.js";
 import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
-import { snapshotsDirFor } from "../../modules/investigations/worktree-snapshots.js";
 import {
 	CheckoutUnreadable,
 	checkoutRoot,
@@ -2157,14 +2156,7 @@ async function sayInConversation(
 	}
 }
 
-const RUN_WORKSPACE = [
-	"repo",
-	"repos",
-	"unmapped",
-	"home",
-	join("config", "node_modules"),
-	join("config", GATEWAY_RUN_FILE),
-];
+const RUN_WORKSPACE = ["repo", "repos", "unmapped", "home", "config", "gh"];
 
 const SETUP_OUTPUT_TAIL = 64 * 1024;
 
@@ -2300,13 +2292,6 @@ async function clearRunWorkspace(runId: string): Promise<void> {
 			logger.warn(`Failed to remove the run's ${rel}`, e);
 		}
 	}
-	// The diff's snapshots outlive a run only while its worktree is kept (#1101 category 16).
-	try {
-		if (!existsSync(runWorktreeDir(runId)))
-			rmSync(snapshotsDirFor(runId), { recursive: true, force: true });
-	} catch (e) {
-		logger.warn("Failed to remove the run's diff snapshots", e);
-	}
 	setups.delete(runId);
 	unbindRun(runId);
 }
@@ -2326,11 +2311,15 @@ export async function releaseSettledWorkspace(runId: string): Promise<void> {
  * `isLive` (a follow-up left pending) keeps it whatever its retention says.
  */
 export async function sweepRunWorkspaces(
-	opts: Pick<SweepOptions, "isLive" | "isInterrupted"> = {},
+	opts: Pick<SweepOptions, "isLive" | "isInterrupted" | "hasRun"> = {},
 ): Promise<number> {
 	const swept = new Set(await sweepRunWorktrees(opts));
 	const runs = homeTree.stateRuns();
-	if (!existsSync(runs)) return swept.size;
+	if (
+		!lstatSync(dirname(runs), { throwIfNoEntry: false })?.isDirectory() ||
+		!lstatSync(runs, { throwIfNoEntry: false })?.isDirectory()
+	)
+		return swept.size;
 	for (const entry of readdirSync(runs, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
 		if (opts.isLive?.(entry.name) || opts.isInterrupted?.(entry.name)) {
@@ -2345,7 +2334,13 @@ export async function sweepRunWorkspaces(
 			continue;
 		}
 		const dir = join(runs, entry.name);
+		if (
+			existsSync(join(dir, "harness.pid")) ||
+			existsSync(join(dir, "harness.left"))
+		)
+			continue;
 		if (RUN_WORKSPACE.some((rel) => existsSync(join(dir, rel)))) {
+			if (opts.hasRun && !(await opts.hasRun(entry.name))) continue;
 			try {
 				await clearRunWorkspace(entry.name);
 				swept.add(entry.name);

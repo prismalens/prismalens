@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { defineCommand } from "citty";
+import { assertKnownFlags } from "./flags.js";
+import { HOME_FLAG } from "./home-flag.js";
+
+export async function reportOrphans(mode: "manual" | "inspect") {
+	const { cleanFromCli } = await import("@prismalens/api/clean");
+	const { bytes, skipped } = await cleanFromCli(mode);
+	const discard =
+		process.platform === "win32"
+			? "To discard it, run in PowerShell:"
+			: "To discard it:";
+	for (const { path, command } of skipped)
+		console.log(
+			`Kept ${path} with local changes or unpushed commits. ${discard} ${command}`,
+		);
+	return bytes;
+}
+
+export default defineCommand({
+	meta: {
+		name: "clean",
+		description:
+			"Clear caches, old temporary files and excess backups without prompting.",
+	},
+	args: { home: HOME_FLAG },
+	async run({ args, cmd }) {
+		assertKnownFlags(args, cmd);
+		const bytes = await reportOrphans("manual");
+		console.log(`Freed ${bytes} bytes.`);
+	},
+});

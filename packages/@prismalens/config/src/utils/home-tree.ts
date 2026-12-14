@@ -6,11 +6,27 @@
  * `home.json` is always the first file in it; `scripts/check-home-joins.mjs` keeps writers here.
  */
 
+import { execFile } from "node:child_process";
 import { type Dirent, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { open, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ensureAppDataDir } from "./app-data.js";
-import { openHome } from "./home-marker.js";
+import {
+	type CleanMode,
+	cleanHomeCaches,
+	cleanRunFiles,
+	type RunClass,
+	removeEntry,
+} from "./home-clean.js";
+import { openHome, readHomeMarker } from "./home-marker.js";
+
+export {
+	cleanHomeCaches,
+	cleanRunFiles,
+	deleteRunData,
+	type RunClass,
+} from "./home-clean.js";
 
 const at = (...parts: string[]): string => join(ensureAppDataDir(), ...parts);
 const browser = (kind: "web" | "desktop"): string => {
@@ -56,8 +72,8 @@ export const homeTree = {
 	dataRuns: (id?: string): string =>
 		id === undefined ? at("data", "runs") : at("data", "runs", id),
 	/** `H/state/runs[/<id>]`: the run's agent config, home, gh and harness receipts. */
-	stateRuns: (id?: string): string =>
-		id === undefined ? at("state", "runs") : at("state", "runs", id),
+	stateRuns: (id?: string, home = ensureAppDataDir()): string =>
+		join(home, "state", "runs", id ?? ""),
 	/** `H/data/snapshots`: git snapshot stores, one folder per run. */
 	snapshots: (): string => at("data", "snapshots"),
 	/** `H/data/browser/web/<instanceId>`: the built-in browser's Playwright profile. */
@@ -73,7 +89,7 @@ export const homeTree = {
 	/** `H/repos`: bare mirrors of URL sources. */
 	repos: (): string => at("repos"),
 	/** `H/worktrees`: the default root of run checkouts. */
-	worktrees: (): string => at("worktrees"),
+	worktrees: (home = ensureAppDataDir()): string => join(home, "worktrees"),
 	/** `H/cache/images`. */
 	imageCache: (): string => at("cache", "images"),
 };
@@ -100,6 +116,20 @@ export function backupsNewestFirst(
 }
 
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+function excludeTransientFiles(home: string): void {
+	if (process.platform !== "darwin") return;
+	const dirs = ["cache", "tmp", "run"]
+		.map((name) => join(home, name))
+		.filter((dir) => entry(dir)?.isDirectory());
+	if (dirs.length)
+		execFile(
+			"/usr/bin/tmutil",
+			["addexclusion", ...dirs],
+			{ timeout: 5000, windowsHide: true },
+			() => {},
+		);
+}
 
 async function capServiceLog(home: string): Promise<number> {
 	const logs = join(home, "logs");
@@ -133,18 +163,36 @@ async function capServiceLog(home: string): Promise<number> {
 	}
 }
 
+export async function cleanHome(
+	home: string,
+	mode: CleanMode,
+	classify: (id: string) => Promise<RunClass>,
+): Promise<number> {
+	if (mode === "inspect") {
+		if (!readHomeMarker(home)) return 0;
+	} else openHome(home);
+	if (mode === "automatic") excludeTransientFiles(home);
+	const retained =
+		mode === "automatic"
+			? await retainHomeFiles(home)
+			: await pruneBackups(home, mode);
+	const now = Date.now();
+	const caches = await cleanHomeCaches(home, mode, now, tmpdir());
+	return retained + caches + (await cleanRunFiles(home, mode, now, classify));
+}
+
 export async function retainHomeFiles(home: string): Promise<number> {
 	let backups: number;
 	let log: number;
 	try {
-		backups = await pruneBackups(home);
+		backups = await pruneBackups(home, "automatic");
 	} finally {
 		log = await capServiceLog(home);
 	}
 	return backups + log;
 }
 
-async function pruneBackups(home: string): Promise<number> {
+async function pruneBackups(home: string, mode: CleanMode): Promise<number> {
 	let freed = 0;
 	const backups = join(home, BACKUPS_DIR);
 	if (
@@ -156,7 +204,7 @@ async function pruneBackups(home: string): Promise<number> {
 		const path = join(backups, name);
 		const backup = entry(path);
 		if (!backup?.isFile()) continue;
-		await unlink(path);
+		if (mode !== "inspect" && !(await removeEntry(path))) continue;
 		freed += backup.size;
 	}
 	return freed;

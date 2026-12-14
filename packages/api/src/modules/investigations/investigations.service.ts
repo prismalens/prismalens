@@ -3,6 +3,7 @@
 
 import { EventEmitter } from "node:events";
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import { deleteRunData, getAppDataDir } from "@prismalens/config";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	CanonicalEvent,
@@ -1259,9 +1260,14 @@ export class InvestigationsService {
 				this.prisma.prDelivery.deleteMany({ where: { investigationId: id } }),
 				this.prisma.investigation.delete({ where: { id } }),
 			]);
-			return true;
 		} catch {
 			return false;
 		}
+		await deleteRunData(getAppDataDir(), id).catch((error) =>
+			this.logger.warn(
+				`Could not remove files for deleted thread ${id}: ${error}`,
+			),
+		);
+		return true;
 	}
 }

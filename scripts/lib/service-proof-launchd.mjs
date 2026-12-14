@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// `pl service` on a real launchd user domain, installed through the npm launcher (#732, #1487): the
-// plist's sh prelude caps service.log in place on every start and execs the launcher, the service
-// answers /health with the stable runtime, and uninstall removes the agent, plist and listener.
+// `pl service` on real launchd, installed through the npm launcher (#732, #1487): health, then
+// service.log capped in place by every start and by the hourly sweep, and an uninstall that
+// removes the agent, plist and listener.
 //   node scripts/lib/service-proof-launchd.mjs <dir-with-app-tarball>
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-	appendFileSync,
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -17,7 +16,6 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createConnection } from "node:net";
@@ -28,14 +26,14 @@ import {
 	prepareLauncher,
 	tarballVersion,
 } from "./launcher-mirror.mjs";
+import {
+	logProof,
+	scratchRoots,
+	until as waitFor,
+} from "./service-proof-log.mjs";
 
 const LABEL = "io.prismalens.server";
 const PORT = 3190;
-const LOG_CAP = 8 * 1024 * 1024;
-// What one start may write on top of a freshly capped log.
-const START_OUTPUT = 1024 * 1024;
-const SEED_BYTES = 4 * LOG_CAP;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 let installed = false;
 const ok = (m) => console.log(`[service] OK   ${m}`);
@@ -68,28 +66,7 @@ const launcherDir = join(work, "launcher-cache");
 const logPath = join(workspace, "logs", "service.log");
 
 // Every ambient root moves under `work`, for this process and (through the shim) the launchd job.
-const scratch = Object.fromEntries(
-	[
-		"HOME",
-		"USERPROFILE",
-		"LOCALAPPDATA",
-		"APPDATA",
-		"TEMP",
-		"TMP",
-		"TMPDIR",
-		"XDG_CONFIG_HOME",
-		"XDG_DATA_HOME",
-		"XDG_CACHE_HOME",
-		"XDG_STATE_HOME",
-		"XDG_RUNTIME_DIR",
-		...Object.keys(process.env).filter((k) => k.startsWith("XDG_")),
-		"CODEX_HOME",
-		"TURBO_CONFIG_DIR_PATH",
-	].map((key) => [key, join(work, "ambient", key)]),
-);
-scratch.USERPROFILE = scratch.HOME;
-scratch.TEMP = scratch.TMP = scratch.TMPDIR;
-for (const path of Object.values(scratch)) mkdirSync(path, { recursive: true });
+const scratch = scratchRoots(work);
 Object.assign(process.env, scratch, { PRISMALENS_HOME: workspace });
 
 const uid = process.getuid();
@@ -138,13 +115,10 @@ const listening = () =>
 		socket.once("error", (e) => resolve(e.code !== "ECONNREFUSED"));
 	});
 
-async function until(what, cond, ms = 120_000) {
-	const deadline = Date.now() + ms;
-	while (!(await cond())) {
-		check(Date.now() < deadline, `timed out: ${what}\n${printed().out}`);
-		await sleep(250);
-	}
-}
+const log = logProof({ work, logPath, ok });
+const { seed, checkCapped } = log;
+const until = (what, cond, ms) =>
+	waitFor(what, cond, { ms, detail: () => printed().out });
 
 async function health() {
 	let body;
@@ -165,7 +139,7 @@ function writeShim() {
 		[
 			"#!/bin/sh",
 			`if [ "$1" = bootstrap ]; then`,
-			...Object.entries(scratch).map(
+			...Object.entries({ ...scratch, NODE_OPTIONS: log.nodeOption }).map(
 				([key, value]) =>
 					`  plutil -replace EnvironmentVariables.${key} -string ${quote(value)} "$3" || exit 1`,
 			),
@@ -187,37 +161,6 @@ function install() {
 		workspace,
 	);
 	check(r.code === 0, `pl service install: ${r.out.slice(-800)}`);
-}
-
-/** Grows the live log past the cap, ending in a marker the capped tail must keep. */
-function seed(name) {
-	const marker = `seed-end ${name} ${Date.now()}`;
-	const { ino } = statSync(logPath);
-	appendFileSync(
-		logPath,
-		`${`${"x".repeat(127)}\n`.repeat(SEED_BYTES / 128)}${marker}\n`,
-	);
-	return { marker, ino };
-}
-
-/** The live log was truncated where it is and appended to; its old tail is in service.log.1. */
-function checkCapped(start, { marker, ino }) {
-	const live = readFileSync(logPath);
-	const old = readFileSync(`${logPath}.1`);
-	check(
-		live.length <= LOG_CAP + START_OUTPUT,
-		`${start}: service.log is ${live.length} bytes`,
-	);
-	check(statSync(logPath).ino === ino, `${start}: service.log was replaced`);
-	check(live.length > 0, `${start}: nothing was appended to service.log`);
-	check(!live.includes(0), `${start}: service.log has a sparse gap`);
-	check(!live.includes(marker), `${start}: service.log was not truncated`);
-	check(
-		old.length <= LOG_CAP,
-		`${start}: service.log.1 is ${old.length} bytes`,
-	);
-	check(old.includes(marker), `${start}: service.log.1 lost the latest lines`);
-	ok(`${start}: capped in place, ${live.length} bytes, tail kept`);
 }
 
 async function restarted(start, seeded, oldPid, trigger) {
@@ -254,10 +197,9 @@ async function crashLoop() {
 	await until(
 		"six restarts of the failing service",
 		() => {
-			const size = statSync(logPath).size;
 			const runs = field("runs") || 0;
-			if (size <= LOG_CAP + START_OUTPUT) capped = true;
-			else check(!capped, `the crash loop grew service.log to ${size} bytes`);
+			if (log.fits()) capped = true;
+			else check(!capped, "the crash loop grew service.log past the cap");
 			// A second oversize mid-loop: a restart, not only the first start, must cap it.
 			if (capped && !reseededAt && runs >= 3) {
 				checkCapped("first crash-loop start", seeded);
@@ -369,6 +311,8 @@ async function main() {
 	await restarted("KeepAlive after kill -9", seeded, pid, () =>
 		process.kill(pid, "SIGKILL"),
 	);
+
+	await log.forcedSweep(() => field("pid"));
 
 	await crashLoop();
 

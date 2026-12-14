@@ -250,7 +250,8 @@ ${bootLog.slice(-4000)}`);
 
 /**
  * Installs the tarball's launcher, boots `pl up` and pairs a device.
- * @param {ReturnType<typeof packedConfig> & { tgz: string }} config
+ * @param {ReturnType<typeof packedConfig> & { tgz: string, env?: Record<string, string> }} config
+ *   `env` applies to every `pl` command once the launcher is installed, not to npm.
  * @param {(message: string) => void} [log]
  * @returns {Promise<Target>}
  */
@@ -293,9 +294,9 @@ export async function openPackedTarget(config, log = console.log) {
 			"--loglevel=error",
 			release.launchers[version],
 		];
-		// npm is a .cmd shim on Windows, which only a shell starts; a shell takes one string.
-		if (WIN)
-			installWithRetry(cmdLine(["npm", ...install]), [], { shell: true });
+		// npm is a .cmd shim on Windows, started by a shell with one string; a quoted bare
+		// "npm" would make the shim look for its own files under the cwd.
+		if (WIN) installWithRetry(`npm ${cmdLine(install)}`, [], { shell: true });
 		else installWithRetry("npm", install);
 
 		const bin = join(prefix, "node_modules", ".bin", WIN ? "pl.cmd" : "pl");
@@ -305,6 +306,8 @@ export async function openPackedTarget(config, log = console.log) {
 			PRISMALENS_INSTALL_DIR: join(prefix, "launcher-cache"),
 		};
 		Object.assign(process.env, launcherEnv);
+		if (config.env)
+			Object.assign(process.env, config.env, { PRISMALENS_HOME: workspace });
 		await warmLauncher(
 			(args) => runLauncher(bin, args, { timeout: 600_000 }),
 			launcherEnv.PRISMALENS_INSTALL_DIR,
@@ -408,6 +411,7 @@ export async function openPackedTarget(config, log = console.log) {
 					body: JSON.stringify(body),
 				}),
 			restart: () => up.restart(),
+			stop: () => up.stop(),
 			cleanup,
 		};
 	} catch (error) {

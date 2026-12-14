@@ -253,7 +253,7 @@ const OUTSIDE = [
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
 	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
 	[
-		/^scripts\/lib\/(service-proof|service-proof-launchd|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
+		/^scripts\/lib\/(service-proof(-launchd|-log)?|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
 	],
 	[
@@ -277,7 +277,10 @@ const OUTSIDE = [
 		/^scripts\/(check-artifact(\.test)?\.mjs|artifact-budgets\.json|packed-smoke\.sh)$/,
 		["ship"],
 	],
-	[/^scripts\/packed-intake\.mjs$/, ["intake"]],
+	[
+		/^scripts\/(packed-intake|packed-layout|lib\/home-layout(\.test)?)\.mjs$/,
+		["intake"],
+	],
 	[
 		/^scripts\/(install-ownership-proof|lib\/install-proof-github)\.mjs$/,
 		["ownership"],

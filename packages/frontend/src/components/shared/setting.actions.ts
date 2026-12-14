@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Link2, RotateCcw } from "lucide-react";
+import { BrushCleaning, Link2, RotateCcw } from "lucide-react";
 import {
 	defineAction,
 	defineObject,
@@ -10,12 +10,14 @@ import {
 import { copyText } from "@/lib/clipboard";
 
 /** One row on a Settings page. */
-export interface SettingCtx {
+export type SettingCtx = {
 	/** A link that lands on the row (Settings search's anchor). */
 	link: string;
-	reset: () => void;
 	facts: Facts<"changed" | "linkable">;
-}
+} & (
+	| { reset: () => void; clearCaches?: never }
+	| { clearCaches: () => Promise<unknown>; reset?: never }
+);
 
 /** The setting object: the context its actions run with and the states they test. */
 export const settingObject = defineObject<SettingCtx, "changed" | "linkable">(
@@ -27,7 +29,16 @@ export const settingReset = defineAction({
 	label: "Reset to default",
 	icon: RotateCcw,
 	when: (f) => !!f.is?.changed,
-	run: (c) => c.reset(),
+	run: (c) => c.reset?.(),
+});
+
+export const settingClearCaches = defineAction({
+	id: "setting.clearCaches",
+	label: "Clear caches",
+	icon: BrushCleaning,
+	placement: "form",
+	target: (ctx) => ctx.link,
+	run: (ctx) => ctx.clearCaches?.(),
 });
 
 export const settingCopyLink = defineAction({

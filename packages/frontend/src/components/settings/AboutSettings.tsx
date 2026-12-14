@@ -2,12 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import type { About, UpdateChannel } from "@prismalens/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
+import { formatValue } from "@/components/overview/impact";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Mono } from "@/components/shared/Mono";
 import { Pool } from "@/components/shared/Row";
@@ -179,6 +181,94 @@ export function resetCommand(about: About): string {
 	return `pl reset --home ${quoted}`;
 }
 
+function StorageRow() {
+	const client = useQueryClient();
+	const options = orpc.runWorkspaces.orphans.queryOptions();
+	const orphans = useQuery({
+		...options,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: false,
+	});
+	const clean = useMutation({
+		meta: { notASave: true },
+		mutationFn: () => orpc.runWorkspaces.clean.call(),
+		onSuccess: async () => {
+			const preview = { queryKey: options.queryKey };
+			await client.cancelQueries(preview);
+			await client.invalidateQueries(preview);
+		},
+	});
+	const status = clean.isPending
+		? "Clearing caches"
+		: clean.isError
+			? "Could not clear caches"
+			: clean.data
+				? clean.data.bytes === 0
+					? "Nothing to clear."
+					: `Freed ${formatValue(clean.data.bytes, "bytes")}`
+				: null;
+	return (
+		<>
+			<SettingRow
+				testId="setting-storage"
+				label={
+					<>
+						Storage
+						<p className="mt-0.5 text-meta font-normal text-text-2">
+							Remove caches, stale temporary files, excess backups and unused
+							clean worktrees. Keep threads and local changes.
+						</p>
+					</>
+				}
+				description={
+					<span>
+						{orphans.isPending
+							? "Checking storage"
+							: orphans.isError
+								? "Could not check storage"
+								: `Can be freed: ${formatValue(orphans.data.bytes, "bytes")}`}
+					</span>
+				}
+				below={
+					status && (
+						<p role="status" className="text-meta text-text-2">
+							{status}
+						</p>
+					)
+				}
+			>
+				<ActionButton
+					action="setting.clearCaches"
+					ctx={{
+						link: "#setting-storage",
+						clearCaches: () => clean.mutateAsync(),
+						facts: {},
+					}}
+					variant="text"
+					data-testid="about-clear-caches"
+				>
+					Clear caches
+				</ActionButton>
+			</SettingRow>
+			{orphans.data?.skipped.map(({ path, command }) => (
+				<SettingRow
+					key={path}
+					label="Kept local changes"
+					description={<Mono>{path}</Mono>}
+					below={
+						<div className="grid min-w-0 gap-1">
+							<p className="text-meta text-text-2">
+								Discard this worktree and its changes:
+							</p>
+							<CommandLine command={command} />
+						</div>
+					}
+				/>
+			))}
+		</>
+	);
+}
+
 /** Where everything is kept, Open folder on the host, and the command that starts over. */
 function WorkspaceRow({ about }: { about: About }) {
 	const { managesPairing: owner } = useOperator();
@@ -215,6 +305,7 @@ function WorkspaceRow({ about }: { about: About }) {
 				)}
 				<CopyButton value={about.workspaceDir} variant="text" />
 			</SettingRow>
+			{owner && <StorageRow />}
 			{about.channel !== "electron" && (
 				<SettingRow
 					label="Start over"

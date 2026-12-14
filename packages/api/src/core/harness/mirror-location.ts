@@ -6,10 +6,11 @@
  * the user names a folder. A folder named before stays known until no workspace uses its
  * copies, so evidence reads and kept worktrees keep working after a move.
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
+import { isManagedMirror } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
 import { gitEnv } from "./git-env.js";
 import { GIT_TIMEOUT_MS, spawnGit } from "./git-spawn.js";
@@ -47,31 +48,53 @@ export function mirrorRoots(): string[] {
 	return [...new Set([mirrorRoot(), ...past])];
 }
 
-/** A `--mirror` clone this product synced (every sync sets the refusing push URL): only those are ever deleted here. */
-function isMirror(dir: string): boolean {
+let registering = 0;
+let registrationEpoch = 0;
+
+export async function registeringMirror<T>(work: () => Promise<T>): Promise<T> {
+	registering++;
+	registrationEpoch++;
 	try {
-		const config = readFileSync(join(dir, "config"), "utf8");
-		return (
-			existsSync(join(dir, "HEAD")) &&
-			/^\s*mirror\s*=\s*true\s*$/m.test(config) &&
-			config.includes("never-push://prismalens")
-		);
-	} catch {
-		return false;
+		return await work();
+	} finally {
+		registering--;
 	}
 }
 
 /** Mirrors sit at `<root>/<host>/<path...>/<name>-<hash>.git`, the path as deep as the URL's; a copy is never walked into. */
 function mirrorsUnder(root: string): string[] {
-	if (!existsSync(root)) return [];
+	if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
 	const out: string[] = [];
 	for (const entry of readdirSync(root, { withFileTypes: true })) {
 		if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
 		const dir = join(root, entry.name);
-		if (entry.name.endsWith(".git") && isMirror(dir)) out.push(dir);
-		else out.push(...mirrorsUnder(dir));
+		if (entry.name.endsWith(".git") && existsSync(join(dir, "HEAD"))) {
+			if (isManagedMirror(dir)) out.push(dir);
+		} else out.push(...mirrorsUnder(dir));
 	}
 	return out;
+}
+
+export async function sweepUnusedMirrors(
+	referenced: () => Promise<ReadonlySet<string>>,
+): Promise<void> {
+	const root = defaultMirrorRoot();
+	if (registering || mirrorRoot() !== root) return;
+	const epoch = registrationEpoch;
+	const mirrors = mirrorsUnder(root);
+	if (!mirrors.length) return;
+	const keep = await referenced();
+	if (epoch !== registrationEpoch || mirrorRoot() !== root) return;
+	for (const mirror of mirrors) {
+		if (keep.has(mirror)) continue;
+		try {
+			const admin = join(mirror, "worktrees");
+			if (existsSync(admin) && readdirSync(admin).length) continue;
+			rmSync(mirror, { recursive: true, force: true, maxRetries: 3 });
+		} catch (error) {
+			logger.warn(`Could not clear the unused copy ${mirror}: ${error}`);
+		}
+	}
 }
 
 /**

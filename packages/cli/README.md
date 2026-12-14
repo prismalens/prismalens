@@ -41,6 +41,7 @@ signs your browser in; there is no account. Set up an agent in
 | `up` | Run PrismaLens as a single process: the API and the app on one port. |
 | `doctor` | Check the machine `pl up` will run on. |
 | `pair` | Print a one-time link that pairs another device. |
+| `clean` | Clear caches, old temporary files and excess backups. Print the bytes freed. |
 | `reset` | Delete the workspace: database, secrets and logs. |
 | `upgrade` | Upgrade PrismaLens the same way it was installed: npm, the installer, Homebrew or Scoop. |
 | `service` | Run PrismaLens in the background for this user (`install`, `status`, `restart`, `uninstall`); Linux and macOS. |

@@ -590,10 +590,14 @@ jobs:
     # the keyless model; `packed-intake-live` below runs it that way.
     #
     # REQUIRED: in `ci-gate`'s `needs` (#920, operator ruling 2026-10-24).
-    name: "Tarball: alert to incident to report, unattended"
+    name: "Tarball: unattended run and home layout (${{ matrix.os }})"
     needs: [pack, changes]
     if: needs.changes.outputs.intake == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -611,11 +615,27 @@ jobs:
           path: tarballs
 
       - name: Prometheus webhook to incident, unattended investigation, and back to resolved
+        if: runner.os == 'Linux'
         env:
           PACKED_INTAKE_AGENT: fake
           PACKED_INTAKE_REPO: fixture
           PRISMALENS_HARNESS: opencode
         run: node scripts/packed-intake.mjs tarballs
+
+      - name: Isolate the packed layout proof
+        shell: bash
+        run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/layout" >> "$GITHUB_ENV"
+
+      - name: Check the installed home after a run and restart
+        env:
+          PACKED_INTAKE_AGENT: fake
+          PACKED_INTAKE_REPO: fixture
+          PRISMALENS_HARNESS: opencode
+          PRISMALENS_HOME: ${{ runner.temp }}/layout/app
+          CODEX_HOME: ${{ runner.temp }}/layout/codex
+          TURBO_CONFIG_DIR_PATH: ${{ runner.temp }}/layout/turbo
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/layout/xdg-run
+        run: node scripts/packed-layout.mjs tarballs
 
   # install.ps1 under Windows PowerShell 5.1, the shell `irm | iex` meets on a default box (#1224).
   installer:

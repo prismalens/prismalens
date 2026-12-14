@@ -24,6 +24,21 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 		...actual,
 		orpc: new Proxy(actual.orpc, {
 			get(target, key, receiver) {
+				if (key === "runWorkspaces")
+					return {
+						clean: {
+							call: storage.clean,
+							mutationOptions: (options: object = {}) => ({
+								mutationFn: () => storage.clean(),
+								...options,
+							}),
+						},
+						orphans: {
+							queryOptions: () => ({ queryKey: ["orphans"] }),
+							queryKey: () => ["orphans"],
+							key: () => ["orphans"],
+						},
+					};
 				if (key !== "settings") return Reflect.get(target, key, receiver);
 				return new Proxy(target.settings, {
 					get(settings, name, settingsReceiver) {
@@ -43,6 +58,16 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 	};
 });
 
+const storage = vi.hoisted(() => ({
+	clean: vi.fn<() => Promise<unknown>>(),
+	invalidate: vi.fn<(filters: unknown) => Promise<void>>(),
+	preview: { bytes: 0 },
+}));
+const SKIPPED = {
+	path: "/data/worktrees/orphan-7",
+	command: "git -C /data/worktrees/orphan-7 status --short",
+};
+
 const about: { current: Record<string, unknown> } = { current: {} };
 const baseAbout = {
 	workspaceDir: "/data/workspace",
@@ -58,15 +83,36 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
-vi.mock("@tanstack/react-query", () => ({
-	useQuery: () => ({ data: about.current, isError: false, refetch: vi.fn() }),
-	useMutation: () => ({
-		mutate: vi.fn(),
-		isPending: false,
-		error: mutation.error,
-	}),
-	useQueryClient: () => ({ setQueryData: vi.fn() }),
-}));
+vi.mock("@tanstack/react-query", async (original) => {
+	const actual = await original<typeof import("@tanstack/react-query")>();
+	const client = new actual.QueryClient();
+	return {
+		...actual,
+		useQuery: (options?: { queryKey?: unknown[]; enabled?: boolean }) => ({
+			data:
+				options?.queryKey?.[0] !== "orphans"
+					? about.current
+					: options.enabled === false
+						? undefined
+						: { bytes: storage.preview.bytes, skipped: [SKIPPED] },
+			isError: false,
+			refetch: vi.fn(),
+		}),
+		// A real mutation, so pending, success and failure follow the call.
+		useMutation: (
+			options: Parameters<typeof actual.useMutation>[0],
+		): unknown => {
+			const real = actual.useMutation(options, client);
+			const isPrefs = JSON.stringify(options.mutationKey)?.includes("prefs");
+			return isPrefs ? { ...real, error: mutation.error } : real;
+		},
+		useQueryClient: () => ({
+			setQueryData: vi.fn(),
+			cancelQueries: vi.fn(async () => {}),
+			invalidateQueries: storage.invalidate,
+		}),
+	};
+});
 
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadFeed: () => ({ data: undefined }),
@@ -93,6 +139,9 @@ beforeEach(() => {
 	owner.current = true;
 	toast.mockClear();
 	mutation.error = null;
+	storage.clean.mockReset();
+	storage.invalidate.mockReset();
+	storage.preview.bytes = 0;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -529,4 +578,118 @@ it("shows the configured update feed and hides it when unset", async () => {
 	expect(container.querySelector('[data-testid="about-update-feed"]')).toBe(
 		null,
 	);
+});
+
+describe("AboutSettings storage", () => {
+	const render = () =>
+		act(async () => root.render(createElement(AboutSettings)));
+	const clearButton = () => {
+		const button = container.querySelector<HTMLButtonElement>(
+			'[data-testid="about-clear-caches"]',
+		);
+		if (!button) throw new Error("no Clear caches button");
+		return button;
+	};
+	const click = () => act(async () => clearButton().click());
+	const settles = (text: string) =>
+		act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+
+	it("offers the owner a Clear caches button that cleans nothing until clicked", async () => {
+		await render();
+		expect(clearButton().textContent).toBe("Clear caches");
+		expect(clearButton().disabled).toBe(false);
+		expect(storage.clean).toHaveBeenCalledTimes(0);
+	});
+
+	it("cleans once and disables the button while pending", async () => {
+		const pending = Promise.withResolvers<unknown>();
+		storage.clean.mockReturnValue(pending.promise);
+		await render();
+		await click();
+		await act(() =>
+			vi.waitFor(() => expect(clearButton().disabled).toBe(true)),
+		);
+		await click();
+		expect(storage.clean.mock.calls).toEqual([[]]);
+		// An unsettled action keeps the workspace's pending admission for later tests.
+		await act(async () => pending.resolve({ bytes: 0, skipped: [] }));
+		await act(() =>
+			vi.waitFor(() => expect(clearButton().disabled).toBe(false)),
+		);
+	});
+
+	const storageRow = (): Element => {
+		const row = container.querySelector("#setting-storage");
+		if (!row) throw new Error("no Storage row");
+		return row;
+	};
+	const leafTexts = () =>
+		Array.from(storageRow().querySelectorAll("*"), (e) => e.textContent);
+
+	it("shows the dry run's size on open, before any click", async () => {
+		storage.preview.bytes = 1_200_000_000;
+		await render();
+		expect(leafTexts()).toContain("Can be freed: 1.2 GB");
+		expect(storage.clean).toHaveBeenCalledTimes(0);
+	});
+
+	it("shows what Clear caches removes and keeps as visible text", async () => {
+		await render();
+		expect(storageRow().textContent).toContain(
+			"Remove caches, stale temporary files, excess backups and unused clean worktrees. Keep threads and local changes.",
+		);
+	});
+
+	it.each([
+		[65, "Freed 65 B"],
+		[1_200_000_000, "Freed 1.2 GB"],
+		[0, "Nothing to clear."],
+	])("after cleaning %i bytes the status is %s", async (bytes, line) => {
+		storage.clean.mockResolvedValue({ bytes, skipped: [] });
+		await render();
+		await click();
+		await act(() =>
+			vi.waitFor(() =>
+				expect(storageRow().querySelector('[role="status"]')?.textContent).toBe(
+					line,
+				),
+			),
+		);
+		expect(storage.clean.mock.calls).toEqual([[]]);
+		expect(container.textContent).not.toContain("Could not clear caches");
+	});
+
+	it("says when the caches could not be cleared", async () => {
+		const failure = new Error("EACCES");
+		storage.clean.mockRejectedValue(failure);
+		// happy-dom has no reportError, which the action path calls on a failure.
+		const reported = vi.fn();
+		vi.stubGlobal("reportError", reported);
+		await render();
+		expect(container.textContent).not.toContain("Could not clear caches");
+		await click();
+		await settles("Could not clear caches");
+		expect(storage.clean.mock.calls).toEqual([[]]);
+		expect(reported.mock.calls).toEqual([[failure]]);
+		expect(container.textContent).not.toContain("Freed");
+	});
+
+	it("shows each skipped orphan's path and command to the owner", async () => {
+		await render();
+		expect(container.textContent).toContain(SKIPPED.path);
+		expect(container.textContent).toContain(SKIPPED.command);
+	});
+
+	it("shows a non-owner no storage controls or orphan details", async () => {
+		owner.current = false;
+		await render();
+		expect(
+			container.querySelector('[data-testid="about-clear-caches"]'),
+		).toBeNull();
+		expect(container.textContent).not.toContain("Clear caches");
+		expect(container.textContent).not.toContain("Can be freed");
+		expect(container.textContent).not.toContain(SKIPPED.path);
+		expect(container.textContent).not.toContain(SKIPPED.command);
+		expect(storage.clean).toHaveBeenCalledTimes(0);
+	});
 });

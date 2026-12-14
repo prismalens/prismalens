@@ -23,6 +23,7 @@ import {
 	repoLabel,
 	shownRepoName,
 } from "../../core/harness/git-credential.js";
+import { registeringMirror } from "../../core/harness/mirror-location.js";
 import {
 	classifySource,
 	displayNameFor,
@@ -102,6 +103,15 @@ export class RepositoriesService {
 		} catch (err) {
 			throw new BadRequestException((err as Error).message);
 		}
+		const register = () => this.registerSource(input, classified);
+		return classified.kind === "url" ? registeringMirror(register) : register();
+	}
+
+	private async registerSource(
+		input: AddRepositorySourceInput,
+		classified: ReturnType<typeof classifySource>,
+	): Promise<Repository> {
+		const serviceId = input.serviceId;
 		let { kind, source } = classified;
 		// A folder is saved as the disk names it, so an alias is the same project (#1020).
 		if (kind === "folder")

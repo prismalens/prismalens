@@ -1303,6 +1303,11 @@ export class DispatchService
 			});
 			const liveIds = new Set(live.map((r) => r.id));
 			const swept = await sweepRunWorkspaces({
+				hasRun: async (id) =>
+					!!(await this.prisma.investigation.findUnique({
+						where: { id },
+						select: { id: true },
+					})),
 				isLive: (id) => liveIds.has(id) || !!boot?.keep.has(id),
 				isInterrupted: (id) => interrupted.has(id),
 			});

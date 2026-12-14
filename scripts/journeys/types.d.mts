@@ -28,6 +28,8 @@ export interface Target {
 	restart(): Promise<void>;
 	/** Skips the wait a restart puts before a run resumes, where the target can. */
 	skipRecoveryDelay?(investigationId: string): Promise<void>;
+	/** Stops PrismaLens for good, keeping its data until `cleanup()`, where the target can. */
+	stop?(): Promise<void>;
 	cleanup(): Promise<void>;
 }
 

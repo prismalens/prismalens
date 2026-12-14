@@ -15,6 +15,7 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { lutimes } from "node:fs/promises";
 import { join } from "node:path";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { homeTree } from "@prismalens/config";
@@ -217,13 +218,18 @@ export class ImagesService implements OnModuleInit {
 				type: string;
 				finalUrl: string;
 			};
-			if (this.now() - meta.at < CACHE_MS && allowedImageUrl(source, ctx))
+			if (this.now() - meta.at < CACHE_MS && allowedImageUrl(source, ctx)) {
+				const file = join(dir, `${id}.bin`);
+				const bytes = readFileSync(file);
+				const used = new Date(this.now());
+				await lutimes(file, used, used).catch(() => {});
 				return {
 					ok: true,
-					bytes: readFileSync(join(dir, `${id}.bin`)),
+					bytes,
 					type: meta.type,
 					finalUrl: meta.finalUrl,
 				};
+			}
 		} catch {
 			// Not cached yet.
 		}

@@ -23,8 +23,29 @@ import {
 } from "../schemas/thread-context.js";
 
 const tags = ["run-workspaces"];
+const storageResult = z.object({
+	bytes: z.number().nonnegative(),
+	skipped: z.array(z.object({ path: z.string(), command: z.string() })),
+});
 
 export const runWorkspacesContract = {
+	clean: oc
+		.route({
+			method: "POST",
+			path: "/settings/run-workspace/clean",
+			summary: "Clear caches and disposable run files. Host only",
+			tags,
+		})
+		.output(storageResult),
+	orphans: oc
+		.route({
+			method: "GET",
+			path: "/settings/run-workspace/orphans",
+			summary: "List orphan worktrees with local changes. Host only",
+			tags,
+		})
+		.output(storageResult),
+
 	get: oc
 		.route({
 			method: "GET",
