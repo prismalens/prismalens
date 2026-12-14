@@ -2,23 +2,183 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import {
 	alive,
 	controller,
 	until,
 } from "../../../scripts/lib/desktop-control.mjs";
+import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 
 const TRAY_SUFFIX = join("resources", "app.asar", "assets", "tray.png");
+const APP_ID = "io.prismalens.desktop";
+
+/** Makes a smoke launch send one native notification once `notification-go` exists. */
+export const NOTIFICATION_ENV = { PRISMALENS_DESKTOP_SMOKE_BALLOON: "1" };
+
+function windowsProbe() {
+	const ps = (script, env) =>
+		execFileSync(
+			resolveWindowsPowerShell(),
+			["-NoProfile", "-NonInteractive", "-Command", script],
+			{ encoding: "utf8", windowsHide: true, env: { ...process.env, ...env } },
+		).trim();
+	return {
+		programs: () => ps("[Environment]::GetFolderPath('Programs')"),
+		shortcut: (path) =>
+			JSON.parse(
+				ps(
+					"$p = $env:PL_LNK; $t = (New-Object -ComObject WScript.Shell).CreateShortcut($p).TargetPath; $f = (New-Object -ComObject Shell.Application).Namespace((Split-Path $p)); $a = $f.ParseName((Split-Path $p -Leaf)).ExtendedProperty('System.AppUserModel.ID'); @{ target = $t; aumid = $a } | ConvertTo-Json -Compress",
+					{ PL_LNK: path },
+				),
+			),
+		localServers: () =>
+			JSON.parse(
+				ps(
+					"$r = 'HKCU:\\Software\\Classes\\CLSID'; $o = @(); if (Test-Path $r) { $o = @(Get-ChildItem $r | ForEach-Object { $s = Join-Path $_.PSPath 'LocalServer32'; if (Test-Path -LiteralPath $s) { @{ key = $_.PSChildName; command = [string](Get-Item -LiteralPath $s).GetValue('') } } }) }; ConvertTo-Json -Compress -InputObject $o",
+				),
+			),
+	};
+}
+
+const canonical = (path) =>
+	(existsSync(path) ? realpathSync.native(path) : path).toLowerCase();
+
+// Names and content hashes only: other apps' entries are compared, never printed.
+function tree(root) {
+	const entries = new Map();
+	for (const entry of readdirSync(root, {
+		recursive: true,
+		withFileTypes: true,
+	})) {
+		const path = join(entry.parentPath, entry.name);
+		entries.set(
+			relative(root, path).replaceAll("\\", "/"),
+			entry.isDirectory()
+				? "folder"
+				: createHash("sha256").update(readFileSync(path)).digest("hex"),
+		);
+	}
+	return entries;
+}
+
+const changes = (from, to) =>
+	[...new Set([...from.keys(), ...to.keys()])]
+		.filter((name) => from.get(name) !== to.get(name))
+		.map((name) => ({
+			name,
+			how: !from.has(name) ? "added" : !to.has(name) ? "removed" : "rewritten",
+		}));
+
+const listed = (list) =>
+	list.map(({ name, how }) => `${how} ${name}`).join(", ") || "none";
+
+/**
+ * Proves a native notification writes nothing to the Start menu and registers no COM server (#1487).
+ * Create it before the launch, `await send()` after it, `verify()` once the app has quit.
+ * `launcher` is this install's shortcut; `setup` names what startup may write before the app is ready.
+ */
+export function notificationProof({
+	check,
+	workspace,
+	exePath,
+	launcher,
+	setup = [],
+	probe = windowsProbe(),
+	readyMs = 150_000,
+	shownMs = 30_000,
+}) {
+	const marker = (name) => join(workspace, `notification-${name}`);
+	for (const name of ["ready", "go", "shown"])
+		rmSync(marker(name), { force: true });
+	const programs = probe.programs();
+	const baseline = { files: tree(programs), servers: probe.localServers() };
+	let ready;
+	const checkShortcut = (stage) => {
+		const present = existsSync(launcher);
+		check(present, `${stage}: the launcher is at ${launcher}`);
+		if (!present) return;
+		const { target, aumid } = probe.shortcut(launcher);
+		check(
+			!!target && canonical(target) === canonical(exePath),
+			`${stage}: ${launcher} opens ${exePath} (${target})`,
+		);
+		check(
+			aumid === APP_ID,
+			`${stage}: its AppUserModelID is ${APP_ID} (${aumid})`,
+		);
+	};
+	const appeared = async (read, ms) => {
+		try {
+			return await until(read, "the notification marker", ms);
+		} catch {
+			return false;
+		}
+	};
+	const shown = () =>
+		existsSync(marker("shown")) ? readFileSync(marker("shown"), "utf8") : null;
+
+	return {
+		async send() {
+			const isReady = await appeared(
+				() => existsSync(marker("ready")),
+				readyMs,
+			);
+			check(isReady, "the app wrote notification-ready");
+			if (!isReady) return;
+			ready = tree(programs);
+			const early = changes(baseline.files, ready).filter(
+				({ name }) => !setup.includes(name),
+			);
+			check(
+				early.length === 0,
+				`startup changed no other Start menu entry (${listed(early)})`,
+			);
+			checkShortcut("before the notification");
+			writeFileSync(marker("go"), "");
+			await appeared(() => shown() === "balloon-show", shownMs);
+			check(
+				shown() === "balloon-show",
+				`notification-shown is balloon-show (${JSON.stringify(shown())})`,
+			);
+		},
+		verify() {
+			const during = changes(ready ?? baseline.files, tree(programs));
+			check(
+				during.length === 0,
+				`the notification wrote nothing to ${programs} (${listed(during)})`,
+			);
+			checkShortcut("after the notification");
+			const exe = canonical(exePath);
+			const own = (servers) =>
+				servers
+					.filter(({ command }) => {
+						const match = /^\s*"([^"]+)"|^\s*(.+?\.exe)/i.exec(command ?? "");
+						const path = match?.[1] ?? match?.[2];
+						return !!path && canonical(path) === exe;
+					})
+					.map(({ key }) => key);
+			const had = new Set(own(baseline.servers));
+			const added = own(probe.localServers()).filter((key) => !had.has(key));
+			check(
+				added.length === 0,
+				`no new COM LocalServer32 points at ${exePath} (${added.join(", ") || "none"})`,
+			);
+		},
+	};
+}
 
 /**
  * Verifies the Windows tray-smoke.json evidence written by Electron before the smoke PNG.

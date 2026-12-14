@@ -1564,6 +1564,27 @@ function openMain(path: string): void {
 }
 
 async function captureSmoke(win: BrowserWindow, path: string): Promise<void> {
+	if (
+		process.platform === "win32" &&
+		process.env.PRISMALENS_DESKTOP_SMOKE_LAUNCHER === "1" &&
+		process.env.PRISMALENS_DESKTOP_SMOKE_BALLOON === "1" &&
+		tray
+	) {
+		const marker = (name: string) =>
+			join(workspaceDir(), `notification-${name}`);
+		writeFileSync(marker("ready"), "");
+		const deadline = Date.now() + 30_000;
+		while (!existsSync(marker("go")) && Date.now() < deadline) await delay(100);
+		if (existsSync(marker("go"))) {
+			tray.once("balloon-show", () =>
+				writeFileSync(marker("shown"), "balloon-show"),
+			);
+			showNotification({ title: "PrismaLens", body: "Report ready" }, "/");
+			const timeout = Date.now() + 12_000;
+			while (!existsSync(marker("shown")) && Date.now() < timeout)
+				await delay(100);
+		}
+	}
 	await new Promise((r) => setTimeout(r, 4_000));
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		try {

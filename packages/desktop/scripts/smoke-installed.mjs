@@ -34,7 +34,11 @@ import { fileURLToPath } from "node:url";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 import { versionArgs } from "./build-app.mjs";
-import { checkTraySmoke } from "./smoke-lifecycle.mjs";
+import {
+	checkTraySmoke,
+	NOTIFICATION_ENV,
+	notificationProof,
+} from "./smoke-lifecycle.mjs";
 
 requireDisposableWindowsRunner();
 const [zipArg, outArg] = process.argv.slice(2);
@@ -217,7 +221,9 @@ const smokeEnv = {
 	PRISMALENS_HOME: workspace,
 	PRISMALENS_TELEMETRY: "off",
 	HOME: home,
-	...(win ? {} : { XDG_DATA_HOME: join(home, ".local", "share") }),
+	...(win
+		? NOTIFICATION_ENV
+		: { XDG_DATA_HOME: join(home, ".local", "share") }),
 };
 let open;
 let winApp = "";
@@ -307,7 +313,18 @@ if (win) {
 		});
 }
 
+const notification = win
+	? notificationProof({
+			check,
+			workspace,
+			exePath: winApp,
+			launcher,
+			// The app's first start adds the AppUserModelID to the installer's shortcut.
+			setup: ["PrismaLens.lnk"],
+		})
+	: null;
 open();
+await notification?.send();
 const deadline = Date.now() + 180_000;
 while (
 	!(existsSync(out) && statSync(out).size > 10_000) &&
@@ -328,12 +345,7 @@ await wait(3000);
 // notifications need to the installer's shortcut, and leaves the installer's entry as it is.
 if (win) {
 	checkTraySmoke({ check, workspace, exePath: winApp });
-	check(
-		powershell(
-			`$s = New-Object -ComObject Shell.Application; $f = $s.Namespace('${join(launcher, "..")}'); $f.ParseName('PrismaLens.lnk').ExtendedProperty('System.AppUserModel.ID')`,
-		) === "io.prismalens.desktop",
-		"the app gave its shortcut the AppUserModelID io.prismalens.desktop",
-	);
+	notification.verify();
 } else if (!mac)
 	check(
 		readFileSync(launcher, "utf8") === entryBefore,

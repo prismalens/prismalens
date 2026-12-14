@@ -27,7 +27,12 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
-import { checkTraySmoke, smokeLifecycle } from "./smoke-lifecycle.mjs";
+import {
+	checkTraySmoke,
+	NOTIFICATION_ENV,
+	notificationProof,
+	smokeLifecycle,
+} from "./smoke-lifecycle.mjs";
 
 requireDisposableWindowsRunner();
 const [installerArg, outArg] = process.argv.slice(2);
@@ -72,7 +77,7 @@ const refuseOver = (present, what) => {
 		);
 };
 
-async function rendered(open) {
+async function rendered(open, notification) {
 	rmSync(out, { force: true });
 	const child = open({
 		...process.env,
@@ -80,7 +85,9 @@ async function rendered(open) {
 		PRISMALENS_DESKTOP_SMOKE_LAUNCHER: "1",
 		PRISMALENS_HOME: workspace,
 		PRISMALENS_TELEMETRY: "off",
+		...(notification ? NOTIFICATION_ENV : {}),
 	});
+	await notification?.send();
 	const deadline = Date.now() + 180_000;
 	while (
 		!(existsSync(out) && statSync(out).size > 10_000) &&
@@ -217,9 +224,17 @@ async function windows() {
 	const lnkTarget = powershell(
 		`(New-Object -ComObject WScript.Shell).CreateShortcut('${ownLnk}').TargetPath`,
 	);
-	await rendered((env) =>
-		spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
+	const notification = notificationProof({
+		check,
+		workspace,
+		exePath: lnkTarget,
+		launcher: ownLnk,
+	});
+	await rendered(
+		(env) => spawn(lnkTarget, [], { env, stdio: "ignore", detached: true }),
+		notification,
 	);
+	notification.verify();
 	checkTraySmoke({ check, workspace, exePath: lnkTarget });
 	checkLauncher("after first launch");
 	await smokeLifecycle(lnkTarget, workspace);
