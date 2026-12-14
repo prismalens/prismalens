@@ -102,6 +102,8 @@ export interface ProbeInput {
 	/** How long to wait after `session/new` for a sign-in the agent pushes on `_auth/status_update`. */
 	authStatusWaitMs?: number;
 	nonInteractive?: boolean;
+	initializeOnly?: boolean;
+	signal?: AbortSignal;
 }
 
 export interface ProbeAccount {
@@ -284,6 +286,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 			detail: oneLine(String((err as Error).message ?? err)),
 		};
 	}
+	const cancel = () => killProcessTree(child, "SIGKILL");
 	let stderr = "";
 	// The tail keeps 2 KB; a fatal launch error is caught as it arrives, before help text pushes it out.
 	let fatal: string | null = null;
@@ -391,6 +394,8 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 	};
 
 	try {
+		input.signal?.addEventListener("abort", cancel, { once: true });
+		input.signal?.throwIfAborted();
 		const init = await race(
 			connection.agent.request(methods.agent.initialize, {
 				protocolVersion: PROTOCOL_VERSION,
@@ -414,6 +419,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		if (detail) return { ...result, detail };
 		result.raw.initialize = init;
 		result.protocolVersion = init.protocolVersion;
+		if (input.initializeOnly) return { ...result, outcome: "answers-acp" };
 		result.authMethods = methodsOf(init.authMethods);
 		if (signedOut(init))
 			return { ...result, outcome: "sign-in-needed", authRequired: true };
@@ -519,6 +525,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 			detail: startFailed() || oneLine(message),
 		};
 	} finally {
+		input.signal?.removeEventListener("abort", cancel);
 		clearTimeout(timer);
 		if (child.exitCode === null && child.signalCode === null)
 			killProcessTree(child, "SIGKILL");

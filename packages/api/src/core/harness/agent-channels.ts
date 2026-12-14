@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+	AgentCompatSchema,
+	bundledAgentCompat,
+	type ComponentId,
+	compareVersions,
+	isNewer,
+	managedComponents,
+} from "@prismalens/config";
+import {
+	acpPlatform,
+	bundledDistributions,
+} from "@prismalens/config/acp-registry";
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { checkPlatform } from "npm-install-checks";
+import pacote from "pacote";
+import { z } from "zod";
+import * as clock from "../clock.js";
+import {
+	AgentInstallError,
+	type Artifact,
+	npmOptions,
+} from "./agent-artifact.js";
+
+interface ChannelOptions {
+	home: string;
+	registry?: string;
+	acpUrl?: string;
+	compatUrl?: string;
+	checksOn: () => boolean | Promise<boolean>;
+}
+type Offer = { version: string; artifact: Artifact };
+const hour = 3_600_000;
+const binary = z.object({
+	archive: z.string().url(),
+	cmd: z.string().min(1),
+	args: z.array(z.string()).default([]),
+	sha256: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/i)
+		.optional(),
+});
+const distribution = z.object({
+	id: z.string(),
+	version: z.string().regex(/^\d[\w.+-]*$/),
+	distribution: z.object({ binary: z.record(z.string(), z.unknown()) }),
+});
+const registry = z.object({ agents: z.array(z.unknown()).min(1) });
+
+async function cacheJson(dir: string, name: string, value: unknown) {
+	const temp = join(dir, `.cache-${randomUUID()}`);
+	await mkdir(dir, { recursive: true });
+	try {
+		await writeFile(temp, JSON.stringify(value), { flag: "wx" });
+		await rename(temp, join(dir, name));
+	} finally {
+		await rm(temp, { force: true });
+	}
+}
+async function json(url: string) {
+	const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw new AgentInstallError("unavailable");
+	}
+	return response.json();
+}
+
+export class AgentChannels {
+	private readonly cache: string;
+	private compatDue = 0;
+	private registryDue = 0;
+	private distributions: unknown[] = bundledDistributions;
+	private reading?: Promise<void>;
+	constructor(private readonly options: ChannelOptions) {
+		this.cache = join(options.home, "cache", "agents");
+	}
+
+	async compatibility() {
+		try {
+			return AgentCompatSchema.parse(
+				JSON.parse(await readFile(join(this.cache, "compat.json"), "utf8")),
+			);
+		} catch {
+			return bundledAgentCompat;
+		}
+	}
+
+	async refresh() {
+		if (!(await this.options.checksOn())) return false;
+		if (clock.now() < this.compatDue) return true;
+		this.compatDue = clock.now() + hour;
+		await json(
+			this.options.compatUrl ??
+				"https://raw.githubusercontent.com/prismalens/prismalens/agent-compat/agent-compat.json",
+		)
+			.then((raw) =>
+				cacheJson(this.cache, "compat.json", AgentCompatSchema.parse(raw)),
+			)
+			.catch(() => undefined);
+		return true;
+	}
+
+	private async archive(id: string, pin?: string): Promise<Offer | null> {
+		const platform = acpPlatform(process.platform, process.arch);
+		if (pin && !/^\d[\w.+-]*$/.test(pin)) return null;
+		const name = `${id}-${platform}-${pin}.json`;
+		if (clock.now() >= this.registryDue) {
+			this.registryDue = clock.now() + hour;
+			this.reading = json(
+				this.options.acpUrl ??
+					"https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json",
+			)
+				.then((raw) => {
+					this.distributions = registry.parse(raw).agents;
+				})
+				.catch(() => undefined);
+		}
+		await this.reading;
+		const item = distribution.safeParse(
+			this.distributions.find(
+				(agent) =>
+					typeof agent === "object" &&
+					agent !== null &&
+					"id" in agent &&
+					agent.id === id,
+			),
+		);
+		const current =
+			item.success && (!pin || item.data.version === pin) ? item.data : null;
+		const version = pin ?? current?.version;
+		if (!version) return null;
+		let result = binary.safeParse(current?.distribution.binary[platform]);
+		if (pin && result.success) await cacheJson(this.cache, name, result.data);
+		else if (pin) {
+			const saved = await readFile(join(this.cache, name), "utf8")
+				.then((text) => JSON.parse(text))
+				.catch(() => null);
+			result = binary.safeParse(saved);
+		}
+		if (!result.success) return null;
+		const { archive: url, ...rest } = result.data;
+		const path = new URL(url).pathname;
+		return {
+			version,
+			artifact: {
+				kind: "archive",
+				url,
+				...rest,
+				format: path.endsWith(".exe")
+					? "exe"
+					: path.endsWith(".zip")
+						? "zip"
+						: "tar",
+			},
+		};
+	}
+
+	private async offer(
+		component: ComponentId,
+		pin?: string,
+		active?: string,
+		baseline = false,
+	): Promise<Offer | null> {
+		const { channel } = managedComponents[component];
+		if (channel.kind === "acp-registry") return this.archive(channel.id, pin);
+		const options = {
+			...(await npmOptions(this.options.registry)),
+			cache: join(this.cache, "npm"),
+			retry: { retries: 0 },
+			timeout: 15000,
+			packumentCache: new Map<string, pacote.Packument>(),
+		};
+		const artifact = (
+			name: string,
+			manifest: Pick<pacote.Manifest, "version" | "dist">,
+		): Artifact => {
+			const { integrity, unpackedSize: size } = manifest.dist;
+			if (!integrity) throw new AgentInstallError("integrity");
+			if (!/^\d[\w.+-]*$/.test(manifest.version))
+				throw new AgentInstallError("unavailable");
+			return {
+				kind: "npm",
+				spec: `${name}@${manifest.version}`,
+				integrity,
+				size,
+				registry: this.options.registry,
+			};
+		};
+		if (channel.kind === "adapters") {
+			const vendor = Object.values(HARNESS_REGISTRY).find(
+				(row) => row.managed?.adapter === component,
+			)?.adapterPackage;
+			if (!vendor) return null;
+			const name = "@prismalens/agent-adapters";
+			const { versions } = await pacote.packument(name, {
+				...options,
+				fullMetadata: true,
+			});
+			for (const key of Object.keys(versions).sort(
+				(left, right) => compareVersions(right, left) ?? 0,
+			)) {
+				const manifest = versions[key] as pacote.Manifest & {
+					prismalens?: { adapters?: Record<string, string> };
+				};
+				const version = manifest.prismalens?.adapters?.[vendor];
+				if (
+					version &&
+					(pin ? version === pin : !active || isNewer(version, active))
+				)
+					return { version, artifact: artifact(name, manifest) };
+			}
+			return null;
+		}
+		const wrapper = await pacote.packument(channel.package, options);
+		const version = pin ?? wrapper["dist-tags"][channel.distTag];
+		const dependencies = wrapper.versions[version]?.optionalDependencies ?? {};
+		for (const [key, range] of Object.entries(dependencies)) {
+			if (/-baseline(?:-musl)?$/.test(key) !== baseline) continue;
+			const spec = range.startsWith("npm:")
+				? range.slice(4)
+				: `${key}@${range}`;
+			if (!/^(?:@[\w.-]+\/)?[\w.-]+@\d[\w.+-]*$/.test(spec)) continue;
+			const manifest = await pacote.manifest(spec, options);
+			try {
+				checkPlatform(manifest);
+			} catch {
+				continue;
+			}
+			return {
+				version,
+				artifact: artifact(spec.slice(0, spec.lastIndexOf("@")), manifest),
+			};
+		}
+		return null;
+	}
+
+	newest(component: ComponentId, active?: string) {
+		return this.offer(component, undefined, active);
+	}
+	async resolve(component: ComponentId, version: string, baseline = false) {
+		const found = await this.offer(component, version, undefined, baseline);
+		if (!found) throw new AgentInstallError("unavailable");
+		return found.artifact;
+	}
+}

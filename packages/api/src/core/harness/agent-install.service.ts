@@ -12,12 +12,18 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, join, relative } from "node:path";
+import { Logger } from "@nestjs/common";
+import { probeAgent, versionOf } from "@prismalens/agent-host";
 import {
 	type ComponentId,
 	homePaths,
 	managedComponents,
 } from "@prismalens/config";
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { shippedAdapter } from "@prismalens/config/harness-selection";
+import { isolateCheck } from "@prismalens/engine";
 import { z } from "zod";
 import * as clock from "../clock.js";
 import {
@@ -26,10 +32,13 @@ import {
 	digest,
 	stageArtifact,
 } from "./agent-artifact.js";
+import type { AgentChannels } from "./agent-channels.js";
 
 export { AgentInstallError };
 
 export interface StagedAgent {
+	args?: string[];
+	tmp?: string;
 	component: ComponentId;
 	version: string;
 	entry: string;
@@ -38,9 +47,90 @@ export interface StagedAgent {
 	signal?: AbortSignal;
 }
 
+export async function qualifyAgent(staged: StagedAgent) {
+	const { component, entry, version, signal } = staged;
+	const row = Object.values(HARNESS_REGISTRY).find(
+		(item) =>
+			item.managed?.cli === component || item.managed?.adapter === component,
+	);
+	if (!row?.managed) throw new AgentInstallError("unavailable");
+	const adapter = row.managed.adapter === component;
+	const script = adapter
+		? entry
+		: row.adapterPackage && shippedAdapter(row.adapterPackage);
+	if (row.adapterPackage && !script) throw new AgentInstallError("unavailable");
+	const home = await mkdtemp(join(staged.tmp ?? tmpdir(), "profile-"));
+	try {
+		const run = {
+			configDir: home,
+			dataDir: home,
+			cwd: home,
+			shipped: !!script,
+			companionPath: adapter ? undefined : entry,
+		};
+		const env: Record<string, string> = {
+			HOME: home,
+			USERPROFILE: home,
+			APPDATA: home,
+			LOCALAPPDATA: home,
+			XDG_CONFIG_HOME: home,
+			XDG_CACHE_HOME: home,
+			XDG_DATA_HOME: home,
+			XDG_STATE_HOME: home,
+			TMP: home,
+			TEMP: home,
+			TMPDIR: home,
+			ELECTRON_RUN_AS_NODE: "1",
+			PATH: [...staged.pathDirs, dirname(entry), process.env.PATH ?? ""].join(
+				delimiter,
+			),
+			...row.acpEnv(run),
+			...staged.env,
+		};
+		for (const key of ["SystemRoot", "ComSpec", "PATHEXT", "WINDIR", "LANG"]) {
+			const value = process.env[key];
+			if (value) env[key] = value;
+		}
+		signal?.throwIfAborted();
+		if (adapter) {
+			const bundled = JSON.parse(
+				await readFile(join(dirname(entry), "bundled.json"), "utf8"),
+			)?.[row.adapterPackage ?? ""];
+			if (bundled?.version !== version || bundled.script !== basename(entry))
+				throw new AgentInstallError("version");
+		} else if ((await versionOf(entry, 5000, env, home, signal)) !== version) {
+			throw new AgentInstallError("version");
+		}
+		const prepared = await isolateCheck(
+			row.managed.cli,
+			{ env, args: staged.args ?? row.acpArgs(run) },
+			{
+				runDir: home,
+				mcp: [],
+				versionOf: async () => (adapter ? null : version),
+			},
+		);
+		signal?.throwIfAborted();
+		const result = await probeAgent({
+			agent: row.managed.cli,
+			command: script ? process.execPath : entry,
+			args: script ? [script, ...prepared.args] : prepared.args,
+			env: prepared.env,
+			cwd: home,
+			initializeOnly: true,
+			signal,
+		});
+		if (!result.raw.initialize)
+			throw new AgentInstallError("qualification", result.detail);
+	} finally {
+		await discard(home);
+	}
+}
+
 interface InstallOptions {
 	home: string;
-	resolve: (component: ComponentId, version: string) => Promise<Artifact>;
+	channels?: AgentChannels;
+	resolve?: (component: ComponentId, version: string) => Promise<Artifact>;
 	qualify: (staged: StagedAgent) => Promise<void>;
 }
 
@@ -188,6 +278,9 @@ async function prune(dir: string, state: State) {
 }
 
 export class AgentInstallService {
+	private readonly latest = new Map<ComponentId, string>();
+	private nextRefresh = 0;
+	private refreshing?: Promise<void>;
 	private readonly busy = new Set<ComponentId>();
 	private readonly progress = new Map<ComponentId, Progress>();
 	private readonly paths;
@@ -221,6 +314,41 @@ export class AgentInstallService {
 		}
 	}
 
+	async onModuleInit() {
+		await this.sweep().catch((error: unknown) =>
+			Logger.warn(
+				`Could not sweep agent copies: ${String(error)}`,
+				AgentInstallService.name,
+			),
+		);
+	}
+
+	refresh() {
+		this.refreshing ??= this.checkChannels().finally(() => {
+			this.refreshing = undefined;
+		});
+		return this.refreshing;
+	}
+
+	private async checkChannels() {
+		const { channels } = this.options;
+		if (
+			!channels ||
+			clock.now() < this.nextRefresh ||
+			!(await channels.refresh())
+		)
+			return;
+		this.nextRefresh = clock.now() + 3_600_000;
+		await Promise.allSettled(
+			components.map(async (component) => {
+				const state = await readState(this.paths.agentBin(component));
+				const offer = await channels.newest(component, state?.active);
+				if (offer) this.latest.set(component, offer.version);
+				else this.latest.delete(component);
+			}),
+		);
+	}
+
 	async status() {
 		const rows = await Promise.all(
 			components.map(async (component) => {
@@ -231,7 +359,7 @@ export class AgentInstallService {
 					{
 						active: state?.active ?? null,
 						previous: state?.previous ?? null,
-						newest: null,
+						newest: this.latest.get(component) ?? null,
 						sizeOnDisk: await bytes(dir),
 						...(this.progress.get(component) ?? { phase: "idle" as const }),
 					},
@@ -273,6 +401,33 @@ export class AgentInstallService {
 		version: string,
 		signal?: AbortSignal,
 	) {
+		try {
+			await this.attempt(dir, component, version, signal);
+		} catch (error) {
+			if (
+				!(error instanceof AgentInstallError) ||
+				!["version", "qualification"].includes(error.code) ||
+				!this.options.channels ||
+				managedComponents[component].channel.kind !== "npm"
+			)
+				throw error;
+			if (signal?.aborted) throw new AgentInstallError("cancelled");
+			const fallback = await this.options.channels
+				.resolve(component, version, true)
+				.catch(() => null);
+			if (signal?.aborted) throw new AgentInstallError("cancelled");
+			if (!fallback) throw error;
+			await this.attempt(dir, component, version, signal, fallback);
+		}
+	}
+
+	private async attempt(
+		dir: string,
+		component: ComponentId,
+		version: string,
+		signal?: AbortSignal,
+		fallback?: Artifact,
+	) {
 		if (!versionName.safeParse(version).success)
 			throw new AgentInstallError("unavailable");
 		const tmpRoot = join(this.paths.home, "tmp");
@@ -282,7 +437,12 @@ export class AgentInstallService {
 		try {
 			signal?.throwIfAborted();
 			const state = await readState(dir);
-			const artifact = await this.options.resolve(component, version);
+			const artifact =
+				fallback ??
+				(await (this.options.resolve?.(component, version) ??
+					this.options.channels?.resolve(component, version)));
+			if (!artifact) throw new AgentInstallError("unavailable");
+			const args = artifact.kind === "archive" ? artifact.args : undefined;
 			signal?.throwIfAborted();
 			await mkdir(dir, { recursive: true });
 			await mkdir(tmpRoot, { recursive: true });
@@ -299,7 +459,14 @@ export class AgentInstallService {
 			this.progress.set(component, { phase: "checking" });
 			const entrySha256 = await digest(files.entry);
 			try {
-				await this.options.qualify({ component, version, ...files, signal });
+				await this.options.qualify({
+					component,
+					version,
+					...files,
+					signal,
+					args,
+					tmp,
+				});
 			} catch (error) {
 				if (error instanceof AgentInstallError) throw error;
 				throw new AgentInstallError("qualification", error);
@@ -307,6 +474,7 @@ export class AgentInstallService {
 			signal?.throwIfAborted();
 			const stagedRoot = staging;
 			const complete = {
+				args,
 				source: artifact.kind,
 				...(artifact.kind === "npm"
 					? { integrity: artifact.integrity }

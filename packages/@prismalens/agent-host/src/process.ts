@@ -68,12 +68,16 @@ export function versionOf(
 	bin: string,
 	timeoutMs = 5_000,
 	env?: NodeJS.ProcessEnv,
+	cwd?: string,
+	signal?: AbortSignal,
 ): Promise<string | null> {
 	return new Promise((resolve) => {
 		let out = "";
 		let child: ChildProcess;
 		try {
 			child = spawnProgram(bin, ["--version"], {
+				cwd,
+				signal,
 				stdio: ["ignore", "pipe", "ignore"],
 				...(env ? { env } : {}),
 			});
