@@ -177,8 +177,9 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 			threadId: target,
 			prompt: PROMPT,
 		});
-		// Twenty simulated minutes, inside the question's thirty-minute wait.
-		vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
+		// Twenty simulated minutes, inside the question's thirty-minute wait. Date stays ahead until the
+		// continuation ends: its job is queued after the reply, and a restored clock would not claim it yet.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date(), shouldAdvanceTime: true });
 		try {
 			vi.setSystemTime(Date.now() + 20 * 60_000);
 			const answered = await asDevice(`${threadPath(target)}/asks/${askId}`, reply);
@@ -188,16 +189,16 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 			});
 			const duplicate = await asDevice(`${threadPath(target)}/asks/${askId}`, reply);
 			expect(duplicate.status).toBe(409);
+
+			const heard = await eventually(() => said(target), (t) => t.includes("Heard:"), "the agent hears", 60_000);
+			await completed(target);
+			expect(heard.slice(heard.indexOf("Heard:")).trimEnd()).toBe(
+				`Heard: The user answered your question (pl_ask_user):\n- ${PROMPT} → Roll back; Add a test; Other: after the deploy freeze`,
+			);
+			expect((await said(target)).split("Heard:")).toHaveLength(2);
 		} finally {
 			vi.useRealTimers();
 		}
-
-		const heard = await eventually(() => said(target), (t) => t.includes("Heard:"), "the agent hears", 60_000);
-		await completed(target);
-		expect(heard.slice(heard.indexOf("Heard:")).trimEnd()).toBe(
-			`Heard: The user answered your question (pl_ask_user):\n- ${PROMPT} → Roll back; Add a test; Other: after the deploy freeze`,
-		);
-		expect((await said(target)).split("Heard:")).toHaveLength(2);
 
 		expect((await pendingFor(decoy)).map((a) => a.askId)).toEqual(decoyBefore);
 		expect(await said(decoy)).not.toContain("Heard");
