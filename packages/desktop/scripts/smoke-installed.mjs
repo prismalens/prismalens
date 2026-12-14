@@ -33,7 +33,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
 import { versionArgs } from "./build-app.mjs";
-import { checkTraySmoke } from "./check-tray.mjs";
+import { checkTraySmoke } from "./smoke-lifecycle.mjs";
 
 const [zipArg, outArg] = process.argv.slice(2);
 if (!zipArg || !outArg)

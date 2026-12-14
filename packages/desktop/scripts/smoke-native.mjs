@@ -26,8 +26,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
-import { checkTraySmoke } from "./check-tray.mjs";
-import { smokeLifecycle } from "./smoke-lifecycle.mjs";
+import { checkTraySmoke, smokeLifecycle } from "./smoke-lifecycle.mjs";
 
 const [installerArg, outArg] = process.argv.slice(2);
 if (!installerArg || !outArg)
