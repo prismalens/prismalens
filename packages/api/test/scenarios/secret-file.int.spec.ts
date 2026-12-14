@@ -264,13 +264,24 @@ describe("A secret delivered as a file (#1365)", () => {
 		await noLeak(runId, value);
 	});
 
-	it("Given a turn holding the file, When the agent's session fails, Then the file is removed", async () => {
+	it("Given a turn holding the file, When the agent's session fails, Then the file is removed and the automatic continuation gets no secret", async () => {
 		const { runId, askId } = await asking("vega", "secret-file-crash");
 		const { value, path } = await deliver(runId, askId);
 		expect(existsSync(path)).toBe(true);
 		releaseRun("CRASHED_KEY_FILE", pl.fakeState);
 		expect(await failure(runId)).toEqual(["harness exited early (code=1 signal=null)"]);
 		await gone(path);
+
+		// PrismaLens continues an exit mid-turn by itself; wait for that turn to end.
+		await finished(runId);
+		expect(await consumed(runId, 2)).toEqual({ path: "", sha256: "missing" });
+		const after = await events(runId);
+		expect(after.flatMap((e) => (e.kind === "error" ? [e.message] : []))).toEqual([
+			"harness exited early (code=1 signal=null)",
+		]);
+		expect(after.flatMap((e) => (e.kind === "run_interrupted" ? [e.reason] : []))).toEqual(["agent_exit"]);
+		expect(existsSync(path)).toBe(false);
+		expect(secretFiles()).toEqual([]);
 		await noLeak(runId, value);
 	});
 
