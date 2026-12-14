@@ -9,6 +9,9 @@ import {
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { LocalDefault } from "./settings.js";
 
+export const ACP_REFUSAL =
+	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
+
 /** Settings → Agent → Unattended turn limit, in minutes; 15 when unset (#1334). */
 export const UNATTENDED_TURN_MINUTES = [5, 15, 30, 60, 120, 240, 480] as const;
 export type UnattendedTurnMinutes = (typeof UNATTENDED_TURN_MINUTES)[number];

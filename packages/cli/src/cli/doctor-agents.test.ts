@@ -15,7 +15,7 @@ vi.mock("@prismalens/api/clean", () => ({ cleanFromCli: async () => ({ bytes: 0,
 afterEach(() => vi.restoreAllMocks());
 
 describe("pl doctor agents (#1486)", () => {
-	it("logs each agent line in order instead of pointing at Settings", async () => {
+	it("logs each agent line in order, then points at Settings", async () => {
 		const log = vi.spyOn(consola, "log").mockImplementation(() => {});
 		for (const level of ["success", "warn", "error"] as const)
 			vi.spyOn(consola, level).mockImplementation(() => {});
@@ -24,7 +24,9 @@ describe("pl doctor agents (#1486)", () => {
 		await doctor.run?.({ args: { _: [] }, cmd: doctor, rawArgs: [] } as never);
 
 		const logged = log.mock.calls.map(([line]) => String(line));
-		expect(logged.filter((l) => l !== "")).toEqual(LINES);
+		expect(logged.filter((l) => l !== "")).toEqual([
+			...LINES,
+			"To add or check a coding agent, open Settings → Agents.",
+		]);
 	});
-
 });

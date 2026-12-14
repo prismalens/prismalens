@@ -143,9 +143,6 @@ export const AgentAccountSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AgentAccount = z.infer<typeof AgentAccountSchema>;
 
-export const ACP_REFUSAL =
-	/^(?:failed to start: )?((?:Unsupported ACP protocol version (-?\d+)|Missing or malformed ACP protocol version); expected (\d+))$/;
-
 const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		ready: z.boolean(),

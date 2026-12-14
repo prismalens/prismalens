@@ -11,6 +11,8 @@ import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
 import { HarnessService } from "./core/harness/harness.service.js";
 import type { PrismaService } from "./core/prisma/prisma.service.js";
 
+vi.setConfig({ testTimeout: 5_000 }); // 3x the slowest, at least 5 s (#1154)
+
 // Only the ACP handshake and the database are faked; no agent is ever launched.
 const probeHarness = vi.hoisted(() => vi.fn());
 vi.mock("@prismalens/engine", async (original) => ({
