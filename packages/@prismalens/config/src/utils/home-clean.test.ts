@@ -15,9 +15,22 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openHome } from "./home-marker.js";
 import { cleanHomeCaches } from "./home-tree.js";
+
+const overlap = vi.hoisted(() => ({ afterStat: null as null | ((path: unknown) => Promise<void>) }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs/promises")>();
+	return {
+		...actual,
+		async lstat(...args: Parameters<typeof actual.lstat>) {
+			const info = await actual.lstat(...args);
+			await overlap.afterStat?.(args[0]);
+			return info;
+		},
+	};
+});
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -40,6 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	overlap.afterStat = null;
 	rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
@@ -193,6 +207,21 @@ describe.each(["manual", "automatic"] as const)("%s clean: temp", (mode) => {
 });
 
 describe.each(["manual", "automatic"] as const)("%s clean: overlap", (mode) => {
+	it("counts zero when another clean removes the inspected file and its parent before unlink", async () => {
+		const dir = join(home, "tmp", "old-dir");
+		const target = file(join(dir, "nested"), 71);
+		age(30 * DAY, target, dir);
+		let competingBytes: number | undefined;
+		overlap.afterStat = async (path) => {
+			if (path !== target) return;
+			overlap.afterStat = null;
+			competingBytes = await cleanHomeCaches(home, mode, NOW, osTemp);
+		};
+
+		const bytes = await cleanHomeCaches(home, mode, NOW, osTemp);
+		expect([bytes, competingBytes, existsSync(dir)]).toEqual([0, 71, false]);
+	});
+
 	it("lets two overlapping cleans of the same nested entries both finish and count each byte once", async () => {
 		const tops = [
 			join(home, "tmp", "old-dir"),
