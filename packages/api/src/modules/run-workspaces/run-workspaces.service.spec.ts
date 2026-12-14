@@ -11,6 +11,8 @@ import {
 	writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import { Logger } from "@nestjs/common";
+import * as config from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceSettings,
@@ -22,6 +24,11 @@ import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
 } from "./run-workspaces.service.js";
+
+vi.mock("@prismalens/config", async (importOriginal) => {
+	const actual = await importOriginal<typeof config>();
+	return { ...actual, ensureAppDataDir: vi.fn(actual.ensureAppDataDir) };
+});
 
 // Mock ../../core/harness/run-worktree.js so no git runs
 vi.mock("../../core/harness/run-worktree.js", () => {
@@ -264,6 +271,29 @@ describe("RunWorkspacesService", () => {
 		expect(statSync(log,{ bigint: true }).ino).toBe(inode);
 		expect(statSync(`${log}.1`).size).toBe(CAP);
 		expect(readFileSync(`${log}.1`).equals(content.subarray(4096))).toBe(true);
+	});
+
+	it("retainFiles() warns and returns 0 when the home cannot be resolved, and a later sweep still runs (#1487)", async () => {
+		const { sweepRunWorktrees } = await import("../../core/harness/run-worktree.js");
+		vi.mocked(sweepRunWorktrees).mockClear();
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		vi.mocked(config.ensureAppDataDir).mockImplementationOnce(() => {
+			throw new Error("EACCES: home refused");
+		});
+		try {
+			await expect(service.retainFiles()).resolves.toBe(0);
+			expect(warn.mock.calls).toEqual([["Could not prune home files: Error: EACCES: home refused"]]);
+
+			const logs = join(process.env.PRISMALENS_HOME as string, "logs");
+			mkdirSync(logs, { recursive: true });
+			writeFileSync(join(logs, "service.log"), Buffer.alloc(8 * 1024 * 1024 + 1));
+			await service.sweep();
+
+			expect(statSync(join(logs, "service.log")).size).toBe(0);
+			expect(sweepRunWorktrees).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("sweep() spares a run a restart interrupted until a follow-up resumed it (#981)", async () => {

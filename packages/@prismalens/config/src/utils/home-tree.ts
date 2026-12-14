@@ -134,7 +134,18 @@ async function capServiceLog(home: string): Promise<number> {
 }
 
 export async function retainHomeFiles(home: string): Promise<number> {
-	let freed = await capServiceLog(home);
+	let backups: number;
+	let log: number;
+	try {
+		backups = await pruneBackups(home);
+	} finally {
+		log = await capServiceLog(home);
+	}
+	return backups + log;
+}
+
+async function pruneBackups(home: string): Promise<number> {
+	let freed = 0;
 	const backups = join(home, BACKUPS_DIR);
 	if (
 		!entry(join(home, "data"))?.isDirectory() ||

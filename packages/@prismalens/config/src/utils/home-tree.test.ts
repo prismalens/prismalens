@@ -16,11 +16,23 @@ import {
 	writeFileSync,
 	writeSync,
 } from "node:fs";
+import type * as FsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openHome } from "./home-marker.js";
 import { backupsNewestFirst, homeTree, retainHomeFiles } from "./home-tree.js";
+
+const disk = vi.hoisted(() => ({ full: "", refused: [] as string[] }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof FsPromises>();
+	const writeFile: typeof actual.writeFile = async (file, data, options) => {
+		if (file !== disk.full) return actual.writeFile(file, data, options);
+		disk.refused.push(disk.full);
+		throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+	};
+	return { ...actual, writeFile };
+});
 
 it("lists only backup files in timestamp order and handles a missing directory", () => {
 	const root = mkdtempSync(join(tmpdir(), "pl-backups-"));
@@ -100,7 +112,11 @@ describe("retainHomeFiles (#1487)", () => {
 		log = join(home, "logs", "service.log");
 		backups = join(home, "data", "backups");
 	});
-	afterEach(() => rmSync(root, { recursive: true, force: true }));
+	afterEach(() => {
+		disk.full = "";
+		disk.refused.length = 0;
+		rmSync(root, { recursive: true, force: true });
+	});
 
 	const backup = (at: number) => `prismalens.a-b.${at}.db`;
 
@@ -187,6 +203,26 @@ describe("retainHomeFiles (#1487)", () => {
 		);
 		expect(await retainHomeFiles(home)).toBe(0);
 		expect(readdirSync(backups)).toHaveLength(7);
+	});
+
+	it("still prunes the fourth and older backups and keeps the live log when writing service.log.1 hits ENOSPC", async () => {
+		mkdirSync(join(home, "logs"), { recursive: true });
+		const content = pattern(CAP + 4);
+		writeFileSync(log, content);
+		mkdirSync(backups, { recursive: true });
+		for (const at of [1000, 2000, 3000, 4000, 5000]) writeFileSync(join(backups, backup(at)), "copy");
+		disk.full = `${log}.1`;
+
+		// It may reject, but only with the disk's error and only after both paths ran.
+		const code = await retainHomeFiles(home).then(
+			() => "resolved",
+			(error: NodeJS.ErrnoException) => error.code,
+		);
+
+		expect(["resolved", "ENOSPC"]).toContain(code);
+		expect(disk.refused).toEqual([`${log}.1`]);
+		expect(readdirSync(backups).sort()).toEqual([3000, 4000, 5000].map(backup));
+		expect(readFileSync(log).equals(content)).toBe(true);
 	});
 
 	it("does not follow a linked backups directory", async () => {

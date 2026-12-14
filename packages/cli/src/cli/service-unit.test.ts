@@ -309,6 +309,7 @@ describe("service log prelude (#1487)", () => {
 		expect(args.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
 		expect(args[2]).toContain("stat -f %z");
 		expect(args[2]).toContain("tail -c 8388608");
+		expect(args[2]).toMatch(/exec "\$@"$/);
 		expect(args[2]).not.toContain(odd.logPath);
 		expect(args.slice(3)).toContain(odd.logPath);
 		expect(args.slice(-odd.program.length)).toEqual(odd.program);

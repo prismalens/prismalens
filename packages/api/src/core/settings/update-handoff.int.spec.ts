@@ -160,16 +160,16 @@ describe("runHandoff log rotation (#1487)", () => {
 		writeFileSync(cfg.logPath, old);
 		writeFileSync(`${cfg.logPath}.1`, "stale");
 		const { d } = deps(() => "0.6.0");
-		const atLaunch: { log: number; rotated: number }[] = [];
+		const atLaunch: { logExists: boolean; rotated: number }[] = [];
 		const size = (p: string) => (existsSync(p) ? statSync(p).size : 0);
 		await runHandoff(cfg, {
 			...d,
 			launch: () => {
-				atLaunch.push({ log: size(cfg.logPath), rotated: size(`${cfg.logPath}.1`) });
+				atLaunch.push({ logExists: existsSync(cfg.logPath), rotated: size(`${cfg.logPath}.1`) });
 				return { exited: () => false, kill: vi.fn() };
 			},
 		});
-		expect(atLaunch).toEqual([{ log: 0, rotated: CAP + 1 }]);
+		expect(atLaunch).toEqual([{ logExists: false, rotated: CAP + 1 }]);
 		expect(readFileSync(`${cfg.logPath}.1`).equals(old)).toBe(true);
 	});
 

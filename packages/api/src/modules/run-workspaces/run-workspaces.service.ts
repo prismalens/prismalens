@@ -123,7 +123,8 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	retainFiles(): Promise<number> {
-		this.retaining ??= retainHomeFiles(ensureAppDataDir())
+		this.retaining ??= Promise.resolve()
+			.then(() => retainHomeFiles(ensureAppDataDir()))
 			.catch((error) => {
 				this.logger.warn(`Could not prune home files: ${error}`);
 				return 0;
