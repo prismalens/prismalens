@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
 import { defineCommand } from "citty";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";

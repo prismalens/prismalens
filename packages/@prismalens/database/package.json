@@ -9,8 +9,8 @@
 	"type": "module",
 	"exports": {
 		"./readonly": {
-			"types": "./dist/src/readonly.d.ts",
-			"import": "./dist/src/readonly.js"
+			"types": "./dist/readonly.d.ts",
+			"import": "./dist/readonly.js"
 		},
 		".": {
 			"types": "./dist/index.d.ts",

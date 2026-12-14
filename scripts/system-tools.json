@@ -16,6 +16,7 @@
 		"systemctl": { "platforms": ["linux"], "args": ["--version"] },
 		"xdg-open": { "platforms": ["linux"], "args": ["--version"] },
 		"launchctl": { "platforms": ["darwin"], "args": ["version"] },
+		"/usr/bin/tmutil": { "platforms": ["darwin"], "args": ["isexcluded", "/"] },
 		"open": {
 			"platforms": ["darwin"],
 			"args": ["-R", "/nonexistent/prismalens-probe"],
