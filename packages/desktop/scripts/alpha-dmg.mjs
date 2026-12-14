@@ -20,6 +20,7 @@ app
 		);
 		report(`running ${app.getVersion()} (native-${kind})`);
 		autoUpdater.autoDownload = false;
+		autoUpdater.crossOriginHeaders = () => [];
 		autoUpdater.channel = "nightly";
 		autoUpdater.allowPrerelease = true;
 		const result = await autoUpdater.checkForUpdates();

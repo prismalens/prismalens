@@ -96,7 +96,7 @@ function electronBuilder(args, keys = []) {
 	delete env.ELECTRON_BUILDER_UPDATE_SIGN_KEY_FILE;
 	if (keys.length) {
 		env.PRISMALENS_UPDATE_PUBLIC_KEYS = JSON.stringify(trustKeys(keys));
-		args.push("-c.afterPack=./scripts/update-signing.mjs");
+		args.push("-c.beforePack=./scripts/update-signing.mjs");
 	}
 	execFileSync(process.execPath, [cli, ...args, "--publish", "never"], {
 		cwd: root,
