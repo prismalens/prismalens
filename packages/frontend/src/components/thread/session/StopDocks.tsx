@@ -207,6 +207,7 @@ interface FailedRun {
 	error?: string | null;
 	failedAt?: string | null;
 	runVersion?: string;
+	adapterPath?: string;
 	cause?: string | null;
 }
 
@@ -215,6 +216,7 @@ export function FailedDock({
 	error,
 	failedAt,
 	runVersion,
+	adapterPath,
 	cause,
 	onRetry,
 	retryHint,
@@ -227,7 +229,8 @@ export function FailedDock({
 	/** A signed-out agent's sign-in command: Sign in opens the terminal to run it (#1101 cat 23). */
 	signIn?: string | null;
 }) {
-	const refusal = agent && protocolRefusal(agent, error, runVersion);
+	const refusal =
+		agent && protocolRefusal(agent, error, runVersion, adapterPath);
 	const recovered =
 		failedAt &&
 		agent?.checked?.outcome === "answers-acp" &&

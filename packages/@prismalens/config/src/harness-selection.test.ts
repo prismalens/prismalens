@@ -3,8 +3,8 @@
 
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { delimiter, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
 	AUTO_READINESS_ORDER,
 	type AutoReadiness,
@@ -396,4 +396,34 @@ describe("binary paths and the local agent (#907)", () => {
 		});
 		expect(s).toMatchObject({ harness: "codex" });
 	});
+});
+
+describe("harnessLaunch of an adapter on PATH (#1489)", () => {
+	it.each([
+		["claude-code", "claude-agent-acp"],
+		["codex", "codex-acp"],
+	] as const)(
+		"%s starts the resolved file, and the bare name under an injected isOnPath",
+		(id, bin) => {
+			const dir = mkdtempSync(join(tmpdir(), "pl-launch-"));
+			try {
+				const file = join(dir, process.platform === "win32" ? `${bin}.cmd` : bin);
+				writeFileSync(file, "");
+				chmodSync(file, 0o755);
+				vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH ?? ""}`);
+				const launch = harnessLaunch(HARNESS_REGISTRY[id]);
+				const command = launch?.command ?? "";
+				expect
+					.soft(process.platform === "win32" ? command.toLowerCase() : command)
+					.toBe(process.platform === "win32" ? file.toLowerCase() : file);
+				expect.soft(launch?.shipped).toBe(false);
+				expect(
+					harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]) })?.command,
+				).toBe(bin);
+			} finally {
+				vi.unstubAllEnvs();
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 });

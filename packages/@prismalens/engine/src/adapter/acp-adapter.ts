@@ -782,7 +782,7 @@ export class AcpAdapter {
 		failure?: RunFailure,
 		reopen?: { kind: ReopenRefusalKind; said: string },
 		refused?: boolean,
-	): CanonicalEvent {
+	): Extract<CanonicalEvent, { kind: "error" }> {
 		return {
 			kind: "error",
 			...this.base(),

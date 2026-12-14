@@ -1796,6 +1796,13 @@ export function ThreadPage({ id }: { id: string }) {
 		plain(lastSaid.text).includes(plain(fullCause))
 			? null
 			: fullCause;
+	const lastError = failedTurn
+		? run.events.findLast((event) => event.kind === "error")
+		: undefined;
+	const refusal =
+		lastError?.kind === "error" && lastError.message === inv.error
+			? lastError.acpRefusal
+			: undefined;
 	const fidelity = inv.report?.fidelity;
 	const failure = {
 		agent:
@@ -1809,8 +1816,12 @@ export function ThreadPage({ id }: { id: string }) {
 				: harness,
 		error: inv.error,
 		failedAt: inv.completedAt,
-		runVersion:
-			fidelity?.harness === inv.harness ? fidelity?.harnessVersion : undefined,
+		adapterPath: refusal?.adapterPath,
+		runVersion: refusal
+			? refusal.version
+			: fidelity?.harness === inv.harness
+				? fidelity?.harnessVersion
+				: undefined,
 		cause,
 	};
 	// A scheduled run with no workspace to go back to runs its schedule again.

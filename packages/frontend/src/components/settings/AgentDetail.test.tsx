@@ -1585,6 +1585,37 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 		},
 	);
 
+	it.each([
+		{
+			id: "claude-code" as const,
+			path: "/opt/adapters/claude-agent-acp",
+			version: "0.9.0",
+			n: 2,
+			sentence:
+				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+		{
+			id: "codex" as const,
+			path: "/opt/adapters/codex-acp",
+			version: null,
+			n: 0,
+			sentence:
+				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+	])(
+		"$id's adapter from PATH (version $version) is named by path, to update or remove",
+		async ({ id, path, version, n, sentence }) => {
+			const raw = `Unsupported ACP protocol version ${n}; expected 1`;
+			const checked = failed(`failed to start: ${raw}`, version);
+			await show(
+				id,
+				checked && { ...checked, adapterPath: path },
+				adapterTested,
+			);
+			expectIncompatible(raw, sentence);
+		},
+	);
+
 	it("a check that got no answer still reads Not responding, with its own detail", async () => {
 		await show(
 			"claude-code",

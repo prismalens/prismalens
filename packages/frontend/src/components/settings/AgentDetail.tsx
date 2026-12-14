@@ -188,7 +188,12 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 	const checked = agent?.checked;
 	const refusal =
 		agent && checked?.outcome === "failed-to-start"
-			? protocolRefusal(agent, checked.detail, checked.version)
+			? protocolRefusal(
+					agent,
+					checked.detail,
+					checked.version,
+					checked.adapterPath,
+				)
 			: null;
 	const rulesNote = agentFacts(id)?.permissionRulesNote;
 	const account = agent ? accountLine(agent) : null;

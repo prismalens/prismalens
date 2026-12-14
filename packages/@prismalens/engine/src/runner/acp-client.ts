@@ -431,6 +431,15 @@ export class AcpRpcError extends Error {
 	}
 }
 
+export class AcpVersionRefused extends Error {
+	constructor(
+		message: string,
+		readonly version?: string,
+	) {
+		super(message);
+	}
+}
+
 export type AcpAgentInfo = Partial<
 	Pick<NonNullable<InitializeResponse["agentInfo"]>, "name" | "version">
 >;
@@ -840,7 +849,11 @@ export class AcpSession {
 		const versionError = acpVersionError(init?.protocolVersion);
 		if (versionError) {
 			await this.close();
-			throw new Error(versionError);
+			const version = init?.agentInfo?.version;
+			throw new AcpVersionRefused(
+				versionError,
+				typeof version === "string" ? version : undefined,
+			);
 		}
 		this.agent = (init?.agentInfo ?? {}) as AcpAgentInfo;
 		this.authMethods = Array.isArray(init?.authMethods)

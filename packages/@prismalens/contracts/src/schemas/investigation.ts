@@ -1455,6 +1455,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			kind: z.literal("error"),
 			...StreamBaseShape,
 			message: z.string(),
+			acpRefusal: z
+				.object({
+					adapterPath: z.string().optional(),
+					version: z.string().optional(),
+				})
+				.optional(),
 			/** The provider stop this error was classified as (#1101); absent for any other failure. */
 			failure: RunFailureSchema.optional(),
 			/** The agent refused to reopen the stored session, so no prompt went out (#1334 L3-04). */

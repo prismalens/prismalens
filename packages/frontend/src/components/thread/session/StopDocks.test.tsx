@@ -679,6 +679,65 @@ describe("FailedDock incompatible ACP protocol (#1489)", () => {
 		);
 	});
 
+	it.each([
+		{
+			name: "Claude Code",
+			shown: agent,
+			adapterPath: "/opt/adapters/claude-agent-acp",
+			runVersion: "0.9.0",
+			n: 2,
+			sentence:
+				"Claude Code's ACP adapter at /opt/adapters/claude-agent-acp (0.9.0) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+		{
+			name: "Codex, version unrecorded",
+			shown: codex,
+			adapterPath: "/opt/adapters/codex-acp",
+			runVersion: undefined,
+			n: 0,
+			sentence:
+				"Codex's ACP adapter at /opt/adapters/codex-acp uses protocol 0; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.",
+		},
+	])(
+		"$name: a run on an adapter from PATH names the run's path, not the current check's",
+		async ({ shown, adapterPath, runVersion, n, sentence }) => {
+			const current = {
+				...shown,
+				checked: shown.checked && {
+					...shown.checked,
+					adapterPath: "/elsewhere/current-adapter",
+				},
+			};
+			await draw({
+				agent: current,
+				error: unsupported(n),
+				adapterPath,
+				runVersion,
+				failedAt: FAILED_AT,
+			});
+			expect.soft(detail()).toBe(sentence);
+			expect(settingsLink()?.textContent).toBe("Agent settings");
+		},
+	);
+
+	it("a run on the shipped adapter is not given the current check's PATH adapter", async () => {
+		await draw({
+			agent: {
+				...agent,
+				checked: agent.checked && {
+					...agent.checked,
+					adapterPath: "/elsewhere/current-adapter",
+				},
+			},
+			error: unsupported(2),
+			runVersion: "0.9.0",
+			failedAt: FAILED_AT,
+		});
+		expect(detail()).toBe(
+			"Claude Code's ACP adapter 0.9.0 uses protocol 2; this PrismaLens supports 1. Update PrismaLens.",
+		);
+	});
+
 	it("an unrelated failure of the same agent keeps its cause and Retry", async () => {
 		const onRetry = vi.fn();
 		await draw({ agent, error: "exit 137", onRetry });

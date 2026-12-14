@@ -48,6 +48,7 @@ export function protocolRefusal(
 	agent: Pick<HarnessStatus, "id" | "label" | "tested">,
 	error: string | null | undefined,
 	version: string | null | undefined,
+	adapterPath?: string,
 ) {
 	const match = error && ACP_REFUSAL.exec(error);
 	if (!match) return null;
@@ -55,14 +56,20 @@ export function protocolRefusal(
 	const name = agent.label;
 	const suffix = version ? ` ${version}` : "";
 	const adapter = agentFacts(agent.id)?.adapterPackage;
-	const source = !received
-		? `${name} returned no valid ACP protocol version`
-		: adapter
-			? `${name}'s ACP adapter${suffix} uses protocol ${received}`
-			: `${name}${suffix} uses ACP protocol ${received}`;
+	const location = adapterPath
+		? ` at ${adapterPath}${version ? ` (${version})` : ""}`
+		: suffix;
+	const speaker = adapter
+		? `${name}'s ACP adapter${location}`
+		: `${name}${suffix}`;
+	const source = received
+		? `${speaker} uses ${adapter ? "" : "ACP "}protocol ${received}`
+		: `${adapterPath ? speaker : name} returned no valid ACP protocol version`;
 	const what = `${source}; this PrismaLens supports ${expected}.`;
 	let next = "Update PrismaLens.";
-	if (received && !adapter) {
+	if (adapter && adapterPath) {
+		next = "Update or remove that adapter to use the one PrismaLens ships.";
+	} else if (received && !adapter) {
 		if (Number(received) < Number(expected)) next = `Update ${name}.`;
 		else if (agent.tested?.version)
 			next = `Update PrismaLens, or install the ${name} version it was tested with (${agent.tested.version}).`;

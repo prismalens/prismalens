@@ -79,6 +79,7 @@ import {
 	AcpSession,
 	type AcpSessionConfig,
 	type AcpStreamItem,
+	AcpVersionRefused,
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
@@ -794,6 +795,7 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 	args: string[];
 	runEnv: HarnessRunEnv;
 	launch: HarnessLaunch;
+	adapterPath?: string;
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
 } {
@@ -863,6 +865,9 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 		args: plan.args,
 		runEnv: plan.runEnv,
 		launch,
+		...(descriptor.adapterPackage && !launch.shipped
+			? { adapterPath: launch.command }
+			: {}),
 		...(opts.cleanProfile && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
@@ -1088,6 +1093,7 @@ async function* sessionRun(
 		env,
 		args,
 		launch,
+		adapterPath,
 		sessionMeta: cleanMeta,
 	} = prepareRunEnv({
 		...opts,
@@ -2538,6 +2544,16 @@ async function* sessionRun(
 		);
 	} catch (err) {
 		yield* leftovers();
+		if (err instanceof AcpVersionRefused) {
+			yield {
+				...adapter.error(err.message),
+				acpRefusal: {
+					...(adapterPath ? { adapterPath } : {}),
+					...(err.version ? { version: err.version } : {}),
+				},
+			};
+			return;
+		}
 		yield err instanceof ReopenRefused
 			? adapter.error(err.message, reopenFailure(err.refusal, keyed), {
 					kind: err.refusal.kind,

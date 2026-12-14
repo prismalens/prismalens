@@ -27,6 +27,7 @@ import { CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";
+import { samePath, stubPathAdapter } from "./__fixtures__/path-adapter.js";
 import { conductRun } from "./conductor.js";
 import { FindingsLedger } from "./findings.js";
 import type { GatewayCall } from "./gateway.js";
@@ -3968,5 +3969,33 @@ describe("runInvestigation follow-up reopen refusals (#1334 L3-04)", () => {
 		const out = outboundMethods(runDir);
 		expect(out.filter((e) => e.msg.method === "session/new")).toHaveLength(0);
 		expect(out.filter((e) => e.msg.method === "session/prompt")).toHaveLength(0);
+	});
+});
+
+describe("runInvestigation on a refused adapter on PATH (#1489)", () => {
+	it("keeps the error message and records the adapter file and its version", async () => {
+		const { dir, adapter } = stubPathAdapter("claude-agent-acp", "claude");
+		dirs.push(dir);
+		const events: CanonicalEvent[] = [];
+		for await (const ev of runInvestigation({
+			runId: "11111111-1111-4111-8111-111111111111",
+			context,
+			harness: "claude-code",
+			cwd: tmp("clone"),
+			runDir: tmp("run"),
+			env: { ...process.env },
+			initTimeoutMs: 10_000,
+			promptTimeoutMs: 10_000,
+		}))
+			events.push(ev);
+		const failed = events.flatMap((e) => (e.kind === "error" ? [e] : []));
+		expect.soft(failed.map((e) => e.message)).toEqual([
+			"Unsupported ACP protocol version 2; expected 1",
+		]);
+		const refusal = failed[0]?.acpRefusal;
+		expect({ ...refusal, adapterPath: samePath(refusal?.adapterPath) }).toEqual({
+			adapterPath: samePath(adapter),
+			version: "9.8.7",
+		});
 	});
 });

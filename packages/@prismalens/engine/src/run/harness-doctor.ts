@@ -74,6 +74,7 @@ export interface HarnessProbeResult {
 	hard: false;
 	/** The version the agent reported in `initialize`; null when it reported none. */
 	version?: string | null;
+	adapterPath?: string;
 	/** `<companion> --version` for a row whose adapter drives a separate CLI (#818). */
 	companionVersion?: string | null;
 	/** The models the harness itself offered on `session/new`; absent when it did not answer. */
@@ -439,6 +440,7 @@ export async function probeHarness(
 			return {
 				id: harness,
 				...classify(probed),
+				...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 				hard: false,
 				// `initialize` may have answered before `session/new` asked for a sign-in.
 				...(probed.agentInfo?.version
@@ -471,6 +473,7 @@ export async function probeHarness(
 			detail: answeredDetail(harness, agent, launch.shipped),
 			hard: false,
 			version: agent.version,
+			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
 			...(models.length ? { models } : {}),
 			servedModel: selectedModel(options),

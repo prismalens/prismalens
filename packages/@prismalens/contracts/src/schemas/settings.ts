@@ -259,6 +259,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 				detail: z.string(),
 				/** The version the agent reported; null when it reported none (#818 w5-31). */
 				version: z.string().nullable().default(null),
+				adapterPath: z.string().optional(),
 				/** The agent CLI's own version behind a shipped adapter, from `--version` (#818). */
 				companionVersion: z.string().nullable().default(null),
 				/** The model it reported as current: the agent's own model row names this, never a PrismaLens choice. */
@@ -668,6 +669,7 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 		detail: z.string(),
 		hard: z.literal(false),
 		version: z.string().nullable().optional(),
+		adapterPath: z.string().optional(),
 		companionVersion: z.string().nullable().optional(),
 		/** The models the harness itself offers (ACP `configOptions`, category `model`); these win over the catalogue. */
 		models: z
