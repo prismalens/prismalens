@@ -191,7 +191,7 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 		expect(await said(decoy)).not.toContain("Heard");
 	});
 
-	it("rejects malformed choices without settling the question and accepts an explicit decline", async () => {
+	it("rejects malformed choices and delivers a valid reply to the same question", async () => {
 		const thread = await startThread("choices", "ask-user");
 		const askId = await ask(thread);
 		const path = `${threadPath(thread)}/asks/${askId}`;
@@ -207,7 +207,17 @@ describe("A paired device answers pl_ask_user (#1365)", () => {
 		}
 		expect(statuses).toEqual(invalid.map(() => 400));
 		expect((await pendingFor(thread)).map((item) => item.askId)).toEqual([askId]);
-		const decline = await asDevice(path, { answer: { kind: "decline" } });
+		const valid = await asDevice(path, { answer: { kind: "question", answers: { q1: { options: ["o2"] } } } });
+		expect({ status: valid.status, body: await valid.json() }).toEqual({ status: 200, body: { outcome: "answered" } });
+		const heard = await eventually(() => said(thread), (text) => text.includes("Heard:"), "the corrected answer", 60_000);
+		expect(heard).toContain("Roll back d37d888, or restore the index by hand? → Restore the index");
+	});
+
+	it("accepts an explicit decline on a required question", async () => {
+		const thread = await startThread("decline", "ask-user");
+		const askId = await ask(thread);
+		const decline = await asDevice(`${threadPath(thread)}/asks/${askId}`, { answer: { kind: "decline" } });
+		expect(decline.status).toBe(200);
 		expect(await decline.json()).toEqual({ outcome: "declined" });
 	});
 

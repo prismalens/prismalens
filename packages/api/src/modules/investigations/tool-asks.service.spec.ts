@@ -183,6 +183,22 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		expect(dispatch.resumeInvestigation).toHaveBeenLastCalledWith(THREAD, expect.stringContaining("$X_TOKEN"), "queue", "chat");
 	});
 
+	it.each(["false", "throw"])("retries exactly once when the holder settles before admission returns %s", async (refusal) => {
+		const { svc, dispatch } = wired("completed", "queued", true);
+		svc.onModuleInit();
+		dispatch.resumeInvestigation.mockImplementationOnce(async () => {
+			await dispatch.finish("holder");
+			await dispatch.finish("other");
+			if (refusal === "throw") throw new Error("FOLDER_BUSY");
+			return false;
+		});
+		await svc.answerSecret(THREAD, ASK, "synthetic", true);
+		expect(dispatch.resumeInvestigation).toHaveBeenCalledTimes(2);
+		expect(dispatch.resumeInvestigation).toHaveBeenLastCalledWith(THREAD, expect.stringContaining("$X_TOKEN"), "queue", "chat");
+		await dispatch.finish(THREAD);
+		expect(dispatch.resumeInvestigation).toHaveBeenCalledTimes(2);
+	});
+
 	it("Given a gone run, Then neither tool opens an ask", async () => {
 		const h = wired("running");
 		expect(await h.svc.question("gone", question.questions ?? [])).toEqual({ error: "This run is gone." });

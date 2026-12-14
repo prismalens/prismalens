@@ -74,6 +74,7 @@ export function answerText(closed: ClosedAsk): string {
 
 @Injectable()
 export class ToolAsksService {
+	private settlementRevision = 0;
 	private readonly pendingFiles = new Map<
 		string,
 		"waiting" | "admitting" | "blocked"
@@ -89,6 +90,7 @@ export class ToolAsksService {
 
 	onModuleInit(): void {
 		this.dispatch.onRunSettled(async (id, result) => {
+			this.settlementRevision++;
 			const blocked = [...this.pendingFiles].filter(
 				([thread, state]) => thread !== id && state === "blocked",
 			);
@@ -102,17 +104,20 @@ export class ToolAsksService {
 		const state = this.pendingFiles.get(threadId);
 		if (!state || state === "admitting") return;
 		this.pendingFiles.set(threadId, "admitting");
-		let admitted = false;
-		try {
-			admitted = await this.admitFiles(threadId);
-		} catch {
-			logger.warn("Could not resume the thread with its secret files.");
-		} finally {
-			if (this.pendingFiles.get(threadId) === "admitting") {
-				if (admitted) this.pendingFiles.delete(threadId);
-				else this.pendingFiles.set(threadId, "blocked");
+		let revision: number;
+		do {
+			revision = this.settlementRevision;
+			const admitted = await this.admitFiles(threadId).catch(() => {
+				logger.warn("Could not resume the thread with its secret files.");
+				return false;
+			});
+			if (this.pendingFiles.get(threadId) !== "admitting") return;
+			if (admitted) {
+				this.pendingFiles.delete(threadId);
+				return;
 			}
-		}
+		} while (revision !== this.settlementRevision);
+		this.pendingFiles.set(threadId, "blocked");
 	}
 
 	private async admitFiles(threadId: string): Promise<boolean> {
