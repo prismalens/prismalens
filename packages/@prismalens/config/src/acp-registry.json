@@ -73,7 +73,7 @@
 		"id": "codex-acp",
 		"name": "Codex",
 		"description": "ACP adapter for OpenAI's coding assistant",
-		"install": ["npx -y @agentclientprotocol/codex-acp@2.14.1"]
+		"install": ["npx -y @agentclientprotocol/codex-acp@2.15.0"]
 	},
 	{
 		"id": "cortex-code",
