@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+	HARNESS_REGISTRY,
+	type HarnessId,
+	harnessAuthPath,
+	isSafeGatewayUrl,
+	providerSignIn,
+} from "@prismalens/config/harness";
+import {
+	harnessLaunch,
+	isExecutableFile,
+	launchProbeOf,
+	resolveOnPath,
+} from "@prismalens/config/harness-selection";
+import {
+	ACP_REFUSAL,
+	type AgentReadiness,
+	type HarnessStatus,
+} from "@prismalens/contracts/schemas";
+import { prismalensLaunchPolicy } from "@prismalens/engine";
+import type { ResolvedInstance } from "./agent-instance.service.js";
+import type { HarnessSettings as RuntimeSettings } from "./harness.service.js";
+
+type HarnessSettings = Pick<
+	RuntimeSettings,
+	"binaryPaths" | "configDirs" | "localAgent" | "strictEnv"
+>;
+
+export type StoredRows = Partial<Record<HarnessId, Record<string, string>>>;
+
+export function checkInputs(
+	inst: ResolvedInstance,
+	settings: HarnessSettings,
+	rows: Record<string, string>,
+) {
+	const id = inst.harness;
+	const row = HARNESS_REGISTRY[id];
+	const configDir = row.configDir
+		? (inst.home ?? settings.configDirs?.[id])
+		: undefined;
+	const gateway =
+		rows.ANTHROPIC_BASE_URL ??
+		(row.providerKeys.includes("ANTHROPIC_BASE_URL")
+			? process.env.ANTHROPIC_BASE_URL
+			: undefined);
+	if (gateway && !isSafeGatewayUrl(gateway))
+		throw new Error(
+			`ANTHROPIC_BASE_URL must be https unless it points at this machine: ${gateway}`,
+		);
+	return {
+		...launchProbeOf(settings, id),
+		...(inst.id && inst.home
+			? { agentInstance: inst.id, instanceHome: inst.home }
+			: {}),
+		env: {
+			...(configDir && row.configDir
+				? { [row.configDir.envKey]: configDir }
+				: {}),
+			...rows,
+		},
+		policy: prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
+	};
+}
+
+function identity(path: string | null) {
+	if (!path) return null;
+	try {
+		const file = statSync(path, { bigint: true });
+		if (!file.isFile()) return null;
+		return [
+			resolve(path),
+			String(file.dev),
+			String(file.ino),
+			String(file.size),
+			String(file.mtimeNs),
+			String(file.ctimeNs),
+		];
+	} catch {
+		return null;
+	}
+}
+
+export function agentPair(id: HarnessId, settings: HarnessSettings) {
+	const row = HARNESS_REGISTRY[id];
+	const probe = launchProbeOf(settings, id);
+	const launch = harnessLaunch(row, probe);
+	const name = row.companionBinary ?? row.binary;
+	const binary = identity(
+		probe.binaryPath
+			? isExecutableFile(probe.binaryPath)
+				? probe.binaryPath
+				: null
+			: name
+				? resolveOnPath(name)
+				: null,
+	);
+	const adapter =
+		row.adapterPackage && launch
+			? identity(launch.shipped ? (launch.args[0] ?? null) : launch.command)
+			: null;
+	const missing = !binary
+		? (probe.binaryPath ?? name)
+		: !launch || (row.adapterPackage && !adapter)
+			? row.binary
+			: null;
+	return { binary, adapter, missing };
+}
+
+export function checkRuntimeKey(
+	inst: ResolvedInstance,
+	settings: HarnessSettings,
+	stored: StoredRows,
+	pair = agentPair(inst.harness, settings),
+) {
+	const id = inst.harness;
+	const row = HARNESS_REGISTRY[id];
+	const cipher = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
+		([left], [right]) => left.localeCompare(right),
+	);
+	const loginDirs = inst.id
+		? null
+		: row.loginEnvKeys?.map((name) => {
+				if (cipher.some(([key]) => key.toUpperCase() === name)) return null;
+				const override =
+					row.configDir?.envKey === name
+						? settings.configDirs?.[id]
+						: undefined;
+				return [name, override ?? process.env[name] ?? null];
+			});
+	return createHash("sha256")
+		.update(
+			JSON.stringify({
+				pair,
+				instance: inst.key,
+				hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
+				launch: launchProbeOf(settings, id),
+				configDir: inst.home ?? settings.configDirs?.[id] ?? null,
+				loginDirs,
+				strict: settings.strictEnv === true,
+				env: cipher,
+			}),
+		)
+		.digest("hex");
+}
+
+export function agentReadiness(input: {
+	id: HarnessId;
+	isolated: boolean;
+	env: NodeJS.ProcessEnv;
+	missing: string | null;
+	off: boolean;
+	checked: HarnessStatus["checked"];
+	model: string | null;
+	versionRefusal?: string | null;
+}): AgentReadiness {
+	const { id, checked, model, missing } = input;
+	const method = harnessAuthPath(id, input.env)?.method;
+	const shared =
+		!!method &&
+		!method.env &&
+		!(input.isolated && HARNESS_REGISTRY[id].instanceHome);
+	const login = providerSignIn(id, checked, model);
+	function verdict(state: AgentReadiness["state"]): AgentReadiness {
+		return { state, ready: state === "ready", shared, missing };
+	}
+	if (input.off) return verdict("off");
+	if (missing !== null) return verdict("missing");
+	if (input.versionRefusal) return verdict("incompatible");
+	if (!checked) return verdict("unchecked");
+	if (checked.outcome === "failed-to-start" && ACP_REFUSAL.test(checked.detail))
+		return verdict("incompatible");
+	if (checked.outcome === "sign-in-needed") return verdict("sign-in-needed");
+	if (checked.outcome !== "answers-acp") return verdict("failed");
+	if (login === "signed-out") return verdict("sign-in-needed");
+	if (login === "unchecked") return verdict("login-unread");
+	return verdict("ready");
+}

@@ -299,7 +299,7 @@ function pinnedCliVersion(/** @type {string} */ bin) {
  */
 export function installFakeAgent(binDir, opts = {}) {
 	const session = opts.session ?? "success";
-	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp"];
+	const binaries = opts.binaries ?? ["opencode", "claude-agent-acp", "claude"];
 	const args = `--session "${session}"${opts.stateDir ? ` --state-dir "${opts.stateDir}"` : ""}${opts.mcp ? " --mcp" : ""}`;
 	for (const bin of binaries) {
 		const target = join(binDir, bin);

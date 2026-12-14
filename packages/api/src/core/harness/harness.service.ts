@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -36,7 +35,6 @@ import {
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
-	preferredModel,
 	providerSignedOutLine,
 	providerSignIn,
 	refuseModel,
@@ -92,6 +90,12 @@ import {
 	externalInstance,
 	type ResolvedInstance,
 } from "./agent-instance.service.js";
+import {
+	agentPair,
+	agentReadiness,
+	checkInputs,
+	checkRuntimeKey,
+} from "./agent-readiness.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 import {
 	ChecksSnapshotSchema,
@@ -784,22 +788,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			.lastStored,
 	): string {
 		const inst = typeof target === "string" ? externalInstance(target) : target;
-		const id = inst.harness;
-		const row = HARNESS_REGISTRY[id];
-		const cipher = Object.entries(rowsOf(stored, inst) ?? {}).sort(([a], [b]) =>
-			a.localeCompare(b),
-		);
-		return createHash("sha256")
-			.update(
-				JSON.stringify({
-					binaryPath: id === "local" ? null : (s.binaryPaths?.[id] ?? null),
-					configDir: row.configDir ? (configDirOf(inst, s) ?? null) : null,
-					local: id === "local" ? (s.localAgent ?? null) : null,
-					strict: s.strictEnv === true,
-					env: cipher,
-				}),
-			)
-			.digest("hex");
+		return checkRuntimeKey(inst, s, stored);
 	}
 
 	/** Loads HARNESS_CHECKS; an unreadable row is logged once and the checks start empty. */
@@ -864,13 +853,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The model a run on `id` takes when none is starred or asked: one whose provider is signed in. */
 	runModelOf(id: HarnessId): string | null {
-		// Only models the agent itself listed: a catalogue one may be a name it does not know.
-		const listed = this.models.modelsFor(id, this.models.catalogue());
-		return preferredModel(
-			id,
-			this.models.checked(id),
-			listed.source === "harness" ? listed.entries : [],
-		);
+		return this.models.runModel(id);
 	}
 
 	/** A model to send when none is starred: only one that replaces the agent's own default, else null. */
@@ -916,7 +899,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			);
 			const refusal = live
 				? instanceVersionRefusal(row, live)
-				: this.versionRefusal({ id: inst.id, harness: id });
+				: this.models.versionRefusal(id, inst.id);
 			if (refusal) throw new HarnessSettingsError(refusal);
 		}
 		return this.runtimeOf(inst, settings, await this.readEnv());
@@ -934,29 +917,11 @@ export class HarnessService implements OnApplicationBootstrap {
 		const binaryPath = local ? local.command : s.binaryPaths?.[id];
 		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
 		const rows = this.decryptRows(rowsOf(stored, inst));
-		const env = {
-			...(configDir && row.configDir
-				? { [row.configDir.envKey]: configDir }
-				: {}),
-			...rows,
-		};
-		const strict = s.strictEnv === true;
-		// Checked after the rows overlay the host: a saved https gateway fixes an unsafe host one (#911).
-		const gateway =
-			rows.ANTHROPIC_BASE_URL ??
-			(row.providerKeys.includes("ANTHROPIC_BASE_URL")
-				? process.env.ANTHROPIC_BASE_URL
-				: undefined);
-		if (gateway && !isSafeGatewayUrl(gateway))
-			throw new Error(
-				`ANTHROPIC_BASE_URL must be https unless it points at this machine: ${gateway}`,
-			);
 		const envNames = Object.keys(rows).sort();
 		const args = local?.args ?? [];
 		const set = !!binaryPath || !!configDir || envNames.length > 0;
 		return {
-			env,
-			policy: prismalensLaunchPolicy({ strict }),
+			...checkInputs(inst, s, rows),
 			...(s.unattendedGithub === true ? { unattendedGithub: true } : {}),
 			unattendedTurnLimitMs:
 				(s.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES) * 60_000,
@@ -974,11 +939,6 @@ export class HarnessService implements OnApplicationBootstrap {
 						},
 					}
 				: {}),
-			...(inst.id && inst.home
-				? { agentInstance: inst.id, instanceHome: inst.home }
-				: {}),
-			...(binaryPath ? { binaryPath } : {}),
-			...(local ? { launchArgs: args } : {}),
 			note: set
 				? {
 						binaryPath: binaryPath ?? null,
@@ -1104,12 +1064,20 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The runtime and its key from one settings and env read, so a probe is keyed by what it ran (#1171). */
 	private async probeInputs(inst: ResolvedInstance) {
-		const settings = await this.getSettings();
-		const stored = await this.readEnv();
+		let settings: HarnessSettings;
+		let stored: typeof this.lastStored;
+		let epoch: number;
+		do {
+			epoch = this.cacheEpoch;
+			settings = await this.getSettings();
+			stored = await this.readEnv();
+		} while (epoch !== this.cacheEpoch);
+		const key = this.runtimeKey(inst, settings, stored);
+		this.models.checked(inst.key, key);
 		return {
 			runtime: this.runtimeOf(inst, settings, stored),
 			guard: {
-				key: this.runtimeKey(inst, settings, stored),
+				key,
 				current: () => this.runtimeKey(inst),
 			},
 		};
@@ -1147,7 +1115,10 @@ export class HarnessService implements OnApplicationBootstrap {
 			model === null
 				? (c.servedModel ?? null)
 				: (model ?? settings.models?.[id] ?? this.runModelOf(id));
-		const remembered = this.models.checked(inst.key);
+		const remembered = this.models.checked(
+			inst.key,
+			this.runtimeKey(inst, settings),
+		);
 		const fresh =
 			remembered?.outcome === "answers-acp" &&
 			clock.now() - Date.parse(remembered.at) < READY_CHECK_TTL_MS;
@@ -1190,7 +1161,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			)
 			.then(() => {
 				void this.persistChecks();
-				return this.models.checked(inst.key) ?? null;
+				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
 			})
 			.catch((err: unknown) => {
 				this.logger.warn(
@@ -1249,9 +1220,11 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	async getSettings(): Promise<HarnessSettings> {
+		const epoch = this.cacheEpoch;
 		const row = await this.prisma.setting.findUnique({
 			where: { key: SETTING_KEY },
 		});
+		if (epoch !== this.cacheEpoch) return this.getSettings();
 		return this.withEnvNames(this.parseSettings(row?.value));
 	}
 
@@ -1686,10 +1659,21 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	async getStatus(): Promise<HarnessesResponse> {
-		// The chip shows what a person's Send runs; Send then names that agent (#1239).
-		const selection = await this.resolveSelection({}, { personStarted: true });
+		const epoch = this.cacheEpoch;
 		const settings = await this.getSettings();
 		const stored = await this.readEnv();
+		if (epoch !== this.cacheEpoch) return this.getStatus();
+		const pairs = new Map(
+			HARNESS_IDS.map((id) => {
+				const pair = agentPair(id, settings);
+				this.models.checked(
+					id,
+					checkRuntimeKey(externalInstance(id), settings, stored, pair),
+				);
+				return [id, pair] as const;
+			}),
+		);
+		const selection = await this.resolveSelection({}, { personStarted: true });
 		const runtimes = new Map(
 			HARNESS_IDS.map((id) => [id, this.listedRuntime(id, settings, stored)]),
 		);
@@ -1717,19 +1701,31 @@ export class HarnessService implements OnApplicationBootstrap {
 					: null,
 			),
 		);
+		const instances = await this.instances.list();
+		if (epoch !== this.cacheEpoch) return this.getStatus();
 		return {
 			harnesses: listed.map((h, i) => {
 				const off = settings.off?.includes(h.id) ?? false;
 				const checked = this.models.checked(h.id);
+				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
+				const missing = pairs.get(h.id)?.missing ?? null;
+				const readiness = agentReadiness({
+					id: h.id,
+					isolated: false,
+					env: { ...process.env, ...runtimes.get(h.id)?.env },
+					missing,
+					off,
+					checked,
+					model,
+				});
 				return {
 					...(lines[i] ?? {}),
 					...h,
-					runnable: h.installed && !off && this.checkPasses(h.id),
-					providerSignIn: providerSignIn(
-						h.id,
-						checked,
-						settings.models?.[h.id] ?? this.runModelOf(h.id),
-					),
+					readiness,
+					installed: h.installed && missing === null,
+					runnable:
+						h.installed && missing === null && !off && this.checkPasses(h.id),
+					providerSignIn: providerSignIn(h.id, checked, model),
 					off,
 					added: settings.added?.includes(h.id) ?? false,
 					signIn: this.signInOf(h.id, settings),
@@ -1762,9 +1758,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						pinnedBy: selection.pinnedBy ?? null,
 						blockedReason: selection.reason,
 					},
-			instances: (await this.instances.list()).map((i) =>
-				this.instanceStatus(i, settings),
-			),
+			instances: instances.map((i) => this.instanceStatus(i, settings)),
 		};
 	}
 
@@ -1793,6 +1787,22 @@ export class HarnessService implements OnApplicationBootstrap {
 		s: HarnessSettings,
 	): AgentInstance {
 		const row = HARNESS_REGISTRY[i.harness];
+		const pair = agentPair(i.harness, s);
+		const checked = this.models.checked(
+			i.id,
+			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
+		);
+		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const readiness = agentReadiness({
+			id: i.harness,
+			isolated: true,
+			env: {},
+			missing: pair.missing,
+			off: s.off?.includes(i.harness) ?? false,
+			checked,
+			model: s.models?.[i.harness] ?? this.models.runModel(i.harness, i.id),
+			versionRefusal,
+		});
 		const opts = {
 			...(s.binaryPaths?.[i.harness]
 				? { binaryPath: s.binaryPaths[i.harness] }
@@ -1810,7 +1820,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			label: i.label,
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
-			checked: this.models.checked(i.id),
+			checked,
+			readiness,
 			signIn: staged(row.signInArgs),
 			signOut: staged(row.signOutArgs),
 			endpoint: endpointOf(row.instanceCredentials?.endpoint),
@@ -1820,16 +1831,8 @@ export class HarnessService implements OnApplicationBootstrap {
 					name,
 				),
 			),
-			versionRefusal: this.versionRefusal(i),
+			versionRefusal,
 		};
-	}
-
-	/** An instance is refused on a version its isolation was not checked for, from the newest check of its binary. */
-	private versionRefusal(i: { id: string; harness: HarnessId }): string | null {
-		const newest = [this.models.checked(i.id), this.models.checked(i.harness)]
-			.filter((c) => !!c?.version)
-			.sort((a, b) => Date.parse(b?.at ?? "") - Date.parse(a?.at ?? ""))[0];
-		return instanceVersionRefusal(HARNESS_REGISTRY[i.harness], newest?.version);
 	}
 }
 

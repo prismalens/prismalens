@@ -300,7 +300,7 @@ describe("runs at once (#1334 L10)", () => {
 		await store({ harness: "claude-code" });
 		await store({ concurrency: { perAgent: { codex: 1 } } });
 		// Where it would land on codex it must be able to run there, and CI has no Codex.
-		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp"], stateDir: pl.fakeState });
+		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp", "codex"], stateDir: pl.fakeState });
 		const real: string[] = [];
 		let next: "codex" | null = null;
 		const l = await loop(5, {
@@ -337,7 +337,7 @@ describe("runs at once (#1334 L10)", () => {
 		const turn = [{ waitForRelease: true }, ...loadSession("success").turns![0]!];
 		writeFileSync(held, JSON.stringify({ ...loadSession("codex"), turns: [turn] }));
 		installFakeAgent(join(pl.workspace, "harness-bin"), {
-			binaries: ["codex-acp"],
+			binaries: ["codex-acp", "codex"],
 			session: held,
 			stateDir: pl.fakeState,
 		});
@@ -421,7 +421,7 @@ describe("runs at once (#1334 L10)", () => {
 		await store({ harness: "claude-code" });
 		await store({ concurrency: { perAgent: { codex: 1 } } });
 		// The messages route refuses an agent that is not on this machine, and CI has no Codex.
-		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp"] });
+		installFakeAgent(join(pl.workspace, "harness-bin"), { binaries: ["codex-acp", "codex"] });
 		const thread = await finishedThread("codex");
 		const l = await loop(5);
 		await l.queue(["live-codex"], "codex");

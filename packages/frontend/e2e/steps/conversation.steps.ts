@@ -18,6 +18,7 @@ import {
 } from "@prismalens/contracts/thread-paths";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { defaultAgent, escapeRegExp } from "../journeys/default-agent";
+import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
@@ -686,7 +687,7 @@ Then(
 Given(
 	"Codex is picked with {string}",
 	async ({ page, agents, unique }, model: string) => {
-		agents.install(["codex-acp"], "codex");
+		agents.install(["codex-acp", CODEX_COMPANION], "codex");
 		await check(page, "codex");
 		await pick(page, "codex", model.toLowerCase());
 		const made = await incidentByTitle(page, unique("BandAction"));
@@ -799,7 +800,7 @@ Then(
 When(
 	"I pick an agent whose check recorded no image capability",
 	async ({ page, agents, unique }) => {
-		agents.install(["codex-acp"], "codex");
+		agents.install(["codex-acp", CODEX_COMPANION], "codex");
 		await check(page, "codex");
 		await pick(page, "codex");
 		const made = await incidentByTitle(page, unique("BandAction"));

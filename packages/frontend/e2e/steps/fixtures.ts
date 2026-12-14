@@ -39,7 +39,7 @@ interface Fixtures {
 	hold: (key: string) => void;
 }
 
-const DEFAULT_AGENTS = ["opencode", "claude-agent-acp"];
+const DEFAULT_AGENTS = ["opencode", "claude-agent-acp", "claude"];
 const workspace = () => process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "";
 const binDir = () => join(workspace(), "harness-bin");
 // This stack's fakes keep their state here, apart from other workers' (playwright.config.ts).

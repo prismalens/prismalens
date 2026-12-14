@@ -48,6 +48,7 @@ let runs = 0;
 async function probe(
 	init: Record<string, unknown>,
 	env: Record<string, string> = {},
+	nonInteractive?: boolean,
 ) {
 	const log = join(cwd, `wire-${++runs}.log`);
 	const result = await probeAgent({
@@ -56,6 +57,7 @@ async function probe(
 		command: process.execPath,
 		args: [agent],
 		cwd,
+		nonInteractive,
 		env: {
 			PATH: process.env.PATH ?? "",
 			LOG: log,
@@ -128,6 +130,20 @@ describe("probeAgent: the ACP protocol version is verified at initialize", () =>
 		expect(methodsIn(wire)).toEqual(["initialize"]);
 		expect(result.outcome).toBe("failed-to-start");
 		expect(result.agentInfo?.version).toBe("9.8.7");
+	});
+});
+
+describe("probeAgent: a non-interactive check starts no sign-in (#1486)", () => {
+	it("sends neither authenticate nor a prompt to a v1 agent advertising cursor_login", async () => {
+		const { wire } = await probe(
+			{ protocolVersion: 1, authMethods: listed },
+			{},
+			true,
+		);
+		// `session/new` is allowed, not required.
+		expect(methodsIn(wire).filter((m) => m !== "session/new")).toEqual([
+			"initialize",
+		]);
 	});
 });
 

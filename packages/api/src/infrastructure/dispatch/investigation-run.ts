@@ -128,6 +128,7 @@ import {
 } from "../../modules/investigations/follow-up-route.js";
 import { compareFor } from "../../modules/investigations/run-views.js";
 import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
+import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
 	checkoutRoot,
@@ -3460,9 +3461,10 @@ export async function settleRun(
 ): Promise<void> {
 	if (shutdown) return dropReceipt(runId, true);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
-	void recordLeftovers(runDirFor(runId)).catch((e) =>
-		logger.warn("Could not record what the run left running", e),
-	);
+	void recordLeftovers(runDirFor(runId)).catch(() => {
+		recordRunWarning();
+		logger.warn(RUN_WARNING);
+	});
 	await clearRunWorkspace(runId);
 	dropReceipt(runId, !(await freeLease(ports, runId)));
 }

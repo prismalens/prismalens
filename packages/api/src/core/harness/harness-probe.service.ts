@@ -42,11 +42,16 @@ export class HarnessProbeService {
 		 * `requireIsolation`: a background pass or Check all throws `CheckNotIsolatedError` rather than launch un-isolated (#1180 R1).
 		 * `key`: the instance key the result is kept under (#1398); absent is the harness's external login.
 		 */
-		opts: { requireIsolation?: boolean; key?: string } = {},
+		opts: {
+			requireIsolation?: boolean;
+			key?: string;
+			nonInteractive?: boolean;
+		} = {},
 	): Promise<HarnessProbeResult> {
 		const key = opts.key ?? id;
 		const order = seq ?? (this.published.get(key) ?? 0) + 1;
 		const probed = await probeHarness(id, {
+			...(opts.nonInteractive ? { nonInteractive: true } : {}),
 			...(opts.requireIsolation ? { requireIsolation: true } : {}),
 			...(runtime ? { env: runtime.env } : {}),
 			...(runtime?.instanceHome ? { instanceHome: runtime.instanceHome } : {}),

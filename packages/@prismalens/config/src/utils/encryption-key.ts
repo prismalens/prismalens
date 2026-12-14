@@ -38,10 +38,7 @@ export function generateEncryptionKey(): string {
  *    fails by name rather than quietly generating a different secret.
  * 3. `<home>/secrets/<name>`, created 0600 on first run.
  */
-function getOrCreateSecret(
-	envName: SecretEnvVar,
-	generate: () => string = () => randomBytes(KEY_LENGTH).toString("hex"),
-): string {
+function existingSecret(envName: SecretEnvVar): string | null {
 	const direct = process.env[envName];
 	if (direct) return direct;
 
@@ -58,7 +55,20 @@ function getOrCreateSecret(
 
 	const home = getAppDataDir();
 	const path = secretPath(home, envName);
-	if (existsSync(path)) return readFileSync(path, "utf-8").trim();
+	return existsSync(path) ? readFileSync(path, "utf-8").trim() : null;
+}
+
+export function existingEncryptionKey(): string | null {
+	return existingSecret(SecretEnvVars.ENCRYPTION_KEY);
+}
+
+function getOrCreateSecret(
+	envName: SecretEnvVar,
+	generate: () => string = () => randomBytes(KEY_LENGTH).toString("hex"),
+): string {
+	const existing = existingSecret(envName);
+	if (existing !== null) return existing;
+	const path = secretPath(getAppDataDir(), envName);
 
 	ensureAppDataDir();
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

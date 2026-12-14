@@ -72,7 +72,7 @@ import {
 	signInNext,
 } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
-import { AgentInstances } from "./AgentInstances";
+import { AgentInstances, instanceState } from "./AgentInstances";
 import { AccountButtons, UpdateButton, useAgentCtx } from "./AgentLines";
 import { AgentLoadout } from "./AgentLoadout";
 import { CheckTimes, safeCheck, UNSAFE_CHECK_HINT } from "./agent-checks";
@@ -118,6 +118,12 @@ export function agentState(h: HarnessStatus, model?: string | null): Word {
 	const outcome = h.checked?.outcome ?? null;
 	if (h.off) return { text: "Off", tone: "neutral" };
 	if (h.windowsOnlyPath) return { text: "Can't run in WSL", tone: "warn" };
+	if (
+		h.readiness &&
+		(!model ||
+			!["ready", "login-unread", "sign-in-needed"].includes(h.readiness.state))
+	)
+		return instanceState(h);
 	if (!h.installed) return { text: "Not installed", tone: "warn" };
 	if (outcome === "answers-acp") {
 		const login = providerState(h, model);
@@ -252,6 +258,12 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 					</AgentSurface>
 					<div className="mb-6 flex flex-col gap-1 text-body text-text-2">
 						{checked && <CheckTimes agent={agent} />}
+						{agent.readiness?.shared && (
+							<p>
+								Shared with your {agent.label} sign-in on this computer. Signing
+								out here signs it out there too.
+							</p>
+						)}
 						{refusal ? (
 							<>
 								<p data-testid="agent-detail-check-line">{refusal.text}</p>

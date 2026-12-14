@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+	DATABASE_FILE,
+	existingEncryptionKey,
+	homePaths,
+	readHomeMarker,
+} from "@prismalens/config";
+import {
+	HARNESS_IDS,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/config/harness";
+import {
+	AgentInstanceIdSchema,
+	type AgentReadiness,
+	HarnessSettingsSchema,
+} from "@prismalens/contracts/schemas";
+import { TokenVault } from "@prismalens/integrations";
+import { z } from "zod";
+import type { ResolvedInstance } from "./core/harness/agent-instance.service.js";
+import {
+	agentPair,
+	agentReadiness,
+	checkInputs,
+	checkRuntimeKey,
+} from "./core/harness/agent-readiness.js";
+import {
+	ChecksSnapshotSchema,
+	HarnessModelsService,
+} from "./core/harness/harness-models.service.js";
+import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
+import { checksInBackground } from "./core/harness/harness-refresh.service.js";
+import { repeatedRunWarning } from "./run-warning.js";
+
+const status = {
+	ready: "Ready",
+	off: "Off",
+	missing: "Not installed",
+	unchecked: "Not checked yet",
+	"sign-in-needed": "Sign-in needed",
+	"login-unread": "Sign-in not checked",
+	failed: "Check failed",
+	incompatible: "Incompatible",
+} satisfies Record<AgentReadiness["state"], string>;
+
+async function snapshot(home: string) {
+	const path = join(home, DATABASE_FILE);
+	if (!readHomeMarker(home) || !existsSync(path)) return null;
+	const { openReadOnlyDatabase } = await import(
+		"@prismalens/database/readonly"
+	);
+	const db = openReadOnlyDatabase(path);
+	try {
+		const read = async (key: string) => {
+			const row = await db.setting.findUnique({
+				where: { key },
+				select: { value: true },
+			});
+			return row ? (JSON.parse(row.value) as unknown) : undefined;
+		};
+		return {
+			settings: HarnessSettingsSchema.parse(
+				(await read("HARNESS")) ?? { harness: "auto" },
+			),
+			stored: z
+				.partialRecord(z.enum(HARNESS_IDS), z.record(z.string(), z.string()))
+				.parse((await read("HARNESS_ENV")) ?? {}),
+			checks: ChecksSnapshotSchema.safeParse(await read("HARNESS_CHECKS")).data,
+			instances: await db.agentInstance.findMany({
+				orderBy: { createdAt: "asc" },
+			}),
+		};
+	} finally {
+		await db.$disconnect();
+	}
+}
+
+function decrypted(
+	rows: Record<string, string> | undefined,
+): Record<string, string> {
+	if (!rows || !Object.keys(rows).length) return {};
+	const secret = existingEncryptionKey();
+	if (!secret) throw new Error("Agent credentials unavailable");
+	const vault = TokenVault.fromHex(secret);
+	return Object.fromEntries(
+		Object.entries(rows).map(([name, value]) => [
+			name,
+			vault.decryptJSON<string>(Buffer.from(value, "base64")),
+		]),
+	);
+}
+
+export async function agentDoctor(): Promise<string[]> {
+	const paths = homePaths();
+	const lines = repeatedRunWarning();
+	const data = await snapshot(paths.home);
+	const settings =
+		data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" });
+	const stored = data?.stored ?? {};
+	const models = new HarnessModelsService();
+	const probe = new HarnessProbeService(models);
+	for (const id of HARNESS_IDS) {
+		const row = HARNESS_REGISTRY[id];
+		if (!row.binary && !settings.localAgent) continue;
+		const targets: (ResolvedInstance & { label: string })[] = [
+			{ key: id, harness: id, id: null, home: null, label: row.label },
+		];
+		for (const instance of data?.instances ?? []) {
+			if (
+				instance.harness !== id ||
+				!AgentInstanceIdSchema.safeParse(instance.id).success
+			)
+				continue;
+			targets.push({
+				key: instance.id,
+				harness: id,
+				id: instance.id,
+				home: join(paths.agentInstance(instance.id), "home"),
+				label: `${row.label} · ${instance.label}`,
+			});
+		}
+		for (const inst of targets) {
+			const manualCheck = `${inst.label}: Check in Settings → Agents.`;
+			try {
+				const pair = agentPair(id, settings);
+				const key = checkRuntimeKey(inst, settings, stored, pair);
+				const entry = data?.checks?.agents[inst.key];
+				if (entry)
+					models.restore({ v: 1, agents: { [inst.key]: entry } }, () => key);
+				const off = settings.off?.includes(id) ?? false;
+				const needsCheck =
+					data && !off && !pair.missing && !models.checked(inst.key);
+				if (needsCheck && !checksInBackground(id)) {
+					lines.push(manualCheck);
+					continue;
+				}
+				const runtime = checkInputs(
+					inst,
+					settings,
+					inst.id || pair.missing ? {} : decrypted(stored[id]),
+				);
+				if (needsCheck) {
+					await probe.check(
+						id,
+						runtime,
+						{ key, current: () => checkRuntimeKey(inst, settings, stored) },
+						1,
+						{ key: inst.key, requireIsolation: true, nonInteractive: true },
+					);
+				}
+				const checked = models.checked(inst.key);
+				const model = settings.models?.[id] ?? models.runModel(id, inst.key);
+				const versionRefusal = inst.id
+					? models.versionRefusal(id, inst.id)
+					: null;
+				const verdict = agentReadiness({
+					id,
+					isolated: !!inst.id,
+					env: inst.id ? {} : { ...process.env, ...runtime.env },
+					missing: pair.missing,
+					off,
+					checked,
+					model,
+					versionRefusal,
+				});
+				lines.push(
+					`${inst.label}: ${doctorDetail(id, verdict, versionRefusal)}`,
+				);
+			} catch {
+				lines.push(manualCheck);
+			}
+		}
+	}
+	return lines;
+}
+
+function doctorDetail(
+	id: HarnessId,
+	verdict: AgentReadiness,
+	refusal: string | null,
+) {
+	const row = HARNESS_REGISTRY[id];
+	if (verdict.missing !== null) {
+		const url =
+			row.installUrl ??
+			(row.channel && "npm" in row.channel
+				? `https://www.npmjs.com/package/${row.channel.npm}`
+				: row.install);
+		return `${verdict.missing} missing. Install: ${url}`;
+	}
+	return `${refusal ?? status[verdict.state]}${verdict.shared ? " (shared sign-in)" : ""}`;
+}

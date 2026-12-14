@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DATABASE_FILE, homePaths, openHome } from "@prismalens/config";
+import type { HarnessId } from "@prismalens/config/harness";
+import { HarnessModelsService } from "./core/harness/harness-models.service.js";
+import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
+import { HarnessService } from "./core/harness/harness.service.js";
+import type { PrismaService } from "./core/prisma/prisma.service.js";
+
+vi.setConfig({ testTimeout: 5_000 }); // 3x the slowest, at least 5 s (#1154)
+
+// Only the ACP handshake and the database are faked; no agent is ever launched.
+const probeHarness = vi.hoisted(() => vi.fn());
+vi.mock("@prismalens/engine", async (original) => ({
+	...(await original<typeof import("@prismalens/engine")>()),
+	probeHarness,
+}));
+const database = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@prismalens/database/readonly", () => ({
+	openReadOnlyDatabase: () => database.current,
+}));
+
+const WORK = "caaaaaaaaaaaaaaaaaaaaaaaa";
+
+const credentials = {
+	encryptToBase64: (v: unknown) => `enc:${Buffer.from(JSON.stringify(v)).toString("base64")}`,
+	decryptFromBase64: (c: string) => JSON.parse(Buffer.from(c.slice(4), "base64").toString()),
+};
+
+function world(instances: { id: string; harness: HarnessId; label: string }[] = []) {
+	const store: Record<string, { key: string; value: string; type: string }> = {};
+	const rows = instances.map((i) => ({ ...i, createdAt: new Date("2026-01-01T00:00:00Z") }));
+	const upsert = vi.fn(async ({ where, create, update }: { where: { key: string }; create: { value: string; type: string }; update: { value: string; type: string } }) => {
+		const prev = store[where.key];
+		store[where.key] = prev ? { ...prev, ...update } : { ...create, key: where.key };
+	});
+	const prisma = {
+		agentInstance: {
+			findMany: vi.fn(async () => rows),
+			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => rows.find((r) => r.id === where.id) ?? null),
+		},
+		setting: {
+			findUnique: vi.fn(async ({ where }: { where: { key: string } }) => store[where.key] ?? null),
+			upsert,
+		},
+		$transaction: (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(prisma),
+		$disconnect: vi.fn(async () => {}),
+	};
+	database.current = prisma;
+	const models = new HarnessModelsService();
+	const svc = new HarnessService(
+		prisma as unknown as PrismaService,
+		models,
+		new HarnessProbeService(models),
+		credentials as never,
+	);
+	return { svc, store, upsert };
+}
+
+function program(dir: string, name: string, body: string) {
+	const files = process.platform === "win32" ? [name, `${name}.cmd`] : [name];
+	for (const file of files) {
+		writeFileSync(join(dir, file), body);
+		chmodSync(join(dir, file), 0o755);
+	}
+}
+
+/** Puts exactly these programs on PATH and returns their folder. */
+function onPath(...names: string[]): string {
+	const dir = mkdtempSync(join(tmpdir(), "doctor-path-"));
+	for (const name of names) program(dir, name, "#!/bin/sh\nexit 0\n");
+	process.env.PATH = dir;
+	return dir;
+}
+
+async function doctor(): Promise<string[]> {
+	const { agentDoctor } = await import("./agent-doctor.js");
+	return agentDoctor();
+}
+
+/** A Claude default login and one isolated instance, both added. */
+async function claudeWorld() {
+	const w = world([{ id: WORK, harness: "claude-code", label: "Work" }]);
+	await w.svc.updateSettings({ added: { "claude-code": true } });
+	return w;
+}
+
+/** The same, with both checks already stored by the real service. */
+async function checkedClaudeWorld() {
+	const w = await claudeWorld();
+	await w.svc.check("claude-code");
+	await w.svc.check("claude-code", { instance: WORK });
+	await vi.waitFor(() =>
+		expect(Object.keys(JSON.parse(w.store.HARNESS_CHECKS?.value ?? '{"agents":{}}').agents).sort()).toEqual([WORK, "claude-code"]),
+	);
+	probeHarness.mockClear();
+	w.upsert.mockClear();
+	return w;
+}
+
+/** The `nonInteractive` each handshake was asked with. */
+function nonInteractive(): unknown[] {
+	return probeHarness.mock.calls.map(([, opts]) => (opts as { nonInteractive?: boolean }).nonInteractive);
+}
+
+/** Which logins were handshaken: the instance's home, else the harness's own. */
+function probed(): string[] {
+	return probeHarness.mock.calls
+		.map(([id, opts]) => (opts as { instanceHome?: string }).instanceHome ?? (id as string))
+		.sort();
+}
+
+const BOTH = () => [join(homePaths().agentInstance(WORK), "home"), "claude-code"].sort();
+
+describe("agentDoctor (#1486)", () => {
+	beforeEach(() => {
+		for (const name of ["PRISMALENS_HARNESS", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CURSOR_API_KEY", "CURSOR_AUTH_TOKEN", "CODEX_API_KEY", "OPENAI_API_KEY"])
+			vi.stubEnv(name, undefined);
+		const home = mkdtempSync(join(tmpdir(), "doctor-home-"));
+		vi.stubEnv("PRISMALENS_HOME", home);
+		openHome(home);
+		mkdirSync(dirname(join(home, DATABASE_FILE)), { recursive: true });
+		writeFileSync(join(home, DATABASE_FILE), "");
+		vi.stubEnv("PATH", "");
+		vi.resetModules();
+		probeHarness.mockReset();
+		probeHarness.mockImplementation(async (id: HarnessId) => ({ id, outcome: "answers-acp", detail: "probe answer", hard: false }));
+		world();
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("names a missing agent with its install address and handshakes nothing", async () => {
+		expect(await doctor()).toContain("Codex: codex missing. Install: https://www.npmjs.com/package/@openai/codex");
+		expect(probed()).toEqual([]);
+	});
+
+	it("handshakes each unchecked configured agent once, reports readiness and stores nothing", async () => {
+		onPath("claude-agent-acp", "claude");
+		const { upsert } = await claudeWorld();
+		upsert.mockClear();
+		const lines = await doctor();
+		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
+		expect(lines).toContain("Claude Code · Work: Ready");
+		expect(probed()).toEqual(BOTH());
+		expect(nonInteractive()).toEqual([true, true]);
+		expect(upsert).not.toHaveBeenCalled();
+	});
+
+	it("checks the replacement binary for the next login when it changes during a probe", async () => {
+		const dir = onPath("claude-agent-acp", "claude");
+		const { svc, store } = await claudeWorld();
+		await svc.check("claude-code", { instance: WORK });
+		await vi.waitFor(() => expect(Object.keys(JSON.parse(store.HARNESS_CHECKS?.value ?? '{"agents":{}}').agents)).toEqual([WORK]));
+		probeHarness.mockClear();
+		probeHarness.mockImplementationOnce(async () => {
+			program(dir, "claude", "#!/bin/sh\nexit 123\n");
+			return { id: "claude-code", outcome: "answers-acp", detail: "old binary", hard: false };
+		}).mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "replacement", hard: false });
+		const lines = await doctor();
+		expect(probed()).toEqual(BOTH());
+		expect(lines).toContain("Claude Code · Work: Sign-in needed");
+	});
+
+	it("does not reuse a stored login from another ambient Claude directory", async () => {
+		onPath("claude-agent-acp", "claude");
+		vi.stubEnv("CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "login-a-")));
+		await checkedClaudeWorld();
+		vi.stubEnv("CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "login-b-")));
+		probeHarness.mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "new login", hard: false });
+		const lines = await doctor();
+		expect(probed()).toEqual(["claude-code"]);
+		expect(lines).toContain("Claude Code: Sign-in needed (shared sign-in)");
+		expect(lines).toContain("Claude Code · Work: Ready");
+	});
+
+	it("reuses valid stored checks without a handshake or a write", async () => {
+		onPath("claude-agent-acp", "claude");
+		const { upsert, store } = await checkedClaudeWorld();
+		const stored = store.HARNESS_CHECKS?.value;
+		const lines = await doctor();
+		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
+		expect(lines).toContain("Claude Code · Work: Ready");
+		expect(probed()).toEqual([]);
+		expect(upsert).not.toHaveBeenCalled();
+		expect(store.HARNESS_CHECKS?.value).toBe(stored);
+	});
+
+	it("handshakes again, once per login, after the agent's program is replaced", async () => {
+		const dir = onPath("claude-agent-acp", "claude");
+		const { upsert } = await checkedClaudeWorld();
+		program(dir, "claude", "#!/bin/sh\n# a different, longer program\nexit 1\n");
+		const lines = await doctor();
+		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
+		expect(probed()).toEqual(BOTH());
+		expect(nonInteractive()).toEqual([true, true]);
+		expect(upsert).not.toHaveBeenCalled();
+	});
+
+	it("sends an installed agent with no safe check to Settings without handshaking it", async () => {
+		onPath("cursor-agent");
+		expect(await doctor()).toContain("Cursor: Check in Settings → Agents.");
+		expect(probeHarness).not.toHaveBeenCalled();
+	});
+
+	it("reports an installed agent on a fresh home as not checked, writing and launching nothing", async () => {
+		const home = mkdtempSync(join(tmpdir(), "doctor-fresh-"));
+		vi.stubEnv("PRISMALENS_HOME", home);
+		onPath("claude-agent-acp", "claude");
+		expect(await doctor()).toContain("Claude Code: Not checked yet (shared sign-in)");
+		expect(readdirSync(home, { recursive: true })).toEqual([]);
+		expect(probeHarness).not.toHaveBeenCalled();
+	});
+
+	it("reports a stored ACP version refusal as incompatible without handshaking again", async () => {
+		onPath("claude-agent-acp", "claude");
+		const w = world();
+		await w.svc.updateSettings({ added: { "claude-code": true } });
+		probeHarness.mockImplementationOnce(async (id: HarnessId) => ({
+			id,
+			outcome: "failed-to-start",
+			detail: "failed to start: Unsupported ACP protocol version 2; expected 1",
+			hard: true,
+		}));
+		await w.svc.check("claude-code");
+		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain("Unsupported ACP protocol version 2; expected 1"));
+		probeHarness.mockClear();
+		expect(await doctor()).toContain("Claude Code: Incompatible (shared sign-in)");
+		expect(probeHarness).not.toHaveBeenCalled();
+	});
+
+	it("counts repeated failures to record what a run left running", async () => {
+		const { recordRunWarning } = await import("./run-warning.js");
+		recordRunWarning();
+		recordRunWarning();
+		// `pl doctor` is another process: nothing held in the server's memory reaches it.
+		vi.resetModules();
+		expect((await doctor()).filter((l) => l.includes("left running"))).toEqual([
+			"Could not record what the run left running (2 occurrences).",
+		]);
+	});
+});

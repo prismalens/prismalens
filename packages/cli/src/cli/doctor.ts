@@ -185,9 +185,6 @@ export function summary(checks: Check[]): {
 	return { level: "success", line: "All required checks passed." };
 }
 
-export const AGENTS_LINE =
-	"Coding agents: pl doctor does not check them. Settings → Agent in the app lists the ones that can run, and Add agent sets one up.";
-
 export default defineCommand({
 	meta: {
 		name: "doctor",
@@ -227,7 +224,15 @@ export default defineCommand({
 			} catch (error) {
 				consola.warn(`Could not inspect orphan worktrees: ${error}`);
 			}
-			consola.log(AGENTS_LINE);
+			try {
+				const { agentDoctor } = await import("@prismalens/api/agent-doctor");
+				for (const line of await agentDoctor()) consola.log(line);
+				consola.log("To add or check a coding agent, open Settings → Agents.");
+			} catch {
+				consola.warn(
+					"Could not check coding agents. Check them in Settings → Agents.",
+				);
+			}
 			consola.log("");
 
 			const verdict = summary(checks);

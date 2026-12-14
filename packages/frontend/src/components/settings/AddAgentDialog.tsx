@@ -41,6 +41,7 @@ import { failedCheckLabel } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AcpRegistrySearch } from "./AcpRegistrySearch";
 import {
+	agentState,
 	EnvironmentRows,
 	errorText,
 	parseArgs,
@@ -65,6 +66,7 @@ function fixedKey(agent: HarnessStatus): string | undefined {
 export function tileState(h: HarnessStatus): string {
 	if (h.off) return "Off";
 	if (h.windowsOnlyPath) return "Windows install, can't run in WSL";
+	if (h.readiness) return agentState(h).text;
 	if (!h.installed) return "Not installed";
 	const outcome = h.checked?.outcome;
 	if (outcome === "sign-in-needed") return "Sign-in needed";

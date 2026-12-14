@@ -33,6 +33,7 @@ import {
 } from "./utils/encryption-key.js";
 
 export {
+	existingEncryptionKey,
 	getOrCreateVapidKeys,
 	type SecretNotice,
 	setSecretNotice,

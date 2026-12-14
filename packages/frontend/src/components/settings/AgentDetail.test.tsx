@@ -3,10 +3,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
-import type {
-	AgentInstance,
-	CustomModel,
-	HarnessStatus,
+import {
+	type AgentInstance,
+	AgentInstanceSchema,
+	type CustomModel,
+	type HarnessStatus,
 } from "@prismalens/contracts";
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import type React from "react";
@@ -14,6 +15,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentDetail, parseArgs } from "./AgentDetail";
+import { instanceState } from "./AgentInstances";
 
 const mutateSpy = vi.fn();
 let mockSaving = false;
@@ -1290,6 +1292,62 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		expect(query("agent-instance-codex-work")).toBeNull();
 	});
 
+	it("keeps Sign out when a signed-in instance is turned Off", async () => {
+		const id = "cwork0123456789abcdefg";
+		const instance = AgentInstanceSchema.parse({
+			...base,
+			id,
+			checked: checked("answers-acp"),
+			readiness: { state: "ready", ready: true, shared: false, missing: null },
+		});
+		mockInstances = [instance];
+		await draw("claude-code");
+		expect(get(`agent-instance-sign-out-${id}`).textContent).toBe("Sign out");
+		mockInstances = [
+			AgentInstanceSchema.parse({
+				...instance,
+				readiness: { ...instance.readiness, state: "off", ready: false },
+			}),
+		];
+		await draw("claude-code");
+		expect(get(`agent-instance-state-${id}`).textContent).toBe("Off");
+		expect(query(`agent-instance-sign-out-${id}`)?.textContent).toBe(
+			"Sign out",
+		);
+		expect(query(`agent-instance-sign-in-${id}`)).toBeNull();
+	});
+
+	it("shows an incompatible instance as Incompatible, not ready, though its last check answered ACP (#1486)", async () => {
+		const readiness = {
+			ready: false,
+			shared: false,
+			state: "incompatible",
+			missing: null,
+		} as const;
+		const instance = AgentInstanceSchema.parse({
+			...base,
+			id: "cwork0123456789abcdefg",
+			checked: checked("answers-acp"),
+			readiness,
+		});
+		expect(instance.readiness).toEqual(readiness);
+		expect(instanceState(instance)).toEqual({
+			text: "Incompatible",
+			tone: "danger",
+		});
+
+		mockInstances = [instance];
+		await draw("claude-code");
+		const row = get("agent-instance-" + instance.id);
+		const state = get("agent-instance-state-" + instance.id, row);
+		expect([
+			state.textContent,
+			state.getAttribute("data-tone"),
+			query("agent-instance-sign-in-" + instance.id, row)?.textContent ?? null,
+			query("agent-instance-sign-out-" + instance.id, row)?.textContent ?? null,
+		]).toEqual(["Incompatible", "danger", "Sign in", null]);
+	});
+
 	it.each([
 		{ action: "in", outcome: "sign-in-needed", verb: "login" },
 		{ action: "out", outcome: "answers-acp", verb: "logout" },
@@ -1638,5 +1696,39 @@ describe("AgentDetail incompatible ACP protocol (#1489)", () => {
 		expect(text("agent-detail-check-line")).toBe(
 			"failed to start: spawn claude ENOENT",
 		);
+	});
+});
+
+describe("AgentDetail shared sign-in (#1486)", () => {
+	const line =
+		"Shared with your Claude Code sign-in on this computer. Signing out here signs it out there too.";
+	const claude = mockHarnesses[0] as HarnessStatus;
+
+	afterEach(() => {
+		delete claude.readiness;
+	});
+
+	it("shows the shared line only when readiness.shared is true", async () => {
+		claude.readiness = {
+			ready: true,
+			shared: true,
+			state: "ready",
+			missing: null,
+		};
+		await act(async () => {
+			root.render(<AgentDetail id="claude-code" />);
+		});
+		expect(container.textContent).toContain(line);
+
+		claude.readiness = {
+			ready: true,
+			shared: false,
+			state: "ready",
+			missing: null,
+		};
+		await act(async () => {
+			root.render(<AgentDetail key="own" id="claude-code" />);
+		});
+		expect(container.textContent).not.toContain("Shared with your");
 	});
 });

@@ -18,9 +18,11 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	instanceVersionRefusal,
 	type ModelCatalogue,
 	modelMakerId,
 	pickModelCatalogue,
+	preferredModel,
 } from "@prismalens/config/harness";
 import {
 	type HarnessStatus,
@@ -171,8 +173,28 @@ export class HarnessModelsService {
 	}
 
 	/** Null until a readiness check has answered for this instance key. */
-	checked(id: string): HarnessStatus["checked"] {
+	checked(id: string, runtime?: string): HarnessStatus["checked"] {
+		const previous = this.runtimes.get(id);
+		if (runtime && previous && previous !== runtime) this.forget(id);
 		return this.checks.get(id) ?? null;
+	}
+
+	runModel(id: HarnessId, key: string = id): string | null {
+		return preferredModel(
+			id,
+			this.checked(key),
+			this.offered.get(key)?.models ?? [],
+		);
+	}
+
+	versionRefusal(harness: HarnessId, instance: string): string | null {
+		const newest = [this.checked(instance), this.checked(harness)]
+			.filter((check) => !!check?.version)
+			.sort(
+				(left, right) =>
+					Date.parse(right?.at ?? "") - Date.parse(left?.at ?? ""),
+			)[0];
+		return instanceVersionRefusal(HARNESS_REGISTRY[harness], newest?.version);
 	}
 
 	/** Read per call, so an edited drop-in applies without a restart. */

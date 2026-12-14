@@ -9,7 +9,10 @@ export function agentReadiness(
 	h: HarnessStatus | undefined,
 	model?: string | null,
 ): "ready" | "signIn" | "missing" {
-	if (!h?.installed) return "missing";
+	if (!h?.installed || h.readiness?.state === "missing") return "missing";
+	if (h.readiness && h.readiness.state !== "off" && !model)
+		return h.readiness.ready ? "ready" : "signIn";
+	if (h.readiness?.state === "incompatible") return "signIn";
 	if (h.checked?.outcome !== "answers-acp") return "signIn";
 	const login = providerState(h, model);
 	return login === "signed-out" || login === "unchecked" ? "signIn" : "ready";

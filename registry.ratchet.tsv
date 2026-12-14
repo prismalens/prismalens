@@ -25,7 +25,7 @@ packages/@prismalens/providers/src/registry.ts	biome-ignore	1
 packages/@prismalens/registry/src/ratchet.ts	biome-ignore	2
 packages/api/scripts/seed-thread-list.ts	agent-id-handmade	4
 packages/api/src/core/auth/instance-identity.ts	biome-ignore	1
-packages/api/src/core/harness/harness.service.ts	agent-id-handmade	3
+packages/api/src/core/harness/harness.service.ts	agent-id-handmade	1
 packages/api/src/core/settings/settings.service.ts	as-never	2
 packages/api/src/infrastructure/dispatch/dispatch.service.ts	as-never	1
 packages/api/src/modules/gateway/gateway.controller.ts	as-never	1

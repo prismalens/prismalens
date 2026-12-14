@@ -229,7 +229,8 @@ it("uses a newer external OpenCode check to refuse an instance until a newer sup
 
 		expect([afterExternal, afterInstance]).toMatchObject([
 			{
-				checked: { at: new Date(start).toISOString(), version: "1.19.7" },
+				checked: null,
+				readiness: { state: "incompatible", ready: false },
 				versionRefusal: openCodeRefusal,
 			},
 			{

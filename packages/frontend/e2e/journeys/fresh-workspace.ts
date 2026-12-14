@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	THREAD_RECORDS_PATH,
 	threadPath,
@@ -74,6 +75,11 @@ interface Harnesses {
 	harnesses: { id: string; installed: boolean; checked: unknown | null }[];
 }
 
+const { companionBinary } = HARNESS_REGISTRY.codex;
+if (!companionBinary) throw new Error("the registry names no Codex companion");
+/** The CLI Codex's adapter drives, installed beside its fake. */
+export const CODEX_COMPANION = companionBinary;
+
 /**
  * The agent whose fake the stack's startup sweep never saw: only Codex's fake speaks the modes
  * its own session lists, so a run on it starts; the default fakes were checked at boot.
@@ -109,7 +115,7 @@ export async function installUncheckedAgent(
 		`agent ${LATE_AGENT.id} was never checked on this stack`,
 	).toBeNull();
 	agents.hide();
-	agents.install([LATE_AGENT.binary], LATE_AGENT.session);
+	agents.install([LATE_AGENT.binary, CODEX_COMPANION], LATE_AGENT.session);
 	const row = await read();
 	expect(row?.installed, `agent ${LATE_AGENT.id} is on PATH`).toBe(true);
 	expect(

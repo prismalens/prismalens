@@ -309,7 +309,7 @@ export function gitChecks(
 				status: "fail",
 				detail:
 					"git missing: PrismaLens reads a service's code with git. Install it and run pl doctor again",
-				fix: "Install git, then restart PrismaLens.",
+				fix: "Install Git: https://git-scm.com/downloads, then restart PrismaLens.",
 				required: true,
 			},
 		];
