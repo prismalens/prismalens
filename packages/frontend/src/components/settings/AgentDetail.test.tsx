@@ -1292,6 +1292,31 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		expect(query("agent-instance-codex-work")).toBeNull();
 	});
 
+	it("keeps Sign out when a signed-in instance is turned Off", async () => {
+		const id = "cwork0123456789abcdefg";
+		const instance = AgentInstanceSchema.parse({
+			...base,
+			id,
+			checked: checked("answers-acp"),
+			readiness: { state: "ready", ready: true, shared: false, missing: null },
+		});
+		mockInstances = [instance];
+		await draw("claude-code");
+		expect(get(`agent-instance-sign-out-${id}`).textContent).toBe("Sign out");
+		mockInstances = [
+			AgentInstanceSchema.parse({
+				...instance,
+				readiness: { ...instance.readiness, state: "off", ready: false },
+			}),
+		];
+		await draw("claude-code");
+		expect(get(`agent-instance-state-${id}`).textContent).toBe("Off");
+		expect(query(`agent-instance-sign-out-${id}`)?.textContent).toBe(
+			"Sign out",
+		);
+		expect(query(`agent-instance-sign-in-${id}`)).toBeNull();
+	});
+
 	it("shows an incompatible instance as Incompatible, not ready, though its last check answered ACP (#1486)", async () => {
 		const readiness = {
 			ready: false,

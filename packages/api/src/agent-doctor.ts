@@ -106,7 +106,6 @@ export async function agentDoctor(): Promise<string[]> {
 	for (const id of HARNESS_IDS) {
 		const row = HARNESS_REGISTRY[id];
 		if (!row.binary && !settings.localAgent) continue;
-		const pair = agentPair(id, settings);
 		const targets: (ResolvedInstance & { label: string })[] = [
 			{ key: id, harness: id, id: null, home: null, label: row.label },
 		];
@@ -127,6 +126,7 @@ export async function agentDoctor(): Promise<string[]> {
 		for (const inst of targets) {
 			const manualCheck = `${inst.label}: Check in Settings → Agents.`;
 			try {
+				const pair = agentPair(id, settings);
 				const key = checkRuntimeKey(inst, settings, stored, pair);
 				const entry = data?.checks?.agents[inst.key];
 				if (entry)

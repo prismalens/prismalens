@@ -118,9 +118,20 @@ export function checkRuntimeKey(
 	pair = agentPair(inst.harness, settings),
 ) {
 	const id = inst.harness;
+	const row = HARNESS_REGISTRY[id];
 	const cipher = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
 		([left], [right]) => left.localeCompare(right),
 	);
+	const loginDirs = inst.id
+		? null
+		: row.loginEnvKeys?.map((name) => {
+				if (cipher.some(([key]) => key.toUpperCase() === name)) return null;
+				const override =
+					row.configDir?.envKey === name
+						? settings.configDirs?.[id]
+						: undefined;
+				return [name, override ?? process.env[name] ?? null];
+			});
 	return createHash("sha256")
 		.update(
 			JSON.stringify({
@@ -129,6 +140,7 @@ export function checkRuntimeKey(
 				hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
 				launch: launchProbeOf(settings, id),
 				configDir: inst.home ?? settings.configDirs?.[id] ?? null,
+				loginDirs,
 				strict: settings.strictEnv === true,
 				env: cipher,
 			}),

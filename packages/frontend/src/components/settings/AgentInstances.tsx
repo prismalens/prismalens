@@ -94,7 +94,10 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 			check.mutateAsync({ id: i.harness as HarnessId, agentInstance: i.id }),
 	});
 	const state = instanceState(i);
-	const ready = i.readiness?.ready ?? i.checked?.outcome === "answers-acp";
+	const signedIn =
+		i.readiness?.state === "off" || !i.readiness
+			? i.checked?.outcome === "answers-acp" && !i.versionRefusal
+			: i.readiness.ready;
 	return (
 		<SettingRow
 			label={i.label}
@@ -153,7 +156,7 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 				word={check.isPending ? { text: "Checking", tone: "neutral" } : state}
 				testId={`agent-instance-state-${i.id}`}
 			/>
-			{!ready && i.signIn && (
+			{!signedIn && i.signIn && (
 				<StagedCommand
 					agents={[i.harness]}
 					agentInstance={i.id}
@@ -162,7 +165,7 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 					testId={`agent-instance-sign-in-${i.id}`}
 				/>
 			)}
-			{ready && i.signOut && (
+			{signedIn && i.signOut && (
 				<StagedCommand
 					agents={[i.harness]}
 					agentInstance={i.id}

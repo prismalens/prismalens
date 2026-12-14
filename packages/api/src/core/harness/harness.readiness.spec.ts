@@ -61,7 +61,7 @@ function world(instances: { id: string; harness: HarnessId }[] = []) {
 		new HarnessProbeService(models),
 		credentials as never,
 	);
-	return { svc, store };
+	return { svc, store, setting: prisma.setting };
 }
 
 function program(dir: string, name: string, body: string) {
@@ -206,14 +206,42 @@ describe("HarnessService.getStatus readiness (#1486)", () => {
 		expect(row?.readiness).toMatchObject({ ready: false });
 	});
 
+	it("a check waiting on the old environment cannot discard a newer login's check", async () => {
+		const dir = onPath("claude-agent-acp", "claude");
+		const { svc, setting, store } = world();
+		let signal!: () => void;
+		let release!: () => void;
+		const started = new Promise<void>((resolve) => { signal = resolve; });
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		let reads = 0;
+		setting.findUnique.mockImplementation(async ({ where }) => {
+			const row = store[where.key] ?? null;
+			if (where.key === "HARNESS_ENV" && ++reads === 2) {
+				signal();
+				await held;
+			}
+			return row;
+		});
+		const older = svc.check("claude-code");
+		await started;
+		await svc.updateSettings({ configDirs: { "claude-code": dir } });
+		answers["claude-code"] = { version: "2.0.1" };
+		await svc.check("claude-code");
+		expect((await harnessRow(svc, "claude-code"))?.checked?.version).toBe("2.0.1");
+		answers["claude-code"] = { version: "1.0.0" };
+		release();
+		await older;
+		expect((await harnessRow(svc, "claude-code"))?.checked?.version).toBe("2.0.1");
+	});
+
 	it("is not ready for an instance on a refused version", async () => {
 		onPath("opencode");
-		answers[homeFor(A)] = { version: "0.0.1" };
+		answers[homeFor(A)] = { version: "0.0.1", providers: ["google"], servedModel: "google/gemini-4-neon" };
 		const { svc } = world([{ id: A, harness: "opencode" }]);
 		await svc.check("opencode", { instance: A });
 		const row = await instanceRow(svc, A);
 		expect(row?.versionRefusal).toEqual(expect.stringContaining("0.0.1"));
-		expect(row?.readiness).toMatchObject({ ready: false });
+		expect(row?.readiness).toMatchObject({ state: "incompatible", ready: false });
 	});
 
 	it("judges a signed-in instance and a signed-out one independently", async () => {

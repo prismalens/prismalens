@@ -16,6 +16,7 @@ const checkAsync = vi.fn();
 const updateMutate = vi.fn();
 /** Agents Settings has Off. */
 let offIds: string[] = [];
+let tileAgent: HarnessStatus | undefined;
 const navigate = vi.fn();
 let settings: Record<string, unknown> = {};
 
@@ -106,7 +107,7 @@ const harnesses: HarnessStatus[] = [
 vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
 		data: {
-			harnesses: harnesses.map((h) =>
+			harnesses: (tileAgent ? [tileAgent] : harnesses).map((h) =>
 				offIds.includes(h.id) ? { ...h, off: true } : h,
 			),
 			selection: { harness: "claude-code" },
@@ -201,6 +202,7 @@ const typeInto = async (id: string, value: string) => {
 beforeEach(async () => {
 	settings = { harness: "auto" };
 	offIds = [];
+	tileAgent = undefined;
 	updateMutate.mockReset();
 	mutateAsync.mockReset().mockResolvedValue({});
 	checkAsync.mockReset();
@@ -334,14 +336,19 @@ describe("Add agent tiles read the agent's readiness (#1486)", () => {
 			last: checked("answers-acp", "answers ACP"),
 			word: "Sign-in not checked",
 		},
-	] as const)("says $word for $name", ({ state, missing, last, word }) => {
-		const readiness = { ready: false, shared: false, state, missing };
-		const agent = HarnessStatusSchema.parse(
-			status({ installed: true, checked: last, readiness }),
-		);
-		expect(agent.readiness).toEqual(readiness);
-		expect(tileState(agent)).toBe(word);
-	});
+	] as const)(
+		"says $word for $name",
+		async ({ state, missing, last, word }) => {
+			const readiness = { ready: false, shared: false, state, missing };
+			const agent = HarnessStatusSchema.parse(
+				status({ installed: true, checked: last, readiness }),
+			);
+			expect(agent.readiness).toEqual(readiness);
+			tileAgent = agent;
+			await render();
+			expect(q(`add-agent-tile-${agent.id}-state`)?.textContent).toBe(word);
+		},
+	);
 });
 
 describe("Add agent after a reset (#1180)", () => {

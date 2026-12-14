@@ -1064,8 +1064,14 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The runtime and its key from one settings and env read, so a probe is keyed by what it ran (#1171). */
 	private async probeInputs(inst: ResolvedInstance) {
-		const settings = await this.getSettings();
-		const stored = await this.readEnv();
+		let settings: HarnessSettings;
+		let stored: typeof this.lastStored;
+		let epoch: number;
+		do {
+			epoch = this.cacheEpoch;
+			settings = await this.getSettings();
+			stored = await this.readEnv();
+		} while (epoch !== this.cacheEpoch);
 		const key = this.runtimeKey(inst, settings, stored);
 		this.models.checked(inst.key, key);
 		return {
@@ -1214,9 +1220,11 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	async getSettings(): Promise<HarnessSettings> {
+		const epoch = this.cacheEpoch;
 		const row = await this.prisma.setting.findUnique({
 			where: { key: SETTING_KEY },
 		});
+		if (epoch !== this.cacheEpoch) return this.getSettings();
 		return this.withEnvNames(this.parseSettings(row?.value));
 	}
 
@@ -1651,8 +1659,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	async getStatus(): Promise<HarnessesResponse> {
+		const epoch = this.cacheEpoch;
 		const settings = await this.getSettings();
 		const stored = await this.readEnv();
+		if (epoch !== this.cacheEpoch) return this.getStatus();
 		const pairs = new Map(
 			HARNESS_IDS.map((id) => {
 				const pair = agentPair(id, settings);
@@ -1691,6 +1701,8 @@ export class HarnessService implements OnApplicationBootstrap {
 					: null,
 			),
 		);
+		const instances = await this.instances.list();
+		if (epoch !== this.cacheEpoch) return this.getStatus();
 		return {
 			harnesses: listed.map((h, i) => {
 				const off = settings.off?.includes(h.id) ?? false;
@@ -1746,9 +1758,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						pinnedBy: selection.pinnedBy ?? null,
 						blockedReason: selection.reason,
 					},
-			instances: (await this.instances.list()).map((i) =>
-				this.instanceStatus(i, settings),
-			),
+			instances: instances.map((i) => this.instanceStatus(i, settings)),
 		};
 	}
 

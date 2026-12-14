@@ -153,6 +153,33 @@ describe("agentDoctor (#1486)", () => {
 		expect(upsert).not.toHaveBeenCalled();
 	});
 
+	it("checks the replacement binary for the next login when it changes during a probe", async () => {
+		const dir = onPath("claude-agent-acp", "claude");
+		const { svc, store } = await claudeWorld();
+		await svc.check("claude-code", { instance: WORK });
+		await vi.waitFor(() => expect(Object.keys(JSON.parse(store.HARNESS_CHECKS?.value ?? '{"agents":{}}').agents)).toEqual([WORK]));
+		probeHarness.mockClear();
+		probeHarness.mockImplementationOnce(async () => {
+			program(dir, "claude", "#!/bin/sh\nexit 123\n");
+			return { id: "claude-code", outcome: "answers-acp", detail: "old binary", hard: false };
+		}).mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "replacement", hard: false });
+		const lines = await doctor();
+		expect(probed()).toEqual(BOTH());
+		expect(lines).toContain("Claude Code · Work: Sign-in needed");
+	});
+
+	it("does not reuse a stored login from another ambient Claude directory", async () => {
+		onPath("claude-agent-acp", "claude");
+		vi.stubEnv("CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "login-a-")));
+		await checkedClaudeWorld();
+		vi.stubEnv("CLAUDE_CONFIG_DIR", mkdtempSync(join(tmpdir(), "login-b-")));
+		probeHarness.mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "new login", hard: false });
+		const lines = await doctor();
+		expect(probed()).toEqual(["claude-code"]);
+		expect(lines).toContain("Claude Code: Sign-in needed (shared sign-in)");
+		expect(lines).toContain("Claude Code · Work: Ready");
+	});
+
 	it("reuses valid stored checks without a handshake or a write", async () => {
 		onPath("claude-agent-acp", "claude");
 		const { upsert, store } = await checkedClaudeWorld();
