@@ -270,21 +270,6 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 								</span>
 							</p>
 						)}
-						{checked?.protocol && (
-							<p
-								className="flex items-center gap-1.5"
-								data-testid="agent-detail-protocol"
-							>
-								<Mark
-									id="drift"
-									state="protocol"
-									word={`Protocol v${checked.protocol.agent}`}
-								/>
-								Speaks protocol v{checked.protocol.agent}; PrismaLens knows v
-								{checked.protocol.host}. Runs go on, and updates PrismaLens does
-								not know show in the thread as plain rows.
-							</p>
-						)}
 						{agent.installed ? (
 							// app.css's `code` chip is unlayered, so it outranks a plain utility.
 							<p

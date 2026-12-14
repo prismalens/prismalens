@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
 import {
 	AGENT_REGISTRY,
 	AgentHostError,
@@ -1749,17 +1748,6 @@ async function* sessionRun(
 		}
 		if (opts.agentInstance)
 			fidelity = { ...fidelity, agentInstance: opts.agentInstance };
-		// A newer agent keeps running; the thread says so once (#1101 protocol.drift).
-		if (
-			session.agentProtocolVersion !== null &&
-			session.agentProtocolVersion !== PROTOCOL_VERSION
-		)
-			yield adapter.agentDrift({
-				protocol: {
-					agent: session.agentProtocolVersion,
-					host: PROTOCOL_VERSION,
-				},
-			});
 		// A chosen model goes over the session's own option and must come back as asked,
 		// a reopened session included (R4.2); an env-named one the harness read itself (walk f18).
 		const chosenModel =

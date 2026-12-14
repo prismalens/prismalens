@@ -99,7 +99,6 @@ export class HarnessProbeService {
 					images: result.images === true,
 					...(result.mcpHttp !== undefined ? { mcpHttp: result.mcpHttp } : {}),
 					sandbox: result.sandbox ?? null,
-					protocol: result.protocol ?? null,
 					account: result.account ?? null,
 					...(result.signInMethods
 						? { signInMethods: result.signInMethods }
@@ -132,7 +131,6 @@ export class HarnessProbeService {
 						efforts: result.efforts ?? null,
 						images: result.images === true,
 						sandbox: result.sandbox ?? null,
-						protocol: result.protocol ?? null,
 					}
 				: {}),
 		};

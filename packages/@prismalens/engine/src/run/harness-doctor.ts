@@ -18,7 +18,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk/unstable";
 import {
 	AGENT_REGISTRY,
 	AgentHostError,
@@ -94,8 +93,6 @@ export interface HarnessProbeResult {
 	sandbox?: SandboxChecks;
 	/** The agent pushed its sign-in: true when it says signed out; absent when it pushed none (#831). */
 	signedOut?: boolean;
-	/** The agent answered a protocol version this host does not speak; runs go on (#1101 protocol.drift). */
-	protocol?: { agent: number; host: number } | null;
 	/** The account the agent reported as signed in (#1171). */
 	account?: ProbeAccount | null;
 	/** Its sign-in methods, by name, when it asked for one. */
@@ -492,12 +489,6 @@ export async function probeHarness(
 				? { signInMethods: probed.authMethods.map((m) => m.name || m.id) }
 				: {}),
 			...(probed.account ? { account: probed.account } : {}),
-			...(probed.protocolVersion !== null &&
-			probed.protocolVersion !== PROTOCOL_VERSION
-				? {
-						protocol: { agent: probed.protocolVersion, host: PROTOCOL_VERSION },
-					}
-				: {}),
 		};
 		const gate = descriptor.providerAuth;
 		if (gate)

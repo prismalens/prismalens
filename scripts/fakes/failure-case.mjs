@@ -58,7 +58,7 @@ export const FAILURE_CASES = {
 	"budget-cap":
 		"The organization spend cap after the cost climbs to $5.00: Blocked, Raise the cap and Switch agent, no timer",
 	"protocol-drift":
-		"Update kinds the host does not know: skipped, the known text still shows (version drift needs session-condition.mjs)",
+		"Update kinds the host does not know: skipped, the known text still shows",
 	"usage-telemetry":
 		"Usage on every turn: tokens and cost shown on the thread and recorded",
 	"settle-cleanup":

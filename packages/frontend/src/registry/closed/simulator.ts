@@ -71,18 +71,11 @@ export const simulators = defineClosed(
 			stamps: ["costShownUsd", "blocked"],
 		},
 		"fake.protocol-drift": {
-			title:
-				"A scripted agent a protocol version ahead, sending update kinds the host does not know",
+			title: "A scripted agent sending update kinds the host does not know",
 			path: "scripts/fakes/sessions/protocol-drift.json",
-			run: "node scripts/fakes/conditions/session-condition.mjs protocol.drift --url <url> --state-dir <fakes' state>",
+			run: "node scripts/fakes/conditions/session-condition.mjs protocol.drift --url <url>",
 			status: "built",
-			stamps: [
-				"hostProtocolVersion",
-				"agentProtocolVersion",
-				"knownTextShown",
-				"protocolNotice",
-				"driftRows",
-			],
+			stamps: ["knownTextShown", "completed", "driftRows"],
 		},
 		"fake.runaway": {
 			title:
