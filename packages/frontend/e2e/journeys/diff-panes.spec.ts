@@ -7,7 +7,11 @@ import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
+import {
+	hideQueryDevtools,
+	installStreamDouble,
+	serveThreadWindow,
+} from "./live-stream-fixtures";
 
 /**
  * The thread's diff surface and panes (#1101 categories 16 and 21), on a served thread with
@@ -193,6 +197,7 @@ async function serve(page: Page) {
 		(u) => u.pathname === `/api${threadPath(ID)}/events`,
 		(r) => r.fulfill(json({ events: [], nextCursor: null })),
 	);
+	await serveThreadWindow(page, ID, () => []);
 	await page.route(
 		(u) => u.pathname === `/api${threadPath(ID)}/changes`,
 		(r) => {
