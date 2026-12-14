@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { openHome } from "@prismalens/config";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -147,6 +147,38 @@ describe("runHandoff", () => {
 		const { d, ran } = deps(() => null);
 		await runHandoff({ ...cfg, mode: "launchd" }, d);
 		expect(ran).toEqual([["launchctl", "kickstart", "-k", "gui/501/io.prismalens.server"]]);
+	});
+});
+
+describe("runHandoff log rotation (#1487)", () => {
+	const CAP = 8 * 1024 * 1024;
+
+	it("moves a log over 8 MiB, whole, over .1 before it launches the new version", async () => {
+		const old = Buffer.alloc(CAP + 1, "a");
+		old.write("head");
+		old.write("tail", CAP - 3);
+		writeFileSync(cfg.logPath, old);
+		writeFileSync(`${cfg.logPath}.1`, "stale");
+		const { d } = deps(() => "0.6.0");
+		const atLaunch: { logExists: boolean; rotated: number }[] = [];
+		const size = (p: string) => (existsSync(p) ? statSync(p).size : 0);
+		await runHandoff(cfg, {
+			...d,
+			launch: () => {
+				atLaunch.push({ logExists: existsSync(cfg.logPath), rotated: size(`${cfg.logPath}.1`) });
+				return { exited: () => false, kill: vi.fn() };
+			},
+		});
+		expect(atLaunch).toEqual([{ logExists: false, rotated: CAP + 1 }]);
+		expect(readFileSync(`${cfg.logPath}.1`).equals(old)).toBe(true);
+	});
+
+	it("keeps a log of exactly 8 MiB in place", async () => {
+		writeFileSync(cfg.logPath, Buffer.alloc(CAP, "a"));
+		const { d } = deps(() => "0.6.0");
+		await runHandoff(cfg, d);
+		expect(statSync(cfg.logPath).size).toBe(CAP);
+		expect(existsSync(`${cfg.logPath}.1`)).toBe(false);
 	});
 });
 

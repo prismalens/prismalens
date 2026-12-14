@@ -130,6 +130,8 @@ export {
 	DATABASE_FILE,
 	homeFile,
 	homeTree,
+	retainHomeFiles,
+	SERVICE_LOG_CAP,
 	UPDATE_PATHS,
 } from "./utils/home-tree.js";
 export {

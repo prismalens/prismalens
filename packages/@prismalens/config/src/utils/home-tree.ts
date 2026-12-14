@@ -6,7 +6,8 @@
  * `home.json` is always the first file in it; `scripts/check-home-joins.mjs` keeps writers here.
  */
 
-import { type Dirent, mkdirSync, readdirSync } from "node:fs";
+import { type Dirent, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { open, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ensureAppDataDir } from "./app-data.js";
 import { openHome } from "./home-marker.js";
@@ -20,6 +21,7 @@ const browser = (kind: "web" | "desktop"): string => {
 /** Relative to a home given by path, for code that reads a home it doesn't open. */
 export const DATABASE_FILE = join("data", "prismalens.db");
 export const BACKUPS_DIR = join("data", "backups");
+export const SERVICE_LOG_CAP = 8 * 1024 * 1024;
 /** Rows 9-10 of fslayout1 §4, relative to a home: the update code is handed the home's path. */
 export const UPDATE_PATHS = {
 	channel: join("config", "channel.json"),
@@ -95,4 +97,67 @@ export function backupsNewestFirst(
 		}))
 		.filter((b) => Number.isFinite(b.at))
 		.sort((a, b) => b.at - a.at);
+}
+
+const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+async function capServiceLog(home: string): Promise<number> {
+	const logs = join(home, "logs");
+	if (!entry(logs)?.isDirectory()) return 0;
+	const log = join(logs, "service.log");
+	const current = entry(log);
+	if (
+		!current?.isFile() ||
+		current.nlink !== 1 ||
+		current.size <= SERVICE_LOG_CAP
+	)
+		return 0;
+	const previous = `${log}.1`;
+	const old = entry(previous);
+	if (old && !old.isFile()) return 0;
+	const file = await open(log, "r+");
+	try {
+		const opened = await file.stat();
+		if (opened.dev !== current.dev || opened.ino !== current.ino) return 0;
+		const tail = Buffer.alloc(SERVICE_LOG_CAP);
+		const offset = opened.size - tail.length;
+		if (offset <= 0) return 0;
+		const { bytesRead } = await file.read(tail, 0, tail.length, offset);
+		if (bytesRead !== tail.length) return 0;
+		if (old) await unlink(previous);
+		await writeFile(previous, tail, { flag: "wx", mode: 0o600 });
+		await file.truncate(0);
+		return offset + (old?.size ?? 0);
+	} finally {
+		await file.close();
+	}
+}
+
+export async function retainHomeFiles(home: string): Promise<number> {
+	let backups: number;
+	let log: number;
+	try {
+		backups = await pruneBackups(home);
+	} finally {
+		log = await capServiceLog(home);
+	}
+	return backups + log;
+}
+
+async function pruneBackups(home: string): Promise<number> {
+	let freed = 0;
+	const backups = join(home, BACKUPS_DIR);
+	if (
+		!entry(join(home, "data"))?.isDirectory() ||
+		!entry(backups)?.isDirectory()
+	)
+		return freed;
+	for (const { name } of backupsNewestFirst(backups).slice(3)) {
+		const path = join(backups, name);
+		const backup = entry(path);
+		if (!backup?.isFile()) continue;
+		await unlink(path);
+		freed += backup.size;
+	}
+	return freed;
 }

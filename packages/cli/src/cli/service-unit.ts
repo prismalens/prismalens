@@ -12,6 +12,7 @@ import { dirname, join } from "node:path/posix";
 import {
 	doNotTrack,
 	LAUNCHD_LABEL,
+	SERVICE_LOG_CAP,
 	type ServiceManagerKind,
 	SYSTEMD_UNIT_NAME,
 } from "@prismalens/config";
@@ -168,6 +169,21 @@ function systemdQuote(value: string): string {
 	return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
 }
 
+function logPrelude(manager: ServiceManagerKind): string {
+	const stat =
+		manager === "launchd" ? "/usr/bin/stat -f %z" : "/usr/bin/stat -c %s";
+	const links =
+		manager === "launchd" ? "/usr/bin/stat -f %l" : "/usr/bin/stat -c %h";
+	return [
+		`single() { [ -f "$1" ] && [ ! -L "$1" ] && [ "$(${links} "$1")" = 1 ]; };`,
+		`if [ ! -L "\${0%/*}" ] && single "$0" &&`,
+		`[ "$(${stat} "$0")" -gt ${SERVICE_LOG_CAP} ] &&`,
+		'{ single "$0.1" || { [ ! -e "$0.1" ] && [ ! -L "$0.1" ]; }; }; then',
+		`/usr/bin/tail -c ${SERVICE_LOG_CAP} "$0" > "$0.1" && : > "$0";`,
+		manager === "launchd" ? 'fi; exec "$@"' : "fi; exit 0",
+	].join(" ");
+}
+
 export function renderSystemdUnit(plan: ServicePlan): string {
 	return [
 		"[Unit]",
@@ -181,6 +197,7 @@ export function renderSystemdUnit(plan: ServicePlan): string {
 		...Object.entries(plan.env).map(
 			([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`,
 		),
+		`ExecStartPre=:/bin/sh -c ${systemdQuote(logPrelude("systemd"))} ${systemdQuote(plan.logPath)}`,
 		`ExecStart=${plan.program.map(systemdQuote).join(" ")}`,
 		// `pl up` exits 143 on SIGTERM once it has released the workspace lock.
 		"SuccessExitStatus=143",
@@ -205,6 +222,13 @@ function xml(value: string): string {
 }
 
 export function renderLaunchdPlist(plan: ServicePlan, home: string): string {
+	const args = [
+		"/bin/sh",
+		"-c",
+		logPrelude("launchd"),
+		plan.logPath,
+		...plan.program,
+	];
 	return [
 		`<?xml version="1.0" encoding="UTF-8"?>`,
 		`<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
@@ -214,7 +238,7 @@ export function renderLaunchdPlist(plan: ServicePlan, home: string): string {
 		`  <string>${LAUNCHD_LABEL}</string>`,
 		`  <key>ProgramArguments</key>`,
 		`  <array>`,
-		...plan.program.map((arg) => `    <string>${xml(arg)}</string>`),
+		...args.map((arg) => `    <string>${xml(arg)}</string>`),
 		`  </array>`,
 		`  <key>EnvironmentVariables</key>`,
 		`  <dict>`,

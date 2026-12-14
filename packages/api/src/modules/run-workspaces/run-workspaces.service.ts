@@ -8,6 +8,7 @@ import {
 	type OnModuleDestroy,
 	type OnModuleInit,
 } from "@nestjs/common";
+import { ensureAppDataDir, retainHomeFiles } from "@prismalens/config";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type DiskWorkspace,
@@ -85,6 +86,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private loaded: Promise<void> | null = null;
 	private timer: NodeJS.Timeout | null = null;
 	private sweeping: Promise<void> | null = null;
+	private retaining: Promise<number> | null = null;
 	private pending: WorkspaceRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
 
@@ -116,7 +118,21 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 
 	async onModuleDestroy(): Promise<void> {
 		if (this.timer) clock.clearInterval(this.timer);
+		await this.retaining;
 		await this.writing;
+	}
+
+	retainFiles(): Promise<number> {
+		this.retaining ??= Promise.resolve()
+			.then(() => retainHomeFiles(ensureAppDataDir()))
+			.catch((error) => {
+				this.logger.warn(`Could not prune home files: ${error}`);
+				return 0;
+			})
+			.finally(() => {
+				this.retaining = null;
+			});
+		return this.retaining;
 	}
 
 	/** Settings loaded; dispatch awaits it before its boot sweep. */
@@ -164,6 +180,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	sweep(): Promise<void> {
 		this.sweeping ??= (async () => {
 			try {
+				await this.retainFiles();
 				await this.ready();
 				const [live, resolved] = await Promise.all([
 					this.prisma.investigation.findMany({

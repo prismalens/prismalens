@@ -44,6 +44,7 @@ import {
 	resolveAllowedHostnames,
 } from "./middlewares/host-allowlist.middleware.js";
 import { createSlowDiagnostics } from "./middlewares/slow-request.middleware.js";
+import { RunWorkspacesService } from "./modules/run-workspaces/run-workspaces.service.js";
 import { TerminalService } from "./modules/terminal/terminal.service.js";
 import {
 	API_GLOBAL_PREFIX,
@@ -407,6 +408,7 @@ async function bootstrap() {
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
 	app.get(TerminalService).attach(app.getHttpServer());
+	await app.get(RunWorkspacesService).retainFiles();
 
 	const protocolDisplay = httpsOptions ? "https" : "http";
 	const urlHost = host.includes(":") ? `[${host}]` : host;

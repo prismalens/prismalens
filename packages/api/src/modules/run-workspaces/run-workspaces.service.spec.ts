@@ -2,6 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	closeSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
+import { join } from "node:path";
+import { Logger } from "@nestjs/common";
+import * as config from "@prismalens/config";
+import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceSettings,
 	type WorkspaceRemoval,
@@ -12,6 +24,11 @@ import {
 	RunWorkspaceNotFoundError,
 	RunWorkspacesService,
 } from "./run-workspaces.service.js";
+
+vi.mock("@prismalens/config", async (importOriginal) => {
+	const actual = await importOriginal<typeof config>();
+	return { ...actual, ensureAppDataDir: vi.fn(actual.ensureAppDataDir) };
+});
 
 // Mock ../../core/harness/run-worktree.js so no git runs
 vi.mock("../../core/harness/run-worktree.js", () => {
@@ -230,6 +247,53 @@ describe("RunWorkspacesService", () => {
 		expect(sweepOpts.isResolved("run-resolved")).toBe(true);
 		expect(sweepOpts.isResolved("run-closed")).toBe(true);
 		expect(sweepOpts.isResolved("run-pending")).toBe(false);
+	});
+
+	it("sweep() caps an oversized logs/service.log, keeping its last 8 MiB in .1, under an open append descriptor (#1487)", async () => {
+		const CAP = 8 * 1024 * 1024;
+		const logs = join(process.env.PRISMALENS_HOME as string, "logs");
+		const log = join(logs, "service.log");
+		mkdirSync(logs, { recursive: true });
+		const content = Buffer.alloc(CAP + 4096);
+		for (let i = 0; i < content.length; i += 4) content.writeUInt32BE(i / 4 + 1, i);
+		writeFileSync(log, content);
+		const inode = statSync(log, { bigint: true }).ino;
+		const fd = openSync(log, "a");
+		try {
+			await service.sweep();
+			writeSync(fd, "after");
+		} finally {
+			closeSync(fd);
+		}
+
+		expect(statSync(log).size).toBe(5);
+		expect(readFileSync(log, "utf8")).toBe("after");
+		expect(statSync(log,{ bigint: true }).ino).toBe(inode);
+		expect(statSync(`${log}.1`).size).toBe(CAP);
+		expect(readFileSync(`${log}.1`).equals(content.subarray(4096))).toBe(true);
+	});
+
+	it("retainFiles() warns and returns 0 when the home cannot be resolved, and a later sweep still runs (#1487)", async () => {
+		const { sweepRunWorktrees } = await import("../../core/harness/run-worktree.js");
+		vi.mocked(sweepRunWorktrees).mockClear();
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		vi.mocked(config.ensureAppDataDir).mockImplementationOnce(() => {
+			throw new Error("EACCES: home refused");
+		});
+		try {
+			await expect(service.retainFiles()).resolves.toBe(0);
+			expect(warn.mock.calls).toEqual([["Could not prune home files: Error: EACCES: home refused"]]);
+
+			const logs = join(process.env.PRISMALENS_HOME as string, "logs");
+			mkdirSync(logs, { recursive: true });
+			writeFileSync(join(logs, "service.log"), Buffer.alloc(8 * 1024 * 1024 + 1));
+			await service.sweep();
+
+			expect(statSync(join(logs, "service.log")).size).toBe(0);
+			expect(sweepRunWorktrees).toHaveBeenCalledTimes(1);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("sweep() spares a run a restart interrupted until a follow-up resumed it (#981)", async () => {
