@@ -1266,6 +1266,7 @@ async function* sessionRun(
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
 		sessionFailure: descriptor.facts?.sessionFailure?.value,
+		terminalOutputDelta: descriptor.facts?.terminalOutputDelta?.value,
 		command: launch.command,
 		args,
 		cwd: opts.cwd,

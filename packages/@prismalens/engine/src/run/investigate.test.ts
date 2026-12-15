@@ -103,6 +103,24 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 }
 
 describe("runInvestigation over a fake ACP harness", () => {
+	it("keeps terminal output, exit status and non-streamed output in an ordinary Codex transcript", async () => {
+		const { runDir, events } = await collect("codex-terminal", {
+			kind: "chat",
+			brief: "Read the file",
+			harness: "codex",
+			env: { ...process.env, FAKE_ACP_MODE: "codex-terminal", FAKE_PROFILE: "codex", FAKE_MODES: "" },
+			descriptor: { ...opts("ok").descriptor, facts: HARNESS_REGISTRY.codex.facts },
+		});
+		const updates = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim().split("\n")
+			.map((line) => JSON.parse(line) as { d: string; m: string })
+			.filter(({ d }) => d === "in")
+			.map(({ m }) => (JSON.parse(m) as { params?: { update?: unknown } }).params?.update);
+		expect(events.at(-1), JSON.stringify(events.at(-1))).toMatchObject({ kind: "branch_done" });
+		expect(updates).toContainEqual(expect.objectContaining({ toolCallId: "read", rawOutput: "file output" }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_exit: { terminal_id: "shell", exit_code: 7 } } }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "command output" } } }));
+	});
 
 	it("includes the reference addendum once for an attachment-only report", async () => {
 		const path = join(tmp("report-file"), "app.log");

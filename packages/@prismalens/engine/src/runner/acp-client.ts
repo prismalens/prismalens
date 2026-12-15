@@ -235,6 +235,7 @@ export interface AcpSessionConfig {
 	/** Sent as `_meta` on `session/new`. */
 	sessionMeta?: Record<string, unknown>;
 	sessionFailure?: boolean;
+	terminalOutputDelta?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
 	authenticate?: { methodId: string; unlisted?: boolean };
 	initTimeoutMs?: number;
@@ -868,6 +869,9 @@ export class AcpSession {
 					subagents: {},
 					_meta: {
 						"subagent-transcript": true,
+						...(config.terminalOutputDelta
+							? { terminal_output_delta: true }
+							: {}),
 						...(config.sessionFailure
 							? {
 									jetbrains: {
