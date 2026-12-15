@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
 import { mcpSourceHash, prepareRunEnv, readMcpSource } from "@prismalens/engine";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = await vi.hoisted(async () => {
 	const fs = await import("node:fs");
@@ -553,6 +553,19 @@ describe("a stored set this version can't read", () => {
 			() => "resolved",
 			(e: { name: string; code?: string; message: string }) => ({ name: e.name, code: e.code, message: e.message }),
 		);
+
+	// The corrupt fixture's one warning stays out of the test output; any other reaches the warnings gate.
+	const EXPECTED_WARNING = 'Unreadable PrismaLens set: [{"code":"invalid_type","path":[0,"hash"]}]';
+	let filtered: { mockRestore(): void };
+	beforeEach(() => {
+		const warn = Logger.prototype.warn;
+		filtered = vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, ...args: Parameters<Logger["warn"]>) {
+			if (args.length !== 1 || args[0] !== EXPECTED_WARNING) warn.apply(this, args);
+		});
+	});
+	afterEach(() => {
+		filtered.mockRestore();
+	});
 
 	/** Two servers approved, then `docs` loses `hash`; `web` stays valid, so a partial read would show it. */
 	async function breakStoredSet(recipients = ["claude-code", "codex"]) {
