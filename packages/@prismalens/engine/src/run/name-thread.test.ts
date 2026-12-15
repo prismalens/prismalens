@@ -35,6 +35,18 @@ vi.mock("../runner/acp-client.js", () => {
 	};
 });
 
+// Without a launch, a row with no installed companion fails before the session.
+const launch = {
+	source: "own" as const,
+	version: null,
+	adapter: { source: "own" as const, version: null },
+	command: process.execPath,
+	args: [],
+	shipped: false,
+	env: {},
+	companionPath: process.execPath,
+};
+
 describe("nameThread (#1171)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -49,6 +61,7 @@ describe("nameThread (#1171)", () => {
 				prompt: "Summarize the issue in 5 words",
 				model: "refused-model-1",
 				probeIsolation: claudeProbeIsolation,
+				launch,
 			}),
 		).rejects.toThrow("the agent refused the title model refused-model-1");
 
@@ -67,6 +80,7 @@ describe("nameThread (#1171)", () => {
 			prompt: "p",
 			model: "m",
 			probeIsolation: claudeProbeIsolation,
+			launch,
 		}).catch(() => undefined);
 		expect(mocks.configs).toHaveLength(1);
 		expect(mocks.configs[0]?.sessionMeta).toEqual({

@@ -1175,13 +1175,12 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (running) return running;
 		const seq = this.reserve(inst.key);
 		const next: Promise<Check | null> = this.probeInputs(inst)
-			.then(({ runtime, guard }) =>
-				this.probe.check(id, runtime, guard, seq, {
+			.then(async ({ runtime, guard }) => {
+				if (opts.requireIsolation && !runtime.launch) return null;
+				await this.probe.check(id, runtime, guard, seq, {
 					...opts,
 					key: inst.key,
-				}),
-			)
-			.then(() => {
+				});
 				void this.persistChecks();
 				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
 			})

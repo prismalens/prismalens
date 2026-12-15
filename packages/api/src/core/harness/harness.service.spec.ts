@@ -1057,6 +1057,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("forgets the agent's check after a runtime save, then checks it isolated with the new runtime", async () => {
+		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
 		const { svc, models, forget, prisma } = fixture;
 		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
@@ -1229,6 +1230,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("updateSettings off:true resets stored harness to auto, and off:false triggers an isolated check (#1171)", async () => {
+		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
 		const { svc, models, prisma } = fixture;
 		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
@@ -1752,7 +1754,7 @@ describe("HarnessService managed agent launch", () => {
 		if (originalPin !== undefined) process.env.PRISMALENS_HARNESS = originalPin;
 	});
 
-	function managedService() {
+	function managedService(check = vi.fn()) {
 		const store: Record<string, { key: string; value: string; type: string }> = {};
 		type Row = { value: string; type: string };
 		const prisma = {
@@ -1775,13 +1777,28 @@ describe("HarnessService managed agent launch", () => {
 		return new HarnessService(
 			prisma as unknown as PrismaService,
 			new HarnessModelsService(),
-			{ check: vi.fn() } as unknown as HarnessProbeService,
+			{ check } as unknown as HarnessProbeService,
 			undefined,
 			undefined,
 			undefined,
 			install as unknown as AgentInstallService,
 		);
 	}
+
+	it.each([
+		{ title: "no background probe without a PATH adapter", bins: ["codex"], probed: [] },
+		{ title: "one background probe with a PATH adapter", bins: ["codex", "codex-acp"], probed: ["codex"] },
+	])("saves ownAdapter and starts $title", async ({ bins, probed }) => {
+		copies = {};
+		process.env.PATH = pathWith(...bins);
+		const check = vi.fn();
+		const svc = managedService(check);
+		await svc.updateSettings({ ownAdapter: { codex: true } });
+		// Every double resolves in microtasks, which this drains under the tier's fake timers.
+		await vi.advanceTimersByTimeAsync(0);
+		expect((await svc.getSettings()).ownAdapter).toStrictEqual({ codex: true });
+		expect(check.mock.calls.map(([id]) => id)).toStrictEqual(probed);
+	});
 
 	it("round-trips agentSource and ownAdapter, and a null key clears only that agent", async () => {
 		const svc = managedService();
