@@ -96,7 +96,7 @@ interface Armed {
 	respond: (d: Decision) => void;
 	/** Every delivery call the app made. */
 	requests: () => DeliveryRequest[];
-	/** Makes the tab a background client (hidden, unfocused) or a foreground one. */
+	/** Makes the window a background client (visible but unfocused) or a foreground one. */
 	background: (on: boolean) => Promise<void>;
 	notes: () => Promise<Note[]>;
 	fired: () => Promise<number>;
@@ -171,16 +171,12 @@ async function arm(page: Page): Promise<Armed> {
 				};
 			}
 		}
-		let hidden = false;
-		Object.defineProperty(document, "visibilityState", {
-			get: () => (hidden ? "hidden" : "visible"),
-		});
-		Object.defineProperty(document, "hidden", { get: () => hidden });
-		document.hasFocus = () => !hidden;
+		// A visible window that lost focus, as an Electron window behind another one is.
+		let blurred = false;
+		document.hasFocus = () => !blurred;
 		w.__bg = (on) => {
-			hidden = on;
+			blurred = on;
 			window.dispatchEvent(new Event(on ? "blur" : "focus"));
-			document.dispatchEvent(new Event("visibilitychange"));
 		};
 	});
 	const state = {
@@ -250,7 +246,9 @@ async function arm(page: Page): Promise<Armed> {
 		reads: () => state.reads,
 		poke: () =>
 			page.evaluate(() => {
-				if (document.hasFocus()) window.dispatchEvent(new Event("focus"));
+				// An unfocused window is left to its own poll.
+				if (!document.hasFocus()) return;
+				window.dispatchEvent(new Event("focus"));
 				document.dispatchEvent(new Event("visibilitychange"));
 			}),
 		respond: (decision) => {
@@ -276,7 +274,12 @@ async function arm(page: Page): Promise<Armed> {
 }
 
 /** Lets the app read the unread feed once with the injected events in it. */
-async function deliver(page: Page, a: Armed, events: AttentionEvent[]) {
+async function deliver(
+	page: Page,
+	a: Armed,
+	events: AttentionEvent[],
+	timeout = 45_000,
+) {
 	const before = a.reads();
 	a.inject = events;
 	await expect
@@ -285,7 +288,7 @@ async function deliver(page: Page, a: Armed, events: AttentionEvent[]) {
 				await a.poke();
 				return a.reads() > before;
 			},
-			{ timeout: 45_000, intervals: [500, 1000, 2000] },
+			{ timeout, intervals: [500, 1000, 2000] },
 		)
 		.toBe(true);
 	await page.waitForTimeout(500);
@@ -448,10 +451,7 @@ export default defineChecks([
 				body,
 			});
 			// A passive delivery must leave keyboard focus where the user typed.
-			await page.getByRole("textbox").first().focus();
-			await page.evaluate(() =>
-				document.activeElement?.setAttribute("data-bar-focus", "1"),
-			);
+			await page.getByTestId("composer-input").focus();
 			// The newest sits in the middle of the feed, so only the notice's eventId can pick it.
 			await deliver(page, armed, [events[0], newest, events[1]]);
 			const toasts = page.getByTestId("attention-toast");
@@ -474,9 +474,17 @@ export default defineChecks([
 			}
 
 			const kept = await page.evaluate(
-				() => document.activeElement?.getAttribute("data-bar-focus") === "1",
+				() =>
+					document.activeElement?.getAttribute("data-testid") ===
+					"composer-input",
 			);
-			if (!kept) fails.push("a toast stole keyboard focus from the text field");
+			if (!kept) {
+				const now = await page.evaluate(() => {
+					const el = document.activeElement;
+					return `${el?.tagName} ${el?.getAttribute("data-testid") ?? el?.getAttribute("role") ?? ""}`;
+				});
+				fails.push(`a toast moved keyboard focus off the text field to ${now}`);
+			}
 
 			// A group notice (threadId null) opens Home, and focus lands in the main content.
 			const inMain = () =>
