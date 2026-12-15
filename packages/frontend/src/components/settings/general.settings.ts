@@ -29,3 +29,13 @@ export const generalOpenFilesIn = define.setting({
 	sentence: "The editor a file link opens in.",
 	also: "editor vscode",
 });
+
+export const generalKeepAwake = define.setting({
+	id: "general.keepAwake",
+	page: "general",
+	anchor: "general-keep-awake-row",
+	label: "Keep the computer awake while agents work",
+	sentence:
+		"Only while plugged in. The screen can turn off, and the computer can sleep when agents are waiting for you.",
+	also: "sleep power battery desktop",
+});

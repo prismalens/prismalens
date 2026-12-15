@@ -2480,6 +2480,10 @@ export class DispatchService
 		return this.dispatcher.running;
 	}
 
+	workingCount(): number {
+		return this.dispatcher.working;
+	}
+
 	async requestCancel(investigationId: string): Promise<number> {
 		const receivers = this.bus.publish(runCancelTopic(investigationId), {
 			kind: "cancel",

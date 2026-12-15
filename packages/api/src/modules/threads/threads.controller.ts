@@ -138,6 +138,10 @@ export class ThreadsController {
 				},
 			),
 
+			workingCount: implement(threadsContract.workingCount).handler(() => ({
+				count: this.threads.workingCount(),
+			})),
+
 			// GET /threads - A project's or a service's threads
 			list: implement(threadsContract.list).handler(async ({ input }) => ({
 				data: await this.threads.list(input),

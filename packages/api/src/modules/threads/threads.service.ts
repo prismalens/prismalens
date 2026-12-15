@@ -244,6 +244,10 @@ export class ThreadsService {
 		@Optional() private readonly status?: ThreadStatusService,
 	) {}
 
+	workingCount(): number {
+		return this.dispatch.workingCount();
+	}
+
 	async start(
 		input: StartThreadInput,
 		tree?: TreePlacement,
