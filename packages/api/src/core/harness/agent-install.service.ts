@@ -111,7 +111,7 @@ export async function qualifyAgent(staged: StagedAgent) {
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
 		} else if (
-			(await versionOf(entry, 5000, env, home, signal)) !==
+			(await versionOf(entry, 45000, env, home, signal)) !==
 			expectedVersion(staged)
 		) {
 			throw new AgentInstallError("version");
