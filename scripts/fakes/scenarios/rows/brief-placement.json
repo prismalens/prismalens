@@ -3,17 +3,17 @@
 	"kind": "happy",
 	"title": "Brief in the system prompt",
 	"run": {},
-	"expect": "report",
+	"expect": "answer",
 	"fact": {
 		"name": "systemPromptVia",
 		"value": "claude-meta",
-		"else": "error"
+		"else": "first-message"
 	},
 	"fixtures": [
 		{
 			"match": {
 				"inConversation": "[row:brief-placement]",
-				"systemMessage": "LIVE investigation of a firing production alert",
+				"systemMessage": "PLACEMENT-PROBE",
 				"hasToolResult": false
 			},
 			"response": {
@@ -30,22 +30,35 @@
 		{
 			"match": {
 				"inConversation": "[row:brief-placement]",
-				"systemMessage": "LIVE investigation of a firing production alert"
+				"systemMessage": "PLACEMENT-PROBE"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		},
 		{
 			"match": {
-				"inConversation": "[row:brief-placement]"
+				"inConversation": "[row:brief-placement]",
+				"userMessage": "PLACEMENT-PROBE",
+				"hasToolResult": false
 			},
 			"response": {
-				"error": {
-					"message": "scripted: the brief was not in the system prompt",
-					"type": "invalid_request_error"
-				},
-				"status": 400
+				"toolCalls": [
+					{
+						"name": "$gw:pl_run_status",
+						"arguments": {}
+					}
+				]
+			}
+		},
+		{
+			"match": {
+				"inConversation": "[row:brief-placement]",
+				"userMessage": "PLACEMENT-PROBE",
+				"resultContains": "ScenarioRepo"
+			},
+			"response": {
+				"content": "FIRST-MESSAGE-OK"
 			}
 		}
 	]

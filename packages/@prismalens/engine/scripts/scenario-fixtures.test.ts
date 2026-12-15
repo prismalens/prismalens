@@ -11,6 +11,8 @@ import {
 	fixturesFor,
 	matrixRows,
 	SCENARIOS_DIR,
+	SCRIPTED_KEY,
+	startScriptedModel,
 } from "../../../../scripts/fakes/scripted-model.mjs";
 
 const AGENTS = ["opencode", "claude-code", "codex"];
@@ -116,6 +118,51 @@ describe("committed scenario fixtures hold only our text (#914)", () => {
 	});
 });
 
+describe("the scripted admission", () => {
+	const first = {
+		role: "user",
+		content: "Remember the code word AdmissionProbe. ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
+	};
+	const recall = { role: "user", content: "Reply with the code word from our conversation and nothing else." };
+	const result = (name: string) => [
+		{ role: "assistant", tool_calls: [{ id: "call", type: "function", function: { name, arguments: "{}" } }] },
+		{ role: "tool", tool_call_id: "call", content: "ok" },
+	];
+
+	async function reply(messages: unknown[]) {
+		const model = await startScriptedModel("opencode");
+		try {
+			const response = await fetch(model.openaiBaseUrl + "/chat/completions", {
+				method: "POST",
+				headers: { authorization: `Bearer ${SCRIPTED_KEY}`, "content-type": "application/json" },
+				body: JSON.stringify({
+					model: "scripted",
+					messages,
+					tools: ["bash", "pl_run_status"].map((name) => ({ type: "function", function: { name } })),
+				}),
+			});
+			if (!response.ok) throw new Error(await response.text());
+			return (await response.json()).choices[0].message;
+		} finally {
+			await model.close();
+		}
+	}
+
+	it("calls pl_run_status before the shell and answers ADMISSION-OK", async () => {
+		expect((await reply([first])).tool_calls?.[0].function.name).toBe("pl_run_status");
+		expect((await reply([first, ...result("pl_run_status")])).tool_calls?.[0].function.name).toBe("bash");
+		expect((await reply([first, ...result("bash")])).content).toBe("ADMISSION-OK");
+	});
+
+	it("recalls AdmissionProbe after the follow-up tool call only with the first prompt", async () => {
+		const history = [first, { role: "assistant", content: "ADMISSION-OK" }];
+		const followUp = [recall, ...result("pl_run_status")];
+		expect((await reply([...history, recall])).tool_calls?.[0].function.name).toBe("pl_run_status");
+		expect((await reply([...history, ...followUp])).content).toBe("AdmissionProbe");
+		expect((await reply(followUp)).content).not.toContain("AdmissionProbe");
+	});
+});
+
 describe("the behaviour matrix is well formed (#914)", () => {
 	const rows = matrixRows();
 
@@ -143,14 +190,13 @@ describe("the behaviour matrix is well formed (#914)", () => {
 		},
 	);
 
-	// The engine refuses a report from a turn in which no tool ran.
 	it.each(
-		rows.filter((r) => r.expect === "report").map((r) => [r.row, r]),
-	)("%s calls a tool before it answers with a report", (_, row) => {
+		rows.filter((r) => ["answer", "tool-answer"].includes(r.expect)).map((r) => [r.row, r]),
+	)("%s calls a tool before it returns SCENARIO-OK", (_, row) => {
 		const answers = row.fixtures.map((f) => f.response as Record<string, unknown>);
-		const report = answers.findIndex((a) => a.content === "$report");
+		const answer = answers.findIndex((a) => a.content === "SCENARIO-OK");
 		const tool = answers.findIndex((a) => Array.isArray(a.toolCalls) && a.toolCalls.length > 0);
-		expect({ tool: tool > -1, first: tool < report }).toEqual({
+		expect({ tool: tool > -1, first: tool < answer }).toEqual({
 			tool: true,
 			first: true,
 		});
@@ -168,10 +214,15 @@ describe("the behaviour matrix is well formed (#914)", () => {
 		});
 	});
 
+	it("requires a tool result on the tool-call row and a clean answer on the answer row", () => {
+		expect(rows.find((row) => row.row === "tool-call")?.expect).toBe("tool-answer");
+		expect(rows.find((row) => row.row === "answer")?.expect).toBe("answer");
+	});
+
 	it("has one row per behaviour #914 names", () => {
 		expect(rows.map((r) => r.row).sort()).toEqual(
 			[
-				"report",
+				"answer",
 				"brief-placement",
 				"tool-call",
 				"permission-allowed",

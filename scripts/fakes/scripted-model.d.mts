@@ -36,20 +36,23 @@ export interface RowRun {
 }
 
 export type Expectation =
-	| "report"
-	| "tool-report"
+	| "first-message"
+	| "answer"
+	| "tool-answer"
 	| "allowed"
 	| "declined"
 	| "cancelled"
 	/** Known failure: cancelled, but the tool's process outlives the run; fails once the agent fixes it. */
 	| "cancelled-orphaned"
 	| "error"
+	| "empty"
+	| "refused"
 	| "fault"
 	/** The agent exits before it answers anything, and PrismaLens says so. */
 	| "exited"
 	| "modes"
 	| "parallel"
-	/** PrismaLens's own tools were called as `gateway` says, and the run reported (#848). */
+	/** PrismaLens's own tools were called as `gateway` says, and the run answered (#848). */
 	| "gateway"
 	/** No seeded marker fired under isolation, after the same markers fired without it (#1180). */
 	| "no-user-code"
@@ -116,7 +119,6 @@ export interface ScriptedModel {
 
 export const SCENARIOS_DIR: string;
 export const SCRIPTED_KEY: string;
-export const SCRIPTED_REPORT: Record<string, unknown>;
 export function agentTools(): Record<string, AgentTools>;
 export function matrixRows(): Row[];
 export function resolveEntry(

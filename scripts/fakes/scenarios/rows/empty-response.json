@@ -3,7 +3,7 @@
 	"kind": "negative",
 	"title": "Empty response",
 	"run": {},
-	"expect": "fault",
+	"expect": "empty",
 	"fixtures": [
 		{
 			"match": {
@@ -26,7 +26,7 @@
 				"inConversation": "[row:empty-response]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			},
 			"misbehavior": {
 				"faults": [

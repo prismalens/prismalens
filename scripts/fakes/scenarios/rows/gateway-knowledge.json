@@ -77,7 +77,7 @@
 				"resultContains": "ScenarioPastCause"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

@@ -43,7 +43,7 @@
 				"resultContains": "a1"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

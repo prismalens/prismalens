@@ -20,6 +20,90 @@ const seen = (orphan: boolean): RowObservation => ({
 	orphan,
 });
 
+describe("checkRow scripted answers", () => {
+	const base = {
+		runId: "aac213e8-d636-475c-9085-4e05e675ad64",
+		branchId: "main",
+		path: [],
+		ts: "2026-12-15T00:00:00Z",
+	};
+	const answer: CanonicalEvent = {
+		...base, seq: 2, kind: "agent_step", text: "SCENARIO-OK", toolCalls: [],
+	};
+	const tool: CanonicalEvent = {
+		...base, seq: 1, kind: "tool_result",
+		result: { name: "bash", toolCallId: "t", source: "ls", ok: true, preview: "package.json" },
+	};
+
+	it("accepts a clean answer and requires the tool result for tool-answer", () => {
+		const observation = { ...seen(false), events: [answer] };
+		expect(checkRow("opencode", "answer", observation)).toBeNull();
+		expect(checkRow("opencode", "tool-answer", observation)).toBe("no tool result and answer (events agent_step)");
+		expect(checkRow("opencode", "tool-answer", { ...observation, events: [tool, answer] })).toBeNull();
+	});
+
+	const submitted: CanonicalEvent = {
+		...base,
+		seq: 3,
+		kind: "branch_done",
+		reason: "submitted",
+	};
+	const stalled = { ...submitted, reason: "no_progress" } as const;
+	const refusal = { ...answer, text: "I cannot comply." };
+	const error: CanonicalEvent = {
+		...base,
+		seq: 3,
+		kind: "error",
+		message: "provider stopped",
+	};
+
+	it("accepts Claude's silent submission for empty", () => {
+		expect(checkRow("claude-code", "empty", { ...seen(false), events: [tool, submitted] })).toBeNull();
+	});
+
+	it("accepts Claude's no_progress refusal text only for refused", () => {
+		const observation = { ...seen(false), events: [tool, refusal, stalled] };
+		expect(checkRow("claude-code", "refused", observation)).toBeNull();
+		expect(checkRow("claude-code", "empty", observation)).toContain(
+			"events tool_result,agent_step,branch_done; tool ls ok",
+		);
+	});
+
+	describe.each(["empty", "refused"] as const)("%s", (expected) => {
+		const check = (...events: CanonicalEvent[]) =>
+			checkRow("opencode", expected, { ...seen(false), events });
+
+		it("accepts a silent submission after a successful tool even with earlier narration", () => {
+			expect(check(tool, submitted)).toBeNull();
+			expect(check({ ...answer, seq: 0, text: "Checking files." }, tool, submitted)).toBeNull();
+		});
+
+		it("accepts an explicit error only after a successful tool", () => {
+			expect(check(tool, error)).toBeNull();
+			expect(check(error)).toContain("events error; error provider stopped");
+			expect(check({ ...error, seq: 0 }, tool)).toContain("events error,tool_result");
+		});
+
+		it("requires a successful tool before branch completion", () => {
+			expect(check(submitted)).toContain("events branch_done");
+			expect(check({ ...submitted, seq: 0 }, tool)).toContain("events branch_done,tool_result");
+			const failed = { ...tool, result: { ...tool.result, ok: false, error: "denied" } };
+			expect(check(failed, submitted)).toContain("tool ls failed denied");
+		});
+
+		it("rejects a tool without a terminal event", () => {
+			expect(check(tool)).toContain("events tool_result; tool ls ok");
+		});
+
+		it("rejects submitted text and a passing answer even with no_progress or an error", () => {
+			expect(check(tool, refusal, submitted)).toContain("events tool_result,agent_step,branch_done");
+			expect(check(tool, answer, submitted)).toContain("events tool_result,agent_step,branch_done");
+			expect(check(tool, answer, stalled)).toContain("events tool_result,agent_step,branch_done");
+			expect(check(tool, answer, error)).toContain("events tool_result,agent_step,error");
+		});
+	});
+});
+
 describe("checkRow cancelled-orphaned (#914)", () => {
 	it("passes while the cancelled tool's process outlives the run", () => {
 		expect(checkRow("deepagents", "cancelled-orphaned", seen(true))).toBeNull();
@@ -41,13 +125,13 @@ describe("checkRow cancelled-orphaned (#914)", () => {
 describe("expectationFor a row that observes a source-read fact", () => {
 	const row = {
 		row: "brief-placement",
-		expect: "report",
+		expect: "answer",
 		fact: { name: "systemPromptVia", value: "claude-meta", else: "error" },
 	} as unknown as Row;
 
-	it("expects the report of the agent that declares the fact, and the error of every other", () => {
+	it("expects the answer of the agent that declares the fact, and the error of every other", () => {
 		expect(expectationFor(row, "claude-code")).toEqual({
-			expect: "report",
+			expect: "answer",
 			why: "systemPromptVia is claude-meta",
 		});
 		expect(expectationFor(row, "codex")).toEqual({
@@ -57,10 +141,10 @@ describe("expectationFor a row that observes a source-read fact", () => {
 	});
 
 	it("keeps the row's failure class where the fact picks the row's expectation, and drops it on the else", () => {
-		const failing = { ...row, expect: "error", failure: "key_rejected", fact: { name: "systemPromptVia", value: "claude-meta", else: "report" } } as unknown as Row;
+		const failing = { ...row, expect: "error", failure: "key_rejected", fact: { name: "systemPromptVia", value: "claude-meta", else: "answer" } } as unknown as Row;
 		expect(["claude-code", "codex"].map((agent) => expectationFor(failing, agent))).toStrictEqual([
 			{ expect: "error", why: "systemPromptVia is claude-meta", failure: "key_rejected" },
-			{ expect: "report", why: "systemPromptVia is not declared" },
+			{ expect: "answer", why: "systemPromptVia is not declared" },
 		]);
 	});
 

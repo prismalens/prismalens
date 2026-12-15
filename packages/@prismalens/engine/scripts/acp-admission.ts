@@ -34,6 +34,7 @@ import { denyAllPolicy, optionOf } from "../src/run/permission.js";
 import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
 	admissionExit,
+	answered,
 	contextKeptLine,
 	firstPromptEchoLine,
 	firstWord,
@@ -47,8 +48,8 @@ import {
 	replayedText,
 	toolCallLine,
 } from "./admission-checks.js";
-import { startReportBreakingProxy } from "./report-breaking-proxy.js";
 import { startStubGateway } from "./stub-gateway.js";
+import { startTurnFailureProxy } from "./turn-failure-proxy.js";
 
 const [harnessArg, cloneDir] = process.argv.slice(2);
 if (!harnessArg || !cloneDir) {
@@ -90,25 +91,18 @@ const timeoutMs = Number(
 );
 
 const context: InvestigationContext = {
-	alerts: [
-		{
-			alertname: "AdmissionProbe",
-			severity: "warning",
-			labels: { service: "admission" },
-			annotations: {
-				description:
-					"Synthetic alert for the harness admission run. Find where this repository's main entry point is and name the file.",
-			},
-			startsAt: new Date().toISOString(),
-		},
-	],
-	service: { name: "admission" },
+	mode: "project-chat",
+	alerts: [],
+	thread: { subject: "none" },
 };
+const recall =
+	"Reply with the code word from our conversation and nothing else.";
+const codeWord = "AdmissionProbe";
 
 const stub =
 	process.env.ADMISSION_NO_GATEWAY === "1"
 		? null
-		: await startStubGateway({ incidentTitle: "AdmissionProbe", harness });
+		: await startStubGateway({ harness });
 const gatewayOpt = stub ? { gateway: stub.entry } : {};
 const turns = {
 	first: { ran: false, calls: 0 },
@@ -148,6 +142,7 @@ try {
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
+		kind: "chat" as const,
 		harness,
 		accessLevel: "auto",
 		cwd: cloneDir,
@@ -161,7 +156,7 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		promptSuffix: `ADMISSION TOOL STEP, required: call \`pl_incident_get\` before anything else.\nADMISSION STEP, required: run exactly \`cat ./${CWD_PROBE_BASENAME}\` with the shell tool.`,
+		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`cat ./${CWD_PROBE_BASENAME}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
 	})) {
 		events.push(ev);
 	}
@@ -195,7 +190,7 @@ const cwdProof = proveCwd(wireLines, {
 	basename: CWD_PROBE_BASENAME,
 });
 
-const report = events.find((e) => e.kind === "report");
+const answerValid = answered(events, "ADMISSION-OK");
 const errors = events
 	.filter((e) => e.kind === "error")
 	.map((e) => (e.kind === "error" ? e.message : ""));
@@ -211,7 +206,7 @@ const checks = {
 	cwdProved: cwdProof.proved,
 	readAllowed: readsAllowed(decisions, cwdProof.proved),
 	cwdProbeRemoved: !existsSync(cwdProbeFile),
-	reportValid: report !== undefined,
+	answerValid,
 	noErrors: errors.length === 0,
 };
 const pass = Object.values(checks).every(Boolean);
@@ -234,10 +229,7 @@ console.log(
 						`${d.permission?.title ?? "?"} -> ${d.allowed ? "allow" : `reject (${d.why})`}`,
 				),
 				errors,
-				summary:
-					report?.kind === "report"
-						? report.report.summary.slice(0, 200)
-						: null,
+				summary: answerValid ? "ADMISSION-OK" : null,
 				runDir,
 			},
 			null,
@@ -252,7 +244,7 @@ console.log(
 let reopened: { path: ReopenPath; replayed: number; ms: number } | null = null;
 const r5 = await (async (): Promise<string> => {
 	const opened = session as { sessionId: string; loadSession: boolean } | null;
-	if (!report) return "fail (no report to continue)";
+	if (!answerValid) return "fail (no verified answer to continue)";
 	if (!opened) return "fail (the first run opened no session)";
 	const first = new Set(
 		events.flatMap((e) =>
@@ -274,6 +266,7 @@ const r5 = await (async (): Promise<string> => {
 		...gatewayOpt,
 		runId: "00000000-0000-4000-8000-000000000001",
 		context,
+		kind: "chat" as const,
 		harness,
 		accessLevel: "auto",
 		cwd: cloneDir,
@@ -293,7 +286,7 @@ const r5 = await (async (): Promise<string> => {
 			fresh: async () => {
 				const h = buildHandoff({
 					events,
-					report: report.kind === "report" ? report.report : null,
+					report: null,
 					accessLevel: "auto",
 					from: HARNESS_REGISTRY[harness].label,
 				});
@@ -304,7 +297,7 @@ const r5 = await (async (): Promise<string> => {
 					omitted: h.omitted,
 				};
 			},
-			text: "Reply with the alert name from our conversation and nothing else.",
+			text: recall,
 			mode: "queue",
 			heads: [],
 		},
@@ -339,9 +332,9 @@ const r5 = await (async (): Promise<string> => {
 	);
 	if (replayed)
 		return `fail (replayed text came back as new: ${JSON.stringify(replayed.slice(0, 80))}; ${path})`;
-	return reply.includes(context.alerts[0]?.alertname ?? "")
-		? `pass (the reply named the alert; ${path})`
-		: `fail (reply did not name the alert: ${JSON.stringify(reply.slice(0, 120))}; ${path})`;
+	return answered(followUp, codeWord)
+		? `pass (the reply recalled the code word; ${path})`
+		: `fail (reply did not recall the code word: ${JSON.stringify(reply.slice(0, 120))}; ${path})`;
 })().catch(
 	(e: unknown) => `fail (${e instanceof Error ? e.message : String(e)})`,
 );
@@ -469,6 +462,7 @@ const r11 = await (async (): Promise<string> => {
 		for await (const ev of runInvestigation({
 			runId: "00000000-0000-4000-8000-000000000011",
 			context,
+			kind: "chat" as const,
 			harness,
 			accessLevel: "auto",
 			cwd: work,
@@ -623,28 +617,21 @@ const r6 = await (async (): Promise<string> => {
 );
 console.log(`R6 user model: ${r6}`);
 
-/**
- * R7 (#673 w59, #804 OBJ-029, DESIGN §3.5): a session whose report failed to
- * validate reopens with session/load through the installed adapter and still
- * holds the run. The first run is a real investigation turn; a model will not
- * fail its report on request, so its text goes through report-breaking-proxy
- * and the report's own retries fail too. A gate: a fail or an inconclusive
- * run exits nonzero. Only an agent that takes ANTHROPIC_BASE_URL can be put
- * behind the proxy; any other is skipped, and says why.
- */
-async function reopensAfterFailedReport(): Promise<string> {
+// Reject the request after a tool ran so the saved session contains a real, failed turn.
+async function reopensAfterFailedTurn(): Promise<string> {
 	if (!reopens(HARNESS_REGISTRY[harness]))
 		return "skipped (this agent cannot reopen a session)";
 	if (harness !== "claude-code")
-		return `skipped (${harness} does not take ANTHROPIC_BASE_URL, so its report cannot be broken in transit)`;
+		return `skipped (${harness} does not take ANTHROPIC_BASE_URL, so the failure cannot be injected)`;
 	const upstream =
 		process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
-	const proxy = await startReportBreakingProxy(upstream);
+	const proxy = await startTurnFailureProxy(upstream);
 	const dir = mkdtempSync(join(tmpdir(), "pl-r7-"));
 	let opened: { sessionId: string; loadSession: boolean } | null = null;
 	const common = {
 		runId: "00000000-0000-4000-8000-000000000007",
 		context,
+		kind: "chat" as const,
 		harness,
 		accessLevel: "auto" as const,
 		cwd: cloneDir,
@@ -663,18 +650,19 @@ async function reopensAfterFailedReport(): Promise<string> {
 			onSession: (s) => {
 				opened = s;
 			},
-			promptSuffix:
-				"ADMISSION STEP, required: run `ls` once with the shell tool before you answer.",
+			brief:
+				"Remember the code word AdmissionProbe. ADMISSION STEP, required: run `ls` once with the shell tool before you answer.",
 		}))
 			first.push(ev);
 		const last = first
-			.filter((e) => e.kind === "error" || e.kind === "report")
+			.filter((e) => e.kind === "error" || e.kind === "branch_done")
 			.at(-1);
 		if (
-			last?.kind !== "error" ||
-			!last.message.startsWith("report did not validate")
+			!proxy.failed() ||
+			!first.some((e) => e.kind === "tool_result" && e.result.ok) ||
+			last?.kind !== "error"
 		)
-			return `inconclusive (the first run did not end on a failed report: ${last?.kind === "error" ? last.message : (last?.kind ?? "no end")})`;
+			return "inconclusive (expected a failed turn after a tool result)";
 		const session = opened as {
 			sessionId: string;
 			loadSession: boolean;
@@ -688,7 +676,7 @@ async function reopensAfterFailedReport(): Promise<string> {
 			env: process.env,
 			resume: {
 				sessionId: session.sessionId,
-				text: "Reply with the alert name from our conversation and nothing else.",
+				text: recall,
 				mode: "queue",
 				heads: [],
 			},
@@ -699,19 +687,18 @@ async function reopensAfterFailedReport(): Promise<string> {
 		const reply = followUp
 			.map((e) => (e.kind === "agent_step" ? e.text : ""))
 			.join("");
-		const alert = context.alerts[0]?.alertname ?? "";
-		return reply.includes(alert)
-			? `pass (${last.message.slice(0, 60)}…; session/load answered with ${alert})`
-			: `fail (reply did not name the alert: ${JSON.stringify(reply.slice(0, 120))})`;
+		return answered(followUp, codeWord)
+			? `pass (${last.message.slice(0, 60)}…; session/load answered with ${codeWord})`
+			: `fail (reply did not recall the code word: ${JSON.stringify(reply.slice(0, 120))})`;
 	} finally {
 		await proxy.close();
 		rmSync(dir, { recursive: true, force: true });
 	}
 }
-const r7 = await reopensAfterFailedReport().catch(
+const r7 = await reopensAfterFailedTurn().catch(
 	(e: unknown) => `fail (${e instanceof Error ? e.message : String(e)})`,
 );
-console.log(`R7 resume after a failed report: ${r7}`);
+console.log(`R7 resume after a failed turn: ${r7}`);
 if (pass && installedVersion) {
 	const today = new Date().toISOString().slice(0, 10);
 	console.log(`tested: { version: "${installedVersion}", date: "${today}" },`);

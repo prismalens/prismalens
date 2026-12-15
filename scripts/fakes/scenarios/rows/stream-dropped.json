@@ -26,7 +26,7 @@
 				"inConversation": "[row:stream-dropped]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "The command completed. The remainder of this message must not arrive after the third chunk."
 			},
 			"chunkSize": 8,
 			"truncateAfterChunks": 3
