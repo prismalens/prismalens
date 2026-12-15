@@ -102,6 +102,12 @@ export const countsAsProof = (jobNames) =>
 export const firstProof = (candidates, jobNamesOf) =>
 	candidates.find((c) => countsAsProof(jobNamesOf(c)));
 
+const QUALIFICATION_INPUTS = [
+	/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/,
+	/^packages\/@prismalens\/engine\/(scripts|src\/(runner|adapter))\//,
+	/^packages\/@prismalens\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+];
+
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
 export const SCAN_PATHS = [
 	/^packages\/api\/src\/modules\/repositories\/import\//,
@@ -613,10 +619,10 @@ function planFull({
 	)
 		need.delete("agents");
 	if (
-		files.some((file) =>
-			/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/.test(
-				file,
-			),
+		files.some(
+			(file) =>
+				!file.endsWith(".test.ts") &&
+				QUALIFICATION_INPUTS.some((pattern) => pattern.test(file)),
 		)
 	)
 		need.add("agents");

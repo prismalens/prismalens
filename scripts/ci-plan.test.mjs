@@ -206,7 +206,7 @@ test("an engine change turns on the browser suite and the intake, and not the ag
 	assert.deepEqual(tiers(p), [false, true, true, true, false, false]);
 });
 
-test("an affected package alone never turns the agent legs on, whether or not the engine depends on it", () => {
+test("a file outside the qualification surface leaves the agent legs off, whether or not the engine depends on its package", () => {
 	const files = [
 		"packages/@prismalens/contracts/src/a.ts",
 		"packages/@prismalens/database/src/a.ts",
@@ -218,6 +218,97 @@ test("an affected package alone never turns the agent legs on, whether or not th
 		[false, false, false, false],
 	);
 	assert.equal(planFor([files[1]]).intake, true);
+});
+
+/** The agent legs and proofs for a PR that changes only `file`, the engine and its dependents affected. */
+const legsFor = (
+	/** @type {string} */ file,
+	affected = [
+		"@prismalens/agent-host",
+		"@prismalens/api",
+		"@prismalens/engine",
+		"prismalens",
+	],
+) => {
+	const p = pr({
+		files: [file],
+		packages: PACKAGES,
+		affected,
+	});
+	return [p.agents, p.proofs];
+};
+
+test("the files #1529 - surface terminal failures and unanswered chat turns changed turn the agent legs and proofs on", () => {
+	const all = pr({
+		files: [
+			"packages/@prismalens/agent-host/src/registry/agents/codex.ts",
+			"packages/@prismalens/agent-host/src/registry/facts.ts",
+			"packages/@prismalens/engine/src/run/investigate.test.ts",
+			"packages/@prismalens/engine/src/run/investigate.ts",
+			"packages/@prismalens/engine/src/runner/acp-client-protocol.test.ts",
+			"packages/@prismalens/engine/src/runner/acp-client.ts",
+		],
+		packages: PACKAGES,
+		affected: [
+			"@prismalens/agent-host",
+			"@prismalens/api",
+			"@prismalens/engine",
+			"prismalens",
+		],
+	});
+	assert.deepEqual([all.agents, all.proofs], [true, true]);
+	assert.equal(all.reason, "affected packages and path rules");
+});
+
+test("each engine script, runner and adapter source file turns the agent legs and proofs on", () => {
+	assert.deepEqual(
+		[
+			legsFor("packages/@prismalens/engine/scripts/acp-admission.ts"),
+			legsFor("packages/@prismalens/engine/src/runner/acp-client.ts"),
+			legsFor("packages/@prismalens/engine/src/adapter/a.ts"),
+		],
+		[
+			[true, true],
+			[true, true],
+			[true, true],
+		],
+	);
+});
+
+test("an agent-host registry agent file or its facts turns the agent legs and proofs on", () => {
+	assert.deepEqual(
+		[
+			legsFor("packages/@prismalens/agent-host/src/registry/agents/codex.ts"),
+			legsFor("packages/@prismalens/agent-host/src/registry/facts.ts"),
+		],
+		[
+			[true, true],
+			[true, true],
+		],
+	);
+});
+
+test("the scripted model fake turns the agent legs and proofs on", () => {
+	assert.deepEqual(legsFor("scripts/fakes/scripted-model.mjs"), [true, true]);
+});
+
+test("a test file inside the qualification surface, the engine's run code and an unrelated package leave the agent legs off", () => {
+	assert.deepEqual(
+		[
+			legsFor(
+				"packages/@prismalens/engine/src/runner/acp-client-protocol.test.ts",
+			),
+			legsFor("packages/@prismalens/engine/src/adapter/a.test.ts"),
+			legsFor("packages/@prismalens/engine/scripts/acp-admission.test.ts"),
+			legsFor(
+				"packages/@prismalens/agent-host/src/registry/agents/codex.test.ts",
+			),
+			legsFor("packages/@prismalens/agent-host/src/registry/facts.test.ts"),
+			legsFor("packages/@prismalens/engine/src/run/investigate.ts"),
+			legsFor("packages/frontend/src/a.ts", ["@prismalens/frontend"]),
+		].map(([agents]) => agents),
+		[false, false, false, false, false, false, false],
+	);
 });
 
 test("a pin-bump branch or the tool-search label turns the agent legs on for a change reaching the engine, and on nothing else", () => {
