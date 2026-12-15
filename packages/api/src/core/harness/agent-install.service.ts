@@ -117,7 +117,9 @@ export async function qualifyAgent(
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
 		} else {
-			const check = await probeVersion(entry, 5000, env, home, signal);
+			// A cold Windows shim took 42 s on the hosted runner. Only installation waits this long.
+			const timeout = process.platform === "win32" ? 60_000 : 5_000;
+			const check = await probeVersion(entry, timeout, env, home, signal);
 			if ("failure" in check) throw new AgentInstallError("version", check);
 			const expected = expectedVersion(staged);
 			if (check.version !== expected)

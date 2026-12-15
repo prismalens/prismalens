@@ -212,6 +212,30 @@ describe("staged agent qualification", () => {
 		).rejects.toMatchObject({ code: "version" });
 		expect(existsSync(join(dir, "report.json"))).toBe(false);
 	});
+
+	// Windows only: hosted runners have taken up to 42 s to answer --version.
+	it.skipIf(process.platform !== "win32")(
+		"waits for a .cmd that reports its version after 5.5 seconds",
+		async () => {
+			const entry = join(dir, "slow-agent.cmd");
+			await writeFile(
+				entry,
+				`@"${process.execPath}" -e "setTimeout(() => console.log('1.2.3'), 5500)"\r\n`,
+			);
+			await expect(
+				qualifyAgent({
+					component: "opencode",
+					version: "0.0.1",
+					entry,
+					pathDirs: [],
+					env: {},
+				}),
+			).rejects.toMatchObject({
+				code: "version",
+				cause: { failure: "mismatch", expected: "0.0.1", actual: "1.2.3" },
+			});
+		},
+	);
 });
 
 /**
