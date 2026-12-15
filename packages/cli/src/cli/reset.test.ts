@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
+import { fileURLToPath } from "node:url";
 import { openHome } from "@prismalens/config";
 import consola from "consola";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import resetCommand, { refuseReason } from "./reset.js";
 
 // reset imports the config package on first run; loading it with the file keeps that
@@ -164,5 +166,155 @@ describe("refuseReason", () => {
 			promptSpy.mockRestore();
 			infoSpy.mockRestore();
 		}
+	});
+});
+
+// The browser lock is an OS-level SQLite lock. POSIX record locks never conflict inside one
+// process, so the holder is always a separate Node process.
+const SCRATCH_ENV = [
+	"HOME",
+	"USERPROFILE",
+	"LOCALAPPDATA",
+	"APPDATA",
+	"TEMP",
+	"TMP",
+	"TMPDIR",
+	"XDG_CONFIG_HOME",
+	"XDG_DATA_HOME",
+	"XDG_CACHE_HOME",
+	"XDG_STATE_HOME",
+	"XDG_RUNTIME_DIR",
+	"XDG_DATA_DIRS",
+	"XDG_CONFIG_DIRS",
+	"PRISMALENS_HOME",
+	"CODEX_HOME",
+	"TURBO_CONFIG_DIR_PATH",
+] as const;
+
+const HOLDER = `
+import { acquireBrowserLock } from "@prismalens/config";
+const release = acquireBrowserLock(process.argv[1]);
+console.log(release ? "held" : "busy");
+setInterval(() => {}, 1000);
+`;
+
+const cliDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+describe("reset and the browser lock", () => {
+	const scratch = mkdtempSync(join(tmpdir(), "pl-reset-lock-"));
+	const saved = new Map(SCRATCH_ENV.map((k) => [k, process.env[k]]));
+	const children: ChildProcess[] = [];
+	let n = 0;
+
+	const scratchEnv = (): Record<string, string> => {
+		const dir = join(scratch, `env-${n++}`);
+		mkdirSync(dir, { recursive: true });
+		return Object.fromEntries(SCRATCH_ENV.map((k) => [k, join(dir, k)]));
+	};
+
+	const useScratchEnv = (): Record<string, string> => {
+		const env = scratchEnv();
+		for (const k of SCRATCH_ENV) {
+			mkdirSync(env[k]!, { recursive: true });
+			process.env[k] = env[k];
+		}
+		return env;
+	};
+
+	const newHome = (env: Record<string, string>): string => {
+		const ws = join(env.PRISMALENS_HOME!, "ws");
+		mkdirSync(ws, { recursive: true });
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
+		mkdirSync(join(ws, "data", "nested"), { recursive: true });
+		writeFileSync(join(ws, "data", "nested", "app.db"), "db");
+		return ws;
+	};
+
+	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
+		const child = spawn(process.execPath, ["--input-type=module", "-e", HOLDER, home], {
+			cwd: cliDir,
+			env: { ...process.env, ...env },
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		children.push(child);
+		let out = "";
+		let err = "";
+		child.stderr!.on("data", (d) => {
+			err += String(d);
+		});
+		const line = await new Promise<string>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error(`holder silent: ${err}`)), 30_000);
+			child.stdout!.on("data", (d) => {
+				out += String(d);
+				if (out.includes("\n")) {
+					clearTimeout(timer);
+					resolve(out.trim());
+				}
+			});
+			child.on("exit", (code) => {
+				clearTimeout(timer);
+				reject(new Error(`holder exited ${code}: ${err}`));
+			});
+		});
+		expect(line).toBe("held");
+		return child;
+	};
+
+	const runReset = async () => {
+		const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined as never));
+		const errorSpy = vi.spyOn(consola, "error").mockImplementation(() => {});
+		try {
+			await resetCommand.run!({ args: { yes: true }, rawArgs: [], cmd: resetCommand });
+			return { exitSpy, errorSpy };
+		} finally {
+			exitSpy.mockRestore();
+			errorSpy.mockRestore();
+		}
+	};
+
+	afterAll(() => {
+		rmSync(scratch, { recursive: true, force: true });
+	});
+
+	afterEach(() => {
+		for (const c of children.splice(0)) c.kill("SIGKILL");
+		for (const [k, v] of saved) {
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
+		}
+	});
+
+	it("refuses a home whose browser lock another process holds, leaving the home intact", async () => {
+		const env = useScratchEnv();
+		const ws = newHome(env);
+		await startHolder(ws, env);
+		const { exitSpy, errorSpy } = await runReset();
+		expect(errorSpy).toHaveBeenCalledWith("PrismaLens is open on this home. Quit it first.");
+		expect(exitSpy).toHaveBeenCalledWith(1);
+		expect(existsSync(join(ws, "home.json"))).toBe(true);
+		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(true);
+	});
+
+	it("resets a home whose lock holder crashed", async () => {
+		const env = useScratchEnv();
+		const ws = newHome(env);
+		const holder = await startHolder(ws, env);
+		const exited = new Promise((resolve) => holder.once("exit", resolve));
+		holder.kill("SIGKILL");
+		await exited;
+		const { exitSpy, errorSpy } = await runReset();
+		expect(errorSpy).not.toHaveBeenCalled();
+		expect(exitSpy).not.toHaveBeenCalled();
+		expect(existsSync(ws)).toBe(false);
+	});
+
+	it("deletes the whole home, nested files included, when nothing holds the lock", async () => {
+		const env = useScratchEnv();
+		const ws = newHome(env);
+		const { exitSpy } = await runReset();
+		expect(exitSpy).not.toHaveBeenCalled();
+		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(false);
+		expect(existsSync(ws)).toBe(false);
 	});
 });
