@@ -60,7 +60,9 @@ A gate fails the PR or the release when an artifact misses its standard (#906):
 | Every release asset | one `SHA256SUMS` and one build-provenance attestation | the `sums` job in `release.yml` |
 | SBOM | CycloneDX from `npm sbom` over the linux-x64 app tree | `build-standalone-cli.yml` |
 
-`scripts/artifact-budgets.json` holds bytes and files per artifact and unpacked size per desktop OS. Only our own files count: the bundled adapters, their licence texts and the Claude Agent SDK are printed beside the budget line, never held to it. A budget's ceiling blocks PRs and releases; its baseline only warns. Passing either prints the five largest unpacked files. Shrink to fix; raising a ceiling needs a reason.
+`scripts/artifact-budgets.json` limits artifact bytes, file counts and desktop unpacked size by OS. Reports list adapters, licences and the Claude Agent SDK separately. Ceilings block PRs and releases. Baselines warn. Inspect the five largest unpacked files before raising a ceiling and explain any increase.
+
+The [packaged launch baseline](https://github.com/prismalens/prismalens/actions/runs/49453653696) measured first database response and private memory after one idle minute. Ubuntu recorded 2.30 s and 370 MiB, Windows 3.49 s and 303 MiB.
 
 ### The Windows path limit
 

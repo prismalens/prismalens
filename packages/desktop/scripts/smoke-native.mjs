@@ -46,6 +46,7 @@ const version = pkg.version;
 const base = version.split("-")[0];
 const scratch = mkdtempSync(join(tmpdir(), "pl-native-"));
 const workspace = join(scratch, "workspace");
+const lifecycleWorkspace = join(scratch, "lifecycle");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let failed = false;
@@ -237,7 +238,7 @@ async function windows() {
 	notification.verify();
 	checkTraySmoke({ check, workspace, exePath: lnkTarget });
 	checkLauncher("after first launch");
-	await smokeLifecycle(lnkTarget, workspace);
+	await smokeLifecycle(lnkTarget, lifecycleWorkspace);
 	checkLauncher("after relaunches");
 
 	// The pinned v26 NSIS template caches every non-web installer, updater config or not.
@@ -335,7 +336,10 @@ async function mac() {
 			app,
 		]),
 	);
-	await smokeLifecycle(join(app, "Contents/MacOS/PrismaLens"), workspace);
+	await smokeLifecycle(
+		join(app, "Contents/MacOS/PrismaLens"),
+		lifecycleWorkspace,
+	);
 	rmSync(app, { recursive: true, force: true });
 	check(!existsSync(app), "the app is removed by deleting the bundle");
 }
@@ -412,7 +416,7 @@ async function linux() {
 			detached: true,
 		}),
 	);
-	await smokeLifecycle("/opt/PrismaLens/prismalens", workspace);
+	await smokeLifecycle("/opt/PrismaLens/prismalens", lifecycleWorkspace);
 	check(
 		existsSync(userEntry) === hadUserEntry,
 		`the app added no ${userEntry}`,
@@ -436,7 +440,11 @@ async function linux() {
 if (process.platform === "win32") await windows();
 else if (process.platform === "darwin") await mac();
 else await linux();
+check(
+	existsSync(join(workspace, "home.json")),
+	"uninstall kept the original home",
+);
 for (const file of ["home.json", "desktop/window-state.json"])
-	check(existsSync(join(workspace, file)), `uninstall kept ${file}`);
+	check(existsSync(join(lifecycleWorkspace, file)), `uninstall kept ${file}`);
 if (failed) process.exit(1);
 console.log(`native smoke passed: ${basename(installer)}`);

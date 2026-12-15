@@ -924,6 +924,7 @@ async function connectTo(url: string, on: WaitedOn): Promise<void> {
 	]);
 	if (healthy === null) throw new BackendExited();
 	if (!healthy) throw new Error(notReadyMessage(baseUrl, READY_TIMEOUT_MS, on));
+	smokeControl?.emit({ kind: "healthy" });
 	await pairWindow(workspaceDir());
 	const [themeCookie] = await session.defaultSession.cookies.get({
 		url: baseUrl,
@@ -1732,7 +1733,26 @@ function buildTray(): void {
 		);
 	}
 	const refresh = () => {
-		const login = app.getLoginItemSettings().openAtLogin;
+		const loginItems: MenuItemConstructorOptions[] = [];
+		if (
+			app.isPackaged &&
+			(process.platform === "win32" || process.platform === "darwin")
+		) {
+			const login = app.getLoginItemSettings().openAtLogin;
+			loginItems.push({
+				label: "Start at login",
+				type: "checkbox",
+				checked: login,
+				click: () => {
+					app.setLoginItemSettings({ openAtLogin: !login });
+					refresh();
+				},
+			});
+		}
+		smokeControl?.emit({
+			kind: "login-item",
+			available: loginItems.length > 0,
+		});
 		const status = trayStatus(
 			{
 				ready,
@@ -1776,15 +1796,7 @@ function buildTray(): void {
 					click: () => openWindow("/settings?tab=devices"),
 				},
 				{ type: "separator" },
-				{
-					label: "Start at login",
-					type: "checkbox",
-					checked: login,
-					click: () => {
-						app.setLoginItemSettings({ openAtLogin: !login });
-						refresh();
-					},
-				},
+				...loginItems,
 				...connectionTrayItems(),
 				{ type: "separator" },
 				{ label: "Quit", click: () => app.quit() },

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	appendFileSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
@@ -15,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
 	alive,
@@ -22,6 +24,7 @@ import {
 	until,
 } from "../../../scripts/lib/desktop-control.mjs";
 import { resolveWindowsPowerShell } from "../../@prismalens/config/src/utils/windows-powershell.ts";
+import { launchBaseline, processMemory } from "./launch-baseline.mjs";
 
 const TRAY_SUFFIX = join("resources", "app.asar", "assets", "tray.png");
 const APP_ID = "io.prismalens.desktop";
@@ -382,7 +385,27 @@ export async function smokeLifecycle(executable, workspace) {
 		assert.equal(child.exitCode, 0);
 	};
 	try {
+		const startedAt = Date.now();
 		const first = await start();
+		const pid = first.child.pid;
+		const login = control
+			.events()
+			.find((event) => event.pid === pid && event.kind === "login-item");
+		assert.equal(login?.available, process.platform !== "linux");
+		console.log("Start at login available:", login.available);
+		await control.event(
+			(event) =>
+				event.pid === pid && event.kind === "tick" && event.status === 200,
+			"first database-backed tray response",
+			35_000,
+		);
+		const idleStart = performance.now();
+		await wait(60_001);
+		const idleMs = Math.round(performance.now() - idleStart);
+		const memory = processMemory(pid);
+		const boot = JSON.parse(
+			readFileSync(join(dir, `boot-${first.backend}.json`), "utf8"),
+		);
 		await control.call({ op: "open-settings" });
 		await until(
 			async () => {
@@ -426,7 +449,24 @@ export async function smokeLifecycle(executable, workspace) {
 			`Close kept tray and backend ${first.backend}; duplicate reopened one window in ${first.child.pid}`,
 		);
 		await poll(first.child.pid, "tray poll after duplicate launch");
+		const quitStart = performance.now();
 		await quit(first);
+		const baseline = launchBaseline({
+			pid,
+			backend: first.backend,
+			startedAt,
+			events: control.events(),
+			boot,
+			memory,
+			idleMs,
+			shutdownMs: performance.now() - quitStart,
+		});
+		console.log("Packaged launch baseline", baseline);
+		if (process.env.GITHUB_STEP_SUMMARY)
+			appendFileSync(
+				process.env.GITHUB_STEP_SUMMARY,
+				`### Packaged launch baseline (fresh workspace, RSS and unique resident bytes)\n\n    ${JSON.stringify(baseline)}\n\n`,
+			);
 		const saved = stored();
 		if (process.platform === "win32")
 			assert.deepEqual(persistedBounds(), persisted);

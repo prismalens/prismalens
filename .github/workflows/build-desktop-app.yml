@@ -374,8 +374,15 @@ jobs:
           [ "$marker" = keep ] || { echo "::error::the marker changed to '$marker'"; exit 1; }
           echo "ok: refused, marker kept"
 
+      - name: Install the process memory sampler for the packaged baseline
+        run: |
+          python=python3
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          "$python" -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/baseline" psutil==7.2.2
+
       - name: Install the native installer, open the app and uninstall it (xvfb on Linux)
         env:
+          PYTHONPATH: ${{ runner.temp }}/baseline
           INSTALLER: ${{ steps.native.outputs.file }}
         run: |
           png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"

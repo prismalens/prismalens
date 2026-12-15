@@ -1357,6 +1357,8 @@ export class DispatchService
 				.unref();
 		}
 		this.dispatcher.start();
+		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
+			performance.mark("dispatch-started");
 		// The loop has no poll timer: a recovery waiting out its delay is claimed only by a tick (#981).
 		if (boot?.resumed.length)
 			this.recoveryWake = clock
