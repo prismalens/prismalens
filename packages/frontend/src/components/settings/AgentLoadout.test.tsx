@@ -203,6 +203,7 @@ beforeEach(() => {
 		instructionsFor: [],
 		revision: "r0",
 		servers: [],
+		unreadable: false,
 	};
 });
 

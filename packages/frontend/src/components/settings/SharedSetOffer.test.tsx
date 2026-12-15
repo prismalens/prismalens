@@ -52,6 +52,7 @@ beforeEach(() => {
 		instructionsFor: [],
 		revision: "r0",
 		servers: [],
+		unreadable: false,
 	};
 	mockSources = [{ agent: "codex", path: "~/.codex/config.toml", key: "docs" }];
 });

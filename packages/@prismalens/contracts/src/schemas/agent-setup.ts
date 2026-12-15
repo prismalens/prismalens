@@ -119,7 +119,7 @@ export const SharedMcpDefSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type SharedMcpDef = z.infer<typeof SharedMcpDefSchema>;
 
-/** Stored only encrypted; never returned whole by any route. */
+/** Encrypted at rest (#1180). Add only optional or defaulted fields so installed sets still parse. */
 export const SharedMcpServerStoredSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: SharedServerNameSchema,
@@ -170,6 +170,7 @@ export type SharedMcpServerView = z.infer<typeof SharedMcpServerViewSchema>;
 
 export const SharedSetSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		unreadable: z.boolean().default(false),
 		decided: z.enum(["as-is", "shared"]).nullable(),
 		/** The person's own PrismaLens text. */
 		instructions: z.string().max(32768),

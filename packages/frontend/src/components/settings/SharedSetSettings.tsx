@@ -910,7 +910,9 @@ export function SharedSetView({
 	return (
 		<SettingGroup
 			title={s.label}
-			description={s.sentence}
+			description={
+				set.unreadable ? "Can't be read by this version" : s.sentence
+			}
 			testId={s.anchor}
 			actions={
 				<Button

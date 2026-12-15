@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -24,7 +24,6 @@ import {
 	type LoadoutProfile,
 	type RevealSharedRowInput,
 	type SharedMcpServerStored,
-	SharedMcpServerStoredSchema,
 	type SharedMcpServerView,
 	type SharedServerPreview,
 	type SharedSet,
@@ -55,7 +54,11 @@ import { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 
-export const SHARED_SERVERS_KEY = "AGENT_SHARED_SERVERS";
+import { SHARED_SERVERS_KEY, StoredServersSchema } from "./shared-servers.js";
+
+export { SHARED_SERVERS_KEY };
+
+let reportedSchemaFailure = false;
 export const SHARED_SET_KEY = "AGENT_SHARED_SET";
 
 const SetRowSchema = z.object({
@@ -137,14 +140,42 @@ export class AgentSetupService {
 
 	/** The encrypted servers row, whole; never returned by a route. */
 	async storedServers(db: Db = this.db): Promise<SharedMcpServerStored[]> {
+		return (await this.readStored(db)).servers;
+	}
+
+	private async readStored(db: Db = this.db): Promise<{
+		servers: SharedMcpServerStored[];
+		unreadable: null | "schema";
+	}> {
 		const row = await db.setting.findUnique({
 			where: { key: SHARED_SERVERS_KEY },
 		});
-		if (!row?.value) return [];
-		const parsed = z
-			.array(SharedMcpServerStoredSchema)
-			.safeParse(this.credentials.decryptFromBase64<unknown>(row.value));
-		return parsed.success ? parsed.data : [];
+		if (!row) return { servers: [], unreadable: null };
+		const parsed = StoredServersSchema.safeParse(
+			this.credentials.decryptFromBase64<unknown>(row.value),
+		);
+		if (parsed.success) return { servers: parsed.data, unreadable: null };
+		if (!reportedSchemaFailure) {
+			reportedSchemaFailure = true;
+			const issues = parsed.error.issues.map(({ code, path }) => ({
+				code,
+				path: path.slice(0, 2),
+			}));
+			new Logger(AgentSetupService.name).warn(
+				`Unreadable PrismaLens set: ${JSON.stringify(issues)}`,
+			);
+		}
+		return { servers: [], unreadable: "schema" };
+	}
+
+	private async writableServers(db: Db = this.db) {
+		const { servers, unreadable } = await this.readStored(db);
+		if (unreadable)
+			throw new AgentSetupError(
+				"BAD_REQUEST",
+				"The saved PrismaLens set can't be read by this version; nothing was changed",
+			);
+		return servers;
 	}
 
 	private async saveServers(
@@ -230,10 +261,7 @@ export class AgentSetupService {
 	}
 
 	async sharedSet(): Promise<SharedSet> {
-		const [row, servers] = await Promise.all([
-			this.setRow(),
-			this.storedServers(),
-		]);
+		const [row, { servers, unreadable }] = await this.rows();
 		const views: SharedMcpServerView[] = [];
 		for (const s of servers)
 			views.push(this.view(s, await this.changedInSource(s)));
@@ -243,11 +271,13 @@ export class AgentSetupService {
 			instructionsFor: row.instructionsFor,
 			revision: row.revision,
 			servers: views,
+			unreadable: unreadable !== null,
 		};
 	}
 
 	async updateSharedSet(patch: UpdateSharedSetInput): Promise<SharedSet> {
 		await this.serial(async () => {
+			await this.writableServers();
 			const row = await this.setRow();
 			const instructions = patch.instructions ?? row.instructions;
 			await this.saveSetRow({
@@ -306,7 +336,7 @@ export class AgentSetupService {
 		const hash = sharedServerHash(bound.def, bound.files);
 		const names = valueNamesOf(bound.def);
 		await this.serial(async () => {
-			const servers = await this.storedServers();
+			const servers = await this.writableServers();
 			const existing = servers.find((s) => s.name === input.name);
 			if (!existing && servers.length >= MAX_SHARED_SERVERS)
 				throw new AgentSetupError(
@@ -362,7 +392,7 @@ export class AgentSetupService {
 
 	async removeSharedServer(name: string): Promise<SharedSet> {
 		await this.serial(async () => {
-			const servers = await this.storedServers();
+			const servers = await this.writableServers();
 			await this.saveServers(servers.filter((s) => s.name !== name));
 		});
 		return this.sharedSet();
@@ -376,7 +406,7 @@ export class AgentSetupService {
 		// Servers and instructions change together, or neither does.
 		await this.serial(() =>
 			this.prisma.$transaction(async (tx) => {
-				const servers = await this.storedServers(tx);
+				const servers = await this.writableServers(tx);
 				const row = await this.setRow(tx);
 				await this.saveServers(
 					servers.map((s) => ({ ...s, recipients: toggle(s.recipients) })),
@@ -392,13 +422,9 @@ export class AgentSetupService {
 	}
 
 	/** Both rows from one snapshot, so one run never mixes two versions of the set. */
-	private rows(): Promise<[SetRow, SharedMcpServerStored[]]> {
+	private rows() {
 		return this.prisma.$transaction(
-			async (tx) =>
-				[await this.setRow(tx), await this.storedServers(tx)] as [
-					SetRow,
-					SharedMcpServerStored[],
-				],
+			async (tx) => [await this.setRow(tx), await this.readStored(tx)] as const,
 		);
 	}
 
@@ -490,7 +516,7 @@ export class AgentSetupService {
 
 	/** The set as one run on `id` in `cwd` receives it: servers, values to hide, instructions, fingerprint. */
 	async forRun(id: HarnessId, cwd: string): Promise<RunShared> {
-		const [env, [row, stored]] = await Promise.all([
+		const [env, [row, { servers: stored }]] = await Promise.all([
 			this.envOf(id),
 			this.rows(),
 		]);
@@ -555,12 +581,13 @@ export class AgentSetupService {
 			throw new AgentSetupError("BAD_REQUEST", "Unknown agent");
 		const id = input.id;
 		const profile: LoadoutProfile = input.profile ?? "own";
-		const [env, root, [row, stored], runtime] = await Promise.all([
-			this.envOf(id),
-			this.repoRoot(input.repositoryId),
-			this.rows(),
-			this.harness.runtimeFor(id),
-		]);
+		const [env, root, [row, { servers: stored, unreadable }], runtime] =
+			await Promise.all([
+				this.envOf(id),
+				this.repoRoot(input.repositoryId),
+				this.rows(),
+				this.harness.runtimeFor(id),
+			]);
 		const disk = readOnDisk(id, env, root);
 		// An agent that answers before any run (Codex's app-server) is asked as the section opens;
 		// it reads the agent's own config, so a clean-profile view takes none of it.
@@ -571,6 +598,17 @@ export class AgentSetupService {
 		const shared = await this.deliver(id, env, root, stored);
 		const member = row.instructionsFor.includes(id);
 		const ours: LoadedItem[] = [...shared.items];
+		if (unreadable)
+			ours.push({
+				kind: "mcp",
+				name: "PrismaLens set",
+				scope: "prismalens",
+				path: null,
+				disk: false,
+				reported: null,
+				state: "failed",
+				note: "Can't be read by this version",
+			});
 		if (row.instructions.trim())
 			ours.unshift({
 				kind: "instructions",

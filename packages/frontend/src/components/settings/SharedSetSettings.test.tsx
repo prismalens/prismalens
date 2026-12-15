@@ -392,6 +392,7 @@ describe("SharedSetView", () => {
 		instructions: "Prefer read-only commands.",
 		instructionsFor: ["claude-code"],
 		revision: "r1",
+		unreadable: false,
 		servers: [
 			server({ missingValues: ["DOCS_TOKEN"], valueNames: ["DOCS_TOKEN"] }),
 			server({
@@ -540,6 +541,45 @@ describe("SharedSetView", () => {
 	});
 });
 
+describe("SharedSetSettings with a stored set this version can't read", () => {
+	const NOTE = "Can't be read by this version";
+	const render = async (unreadable: boolean) => {
+		live.set = {
+			decided: "shared",
+			instructions: "",
+			instructionsFor: [],
+			revision: "r1",
+			servers: [],
+			unreadable,
+		} satisfies SharedSet;
+		await act(async () => root.render(<SharedSetSettings />));
+	};
+	const notes = () =>
+		[...container.querySelectorAll("*")].filter(
+			(el) => el.textContent === NOTE,
+		);
+
+	it("says so once, above the instructions row", async () => {
+		await render(true);
+		const note = notes().at(-1);
+		const row = byId("shared-set-instructions");
+		expect([
+			container.textContent?.split(NOTE).length,
+			note && row
+				? note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING
+				: null,
+		]).toEqual([2, Node.DOCUMENT_POSITION_FOLLOWING]);
+	});
+
+	it("says nothing of it for a readable set", async () => {
+		await render(false);
+		expect([
+			byId("shared-set-instructions") !== null,
+			container.textContent?.includes(NOTE),
+		]).toEqual([true, false]);
+	});
+});
+
 describe("SharedSetSettings Copy again", () => {
 	const older = {
 		agent: "codex",
@@ -567,6 +607,7 @@ describe("SharedSetSettings Copy again", () => {
 					fromSource: from,
 				}),
 			],
+			unreadable: false,
 		} satisfies SharedSet;
 		await act(async () => root.render(<SharedSetSettings />));
 		await click("shared-server-copy-again");
