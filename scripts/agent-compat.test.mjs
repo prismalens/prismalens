@@ -300,3 +300,40 @@ for (const [component, version] of [
 		assert.equal(result.after, result.before);
 	});
 }
+
+for (const [a, b] of [
+	[CURSOR, "2026.12.4"],
+	["2026.12.4", CURSOR],
+]) {
+	test(`a Cursor pass for ${a} clears the nightly rule for ${b}`, (t) => {
+		const initial = {
+			schema: 1,
+			components: {
+				cursor: { ranges: [entry({ range: `=${b}` })], withdrawn: [] },
+			},
+		};
+		assert.deepEqual(
+			applied(t, initial, [probe("windows-latest", `cursor\t${a}\tpass\t\n`)]),
+			EMPTY,
+		);
+	});
+	test(`a Cursor failure for ${a} survives a pass for ${b}`, (t) => {
+		const rows = `cursor\t${a}\tfail\tfirst failure\ncursor\t${b}\tpass\t\n`;
+		const out = applied(t, EMPTY, [probe("windows-latest", rows)]);
+		assert.deepEqual(out.components.cursor, {
+			ranges: [entry({ range: `=${a}` })],
+			withdrawn: [],
+		});
+	});
+}
+for (const [name, rows] of [
+	["before", unratedRow + failRow[1]],
+	["after", failRow[1] + unratedRow],
+]) {
+	test(`an unrated probe ${name} a failure keeps the conclusive failure`, (t) => {
+		assert.deepEqual(
+			applied(t, EMPTY, [probe("windows-latest", rows)]),
+			manifest([entry()]),
+		);
+	});
+}

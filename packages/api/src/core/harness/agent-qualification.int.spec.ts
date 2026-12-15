@@ -112,6 +112,15 @@ const report = async () =>
 	JSON.parse(await readFile(join(dir, "report.json"), "utf8"));
 
 describe("staged agent qualification", () => {
+	it("reports the initialize facts contradicted by a managed adapter", async () => {
+		const reportFacts = vi.fn();
+		await qualifyAgent(await adapter(1), reportFacts);
+		expect(reportFacts.mock.calls).toEqual([[
+			["loadSession: registry true, agent false", "images: registry true, agent false",
+			 "embeddedContext: registry true, agent false", "directories: registry true, agent false"],
+		]]);
+	});
+
 	it("passes a supported adapter on initialize alone, in a disposable HOME without inherited credentials", async () => {
 		await expect(qualifyAgent(await adapter(1))).resolves.toBeUndefined();
 		const seen = await report();
@@ -183,12 +192,12 @@ describe("staged agent qualification", () => {
 		expect(existsSync(join(dir, "report.json"))).toBe(false);
 	});
 
-	it("refuses a prerelease of another agent's staged version, archive URL or not", async () => {
+	it.each([undefined, "https://example.com/1.2.3-beta.1/opencode.tar.gz"])("refuses another agent's prerelease with archive URL %s", async (archiveUrl) => {
 		const staged = await nativeCli("opencode", "1.2.3", "1.2.3-beta.1");
 		await expect(
 			qualifyAgent({
 				...staged,
-				archiveUrl: "https://example.com/1.2.3-beta.1/opencode.tar.gz",
+				archiveUrl,
 			}),
 		).rejects.toMatchObject({ code: "version" });
 		expect(existsSync(join(dir, "report.json"))).toBe(false);

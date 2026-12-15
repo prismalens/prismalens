@@ -21,7 +21,7 @@ import {
 	homePaths,
 	managedComponents,
 } from "@prismalens/config";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { factMismatches, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { shippedAdapter } from "@prismalens/config/harness-selection";
 import { isolateCheck } from "@prismalens/engine";
 import { z } from "zod";
@@ -59,7 +59,10 @@ function expectedVersion({ component, version, archiveUrl }: StagedAgent) {
 	return build?.[2] === version ? build[1] : version;
 }
 
-export async function qualifyAgent(staged: StagedAgent) {
+export async function qualifyAgent(
+	staged: StagedAgent,
+	reportFacts?: (mismatches: string[]) => void,
+) {
 	const { component, entry, version, signal } = staged;
 	const row = Object.values(HARNESS_REGISTRY).find(
 		(item) =>
@@ -137,6 +140,7 @@ export async function qualifyAgent(staged: StagedAgent) {
 		});
 		if (!result.raw.initialize)
 			throw new AgentInstallError("qualification", result.detail);
+		reportFacts?.(factMismatches(row.facts, result.raw.initialize));
 	} finally {
 		await discard(home);
 	}

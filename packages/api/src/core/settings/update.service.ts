@@ -565,11 +565,18 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		return up.includes("--no-open") ? up : [...up, "--no-open"];
 	}
 
+	private async tickPrefs() {
+		return this.prefs().catch((error) => {
+			this.logger.warn(`Could not read update preferences: ${String(error)}`);
+			return null;
+		});
+	}
+
 	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
-		const prefs = await this.prefs();
-		if (checksOnFor(prefs, this.env))
+		const prefs = await this.tickPrefs();
+		if (prefs && checksOnFor(prefs, this.env))
 			void this.agents
 				?.refresh()
 				.catch((error) =>
@@ -590,19 +597,20 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				installing: this.inProgress() || this.status.phase === "failed",
 				now,
 			});
-		if (blocked(prefs) !== null || this.receiptAhead()) return false;
+		if (!prefs || blocked(prefs) !== null || this.receiptAhead()) return false;
 		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});
 		if (update.check !== "checked" || !update.available || !update.latest)
 			return false;
-		const latestPrefs = await this.prefs();
+		const latestPrefs = await this.tickPrefs();
 		if (await this.live().catch(() => true)) {
 			this.quietSince = this.now();
 			return false;
 		}
 		if (
 			updateChannel?.current !== this.selectedChannel() ||
+			!latestPrefs ||
 			blocked(latestPrefs) !== null ||
 			this.receiptAhead() ||
 			!this.start(update.latest)

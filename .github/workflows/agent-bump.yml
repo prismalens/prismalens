@@ -187,6 +187,7 @@ jobs:
       # The admission (R1-R11, R11 killed mid-turn) and this agent's behaviour-matrix rows against aimock.
       - name: Admission and behaviour matrix against the scripted model
         id: admission
+        shell: bash
         if: runner.os == 'Linux'
         env:
           AGENT: ${{ inputs.agent }}

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import {
 	AgentCompatSchema,
+	comparableAgentVersion,
 	validAgentVersion,
 } from "../packages/@prismalens/config/dist/agent-compat.js";
 import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
@@ -49,14 +50,14 @@ function ratings(files) {
 				assert.ok(platforms.has(os) && [1, 2].includes(tier));
 				assert.ok(ok === null || typeof ok === "boolean");
 				assert.equal(typeof note, "string");
-				const key = `${component}@${version}`;
+				const key = `${component}@${comparableAgentVersion(component, version)}`;
 				if (!results.has(key))
 					results.set(key, { component, version, byOs: new Map() });
 				const { byOs } = results.get(key);
 				const platform = platforms.get(os);
-				// Inconclusive evidence freezes this version on this OS, even beside a pass.
-				const priority = ok === null ? 0 : ok ? 3 : tier;
-				if ((byOs.get(platform)?.priority ?? 4) > priority)
+				// A failure outweighs an inconclusive run, which blocks a pass from clearing a rule.
+				const priority = ok === null ? 3 : ok ? 4 : tier;
+				if ((byOs.get(platform)?.priority ?? 5) > priority)
 					byOs.set(platform, {
 						priority,
 						note: note.split(/[\r\n]/)[0].slice(0, 500),
@@ -71,12 +72,17 @@ function ratings(files) {
 
 function apply(manifest, { component, version, byOs }) {
 	for (const [platform, result] of byOs)
-		if (result.priority === 0) byOs.delete(platform);
+		if (result.priority === 3) byOs.delete(platform);
 	if (!byOs.size) return;
 	const entry = manifest.components[component] ?? { ranges: [], withdrawn: [] };
 	const range = `=${version}`;
+	const exact = comparableAgentVersion(component, range);
 	const keep = entry.ranges.flatMap((rule) => {
-		if (rule.by !== "nightly" || rule.range !== range) return [rule];
+		if (
+			rule.by !== "nightly" ||
+			comparableAgentVersion(component, rule.range) !== exact
+		)
+			return [rule];
 		const os = (rule.os ?? [...platforms.values()]).filter(
 			(platform) => !byOs.has(platform),
 		);
@@ -84,7 +90,7 @@ function apply(manifest, { component, version, byOs }) {
 	});
 	const next = [];
 	for (const [platform, { priority, note }] of byOs) {
-		if (priority === 3) continue;
+		if (priority === 4) continue;
 		const rating = priority === 1 ? "broken" : "graceful";
 		const match = next.find(
 			(rule) => rule.rating === rating && rule.note === note,

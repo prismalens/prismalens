@@ -20,16 +20,16 @@ import { agentPins } from "./agent-pins.mjs";
 
 const home = mkdtempSync(join(tmpdir(), "agent qualification "));
 const channels = new AgentChannels({ home, checksOn: () => true });
-const installer = new AgentInstallService({
-	home,
-	channels,
-	qualify: qualifyAgent,
-});
 const paths = homePaths({ PRISMALENS_HOME: home }, process.platform, {
 	inspect: false,
 });
 
-async function install(component, version) {
+async function install(component, version, reportFacts) {
+	const installer = new AgentInstallService({
+		home,
+		channels,
+		qualify: (staged) => qualifyAgent(staged, reportFacts),
+	});
 	await installer.install(component, version);
 	const dir = join(paths.agentBin(component), version);
 	const marker = JSON.parse(readFileSync(join(dir, ".complete"), "utf8"));
@@ -52,7 +52,18 @@ async function probeAll(file) {
 			version = offer.version;
 			if (!validAgentVersion(component, version))
 				throw new Error(`Invalid component version: ${version}`);
-			await install(component, version);
+			let mismatches;
+			await install(component, version, (facts) => {
+				mismatches = facts;
+			});
+			if (!mismatches) throw new Error("No initialize facts reported");
+			if (mismatches.length) {
+				const note = mismatches.join("; ");
+				rows.push([component, version, "fail", note]);
+				console.error(component, version, note);
+				process.exitCode = 1;
+				continue;
+			}
 			rows.push([component, version, "pass", ""]);
 			console.log(`${component} ${version}: passed product qualification`);
 		} catch (error) {

@@ -564,6 +564,32 @@ describe("autoInstallTick and managed agent releases", () => {
 		expect(refresh.mock.calls).toEqual([[]]);
 	});
 
+	it("skips refresh and restarts the quiet window when reading preferences fails during live work", async () => {
+		let live = 1;
+		const refresh = vi.fn(async () => {});
+		const { s, installer } = service({ agents: { refresh }, running: () => live });
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		let now = Date.now() + 60 * 60_000;
+		s.now = () => now;
+		vi.spyOn(s, "prefs").mockRejectedValueOnce(new Error("database unavailable"));
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		try {
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			expect(refresh.mock.calls).toEqual([]);
+			expect(warn.mock.calls).toEqual([["Could not read update preferences: Error: database unavailable"]]);
+			live = 0;
+			now += 5 * 60_000;
+			expect(await s.autoInstallTick()).toBe(false);
+			expect(installer).not.toHaveBeenCalled();
+			expect(refresh.mock.calls).toEqual([[]]);
+			now += 11 * 60_000;
+			expect(await s.autoInstallTick()).toBe(true);
+			await settled(s);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
 	it("resolves false when the agent refresh rejects, and tries again next tick", async () => {
 		const { s, refresh, settings } = withAgents(async () => {
 			throw new Error("agent channels unreachable");

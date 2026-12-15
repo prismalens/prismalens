@@ -10,7 +10,7 @@ const component = z.custom<ComponentId>(
 	(key) => typeof key === "string" && Object.hasOwn(managedComponents, key),
 );
 // Keep published calendar dates intact outside semver comparisons.
-function comparable(id: string, text: string): string {
+export function comparableAgentVersion(id: string, text: string): string {
 	if (managedComponents[id as ComponentId]?.versionFormat !== "calendar")
 		return text;
 	return text.replace(
@@ -25,7 +25,7 @@ export function validAgentVersion(
 	version: unknown,
 ): version is string {
 	if (typeof version !== "string") return false;
-	const normalized = comparable(id, version);
+	const normalized = comparableAgentVersion(id, version);
 	return valid(normalized) === normalized;
 }
 
@@ -40,7 +40,8 @@ const rule = z.strictObject({
 		.partialRecord(component, range)
 		.refine((entries) =>
 			Object.entries(entries).every(
-				([id, constraint]) => validRange(comparable(id, constraint)) !== null,
+				([id, constraint]) =>
+					validRange(comparableAgentVersion(id, constraint)) !== null,
 			),
 		)
 		.optional(),
@@ -61,7 +62,7 @@ export const AgentCompatSchema = z.strictObject({
 		.refine((entries) =>
 			Object.entries(entries).every(([id, entry]) =>
 				entry.ranges.every(
-					({ range }) => validRange(comparable(id, range)) !== null,
+					({ range }) => validRange(comparableAgentVersion(id, range)) !== null,
 				),
 			),
 		),
@@ -93,7 +94,10 @@ export function rate(
 		.find(
 			(item) =>
 				(!item.os || item.os.some((platform) => platform === os)) &&
-				satisfies(comparable(id, version), comparable(id, item.range)),
+				satisfies(
+					comparableAgentVersion(id, version),
+					comparableAgentVersion(id, item.range),
+				),
 		);
 	if (!match) return { rating: "supported" };
 	return {

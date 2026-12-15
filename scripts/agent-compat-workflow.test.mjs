@@ -61,18 +61,16 @@ test("the report job waits on probe and bump, and applies both kinds of evidence
 	const downloaded = steps(report)
 		.filter((step) => step.uses?.startsWith("actions/download-artifact@"))
 		.map((step) => new RegExp(`^${step.with.pattern.replaceAll("*", ".*")}$`));
-	for (const [job, file] of [
+	const covered = [
 		[watch.jobs.probe, "probe-failures-"],
 		[bump.jobs.conformance, "leg-"],
-	]) {
+	].map(([job, file]) => {
 		const uploaded = steps(job)
 			.filter((step) => step.with?.path?.includes(file))
 			.map((step) => step.with.name.replace(/\$\{\{.*?\}\}/g, "x"));
-		assert.ok(
-			uploaded.some((name) => downloaded.some((glob) => glob.test(name))),
-			`report downloads none of the ${file} artifacts: ${uploaded}`,
-		);
-	}
+		return uploaded.some((name) => downloaded.some((glob) => glob.test(name)));
+	});
+	assert.deepEqual(covered, [true, true]);
 });
 
 test("a dry run neither pushes the manifest nor files issues", () => {
@@ -80,17 +78,19 @@ test("a dry run neither pushes the manifest nor files issues", () => {
 	const pushes = steps(report).filter((step) =>
 		/git\b.*\bpush\b/.test(step.run ?? ""),
 	);
-	assert.notEqual(pushes.length, 0, "the report job pushes the manifest");
-	for (const step of pushes)
-		assert.match(
-			JSON.stringify([report.if, step.if, step.env, step.run]),
-			/dry.?run/i,
-		);
+	assert.deepEqual(
+		pushes.map((step) => step.if),
+		[`\${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}`],
+	);
 	const filing = steps(report).filter(
 		(step) => step.uses === "./.github/actions/report-failure",
 	);
-	assert.equal(filing.length, 1);
-	assert.match(`${report.if} ${filing[0].if}`, /inputs\.dry-run/);
+	assert.deepEqual(
+		filing.map((step) => step.if),
+		[
+			`\${{ !inputs.dry-run && (github.event_name == 'workflow_run' || inputs.file-issues) }}`,
+		],
+	);
 });
 
 test("the catalogue PR copies the compat branch's manifest into the bundled fallback", () => {
@@ -121,6 +121,7 @@ test("conformance installs the candidate as the product does and admits it from 
 	const admission = all.findIndex((step) =>
 		step.run?.includes("scripts/admission-fake.mjs"),
 	);
+	assert.equal(all[admission].shell, "bash");
 	assert.ok(installer < admission, "install precedes admission");
 	assert.match(all[admission].run, /PATH="\$MANAGED_AGENT_BIN:\$PATH"/);
 	assert.doesNotMatch(all[admission].run, /agent-locks\.mjs install/);
@@ -181,16 +182,20 @@ const FAULTS = {
 	download: ["unavailable", cause("ECONNRESET")],
 };
 
-export const qualifyAgent = async () => {};
+export const qualifyAgent = async ({component}, report) => {
+	report?.(component === "codex" ? ["images: registry true, agent false"] : []);
+};
 export class AgentInstallService {
-	constructor({ home }) {
+	constructor({ home, qualify }) {
+		this.qualify = qualify;
 		this.home = home;
 	}
 	async install(component, version) {
-		if (component === "codex") {
+		if (component === "codex" && process.env.FAULT !== "facts") {
 			const [code, reason] = FAULTS[process.env.FAULT];
 			throw Object.assign(new Error(code, { cause: reason }), { code });
 		}
+		await this.qualify({component});
 		const paths = homePaths({ PRISMALENS_HOME: this.home }, process.platform, { inspect: false });
 		const dir = join(paths.agentBin(component), version);
 		mkdirSync(dir, { recursive: true });
@@ -249,6 +254,19 @@ registerHooks({
 	return { ...result, rows };
 }
 
+test("a managed initialize fact mismatch fails only the affected component", (t) => {
+	const result = probeAll(t, "facts");
+	assert.deepEqual(
+		result.rows.filter(([id]) => id === "codex"),
+		[["codex", "0.180.0", "fail", "images: registry true, agent false"]],
+	);
+	assert.deepEqual(
+		result.rows.filter(([id]) => id === "opencode"),
+		[["opencode", "1.2.3", "pass", ""]],
+	);
+	assert.equal(result.status, 1);
+});
+
 for (const [fault, name] of [
 	["eperm", "an EPERM during qualification"],
 	["ebusy", "an EBUSY during qualification"],
@@ -266,11 +284,8 @@ for (const [fault, name] of [
 			[["opencode", "1.2.3", "pass", ""]],
 		);
 		assert.deepEqual(
-			result.rows.filter(
-				([component, , verdict]) =>
-					component === "codex" && verdict !== "unrated",
-			),
-			[],
+			result.rows.filter(([component]) => component === "codex"),
+			fault === "network" ? [] : [["codex", "0.180.0", "unrated", ""]],
 		);
 	});
 }
