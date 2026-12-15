@@ -7,12 +7,15 @@ import { PassThrough, Readable, Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import type { HarnessChild } from "../launch/types.js";
 import { denyAllPolicy } from "../run/permission.js";
-import { AcpSession } from "./acp-client.js";
+import { AcpSession, type AcpStreamItem } from "./acp-client.js";
 
 type Wire = Record<string, unknown> & { method?: string };
 
 /** An in-process agent: `init` is its `initialize` result, sent as is. */
-function agent(init: Record<string, unknown>) {
+function agent(
+	init: Record<string, unknown>,
+	{ promptResult, ...config }: { promptResult?: Record<string, unknown>; sessionFailure?: boolean } = {},
+) {
 	const sent: Wire[] = [];
 	const stdout = new PassThrough();
 	const say = (msg: Record<string, unknown>) =>
@@ -26,7 +29,10 @@ function agent(init: Record<string, unknown>) {
 				if (msg.method === "initialize") say({ id: msg.id, result: init });
 				else if (msg.method === "session/new")
 					say({ id: msg.id, result: { sessionId: "s1" } });
-				else if (msg.method) say({ id: msg.id, result: {} });
+				else if (msg.method === "session/prompt" && promptResult) {
+					say({ method: "session/update", params: { sessionId: "s1", update: partial } });
+					say({ id: msg.id, result: promptResult });
+				} else if (msg.method) say({ id: msg.id, result: {} });
 			}
 			cb();
 		},
@@ -40,6 +46,7 @@ function agent(init: Record<string, unknown>) {
 		return true;
 	};
 	const session = new AcpSession({
+		...config,
 		command: "harness",
 		args: [],
 		cwd: tmpdir(),
@@ -55,6 +62,49 @@ const methodsIn = (sent: Wire[]) =>
 	sent.flatMap((m) => (m.method ? [m.method] : []));
 const tick = () => new Promise<void>((r) => setImmediate(r));
 
+const partial = {
+	sessionUpdate: "agent_message_chunk",
+	content: { type: "text", text: "Partial answer" },
+};
+
+describe("AcpSession: JetBrains Air sessionFailure", () => {
+	const title = "Your credit balance is too low to access the API.";
+
+	async function prompt(severity: string, stopReason: string, config: { sessionFailure?: boolean }) {
+		const air = { version: 1, sessionFailure: { severity, title } };
+		const { session, sent } = agent({ protocolVersion: 1 }, {
+			...config,
+			promptResult: { stopReason, _meta: { jetbrains: { air } } },
+		});
+		await session.open();
+		const items: AcpStreamItem[] = [];
+		for await (const item of session.prompt("go")) items.push(item);
+		await session.close();
+		return { items, init: sent.find((m) => m.method === "initialize") };
+	}
+
+	it("ignores an unsolicited credit error without opt-in", async () => {
+		const { items } = await prompt("error", "end_turn", {});
+		expect(items).toMatchObject([
+			{ kind: "update", update: partial },
+			{ kind: "done", stopReason: "end_turn" },
+		]);
+	});
+
+	it.each([
+		["error", "end_turn", { kind: "error", message: title, failure: { mode: "out_of_credit" } }],
+		["warning", "end_turn", { kind: "done", stopReason: "end_turn" }],
+		["error", "cancelled", { kind: "done", stopReason: "cancelled" }],
+	] as const)("negotiates sessionFailure and preserves partial text for %s with %s, yielding %j", async (severity, stopReason, terminal) => {
+		const { items, init } = await prompt(severity, stopReason, { sessionFailure: true });
+		expect.soft(init).toHaveProperty(
+			"params.clientCapabilities._meta.jetbrains.air",
+			{ version: 1, capabilities: ["sessionFailure"] },
+		);
+		expect(items).toMatchObject([{ kind: "update", update: partial }, terminal]);
+	});
+});
+
 describe("AcpSession: the ACP protocol version is verified at initialize", () => {
 	it("control: version 1 goes on to authenticate and session/new", async () => {
 		const { session, sent } = agent({ protocolVersion: 1 });
@@ -64,6 +114,7 @@ describe("AcpSession: the ACP protocol version is verified at initialize", () =>
 			"authenticate",
 			"session/new",
 		]);
+		expect(sent[0]).not.toHaveProperty("params.clientCapabilities._meta.jetbrains");
 		await session.close();
 	});
 
