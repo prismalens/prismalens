@@ -21,6 +21,7 @@ export function agentEnv(
 	model: { url: string; openaiBaseUrl: string },
 	home: string,
 	key?: string | null,
+	pluginTree?: string,
 ): Record<string, string>;
 
 export function verdictOf(stdout: string): AdmissionVerdict;
