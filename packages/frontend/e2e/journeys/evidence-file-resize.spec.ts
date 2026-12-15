@@ -308,7 +308,9 @@ async function expectPooledPalette(
 	const body = step1.getByTestId("step-body");
 	if (!(await body.isVisible())) await step1.getByTestId("step-toggle").click();
 	await page.locator("#open-step-1").click();
-	const line = page.locator('[data-line="20"]');
+	const code = page.getByTestId("file-view-code");
+	await expect(code).toBeVisible();
+	const line = code.locator('[data-line="20"]');
 	await expect(line).toBeInViewport({ timeout: 5000 });
 	const ours = await palette(DIFF_THEMES[mode]);
 	const pierre = await palette(`pierre-${mode}`);
