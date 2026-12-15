@@ -374,6 +374,45 @@ describe("the box's chips (#673)", () => {
 		expect(yolo).toContain("lucide-triangle-alert");
 		expect(yolo.indexOf("lucide-shield-off")).toBeLessThan(yolo.indexOf("lucide-triangle-alert"));
 	});
+
+	// The four-level fallback (an agent that reports no modes): rows carry access-level-<level>.
+	const levelRow = (selected: "supervised" | "auto-edits" | "auto" | "full-access", id: string) => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({ checked: null }),
+				level: selected,
+				onPick: () => {},
+			}),
+		);
+		const from = html.indexOf(`data-testid="access-level-${id}"`);
+		expect(from).toBeGreaterThan(-1);
+		const next = html.indexOf('data-testid="access-level-', from + 1);
+		return html.slice(from, next < 0 ? undefined : next);
+	};
+
+	it("shows a lock, not a hand, on the Ask always row of the four-level fallback", () => {
+		const row = levelRow("auto", "supervised");
+		expect(row).toContain("lucide-lock");
+		expect(row).not.toContain("lucide-hand");
+		expect(row).not.toContain("lucide-triangle-alert");
+	});
+
+	it.each(["auto-edits", "auto"] as const)(
+		"carries no orange triangle on the %s row of the four-level fallback",
+		(id) => {
+			expect(levelRow("supervised", id)).not.toContain("lucide-triangle-alert");
+		},
+	);
+
+	it.each(["supervised", "full-access"] as const)(
+		"puts ShieldOff on the left and the triangle on the right of the fallback's Full access row, with %s picked",
+		(selected) => {
+			const full = levelRow(selected, "full-access");
+			expect(full).toContain("lucide-shield-off");
+			expect(full).toContain("lucide-triangle-alert");
+			expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
+		},
+	);
 });
 
 describe("the model a run uses with none picked, by its real name (#907)", () => {
