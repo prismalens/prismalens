@@ -80,6 +80,7 @@ export {
 	serviceOwnsWorkspace,
 	serviceUnitPath,
 } from "./utils/background-service.js";
+export { acquireBrowserLock, BROWSER_LOCK_FILE } from "./utils/browser-lock.js";
 export {
 	channelOfPath,
 	type DiagnosticCheck,
@@ -246,6 +247,7 @@ export {
 	isReleaseVersion,
 	parseVersion,
 } from "./utils/version-order.js";
+export { icacls, windowsUser } from "./utils/windows-acl.js";
 export { resolveWindowsPowerShell } from "./utils/windows-powershell.js";
 export {
 	acquireWorkspaceLock,

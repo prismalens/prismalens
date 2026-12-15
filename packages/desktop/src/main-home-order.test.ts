@@ -146,6 +146,14 @@ vi.mock("electron", () => {
 		},
 	};
 });
+// Records the call; the real one takes the profile lock, an open SQLite file in the scratch home.
+vi.mock("./browser-session.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./browser-session.js")>()),
+	prepareBrowserSession: () => {
+		h.calls.push("prepareBrowserSession");
+	},
+	flushBrowserSession: async () => {},
+}));
 vi.mock("electron-context-menu", () => ({ default: vi.fn() }));
 vi.mock("electron-window-state", () => ({
 	default: vi.fn(() => ({ manage: vi.fn(), x: 0, y: 0, width: 1, height: 1 })),
@@ -458,6 +466,34 @@ describe("the desktop shell and the PrismaLens home", {
 			`setPath:userData:${path.join(home, "desktop")}`,
 			"requestSingleInstanceLock",
 		]);
+	});
+
+	it("with PRISMALENS_HOME set, prepares the browser session once, after userData and before ready", async () => {
+		process.env.PRISMALENS_HOME = path.join(scratch, "home");
+
+		await loadShell();
+
+		expect(
+			h.calls
+				.filter((call) => call === "prepareBrowserSession" || call === "whenReady" || call.startsWith("setPath:userData:"))
+				.map((call) => call.replace(/^(setPath:userData):.*/, "$1")),
+		).toEqual(["setPath:userData", "prepareBrowserSession", "whenReady"]);
+	});
+
+	it("prepares no browser session for a home it refuses", async () => {
+		const home = path.join(scratch, "foreign");
+		mkdirSync(home);
+		writeFileSync(path.join(home, "notes.txt"), "personal data");
+		process.env.PRISMALENS_HOME = home;
+		const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			await loadShell();
+			await fireReady();
+			await vi.waitFor(() => expect(named("exit:")).toEqual(["exit:3"]));
+			expect(h.calls).not.toContain("prepareBrowserSession");
+		} finally {
+			stderr.mockRestore();
+		}
 	});
 
 	it("unpacked from source with PRISMALENS_HOME unset, sets userData to <dev home>/desktop before the single-instance lock and before ready", async () => {
